@@ -49,6 +49,10 @@ pub enum XliffError {
     /// One unit's text exceeds [`MAX_UNIT_BYTES`].
     #[error("XLIFF trans-unit is too large")]
     UnitTooLarge,
+    /// A unit about to be exported exceeds [`MAX_UNIT_BYTES`], so the file
+    /// could not be read back. Names the unit, by its stable id.
+    #[error("XLIFF trans-unit {0} is too large to export ({MAX_UNIT_BYTES} bytes at most)")]
+    ExportUnitTooLarge(String),
     /// A DOCTYPE or entity declaration was present.
     #[error("XLIFF must not contain a DOCTYPE or entity declaration")]
     Doctype,
@@ -187,10 +191,17 @@ struct ExportUnit<'a> {
 /// Export every learner-visible string to XLIFF 1.2.
 ///
 /// # Errors
-/// Returns [`XliffError::Xml`] if writing fails.
+/// Returns [`XliffError::Xml`] if writing fails, or
+/// [`XliffError::ExportUnitTooLarge`] naming the unit when one unit's text
+/// exceeds the [`MAX_UNIT_BYTES`] limit the importer enforces, so an export
+/// is never written that its own importer would refuse.
 pub fn export_xliff(course: &Course, target_language: &str) -> Result<String, XliffError> {
-    let source_language = course.language.as_deref().unwrap_or("en");
+    let source_language = xml_safe_text(course.language.as_deref().unwrap_or("en"));
+    let target_language = xml_safe_text(target_language);
     let units = collect_units(course);
+    for unit in &units {
+        check_export_unit_size(&unit.id, export_unit_bytes(unit, None))?;
+    }
 
     let mut writer = Writer::new_with_indent(Vec::new(), b' ', 2);
     write_decl(&mut writer)?;
@@ -203,8 +214,8 @@ pub fn export_xliff(course: &Course, target_language: &str) -> Result<String, Xl
                 .create_element("file")
                 .with_attribute(("original", "course.json"))
                 .with_attribute(("datatype", "plaintext"))
-                .with_attribute(("source-language", source_language))
-                .with_attribute(("target-language", target_language))
+                .with_attribute(("source-language", source_language.as_str()))
+                .with_attribute(("target-language", target_language.as_str()))
                 .write_inner_content(|writer| {
                     writer
                         .create_element("body")
@@ -270,13 +281,15 @@ pub fn translation_units(course: &Course, _target_language: &str) -> Vec<Transla
 ///
 /// # Errors
 /// Returns [`XliffError::Xml`] if writing fails or a target's markers do not
-/// parse.
+/// parse, or [`XliffError::ExportUnitTooLarge`] naming the unit when a
+/// unit's source plus target exceeds [`MAX_UNIT_BYTES`].
 pub fn fill_xliff(
     course: &Course,
     target_language: &str,
     targets: &std::collections::BTreeMap<String, String>,
 ) -> Result<String, XliffError> {
-    let source_language = course.language.as_deref().unwrap_or("en");
+    let source_language = xml_safe_text(course.language.as_deref().unwrap_or("en"));
+    let target_language = xml_safe_text(target_language);
     let units = collect_units(course);
     let mut parsed: Vec<Option<ParsedText>> = Vec::with_capacity(units.len());
     for unit in &units {
@@ -286,6 +299,9 @@ pub fn fill_xliff(
             .map(|text| parse_marked_text(text))
             .transpose()?;
         parsed.push(target);
+    }
+    for (unit, target) in units.iter().zip(&parsed) {
+        check_export_unit_size(&unit.id, export_unit_bytes(unit, target.as_ref()))?;
     }
 
     let mut writer = Writer::new_with_indent(Vec::new(), b' ', 2);
@@ -299,8 +315,8 @@ pub fn fill_xliff(
                 .create_element("file")
                 .with_attribute(("original", "course.json"))
                 .with_attribute(("datatype", "plaintext"))
-                .with_attribute(("source-language", source_language))
-                .with_attribute(("target-language", target_language))
+                .with_attribute(("source-language", source_language.as_str()))
+                .with_attribute(("target-language", target_language.as_str()))
                 .write_inner_content(|writer| {
                     writer
                         .create_element("body")
@@ -320,9 +336,61 @@ pub fn fill_xliff(
 }
 
 fn escape_marker_text(text: &str) -> String {
-    text.replace('&', "&amp;")
+    xml_safe_text(text)
+        .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
+}
+
+/// `text` with every character XML 1.0 cannot carry dropped: the control
+/// characters other than tab, newline and carriage return (which XML allows
+/// and course text may contain), plus U+FFFE and U+FFFF. This is the same
+/// set [`reject_control_chars`] refuses on import, so an export never
+/// writes a file its own importer rejects.
+fn xml_safe_text(text: &str) -> String {
+    text.chars()
+        .filter(|c| {
+            !matches!(
+                c,
+                '\u{0}'..='\u{8}'
+                    | '\u{b}'
+                    | '\u{c}'
+                    | '\u{e}'..='\u{1f}'
+                    | '\u{fffe}'
+                    | '\u{ffff}'
+            )
+        })
+        .collect()
+}
+
+/// The byte length the importer will measure for `unit` (source plus target,
+/// after dropping XML-invalid characters, exactly as written).
+fn export_unit_bytes(unit: &ExportUnit<'_>, target: Option<&ParsedText>) -> usize {
+    let mut bytes = match unit.runs {
+        Some(runs) => runs
+            .iter()
+            .map(|run| xml_safe_text(&run.text).len())
+            .fold(0usize, usize::saturating_add),
+        None => xml_safe_text(unit.text).len(),
+    };
+    if let Some(target) = target {
+        bytes = bytes.saturating_add(
+            target
+                .segments
+                .iter()
+                .map(|segment| xml_safe_text(&segment.text).len())
+                .fold(0usize, usize::saturating_add),
+        );
+    }
+    bytes
+}
+
+/// Refuse a unit the importer would refuse, naming it.
+fn check_export_unit_size(id: &str, bytes: usize) -> Result<(), XliffError> {
+    if bytes > MAX_UNIT_BYTES {
+        return Err(XliffError::ExportUnitTooLarge(id.to_owned()));
+    }
+    Ok(())
 }
 
 /// Parse the marker form used by [`TranslationUnit`] back into run segments.
@@ -488,11 +556,15 @@ fn write_unit(
                                 writer
                                     .create_element("g")
                                     .with_attribute(("id", format!("r{index}").as_str()))
-                                    .write_text_content(BytesText::new(&run.text))?;
+                                    .write_text_content(BytesText::new(&xml_safe_text(
+                                        &run.text,
+                                    )))?;
                             }
                         }
                         None => {
-                            writer.write_event(Event::Text(BytesText::new(unit.text)))?;
+                            writer.write_event(Event::Text(BytesText::new(&xml_safe_text(
+                                unit.text,
+                            ))))?;
                         }
                     }
                     Ok(())
@@ -515,10 +587,10 @@ fn write_segments(writer: &mut Writer<Vec<u8>>, text: &ParsedText) -> std::io::R
                 writer
                     .create_element("g")
                     .with_attribute(("id", id.as_str()))
-                    .write_text_content(BytesText::new(&segment.text))?;
+                    .write_text_content(BytesText::new(&xml_safe_text(&segment.text)))?;
             }
             None if !segment.text.is_empty() => {
-                writer.write_event(Event::Text(BytesText::new(&segment.text)))?;
+                writer.write_event(Event::Text(BytesText::new(&xml_safe_text(&segment.text))))?;
             }
             None => {}
         }
@@ -1485,7 +1557,7 @@ fn apply_unit(course: &mut Course, unit: &XliffUnit, report: &mut ImportReport) 
         return;
     };
     let source = unit.source.text();
-    if source != current {
+    if source != xml_safe_text(&current) {
         report.source_changed.push(unit.id.clone());
         return;
     }

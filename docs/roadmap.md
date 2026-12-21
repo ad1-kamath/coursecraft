@@ -1219,6 +1219,10 @@ Rarely used in practice; revisit only once the core is complete and stable.
 
 Plan: `docs/testing/m104-plan.md`. Arabic, Hebrew, Persian and Urdu (right to left), Hindi and the other Indic scripts, Chinese, Japanese, Korean and Thai in course text: the course language reaches text layout, paragraph direction with mirrored bullets and indents, line breaking for every script (craft-text), installed fonts found by character coverage, publish embeds those fonts subset to the glyphs used, editing details, translation and PowerPoint import, mirrored player controls, sample courses. The editor's own menus stay left to right. Built by Muse Ember 1.1 (high) in nine steps with batch reviews after steps 1–5 and 6–9.
 
+## M106 Fixes for the 0.18.0 break-it hunt ✅ (done, pending release)
+
+The [M106 plan](testing/m106-plan.md) covers all 34 bugs from the [0.18.0 hunt](bug-hunt/2026-12-21-break-it-0.18.0.md) (9 high, 20 medium, 5 low). Muse Ember 1.1 (high) completed nine steps with reviews after steps 4, 8 and 9. Step 9 completed M12 by preserving font layout tables during subsetting. See the [M106 report](testing/m106-report.md). Ships in 0.18.0 with M104.
+
 ## M105 Review and comments (planned)
 
 Publish › For review writes one self-contained `review.html`; reviewers pin comments and export CSV; the editor imports and merges the CSVs into a Comments panel. No server.

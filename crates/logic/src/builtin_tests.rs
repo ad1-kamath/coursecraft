@@ -16,6 +16,18 @@ fn v(p: &Player<'_>, name: &str) -> Value {
 }
 
 #[test]
+fn script_after_extlang_controls_direction() {
+    for (tag, rtl) in [("ar-aao-Latn", false), ("ar-x-Latn", true)] {
+        let mut c = course();
+        c.language = Some(tag.into());
+        assert_eq!(
+            v(&Player::new(&c).unwrap(), "Player.RightToLeft"),
+            Value::Bool(rtl)
+        );
+    }
+}
+
+#[test]
 fn every_builtin_has_a_value_of_its_kind() {
     let c = course();
     let mut p = Player::new(&c).unwrap();

@@ -20,6 +20,34 @@ pub enum FontFileStyle {
     BoldItalic,
 }
 
+/// Select the same collection member for rendering and coverage scans.
+/// Prefer an exact match, then the family, then the file's default face.
+#[must_use]
+pub fn collection_face_index(
+    faces: &[(u32, FontInfo, Vec<String>)],
+    family: &str,
+    weight: Option<u16>,
+    matches_style: impl Fn(FontFileStyle) -> bool,
+) -> u32 {
+    let matches_family = |info: &FontInfo, aliases: &[String]| {
+        info.family.eq_ignore_ascii_case(family)
+            || aliases.iter().any(|a| a.eq_ignore_ascii_case(family))
+    };
+    faces
+        .iter()
+        .find(|(_, info, aliases)| {
+            matches_family(info, aliases)
+                && matches_style(info.style)
+                && weight.is_none_or(|w| w == info.weight)
+        })
+        .or_else(|| {
+            faces
+                .iter()
+                .find(|(_, info, aliases)| matches_family(info, aliases))
+        })
+        .map_or(0, |(index, _, _)| *index)
+}
+
 impl FontFileStyle {
     /// A stable lower-case name, used by the editor and tests.
     #[must_use]
@@ -177,6 +205,14 @@ pub fn font_info(bytes: &[u8]) -> Result<FontInfo, MediaError> {
 /// [`MediaError::InvalidFont`] when the file does not parse or yields no
 /// valid faces.
 pub fn font_collection_info(bytes: &[u8]) -> Result<Vec<(u32, FontInfo, Vec<String>)>, MediaError> {
+    inspect_collection(bytes, |_, _| {})
+}
+
+/// Let the system index read coverage while each parsed face is available.
+pub(crate) fn inspect_collection(
+    bytes: &[u8],
+    mut visit: impl FnMut(u32, &skrifa::FontRef<'_>),
+) -> Result<Vec<(u32, FontInfo, Vec<String>)>, MediaError> {
     if bytes.len() > MAX_FONT_BYTES {
         return Err(MediaError::FontTooLarge {
             bytes: bytes.len(),
@@ -193,6 +229,7 @@ pub fn font_collection_info(bytes: &[u8]) -> Result<Vec<(u32, FontInfo, Vec<Stri
     match file_ref {
         skrifa::raw::FileRef::Font(font) => {
             let (info, aliases) = extract_font_info_with_aliases(&font)?;
+            visit(0, &font);
             out.push((0, info, aliases));
         }
         skrifa::raw::FileRef::Collection(coll) => {
@@ -202,6 +239,7 @@ pub fn font_collection_info(bytes: &[u8]) -> Result<Vec<(u32, FontInfo, Vec<Stri
                     continue;
                 };
                 if let Ok((info, aliases)) = extract_font_info_with_aliases(&font) {
+                    visit(idx, &font);
                     out.push((idx, info, aliases));
                 }
             }

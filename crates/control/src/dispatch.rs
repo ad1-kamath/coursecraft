@@ -780,6 +780,7 @@ fn validate_with_fonts(
         let place = match (&u.slide, &u.object) {
             (Some(s), Some(o)) => format!("/slides/{s}/objects/{o}"),
             (Some(s), None) => format!("/slides/{s}"),
+            (None, Some(o)) if o.starts_with("strings/") => format!("/{o}"),
             _ => "/title".to_owned(),
         };
         issues_json.push(serde_json::json!({

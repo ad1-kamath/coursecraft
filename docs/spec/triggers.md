@@ -621,7 +621,7 @@ The list has one source: the `builtins!` table in `crates/course/src/builtins.rs
 | `Quiz.Reviewing` | true/false | true while answer review is showing (see Retry and answer review) |
 | `Learner.Name` | text | the learner's name set by the host; empty string when unknown |
 | `Player.Language` | text | the course's `language`; empty when unset |
-| `Player.RightToLeft` | true/false | `language` names a right-to-left language or script (Arabic, Hebrew, Persian, Urdu, Yiddish, Pashto, Dhivehi, Sindhi, Uyghur, Sorani, Syriac, or an `Arab`, `Hebr`, `Thaa`, `Syrc` or `Nkoo` script subtag) |
+| `Player.RightToLeft` | true/false | `language` names a right-to-left language or script (Arabic, Hebrew, Persian, Urdu, Yiddish, Pashto, Dhivehi, Sindhi, Uyghur, Sorani, Syriac, or an `Arab`, `Hebr`, `Thaa`, `Syrc` or `Nkoo` script subtag). An explicit script subtag after the primary language and any extended language subtags decides first (private-use data is ignored): a non-right-to-left script (`fa-Latn`, `ar-Latn`) is left to right, and a right-to-left script (`az-Arab`, `ku-Arab`) is right to left, whatever the primary language usually uses |
 | `Timer.<id>.Remaining` | number | whole seconds remaining on that timer, rounded up (see [Timers](#timers)) |
 
 - **Naming and collision:** Built-in names contain a dot (`.`), whereas user variable names are restricted to `[A-Za-z0-9_-]`. They can never collide.

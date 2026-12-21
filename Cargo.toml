@@ -95,6 +95,8 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 rodio = { version = "0.21", default-features = false, features = ["playback"] }
 cpal = "0.16"
 skrifa = "0.44"
+skera = { version = "0.10", default-features = false }
+read-fonts = { version = "0.47", default-features = false, features = ["std"] }
 velato = { version = "0.12", default-features = false }
 kurbo = "0.13"
 peniko = "0.6"

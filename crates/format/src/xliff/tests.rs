@@ -1678,3 +1678,49 @@ fn m104_s7_rtl_target_is_metadata_even_for_empty_imports() {
         }
     }
 }
+
+#[test]
+fn hunt0180_d_export_never_writes_xml_invalid_control_characters() {
+    let mut course = run_course();
+    course.title = "Hello\u{0}World".to_owned();
+    let xml = export_xliff(&course, "ar").expect("export succeeds");
+    let parsed = parse_xliff(xml.as_bytes());
+    assert!(
+        parsed.is_ok(),
+        "exported XLIFF must be valid XML that parses again, got: {parsed:?}"
+    );
+    let doc = parsed.expect("valid XML");
+    let title = doc
+        .units
+        .iter()
+        .find(|unit| unit.id == "course/title")
+        .expect("title unit");
+    // The NUL is dropped on export (XML cannot carry it), so the exported
+    // source is the title without it, not the title byte for byte.
+    assert_eq!(title.source.text(), "HelloWorld");
+    let filled = xml.replace(
+        "HelloWorld</source>",
+        "HelloWorld</source><target>Bonjour</target>",
+    );
+    let doc = parse_xliff(filled.as_bytes()).unwrap();
+    assert_eq!(apply_xliff(&course, &doc).0.title, "Bonjour");
+    course.title.push('!');
+    let (unchanged, report) = apply_xliff(&course, &doc);
+    assert_eq!(unchanged.title, course.title);
+    assert!(report.source_changed.iter().any(|id| id == "course/title"));
+}
+
+#[test]
+fn m106_s7_export_refuses_a_unit_over_the_import_limit_naming_it() {
+    let mut course = run_course();
+    course.title = "x".repeat(MAX_UNIT_BYTES + 1);
+    let err = export_xliff(&course, "ar").expect_err("oversized unit must be refused");
+    assert_eq!(
+        err,
+        XliffError::ExportUnitTooLarge("course/title".to_owned())
+    );
+    assert!(
+        err.to_string().contains("course/title"),
+        "the error names the unit: {err}"
+    );
+}

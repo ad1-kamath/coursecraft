@@ -1893,6 +1893,16 @@ fn show_success_details(editor: &mut Editor, ui: &mut egui::Ui) {
                     ),
                     &[("family", family)],
                 ),
+                FontWarning::Uncovered { code, ch } => {
+                    let code_text = format!("{code:04X}");
+                    let ch_text = ch.to_string();
+                    craft_i18n::fmt(
+                        tl!(
+                            "No bundled font can draw U+{code} ({ch}); it shows as an empty box unless the font is embedded"
+                        ),
+                        &[("code", &code_text), ("ch", &ch_text)],
+                    )
+                }
                 FontWarning::Licences => tl!("Font licences are your responsibility.").to_owned(),
             };
             ui.label(small(message).color(color));

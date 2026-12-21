@@ -1583,22 +1583,9 @@ fn run_publish(
     } else {
         course_dir
     };
-    let svg_media = collect_svg_media(&c, archive_media.as_ref(), course_dir);
-    // Font files ride along so publish knows which characters the course's
-    // own embedded fonts already draw before adding fallback subsets.
-    let mut publish_media = svg_media;
-    for face in &c.fonts {
-        if publish_media.iter().any(|(name, _)| name == &face.src) {
-            continue;
-        }
-        let bytes = match &archive_media {
-            Some(map) => map.get(&face.src).cloned(),
-            None => read_media_file(&course_dir.join("media"), &face.src).map(std::sync::Arc::from),
-        };
-        if let Some(bytes) = bytes {
-            publish_media.push((face.src.clone(), bytes));
-        }
-    }
+    // The shared font-scan media: SVGs, captions and the course's own
+    // font files (the same collection validate scans, M106 s6).
+    let publish_media = collect_font_scan_media(&c, archive_media.as_ref(), course_dir);
 
     let (published_course, embedded_files, embedded_families, font_warnings) =
         if needs_system_font_scan_with_media(&c, &publish_media) {
@@ -2284,6 +2271,34 @@ pub(crate) fn collect_svg_media(
     out
 }
 
+/// The media the fallback-font scan sees: publishable SVGs and caption
+/// tracks, plus every font file the course itself embeds, read from the
+/// project or the archive. This is the one collection `validate`,
+/// `publish` and `render` share (M106 s6): the scan subtracts characters
+/// the course's own font bytes already draw, so leaving the font files
+/// out made validate name a different fallback font (and reason) from
+/// the one publish embeds.
+pub(crate) fn collect_font_scan_media(
+    course: &Course,
+    archive_media: Option<&std::collections::HashMap<String, std::sync::Arc<[u8]>>>,
+    course_dir: &Path,
+) -> Vec<(String, std::sync::Arc<[u8]>)> {
+    let mut media = collect_svg_media(course, archive_media, course_dir);
+    for face in &course.fonts {
+        if media.iter().any(|(name, _)| name == &face.src) {
+            continue;
+        }
+        let bytes = match archive_media {
+            Some(map) => map.get(&face.src).cloned(),
+            None => read_media_file(&course_dir.join("media"), &face.src).map(std::sync::Arc::from),
+        };
+        if let Some(bytes) = bytes {
+            media.push((face.src.clone(), bytes));
+        }
+    }
+    media
+}
+
 /// True when `course` (or its SVG pictures in `media`) references at least one
 /// non-Inter font face that is not already embedded in `course.fonts`.
 pub(crate) fn needs_system_font_scan_with_media(
@@ -2822,7 +2837,8 @@ fn m104_s4_validation_uses_installed_faces() {
         Course::from_json(include_str!("../../../examples/hello-course/course.json")).unwrap();
     course.title = "ƀƃ".into();
     let mut out = Vec::new();
-    assert_eq!(write_glyph_warnings(&course, Some(&Fake), &mut out), 1);
+    let warnings = located_glyph_warnings(&course, &[], Some(&Fake));
+    assert_eq!(write_glyph_warnings(&warnings, &mut out), 1);
     let output = String::from_utf8(out).unwrap();
     assert!(
         output.contains("U+0183") && !output.contains("U+0180"),
@@ -2830,16 +2846,39 @@ fn m104_s4_validation_uses_installed_faces() {
     );
 }
 
-fn write_glyph_warnings(
+fn located_glyph_warnings(
     course: &Course,
+    media: &[(String, std::sync::Arc<[u8]>)],
     provider: Option<&dyn coursecraft_render::SystemFontProvider>,
+) -> Vec<coursecraft_render::UndrawableChar> {
+    let mut seen = std::collections::HashSet::new();
+    let mut installed = std::collections::HashMap::new();
+    let mut warnings = Vec::new();
+    coursecraft_publish::visit_missing_glyphs(course, media, |loc, ch| {
+        if !*installed
+            .entry(ch)
+            .or_insert_with(|| provider.is_some_and(|p| p.covers_char(ch, None)))
+            && seen.insert((loc.slide.clone(), loc.object.clone(), ch))
+        {
+            warnings.push(coursecraft_render::UndrawableChar {
+                slide: loc.slide.clone(),
+                object: loc.object.clone(),
+                ch,
+            });
+        }
+    });
+    warnings
+}
+
+fn write_glyph_warnings(
+    glyph_warnings: &[coursecraft_render::UndrawableChar],
     out: &mut impl std::io::Write,
 ) -> usize {
-    let glyph_warnings = coursecraft_render::undrawable_chars_with_provider(course, provider);
-    for u in &glyph_warnings {
+    for u in glyph_warnings {
         let place = match (&u.slide, &u.object) {
             (Some(s), Some(o)) => format!("/slides/{s}/objects/{o}"),
             (Some(s), None) => format!("/slides/{s}"),
+            (None, Some(o)) if o.starts_with("strings/") => format!("/{o}"),
             _ => "/title".to_owned(),
         };
         let _ = writeln!(
@@ -2896,31 +2935,45 @@ fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
     } else {
         course_dir
     };
-    let svg_media = collect_svg_media(&c, archive_media.as_ref(), course_dir);
-    let provider = needs_system_font_scan_with_media(&c, &svg_media)
+    // The same shared media publish scans (M106 s6), so validate names
+    // the same fallback font and reason publish would embed.
+    let scan_media = collect_font_scan_media(&c, archive_media.as_ref(), course_dir);
+    let provider = needs_system_font_scan_with_media(&c, &scan_media)
         .then(coursecraft_render::IndexFontProvider::desktop);
+    // Characters the glyph warnings below already report (with their
+    // place in the course) are not repeated as `/fonts` warnings.
+    let located = located_glyph_warnings(
+        &c,
+        &scan_media,
+        provider.map(|p| p as &dyn coursecraft_render::SystemFontProvider),
+    );
+    let glyph_chars: std::collections::HashSet<char> = located.iter().map(|u| u.ch).collect();
     let font_warnings: Vec<String> = if let Some(index) = provider {
         let font_index = &index.0;
-        coursecraft_publish::auto_embed_fonts_with_media(
+        let auto = coursecraft_publish::auto_embed_fonts_with_media(
             &c,
-            &svg_media,
+            &scan_media,
             Some(&CliFontProvider(font_index)),
-        )
-        .warnings
-        .into_iter()
-        .filter(|w| !w.contains("responsibility"))
-        .collect()
+        );
+        auto.warning_details
+            .iter()
+            .filter_map(|warning| match warning {
+                coursecraft_publish::FontWarning::Licences => None,
+                coursecraft_publish::FontWarning::Uncovered { ch, .. }
+                    if glyph_chars.contains(ch) =>
+                {
+                    None
+                }
+                other => Some(other.to_string()),
+            })
+            .collect()
     } else {
         Vec::new()
     };
     for w in &font_warnings {
         let _ = writeln!(out, "warning: /fonts — {w}");
     }
-    let glyph_warnings = write_glyph_warnings(
-        &c,
-        provider.map(|p| p as &dyn coursecraft_render::SystemFontProvider),
-        out,
-    );
+    let glyph_warnings = write_glyph_warnings(&located, out);
     let errors = issues
         .iter()
         .filter(|i| i.severity == Severity::Error)
