@@ -97,6 +97,11 @@ jobs:
           printf '%s' '{"text":"Welcome to CourseCraft. This short clip checks the offline speech models.","words":[]}' > bench-fixture/samples/A/ground_truth.json
           printf '%s' '{"text":"The quick brown fox jumps over the lazy dog near the river bank.","words":[]}' > bench-fixture/samples/B/ground_truth.json
           printf '%s' '{"text":"Please transcribe this narration and compare every word with the fixed text.","words":[]}' > bench-fixture/samples/C/ground_truth.json
+      - name: Install Linux audio library
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev pkg-config
       - name: Build the bench command
         run: cargo build --release -p coursecraft-cli
       - name: Kokoro speaks the fixed text (CPU)
