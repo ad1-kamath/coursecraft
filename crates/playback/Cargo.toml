@@ -17,8 +17,9 @@ coursecraft-video.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys.workspace = true
+wasm-bindgen-futures.workspace = true
 wasm-bindgen = "0.2"
-web-sys = { workspace = true, features = ["Window", "Document", "Element", "HtmlElement", "HtmlMediaElement", "HtmlAudioElement", "HtmlVideoElement", "HtmlCanvasElement", "CanvasRenderingContext2d", "ImageData", "CssStyleDeclaration", "DomRect", "Node", "Blob", "BlobPropertyBag", "Url", "Event", "EventTarget", "AudioContext", "AudioNode", "AudioDestinationNode", "AudioParam", "GainNode", "MediaElementAudioSourceNode"] }
+web-sys = { workspace = true, features = ["Window", "Document", "Element", "HtmlElement", "HtmlMediaElement", "HtmlAudioElement", "HtmlVideoElement", "HtmlCanvasElement", "CanvasRenderingContext2d", "ImageData", "CssStyleDeclaration", "DomRect", "Node", "Blob", "BlobPropertyBag", "Url", "Response", "Headers", "TimeRanges", "Event", "EventTarget", "AudioContext", "AudioNode", "AudioDestinationNode", "AudioParam", "GainNode", "MediaElementAudioSourceNode"] }
 
 [lints]
 workspace = true

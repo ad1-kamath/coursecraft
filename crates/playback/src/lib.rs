@@ -2551,6 +2551,9 @@ struct WebTrack {
     caption_clip: CachedOverlayClip,
     /// Seek target deferred until `ready_state() > 0` (`loadedmetadata`).
     pending_seek_secs: std::rc::Rc<std::cell::Cell<Option<f64>>>,
+    /// A streamed file loaded whole because its server cannot seek; see
+    /// [`WebBackend::load_whole_file`].
+    whole_file: std::rc::Rc<WholeFile>,
     /// Set once a DOM `error` event or `NotSupportedError` / synchronous `play()`
     /// failure puts the media element into an error state so it is rebuilt rather
     /// than reused on the next `play`.
@@ -2585,10 +2588,25 @@ struct WebTrack {
     still_interval_ms: Option<f64>,
 }
 
+/// State of loading a streamed file whole (see [`WebBackend::load_whole_file`]).
+#[cfg(target_arch = "wasm32")]
+#[derive(Default)]
+struct WholeFile {
+    started: std::cell::Cell<bool>,
+    /// The Blob URL the element now plays, revoked when the track drops.
+    url: std::cell::RefCell<Option<String>>,
+    /// Cleared when the track drops, so a late download is thrown away.
+    dropped: std::cell::Cell<bool>,
+}
+
 #[cfg(target_arch = "wasm32")]
 impl Drop for WebTrack {
     fn drop(&mut self) {
         use wasm_bindgen::JsCast as _;
+        self.whole_file.dropped.set(true);
+        if let Some(url) = self.whole_file.url.borrow_mut().take() {
+            let _ = web_sys::Url::revoke_object_url(&url);
+        }
         let _ = self.element.pause();
         let _ = self.element.remove_event_listener_with_callback(
             "ended",
@@ -2728,7 +2746,9 @@ impl WebBackend {
         } else {
             seconds
         };
-        element.set_current_time(target);
+        if seek_moves(element.current_time(), target) {
+            element.set_current_time(target);
+        }
         if has_duration && target >= duration {
             let _ = element.pause();
             true
@@ -2791,6 +2811,87 @@ impl WebBackend {
             track.gain_ramp.set(GainRamp::constant(vol));
             track.element.set_volume(f64::from(vol));
         }
+    }
+
+    /// The element's seekable ranges, in seconds.
+    fn seekable_ranges(element: &web_sys::HtmlMediaElement) -> Vec<(f64, f64)> {
+        let ranges = element.seekable();
+        (0..ranges.length())
+            .filter_map(|i| Some((ranges.start(i).ok()?, ranges.end(i).ok()?)))
+            .collect()
+    }
+
+    /// Download a streamed file whole, once, and play it from a Blob URL,
+    /// which is always seekable: a server that ignores HTTP byte ranges (some
+    /// learning platforms and simple web servers) cannot seek a stream, and
+    /// the browser answers a seek by restarting the media. The pending seek
+    /// (or else the position reached) is applied when the Blob loads, and a
+    /// playing element keeps playing. Files over [`WHOLE_FILE_MAX_BYTES`]
+    /// stay streamed and keep their position.
+    fn load_whole_file(
+        element: &web_sys::HtmlMediaElement,
+        pending_seek: &std::rc::Rc<std::cell::Cell<Option<f64>>>,
+        whole_file: &std::rc::Rc<WholeFile>,
+    ) {
+        use wasm_bindgen::JsCast as _;
+        if whole_file.started.replace(true) {
+            return;
+        }
+        let Some(window) = web_sys::window() else {
+            return;
+        };
+        let url = element.current_src();
+        if url.is_empty() {
+            return;
+        }
+        let element = element.clone();
+        let pending_seek = std::rc::Rc::clone(pending_seek);
+        let state = std::rc::Rc::clone(whole_file);
+        let request = window.fetch_with_str(&url);
+        wasm_bindgen_futures::spawn_local(async move {
+            let Ok(response) = wasm_bindgen_futures::JsFuture::from(request).await else {
+                return;
+            };
+            let Ok(response) = response.dyn_into::<web_sys::Response>() else {
+                return;
+            };
+            let length = response
+                .headers()
+                .get("content-length")
+                .ok()
+                .flatten()
+                .and_then(|text| text.trim().parse::<f64>().ok());
+            if state.dropped.get() || !response.ok() || !whole_file_allowed(length) {
+                log::warn!("media cannot seek: its server ignores byte ranges");
+                return;
+            }
+            let Ok(blob) = response.blob() else {
+                return;
+            };
+            let Ok(blob) = wasm_bindgen_futures::JsFuture::from(blob).await else {
+                return;
+            };
+            let Ok(blob) = blob.dyn_into::<web_sys::Blob>() else {
+                return;
+            };
+            let Ok(blob_url) = web_sys::Url::create_object_url_with_blob(&blob) else {
+                return;
+            };
+            if state.dropped.get() {
+                let _ = web_sys::Url::revoke_object_url(&blob_url);
+                return;
+            }
+            let position = pending_seek
+                .take()
+                .unwrap_or_else(|| element.current_time());
+            let playing = !element.paused();
+            pending_seek.set(Some(position));
+            element.set_src(&blob_url);
+            *state.url.borrow_mut() = Some(blob_url);
+            if playing {
+                let _ = element.play();
+            }
+        });
     }
 
     fn make_blob_url(bytes: &[u8], src: &str) -> Result<String, wasm_bindgen::JsValue> {
@@ -2974,6 +3075,9 @@ impl WebBackend {
 
         let pending_seek_secs = std::rc::Rc::new(std::cell::Cell::new(None));
         let pending_seek_cb = std::rc::Rc::clone(&pending_seek_secs);
+        let whole_file = std::rc::Rc::new(WholeFile::default());
+        let whole_file_cb = std::rc::Rc::clone(&whole_file);
+        let streamed = blob_url.is_none();
         let elem_cb = element.clone();
         let queue = Arc::clone(&self.ended_queue);
         let repaint = self.repaint_cb.clone();
@@ -2983,6 +3087,16 @@ impl WebBackend {
                 move |_e: web_sys::Event| {
                     // The learner may have changed speed since loading began.
                     Self::apply_rate(&elem_cb, elem_cb.default_playback_rate());
+                    if streamed
+                        && whole_file_cb.url.borrow().is_none()
+                        && let Some(seconds) = pending_seek_cb.get()
+                        && seek_moves(elem_cb.current_time(), seconds)
+                        && !seek_reachable(&Self::seekable_ranges(&elem_cb), seconds)
+                    {
+                        // As in `seek`: this server cannot seek the stream.
+                        Self::load_whole_file(&elem_cb, &pending_seek_cb, &whole_file_cb);
+                        return;
+                    }
                     if let Some(seconds) = pending_seek_cb.take()
                         && Self::apply_seek_to_element(&elem_cb, seconds)
                     {
@@ -3092,6 +3206,7 @@ impl WebBackend {
             video_clip: CachedOverlayClip::default(),
             caption_clip: CachedOverlayClip::default(),
             pending_seek_secs,
+            whole_file,
             load_failed,
             ended_closure,
             error_closure,
@@ -3266,6 +3381,18 @@ impl MediaBackend for WebBackend {
                 return;
             }
             track.pending_seek_secs.set(None);
+            if track.blob_url.is_none()
+                && track.whole_file.url.borrow().is_none()
+                && seek_moves(track.element.current_time(), seconds)
+                && !seek_reachable(&Self::seekable_ranges(&track.element), seconds)
+            {
+                // The server ignores byte ranges: seeking this stream would
+                // send it back to the start. Load the file whole and seek
+                // there once it is in; the position meanwhile stays put.
+                track.pending_seek_secs.set(Some(seconds));
+                Self::load_whole_file(&track.element, &track.pending_seek_secs, &track.whole_file);
+                return;
+            }
             // Browsers differ on whether seeking to the end of a paused element
             // fires `ended`; finish it here so the runtime always hears about it.
             if Self::apply_seek_to_element(&track.element, seconds) {
@@ -3790,6 +3917,44 @@ pub fn tiny_wav_bytes() -> Vec<u8> {
     }
 
     bytes
+}
+
+/// A seek closer than this to where the media already is changes nothing a
+/// learner can see, so it is skipped (a cue that holds a video snaps it back
+/// to the cue a frame or two after it played past it).
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) const SEEK_NOOP_SECS: f64 = 0.1;
+
+/// Largest file the web player loads whole to make a stream seekable.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) const WHOLE_FILE_MAX_BYTES: f64 = 512.0 * 1024.0 * 1024.0;
+
+/// Whether seeking from `current` to `target` (seconds) moves the media.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn seek_moves(current: f64, target: f64) -> bool {
+    !current.is_finite() || (current - target).abs() >= SEEK_NOOP_SECS
+}
+
+/// Whether a stream whose browser-reported seekable ranges are `ranges` can
+/// seek to `target`. A server that ignores HTTP byte ranges leaves nothing
+/// seekable but the start (`[0, 0]`), and a seek past it sends the media back
+/// to the start instead.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn seek_reachable(ranges: &[(f64, f64)], target: f64) -> bool {
+    target <= SEEK_NOOP_SECS
+        || ranges.iter().any(|&(start, end)| {
+            start.is_finite()
+                && end.is_finite()
+                && target >= start - SEEK_NOOP_SECS
+                && target <= end + SEEK_NOOP_SECS
+        })
+}
+
+/// Whether the web player may load a file of `content_length` bytes (from the
+/// HTTP header, when sent) whole so it can seek in it.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn whole_file_allowed(content_length: Option<f64>) -> bool {
+    content_length.is_none_or(|len| len.is_finite() && len <= WHOLE_FILE_MAX_BYTES)
 }
 
 /// Whether a track already playing `track_src` under an object id may serve a

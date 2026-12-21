@@ -1622,3 +1622,39 @@ fn m91_t2_web_gain_ramp_continues_smoothly_when_retargeted_mid_ramp() {
     assert_eq!(hostile_anchor, 0.0);
     assert_eq!(hostile_ramp.value_at(0.0), 0.0);
 }
+
+// A video held at a cue is snapped back to the cue a frame after it played
+// past it; on a server that ignores byte ranges any seek restarts the video,
+// so a seek that changes nothing visible is skipped.
+#[test]
+fn cue_resume_seek_to_where_the_video_already_is_is_skipped() {
+    assert!(!crate::seek_moves(10.01, 10.0));
+    assert!(!crate::seek_moves(9.95, 10.0));
+    assert!(crate::seek_moves(0.0, 10.0));
+    assert!(crate::seek_moves(10.2, 10.0));
+    assert!(crate::seek_moves(f64::NAN, 10.0));
+}
+
+// Chrome reports a stream from a server without byte ranges as seekable only
+// at [0, 0]: a seek to 10 s cannot land there, a seek to the start can.
+#[test]
+fn cue_resume_stream_without_byte_ranges_cannot_seek_past_the_start() {
+    assert!(!crate::seek_reachable(&[(0.0, 0.0)], 10.0));
+    assert!(!crate::seek_reachable(&[], 10.0));
+    assert!(crate::seek_reachable(&[(0.0, 0.0)], 0.0));
+    assert!(crate::seek_reachable(&[(0.0, 20.0)], 10.0));
+    assert!(crate::seek_reachable(&[(0.0, 20.0)], 20.05));
+    assert!(!crate::seek_reachable(&[(0.0, f64::NAN)], 10.0));
+}
+
+#[test]
+fn cue_resume_whole_file_fallback_has_a_size_cap() {
+    assert!(crate::whole_file_allowed(None));
+    assert!(crate::whole_file_allowed(Some(500_978.0)));
+    assert!(crate::whole_file_allowed(Some(crate::WHOLE_FILE_MAX_BYTES)));
+    assert!(!crate::whole_file_allowed(Some(
+        crate::WHOLE_FILE_MAX_BYTES + 1.0
+    )));
+    assert!(!crate::whole_file_allowed(Some(f64::INFINITY)));
+    assert!(!crate::whole_file_allowed(Some(f64::NAN)));
+}

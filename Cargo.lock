@@ -1563,6 +1563,7 @@ dependencies = [
  "log",
  "rodio",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
