@@ -87,6 +87,7 @@ impl TestHarness {
             workspace: None,
             collapsed: crate::dock::CollapsedEdges::default(),
             quick_access: Vec::new(),
+            ..crate::dock::LayoutPrefs::default()
         });
         editor.set_theme_pref(match mode {
             coursecraft_render::ThemeMode::Dark => coursecraft_render::ThemePref::Dark,
@@ -95,6 +96,15 @@ impl TestHarness {
         editor.set_file_ops_available(file_ops);
         // The tests type sizes in slide px; the text unit tests choose theirs.
         editor.set_text_unit(crate::text_units::TextUnit::Pixels);
+        // The tests written before Text and Style moved into Properties drive every text,
+        // fill, outline and effect row, so those two sections start with More… open. The
+        // tests of the Common and More… split close it (`m101_text_style_tests`).
+        for section in [
+            crate::panels::Section::ObjectText,
+            crate::panels::Section::ObjectStyle,
+        ] {
+            editor.ui.panels.sections.set_more_open(section, true);
+        }
         Self {
             ctx,
             editor,
@@ -375,6 +385,32 @@ impl TestHarness {
         self.find_text_last(&text)
     }
 
+    /// Close Triggers so the Properties panel and the panels beside it take
+    /// the whole right column. Only for tests of editing behaviour that do not depend
+    /// on how much of a panel is in view; layout and reachability tests use the
+    /// default layout.
+    pub fn inspectors_take_the_right_column(&mut self) {
+        crate::dock::set_open(&mut self.editor, crate::dock::Panel::Triggers, false);
+    }
+
+    /// Widen the right column to what the old bottom group had: the window less the
+    /// slides panel (220), the inspector (320) and Slide Layers (260). For tests of
+    /// tables tuned to a wide panel; the default layout is tested without it.
+    ///
+    /// The split path is hard-coded to the default layout (root, then the centre/right
+    /// split; the right column holds Properties over Triggers). A change of the default
+    /// layout's shape must update it.
+    pub fn widen_right_column(&mut self) {
+        let width = (self.screen_rect.width() - 800.0).max(320.0);
+        crate::dock::apply(
+            &mut self.editor,
+            vec![craft_ui::docking::Action::ResizeSplit {
+                path: vec![true],
+                size: craft_ui::layout::SplitSize::FixedSecond(width),
+            }],
+        );
+    }
+
     pub fn idle_frame(&mut self) -> Vec<EditorRequest> {
         self.frame(Vec::new())
     }
@@ -578,10 +614,91 @@ impl TestHarness {
         self.idle_frame();
     }
 
-    /// Open a combo box showing `combo_label` and select `item_label` in the popup.
+    /// Collapse every Properties section but `keep`, so the kept sections' rows sit at the top
+    /// of the panel (a test that checks many rows of one section at once).
+    pub fn collapse_sections_except(&mut self, keep: &[crate::panels::Section]) {
+        for section in crate::panels::Section::PROPERTIES {
+            let collapse = !keep.contains(&section);
+            self.editor
+                .ui
+                .panels
+                .sections
+                .set_collapsed(section, collapse);
+        }
+        self.idle_frame();
+    }
+
+    /// Scroll the right column (the Properties panel) down until `label` is drawn inside it,
+    /// clear of its edges, and return where. The panel stacks its sections in a fixed order,
+    /// so a row further down needs scrolling to before a test can click it. `None` when the
+    /// end of the panel is reached without finding it.
+    pub fn scroll_right_panel_to(&mut self, label: &str) -> Option<Pos2> {
+        // Docked, the Properties panel shares the column with the panels below it.
+        let panel = self
+            .editor
+            .ui
+            .dock
+            .rect(crate::dock::Panel::Properties)
+            .filter(|_| self.editor.ui.dock.enabled)
+            .unwrap_or_else(|| self.right_panel_rect());
+        let clear = |p: Pos2| p.y > panel.top() + 30.0 && p.y < panel.bottom() - 40.0;
+        if let Some(p) = self.find_text_in(label, panel)
+            && clear(p)
+        {
+            return Some(p);
+        }
+        // Start from the top, so a row above the current scroll is found too.
+        let mut top = self.find_texts_in_rect(panel);
+        for _ in 0..30 {
+            self.scroll_over(panel.center(), 600.0);
+            let now = self.find_texts_in_rect(panel);
+            if now == top {
+                break;
+            }
+            top = now;
+        }
+        let mut last_seen = None;
+        for _ in 0..60 {
+            if let Some(p) = self.find_text_in(label, panel)
+                && clear(p)
+            {
+                // Let the scroll settle, so hover tooltips show again.
+                self.advance_time(1.0);
+                self.idle_frame();
+                return Some(p);
+            }
+            let probe = self.find_texts_in_rect(panel);
+            if last_seen.as_ref() == Some(&probe) {
+                break;
+            }
+            last_seen = Some(probe);
+            self.scroll_over(panel.center(), -120.0);
+        }
+        self.find_text_in(label, panel)
+    }
+
+    /// Every text drawn inside `rect`, in paint order, with its position (to detect that a
+    /// scroll moved nothing).
+    fn find_texts_in_rect(&mut self, rect: Rect) -> Vec<(String, i32)> {
+        let shapes = self.frame_shapes(Vec::new());
+        let mut out = Vec::new();
+        for clipped in &shapes {
+            if let egui::epaint::Shape::Text(t) = &clipped.shape {
+                let center = text_center(t);
+                if rect.contains(center) {
+                    out.push((t.galley.text().to_owned(), center.y as i32));
+                }
+            }
+        }
+        out
+    }
+
+    /// Open a combo box showing `combo_label` and select `item_label` in the popup. When the
+    /// combo is not on screen, the right column is scrolled to it first.
     pub fn pick_combo(&mut self, combo_label: &str, item_label: &str) {
         let combo_pos = self
             .find_text_last(combo_label)
+            .or_else(|| self.scroll_right_panel_to(combo_label))
             .unwrap_or_else(|| panic!("combo '{combo_label}' not found"));
         self.click_at(combo_pos);
         self.idle_frame();

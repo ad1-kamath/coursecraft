@@ -186,7 +186,7 @@ fn original_note(ui: &mut egui::Ui) {
 }
 
 /// Draws the section. Returns the new settings when the author changed one this frame.
-pub(super) fn output_quality_section(
+pub(crate) fn output_quality_section(
     ui: &mut egui::Ui,
     form: &Form,
     editor: &mut crate::Editor,

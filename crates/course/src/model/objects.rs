@@ -114,6 +114,13 @@ pub struct Object {
     /// drawn or played on a slide. Only allowed on masters. Omitted when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placeholder: Option<PlaceholderKind>,
+    /// Fill the frame, ignoring the content's own proportions. Applies to
+    /// content with a natural aspect (pictures, video, animations, icons):
+    /// with it unset the content is aspect-fit and centred, so a frame of other
+    /// proportions letterboxes it. Storyline and PowerPoint stretch pictures and
+    /// video to their frame, so their importers set it. Omitted when false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub stretch: bool,
 }
 
 /// The kind of a master placeholder object (see [`Object::placeholder`]).
@@ -2600,6 +2607,10 @@ pub enum ObjectKind {
         /// Optional border around the text box. Omitted when unset.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         outline: Option<Outline>,
+        /// Optional solid colour filling the text box behind its text. Omitted when
+        /// unset (no fill), so existing courses stay byte-identical.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fill: Option<Color>,
         /// When true, the box acts as point text (`style.wrap == false`, `autofit == None`):
         /// its width and height fit its content automatically as text or style changes.
         /// Omitted when false so existing courses stay byte-identical.
@@ -2989,6 +3000,10 @@ pub enum ObjectKind {
         borders: TableBorders,
         #[serde(default, skip_serializing_if = "is_false")]
         header_row: bool,
+        /// The header row keeps its cells' own look: no default bold text or accent wash.
+        /// Meaning for assistive technology is unchanged. Omitted when false.
+        #[serde(default, skip_serializing_if = "is_false")]
+        plain_header: bool,
         /// The last row is styled as a total row. Omitted when false.
         #[serde(default, skip_serializing_if = "is_false")]
         total_row: bool,

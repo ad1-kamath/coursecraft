@@ -1,6 +1,6 @@
 //! M27 Step D-8: Find & Replace (D11.1–D11.10) and Accessibility Panel (D12.1–D12.10).
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::status::navigate_to_issue_path;
 use crate::test_harness::TestHarness;
 use crate::timeline::BottomTab;
@@ -458,7 +458,7 @@ fn d11_5_clicking_hits_across_all_10_target_scopes() {
             assert!(h.editor.ui.show_course_settings_window);
             h.editor.ui.show_course_settings_window = false;
         } else {
-            assert_eq!(h.editor.ui.inspector_tab, InspectorTab::Course);
+            assert_eq!(h.editor.ui.properties_tab, PropertiesTab::Course);
         }
         if field.starts_with("question/") {
             assert_eq!(h.editor.ui.bottom_tab, BottomTab::Question);
@@ -939,7 +939,7 @@ fn d12_5_clicking_course_level_finding_opens_course_inspector() {
     let mut course = base_course();
     course.title = String::new();
     let mut h = setup_harness(course);
-    h.editor.ui.inspector_tab = InspectorTab::Slide;
+    h.editor.ui.properties_tab = PropertiesTab::Slide;
     h.editor.ui.show_validation_window = true;
     for _ in 0..3 {
         h.idle_frame();
@@ -952,9 +952,9 @@ fn d12_5_clicking_course_level_finding_opens_course_inspector() {
     h.idle_frame();
 
     assert_eq!(
-        h.editor.ui.inspector_tab,
-        InspectorTab::Course,
-        "BUG-D8: clicking course-level finding must switch to InspectorTab::Course"
+        h.editor.ui.properties_tab,
+        PropertiesTab::Course,
+        "BUG-D8: clicking course-level finding must switch to PropertiesTab::Course"
     );
 }
 

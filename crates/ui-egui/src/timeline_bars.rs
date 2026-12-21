@@ -583,6 +583,7 @@ mod tests {
     #[test]
     fn preview_text_takes_first_non_empty_line_or_file_name() {
         let text = ObjectKind::Text {
+            fill: None,
             text: "\n  Hello world \nsecond".into(),
             style: Default::default(),
             runs: Vec::new(),

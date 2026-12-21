@@ -81,6 +81,12 @@ pub enum DragOp {
         before: usize,
         original: Vec<f32>,
     },
+    /// Dragging across a selected table's cells: a range from `anchor`. The
+    /// selection only changes once the pointer leaves the `pressed` cell.
+    TableCells {
+        anchor: (usize, usize),
+        pressed: (usize, usize),
+    },
 }
 
 /// Active drag state on the canvas.
@@ -264,6 +270,7 @@ pub(super) fn compute_drag_frame(
         | DragOp::Adjust { .. }
         | DragOp::PathPoint { .. }
         | DragOp::TableBorder { .. }
+        | DragOp::TableCells { .. }
         | DragOp::Marquee => drag.orig_frame,
     }
 }
@@ -1679,6 +1686,30 @@ pub(super) fn start_drag_if_pressed(
         (None, None)
     };
 
+    if path_handle_hit.is_none()
+        && adjust_handle_hit.is_none()
+        && rotate_hit.is_none()
+        && handle_hit.is_none()
+        && !modifiers.alt
+        && !modifiers.command
+        && let Some((object_id, pressed)) = super::hit_test::table_cell_press(editor, t, start_pos)
+    {
+        // Shift keeps the anchor, so Shift+drag extends the current range.
+        let anchor = match editor.ui.table_cell {
+            Some(cell) if modifiers.shift => cell,
+            _ => pressed,
+        };
+        editor.ui.canvas_drag = Some(CanvasDrag {
+            op: DragOp::TableCells { anchor, pressed },
+            object_id,
+            orig_frame: Rect::ZERO,
+            start_screen: start_pos,
+            frames: Vec::new(),
+            alt_duplicate: false,
+        });
+        return;
+    }
+
     if let Some((sel_id, path_id, point_index, orig_points, relative, obj_origin, press_offset)) =
         path_handle_hit
     {
@@ -1880,6 +1911,7 @@ pub(crate) fn active_drag_cursor(op: &DragOp, alt_duplicate: bool) -> Option<Cur
         DragOp::RegionResize(handle) => handle_cursor(*handle, 0.0),
         DragOp::TableBorder { column: true, .. } => CursorIcon::ResizeColumn,
         DragOp::TableBorder { column: false, .. } => CursorIcon::ResizeRow,
+        DragOp::TableCells { .. } => CursorIcon::Cell,
         DragOp::Marquee => return None,
     })
 }
@@ -2281,6 +2313,27 @@ pub(super) fn process_active_drag(
             }
         } else {
             apply_rotate_preview(items, &drag.object_id, rotation);
+        }
+        return;
+    }
+
+    if let DragOp::TableCells { anchor, pressed } = drag.op {
+        if primary_released || !primary_down {
+            editor.ui.canvas_drag = None;
+        }
+        let cell = editor
+            .session
+            .course
+            .slide(&editor.selection.slide)
+            .and_then(|slide| slide.object(&drag.object_id))
+            .and_then(|(object, _)| {
+                super::hit_test::table_cell_at_point(object, t.to_slide_pos(curr_screen))
+            });
+        if let Some(cell) = cell
+            && (cell != pressed || editor.ui.table_cell_focus.is_some())
+        {
+            editor.ui.table_cell = Some(anchor);
+            editor.ui.table_cell_focus = (cell != anchor).then_some(cell);
         }
         return;
     }

@@ -809,6 +809,7 @@ fn make_dummy_item(hit: Hit, rect: Rect) -> DrawItem {
         is_state_extra: false,
         anim: crate::compose::AnimLook::IDENTITY,
         group_anim: None,
+        stretch: false,
     }
 }
 
@@ -1655,6 +1656,7 @@ fn paint_button_hover_down_and_disabled_fills() {
         is_state_extra: false,
         anim: crate::compose::AnimLook::IDENTITY,
         group_anim: None,
+        stretch: false,
     };
     let item_btn_disabled = DrawItem {
         hit: Hit::Object("btn-dis".to_owned()),
@@ -1690,6 +1692,7 @@ fn paint_button_hover_down_and_disabled_fills() {
         is_state_extra: false,
         anim: crate::compose::AnimLook::IDENTITY,
         group_anim: None,
+        stretch: false,
     };
 
     let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 720.0));
@@ -2185,6 +2188,7 @@ fn paint_smoke_dimmed_item_does_not_panic() {
         is_state_extra: false,
         anim: crate::compose::AnimLook::IDENTITY,
         group_anim: None,
+        stretch: false,
     };
     let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 720.0));
     let t = SlideTransform::fit(screen, Size { w: 1280, h: 720 }).expect("fit");
@@ -2461,6 +2465,69 @@ fn a_full_crop_composes_exactly_like_no_crop() {
 }
 
 #[test]
+fn a_stretched_picture_fills_its_frame_and_a_crop_still_wins() {
+    let text = |extra: &str, crop: &str| {
+        format!(
+            r##"{{
+              "schema_version": 1,
+              "id": "course-stretch",
+              "title": "Stretch",
+              "slide_size": {{ "w": 1280, "h": 720 }},
+              "scenes": [{{
+                "id": "scene-1",
+                "title": "Scene",
+                "slides": [{{
+                  "id": "slide-1",
+                  "title": "Slide",
+                  "objects": [{{
+                    "id": "img1",
+                    "kind": {{ "type": "image", "src": "picture.png", "alt": "A view"{crop} }},
+                    "frame": {{ "x": 50, "y": 50, "w": 400, "h": 100 }}{extra}
+                  }}]
+                }}]
+              }}]
+            }}"##
+        )
+    };
+    let item = |json: String| {
+        let course = Course::from_json(&json).expect("valid course");
+        let object = course
+            .slide("slide-1")
+            .expect("slide")
+            .objects
+            .first()
+            .expect("image")
+            .clone();
+        compose_object(&object, "normal").expect("item")
+    };
+    let crop_of = |item: &DrawItem| match &item.visual {
+        Visual::Image { crop, .. } => *crop,
+        other => panic!("not an image: {other:?}"),
+    };
+
+    let fitted = item(text("", ""));
+    assert!(!fitted.stretch);
+    assert_eq!(crop_of(&fitted), None, "unset: aspect-fit as before");
+
+    let stretched = item(text(r#", "stretch": true"#, ""));
+    assert!(stretched.stretch);
+    assert_eq!(crop_of(&stretched), Some(crate::compose::WHOLE_SOURCE));
+    let screen = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(400.0, 100.0));
+    assert_eq!(
+        crate::paint::image_dest_rect(screen, (200.0, 100.0), crop_of(&stretched)),
+        Some(screen),
+        "the whole picture fills a frame of other proportions"
+    );
+
+    let cropped = item(text(
+        r#", "stretch": true"#,
+        r#", "crop": { "x": 0.25, "y": 0, "w": 0.5, "h": 1 }"#,
+    ));
+    let window = crop_of(&cropped).expect("crop kept");
+    assert!((window.min.x - 0.25).abs() < 1e-6 && (window.max.x - 0.75).abs() < 1e-6);
+}
+
+#[test]
 fn a_crop_passes_through_to_the_visual() {
     let text = r##"{
       "schema_version": 1,
@@ -2601,6 +2668,7 @@ fn painting_registers_texture_caches_failure_and_retain_drops() {
             is_state_extra: false,
             anim: crate::compose::AnimLook::IDENTITY,
             group_anim: None,
+            stretch: false,
         },
         DrawItem {
             hit: Hit::Object("img-missing".to_string()),
@@ -2633,6 +2701,7 @@ fn painting_registers_texture_caches_failure_and_retain_drops() {
             is_state_extra: false,
             anim: crate::compose::AnimLook::IDENTITY,
             group_anim: None,
+            stretch: false,
         },
     ];
 
@@ -3342,6 +3411,7 @@ fn paint_without_install_fonts_falls_back_without_panic() {
             hit: Hit::None,
             rect: egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(200.0, 50.0)),
             visual: Visual::Text {
+                fill: None,
                 runs: vec![crate::compose::ResolvedTextRun {
                     weight: None,
                     highlight: None,
@@ -3388,6 +3458,7 @@ fn paint_without_install_fonts_falls_back_without_panic() {
             is_state_extra: false,
             anim: crate::compose::AnimLook::IDENTITY,
             group_anim: None,
+            stretch: false,
         },
         DrawItem {
             hit: Hit::None,
@@ -3423,6 +3494,7 @@ fn paint_without_install_fonts_falls_back_without_panic() {
             is_state_extra: false,
             anim: crate::compose::AnimLook::IDENTITY,
             group_anim: None,
+            stretch: false,
         },
         DrawItem {
             hit: Hit::None,
@@ -3447,6 +3519,7 @@ fn paint_without_install_fonts_falls_back_without_panic() {
             is_state_extra: false,
             anim: crate::compose::AnimLook::IDENTITY,
             group_anim: None,
+            stretch: false,
         },
         DrawItem {
             hit: Hit::None,
@@ -3480,6 +3553,7 @@ fn paint_without_install_fonts_falls_back_without_panic() {
             is_state_extra: false,
             anim: crate::compose::AnimLook::IDENTITY,
             group_anim: None,
+            stretch: false,
         },
     ];
 
@@ -4043,6 +4117,7 @@ fn keyboard_focus_reaches_text_links() {
         .find(|object| object.id == "title")
         .expect("title");
     title.kind = ObjectKind::Text {
+        fill: None,
         text: "Go".into(),
         style: TextStyle::default(),
         runs: vec![TextRun {
@@ -4225,6 +4300,7 @@ fn plain_text_renders_as_one_run() {
         id: "t1".into(),
         name: "".into(),
         kind: coursecraft_course::ObjectKind::Text {
+            fill: None,
             text: "Simple text".into(),
             style: coursecraft_course::TextStyle::default(),
             runs: Vec::new(),
@@ -4263,6 +4339,7 @@ fn plain_text_renders_as_one_run() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     };
     let item = compose_object(&obj, "normal").expect("composed item");
     match item.visual {
@@ -8248,6 +8325,7 @@ fn a_diagonal_path_hits_its_line_not_its_bounding_box() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
     let player = Player::new(&course).expect("valid player");
     let items = compose(&player);
@@ -8330,6 +8408,7 @@ fn a_closed_filled_path_hits_inside_its_outline() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     };
     let item = compose_object(&object, "normal").expect("composed path");
     assert!(crate::compose::item_hit_test(&item, pos2(200.0, 200.0)));
@@ -8846,6 +8925,7 @@ fn paint_slider_checkbox_and_radio_use_the_accent() {
         is_state_extra: false,
         anim: crate::compose::AnimLook::IDENTITY,
         group_anim: None,
+        stretch: false,
     };
     let slider = make(
         Visual::Slider {
@@ -9762,6 +9842,7 @@ fn video_frame_draws_as_texture_instead_of_poster() {
             is_state_extra: false,
             anim: crate::compose::AnimLook::IDENTITY,
             group_anim: None,
+            stretch: false,
         }
     }
 
@@ -12650,6 +12731,7 @@ fn m47_s2_paint_button_label_contrasts_with_fill_and_states() {
         is_state_extra: false,
         anim: crate::compose::AnimLook::IDENTITY,
         group_anim: None,
+        stretch: false,
     };
 
     let paint_and_label_color = |item: &DrawItem,
@@ -15362,6 +15444,7 @@ fn m92_t3_table_object(
             rows,
             borders: coursecraft_course::TableBorders::default(),
             header_row,
+            plain_header: false,
             total_row,
             first_column,
             last_column,
@@ -15401,6 +15484,7 @@ fn m92_t3_table_object(
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     }
 }
 

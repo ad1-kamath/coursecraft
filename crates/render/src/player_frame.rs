@@ -62,6 +62,9 @@ const CAPTION_MENU_ROW: f32 = 30.0;
 const CAPTION_MENU_HEADER: f32 = 26.0;
 const CAPTION_MENU_WIDTH: f32 = 176.0;
 const TITLE_MAX: f32 = 280.0;
+/// The Submit button's label is cut past this width, and padded on each side.
+const SUBMIT_TEXT_MAX: f32 = 160.0;
+const SUBMIT_PAD: f32 = 14.0;
 const SEEK_MIN: f32 = 32.0;
 const SEEK_TRACK: f32 = 4.0;
 const SEEK_HANDLE: f32 = 6.0;
@@ -836,6 +839,7 @@ impl PlayerFrame {
                 (crate::focus::ChromeButton::Outline, layout.outline),
                 (crate::focus::ChromeButton::Previous, layout.previous),
                 (crate::focus::ChromeButton::Next, layout.next),
+                (crate::focus::ChromeButton::Submit, layout.submit),
                 (crate::focus::ChromeButton::Fullscreen, layout.fullscreen),
             ] {
                 if let Some(rect) = rect {
@@ -1941,6 +1945,7 @@ fn strip_has_focus(ui: &Ui) -> bool {
                 "outline",
                 "previous",
                 "next",
+                "submit",
                 "speed",
                 "fullscreen",
             ]
@@ -2303,6 +2308,7 @@ struct StripLayout {
     counter: Option<Rect>,
     previous: Option<Rect>,
     next: Option<Rect>,
+    submit: Option<Rect>,
     speed: Option<Rect>,
     fullscreen: Option<Rect>,
     title_text: String,
@@ -2343,6 +2349,7 @@ fn strip_width(
     show_replay: bool,
     show_speed: bool,
     show_fullscreen: bool,
+    submit_width: f32,
     logo_width: f32,
     seek_width: f32,
     title_width: f32,
@@ -2389,6 +2396,9 @@ fn strip_width(
     if show_nav {
         widths.push(STRIP_BUTTON);
         widths.push(STRIP_BUTTON);
+    }
+    if submit_width > 0.0 {
+        widths.push(submit_width);
     }
     if show_speed {
         widths.push(SPEED_BUTTON);
@@ -2458,6 +2468,16 @@ fn strip_layout(
         settings.show_captions && crate::media_driver::slide_has_captions(slide);
     let mut show_volume = settings.show_volume && started;
 
+    // Submit keeps its place while anything else can go: without it the
+    // learner could not answer.
+    let submit_text = course_submit_label(player);
+    let submit_width = if settings.submit_available() && started {
+        (measure(ui, submit_text, &title_font).min(SUBMIT_TEXT_MAX) + 2.0 * SUBMIT_PAD)
+            .max(STRIP_BUTTON)
+    } else {
+        0.0
+    };
+
     let mut show_title = settings.show_title;
     let mut show_counter = true;
     let mut show_volume_slider = show_volume;
@@ -2485,6 +2505,7 @@ fn strip_layout(
             show_replay,
             show_speed,
             show_fullscreen,
+            submit_width,
             logo_width,
             seek_width,
             title_width,
@@ -2536,6 +2557,7 @@ fn strip_layout(
         show_replay,
         show_speed,
         show_fullscreen,
+        submit_width,
         logo_width,
         0.0,
         title_width,
@@ -2562,6 +2584,7 @@ fn strip_layout(
         show_replay,
         show_speed,
         show_fullscreen,
+        submit_width,
         logo_width,
         seek_width,
         title_width,
@@ -2603,6 +2626,7 @@ fn strip_layout(
     let counter = show_counter.then(|| place(counter_width));
     let previous = show_nav.then(|| place(STRIP_BUTTON));
     let next = show_nav.then(|| place(STRIP_BUTTON));
+    let submit = (submit_width > 0.0).then(|| place(submit_width));
     let fullscreen = show_fullscreen.then(|| place(STRIP_BUTTON));
     // A right-to-left course reads the strip from the right: every control
     // mirrors inside the strip, so Play starts at the right edge, Next sits
@@ -2625,6 +2649,7 @@ fn strip_layout(
         counter,
         previous,
         next,
+        submit,
         fullscreen,
     ) = if rtl {
         let mirror = |r: Option<Rect>| r.map(|item| mirror_rect_x(item, rect));
@@ -2644,6 +2669,7 @@ fn strip_layout(
             mirror(counter),
             mirror(previous),
             mirror(next),
+            mirror(submit),
             mirror(fullscreen),
         )
     } else {
@@ -2663,6 +2689,7 @@ fn strip_layout(
             counter,
             previous,
             next,
+            submit,
             fullscreen,
         )
     };
@@ -2678,6 +2705,7 @@ fn strip_layout(
         outline: outline.is_some(),
         previous: previous.is_some(),
         next: next.is_some(),
+        submit: submit.is_some(),
         speed: speed.is_some(),
         fullscreen: fullscreen.is_some(),
         can_restart: false,
@@ -2700,6 +2728,7 @@ fn strip_layout(
         counter,
         previous,
         next,
+        submit,
         speed,
         fullscreen,
         title_text,
@@ -2710,6 +2739,66 @@ fn strip_layout(
         at_end: at_slide_end(player),
         visible,
     })
+}
+
+fn course_submit_label<'p>(player: &'p Player<'_>) -> &'p str {
+    player.course().chrome_string("submit")
+}
+
+/// The Submit button: the course accent with the label in it, faded while
+/// something sits over the question.
+fn draw_submit(
+    ui: &Ui,
+    player: &Player<'_>,
+    rect: Rect,
+    rtl: bool,
+    accent: Color32,
+    inputs: &mut Vec<Input>,
+) {
+    let enabled = player.can_submit();
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let resp = ui
+        .interact(rect, strip_id("submit"), sense)
+        .on_hover_text(player.course().chrome_string("submitTooltip"));
+    let resp = if enabled {
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        resp
+    };
+    let fill = if !enabled {
+        accent.gamma_multiply(0.4)
+    } else if resp.hovered() || resp.is_pointer_button_down_on() {
+        accent.lerp_to_gamma(contrasting_fg(accent), 0.12)
+    } else {
+        accent
+    };
+    // A little shorter than the strip, so it reads as a button on it.
+    let pill = rect.shrink2(vec2(
+        0.0,
+        (rect.height() - STRIP_BUTTON).max(0.0) * 0.5 + 2.0,
+    ));
+    ui.painter().rect_filled(pill, CornerRadius::same(8), fill);
+    let fg = contrasting_fg(accent);
+    let fg = if enabled { fg } else { fg.gamma_multiply(0.6) };
+    paint_truncated_text(
+        ui.painter(),
+        pill.center(),
+        Align2::CENTER_CENTER,
+        rtl,
+        course_submit_label(player),
+        FontId::new(SIZE_BODY, FontFamily::Name("inter".into())),
+        fg,
+        (rect.width() - 2.0 * SUBMIT_PAD).max(0.0) + 1.0,
+        None,
+    );
+    if resp.clicked() && enabled {
+        resp.request_focus();
+        inputs.push(Input::Submit);
+    }
 }
 
 /// The tallest the logo is drawn, and the widest, in points.
@@ -3592,6 +3681,10 @@ fn draw_secondary_controls(
     }
     if let Some(rect) = layout.next {
         focus.paint_chrome(ui, rect, &crate::focus::ChromeButton::Next, accent, bar);
+    }
+    if let Some(rect) = layout.submit {
+        draw_submit(ui, player, rect, layout.rtl, accent, inputs);
+        focus.paint_chrome(ui, rect, &crate::focus::ChromeButton::Submit, accent, bar);
     }
 
     let painter = painter_with(ui, layout.rect);

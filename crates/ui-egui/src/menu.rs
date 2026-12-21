@@ -1919,16 +1919,16 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
     {
         crate::panels::open_at(
             editor,
-            crate::dock::Panel::SizePosition,
-            Some(crate::panels::Section::Size),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectSize),
         );
         ui.close();
     }
     if menu_button(ui, tl!("Accessibility…"), None, true, None).clicked() {
         crate::panels::open_at(
             editor,
-            crate::dock::Panel::Accessibility,
-            Some(crate::panels::Section::A11yObject),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectA11y),
         );
         ui.close();
     }
@@ -2725,8 +2725,8 @@ fn render_open_window_menu_item(
             "edit.history" => editor.ui.show_history = true,
             _ => crate::panels::open_at(
                 editor,
-                crate::dock::Panel::Theme,
-                Some(crate::panels::Section::ThemeColors),
+                crate::dock::Panel::Properties,
+                Some(crate::panels::Section::CourseTheme),
             ),
         }
         ui.close();
@@ -3078,8 +3078,8 @@ fn render_extra_category_items(
         if ui.button("Theme…").clicked() {
             crate::panels::open_at(
                 editor,
-                crate::dock::Panel::Theme,
-                Some(crate::panels::Section::ThemeColors),
+                crate::dock::Panel::Properties,
+                Some(crate::panels::Section::CourseTheme),
             );
             ui.close();
         }

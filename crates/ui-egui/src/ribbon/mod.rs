@@ -33,7 +33,7 @@ use coursecraft_render::Icon;
 use egui::{Align2, FontId, Rect, Response, Sense, Ui, pos2, vec2};
 use serde_json::json;
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::{Editor, EditorRequest};
 use coursecraft_render::ThemePref;
 use spec::{Action, Group, Item, Kind, Menu, Tab, TabWhen, UiAction, UiMenu};
@@ -78,6 +78,8 @@ pub struct RibbonState {
     pub last_font_color: Option<String>,
     /// The colour Highlight applies when its main part is clicked. Unset: yellow.
     pub last_highlight: Option<String>,
+    /// The colour Text Fill applies when its main part is clicked. Unset: the theme accent.
+    pub last_fill: Option<String>,
     /// Last non-zero volume per `(slide_id, object_id)` for mute-toggle restore.
     pub last_media_volume: std::collections::HashMap<(String, String), f32>,
     /// Pinned ribbon item ids on the Quick Access Toolbar.
@@ -142,6 +144,7 @@ impl Default for RibbonState {
             in_feedback_layouts: false,
             last_font_color: None,
             last_highlight: None,
+            last_fill: None,
             last_media_volume: std::collections::HashMap::new(),
             quick_access: Vec::new(),
             text_key: None,
@@ -777,8 +780,8 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
             }
         }
         // Shape Effect and Button Effects write the base object, never a state.
-        UiAction::PanelAt(crate::dock::Panel::ShapeStyle, None) if state => Err(STATE),
-        UiAction::PanelAt(..) => Ok(()),
+        UiAction::EffectOptions if state => Err(STATE),
+        UiAction::PanelAt(..) | UiAction::EffectOptions => Ok(()),
         UiAction::Context(op) => contextual::available(editor, op),
         UiAction::Gallery(g) => gallery::available(editor, g),
         UiAction::InsertMaster => Ok(()),
@@ -794,13 +797,9 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         UiAction::DuplicateLayout => layout_edit_available(editor),
         UiAction::ApplyLayout => apply_layout_available(editor),
         UiAction::Effect(op) => gallery::effect_available(editor, op),
-        // The Comments panel also floats when docking is off, like a settings panel.
+        // The Comments panel also floats when docking is off, like a Tools panel.
         UiAction::Panel(crate::dock::Panel::Comments) => Ok(()),
-        UiAction::Panel(panel)
-            if crate::panels::family(panel) == crate::panels::Family::Settings =>
-        {
-            Ok(())
-        }
+        UiAction::Panel(panel) if crate::panels::family(panel).floats_undocked() => Ok(()),
         UiAction::MorePanels => Ok(()),
         UiAction::Panel(_) | UiAction::ResetPanels => {
             if editor.ui.dock.enabled {
@@ -953,11 +952,11 @@ fn run_ui(
         UiAction::AiQuestion => crate::ai_assess::open_question(editor),
         UiAction::Spelling => crate::spell_check::open(editor),
         UiAction::FormatInspector => {
-            crate::dock::request_inspector_tab(editor, InspectorTab::Format)
+            crate::dock::request_properties_tab(editor, PropertiesTab::Object)
         }
         // Its menu opens on click.
         UiAction::Arrange | UiAction::MorePanels => {}
-        UiAction::Player => editor.open_player_properties(),
+        UiAction::Player => editor.open_player_features(),
         UiAction::Preview => crate::toolbar::preview_slide(editor, requests),
         UiAction::Publish => editor.open_publish_dialog(),
         UiAction::SlideLayer => crate::toolbar::add_new_layer(editor),
@@ -1062,7 +1061,7 @@ fn run_ui(
         UiAction::CourseMap => {
             editor.flush_pending_edits();
             editor.ui.story_view = true;
-            crate::dock::request_inspector_tab(editor, crate::InspectorTab::Slide);
+            crate::dock::request_properties_tab(editor, crate::PropertiesTab::Slide);
         }
         UiAction::SlideView => {
             editor.ui.story_view = false;
@@ -1108,6 +1107,11 @@ fn run_ui(
         }
         UiAction::Panel(panel) => toggle_panel(editor, panel),
         UiAction::PanelAt(panel, section) => crate::panels::open_at(editor, panel, section),
+        UiAction::EffectOptions => crate::panels::open_at(
+            editor,
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectStyle),
+        ),
         UiAction::ResetPanels => crate::dock::reset(editor),
         UiAction::ThemeLight => set_theme(editor, ThemePref::Light, requests),
         UiAction::ThemeDark => set_theme(editor, ThemePref::Dark, requests),
@@ -1115,13 +1119,15 @@ fn run_ui(
         UiAction::SlideSize => editor.open_slide_size_dialog(),
         UiAction::Themes => crate::panels::open_at(
             editor,
-            crate::dock::Panel::Theme,
-            Some(crate::panels::Section::ThemeColors),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::CourseTheme),
         ),
         UiAction::ThemeFonts => crate::theme_dialog::open_theme_fonts_dialog(editor),
-        UiAction::SlideInspector => crate::dock::request_inspector_tab(editor, InspectorTab::Slide),
+        UiAction::SlideInspector => {
+            crate::dock::request_properties_tab(editor, PropertiesTab::Slide)
+        }
         UiAction::AnimateInspector => {
-            crate::dock::request_inspector_tab(editor, InspectorTab::Animate)
+            crate::dock::request_properties_tab(editor, PropertiesTab::Animations)
         }
         UiAction::AddMotionPath => {
             if let Some(object) = editor.selection.object.clone() {
@@ -1133,15 +1139,23 @@ fn run_ui(
                     .session
                     .course
                     .slide(&slide)
-                    .and_then(|s| s.object(&object))
-                    .map_or(0, |(o, _)| {
-                        crate::properties::path_start_at(playhead, &o.timing)
-                    });
+                    .and_then(|s| {
+                        let (o, layer) = s.object(&object)?;
+                        let duration_ms = layer
+                            .and_then(|id| s.layer(id))
+                            .map_or(s.duration_ms, |layer| layer.duration_ms);
+                        Some(crate::properties::path_start_at(
+                            playhead,
+                            &o.timing,
+                            duration_ms,
+                        ))
+                    })
+                    .unwrap_or(0);
                 editor.run(
                     "object.add_motion_path",
                     json!({ "slide": slide, "object": object, "start_ms": start_ms }),
                 );
-                crate::dock::request_inspector_tab(editor, InspectorTab::Animate);
+                crate::dock::request_properties_tab(editor, PropertiesTab::Animations);
             }
         }
         UiAction::Guide => crate::report::open_link(ctx, GUIDE_URL),
@@ -2266,10 +2280,7 @@ fn show_group(
             let name = craft_i18n::fmt(tl!("{group} settings"), &[("group", caption)]);
             let state = availability(editor, action, blocked);
             let resp = widgets::launcher(ui, r, &name, state.is_ok());
-            let help_line = craft_i18n::fmt(
-                tl!("Open the {group} settings panel."),
-                &[("group", caption)],
-            );
+            let help_line = launcher_help(action, caption);
             let tip = match &state {
                 Ok(()) => format!("{name}\n{help_line}"),
                 Err(reason) => format!("{name}\n{reason}"),
@@ -2284,6 +2295,19 @@ fn show_group(
     let r = inner.response.rect;
     separator(ui, r);
     r.width() + 8.0 + ui.spacing().item_spacing.x
+}
+
+/// The second line of a ↘ launcher's tooltip: where it opens.
+fn launcher_help(action: Action, caption: &str) -> String {
+    match action {
+        Action::Ui(UiAction::PanelAt(panel, _)) if panel != crate::dock::Panel::Properties => {
+            craft_i18n::fmt(
+                tl!("Open the {panel} panel."),
+                &[("panel", tl!(panel.label()))],
+            )
+        }
+        _ => craft_i18n::fmt(tl!("Open {group} in Properties."), &[("group", caption)]),
+    }
 }
 
 /// Whether the selection draws this control (contextual controls that only fit some objects,
@@ -2436,17 +2460,52 @@ fn control(
             widgets::large(ui, icon, label, enabled, item.kind.is_split(), selected)
         }
         Kind::Small | Kind::SmallSplit => {
-            widgets::small(ui, icon, label, enabled, selected, item.kind.is_split())
+            let state = (enabled, selected, item.kind.is_split());
+            match item.action {
+                // Borders shows the set its main part repeats.
+                Action::Ui(UiAction::Context(spec::ContextOp::TableBorders)) => {
+                    let set = editor.ui.table_pen.last_border.clone();
+                    let paint =
+                        |painter: &egui::Painter, rect: egui::Rect, color: egui::Color32| {
+                            crate::table_border_icons::paint_border_icon(
+                                painter,
+                                rect,
+                                &set,
+                                color,
+                                color.gamma_multiply(0.35),
+                            );
+                        };
+                    let look = widgets::SmallLook {
+                        paint: Some(&paint),
+                        bar: None,
+                    };
+                    widgets::small_with(ui, icon, label, state, look)
+                }
+                // Shading shows the colour its main part applies.
+                Action::Ui(UiAction::Context(spec::ContextOp::TableShading)) => {
+                    let look = widgets::SmallLook {
+                        paint: None,
+                        bar: Some(contextual::shading_bar(editor)),
+                    };
+                    widgets::small_with(ui, icon, label, state, look)
+                }
+                _ => widgets::small_with(ui, icon, label, state, widgets::SmallLook::default()),
+            }
         }
         Kind::Toggle => (widgets::toggle(ui, icon, label, enabled, selected), None),
         Kind::ToggleSplit => {
             let bar = match item.action {
                 Action::Text(spec::TextOp::Color) => Some(font_color_bar(editor)),
                 Action::Text(spec::TextOp::Highlight) => Some(highlight_bar(editor)),
+                Action::Text(spec::TextOp::Fill) => Some(fill_bar(editor)),
                 _ => None,
             };
             let (main, arrow) = widgets::toggle_split_bar(ui, icon, label, enabled, selected, bar);
             (main, Some(arrow))
+        }
+        Kind::Combo { width } if item.action == Action::Text(spec::TextOp::Size) => {
+            let (field, arrow) = size_field(editor, ui, label, width, enabled);
+            (field, Some(arrow))
         }
         Kind::Combo { width } => {
             let value = combo_text(editor, item.action);
@@ -2635,6 +2694,89 @@ pub(crate) fn combo_text(editor: &Editor, action: Action) -> String {
     }
 }
 
+/// A font size being typed on the ribbon, and what it is for.
+#[derive(Clone)]
+struct SizeDraft {
+    text: String,
+    original: String,
+    selection: crate::Selection,
+    /// The object whose text was being edited on the canvas.
+    editing: Option<String>,
+}
+
+/// Home › Font › Font size: type a size (Enter, Tab or a click elsewhere applies it, Escape
+/// leaves it), or pick one from the list.
+fn size_field(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    label: &str,
+    width: f32,
+    enabled: bool,
+) -> (egui::Response, egui::Response) {
+    let shown = combo_text(editor, Action::Text(spec::TextOp::Size));
+    let draft_id = ui.scope_id().with("font-size-draft");
+    let draft = ui.data(|d| d.get_temp::<SizeDraft>(draft_id));
+    let mut text = draft
+        .as_ref()
+        .map_or_else(|| shown.clone(), |d| d.text.clone());
+    let (field, arrow) = widgets::combo_edit(ui, label, &mut text, width, enabled);
+    let editing = |editor: &Editor| editor.ui.inline_edit.as_ref().map(|e| e.object.clone());
+    if field.gained_focus()
+        && let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), field.id)
+    {
+        // Typing replaces the size shown.
+        state
+            .cursor
+            .set_char_range(Some(egui::text::CCursorRange::two(
+                egui::text::CCursor::new(0),
+                egui::text::CCursor::new(text.chars().count()),
+            )));
+        state.store(ui.ctx(), field.id);
+    }
+    if field.has_focus() {
+        let draft = SizeDraft {
+            text,
+            ..draft.unwrap_or_else(|| SizeDraft {
+                text: String::new(),
+                original: shown,
+                selection: editor.selection.clone(),
+                editing: editing(editor),
+            })
+        };
+        ui.data_mut(|d| d.insert_temp(draft_id, draft));
+        return (field, arrow);
+    }
+    let Some(draft) = draft else {
+        return (field, arrow);
+    };
+    ui.data_mut(|d| d.remove::<SizeDraft>(draft_id));
+    let escaped = ui.input(|i| i.key_pressed(egui::Key::Escape));
+    // A size picked from the list replaces the typed one.
+    let on_list = ui
+        .input(|i| {
+            i.pointer
+                .any_down()
+                .then(|| i.pointer.interact_pos())
+                .flatten()
+        })
+        .and_then(|pos| ui.ctx().layer_id_at(pos))
+        .is_some_and(|layer| layer.order == egui::Order::Foreground);
+    if escaped || on_list || text == draft.original || editing(editor) != draft.editing {
+        return (field, arrow);
+    }
+    let Some(px) = editor.ui.prefs.text_unit.parse(&text) else {
+        return (field, arrow);
+    };
+    let px = (px as f32).clamp(1.0, coursecraft_course::MAX_TEXT_SIZE.min(400.0));
+    // The click that left the field may have changed the selection: the size is for the
+    // objects it was typed for.
+    let now = std::mem::replace(&mut editor.selection, draft.selection);
+    apply_text_change(editor, &crate::text_format::Change::Size(px));
+    editor.selection = now;
+    egui::Popup::close_all(ui.ctx());
+    (field, arrow)
+}
+
 /// The change a text control makes when clicked (controls with a menu make
 /// theirs from the menu).
 fn text_change(editor: &Editor, op: spec::TextOp) -> Option<crate::text_format::Change> {
@@ -2644,6 +2786,7 @@ fn text_change(editor: &Editor, op: spec::TextOp) -> Option<crate::text_format::
     Some(match op {
         TextOp::Color => Change::Color(last_font_color(editor)),
         TextOp::Highlight => Change::Highlight(Some(last_highlight(editor))),
+        TextOp::Fill => Change::Fill(Some(last_fill(editor))),
         TextOp::Grow => Change::Grow,
         TextOp::Shrink => Change::Shrink,
         TextOp::Bold => Change::Bold,
@@ -2694,6 +2837,22 @@ fn last_highlight(editor: &Editor) -> String {
         .unwrap_or_else(|| HIGHLIGHT_COLORS[0].1.to_owned())
 }
 
+/// The colour Text Fill applies from its main part: the last one picked, else the theme accent.
+fn last_fill(editor: &Editor) -> String {
+    editor
+        .ui
+        .ribbon
+        .last_fill
+        .clone()
+        .unwrap_or_else(|| editor.session.course.theme.accent.0.clone())
+}
+
+/// The bar under the Text Fill icon.
+fn fill_bar(editor: &Editor) -> egui::Color32 {
+    coursecraft_render::parse_color(&coursecraft_course::Color(last_fill(editor)))
+        .unwrap_or(egui::Color32::GRAY)
+}
+
 /// The bar under the Font Color icon.
 fn font_color_bar(editor: &Editor) -> egui::Color32 {
     coursecraft_render::parse_color(&coursecraft_course::Color(last_font_color(editor)))
@@ -2713,6 +2872,7 @@ fn apply_text_change(editor: &mut Editor, change: &crate::text_format::Change) -
     match change {
         Change::Color(hex) => editor.ui.ribbon.last_font_color = Some(hex.clone()),
         Change::Highlight(Some(hex)) => editor.ui.ribbon.last_highlight = Some(hex.clone()),
+        Change::Fill(Some(hex)) => editor.ui.ribbon.last_fill = Some(hex.clone()),
         _ => {}
     }
     crate::text_format::apply(editor, change)
@@ -2847,6 +3007,9 @@ fn text_menu(editor: &mut Editor, ui: &mut Ui, op: spec::TextOp) {
         TextOp::Highlight => {
             highlight_menu(editor, ui, &mut picked);
         }
+        TextOp::Fill => {
+            fill_menu(editor, ui, &mut picked);
+        }
         TextOp::Direction => {
             use coursecraft_course::TextDirection;
             for (label, direction) in [
@@ -2962,6 +3125,34 @@ fn highlight_menu(editor: &Editor, ui: &mut Ui, picked: &mut Option<crate::text_
     }
     if ui.button(tl!("No Colour")).clicked() {
         *picked = Some(crate::text_format::Change::Highlight(None));
+    }
+}
+
+/// Text Fill ▾: the theme colours, the palette, white and black, and No Fill.
+fn fill_menu(editor: &Editor, ui: &mut Ui, picked: &mut Option<crate::text_format::Change>) {
+    use crate::text_format::Change;
+    let theme = &editor.session.course.theme;
+    if let Some(hex) = crate::properties::swatch_row(
+        ui,
+        "Theme colours",
+        &crate::properties::theme_swatches(theme),
+    ) {
+        *picked = Some(Change::Fill(Some(hex)));
+    }
+    if let Some(hex) =
+        crate::properties::swatch_row(ui, "Palette", &crate::properties::palette_swatches(theme))
+    {
+        *picked = Some(Change::Fill(Some(hex)));
+    }
+    let standard: Vec<(String, String)> = [("White", "#FFFFFF"), ("Black", "#000000")]
+        .iter()
+        .map(|(name, hex)| (tl!(*name).to_owned(), (*hex).to_owned()))
+        .collect();
+    if let Some(hex) = crate::properties::swatch_row(ui, "Standard colours", &standard) {
+        *picked = Some(Change::Fill(Some(hex)));
+    }
+    if ui.button(tl!("No Fill")).clicked() {
+        *picked = Some(Change::Fill(None));
     }
 }
 
@@ -3412,7 +3603,7 @@ fn menu(
 }
 
 /// More panels ▾: every panel under its family heading, a check mark on the open ones.
-/// Docked panels need Docked Panels; settings panels float when docking is off.
+/// Docked panels need Docked Panels; Tools panels float when docking is off.
 fn more_panels_menu(editor: &mut Editor, ui: &mut Ui) {
     let docked = editor.ui.dock.enabled;
     for family in crate::panels::Family::ALL {
@@ -3422,9 +3613,8 @@ fn more_panels_menu(editor: &mut Editor, ui: &mut Ui) {
                 continue;
             }
             let mut open = crate::panels::is_shown(editor, panel);
-            let usable = docked
-                || family == crate::panels::Family::Settings
-                || panel == crate::dock::Panel::Comments;
+            let usable =
+                docked || family.floats_undocked() || panel == crate::dock::Panel::Comments;
             let resp = ui.add_enabled(usable, egui::Checkbox::new(&mut open, tl!(panel.label())));
             let resp = if usable {
                 resp

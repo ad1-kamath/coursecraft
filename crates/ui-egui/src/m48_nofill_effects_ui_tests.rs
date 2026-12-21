@@ -235,7 +235,12 @@ fn m48_s5_04_shape_style_panel_also_shows_notes_and_image_unaffected() {
     harness.editor.ui.dock.enabled = true;
     harness.editor.selection.set_many(["box-1"]);
     harness.idle_frame();
-    open_at(&mut harness.editor, Panel::ShapeStyle, Some(Section::Fill));
+    // The Shape Style panel's rows are Properties › Object › Style › More… (step 7).
+    open_at(
+        &mut harness.editor,
+        Panel::Properties,
+        Some(Section::ObjectStyle),
+    );
     for _ in 0..3 {
         harness.idle_frame();
     }
@@ -244,8 +249,8 @@ fn m48_s5_04_shape_style_panel_also_shows_notes_and_image_unaffected() {
         .editor
         .ui
         .dock
-        .rect(Panel::ShapeStyle)
-        .expect("Shape Style panel rect");
+        .rect(Panel::Properties)
+        .expect("Properties panel rect");
     for _ in 0..10 {
         if harness
             .find_text_in("Add a fill or outline to see the glow.", style_rect)

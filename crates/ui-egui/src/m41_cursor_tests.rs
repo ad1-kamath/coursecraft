@@ -1,7 +1,7 @@
 //! M41 task 6: Slide Properties mouse cursor row and the Mouse dialog.
 
 use crate::PendingImagePick;
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use coursecraft_course::{BuiltinCursor, Course, SlideCursor};
 use serde_json::json;
@@ -28,7 +28,7 @@ fn course(cursor: serde_json::Value) -> Course {
 #[test]
 fn slide_properties_mouse_cursor_row_opens_dialog_and_picks_builtin() {
     let mut h = TestHarness::new_with_size(course(json!(null)), (1280.0, 1000.0));
-    h.editor.ui.inspector_tab = InspectorTab::Slide;
+    h.editor.ui.properties_tab = PropertiesTab::Slide;
     h.frame(vec![]);
     // The row sits below the notes (so Narrate stays in the first
     // screenful); scroll the inspector until it paints.
@@ -174,7 +174,7 @@ fn long_cursor_filename_keeps_the_change_button_inside_slide_properties() {
         })),
         (1280.0, 1000.0),
     );
-    h.editor.ui.inspector_tab = InspectorTab::Slide;
+    h.editor.ui.properties_tab = PropertiesTab::Slide;
     h.frame(vec![]);
     let inspector = h.right_panel_rect();
     for _ in 0..8 {

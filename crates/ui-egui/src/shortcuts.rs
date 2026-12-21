@@ -575,7 +575,6 @@ impl Editor {
             || ui.report.open
             || ui.slide_size_dialog.open
             || ui.show_course_settings_window
-            || ui.player_properties.open
             || ui.show_theme_window
             || ui.paste_special.open
             || ui.focus_order.open
@@ -1030,6 +1029,26 @@ impl Editor {
         }
     }
 
+    /// Shift+Arrow on a table with a selected cell extends the range of cells.
+    fn table_cell_arrows(&mut self, ui: &mut Ui) {
+        if self.ui.last_active_area != ActiveArea::Canvas
+            || self.ui.table_cell.is_none()
+            || !crate::canvas::extend_table_cells(self, 0, 0)
+        {
+            return;
+        }
+        for (key, rows_step, columns_step) in [
+            (Key::ArrowLeft, 0, -1),
+            (Key::ArrowRight, 0, 1),
+            (Key::ArrowUp, -1, 0),
+            (Key::ArrowDown, 1, 0),
+        ] {
+            if ui.input_mut(|i| i.consume_key(Modifiers::SHIFT, key)) {
+                crate::canvas::extend_table_cells(self, rows_step, columns_step);
+            }
+        }
+    }
+
     fn handle_dialog_and_global_shortcuts(
         &mut self,
         ui: &mut Ui,
@@ -1123,7 +1142,7 @@ impl Editor {
             self.flush_pending_edits();
             self.ui.story_view = !self.ui.story_view;
             if self.ui.story_view {
-                crate::dock::request_inspector_tab(self, crate::InspectorTab::Slide);
+                crate::dock::request_properties_tab(self, crate::PropertiesTab::Slide);
             }
         }
 
@@ -1367,6 +1386,9 @@ impl Editor {
             };
             if let Some((_, nav)) = slide_nav {
                 self.navigate_slides(nav, shift);
+            }
+            if shift && !keys_blocked && !self.ui.story_view && !slide_list_keys {
+                self.table_cell_arrows(ui);
             }
             // In the Course map the arrows move the map selection instead.
             let left = !keys_blocked

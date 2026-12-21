@@ -1,7 +1,7 @@
 //! M27 Step D-6: Layers (D7.1–D7.10) and Question Editing, Banks & Result Slides (D8.1–D8.12).
 
 use crate::test_harness::TestHarness;
-use crate::{BottomTab, InspectorTab};
+use crate::{BottomTab, PropertiesTab};
 use coursecraft_course::{
     Action, CmpOp, Condition, Course, Event as CourseEvent, HotspotShape, QuestionKind,
     RevisitMode, Scoring, SeekMode, Trigger, Value, ValueSource,
@@ -1602,7 +1602,7 @@ fn d8_6_freeform_and_survey_kinds_likert_short_answer_essay() {
         )
         .expect("freeform correct_when");
     select_slide(&mut h, &f_slide);
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
     assert!(h.layout_report(1).findings.is_empty());

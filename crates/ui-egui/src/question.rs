@@ -117,6 +117,7 @@ pub struct QuestionState {
     pub one_per_target: bool,
     pub drop_states_on_submit: bool,
     pub correct_when: Option<Condition>,
+    pub object_feedback: Vec<coursecraft_course::ObjectFeedback>,
     /// The question's own frame, kept as authored; the panel does not edit it.
     pub frame: Option<coursecraft_course::Rect>,
     /// The object that shows the prompt, kept as authored; the panel does not edit it.
@@ -193,6 +194,7 @@ impl Default for QuestionState {
             one_per_target: true,
             drop_states_on_submit: false,
             correct_when: None,
+            object_feedback: Vec::new(),
             frame: None,
             prompt_object: None,
             input_object: None,
@@ -273,6 +275,7 @@ impl QuestionState {
             self.one_per_target = q.one_per_target;
             self.drop_states_on_submit = q.drop_states_on_submit;
             self.correct_when = q.correct_when.clone();
+            self.object_feedback = q.object_feedback.clone();
             self.frame = q.frame;
             self.prompt_object.clone_from(&q.prompt_object);
             self.input_object.clone_from(&q.input_object);
@@ -326,6 +329,7 @@ impl QuestionState {
             self.one_per_target = true;
             self.drop_states_on_submit = false;
             self.correct_when = None;
+            self.object_feedback.clear();
             self.frame = None;
             self.prompt_object = None;
             self.input_object = None;
@@ -374,6 +378,7 @@ impl QuestionState {
             one_per_target: self.one_per_target,
             drop_states_on_submit: self.drop_states_on_submit,
             correct_when: self.correct_when.clone(),
+            object_feedback: self.object_feedback.clone(),
             frame: self.frame,
             prompt_object: self.prompt_object.clone(),
             input_object: self.input_object.clone(),
@@ -697,7 +702,7 @@ pub fn show_question_tab(
         // A draw slide has no question of its own; its questions come from a bank.
         if slide.draw.is_some() {
             ui.label(crate::tl!(
-                "This slide draws questions from a bank. Edit the draw in the inspector."
+                "This slide draws questions from a bank. Edit the draw in Properties."
             ));
             return;
         }
@@ -754,16 +759,17 @@ fn show_question_editor_body(
     let mut structural: Vec<(&'static str, Json)> = Vec::new();
     let overlaps = prompt_overlap_names(&editor.session.course, slide_clone);
 
-    // A question can only be graded by a control the learner can click. A
-    // submit-event trigger is dead because no player control produces `submit`.
+    // A question can only be graded by a control the learner can click: a
+    // click trigger, or the player bar's Submit button where it shows. A
+    // submit-event trigger is dead without that button.
     let submit_triggers: Vec<&Trigger> = slide_clone
         .triggers
         .iter()
         .chain(slide_clone.layers.iter().flat_map(|l| l.triggers.iter()))
         .filter(|t| t.action == Action::SubmitQuestion && !t.disabled)
         .collect();
-    let needs_submit_button = submit_triggers.is_empty()
-        || submit_triggers
+    let needs_submit_button = !editor.session.course.bar_submits(slide_clone)
+        && submit_triggers
             .iter()
             .all(|trigger| trigger.when == Event::Submit);
 
@@ -1034,7 +1040,11 @@ fn show_prompt_and_choices(
             .desired_width(f32::INFINITY)
             .id_salt("question_prompt_edit"),
     );
-    editor.ui.question.prompt_edit_rect = Some(pr.rect);
+    // Both the Question tab and Properties › Slide draw this editor; one scrolled out of
+    // view does not take the tracked rect from the one on screen.
+    if ui.is_rect_visible(pr.rect) || editor.ui.question.prompt_edit_rect.is_none() {
+        editor.ui.question.prompt_edit_rect = Some(pr.rect);
+    }
     let enter =
         pr.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.command);
     if (pr.lost_focus() || enter)
@@ -1673,9 +1683,9 @@ pub(crate) fn show_numeric(
         }
     });
 
-    editor.ui.question.numeric_value_rects.clear();
-    editor.ui.question.numeric_upper_rects.clear();
-    editor.ui.question.numeric_remove_rects.clear();
+    let mut value_rects = Vec::with_capacity(n);
+    let mut upper_rects = Vec::with_capacity(n);
+    let mut remove_rects = Vec::with_capacity(n);
     let mut remove = None;
     for idx in 0..n {
         let saved = slide
@@ -1768,13 +1778,21 @@ pub(crate) fn show_numeric(
                 remove = Some(idx);
             }
         });
-        editor.ui.question.numeric_value_rects.push(value_rect);
-        editor.ui.question.numeric_upper_rects.push(upper_rect);
-        editor.ui.question.numeric_remove_rects.push(remove_rect);
+        value_rects.push(value_rect);
+        upper_rects.push(upper_rect);
+        remove_rects.push(remove_rect);
         let current = editor.ui.question.numeric_answers.get(idx).copied();
         if changed && current != saved {
             *committed = true;
         }
+    }
+    // Both the Question tab and Properties › Slide draw this editor; one scrolled out of
+    // view does not take the tracked rects from the one on screen.
+    let on_screen = value_rects.iter().flatten().any(|r| ui.is_rect_visible(*r));
+    if on_screen || value_rects.is_empty() || editor.ui.question.numeric_value_rects.is_empty() {
+        editor.ui.question.numeric_value_rects = value_rects;
+        editor.ui.question.numeric_upper_rects = upper_rects;
+        editor.ui.question.numeric_remove_rects = remove_rects;
     }
     if let Some(index) = remove {
         structural.push((
@@ -3085,19 +3103,47 @@ fn show_drag_drop(
              max_combo: f32,
              remove_item: &mut Option<String>,
              structural: &mut Vec<(&'static str, Json)>| {
-                let current_target_name = obj_name(&d.target);
+                let no_target = crate::tl!("No target (distractor)");
+                let current_target_name = d
+                    .target
+                    .as_deref()
+                    .map_or_else(|| no_target.to_string(), &obj_name);
                 ui.label("→");
                 let combo_w = (ui.available_width() - 34.0).clamp(90.0, max_combo);
                 crate::widgets::styled_combo(ui, format!("target_combo_{}", d.item), combo_w)
                     .truncate()
                     .selected_text(current_target_name)
                     .show_ui(ui, |ui| {
+                        // The last item with a target keeps it: the question
+                        // needs one right answer.
+                        let can_clear = drag_items
+                            .iter()
+                            .any(|other| other.item != d.item && other.target.is_some());
+                        let clear = ui
+                            .add_enabled(
+                                can_clear || d.target.is_none(),
+                                egui::Button::selectable(d.target.is_none(), no_target),
+                            )
+                            .on_hover_text(crate::tl!(
+                                "A wrong answer: it is right only when it stays off every target"
+                            ))
+                            .on_disabled_hover_text(crate::tl!("At least one item needs a target"));
+                        if clear.clicked() && d.target.is_some() {
+                            structural.push((
+                                "question.update_drag_item",
+                                serde_json::json!({
+                                    "slide": sid,
+                                    "item": d.item,
+                                    "target": null,
+                                }),
+                            ));
+                        }
                         for t_id in &target_candidates {
                             if t_id == &d.item {
                                 continue;
                             }
                             let name = obj_name(t_id);
-                            let is_selected = t_id == &d.target;
+                            let is_selected = d.target.as_ref() == Some(t_id);
                             if ui.selectable_label(is_selected, name).clicked() && !is_selected {
                                 structural.push((
                                     "question.update_drag_item",
@@ -3168,9 +3214,9 @@ fn show_drag_drop(
     if editor.ui.question.one_per_target {
         let mut seen: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
         let mut shared: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
-        for d in &drag_items {
-            if !seen.insert(d.target.as_str()) {
-                shared.insert(d.target.as_str());
+        for target in drag_items.iter().filter_map(|d| d.target.as_deref()) {
+            if !seen.insert(target) {
+                shared.insert(target);
             }
         }
         for target in shared {
@@ -3213,7 +3259,7 @@ fn show_drag_drop(
         if blocked.contains(&o.id) && !updated_targets.contains(&o.id) {
             continue;
         }
-        let is_required = drag_items.iter().any(|d| d.target == o.id);
+        let is_required = drag_items.iter().any(|d| d.target.as_ref() == Some(&o.id));
         let mut is_checked = updated_targets.contains(&o.id);
         let name = if o.name.is_empty() { &o.id } else { &o.name };
 

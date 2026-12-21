@@ -2,7 +2,7 @@
 //!
 //! Ordered P1 -> P2.
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use coursecraft_course::{BaseSlideView, Course, ObjectKind};
 use coursecraft_render::ThemeMode;
@@ -31,7 +31,7 @@ fn cc_1_multi_feature_undo_redo_stack_atomicity() {
     // 1. Change text Font size (A1)
     h.editor.selection.slide = "s-intro".into();
     h.editor.selection.object = Some("title".into());
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     let panel = h.right_panel_rect();
     let lbl = h.find_text_in("Font size", panel).expect("Font size");
@@ -78,7 +78,7 @@ fn cc_5_layers_and_states_matrix_across_m26_features() {
     h.editor.selection.slide = "s-intro".into();
     h.editor.selection.layer = Some("about".into());
     h.editor.selection.object = Some("about-text".into());
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 

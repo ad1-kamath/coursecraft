@@ -2,7 +2,7 @@
 //!
 //! Ordered P1 -> P2 -> P3.
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use crate::timeline_playback::{TimelineMedia, TimelinePlayback};
 use coursecraft_course::{Course, ObjectKind};
@@ -180,13 +180,13 @@ fn a7_2_empty_zero_byte_and_missing_media_video_safe() {
     h.editor.media.push("empty.mp4".into(), Arc::from(&[][..]));
     h.editor.selection.slide = "s1".into();
     h.editor.selection.object = Some("v-empty".into());
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     for _ in 0..6 {
         h.idle_frame();
     }
 
     let panel = h.right_panel_rect();
-    let auto_lbl = h.find_text_in("Autoplay", panel).expect("Autoplay");
+    let auto_lbl = h.scroll_right_panel_to("Autoplay").expect("Autoplay");
     h.click_at(pos2(panel.min.x + 150.0, auto_lbl.y));
     h.idle_frame();
 

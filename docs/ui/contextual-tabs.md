@@ -6,8 +6,8 @@
 > `CONTEXT_TABS` in `crates/ui-egui/src/ribbon/spec.rs`; `ribbon/contextual.rs` decides which ones
 > the selection shows and runs the controls that act on the selected object. The coloured caption
 > sits in the tab strip, left of its tabs. Built features that the ribbon doesn't reach yet are
-> drawn disabled with "Not available yet: …" and the reason, one of "ribbon wiring (use the Format inspector)" or "(use the Format inspector's media rows)"; the ↘
-> launchers open the matching settings panel or the Format inspector. **Slide Master mode is
+> drawn disabled with "Not available yet: …" and the reason, one of "ribbon wiring (use Properties › Object)" or "(use the media rows in Properties › Object)"; the ↘
+> launchers open the matching section of Properties (or the Grid and Guides panel). **Slide Master mode is
 > built** (2026-11-24): Master View opens on the Slide Master tab and the strip shows only Home,
 > Insert, Transitions, Animations, View and Help beside it (`MASTER_TAB`, `MASTER_STRIP`);
 > closing Master View goes back to Home. **Feedback Layouts is built** the same way
@@ -55,16 +55,16 @@ The text controls use the shared font picker described in [Panels](panels.md).
 | | Change Shape | SS | `shape.change_kind` | ✅ | the closed shapes of the shape gallery; keeps frame, fill, fill style, outline, effects and text; the shape's adjustment values go back to the new kind's defaults; refused when the shape holds text and the new kind is a line; one undo step |
 | | Edit Points | S | `ContextOp::EditPoints` | ✅ | a freeform (path) selected; not a `bezier` path (an imported vector graphic), which is moved and resized by its frame |
 | | Text Box | S | `object.add` `{text}` | ✅ | |
-| Shape Styles ↘ | style gallery | G | `object.apply_style` | ⛔ | drawn disabled ("the style gallery in the ribbon"); ↘ opens the Shape Style panel, which sets fill, outline and effects |
-| | Shape Fill | SS | `object.set_fill_style` | ✅ | opens the Shape Style panel at Fill |
-| | Shape Outline | SS | `object.update` `{outline}`, `object.set_outline_join` | ✅ | opens the Shape Style panel at Outline |
-| | Shape Effect | SS | `object.set_shadow`, `object.set_glow`, `object.set_effects` `{reflection, soft_edge, effect_3d}` | ✅ | drawn disabled while a state is being edited (Edit-State Mode: these effects belong to the base object); the whole control opens Shape Effects ▾: Shadow (four presets) and Glow (three sizes) for every selected object; Reflection (five presets), Soft Edges (five widths) and the 3-D Rotation, Bevel and Depth submenus (same presets as pictures) for the selected shapes and buttons, drawn disabled when none is selected; "No …" in each submenu is the reset; Options… opens the Shape Style panel, where the Format inspector's Effects section has the exact values |
+| Shape Styles ↘ | style gallery | G | `object.apply_style` | ⛔ | drawn disabled ("the style gallery in the ribbon"); ↘ opens Properties › Object › Style with More… open, which sets fill, outline and effects |
+| | Shape Fill | SS | `object.set_fill_style` | ✅ | opens Properties › Object › Style with More… open |
+| | Shape Outline | SS | `object.update` `{outline}`, `object.set_outline_join` | ✅ | opens Properties › Object › Style with More… open |
+| | Shape Effect | SS | `object.set_shadow`, `object.set_glow`, `object.set_effects` `{reflection, soft_edge, effect_3d}` | ✅ | drawn disabled while a state is being edited (Edit-State Mode: these effects belong to the base object); the whole control opens Shape Effects ▾: Shadow (four presets) and Glow (three sizes) for every selected object; Reflection (five presets), Soft Edges (five widths) and the 3-D Rotation, Bevel and Depth submenus (same presets as pictures) for the selected shapes and buttons, drawn disabled when none is selected; "No …" in each submenu is the reset; Options… (`UiAction::EffectOptions`) opens Properties › Object › Style with More… open, where the Effects rows have the exact values |
 | Arrange and Align | Arrange | SS | `object.reorder`, `group.set_interactive` | ✅ | Bring to Front/Forward, Send Backward/to Back, Group/Ungroup/Regroup, Make button from group / Remove button behaviour |
 | | Group | SS | `object.group`, `object.ungroup`, `object.regroup` | ✅ | |
 | | Make button from group / Remove button behaviour | S | `group.set_interactive` | ✅ | CourseCraft extra; shares button states and triggers across the selected group |
-| | Rotate | SS | `object.set_rotation`, `object.flip` | ✅ | opens the Size and Position panel at Rotate |
+| | Rotate | SS | `object.set_rotation`, `object.flip` | ✅ | opens Properties › Object › Size and Position |
 | | align grid (9) | S | `object.align`, `object.distribute`, `object.match_size` | ✅ | in the Arrange ▾ menu; Align to Slide toggle |
-| Size and Position ↘ | X, Y, Width, Height | N | `object.set_frame` | ✅ | number fields; one edit is one undo step; ↘ opens the Size and Position panel. The Lock box locks the object: its size, position, rotation and flip are disabled there (only Lock stays on), and it can't be text-edited or deleted until unlocked, and Lock aspect ratio shrinks both sides to stay under the size limit |
+| Size and Position ↘ | Position X/Y, Size W/H, rotation; More…: scale, aspect lock, flips, position from, lock | N | `object.set_frame` | ✅ | number fields; one edit is one undo step; ↘ opens Properties › Object › Size and Position. The Lock box (behind More…) locks the object: its size, position, rotation and flip are disabled there (only Lock stays on), and it can't be text-edited or deleted until unlocked, and Lock aspect ratio shrinks both sides to stay under the size limit |
 | Publish | Preview | LS | | ✅ | |
 
 ## Button Tools › Format
@@ -74,15 +74,15 @@ The text controls use the shared font picker described in [Panels](panels.md).
 | Action | On Click | L | `trigger.add` (on click) | ✅ | opens the trigger editor with the click event and this button pre-filled |
 | | Selection Group | LS | `object.set_button_set` | ✅ | opens Selection Group ▾ (`selection_group.rs`): Create (type a name, Enter or Create puts the selected buttons in that group), Add to ▸ (the groups already on the selection's layer), Remove from group; one undo step. Also in the object right-click menu as Selection group. Disabled with the reason when the selection spans layers (a group belongs to one layer). Joining a selection group automatically adds a theme-derived `Selected` state to any member that lacks one |
 | Button Icons | Icons | L | `ContextOp::ButtonIconPick`, then `button.set_icon` `{name, style}` | ✅ | opens the icon window on this button; the pick adds the icon or swaps the glyph |
-| | Align Icon | S | `button.set_icon` `{position}` | ✅ | cycles left, right, top, icon only; the Format inspector's Icon section has a position list |
-| | Icon Colour | S | `UiAction::PanelAt(Format, None)` | ✅ | opens the Format inspector's Icon section: colour field, "Follow label colour" |
+| | Align Icon | S | `button.set_icon` `{position}` | ✅ | cycles left, right, top, icon only; the Object tab's Icon section has a position list |
+| | Icon Colour | S | `UiAction::PanelAt(Properties, ObjectKind)` | ✅ | opens the Icon rows of Properties › Object › Behaviour: colour field, "Follow label colour" |
 | | Remove Icon | S | `button.set_icon` `{icon: null}` | ✅ | |
-| Button Styles ↘ | style gallery | G | `object.apply_style` | ⛔ | drawn disabled ("the style gallery in the ribbon"); ↘ opens Shape Style at Fill (button fills incl. picture fills, outline and effects, state edits included) |
-| | Button Fill | SS | `UiAction::PanelAt(ShapeStyle, Fill)` | ✅ | opens Shape Style at Fill |
-| | Button Border | SS | `button.set_outline`, `object.patch_state` `{outline, clear_outline}` | ✅ | the whole control opens Shape Style at Outline or Button Border ▾ (`button_border.rs`): No Border, Colour (course accent and seven swatches), Weight (1 to 12 px), Dashes (solid, dashed, dotted, dash and dot) and Options… (the Format inspector's Outline rows) for the selected buttons, one undo step; while a state of the one selected button is being edited (States tab, Edit-State Mode) a pick goes to that state, so hover, down, selected, visited and disabled can each carry their own border or hide it |
+| Button Styles ↘ | style gallery | G | `object.apply_style` | ⛔ | drawn disabled ("the style gallery in the ribbon"); ↘ opens Properties › Object › Style with More… open (button fills incl. picture fills, outline and effects, state edits included) |
+| | Button Fill | SS | `UiAction::PanelAt(Properties, ObjectStyle)` | ✅ | opens Properties › Object › Style with More… open |
+| | Button Border | SS | `button.set_outline`, `object.patch_state` `{outline, clear_outline}` | ✅ | the split's main part opens Properties › Object › Style with More… open; its ▾ opens Button Border ▾ (`button_border.rs`): No Border, Colour (course accent and seven swatches), Weight (1 to 12 px), Dashes (solid, dashed, dotted, dash and dot) and Options… (the Object tab's Outline rows) for the selected buttons, one undo step; while a state of the one selected button is being edited (States tab, Edit-State Mode) a pick goes to that state, so hover, down, selected, visited and disabled can each carry their own border or hide it |
 | | Button Effects | SS | as Shape Effect | ✅ | |
 | Arrange and Align | as Drawing Tools | | | ✅ | |
-| Size and Position ↘ | X, Y, Width, Height | N | `object.update` | ✅ | |
+| Size and Position ↘ | Position X/Y, Size W/H, rotation; More…: scale, aspect lock, flips, position from, lock | N | `object.update` | ✅ | ↘ opens Properties › Object › Size and Position |
 | Publish | Preview | LS | | ✅ | |
 
 Built-in button states (checked in M88, M93 & M96): a button has Normal as its own look, and a
@@ -102,20 +102,20 @@ Crop and Reset Picture act on one picture only.
 
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
-| Adjust ↘ | Brightness | SS | `image.set_style` `{adjust}` | ✅ | launcher opens the Media panel at Picture ✅; menu of five preview tiles (-40 % … +40 %) and Options… (the Format inspector has the exact percent) |
+| Adjust ↘ | Brightness | SS | `image.set_style` `{adjust}` | ✅ | launcher opens Properties › Object › Picture with More… open ✅; menu of five preview tiles (-40 % … +40 %) and Options… (Properties › Object has the exact percent) |
 | | Contrast | SS | `image.set_style` `{adjust}` | ✅ | as Brightness (`contrast` in code is the accessibility checker) |
-| | Recolour | SS | `image.set_style` `{adjust.recolor}` | ✅ | none, greyscale, sepia, faded (stored as `washout`), the course accent and five duotones, each tile showing the result; photos (PNG, JPEG, WebP, GIF first frame) only, SVG and icons are recoloured from the Format inspector (`course.recolor`) |
+| | Recolour | SS | `image.set_style` `{adjust.recolor}` | ✅ | none, greyscale, sepia, faded (stored as `washout`), the course accent and five duotones, each tile showing the result; photos (PNG, JPEG, WebP, GIF first frame) only, SVG and icons are recoloured from Properties › Object (`course.recolor`) |
 | | Replace Picture | SS | `object.update` `{src}` | ✅ | from a file (▾ From Media Library ⛔); a picture of another shape opens the Replace picture dialog (`replace_crop.rs`): Crop to fit (drag and size the kept area, `{crop}`) or Keep picture's shape (`object.set_frame`), one undo step |
 | | Reset Picture | SS | `object.set_crop` (clear) + reset size, `image.set_style` `{adjust, reflection, soft_edge, frame: null}` | ✅ | clears the crop, the adjustments, the reflection, the soft edge and any designer frame, back to the picture's own size; one undo step |
 | | Save as Picture | S | `ui:media.export` | ✅ | saves the picture file to disk (a download on the web) |
-| Picture Styles ↘ | style gallery | LS | `image.set_style` | ✅ | Designer row (18 vector frames) and Classic row (12 primitive combinations), plus Frame colour, Accent colour, Thickness and Remove style; ↘ opens Shape Style at Fill (picture frame, shape, adjustments, border and effects) |
+| Picture Styles ↘ | style gallery | LS | `image.set_style` | ✅ | Designer row (18 vector frames) and Classic row (12 primitive combinations), plus Frame colour, Accent colour, Thickness and Remove style; ↘ opens Properties › Object › Style with More… open (border; then picture frame, shape and effects; the adjustments are in Object › Picture) |
 | | Picture Shape | SS | `image.set_style` `{shape}` | ✅ | the closed shapes of the shape gallery as a mask; "Rectangle (no shape)" removes it |
 | | Picture Border | SS | `image.set_style` `{outline}` | ✅ | colours (course accent first), Weight, Dashes, No Border, Options… |
-| | Picture Effects | SS | `image.set_style` `{shadow, glow, reflection, soft_edge, effect_3d}` | ✅ | Shadow, Glow, Reflection (five presets), Soft Edges (five widths), 3-D Rotation (nine presets: Swing Left/Right, Lean Back/Forward, Corner Left/Right, Isometric Left/Right, Table Top), Bevel (Soft Round, Deep Round, Chiselled, Stepped) and Depth (Shallow, Medium, Deep), each pick merged into the picture's current 3-D look, and Options… (the Format inspector has the exact values) |
+| | Picture Effects | SS | `image.set_style` `{shadow, glow, reflection, soft_edge, effect_3d}` | ✅ | Shadow, Glow, Reflection (five presets), Soft Edges (five widths), 3-D Rotation (nine presets: Swing Left/Right, Lean Back/Forward, Corner Left/Right, Isometric Left/Right, Table Top), Bevel (Soft Round, Deep Round, Chiselled, Stepped) and Depth (Shallow, Medium, Deep), each pick merged into the picture's current 3-D look, and Options… (Properties › Object has the exact values) |
 | Arrange and Align | as Drawing Tools | | | ✅ | |
 | Size and Position ↘ | Zoom Picture | L | `image.set_style` `{zoomable}` | ✅ | toggle: the learner clicks, or presses Enter or Space on, the picture to see it enlarged (see "Zoom picture" in `docs/spec/triggers.md`) |
 | | Crop | L | `object.set_crop` | ✅ | starts crop mode on the canvas (`crop.rs`) |
-| | X, Y, Width, Height | N | `object.update` | ✅ | |
+| | Position X/Y, Size W/H | N | `object.update` | ✅ | rotation, scale and the rest are in Properties › Object › Size and Position |
 | Publish | Preview | LS | | ✅ | |
 
 ## Video Tools › Options
@@ -125,12 +125,12 @@ Mirrors Audio Tools plus video specifics.
 | Group | Control | Kind | Action | Status |
 |---|---|---|---|---|
 | Play | Preview | L | `ui:media.preview` | ⛔ drawn disabled ("playing one media object in the editor") |
-| Video Options ↘ | Volume | LS | `object.set_media` `{volume}` | ✅ wired (main click toggles mute/restore; ▾ picks 0%/25%/50%/75%/100% or opens Media › Video; dynamic speaker icon) |
+| Video Options ↘ | Volume | LS | `object.set_media` `{volume}` | ✅ wired (main click toggles mute/restore; ▾ picks 0%/25%/50%/75%/100% or opens Properties › Object › Video; dynamic speaker icon) |
 | | Video Editor | L | `ui:videoEditor` | ✅ desktop (`video_editor.rs`); disabled on web ("Video editing needs the desktop app") |
 | | Replace Video | SS | `object.update` `{src}` | ✅ wired |
 | | Export Video | S | `ui:media.export` | ✅ saves the video file to disk (a download on the web) |
 | | Show Video: On Slide / In New Window | SS | `object.set_media` `{new_window}` | ✅ wired (On slide / In new window) |
-| | Play Video: Automatically / When Clicked / From Trigger | C | `object.set_media` `{autoplay}` | ⛔ drawn disabled: use the Format inspector's media rows |
+| | Play Video: Automatically / When Clicked / From Trigger | C | `object.set_media` `{autoplay}` | ⛔ drawn disabled: use the media rows in Properties › Object |
 | | Video Controls: None / On hover / Always | SS | `object.set_media` `{controls}` | ✅ wired (None, On hover, Always) |
 | | Compression | SS | `object.set_media` `{compression}` | ✅ wired (Course setting, Original, High, Standard, Light) |
 | Closed Captions | Add Captions (L), Import / Export ▾ / Delete (S) | | `object.set_captions` | ✅ wired (Captions Editor, WebVTT or SRT import & export, delete) |
@@ -142,7 +142,7 @@ Mirrors Audio Tools plus video specifics.
 | Group | Control | Kind | Action | Status |
 |---|---|---|---|---|
 | Play | Preview | L | `ui:media.preview` | ⛔ drawn disabled ("playing one media object in the editor") |
-| Audio Options ↘ | Audio Volume | LS | `object.set_media` `{volume}` | ✅ wired (main click toggles mute/restore; ▾ picks 0%/25%/50%/75%/100% or opens Media › Audio; dynamic speaker icon) |
+| Audio Options ↘ | Audio Volume | LS | `object.set_media` `{volume}` | ✅ wired (main click toggles mute/restore; ▾ picks 0%/25%/50%/75%/100% or opens Properties › Object › Audio; dynamic speaker icon) |
 | | Audio Editor | L | `ui:audioEditor` | ✅ wired |
 | | Replace Audio | SS | `object.update` `{src}` | ✅ wired, from a file (▾ Record Mic, Text-to-Speech ⛔ here) |
 | | Export Audio | S | `ui:media.export` | ✅ saves the audio file to disk (a download on the web) |
@@ -155,22 +155,29 @@ Mirrors Audio Tools plus video specifics.
 
 CourseCraft already has the commands.
 
+Table Tools act on the selected cells. Click a cell of a table to select it, then Shift+click
+another cell, drag across cells, or press Shift+Arrow keys to select a rectangle of cells. A range
+grows to cover all of any merged cell it partly overlaps. The canvas shows the range with an accent
+fill and outline. Press Escape once to leave the cells (the table stays selected). While cells are
+selected, drag the table by its edge to move it. With no cell selected, the controls act on the
+whole table.
+
 | Tab | Group | Controls | Action | Status |
 |---|---|---|---|---|
-| Design | Table Style Options ↘ | Header Row (K), Banded Rows (K); ↘ opens Table › Style | `table.set_header_row`, `table.set_options` | ✅ wired |
-| | Table Styles ↘ | gallery: No Style, then 9 presets (Grid, Light 1–3, Medium 1–3, Dark 1–2) in the theme text, accent and palette colours; a pick clears the cells' own fills and edges; ↘ opens Table › Style | `table.set_style` | ✅ wired |
-| | | Shading ▾: colour picker, No Fill; the button repeats the last colour | `table.format_cells` `{fill}` | ✅ wired, on the selected cell or the whole table |
-| | | Borders ▾: All, Outside, Inside, Top, Bottom, Left, Right, Inside Horizontal, Inside Vertical, No Border; Pen Weight, Pen Colour | `table.format_cells` `{border, line}` | ✅ wired, on the selected cell or the whole table |
-| Layout | Rows & Columns ↘ | Insert Above/Below/Left/Right, Delete; ↘ opens Table › Layout | `table.insert_row`, `table.insert_column`, `table.delete_row`, `table.delete_column` | ✅ wired, at the selected cell |
-| | Merge ↘ | Merge Cells, Split Cells; ↘ opens Table › Layout (Merge right/down, Split cell) | `table.merge`, `table.split` | 🟡 Split ✅ wired; ribbon Merge needs a range of cells selected ⛔ (Table panel offers Merge right/down) |
-| | Cell Size ↘ | Height, Width of the selected cell's row and column (slide px; the others share the rest), Distribute Rows, Distribute Columns; ↘ opens Table › Layout | `table.resize` | ✅ wired |
-| | Alignment ↘ | Align Top, Center Vertically, Align Bottom; Cell Margins ▾ (Normal 6, None 0, Narrow 3, Wide 12 px); ↘ opens Table › Layout | `table.format_cells` `{valign, margins}` | ✅ wired, on the selected cell or the whole table |
+| Design | Table Style Options ↘ | Header Row (K), Banded Rows (K); ↘ opens Properties › Object › Table (More… open) | `table.set_header_row`, `table.set_options` | ✅ wired |
+| | Table Styles ↘ | gallery: No Style, then 9 presets (Grid, Light 1–3, Medium 1–3, Dark 1–2) in the theme text, accent and palette colours; a pick clears the cells' own fills and edges; ↘ opens Properties › Object › Table (More… open) | `table.set_style` | ✅ wired |
+| | | Shading ▾: theme, palette and recent colours on top, then the colour wheel, then No Fill; the button repeats the last colour and shows it as a bar under its icon | `table.format_cells` `{fill}` | ✅ wired, on the selected cells or the whole table |
+| | | Borders ▾: All, Outside, Inside, Top, Bottom, Left, Right, Inside Horizontal, Inside Vertical, No Border, each with a painted icon (`table_border_icons.rs`); Pen Weight and Pen Style (Solid, Dash, Dot, Dash-dot) with line previews, Pen Colour with its swatch; the button repeats the last set used and its icon shows that set | `table.format_cells` `{border, line}` | ✅ wired, on the selected cells or the whole table |
+| Layout | Rows & Columns ↘ | Insert Above/Below/Left/Right, Delete; ↘ opens Properties › Object › Table (More… open) | `table.insert_row`, `table.insert_column`, `table.delete_row`, `table.delete_column` | ✅ wired, at the selected cells: with a range, as many rows or columns as it spans, in one undo step (Delete keeps at least one) |
+| | Merge ↘ | Merge Cells, Split Cells; ↘ opens Properties › Object › Table (More… open) (Merge right/down, Split cell) | `table.merge`, `table.split` | ✅ wired: Merge Cells joins the selected range (enabled for two or more cells); Split Cells splits the selected merged cell |
+| | Cell Size ↘ | Height, Width of the selected cell's row and column (slide px; the others share the rest), Distribute Rows, Distribute Columns; ↘ opens Properties › Object › Table (More… open) | `table.resize` | ✅ wired |
+| | Alignment ↘ | Align Top, Center Vertically, Align Bottom; Cell Margins ▾ (Normal 6, None 0, Narrow 3, Wide 12 px); ↘ opens Properties › Object › Table (More… open) | `table.format_cells` `{valign, margins}` | ✅ wired, on the selected cells or the whole table |
 
 A new table starts with the Medium 2 style in the theme accent, a header row and banded rows.
 
 ## Icon Tools › Format
 
-Shown for a library icon (Insert › Icons, course-model.md › Icons). The Format inspector has the
+Shown for a library icon (Insert › Icons, course-model.md › Icons). Properties › Object has the
 matching **Icon** section (`icon_ui::inspector_section`): Icon name, Style, Fill, Outline (with
 Outline Colour and Outline Width), Background (None, Circle, Square, Rounded Square) with Background
 Colour, Padding and Background Border. Every edit there is one `icon.set`.
@@ -179,10 +186,10 @@ Colour, Padding and Background Border. Every edit there is one `icon.set`.
 |---|---|---|---|---|---|
 | Icon | Change Icon | L | `ContextOp::IconChange`, then `icon.set` `{name}` | ✅ | opens the Icons window on this icon; size, colours and triggers stay |
 | | Filled, Outlined, Round, Sharp | S | `icon.set` `{style}` | ✅ | on for the selected icons' style; disabled when an icon lacks the style |
-| Icon Styles ↘ | Icon Colours | L | `UiAction::PanelAt(Format, None)` | ✅ | opens the Format inspector's Icon section (fill, outline, background colours) |
+| Icon Styles ↘ | Icon Colours | L | `UiAction::PanelAt(Properties, ObjectKind)` | ✅ | opens the Icon rows of Properties › Object › Behaviour (fill, outline, background colours) |
 | | No Background, Circle, Square, Rounded Square | S | `icon.set` `{background}` | ✅ | keeps the background colour; a new background is white with 20% padding |
 | Arrange and Align | as Drawing Tools | | | ✅ | Rotate holds the flips (`object.set_rotation`, `object.flip`) |
-| Size ↘ | X, Y, Width, Height | N | `object.set_frame` | ✅ | ↘ opens the Size and Position panel |
+| Size ↘ | Position X/Y, Size W/H, rotation; More…: scale, aspect lock, flips, position from, lock | N | `object.set_frame` | ✅ | ↘ opens Properties › Object › Size and Position |
 | Publish | Preview | LS | | ✅ | |
 
 ## Spotlight Tools › Format
@@ -315,9 +322,9 @@ Master objects can carry custom paragraph entrance times. The Animations tab pre
 | | Preserve | T | `master.update` `{preserve}` | ✅ toggle, pressed while the master is preserved; a lock mark on preserved masters in the masters panel, whose **Delete unused masters** action (asking first, with the count) keeps them |
 | Master Layout | Insert Placeholder | LS | `master.add_placeholder` `{kind}` | ✅ ▾ Text, Picture, Media, Content (the button itself inserts Content); the placeholder draws dashed with its kind label in Master View |
 | | Title | K | `master.set_title_placeholder` `{enabled}` | ✅ checkbox, pressed while the master has a title placeholder; unticking removes it |
-| Edit Theme | Themes | G | `course.set_theme` | ✅ the theme gallery applies complete colour sets. The Theme panel edits the named colour slots and the heading and body font weights. |
+| Edit Theme | Themes | G | `course.set_theme` | ✅ the theme gallery applies complete colour sets. Properties › Course › Theme edits the named colour slots and the body font weight; Theme fonts… sets the heading and body pair. |
 | | Colours / Fonts | SS | as Design | as Design |
-| Background ↘ | Background Styles | SS | `slide.set_background` | ⛔ drawn disabled: ribbon wiring (`↘` opens Slide Properties at Background ✅) |
+| Background ↘ | Background Styles | SS | `slide.set_background` | ⛔ drawn disabled: ribbon wiring (`↘` opens Properties › Slide › Background ✅) |
 | | Hide Background Graphics | K | `slide.update` `{hide_master_graphics}`; in Master View `master.update` `{hide_master_graphics}` | ✅ outside Master View the same toggle as Design › Background; in Master View it is the selected layout's own flag (pressed while the layout hides its master's objects), disabled on a master with "Select a layout: a master has no master graphics to hide" |
 | Close | Close Master View | L | `ui:view.slide` | ✅ wired |
 

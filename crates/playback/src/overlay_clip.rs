@@ -28,6 +28,9 @@ pub struct VideoOverlayLayout<'a> {
     pub needs_still: bool,
     /// Whether the video is covered by a dialog layer (including feedback cards).
     pub covered_by_dialog: bool,
+    /// The object's `stretch`: the picture fills `rect` (`object-fit: fill`)
+    /// instead of being letterboxed inside it (`object-fit: contain`).
+    pub stretch: bool,
 }
 
 /// 2D linear transform `[a, b, c, d]` in CSS column-major order around an element's centre:

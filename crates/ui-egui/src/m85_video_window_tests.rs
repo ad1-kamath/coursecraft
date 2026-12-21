@@ -4,7 +4,7 @@ use coursecraft_course::ObjectKind;
 use coursecraft_engine::Session;
 use serde_json::json;
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::ribbon::contextual;
 use crate::ribbon::spec::{Action, CONTEXT_TABS, Context, ContextOp, Menu, UiMenu};
 use crate::test_harness::TestHarness;
@@ -25,7 +25,8 @@ fn video_new_window(h: &TestHarness, id: &str) -> bool {
 
 fn find_checkbox_on_row(h: &mut TestHarness, row_label: &str) -> egui::Pos2 {
     let label_y = h
-        .find_text(row_label)
+        .scroll_right_panel_to(row_label)
+        .or_else(|| h.find_text(row_label))
         .unwrap_or_else(|| panic!("row label '{row_label}' not found"))
         .y;
     h.last_widgets
@@ -125,7 +126,7 @@ fn m85_s8_ribbon_show_video_mode_and_inspector_toggle() {
     assert!(!video_new_window(&h, "vid1"));
 
     // Format inspector checkbox toggles new_window via object.set_media and supports undo.
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     let cb_pos = find_checkbox_on_row(&mut h, "Show in new window");
     h.click_at(cb_pos);

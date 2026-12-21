@@ -171,7 +171,7 @@ pub(crate) fn run(
         {
             s.insert("hide_from_menu".into(), json!(true));
         }
-        if let Some(player) = slide_player(root)
+        if let Some(player) = slide_player(root, &slide)
             && let Value::Object(s) = &mut slide
         {
             s.insert("player".into(), player);
@@ -333,6 +333,7 @@ pub(crate) fn run(
             c.insert("banks".into(), Value::Array(banks_json));
         }
         insert_theme_and_player(c, cx.pkg, &masters, &master_use);
+        insert_submit_label(c, &cx);
         if let Some((quiz, tracking)) = quiz_settings(&cx, &root) {
             c.insert("quiz".into(), quiz);
             if let Some(t) = tracking {
@@ -547,16 +548,22 @@ fn renamed(text: &str, names: &HashMap<&str, &str>) -> Option<String> {
 
 /// The slide's player overrides from its `navData`: a control the slide turns
 /// off. Previous and Next share one switch, hidden only when both are off (a
-/// question slide hides both and submits from its own button). A control the
+/// question slide hides both and shows Submit in their place). A control the
 /// slide keeps on needs no override: it shows only when the player shows it.
+/// Submit is the exception: it is off for the course, so a slide with a
+/// question that shows it turns it on.
 /// `@seek` is not read: a published package keeps the seekbar on slides that
 /// set it to `false`.
-fn slide_player(root: &Item) -> Option<Value> {
+fn slide_player(root: &Item, slide: &Value) -> Option<Value> {
     let nav = root.child("navData")?;
     let off = |name: &str| nav.attr(name).is_some_and(|v| v.trim() == "false");
     let mut player = serde_json::Map::new();
     if off("prev") && off("next") {
         player.insert("show_nav".into(), json!(false));
+    }
+    let has_question = slide.get("question").is_some_and(|q| !q.is_null());
+    if has_question && nav.attr("submit").is_some_and(|v| v.trim() == "true") {
+        player.insert("show_submit".into(), json!(true));
     }
     if off("menu") {
         player.insert("show_menu".into(), json!(false));
@@ -623,6 +630,17 @@ fn theme_from_master(palette: &colors::Palette, fonts: &Fonts) -> serde_json::Ma
         theme.insert("palette".into(), Value::Array(named));
     }
     theme
+}
+
+/// The project's own Submit label, the one label the player draws as text on its bar.
+fn insert_submit_label(course: &mut serde_json::Map<String, Value>, cx: &Ctx<'_>) {
+    let Some(label) = cx.player_strings.get("submit") else {
+        return;
+    };
+    let label: String = label.trim().chars().take(80).collect();
+    if !label.is_empty() && label != "Submit" {
+        course.insert("strings".into(), json!({ "submit": label }));
+    }
 }
 
 /// The course `theme` (from the master most slides use, plus the light or dark

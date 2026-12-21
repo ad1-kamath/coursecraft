@@ -249,6 +249,18 @@ pub fn large(
     (main, Some(arrow))
 }
 
+/// Paints a custom icon in its rect, in the given colour.
+pub type IconPainter<'a> = &'a dyn Fn(&Painter, Rect, Color32);
+
+/// Extras a [`small`] button can show: a painted icon in place of the glyph, and a
+/// colour bar under the icon (the colour the main part applies).
+#[derive(Default, Clone, Copy)]
+pub struct SmallLook<'a> {
+    /// Paints the icon in its 16 px rect, in the given colour.
+    pub paint: Option<IconPainter<'a>>,
+    pub bar: Option<Color32>,
+}
+
 /// A small button: icon and label in one row, optionally with a ▾.
 pub fn small(
     ui: &mut Ui,
@@ -258,6 +270,24 @@ pub fn small(
     selected: bool,
     split: bool,
 ) -> (Response, Option<Response>) {
+    small_with(
+        ui,
+        icon,
+        label,
+        (enabled, selected, split),
+        SmallLook::default(),
+    )
+}
+
+/// A [`small`] button with a [`SmallLook`]; `state` is (enabled, selected, split).
+pub fn small_with(
+    ui: &mut Ui,
+    icon: Icon,
+    label: &str,
+    state: (bool, bool, bool),
+    look: SmallLook<'_>,
+) -> (Response, Option<Response>) {
+    let (enabled, selected, split) = state;
     let p = palette(ui.ctx());
     let arrow_w = if split { SMALL_SPLIT_ARROW_W } else { 0.0 };
     let w = 24.0 + text_width(ui, label, SMALL_LABEL_SIZE) + 6.0 + arrow_w;
@@ -311,13 +341,37 @@ pub fn small(
         );
     }
     let col = if enabled { p.text } else { p.text_disabled };
-    paint_icon(
-        &painter,
-        pos2(rect.min.x + 12.0, rect.center().y),
-        icon,
-        SMALL_ICON,
-        col,
-    );
+    let icon_at = if look.bar.is_some() {
+        pos2(rect.min.x + 12.0, rect.center().y - 2.0)
+    } else {
+        pos2(rect.min.x + 12.0, rect.center().y)
+    };
+    match look.paint {
+        Some(paint) => paint(
+            &painter,
+            Rect::from_center_size(icon_at, vec2(SMALL_ICON, SMALL_ICON)),
+            col,
+        ),
+        None => paint_icon(&painter, icon_at, icon, SMALL_ICON, col),
+    }
+    if let Some(color) = look.bar {
+        let color = if enabled {
+            color
+        } else {
+            color.gamma_multiply(0.4)
+        };
+        let bar_rect = Rect::from_min_max(
+            pos2(rect.min.x + 4.0, rect.max.y - 5.0),
+            pos2(rect.min.x + 20.0, rect.max.y - 2.0),
+        );
+        painter.rect_filled(bar_rect, CornerRadius::same(1), color);
+        painter.rect_stroke(
+            bar_rect,
+            CornerRadius::same(1),
+            Stroke::new(1.0, p.border),
+            egui::StrokeKind::Outside,
+        );
+    }
     painter.text(
         pos2(rect.min.x + 24.0, rect.center().y),
         Align2::LEFT_CENTER,
@@ -512,6 +566,73 @@ pub fn combo_field_with_elide(
 /// A text field with a ▾ (font family, size) showing `text`.
 pub fn combo_field(ui: &mut Ui, name: &str, text: &str, width: f32, enabled: bool) -> Response {
     combo_field_with_elide(ui, name, text, width, enabled).0
+}
+
+/// A field to type in with a ▾ beside it, drawn like [`combo_field`]. Returns the text field
+/// and the ▾.
+pub fn combo_edit(
+    ui: &mut Ui,
+    name: &str,
+    text: &mut String,
+    width: f32,
+    enabled: bool,
+) -> (Response, Response) {
+    let p = palette(ui.ctx());
+    let (rect, outer) = ui.allocate_exact_size(vec2(width, SMALL_H), Sense::hover());
+    let split = rect.max.x - 16.0;
+    let field_rect = Rect::from_min_max(rect.min, pos2(split, rect.max.y));
+    let arrow_rect = Rect::from_min_max(pos2(split, rect.min.y), rect.max);
+    let radius = CornerRadius::same(coursecraft_render::RADIUS_SM as u8);
+    ui.painter().rect_filled(rect.shrink(1.0), radius, p.input);
+    let col = if enabled { p.text } else { p.text_disabled };
+    let field = ui
+        .scope_builder(
+            egui::UiBuilder::new()
+                .id_salt(("combo-edit", name))
+                .max_rect(field_rect),
+            |ui| {
+                ui.add_enabled_ui(enabled, |ui| {
+                    ui.add_sized(
+                        field_rect.size(),
+                        egui::TextEdit::singleline(text)
+                            .id(outer.id.with("field"))
+                            .frame(egui::Frame::NONE)
+                            .font(FontId::proportional(SMALL_LABEL_SIZE))
+                            .text_color(col)
+                            .align(egui::Align2::LEFT_CENTER)
+                            .margin(egui::Margin {
+                                left: 6,
+                                right: 0,
+                                top: 0,
+                                bottom: 0,
+                            }),
+                    )
+                })
+                .inner
+            },
+        )
+        .inner;
+    field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, enabled, name));
+    let arrow = ui.interact(arrow_rect, outer.id.with("arrow"), sense(enabled));
+    arrow.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Button, enabled, format!("{name} options"))
+    });
+    let hot = enabled && ui.is_enabled() && (field.hovered() || arrow.hovered());
+    ui.painter().rect_stroke(
+        rect.shrink(1.0),
+        radius,
+        Stroke::new(1.0, if hot { p.border_strong } else { p.border }),
+        egui::StrokeKind::Inside,
+    );
+    crate::widgets::paint_focus_ring(ui, rect, radius, &field);
+    chevron(
+        ui.painter(),
+        pos2(rect.max.x - 8.0, rect.center().y),
+        2.8,
+        p.text_secondary,
+    );
+    let arrow = finish(ui, arrow, arrow_rect, radius, enabled);
+    (field, arrow)
 }
 
 /// The ↘ launcher at the right of a group caption.

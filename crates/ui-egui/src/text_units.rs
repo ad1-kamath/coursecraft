@@ -127,7 +127,9 @@ impl TextUnit {
         mixed: bool,
     ) -> egui::Response {
         let shown = self.to_display(*value_px);
-        let mut display = f64::from(shown);
+        // A mixed field stands on a value nobody set: typing that very number is an edit too, so
+        // the field starts a hair off it.
+        let mut display = f64::from(shown) + if mixed { 0.001 } else { 0.0 };
         let per = self.px_per_unit();
         let (lo, hi) = (
             f64::from(*range.start() / per),
@@ -148,7 +150,7 @@ impl TextUnit {
                 .custom_parser(move |s| this.parse_display(s)),
         );
         let new = display as f32;
-        if new.is_finite() && new != shown {
+        if r.changed() && new.is_finite() && new != shown {
             *value_px = self.from_display(new).clamp(*range.start(), *range.end());
         }
         r
@@ -203,6 +205,7 @@ mod tests {
         text.id = "tu".into();
         text.states.clear();
         text.kind = ObjectKind::Text {
+            fill: None,
             text: "Hello".into(),
             style: TextStyle {
                 size,
@@ -220,7 +223,7 @@ mod tests {
         h.editor.set_text_unit(unit);
         h.editor.selection.slide = "s-intro".into();
         h.editor.selection.object = Some("tu".into());
-        h.editor.ui.inspector_tab = crate::properties::InspectorTab::Format;
+        h.editor.ui.properties_tab = crate::properties::PropertiesTab::Object;
         h.idle_frame();
         h.idle_frame();
         h
@@ -365,11 +368,12 @@ mod tests {
         h.editor.set_text_unit(TextUnit::Points);
         h.editor.selection.slide = "s-intro".into();
         h.editor.selection.object = Some("tm".into());
-        h.editor.ui.inspector_tab = crate::properties::InspectorTab::Format;
+        h.editor.ui.properties_tab = crate::properties::PropertiesTab::Object;
         h.idle_frame();
         h.idle_frame();
-        let panel = h.right_panel_rect();
-        let field = h.find_text_in("12.8 pt", panel).expect("timer size field");
+        let field = h
+            .scroll_right_panel_to("12.8 pt")
+            .expect("timer size field");
         let rev = h.editor.session.revision;
         blur(&mut h, field);
         let (obj, _) = h

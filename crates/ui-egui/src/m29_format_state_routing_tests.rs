@@ -4,7 +4,7 @@
 
 use crate::guard_counters as gc;
 use crate::test_harness::TestHarness;
-use crate::{EditorRequest, InspectorTab, PendingImagePick};
+use crate::{EditorRequest, PendingImagePick, PropertiesTab};
 use coursecraft_course::{Course, ObjectKind, ShapeKind, StateDef};
 use coursecraft_render::Icon;
 use egui::{Event, Key, Modifiers, PointerButton, pos2, vec2};
@@ -81,7 +81,7 @@ fn s6_course() -> Course {
 
 fn enter_edit_state(h: &mut TestHarness, object_id: &str, state_name: &str) {
     h.editor.selection.set_many([object_id.to_owned()]);
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.editor.enter_edit_state("s1", object_id, state_name);
     h.idle_frame();
 }
@@ -138,9 +138,15 @@ fn u09_format_inspector_routes_shape_and_effect_overrides_to_patch_state() {
         "changing Opacity in Edit-State Mode must patch state.opacity"
     );
 
+    // The flips sit behind Size and Position's More….
+    h.editor
+        .ui
+        .panels
+        .sections
+        .set_more_open(crate::panels::Section::ObjectSize, true);
     // Scroll Format inspector until Rotation is visible in the viewport.
     let inspector = h.right_panel_rect();
-    for _ in 0..8 {
+    for _ in 0..20 {
         if h.find_text_in("Rotation", inspector).is_some() {
             break;
         }
@@ -222,7 +228,7 @@ fn u09_format_inspector_routes_image_shape_to_patch_state() {
 
     // Image shape combo should be present in Image Format inspector.
     let shape_combo = h
-        .find_text("Rectangle")
+        .scroll_right_panel_to("Rectangle")
         .expect("Image shape combo should show Rectangle by default");
     h.click_at(shape_combo);
     h.idle_frame();
@@ -375,7 +381,7 @@ fn u13_image_picker_in_edit_state_mode_sets_clears_and_reuses_state_src() {
 
     let inspector = egui::Rect::from_min_max(pos2(980.0, 0.0), pos2(1280.0, 720.0));
     let choose = h
-        .find_text_in("Choose image…", inspector)
+        .scroll_right_panel_to("Choose image…")
         .expect("Choose image… button in Image Format inspector during Edit-State Mode");
     let reqs = h.click_at_requests(choose);
     assert_eq!(reqs, vec![EditorRequest::PickImage]);

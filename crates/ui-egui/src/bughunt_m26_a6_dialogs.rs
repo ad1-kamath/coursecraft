@@ -177,10 +177,10 @@ fn a6_3_shapes_gallery_filtered_close_reopens_full_size() {
 
 #[test]
 fn a6_4_sweep_other_dialogs_reopen_full_size() {
-    let cases: [(&str, &str, &str); 6] = [
+    // Project › Theme… opens Properties › Course › Theme, not a dialog.
+    let cases: [(&str, &str, &str); 5] = [
         ("Insert", "Web object…", "Insert web object"),
         ("File", "Slide size…", "Slide size"),
-        ("Project", "Theme…", "Theme"),
         ("Project", "Course settings…", "Course settings"),
         ("File", "Publish…", "Publish course"),
         ("Edit", "Find and replace…", "Find and Replace"),
@@ -202,11 +202,7 @@ fn a6_4_sweep_other_dialogs_reopen_full_size() {
             "{title} 1st open too small: {r1:?}"
         );
 
-        if title == "Theme" {
-            crate::panels::close(&mut h.editor, crate::dock::Panel::Theme);
-        } else {
-            h.press(Key::Escape, Modifiers::NONE);
-        }
+        h.press(Key::Escape, Modifiers::NONE);
         h.idle_frame();
 
         let m2 = h.find_text(menu).unwrap();
@@ -228,8 +224,7 @@ fn a6_4_sweep_other_dialogs_reopen_full_size() {
 
 #[test]
 fn a6_9_fixed_footer_dialogs_on_short_screen_reopen_unclipped() {
-    let cases: [(&str, &str, &str); 3] = [
-        ("Project", "Theme…", "Theme"),
+    let cases: [(&str, &str, &str); 2] = [
         ("Project", "Course settings…", "Course settings"),
         ("File", "Slide size…", "Slide size"),
     ];
@@ -253,11 +248,7 @@ fn a6_9_fixed_footer_dialogs_on_short_screen_reopen_unclipped() {
             rep1.findings
         );
 
-        if title == "Theme" {
-            crate::panels::close(&mut h.editor, crate::dock::Panel::Theme);
-        } else {
-            h.press(Key::Escape, Modifiers::NONE);
-        }
+        h.press(Key::Escape, Modifiers::NONE);
         h.idle_frame();
 
         let m2 = h.find_text(menu).unwrap_or_else(|| panic!("menu2 {menu}"));
@@ -378,15 +369,11 @@ fn a6_8_alternating_between_two_dialogs_no_bleed() {
     h.press(Key::Escape, Modifiers::NONE);
     h.idle_frame();
 
-    let slide_menu = h.find_text("Project").expect("Project");
-    h.click_at(slide_menu);
-    h.idle_frame();
-    let theme = h.find_text("Theme…").expect("Theme…");
-    h.click_at(theme);
+    h.editor.ui.show_theme_window = true;
     h.idle_frame();
     h.idle_frame();
     assert!(dialog_rect(&mut h, "Theme").height() >= 100.0);
-    crate::panels::close(&mut h.editor, crate::dock::Panel::Theme);
+    h.editor.ui.show_theme_window = false;
     h.idle_frame();
 
     open_insert_interaction(&mut h);

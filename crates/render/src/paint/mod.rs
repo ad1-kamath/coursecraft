@@ -1500,12 +1500,20 @@ fn paint_single_item(
             paragraphs,
             autofit,
             outline,
+            fill,
             wrap,
             insets,
             direction,
             columns,
             column_gap,
         } => {
+            if let Some(fill) = fill {
+                item_painter.rect_filled(
+                    screen_rect,
+                    egui::CornerRadius::ZERO,
+                    apply_dim(*fill, item.dimmed, op),
+                );
+            }
             if let Some(outline) = outline {
                 let resolved = ResolvedOutline {
                     color: apply_dim(outline.color, item.dimmed, op),
@@ -2451,13 +2459,21 @@ fn paint_single_item(
                         Hit::Object(id) => Some(id.clone()),
                         _ => None,
                     };
+                    if let Some(object) = &object {
+                        source.request_video_width(
+                            object,
+                            screen_rect.width() * painter.pixels_per_point(),
+                        );
+                    }
                     if let Some(object) = object
                         && let Some(frame) = source.video_frame(&object)
                         && let Some(view) = cache.video_texture(painter.ctx(), &object, &frame)
                         && let MediaView::Ready { texture, size } = view
                     {
                         let tex_size = (size[0] as f32, size[1] as f32);
-                        if let Some(dest_rect) = image_dest_rect(screen_rect, tex_size, None) {
+                        if let Some(dest_rect) =
+                            image_dest_rect(screen_rect, tex_size, item.stretch.then_some(FULL_UV))
+                        {
                             let tint = apply_dim(Color32::WHITE, item.dimmed, op);
                             item_painter.image(texture.id(), dest_rect, FULL_UV, tint);
                             drawn_frame = true;
@@ -2470,7 +2486,9 @@ fn paint_single_item(
                         cache.texture_for(painter.ctx(), poster_src, *source, target_px)
                     {
                         let tex_size = (size[0] as f32, size[1] as f32);
-                        if let Some(dest_rect) = image_dest_rect(screen_rect, tex_size, None) {
+                        if let Some(dest_rect) =
+                            image_dest_rect(screen_rect, tex_size, item.stretch.then_some(FULL_UV))
+                        {
                             let tint = apply_dim(Color32::WHITE, item.dimmed, op);
                             item_painter.image(texture.id(), dest_rect, FULL_UV, tint);
                             drawn_frame = true;
@@ -2608,7 +2626,9 @@ fn paint_single_item(
                             cache.video_texture(painter.ctx(), object, &frame)
                     {
                         let tex_size = (size[0] as f32, size[1] as f32);
-                        if let Some(dest_rect) = image_dest_rect(screen_rect, tex_size, None) {
+                        if let Some(dest_rect) =
+                            image_dest_rect(screen_rect, tex_size, item.stretch.then_some(FULL_UV))
+                        {
                             let tint = apply_dim(Color32::WHITE, item.dimmed, op);
                             item_painter.image(texture.id(), dest_rect, FULL_UV, tint);
                             drawn_thumb = true;

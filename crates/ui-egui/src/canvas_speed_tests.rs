@@ -1,7 +1,7 @@
 //! Headless tests for M24 Step 5: faster canvas work and multi-select editing.
 
 use crate::ZoomLevel;
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use coursecraft_course::{Color, Course, FillStyle, GradientStop, ObjectKind};
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
@@ -286,7 +286,7 @@ fn multi_select_opacity_sets_both_objects() {
         .editor
         .selection
         .set_many(vec!["title".to_owned(), "btn-start".to_owned()]);
-    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness.editor.ui.properties_tab = PropertiesTab::Object;
     harness.idle_frame();
     harness.idle_frame();
 
@@ -358,7 +358,7 @@ fn multi_select_button_fill_preserves_gradient_fill_style() {
         .editor
         .selection
         .set_many(vec!["btn-start".to_owned(), "btn-second".to_owned()]);
-    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness.editor.ui.properties_tab = PropertiesTab::Object;
     harness.idle_frame();
     harness.idle_frame();
 

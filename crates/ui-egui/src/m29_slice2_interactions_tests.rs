@@ -3,7 +3,7 @@
 //! and copy/paste/duplicate/template preservation of widened states (`E-15`).
 
 use crate::test_harness::TestHarness;
-use crate::{BottomTab, InspectorTab};
+use crate::{BottomTab, PropertiesTab};
 use coursecraft_course::{Course, FillStyle, StateDef};
 
 fn png_bytes(val: u8) -> Vec<u8> {
@@ -360,8 +360,8 @@ fn e15_copy_paste_duplicate_and_template_preserve_widened_state_overrides() {
         .expect("template slide Visited Card");
     assert_widened_visited(&tpl_obj.states[0]);
 
-    // Keep InspectorTab referenced so clippy is happy if unused in other tests.
-    let _ = InspectorTab::Format;
+    // Keep PropertiesTab referenced so clippy is happy if unused in other tests.
+    let _ = PropertiesTab::Object;
 }
 
 fn assert_widened_visited(st: &StateDef) {

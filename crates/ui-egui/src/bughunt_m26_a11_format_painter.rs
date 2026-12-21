@@ -423,6 +423,7 @@ fn a11_6_arming_paint_while_inline_edit_open_commits_text() {
             h: 60.0,
         },
         kind: ObjectKind::Text {
+            fill: None,
             text: "Hi".into(),
             style: TextStyle {
                 size: 32.0,

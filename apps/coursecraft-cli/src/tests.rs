@@ -3823,7 +3823,8 @@ fn simulate_scores_by_choice_with_negative_points_and_max() {
             .expect("write inputs");
         let mut out = Vec::new();
         let mut err = Vec::new();
-        run_simulate(&course_path, &inputs_path, 0, false, &mut out, &mut err).expect("simulate");
+        let _ = run_simulate(&course_path, &inputs_path, 0, false, &mut out, &mut err)
+            .expect("simulate");
         String::from_utf8(out).expect("utf8")
     };
     // Both right answers: 4 + 3 of a possible 7 (the question's own 99 is not used).
@@ -3896,7 +3897,8 @@ fn simulate_feedback_layer_go_to_jumps_when_the_layer_ends() {
     .expect("write inputs");
     let mut out = Vec::new();
     let mut err = Vec::new();
-    run_simulate(&course_path, &inputs_path, 0, false, &mut out, &mut err).expect("simulate");
+    let _ =
+        run_simulate(&course_path, &inputs_path, 0, false, &mut out, &mut err).expect("simulate");
     let out = String::from_utf8(out).expect("utf8");
     assert!(
         out.contains("{\"effect\":\"slide_entered\",\"slide\":\"end\"}"),
@@ -3962,7 +3964,8 @@ fn simulate_by_choice_wrong_with_attempts_left_shows_try_again_first() {
     .expect("write inputs");
     let mut out = Vec::new();
     let mut err = Vec::new();
-    run_simulate(&course_path, &inputs_path, 0, false, &mut out, &mut err).expect("simulate");
+    let _ =
+        run_simulate(&course_path, &inputs_path, 0, false, &mut out, &mut err).expect("simulate");
     let out = String::from_utf8(out).expect("utf8");
     let again_at = out.find("\"layer\":\"again\"").expect("try again shown");
     let nope_at = out.find("\"layer\":\"nope\"").expect("choice layer shown");
@@ -4107,7 +4110,7 @@ fn m104_s5_caption_only_fallback_in_folder_and_archive() {
     .join("../../crates/open-fonts/fonts/lato")]);
     for (i, path) in [loose, archive].into_iter().enumerate() {
         let out = dir.join(format!("package-{i}"));
-        crate::run_publish(
+        let _ = crate::run_publish(
             path,
             Some(player.clone()),
             None,

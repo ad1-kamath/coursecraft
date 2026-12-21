@@ -1,7 +1,7 @@
 //! Headless UI tests for the Format panel's M26 text box controls:
 //! Justify alignment, Wrap text, Text direction, Insets, and Text box border.
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use coursecraft_course::{Align, Course, ObjectKind, TextDirection};
 
@@ -17,7 +17,7 @@ fn hello() -> Course {
 fn select_title(harness: &mut TestHarness) {
     harness.editor.selection.slide = "s-intro".into();
     harness.editor.selection.object = Some("title".into());
-    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness.editor.ui.properties_tab = PropertiesTab::Object;
     harness.idle_frame();
     harness.idle_frame();
 }
@@ -29,13 +29,13 @@ fn format_panel_sets_justify_wrap_direction_and_border_on_text_box() {
 
     let right = harness.right_panel_rect();
     let justify = harness
-        .find_text_in("Justify", right)
+        .scroll_right_panel_to("Justify")
         .expect("Justify button");
     harness.click_at(justify);
     harness.idle_frame();
 
     let vert270 = harness
-        .find_text_in("Vert 270", right)
+        .scroll_right_panel_to("Vert 270")
         .expect("Vert 270 button");
     harness.click_at(vert270);
     harness.idle_frame();

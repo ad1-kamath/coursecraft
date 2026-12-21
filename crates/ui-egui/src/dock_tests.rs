@@ -9,12 +9,13 @@ use coursecraft_course::Course;
 
 const HELLO_COURSE: &str = include_str!("../../../examples/hello-course/course.json");
 
-/// The panels of the default layout: all but the settings panels, which open
-/// on demand.
+/// The panels of the default layout: all but the tools and settings panels and
+/// Variables and Question, which open on demand.
 fn laid_out() -> impl Iterator<Item = Panel> {
-    Panel::ALL
-        .into_iter()
-        .filter(|p| crate::panels::family(*p) != crate::panels::Family::Settings)
+    Panel::ALL.into_iter().filter(|p| {
+        !crate::panels::family(*p).floats_undocked()
+            && !matches!(p, Panel::Variables | Panel::Question)
+    })
 }
 
 fn docked() -> TestHarness {
@@ -90,8 +91,9 @@ fn every_panel_is_drawn_where_today_s_panels_are() {
 #[test]
 fn panel_contents_still_draw_inside_the_dock() {
     let mut h = docked();
-    // The inspectors' dock tabs and the timeline's header.
-    assert!(h.find_text("Format").is_some(), "Format panel");
+    // The Properties panel's dock tab and tab row, and the timeline's header.
+    assert!(h.find_text("Properties").is_some(), "Properties panel");
+    assert!(h.find_text("Animations").is_some(), "Properties tab row");
     assert!(h.find_text("Timeline").is_some(), "timeline tab");
 }
 
@@ -101,7 +103,7 @@ fn panels_move_through_the_workspace() {
     dock::apply(
         &mut h.editor,
         vec![Action::Move {
-            panel: Panel::Format,
+            panel: Panel::Properties,
             anchor: Panel::Slides,
             placement: Placement::Tab { before: None },
         }],
@@ -117,11 +119,11 @@ fn panels_move_through_the_workspace() {
         .into_iter()
         .copied()
         .collect();
-    assert!(location.contains(&Panel::Format));
+    assert!(location.contains(&Panel::Properties));
     // Tabbed with Slides, only the active one of the two is drawn.
     let drawn: Vec<Panel> = h.editor.ui.dock.rects.iter().map(|(p, _)| *p).collect();
     assert!(drawn.contains(&Panel::Canvas));
-    assert!(!(drawn.contains(&Panel::Slides) && drawn.contains(&Panel::Format)));
+    assert!(!(drawn.contains(&Panel::Slides) && drawn.contains(&Panel::Properties)));
 }
 
 #[test]
@@ -152,7 +154,7 @@ fn panels_close_and_reopen_where_they_were() {
         &mut h.editor,
         vec![Action::Move {
             panel: Panel::Timeline,
-            anchor: Panel::Format,
+            anchor: Panel::Properties,
             placement: Placement::Tab { before: None },
         }],
     );
@@ -179,7 +181,7 @@ fn panels_close_and_reopen_where_they_were() {
         .location(&Panel::Timeline)
         .ok()
         .and_then(|l| l.anchor)
-        == Some(Panel::Format);
+        == Some(Panel::Properties);
     assert!(tabbed_with_inspector, "reopened beside the Inspector");
 }
 
@@ -193,7 +195,7 @@ fn the_canvas_cannot_be_hidden() {
 #[test]
 fn reset_reopens_every_panel() {
     let mut h = docked();
-    for panel in [Panel::Slides, Panel::Timeline, Panel::Format] {
+    for panel in [Panel::Slides, Panel::Timeline, Panel::Properties] {
         dock::set_open(&mut h.editor, panel, false);
     }
     dock::reset(&mut h.editor);
@@ -245,7 +247,7 @@ fn a_saved_layout_without_the_canvas_gets_it_back() {
 fn a_layout_change_is_sent_once_the_gesture_ends() {
     let mut h = docked();
     let _ = h.editor.layout_prefs();
-    dock::set_open(&mut h.editor, Panel::Format, false);
+    dock::set_open(&mut h.editor, Panel::Properties, false);
     let first = h.idle_frame();
     let saves = |r: &[crate::EditorRequest]| {
         r.iter()
@@ -279,41 +281,41 @@ fn master_view_shows_the_timeline_states_and_triggers_panels_but_no_layers() {
 }
 
 #[test]
-fn the_inspectors_start_as_tabs_of_one_group() {
-    let h = docked();
-    let location = h
-        .editor
-        .ui
-        .dock
-        .workspace
-        .layout
-        .location(&Panel::Animate)
-        .expect("animate is docked");
-    assert_eq!(location.anchor, Some(Panel::Format), "tabbed with Format");
-    let drawn: Vec<Panel> = h.editor.ui.dock.rects.iter().map(|(p, _)| *p).collect();
-    let inspectors: Vec<&Panel> = drawn.iter().filter(|p| p.inspector().is_some()).collect();
-    let current = Panel::for_inspector(h.editor.ui.inspector_tab);
-    assert_eq!(inspectors, [&current], "only the active tab draws");
-}
-
-#[test]
-fn choosing_an_inspector_brings_its_panel_forward() {
+fn the_properties_panel_holds_the_four_tabs_in_one_group() {
     let mut h = docked();
-    dock::set_open(&mut h.editor, Panel::Animate, false);
-    h.editor.ui.inspector_tab = crate::InspectorTab::Animate;
-    h.idle_frame();
-    assert!(dock::is_open(&h.editor, Panel::Animate), "reopened");
-    assert!(h.editor.ui.dock.rect(Panel::Animate).is_some(), "active");
-    assert!(h.editor.ui.dock.rect(Panel::SlideInspector).is_none());
+    // One panel, not four: the four tabs are drawn inside it (its own group is checked in
+    // `m101_properties_tests`).
+    assert!(
+        Panel::ALL
+            .iter()
+            .filter(|p| crate::panels::family(**p) == crate::panels::Family::Inspectors)
+            .eq([Panel::Properties].iter()),
+        "Properties is the one inspector"
+    );
+    assert!(h.editor.ui.dock.rect(Panel::Properties).is_some(), "drawn");
+    let rect = h.editor.ui.dock.rect(Panel::Properties).expect("drawn");
+    for tab in ["Object", "Animations", "Slide", "Course"] {
+        assert!(h.find_text_in(tab, rect).is_some(), "{tab} tab drawn");
+    }
 }
 
 #[test]
-fn inspectors_split_apart_draw_side_by_side() {
+fn choosing_a_properties_tab_brings_the_panel_forward() {
+    let mut h = docked();
+    dock::set_open(&mut h.editor, Panel::Properties, false);
+    h.editor.ui.properties_tab = crate::PropertiesTab::Animations;
+    h.idle_frame();
+    assert!(dock::is_open(&h.editor, Panel::Properties), "reopened");
+    assert!(h.editor.ui.dock.rect(Panel::Properties).is_some(), "active");
+}
+
+#[test]
+fn properties_moved_beside_the_slides_still_draws_its_tabs() {
     let mut h = docked();
     dock::apply(
         &mut h.editor,
         vec![Action::Move {
-            panel: Panel::CourseInspector,
+            panel: Panel::Properties,
             anchor: Panel::Slides,
             placement: Placement::Tab { before: None },
         }],
@@ -321,21 +323,22 @@ fn inspectors_split_apart_draw_side_by_side() {
     dock::apply(
         &mut h.editor,
         vec![Action::Activate {
-            panel: Panel::CourseInspector,
+            panel: Panel::Properties,
         }],
     );
     h.idle_frame();
     h.idle_frame();
-    assert!(h.editor.ui.dock.rect(Panel::CourseInspector).is_some());
-    let inspectors = h
+    let rect = h.editor.ui.dock.rect(Panel::Properties).expect("drawn");
+    let slides_x = h
         .editor
         .ui
         .dock
-        .rects
-        .iter()
-        .filter(|(p, _)| p.inspector().is_some())
-        .count();
-    assert_eq!(inspectors, 2, "Course and the active one of the others");
+        .rect(Panel::Canvas)
+        .expect("canvas drawn")
+        .min
+        .x;
+    assert!(rect.max.x <= slides_x + 1.0, "at the left: {rect:?}");
+    assert!(h.find_text_in("Course", rect).is_some(), "tab row drawn");
 }
 
 fn space_press() -> egui::Event {
@@ -451,7 +454,7 @@ fn m90_t6_collapse_and_expand_bottom_and_side_panels_docked() {
     h.idle_frame();
 
     let collapse_right =
-        widget_center(&h, "Collapse Inspector panel").expect("Collapse Inspector panel button");
+        widget_center(&h, "Collapse Properties panel").expect("Collapse Properties panel button");
     let reqs = h.click_at_requests(collapse_right);
     let mut all_reqs = reqs;
     all_reqs.extend(h.idle_frame());
@@ -492,7 +495,7 @@ fn m90_t6_collapse_and_expand_bottom_and_side_panels_docked() {
     h.click_at(expand_left);
     h.idle_frame();
 
-    let expand_animate = widget_center(&h, "Animate inspector")
+    let expand_animate = widget_center(&h, "Properties › Animations")
         .expect("Animate inspector button on collapsed right rail");
     h.click_at(expand_animate);
     h.idle_frame();
@@ -500,7 +503,7 @@ fn m90_t6_collapse_and_expand_bottom_and_side_panels_docked() {
 
     assert!(!h.editor.ui.dock.collapsed.left);
     assert!(!h.editor.ui.dock.collapsed.right);
-    assert_eq!(h.editor.ui.inspector_tab, crate::InspectorTab::Animate);
+    assert_eq!(h.editor.ui.properties_tab, crate::PropertiesTab::Animations);
 
     let canvas_restored = h
         .editor
@@ -518,7 +521,7 @@ fn m90_t6_collapse_and_expand_bottom_and_side_panels_docked() {
         .editor
         .ui
         .dock
-        .rect(Panel::Animate)
+        .rect(Panel::Properties)
         .expect("Animate inspector restored");
     let states_restored = h
         .editor
@@ -564,8 +567,8 @@ fn m90_t6_collapse_and_expand_panels_fixed_mode() {
     h.click_at(collapse_left);
     h.idle_frame();
 
-    let collapse_right = widget_center(&h, "Collapse Inspector panel")
-        .expect("Collapse Inspector panel in fixed mode");
+    let collapse_right = widget_center(&h, "Collapse Properties panel")
+        .expect("Collapse Properties panel in fixed mode");
     h.click_at(collapse_right);
     h.idle_frame();
 
@@ -597,12 +600,12 @@ fn m90_t6_collapse_and_expand_panels_fixed_mode() {
     h.idle_frame();
 
     let expand_animate =
-        widget_center(&h, "Animate inspector").expect("Animate inspector on right rail");
+        widget_center(&h, "Properties › Animations").expect("Animate inspector on right rail");
     h.click_at(expand_animate);
     h.idle_frame();
     assert!(!h.editor.ui.dock.collapsed.left);
     assert!(!h.editor.ui.dock.collapsed.right);
-    assert_eq!(h.editor.ui.inspector_tab, crate::InspectorTab::Animate);
+    assert_eq!(h.editor.ui.properties_tab, crate::PropertiesTab::Animations);
 }
 
 #[test]

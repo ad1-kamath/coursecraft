@@ -3,7 +3,7 @@
 //! (Item 37), and Step S12 Part B UI/UX polish fixes (Item 40).
 
 use crate::properties::{
-    InspectorTab, format_duration_secs, parse_duration_secs, secs_to_clamped_ms,
+    PropertiesTab, format_duration_secs, parse_duration_secs, secs_to_clamped_ms,
 };
 use crate::test_harness::{TestHarness, capture_layers, check_layout};
 use coursecraft_course::Course;
@@ -60,7 +60,7 @@ fn s12_course() -> Course {
 fn shrink_inspector_to_260(h: &mut TestHarness) -> Rect {
     use craft_ui::docking::Node;
     use craft_ui::layout::SplitSize;
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.editor.ui.dock.enabled = true;
     let mut layout = crate::dock::default_layout();
     if let Some(Node::Split { second, .. }) = layout.root.as_mut()
@@ -69,6 +69,7 @@ fn shrink_inspector_to_260(h: &mut TestHarness) -> Rect {
         *size = SplitSize::FixedSecond(260.0);
     }
     h.editor.ui.dock.workspace = craft_ui::docking::Workspace::new(layout);
+    h.inspectors_take_the_right_column();
     h.idle_frame();
     h.idle_frame();
     let screen = h.screen_rect;
@@ -166,19 +167,39 @@ fn inspector_at_260px_keeps_media_url_error_trim_and_timer_inside_clip_rect() {
         panel_rect.width()
     );
 
+    // The media, web and timer rows: the sections above them are collapsed.
+    h.collapse_sections_except(&[
+        crate::panels::Section::ObjectVideo,
+        crate::panels::Section::ObjectKind,
+        crate::panels::Section::ObjectText,
+    ]);
+    // Trim is a More… row.
+    h.editor
+        .ui
+        .panels
+        .sections
+        .set_more_open(crate::panels::Section::ObjectVideo, true);
     // 1. Video with empty src -> "Required" on indented row, plus Trim start / Trim end.
     h.editor.selection.set_many(["obj_video"]);
     h.idle_frame();
     h.editor.ui.properties.media_src.clear();
     h.idle_frame();
     assert!(h.find_text_in("Required", panel_rect).is_some());
+    assert_panel_no_clipping(
+        &mut h,
+        "video_required",
+        panel_rect,
+        &["Required", "Volume"],
+    );
+    // Trim sits under More…, below the fold at this height.
+    assert!(h.scroll_right_panel_to("Trim end").is_some());
     assert!(h.find_text_in("Trim start", panel_rect).is_some());
     assert!(h.find_text_in("Trim end", panel_rect).is_some());
     assert_panel_no_clipping(
         &mut h,
-        "video_required_and_trim",
+        "video_trim",
         panel_rect,
-        &["Required", "Trim start", "Trim end", "Volume"],
+        &["Trim start", "Trim end"],
     );
 
     // 2. Web with non-https URL -> "Must start with https://" on indented row.
@@ -209,7 +230,7 @@ fn inspector_at_260px_keeps_media_url_error_trim_and_timer_inside_clip_rect() {
 #[test]
 fn slide_and_layer_durations_display_in_seconds() {
     let mut h = TestHarness::new_with_size(s12_course(), (1280.0, 800.0));
-    h.editor.ui.inspector_tab = InspectorTab::Slide;
+    h.editor.ui.properties_tab = PropertiesTab::Slide;
     h.idle_frame();
     let panel_rect = h.right_panel_rect();
     assert!(
@@ -482,7 +503,8 @@ fn table_inspector_no_cell_disables_row_col_controls_and_hides_3_of_3() {
     let course: Course = serde_json::from_value(raw).expect("valid table course");
     let mut h = TestHarness::new_with_size(course, (1280.0, 800.0));
     h.editor.selection.set_many(["obj_table"]);
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
+    h.collapse_sections_except(&[crate::panels::Section::ObjectTable]);
     h.idle_frame();
 
     let panel_rect = h.right_panel_rect();
@@ -570,9 +592,9 @@ fn media_delete_toast_includes_count() {
 fn floating_panel_respects_min_width() {
     let mut h = TestHarness::new_with_size(s12_course(), (1280.0, 800.0));
     h.editor.ui.dock.enabled = false;
-    h.editor.ui.panels.floating = vec![crate::dock::Panel::Text];
+    h.editor.ui.panels.floating = vec![crate::dock::Panel::GridGuides];
     h.idle_frame();
-    let id = egui::Id::unique(("settings_panel", crate::dock::Panel::Text.label()));
+    let id = egui::Id::unique(("settings_panel", crate::dock::Panel::GridGuides.label()));
     let area_rect = h
         .ctx
         .memory(|m| m.area_rect(id))

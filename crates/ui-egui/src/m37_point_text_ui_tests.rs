@@ -3,7 +3,7 @@
 //! - `pt_09`: State Editor click vs drag placement for point text vs area text extras.
 //! - `pt_10`: Inspector `"Wrap text"` checkbox and East resize handle conversion + 1-step undo.
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use crate::{PlacementTool, canvas_fit_rect, canvas_rect};
 use coursecraft_course::{Course, ObjectKind, StateExtraKind};
@@ -449,7 +449,7 @@ fn pt_10_inspector_wrap_and_width_handle_convert_point_text() {
     // dismiss inline edit so the point-text object is cleanly selected.
     h.type_text("Label");
     h.press(Key::Escape, Modifiers::NONE);
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 
@@ -463,12 +463,8 @@ fn pt_10_inspector_wrap_and_width_handle_convert_point_text() {
         .expect("placed object");
 
     // 1. Inspector "Wrap text" tooltip explains point text and clicking converts in 1 undo step.
-    let right = h.right_panel_rect();
-    h.scroll_over(right.center(), -60.0);
-    h.idle_frame();
     let wrap_pos = h
-        .find_text_clipped("Wrap text")
-        .map(|(pos, _)| pos)
+        .scroll_right_panel_to("Wrap text")
         .expect("Wrap text checkbox in inspector");
     let tip = h.probe_tooltip(wrap_pos);
     assert!(

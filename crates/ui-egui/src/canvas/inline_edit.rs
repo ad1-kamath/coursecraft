@@ -271,7 +271,7 @@ pub(super) fn start_table_cell_edit(
         return;
     };
     editor.selection.set_many([object_id.to_owned()]);
-    editor.ui.table_cell = Some((row, column));
+    editor.ui.set_table_cell(Some((row, column)));
     let plain = if cell.runs.is_empty() {
         cell.text.clone()
     } else {
@@ -304,6 +304,7 @@ pub(super) fn enter_edits_selection(editor: &mut Editor, ui: &Ui) {
     if editor.ui.inline_edit.is_some()
         || editor.ui.crop_edit.is_some()
         || editor.edit_keys_blocked()
+        || editor.field_had_keyboard
         || ui.ctx().egui_wants_keyboard_input()
     {
         return;

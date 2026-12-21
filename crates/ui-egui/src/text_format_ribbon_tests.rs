@@ -803,7 +803,7 @@ fn m101_59_mixed_selections_keep_mixed_state() {
         )
         .expect("set title to SemiBold");
     h.editor.selection.set_many(["title", "t-second"]);
-    h.editor.ui.inspector_tab = crate::properties::InspectorTab::Format;
+    h.editor.ui.properties_tab = crate::properties::PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 

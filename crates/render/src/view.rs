@@ -1859,6 +1859,21 @@ impl SlideView {
         Self::default()
     }
 
+    /// Make a new view behave as if it had just shown slide `id` as `items` over `bg`, so the
+    /// first slide it presents plays its transition from there. Does nothing once the view has
+    /// presented a slide.
+    pub fn enter_from(&mut self, id: String, mut items: Vec<DrawItem>, bg: Option<Color>) {
+        if self.current_slide_id.is_some() {
+            return;
+        }
+        for item in &mut items {
+            item.hit = Hit::None;
+        }
+        self.current_slide_id = Some(id);
+        self.last_items = items;
+        self.last_bg = bg;
+    }
+
     /// Tell the pointer path which object the keyboard focus is hovering.
     ///
     /// Pointer hover stays separate, but neither path may send a duplicate

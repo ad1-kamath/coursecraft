@@ -96,15 +96,104 @@ fn double_click_renames_the_variable_everywhere() {
     ));
 }
 
+/// The default layout (no layout helper): Variables opened beside Triggers in the
+/// right column, at `size`.
+fn default_layout_harness(size: (f32, f32)) -> (TestHarness, egui::Rect) {
+    let mut h = TestHarness::new_with_size(course(), size);
+    h.editor.ui.dock.enabled = true;
+    h.editor.ui.ribbon.visible = true;
+    crate::panels::open_at(&mut h.editor, crate::dock::Panel::Variables, None);
+    for _ in 0..4 {
+        h.idle_frame();
+    }
+    let panel = h
+        .editor
+        .ui
+        .dock
+        .rect(crate::dock::Panel::Variables)
+        .expect("Variables panel shown");
+    (h, panel)
+}
+
+/// The ⋯ button of the row named `name`, which must be in view inside `panel`.
+fn row_menu_button(h: &mut TestHarness, panel: egui::Rect, name: &str) -> egui::Pos2 {
+    let row = h.find_text(name).expect("variable row");
+    assert!(panel.contains(row), "row {name} in view: {row:?} {panel:?}");
+    let dots = coursecraft_render::Icon::DotsThree.codepoint().to_string();
+    h.find_texts_clipped(&dots)
+        .into_iter()
+        .find(|(pos, clip)| {
+            panel.contains(*pos) && panel.contains(clip.center()) && (pos.y - row.y).abs() < 20.0
+        })
+        .map(|(pos, _)| pos)
+        .expect("the ⋯ menu is visible on the row")
+}
+
 #[test]
 fn delete_is_refused_with_a_reason_while_triggers_use_it() {
-    let mut h = harness();
-    let trash = h.find_icon(coursecraft_render::Icon::Trash).expect("trash");
-    let tip = h.probe_tooltip(trash).unwrap_or_default();
+    let (mut h, panel) = default_layout_harness((1400.0, 900.0));
+    let more = row_menu_button(&mut h, panel, "score_total");
+    h.click_at(more);
+    h.idle_frame();
+    let delete = h.find_text("Delete variable").expect("Delete in the menu");
+    // The menu item's reason shows once the pointer has rested on it.
+    h.hover_at(delete);
+    h.idle_frame();
+    let tip = h.probe_tooltip(delete).unwrap_or_default();
     assert!(tip.contains("remove those uses first"), "{tip}");
-    h.click_at(trash);
+    h.click_at(delete);
     h.idle_frame();
     assert!(h.editor.session.course.variable("score_total").is_some());
+}
+
+#[test]
+fn default_layout_row_actions_stay_reachable_in_the_overflow_menu() {
+    for size in [(1280.0, 720.0), (1536.0, 864.0)] {
+        let (mut h, panel) = default_layout_harness(size);
+        assert!(
+            panel.width() < 340.0,
+            "the default 320 px column: {panel:?}"
+        );
+        // The panel is short at the default layout: later rows scroll into view.
+        for name in ["score_total", "spare"] {
+            if name == "spare" && h.find_text(name).is_none_or(|row| !panel.contains(row)) {
+                continue;
+            }
+            let more = row_menu_button(&mut h, panel, name);
+            h.click_at(more);
+            h.idle_frame();
+            for label in ["Duplicate variable", "Copy reference", "Delete variable"] {
+                assert!(
+                    h.find_text(label).is_some(),
+                    "{label} for {name} at {size:?}"
+                );
+            }
+            h.editor.ui.dock.forwarded.clear();
+            h.click_at(egui::pos2(panel.min.x + 4.0, panel.min.y + 4.0));
+            h.idle_frame();
+        }
+    }
+}
+
+#[test]
+fn default_layout_builtin_copy_buttons_stay_reachable() {
+    for size in [(1280.0, 720.0), (1536.0, 864.0)] {
+        let (mut h, panel) = default_layout_harness(size);
+        let builtin = h.find_text_containing("Built-in (").expect("built-in view");
+        h.click_at(builtin);
+        for _ in 0..3 {
+            h.idle_frame();
+        }
+        let cp = coursecraft_render::Icon::BracketsCurly
+            .codepoint()
+            .to_string();
+        let visible = h
+            .find_texts_clipped(&cp)
+            .into_iter()
+            .filter(|(pos, clip)| panel.contains(*pos) && panel.contains(clip.center()))
+            .count();
+        assert!(visible > 0, "a copy button is in view at {size:?}");
+    }
 }
 
 #[test]
@@ -223,6 +312,7 @@ fn m91_t5_variables_delete_stays_visible_on_laptop_sizes() {
         let mut h = TestHarness::new_with_size(course_with_long_name_first(), size);
         h.editor.ui.dock.enabled = true;
         h.editor.ui.ribbon.visible = true;
+        h.widen_right_column();
         crate::panels::open_at(&mut h.editor, crate::dock::Panel::Variables, None);
         for _ in 0..4 {
             h.idle_frame();
@@ -380,6 +470,7 @@ fn m91_t5_full_actions_cluster_fits_right_above_threshold() {
     let mut h = TestHarness::new_with_size(course_with_long_name(), (1314.0, 768.0));
     h.editor.ui.dock.enabled = true;
     h.editor.ui.ribbon.visible = true;
+    h.widen_right_column();
     crate::panels::open_at(&mut h.editor, crate::dock::Panel::Variables, None);
     for _ in 0..4 {
         h.idle_frame();
@@ -440,6 +531,7 @@ fn m91_t5_narrow_variables_panel_uses_overflow_menu_with_all_actions() {
     let mut h = TestHarness::new_with_size(course_with_long_name(), (1260.0, 720.0));
     h.editor.ui.dock.enabled = true;
     h.editor.ui.ribbon.visible = true;
+    h.widen_right_column();
     crate::panels::open_at(&mut h.editor, crate::dock::Panel::Variables, None);
     for _ in 0..4 {
         h.idle_frame();
@@ -503,6 +595,7 @@ fn m91_t5_narrow_variables_panel_uses_overflow_menu_with_all_actions() {
     let mut h2 = TestHarness::new_with_size(s.course, (1260.0, 720.0));
     h2.editor.ui.dock.enabled = true;
     h2.editor.ui.ribbon.visible = true;
+    h2.widen_right_column();
     crate::panels::open_at(&mut h2.editor, crate::dock::Panel::Variables, None);
     for _ in 0..4 {
         h2.idle_frame();
@@ -541,6 +634,7 @@ fn m91_t5_builtin_variables_table_fits_on_laptop_sizes() {
         h.editor.ui.dock.enabled = true;
         h.editor.ui.ribbon.visible = true;
         h.editor.ui.variables.view = VariablesView::Builtin;
+        h.widen_right_column();
         crate::panels::open_at(&mut h.editor, crate::dock::Panel::Variables, None);
         for _ in 0..4 {
             h.idle_frame();
@@ -557,7 +651,8 @@ fn m91_t5_builtin_variables_table_fits_on_laptop_sizes() {
         let hits: Vec<_> = h
             .find_texts_clipped(&copy_cp)
             .into_iter()
-            .filter(|(_, clip)| panel.contains(clip.center()))
+            // A row scrolled half out of the shorter right-column panel is cut by its clip.
+            .filter(|(pos, clip)| panel.contains(clip.center()) && panel.contains(*pos))
             .collect();
         assert!(
             !hits.is_empty(),

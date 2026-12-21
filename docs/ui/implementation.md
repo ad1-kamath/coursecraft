@@ -170,10 +170,10 @@ Each step is one commit, `cargo xtask ci` green, docs status updated in the same
    a View › Ribbon toggle. **Ribbon built first** (it doesn't depend on docking): the tab strip,
    Home (Slide and Course Map variants) and View › Ribbon (on by default since it was finished). Controls whose
    feature exists but needs the text-selection or inspector plumbing are drawn disabled with
-   "ribbon wiring (use the Format inspector)" until step 2. Icons use today's Phosphor subset;
+   "ribbon wiring (use Properties › Object)" until step 2. Icons use today's Phosphor subset;
    Paste and Cut need better glyphs (clipboard, scissors) in the next re-subset.
    **Docking built** next (`dock.rs`, View › Docked Panels, off by default): slides and
-   Inspector in start and end docks, the protected canvas over the timeline between them; bodies
+   the inspector (now Properties) in start and end docks, the protected canvas over the timeline between them; bodies
    are the same `Editor::*_body` functions the fixed panels call, so both paths stay in step.
    DeckCraft uses only `craft_ui::ComboBox`; CourseCraft is the first Craft app on
    `craft_ui::docking`. It was chosen over `craft_ui::panes` (the suite's pick for Office-style
@@ -182,7 +182,7 @@ Each step is one commit, `cargo xtask ci` green, docs status updated in the same
    craft-ui's `serde` feature into `prefs.json` (`panel_layout`), sent by the editor as
    `EditorRequest::SaveLayout` once a gesture ends, and fitted with `Workspace::reconcile` on
    load (a file that doesn't load gives the default arrangement). View › Panels closes and
-   reopens the slides, timeline and Inspector panels where they were; the canvas can't close.
+   reopens the slides, timeline and Properties panels where they were; the canvas can't close.
    Ribbon and docking are on by default and Preferences › Interface turns either off; the test
    harness keeps the old layout for the existing UI tests, and new tests turn the new one on.
    Still open: the Triggers, Slide Layers, States and Notes panels as dock panels of their own
@@ -193,16 +193,16 @@ Each step is one commit, `cargo xtask ci` green, docs status updated in the same
    Insert menu (hidden while the ribbon is on); `spec_tests.rs` checks that every Insert-menu
    command and every toolbar button has a ribbon home. Where the toolbar's other pieces went:
    Undo and Redo to a quick access toolbar (Save, Undo, Redo) left of the tab strip; Map to
-   View › Course Map; Format, Animate, Slide and Course became four dock panels, tabbed
-   together where the Inspector was, so each can be moved, split off, floated or closed (View ›
-   Panels). A ribbon button or a new selection that picks an inspector opens its panel and brings
-   it forward; clicking a panel's tab makes it the current inspector. With docking off, the fixed
-   Inspector keeps a tab row in its header (names when they fit, icons otherwise). The AI
+   View › Course Map; the inspector became one dock panel, Properties, with the tabs Object,
+   Animations, Slide and Course ([panels.md](panels.md)), which can be moved, split off, floated
+   or closed (View › Panels). A ribbon button or a new selection that picks a tab opens Properties
+   at it and brings it forward. With docking off, the fixed Properties panel keeps its tab row in
+   its header. The AI
    controls have their own AI tab before Help. Narrow windows
    (§ 4) shrink groups from the right to one button that opens the group in a popup; each
    group's width is measured when it is last drawn whole. Design, Transitions, Animations and
-   Help are built too: their controls open the dialog or inspector that does the work (theme
-   window, Slide and Animate inspectors) until the theme, transition and animation galleries
+   Help are built too: their controls open the dialog or Properties tab that does the work
+   (Properties › Course, Slide and Animations) until the theme, transition and animation galleries
    are wired. The File tab opens the File page (`file_page.rs`), and with the ribbon on the
    menu bar is no longer drawn: every item has a ribbon home (ribbon.md › Where the menu bar
    went). Still open: merging the launch screen into the File page, and the galleries.

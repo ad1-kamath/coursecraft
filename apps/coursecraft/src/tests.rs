@@ -1201,6 +1201,7 @@ fn course_with_image() -> Course {
             locked: false,
             editor_hidden: false,
             placeholder: None,
+            stretch: false,
         });
     course
 }

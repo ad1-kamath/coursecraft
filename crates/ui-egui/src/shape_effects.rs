@@ -218,7 +218,11 @@ pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
     .on_disabled_hover_text(tl!("3-D effects need a shape or a button"));
     ui.separator();
     if ui.button(tl!("Options…")).clicked() {
-        crate::panels::open_at(editor, crate::dock::Panel::ShapeStyle, None);
+        crate::panels::open_at(
+            editor,
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectStyle),
+        );
         ui.close();
     }
 }

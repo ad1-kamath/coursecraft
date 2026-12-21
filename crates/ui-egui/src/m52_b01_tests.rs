@@ -1,7 +1,7 @@
 //! Regression tests for M52 B-01: preserve full `ObjectKind` fields on
 //! inspector media/image updates, Replace image/media, and AI Alt text apply.
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use crate::{AiPurpose, MediaKind, PendingImagePick};
 use coursecraft_ai::{AiConfig, ChatReply};
@@ -55,7 +55,8 @@ fn find_widget_on_row(
     role: egui::accesskit::Role,
 ) -> egui::Pos2 {
     let label_y = h
-        .find_text(row_label)
+        .scroll_right_panel_to(row_label)
+        .or_else(|| h.find_text(row_label))
         .unwrap_or_else(|| panic!("row label '{row_label}' not found"))
         .y;
     h.last_widgets
@@ -83,7 +84,7 @@ fn m52_b01_video_autoplay_and_src_preserve_cues_captions_trim_volume_poster() {
     }]));
 
     let mut h = TestHarness::new_with_size(course, (1280.0, 1200.0));
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.editor.selection.set_many(["vid1"]);
     h.idle_frame();
 
@@ -164,7 +165,7 @@ fn m52_b01_audio_autoplay_and_src_preserve_captions_trim_volume() {
     }]));
 
     let mut h = TestHarness::new_with_size(course, (1280.0, 1200.0));
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.editor.selection.set_many(["aud1"]);
     h.idle_frame();
 
@@ -230,7 +231,7 @@ fn m52_b01_image_alt_and_shape_preserve_crop_and_outline() {
     }]));
 
     let mut h = TestHarness::new_with_size(course, (1280.0, 1200.0));
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.editor.selection.set_many(["img1"]);
     h.idle_frame();
 

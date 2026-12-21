@@ -366,6 +366,13 @@ pub struct Prefs {
     /// Pinned ribbon item ids on the Quick Access Toolbar.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub quick_access: Vec<String>,
+    /// The layout generation `panel_layout` was saved by; 0 (absent) counts as 1. A layout
+    /// older than the editor's generation is replaced by the default once.
+    #[serde(default)]
+    pub layout_generation: u32,
+    /// Collapsed Properties sections and open More… links.
+    #[serde(default)]
+    pub properties_sections: coursecraft_ui_egui::properties::SectionPrefs,
 }
 
 fn default_language() -> String {
@@ -555,6 +562,8 @@ impl Default for Prefs {
             panel_layout: None,
             collapsed_panels: coursecraft_ui_egui::dock::CollapsedEdges::default(),
             quick_access: Vec::new(),
+            layout_generation: 0,
+            properties_sections: coursecraft_ui_egui::properties::SectionPrefs::default(),
             performance_mode: PerformanceModePref::default(),
             auto_check_updates: true,
             preview_choices_on_hover: true,
@@ -577,6 +586,8 @@ impl Prefs {
             workspace: self.panel_layout.clone(),
             collapsed: self.collapsed_panels.clone(),
             quick_access: self.quick_access.clone(),
+            layout_generation: self.layout_generation,
+            sections: self.properties_sections.clone(),
         }
     }
 
@@ -587,6 +598,8 @@ impl Prefs {
         self.panel_layout = layout.workspace;
         self.collapsed_panels = layout.collapsed;
         self.quick_access = layout.quick_access;
+        self.layout_generation = layout.layout_generation;
+        self.properties_sections = layout.sections;
     }
 }
 
@@ -757,6 +770,34 @@ pub fn save_prefs(config_dir: &Path, prefs: &Prefs) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::{PerformanceModePref, Prefs, load_prefs, save_prefs};
+
+    #[test]
+    fn prefs_saved_before_the_properties_panel_load_at_generation_zero() {
+        // A file from before the layout generation and the Properties sections.
+        let json = r#"{"recent":["a.ccproj"],"ribbon":true,"docked_panels":true}"#;
+        let prefs: Prefs = serde_json::from_str(json).expect("old prefs read");
+        assert_eq!(prefs.layout_generation, 0);
+        assert_eq!(
+            prefs.properties_sections,
+            coursecraft_ui_egui::properties::SectionPrefs::default()
+        );
+        let layout = prefs.layout();
+        assert_eq!(layout.layout_generation, 0, "carried into the layout");
+        assert!(layout.sections.collapsed.is_empty());
+        assert!(layout.sections.more_open.is_empty());
+        // And back: the editor's values are stored and saved.
+        let mut stored = prefs.clone();
+        let mut changed = layout;
+        changed.layout_generation = 2;
+        changed
+            .sections
+            .set_collapsed(coursecraft_ui_egui::panels::Section::ObjectStyle, true);
+        stored.set_layout(changed.clone());
+        let text = serde_json::to_string(&stored).expect("prefs write");
+        let again: Prefs = serde_json::from_str(&text).expect("prefs read back");
+        assert_eq!(again.layout().layout_generation, 2);
+        assert_eq!(again.layout().sections, changed.sections);
+    }
 
     fn portable_test_dir(tag: &str) -> std::path::PathBuf {
         let dir =

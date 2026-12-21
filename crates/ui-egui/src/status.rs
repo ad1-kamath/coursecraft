@@ -717,9 +717,9 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
                     crate::dock::request_bottom_tab(editor, crate::BottomTab::Triggers);
                 }
                 if path.ends_with("/revisit") {
-                    crate::dock::request_inspector_tab(
+                    crate::dock::request_properties_tab(
                         editor,
-                        crate::properties::InspectorTab::Slide,
+                        crate::properties::PropertiesTab::Slide,
                     );
                 } else if !editor.ui.master_view
                     && let Some(state_name) = state_name_from_issue_path(
@@ -740,7 +740,10 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
                 editor.ui.feedback_layouts_view = false;
                 editor.ui.pending_apply_feedback = None;
                 editor.ui.master_view_return_slide = None;
-                crate::dock::request_inspector_tab(editor, crate::properties::InspectorTab::Course);
+                crate::dock::request_properties_tab(
+                    editor,
+                    crate::properties::PropertiesTab::Course,
+                );
             } else {
                 let previous = editor.selection.slide.clone();
                 if navigate_to_audit_finding(
@@ -1148,8 +1151,8 @@ fn show_status_right_strip(
     ) {
         crate::panels::open_at(
             editor,
-            crate::dock::Panel::Theme,
-            Some(crate::panels::Section::ThemeColors),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::CourseTheme),
         );
     }
 

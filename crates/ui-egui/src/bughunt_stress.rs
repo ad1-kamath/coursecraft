@@ -69,7 +69,7 @@ fn random_walk_over_healthy_habits_keeps_the_editor_sane() {
         if std::env::var("BUGHUNT_TRACE").is_ok() {
             eprintln!(
                 "TRACE step={step} action={action} slide={} object={:?} tab={:?}",
-                h.editor.selection.slide, h.editor.selection.object, h.editor.ui.inspector_tab
+                h.editor.selection.slide, h.editor.selection.object, h.editor.ui.properties_tab
             );
         }
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

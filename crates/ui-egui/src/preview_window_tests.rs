@@ -644,6 +644,25 @@ fn preview_match_combo_centers(harness: &TestHarness) -> Vec<egui::Pos2> {
         .collect()
 }
 
+/// A preview opened on a slide plays the transition into it; its controls work after it.
+fn let_transition_end(harness: &mut TestHarness) {
+    for _ in 0..5 {
+        harness.idle_frame();
+    }
+    for _ in 0..600 {
+        let running = harness
+            .editor
+            .preview
+            .as_ref()
+            .is_some_and(|p| p.view.transition_active());
+        if !running {
+            break;
+        }
+        harness.idle_frame();
+    }
+    harness.idle_frame();
+}
+
 fn pick_matching_option_in_preview(
     harness: &mut TestHarness,
     combo_pos: egui::Pos2,
@@ -689,9 +708,7 @@ fn matching_dropdown_opens_above_preview_handles_escape_and_reopens() {
     let course = Course::from_json(json).expect("valid feature-tour course");
     let mut harness = TestHarness::new_with_size(course, (1280.0, 800.0));
     harness.editor.open_preview_at(Some("q-match"));
-    for _ in 0..5 {
-        harness.idle_frame();
-    }
+    let_transition_end(&mut harness);
 
     let prompt = "Match each feature to what it does.";
     let chooses = harness.find_texts(coursecraft_render::compose::MATCH_PLACEHOLDER);
@@ -852,9 +869,7 @@ fn matching_dropdown_works_across_all_examples_and_freshly_inserted_question() {
             .expect("matching slide prompt");
         let mut harness = TestHarness::new_with_size(course, (1280.0, 800.0));
         harness.editor.open_preview_at(Some(slide_id));
-        for _ in 0..5 {
-            harness.idle_frame();
-        }
+        let_transition_end(&mut harness);
         let chooses = preview_match_combo_centers(&harness);
         assert!(
             !chooses.is_empty(),
@@ -899,9 +914,7 @@ fn matching_dropdown_works_across_all_examples_and_freshly_inserted_question() {
         )
     };
     harness.editor.open_preview_at(Some(&new_slide_id));
-    for _ in 0..5 {
-        harness.idle_frame();
-    }
+    let_transition_end(&mut harness);
     let chooses = preview_match_combo_centers(&harness);
     assert!(
         !chooses.is_empty(),

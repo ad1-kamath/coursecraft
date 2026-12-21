@@ -1,7 +1,7 @@
 //! Editor tests for standalone Hotspot objects (M91 T1).
 
 use crate::test_harness::TestHarness;
-use crate::{InspectorTab, PlacementTool, canvas_fit_rect, canvas_rect};
+use crate::{PlacementTool, PropertiesTab, canvas_fit_rect, canvas_rect};
 use coursecraft_course::{Course, HotspotObjectShape, ObjectKind};
 use coursecraft_render::SlideTransform;
 use egui::{Color32, Event, Key, Modifiers, PointerButton, Pos2, Rect, pos2};
@@ -36,7 +36,8 @@ fn transform(h: &TestHarness) -> SlideTransform {
 
 fn find_widget_on_row(h: &mut TestHarness, row_label: &str, role: egui::accesskit::Role) -> Pos2 {
     let label_y = h
-        .find_text(row_label)
+        .scroll_right_panel_to(row_label)
+        .or_else(|| h.find_text(row_label))
         .unwrap_or_else(|| panic!("row label '{row_label}' not found"))
         .y;
     h.last_widgets
@@ -162,7 +163,7 @@ fn m91_t1_format_inspector_edits_hotspot_shape_and_accessible_name() {
         .expect("add hotspot");
     let id = res["id"].as_str().expect("id").to_owned();
     h.editor.select_object_group(&id);
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
 
     // Change shape via Format inspector combo.

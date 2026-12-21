@@ -505,6 +505,8 @@ impl<'c> Player<'c> {
         let prev = self.st.answers.get(&slide_id).map_or(0, |a| a.attempts);
         let attempts = prev.saturating_add(1);
         let still_open = !correct && (limit == 0 || attempts < limit);
+        let by_choice = choice_feedback(question, &self.st.selected)
+            .or_else(|| self.object_feedback_layer(question));
         // A wrong answer with attempts left shows the try again layer when one is
         // set, even with feedback by choice; the choice's own feedback layer
         // shows on the final attempt (and for a correct answer).
@@ -512,10 +514,10 @@ impl<'c> Player<'c> {
             question
                 .try_again_layer
                 .clone()
-                .or_else(|| choice_feedback(question, &self.st.selected))
+                .or_else(|| by_choice.clone())
                 .or_else(|| question.incorrect_layer.clone())
         } else {
-            choice_feedback(question, &self.st.selected).or_else(|| {
+            by_choice.clone().or_else(|| {
                 if correct {
                     question.correct_layer.clone()
                 } else {
@@ -589,7 +591,7 @@ impl<'c> Player<'c> {
                     self.st
                         .drops
                         .get(&d.item)
-                        .map(|t| (d.item.clone(), *t == d.target))
+                        .map(|t| (d.item.clone(), d.is_right_on(Some(t))))
                 })
                 .collect();
             for (item, on_own) in placed {
@@ -907,6 +909,34 @@ impl<'c> Player<'c> {
             None => {}
         }
         true
+    }
+}
+
+impl Player<'_> {
+    /// The layer a freeform question shows for the object picked when it is
+    /// submitted (feedback by choice): the first `object_feedback` entry whose
+    /// object is in its `selected` state.
+    pub(super) fn object_feedback_layer(
+        &self,
+        question: &coursecraft_course::Question,
+    ) -> Option<String> {
+        if question.kind != QuestionKind::Freeform {
+            return None;
+        }
+        question
+            .object_feedback
+            .iter()
+            .find(|entry| {
+                self.eval(
+                    &coursecraft_course::Condition::ObjectState {
+                        object: entry.object.clone(),
+                        state: "selected".to_string(),
+                        is: true,
+                    },
+                    0,
+                )
+            })
+            .map(|entry| entry.layer.clone())
     }
 }
 
@@ -1291,13 +1321,20 @@ fn awarded_points(
                 }
                 QuestionKind::DragDrop => {
                     let mut right: i64 = 0;
+                    let mut total: i64 = 0;
                     for drag in &question.drag_items {
-                        if drops.get(&drag.item).map(String::as_str) == Some(drag.target.as_str()) {
-                            right = right.saturating_add(1);
+                        let on = drops.get(&drag.item).map(String::as_str);
+                        if drag.target.is_some() {
+                            total = total.saturating_add(1);
+                            if drag.is_right_on(on) {
+                                right = right.saturating_add(1);
+                            }
+                        } else if on.is_some() {
+                            // A distractor on a target cancels one right item.
+                            right = right.saturating_sub(1);
                         }
                     }
-                    let total = question.drag_items.len() as i64;
-                    (right, total)
+                    (right.max(0), total)
                 }
                 QuestionKind::WordBank => {
                     let blanks = question.word_bank_blanks();
@@ -1489,9 +1526,10 @@ fn grade_answer(
             if drops.is_empty() {
                 GradeCheck::Required
             } else {
-                let correct = question.drag_items.iter().all(|drag| {
-                    drops.get(&drag.item).map(String::as_str) == Some(drag.target.as_str())
-                });
+                let correct = question
+                    .drag_items
+                    .iter()
+                    .all(|drag| drag.is_right_on(drops.get(&drag.item).map(String::as_str)));
                 GradeCheck::Graded(correct)
             }
         }

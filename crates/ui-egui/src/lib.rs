@@ -63,25 +63,22 @@ pub mod slide_flow;
 pub mod system_voice;
 #[macro_use]
 pub mod i18n;
-pub mod a11y_panel;
 pub(crate) mod button_border;
 pub mod doc_tabs;
 pub mod dock;
 pub(crate) mod effect_3d_ui;
 pub mod file_page;
 pub mod grid_panel;
-pub mod media_panel;
 pub mod panels;
 pub mod picture_gallery;
 pub mod picture_style;
-pub mod player_properties;
+pub mod player_preview;
 pub mod ribbon;
 #[cfg(test)]
 mod scroll_audit;
 pub(crate) mod selection_group;
 pub(crate) mod shape_effects;
-pub mod size_panel;
-pub mod table_panel;
+pub mod table_border_icons;
 pub mod ui_state;
 pub use ui_state::{
     ActiveArea, AuditFindingSummary, CourseUiState, CropSession, DrawTool, InlineEditSelection,
@@ -420,9 +417,29 @@ mod m89_t2_tests;
 mod m91_hotspot_tests;
 
 #[cfg(test)]
+mod bugfix_motion_transition_tests;
+#[cfg(test)]
+mod bugfix_multi_text_tests;
+#[cfg(test)]
+mod m101_a11y_tests;
+#[cfg(test)]
+mod m101_anim_slide_tests;
+#[cfg(test)]
+mod m101_course_tests;
+#[cfg(test)]
+mod m101_layout_scoped_tests;
+#[cfg(test)]
+mod m101_media_tests;
+#[cfg(test)]
+mod m101_properties_tests;
+#[cfg(test)]
+mod m101_size_tests;
+#[cfg(test)]
 mod m101_t9_sync_and_captions_tests;
 #[cfg(test)]
-mod m42_anim_panels_tests;
+mod m101_table_tests;
+#[cfg(test)]
+mod m101_text_style_tests;
 #[cfg(test)]
 mod m42_course_map_tests;
 #[cfg(test)]
@@ -689,12 +706,10 @@ pub use menu::{
     parse_shortcut, reorder_params, shortcut_label, show_menu_bar,
 };
 pub use outline::show_outline_dialog;
-pub use player_properties::{
-    PlayerPropertiesState, PlayerPropertiesTab, PreviewDrawerTab, show_player_properties_window,
-};
+pub use player_preview::{PlayerPreviewState, PreviewDrawerTab};
 pub use preview::{Preview, PreviewDevice, ReplayScope, fit_device_frame, replay_start_slide};
 pub use properties::{
-    InspectorTab, PROPERTIES_PANEL_WIDTH, PropertiesState, show_properties_panel,
+    PROPERTIES_PANEL_WIDTH, PropertiesState, PropertiesTab, show_properties_panel,
 };
 pub use publish::{
     PublishDestination, PublishPhase, PublishProgressInfo, PublishStandard, PublishState,
@@ -825,13 +840,20 @@ pub struct Editor {
         dock::CollapsedEdges,
         craft_ui::docking::Workspace<dock::Panel>,
         Vec<String>,
+        properties::SectionPrefs,
     ),
+    /// A saved layout from an older generation was replaced by the default: send the new
+    /// one as [`EditorRequest::SaveLayout`] even though nothing changed since.
+    layout_reset_unsaved: bool,
     /// User-selected editor performance mode (`Auto` / `Standard` / `Lite`).
     pub performance_mode: coursecraft_render::PerformanceMode,
     /// True when the host shell detected a constrained/low-memory device (e.g. `deviceMemory <= 4`).
     pub low_memory_device: bool,
     /// True when reduced motion is active (simplifies hover transition previews).
     pub reduced_motion: bool,
+    /// A field held the keyboard when this frame began: its Enter ends the field and is not
+    /// also a key for the canvas.
+    pub(crate) field_had_keyboard: bool,
     /// Timeline playback (authoring-only: no runtime, no document writes).
     pub timeline_playback: timeline_playback::TimelinePlayback,
     /// Playback revision the timeline last saw. A change stops Play.
@@ -1009,10 +1031,13 @@ impl Editor {
                 dock::CollapsedEdges::default(),
                 craft_ui::docking::Workspace::new(dock::default_layout()),
                 Vec::new(),
+                properties::SectionPrefs::default(),
             ),
+            layout_reset_unsaved: false,
             performance_mode: coursecraft_render::PerformanceMode::Auto,
             low_memory_device: false,
             reduced_motion: false,
+            field_had_keyboard: false,
             timeline_playback: timeline_playback::TimelinePlayback::create_default(),
             timeline_last_revision: initial_playback_revision,
             timeline_mono_ms: 0,
@@ -1198,16 +1223,29 @@ impl Editor {
         self.ui.ribbon.visible = prefs.ribbon;
         self.ui.ribbon.quick_access = ribbon::sanitize_quick_access(&prefs.quick_access);
         self.ui.dock.enabled = prefs.docked;
-        self.ui.dock.workspace = dock::load_workspace(prefs.workspace.as_ref());
-        self.ui.dock.collapsed = prefs.collapsed.clone();
+        let (workspace, reset) =
+            dock::load_saved_workspace(prefs.workspace.as_ref(), prefs.layout_generation);
+        self.ui.dock.workspace = workspace;
+        self.ui.dock.collapsed = if reset {
+            dock::CollapsedEdges::default()
+        } else {
+            prefs.collapsed.clone()
+        };
         dock::reconcile_collapsed(self);
+        self.ui.panels.sections = prefs.sections.clone();
         self.saved_layout = (
             prefs.ribbon,
             prefs.docked,
             self.ui.dock.collapsed.clone(),
             self.ui.dock.workspace.clone(),
             self.ui.ribbon.quick_access.clone(),
+            self.ui.panels.sections.clone(),
         );
+        // The new arrangement is saved at once, so the reset happens only once.
+        self.layout_reset_unsaved = reset;
+        if reset {
+            self.set_status(tl!(dock::LAYOUT_RESET_TOAST));
+        }
     }
 
     /// The ribbon, docking and panel settings to save.
@@ -1219,6 +1257,8 @@ impl Editor {
             workspace: serde_json::to_value(&self.ui.dock.workspace).ok(),
             collapsed: self.ui.dock.collapsed.clone(),
             quick_access: self.ui.ribbon.quick_access.clone(),
+            layout_generation: dock::LAYOUT_GENERATION,
+            sections: self.ui.panels.sections.clone(),
         }
     }
 
@@ -1230,19 +1270,29 @@ impl Editor {
             &self.ui.dock.collapsed,
             &self.ui.dock.workspace,
             &self.ui.ribbon.quick_access,
+            &self.ui.panels.sections,
         );
-        if (now.0, now.1, now.2, now.3, now.4)
-            == (
-                self.saved_layout.0,
-                self.saved_layout.1,
-                &self.saved_layout.2,
-                &self.saved_layout.3,
-                &self.saved_layout.4,
-            )
+        if !std::mem::take(&mut self.layout_reset_unsaved)
+            && (now.0, now.1, now.2, now.3, now.4, now.5)
+                == (
+                    self.saved_layout.0,
+                    self.saved_layout.1,
+                    &self.saved_layout.2,
+                    &self.saved_layout.3,
+                    &self.saved_layout.4,
+                    &self.saved_layout.5,
+                )
         {
             return None;
         }
-        self.saved_layout = (now.0, now.1, now.2.clone(), now.3.clone(), now.4.clone());
+        self.saved_layout = (
+            now.0,
+            now.1,
+            now.2.clone(),
+            now.3.clone(),
+            now.4.clone(),
+            now.5.clone(),
+        );
         Some(self.layout_prefs())
     }
 
@@ -4112,7 +4162,7 @@ impl Editor {
             selected_extra: None,
         });
         self.ui.preview_state = preview_state;
-        self.ui.inspector_tab = InspectorTab::Format;
+        self.ui.properties_tab = PropertiesTab::Object;
         self.ui.format_painter = None;
         self.ui.placement_tool = None;
         self.ui.placement_drag = None;
@@ -4171,7 +4221,7 @@ impl Editor {
         // The Course map shows play slides: it cannot stay open here.
         self.ui.story_view = false;
         self.ui.master_view_return_slide = Some(self.selection.slide.clone());
-        self.ui.inspector_tab = InspectorTab::Slide;
+        self.ui.properties_tab = PropertiesTab::Slide;
         dock::request_bottom_tab(self, BottomTab::Timeline);
         self.ui.placement_tool = None;
         self.ui.placement_drag = None;
@@ -4233,7 +4283,7 @@ impl Editor {
             self.selection.slide = id.to_owned();
             self.selection.layer = None;
             self.selection.clear_objects();
-            self.ui.inspector_tab = InspectorTab::Slide;
+            self.ui.properties_tab = PropertiesTab::Slide;
             dock::request_bottom_tab(self, BottomTab::Timeline);
         }
     }
@@ -4264,7 +4314,7 @@ impl Editor {
         if owner_is_master {
             self.ui.master_view = true;
             self.ui.master_view_return_slide = Some(played_slide);
-            self.ui.inspector_tab = InspectorTab::Slide;
+            self.ui.properties_tab = PropertiesTab::Slide;
         } else {
             self.ui.master_view = false;
             self.ui.master_view_return_slide = None;
@@ -5321,10 +5371,9 @@ impl Editor {
         slides::show_slides_panel(self, ui, panel_rect);
     }
 
-    /// The Inspector's contents (Format, Animate, Slide, Course).
-    /// The inspector: `docked` names the one inspector a dock panel draws; `None`
-    /// draws the fixed panel, which switches between all four.
-    pub(crate) fn inspector_body(&mut self, ui: &mut Ui, docked: Option<InspectorTab>) {
+    /// The Properties panel's contents (Object, Animations, Slide, Course): `docked`
+    /// for the dock panel, else the fixed right panel.
+    pub(crate) fn inspector_body(&mut self, ui: &mut Ui, docked: bool) {
         // A child that doesn't report overflow: a wide row must not grow the
         // panel, which would push the rest of the window off screen.
         let rect = ui.available_rect_before_wrap();
@@ -5439,6 +5488,7 @@ impl Editor {
         #[cfg(test)]
         crate::guard_counters::begin_frame();
         self.ui.current_time = ui.input(|i| i.time);
+        self.field_had_keyboard = ui.ctx().egui_wants_keyboard_input();
         // Keys a detached panel's window passed on count as this frame's input, for
         // everything below (playback Space, shortcuts).
         dock::replay_forwarded(self, ui.ctx());
@@ -5486,12 +5536,12 @@ impl Editor {
         if self.selection.object != self.ui.last_selected_object {
             self.ui.preview_state = None;
             self.ui.states.clear_hovered_state_preview();
-            match (&self.selection.object, &self.ui.inspector_tab) {
-                (Some(_), InspectorTab::Slide | InspectorTab::Course) => {
-                    self.ui.inspector_tab = InspectorTab::Format;
+            match (&self.selection.object, &self.ui.properties_tab) {
+                (Some(_), PropertiesTab::Slide | PropertiesTab::Course) => {
+                    self.ui.properties_tab = PropertiesTab::Object;
                 }
-                (None, InspectorTab::Format) => {
-                    self.ui.inspector_tab = InspectorTab::Slide;
+                (None, PropertiesTab::Object | PropertiesTab::Animations) => {
+                    self.ui.properties_tab = PropertiesTab::Slide;
                 }
                 _ => {}
             }
@@ -5836,7 +5886,7 @@ impl Editor {
                     .rect
             };
 
-            // 5. Right properties panel (Inspector: Format, Animate, Slide, Course), or slim rail
+            // 5. Right Properties panel (Object, Animations, Slide, Course), or slim rail
             let properties_rect = if self.ui.dock.collapsed.right {
                 dock::show_collapsed_right_rail(self, ui)
             } else {
@@ -5846,7 +5896,7 @@ impl Editor {
                     .resizable(true)
                     .frame(egui::Frame::NONE.fill(p.panel))
                     .show_separator_line(true)
-                    .show(ui, |ui| self.inspector_body(ui, None))
+                    .show(ui, |ui| self.inspector_body(ui, false))
                     .response
                     .rect
             };
@@ -5912,9 +5962,6 @@ impl Editor {
 
         // Course Settings dialog window
         course_settings::show_course_settings_window(self, ui.ctx());
-
-        // Player Properties dialog window
-        player_properties::show_player_properties_window(self, ui.ctx());
 
         // Theme dialog window
         theme_dialog::show_theme_dialog_window(self, ui.ctx());

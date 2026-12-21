@@ -232,14 +232,16 @@ fn state_overrides(
         } else {
             Value::Object(styled(t, el, ph))
         };
-        copy_insets(scx, el, copy, &mut state_text);
-        // A copy of another size (stale) gives no text area: the object's holds.
+        let own_area = copy_insets(scx, el, copy, &mut state_text);
+        // A copy of another size (stale) gives no text area: the object's, as the
+        // base text has it, holds. The element's own `bounds` can be stale too (left
+        // from an earlier size), so they never win over the base's.
         if let (Some(Value::Object(style)), Some(insets)) = (
             state_text.get_mut("style"),
             base_text_obj
                 .and_then(|b| b.get("style"))
                 .and_then(|st| st.get("insets")),
-        ) && !style.contains_key("insets")
+        ) && (!own_area || !style.contains_key("insets"))
         {
             style.insert("insets".into(), insets.clone());
         }
@@ -260,14 +262,16 @@ fn state_overrides(
 fn formatted_text(copy: &Item) -> bool {
     copy.child("parLst")
         .is_some_and(|pl| pl.elements().next().is_some())
-        || ["text", "fmtText"]
-            .into_iter()
-            .any(|f| copy.child(f).is_some_and(|t| !t.text().trim().is_empty()))
+        || copy
+            .child("text")
+            .or_else(|| copy.child("fmtText"))
+            .is_some_and(|t| !t.text().trim().is_empty())
 }
 
 /// A state copy the object's size takes its text area from its own `bounds`: the
 /// object's can be stale (left from an earlier size) where the copy's fit.
-fn copy_insets(scx: &SlideCx<'_>, el: &Item, copy: &Item, text: &mut Value) {
+/// Returns whether the copy gave the text area.
+fn copy_insets(scx: &SlideCx<'_>, el: &Item, copy: &Item, text: &mut Value) -> bool {
     let size = |e: &Item| {
         let (l, t, r, b) = ltrb(e);
         ((r - l).abs(), (b - t).abs())
@@ -276,11 +280,13 @@ fn copy_insets(scx: &SlideCx<'_>, el: &Item, copy: &Item, text: &mut Value) {
     // `resized_size`), so the copy's margins are the ones that fit.
     let ((w, h), (cw, ch)) = (resized_size(scx, el).unwrap_or(size(el)), size(copy));
     if (w - cw).abs() >= 1.0 || (h - ch).abs() >= 1.0 {
-        return;
+        return false;
     }
     if let (Some(insets), Some(Value::Object(style))) = (text_insets(copy), text.get_mut("style")) {
         style.insert("insets".into(), insets);
+        return true;
     }
+    false
 }
 
 /// The vector shapes a state copy draws beside the object (a tick on a visited

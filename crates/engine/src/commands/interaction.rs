@@ -24,6 +24,7 @@ pub(super) fn interaction_text(
         id,
         name,
         kind: ObjectKind::Text {
+            fill: None,
             text,
             style: TextStyle {
                 size: 24.0,
@@ -61,6 +62,7 @@ pub(super) fn interaction_text(
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     }
 }
 
@@ -123,6 +125,7 @@ pub(super) fn interaction_button(
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     }
 }
 
@@ -224,6 +227,7 @@ fn interaction_shape(
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     }
 }
 
@@ -275,6 +279,7 @@ fn interaction_plain_button(
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     }
 }
 

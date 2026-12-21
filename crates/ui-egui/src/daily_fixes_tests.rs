@@ -1,6 +1,6 @@
 //! Headless tests for M24 step 7 daily fixes.
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use crate::timeline::BottomTab;
 use coursecraft_course::{Course, ObjectKind, Value};
@@ -144,23 +144,20 @@ fn autofit_is_in_format_text_section() {
     let mut harness = TestHarness::new_with_size(hello(), (1280.0, 800.0));
     harness.editor.selection.slide = "s-intro".into();
     harness.editor.selection.object = Some("title".into());
-    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness.editor.ui.properties_tab = PropertiesTab::Object;
     harness.idle_frame();
     harness.idle_frame();
 
-    let font_pos = harness
-        .find_text_in("Font", harness.right_panel_rect())
-        .expect("Font row in Format panel");
+    // Autofit is a row of Object › Text › More… under its Text Box sub-heading.
+    let box_pos = harness
+        .scroll_right_panel_to("Text Box")
+        .expect("Text Box sub-heading in Properties › Object › Text");
     let autofit_pos = harness
         .find_text_in("Autofit", harness.right_panel_rect())
-        .expect("Autofit row in Format panel");
-    let style_pos = harness
-        .find_text_in("Style", harness.right_panel_rect())
-        .expect("Style row in Format panel");
-
+        .expect("Autofit row in Properties › Object › Text");
     assert!(
-        autofit_pos.y > font_pos.y && autofit_pos.y < style_pos.y,
-        "Autofit should appear in the Text section between Font and Style"
+        autofit_pos.y > box_pos.y,
+        "Autofit should appear in the Text section under Text Box"
     );
 }
 

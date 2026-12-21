@@ -405,7 +405,7 @@ fn drag_drop(slide: &Slide, m: &Mapping, roles: &mut Roles, q: &mut Question) ->
         refuse_interactive_group(slide, &pair.item, "drag item")?;
         drag_items.push(DragItem {
             item: pair.item.clone(),
-            target: pair.target.clone(),
+            target: Some(pair.target.clone()),
         });
     }
     let mut check_target = |id: &str, roles: &mut Roles| -> Result<()> {
@@ -557,6 +557,10 @@ pub(super) fn question_convert_slide(s: &mut Session, p: &Json) -> Result<Json> 
     let kind = question.kind;
     let follow = super::slide::TitleFollowBefore::capture(&s.course, &sid);
     let fit = question.prompt_object.is_none();
+    let show_submit = s
+        .course
+        .slide(&sid)
+        .is_some_and(|slide| s.course.player_for(slide).submit_available());
     let slide = slide_mut(s, &sid)?;
     slide.question = Some(question);
     let layers = if feedback {
@@ -573,7 +577,8 @@ pub(super) fn question_convert_slide(s: &mut Session, p: &Json) -> Result<Json> 
                 && !t.disabled
                 && t.when != Event::Submit
         });
-    let button = (submit && !already_submits).then(|| add_submit_button(slide, &theme, slide_size));
+    let button = (submit && !already_submits && !show_submit)
+        .then(|| add_submit_button(slide, &theme, slide_size));
     if feedback {
         super::feedback_layouts::fill_generated(
             s,

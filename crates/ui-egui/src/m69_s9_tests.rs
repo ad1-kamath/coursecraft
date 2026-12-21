@@ -3,9 +3,9 @@
 //! and Close footers on Media Library, Preferences, and Version History.
 
 use crate::clipboard::{self, PasteMode};
-use crate::dock::{Panel, request_bottom_tab, request_inspector_tab};
+use crate::dock::{Panel, request_bottom_tab, request_properties_tab};
 use crate::test_harness::TestHarness;
-use crate::{BottomTab, InspectorTab};
+use crate::{BottomTab, PropertiesTab};
 use coursecraft_course::Course;
 use coursecraft_engine::Session;
 
@@ -48,6 +48,7 @@ fn assert_pseudo_labels(h: &mut TestHarness, labels: &[&str], surface: &str) {
 #[test]
 fn s9_media_and_input_properties_draw_through_tl_without_double_wrap() {
     let mut h = blank_harness();
+    h.inspectors_take_the_right_column();
     let slide_id = h.editor.selection.slide.clone();
     let img1_id = h
         .editor
@@ -104,7 +105,13 @@ fn s9_media_and_input_properties_draw_through_tl_without_double_wrap() {
 
     h.editor.set_language("pseudo");
     h.editor.ui.dock.enabled = true;
-    request_inspector_tab(&mut h.editor, InspectorTab::Format);
+    request_properties_tab(&mut h.editor, PropertiesTab::Object);
+    // The picture, input and timer rows: the sections above them are collapsed.
+    h.collapse_sections_except(&[
+        crate::panels::Section::ObjectPicture,
+        crate::panels::Section::ObjectKind,
+        crate::panels::Section::ObjectText,
+    ]);
 
     // 1. Image properties
     h.editor.selection.object = Some(img1_id);
@@ -121,11 +128,27 @@ fn s9_media_and_input_properties_draw_through_tl_without_double_wrap() {
             "Reset to natural size",
             "Alt",
             "Suggest",
-            "Crop",
-            "Image shape",
         ],
         "Image Format inspector",
     );
+    // The Picture section runs on below the fold: scroll to its last rows. The picture's
+    // shape is a row of Object › Style › More….
+    h.scroll_right_panel_to("⟦Crop⟧");
+    assert_pseudo_labels_in(&mut h, inspector_rect, &["Crop"], "Image Format inspector");
+    let kept = [
+        crate::panels::Section::ObjectPicture,
+        crate::panels::Section::ObjectKind,
+        crate::panels::Section::ObjectText,
+    ];
+    h.collapse_sections_except(&[crate::panels::Section::ObjectStyle]);
+    h.scroll_right_panel_to("⟦Image shape⟧");
+    assert_pseudo_labels_in(
+        &mut h,
+        inspector_rect,
+        &["Image shape"],
+        "Image Format inspector",
+    );
+    h.collapse_sections_except(&kept);
 
     // 2. RadioGroup properties
     h.editor.selection.object = Some(rg1_id);
@@ -242,7 +265,7 @@ fn s9_clipboard_paste_toast_is_singular_for_one_slide_and_plural_for_many() {
 #[test]
 fn s9_course_inspector_shows_singular_1_slide() {
     let mut h = blank_harness();
-    request_inspector_tab(&mut h.editor, InspectorTab::Course);
+    request_properties_tab(&mut h.editor, PropertiesTab::Course);
     h.idle_frame();
     h.idle_frame();
     assert!(

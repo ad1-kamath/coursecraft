@@ -129,7 +129,7 @@ fn m100_52_theme_dialog_groups_reset_and_recolor_count() {
 #[test]
 fn m100_52_color_picker_shows_theme_slots_first_with_accessible_names() {
     let mut h = selected_shape(TestHarness::new(course_with_theme_colors()));
-    h.editor.ui.inspector_tab = crate::properties::InspectorTab::Format;
+    h.editor.ui.properties_tab = crate::properties::PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
     let panel = h.right_panel_rect();
@@ -199,7 +199,7 @@ fn uniform_screenshot_rgb(r: u8, g: u8, b: u8) -> Arc<ColorImage> {
 }
 
 fn start_pick_from_color_rect(harness: &mut TestHarness) {
-    harness.editor.ui.inspector_tab = crate::properties::InspectorTab::Format;
+    harness.editor.ui.properties_tab = crate::properties::PropertiesTab::Object;
     harness.idle_frame();
     harness.idle_frame();
     let panel = harness.right_panel_rect();
@@ -409,13 +409,13 @@ fn colour_picker_popup_clamps_inside_screen_when_swatch_near_bottom_right() {
     let mut harness = TestHarness::new_with_size(course_with_shape(), (900.0, 520.0));
     harness.editor.selection.slide = "sl1".into();
     harness.editor.selection.object = Some("sh1".into());
-    harness.editor.ui.inspector_tab = crate::properties::InspectorTab::Format;
+    harness.editor.ui.properties_tab = crate::properties::PropertiesTab::Object;
     harness.idle_frame();
     harness.idle_frame();
 
     // Scroll inspector down until `color_rect` sits near the bottom-right of the screen.
     let panel = harness.right_panel_rect();
-    for _ in 0..8 {
+    for _ in 0..30 {
         if let Some(r) = harness.editor.ui.properties.color_rect
             && r.center().y <= panel.bottom() - 12.0
             && r.center().y >= panel.bottom() - 90.0
@@ -491,7 +491,7 @@ fn colour_picker_hsv_drag_is_one_undo_step_and_invalid_hex_gives_feedback() {
     let mut harness = TestHarness::new(course);
     harness.editor.selection.slide = "s-intro".into();
     harness.editor.selection.object = Some("btn-start".into());
-    harness.editor.ui.inspector_tab = crate::properties::InspectorTab::Format;
+    harness.editor.ui.properties_tab = crate::properties::PropertiesTab::Object;
     harness.idle_frame();
     harness.idle_frame();
 
@@ -574,7 +574,7 @@ fn colour_picker_hsv_drag_is_one_undo_step_and_invalid_hex_gives_feedback() {
 #[test]
 fn eyedropper_loupe_stays_inside_screen_near_edges_and_esc_cancels() {
     let mut harness = selected_shape(TestHarness::new(course_with_shape()));
-    harness.editor.ui.inspector_tab = crate::properties::InspectorTab::Format;
+    harness.editor.ui.properties_tab = crate::properties::PropertiesTab::Object;
     harness.idle_frame();
     harness.idle_frame();
 
@@ -824,7 +824,7 @@ fn m74_s1_gradient_eyedropper_updates_chosen_stop_only() {
 
     for kind in ["linear", "radial"] {
         let mut harness = selected_shape(TestHarness::new(make_gradient_course(kind)));
-        harness.editor.ui.inspector_tab = crate::properties::InspectorTab::Format;
+        harness.editor.ui.properties_tab = crate::properties::PropertiesTab::Object;
         harness.idle_frame();
         harness.idle_frame();
 

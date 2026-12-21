@@ -231,9 +231,7 @@ fn real_mp4_selected_in_harness_stays_responsive() {
         Some(vid_id.as_str())
     );
     assert!(
-        harness
-            .find_text_in("Autoplay", harness.right_panel_rect())
-            .is_some(),
+        harness.scroll_right_panel_to("Autoplay").is_some(),
         "video properties should be shown when selected"
     );
 }

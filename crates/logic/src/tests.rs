@@ -249,6 +249,7 @@ fn link_clicks_run_open_url_and_slide_jumps_without_firing_object_clicks() {
             .find(|object| object.id == "title")
             .expect("title");
         title.kind = ObjectKind::Text {
+            fill: None,
             text: "Go".into(),
             style: TextStyle::default(),
             runs: vec![TextRun {
@@ -3937,6 +3938,7 @@ fn feedback_layers_show_after_a_correct_and_a_wrong_answer() {
                     id: format!("{id}-text"),
                     name: format!("{name} feedback"),
                     kind: ObjectKind::Text {
+                        fill: None,
                         text: text.into(),
                         style: coursecraft_course::TextStyle::default(),
                         runs: Vec::new(),
@@ -3975,6 +3977,7 @@ fn feedback_layers_show_after_a_correct_and_a_wrong_answer() {
                     locked: false,
                     editor_hidden: false,
                     placeholder: None,
+                    stretch: false,
                 }],
                 triggers: Vec::new(),
                 hide_other_layers: true,
@@ -5393,6 +5396,86 @@ fn drop_states_on_submit_wait_for_the_submit() {
     assert!(!state_changes(&fx).iter().any(|(o, _)| o == "card"));
     let fx = submit(&mut p);
     assert!(state_changes(&fx).contains(&("card".into(), "drop_incorrect".into())));
+}
+
+fn drop_on(p: &mut Player<'_>, item: &str, target: &str) {
+    p.handle(&Input::DragDropped {
+        item: item.into(),
+        target: Some(target.into()),
+        x: 1.0,
+        y: 1.0,
+    });
+}
+
+/// A drag item without a target is a distractor: right only on no target, and it
+/// takes away one right item's share when it sits on one.
+#[test]
+fn a_distractor_drag_item_is_right_only_off_every_target() {
+    let c = drag_course(serde_json::json!({
+        "drag_items": [{ "item": "card", "target": "box" }, { "item": "chip" }],
+        "scoring": "partial"
+    }));
+    let mut p = open_quiz(&c);
+    drop_on(&mut p, "card", "box");
+    assert_eq!(answered(&submit(&mut p)).map(|a| a.0), Some(true));
+
+    let mut p = open_quiz(&c);
+    drop_on(&mut p, "card", "box");
+    drop_on(&mut p, "chip", "decoy");
+    let fx = submit(&mut p);
+    assert_eq!(answered(&fx).map(|a| a.0), Some(false));
+    assert!(
+        fx.iter()
+            .any(|e| matches!(e, Effect::QuestionAnswered { points: 0, .. }))
+    );
+}
+
+/// The player bar's Submit: it grades with no trigger of its own, stands in for
+/// Previous / Next while the question is open, and hands them back once locked.
+#[test]
+fn the_bar_submit_grades_and_gives_way_to_navigation() {
+    let mut c = drag_course(serde_json::json!({ "attempts": 1 }));
+    c.player.show_submit = true;
+    for slide in c.scenes.iter_mut().flat_map(|s| s.slides.iter_mut()) {
+        slide
+            .triggers
+            .retain(|t| t.action != coursecraft_course::Action::SubmitQuestion);
+        if slide.question.is_some() {
+            slide.triggers.push(coursecraft_course::Trigger {
+                when: coursecraft_course::Event::Submit,
+                action: coursecraft_course::Action::ChangeState {
+                    object: "decoy".into(),
+                    state: "hidden".into(),
+                },
+                condition: None,
+                disabled: false,
+            });
+        }
+    }
+    let mut p = open_quiz(&c);
+    let now = p.effective_player();
+    assert!(now.show_submit && !now.show_nav);
+    assert!(p.can_submit());
+
+    // No answer yet: it asks for one and is not a submit, so no trigger runs.
+    let fx = p.handle(&Input::Submit);
+    assert!(fx.iter().any(|e| matches!(e, Effect::AnswerRequired)));
+    assert!(state_changes(&fx).is_empty());
+
+    drop_on(&mut p, "card", "box");
+    let fx = p.handle(&Input::Submit);
+    assert_eq!(answered(&fx).map(|a| a.0), Some(false));
+    assert!(state_changes(&fx).contains(&("decoy".into(), "hidden".into())));
+    let now = p.effective_player();
+    assert!(!now.show_submit && now.show_nav);
+    assert!(!p.can_submit());
+
+    // Off for the course: Submit does nothing by itself, as before.
+    c.player.show_submit = false;
+    let mut p = open_quiz(&c);
+    drop_on(&mut p, "card", "box");
+    assert_eq!(answered(&p.handle(&Input::Submit)), None);
+    assert!(p.effective_player().show_nav);
 }
 
 #[test]
@@ -6864,6 +6947,7 @@ fn input_course(kind: coursecraft_course::ObjectKind) -> Course {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
     slide.triggers.push(Trigger {
         action: Action::SetVariable {
@@ -7560,6 +7644,7 @@ fn opening_a_lightbox_on_the_current_slide_is_a_warning() {
             locked: false,
             editor_hidden: false,
             placeholder: None,
+            stretch: false,
         });
         slide.triggers.push(Trigger {
             action: Action::LightboxSlide {
@@ -10303,6 +10388,7 @@ fn effective_player_applies_every_slide_override() {
         show_bar: Some(false),
         next_requires: Some(NextRequirement::TimelineEnds),
         show_nav: Some(false),
+        show_submit: Some(true),
         show_seekbar: Some(false),
         show_menu: Some(false),
         swipe_prev: Some(false),
@@ -11357,6 +11443,7 @@ fn hello_with_try_again() -> Course {
             locked: false,
             editor_hidden: false,
             placeholder: None,
+            stretch: false,
         }],
         triggers: vec![Trigger {
             when: Event::Click {
@@ -13595,10 +13682,12 @@ fn gb_03_course() -> Course {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     };
 
     let mut label = make_obj("m-label", Some("g-btn"), Vec::new());
     label.kind = ObjectKind::Text {
+        fill: None,
         text: "Back".into(),
         style: TextStyle::default(),
         runs: Vec::new(),
@@ -14045,6 +14134,7 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     };
 
     let mut btn_before = shape("btn-before", None, 20.0, None);
@@ -14473,6 +14563,7 @@ fn gb_05_suspend_data_interactive_groups_and_golden_compat() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     };
     let st = |name: &str| StateDef {
         name: name.into(),
@@ -20809,5 +20900,70 @@ fn m100_s15a_answer_required_clears_on_lightbox_open_and_close() {
     assert!(
         !p.answer_required(),
         "closing a lightbox must clear answer_required triggered inside the lightbox"
+    );
+}
+
+#[test]
+fn freeform_feedback_by_choice_shows_the_picked_objects_layer() {
+    // Two plain rectangles are the choices; a click selects one. Grading is the
+    // condition (b selected), but each pick shows its own layer: a's is the
+    // "correct" layer even though the answer is wrong, so the layer comes from
+    // the pick and not from the grade.
+    let mut c = quiz_with(serde_json::json!({
+        "kind": "freeform",
+        "prompt": "",
+        "choices": [],
+        "attempts": 0,
+        "correct_when": { "object_state": { "object": "b", "state": "selected", "is": true } },
+        "object_feedback": [
+            { "object": "a", "layer": "correct" },
+            { "object": "b", "layer": "incorrect" }
+        ]
+    }));
+    add_objects(
+        &mut c,
+        serde_json::json!([
+            { "id": "a", "kind": { "type": "shape", "shape": "rectangle", "fill": "#D31145" },
+              "frame": { "x": 10, "y": 10, "w": 100, "h": 100 },
+              "states": [{ "name": "selected", "fill": "#333D47" }] },
+            { "id": "b", "kind": { "type": "shape", "shape": "rectangle", "fill": "#D31145" },
+              "frame": { "x": 200, "y": 10, "w": 100, "h": 100 },
+              "states": [{ "name": "selected", "fill": "#333D47" }] }
+        ]),
+    );
+    let slide = c.slide_mut("s-quiz").unwrap();
+    for id in ["a", "b"] {
+        slide.triggers.push(Trigger {
+            action: Action::ChangeState {
+                object: id.into(),
+                state: "selected".into(),
+            },
+            when: Event::Click { object: id.into() },
+            condition: None,
+            disabled: false,
+        });
+    }
+    let mut p = open_quiz(&c);
+    p.handle(&Input::Click { object: "a".into() });
+    let fx = p.handle(&Input::Click {
+        object: "btn-submit".into(),
+    });
+    assert!(
+        has(
+            &fx,
+            &Effect::LayerShown {
+                layer: "correct".into()
+            }
+        ),
+        "{fx:?}"
+    );
+    assert!(
+        !has(
+            &fx,
+            &Effect::LayerShown {
+                layer: "incorrect".into()
+            }
+        ),
+        "{fx:?}"
     );
 }

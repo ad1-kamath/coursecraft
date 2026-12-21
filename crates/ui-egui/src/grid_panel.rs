@@ -1,4 +1,4 @@
-//! The Grid and Guides settings panel (`docs/ui/panels.md`): the grid, its
+//! The Grid and Guides panel (`docs/ui/panels.md`): the grid, its
 //! spacing and snapping, the guides one by one, and the rulers. Opened by
 //! View › Show ↘. Every change is a `view.*` command, so it undoes.
 

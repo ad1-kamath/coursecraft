@@ -1,5 +1,6 @@
-//! Settings panels (`docs/ui/panels.md`): launchers, the Text panel, opening by
-//! itself for the work in hand, and saved layouts that survive new panels.
+//! Settings panels (`docs/ui/panels.md`): launchers, the text and style rows (now in
+//! Properties › Object), opening by itself for the work in hand, and saved layouts that
+//! survive new panels.
 
 use crate::dock::{self, Panel};
 use crate::panels::{self, Family, Section};
@@ -10,8 +11,17 @@ use coursecraft_course::Course;
 const HELLO_COURSE: &str = include_str!("../../../examples/hello-course/course.json");
 
 fn harness(docked: bool) -> TestHarness {
+    harness_sized(docked, (1600.0, 900.0))
+}
+
+/// A window tall enough for Properties › Object › Text with its More… rows on screen.
+fn tall_harness() -> TestHarness {
+    harness_sized(true, (1600.0, 2600.0))
+}
+
+fn harness_sized(docked: bool, size: (f32, f32)) -> TestHarness {
     let course = Course::from_json(HELLO_COURSE).expect("hello course parses");
-    let mut h = TestHarness::new_with_size(course, (1600.0, 900.0));
+    let mut h = TestHarness::new_with_size(course, size);
     h.editor.ui.dock.enabled = docked;
     h.editor.ui.ribbon.visible = true;
     for _ in 0..3 {
@@ -79,17 +89,24 @@ fn group_of(h: &TestHarness, panel: Panel) -> Vec<Panel> {
 }
 
 #[test]
-fn every_panel_has_a_family_and_settings_panels_have_sections() {
+fn every_panel_has_a_family_and_tools_panels_have_sections() {
     for panel in Panel::ALL {
         let sections = panels::sections(panel);
         match panels::family(panel) {
-            Family::Settings => {
+            Family::Tools => {
                 assert!(!sections.is_empty(), "{panel:?} has sections");
                 for section in sections {
                     assert_eq!(section.panel(), panel, "{section:?} belongs to {panel:?}");
                 }
             }
-            Family::Workspace | Family::Inspectors => {
+            Family::Inspectors => {
+                assert!(!sections.is_empty(), "{panel:?} has sections");
+                for section in sections {
+                    assert_eq!(section.panel(), panel, "{section:?} belongs to {panel:?}");
+                    assert!(section.tab().is_some(), "{section:?} is drawn in a tab");
+                }
+            }
+            Family::Workspace => {
                 assert!(sections.is_empty(), "{panel:?} has no sections");
             }
         }
@@ -130,158 +147,27 @@ fn every_launcher_opens_a_panel_or_says_why_not() {
     assert!(launchers >= 5, "the launchers are all checked: {launchers}");
 }
 
-#[test]
-fn font_and_paragraph_launchers_open_the_text_panel_at_their_section() {
-    let home = spec::tab("home").expect("home tab");
-    let launcher = |id: &str| {
-        home.groups
-            .iter()
-            .find(|g| g.id == id)
-            .and_then(|g| g.launcher)
-    };
-    assert_eq!(
-        launcher("font"),
-        Some(Action::Ui(UiAction::PanelAt(
-            Panel::Text,
-            Some(Section::Font)
-        )))
-    );
-    assert_eq!(
-        launcher("paragraph"),
-        Some(Action::Ui(UiAction::PanelAt(
-            Panel::Text,
-            Some(Section::Paragraph)
-        )))
-    );
-}
-
-#[test]
-fn a_launcher_opens_the_text_panel_beside_the_inspectors_and_scrolls_to_its_section() {
-    let mut h = harness(true);
-    assert!(
-        !dock::is_open(&h.editor, Panel::Text),
-        "not in the default layout"
-    );
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Paragraph));
-    assert_eq!(h.editor.ui.panels.focus, Some(Section::Paragraph));
-    frames(&mut h, 2);
-    assert!(dock::is_open(&h.editor, Panel::Text));
-    assert!(
-        h.editor.ui.dock.rect(Panel::Text).is_some(),
-        "drawn in front"
-    );
-    assert!(
-        group_of(&h, Panel::Text).contains(&Panel::Format),
-        "a tab of the inspectors' group: {:?}",
-        group_of(&h, Panel::Text)
-    );
-    assert_eq!(h.editor.ui.panels.focus, None, "scrolled to, once");
-}
+// The Text panel's launcher, opening-by-itself and row tests moved with its rows to
+// Properties › Object › Text (step 7): see `m101_text_style_tests`.
 
 #[test]
 fn a_launcher_never_closes_its_panel() {
     let mut h = harness(true);
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
+    panels::open_at(&mut h.editor, Panel::Properties, Some(Section::ObjectText));
     frames(&mut h, 2);
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
+    panels::open_at(&mut h.editor, Panel::Properties, Some(Section::ObjectText));
     frames(&mut h, 2);
-    assert!(dock::is_open(&h.editor, Panel::Text));
+    assert!(dock::is_open(&h.editor, Panel::Properties));
 }
 
 #[test]
-fn the_text_panel_closes_and_comes_back_from_view_panels() {
-    let mut h = harness(true);
-    panels::open_at(&mut h.editor, Panel::Text, None);
-    frames(&mut h, 1);
-    panels::close(&mut h.editor, Panel::Text);
-    frames(&mut h, 1);
-    assert!(!dock::is_open(&h.editor, Panel::Text));
-    let view = spec::tab("view").expect("view tab");
-    let toggle = view
-        .groups
-        .iter()
-        .flat_map(|g| g.items.iter())
-        .any(|item| item.action == Action::Ui(UiAction::Panel(Panel::Text)));
-    assert!(toggle, "View › Panels lists Text");
-    crate::panels::open_at(&mut h.editor, Panel::Text, None);
-    frames(&mut h, 1);
-    assert!(dock::is_open(&h.editor, Panel::Text));
-}
-
-#[test]
-fn editing_text_opens_the_text_panel_by_itself() {
-    let mut h = harness(true);
-    start_editing_title(&mut h);
-    frames(&mut h, 3);
-    assert!(dock::is_open(&h.editor, Panel::Text));
-    assert!(h.editor.ui.dock.rect(Panel::Text).is_some(), "in front");
-}
-
-#[test]
-fn a_text_panel_closed_while_editing_stays_closed() {
-    let mut h = harness(true);
-    start_editing_title(&mut h);
-    frames(&mut h, 3);
-    panels::close(&mut h.editor, Panel::Text);
-    frames(&mut h, 3);
-    assert!(
-        !dock::is_open(&h.editor, Panel::Text),
-        "only the start of the work opens it"
-    );
-}
-
-#[test]
-fn with_docking_off_a_launcher_floats_the_text_panel_and_editing_does_not() {
+fn with_docking_off_editing_text_floats_no_window() {
     let mut h = harness(false);
     start_editing_title(&mut h);
     frames(&mut h, 3);
     assert!(
         h.editor.ui.panels.floating.is_empty(),
         "no window over the canvas being edited"
-    );
-    h.editor.ui.inline_edit = None;
-    frames(&mut h, 1);
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::TextBox));
-    frames(&mut h, 3);
-    assert_eq!(h.editor.ui.panels.floating, vec![Panel::Text], "one window");
-    assert!(h.find_text("Columns").is_some(), "the panel is drawn");
-    panels::close(&mut h.editor, Panel::Text);
-    assert!(h.editor.ui.panels.floating.is_empty(), "closes");
-}
-
-#[test]
-fn the_text_panel_holds_the_text_controls_and_the_ones_only_it_has() {
-    let mut h = harness(true);
-    select_title(&mut h);
-    for (section, labels) in [
-        (Section::Font, &["Caps", "Highlight"][..]),
-        (
-            Section::Paragraph,
-            &["Space before", "Space after", "Tab stops"][..],
-        ),
-        (Section::TextBox, &["Text Box", "Columns"][..]),
-    ] {
-        panels::open_at(&mut h.editor, Panel::Text, Some(section));
-        frames(&mut h, 3);
-        for label in labels {
-            assert!(h.find_text(label).is_some(), "{label} shown at {section:?}");
-        }
-    }
-}
-
-#[test]
-fn with_nothing_to_edit_the_text_panel_says_what_to_select() {
-    let mut h = harness(true);
-    h.editor.selection = crate::Selection::new("s-intro");
-    panels::open_at(&mut h.editor, Panel::Text, None);
-    frames(&mut h, 3);
-    assert!(
-        h.find_text("Select a text box, button, or shape that holds text, to change its text.")
-            .is_some()
-    );
-    assert!(
-        h.find_text("Columns").is_some(),
-        "settings still drawn, disabled"
     );
 }
 
@@ -296,8 +182,8 @@ fn a_layout_saved_before_a_panel_existed_loads_unchanged() {
         "kept the user's layout"
     );
     assert!(
-        !loaded.layout.contains(&Panel::Text),
-        "settings panels open on demand"
+        !loaded.layout.contains(&Panel::GridGuides),
+        "tools panels open on demand"
     );
 }
 
@@ -305,12 +191,14 @@ fn a_layout_saved_before_a_panel_existed_loads_unchanged() {
 fn a_layout_naming_a_panel_this_build_does_not_know_still_loads() {
     let mut h = harness(true);
     dock::set_open(&mut h.editor, Panel::Slides, false);
-    panels::open_at(&mut h.editor, Panel::Text, None);
+    panels::open_at(&mut h.editor, Panel::GridGuides, None);
     let shown = serde_json::to_value(&h.editor.ui.dock.workspace).expect("serializes");
-    panels::close(&mut h.editor, Panel::Text);
+    panels::close(&mut h.editor, Panel::GridGuides);
     let hidden = serde_json::to_value(&h.editor.ui.dock.workspace).expect("serializes");
     for saved in [shown, hidden] {
-        let text = saved.to_string().replace("\"text\"", "\"future_panel\"");
+        let text = saved
+            .to_string()
+            .replace("\"grid_guides\"", "\"future_panel\"");
         let value: serde_json::Value = serde_json::from_str(&text).expect("still JSON");
         let loaded = dock::load_workspace(Some(&value));
         assert_eq!(loaded.validate(), Ok(()));
@@ -318,7 +206,7 @@ fn a_layout_naming_a_panel_this_build_does_not_know_still_loads() {
             !loaded.layout.contains(&Panel::Slides),
             "not reset to the default: {value}"
         );
-        assert!(loaded.layout.contains(&Panel::Format));
+        assert!(loaded.layout.contains(&Panel::Properties));
     }
 }
 
@@ -345,6 +233,13 @@ fn asking_for_a_bottom_tab_brings_its_panel_forward() {
     frames(&mut h, 2);
     assert!(h.editor.ui.dock.rect(Panel::Triggers).is_some(), "in front");
     assert!(
+        h.editor.ui.dock.rect(Panel::Timeline).is_some(),
+        "the right column is a group of its own"
+    );
+    h.editor.ui.bottom_tab = crate::BottomTab::States;
+    frames(&mut h, 2);
+    assert!(h.editor.ui.dock.rect(Panel::States).is_some(), "in front");
+    assert!(
         h.editor.ui.dock.rect(Panel::Timeline).is_none(),
         "same group"
     );
@@ -353,6 +248,10 @@ fn asking_for_a_bottom_tab_brings_its_panel_forward() {
     frames(&mut h, 2);
     assert!(dock::is_open(&h.editor, Panel::Variables), "reopened");
     assert!(h.editor.ui.dock.rect(Panel::Variables).is_some());
+    assert!(
+        group_of(&h, Panel::Variables).contains(&Panel::Triggers),
+        "beside Triggers"
+    );
 }
 
 #[test]
@@ -371,10 +270,9 @@ fn in_master_view_the_triggers_panel_works_and_the_question_panel_says_why_it_is
 fn a_layout_saved_with_the_old_bottom_tab_strip_gains_the_new_panels() {
     let h = harness(true);
     let mut saved = serde_json::to_value(&h.editor.ui.dock.workspace).expect("serializes");
-    let text = saved.to_string().replace(
-        r#""timeline","states","triggers","variables","question""#,
-        r#""timeline""#,
-    );
+    let text = saved
+        .to_string()
+        .replace(r#""timeline","states","notes""#, r#""timeline""#);
     assert_ne!(text, saved.to_string(), "the group was found");
     saved = serde_json::from_str(&text).expect("still JSON");
     let loaded = dock::load_workspace(Some(&saved));
@@ -422,9 +320,9 @@ fn the_notes_panel_edits_the_slides_notes_and_the_slide_inspector_leaves_them_to
         .map(|s| s.notes.clone())
         .unwrap_or_default();
     assert!(notes.contains("Say hello"), "notes: {notes:?}");
-    h.editor.ui.inspector_tab = crate::InspectorTab::Slide;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Slide;
     frames(&mut h, 2);
-    let inspector = h.editor.ui.dock.rect(Panel::SlideInspector).expect("drawn");
+    let inspector = h.editor.ui.dock.rect(Panel::Properties).expect("drawn");
     assert!(
         h.find_text_in("Narrate…", inspector).is_none(),
         "the Slide inspector leaves the notes to the Notes panel"
@@ -465,7 +363,7 @@ fn view_show_launcher_opens_grid_and_guides_and_its_settings_undo() {
     );
     frames(&mut h, 3);
     assert!(dock::is_open(&h.editor, Panel::GridGuides));
-    assert_eq!(panels::family(Panel::GridGuides), Family::Settings);
+    assert_eq!(panels::family(Panel::GridGuides), Family::Tools);
     let rect = h.editor.ui.dock.rect(Panel::GridGuides).expect("drawn");
     let show = h.find_text_in("Show grid", rect).expect("Show grid");
     h.click_at(show);
@@ -525,24 +423,26 @@ fn shape(h: &TestHarness) -> coursecraft_course::Object {
 #[test]
 fn size_and_position_sets_the_frame_with_the_aspect_locked_and_flips() {
     let mut h = shape_harness();
+    h.inspectors_take_the_right_column();
     let spec = crate::ribbon::spec::tab("animations")
         .and_then(|t| t.groups.iter().find(|g| g.id == "animations.size"))
         .expect("group");
     let opens = crate::ribbon::spec::Action::Ui(crate::ribbon::spec::UiAction::PanelAt(
-        Panel::SizePosition,
-        Some(panels::Section::Size),
+        Panel::Properties,
+        Some(panels::Section::ObjectSize),
     ));
     assert_eq!(spec.launcher, Some(opens));
     assert_eq!(spec.items[0].action, opens);
     panels::open_at(
         &mut h.editor,
-        Panel::SizePosition,
-        Some(panels::Section::Size),
+        Panel::Properties,
+        Some(panels::Section::ObjectSize),
     );
     frames(&mut h, 3);
-    let rect = h.editor.ui.dock.rect(Panel::SizePosition).expect("drawn");
-    let lock = h.find_text_in("Lock aspect ratio", rect).expect("lock");
+    let rect = h.editor.ui.dock.rect(Panel::Properties).expect("drawn");
+    let lock = h.scroll_right_panel_to("Lock aspect ratio").expect("lock");
     h.click_at(lock);
+    h.scroll_right_panel_to("Position").expect("position");
     let width = h
         .find_text_containing("200")
         .filter(|p| rect.contains(*p))
@@ -552,11 +452,17 @@ fn size_and_position_sets_the_frame_with_the_aspect_locked_and_flips() {
     let frame = shape(&h).frame;
     assert!((frame.w - 400.0).abs() < 0.01, "{frame:?}");
     assert!((frame.h - 240.0).abs() < 0.01, "height follows: {frame:?}");
-    let flip = h.find_text_in("Flip horizontal", rect).expect("flip");
+    h.scroll_right_panel_to("Flip").expect("flip row");
+    let flip = h
+        .last_widgets
+        .iter()
+        .find(|n| n.label.as_deref() == Some("Flip horizontal"))
+        .map(|n| n.bounds.center())
+        .expect("flip");
     h.click_at(flip);
     frames(&mut h, 2);
     assert!(shape(&h).flip_h);
-    let locked = h.find_text_in("Lock", rect).expect("lock");
+    let locked = h.scroll_right_panel_to("Lock").expect("lock");
     h.click_at(locked);
     frames(&mut h, 2);
     assert!(shape(&h).locked);
@@ -564,6 +470,8 @@ fn size_and_position_sets_the_frame_with_the_aspect_locked_and_flips() {
 
 #[test]
 fn shape_style_opens_from_drawing_and_edits_the_shapes_outline() {
+    // Step 7: Home › Drawing ↘ opens Properties › Object › Style, where the Shape Style
+    // panel's rows moved.
     let mut h = shape_harness();
     let drawing = crate::ribbon::spec::tab("home")
         .and_then(|t| t.groups.iter().find(|g| g.id == "drawing"))
@@ -571,18 +479,21 @@ fn shape_style_opens_from_drawing_and_edits_the_shapes_outline() {
     assert_eq!(
         drawing.launcher,
         Some(crate::ribbon::spec::Action::Ui(
-            crate::ribbon::spec::UiAction::PanelAt(Panel::ShapeStyle, Some(panels::Section::Fill))
+            crate::ribbon::spec::UiAction::PanelAt(
+                Panel::Properties,
+                Some(panels::Section::ObjectStyle)
+            )
         ))
     );
     panels::open_at(
         &mut h.editor,
-        Panel::ShapeStyle,
-        Some(panels::Section::Fill),
+        Panel::Properties,
+        Some(panels::Section::ObjectStyle),
     );
+    h.collapse_sections_except(&[panels::Section::ObjectStyle]);
     frames(&mut h, 3);
-    let rect = h.editor.ui.dock.rect(Panel::ShapeStyle).expect("drawn");
-    for heading in ["Fill", "Outline", "Effects"] {
-        assert!(h.find_text_in(heading, rect).is_some(), "{heading}");
+    for heading in ["Fill", "Outline", "Shadow"] {
+        assert!(h.scroll_right_panel_to(heading).is_some(), "{heading}");
     }
     assert!(!matches!(
         shape(&h).kind,
@@ -592,12 +503,7 @@ fn shape_style_opens_from_drawing_and_edits_the_shapes_outline() {
         }
     ));
     // The Outline row's checkbox sits to the right of its label.
-    let outline = h.find_text_in("Outline", rect).expect("Outline");
-    let rows = h.find_texts("Outline");
-    let label = rows
-        .into_iter()
-        .find(|p| rect.contains(*p) && p.y > outline.y + 1.0)
-        .expect("the Outline row under its heading");
+    let label = h.scroll_right_panel_to("Outline").expect("the Outline row");
     let checkbox = egui::pos2(label.x + crate::properties::LABEL_COL_WIDTH + 4.0, label.y);
     h.click_at(checkbox);
     frames(&mut h, 2);
@@ -624,7 +530,7 @@ fn the_timeline_can_take_the_whole_width_at_the_bottom() {
         .dock
         .rects
         .iter()
-        .find(|(p, _)| p.inspector().is_some())
+        .find(|(p, _)| *p == Panel::Properties)
         .map(|(_, r)| *r)
         .expect("inspector drawn");
     // What a drop on the window's bottom edge band asks for.
@@ -740,7 +646,7 @@ fn dragging_the_timeline_tab_to_the_bottom_edge_spans_the_window() {
 }
 
 #[test]
-fn point_text_wrap_from_text_panel_and_ribbon_converts_to_area_text() {
+fn point_text_wrap_from_properties_and_ribbon_converts_to_area_text() {
     use coursecraft_course::ObjectKind;
 
     let json = serde_json::json!({
@@ -774,18 +680,20 @@ fn point_text_wrap_from_text_panel_and_ribbon_converts_to_area_text() {
     h.editor.ui.ribbon.visible = true;
     h.editor.selection = crate::Selection::new("sl1");
     h.editor.selection.object = Some("pt1".into());
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::TextBox));
+    // The Text panel's Text Box rows are Properties › Object › Text › More… (step 7).
+    panels::open_at(&mut h.editor, Panel::Properties, Some(Section::ObjectText));
+    h.collapse_sections_except(&[Section::ObjectText]);
     frames(&mut h, 3);
 
     let text_rect = h
         .editor
         .ui
         .dock
-        .rect(Panel::Text)
-        .expect("Text panel drawn");
+        .rect(Panel::Properties)
+        .expect("Properties drawn");
     let wrap_pos = h
-        .find_text_in("Wrap text", text_rect)
-        .expect("Wrap text checkbox in Text panel › Text Box");
+        .scroll_right_panel_to("Wrap text")
+        .expect("Wrap text checkbox in Properties › Object › Text › Text Box");
 
     // Verify pseudo-locale translation on Text panel and ribbon Wrap Text.
     h.editor.set_language("pseudo");
@@ -798,7 +706,7 @@ fn point_text_wrap_from_text_panel_and_ribbon_converts_to_area_text() {
     h.editor.set_language("en");
     frames(&mut h, 2);
 
-    // 1. Turning Wrap text on in the Text panel converts point text to area text.
+    // 1. Turning Wrap text on in Properties converts point text to area text.
     h.click_at(wrap_pos);
     frames(&mut h, 2);
     let is_point_and_wrap = |h: &TestHarness| {
@@ -813,7 +721,7 @@ fn point_text_wrap_from_text_panel_and_ribbon_converts_to_area_text() {
     assert_eq!(
         is_point_and_wrap(&h),
         (false, true),
-        "Text panel Wrap text must convert point text to area text"
+        "Properties Wrap text must convert point text to area text"
     );
 
     // 1-step undo restores point text.
@@ -835,6 +743,30 @@ fn point_text_wrap_from_text_panel_and_ribbon_converts_to_area_text() {
     h.editor.run("edit.undo", serde_json::json!({}));
     frames(&mut h, 2);
     assert_eq!(is_point_and_wrap(&h), (true, false));
+}
+
+/// Open Properties › Object › Text, where the Text panel's rows moved (step 7), with the
+/// other sections collapsed.
+fn open_text_rows(h: &mut TestHarness) {
+    panels::open_at(&mut h.editor, Panel::Properties, Some(Section::ObjectText));
+    h.collapse_sections_except(&[Section::ObjectText]);
+    // Let the scroll to the section and the collapsing sections settle.
+    for _ in 0..6 {
+        h.advance_time(0.5);
+        h.idle_frame();
+    }
+}
+
+/// Open Properties › Object › Style, where the Shape Style panel's rows moved (step 7),
+/// with the other sections collapsed.
+fn open_style_rows(h: &mut TestHarness) {
+    panels::open_at(&mut h.editor, Panel::Properties, Some(Section::ObjectStyle));
+    h.collapse_sections_except(&[Section::ObjectStyle]);
+    // Let the scroll to the section and the collapsing sections settle.
+    for _ in 0..6 {
+        h.advance_time(0.5);
+        h.idle_frame();
+    }
 }
 
 fn button_course_json(with_style: bool, with_hover_state: bool) -> serde_json::Value {
@@ -883,12 +815,12 @@ fn button_course_json(with_style: bool, with_hover_state: bool) -> serde_json::V
 fn m66_text_panel_formats_button_and_disables_unsupported_controls() {
     let course =
         Course::from_json(&button_course_json(false, false).to_string()).expect("valid course");
-    let mut h = TestHarness::new_with_size(course, (1800.0, 900.0));
+    let mut h = TestHarness::new_with_size(course, (1800.0, 2600.0));
     h.editor.ui.dock.enabled = true;
     h.editor.ui.ribbon.visible = true;
     h.editor.selection = crate::Selection::new("sl1");
     h.editor.selection.object = Some("btn1".into());
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
+    open_text_rows(&mut h);
     frames(&mut h, 3);
 
     assert!(
@@ -900,7 +832,7 @@ fn m66_text_panel_formats_button_and_disables_unsupported_controls() {
         .editor
         .ui
         .dock
-        .rect(Panel::Text)
+        .rect(Panel::Properties)
         .expect("Text panel drawn");
 
     // Bold, Font size, and Align are active for buttons.
@@ -968,7 +900,7 @@ fn m66_text_panel_formats_button_and_disables_unsupported_controls() {
         "clicking disabled Superscript/Subscript/Shadow/Highlight must not dispatch commands"
     );
 
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Paragraph));
+    open_text_rows(&mut h);
     frames(&mut h, 3);
     h.advance_time(0.2);
     let space_before_pos = h
@@ -979,7 +911,7 @@ fn m66_text_panel_formats_button_and_disables_unsupported_controls() {
         Some("Not available on buttons")
     );
 
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::TextBox));
+    open_text_rows(&mut h);
     frames(&mut h, 3);
     h.advance_time(0.2);
     let autofit_pos = h.find_text_in("Off", text_rect).expect("Autofit combo");
@@ -1013,19 +945,20 @@ fn m66_text_panel_formats_button_and_disables_unsupported_controls() {
 fn m66_format_inspector_shows_button_text_section_and_edits_insets() {
     let course =
         Course::from_json(&button_course_json(false, false).to_string()).expect("valid course");
-    let mut h = TestHarness::new_with_size(course, (1800.0, 1500.0));
+    let mut h = TestHarness::new_with_size(course, (1800.0, 2600.0));
+    h.inspectors_take_the_right_column();
     h.editor.ui.dock.enabled = true;
     h.editor.ui.ribbon.visible = true;
     h.editor.selection = crate::Selection::new("sl1");
     h.editor.selection.object = Some("btn1".into());
-    panels::open_at(&mut h.editor, Panel::Format, None);
+    panels::open_at(&mut h.editor, Panel::Properties, None);
     frames(&mut h, 3);
 
     let fmt_rect = h
         .editor
         .ui
         .dock
-        .rect(Panel::Format)
+        .rect(Panel::Properties)
         .expect("Format inspector drawn");
     for label in [
         "Font",
@@ -1076,10 +1009,11 @@ fn m66_button_label_and_nofill_edits_in_inspector_preserve_style() {
     h.editor.ui.ribbon.visible = true;
     h.editor.selection = crate::Selection::new("sl1");
     h.editor.selection.object = Some("btn1".into());
-    panels::open_at(&mut h.editor, Panel::Format, None);
+    panels::open_at(&mut h.editor, Panel::Properties, None);
     frames(&mut h, 3);
 
-    // 1. Edit Label
+    // 1. Edit Label (in the Text section, below the Style section)
+    h.scroll_right_panel_to("Label");
     let label_rect = h
         .editor
         .ui
@@ -1094,9 +1028,10 @@ fn m66_button_label_and_nofill_edits_in_inspector_preserve_style() {
         .editor
         .ui
         .dock
-        .rect(Panel::Format)
+        .rect(Panel::Properties)
         .expect("Format inspector drawn");
-    let fill_label = h.find_text_in("Fill", fmt_rect).expect("Fill label");
+    let fill_label = h.scroll_right_panel_to("Fill").expect("Fill label");
+    assert!(fmt_rect.contains(fill_label), "Fill row inside Properties");
     let color_rect = h.editor.ui.properties.color_rect.expect("color_rect");
     let fill_checkbox = egui::pos2(color_rect.min.x - 32.0, fill_label.y);
     h.click_at(fill_checkbox);
@@ -1141,7 +1076,8 @@ fn m66_button_label_and_nofill_edits_in_inspector_preserve_style() {
 fn m66_button_state_editing_disables_text_style_in_both_panels() {
     let course =
         Course::from_json(&button_course_json(false, true).to_string()).expect("valid course");
-    let mut h = TestHarness::new_with_size(course, (1800.0, 900.0));
+    let mut h = TestHarness::new_with_size(course, (1800.0, 2600.0));
+    h.inspectors_take_the_right_column();
     h.editor.ui.dock.enabled = true;
     h.editor.ui.ribbon.visible = true;
     h.editor.selection = crate::Selection::new("sl1");
@@ -1154,13 +1090,13 @@ fn m66_button_state_editing_disables_text_style_in_both_panels() {
     });
 
     // Format inspector disables button text controls
-    panels::open_at(&mut h.editor, Panel::Format, None);
+    panels::open_at(&mut h.editor, Panel::Properties, None);
     frames(&mut h, 3);
     let fmt_rect = h
         .editor
         .ui
         .dock
-        .rect(Panel::Format)
+        .rect(Panel::Properties)
         .expect("Format inspector drawn");
     let fmt_bold = h
         .find_text_in("B", fmt_rect)
@@ -1173,13 +1109,13 @@ fn m66_button_state_editing_disables_text_style_in_both_panels() {
     frames(&mut h, 2);
 
     // Text panel disables button text controls in Font and Text Box sections
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
+    open_text_rows(&mut h);
     frames(&mut h, 3);
     let text_rect = h
         .editor
         .ui
         .dock
-        .rect(Panel::Text)
+        .rect(Panel::Properties)
         .expect("Text panel drawn");
     h.advance_time(0.2);
     let txt_bold = h.find_text_in("B", text_rect).expect("Bold in Text panel");
@@ -1190,7 +1126,7 @@ fn m66_button_state_editing_disables_text_style_in_both_panels() {
     h.click_at(txt_bold);
     frames(&mut h, 2);
 
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::TextBox));
+    open_text_rows(&mut h);
     frames(&mut h, 3);
     h.advance_time(0.2);
     let txt_top = h
@@ -1224,12 +1160,12 @@ fn m66_button_state_editing_disables_text_style_in_both_panels() {
 fn m66_text_panel_commits_dirty_inline_button_edit_in_one_undo_step() {
     let course =
         Course::from_json(&button_course_json(false, false).to_string()).expect("valid course");
-    let mut h = TestHarness::new_with_size(course, (1800.0, 900.0));
+    let mut h = TestHarness::new_with_size(course, (1800.0, 2600.0));
     h.editor.ui.dock.enabled = true;
     h.editor.ui.ribbon.visible = true;
     h.editor.selection = crate::Selection::new("sl1");
     h.editor.selection.object = Some("btn1".into());
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
+    open_text_rows(&mut h);
     frames(&mut h, 3);
 
     // Simulate an active dirty inline edit on the button with a partial selection.
@@ -1255,7 +1191,7 @@ fn m66_text_panel_commits_dirty_inline_button_edit_in_one_undo_step() {
         .editor
         .ui
         .dock
-        .rect(Panel::Text)
+        .rect(Panel::Properties)
         .expect("Text panel drawn");
     let bold_pos = h.find_text_in("B", text_rect).expect("Bold toggle");
     h.click_at(bold_pos);
@@ -1285,82 +1221,6 @@ fn m66_text_panel_commits_dirty_inline_button_edit_in_one_undo_step() {
     assert!(style.is_none());
 }
 
-fn media_harness() -> TestHarness {
-    let json = serde_json::json!({
-        "schema_version": 1,
-        "id": "panels-media",
-        "title": "Media panels",
-        "slide_size": { "w": 1000, "h": 600 },
-        "variables": [{ "name": "aud_ended", "value": false }],
-        "scenes": [{
-            "id": "sc1",
-            "title": "Scene 1",
-            "slides": [{
-                "id": "sl1",
-                "title": "Slide 1",
-                "duration_ms": 6000,
-                "objects": [
-                    {
-                        "id": "aud1",
-                        "kind": { "type": "audio", "src": "media/clip.mp3", "autoplay": true },
-                        "frame": { "x": 40.0, "y": 40.0, "w": 64.0, "h": 64.0 },
-                        "timing": { "start_ms": 0, "end_ms": 5000 }
-                    },
-                    {
-                        "id": "img1",
-                        "kind": { "type": "image", "src": "media/pic.png" },
-                        "frame": { "x": 100.0, "y": 80.0, "w": 200.0, "h": 120.0 }
-                    },
-                    {
-                        "id": "vid1",
-                        "kind": { "type": "video", "src": "media/clip.mp4" },
-                        "frame": { "x": 320.0, "y": 80.0, "w": 240.0, "h": 135.0 },
-                        "timing": { "start_ms": 0, "end_ms": 6000 }
-                    }
-                ],
-                "triggers": [{
-                    "when": { "event": "media_ends", "object": "aud1" },
-                    "action": {
-                        "action": "set_variable",
-                        "variable": "aud_ended",
-                        "op": "assign",
-                        "value": true
-                    }
-                }]
-            }]
-        }]
-    });
-    let course = Course::from_json(&json.to_string()).expect("valid course");
-    let mut h = TestHarness::new_with_size(course, (1600.0, 900.0));
-    h.editor.ui.dock.enabled = true;
-    h.editor.ui.ribbon.visible = true;
-    h.editor.selection = crate::Selection::new("sl1");
-    frames(&mut h, 3);
-    h
-}
-
-fn find_any_text_clipped_in(
-    h: &mut TestHarness,
-    in_rect: egui::Rect,
-) -> Option<(String, egui::Pos2, egui::Rect)> {
-    fn walk(shape: &egui::epaint::Shape, in_rect: egui::Rect) -> Option<(String, egui::Pos2)> {
-        match shape {
-            egui::epaint::Shape::Text(t) => {
-                let center = crate::test_harness::text_center(t);
-                in_rect
-                    .contains(center)
-                    .then(|| (t.galley.text().to_owned(), center))
-            }
-            egui::epaint::Shape::Vec(v) => v.iter().find_map(|s| walk(s, in_rect)),
-            _ => None,
-        }
-    }
-    let shapes = h.frame_shapes(Vec::new());
-    shapes
-        .iter()
-        .find_map(|cs| walk(&cs.shape, in_rect).map(|(text, p)| (text, p, cs.clip_rect)))
-}
-
 fn find_text_clipped_in(
     h: &mut TestHarness,
     label: &str,
@@ -1383,1549 +1243,12 @@ fn find_text_clipped_in(
 }
 
 #[test]
-fn m91_t2_media_panel_audio_fades_loop_and_preview_agreement() {
-    let mut h = media_harness();
-    h.editor.selection.object = Some("aud1".into());
-    frames(&mut h, 1);
-
-    let audio_tab = crate::ribbon::spec::CONTEXT_TABS
-        .iter()
-        .find(|t| t.context == crate::ribbon::spec::Context::Audio)
-        .expect("audio context tab");
-    let audio_opts = audio_tab
-        .tab
-        .groups
-        .iter()
-        .find(|g| g.id == "audio_options")
-        .expect("audio_options group");
-    assert_eq!(
-        audio_opts.launcher,
-        Some(crate::ribbon::spec::Action::Ui(
-            crate::ribbon::spec::UiAction::PanelAt(Panel::Media, Some(panels::Section::MediaAudio))
-        ))
-    );
-
-    panels::open_at(
-        &mut h.editor,
-        Panel::Media,
-        Some(panels::Section::MediaAudio),
-    );
-    frames(&mut h, 3);
-    let rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Media)
-        .expect("Media panel drawn");
-
-    // Edit Fade in and Fade out in the Audio section.
-    let fade_in_label = h.find_text_in("Fade in", rect).expect("Fade in label");
-    h.set_field(egui::pos2(rect.min.x + 145.0, fade_in_label.y), "2.0");
-    frames(&mut h, 2);
-
-    let fade_out_label = h.find_text_in("Fade out", rect).expect("Fade out label");
-    h.set_field(egui::pos2(rect.min.x + 145.0, fade_out_label.y), "1.5");
-    frames(&mut h, 2);
-
-    // Toggle Loop checkbox to the right of the Loop label.
-    let loop_label = h.find_text_in("Loop", rect).expect("Loop label");
-    h.click_at(egui::pos2(rect.min.x + 138.0, loop_label.y));
-    frames(&mut h, 2);
-
-    let slide = h.editor.session.course.slide("sl1").expect("slide");
-    let (fade_in_ms, fade_out_ms, loop_playback) = match &slide.object("aud1").expect("aud1").0.kind
-    {
-        coursecraft_course::ObjectKind::Audio {
-            fade_in_ms,
-            fade_out_ms,
-            loop_playback,
-            ..
-        } => (*fade_in_ms, *fade_out_ms, *loop_playback),
-        other => panic!("expected audio, got {other:?}"),
-    };
-    assert_eq!(fade_in_ms, 2000);
-    assert_eq!(fade_out_ms, 1500);
-    assert!(loop_playback);
-
-    // Editor preview (Player + MediaDriver) applies the same fade & loop rule.
-    struct DummyMediaSource;
-    impl coursecraft_render::MediaSource for DummyMediaSource {
-        fn get(&self, _src: &str) -> coursecraft_render::MediaFetch {
-            coursecraft_render::MediaFetch::Ready(std::sync::Arc::from(b"dummy".as_slice()))
-        }
-    }
-    #[derive(Default)]
-    struct PreviewMockState {
-        fade_gains: Vec<f32>,
-        seeks: Vec<u64>,
-        plays: usize,
-        position: Option<u64>,
-        ended: Vec<String>,
-    }
-    struct PreviewMockBackend(std::rc::Rc<std::cell::RefCell<PreviewMockState>>);
-    impl coursecraft_playback::MediaBackend for PreviewMockBackend {
-        fn play(
-            &mut self,
-            _object: &str,
-            _src: &str,
-            _kind: coursecraft_playback::MediaKind,
-            _bytes: std::sync::Arc<[u8]>,
-        ) {
-            self.0.borrow_mut().plays += 1;
-        }
-        fn pause(&mut self, _object: &str) {}
-        fn stop(&mut self, _object: &str) {}
-        fn stop_all(&mut self) {}
-        fn seek(&mut self, _object: &str, ms: u64) {
-            let mut s = self.0.borrow_mut();
-            s.seeks.push(ms);
-            s.position = Some(ms);
-        }
-        fn set_volume(&mut self, _volume: f32) {}
-        fn set_object_fade_gain(&mut self, _object: &str, gain: f32) {
-            self.0.borrow_mut().fade_gains.push(gain);
-        }
-        fn take_ended(&mut self) -> Vec<String> {
-            std::mem::take(&mut self.0.borrow_mut().ended)
-        }
-        fn position_ms(&self, _object: &str) -> Option<u64> {
-            self.0.borrow().position
-        }
-        fn duration_ms(&self, _object: &str) -> Option<u64> {
-            Some(5000)
-        }
-        fn layout_video(&mut self, _object: &str, _rect: Option<[f32; 4]>) {}
-    }
-
-    let state = std::rc::Rc::new(std::cell::RefCell::new(PreviewMockState::default()));
-    let mut driver = coursecraft_render::MediaDriver::new()
-        .with_backend(Box::new(PreviewMockBackend(std::rc::Rc::clone(&state))));
-    let mut player = coursecraft_logic::Player::new(&h.editor.session.course).expect("player");
-    let step1 = player.handle(&coursecraft_logic::Input::Start);
-    let _ = driver.apply(&player, &step1, Some(&DummyMediaSource));
-    assert_eq!(state.borrow().plays, 1);
-    assert_eq!(state.borrow().fade_gains.first().copied(), Some(0.0));
-
-    // At 1000 ms (half of 2000 ms fade_in_ms), fade gain is 0.5.
-    state.borrow_mut().fade_gains.clear();
-    state.borrow_mut().position = Some(1000);
-    for input in driver.media_time_inputs(&player, 1000) {
-        let effects = player.handle(&input);
-        let _ = driver.apply(&player, &effects, Some(&DummyMediaSource));
-    }
-    assert!(
-        state
-            .borrow()
-            .fade_gains
-            .iter()
-            .any(|g| (*g - 0.5).abs() < 0.05),
-        "expected fade-in gain ~0.5 at 1000 ms, got: {:?}",
-        state.borrow().fade_gains
-    );
-
-    // At 4250 ms (half of 1500 ms fade_out_ms on a 5000 ms clip), fade gain ramps down to ~0.5.
-    state.borrow_mut().fade_gains.clear();
-    state.borrow_mut().position = Some(4250);
-    for input in driver.media_time_inputs(&player, 3250) {
-        let effects = player.handle(&input);
-        let _ = driver.apply(&player, &effects, Some(&DummyMediaSource));
-    }
-    assert!(
-        state
-            .borrow()
-            .fade_gains
-            .iter()
-            .any(|g| (*g - 0.5).abs() < 0.05),
-        "expected fade-out gain ~0.5 at 4250 ms, got: {:?}",
-        state.borrow().fade_gains
-    );
-
-    // When backend reports ended, looping audio restarts at 0 without firing OnMediaEnds.
-    state.borrow_mut().ended.push("aud1".into());
-    for signal in driver.poll(Some(&DummyMediaSource)) {
-        let input = driver.current_input(signal).expect("current audio");
-        let effects = player.handle(&input);
-        let _ = driver.apply(&player, &effects, Some(&DummyMediaSource));
-    }
-    assert!(
-        !state.borrow().seeks.is_empty() || state.borrow().plays >= 2,
-        "expected loop restart (seek or replay), got seeks={:?} plays={}",
-        state.borrow().seeks,
-        state.borrow().plays
-    );
-    assert_eq!(
-        player.variable("aud_ended"),
-        Some(&coursecraft_course::Value::Bool(false)),
-        "looping audio must not fire OnMediaEnds triggers"
-    );
-}
-
-#[test]
-fn m91_t2_media_fade_and_crop_drag_commit_single_undo_and_type_then_enter() {
-    let mut h = media_harness();
-
-    // 1. Dragging Fade in over 5 frames commits once (one undo step) and
-    //    multi-frame typing into Fade out commits cleanly on Enter.
-    h.editor.selection.object = Some("aud1".into());
-    frames(&mut h, 1);
-    panels::open_at(
-        &mut h.editor,
-        Panel::Media,
-        Some(panels::Section::MediaAudio),
-    );
-    frames(&mut h, 3);
-    let rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Media)
-        .expect("Media panel drawn");
-
-    let fade_in_label = h.find_text_in("Fade in", rect).expect("Fade in label");
-    h.drag_value_by(egui::pos2(rect.min.x + 145.0, fade_in_label.y), 25.0, 5);
-    frames(&mut h, 2);
-
-    let read_audio_fades = |h: &TestHarness| {
-        let slide = h.editor.session.course.slide("sl1").expect("slide");
-        match &slide.object("aud1").expect("aud1").0.kind {
-            coursecraft_course::ObjectKind::Audio {
-                fade_in_ms,
-                fade_out_ms,
-                ..
-            } => (*fade_in_ms, *fade_out_ms),
-            other => panic!("expected audio, got {other:?}"),
-        }
-    };
-    let (fade_in_after_drag, _) = read_audio_fades(&h);
-    assert!(
-        fade_in_after_drag > 0,
-        "dragging Fade in should update fade_in_ms, got {fade_in_after_drag}"
-    );
-    assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
-    assert_eq!(
-        read_audio_fades(&h).0,
-        0,
-        "one undo must restore fade_in_ms after a multi-frame drag"
-    );
-
-    let fade_out_label = h.find_text_in("Fade out", rect).expect("Fade out label");
-    h.type_field_then_enter(egui::pos2(rect.min.x + 145.0, fade_out_label.y), "1.5");
-    frames(&mut h, 2);
-    assert_eq!(
-        read_audio_fades(&h).1,
-        1500,
-        "multi-frame typing then Enter must commit Fade out"
-    );
-
-    // 2. Dragging Crop left over 5 frames commits once (one undo step) and
-    //    multi-frame typing into Crop top commits cleanly on Enter.
-    h.editor.selection = crate::Selection::new("sl1");
-    h.editor.selection.object = Some("img1".into());
-    frames(&mut h, 1);
-    panels::open_at(
-        &mut h.editor,
-        Panel::Media,
-        Some(panels::Section::MediaPicture),
-    );
-    frames(&mut h, 3);
-    let rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Media)
-        .expect("Media panel drawn");
-
-    let crop_left_label = h.find_text_in("Crop left", rect).expect("Crop left label");
-    h.drag_value_by(egui::pos2(rect.min.x + 145.0, crop_left_label.y), 30.0, 5);
-    frames(&mut h, 2);
-
-    let read_crop = |h: &TestHarness| {
-        let slide = h.editor.session.course.slide("sl1").expect("slide");
-        match &slide.object("img1").expect("img1").0.kind {
-            coursecraft_course::ObjectKind::Image { crop, .. } => *crop,
-            other => panic!("expected image, got {other:?}"),
-        }
-    };
-    let after_drag = read_crop(&h).expect("crop set by drag");
-    assert!(
-        after_drag.x > 0.0,
-        "expected positive crop.x, got {after_drag:?}"
-    );
-    assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
-    assert!(
-        read_crop(&h).is_none(),
-        "one undo must restore crop after a multi-frame drag"
-    );
-
-    let crop_top_label = h.find_text_in("Crop top", rect).expect("Crop top label");
-    h.type_field_then_enter(egui::pos2(rect.min.x + 145.0, crop_top_label.y), "15");
-    frames(&mut h, 2);
-    let after_type = read_crop(&h).expect("crop set by typing");
-    assert!(
-        (after_type.y - 0.15).abs() < 1e-3,
-        "expected crop.y ~ 0.15 after type_field_then_enter, got {after_type:?}"
-    );
-}
-
-#[test]
-fn m91_t3_media_panel_picture_single_reset_crop_and_locked_guard() {
-    let mut h = media_harness();
-    h.editor.selection.object = Some("img1".into());
-    assert!(
-        h.editor
-            .run(
-                "object.set_crop",
-                serde_json::json!({
-                    "slide": "sl1",
-                    "object": "img1",
-                    "crop": { "x": 0.1, "y": 0.0, "w": 0.9, "h": 1.0 },
-                    "frame": { "x": 120.0, "y": 80.0, "w": 180.0, "h": 120.0 }
-                }),
-            )
-            .is_some()
-    );
-    frames(&mut h, 1);
-    panels::open_at(
-        &mut h.editor,
-        Panel::Media,
-        Some(panels::Section::MediaPicture),
-    );
-    frames(&mut h, 3);
-    let rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Media)
-        .expect("Media panel drawn");
-
-    // Only one reset button is shown ("Reset crop"); no duplicate "Reset" button.
-    let reset_crop_positions: Vec<_> = h
-        .find_texts("Reset crop")
-        .into_iter()
-        .filter(|p| rect.contains(*p))
-        .collect();
-    assert_eq!(
-        reset_crop_positions.len(),
-        1,
-        "expected exactly one Reset crop button, got {reset_crop_positions:?}"
-    );
-    assert!(
-        h.find_text_in("Reset", rect).is_none(),
-        "duplicate Reset button must not appear below Reset crop"
-    );
-
-    // Clicking Reset crop clears the crop and restores the original frame.
-    h.click_at(reset_crop_positions[0]);
-    frames(&mut h, 2);
-    let slide = h.editor.session.course.slide("sl1").expect("slide");
-    let img = slide.object("img1").expect("img1").0;
-    match &img.kind {
-        coursecraft_course::ObjectKind::Image { crop, .. } => {
-            assert!(crop.is_none(), "Reset crop must clear crop");
-        }
-        other => panic!("expected image, got {other:?}"),
-    }
-    assert!(
-        (img.frame.x - 100.0).abs() < 0.5,
-        "frame.x = {}",
-        img.frame.x
-    );
-    assert!(
-        (img.frame.w - 200.0).abs() < 0.5,
-        "frame.w = {}",
-        img.frame.w
-    );
-
-    // Locking the picture disables Scale width/height and numeric crop so edits cannot mutate frame/crop.
-    assert!(
-        h.editor
-            .run(
-                "object.lock",
-                serde_json::json!({ "slide": "sl1", "object": "img1", "locked": true }),
-            )
-            .is_some()
-    );
-    assert!(
-        h.editor
-            .session
-            .course
-            .slide("sl1")
-            .expect("slide")
-            .object("img1")
-            .expect("img1")
-            .0
-            .locked
-    );
-    frames(&mut h, 2);
-    let scale_w_label = h
-        .find_text_in("Scale width", rect)
-        .expect("Scale width label");
-    let crop_left_label = h.find_text_in("Crop left", rect).expect("Crop left label");
-    let scale_w_pos = egui::pos2(rect.min.x + 145.0, scale_w_label.y);
-    let crop_left_pos = egui::pos2(rect.min.x + 145.0, crop_left_label.y);
-    assert!(
-        h.last_widgets
-            .iter()
-            .any(|w| w.bounds.contains(scale_w_pos) && w.disabled),
-        "Scale width control must be disabled when picture is locked"
-    );
-    assert!(
-        h.last_widgets
-            .iter()
-            .any(|w| w.bounds.contains(crop_left_pos) && w.disabled),
-        "Crop left control must be disabled when picture is locked"
-    );
-    h.set_field(scale_w_pos, "200");
-    h.set_field(crop_left_pos, "20");
-    frames(&mut h, 2);
-
-    let slide = h.editor.session.course.slide("sl1").expect("slide");
-    let img = slide.object("img1").expect("img1").0;
-    assert!(
-        (img.frame.w - 200.0).abs() < 0.5,
-        "locked picture frame changed"
-    );
-    match &img.kind {
-        coursecraft_course::ObjectKind::Image { crop, .. } => {
-            assert!(crop.is_none(), "locked picture crop changed");
-        }
-        other => panic!("expected image, got {other:?}"),
-    }
-}
-
-#[test]
-fn m91_t3_media_panel_picture_numeric_crop_and_video_fades() {
-    let mut h = media_harness();
-
-    // 1. Picture numeric crop dispatches object.set_crop.
-    h.editor.selection = crate::Selection::new("sl1");
-    h.editor.selection.object = Some("img1".into());
-    frames(&mut h, 1);
-    panels::open_at(
-        &mut h.editor,
-        Panel::Media,
-        Some(panels::Section::MediaPicture),
-    );
-    frames(&mut h, 3);
-    let rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Media)
-        .expect("Media panel drawn");
-    let crop_left_label = h.find_text_in("Crop left", rect).expect("Crop left label");
-    h.set_field(egui::pos2(rect.min.x + 145.0, crop_left_label.y), "10");
-    frames(&mut h, 2);
-
-    let slide = h.editor.session.course.slide("sl1").expect("slide");
-    let img = slide.object("img1").expect("img1").0;
-    let crop = match &img.kind {
-        coursecraft_course::ObjectKind::Image { crop, .. } => crop.expect("crop set"),
-        other => panic!("expected image, got {other:?}"),
-    };
-    assert!((crop.x - 0.1).abs() < 1e-3, "crop.x = {}", crop.x);
-    assert!((crop.w - 0.9).abs() < 1e-3, "crop.w = {}", crop.w);
-    assert!(
-        (img.frame.x - 120.0).abs() < 0.5,
-        "frame.x = {}",
-        img.frame.x
-    );
-
-    // 2. Video fades dispatch object.set_media.
-    h.editor.selection = crate::Selection::new("sl1");
-    h.editor.selection.object = Some("vid1".into());
-    frames(&mut h, 1);
-    panels::open_at(
-        &mut h.editor,
-        Panel::Media,
-        Some(panels::Section::MediaVideo),
-    );
-    frames(&mut h, 3);
-    let rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Media)
-        .expect("Media panel drawn");
-    let fade_in_label = h.find_text_in("Fade in", rect).expect("Fade in label");
-    h.set_field(egui::pos2(rect.min.x + 145.0, fade_in_label.y), "1.0");
-    frames(&mut h, 2);
-
-    let slide = h.editor.session.course.slide("sl1").expect("slide");
-    let fade_in_ms = match &slide.object("vid1").expect("vid1").0.kind {
-        coursecraft_course::ObjectKind::Video { fade_in_ms, .. } => *fade_in_ms,
-        other => panic!("expected video, got {other:?}"),
-    };
-    assert_eq!(fade_in_ms, 1000);
-}
-
-#[test]
-fn m92_t2_media_panel_picture_compression_edits_and_undoes() {
-    let mut h = media_harness();
-    h.editor.selection.object = Some("img1".into());
-    frames(&mut h, 1);
-    panels::open_at(
-        &mut h.editor,
-        Panel::Media,
-        Some(panels::Section::MediaPicture),
-    );
-    frames(&mut h, 3);
-    let rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Media)
-        .expect("Media panel drawn");
-
-    let read_compression = |h: &TestHarness| -> Option<coursecraft_course::MediaCompression> {
-        let slide = h.editor.session.course.slide("sl1").expect("slide");
-        match &slide.object("img1").expect("img1").0.kind {
-            coursecraft_course::ObjectKind::Image { compression, .. } => *compression,
-            other => panic!("expected image, got {other:?}"),
-        }
-    };
-    assert_eq!(read_compression(&h), None);
-
-    let comp_label = h
-        .find_text_in("Compression", rect)
-        .expect("Compression label");
-    let find_combo = |h: &mut TestHarness, current: &str| {
-        h.find_texts(current)
-            .into_iter()
-            .find(|p| rect.contains(*p) && (p.y - comp_label.y).abs() < 16.0)
-            .unwrap_or_else(|| panic!("Compression combo showing {current:?}"))
-    };
-
-    let u0 = h.editor.undo_len_for_test();
-    let combo_pos = find_combo(&mut h, "Course setting");
-    h.click_at(combo_pos);
-    frames(&mut h, 2);
-    let light_opt = h.find_text("Light").expect("Light option");
-    h.click_at(light_opt);
-    frames(&mut h, 2);
-    assert_eq!(
-        read_compression(&h),
-        Some(coursecraft_course::MediaCompression::Light)
-    );
-    assert_eq!(h.editor.undo_len_for_test(), u0 + 1, "Light = 1 undo step");
-
-    let combo_pos = find_combo(&mut h, "Light");
-    h.click_at(combo_pos);
-    frames(&mut h, 2);
-    let original_opt = h.find_text("Original").expect("Original option");
-    h.click_at(original_opt);
-    frames(&mut h, 2);
-    assert_eq!(
-        read_compression(&h),
-        Some(coursecraft_course::MediaCompression::Original)
-    );
-    assert_eq!(
-        h.editor.undo_len_for_test(),
-        u0 + 2,
-        "Original = 1 undo step"
-    );
-
-    let combo_pos = find_combo(&mut h, "Original");
-    h.click_at(combo_pos);
-    frames(&mut h, 2);
-    let course_opt = h
-        .find_texts("Course setting")
-        .into_iter()
-        .find(|p| !rect.contains(*p) || (p.y - comp_label.y).abs() >= 16.0)
-        .expect("Course setting option in popup");
-    h.click_at(course_opt);
-    frames(&mut h, 2);
-    assert_eq!(read_compression(&h), None);
-    assert_eq!(
-        h.editor.undo_len_for_test(),
-        u0 + 3,
-        "Course setting = 1 undo step"
-    );
-
-    assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
-    assert_eq!(
-        read_compression(&h),
-        Some(coursecraft_course::MediaCompression::Original)
-    );
-    assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
-    assert_eq!(
-        read_compression(&h),
-        Some(coursecraft_course::MediaCompression::Light)
-    );
-    assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
-    assert_eq!(read_compression(&h), None);
-
-    assert!(
-        h.editor
-            .run(
-                "object.lock",
-                serde_json::json!({ "slide": "sl1", "object": "img1", "locked": true }),
-            )
-            .is_some()
-    );
-    frames(&mut h, 2);
-    let combo_pos = find_combo(&mut h, "Course setting");
-    assert!(
-        h.last_widgets
-            .iter()
-            .any(|w| w.bounds.contains(combo_pos) && w.disabled),
-        "Compression combo must be disabled when picture is locked"
-    );
-}
-
-#[test]
-fn m92_t4_media_panel_and_ribbon_video_controls_edit_undo_and_guards() {
-    use coursecraft_course::VideoControls;
-
-    let mut h = media_harness();
-    h.editor.selection.object = Some("vid1".into());
-    frames(&mut h, 1);
-    panels::open_at(
-        &mut h.editor,
-        Panel::Media,
-        Some(panels::Section::MediaVideo),
-    );
-    frames(&mut h, 4);
-    let rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Media)
-        .expect("Media panel drawn");
-
-    let read_controls = |h: &TestHarness| -> VideoControls {
-        let slide = h.editor.session.course.slide("sl1").expect("slide");
-        match &slide.object("vid1").expect("vid1").0.kind {
-            coursecraft_course::ObjectKind::Video { controls, .. } => *controls,
-            other => panic!("expected video, got {other:?}"),
-        }
-    };
-    assert_eq!(read_controls(&h), VideoControls::None);
-
-    let ctrl_label = h
-        .find_text_in("Player controls", rect)
-        .expect("Player controls label");
-    let find_combo = |h: &mut TestHarness, current: &str| {
-        h.find_texts(current)
-            .into_iter()
-            .find(|p| rect.contains(*p) && (p.y - ctrl_label.y).abs() < 16.0)
-            .unwrap_or_else(|| panic!("Player controls combo showing {current:?}"))
-    };
-
-    let u0 = h.editor.undo_len_for_test();
-    let combo_pos = find_combo(&mut h, "None");
-    h.click_at(combo_pos);
-    frames(&mut h, 2);
-    let on_hover_opt = h.find_text("On hover").expect("On hover option");
-    h.click_at(on_hover_opt);
-    frames(&mut h, 2);
-    assert_eq!(read_controls(&h), VideoControls::OnHover);
-    assert_eq!(
-        h.editor.undo_len_for_test(),
-        u0 + 1,
-        "On hover = 1 undo step"
-    );
-
-    let combo_pos = find_combo(&mut h, "On hover");
-    h.click_at(combo_pos);
-    frames(&mut h, 2);
-    let always_opt = h.find_text("Always").expect("Always option");
-    h.click_at(always_opt);
-    frames(&mut h, 2);
-    assert_eq!(read_controls(&h), VideoControls::Always);
-    assert_eq!(h.editor.undo_len_for_test(), u0 + 2, "Always = 1 undo step");
-
-    let combo_pos = find_combo(&mut h, "Always");
-    h.click_at(combo_pos);
-    frames(&mut h, 2);
-    let none_opt = h
-        .find_texts("None")
-        .into_iter()
-        .find(|p| !rect.contains(*p) || (p.y - ctrl_label.y).abs() >= 16.0)
-        .expect("None option in popup");
-    h.click_at(none_opt);
-    frames(&mut h, 2);
-    assert_eq!(read_controls(&h), VideoControls::None);
-    assert_eq!(h.editor.undo_len_for_test(), u0 + 3, "None = 1 undo step");
-
-    assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
-    assert_eq!(read_controls(&h), VideoControls::Always);
-    assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
-    assert_eq!(read_controls(&h), VideoControls::OnHover);
-    assert!(h.editor.run("edit.undo", serde_json::json!({})).is_some());
-    assert_eq!(read_controls(&h), VideoControls::None);
-
-    // Ribbon Video Tools › Video Options › Video Controls menu.
-    h.editor.ui.ribbon.tab = "video_options";
-    frames(&mut h, 2);
-    assert!(
-        crate::ribbon::contextual::available(
-            &h.editor,
-            crate::ribbon::spec::ContextOp::VideoControls
-        )
-        .is_ok()
-    );
-    let ribbon_btn = h
-        .find_text_in("Video Controls", h.editor.ui.ribbon.rect)
-        .expect("Video Controls ribbon button");
-    h.click_at(ribbon_btn);
-    frames(&mut h, 2);
-    let on_hover_menu = h
-        .find_texts("On hover")
-        .into_iter()
-        .find(|p| !rect.contains(*p))
-        .expect("On hover menu item");
-    h.click_at(on_hover_menu);
-    frames(&mut h, 2);
-    assert_eq!(read_controls(&h), VideoControls::OnHover);
-
-    // Locked video disables both Media panel combo and ribbon op.
-    assert!(
-        h.editor
-            .run(
-                "object.lock",
-                serde_json::json!({ "slide": "sl1", "object": "vid1", "locked": true }),
-            )
-            .is_some()
-    );
-    frames(&mut h, 2);
-    let combo_pos = find_combo(&mut h, "On hover");
-    assert!(
-        h.last_widgets
-            .iter()
-            .any(|w| w.bounds.contains(combo_pos) && w.disabled),
-        "Player controls combo must be disabled when video is locked"
-    );
-    assert!(
-        crate::ribbon::contextual::available(
-            &h.editor,
-            crate::ribbon::spec::ContextOp::VideoControls
-        )
-        .is_err()
-    );
-    assert!(
-        h.editor
-            .run(
-                "object.lock",
-                serde_json::json!({ "slide": "sl1", "object": "vid1", "locked": false }),
-            )
-            .is_some()
-    );
-
-    // Edit-State Mode disables both Media panel combo and ribbon op.
-    assert!(
-        h.editor
-            .run(
-                "object.add_state",
-                serde_json::json!({
-                    "slide": "sl1",
-                    "object": "vid1",
-                    "state": { "name": "Hover" }
-                }),
-            )
-            .is_some()
-    );
-    h.editor.enter_edit_state("sl1", "vid1", "Hover");
-    panels::open_at(
-        &mut h.editor,
-        Panel::Media,
-        Some(panels::Section::MediaVideo),
-    );
-    frames(&mut h, 2);
-    let combo_pos = find_combo(&mut h, "On hover");
-    assert!(
-        h.last_widgets
-            .iter()
-            .any(|w| w.bounds.contains(combo_pos) && w.disabled),
-        "Player controls combo must be disabled in Edit-State Mode"
-    );
-    assert!(
-        crate::ribbon::contextual::available(
-            &h.editor,
-            crate::ribbon::spec::ContextOp::VideoControls
-        )
-        .is_err()
-    );
-    h.editor.ui.editing_state = None;
-
-    // Course settings › Text labels lists videoPlay and videoPosition.
-    // Assert both the grid key (>= 2 occurrences: search box + grid row) and the
-    // English label so the search box text alone cannot satisfy the check.
-    h.editor.ui.show_course_settings_window = true;
-    h.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Labels;
-    assert_text_label_listed(&mut h, "videoPlay", "Play video");
-    assert_text_label_listed(&mut h, "videoPosition", "Video position");
-}
-
-fn assert_text_label_listed(h: &mut TestHarness, key: &str, english: &str) {
-    h.editor.ui.course_settings.label_search = key.into();
-    frames(h, 2);
-    assert!(
-        h.find_texts(key).len() >= 2,
-        "{key} row missing in Text labels grid"
-    );
-    assert!(
-        h.find_text(english).is_some(),
-        "{english} English label missing in Text labels grid"
-    );
-}
-
-#[test]
-fn m91_t3_media_panel_reachable_on_laptop_sizes() {
-    let course = media_harness().editor.session.course;
-    for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
-        let mut h = TestHarness::new_with_size(course.clone(), (w, h_px));
-        h.editor.ui.dock.enabled = true;
-        h.editor.ui.ribbon.visible = true;
-        h.editor.selection = crate::Selection::new("sl1");
-        frames(&mut h, 2);
-
-        let checks: [(&str, panels::Section, &[&str]); 3] = [
-            (
-                "img1",
-                panels::Section::MediaPicture,
-                &["Scale width", "Crop left", "Compression"],
-            ),
-            (
-                "vid1",
-                panels::Section::MediaVideo,
-                &["Volume", "Fade in", "Fade out", "Player controls"],
-            ),
-            (
-                "aud1",
-                panels::Section::MediaAudio,
-                &["Volume", "Fade in", "Loop"],
-            ),
-        ];
-
-        for (obj_id, section, labels) in checks {
-            h.editor.selection.object = Some(obj_id.into());
-            frames(&mut h, 1);
-            panels::open_at(&mut h.editor, Panel::Media, Some(section));
-            frames(&mut h, 4);
-            let panel_rect = h
-                .editor
-                .ui
-                .dock
-                .rect(Panel::Media)
-                .expect("Media panel drawn");
-            for label in labels {
-                let (pos, clip) = find_text_clipped_in(&mut h, label, panel_rect)
-                    .unwrap_or_else(|| panic!("{label} missing for {obj_id} at {w}x{h_px}"));
-                assert!(
-                    panel_rect.contains(pos) && clip.contains(pos),
-                    "{label} at {pos:?} outside panel {panel_rect:?} / clip {clip:?} at {w}x{h_px}"
-                );
-                if *label == "Crop left" {
-                    let control_pos = egui::pos2(panel_rect.min.x + 145.0, pos.y);
-                    let widget = h
-                        .last_widgets
-                        .iter()
-                        .find(|node| node.bounds.contains(control_pos))
-                        .unwrap_or_else(|| {
-                            panic!("Crop left control widget missing at {w}x{h_px}")
-                        });
-                    let widget_bounds = widget.bounds;
-                    let (text, ctrl_pos, ctrl_clip) = find_any_text_clipped_in(
-                        &mut h,
-                        widget_bounds,
-                    )
-                    .unwrap_or_else(|| {
-                        panic!(
-                            "Crop left value text missing inside {widget_bounds:?} at {w}x{h_px}"
-                        )
-                    });
-                    assert!(
-                        text.starts_with('0'),
-                        "expected Crop left value starting with '0', got {text:?} at {w}x{h_px}"
-                    );
-                    assert!(
-                        panel_rect.contains_rect(widget_bounds) && ctrl_clip.contains(ctrl_pos),
-                        "Crop left control {widget_bounds:?} overflows panel {panel_rect:?} or clip {ctrl_clip:?} at {w}x{h_px}"
-                    );
-                }
-            }
-        }
-    }
-}
-
-#[test]
-fn m91_t3_table_panel_banded_rows_margins_borders_and_merge_split() {
-    let mut h = harness(true);
-    h.editor.selection = crate::Selection::new("s-intro");
-    crate::toolbar::insert_table(&mut h.editor);
-    frames(&mut h, 2);
-    let table_id = h
-        .editor
-        .selection
-        .object
-        .clone()
-        .expect("inserted table selected");
-    h.editor.ui.table_cell = Some((0, 0));
-
-    let get_table = |h: &TestHarness| -> coursecraft_course::ObjectKind {
-        h.editor
-            .session
-            .course
-            .slide("s-intro")
-            .expect("slide")
-            .object(&table_id)
-            .expect("table")
-            .0
-            .kind
-            .clone()
-    };
-
-    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableStyle));
-    frames(&mut h, 4);
-    let panel_rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Table)
-        .expect("Table panel drawn");
-    let banded_label = h
-        .find_text_in("Banded rows", panel_rect)
-        .expect("Banded rows label");
-    let banded_pos = egui::pos2(panel_rect.min.x + 145.0, banded_label.y);
-    h.click_at(banded_pos);
-    frames(&mut h, 2);
-    match get_table(&h) {
-        coursecraft_course::ObjectKind::Table { banded_rows, .. } => {
-            assert!(!banded_rows, "clicking Banded rows toggles it off");
-        }
-        other => panic!("expected table, got {other:?}"),
-    }
-    assert!(h.editor.session.undo().is_ok());
-    frames(&mut h, 1);
-    match get_table(&h) {
-        coursecraft_course::ObjectKind::Table { banded_rows, .. } => {
-            assert!(banded_rows, "undo restores Banded rows");
-        }
-        other => panic!("expected table, got {other:?}"),
-    }
-
-    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableLayout));
-    frames(&mut h, 4);
-    let panel_rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Table)
-        .expect("Table panel drawn");
-    let margin_label = h
-        .find_text_in("Margin top", panel_rect)
-        .expect("Margin top label");
-    let margin_pos = egui::pos2(panel_rect.min.x + 145.0, margin_label.y);
-    h.set_field(margin_pos, "14");
-    frames(&mut h, 2);
-    match get_table(&h) {
-        coursecraft_course::ObjectKind::Table { rows, .. } => {
-            let m = rows[0].cells[0].margins.expect("cell margins set");
-            assert!((m.top - 14.0).abs() < 0.01);
-        }
-        other => panic!("expected table, got {other:?}"),
-    }
-    assert!(h.editor.session.undo().is_ok());
-    frames(&mut h, 1);
-    match get_table(&h) {
-        coursecraft_course::ObjectKind::Table { rows, .. } => {
-            assert!(rows[0].cells[0].margins.is_none());
-        }
-        other => panic!("expected table, got {other:?}"),
-    }
-
-    let merge_pos = h
-        .find_text_in("Merge right", panel_rect)
-        .expect("Merge right button");
-    h.click_at(merge_pos);
-    frames(&mut h, 2);
-    match get_table(&h) {
-        coursecraft_course::ObjectKind::Table { rows, .. } => {
-            assert_eq!(rows[0].cells[0].col_span, 2);
-        }
-        other => panic!("expected table, got {other:?}"),
-    }
-
-    let split_pos = h
-        .find_text_in("Split cell", panel_rect)
-        .expect("Split cell button");
-    h.click_at(split_pos);
-    frames(&mut h, 2);
-    match get_table(&h) {
-        coursecraft_course::ObjectKind::Table { rows, .. } => {
-            assert_eq!(rows[0].cells[0].col_span, 1);
-        }
-        other => panic!("expected table, got {other:?}"),
-    }
-    assert!(h.editor.session.undo().is_ok());
-    frames(&mut h, 1);
-    match get_table(&h) {
-        coursecraft_course::ObjectKind::Table { rows, .. } => {
-            assert_eq!(rows[0].cells[0].col_span, 2);
-        }
-        other => panic!("expected table, got {other:?}"),
-    }
-
-    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableBorders));
-    frames(&mut h, 4);
-    let panel_rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Table)
-        .expect("Table panel drawn");
-    let all_borders_pos = h
-        .find_text_in("All borders", panel_rect)
-        .expect("All borders button");
-    h.click_at(all_borders_pos);
-    frames(&mut h, 2);
-    match get_table(&h) {
-        coursecraft_course::ObjectKind::Table { rows, .. } => {
-            assert!(rows[0].cells[0].borders.top.is_some());
-        }
-        other => panic!("expected table, got {other:?}"),
-    }
-    assert!(h.editor.session.undo().is_ok());
-    frames(&mut h, 1);
-    match get_table(&h) {
-        coursecraft_course::ObjectKind::Table { rows, .. } => {
-            assert!(rows[0].cells[0].borders.top.is_none());
-        }
-        other => panic!("expected table, got {other:?}"),
-    }
-}
-
-#[test]
-fn m91_t3_table_panel_opens_when_editing_table_cell() {
-    let mut h = harness(true);
-    h.editor.selection = crate::Selection::new("s-intro");
-    crate::toolbar::insert_table(&mut h.editor);
-    frames(&mut h, 2);
-    let table_id = h
-        .editor
-        .selection
-        .object
-        .clone()
-        .expect("inserted table selected");
-
-    h.editor.ui.inline_edit = Some(crate::canvas::InlineEdit {
-        slide: "s-intro".into(),
-        object: table_id,
-        buffer: String::new(),
-        original: String::new(),
-        is_button: false,
-        is_shape: false,
-        cell: Some((0, 0)),
-        just_entered: true,
-        live_runs: Vec::new(),
-        live_paragraphs: Vec::new(),
-        last_revision: 0,
-        state_name: None,
-        extra_id: None,
-    });
-    assert_eq!(
-        panels::wanted(&h.editor),
-        Some((Panel::Table, Some(Section::TableLayout)))
-    );
-    frames(&mut h, 3);
-    assert!(dock::is_open(&h.editor, Panel::Table));
-    assert!(h.editor.ui.dock.rect(Panel::Table).is_some());
-}
-
-#[test]
-fn m91_t3_table_panel_reachable_on_laptop_sizes() {
-    let base_course = Course::from_json(HELLO_COURSE).expect("hello course parses");
-    for (w, h_px) in [(1280.0, 720.0), (1366.0, 768.0), (1536.0, 864.0)] {
-        let mut h = TestHarness::new_with_size(base_course.clone(), (w, h_px));
-        h.editor.ui.dock.enabled = true;
-        h.editor.ui.ribbon.visible = true;
-        h.editor.selection = crate::Selection::new("s-intro");
-        frames(&mut h, 2);
-        crate::toolbar::insert_table(&mut h.editor);
-        frames(&mut h, 2);
-        h.editor.ui.table_cell = Some((0, 0));
-
-        let checks: [(panels::Section, &[&str]); 3] = [
-            (
-                panels::Section::TableStyle,
-                &[
-                    "Header row",
-                    "Banded rows",
-                    "Total row",
-                    "First column",
-                    "Last column",
-                    "Banded columns",
-                ],
-            ),
-            (
-                panels::Section::TableLayout,
-                &["Row", "Insert above", "Column"],
-            ),
-            (
-                panels::Section::TableBorders,
-                &["Pen colour", "All borders", "Outer"],
-            ),
-        ];
-
-        for (section, labels) in checks {
-            panels::open_at(&mut h.editor, Panel::Table, Some(section));
-            frames(&mut h, 4);
-            let panel_rect = h
-                .editor
-                .ui
-                .dock
-                .rect(Panel::Table)
-                .expect("Table panel drawn");
-            for label in labels {
-                let (pos, clip) = find_text_clipped_in(&mut h, label, panel_rect)
-                    .unwrap_or_else(|| panic!("{label} missing at {w}x{h_px}"));
-                assert!(
-                    panel_rect.contains(pos) && clip.contains(pos),
-                    "{label} at {pos:?} outside panel {panel_rect:?} / clip {clip:?} at {w}x{h_px}"
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn m92_t3_table_panel_toggles_total_first_last_banded_columns_and_undoes() {
-    let mut h = harness(true);
-    h.editor.selection = crate::Selection::new("s-intro");
-    crate::toolbar::insert_table(&mut h.editor);
-    frames(&mut h, 2);
-    let table_id = h
-        .editor
-        .selection
-        .object
-        .clone()
-        .expect("inserted table selected");
-    h.editor.ui.table_cell = Some((0, 0));
-
-    let read_flags = |h: &TestHarness| -> (bool, bool, bool, bool) {
-        match &h
-            .editor
-            .session
-            .course
-            .slide("s-intro")
-            .expect("slide")
-            .object(&table_id)
-            .expect("table")
-            .0
-            .kind
-        {
-            coursecraft_course::ObjectKind::Table {
-                total_row,
-                first_column,
-                last_column,
-                banded_columns,
-                ..
-            } => (*total_row, *first_column, *last_column, *banded_columns),
-            other => panic!("expected table, got {other:?}"),
-        }
-    };
-
-    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableStyle));
-    frames(&mut h, 4);
-    let panel_rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Table)
-        .expect("Table panel drawn");
-
-    assert_eq!(read_flags(&h), (false, false, false, false));
-
-    let cases = [
-        ("Total row", (true, false, false, false)),
-        ("First column", (false, true, false, false)),
-        ("Last column", (false, false, true, false)),
-        ("Banded columns", (false, false, false, true)),
-    ];
-
-    for (label, expected) in cases {
-        let label_pos = h
-            .find_text_in(label, panel_rect)
-            .unwrap_or_else(|| panic!("{label} label missing"));
-        h.click_at(egui::pos2(panel_rect.min.x + 145.0, label_pos.y));
-        frames(&mut h, 2);
-        assert_eq!(read_flags(&h), expected, "toggling {label}");
-
-        assert!(h.editor.session.undo().is_ok());
-        frames(&mut h, 1);
-        assert_eq!(
-            read_flags(&h),
-            (false, false, false, false),
-            "undo restores {label}"
-        );
-    }
-
-    assert!(
-        h.editor
-            .run(
-                "object.add_state",
-                serde_json::json!({
-                    "slide": "s-intro",
-                    "object": table_id,
-                    "state": { "name": "Hover" },
-                }),
-            )
-            .is_some()
-    );
-    h.editor.ui.editing_state = Some(crate::StateEditSession {
-        slide_id: "s-intro".into(),
-        object_id: table_id.clone(),
-        state_name: "Hover".into(),
-        selected_extra: None,
-    });
-    frames(&mut h, 3);
-    assert!(
-        h.find_text_in(crate::STATE_LOCK_TOOLTIP, panel_rect)
-            .is_some(),
-        "Edit-State Mode note must be shown in Table panel"
-    );
-    for (label, _) in cases {
-        let label_pos = h
-            .find_text_in(label, panel_rect)
-            .unwrap_or_else(|| panic!("{label} label missing in Edit-State Mode"));
-        let pos = egui::pos2(panel_rect.min.x + 145.0, label_pos.y);
-        assert!(
-            h.last_widgets
-                .iter()
-                .any(|w| w.bounds.contains(pos) && w.disabled),
-            "{label} checkbox must be disabled in Edit-State Mode"
-        );
-        h.click_at(pos);
-        frames(&mut h, 2);
-        assert_eq!(
-            read_flags(&h),
-            (false, false, false, false),
-            "clicking disabled {label} in Edit-State Mode must not mutate table"
-        );
-    }
-}
-
-#[test]
-fn m91_t3_table_panel_switching_cells_does_not_overwrite_new_cell_margins() {
-    let mut h = harness(true);
-    h.editor.selection = crate::Selection::new("s-intro");
-    crate::toolbar::insert_table(&mut h.editor);
-    frames(&mut h, 2);
-    let table_id = h
-        .editor
-        .selection
-        .object
-        .clone()
-        .expect("inserted table selected");
-
-    assert!(
-        h.editor
-            .run(
-                "table.format_cells",
-                serde_json::json!({
-                    "slide": "s-intro",
-                    "object": table_id,
-                    "row": 0,
-                    "column": 0,
-                    "rows": 1,
-                    "columns": 1,
-                    "margins": { "left": 6.0, "top": 14.0, "right": 6.0, "bottom": 6.0 },
-                }),
-            )
-            .is_some()
-    );
-    h.editor.ui.table_cell = Some((0, 0));
-
-    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableLayout));
-    frames(&mut h, 4);
-    let panel_rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Table)
-        .expect("Table panel drawn");
-    let margin_label = h
-        .find_text_in("Margin top", panel_rect)
-        .expect("Margin top label");
-    let margin_pos = egui::pos2(panel_rect.min.x + 145.0, margin_label.y);
-
-    // Focus Margin top on (0, 0) (which holds 14.0), then switch to (0, 1) and blur.
-    h.click_at(margin_pos);
-    h.idle_frame();
-    h.editor.ui.table_cell = Some((0, 1));
-    h.click_at(margin_label);
-    frames(&mut h, 3);
-
-    let slide = h.editor.session.course.slide("s-intro").expect("slide");
-    match &slide.object(&table_id).expect("table").0.kind {
-        coursecraft_course::ObjectKind::Table { rows, .. } => {
-            assert!(
-                rows[0].cells[1].margins.is_none(),
-                "switching cells must not overwrite (0, 1) margins, got {:?}",
-                rows[0].cells[1].margins
-            );
-            let m0 = rows[0].cells[0].margins.expect("(0, 0) keeps its margin");
-            assert!((m0.top - 14.0).abs() < 0.01);
-        }
-        other => panic!("expected table, got {other:?}"),
-    }
-}
-
-#[test]
-fn m91_t3_table_panel_disabled_in_edit_state_mode() {
-    let mut h = harness(true);
-    h.editor.selection = crate::Selection::new("s-intro");
-    crate::toolbar::insert_table(&mut h.editor);
-    frames(&mut h, 2);
-    let table_id = h
-        .editor
-        .selection
-        .object
-        .clone()
-        .expect("inserted table selected");
-    h.editor.ui.table_cell = Some((0, 0));
-    assert!(
-        h.editor
-            .run(
-                "object.add_state",
-                serde_json::json!({
-                    "slide": "s-intro",
-                    "object": table_id,
-                    "state": { "name": "Hover" },
-                }),
-            )
-            .is_some()
-    );
-    h.editor.ui.editing_state = Some(crate::StateEditSession {
-        slide_id: "s-intro".into(),
-        object_id: table_id.clone(),
-        state_name: "Hover".into(),
-        selected_extra: None,
-    });
-
-    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableStyle));
-    frames(&mut h, 4);
-    let panel_rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Table)
-        .expect("Table panel drawn");
-    assert!(
-        h.find_text_in(crate::STATE_LOCK_TOOLTIP, panel_rect)
-            .is_some(),
-        "Edit-State Mode note must be shown in Table panel"
-    );
-    let banded_label = h
-        .find_text_in("Banded rows", panel_rect)
-        .expect("Banded rows label");
-    h.click_at(egui::pos2(panel_rect.min.x + 145.0, banded_label.y));
-    frames(&mut h, 2);
-
-    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableLayout));
-    frames(&mut h, 4);
-    let panel_rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Table)
-        .expect("Table panel drawn");
-    h.scroll_over(panel_rect.center(), -200.0);
-    frames(&mut h, 2);
-    let merge_pos = h
-        .find_text_in("Merge right", panel_rect)
-        .expect("Merge right button");
-    h.click_at(merge_pos);
-    frames(&mut h, 2);
-
-    let slide = h.editor.session.course.slide("s-intro").expect("slide");
-    match &slide.object(&table_id).expect("table").0.kind {
-        coursecraft_course::ObjectKind::Table {
-            banded_rows, rows, ..
-        } => {
-            assert!(
-                *banded_rows,
-                "Banded rows must stay unchanged in state mode"
-            );
-            assert_eq!(
-                rows[0].cells[0].col_span, 1,
-                "Merge right must stay unchanged in state mode"
-            );
-        }
-        other => panic!("expected table, got {other:?}"),
-    }
-}
-
-#[test]
-fn m91_t3_table_panel_covered_cell_targets_merge_owner() {
-    let mut h = harness(true);
-    h.editor.selection = crate::Selection::new("s-intro");
-    crate::toolbar::insert_table(&mut h.editor);
-    frames(&mut h, 2);
-    let table_id = h
-        .editor
-        .selection
-        .object
-        .clone()
-        .expect("inserted table selected");
-
-    assert!(
-        h.editor
-            .run(
-                "table.merge",
-                serde_json::json!({
-                    "slide": "s-intro",
-                    "object": table_id,
-                    "row": 0,
-                    "column": 0,
-                    "rows": 1,
-                    "columns": 2,
-                }),
-            )
-            .is_some()
-    );
-    // Point selection at the covered cell (0, 1) inside the merged (0, 0)..=(0, 1) span.
-    h.editor.ui.table_cell = Some((0, 1));
-
-    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableLayout));
-    frames(&mut h, 4);
-    let panel_rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Table)
-        .expect("Table panel drawn");
-    let margin_label = h
-        .find_text_in("Margin top", panel_rect)
-        .expect("Margin top label");
-    h.set_field(egui::pos2(panel_rect.min.x + 145.0, margin_label.y), "12");
-    frames(&mut h, 2);
-
-    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableBorders));
-    frames(&mut h, 4);
-    let panel_rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Table)
-        .expect("Table panel drawn");
-    let all_borders_pos = h
-        .find_text_in("All borders", panel_rect)
-        .expect("All borders button");
-    h.click_at(all_borders_pos);
-    frames(&mut h, 2);
-
-    let slide = h.editor.session.course.slide("s-intro").expect("slide");
-    match &slide.object(&table_id).expect("table").0.kind {
-        coursecraft_course::ObjectKind::Table { rows, .. } => {
-            let m = rows[0].cells[0]
-                .margins
-                .expect("owner (0, 0) receives margin update");
-            assert!((m.top - 12.0).abs() < 0.01);
-            assert!(
-                rows[0].cells[0].borders.top.is_some(),
-                "owner (0, 0) receives border preset"
-            );
-        }
-        other => panic!("expected table, got {other:?}"),
-    }
-}
-
-#[test]
-fn m91_t3_table_panel_pen_and_style_color_normalize_short_and_padded_hex() {
-    let mut h = harness(true);
-    h.editor.selection = crate::Selection::new("s-intro");
-    crate::toolbar::insert_table(&mut h.editor);
-    frames(&mut h, 2);
-    let table_id = h
-        .editor
-        .selection
-        .object
-        .clone()
-        .expect("inserted table selected");
-    h.editor.ui.table_cell = Some((0, 0));
-
-    // 1. Pen colour accepts trimmed 3-digit hex and dispatches canonical #RRGGBB.
-    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableBorders));
-    frames(&mut h, 4);
-    let panel_rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Table)
-        .expect("Table panel drawn");
-    let pen_label = h
-        .find_text_in("Pen colour", panel_rect)
-        .expect("Pen colour label");
-    h.set_field(egui::pos2(panel_rect.min.x + 170.0, pen_label.y), " #f00 ");
-    frames(&mut h, 2);
-    assert_eq!(h.editor.ui.table_pen.color, "#FF0000");
-
-    let all_borders_pos = h
-        .find_text_in("All borders", panel_rect)
-        .expect("All borders button");
-    h.click_at(all_borders_pos);
-    frames(&mut h, 2);
-    let slide = h.editor.session.course.slide("s-intro").expect("slide");
-    match &slide.object(&table_id).expect("table").0.kind {
-        coursecraft_course::ObjectKind::Table { rows, .. } => {
-            let border = rows[0].cells[0]
-                .borders
-                .top
-                .as_ref()
-                .expect("border applied");
-            assert_eq!(border.color.0, "#FF0000");
-        }
-        other => panic!("expected table, got {other:?}"),
-    }
-
-    // 2. Style colour also normalizes 3-digit padded hex for table.set_style.
-    assert!(
-        h.editor
-            .run(
-                "table.set_style",
-                serde_json::json!({
-                    "slide": "s-intro",
-                    "object": table_id,
-                    "style": { "preset": "grid", "color": "#112233" },
-                }),
-            )
-            .is_some()
-    );
-    panels::open_at(&mut h.editor, Panel::Table, Some(Section::TableStyle));
-    frames(&mut h, 4);
-    let panel_rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Table)
-        .expect("Table panel drawn");
-    let style_color_label = h
-        .find_text_in("Style colour", panel_rect)
-        .expect("Style colour label");
-    h.set_field(
-        egui::pos2(panel_rect.min.x + 170.0, style_color_label.y),
-        " #0f0 ",
-    );
-    frames(&mut h, 2);
-    let slide = h.editor.session.course.slide("s-intro").expect("slide");
-    match &slide.object(&table_id).expect("table").0.kind {
-        coursecraft_course::ObjectKind::Table { style, .. } => {
-            let style = style.as_ref().expect("table style set");
-            assert_eq!(style.color.0, "#00FF00");
-        }
-        other => panic!("expected table, got {other:?}"),
-    }
-}
-
-#[test]
 fn m91_t3_slide_properties_theme_and_course_panels_dispatch_commands() {
     let mut h = harness(true);
     h.editor.selection = crate::Selection::new("s-intro");
     frames(&mut h, 2);
 
-    // 1. Slide Properties: edit Background colour and undo cleanly.
+    // 1. Properties › Slide › Background: edit Background colour and undo cleanly.
     let orig_bg = h
         .editor
         .session
@@ -2934,9 +1257,11 @@ fn m91_t3_slide_properties_theme_and_course_panels_dispatch_commands() {
         .expect("slide")
         .background
         .clone();
+    // As the old panel opened at one section: the others closed.
+    h.collapse_sections_except(&[]);
     panels::open_at(
         &mut h.editor,
-        Panel::SlideProperties,
+        Panel::Properties,
         Some(Section::SlideBackground),
     );
     frames(&mut h, 4);
@@ -2944,8 +1269,8 @@ fn m91_t3_slide_properties_theme_and_course_panels_dispatch_commands() {
         .editor
         .ui
         .dock
-        .rect(Panel::SlideProperties)
-        .expect("SlideProperties panel drawn");
+        .rect(Panel::Properties)
+        .expect("Properties drawn");
     let bg_header = h
         .find_text_in("Background", slide_rect)
         .expect("Background section header");
@@ -2981,17 +1306,17 @@ fn m91_t3_slide_properties_theme_and_course_panels_dispatch_commands() {
         orig_bg,
     );
 
-    // 2. Theme: switch Player chrome preset to Light and undo cleanly.
+    h.collapse_sections_except(&Section::PROPERTIES);
+
+    // 2. Properties › Course › Player colours: switch the chrome to Light and undo cleanly.
     let orig_mode = h.editor.session.course.theme.player.mode;
-    panels::open_at(&mut h.editor, Panel::Theme, Some(Section::ThemeColors));
+    panels::open_at(
+        &mut h.editor,
+        Panel::Properties,
+        Some(Section::CoursePlayerColours),
+    );
     frames(&mut h, 4);
-    let theme_rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Theme)
-        .expect("Theme panel drawn");
-    let light_pos = h.find_text_in("Light", theme_rect).expect("Light preset");
+    let light_pos = h.scroll_right_panel_to("Light").expect("Light preset");
     h.click_at(light_pos);
     frames(&mut h, 2);
     assert_eq!(
@@ -3002,11 +1327,11 @@ fn m91_t3_slide_properties_theme_and_course_panels_dispatch_commands() {
     frames(&mut h, 2);
     assert_eq!(h.editor.session.course.theme.player.mode, orig_mode);
 
-    // 3. Course and Player: edit Course title and undo cleanly.
+    // 3. Properties › Course › General: edit the course title and undo cleanly.
     let orig_title = h.editor.session.course.title.clone();
     panels::open_at(
         &mut h.editor,
-        Panel::CoursePlayer,
+        Panel::Properties,
         Some(Section::CourseGeneral),
     );
     frames(&mut h, 4);
@@ -3014,11 +1339,9 @@ fn m91_t3_slide_properties_theme_and_course_panels_dispatch_commands() {
         .editor
         .ui
         .dock
-        .rect(Panel::CoursePlayer)
-        .expect("CoursePlayer panel drawn");
-    let title_label = h
-        .find_text_in("Course title", course_rect)
-        .expect("Course title label");
+        .rect(Panel::Properties)
+        .expect("Properties drawn");
+    let title_label = h.scroll_right_panel_to("Title").expect("Title label");
     h.set_field(
         egui::pos2(course_rect.max.x - 40.0, title_label.y),
         "Updated Title",
@@ -3075,39 +1398,47 @@ fn m91_t3_slide_theme_course_panels_reachable_on_laptop_sizes() {
 
         let checks: [(Panel, Section, &[&str]); 9] = [
             (
-                Panel::SlideProperties,
+                Panel::Properties,
                 Section::SlideBackground,
                 &["Background", "Hide background graphics"],
             ),
             (
-                Panel::SlideProperties,
-                Section::SlideOptions,
+                Panel::Properties,
+                Section::SlideGeneral,
                 &["Slide title", "Duration"],
             ),
             (
-                Panel::SlideProperties,
+                Panel::Properties,
                 Section::SlidePlayer,
                 &["Next unlocks", "Player bar"],
             ),
-            (Panel::Theme, Section::ThemeColors, &["Accent", "Light"]),
             (
-                Panel::Theme,
-                Section::ThemeFonts,
+                Panel::Properties,
+                Section::CoursePlayerColours,
+                &["Accent colour", "Light"],
+            ),
+            (
+                Panel::Properties,
+                Section::CourseTheme,
                 &["Delete", "Theme fonts…", "Reset to defaults"],
             ),
             (
-                Panel::CoursePlayer,
+                Panel::Properties,
                 Section::CourseGeneral,
-                &["Course title", "Change…", "Add…", "Clear"],
+                &["Title", "Change…", "Add…", "Clear"],
             ),
-            (Panel::CoursePlayer, Section::CoursePlayer, &["Player bar"]),
             (
-                Panel::CoursePlayer,
+                Panel::Properties,
+                Section::CoursePlayerFeatures,
+                &["Player bar"],
+            ),
+            (
+                Panel::Properties,
                 Section::CourseLabels,
                 &["Reset All", "Live sample"],
             ),
             (
-                Panel::CoursePlayer,
+                Panel::Properties,
                 Section::CourseQuiz,
                 &[
                     "Enable quiz grading and passing percentage",
@@ -3117,6 +1448,10 @@ fn m91_t3_slide_theme_course_panels_reachable_on_laptop_sizes() {
         ];
 
         for (panel, section, labels) in checks {
+            if panel == Panel::Properties {
+                // As the old panel opened at one section: the others closed.
+                h.collapse_sections_except(&[]);
+            }
             panels::open_at(&mut h.editor, panel, Some(section));
             frames(&mut h, 8);
             let panel_rect = h
@@ -3125,20 +1460,22 @@ fn m91_t3_slide_theme_course_panels_reachable_on_laptop_sizes() {
                 .dock
                 .rect(panel)
                 .unwrap_or_else(|| panic!("{panel:?} panel drawn at {w}x{h_px}"));
-            if panel == Panel::CoursePlayer && section == Section::CourseLabels {
+            if section == Section::CourseLabels {
                 let layers = crate::test_harness::capture_layers(&h.ctx);
+                // Properties does not record its own scroll area: any recorded here is
+                // an inner one, which the check reports.
                 let scrolls = crate::scroll_audit::last_recorded_scrolls(&h.ctx);
-                assert!(
-                    !scrolls.is_empty(),
-                    "CoursePlayer panel must record its outer ScrollArea at {w}x{h_px}"
-                );
                 let nested = crate::test_harness::check_nested_scrolls(&layers, &scrolls);
                 assert!(
                     nested.is_empty(),
-                    "CoursePlayer panel must have zero nested scroll areas at {w}x{h_px}: {nested:?}"
+                    "Properties › Course must have zero nested scroll areas at {w}x{h_px}: {nested:?}"
                 );
             }
             for label in labels {
+                if panel == Panel::Properties {
+                    // The Course tab is long: a row may sit below the fold.
+                    let _ = h.scroll_right_panel_to(label);
+                }
                 let (pos, clip) =
                     find_text_clipped_in(&mut h, label, panel_rect).unwrap_or_else(|| {
                         panic!("{label} missing in {panel:?} ({section:?}) at {w}x{h_px}")
@@ -3150,168 +1487,39 @@ fn m91_t3_slide_theme_course_panels_reachable_on_laptop_sizes() {
             }
         }
 
-        // Scroll down inside CoursePlayer › Player so Save Player… and the expanded
-        // Resources & glossary rows (with their remove ✕ buttons) stay inside the panel.
-        panels::open_at(
-            &mut h.editor,
-            Panel::CoursePlayer,
-            Some(Section::CoursePlayer),
-        );
-        frames(&mut h, 8);
-        let panel_rect = h
-            .editor
-            .ui
-            .dock
-            .rect(Panel::CoursePlayer)
-            .expect("CoursePlayer panel drawn");
-        let mut found_save = false;
-        let mut found_remove = false;
-        for _ in 0..12 {
-            if let Some((pos, clip)) = find_text_clipped_in(&mut h, "Save Player…", panel_rect)
-                && panel_rect.contains(pos)
-                && clip.contains(pos)
-            {
-                found_save = true;
-            }
-            if let Some((pos, clip)) = find_text_clipped_in(&mut h, "✕", panel_rect)
-                && panel_rect.contains(pos)
-                && clip.contains(pos)
-            {
-                found_remove = true;
-            }
-            if found_save && found_remove {
-                break;
-            }
-            h.scroll_over(panel_rect.center(), -160.0);
-            frames(&mut h, 2);
+        // Save Player… and the resource and glossary rows (with their remove ✕
+        // buttons) stay reachable inside Properties › Course.
+        for (section, label) in [
+            (Section::CoursePlayerFeatures, "Save Player…"),
+            (Section::CourseResources, "✕"),
+            (Section::CourseGlossary, "✕"),
+        ] {
+            panels::open_at(&mut h.editor, Panel::Properties, Some(section));
+            frames(&mut h, 8);
+            let panel_rect = h
+                .editor
+                .ui
+                .dock
+                .rect(Panel::Properties)
+                .expect("Properties drawn");
+            let pos = h
+                .scroll_right_panel_to(label)
+                .unwrap_or_else(|| panic!("{label} reachable in {section:?} at {w}x{h_px}"));
+            let (_, clip) = find_text_clipped_in(&mut h, label, panel_rect)
+                .unwrap_or_else(|| panic!("{label} drawn in {section:?} at {w}x{h_px}"));
+            assert!(
+                panel_rect.contains(pos) && clip.contains(pos),
+                "{label} at {pos:?} outside Properties {panel_rect:?} / clip {clip:?} at {w}x{h_px}"
+            );
         }
-        assert!(
-            found_save,
-            "Save Player… must remain reachable inside CoursePlayer at {w}x{h_px}"
-        );
-        assert!(
-            found_remove,
-            "Resource/glossary ✕ button must remain reachable inside CoursePlayer at {w}x{h_px}"
-        );
     }
 }
 
-#[test]
-fn m91_t3_theme_panel_close_clears_confirm_reset() {
-    let mut h = harness(true);
-    panels::open_at(&mut h.editor, Panel::Theme, Some(Section::ThemeFonts));
-    frames(&mut h, 8);
-    let theme_rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Theme)
-        .expect("Theme panel drawn");
-    let reset_pos = h
-        .find_text_in("Reset to defaults", theme_rect)
-        .expect("Reset to defaults button");
-    h.click_at(reset_pos);
-    frames(&mut h, 2);
-    assert!(h.editor.ui.theme_dialog.confirm_reset);
-    assert!(
-        h.find_text("Reset theme").is_some(),
-        "Reset theme confirm modal should appear"
-    );
+// The Theme panel's Reset to defaults confirmation moved with its rows: see
+// `m101_course_tests::course_theme_reset_asks_first_and_leaving_the_tab_clears_it`.
 
-    // Closing Panel::Theme without confirming must clear the pending modal.
-    panels::close(&mut h.editor, Panel::Theme);
-    frames(&mut h, 3);
-    assert!(!h.editor.ui.theme_dialog.confirm_reset);
-    panels::open_at(&mut h.editor, Panel::Theme, Some(Section::ThemeFonts));
-    frames(&mut h, 4);
-    assert!(!h.editor.ui.theme_dialog.confirm_reset);
-    assert!(
-        h.find_text("Reset theme").is_none(),
-        "Reopening Panel::Theme must not revive a stale Reset theme modal"
-    );
-
-    // Switching away to another tab in the same group also clears confirm_reset.
-    let theme_rect = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::Theme)
-        .expect("Theme panel drawn");
-    let reset_pos = h
-        .find_text_in("Reset to defaults", theme_rect)
-        .expect("Reset to defaults button");
-    h.click_at(reset_pos);
-    frames(&mut h, 2);
-    assert!(h.editor.ui.theme_dialog.confirm_reset);
-    panels::open_at(
-        &mut h.editor,
-        Panel::CoursePlayer,
-        Some(Section::CourseGeneral),
-    );
-    frames(&mut h, 3);
-    assert!(!h.editor.ui.theme_dialog.confirm_reset);
-    panels::open_at(&mut h.editor, Panel::Theme, Some(Section::ThemeFonts));
-    frames(&mut h, 4);
-    assert!(h.find_text("Reset theme").is_none());
-}
-
-#[test]
-fn m91_t3_slide_inspector_launcher_opens_slide_properties_in_docked_and_undocked_ribbon() {
-    // 1. Docked mode: Slide inspector header ↘ launcher opens Panel::SlideProperties at SlideBackground.
-    let mut h = harness(true);
-    h.editor.selection = crate::Selection::new("s-intro");
-    dock::reveal(&mut h.editor, Panel::SlideInspector);
-    frames(&mut h, 4);
-    let slide_insp = h
-        .editor
-        .ui
-        .dock
-        .rect(Panel::SlideInspector)
-        .expect("SlideInspector drawn");
-    // Header has right-to-left [Collapse CaretRight (24px), Launcher (24px)].
-    let mut launcher_pos = None;
-    let header_y = slide_insp.min.y + 20.0;
-    for step in 1..=8 {
-        let candidate = egui::pos2(slide_insp.max.x - 12.0 * step as f32, header_y);
-        if h.probe_tooltip(candidate).as_deref() == Some("Open Slide Properties panel") {
-            launcher_pos = Some(candidate);
-            break;
-        }
-    }
-    let pos = launcher_pos.expect("docked Slide inspector header must show ↘ launcher tooltip");
-    h.click_at(pos);
-    frames(&mut h, 4);
-    assert!(
-        panels::is_shown(&h.editor, Panel::SlideProperties),
-        "clicking docked Slide inspector ↘ launcher opens SlideProperties"
-    );
-
-    // 2. Undocked-ribbon mode: Slide inspector header ↘ launcher opens floating SlideProperties.
-    let mut h = harness(false);
-    h.editor.selection = crate::Selection::new("s-intro");
-    h.editor.ui.inspector_tab = crate::InspectorTab::Slide;
-    frames(&mut h, 4);
-    let right = h.right_panel_rect();
-    let slide_tab = h
-        .find_text_in("Slide", right)
-        .expect("Slide inspector tab in undocked-ribbon mode");
-    let mut launcher_pos = None;
-    for row_dy in [24.0, 28.0, 32.0, 36.0] {
-        let candidate = egui::pos2(right.max.x - 24.0, slide_tab.y + row_dy);
-        if h.probe_tooltip(candidate).as_deref() == Some("Open Slide Properties panel") {
-            launcher_pos = Some(candidate);
-            break;
-        }
-    }
-    let pos =
-        launcher_pos.expect("undocked-ribbon Slide inspector header must show ↘ launcher tooltip");
-    h.click_at(pos);
-    frames(&mut h, 4);
-    assert!(
-        panels::is_shown(&h.editor, Panel::SlideProperties),
-        "clicking undocked-ribbon Slide inspector ↘ launcher opens SlideProperties"
-    );
-}
+// The Slide tab's "Open Slide Properties panel" launcher is gone with the panel: its rows
+// are the Slide tab's sections (`m101_anim_slide_tests`).
 
 fn assert_s10_ribbon_launchers() {
     let find_group = |id: &str| {
@@ -3346,23 +1554,29 @@ fn assert_s10_ribbon_launchers() {
     assert_eq!(
         find_group("button_styles").launcher,
         Some(Action::Ui(UiAction::PanelAt(
-            Panel::ShapeStyle,
-            Some(Section::Fill)
+            Panel::Properties,
+            Some(Section::ObjectStyle)
         )))
     );
     assert_eq!(
         find_item("button_fmt.fill").action,
-        Action::Ui(UiAction::PanelAt(Panel::ShapeStyle, Some(Section::Fill)))
+        Action::Ui(UiAction::PanelAt(
+            Panel::Properties,
+            Some(Section::ObjectStyle)
+        ))
     );
     assert_eq!(
         find_item("button_fmt.border").action,
-        Action::Ui(UiAction::PanelAt(Panel::ShapeStyle, Some(Section::Outline)))
+        Action::Ui(UiAction::PanelAt(
+            Panel::Properties,
+            Some(Section::ObjectStyle)
+        ))
     );
     assert_eq!(
         find_group("picture_styles").launcher,
         Some(Action::Ui(UiAction::PanelAt(
-            Panel::ShapeStyle,
-            Some(Section::Fill)
+            Panel::Properties,
+            Some(Section::ObjectStyle)
         )))
     );
 }
@@ -3470,10 +1684,10 @@ fn m91_t3_triggers_variables_question_launchers_reveal_panels() {
     assert_eq!(h.editor.ui.bottom_tab, crate::BottomTab::States);
     h.editor.exit_edit_state();
 
-    // 5. Object row context menu "Size and Position…" opens Panel::SizePosition.
-    panels::close(&mut h.editor, Panel::SizePosition);
+    // 5. Object row context menu "Size and Position…" opens Panel::Properties.
+    panels::close(&mut h.editor, Panel::Properties);
     frames(&mut h, 2);
-    assert!(!panels::is_shown(&h.editor, Panel::SizePosition));
+    assert!(!panels::is_shown(&h.editor, Panel::Properties));
     panels::open_at(&mut h.editor, Panel::Timeline, None);
     frames(&mut h, 3);
     let timeline_rect = h
@@ -3492,14 +1706,14 @@ fn m91_t3_triggers_variables_question_launchers_reveal_panels() {
         .expect("Size and Position… item in object row menu");
     h.click_at(size_item);
     frames(&mut h, 3);
-    assert!(panels::is_shown(&h.editor, Panel::SizePosition));
-    assert!(h.editor.ui.dock.rect(Panel::SizePosition).is_some());
+    assert!(panels::is_shown(&h.editor, Panel::Properties));
+    assert!(h.editor.ui.dock.rect(Panel::Properties).is_some());
 }
 
 #[test]
 fn m91_t3_shape_style_panel_edits_button_picture_and_picture_fill() {
     let base_course = Course::from_json(HELLO_COURSE).expect("hello course parses");
-    let mut h = TestHarness::new_with_size(base_course, (1600.0, 900.0));
+    let mut h = TestHarness::new_with_size(base_course, (1600.0, 2600.0));
     h.editor.ui.dock.enabled = true;
     h.editor.ui.ribbon.visible = true;
     let btn_id = "m91-style-btn";
@@ -3575,13 +1789,13 @@ fn m91_t3_shape_style_panel_edits_button_picture_and_picture_fill() {
     // 1. Button in ShapeStyle: edit Fill type (Solid -> Linear gradient) and toggle Outline on.
     h.editor.selection = crate::Selection::new("s-intro");
     h.editor.selection.object = Some(btn_id.into());
-    panels::open_at(&mut h.editor, Panel::ShapeStyle, Some(Section::Fill));
+    open_style_rows(&mut h);
     frames(&mut h, 4);
     let rect = h
         .editor
         .ui
         .dock
-        .rect(Panel::ShapeStyle)
+        .rect(Panel::Properties)
         .expect("ShapeStyle open for Button");
     assert!(
         h.find_text_in("only for shapes", rect).is_none(),
@@ -3630,13 +1844,13 @@ fn m91_t3_shape_style_panel_edits_button_picture_and_picture_fill() {
     // 2. Picture (Image) in ShapeStyle: edit Frame, Image shape, Outline, and Show reflection.
     h.editor.selection = crate::Selection::new("s-intro");
     h.editor.selection.object = Some(img_id.into());
-    panels::open_at(&mut h.editor, Panel::ShapeStyle, Some(Section::Fill));
+    open_style_rows(&mut h);
     frames(&mut h, 4);
     let rect = h
         .editor
         .ui
         .dock
-        .rect(Panel::ShapeStyle)
+        .rect(Panel::Properties)
         .expect("ShapeStyle open for Image");
     assert!(
         h.find_text_in("only for shapes", rect).is_none(),
@@ -3718,18 +1932,14 @@ fn m91_t3_shape_style_panel_edits_button_picture_and_picture_fill() {
     h.editor.selection = crate::Selection::new("s-intro");
     h.editor.selection.object = Some(shape_id.into());
     h.editor.pending_image_pick = None;
-    panels::open_at(&mut h.editor, Panel::ShapeStyle, Some(Section::Fill));
+    open_style_rows(&mut h);
     frames(&mut h, 4);
     let rect = h
         .editor
         .ui
         .dock
-        .rect(Panel::ShapeStyle)
+        .rect(Panel::Properties)
         .expect("ShapeStyle open for Shape");
-    assert!(
-        h.editor.ui.dock.rect(Panel::Format).is_none(),
-        "ShapeStyle must cover Format in docked mode"
-    );
     let fill_combo = combo_on_row(&mut h, "Fill type", rect);
     h.click_at(fill_combo);
     frames(&mut h, 2);
@@ -3750,7 +1960,7 @@ fn m91_t3_shape_style_panel_edits_button_picture_and_picture_fill() {
         "Fill type > Picture with no course images must emit EditorRequest::PickImage"
     );
 
-    // 4. Regression (Finding 1): importing a new picture while ShapeStyle covers Format
+    // 4. Regression (Finding 1): importing a new picture while Object › Style is open
     // refreshes properties_lists.media_names so Fill type > Picture applies it immediately.
     h.editor.pending_image_pick = None;
     h.editor.media.push(
@@ -3758,10 +1968,6 @@ fn m91_t3_shape_style_panel_edits_button_picture_and_picture_fill() {
         std::sync::Arc::from(b"png".as_slice()),
     );
     frames(&mut h, 2);
-    assert!(
-        h.editor.ui.dock.rect(Panel::Format).is_none(),
-        "Format still covered by ShapeStyle"
-    );
     let fill_combo = combo_on_row(&mut h, "Fill type", rect);
     h.click_at(fill_combo);
     frames(&mut h, 2);
@@ -3793,6 +1999,19 @@ fn m91_t3_shape_style_panel_edits_button_picture_and_picture_fill() {
         h.find_text_in("fresh-fill.png", rect).is_some(),
         "Image dropdown in ShapeStyle must list newly imported course picture"
     );
+}
+
+/// Scroll the panel at `rect` (down, then back up) until `label` is drawn well inside it,
+/// its whole row in view and not cut by the panel's edge.
+fn scroll_label_into_view(h: &mut TestHarness, rect: egui::Rect, label: &str) {
+    for dy in std::iter::repeat_n(-40.0, 40).chain(std::iter::repeat_n(40.0, 80)) {
+        if h.find_text_in(label, rect.shrink2(egui::vec2(0.0, 24.0)))
+            .is_some()
+        {
+            return;
+        }
+        h.scroll_over(rect.center(), dy);
+    }
 }
 
 fn assert_panel_controls_reachable(
@@ -3845,6 +2064,14 @@ fn assert_panel_controls_reachable(
         );
     }
     for label in labels {
+        // The panel is a scroll area: a control is reachable when scrolling brings it in.
+        scroll_label_into_view(h, rect, label);
+        let interactive_in_panel: Vec<(egui::accesskit::Role, Option<String>, egui::Rect)> = h
+            .last_widgets
+            .iter()
+            .filter(|widget| is_interactive(widget.role) && rect.contains(widget.bounds.center()))
+            .map(|widget| (widget.role, widget.label.clone(), widget.bounds))
+            .collect();
         let shapes = h.frame_shapes(Vec::new());
         let mut matches = Vec::new();
         fn collect_text(
@@ -3927,34 +2154,35 @@ fn m91_t3_shape_style_and_size_panels_reachable_on_laptop_sizes() {
         }
 
         for (id, labels) in [
-            ("s-shape", &["Fill", "Fill type", "Outline"][..]),
-            ("s-btn", &["Fill", "Fill type", "Outline"][..]),
+            // "Fill" alone is also the colour picker's heading: the Fill type row stands for it.
+            ("s-shape", &["Fill type", "Outline"][..]),
+            ("s-btn", &["Fill type", "Outline"][..]),
             ("s-img", &["Frame", "Image shape", "Outline"][..]),
         ] {
             h.editor.selection = crate::Selection::new("s-intro");
             h.editor.selection.object = Some(id.into());
-            panels::open_at(&mut h.editor, Panel::ShapeStyle, Some(Section::Fill));
+            open_style_rows(&mut h);
             frames(&mut h, 4);
-            assert_panel_controls_reachable(&mut h, Panel::ShapeStyle, labels, w, h_px);
+            assert_panel_controls_reachable(&mut h, Panel::Properties, labels, w, h_px);
         }
 
         h.editor.selection = crate::Selection::new("s-intro");
         h.editor.selection.object = Some("s-shape".into());
-        panels::open_at(&mut h.editor, Panel::SizePosition, Some(Section::Size));
+        panels::open_at(&mut h.editor, Panel::Properties, Some(Section::ObjectSize));
         frames(&mut h, 4);
         assert_panel_controls_reachable(
             &mut h,
-            Panel::SizePosition,
-            &["Width", "Height", "Rotation"],
+            Panel::Properties,
+            &["Position", "Size", "Rotation"],
             w,
             h_px,
         );
-        panels::open_at(&mut h.editor, Panel::SizePosition, Some(Section::Position));
+        panels::open_at(&mut h.editor, Panel::Properties, Some(Section::ObjectSize));
         frames(&mut h, 6);
         assert_panel_controls_reachable(
             &mut h,
-            Panel::SizePosition,
-            &["From", "Horizontal", "Vertical"],
+            Panel::Properties,
+            &["Lock aspect ratio", "From", "Flip"],
             w,
             h_px,
         );
@@ -3962,9 +2190,14 @@ fn m91_t3_shape_style_and_size_panels_reachable_on_laptop_sizes() {
 }
 
 fn assert_text_panel_tab_stops_edits(h: &mut TestHarness, obj_id: &str) {
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Paragraph));
+    open_text_rows(h);
     frames(h, 4);
-    let panel_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+    let panel_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Properties)
+        .expect("Text panel rect");
     let interval_label = h
         .find_text_in("Tab interval", panel_rect)
         .expect("Tab interval label");
@@ -4074,9 +2307,14 @@ fn assert_text_panel_tab_stops_edits(h: &mut TestHarness, obj_id: &str) {
 }
 
 fn assert_text_panel_columns_and_undo(h: &mut TestHarness, obj_id: &str, u0: usize) {
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::TextBox));
+    open_text_rows(h);
     frames(h, 4);
-    let panel_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+    let panel_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Properties)
+        .expect("Text panel rect");
     let cols_combo = h.find_text_in("1", panel_rect).expect("Columns combo");
     let u_cols = h.editor.undo_len_for_test();
     h.click_at(cols_combo);
@@ -4172,30 +2410,22 @@ fn assert_text_panel_columns_and_undo(h: &mut TestHarness, obj_id: &str, u0: usi
 
 #[test]
 fn m91_t4_text_panel_edits_caps_underline_tabs_and_columns() {
-    let mut h = harness(true);
+    let mut h = tall_harness();
     select_title(&mut h);
     let obj_id = h.editor.selection.object.clone().expect("selected title");
     frames(&mut h, 3);
 
-    // 0. Format › Text ↘ launcher opens Panel::Text.
-    let prop_rect = h
+    // 0. The Text panel's rows are Properties › Object › Text › More… (step 7).
+    open_text_rows(&mut h);
+    frames(&mut h, 4);
+
+    // 1. Caps: change to All caps via UI ComboBox.
+    let panel_rect = h
         .editor
         .ui
         .dock
-        .rect(Panel::Format)
-        .expect("Format panel rect");
-    let text_hdr = h
-        .find_text_in("Text", prop_rect)
-        .expect("Text section header in Format panel");
-    h.click_at(egui::pos2(prop_rect.max.x - 22.0, text_hdr.y));
-    frames(&mut h, 4);
-    assert!(
-        dock::is_open(&h.editor, Panel::Text),
-        "Format › Text ↘ must open Panel::Text"
-    );
-
-    // 1. Caps: change to All caps via UI ComboBox.
-    let panel_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+        .rect(Panel::Properties)
+        .expect("Text panel rect");
     let caps_label = h.find_text_in("Caps", panel_rect).expect("Caps label");
     let caps_combo = h
         .find_texts("None")
@@ -4279,7 +2509,7 @@ fn m91_t4_text_panel_edits_caps_underline_tabs_and_columns() {
 
 #[test]
 fn m91_t4_text_panel_edit_state_routing_and_button_disabled() {
-    let mut h = harness(true);
+    let mut h = tall_harness();
     select_title(&mut h);
     let obj_id = h.editor.selection.object.clone().expect("selected title");
 
@@ -4375,9 +2605,14 @@ fn m91_t4_text_panel_edit_state_routing_and_button_disabled() {
         state_name: "Hover".into(),
         selected_extra: None,
     });
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
+    open_text_rows(&mut h);
     frames(&mut h, 4);
-    let panel_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+    let panel_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Properties)
+        .expect("Text panel rect");
     assert!(
         h.find_text_in("Caps", panel_rect).is_some(),
         "Button Edit-State Mode must still draw Caps (disabled)"
@@ -4390,7 +2625,7 @@ fn m91_t4_text_panel_edit_state_routing_and_button_disabled() {
 
 #[test]
 fn m91_t4_text_panel_mixed_runs_and_pending_caret_style() {
-    let mut h = harness(true);
+    let mut h = tall_harness();
     select_title(&mut h);
     let obj_id = h.editor.selection.object.clone().expect("selected title");
     h.editor.run(
@@ -4414,13 +2649,22 @@ fn m91_t4_text_panel_mixed_runs_and_pending_caret_style() {
             "underline_color": "#FF0000",
         }),
     );
-    panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
+    open_text_rows(&mut h);
     frames(&mut h, 4);
 
-    let panel_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+    let panel_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Properties)
+        .expect("Text panel rect");
     let caps_label = h.find_text_in("Caps", panel_rect).expect("Caps label");
+    // "Underline" is also a sub-heading of More…'s Font rows: the row is the last one.
     let ul_label = h
-        .find_text_in("Underline", panel_rect)
+        .find_texts("Underline")
+        .into_iter()
+        .filter(|p| panel_rect.contains(*p))
+        .max_by(|a, b| a.y.total_cmp(&b.y))
         .expect("Underline label");
     let mixed = h.find_texts("Mixed");
     assert!(
@@ -4658,40 +2902,166 @@ fn m91_t4_text_panel_reachable_on_laptop_sizes() {
                 "tab_stops": [{ "pos": 96.0, "kind": "left" }],
             }),
         );
-        panels::open_at(&mut h.editor, Panel::Text, Some(Section::Font));
+        open_text_rows(&mut h);
         frames(&mut h, 4);
-        assert_panel_controls_reachable(&mut h, Panel::Text, &["Caps", "Underline"], w, h_px);
-        let font_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+        assert_panel_controls_reachable(&mut h, Panel::Properties, &["Caps", "Underline"], w, h_px);
+        let font_rect = h
+            .editor
+            .ui
+            .dock
+            .rect(Panel::Properties)
+            .expect("Properties rect");
+        scroll_label_into_view(&mut h, font_rect, "Reset");
         let reset_pos = h
             .find_text_in("Reset", font_rect)
-            .expect("Underline Reset visible inside Panel::Text");
+            .expect("Underline Reset visible inside Properties › Object › Text");
         assert!(
             font_rect.contains(reset_pos),
             "Underline Reset {reset_pos:?} must stay inside {font_rect:?} at {w}x{h_px}"
         );
 
-        panels::open_at(&mut h.editor, Panel::Text, Some(Section::Paragraph));
+        open_text_rows(&mut h);
         frames(&mut h, 4);
         assert_panel_controls_reachable(
             &mut h,
-            Panel::Text,
+            Panel::Properties,
             &["Tab interval", "Tab stops", "+ Add"],
             w,
             h_px,
         );
-        let para_rect = h.editor.ui.dock.rect(Panel::Text).expect("Text panel rect");
+        let para_rect = h
+            .editor
+            .ui
+            .dock
+            .rect(Panel::Properties)
+            .expect("Properties rect");
         for btn in ["×", "+ Add"] {
-            let pos = h
-                .find_text_in(btn, para_rect)
-                .unwrap_or_else(|| panic!("{btn:?} must be inside Panel::Text at {w}x{h_px}"));
+            scroll_label_into_view(&mut h, para_rect, btn);
+            let pos = h.find_text_in(btn, para_rect).unwrap_or_else(|| {
+                panic!("{btn:?} must be inside Properties › Object › Text at {w}x{h_px}")
+            });
             assert!(
                 para_rect.contains(pos),
                 "{btn:?} at {pos:?} must stay inside {para_rect:?} at {w}x{h_px}"
             );
         }
 
-        panels::open_at(&mut h.editor, Panel::Text, Some(Section::TextBox));
+        open_text_rows(&mut h);
         frames(&mut h, 4);
-        assert_panel_controls_reachable(&mut h, Panel::Text, &["Columns", "Column gap"], w, h_px);
+        assert_panel_controls_reachable(
+            &mut h,
+            Panel::Properties,
+            &["Columns", "Column gap"],
+            w,
+            h_px,
+        );
     }
+}
+
+/// A saved workspace with the given root, `"ai"` renamed to a panel this build does not know.
+fn saved_with_unknown_panel(root: craft_ui::docking::Node<Panel>) -> serde_json::Value {
+    use craft_ui::docking::{Layout, Workspace};
+    let layout = Layout {
+        root: Some(root),
+        floating: Vec::new(),
+    };
+    let saved = serde_json::to_value(Workspace::new(layout)).expect("serializes");
+    let text = saved.to_string().replace(r#""ai""#, r#""gone_panel""#);
+    serde_json::from_str(&text).expect("still JSON")
+}
+
+#[test]
+fn a_split_whose_side_held_only_an_unknown_panel_gives_way_to_the_other_side() {
+    use craft_ui::docking::Node;
+    use craft_ui::layout::{SplitAxis, SplitSize};
+    let mut value = saved_with_unknown_panel(Node::Split {
+        axis: SplitAxis::Horizontal,
+        size: SplitSize::FixedSecond(300.0),
+        first: Box::new(Node::Tabs {
+            panels: vec![Panel::Canvas, Panel::Slides],
+            active: 1,
+        }),
+        second: Box::new(Node::Tabs {
+            panels: vec![Panel::Ai],
+            active: 0,
+        }),
+    });
+    dock::forget_unknown_panels(&mut value);
+    let root = &value["layout"]["root"];
+    assert!(root.get("Split").is_none(), "the split is gone: {root}");
+    assert_eq!(
+        root["Tabs"]["panels"],
+        serde_json::json!(["canvas", "slides"])
+    );
+    assert_eq!(root["Tabs"]["active"], serde_json::json!(1));
+    let loaded = dock::load_workspace(Some(&value));
+    assert_eq!(loaded.validate(), Ok(()));
+    assert!(loaded.layout.contains(&Panel::Slides));
+}
+
+#[test]
+fn a_stack_loses_an_unknown_entry_and_keeps_the_rest() {
+    use craft_ui::docking::{Node, StackEntry};
+    use craft_ui::layout::{SplitAxis, SplitSize};
+    let entry = |panel, open| StackEntry {
+        panel,
+        open,
+        height: None,
+    };
+    let mut value = saved_with_unknown_panel(Node::Split {
+        axis: SplitAxis::Horizontal,
+        size: SplitSize::FixedSecond(300.0),
+        first: Box::new(Node::Tabs {
+            panels: vec![Panel::Canvas],
+            active: 0,
+        }),
+        second: Box::new(Node::Stack {
+            entries: vec![
+                entry(Panel::Properties, false),
+                entry(Panel::Ai, true),
+                entry(Panel::Triggers, true),
+            ],
+        }),
+    });
+    dock::forget_unknown_panels(&mut value);
+    let stack = &value["layout"]["root"]["Split"]["second"]["Stack"];
+    let panels: Vec<&str> = stack["entries"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .filter_map(|e| e["panel"].as_str())
+        .collect();
+    assert_eq!(panels, ["properties", "triggers"]);
+    let loaded = dock::load_workspace(Some(&value));
+    assert_eq!(loaded.validate(), Ok(()));
+    assert!(loaded.layout.contains(&Panel::Properties));
+    assert!(loaded.layout.contains(&Panel::Triggers));
+}
+
+#[test]
+fn a_stack_left_empty_by_unknown_panels_goes_with_its_split() {
+    use craft_ui::docking::{Node, StackEntry};
+    use craft_ui::layout::{SplitAxis, SplitSize};
+    let mut value = saved_with_unknown_panel(Node::Split {
+        axis: SplitAxis::Vertical,
+        size: SplitSize::FixedSecond(200.0),
+        first: Box::new(Node::Tabs {
+            panels: vec![Panel::Canvas],
+            active: 0,
+        }),
+        second: Box::new(Node::Stack {
+            entries: vec![StackEntry {
+                panel: Panel::Ai,
+                open: true,
+                height: None,
+            }],
+        }),
+    });
+    dock::forget_unknown_panels(&mut value);
+    let root = &value["layout"]["root"];
+    assert_eq!(
+        root["Tabs"]["panels"],
+        serde_json::json!(["canvas"]),
+        "{root}"
+    );
 }

@@ -2,7 +2,7 @@
 
 use crate::test_harness::TestHarness;
 use crate::triggers::{ActionTag, ConditionNode, EventKindTag, JumpTargetTag};
-use crate::{BottomTab, InspectorTab};
+use crate::{BottomTab, PropertiesTab};
 use coursecraft_course::{
     Action, CmpOp, Color, Condition, Course, Event as CourseEvent, Severity, Slide, SlideTarget,
     StateDef, Trigger, Value, ValueSource, VarOp,
@@ -1694,7 +1694,7 @@ fn d2_8_mixed_multi_selection_with_states_panel() {
     harness.editor.selection.slide = "s1".to_owned();
     harness.editor.selection.object = Some("btn-start".to_owned());
     harness.editor.selection.also = vec!["aud-1".to_owned()];
-    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness.editor.ui.properties_tab = PropertiesTab::Object;
     harness.idle_frame();
 
     let report = harness.layout_report(1);

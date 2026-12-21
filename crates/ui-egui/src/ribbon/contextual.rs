@@ -161,7 +161,7 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
                 && o.id == session.object_id
             {
                 if o.locked {
-                    return Err(crate::size_panel::LOCKED_TOOLTIP);
+                    return Err(crate::properties::size::LOCKED_TOOLTIP);
                 }
             } else {
                 return Err(super::STATE);
@@ -296,16 +296,9 @@ pub fn available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
         | ContextOp::TableInsertBelow
         | ContextOp::TableInsertLeft
         | ContextOp::TableInsertRight => table(editor).map(|_| ()).ok_or("Select one table"),
-        ContextOp::TableDeleteRow => match table(editor) {
-            None => Err("Select one table"),
-            Some(t) if t.rows < 2 => Err("A table must have at least one row"),
-            Some(_) => Ok(()),
-        },
-        ContextOp::TableDeleteColumn => match table(editor) {
-            None => Err("Select one table"),
-            Some(t) if t.columns < 2 => Err("A table must have at least one column"),
-            Some(_) => Ok(()),
-        },
+        ContextOp::TableDeleteRow | ContextOp::TableDeleteColumn | ContextOp::TableMerge => {
+            table_range_op_available(editor, op)
+        }
         ContextOp::TableSplit => match table(editor) {
             None => Err("Select one table"),
             Some(t) if !t.merged => Err("Select a merged cell first"),
@@ -398,6 +391,23 @@ fn spotlight_op_available(editor: &Editor, op: ContextOp) -> Result<(), &'static
         | ContextOp::SpotlightPadding
         | ContextOp::SpotlightDuration(_)
         | ContextOp::SpotlightEasing(_) => spotlight(editor).map(|_| ()).ok_or(SPOT),
+        _ => Ok(()),
+    }
+}
+
+/// Delete Row, Delete Column and Merge Cells, which act on the selected range.
+fn table_range_op_available(editor: &Editor, op: ContextOp) -> Result<(), &'static str> {
+    let t = table(editor).ok_or("Select one table")?;
+    match op {
+        ContextOp::TableDeleteRow if t.rows < 2 || t.cells.is_some_and(|c| c.2 >= t.rows) => {
+            Err("A table must have at least one row")
+        }
+        ContextOp::TableDeleteColumn
+            if t.columns < 2 || t.cells.is_some_and(|c| c.3 >= t.columns) =>
+        {
+            Err("A table must have at least one column")
+        }
+        ContextOp::TableMerge if !t.mergeable => Err("Select two or more cells first"),
         _ => Ok(()),
     }
 }
@@ -1077,9 +1087,13 @@ struct TableAt {
     /// Uniform cell margin (in px) if all four sides of the selected cell (or
     /// every cell in the table) share the same value.
     uniform_margin: Option<f32>,
-    /// The cells Table Tools format: the selected cell with its spans, else
-    /// every cell, as (row, column, rows, columns).
+    /// The cells Table Tools format: the selected range of cells grown over
+    /// the merges it touches, else every cell, as (row, column, rows, columns).
     range: (usize, usize, usize, usize),
+    /// The selected range of cells, when a cell is selected.
+    cells: Option<(usize, usize, usize, usize)>,
+    /// The selected range holds two or more cells that one merge can join.
+    mergeable: bool,
     /// Column width fractions and row height fractions.
     widths: Vec<f32>,
     heights: Vec<f32>,
@@ -1089,6 +1103,35 @@ struct TableAt {
     column: usize,
     /// The selected cell spans more than one row or column.
     merged: bool,
+}
+
+/// Whether the range `(row, column, rows, columns)` holds two or more visible
+/// cells. A range grown over its merges can always be merged into one.
+fn range_is_mergeable(
+    rows: &[coursecraft_course::TableRow],
+    columns: usize,
+    (row, column, row_count, column_count): (usize, usize, usize, usize),
+) -> bool {
+    let owners = coursecraft_course::table_cell_owners(rows, columns);
+    let mut seen: Option<(usize, usize)> = None;
+    for r in row..row.saturating_add(row_count) {
+        for c in column..column.saturating_add(column_count) {
+            let Some(owner) = owners
+                .get(r)
+                .and_then(|line| line.get(c))
+                .copied()
+                .flatten()
+            else {
+                continue;
+            };
+            match seen {
+                None => seen = Some(owner),
+                Some(first) if first != owner => return true,
+                Some(_) => {}
+            }
+        }
+    }
+    false
 }
 
 fn effective_cell_margins(cell: &coursecraft_course::TableCell) -> coursecraft_course::TextInsets {
@@ -1115,15 +1158,9 @@ fn table(editor: &Editor) -> Option<TableAt> {
     let cell = editor.ui.table_cell;
     let selected = cell.and_then(|(r, c)| rows.get(r).and_then(|line| line.cells.get(c)));
     let merged = selected.is_some_and(|cell| cell.row_span > 1 || cell.col_span > 1);
-    let range = match (cell, selected) {
-        (Some((r, c)), Some(at)) => (
-            r,
-            c,
-            usize::from(at.row_span.max(1)),
-            usize::from(at.col_span.max(1)),
-        ),
-        _ => (0, 0, rows.len(), columns.len()),
-    };
+    let cells = selected.and(editor.ui.table_range(object));
+    let range = cells.unwrap_or((0, 0, rows.len(), columns.len()));
+    let mergeable = cells.is_some_and(|r| range_is_mergeable(rows, columns.len(), r));
     let uniform_margin = if let Some(cell) = selected {
         let m = effective_cell_margins(cell);
         ((m.left - m.top).abs() < 0.01
@@ -1157,6 +1194,8 @@ fn table(editor: &Editor) -> Option<TableAt> {
         valign: selected.map(|c| c.valign),
         uniform_margin,
         range,
+        cells,
+        mergeable,
         widths: columns.clone(),
         heights: rows.iter().map(|r| r.height).collect(),
         frame: object.frame,
@@ -1342,8 +1381,9 @@ pub fn run(editor: &mut Editor, op: ContextOp, _requests: &mut Vec<EditorRequest
             format_cells(editor, json!({ "fill": color }));
         }
         ContextOp::TableBorders => {
-            let line = editor.ui.table_pen.line();
-            format_cells(editor, json!({ "border": "all", "line": line }));
+            let pen = &editor.ui.table_pen;
+            let change = pen.border_change(&pen.last_border);
+            format_cells(editor, change);
         }
         ContextOp::TableValign(v) => format_cells(editor, json!({ "valign": v })),
         // The field and the menu act on their own.
@@ -1382,6 +1422,7 @@ pub fn run(editor: &mut Editor, op: ContextOp, _requests: &mut Vec<EditorRequest
         | ContextOp::TableInsertRight
         | ContextOp::TableDeleteRow
         | ContextOp::TableDeleteColumn
+        | ContextOp::TableMerge
         | ContextOp::TableSplit => table_edit(editor, op),
         ContextOp::QuestionPanel => {
             crate::dock::request_bottom_tab(editor, crate::BottomTab::Question);
@@ -1450,29 +1491,95 @@ fn table_edit(editor: &mut Editor, op: ContextOp) {
     let Some(t) = table(editor) else {
         return;
     };
-    let (cmd, index) = match op {
-        ContextOp::TableInsertAbove => ("table.insert_row", t.row),
-        ContextOp::TableInsertBelow => ("table.insert_row", (t.row + 1).min(t.rows)),
-        ContextOp::TableInsertLeft => ("table.insert_column", t.column),
-        ContextOp::TableInsertRight => ("table.insert_column", (t.column + 1).min(t.columns)),
-        ContextOp::TableDeleteRow => ("table.delete_row", t.row.min(t.rows.saturating_sub(1))),
+    let base = json!({ "slide": t.slide, "object": t.object });
+    let with = |extra: serde_json::Value| {
+        let mut params = base.clone();
+        if let (Some(p), Some(e)) = (params.as_object_mut(), extra.as_object()) {
+            p.extend(e.clone());
+        }
+        params
+    };
+    // Without a selected cell a row or column is added at the end or the
+    // last one deleted; with a range every row or column it spans counts.
+    let (row, column, row_count, column_count) = t.cells.unwrap_or((t.row, t.column, 1, 1));
+    let room_rows = coursecraft_course::TABLE_MAX_AXIS
+        .saturating_sub(t.rows)
+        .max(1);
+    let room_columns = coursecraft_course::TABLE_MAX_AXIS
+        .saturating_sub(t.columns)
+        .max(1);
+    let (cmd, index, count) = match op {
+        ContextOp::TableInsertAbove => ("table.insert_row", row, row_count.min(room_rows)),
+        ContextOp::TableInsertBelow => (
+            "table.insert_row",
+            row.saturating_add(row_count).min(t.rows),
+            row_count.min(room_rows),
+        ),
+        ContextOp::TableInsertLeft => (
+            "table.insert_column",
+            column,
+            column_count.min(room_columns),
+        ),
+        ContextOp::TableInsertRight => (
+            "table.insert_column",
+            column.saturating_add(column_count).min(t.columns),
+            column_count.min(room_columns),
+        ),
+        ContextOp::TableDeleteRow => (
+            "table.delete_row",
+            row.min(t.rows.saturating_sub(1)),
+            row_count,
+        ),
         ContextOp::TableDeleteColumn => (
             "table.delete_column",
-            t.column.min(t.columns.saturating_sub(1)),
+            column.min(t.columns.saturating_sub(1)),
+            column_count,
         ),
+        ContextOp::TableMerge => {
+            let merged = editor.run(
+                "table.merge",
+                with(json!({
+                    "row": row, "column": column, "rows": row_count, "columns": column_count,
+                })),
+            );
+            if merged.is_some() {
+                editor.ui.set_table_cell(Some((row, column)));
+            }
+            return;
+        }
         ContextOp::TableSplit => {
             editor.run(
                 "table.split",
-                json!({ "slide": t.slide, "object": t.object, "row": t.row, "column": t.column }),
+                with(json!({ "row": t.row, "column": t.column })),
             );
             return;
         }
         _ => return,
     };
-    editor.run(
-        cmd,
-        json!({ "slide": t.slide, "object": t.object, "index": index }),
-    );
+    let step = (cmd.to_owned(), with(json!({ "index": index })));
+    let done = if count > 1 {
+        // One batch keeps the whole change one undo step.
+        editor.run_batch(&vec![step; count]).is_some()
+    } else {
+        editor.run(&step.0, step.1).is_some()
+    };
+    if done && t.cells.is_some() {
+        match op {
+            ContextOp::TableDeleteRow => {
+                let left = t.rows.saturating_sub(count).max(1);
+                editor
+                    .ui
+                    .set_table_cell(Some((row.min(left.saturating_sub(1)), column)));
+            }
+            ContextOp::TableDeleteColumn => {
+                let left = t.columns.saturating_sub(count).max(1);
+                editor
+                    .ui
+                    .set_table_cell(Some((row, column.min(left.saturating_sub(1)))));
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Clear the crop and give the picture its own size, keeping its top left.
@@ -1635,14 +1742,20 @@ pub fn caption_color(context: Context, mode: coursecraft_render::ThemeMode) -> e
     }
 }
 
-/// The pen Table Tools › Borders draws with, and the last Shading colour.
+/// The pen Table Tools › Borders draws with, the last border set and the last
+/// Shading colour.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TablePen {
     /// `#RRGGBB`.
     pub color: String,
     /// Slide pixels.
     pub width: f32,
+    /// Solid, dashed, dotted or dash-dot.
+    pub dash: coursecraft_course::DashStyle,
     pub shading: String,
+    /// The border set Borders' main part repeats: a `table.format_cells`
+    /// `border` value, or `none` for No Border.
+    pub last_border: String,
 }
 
 impl Default for TablePen {
@@ -1650,7 +1763,9 @@ impl Default for TablePen {
         Self {
             color: "#1F1F1F".into(),
             width: 1.0,
+            dash: coursecraft_course::DashStyle::Solid,
             shading: "#DCE6F2".into(),
+            last_border: "all".into(),
         }
     }
 }
@@ -1659,9 +1774,37 @@ impl TablePen {
     /// The pen as an outline for `table.format_cells`.
     #[must_use]
     pub fn line(&self) -> serde_json::Value {
-        json!({ "color": self.color, "width": self.width })
+        let mut line = json!({ "color": self.color, "width": self.width });
+        if self.dash != coursecraft_course::DashStyle::Solid
+            && let (Some(map), Ok(dash)) = (line.as_object_mut(), serde_json::to_value(self.dash))
+        {
+            map.insert("dash".into(), dash);
+        }
+        line
+    }
+
+    /// The `table.format_cells` change that draws `set` with this pen; `none`
+    /// clears every edge.
+    #[must_use]
+    pub fn border_change(&self, set: &str) -> serde_json::Value {
+        if set == NO_BORDER {
+            json!({ "border": "all", "line": null })
+        } else {
+            json!({ "border": set, "line": self.line() })
+        }
     }
 }
+
+/// The `TablePen::last_border` value of No Border.
+pub const NO_BORDER: &str = "none";
+
+/// Pen styles the Borders menu offers: label and dash.
+pub const PEN_STYLES: [(&str, coursecraft_course::DashStyle); 4] = [
+    ("Solid", coursecraft_course::DashStyle::Solid),
+    ("Dash", coursecraft_course::DashStyle::Dash),
+    ("Dot", coursecraft_course::DashStyle::Dot),
+    ("Dash-dot", coursecraft_course::DashStyle::DashDot),
+];
 
 /// Pen weights the Borders menu offers, in slide pixels.
 pub const PEN_WEIGHTS: [f32; 7] = [0.5, 1.0, 1.5, 2.0, 3.0, 4.5, 6.0];
@@ -1730,13 +1873,11 @@ pub fn format_cells(editor: &mut Editor, change: serde_json::Value) {
     editor.run("table.format_cells", params);
 }
 
-/// Shading ▾: the colour picker and No Fill.
+/// Shading ▾: the theme, palette and recent colours, the colour wheel, then No Fill.
 pub fn shading_menu(editor: &mut Editor, ui: &mut Ui) {
-    if ui.button(crate::tl!("No Fill")).clicked() {
-        format_cells(editor, json!({ "fill": null }));
-        ui.close();
-    }
-    ui.separator();
+    // The picker reads the theme rows from the context; keep them current even
+    // before the first frame publishes them.
+    crate::properties::publish_theme_colors(ui.ctx(), &editor.session.course.theme);
     let pending_id = egui::Id::unique("table_shading_pending");
     let (mut hex, mut pending) = ui
         .ctx()
@@ -1758,34 +1899,123 @@ pub fn shading_menu(editor: &mut Editor, ui: &mut Ui) {
         editor.ui.table_pen.shading.clone_from(&hex);
         format_cells(editor, json!({ "fill": hex }));
         pending = false;
-    }
-    ui.ctx()
-        .data_mut(|d| d.insert_temp(pending_id, (hex, pending)));
-}
-
-/// Borders ▾: which edges take the pen, No Border, and the pen itself.
-pub fn borders_menu(editor: &mut Editor, ui: &mut Ui) {
-    for (label, set) in BORDER_SETS {
-        if ui.button(crate::tl!(label)).clicked() {
-            let line = editor.ui.table_pen.line();
-            format_cells(editor, json!({ "border": set, "line": line }));
+        if swatch {
             ui.close();
         }
     }
-    if ui.button(crate::tl!("No Border")).clicked() {
-        format_cells(editor, json!({ "border": "all", "line": null }));
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(pending_id, (hex, pending)));
+    ui.separator();
+    if ui.button(crate::tl!("No Fill")).clicked() {
+        format_cells(editor, json!({ "fill": null }));
         ui.close();
     }
+}
+
+/// The bar under the Shading icon: the colour its main part applies.
+#[must_use]
+pub fn shading_bar(editor: &Editor) -> egui::Color32 {
+    coursecraft_render::parse_color(&coursecraft_course::Color(
+        editor.ui.table_pen.shading.clone(),
+    ))
+    .unwrap_or(egui::Color32::GRAY)
+}
+
+/// The colour of a menu's faint icon lines: the text colour, dimmed.
+fn faint(color: egui::Color32) -> egui::Color32 {
+    color.gamma_multiply(0.35)
+}
+
+/// A 16 px atom showing border set `set`, in the button's text colour.
+fn border_atom(set: &'static str) -> egui::Atom<'static> {
+    egui::Atom::paint(egui::vec2(16.0, 16.0), move |ui, args| {
+        let strong = args.fallback_text_color;
+        crate::table_border_icons::paint_border_icon(
+            ui.painter(),
+            args.rect,
+            set,
+            strong,
+            faint(strong),
+        );
+    })
+}
+
+/// A 36 px wide atom previewing a pen line of `width` and `dash`.
+fn pen_atom(width: f32, dash: coursecraft_course::DashStyle) -> egui::Atom<'static> {
+    egui::Atom::paint(egui::vec2(36.0, 12.0), move |ui, args| {
+        crate::table_border_icons::paint_pen_line(
+            ui.painter(),
+            args.rect,
+            width,
+            dash,
+            args.fallback_text_color,
+        );
+    })
+}
+
+/// A 16 px atom filled with `color`, framed.
+fn swatch_atom(color: egui::Color32) -> egui::Atom<'static> {
+    egui::Atom::paint(egui::vec2(16.0, 12.0), move |ui, args| {
+        let frame = faint(args.fallback_text_color);
+        ui.painter()
+            .rect_filled(args.rect, egui::CornerRadius::same(2), color);
+        ui.painter().rect_stroke(
+            args.rect,
+            egui::CornerRadius::same(2),
+            egui::Stroke::new(1.0, frame),
+            egui::StrokeKind::Inside,
+        );
+    })
+}
+
+/// Borders ▾: which edges take the pen, No Border, and the pen itself (weight,
+/// style, colour). A pick is remembered for the main part of the button.
+pub fn borders_menu(editor: &mut Editor, ui: &mut Ui) {
+    let sets = BORDER_SETS
+        .iter()
+        .copied()
+        .chain(std::iter::once(("No Border", NO_BORDER)));
+    for (label, set) in sets {
+        let on = editor.ui.table_pen.last_border == set;
+        let button = egui::Button::selectable(on, (border_atom(set), crate::tl!(label)));
+        if ui.add(button).clicked() {
+            editor.ui.table_pen.last_border = set.to_owned();
+            let change = editor.ui.table_pen.border_change(set);
+            format_cells(editor, change);
+            ui.close();
+        }
+    }
     ui.separator();
+    let pen_dash = editor.ui.table_pen.dash;
     ui.menu_button(crate::tl!("Pen Weight"), |ui| {
         for w in PEN_WEIGHTS {
             let on = (editor.ui.table_pen.width - w).abs() < f32::EPSILON;
-            if ui.radio(on, format!("{w} px")).clicked() {
+            let button = egui::Button::selectable(on, (pen_atom(w, pen_dash), format!("{w} px")));
+            if ui.add(button).clicked() {
                 editor.ui.table_pen.width = w;
             }
         }
     });
-    ui.menu_button(crate::tl!("Pen Colour"), |ui| {
+    let pen_width = editor.ui.table_pen.width;
+    ui.menu_button(crate::tl!("Pen Style"), |ui| {
+        for (label, dash) in PEN_STYLES {
+            let on = editor.ui.table_pen.dash == dash;
+            let button = egui::Button::selectable(
+                on,
+                (pen_atom(pen_width.max(1.5), dash), crate::tl!(label)),
+            );
+            if ui.add(button).clicked() {
+                editor.ui.table_pen.dash = dash;
+            }
+        }
+    });
+    let pen_color = coursecraft_render::parse_color(&coursecraft_course::Color(
+        editor.ui.table_pen.color.clone(),
+    ))
+    .unwrap_or(egui::Color32::GRAY);
+    let colour_button = egui::Button::new((swatch_atom(pen_color), crate::tl!("Pen Colour")))
+        .right_text(egui::containers::menu::SubMenuButton::arrow_atom(None));
+    egui::containers::menu::SubMenuButton::from_button(colour_button).ui(ui, |ui| {
         let pending_id = egui::Id::unique("table_pen_pending");
         let mut pending = false;
         let mut hex = editor.ui.table_pen.color.clone();
@@ -1882,7 +2112,7 @@ fn video_controls_available(editor: &Editor) -> Result<(), &'static str> {
     match one(editor) {
         Some((_, o)) if matches!(o.kind, ObjectKind::Video { .. }) => {
             if o.locked {
-                Err(crate::size_panel::LOCKED_TOOLTIP)
+                Err(crate::properties::size::LOCKED_TOOLTIP)
             } else {
                 Ok(())
             }
@@ -1895,7 +2125,7 @@ fn media_volume_available(editor: &Editor) -> Result<(), &'static str> {
     match one(editor) {
         Some((_, o)) if matches!(o.kind, ObjectKind::Video { .. } | ObjectKind::Audio { .. }) => {
             if o.locked {
-                Err(crate::size_panel::LOCKED_TOOLTIP)
+                Err(crate::properties::size::LOCKED_TOOLTIP)
             } else {
                 Ok(())
             }
@@ -1969,8 +2199,8 @@ pub fn media_volume_menu(editor: &mut Editor, ui: &mut Ui) {
         return;
     }
     let (current, section) = match &obj.kind {
-        ObjectKind::Audio { volume, .. } => (*volume, crate::panels::Section::MediaAudio),
-        ObjectKind::Video { volume, .. } => (*volume, crate::panels::Section::MediaVideo),
+        ObjectKind::Audio { volume, .. } => (*volume, crate::panels::Section::ObjectAudio),
+        ObjectKind::Video { volume, .. } => (*volume, crate::panels::Section::ObjectVideo),
         _ => return,
     };
     let (slide_id, obj_id) = (slide.id.clone(), obj.id.clone());
@@ -2008,13 +2238,13 @@ pub fn media_volume_menu(editor: &mut Editor, ui: &mut Ui) {
         }
     }
     ui.separator();
-    let more_label = if section == crate::panels::Section::MediaVideo {
+    let more_label = if section == crate::panels::Section::ObjectVideo {
         crate::tl!("Video options…")
     } else {
         crate::tl!("Audio options…")
     };
     if ui.button(more_label).clicked() {
-        crate::panels::open_at(editor, crate::dock::Panel::Media, Some(section));
+        crate::panels::open_at(editor, crate::dock::Panel::Properties, Some(section));
         ui.close();
     }
 }

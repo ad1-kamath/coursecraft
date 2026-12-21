@@ -738,7 +738,7 @@ impl Editor {
                 } else {
                     self.ui.master_view_return_slide.take()
                 };
-            self.ui.inspector_tab = crate::InspectorTab::Slide;
+            self.ui.properties_tab = crate::PropertiesTab::Slide;
         } else if self.session.course.play_slide(&comment.slide_id).is_some() {
             self.ui.master_view = false;
             self.ui.feedback_layouts_view = false;

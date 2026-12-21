@@ -859,6 +859,65 @@ pub(super) fn text_clear_formatting(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(Json::Null)
 }
 
+/// `text.set_fill`: the colour filling a text box behind its text, or `null` for none.
+///
+/// Also takes shapes (the box behind their text): a colour becomes the shape's solid
+/// fill and drops a gradient, picture or pattern fill; `null` leaves it unfilled. A
+/// single object of another kind is an error; in `objects` other kinds are skipped.
+/// One undo step; a repeat that changes nothing leaves none.
+pub(super) fn text_set_fill(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "text.set_fill";
+    let was_valid = s.is_playable();
+    let sid: String = req(C, p, "slide")?;
+    let ids = super::object::object_or_objects_param(C, p)?;
+    let single = p.get("objects").is_none();
+    if p.get("fill").is_none() {
+        return Err(bad(C, "`fill` is required: a colour or null"));
+    }
+    let fill: Option<Color> = opt(C, p, "fill")?;
+    if let Some(color) = &fill {
+        validate_color(C, color)?;
+    }
+    let mut changed = 0;
+    {
+        let slide = slide_mut(s, &sid)?;
+        for id in &ids {
+            let object = find_object_mut(slide, id)?;
+            match &mut object.kind {
+                ObjectKind::Text { fill: slot, .. } => {
+                    if *slot != fill {
+                        slot.clone_from(&fill);
+                        changed += 1;
+                    }
+                }
+                ObjectKind::Shape {
+                    fill: shape_fill,
+                    fill_style,
+                    ..
+                } => {
+                    let solid = fill
+                        .clone()
+                        .unwrap_or_else(|| Color("#00000000".to_owned()));
+                    if *shape_fill != solid || fill_style.is_some() {
+                        *shape_fill = solid;
+                        *fill_style = None;
+                        changed += 1;
+                    }
+                }
+                _ if single => {
+                    return Err(bad(C, format!("object {id:?} is not a text box or shape")));
+                }
+                _ => {}
+            }
+        }
+    }
+    if changed == 0 {
+        s.skip_undo = true;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(serde_json::json!({ "changed": changed }))
+}
+
 pub(super) fn text_change_case(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "text.change_case";
     let was_valid = s.is_playable();

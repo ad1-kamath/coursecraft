@@ -731,7 +731,9 @@ fn the_inspector_suggest_button_does_not_write_until_committed() {
     h.editor.selection.object = Some("img-banner".to_string());
     h.idle_frame();
     let before_undo = h.editor.undo_len_for_test();
-    let suggest = h.find_text("Suggest").expect("inspector Suggest button");
+    let suggest = h
+        .scroll_right_panel_to("Suggest")
+        .expect("inspector Suggest button");
     let requests = click_for_requests(&mut h, suggest);
     let (purpose, _) = first_chat(&requests).expect("inline request");
     assert_eq!(

@@ -215,6 +215,16 @@ impl EffectDef {
         })
     }
 
+    /// The sides the effect may fly in from while it plays, when it takes an optional
+    /// arrival side (`from` with no default, not offered by the Effect Options menu).
+    #[must_use]
+    pub fn arrival_sides(&self) -> Option<&'static [Direction]> {
+        ARRIVALS
+            .iter()
+            .find(|(id, _)| *id == self.id)
+            .map(|(_, sides)| *sides)
+    }
+
     /// Whether the effect takes the option stored in `field`.
     #[must_use]
     pub fn takes(&self, field: &str) -> bool {
@@ -240,7 +250,9 @@ impl EffectDef {
             "from",
             effect.from.is_some(),
             self.direction()
-                .map(|(_, a)| effect.from.is_some_and(|v| a.contains(&v))),
+                .map(|(_, a)| a)
+                .or_else(|| self.arrival_sides())
+                .map(|a| effect.from.is_some_and(|v| a.contains(&v))),
         );
         check(
             "shape",
@@ -328,6 +340,17 @@ const DISTANCE: EffectOptionDef = EffectOptionDef::Distance {
     allowed: &[50, 100, 150, 200, 300],
 };
 
+/// Float's travel: a short drift by default.
+const FLOAT_DISTANCE: EffectOptionDef = EffectOptionDef::Distance {
+    default: 40,
+    allowed: &[20, 40, 80, 120, 200],
+};
+
+/// The effects that may also fly in from off the slide on one side while they play (a
+/// stored `from` that the Effect Options menu doesn't offer: with none they stay in place),
+/// with the sides they accept.
+const ARRIVALS: &[(&str, &[Direction])] = &[("grow", SIDES), ("wheel", SIDES)];
+
 const TURN: EffectOptionDef = EffectOptionDef::Turn {
     default: 360,
     allowed: &[90, 180, 360, 720],
@@ -368,7 +391,7 @@ pub static EFFECTS: &[EffectDef] = &[
         "float",
         Subtle,
         ("Float in", "Float out"),
-        &[FROM_SIDE],
+        &[FROM_SIDE, FLOAT_DISTANCE],
         500,
     ),
     def("split", Basic, ("Split", "Split"), &[VERTICAL, IN_OUT], 500),
@@ -634,6 +657,15 @@ impl AnimEffect {
         Some(self.from.filter(|d| allowed.contains(d)).unwrap_or(default))
     }
 
+    /// The side an effect with an optional arrival ([`EffectDef::arrival_sides`]) flies in
+    /// from while it plays: the stored `from` when the effect accepts it; `None` otherwise (it
+    /// plays in place).
+    #[must_use]
+    pub fn arrival(&self) -> Option<Direction> {
+        let sides = self.def()?.arrival_sides()?;
+        self.from.filter(|d| sides.contains(d))
+    }
+
     /// The reveal shape to play (same rules as [`Self::direction`]).
     #[must_use]
     pub fn shape(&self) -> Option<RevealShape> {
@@ -701,8 +733,10 @@ impl AnimEffect {
         let Some(d) = next.def() else {
             return next;
         };
-        if let (Some(v), Some((_, a))) = (self.from, d.direction())
-            && a.contains(&v)
+        if let (Some(v), Some(a)) = (
+            self.from,
+            d.direction().map(|(_, a)| a).or_else(|| d.arrival_sides()),
+        ) && a.contains(&v)
         {
             next.from = Some(v);
         }
@@ -779,6 +813,49 @@ mod tests {
         assert_eq!(
             AnimEffect::new("fade").switched_to("float").from,
             Some(Direction::Bottom)
+        );
+    }
+
+    #[test]
+    fn float_distance_and_arrival_sides_round_trip_and_validate() {
+        for json in [
+            r#"{"effect":{"type":"float","from":"right","distance":113},"duration_ms":1000,"easing":"ease_out"}"#,
+            r#"{"effect":{"type":"grow","from":"left"},"duration_ms":500,"easing":"ease_out"}"#,
+            r#"{"effect":{"type":"wheel","from":"left","spokes":1},"duration_ms":1000,"easing":"ease_out"}"#,
+        ] {
+            let a = anim(json).expect("parses");
+            assert_eq!(serde_json::to_string(&a).expect("writes"), json);
+            let def = a.effect.def().expect("known");
+            assert!(def.option_problems(&a.effect).is_empty(), "{json}");
+        }
+        assert_eq!(AnimEffect::new("float").distance(), Some(40));
+        // Grow and Wheel play in place unless a side is stored, and no corner.
+        assert_eq!(AnimEffect::new("grow").from, None);
+        assert_eq!(AnimEffect::new("grow").arrival(), None);
+        let corner = AnimEffect::with_from("grow", Direction::TopLeft);
+        assert_eq!(corner.arrival(), None);
+        assert_eq!(
+            effect_def("grow").map(|d| d.option_problems(&corner).len()),
+            Some(1)
+        );
+        assert!(
+            !effect_def("grow").is_some_and(|d| d.takes("from")),
+            "not in the menu"
+        );
+        // Switching keeps the side between effects that accept it.
+        let fly = AnimEffect::with_from("fly_in", Direction::Left);
+        assert_eq!(fly.switched_to("grow").from, Some(Direction::Left));
+        assert_eq!(
+            AnimEffect::with_from("grow", Direction::Left)
+                .switched_to("wheel")
+                .arrival(),
+            Some(Direction::Left)
+        );
+        assert_eq!(
+            AnimEffect::with_from("grow", Direction::Left)
+                .switched_to("zoom")
+                .from,
+            None
         );
     }
 
@@ -901,7 +978,8 @@ mod tests {
         let wheel = effect_def("wheel").expect("wheel");
         let bad = AnimEffect {
             spokes: Some(5),
-            from: Some(Direction::Left),
+            // Wheel flies in from a side only, never a corner.
+            from: Some(Direction::TopLeft),
             ..AnimEffect::new("wheel")
         };
         let p = wheel.option_problems(&bad);

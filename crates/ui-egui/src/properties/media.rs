@@ -56,13 +56,8 @@ pub(super) struct ImagePropTarget<'a> {
     pub(super) cropping: bool,
     /// The picture file is loaded, so crop mode can show it.
     pub(super) can_crop: bool,
-    pub(super) base_shape: Option<ShapeKind>,
     /// The picture's brightness, contrast and recolour, if set.
     pub(super) adjust: Option<&'a coursecraft_course::PictureAdjust>,
-    /// The picture's reflection and soft edge, if set.
-    pub(super) reflection: Option<&'a coursecraft_course::Reflection>,
-    pub(super) soft_edge: Option<f32>,
-    pub(super) effect_3d: Option<&'a coursecraft_course::Effect3d>,
     pub(super) state_ctx: Option<&'a StateEditCtx<'a>>,
     pub(super) media_names: &'a [String],
 }
@@ -193,7 +188,7 @@ pub(super) fn show_image_properties(
         });
     })
     .response
-    .on_disabled_hover_text(crate::STATE_LOCK_TOOLTIP);
+    .on_disabled_hover_text(crate::tl!(crate::STATE_LOCK_TOOLTIP));
 
     if state_ctx.is_none() {
         crate::picture_style::adjust_rows(
@@ -201,23 +196,6 @@ pub(super) fn show_image_properties(
             target.slide_id,
             target.obj_id,
             target.adjust,
-            actions,
-        );
-        crate::picture_style::effect_rows(
-            ui,
-            target.slide_id,
-            target.obj_id,
-            target.reflection,
-            target.soft_edge,
-            "image.set_style",
-            actions,
-        );
-        crate::effect_3d_ui::rows(
-            ui,
-            target.slide_id,
-            target.obj_id,
-            target.effect_3d,
-            "image.set_style",
             actions,
         );
     }
@@ -230,20 +208,10 @@ pub(super) fn show_image_properties(
         state_ctx,
         actions,
     );
-
-    image_shape_row(
-        ui,
-        target.slide_id,
-        target.obj_id,
-        target.kind,
-        target.base_shape,
-        state_ctx,
-        actions,
-        action_to_run,
-    );
+    // The picture's shape, frame and effects are rows of Object › Style › More….
 }
 
-/// Picture shape selector row, shared by the Format inspector and the Shape Style panel.
+/// Picture shape selector row, in Properties › Object › Style › More….
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn image_shape_row(
     ui: &mut Ui,
@@ -1052,4 +1020,123 @@ pub(crate) fn show_crop_row(
 /// Whether the media cache holds a decoded texture for `src`.
 pub(crate) fn is_loaded_image(cache: &coursecraft_render::MediaCache, src: &str) -> bool {
     cache.is_loaded_image(src)
+}
+
+/// Run `add` greyed out with the locked tooltip while the object is locked.
+fn gated_locked(ui: &mut Ui, locked: bool, add: impl FnOnce(&mut Ui)) {
+    if locked {
+        ui.add_enabled_ui(false, add)
+            .response
+            .on_disabled_hover_text(tl!(super::size::LOCKED_TOOLTIP));
+    } else {
+        add(ui);
+    }
+}
+
+/// Like `gated_locked`, and also greyed out in Edit-State Mode (the row sets a shared field).
+pub(super) fn gated_locked_or_state(
+    ui: &mut Ui,
+    locked: bool,
+    editing_state: bool,
+    add: impl FnOnce(&mut Ui),
+) {
+    if editing_state {
+        ui.add_enabled_ui(false, add)
+            .response
+            .on_disabled_hover_text(tl!(crate::STATE_LOCK_TOOLTIP));
+    } else {
+        gated_locked(ui, locked, add);
+    }
+}
+
+/// What the Picture section's More… rows need from the editor.
+pub(super) struct PictureMore<'a> {
+    pub(super) obj: &'a Object,
+    pub(super) slide_id: &'a str,
+    /// Edit-State Mode is on: the rows change the base object, so they are drawn disabled.
+    pub(super) editing_state: bool,
+}
+
+/// Picture › More…: numeric crop and Compression. (Scale is in Size and Position › More….)
+pub(super) fn show_picture_more_rows(
+    ui: &mut Ui,
+    more: &PictureMore<'_>,
+    actions: &mut Vec<(&'static str, Json)>,
+) {
+    let PictureMore {
+        obj,
+        slide_id,
+        editing_state,
+    } = *more;
+    let ObjectKind::Image { compression, .. } = &obj.kind else {
+        return;
+    };
+    let locked = obj.locked;
+    ui.add_enabled_ui(!editing_state, |ui| {
+        gated_locked(ui, locked, |ui| {
+            show_picture_numeric_crop_rows(ui, obj, slide_id, actions);
+        });
+    })
+    .response
+    .on_disabled_hover_text(tl!(crate::STATE_LOCK_TOOLTIP));
+
+    let mut single: Option<(&'static str, Json)> = None;
+    gated_locked(ui, locked, |ui| {
+        show_media_compression_row(ui, slide_id, &obj.id, *compression, &mut single);
+    });
+    actions.extend(single);
+}
+
+/// Video › More…: Fade in/out, Trim and Compression.
+pub(super) fn show_video_more_rows(
+    ui: &mut Ui,
+    props: &mut PropertiesState,
+    slide_id: &str,
+    obj: &Object,
+    actions: &mut Vec<(&'static str, Json)>,
+) {
+    let ObjectKind::Video {
+        fade_in_ms,
+        fade_out_ms,
+        trim,
+        compression,
+        ..
+    } = &obj.kind
+    else {
+        return;
+    };
+    let mut single: Option<(&'static str, Json)> = None;
+    show_media_fade_rows(ui, *fade_in_ms, *fade_out_ms, slide_id, &obj.id, actions);
+    show_media_trim_row(ui, props, slide_id, &obj.id, *trim, &mut single);
+    actions.extend(single.take());
+    show_media_compression_row(ui, slide_id, &obj.id, *compression, &mut single);
+    actions.extend(single);
+}
+
+/// Audio › More…: Fade in/out, Loop, Trim and Compression.
+pub(super) fn show_audio_more_rows(
+    ui: &mut Ui,
+    props: &mut PropertiesState,
+    slide_id: &str,
+    obj: &Object,
+    actions: &mut Vec<(&'static str, Json)>,
+) {
+    let ObjectKind::Audio {
+        fade_in_ms,
+        fade_out_ms,
+        loop_playback,
+        trim,
+        compression,
+        ..
+    } = &obj.kind
+    else {
+        return;
+    };
+    let mut single: Option<(&'static str, Json)> = None;
+    show_media_fade_rows(ui, *fade_in_ms, *fade_out_ms, slide_id, &obj.id, actions);
+    show_audio_loop_row(ui, *loop_playback, slide_id, &obj.id, actions);
+    show_media_trim_row(ui, props, slide_id, &obj.id, *trim, &mut single);
+    actions.extend(single.take());
+    show_media_compression_row(ui, slide_id, &obj.id, *compression, &mut single);
+    actions.extend(single);
 }

@@ -18,7 +18,7 @@ shape list and triggers. Objects inside reuse most of the same children.
 `g`, `verG`, `id` (small integer index within its parent), `name`, `role` (empty for content; for
 masters and layouts: `Content`, `Feedback`, `Correct`, `Incorrect`, `TryAgain`, `Review`, `Blank`,
 `ThankYou`…), `layoutG` (→ layout), `layoutType` (`Content`, `Quiz Questions`, `Quiz Review`),
-`showMasterSp` (named for drawing master objects, but the published player draws the master's and the layout's objects on every slide made from the layout while it is `false` on the slide, the layout and the master ✅; a slide that hides them is not yet seen 🟡), `resetMode` (`auto` = resume state on revisit 🟡), `state`
+`showMasterSp` (named for drawing master objects, but the published player draws the master's and the layout's objects on every slide made from the layout while it is `false` on the slide, the layout and the master ✅; a slide that hides them is not yet seen 🟡; a layer on a feedback master's Blank layout, the one layout set to `true`, publishes none of the master's objects 🟡), `resetMode` (`auto` = resume state on revisit 🟡), `state`
 (a bit field ❓), `clrScheme`, `backVis`, `hideToc`, `advMode` (`user` = advance by user, ❓ `auto`),
 `linkType`, `showInReview`, `includeInSlideCounts`, `useNextTrans`, `zoomTransDur`.
 
@@ -74,7 +74,7 @@ The element name is the object kind; `typeName` refines it (empty for most).
 | `textBox` | text box | ✅ |
 | `ph` | placeholder (on masters, layouts and slides); `ph@type` = `title`, `body`, `text`, `cstm`, with `subType`. A layout's placeholders are not drawn on its slides ✅ | 🟡 |
 | `btn`, `btnPh` | button; button placeholder | ✅ |
-| `rect`, `roundRect`, `oval`, `line`, `freeForm`, `checkMark`, `multiply`, … | preset shapes; geometry in `prstGeom` › `<preset name>` | 🟡 |
+| `rect`, `roundRect`, `oval`, `line`, `freeForm`, `checkMark`, `multiply`, … | preset shapes; geometry in `prstGeom` › `<preset name>`; a `freeForm` may instead carry `pts › pt@x,y` (fractions of `loc`, straight segments) | 🟡 |
 | more presets | `triangle`, `star`, `pie`, `arc`, `chevron`, `pentagonArrow`, `parallelogram`, `trapezoid`, `rectCallout`, `roundRectCallout`, `origRoundRectCallout`, … (the element name is the preset) | 🟡 |
 | `importedVector` | vector graphic (an icon when `typeName="Icon"`): `points/point@x,y` and a base64 `types` byte per point, GDI+ path style (0 starts a figure, 1 line, 3 cubic Bézier in threes, flag 0x80 closes the figure); points are in their own space and fill the object's frame | ✅ |
 | `group` | group record: members are **siblings** in the same `shapeLst`, carry `parentG` → the group and keep absolute `loc`; the group lists them in `childLst › g` | ✅ |
@@ -163,7 +163,19 @@ black 07 = lighter 35 % match the published player; the rest follows the Office 
 spacing are points drawn at 96 per inch: one point is 4/3 px ✅ (the published player's measured
 ascent of a 20 pt line is 25.8 px, an em of 26.7 px). How fractional sizes relate to autofit is ❓.
 When a Block has no `Justification` and its text style has no `just`, the object's `horzAlign`
-(`l`, `c`, `r`) aligns the text ✅.
+(`l`, `c`, `r`) aligns the text ✅. With `horzAlign="not"` a drawn shape (`rect`, `oval`,
+`snipSingleCorner`, …) centres its text and a text box keeps it left, whatever `defHorzAlign` says
+🟡 (three published samples: every drawn shape's default paragraph is centred, every text box's
+left). A drawn shape's text that sets no colour takes the shape's `bG › foreClr` 🟡 (the same
+samples: every drawn shape's default text colour is its `foreClr`); a text box's does not follow
+its `foreClr`.
+
+A block arc's geometry child (`prstGeom › blockArc`) gives `angle1` and `angle2`, the start and end
+of the band in degrees clockwise from the right (screen y runs down), swept clockwise from start to
+end, and `radius`, the band's thickness as a fraction of the shorter side; the outer edge is the
+ellipse inscribed in `loc` 🟡 (one published sample: `angle1="181…"`, `angle2="300…"`,
+`radius="0.21…"` on a 238 × 239 box is published as a band from 181° to 300° whose outer radius is
+119 and inner radius 69 around the box centre).
 
 A text box's `wrap` decides whether lines wrap 🟡 (one published sample): `true` wraps, `false`
 keeps each paragraph on one line, and `none` keeps it on one line unless the box grows to fit its
@@ -189,7 +201,10 @@ effect: `fade`, `fly`, `float`, `growShrink`, `wipe`, `split`, `wheel`, `zoom`, 
 An entrance played by paragraph (`lvl="txt1"`) starts instead when each paragraph does:
 `parLst › p › tmCtxLst › paraTmCtx@start`, in ms on the slide's timeline, can be earlier or later
 than the object's own start, and the published player shows the object with its first paragraph ✅
-(the importer starts the object at the earliest paragraph; later paragraphs keep that start).
+(the importer starts the object at the earliest paragraph and plays the entrance `by_paragraph`; when
+the paragraphs have different starts it keeps each one, in reading order by `p@start`, as
+`paragraph_starts_ms` from the object's start, so the Timeline lists them as paragraph rows; when they
+all share one start, they play one after another over the entrance, as even spacing does 🟡).
 A wipe usually carries `dir="none"` with its side in `wd` ✅. `shpMask` is the shape reveal: `mask`
 (`box`, `circle`, …) and `maskDir` (`out`, `in`) ✅; its `dir` adds a short travel from that side
 (the published player moves the button in from the slide edge) 🟡, not imported.
@@ -225,7 +240,9 @@ object), or on the timeline when no trigger does 🟡.
 ## Fills, lines, colours 🟡
 
 `bG` (objects) and `bg` (surfaces) hold `lineStyle` (`w`, `dash`, `cap`, `join`, `cmpnd`, `arrow`
-begin/end), `gradOvrlyFill` (`type`, `angle`, `stops/stop@pos` 0–100 each with `clr`), `shdw`, and
+begin/end; `w` is the stroke width in slide pixels, the published `stroke-width` 🟡; an `arrow`
+element is a line or connector whose `lineStyle › arrow` gives its heads, `end@type="triangle"` a
+filled head 🟡), `gradOvrlyFill` (`type`, `angle`, `stops/stop@pos` 0–100 each with `clr`), `shdw`, and
 optionally `frmt3d` / `rot3d`. Colours (`clr`) use the **DrawingML colour model** from ECMA-376
 Part 1: `srgbClr@val` or `schemeClr@val` with transforms (`tint`, `shade`, `satMod`, `lumMod`,
 `alpha`, values in 1/1000 %). Scheme names come from the master's `clrLst`: the Office twelve

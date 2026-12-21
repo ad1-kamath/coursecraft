@@ -519,6 +519,8 @@ pub enum Visual {
         paragraphs: Vec<Paragraph>,
         autofit: Autofit,
         outline: Option<ResolvedOutline>,
+        /// Solid colour filling the box behind the text (`None`: no fill).
+        fill: Option<egui::Color32>,
         wrap: bool,
         insets: Option<coursecraft_course::TextInsets>,
         direction: coursecraft_course::TextDirection,
@@ -850,6 +852,9 @@ pub struct DrawItem {
     pub anim: AnimLook,
     /// Active group-level animation shared by every item in an animating group.
     pub group_anim: Option<std::sync::Arc<GroupAnim>>,
+    /// The object's `stretch`: pictures, video, animations and icons fill
+    /// `rect` instead of being aspect-fit inside it.
+    pub stretch: bool,
 }
 
 impl DrawItem {
@@ -937,6 +942,14 @@ impl AnimLook {
         self.scale == (1.0, 1.0) && self.tint.is_none() && self.mask.is_none()
     }
 }
+
+/// The whole source picture as a crop window. A stretched picture
+/// ([`coursecraft_course::Object::stretch`]) draws with it: a kept window fills
+/// its frame, so the whole picture fills the frame whatever its proportions.
+pub const WHOLE_SOURCE: egui::Rect = egui::Rect {
+    min: egui::pos2(0.0, 0.0),
+    max: egui::pos2(1.0, 1.0),
+};
 
 /// A stored crop as source fractions, or `None` when it would draw wrongly or
 /// shows the whole picture.
@@ -1374,6 +1387,8 @@ fn resolve_glow(glow: &coursecraft_course::Glow) -> Option<ResolvedGlow> {
 /// A table's options as stored on the object.
 pub(crate) struct TableLook<'a> {
     pub header_row: bool,
+    /// The header row keeps its cells' own look (no default bold or wash).
+    pub plain_header: bool,
     pub total_row: bool,
     pub first_column: bool,
     pub last_column: bool,
@@ -1393,7 +1408,7 @@ fn cell_margin(value: f32) -> f32 {
 
 /// Resolve a table. With a style, cells without a fill or edge of their own
 /// take the style's; without one the header row is bold and unfilled header
-/// cells get a faint accent wash.
+/// cells get a faint accent wash, unless the table keeps a plain header.
 fn resolve_table(
     columns: &[f32],
     rows: &[coursecraft_course::TableRow],
@@ -1424,6 +1439,8 @@ fn resolve_table(
         .enumerate()
         .map(|(row_index, row)| {
             let header = header_row && row_index == 0;
+            // The default header look, for tables without a style or a plain header.
+            let auto_header = header && !look.plain_header;
             let col_count = columns.len().max(row.cells.len());
             let cells = row
                 .cells
@@ -1452,7 +1469,7 @@ fn resolve_table(
                         theme,
                         visited_links,
                     );
-                    let bold = styled.as_ref().map_or(header, |l| l.bold);
+                    let bold = styled.as_ref().map_or(auto_header, |l| l.bold);
                     if bold {
                         for (index, run) in runs.iter_mut().enumerate() {
                             run.bold = true;
@@ -1477,7 +1494,7 @@ fn resolve_table(
                         .and_then(parse_color)
                         .or(style_fill)
                         .or_else(|| {
-                            (header && styled.is_none()).then(|| {
+                            (auto_header && styled.is_none()).then(|| {
                                 egui::Color32::from_rgba_unmultiplied(
                                     accent.r(),
                                     accent.g(),
@@ -3010,6 +3027,7 @@ fn compose_object_opts(
             paragraphs,
             autofit,
             outline,
+            fill,
             ..
         } => {
             let resolved_style = state_overrides.text_style.unwrap_or(style);
@@ -3037,6 +3055,7 @@ fn compose_object_opts(
                     NullableOverride::Clear => None,
                     NullableOverride::Inherit => outline.as_ref().and_then(resolve_outline),
                 },
+                fill: fill.as_ref().and_then(parse_color),
                 wrap: resolved_style.wrap,
                 insets: resolved_style.insets,
                 direction: resolved_style.direction,
@@ -3177,6 +3196,7 @@ fn compose_object_opts(
             rows,
             borders,
             header_row,
+            plain_header,
             total_row,
             first_column,
             last_column,
@@ -3189,6 +3209,7 @@ fn compose_object_opts(
             borders,
             &TableLook {
                 header_row: *header_row,
+                plain_header: *plain_header,
                 total_row: *total_row,
                 first_column: *first_column,
                 last_column: *last_column,
@@ -3237,7 +3258,8 @@ fn compose_object_opts(
                 NullableOverride::Set(c) => valid_crop_rect(c),
                 NullableOverride::Clear => None,
                 NullableOverride::Inherit => crop.as_ref().and_then(valid_crop_rect),
-            },
+            }
+            .or_else(|| object.stretch.then_some(WHOLE_SOURCE)),
             outline: match state_overrides.outline {
                 NullableOverride::Set(o) => resolve_outline(o),
                 NullableOverride::Clear => None,
@@ -3463,6 +3485,7 @@ fn compose_object_opts(
         hit: Hit::Object(object.id.clone()),
         rect,
         visual,
+        stretch: object.stretch,
         // A disabled input ignores input and is drawn dimmed everywhere.
         dimmed: disabled && object.kind.input_kind().is_some(),
         opacity: if visible {
@@ -3818,6 +3841,7 @@ fn compose_state_extra(
                 paragraphs: paragraphs.clone(),
                 autofit: *autofit,
                 outline: outline.as_ref().and_then(resolve_outline),
+                fill: None,
                 wrap: style.wrap,
                 insets: style.insets,
                 direction: style.direction,
@@ -3860,6 +3884,7 @@ fn compose_state_extra(
         is_state_extra: true,
         anim: AnimLook::IDENTITY,
         group_anim: None,
+        stretch: false,
     })
 }
 
@@ -3958,6 +3983,7 @@ fn push_item(items: &mut Vec<DrawItem>, hit: Hit, rect: egui::Rect, visual: Visu
         is_state_extra: false,
         anim: AnimLook::IDENTITY,
         group_anim: None,
+        stretch: false,
     });
 }
 
@@ -4632,7 +4658,7 @@ fn mark_drag_items(view: &QuestionCompose<'_>, items: &mut [DrawItem]) {
         return;
     };
     for drag in &view.question.drag_items {
-        let mark = if drops.get(&drag.item) == Some(&drag.target) {
+        let mark = if drag.is_right_on(drops.get(&drag.item).map(String::as_str)) {
             ReviewMark::Correct
         } else {
             ReviewMark::Incorrect
@@ -5726,6 +5752,7 @@ fn spotlight_item(player: &Player<'_>, obj: &Object) -> Option<DrawItem> {
         is_state_extra: false,
         anim: AnimLook::IDENTITY,
         group_anim: None,
+        stretch: false,
     })
 }
 
@@ -5762,6 +5789,7 @@ fn authoring_spotlight_item(course: &Course, slide: &Slide, obj: &Object) -> Opt
         is_state_extra: false,
         anim: AnimLook::IDENTITY,
         group_anim: None,
+        stretch: false,
     })
 }
 
@@ -5830,7 +5858,8 @@ fn compose_inner(
     // centred on it and clamped inside the slide, or directly below when there is
     // no room above — so both labels stay fully readable. The label moves only
     // while a drag item overlaps it, so an empty target keeps its label where the
-    // author put it. Drag items draw above everything, so an item still wins
+    // author put it, and a text that mostly lies outside the target (a passage with
+    // the targets as blanks) is not its label and never moves. Drag items draw above everything, so an item still wins
     // wherever it happens to overlap a moved label.
     if !base_hidden
         && let Some(q) = &slide.question
@@ -5870,7 +5899,7 @@ fn compose_inner(
                 && matches!(item.visual, Visual::Text { .. })
                 && target_rects
                     .iter()
-                    .any(|target| target.intersects(item.rect))
+                    .any(|target| is_label_of(item.rect, *target))
                 && drag_rects.iter().any(|drag| drag.intersects(item.rect))
         };
         let (drag, rest): (Vec<_>, Vec<_>) = items.into_iter().partition(|i| is_drag_item(i));
@@ -5879,7 +5908,7 @@ fn compose_inner(
         for mut label in labels {
             if let Some(pill_rect) = target_rects
                 .iter()
-                .find(|target| target.intersects(label.rect))
+                .find(|target| is_label_of(label.rect, **target))
                 .and_then(|target| moved_label_rect(label.rect, *target, slide_w, slide_h))
             {
                 // While it is out of the way the label is chrome: the item it was
@@ -5925,6 +5954,7 @@ fn compose_inner(
                 is_state_extra: false,
                 anim: AnimLook::IDENTITY,
                 group_anim: None,
+                stretch: false,
             };
             items.push(pill);
             items.push(label);
@@ -6254,6 +6284,13 @@ fn apply_panels(
     for (position, chrome) in scrollbars.into_iter().rev() {
         items.insert(position.min(items.len()), chrome);
     }
+}
+
+/// Whether a text is a drop target's label: at least half of it lies on the target.
+/// A passage with the targets as blanks in it is not, so it never moves.
+fn is_label_of(text: egui::Rect, target: egui::Rect) -> bool {
+    let shared = text.intersect(target);
+    shared.is_positive() && shared.area() * 2.0 >= text.area()
 }
 
 /// The pill rect for a target label moved out of its target's way: directly above

@@ -50,6 +50,10 @@ pub(crate) fn trigger_list(el: &Item) -> impl Iterator<Item = TrigEl<'_>> {
     el.first::<TrigLst>()
         .into_iter()
         .flat_map(|l| l.children.iter())
+        // `type="internal"` triggers are the editor's own (`fakeTrigger`, a jump
+        // to the next slide on start on every quiz slide): the published player
+        // never runs them.
+        .filter(|i| !(i.name() == Some("trig") && i.attr("type") == Some("internal")))
         .filter(|i| {
             matches!(
                 i.name(),
@@ -108,7 +112,8 @@ pub(crate) struct SlideCx<'a> {
     pub(crate) skip_placeholders: bool,
     /// The slide layout's placeholders by GUID: a slide object linked to one by a
     /// `ph@g` child takes the alignment it leaves unset (`not`) from it.
-    pub(crate) placeholders: HashMap<&'a str, &'a Item>,
+    /// Also by kind, keyed `type:<kind>`, where the layout has one of that kind.
+    pub(crate) placeholders: HashMap<String, &'a Item>,
     /// While converting a layer on a layout of its own: that layout's master's
     /// placeholders by `ph@type`. A feedback text box takes its place and look.
     pub(crate) master_placeholders: HashMap<&'a str, &'a Item>,
@@ -585,7 +590,17 @@ fn object(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item) -> Option<Value> {
         "slider" => slider_kind(cx, scx, el)?,
         "dial" => dial_kind(cx, scx, el)?,
         "checkBox" | "radio" => super::checkbox::label_kind(cx, scx, el),
-        "line" => line_kind(scx, el),
+        "line" | "arrow" => line_kind(scx, el),
+        "origOvalCallout" if rich(scx, el).is_none_or(|t| t.is_blank()) => {
+            if let Some((kind, frame)) = oval_callout(scx, el) {
+                let mut obj = finish(cx, scx, el, kind);
+                if let Value::Object(m) = &mut obj {
+                    m.insert("frame".into(), frame);
+                }
+                return Some(obj);
+            }
+            shape_kind(cx, scx, el, "callout_oval")
+        }
         "table" => super::tables::table_kind(cx, scx, el)?,
         "importedVector" | "freeForm" => match vector_kind(scx, el) {
             Some(kind) => kind,
@@ -619,6 +634,37 @@ fn object(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item) -> Option<Value> {
     Some(finish(cx, scx, el, kind))
 }
 
+/// A shape or picture drawn mirrored keeps `loc` with its sides swapped: sets
+/// `flip_h` / `flip_v`, and turns the rotation round to match the model's order.
+fn mirror(obj: &mut Map<String, Value>, el: &Item, place: &Item) {
+    let mirrors = matches!(
+        obj.get("kind")
+            .and_then(|k| k.get("type"))
+            .and_then(Value::as_str),
+        Some("shape" | "image" | "path")
+    );
+    if mirrors {
+        let (l, t, r, b) = ltrb(place);
+        // A picture's crop mirrors it with a negative scale (often beside the swap).
+        let (_, crop_h, crop_v) = crop(el, None);
+        let (flip_h, flip_v) = (l > r || crop_h, t > b || crop_v);
+        if flip_h {
+            obj.insert("flip_h".into(), json!(true));
+        }
+        if flip_v {
+            obj.insert("flip_v".into(), json!(true));
+        }
+        // Storyline mirrors the object in its own axes and then turns it; the
+        // model turns it and then mirrors it on screen. With one mirror that is
+        // the same as turning the other way.
+        if flip_h != flip_v
+            && let Some(r) = obj.get("rotation").and_then(Value::as_f64)
+        {
+            obj.insert("rotation".into(), json!((360.0 - r) % 360.0));
+        }
+    }
+}
+
 /// The common fields every object carries, around an already-built `kind`.
 /// Audio started by a trigger plays to its own end, as in Storyline. Its bar is only as
 /// long as the clip, and audio draws nothing, so an `end_ms` would only stop it when the
@@ -636,6 +682,20 @@ fn drop_triggered_audio_end(obj: &serde_json::Map<String, Value>, timing: &mut O
     }
 }
 
+/// Storyline stretches a picture or video to its `loc`, whatever the media's
+/// own proportions: set `stretch` on those.
+fn mark_stretch(obj: &mut Map<String, Value>) {
+    let stretches = matches!(
+        obj.get("kind")
+            .and_then(|k| k.get("type"))
+            .and_then(Value::as_str),
+        Some("image" | "video")
+    );
+    if stretches {
+        obj.insert("stretch".into(), json!(true));
+    }
+}
+
 fn finish(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item, mut kind: Value) -> Value {
     apply_normal_state(scx, el, &mut kind);
     let id = scx.new_id("obj", guid(el, "g"));
@@ -649,9 +709,9 @@ fn finish(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item, mut kind: Value) -
         scx.input_vars.insert(id.clone(), var.to_string());
     }
     obj.insert("kind".into(), kind);
-    // A feedback text box sits where its master's placeholder of the same kind
-    // does; its own place is not kept up to date.
-    let place = if el.local() == "feedbackTextBox" {
+    // A feedback text box the author never moved or resized sits where its master's
+    // placeholder of the same kind does; its own place is not kept up to date.
+    let place = if el.local() == "feedbackTextBox" && !own_place(el) {
         master_placeholder(scx, el).unwrap_or(el)
     } else {
         el
@@ -688,24 +748,8 @@ fn finish(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item, mut kind: Value) -
     if let Some(r) = num_f32(el, "rot").filter(|r| *r > 0.0 && *r < 360.0) {
         obj.insert("rotation".into(), json!(r));
     }
-    // A shape or picture drawn mirrored keeps `loc` with its sides swapped.
-    let mirrors = matches!(
-        obj.get("kind")
-            .and_then(|k| k.get("type"))
-            .and_then(Value::as_str),
-        Some("shape" | "image" | "path")
-    );
-    if mirrors {
-        let (l, t, r, b) = ltrb(place);
-        // A picture's crop mirrors it with a negative scale (often beside the swap).
-        let (_, crop_h, crop_v) = crop(el, None);
-        if l > r || crop_h {
-            obj.insert("flip_h".into(), json!(true));
-        }
-        if t > b || crop_v {
-            obj.insert("flip_v".into(), json!(true));
-        }
-    }
+    mirror(&mut obj, el, place);
+    mark_stretch(&mut obj);
     let turn = |key: &str| obj.get(key).and_then(Value::as_bool) == Some(true);
     let frame_turn = (
         obj.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32,
@@ -727,6 +771,7 @@ fn finish(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item, mut kind: Value) -
             obj.insert(field.into(), animation(cx, scx, a));
         }
     }
+    play_by_paragraph(&mut obj, el, by_paragraph);
     // Emphasis effects wait on the object for an Emphasize trigger to play them.
     if let (Some(shape), Some(list)) = (
         guid(el, "g"),
@@ -926,20 +971,43 @@ pub(crate) fn rich(scx: &SlideCx<'_>, el: &Item) -> Option<RichText> {
 
 /// [`rich`], following at most one placeholder link for the style of plain text.
 fn rich_at(scx: &SlideCx<'_>, el: &Item, depth: u8) -> Option<RichText> {
-    // Text that sets no look of its own takes its placeholder's.
-    let base = placeholder_style(scx, el, depth);
+    // Text that sets no look of its own takes its placeholder's; a drawn shape's
+    // takes the shape's own text colour (`bG › foreClr`). Buttons keep their own
+    // look, which their states set.
+    let mut base = placeholder_style(scx, el, depth);
+    if !is_text_box(el)
+        && !is_button(el)
+        && !base.contains_key("color")
+        && let Some(c) = el
+            .child("bG")
+            .and_then(|bg| bg.child("foreClr"))
+            .and_then(|c| resolve(c.items(), scx.palette))
+    {
+        base.insert("color".into(), json!(to_hex(c)));
+    }
+    // A button whose text, placeholder and defaults set no size draws it at
+    // 11 pt in the published player, not at Normal Text's size.
+    if is_button(el) && !base.contains_key("size") {
+        base.insert("size".into(), json!(BUTTON_TEXT_PX));
+    }
     // Normal Text's spacing reaches text boxes and placeholders, not drawn shapes.
-    let normal = matches!(el.local(), "textBox" | "ph" | "intrTitleTextBox");
+    let normal = is_text_box(el);
     let own = el
         .child("parLst")
         .and_then(|pl| text::read_paragraphs_on(pl, scx.palette, scx.fonts, &base, normal))
         .filter(|t| !t.is_blank())
         .or_else(|| {
-            ["text", "fmtText"].into_iter().find_map(|field| {
-                el.child(field)
-                    .and_then(|f| text::read_on(&f.text(), scx.palette, scx.fonts, &base, normal))
-                    .filter(|t| !t.is_blank())
-            })
+            // `fmtText` counts only where there is no `text`: a blank `text` is
+            // "no text" in the player, beside a stale `fmtText` left from an
+            // earlier label.
+            let field = if el.child("text").is_some() {
+                "text"
+            } else {
+                "fmtText"
+            };
+            el.child(field)
+                .and_then(|f| text::read_on(&f.text(), scx.palette, scx.fonts, &base, normal))
+                .filter(|t| !t.is_blank())
         });
     if own.is_some() {
         return own;
@@ -982,6 +1050,14 @@ fn placeholder_style(scx: &SlideCx<'_>, el: &Item, depth: u8) -> Map<String, Val
     style
 }
 
+/// Whether the author moved or resized an object made from a placeholder
+/// (`@state` bits `0x100` and `0x200`), so its own place counts.
+fn own_place(el: &Item) -> bool {
+    el.attr("state")
+        .and_then(|s| s.trim().parse::<u32>().ok())
+        .is_some_and(|bits| bits & 0x300 != 0)
+}
+
 /// The master placeholder of the same kind (`ph@type`) as `el`'s layout
 /// placeholder, while a layer on a layout of its own is converted.
 fn master_placeholder<'a>(scx: &SlideCx<'a>, el: &Item) -> Option<&'a Item> {
@@ -992,13 +1068,36 @@ fn master_placeholder<'a>(scx: &SlideCx<'a>, el: &Item) -> Option<&'a Item> {
     scx.master_placeholders.get(kind).copied()
 }
 
+/// Whether `el` is a text box (or a placeholder or feedback text box) rather than
+/// a drawn shape: its text starts from Normal Text, left aligned, and its
+/// `foreClr` does not colour it.
+fn is_text_box(el: &Item) -> bool {
+    matches!(
+        el.local(),
+        "textBox" | "ph" | "feedbackTextBox" | "intrTitleTextBox"
+    )
+}
+
+fn is_button(el: &Item) -> bool {
+    matches!(el.local(), "btn" | "btnPh" | "feedBackBtn" | "rsltBtn")
+}
+
+/// Text size of a button that sets none anywhere: 11 pt in slide px.
+const BUTTON_TEXT_PX: f64 = 14.7;
+
 /// Longest plain-only text kept from one object.
 const MAX_PLAIN_TEXT: usize = 10_000;
 
 /// The layout placeholder `el` is made from, when it names one.
 pub(crate) fn placeholder<'a>(scx: &SlideCx<'a>, el: &Item) -> Option<&'a Item> {
-    let g = el.child("ph").and_then(|p| guid(p, "g"))?;
-    scx.placeholders.get(g).copied()
+    let ph = el.child("ph")?;
+    guid(ph, "g")
+        .and_then(|g| scx.placeholders.get(g))
+        .or_else(|| {
+            let kind = ph.attr("type").filter(|k| !k.is_empty())?;
+            scx.placeholders.get(&format!("type:{kind}"))
+        })
+        .copied()
 }
 
 /// `el`'s own value for `key`, else its placeholder's when `el` leaves it unset (`not`).
@@ -1019,8 +1118,15 @@ fn valign(el: &Item, ph: Option<&Item>) -> Option<&'static str> {
 }
 
 /// The element's own horizontal alignment, used when its paragraphs set none.
+/// Unset on both (`not`), the placeholder's default (`defHorzAlign`) applies: a
+/// feedback title left unset is centred like its layout's title.
 fn halign(el: &Item, ph: Option<&Item>) -> Option<&'static str> {
-    match own_or_placeholder(el, ph, "horzAlign")? {
+    let placeholder_default = || {
+        ph.and_then(|p| p.attr("defHorzAlign"))
+            .filter(|v| !v.is_empty() && *v != "not")
+    };
+    match own_or_placeholder(el, ph, "horzAlign").or_else(placeholder_default)? {
+        "l" => Some("left"),
         "c" | "ctr" => Some("center"),
         "r" => Some("right"),
         _ => None,
@@ -1029,12 +1135,18 @@ fn halign(el: &Item, ph: Option<&Item>) -> Option<&'static str> {
 
 /// Whether a text box keeps each paragraph on one line, as the published player
 /// draws it: `wrap="false"`, or `wrap="none"` unless the box grows to fit its
-/// text (`autoFit="resize"`). Shapes always wrap.
-fn no_wrap(el: &Item) -> bool {
+/// text (`autoFit="resize"`). `autoFit="def"` takes its layout placeholder's: a
+/// body placeholder set to resize wraps.
+/// Shapes always wrap.
+fn no_wrap(el: &Item, ph: Option<&Item>) -> bool {
+    let auto_fit = || match el.attr("autoFit") {
+        Some("def") | None => ph.and_then(|p| p.attr("autoFit")),
+        own => own,
+    };
     el.local() == "textBox"
         && match el.attr("wrap") {
             Some("false") => true,
-            Some("none") => el.attr("autoFit") != Some("resize"),
+            Some("none") => auto_fit() != Some("resize"),
             _ => false,
         }
 }
@@ -1051,7 +1163,7 @@ pub(crate) fn styled(mut t: RichText, el: &Item, ph: Option<&Item>) -> Map<Strin
     if let Some(i) = text_insets(el) {
         t.style.insert("insets".into(), i);
     }
-    if no_wrap(el) {
+    if no_wrap(el, ph) {
         t.style.insert("wrap".into(), json!(false));
     }
     let mut m = Map::new();
@@ -1080,13 +1192,25 @@ fn text_kind(scx: &SlideCx<'_>, el: &Item) -> Option<Value> {
 /// Whether a text box draws a box behind its text: a visible fill or an outline.
 fn draws_box(scx: &SlideCx<'_>, el: &Item) -> bool {
     let bg = el.child("bG");
-    matches!(fill(bg, scx.palette), Some(Some(c)) if c.a > 0) || outline(bg, scx.palette).is_some()
+    matches!(box_fill(scx, el), Some(Some(c)) if c.a > 0) || outline(bg, scx.palette).is_some()
+}
+
+/// A text box's own fill, else its layout placeholder's when it sets none: a
+/// title typed into a placeholder with a coloured box keeps the box.
+fn box_fill(scx: &SlideCx<'_>, el: &Item) -> Option<Option<Rgba>> {
+    fill(el.child("bG"), scx.palette)
+        .or_else(|| fill(placeholder(scx, el)?.child("bG"), scx.palette))
 }
 
 /// A text box that draws a box: a rectangle carrying the text, as a text object
 /// has no fill. Text boxes align their text to the top unless they say otherwise.
 fn boxed_text(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, el: &Item) -> Value {
     let mut kind = shape_kind(cx, scx, el, "rectangle");
+    if fill(el.child("bG"), scx.palette).is_none()
+        && let Some(Some(c)) = box_fill(scx, el)
+    {
+        kind["fill"] = json!(to_hex(c));
+    }
     if valign(el, placeholder(scx, el)).is_none()
         && let Some(Value::Object(style)) = kind.pointer_mut("/text/style")
     {
@@ -1194,7 +1318,12 @@ pub(crate) fn fill(bg: Option<&Item>, palette: &Palette) -> Option<Option<Rgba>>
         return Some(None);
     }
     if let Some(solid) = bg.child("solidFill") {
-        return Some(resolve(solid.items(), palette));
+        // An empty `<clr />` is the theme's default fill, `accent1`: the published
+        // player draws it so.
+        let default = solid
+            .child("clr")
+            .is_some_and(|clr| clr.elements().next().is_none());
+        return Some(resolve(solid.items(), palette).or(default.then(|| palette.accent())));
     }
     if let Some(grad) = bg.child("gradFill") {
         // Where one colour must do, a gradient is its first stop.
@@ -1303,6 +1432,10 @@ pub(crate) fn outline(bg: Option<&Item>, palette: &Palette) -> Option<Value> {
     if let Some(dash) = dash {
         line["dash"] = json!(dash);
     }
+    // `rnd` joins corners round; `mtr` and `def` keep the default miter.
+    if style.and_then(|l| l.attr("join")) == Some("rnd") {
+        line["join"] = json!("round");
+    }
     Some(line)
 }
 
@@ -1314,9 +1447,20 @@ pub(crate) fn shape_kind(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, el: &Item, shape: 
             flag(p, "tile") == Some(true),
         ))
     });
+    // A shape that sets its line but no fill at all draws as an outline: the
+    // published player leaves it unfilled.
+    // So does one that only turns its line off (`noLine`): a rectangle holding
+    // text with no box drawn.
+    let outline_only = picture.is_none()
+        && bg.is_some_and(|b| {
+            b.child("solidLine").is_some()
+                || b.child("gradLine").is_some()
+                || b.child("noLine").is_some()
+        });
     let fill = match fill(bg, scx.palette) {
         Some(Some(c)) => to_hex(c),
         Some(None) => "#00000000".to_string(),
+        None if outline_only => "#00000000".to_string(),
         None => to_hex(scx.palette.accent()),
     };
     let mut m = Map::new();
@@ -1349,7 +1493,38 @@ pub(crate) fn shape_kind(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, el: &Item, shape: 
     if let Some(cuts) = snip_cuts(el, shape) {
         m.insert("adjust".into(), json!(cuts));
     }
+    if let Some(adjust) = block_arc_adjust(el, shape) {
+        m.insert("adjust".into(), json!(adjust));
+    }
     Value::Object(m)
+}
+
+/// A block arc's band and sweep from `prstGeom › blockArc`, as the model's
+/// adjustments (thickness, start, end): `@radius` is the band's thickness as a
+/// fraction of the shorter side, `@angle1` and `@angle2` the start and end in
+/// degrees clockwise from the right, the arc swept clockwise from start to end.
+/// Unset values keep the drawing's defaults (a 0.25 band over the top half).
+fn block_arc_adjust(el: &Item, shape: &str) -> Option<Vec<f32>> {
+    if shape != "block_arc" {
+        return None;
+    }
+    let geom = el.child("prstGeom")?.child("blockArc")?;
+    let read = |name: &str| num_f32(geom, name).filter(|v| v.is_finite());
+    let (thickness, start, end) = (read("radius"), read("angle1"), read("angle2"));
+    if thickness.is_none() && start.is_none() && end.is_none() {
+        return None;
+    }
+    let tau = std::f32::consts::TAU;
+    let start = start.unwrap_or(180.0).to_radians().rem_euclid(tau);
+    let mut end = end.unwrap_or(0.0).to_radians().rem_euclid(tau);
+    if end <= start {
+        end += tau;
+    }
+    let raw = [thickness.unwrap_or(0.25), start, end];
+    Some(coursecraft_course::clamp_adjust(
+        coursecraft_course::ShapeKind::BlockArc,
+        &raw,
+    ))
 }
 
 /// The corner cuts of a snipped rectangle (or the corner radius of a same-side rounded
@@ -1382,13 +1557,13 @@ fn snip_cuts(el: &Item, shape: &str) -> Option<Vec<f32>> {
     }
 }
 
-/// A shape's text: the element's alignment when the paragraphs set none (buttons
-/// centre by default), vertically centred unless the element says otherwise.
+/// A shape's text: the element's alignment when the paragraphs set none (drawn
+/// shapes and buttons centre by default, a text box drawn as a box does not),
+/// vertically centred unless the element says otherwise.
 pub(crate) fn shape_text(t: RichText, el: &Item, ph: Option<&Item>) -> Value {
-    let is_button = matches!(el.local(), "btn" | "btnPh" | "feedBackBtn" | "rsltBtn");
     let mut st = styled(t, el, ph);
     if let Some(Value::Object(style)) = st.get_mut("style") {
-        if is_button && !style.contains_key("align") {
+        if !is_text_box(el) && !style.contains_key("align") {
             style.insert("align".into(), json!("center"));
         }
         if !style.contains_key("valign") {
@@ -1426,19 +1601,142 @@ fn corner_fraction(el: &Item) -> Option<f32> {
 fn line_kind(scx: &SlideCx<'_>, el: &Item) -> Value {
     let (l, t, r, b) = ltrb(el);
     let (w, h) = ((r - l).abs(), (b - t).abs());
-    let shape = if h < 2.0 {
-        "line_horizontal"
+    // From the `loc`'s first corner to its second; a `loc` with swapped sides
+    // flips the object (see `finish`), which turns the line round.
+    let (from, to) = if h < 2.0 {
+        ((0.0, 0.5), (1.0, 0.5))
     } else if w < 2.0 {
-        "line_vertical"
+        ((0.5, 0.0), (0.5, 1.0))
     } else {
-        "line_diagonal_down"
+        ((0.0, 0.0), (1.0, 1.0))
     };
-    let color = el
-        .child("bG")
-        .and_then(|bg| bg.child("solidLine"))
-        .and_then(|l| resolve(l.items(), scx.palette))
-        .unwrap_or_else(|| scx.palette.text());
-    json!({ "type": "shape", "shape": shape, "fill": to_hex(color) })
+    let bg = el.child("bG");
+    let outline = outline(bg, scx.palette)
+        .unwrap_or_else(|| json!({ "color": to_hex(scx.palette.text()), "width": 1.0 }));
+    let mut m = Map::new();
+    m.insert("type".into(), json!("path"));
+    m.insert(
+        "points".into(),
+        json!([{ "x": from.0, "y": from.1 }, { "x": to.0, "y": to.1 }]),
+    );
+    m.insert("outline".into(), outline);
+    let heads = bg
+        .and_then(|b| b.child("lineStyle"))
+        .and_then(|s| s.child("arrow"));
+    for (tag, key) in [("begin", "start_end"), ("end", "end_end")] {
+        if let Some(end) = heads
+            .and_then(|a| a.child(tag))
+            .and_then(|e| line_end(e.attr("type")))
+        {
+            m.insert(key.into(), json!(end));
+        }
+    }
+    Value::Object(m)
+}
+
+/// The half-angle of a speech bubble's pointer where it leaves the ellipse,
+/// measured on the ellipse as a circle (about 11°).
+const CALLOUT_WEDGE_HALF_ANGLE: f32 = 0.19;
+
+/// A legacy oval callout (`origOvalCallout`, `prstGeom › legacyOvalCallout › v`)
+/// as a closed path: the ellipse fills the `loc`, and the pointer runs to `v`, a
+/// fraction of the `loc` that may lie outside it. The model's oval callout keeps
+/// its bubble in the top of the frame with the pointer below, so it cannot point
+/// anywhere else. The frame grows to hold the pointer, and moves so the object
+/// still turns about the `loc`'s centre as Storyline turns it. `None` when the
+/// pointer is missing or not finite.
+fn oval_callout(scx: &SlideCx<'_>, el: &Item) -> Option<(Value, Value)> {
+    let v = el
+        .child("prstGeom")?
+        .child("legacyOvalCallout")?
+        .child("v")?;
+    let (vx, vy) = (num_f32(v, "x")?, num_f32(v, "y")?);
+    if !(vx.is_finite() && vy.is_finite()) {
+        return None;
+    }
+    let (vx, vy) = (vx.clamp(-4.0, 5.0), vy.clamp(-4.0, 5.0));
+    let (l, t, r, b) = ltrb(el);
+    let (w, h) = (
+        (r - l).abs().clamp(1.0, MAX_OBJECT_FRAME_SIZE),
+        (b - t).abs().clamp(1.0, MAX_OBJECT_FRAME_SIZE),
+    );
+    // On the unit circle: the pointer's direction, and whether it leaves the ellipse.
+    let (nx, ny) = ((vx - 0.5) * 2.0, (vy - 0.5) * 2.0);
+    let outside = nx.hypot(ny) > 1.0;
+    let theta = ny.atan2(nx);
+    let on_ellipse = |a: f32| (0.5 + 0.5 * a.cos(), 0.5 + 0.5 * a.sin());
+    const STEPS: usize = 72;
+    let mut pts: Vec<(f32, f32)> = Vec::with_capacity(STEPS + 2);
+    if outside {
+        let start = theta + CALLOUT_WEDGE_HALF_ANGLE;
+        let sweep = std::f32::consts::TAU - 2.0 * CALLOUT_WEDGE_HALF_ANGLE;
+        for i in 0..=STEPS {
+            pts.push(on_ellipse(start + sweep * i as f32 / STEPS as f32));
+        }
+        pts.push((vx, vy));
+    } else {
+        for i in 0..STEPS {
+            pts.push(on_ellipse(std::f32::consts::TAU * i as f32 / STEPS as f32));
+        }
+    }
+    // The frame around ellipse and pointer, in `loc` fractions.
+    let (x0, y0) = (vx.min(0.0), vy.min(0.0));
+    let (x1, y1) = (vx.max(1.0), vy.max(1.0));
+    let (fw, fh) = (x1 - x0, y1 - y0);
+    let round = |v: f32| (v * 10_000.0).round() / 10_000.0;
+    let points: Vec<Value> = pts
+        .iter()
+        .map(|(x, y)| json!({ "x": round(((x - x0) / fw).clamp(0.0, 1.0)), "y": round(((y - y0) / fh).clamp(0.0, 1.0)) }))
+        .collect();
+    let bg = el.child("bG");
+    let mut m = Map::new();
+    m.insert("type".into(), json!("path"));
+    m.insert("points".into(), Value::Array(points));
+    m.insert("closed".into(), json!(true));
+    let fill = match fill(bg, scx.palette) {
+        Some(Some(c)) => to_hex(c),
+        Some(None) => "#00000000".to_string(),
+        None => to_hex(scx.palette.accent()),
+    };
+    m.insert("fill".into(), json!(fill));
+    let outline =
+        outline(bg, scx.palette).unwrap_or_else(|| json!({ "color": "#00000000", "width": 0.0 }));
+    m.insert("outline".into(), outline);
+    // The frame in slide pixels, its centre moved so a turn about it matches a
+    // turn of the whole about the `loc`'s centre.
+    let (pw, ph) = (
+        (fw * w).clamp(1.0, MAX_OBJECT_FRAME_SIZE),
+        (fh * h).clamp(1.0, MAX_OBJECT_FRAME_SIZE),
+    );
+    let loc_centre = (l.min(r) + w * 0.5, t.min(b) + h * 0.5);
+    let offset = (((x0 + x1) * 0.5 - 0.5) * w, ((y0 + y1) * 0.5 - 0.5) * h);
+    let rot = num_f32(el, "rot")
+        .filter(|r| r.is_finite() && *r > 0.0 && *r < 360.0)
+        .unwrap_or(0.0)
+        .to_radians();
+    let turned = (
+        offset.0 * rot.cos() - offset.1 * rot.sin(),
+        offset.0 * rot.sin() + offset.1 * rot.cos(),
+    );
+    let round2 = |v: f32| f64::from((v * 100.0).round() / 100.0);
+    let frame = json!({
+        "x": round2(loc_centre.0 + turned.0 - pw * 0.5),
+        "y": round2(loc_centre.1 + turned.1 - ph * 0.5),
+        "w": round2(pw),
+        "h": round2(ph),
+    });
+    Some((Value::Object(m), frame))
+}
+
+/// A line end's `@type` as a path line end, or `None` when there is none.
+fn line_end(kind: Option<&str>) -> Option<&'static str> {
+    match kind? {
+        "triangle" | "stealth" => Some("arrow"),
+        "arrow" | "open" => Some("open_arrow"),
+        "diamond" => Some("diamond"),
+        "oval" => Some("dot"),
+        _ => None,
+    }
 }
 
 /// A picture whose state copy shows another picture (a hover in another colour,
@@ -1688,6 +1986,9 @@ struct Figure {
 /// the first figure is the outline and the rest its `subpaths`, filled with the
 /// even-odd rule so holes stay open. The curves' bounds are fitted to the frame.
 pub(crate) fn vector_kind(scx: &SlideCx<'_>, el: &Item) -> Option<Value> {
+    if el.child("points").is_none() {
+        return polyline_kind(scx, el);
+    }
     let pts: Vec<(f32, f32)> = el
         .child("points")?
         .children("point")
@@ -1735,6 +2036,39 @@ pub(crate) fn vector_kind(scx: &SlideCx<'_>, el: &Item) -> Option<Value> {
     }
     if !subpaths.is_empty() {
         m.insert("subpaths".into(), Value::Array(subpaths));
+    }
+    let outline =
+        outline(bg, scx.palette).unwrap_or_else(|| json!({ "color": "#00000000", "width": 0.0 }));
+    m.insert("outline".into(), outline);
+    Some(Value::Object(m))
+}
+
+/// A freeform drawn as straight segments (`pts/pt`, each point a `0..=1` fraction
+/// of the object's frame), such as a feedback layout's check mark. Open unless it
+/// has a fill; the line style gives the outline.
+fn polyline_kind(scx: &SlideCx<'_>, el: &Item) -> Option<Value> {
+    let points: Vec<Value> = el
+        .child("pts")?
+        .children("pt")
+        .take(20_000)
+        .filter_map(|p| Some((num_f32(p, "x")?, num_f32(p, "y")?)))
+        .filter(|(x, y)| x.is_finite() && y.is_finite())
+        .map(|(x, y)| json!({ "x": x.clamp(0.0, 1.0), "y": y.clamp(0.0, 1.0) }))
+        .collect();
+    if points.len() < 2 {
+        return None;
+    }
+    let bg = el.child("bG");
+    let fill = match fill(bg, scx.palette) {
+        Some(Some(c)) => Some(to_hex(c)),
+        _ => None,
+    };
+    let mut m = Map::new();
+    m.insert("type".into(), json!("path"));
+    m.insert("points".into(), Value::Array(points));
+    if let Some(f) = fill {
+        m.insert("closed".into(), json!(true));
+        m.insert("fill".into(), json!(f));
     }
     let outline =
         outline(bg, scx.palette).unwrap_or_else(|| json!({ "color": "#00000000", "width": 0.0 }));
@@ -1869,6 +2203,22 @@ fn decode_base64(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// By paragraph: each paragraph keeps its own start, relative to the object's (which
+/// is the first paragraph's). Paragraphs never moved apart all share one start and play
+/// one after another over the entrance, as even spacing does.
+fn play_by_paragraph(obj: &mut Map<String, Value>, el: &Item, by_paragraph: bool) {
+    let Some(Value::Object(entrance)) = obj.get_mut("entrance").filter(|_| by_paragraph) else {
+        return;
+    };
+    entrance.insert("sequence".into(), json!("by_paragraph"));
+    let starts = crate::import::timeline::paragraph_starts(el);
+    let moved_apart = starts.windows(2).any(|w| w[0] != w[1]);
+    if moved_apart && let Some(&first) = starts.iter().min() {
+        let offsets: Vec<u32> = starts.iter().map(|s| s.saturating_sub(first)).collect();
+        entrance.insert("paragraph_starts_ms".into(), json!(offsets));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -1892,7 +2242,7 @@ mod tests {
         let ins = text_insets(&el).unwrap();
         assert_eq!(ins["left"], 35.0);
         assert_eq!(ins["right"], 10.0);
-        assert!(!no_wrap(&el), "shapes always wrap");
+        assert!(!no_wrap(&el, None), "shapes always wrap");
     }
 
     #[test]
@@ -1923,10 +2273,25 @@ mod tests {
     #[test]
     fn text_boxes_stay_on_one_line_as_the_player_draws_them() {
         let box_with = |attrs: &str| parse(format!("<textBox {attrs} />").as_bytes()).unwrap();
-        assert!(no_wrap(&box_with(r#"wrap="false" autoFit="resize""#)));
-        assert!(no_wrap(&box_with(r#"wrap="none" autoFit="def""#)));
-        assert!(!no_wrap(&box_with(r#"wrap="none" autoFit="resize""#)));
-        assert!(!no_wrap(&box_with(r#"wrap="true""#)));
+        assert!(no_wrap(&box_with(r#"wrap="false" autoFit="resize""#), None));
+        assert!(no_wrap(&box_with(r#"wrap="none" autoFit="def""#), None));
+        assert!(!no_wrap(&box_with(r#"wrap="none" autoFit="resize""#), None));
+        assert!(!no_wrap(&box_with(r#"wrap="true""#), None));
+        // `def` takes the layout placeholder's: a body placeholder set to resize wraps.
+        let resize = box_with(r#"wrap="none" autoFit="resize""#);
+        let fixed = box_with(r#"wrap="none" autoFit="def""#);
+        assert!(!no_wrap(
+            &box_with(r#"wrap="none" autoFit="def""#),
+            Some(&resize)
+        ));
+        assert!(no_wrap(
+            &box_with(r#"wrap="none" autoFit="def""#),
+            Some(&fixed)
+        ));
+        assert!(no_wrap(
+            &box_with(r#"wrap="none" autoFit="none""#),
+            Some(&resize)
+        ));
     }
 
     #[test]

@@ -19,8 +19,8 @@ pub(crate) use drag_handles::{rotated_resize_for_test, shift_resize_for_test};
 pub(crate) use hit_test::world_to_extra_frame;
 #[allow(unused_imports)]
 pub(crate) use hit_test::{
-    HANDLE_HIT_PX, discard_blank_fresh_before_commands, handle_cursor, pick_state_extra,
-    settle_fresh_placeholder, state_extra_world_geometry, table_cell_slide_rect,
+    HANDLE_HIT_PX, discard_blank_fresh_before_commands, extend_table_cells, handle_cursor,
+    pick_state_extra, settle_fresh_placeholder, state_extra_world_geometry, table_cell_slide_rect,
 };
 pub use inline_edit::InlineEdit;
 #[allow(unused_imports)]
@@ -1068,7 +1068,6 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             editor.ui.spacing_guides.clear();
             let other_modal = editor.ui.show_shortcuts_dialog
                 || editor.ui.show_course_settings_window
-                || editor.ui.player_properties.open
                 || editor.ui.show_theme_window
                 || editor.edit_keys_blocked();
             if !had_tool
@@ -1092,6 +1091,9 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                     // Cleared selected_extra; keep editing_state active.
                 } else if editor.ui.editing_state.is_some() {
                     editor.exit_edit_state();
+                } else if editor.ui.table_cell.is_some() && editor.selection.object.is_some() {
+                    // The first Escape leaves the selected cells, keeping the table.
+                    editor.ui.set_table_cell(None);
                 } else {
                     editor.selection.clear_objects();
                 }
@@ -1614,6 +1616,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
         } else {
             draw_spotlight_outlines(editor, &painter, &t, ui);
             draw_handles_and_outline(editor, &painter, &t, view_items, current_pointer, ui);
+            overlays::draw_table_cell_range(editor, &painter, &t, ui);
             draw_connector_sites(editor, &painter, &t, ui);
             draw_snap_guides(editor, &painter, &t, view_items, ui);
         }
@@ -1776,6 +1779,7 @@ fn animate_item_with_object(
     fallback_duration_ms: u32,
     slide_size: coursecraft_course::Size,
     playhead_ms: u32,
+    triggered_paths: &std::collections::BTreeMap<String, Vec<coursecraft_course::MotionPath>>,
     group_id_prefix: &str,
     group_cache: &mut std::collections::HashMap<
         String,
@@ -1839,8 +1843,9 @@ fn animate_item_with_object(
     else {
         return Vec::new();
     };
-    // Motion paths that start on the timeline move every part alike.
-    let pose = coursecraft_logic::timeline_path_pose(&obj.motion_paths, playhead_ms, obj.frame);
+    // Motion paths the timeline starts (by `start_ms` or a trigger) move every part alike.
+    let paths = triggered_paths.get(&obj.id).unwrap_or(&obj.motion_paths);
+    let pose = coursecraft_logic::timeline_path_pose(paths, playhead_ms, obj.frame);
     let moved = |mut s: coursecraft_logic::ObjectSample| {
         s.offset.0 += pose.offset.0;
         s.offset.1 += pose.offset.1;
@@ -1937,6 +1942,12 @@ pub(crate) fn timeline_animated_items(
         String,
         Option<Option<std::sync::Arc<coursecraft_render::GroupAnim>>>,
     > = std::collections::HashMap::new();
+    let slide_paths = coursecraft_logic::timeline_triggered_paths(slide);
+    let master_paths: Vec<_> = masters
+        .iter()
+        .map(|m| coursecraft_logic::timeline_triggered_paths(m))
+        .collect();
+    let no_paths = std::collections::BTreeMap::new();
     // The masters draw bottom first (parent, then layout), each emitting its objects in
     // order before the slide's own items; walk them with one cursor per master in turn.
     let mut master_idx = 0usize;
@@ -1965,6 +1976,7 @@ pub(crate) fn timeline_animated_items(
                     slide.duration_ms,
                     slide_size,
                     playhead_ms,
+                    &slide_paths,
                     "",
                     &mut group_cache,
                 );
@@ -2003,6 +2015,7 @@ pub(crate) fn timeline_animated_items(
                             slide.duration_ms,
                             slide_size,
                             playhead_ms,
+                            master_paths.get(master_idx).unwrap_or(&no_paths),
                             "master:",
                             &mut group_cache,
                         );

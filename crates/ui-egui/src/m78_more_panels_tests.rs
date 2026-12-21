@@ -34,13 +34,22 @@ fn m78_more_panels_reopens_a_closed_panel() {
     h.click_at(pos);
     h.idle_frame();
     // Every family heading and every panel (but the canvas) is listed.
-    for heading in ["Workspace", "Inspectors", "Settings"] {
+    for heading in ["Workspace", "Properties", "Tools"] {
         assert!(h.find_text(heading).is_some(), "heading {heading}");
     }
     for panel in Panel::ALL {
         if panel != Panel::Canvas {
             assert!(h.find_text(panel.label()).is_some(), "{panel:?} listed");
         }
+    }
+    // The retired settings panels are gone (their rows live in Properties).
+    for retired in [
+        "Settings",
+        "Shape Style",
+        "Slide Properties",
+        "Course and Player",
+    ] {
+        assert!(h.find_text(retired).is_none(), "{retired} not listed");
     }
     let item = h.find_text("Triggers").expect("Triggers entry");
     h.click_at(item);

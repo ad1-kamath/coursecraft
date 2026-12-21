@@ -324,7 +324,7 @@ fn m85_s4_web_mode_disables_video_editor_with_reason() {
     );
 
     // Inspector "Edit video…" button is disabled with the exact reason tooltip.
-    h.editor.ui.inspector_tab = crate::InspectorTab::Format;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Object;
     h.editor.ui.ribbon.visible = true;
     h.editor.ui.ribbon.tab = "video_options";
     h.ctx.all_styles_mut(|s| s.interaction.tooltip_delay = 0.0);
@@ -344,7 +344,7 @@ fn m85_s4_web_mode_disables_video_editor_with_reason() {
     );
 
     let edit_pos = h
-        .find_text("Edit video…")
+        .scroll_right_panel_to("Edit video…")
         .expect("Edit video… button in inspector");
     let edit_tip = h.probe_tooltip(edit_pos);
     assert!(

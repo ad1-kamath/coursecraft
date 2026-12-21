@@ -12,8 +12,8 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | Slide length | `tmProps@min` (timeline.md) | ✅ | |
 | Background colour and gradient | `bg/solidFill`, `bg/gradFill` (objects.md) | ✅ | Inherited from the layout, else the master; a gradient → `background_fill`, its first stop as `background` |
 | Layers | `sldLayerLst/sldLayer`, `feedBackLayer` | ✅ | Name, own objects, triggers, timeline |
-| Layer options: pause base, block base clicks, hide at end | `@pause`, `@modal`, `@hideEnd` | ✅ | |
-| Layer options: hide other layers, stop media, seek | `@top`, `@stop`, `@seek` | — | |
+| Layer options: pause base, block base clicks, hide at end, hide other layers | `@pause`, `@modal`, `@hideEnd`, `@stop` | ✅ | |
+| Layer options: always on top, seek | `@top`, `@seek` | — | |
 | Transitions | `trans` + `fade`/`push`/`cover`/`wipe`/`zoom`/`none`, `@dur`, `@dir` | ✅ | |
 | Revisit behaviour | `@resetMode` | — | |
 | Advance mode | `@advMode` | — | |
@@ -78,7 +78,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@showPlay` | 405 (10) | bool | Show the play control | ❓ | ignored |
 | `@state` | 405 (10) | int [0.0 … 2.0] | Bit field | ❓ | ignored |
 | `@stateG` | 405 (10) | guid | State reference | ❓ | ignored |
-| `@stop` | 405 (10) | bool | Stop the base layer's media | 🟡 | ignored |
+| `@stop` | 405 (10) | bool | Hide the other layers when this one shows (published `hideOthers`: `never` when false) → `hide_other_layers` | ✅ | mapped |
 | `@stopInheritable` | 22 (2) | bool |  | ❓ | ignored |
 | `@timeManagerVisibilityLocked` | 405 (10) | bool | Editor timeline panel lock | 🟡 | ignored |
 | `@top` | 405 (10) | bool | Hide other layers when shown | 🟡 | ignored |
@@ -261,7 +261,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 | `@showPlay` | 562 (21) | bool | Show the play control | ❓ | ignored |
 | `@state` | 562 (21) | int [0.0 … 2.0] | Bit field | ❓ | ignored |
 | `@stateG` | 562 (21) | guid | State reference | ❓ | ignored |
-| `@stop` | 562 (21) | bool | Stop the base layer's media | 🟡 | ignored |
+| `@stop` | 562 (21) | bool | Hide the other layers when this one shows (published `hideOthers`: `never` when false) → `hide_other_layers` | ✅ | mapped |
 | `@timeManagerVisibilityLocked` | 562 (21) | bool | Editor timeline panel lock | 🟡 | ignored |
 | `@top` | 562 (21) | bool | Hide other layers when shown | 🟡 | ignored |
 | `@typeName` | 562 (21) | empty | Editor type name | ❓ | ignored |

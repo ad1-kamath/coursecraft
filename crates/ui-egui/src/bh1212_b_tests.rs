@@ -308,12 +308,13 @@ fn size_panel_disables_position_size_and_flip_for_locked_object() {
         workspace: None,
         collapsed: crate::dock::CollapsedEdges::default(),
         quick_access: Vec::new(),
+        ..crate::dock::LayoutPrefs::default()
     });
     select_single(&mut h, "locked_box");
     panels::open_at(
         &mut h.editor,
-        Panel::SizePosition,
-        Some(panels::Section::Size),
+        Panel::Properties,
+        Some(panels::Section::ObjectSize),
     );
     frames(&mut h, 3);
 
@@ -321,12 +322,13 @@ fn size_panel_disables_position_size_and_flip_for_locked_object() {
         .editor
         .ui
         .dock
-        .rect(Panel::SizePosition)
-        .expect("SizePosition panel drawn");
+        .rect(Panel::Properties)
+        .expect("Properties panel drawn");
+    h.scroll_right_panel_to("Position").expect("Position row");
     let width = h
         .find_text_containing("200")
         .filter(|p| rect.contains(*p))
-        .expect("width field in SizePosition panel");
+        .expect("width field in Properties");
     h.set_field(width, "400");
     frames(&mut h, 2);
 
@@ -365,12 +367,13 @@ fn size_panel_lock_aspect_ratio_clamps_tall_object_instead_of_failing() {
         workspace: None,
         collapsed: crate::dock::CollapsedEdges::default(),
         quick_access: Vec::new(),
+        ..crate::dock::LayoutPrefs::default()
     });
     select_single(&mut h, "tall");
     panels::open_at(
         &mut h.editor,
-        Panel::SizePosition,
-        Some(panels::Section::Size),
+        Panel::Properties,
+        Some(panels::Section::ObjectSize),
     );
     frames(&mut h, 3);
 
@@ -378,16 +381,17 @@ fn size_panel_lock_aspect_ratio_clamps_tall_object_instead_of_failing() {
         .editor
         .ui
         .dock
-        .rect(Panel::SizePosition)
-        .expect("SizePosition panel drawn");
-    let lock = h.find_text_in("Lock aspect ratio", rect).expect("lock");
+        .rect(Panel::Properties)
+        .expect("Properties panel drawn");
+    let lock = h.scroll_right_panel_to("Lock aspect ratio").expect("lock");
     h.click_at(lock);
     frames(&mut h, 2);
+    h.scroll_right_panel_to("Position").expect("Position row");
 
     // Setting width to 15000 (within MAX_SPAN=20000) yields h=150000 (> MAX_OBJECT_FRAME_SIZE=100000).
     let width = h
-        .find_text_in("17 px", rect)
-        .or_else(|| h.find_text_in("17", rect))
+        .find_text_containing("17")
+        .filter(|p| rect.contains(*p))
         .expect("width field");
     h.set_field(width, "15000");
     frames(&mut h, 2);

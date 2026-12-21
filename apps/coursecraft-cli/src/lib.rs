@@ -1302,14 +1302,14 @@ fn run_snapshot_editor(
         return Err("snapshot-editor needs a course (or --blank / --welcome)".to_owned());
     };
 
-    let inspector_tab = match inspector.as_deref() {
-        Some("format") => Some(coursecraft_ui_egui::InspectorTab::Format),
-        Some("animate") => Some(coursecraft_ui_egui::InspectorTab::Animate),
-        Some("slide") => Some(coursecraft_ui_egui::InspectorTab::Slide),
-        Some("course") => Some(coursecraft_ui_egui::InspectorTab::Course),
+    let properties_tab = match inspector.as_deref() {
+        Some("object" | "format") => Some(coursecraft_ui_egui::PropertiesTab::Object),
+        Some("animations" | "animate") => Some(coursecraft_ui_egui::PropertiesTab::Animations),
+        Some("slide") => Some(coursecraft_ui_egui::PropertiesTab::Slide),
+        Some("course") => Some(coursecraft_ui_egui::PropertiesTab::Course),
         Some(other) => {
             return Err(format!(
-                "unknown inspector tab '{other}'; expected format, animate, slide, or course"
+                "unknown inspector tab '{other}'; expected object, animations, slide, or course"
             ));
         }
         None => None,
@@ -1332,7 +1332,7 @@ fn run_snapshot_editor(
     let select = coursecraft_ui_egui::SnapshotSelect {
         slide,
         object,
-        inspector_tab,
+        properties_tab,
         bottom_tab,
         course_settings: false,
         theme_dialog: false,

@@ -279,7 +279,7 @@ Import: ✅ imported · 🟡 partly · 📝 reported, left out · — not read.
 
 | Field | Seen | Kinds | Meaning | Mark | Status |
 |---|---|---|---|---|---|
-| (element) | 594 (5) |  | Feedback text → `text` object. It sits where the layer layout's master placeholder of the same `ph@type` sits and takes its look; a title still holding the player's English default ("Correct", "Incorrect", "Thank you") shows the player's string for it | ✅ | mapped |
+| (element) | 594 (5) |  | Feedback text → `text` object. Never moved or resized (`@state` bits `0x100` moved and `0x200` resized clear), it sits where the layer layout's master placeholder of the same `ph@type` sits, else at its own `loc`; it takes that placeholder's look; a title still holding the player's English default ("Correct", "Incorrect", "Thank you") shows the player's string for it | ✅ | mapped |
 | `@acc` | 594 (5) | bool | Object is visible to accessibility tools (screen readers, tab order) | 🟡 | ignored |
 | `@autoFit` | 594 (5) | token | What text does when it does not fit: `none` nothing, `shrink` shrinks the text, `resize` grows the shape, `def` unset (the style's default) | 🟡 | ignored |
 | `@autoFit` = `def` | 588 (4) |  | Unset: the style's default applies | 🟡 | ignored |

@@ -61,6 +61,7 @@ fn object(id: &str, kind: ObjectKind, (x, y, w, h): (f32, f32, f32, f32)) -> Obj
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     }
 }
 
@@ -68,6 +69,7 @@ fn text(id: &str, content: &str, size: f32, color: &str) -> Object {
     object(
         id,
         ObjectKind::Text {
+            fill: None,
             text: content.to_owned(),
             style: TextStyle {
                 size,
@@ -241,6 +243,7 @@ fn question(kind: QuestionKind, prompt: &str, choices: Vec<Choice>) -> Question 
         return_if_wrong: false,
         one_per_target: true,
         drop_states_on_submit: false,
+        object_feedback: Vec::new(),
         correct_when: None,
         frame: None,
         prompt_object: None,
@@ -555,6 +558,7 @@ fn runs_are_checked_separately_with_their_own_colours() {
     let mut course = empty_course();
     let mut object = text("t", "ReadableFaint", 20.0, "#1F1F1F");
     object.kind = ObjectKind::Text {
+        fill: None,
         text: "ReadableFaint".to_owned(),
         style: TextStyle {
             size: 20.0,
@@ -2288,6 +2292,7 @@ fn m91_t3_contrast_check_table_style_empty_cells_and_opacity() {
             }],
             borders: crate::TableBorders::default(),
             header_row: true,
+            plain_header: false,
             total_row: false,
             first_column: false,
             last_column: false,
@@ -2325,6 +2330,7 @@ fn m91_t3_contrast_check_table_style_empty_cells_and_opacity() {
             }],
             borders: crate::TableBorders::default(),
             header_row: false,
+            plain_header: false,
             total_row: false,
             first_column: false,
             last_column: false,
@@ -2346,6 +2352,7 @@ fn m91_t3_contrast_check_table_style_empty_cells_and_opacity() {
             }],
             borders: crate::TableBorders::default(),
             header_row: false,
+            plain_header: false,
             total_row: false,
             first_column: false,
             last_column: false,
@@ -2559,6 +2566,7 @@ fn m92_t3_table_contrast_follows_total_first_last_and_banded_columns() {
             ],
             borders: crate::TableBorders::default(),
             header_row: false,
+            plain_header: false,
             total_row: true,
             first_column: true,
             last_column: true,
@@ -2590,6 +2598,7 @@ fn m92_t3_table_contrast_follows_total_first_last_and_banded_columns() {
                 }],
                 borders: crate::TableBorders::default(),
                 header_row: false,
+                plain_header: false,
                 total_row: false,
                 first_column: false,
                 last_column,
@@ -2623,6 +2632,7 @@ fn m92_t3_table_contrast_follows_total_first_last_and_banded_columns() {
                 ],
                 borders: crate::TableBorders::default(),
                 header_row: false,
+                plain_header: false,
                 total_row,
                 first_column: false,
                 last_column: false,
@@ -2660,6 +2670,7 @@ fn m92_t3_table_contrast_follows_total_first_last_and_banded_columns() {
                 ],
                 borders: crate::TableBorders::default(),
                 header_row: false,
+                plain_header: false,
                 total_row,
                 first_column: false,
                 last_column: false,
@@ -2686,6 +2697,7 @@ fn m92_t3_table_contrast_follows_total_first_last_and_banded_columns() {
                 }],
                 borders: crate::TableBorders::default(),
                 header_row: false,
+                plain_header: false,
                 total_row: false,
                 first_column: false,
                 last_column: false,

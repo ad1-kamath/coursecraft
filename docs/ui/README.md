@@ -20,8 +20,8 @@ are kept in the spec for possible future use and hidden from the UI.
 | [feature-parity.md](feature-parity.md) | One row per feature: CourseCraft status and the milestone (M38–M43) that closes it. The summary the roadmap follows. |
 | [ribbon.md](ribbon.md) | CourseCraft's main tabs: every group and control, its CourseCraft label, kind, command id and status. |
 | [contextual-tabs.md](contextual-tabs.md) | Tabs that appear for a selection or a mode: Drawing Tools, Picture Tools, Audio/Video Tools, Question Tools, Table Tools, Slide Master, Feedback Layouts, Preview, question form view. |
-| [shell-panels-dialogs.md](shell-panels-dialogs.md) | Window layout around the ribbon: title bar, quick access toolbar, view tabs, panels (Scenes, Timeline/States/Notes, Triggers, Slide Layers, Slide Properties), status bar, context menus and dialogs. |
-| [panels.md](panels.md) | Dock panels by category and the settings panel each ↘ launcher opens: the long-term plan for advanced settings and customization. |
+| [shell-panels-dialogs.md](shell-panels-dialogs.md) | Window layout around the ribbon: title bar, quick access toolbar, view tabs, panels (Scenes, Properties, Triggers, Timeline/States/Notes, Slide Layers), status bar, context menus and dialogs. |
+| [panels.md](panels.md) | The Properties panel (tabs Object, Animations, Slide, Course; sections with More…), what each ↘ launcher reveals, the panels that stay, the default dock layout, the rules and the order of work. It replaces the four inspectors and the settings panels. |
 | [implementation.md](implementation.md) | How to build it in `coursecraft-ui-egui` on `craft-ui` (craft-libs): a declarative ribbon spec, the ribbon widgets to port from DeckCraft, the egui fork, enable rules, tests and the order of work. |
 | [localization.md](localization.md) | Localizing the interface with `craft-i18n`: wiring, rules for strings, offered languages, language setting, tests, getting translations. |
 

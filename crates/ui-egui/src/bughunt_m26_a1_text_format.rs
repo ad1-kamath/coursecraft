@@ -2,7 +2,7 @@
 //!
 //! Ordered P1 -> P2 -> P3.
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use coursecraft_course::{
     Course, Object, ObjectKind, Rect, ShapeKind, ShapeText, TableBorders, TableCell, TableRow,
@@ -22,7 +22,7 @@ fn hello() -> Course {
 fn field_next_to_label(h: &mut TestHarness, label: &str) -> Pos2 {
     let panel = h.right_panel_rect();
     let label_pos = h
-        .find_text_in(label, panel)
+        .scroll_right_panel_to(label)
         .unwrap_or_else(|| panic!("label '{label}' not found in right panel"));
     pos2(panel.min.x + 150.0, label_pos.y)
 }
@@ -66,7 +66,7 @@ fn a1_1_timer_size_field_accepts_enter_blur_and_drag() {
     let mut h = TestHarness::new(course);
     h.editor.selection.slide = "s-intro".into();
     h.editor.selection.object = Some("t1".into());
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 
@@ -85,9 +85,9 @@ fn a1_1_timer_size_field_accepts_enter_blur_and_drag() {
     };
 
     // 1. Typing + Enter
-    let panel = h.right_panel_rect();
+
     let field = h
-        .find_text_in("24 px", panel)
+        .scroll_right_panel_to("24 px")
         .expect("Timer Size DragValue");
     let rev_before = h.editor.session.revision;
     h.set_field(field, "40");
@@ -169,6 +169,7 @@ fn a1_2_table_cell_font_size_letter_spacing_and_line_spacing() {
             ],
             borders: TableBorders::default(),
             header_row: false,
+            plain_header: false,
             total_row: false,
             first_column: false,
             last_column: false,
@@ -183,7 +184,7 @@ fn a1_2_table_cell_font_size_letter_spacing_and_line_spacing() {
     h.editor.selection.slide = "s-intro".into();
     h.editor.selection.object = Some("tbl1".into());
     h.editor.ui.table_cell = Some((0, 1));
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 
@@ -293,7 +294,7 @@ fn a1_3_shape_with_text_enter_blur_and_line_spacing() {
     let mut h = TestHarness::new_with_size(course, (1280.0, 1400.0));
     h.editor.selection.slide = "s-intro".into();
     h.editor.selection.object = Some("badge".into());
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 
@@ -364,6 +365,7 @@ fn a1_4_multi_select_mixed_sizes_and_shape_text() {
             h: 60.0,
         },
         ObjectKind::Text {
+            fill: None,
             text: "First".into(),
             style: TextStyle {
                 size: 48.0,
@@ -392,6 +394,7 @@ fn a1_4_multi_select_mixed_sizes_and_shape_text() {
             h: 60.0,
         },
         ObjectKind::Text {
+            fill: None,
             text: "Second".into(),
             style: TextStyle {
                 size: 24.0,
@@ -439,7 +442,7 @@ fn a1_4_multi_select_mixed_sizes_and_shape_text() {
     let mut h = TestHarness::new(course);
     h.editor.selection.slide = "s-intro".into();
     h.editor.selection.set_many(["t1", "t2"]);
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 
@@ -504,6 +507,7 @@ fn a1_6_line_spacing_custom_enter_blur_and_presets() {
             h: 120.0,
         },
         ObjectKind::Text {
+            fill: None,
             text: "Para 1\nPara 2".into(),
             style: TextStyle::default(),
             runs: Vec::new(),
@@ -519,7 +523,7 @@ fn a1_6_line_spacing_custom_enter_blur_and_presets() {
     let mut h = TestHarness::new(course);
     h.editor.selection.slide = "s-intro".into();
     h.editor.selection.object = Some("body".into());
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 
@@ -595,6 +599,7 @@ fn a1_5_inline_edit_partial_substring_selection() {
             h: 80.0,
         },
         ObjectKind::Text {
+            fill: None,
             text: "Hello World".into(),
             style: TextStyle {
                 size: 24.0,
@@ -613,7 +618,7 @@ fn a1_5_inline_edit_partial_substring_selection() {
     let mut h = TestHarness::new(course);
     h.editor.selection.slide = "s-intro".into();
     h.editor.selection.object = Some("hw".into());
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 
@@ -667,7 +672,7 @@ fn a1_8_text_box_on_slide_layer_and_master_slide() {
     h.editor.selection.slide = "s-intro".into();
     h.editor.selection.layer = Some("about".into());
     h.editor.selection.object = Some("about-text".into());
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 
@@ -760,6 +765,7 @@ fn a1_9_rapid_selection_switch_while_numeric_field_focused_no_bleed() {
             h: 60.0,
         },
         ObjectKind::Text {
+            fill: None,
             text: "Box A".into(),
             style: TextStyle {
                 size: 48.0,
@@ -782,6 +788,7 @@ fn a1_9_rapid_selection_switch_while_numeric_field_focused_no_bleed() {
             h: 60.0,
         },
         ObjectKind::Text {
+            fill: None,
             text: "Box B".into(),
             style: TextStyle {
                 size: 18.0,
@@ -800,7 +807,7 @@ fn a1_9_rapid_selection_switch_while_numeric_field_focused_no_bleed() {
     let mut h = TestHarness::new(course);
     h.editor.selection.slide = "s-intro".into();
     h.editor.selection.object = Some("t1".into());
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 
@@ -848,7 +855,7 @@ fn a1_7_extreme_boundary_and_hostile_numeric_inputs() {
     let mut h = TestHarness::new(hello());
     h.editor.selection.slide = "s-intro".into();
     h.editor.selection.object = Some("title".into());
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 

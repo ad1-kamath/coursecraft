@@ -3009,7 +3009,7 @@ fn question_set_kind_drag_drop_never_picks_the_submit_button() {
     );
     let q = quiz(&s);
     assert_eq!(q.drag_items[0].item, a);
-    assert_eq!(q.drag_items[0].target, b);
+    assert_eq!(q.drag_items[0].target.as_ref(), Some(&b));
     assert!(!q.drag_items.iter().any(|d| d.item == submit));
     assert!(!q.drop_targets.contains(&submit));
 }
@@ -3076,7 +3076,7 @@ fn question_update_drag_item_can_change_the_dragged_object() {
     );
     assert_eq!(quiz(&s).drag_items[0].item, spare);
     // The target, the old item's replacement and unknown objects are refused.
-    for bad in [first.target.clone(), "nope".to_owned()] {
+    for bad in [first.target.clone().expect("target"), "nope".to_owned()] {
         assert!(
             s.execute(
                 "question.update_drag_item",
@@ -3088,6 +3088,50 @@ fn question_update_drag_item_can_change_the_dragged_object() {
     assert_eq!(quiz(&s).drag_items[0].item, spare);
     ok(&mut s, "edit.undo", json!({}));
     assert_eq!(quiz(&s).drag_items[0].item, first.item);
+}
+
+#[test]
+fn a_drag_item_target_may_be_cleared_but_not_every_one() {
+    let mut s = mc_session();
+    let extra = add_rect(&mut s, 500.0);
+    ok(
+        &mut s,
+        "question.set_kind",
+        json!({ "slide": "slide1", "kind": "drag_drop" }),
+    );
+    let item = quiz(&s).drag_items[0].item.clone();
+    let clear = json!({ "slide": "slide1", "item": item, "target": null });
+    assert!(s.execute("question.update_drag_item", &clear).is_err());
+    ok(
+        &mut s,
+        "question.add_drag_item",
+        json!({ "slide": "slide1", "item": extra, "target": null }),
+    );
+    let q = quiz(&s);
+    assert_eq!(q.drag_items.len(), 2);
+    assert_eq!(q.drag_items[1].target, None);
+    assert_eq!(q.drop_targets.len(), 1);
+}
+
+#[test]
+fn the_bar_submit_setting_and_override_are_commands_and_spare_a_second_button() {
+    let mut s = mc_session();
+    ok(&mut s, "course.set_player", json!({ "show_submit": true }));
+    assert!(s.course.player.show_submit);
+    ok(
+        &mut s,
+        "slide.set_player_overrides",
+        json!({ "slide": "slide1", "show_submit": false }),
+    );
+    let slide = s.course.slide("slide1").unwrap();
+    assert!(!s.course.bar_submits(slide));
+    ok(
+        &mut s,
+        "course.clear_slide_player_overrides",
+        json!({ "field": "show_submit" }),
+    );
+    let slide = s.course.slide("slide1").unwrap();
+    assert!(s.course.bar_submits(slide));
 }
 
 #[test]
@@ -3155,7 +3199,7 @@ fn question_drag_drop_lifecycle_and_undo() {
         "question.update_drag_item",
         json!({ "slide": "slide1", "item": item_id, "target": obj3 }),
     );
-    assert_eq!(quiz(&s).drag_items[0].target, obj3);
+    assert_eq!(quiz(&s).drag_items[0].target.as_deref(), Some(&*obj3));
     assert!(quiz(&s).drop_targets.contains(&obj3));
 
     // Set options
@@ -12531,7 +12575,7 @@ fn registry_labels_and_menu_leaves_use_sentence_case() {
     };
 
     let cmds = crate::registry();
-    assert_eq!(cmds.len(), 271, "unexpected registry command count");
+    assert_eq!(cmds.len(), 272, "unexpected registry command count");
 
     for cmd in cmds {
         check_phrase(cmd.label, &format!("label for {}", cmd.id));
@@ -14055,7 +14099,7 @@ fn r5_01_registry_golden_lock() {
     use crate::delta::UndoScope;
 
     let reg = registry();
-    assert_eq!(reg.len(), 271);
+    assert_eq!(reg.len(), 272);
 
     const EXPECTED: &[(&str, bool, UndoScope, bool)] = &[
         ("course.info", false, UndoScope::FullCourse, false),
@@ -14348,6 +14392,7 @@ fn r5_01_registry_golden_lock() {
         ("text.set", true, UndoScope::SingleSlide, true),
         ("text.style_range", true, UndoScope::SingleSlide, true),
         ("text.clear_formatting", true, UndoScope::SingleSlide, true),
+        ("text.set_fill", true, UndoScope::SingleSlide, true),
         ("text.change_case", true, UndoScope::SingleSlide, true),
         ("text.set_paragraph", true, UndoScope::SingleSlide, true),
         ("text.set_paragraphs", true, UndoScope::SingleSlide, true),
@@ -14644,10 +14689,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 40_677, "registry golden table byte length");
+    assert_eq!(table.len(), 40_900, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        10_666_898_619_965_189_460,
+        17_042_364_746_007_281_556,
         "registry golden table FNV-1a hash"
     );
 }
@@ -20945,6 +20990,15 @@ fn m92_t3_table_set_options_four_flags_and_undo() {
                 }
             )
         }),
+        ("plain_header", |k| {
+            matches!(
+                k,
+                coursecraft_course::ObjectKind::Table {
+                    plain_header: true,
+                    ..
+                }
+            )
+        }),
     ] {
         let mut params = json!({ "slide": "slide1", "object": id });
         params[field] = json!(true);
@@ -22939,4 +22993,106 @@ fn m103_s4_sync_to_transcript_skips_locked_object() {
     let (free, _) = slide.object("free1").expect("free1");
     assert_eq!(free.timing.start_ms, 5000, "unlocked object still syncs");
     assert_eq!(free.timing.end_ms, Some(9000));
+}
+
+#[test]
+fn text_set_fill_fills_text_boxes_and_shapes_in_one_undo_step() {
+    let mut s = Session::blank("Fill");
+    let add = |s: &mut Session, kind: Json| {
+        ok(
+            s,
+            "object.add",
+            json!({ "slide": "slide1", "kind": kind, "frame": { "x": 10, "y": 10, "w": 200, "h": 80 } }),
+        )["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let text = add(&mut s, json!({ "type": "text", "text": "Title" }));
+    let shape = add(
+        &mut s,
+        json!({ "type": "shape", "shape": "rectangle", "fill": "#FFFFFF",
+                "fill_style": { "type": "linear", "angle": 0, "stops": [
+                    { "color": "#FF0000", "position": 0 }, { "color": "#0000FF", "position": 1 } ] } }),
+    );
+    let before = s.undo_len();
+    let out = ok(
+        &mut s,
+        "text.set_fill",
+        json!({ "slide": "slide1", "objects": [text.clone(), shape.clone()], "fill": "#D70064" }),
+    );
+    assert_eq!(out["changed"], 2);
+    assert_eq!(s.undo_len(), before + 1);
+    let kind = |s: &Session, id: &str| {
+        s.course
+            .slide("slide1")
+            .unwrap()
+            .object(id)
+            .unwrap()
+            .0
+            .kind
+            .clone()
+    };
+    assert!(
+        matches!(kind(&s, &text), ObjectKind::Text { fill: Some(ref c), .. } if c.0 == "#D70064")
+    );
+    assert!(matches!(
+        kind(&s, &shape),
+        ObjectKind::Shape { ref fill, fill_style: None, .. } if fill.0 == "#D70064"
+    ));
+    // The saved course keeps the text fill.
+    let saved = s.course.to_json().unwrap();
+    assert!(saved.contains("\"fill\": \"#D70064\""), "{saved}");
+
+    // A repeat changes nothing and leaves no undo step.
+    let undo = s.undo_len();
+    ok(
+        &mut s,
+        "text.set_fill",
+        json!({ "slide": "slide1", "object": text.clone(), "fill": "#D70064" }),
+    );
+    assert_eq!(s.undo_len(), undo);
+
+    // null clears it; undo brings it back.
+    ok(
+        &mut s,
+        "text.set_fill",
+        json!({ "slide": "slide1", "object": text.clone(), "fill": null }),
+    );
+    assert!(matches!(
+        kind(&s, &text),
+        ObjectKind::Text { fill: None, .. }
+    ));
+    s.undo().unwrap();
+    assert!(matches!(
+        kind(&s, &text),
+        ObjectKind::Text { fill: Some(_), .. }
+    ));
+
+    // Bad colours and other kinds are refused.
+    assert!(
+        s.execute(
+            "text.set_fill",
+            &json!({ "slide": "slide1", "object": text, "fill": "pink" })
+        )
+        .is_err()
+    );
+    let button = add(
+        &mut s,
+        json!({ "type": "button", "label": "Go", "fill": "#2F6FEB" }),
+    );
+    assert!(
+        s.execute(
+            "text.set_fill",
+            &json!({ "slide": "slide1", "object": button, "fill": "#000000" })
+        )
+        .is_err()
+    );
+    assert!(
+        s.execute(
+            "text.set_fill",
+            &json!({ "slide": "slide1", "object": shape })
+        )
+        .is_err()
+    );
 }

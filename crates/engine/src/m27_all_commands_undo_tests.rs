@@ -61,6 +61,7 @@ fn base_object(id: &str, kind: ObjectKind, frame: Rect) -> Object {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     }
 }
 
@@ -68,6 +69,7 @@ fn make_text_obj(id: &str, text: &str, x: f32, y: f32) -> Object {
     base_object(
         id,
         ObjectKind::Text {
+            fill: None,
             text: text.into(),
             style: TextStyle::default(),
             runs: Vec::new(),
@@ -187,6 +189,7 @@ fn make_empty_question(kind: QuestionKind, prompt: &str) -> Question {
         return_if_wrong: false,
         one_per_target: true,
         drop_states_on_submit: false,
+        object_feedback: Vec::new(),
         correct_when: None,
         frame: None,
         prompt_object: None,
@@ -234,6 +237,7 @@ fn make_table_obj(id: &str) -> Object {
             ],
             borders: TableBorders::default(),
             header_row: false,
+            plain_header: false,
             total_row: false,
             first_column: false,
             last_column: false,
@@ -1222,11 +1226,11 @@ fn fixture_session() -> Session {
     q_dnd.drag_items = vec![
         DragItem {
             item: "dnd_item1".into(),
-            target: "dnd_target1".into(),
+            target: Some("dnd_target1".into()),
         },
         DragItem {
             item: "dnd_item2".into(),
-            target: "dnd_target2".into(),
+            target: Some("dnd_target2".into()),
         },
     ];
     q_dnd.drop_targets = vec!["dnd_target1".into(), "dnd_target2".into()];
@@ -1933,6 +1937,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         (
             "text.clear_formatting",
             json!({ "slide": "slide1", "object": "obj_text", "start": 0, "end": 0 }),
+        ),
+        (
+            "text.set_fill",
+            json!({ "slide": "slide1", "object": "obj_text", "fill": "#D70064" }),
         ),
         (
             "text.change_case",

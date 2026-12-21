@@ -301,7 +301,7 @@ fn creating_a_master_leaves_feedback_layouts() {
 fn the_slide_inspector_hides_slide_settings_in_feedback_layouts() {
     let mut h = harness();
     dispatch(&mut h, UiAction::FeedbackLayouts);
-    h.editor.ui.inspector_tab = crate::InspectorTab::Slide;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Slide;
     h.idle_frame();
     h.idle_frame();
     for hidden in [

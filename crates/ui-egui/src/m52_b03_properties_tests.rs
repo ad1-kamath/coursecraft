@@ -2,7 +2,7 @@
 //! text edits before selection/state sync and before save/undo, without
 //! re-committing stale buffers after an external undo/redo.
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use coursecraft_course::{Course, CropRect, ObjectKind};
 use serde_json::json;
@@ -62,7 +62,7 @@ fn two_slide_course() -> Course {
 #[test]
 fn m52_b03_slide_notes_preserved_when_clicking_another_slide_or_object() {
     let mut h = TestHarness::new(two_slide_course());
-    h.editor.ui.inspector_tab = InspectorTab::Slide;
+    h.editor.ui.properties_tab = PropertiesTab::Slide;
     h.frame(vec![]);
 
     h.editor.ui.properties.slide_notes = "Edited notes on slide 1".to_owned();
@@ -79,7 +79,7 @@ fn m52_b03_slide_notes_preserved_when_clicking_another_slide_or_object() {
 #[test]
 fn m52_b03_object_inspector_fields_preserved_when_selecting_another_object() {
     let mut h = TestHarness::new(two_slide_course());
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.editor.selection.object = Some("img1".to_owned());
     h.frame(vec![]);
 
@@ -133,7 +133,7 @@ fn m52_b03_object_inspector_fields_preserved_when_selecting_another_object() {
 #[test]
 fn m52_b03_undo_does_not_recommit_stale_properties_buffer() {
     let mut h = TestHarness::new(two_slide_course());
-    h.editor.ui.inspector_tab = InspectorTab::Slide;
+    h.editor.ui.properties_tab = PropertiesTab::Slide;
     h.frame(vec![]);
 
     // Commit an edit to slide 1 notes.
@@ -172,7 +172,7 @@ fn m52_b03_undo_does_not_recommit_stale_properties_buffer() {
 #[test]
 fn m52_b03_flush_pending_edits_commits_inspector_before_save() {
     let mut h = TestHarness::new(two_slide_course());
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.editor.selection.object = Some("img1".to_owned());
     h.frame(vec![]);
 
@@ -225,7 +225,7 @@ fn m52_b03_state_extra_and_slide_notes_both_flush_and_deselect_flushes() {
     if let Some(session) = h.editor.ui.editing_state.as_mut() {
         session.selected_extra = Some("extra_1".to_owned());
     }
-    h.editor.ui.inspector_tab = InspectorTab::Format;
+    h.editor.ui.properties_tab = PropertiesTab::Object;
     h.frame(vec![]);
 
     // Edit both a StateExtra buffer and slide_notes, then flush: BOTH must commit.
@@ -262,7 +262,7 @@ fn m52_b03_unmodified_whitespace_notes_do_not_create_phantom_edit() {
     let mut course = two_slide_course();
     course.scenes[0].slides[0].notes = "Loaded notes with trailing newline\n".to_owned();
     let mut h = TestHarness::new(course);
-    h.editor.ui.inspector_tab = InspectorTab::Slide;
+    h.editor.ui.properties_tab = PropertiesTab::Slide;
     h.frame(vec![]);
     let rev_before = h.editor.session.revision;
 
@@ -281,7 +281,7 @@ fn m52_b03_unmodified_whitespace_notes_do_not_create_phantom_edit() {
 #[test]
 fn m52_b03_empty_course_title_does_not_abort_other_flushed_edits() {
     let mut h = TestHarness::new(two_slide_course());
-    h.editor.ui.inspector_tab = InspectorTab::Course;
+    h.editor.ui.properties_tab = PropertiesTab::Course;
     h.frame(vec![]);
 
     // Clearing course_title to empty is invalid for course.update; it must be skipped

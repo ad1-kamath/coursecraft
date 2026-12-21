@@ -223,6 +223,7 @@ fn pictures_find_their_file_through_the_library_hash() {
         "extension from the bytes, not the part name"
     );
     assert_eq!(alt, "A dot");
+    assert!(pic.stretch, "Storyline stretches a picture to its loc");
     assert_eq!(imported.media.len(), 1);
     assert_eq!(imported.media[0].1, PNG_1X1);
 }
@@ -399,6 +400,66 @@ fn emphasize_plays_the_emphasis_stored_on_its_target() {
 }
 
 #[test]
+fn the_end_of_an_emphasis_animation_and_internal_triggers_make_no_trigger() {
+    // `OnAnimationComplete` naming an emphasis animation: the runtime has no such
+    // event, and read as the end of the entrance it would fire at once. A
+    // `type="internal"` trigger (`fakeTrigger`) is the editor's own: the player
+    // never runs it.
+    const PULSE: &str = "22222222-0000-0000-0000-00000000e001";
+    let done = format!(
+        r#"<trig type="user"><data event="OnAnimationComplete" action="Move" actSubType="next"><slide showNav="false" /><other animationG="{PULSE}" time="PT0S" /></data><condLst /></trig>"#
+    );
+    let fake = r#"<trig name="fakeTrigger" type="internal"><data event="OnStart" action="jumpToSlide" actSubType="next"><slide showNav="false" /></data><condLst /></trig>"#;
+    let slide = slide_a()
+        .replace(
+            &format!(r#"<btn g="{BUTTON}" name="Next">"#),
+            &format!(
+                r#"<btn g="{BUTTON}" name="Next"><animEffect><emphAnims><pulseEmphasisAnimation g="{PULSE}" dur="PT0.75S" amt="high" eas="out" /></emphAnims></animEffect>"#
+            ),
+        )
+        .replace(
+            "<trigLst>\n      <trig",
+            &format!("<trigLst>{done}{fake}\n      <trig"),
+        );
+    assert_ne!(slide, slide_a(), "the test markup was found");
+    let plain = import_story(&package_with_slide(PNG_1X1, &slide_a()), "T").unwrap();
+    let imported = import_story(&package_with_slide(PNG_1X1, &slide), "T").unwrap();
+    assert_eq!(
+        imported.course.scenes[0].slides[0].triggers.len(),
+        plain.course.scenes[0].slides[0].triggers.len(),
+        "neither makes a trigger"
+    );
+    assert!(imported.report.notes.iter().any(|n| {
+        n.kind == NoteKind::Trigger
+            && n.detail
+                .contains("OnAnimationComplete of an emphasis animation")
+    }));
+    assert!(
+        !imported
+            .report
+            .notes
+            .iter()
+            .any(|n| n.detail.contains("fakeTrigger"))
+    );
+}
+
+#[test]
+fn a_title_linked_to_a_missing_placeholder_finds_its_layout_title_by_kind() {
+    // The slide's title names a placeholder GUID no layout has; the layout holds
+    // one title placeholder, with the theme's default box, and the title keeps it.
+    let layout = r#"<ph g="pht"><bG><solidFill><clr /></solidFill></bG><loc l="0" t="0" r="100" b="20" /><ph type="title" /></ph>"#;
+    let slide = r#"<textBox g="title" name="Title"><bG><lineStyle w="0" /></bG><loc l="64" t="43" r="183" b="92" /><text>Exercise</text><ph g="99999999-0000-0000-0000-000000000000" type="title" /><plain>Exercise</plain></textBox>"#;
+    let c = import_story(&themed_package_with("", "", ["", layout, slide]), "T")
+        .unwrap()
+        .course;
+    let title = &c.scenes[0].slides[0].objects[0];
+    let ObjectKind::Shape { fill, .. } = &title.kind else {
+        panic!("a boxed text: {:?}", title.kind)
+    };
+    assert_eq!(fill.0, "#4F81BD", "the theme accent");
+}
+
+#[test]
 fn what_has_no_equivalent_is_reported_not_imported() {
     let report = import_story(&package(), "T").unwrap().report;
     assert!(
@@ -565,6 +626,11 @@ fn slides_inherit_the_background_of_their_layout_or_master() {
 /// A pill button whose Normal state carries its own look, and a text that flies in
 /// along a reversed path with letter spacing.
 fn styled_package() -> Vec<u8> {
+    styled_package_with(r#"<p><tmCtxLst><paraTmCtx start="2250" dur="750" /></tmCtxLst></p>"#)
+}
+
+/// The styled slide with `peek_paragraphs` as the `parLst` of the "Peek" text box.
+fn styled_package_with(peek_paragraphs: &str) -> Vec<u8> {
     let normal = esc(
         r##"<Document><Content><Block><Style /><Span Text="Start"><Style FontSize="10" ForegroundColor="#000000" /></Span></Block></Content></Document>"##,
     );
@@ -594,7 +660,7 @@ fn styled_package() -> Vec<u8> {
   <linePath g="m1" shapeG="t1" aniDur="PT1S" reverse="true"><loc l="0" t="0" r="0" b="90" /></linePath>
   <textBox g="t2" name="Peek"><tmCtxLst><txtTmCtx start="1000" dur="2000" /></tmCtxLst><loc l="100" t="300" r="600" b="360" /><text>{spaced}</text>
     <animEffect><entr><wipe dur="PT0.5S" lvl="txt1" dir="none" wd="t" /></entr></animEffect>
-    <parLst><p><tmCtxLst><paraTmCtx start="2250" dur="750" /></tmCtxLst></p></parLst>
+    <parLst>{peek_paragraphs}</parLst>
     <trigLst><trig type="user"><data event="OnStart" action="Move"><other moveG="t2" motionPathG="m2" time="PT0S" /></data><condLst /></trig></trigLst></textBox>
   <linePath g="m2" shapeG="t2" aniDur="PT1S" reverse="true" easingType="cubic" easingDir="out"><loc l="0" t="0" r="1" b="-88" /></linePath>
   <textBox g="t3" name="Paras" state="107047"><tmCtxLst><txtTmCtx start="5000" dur="2000" /></tmCtxLst><loc l="0" t="0" r="400" b="100" /><text>{spaced}</text>
@@ -688,6 +754,38 @@ fn a_path_that_brings_its_object_in_becomes_the_entrance() {
             .any(|tr| format!("{:?}", tr.action).contains("MoveOnPath")
                 && format!("{:?}", tr.action).contains(&t.id)),
         "the move trigger is folded too"
+    );
+}
+
+#[test]
+fn a_folded_entrance_keeps_playing_by_paragraph() {
+    let c = import_story(&styled_package(), "T").unwrap().course;
+    let entrance = c.scenes[0].slides[0].objects[2].entrance.as_ref().unwrap();
+    assert_eq!(entrance.effect.id, "float_peek");
+    assert_eq!(entrance.sequence, coursecraft_course::Sequence::ByParagraph);
+}
+
+#[test]
+fn paragraphs_with_their_own_starts_keep_the_path_that_brings_the_object_in() {
+    let package = styled_package_with(
+        r#"<p start="0"><tmCtxLst><paraTmCtx start="2250" /></tmCtxLst></p><p start="5"><tmCtxLst><paraTmCtx start="4250" /></tmCtxLst></p>"#,
+    );
+    let c = import_story(&package, "T").unwrap().course;
+    let t = &c.scenes[0].slides[0].objects[2];
+    let entrance = t.entrance.as_ref().unwrap();
+    assert_eq!(
+        entrance.effect.id, "wipe",
+        "not folded into Float & peek in"
+    );
+    assert_eq!(entrance.sequence, coursecraft_course::Sequence::ByParagraph);
+    assert_eq!(
+        entrance.paragraph_starts_ms.as_deref(),
+        Some([0, 2000].as_slice())
+    );
+    assert_eq!(
+        t.motion_paths.len(),
+        1,
+        "the path still moves the object in"
     );
 }
 
@@ -993,6 +1091,7 @@ fn a_table_keeps_its_grid_cell_looks_and_merges() {
         rows,
         banded_rows,
         header_row,
+        plain_header,
         style,
         ..
     } = &table.kind
@@ -1002,7 +1101,10 @@ fn a_table_keeps_its_grid_cell_looks_and_merges() {
     assert_eq!(columns.len(), 2);
     assert!((columns[0] - 1.0 / 3.0).abs() < 0.001);
     assert!((rows[0].height - 0.75).abs() < 0.001);
-    assert!(*banded_rows && !*header_row && style.is_none());
+    assert!(
+        !*banded_rows && !*header_row && !*plain_header && style.is_none(),
+        "the cells carry the look"
+    );
     let head = &rows[0].cells[0];
     assert_eq!(head.text, "Compito");
     assert_eq!(head.col_span, 2);
@@ -1371,6 +1473,117 @@ fn picture_backgrounds_shadows_corner_cuts_and_flips_import() {
             ..
         }
     ));
+}
+
+#[test]
+fn lines_and_arrow_connectors_import_as_paths_with_width_and_heads() {
+    use coursecraft_course::LineEnd;
+    let shapes = r#"
+  <line g="l1" name="Rule"><loc l="100" t="50" r="300" b="50" />
+    <bG><solidLine><clr><srgbClr val="333333" /></clr></solidLine>
+      <lineStyle w="2" dash="sld"><arrow scale="1"><begin type="none" /><end type="none" /></arrow></lineStyle></bG></line>
+  <arrow g="a1" name="Down"><loc l="200" t="60" r="200" b="120" />
+    <bG><solidLine><clr><srgbClr val="333333" /></clr></solidLine>
+      <lineStyle w="3" dash="sld"><arrow scale="0.5"><begin type="oval" /><end type="triangle" sz="size9" /></arrow></lineStyle></bG></arrow>"#;
+    let imported = import_story(&one_slide("", shapes), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let by_name = |n: &str| s.objects.iter().find(|o| o.name == n).expect(n);
+
+    let ObjectKind::Path { path: rule } = &by_name("Rule").kind else {
+        panic!("a line is a path")
+    };
+    assert_eq!(rule.points.len(), 2);
+    assert!((rule.points[0].y - 0.5).abs() < 1e-6 && (rule.points[1].x - 1.0).abs() < 1e-6);
+    assert!(
+        (rule.outline.width - 2.0).abs() < 1e-6,
+        "lineStyle@w is the width"
+    );
+    assert_eq!(rule.outline.color.0, "#333333");
+    assert_eq!(
+        (rule.start_end, rule.end_end),
+        (LineEnd::None, LineEnd::None)
+    );
+
+    let down = by_name("Down");
+    let ObjectKind::Path { path: arrow } = &down.kind else {
+        panic!("an arrow connector is a path")
+    };
+    assert!((arrow.points[0].x - 0.5).abs() < 1e-6 && arrow.points[1].y > arrow.points[0].y);
+    assert!((arrow.outline.width - 3.0).abs() < 1e-6);
+    assert_eq!(arrow.start_end, LineEnd::Dot);
+    assert_eq!(arrow.end_end, LineEnd::Arrow);
+    assert!((down.frame.h - 60.0).abs() < 1e-3);
+    assert!(
+        !format!("{:?}", imported.report.notes).contains("arrow object"),
+        "arrows are no longer reported as left out"
+    );
+}
+
+#[test]
+fn block_arc_sweep_and_drawn_shape_text_defaults_import() {
+    use coursecraft_course::{Align, ShapeKind};
+    let plain = esc(
+        r#"<Document><Content><Block><Span Text="Label"><Style FontSize="12" /></Span></Block></Content></Document>"#,
+    );
+    let shapes = format!(
+        r#"
+  <blockArc g="a1" name="Band" defHorzAlign="l" horzAlign="not"><loc l="100" t="100" r="300" b="300" />
+    <bG><noFill /><solidLine><clr><srgbClr val="AA0000" /></clr></solidLine></bG>
+    <prstGeom><blockArc vertexSet="true" angle1="300" angle2="60" radius="0.2" /></prstGeom></blockArc>
+  <rect g="r1" name="Centred" defHorzAlign="l" horzAlign="not"><loc l="10" t="10" r="200" b="40" />
+    <bG><solidFill><clr><srgbClr val="AA0000" /></clr></solidFill><foreClr><srgbClr val="FFFFFF" /></foreClr></bG>
+    <text>{plain}</text></rect>
+  <rect g="r2" name="Left" defHorzAlign="l" horzAlign="l"><loc l="10" t="50" r="200" b="80" />
+    <bG><foreClr><srgbClr val="00FF00" /></foreClr></bG>
+    <text>{plain}</text></rect>
+  <textBox g="t1" name="Box" defHorzAlign="l" horzAlign="not"><loc l="10" t="90" r="200" b="120" />
+    <bG><noFill /><noLine /><foreClr><srgbClr val="00FF00" /></foreClr></bG>
+    <text>{plain}</text></textBox>"#
+    );
+    let imported = import_story(&one_slide("", &shapes), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let by_name = |n: &str| s.objects.iter().find(|o| o.name == n).expect(n);
+
+    let ObjectKind::Shape { shape, adjust, .. } = &by_name("Band").kind else {
+        panic!("a shape")
+    };
+    assert_eq!(*shape, ShapeKind::BlockArc);
+    assert_eq!(adjust.len(), 3);
+    assert!(
+        (adjust[0] - 0.2).abs() < 1e-6,
+        "radius is the band's thickness"
+    );
+    assert!((adjust[1] - 300f32.to_radians()).abs() < 1e-4);
+    assert!(
+        (adjust[2] - 420f32.to_radians()).abs() < 1e-4,
+        "an end before the start wraps past a full turn: {adjust:?}"
+    );
+
+    let text_of = |n: &str| match &by_name(n).kind {
+        ObjectKind::Shape { text: Some(t), .. } => t.style.clone(),
+        other => panic!("{n}: shape text, got {other:?}"),
+    };
+    let centred = text_of("Centred");
+    assert_eq!(
+        centred.align,
+        Align::Center,
+        "a drawn shape centres by default"
+    );
+    assert_eq!(
+        centred.color.0, "#FFFFFF",
+        "foreClr colours a drawn shape's text"
+    );
+    let left = text_of("Left");
+    assert_eq!(left.align, Align::Left, "horzAlign l keeps it left");
+    assert_eq!(left.color.0, "#00FF00");
+    let ObjectKind::Text { style, .. } = &by_name("Box").kind else {
+        panic!("a text box")
+    };
+    assert_eq!(style.align, Align::Left, "a text box stays left");
+    assert_ne!(
+        style.color.0, "#00FF00",
+        "foreClr does not colour a text box"
+    );
 }
 
 #[test]
@@ -1768,6 +1981,24 @@ fn a_text_box_with_a_fill_draws_its_box_as_a_rectangle() {
 }
 
 #[test]
+fn an_empty_solid_fill_colour_is_the_theme_accent() {
+    // `<solidFill><clr /></solidFill>`: Storyline draws the theme's default fill,
+    // `accent1` (the Office default here, as the test master has no colour list).
+    let body = esc(
+        r#"<Document><Content><Block><Span Text="Title"><Style FontSize="21" /></Span></Block></Content></Document>"#,
+    );
+    let shapes = format!(
+        r#"<textBox g="b" name="ZoneTexte 4"><bG><solidFill><clr /></solidFill><lineStyle w="0" /></bG><loc l="121" t="427" r="640" b="597" /><text>{body}</text></textBox>"#
+    );
+    let imported = import_story(&one_slide("", &shapes), "T").unwrap();
+    let c = serde_json::to_value(&imported.course).unwrap();
+    let boxed = &c["scenes"][0]["slides"][0]["objects"][0]["kind"];
+    assert_eq!(boxed["type"], "shape");
+    assert_eq!(boxed["fill"], "#4F81BD");
+    assert_eq!(boxed["text"]["text"], "Title");
+}
+
+#[test]
 fn a_state_copy_brings_its_outline_text_area_empty_text_and_vector_extras() {
     let num = esc(
         r#"<Document><Content><Block><Style StyleKey="Button" /><Span Text="1"><Style FontSize="12" /></Span></Block></Content></Document>"#,
@@ -1846,6 +2077,54 @@ fn a_true_false_question_lists_its_rows_top_down_and_keeps_choice_clicks() {
     )));
 }
 
+/// An item whose match is empty, or names nothing on the slide, belongs on no
+/// target. One that names an object the importer left out still drops the question.
+#[test]
+fn a_drag_item_with_no_target_becomes_a_distractor() {
+    let slide = |other: &str| {
+        let shapes = format!(
+            r#"<dragDropIntr g="q"><loc l="30" t="30" r="1890" b="1050" /><intrProps attempts="two" corPts="10" />
+<choices><intrFreeChoice shpG="ia" matchShpG="ta" /><intrFreeChoice shpG="ib" matchShpG="00000000-0000-0000-0000-000000000000" /><intrFreeChoice shpG="ic" matchShpG="{other}" /></choices>
+<dragDrop onlyOne="true" /></dragDropIntr>
+<rect g="ia" name="A"><loc l="0" t="0" r="50" b="50" /></rect><rect g="ib" name="B"><loc l="60" t="0" r="110" b="50" /></rect>
+<rect g="ic" name="C"><loc l="120" t="0" r="170" b="50" /></rect><rect g="ta" name="T"><loc l="0" t="200" r="50" b="250" /></rect>
+<unknownThing g="gone" name="X"><loc l="0" t="300" r="50" b="350" /></unknownThing>"#
+        );
+        import_story(&one_slide("", &shapes), "T").unwrap().course
+    };
+    let course = slide("nowhere");
+    let q = course.scenes[0].slides[0].question.as_ref().expect("kept");
+    let has_target: Vec<bool> = q.drag_items.iter().map(|d| d.target.is_some()).collect();
+    assert_eq!(has_target, vec![true, false, false]);
+    assert_eq!(q.drop_targets.len(), 1);
+    assert!(slide("gone").scenes[0].slides[0].question.is_none());
+}
+
+/// A question slide submits with the player's own button: it shows on the bar, its
+/// own trigger needs no copy, and another action on it runs on submit.
+#[test]
+fn a_question_slide_shows_the_player_submit_button_and_keeps_its_triggers() {
+    use coursecraft_course::Action;
+    let shapes = r#"<dragDropIntr g="q"><loc l="30" t="30" r="1890" b="1050" /><intrProps attempts="two" corPts="10" subm="plyr" />
+<choices><intrFreeChoice shpG="ia" matchShpG="ta" /></choices><dragDrop onlyOne="true" /></dragDropIntr>
+<rect g="ia" name="A"><loc l="0" t="0" r="50" b="50" /></rect><rect g="ta" name="T"><loc l="0" t="200" r="50" b="250" /></rect>"#;
+    let head = r#"<navData prev="false" next="false" submit="true" /><trigLst>
+<trig type="user"><data event="OnClick" action="submitInteraction"><interaction submitG="q" /><frame actionG="ded656e9-96d2-4bb0-825c-2290fa8c4a2b" /></data></trig>
+<trig type="user"><data event="OnClick" action="changeShapeState"><shape setStateG="ta" setStateName="Hidden" /><frame actionG="ded656e9-96d2-4bb0-825c-2290fa8c4a2b" /></data></trig>
+</trigLst>"#;
+    let imported = import_story(&one_slide(head, shapes), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let own = s.player.as_ref().expect("player settings");
+    assert_eq!((own.show_nav, own.show_submit), (Some(false), Some(true)));
+    assert!(imported.course.bar_submits(s));
+    assert_eq!(s.triggers.len(), 1, "{:?}", s.triggers);
+    assert_eq!(s.triggers[0].when, Event::Submit);
+    assert!(matches!(s.triggers[0].action, Action::ChangeState { .. }));
+    // Without a question there is nothing to submit.
+    let plain = import_story(&one_slide(r#"<navData submit="true" />"#, ""), "T").unwrap();
+    assert!(plain.course.scenes[0].slides[0].player.is_none());
+}
+
 #[test]
 fn a_drag_and_drop_question_pairs_items_with_targets_and_keeps_drop_triggers() {
     use coursecraft_course::{Action, QuestionKind};
@@ -1893,8 +2172,8 @@ fn a_drag_and_drop_question_pairs_items_with_targets_and_keeps_drop_triggers() {
     assert_eq!(
         pairs,
         vec![
-            (id("Item ia"), id("Target ta")),
-            (id("Item ib"), id("Target tb"))
+            (id("Item ia"), Some(id("Target ta"))),
+            (id("Item ib"), Some(id("Target tb")))
         ]
     );
     assert_eq!(q.drop_targets, vec![id("Target ta"), id("Target tb")]);
@@ -2931,4 +3210,466 @@ fn a_member_left_behind_by_a_group_resize_draws_at_its_state_copy_size() {
     assert_eq!(size(fresh), (280.8, 270.0));
     let outside = by_name("Card c3");
     assert_eq!(size(outside), (374.4, 360.0));
+}
+
+#[test]
+fn a_by_paragraph_entrance_keeps_each_paragraphs_start() {
+    let c = import_story(&styled_package(), "T").unwrap().course;
+    let paras = c.scenes[0].slides[0]
+        .objects
+        .iter()
+        .find(|o| o.name == "Paras")
+        .unwrap();
+    assert_eq!(paras.timing.start_ms, 1500, "the first paragraph's start");
+    let entrance = paras.entrance.as_ref().unwrap();
+    assert_eq!(entrance.sequence, coursecraft_course::Sequence::ByParagraph);
+    assert_eq!(
+        entrance.paragraph_starts_ms.as_deref(),
+        Some([0, 1000].as_slice()),
+        "in reading order, from the object's start"
+    );
+}
+
+/// A one-slide package whose slide names no layout, with one master and layout
+/// that a feedback layer can name by the layout's `internalG`.
+fn feedback_layout_package(master: &str, layout: &str, slide: &str) -> Vec<u8> {
+    let rels = |body: &str| {
+        format!(
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{body}</Relationships>"#
+        )
+        .into_bytes()
+    };
+    zip(&[
+        (
+            "_rels/.rels",
+            rels(r#"<Relationship Type="main" Target="/story/story.xml" Id="R1" />"#),
+        ),
+        (
+            "story/story.xml",
+            br#"<story id="p"><sceneLst><scene g="s1" name="S"><sldIdLst><sldId>Rs</sldId></sldIdLst></scene></sceneLst></story>"#.to_vec(),
+        ),
+        (
+            "story/_rels/story.xml.rels",
+            rels(
+                r#"<Relationship Type="slide" Target="/story/slides/slide.xml" Id="Rs" /><Relationship Type="theme" Target="/story/theme/theme.xml" Id="Rt" />"#,
+            ),
+        ),
+        ("story/theme/theme.xml", b"<theme />".to_vec()),
+        (
+            "story/theme/_rels/theme.xml.rels",
+            rels(r#"<Relationship Type="slideMaster" Target="/story/slideMasters/slideMaster.xml" Id="Rm" />"#),
+        ),
+        ("story/slideMasters/slideMaster.xml", master.as_bytes().to_vec()),
+        (
+            "story/slideMasters/_rels/slideMaster.xml.rels",
+            rels(r#"<Relationship Type="slideLayout" Target="/story/slideLayouts/slideLayout.xml" Id="Rl" />"#),
+        ),
+        ("story/slideLayouts/slideLayout.xml", layout.as_bytes().to_vec()),
+        ("story/slides/slide.xml", slide.as_bytes().to_vec()),
+        ("[Content_Types].xml", b"<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\" />".to_vec()),
+    ])
+}
+
+#[test]
+fn a_pick_one_with_feedback_by_choice_shows_each_choices_layer_on_its_feedback_master() {
+    use coursecraft_course::{LineJoin, QuestionKind};
+    let master = r#"<master g="m1" name="Feedback" role="Feedback"><bg><solidFill><clr><srgbClr val="FFFFFF" /><alpha val="71000" /></clr></solidFill></bg><shapeLst><rect g="box" name="Box"><loc l="100" t="80" r="600" b="320" /><bG><solidFill><clr><srgbClr val="FFFFFF" /></clr></solidFill></bG></rect></shapeLst></master>"#;
+    let layout = r#"<layout g="66666666-0000-0000-0000-000000000001" internalG="66666666-0000-0000-0000-000000000002" name="Correct Feedback"><shapeLst><freeForm g="tick" name="Tick"><loc l="340" t="110" r="380" b="140" /><bG><noFill /><solidLine><clr><srgbClr val="FFFFFF" /></clr></solidLine><lineStyle w="5" join="rnd" /></bG><pts><pt x="0" y="0.5" /><pt x="0.3" y="1" /><pt x="1" y="0" /></pts></freeForm></shapeLst></layout>"#;
+    let choice = |g: &str, left: u32| {
+        format!(
+            r#"<rect g="{g}" name="Choice {g}"><loc l="{left}" t="100" r="{}" b="200" /><bG><solidFill><clr><srgbClr val="D31145" /></clr></solidFill></bG><plain>Choice {g}</plain><stateLst><state name="Selected"><shapeLst><rect><loc l="0" t="0" r="100" b="100" /><bG><solidFill><clr><srgbClr val="333D47" /></clr></solidFill></bG></rect></shapeLst></state></stateLst></rect>"#,
+            left + 100
+        )
+    };
+    let slide = format!(
+        r#"<sld g="{SLIDE_A}" name="Test"><shapeLst><freePickOneIntr g="q"><loc l="0" t="0" r="10" b="10" /><intrProps feedbk="choice" attempts="unlimited" corPts="1" /><choices><intrFreeChoice shpG="c1"><scoringData correct="false" feedBkG="fbA" /></intrFreeChoice><intrFreeChoice shpG="c2"><scoringData correct="true" feedBkG="fbB" /></intrFreeChoice></choices></freePickOneIntr>{}{}</shapeLst><sldLayerLst><feedBackLayer g="fbA" layoutG="66666666-0000-0000-0000-000000000002" defaultName="Incorrect"><shapeLst><btn g="b1" name="Button" style="def"><loc l="0" t="0" r="185" b="30" /><plain>PLEASE TRY AGAIN!</plain></btn></shapeLst></feedBackLayer><feedBackLayer g="fbB" defaultName="Correct"><shapeLst /></feedBackLayer></sldLayerLst></sld>"#,
+        choice("c1", 30),
+        choice("c2", 200)
+    );
+    let imported = import_story(&feedback_layout_package(master, layout, &slide), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let q = s.question.as_ref().expect("a question");
+    assert_eq!(q.kind, QuestionKind::Freeform);
+    let by_name = |n: &str| s.objects.iter().find(|o| o.name == n).expect(n);
+    let feedback: Vec<(&str, &str)> = q
+        .object_feedback
+        .iter()
+        .map(|f| (f.object.as_str(), f.layer.as_str()))
+        .collect();
+    assert_eq!(
+        feedback,
+        vec![
+            (by_name("Choice c1").id.as_str(), s.layers[0].id.as_str()),
+            (by_name("Choice c2").id.as_str(), s.layers[1].id.as_str()),
+        ]
+    );
+
+    // The layer on the feedback layout: the master's wash and box, the layout's
+    // tick, then its own button at the published 11 pt.
+    let names: Vec<&str> = s.layers[0]
+        .objects
+        .iter()
+        .map(|o| o.name.as_str())
+        .collect();
+    assert_eq!(names, ["Layer background", "Box", "Tick", "Button"]);
+    let ObjectKind::Shape { fill, .. } = &s.layers[0].objects[0].kind else {
+        panic!("the wash is a rectangle")
+    };
+    assert_eq!(fill.0, "#FFFFFFB5");
+    let ObjectKind::Path { path: tick } = &s.layers[0].objects[2].kind else {
+        panic!("the tick is a path")
+    };
+    assert_eq!(tick.points.len(), 3);
+    assert!(!tick.closed);
+    assert!((tick.outline.width - 5.0).abs() < 1e-6);
+    assert_eq!(tick.outline.join, LineJoin::Round);
+    let ObjectKind::Shape {
+        text: Some(label), ..
+    } = &s.layers[0].objects[3].kind
+    else {
+        panic!("the button carries its label")
+    };
+    assert!(
+        (label.style.size - 14.7).abs() < 0.05,
+        "{}",
+        label.style.size
+    );
+    // A layer without a layout of its own draws only its own objects.
+    assert!(s.layers[1].objects.is_empty());
+    assert!(
+        !format!("{:?}", imported.report.notes).contains("freeform shape"),
+        "a straight-segment freeform is imported"
+    );
+}
+
+#[test]
+fn a_state_copy_of_a_stale_size_keeps_the_objects_text_area() {
+    // The object's own `bounds` are left from an earlier 150 x 150 size; its
+    // Normal copy (the current size) gives the real text area, and the Selected
+    // copy (stale size) must not shrink the text to the old bounds.
+    let doc = |size: u32| {
+        esc(&format!(
+            r#"<Document><Content><Block><Span Text="The BU Business Continuity Coordinator."><Style FontSize="{size}" /></Span></Block></Content></Document>"#
+        ))
+    };
+    let shapes = format!(
+        r#"<rect g="r1" name="Choice"><loc l="30" t="131" r="190" b="307" /><textMargin l="-1" t="-1" r="-1" b="-1" /><bounds l="10" t="5" r="140" b="145" /><margins l="0" t="0" r="0" b="0" /><text>{n}</text><stateLst><state name="Normal"><shapeLst><rect><loc l="0" t="0" r="160" b="176" /><textMargin l="4" t="-1" r="4" b="-1" /><bounds l="4" t="5" r="156" b="171" /><margins l="0" t="0" r="0" b="0" /><text>{n}</text></rect></shapeLst></state><state name="Selected"><shapeLst><rect><loc l="0" t="0" r="159" b="159" /><textMargin l="-1" t="-1" r="-1" b="-1" /><bounds l="4" t="5" r="156" b="171" /><margins l="0" t="0" r="0" b="0" /><bG><solidFill><clr><srgbClr val="333D47" /></clr></solidFill></bG><text>{s}</text></rect></shapeLst></state></stateLst></rect>"#,
+        n = doc(11),
+        s = doc(12)
+    );
+    let imported = import_story(&one_slide("", &shapes), "T").unwrap();
+    let o = &imported.course.scenes[0].slides[0].objects[0];
+    let ObjectKind::Shape {
+        text: Some(base), ..
+    } = &o.kind
+    else {
+        panic!("a shape with text")
+    };
+    let base_insets = base.style.insets;
+    let selected = o
+        .states
+        .iter()
+        .find(|st| st.name == "selected")
+        .expect("selected");
+    let style = selected.text_style.as_ref().expect("its own text look");
+    assert_eq!(
+        style.insets, base_insets,
+        "the text area stays the object's"
+    );
+}
+
+#[test]
+fn a_layer_on_a_feedback_masters_blank_layout_draws_neither_the_master_nor_its_wash() {
+    // The Blank layout of a feedback master sets `showMasterSp="true"` and a
+    // `noFill` background: the published layer (a music track) shows nothing of
+    // the master's box or its white wash.
+    let master = r#"<master g="m1" name="Feedback" role="Feedback"><bg><solidFill><clr><srgbClr val="FFFFFF" /><alpha val="71000" /></clr></solidFill></bg><shapeLst><rect g="box" name="Box"><loc l="100" t="80" r="600" b="320" /><bG><solidFill><clr><srgbClr val="FFFFFF" /></clr></solidFill></bG></rect></shapeLst></master>"#;
+    let layout = r#"<layout g="66666666-0000-0000-0000-000000000001" internalG="66666666-0000-0000-0000-000000000002" name="Blank" role="Blank" showMasterSp="true"><bg><noFill /></bg><shapeLst /></layout>"#;
+    let slide = format!(
+        r#"<sld g="{SLIDE_A}" name="Test"><shapeLst><rect g="r1" name="Base"><loc l="0" t="0" r="100" b="100" /></rect></shapeLst><sldLayerLst><sldLayer g="mus" name="music" layoutG="66666666-0000-0000-0000-000000000002"><shapeLst><rect g="r2" name="Own"><loc l="0" t="0" r="10" b="10" /></rect></shapeLst></sldLayer></sldLayerLst></sld>"#
+    );
+    let imported = import_story(&feedback_layout_package(master, layout, &slide), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let names: Vec<&str> = s.layers[0]
+        .objects
+        .iter()
+        .map(|o| o.name.as_str())
+        .collect();
+    assert_eq!(names, ["Own"]);
+}
+
+#[test]
+fn a_layer_hides_the_others_unless_its_stop_flag_is_off() {
+    let head = r#"</shapeLst><sldLayerLst><sldLayer g="la" name="A" stop="true"><shapeLst /></sldLayer><sldLayer g="lb" name="B" stop="false"><shapeLst /></sldLayer><sldLayer g="lc" name="C"><shapeLst /></sldLayer></sldLayerLst><shapeLst>"#;
+    let imported = import_story(&one_slide("", head), "T").unwrap();
+    let hides: Vec<bool> = imported.course.scenes[0].slides[0]
+        .layers
+        .iter()
+        .map(|l| l.hide_other_layers)
+        .collect();
+    assert_eq!(hides, [true, false, true]);
+}
+
+/// A line path's `loc` holds its two ends measured from the object's place: one that
+/// ends at zero brings the object home, forwards or reversed.
+#[test]
+fn a_line_path_runs_between_the_ends_its_loc_names() {
+    let ends = |attrs: &str, loc: &str| {
+        let shapes = format!(
+            r#"<rect g="o1" name="Card"><loc l="100" t="500" r="200" b="540" /><trigLst><trig type="user"><data event="OnClick" action="Move"><other moveG="p1" /></data></trig></trigLst></rect><linePath g="p1" shapeG="o1" aniDur="PT0.1S" relativeStart="false" {attrs}><loc {loc} /></linePath>"#
+        );
+        let imported = import_story(&one_slide("", &shapes), "T").unwrap();
+        let object = &imported.course.scenes[0].slides[0].objects[0];
+        let points = &object.motion_paths[0].points;
+        [(points[0].x, points[0].y), (points[1].x, points[1].y)]
+    };
+    let home = (100.0, 500.0);
+    assert_eq!(
+        ends("", r#"l="0" t="-135" r="0" b="0""#),
+        [(100.0, 365.0), home]
+    );
+    assert_eq!(
+        ends("", r#"l="0" t="0" r="40" b="-30""#),
+        [home, (140.0, 470.0)]
+    );
+    assert_eq!(
+        ends(r#"reverse="true""#, r#"l="0" t="-135" r="0" b="0""#),
+        [home, (100.0, 365.0)]
+    );
+}
+
+/// A feedback title takes its master placeholder's place until the author moves or
+/// resizes it (`@state` bits `0x100` and `0x200`); its paragraphs end like a text
+/// box's, with no empty line between them.
+#[test]
+fn a_moved_feedback_title_keeps_its_own_place() {
+    let master = r#"<master g="m1" name="Feedback" role="Feedback"><bg><noFill /></bg><shapeLst><ph g="mt" name="Title"><loc l="160" t="226" r="560" b="264" /><ph g="x" type="title" /></ph></shapeLst></master>"#;
+    let layout = r#"<layout g="66666666-0000-0000-0000-000000000001" internalG="66666666-0000-0000-0000-000000000002" name="Correct Feedback"><shapeLst /></layout>"#;
+    let text = r#"<Document><Content><Block><Style LineSpacing="18" /><Span Text="Well &#xA;"><Style FontSize="12" /></Span></Block><Block><Style LineSpacing="18" /><Span Text="done"><Style FontSize="12" /></Span></Block></Content></Document>"#
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    let title = |state: u32| {
+        let slide = format!(
+            r#"<sld g="{SLIDE_A}" name="Test"><shapeLst /><sldLayerLst><feedBackLayer g="fb" name="Right" layoutG="66666666-0000-0000-0000-000000000002"><shapeLst><feedbackTextBox g="ft" name="Title" state="{state}"><loc l="1000" t="140" r="1280" b="240" /><text>{text}</text><ph g="mt" type="title" /></feedbackTextBox></shapeLst></feedBackLayer></sldLayerLst></sld>"#
+        );
+        let imported = import_story(&feedback_layout_package(master, layout, &slide), "T").unwrap();
+        imported.course.scenes[0].slides[0].layers[0].objects[0].clone()
+    };
+    assert_eq!(title(0x18007).frame.x, 160.0);
+    for state in [0x18107, 0x18207, 0x1A307] {
+        let moved = title(state);
+        assert_eq!((moved.frame.x, moved.frame.w), (1000.0, 280.0));
+        let ObjectKind::Text { text, .. } = &moved.kind else {
+            panic!("a text, got {:?}", moved.kind)
+        };
+        assert_eq!(text, "Well \ndone");
+    }
+}
+
+#[test]
+fn an_oval_callout_is_a_bubble_path_whose_frame_holds_its_pointer() {
+    let shapes = r#"<origOvalCallout g="c1" name="Bubble"><loc l="100" t="100" r="200" b="150" /><bG><noFill /><solidLine><clr><srgbClr val="D31145" /></clr></solidLine><lineStyle w="2" /></bG><prstGeom><legacyOvalCallout vertexSet="false" showV="true"><v x="0.8" y="1.5" /></legacyOvalCallout></prstGeom><plain></plain></origOvalCallout>"#;
+    let imported = import_story(&one_slide("", shapes), "T").unwrap();
+    let o = &imported.course.scenes[0].slides[0].objects[0];
+    let ObjectKind::Path { path } = &o.kind else {
+        panic!("a bubble path, got {:?}", o.kind)
+    };
+    assert!(path.closed);
+    assert!((path.outline.width - 2.0).abs() < 1e-6);
+    // The pointer at (0.8, 1.5) of the loc stretches the frame down by 25 px.
+    assert!((o.frame.x - 100.0).abs() < 0.01 && (o.frame.y - 100.0).abs() < 0.01);
+    assert!((o.frame.w - 100.0).abs() < 0.01 && (o.frame.h - 75.0).abs() < 0.01);
+    let tip = path.points.last().expect("points");
+    assert!((tip.x - 0.8).abs() < 1e-3 && (tip.y - 1.0).abs() < 1e-3);
+    assert!(
+        !format!("{:?}", imported.report.notes).contains("Callout"),
+        "{:?}",
+        imported.report.notes
+    );
+}
+
+#[test]
+fn an_oval_callout_turned_keeps_turning_about_its_loc_centre() {
+    let shapes = r#"<origOvalCallout g="c1" name="Bubble" rot="90"><loc l="100" t="100" r="200" b="150" /><bG><noFill /></bG><prstGeom><legacyOvalCallout><v x="0.5" y="1.5" /></legacyOvalCallout></prstGeom><plain></plain></origOvalCallout>"#;
+    let imported = import_story(&one_slide("", shapes), "T").unwrap();
+    let o = &imported.course.scenes[0].slides[0].objects[0];
+    // The frame's centre sits 12.5 px below the loc's centre before the turn;
+    // turned 90° clockwise that offset points left.
+    let (cx, cy) = (o.frame.x + o.frame.w / 2.0, o.frame.y + o.frame.h / 2.0);
+    assert!(
+        (cx - 137.5).abs() < 0.02 && (cy - 125.0).abs() < 0.02,
+        "{cx} {cy}"
+    );
+}
+
+#[test]
+fn a_fade_with_a_direction_enters_as_a_fly_in_from_that_side() {
+    let shapes = r#"<textBox g="t1" name="Slides in"><loc l="0" t="0" r="100" b="30" /><animEffect><entr><fade dur="PT0.5S" lvl="none" easingDir="none" easingType="lin" dir="r" /></entr></animEffect><plain>Hi</plain></textBox><textBox g="t2" name="Fades"><loc l="0" t="40" r="100" b="70" /><animEffect><entr><fade dur="PT0.5S" lvl="none" easingDir="none" easingType="lin" dir="none" /></entr></animEffect><plain>Hi</plain></textBox>"#;
+    let imported = import_story(&one_slide("", shapes), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let entrance = |n: &str| {
+        let o = s.objects.iter().find(|o| o.name == n).expect(n);
+        serde_json::to_value(o.entrance.as_ref().expect("entrance")).unwrap()
+    };
+    let fly = entrance("Slides in");
+    assert_eq!(fly["effect"]["type"], "fly_in");
+    assert_eq!(fly["effect"]["from"], "right");
+    assert_eq!(fly["easing"], "ease_out");
+    assert_eq!(entrance("Fades")["effect"]["type"], "fade");
+}
+
+#[test]
+fn a_mirrored_and_turned_shape_turns_the_other_way_and_a_line_only_shape_is_unfilled() {
+    // `loc` with its top and bottom swapped mirrors the arrow in its own axes,
+    // then `rot` turns it: a right arrow turned 270° points up. The model turns
+    // first and mirrors on screen, so one mirror needs the opposite turn.
+    let shapes = r#"<stripedRightArrow g="a1" name="Up" rot="270"><loc l="100" t="300" r="200" b="100" /><bG><solidLine><clr><srgbClr val="D22049" /></clr></solidLine><lineStyle w="1.5" /></bG><prstGeom><stripedRightArrow /></prstGeom><plain></plain></stripedRightArrow><rect g="r1" name="Filled" rot="30"><loc l="10" t="10" r="50" b="50" /></rect>"#;
+    let imported = import_story(&one_slide("", shapes), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let up = s.objects.iter().find(|o| o.name == "Up").expect("arrow");
+    assert!(up.flip_v && !up.flip_h);
+    assert!((up.rotation - 90.0).abs() < 1e-3, "{}", up.rotation);
+    let ObjectKind::Shape { fill, .. } = &up.kind else {
+        panic!("a shape")
+    };
+    assert_eq!(
+        fill.0, "#00000000",
+        "a line and no fill draws as an outline"
+    );
+    let plain = s.objects.iter().find(|o| o.name == "Filled").expect("rect");
+    assert!((plain.rotation - 30.0).abs() < 1e-3);
+    let ObjectKind::Shape { fill, .. } = &plain.kind else {
+        panic!("a shape")
+    };
+    assert_ne!(fill.0, "#00000000", "no bG keeps the default fill");
+}
+
+#[test]
+fn a_shape_that_only_turns_its_line_off_and_sets_no_fill_is_unfilled() {
+    // A rectangle holding text, `bG` with `<noLine />` and no fill element: the
+    // published player draws no box.
+    let shapes = r#"<rect g="r1" name="Holder"><loc l="10" t="10" r="300" b="200" /><bG><noLine /></bG><plain>Text</plain></rect>"#;
+    let imported = import_story(&one_slide("", shapes), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let rect = s.objects.iter().find(|o| o.name == "Holder").expect("rect");
+    let ObjectKind::Shape { fill, .. } = &rect.kind else {
+        panic!("a shape")
+    };
+    assert_eq!(fill.0, "#00000000");
+}
+
+#[test]
+fn a_title_sets_no_fill_takes_its_layout_placeholders_box() {
+    // The layout's title placeholder fills its box with the theme default
+    // (`<clr />`); the slide's title sets no fill of its own and keeps the box.
+    let layout = r#"<ph g="pht"><bG><solidFill><clr /></solidFill></bG><loc l="0" t="0" r="100" b="20" /><ph type="title" /></ph>"#;
+    let slide = r#"<textBox g="title" name="Title"><bG><lineStyle w="0" /></bG><loc l="64" t="43" r="183" b="92" /><text>Contents</text><ph g="pht" type="title" /><plain>Contents</plain></textBox>"#;
+    let c = import_story(&themed_package_with("", "", ["", layout, slide]), "T")
+        .unwrap()
+        .course;
+    let title = &c.scenes[0].slides[0].objects[0];
+    let ObjectKind::Shape { fill, text, .. } = &title.kind else {
+        panic!("a boxed text: {:?}", title.kind)
+    };
+    assert_eq!(fill.0, "#4F81BD", "the theme accent");
+    assert_eq!(text.as_ref().map(|t| t.text.as_str()), Some("Contents"));
+}
+
+#[test]
+fn text_without_a_justification_takes_its_layout_placeholders_alignment() {
+    // The layout's body placeholder centres its sample text; the slide's text
+    // sets no justification and no text style, so it centres too. Text with a
+    // justification of its own keeps it.
+    let layout = format!(
+        r#"<ph g="phb"><loc l="0" t="0" r="500" b="100" /><text>{}</text><ph type="body" /></ph>"#,
+        doc("Sample", 20)
+    );
+    let own = |j: &str| {
+        esc(&format!(
+            r#"<Document><Content><Block><Style{j} /><Span Text="Title"><Style FontSize="20" /></Span></Block></Content></Document>"#
+        ))
+    };
+    let slide = format!(
+        r#"<textBox g="a" name="A"><loc l="0" t="0" r="500" b="100" /><text>{}</text><ph g="phb" type="body" /></textBox><textBox g="b" name="B"><loc l="0" t="200" r="500" b="300" /><text>{}</text><ph g="phb" type="body" /></textBox>"#,
+        own(""),
+        own(r#" Justification="Left""#)
+    );
+    let c = import_story(&themed_package_with("", "", ["", &layout, &slide]), "T")
+        .unwrap()
+        .course;
+    let align = |name: &str| {
+        let o = c.scenes[0].slides[0]
+            .objects
+            .iter()
+            .find(|o| o.name == name)
+            .expect("text");
+        let ObjectKind::Text { style, .. } = &o.kind else {
+            panic!("a text: {:?}", o.kind)
+        };
+        style.align
+    };
+    assert_eq!(align("A"), coursecraft_course::Align::Center);
+    assert_eq!(align("B"), coursecraft_course::Align::Left);
+}
+
+#[test]
+fn a_radio_with_a_blank_text_ignores_its_stale_formatted_label_and_draws_the_default_ring() {
+    // The Normal copy's `text` is blank and its `fmtText` still holds an old
+    // label: the player draws no label. Its ring left at `w="0"` is the
+    // player's 3 px ring on a 1280-wide slide.
+    let blank = r#"&lt;Document&gt;&lt;Content&gt;&lt;Block&gt;&lt;Span Text="" /&gt;&lt;/Block&gt;&lt;/Content&gt;&lt;/Document&gt;"#;
+    let stale = r#"&lt;Document&gt;&lt;Content&gt;&lt;Block&gt;&lt;Span Text="Stale " /&gt;&lt;/Block&gt;&lt;/Content&gt;&lt;/Document&gt;"#;
+    let shapes = format!(
+        r#"<radio g="r" name="Radio Button 2" grpId="Button Set 1"><loc l="500" t="400" r="540" b="440" /><fmtText></fmtText><stateLst><radioShapeState name="Normal"><shapeLst><radio g="rn"><loc l="500" t="400" r="540" b="440" /><btnBg><solidFill><clr><srgbClr val="F0F0F0" /></clr></solidFill><solidLine><clr><srgbClr val="D70064" /></clr></solidLine><lineStyle w="0" /></btnBg><text>{blank}</text><fmtText>{stale}</fmtText><plain></plain></radio></shapeLst></radioShapeState></stateLst></radio>"#
+    );
+    let imported = import_story(&one_slide("", &shapes), "T").unwrap();
+    let json = serde_json::to_string(&imported.course).unwrap();
+    assert!(!json.contains("Stale"), "no stale label: {json}");
+    assert!(
+        json.contains(r##""outline":{"color":"#D70064","width":3.0"##),
+        "the default ring: {json}"
+    );
+}
+
+#[test]
+fn a_table_cell_with_an_empty_fill_and_custom_edges_draws_only_its_solid_rules() {
+    // An empty `fillColor` is no fill, and `Custom` edges draw nothing in the
+    // published player: only the solid bottom rule shows.
+    let custom = |side: &str| {
+        format!(
+            r#"<{side} dashType="Custom" weight="1"><themeColor><srgbClr val="000000" /></themeColor></{side}>"#
+        )
+    };
+    let cell = format!(
+        r#"<tableCell rowSpan="1" columnSpan="1" verticalMerge="false" horizontalMerge="false" text=""><style verticalAlign="Bottom"><background isUserAppliedStyle="false"><fillColor /></background><bottomBorder dashType="Solid" weight="1"><themeColor><srgbClr val="000000" /></themeColor></bottomBorder>{}{}{}</style></tableCell>"#,
+        custom("leftBorder"),
+        custom("rightBorder"),
+        custom("topBorder")
+    );
+    let shapes = format!(
+        r#"<table g="tbl" name="Table 0"><loc l="100" t="200" r="700" b="300" /><table bandedRows="true" headerRow="true"><columns><tableColumn width="600" /></columns><rows><tableRow height="100"><cells>{cell}</cells></tableRow></rows></table></table>"#
+    );
+    let c = import_story(&one_slide("", &shapes), "T").unwrap().course;
+    let ObjectKind::Table {
+        rows,
+        header_row,
+        plain_header,
+        banded_rows,
+        ..
+    } = &c.scenes[0].slides[0].objects[0].kind
+    else {
+        panic!("a table");
+    };
+    // The header row keeps its meaning; the cells carry their look, so the
+    // header stays plain (no default bold text or wash) and bands are dropped.
+    assert!(*header_row && *plain_header && !*banded_rows);
+    let cell = &rows[0].cells[0];
+    assert_eq!(cell.fill.as_ref().map(|f| f.0.as_str()), Some("#00000000"));
+    assert!(cell.borders.top.is_none() && cell.borders.left.is_none());
+    assert!(cell.borders.right.is_none());
+    assert_eq!(
+        cell.borders.bottom.as_ref().map(|b| b.color.0.as_str()),
+        Some("#000000")
+    );
 }

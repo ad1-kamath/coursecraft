@@ -403,6 +403,7 @@ fn push_path_object(
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
     id
 }
@@ -1099,6 +1100,7 @@ pub(crate) fn process_shape(
                 id: text_id,
                 name: text_name,
                 kind: ObjectKind::Text {
+                    fill: None,
                     text: text_info.text,
                     style: text_info.style,
                     runs: text_info.runs,
@@ -1132,6 +1134,7 @@ pub(crate) fn process_shape(
                 locked: false,
                 editor_hidden: false,
                 placeholder: None,
+                stretch: false,
             });
         }
         (Some(sk), Some(fill)) => {
@@ -1199,6 +1202,7 @@ pub(crate) fn process_shape(
                 locked: false,
                 editor_hidden: false,
                 placeholder: None,
+                stretch: false,
             });
         }
         (Some(sk), None) => {
@@ -1220,6 +1224,7 @@ pub(crate) fn process_shape(
                     id: text_id,
                     name: text_name,
                     kind: ObjectKind::Text {
+                        fill: None,
                         text: text_info.text,
                         style: text_info.style,
                         runs: text_info.runs,
@@ -1253,6 +1258,7 @@ pub(crate) fn process_shape(
                     locked: false,
                     editor_hidden: false,
                     placeholder: None,
+                    stretch: false,
                 });
             } else {
                 // Non-rectangle shape (roundRect, ellipse) defaults to #D9D9D9
@@ -1318,6 +1324,7 @@ pub(crate) fn process_shape(
                     locked: false,
                     editor_hidden: false,
                     placeholder: None,
+                    stretch: false,
                 });
             }
         }
@@ -1339,6 +1346,7 @@ pub(crate) fn process_shape(
                     id: text_id,
                     name: text_name,
                     kind: ObjectKind::Text {
+                        fill: None,
                         text: text_info.text,
                         style: text_info.style,
                         runs: text_info.runs,
@@ -1372,6 +1380,7 @@ pub(crate) fn process_shape(
                     locked: false,
                     editor_hidden: false,
                     placeholder: None,
+                    stretch: false,
                 });
             }
         }

@@ -65,6 +65,11 @@ pub trait VideoDecoder {
     fn seek(&mut self, ms: u64) -> Result<(), String>;
     /// Next frame from the current position, or `None` at end of stream.
     fn next_frame(&mut self) -> Result<Option<VideoFrame>, String>;
+    /// Cap the width of the frames decoded from now on, in pixels. The
+    /// default ignores it, which is right for decoders without scaling.
+    fn set_max_width(&mut self, max_width: u32) {
+        let _ = max_width;
+    }
     /// Whether the file has an audio track.
     fn has_audio(&self) -> bool {
         false
@@ -105,6 +110,9 @@ impl VideoDecoder for RealDecoder {
     }
     fn has_audio(&self) -> bool {
         self.file.has_audio()
+    }
+    fn set_max_width(&mut self, max_width: u32) {
+        self.file.set_max_width(max_width);
     }
     // No `decode_audio` override: the real audio track is decoded on its
     // own dedicated thread in `RodioBackend::start_video` (path-based, so
@@ -198,6 +206,30 @@ pub struct WorkerState {
     pub audio_position_ms: Option<u64>,
     /// Total video duration in milliseconds once opened, when known.
     pub duration_ms: Option<u64>,
+    /// Widest the painter shows this video, in physical pixels, rounded up
+    /// to a [`VIDEO_WIDTH_STEP`]. The worker decodes frames no wider, so a
+    /// 1080p file on a small slide costs a fraction of its full size.
+    pub max_width: Option<u32>,
+}
+
+/// Step the requested decode width is rounded up to, so resizing a window
+/// does not rebuild the frame texture on every pixel.
+pub const VIDEO_WIDTH_STEP: u32 = 320;
+
+/// The decode width for a video shown `shown_px` physical pixels wide:
+/// rounded up to [`VIDEO_WIDTH_STEP`], never zero; `None` for a non-finite
+/// or non-positive width.
+#[must_use]
+pub fn video_decode_width(shown_px: f32) -> Option<u32> {
+    if !shown_px.is_finite() || shown_px <= 0.0 {
+        return None;
+    }
+    let px = shown_px.ceil().min(8192.0) as u32;
+    Some(
+        px.div_ceil(VIDEO_WIDTH_STEP)
+            .max(1)
+            .saturating_mul(VIDEO_WIDTH_STEP),
+    )
 }
 
 #[cfg(any(not(target_arch = "wasm32"), test))]
@@ -522,6 +554,8 @@ pub(crate) fn run_video_worker<D: VideoDecoder, C: VideoClock>(
     let mut last_pts: Option<u64> = None;
     // Whether the previous frame took longer to decode than to show.
     let mut slow_decode = false;
+    // Decode width last applied to the decoder.
+    let mut applied_width: Option<u32> = None;
     // Publish PCM for decoders that can decode synchronously (in-memory
     // fakes in tests). The real decoder returns `None` here because its
     // audio is decoded on a dedicated thread in
@@ -535,6 +569,13 @@ pub(crate) fn run_video_worker<D: VideoDecoder, C: VideoClock>(
         state.audio = Some(Arc::new(pcm));
     }
     loop {
+        let wanted_width = shared.lock().ok().and_then(|state| state.max_width);
+        if let Some(width) = wanted_width
+            && applied_width != Some(width)
+        {
+            decoder.set_max_width(width);
+            applied_width = Some(width);
+        }
         // Drain commands, keeping only the newest seek/state.
         let mut pending_seek: Option<u64> = None;
         let mut pending_play: Option<bool> = None;
@@ -1251,6 +1292,12 @@ pub trait MediaBackend {
     fn video_frame(&self, _object: &str) -> Option<Arc<VideoFrame>> {
         let _ = _object;
         None
+    }
+    /// Desktop video: the painter shows `object` `shown_px` physical pixels
+    /// wide, so later frames need be no wider. Default does nothing (wasm,
+    /// where the browser scales the element).
+    fn request_video_width(&self, object: &str, shown_px: f32) {
+        let _ = (object, shown_px);
     }
     /// Wasm video only: shortest still-frame refresh interval (ms) across any
     /// covered, playing, non-tainted video tracks, or `None` when none need
@@ -2488,6 +2535,15 @@ impl MediaBackend for RodioBackend {
         self.last_frames.get(object).map(Arc::clone)
     }
 
+    fn request_video_width(&self, object: &str, shown_px: f32) {
+        if let Some(worker) = self.videos.get(object)
+            && let Some(width) = video_decode_width(shown_px)
+            && let Ok(mut state) = worker.shared.lock()
+        {
+            state.max_width = Some(width);
+        }
+    }
+
     fn is_video_decoding(&self, object: &str) -> bool {
         let Some(worker) = self.videos.get(object) else {
             return false;
@@ -3526,6 +3582,7 @@ impl MediaBackend for WebBackend {
                 caption_cutouts: &[],
                 needs_still: false,
                 covered_by_dialog: false,
+                stretch: false,
             },
         );
     }
@@ -3546,6 +3603,10 @@ impl MediaBackend for WebBackend {
             return;
         }
         let style = track.element.style();
+        let _ = style.set_property(
+            "object-fit",
+            if layout.stretch { "fill" } else { "contain" },
+        );
         match layout.rect {
             Some([x, y, w, h]) => {
                 let supports_clip = overlay_clip::browser_supports_clip_path_evenodd();

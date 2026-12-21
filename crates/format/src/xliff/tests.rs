@@ -716,6 +716,7 @@ fn fill_xliff_keeps_master_text_rich_runs_and_references() {
     if let Some(object) = master.objects.first_mut() {
         object.id = "master-text".to_owned();
         object.kind = ObjectKind::Text {
+            fill: None,
             text: "Master body".to_owned(),
             style: Default::default(),
             runs: vec![
@@ -874,6 +875,7 @@ fn masters_round_trip_through_xliff_and_templates_are_not_exported() {
     if let Some(object) = master.objects.first_mut() {
         object.id = "master-text".to_owned();
         object.kind = ObjectKind::Text {
+            fill: None,
             text: "Master body".to_owned(),
             style: Default::default(),
             runs: Vec::new(),
@@ -894,6 +896,7 @@ fn masters_round_trip_through_xliff_and_templates_are_not_exported() {
     template.question = None;
     if let Some(object) = template.objects.first_mut() {
         object.kind = ObjectKind::Text {
+            fill: None,
             text: "Template body".to_owned(),
             style: Default::default(),
             runs: Vec::new(),

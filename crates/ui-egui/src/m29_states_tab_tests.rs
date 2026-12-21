@@ -155,7 +155,7 @@ fn u03_live_side_by_side_thumbnails_and_culling() {
 fn u06_compact_format_row_and_context_menu_edit_states() {
     let mut h = TestHarness::new(course_with_states(2));
     h.editor.selection.object = Some("btn1".to_owned());
-    h.editor.ui.inspector_tab = crate::InspectorTab::Format;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Object;
     h.idle_frame();
 
     // Scroll Format inspector to the States section.

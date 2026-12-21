@@ -512,14 +512,30 @@ fn m90_t5_publish_dialog_property_links_open_player_quality_and_set_scope() {
     harness.editor.open_publish_dialog();
     harness.idle_frame();
 
-    // Player link opens Player Properties dialog
+    // Player link closes the dialog and opens Properties › Course › Player features
     let player_link = harness
         .find_text_last("Classic · Dark")
         .expect("Player summary link");
     harness.click_at(player_link);
     harness.idle_frame();
-    assert!(harness.editor.ui.player_properties.open);
-    harness.editor.ui.player_properties.open = false;
+    assert!(!harness.editor.ui.publish.open);
+    assert!(crate::dock::is_open(
+        &harness.editor,
+        crate::dock::Panel::Properties
+    ));
+    assert_eq!(
+        harness.editor.ui.properties_tab,
+        crate::PropertiesTab::Course
+    );
+    assert!(
+        harness
+            .editor
+            .ui
+            .panels
+            .sections
+            .is_more_open(crate::panels::Section::CoursePlayerFeatures)
+    );
+    harness.editor.open_publish_dialog();
     harness.idle_frame();
 
     // Quality link opens Course Settings > General

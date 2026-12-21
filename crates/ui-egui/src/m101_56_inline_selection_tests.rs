@@ -109,7 +109,7 @@ fn widget_center_any(h: &TestHarness, label: &str) -> Pos2 {
 }
 
 fn scroll_until_text(h: &mut TestHarness, label: &str, panel_rect: Rect) -> Pos2 {
-    for _ in 0..14 {
+    for _ in 0..30 {
         if let Some(pos) = h.find_text_in(label, panel_rect) {
             return pos;
         }
@@ -580,21 +580,14 @@ fn m101_56_inspector_and_text_panel_apply_font_weight_and_bullets_to_selected_li
         "caret-only on Line 2 must add bullets to paragraph 1"
     );
 
-    // Verify Bullet… opens the Bullets and Numbering dialog from Panel::Text.
-    crate::panels::open_at(
-        &mut h.editor,
-        crate::dock::Panel::Text,
-        Some(crate::panels::Section::Paragraph),
-    );
-    h.idle_frame();
-    let bullet_more = h
-        .find_text_containing("Bullet…")
-        .expect("Bullet… button in Panel::Text");
+    // Verify Bullet… (Properties › Object › Text › More… › Paragraph, where the Text
+    // panel's row moved) opens the Bullets and Numbering dialog.
+    let bullet_more = scroll_until_text(&mut h, "Bullet…", right);
     h.click_at(bullet_more);
     h.idle_frame();
     assert!(
         h.editor.ui.insert_text.bullets.open,
-        "Bullet… must open bullets dialog from Panel::Text"
+        "Bullet… must open bullets dialog from Properties › Object › Text"
     );
 }
 
@@ -911,45 +904,38 @@ fn m101_56_dirty_inline_family_only_non_400_system_font_embeds_in_one_undo() {
 #[test]
 fn m101_56_tab_stops_targets_inline_selection_over_stale_inspector_caret() {
     let mut h = harness();
-    // Open Panel::Text and click inside its "Text content" box so prop_text_body
-    // has a stored empty TextEditState at paragraph 0.
+    // Click inside Properties › Object › Text's "Text content" box (where the Text panel's
+    // rows moved, step 7) so prop_text_body has a stored empty TextEditState at paragraph 0.
+    h.editor.selection = crate::Selection::new("s-intro");
+    h.editor.selection.object = Some("title".into());
     crate::panels::open_at(
         &mut h.editor,
-        crate::dock::Panel::Text,
-        Some(crate::panels::Section::Font),
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::ObjectText),
     );
     h.idle_frame();
     let body_pos = h
-        .find_text_last("Workplace Safety Basics")
-        .expect("Text content box in Panel::Text");
+        .scroll_right_panel_to("Workplace Safety Basics")
+        .expect("Text content box in Properties › Object › Text");
     h.click_at(body_pos);
     h.idle_frame();
 
-    // Verify Panel::Text's prop_text_body now holds a stored TextEditState,
-    // then close the floating window briefly so we can double-click the canvas title.
-    let text_panel_body_id = egui::Id::unique(("prop_text_body", "text@text_panel"));
+    // Verify prop_text_body now holds a stored TextEditState.
+    let text_body_id = egui::Id::unique(("prop_text_body", "text"));
     assert!(
-        egui::TextEdit::load_state(&h.ctx, text_panel_body_id)
+        egui::TextEdit::load_state(&h.ctx, text_body_id)
             .and_then(|s| s.cursor.char_range())
             .is_some(),
-        "Panel::Text Text content box should have a stored caret in egui memory"
+        "Text content box should have a stored caret in egui memory"
     );
-    crate::panels::close(&mut h.editor, crate::dock::Panel::Text);
-    h.idle_frame();
 
     // Now enter inline edit on canvas, type two lines, and select Line 2 (paragraph 1).
     enter_two_line_edit_with_line2_selected(&mut h);
 
-    // Reopen Panel::Text at Paragraph so Tab stops and "+ Add" are visible, then click "+ Add".
-    crate::panels::open_at(
-        &mut h.editor,
-        crate::dock::Panel::Text,
-        Some(crate::panels::Section::Paragraph),
-    );
-    h.idle_frame();
+    // Tab stops and "+ Add" are in More… › Paragraph: click "+ Add".
     let add_tab = h
-        .find_text_last("+ Add")
-        .expect("+ Add tab stop button in Panel::Text");
+        .scroll_right_panel_to("+ Add")
+        .expect("+ Add tab stop button in Properties › Object › Text");
     h.click_at(add_tab);
     h.idle_frame();
 

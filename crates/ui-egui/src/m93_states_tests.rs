@@ -466,15 +466,16 @@ fn m93_t1_toolbar_italic_underline_and_text_panel_routing() {
         ObjectKind::Text { runs, .. } if runs[0].italic != Some(true) && runs[0].underline != Some(true)
     ));
 
-    // Text panel renders the custom state and routes text-only `text.set` keeping runs.
+    // Properties › Object › Text renders the custom state and routes text-only
+    // `text.set` keeping runs.
     crate::panels::open_at(
         &mut h.editor,
-        crate::dock::Panel::Text,
-        Some(crate::panels::Section::Font),
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::ObjectText),
     );
     h.idle_frame();
     h.idle_frame();
-    assert!(h.find_text("Font").is_some(), "Text panel opened");
+    assert!(h.find_text("Font").is_some(), "Object › Text shown");
 
     let hover_state = state_of(&h, "txt-diff-rev", "hover").clone();
     let base_style = coursecraft_course::TextStyle::default();
@@ -859,11 +860,10 @@ fn m93_t2_enter_edit_state_on_normal_shows_banner_and_edits_base() {
 }
 
 fn assert_normal_inspector_unlocked_and_edits_base(h: &mut TestHarness) {
-    h.editor.ui.inspector_tab = crate::InspectorTab::Format;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Object;
     h.idle_frame();
-    let right_rect = h.right_panel_rect();
     let pos_label = h
-        .find_text_in("Position", right_rect)
+        .scroll_right_panel_to("Position")
         .expect("Position row in Format tab");
     let pos_tip = h.probe_tooltip(pos_label + egui::vec2(80.0, 0.0));
     assert_ne!(
@@ -872,7 +872,7 @@ fn assert_normal_inspector_unlocked_and_edits_base(h: &mut TestHarness) {
         "Position controls must remain unlocked while editing Normal"
     );
     let name_label = h
-        .find_text_in("Name", right_rect)
+        .scroll_right_panel_to("Name")
         .expect("Name row in Format tab");
     let name_field = name_label + egui::vec2(110.0, 0.0);
     let name_tip = h.probe_tooltip(name_field);
@@ -895,13 +895,13 @@ fn assert_normal_inspector_unlocked_and_edits_base(h: &mut TestHarness) {
             .is_some(),
         "banner must reflect base object rename made via inspector"
     );
-    h.editor.ui.inspector_tab = crate::InspectorTab::Animate;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Animations;
     h.idle_frame();
     assert!(
         h.find_text_containing("Shared across all states").is_none(),
         "Animate tab must not be locked while editing Normal"
     );
-    h.editor.ui.inspector_tab = crate::InspectorTab::Format;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Object;
     h.idle_frame();
 }
 
@@ -2595,31 +2595,34 @@ fn m93_t4_size_panel_shows_and_edits_state_frame_and_normal_edits_base() {
         workspace: None,
         collapsed: crate::dock::CollapsedEdges::default(),
         quick_access: Vec::new(),
+        ..crate::dock::LayoutPrefs::default()
     });
     h.editor.selection.set_many(["btn1".to_owned()]);
     h.editor.enter_edit_state("s1", "btn1", "hover");
+    h.inspectors_take_the_right_column();
     crate::panels::open_at(
         &mut h.editor,
-        crate::dock::Panel::SizePosition,
-        Some(crate::panels::Section::Size),
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::ObjectSize),
     );
     h.idle_frame();
     h.idle_frame();
+    h.scroll_right_panel_to("Position").expect("Position row");
 
     let panel_rect = h
         .editor
         .ui
         .dock
-        .rect(crate::dock::Panel::SizePosition)
-        .expect("SizePosition panel drawn");
+        .rect(crate::dock::Panel::Properties)
+        .expect("Properties panel drawn");
     let width_pos = h
         .find_text_containing("260")
         .filter(|p| panel_rect.contains(*p))
-        .expect("hover width 260 shown in Size panel");
+        .expect("hover width 260 shown in Properties");
     assert!(
         h.find_text_containing("150")
             .is_some_and(|p| panel_rect.contains(p)),
-        "hover x 150 shown in Size panel"
+        "hover x 150 shown in Properties"
     );
 
     h.set_field(width_pos, "310");
@@ -2669,11 +2672,12 @@ fn m93_t4_size_panel_shows_and_edits_state_frame_and_normal_edits_base() {
     h.editor.enter_edit_state("s1", "btn1", "normal");
     h.idle_frame();
     h.idle_frame();
+    h.scroll_right_panel_to("Position").expect("Position row");
 
     let normal_width_pos = h
         .find_text_containing("200")
         .filter(|p| panel_rect.contains(*p))
-        .expect("normal width 200 shown in Size panel");
+        .expect("normal width 200 shown in Properties");
     h.set_field(normal_width_pos, "240");
     h.idle_frame();
 
@@ -2737,6 +2741,7 @@ fn m93_t4_state_menu_reset_size_and_position_clears_state_frame() {
         workspace: None,
         collapsed: crate::dock::CollapsedEdges::default(),
         quick_access: Vec::new(),
+        ..crate::dock::LayoutPrefs::default()
     });
     h.editor.selection.set_many(["btn1".to_owned()]);
     h.editor.ui.bottom_tab = crate::BottomTab::States;
@@ -2839,6 +2844,7 @@ fn m93_t4_preview_and_canvas_agree_on_state_frame_and_text_formatting() {
         workspace: None,
         collapsed: crate::dock::CollapsedEdges::default(),
         quick_access: Vec::new(),
+        ..crate::dock::LayoutPrefs::default()
     });
     h.editor.selection.set_many(["btn1".to_owned()]);
     h.editor.ui.preview_state = Some("hover".to_owned());

@@ -4,7 +4,7 @@ use egui::pos2;
 
 use crate::anim_preview::{PreviewState, Slot};
 use crate::canvas::{canvas_fit_rect, canvas_rect, timeline_animated_items};
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::ribbon::gallery;
 use crate::ribbon::spec::Gallery;
 use crate::test_harness::TestHarness;
@@ -126,7 +126,7 @@ fn m49_s3_animate_inspector_edits_group_and_focused_child_edits_child() {
     let mut h = TestHarness::new_with_size(two_group_course_with_records(false), (1280.0, 960.0));
     h.editor.selection.slide = "sl1".into();
     h.editor.ui.snap_to_guides = false;
-    h.editor.ui.inspector_tab = InspectorTab::Animate;
+    h.editor.ui.properties_tab = PropertiesTab::Animations;
     h.editor.selection.set_many(["a", "b"]);
     h.idle_frame();
     h.idle_frame();

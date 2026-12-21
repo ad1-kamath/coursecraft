@@ -583,6 +583,8 @@ pub(crate) fn process_table(
             rows,
             borders,
             header_row: first_row,
+            // A resolved table style already gave the header cells their look.
+            plain_header: first_row && table_style.is_some(),
             total_row: last_row,
             first_column: first_col,
             last_column: last_col,
@@ -614,6 +616,7 @@ pub(crate) fn process_table(
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
 }
 

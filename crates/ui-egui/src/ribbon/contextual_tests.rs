@@ -113,18 +113,31 @@ fn selecting_a_shape_shows_drawing_tools_without_switching() {
 
 #[test]
 fn shape_fill_opens_the_shape_style_panel() {
+    // Step 7: Shape Fill opens Properties › Object › Style with More… open.
     let mut h = harness(shape(), false);
     h.editor.ui.dock.enabled = true;
     h.editor.selection.object = Some("sh1".into());
     h.editor.ui.ribbon.tab = "drawing_format";
+    h.editor
+        .ui
+        .panels
+        .sections
+        .set_more_open(crate::panels::Section::ObjectStyle, false);
     frames(&mut h, 3);
     let fill = h.find_text("Shape Fill").expect("Shape Fill");
     h.click_at(fill);
     frames(&mut h, 3);
     assert!(crate::panels::is_shown(
         &h.editor,
-        crate::dock::Panel::ShapeStyle
+        crate::dock::Panel::Properties
     ));
+    assert!(
+        h.editor
+            .ui
+            .panels
+            .sections
+            .is_more_open(crate::panels::Section::ObjectStyle)
+    );
 }
 
 #[test]
@@ -285,7 +298,7 @@ fn ribbon_group_button_toggles_interactive_group_and_uses_tl() {
         .editor
         .ui
         .dock
-        .rect(crate::dock::Panel::Format)
+        .rect(crate::dock::Panel::Properties)
         .expect("Format panel");
     assert!(
         h.find_text_in("Act as one button", format_rect).is_some(),
@@ -767,14 +780,14 @@ fn m92_t1_volume_menu_levels_set_volume_and_undo_in_one_step() {
             "audio_options",
             "Audio Volume options",
             "Audio options…",
-            crate::panels::Section::MediaAudio,
+            crate::panels::Section::ObjectAudio,
         ),
         (
             "vid1",
             "video_options",
             "Volume options",
             "Video options…",
-            crate::panels::Section::MediaVideo,
+            crate::panels::Section::ObjectVideo,
         ),
     ] {
         let mut h = media_course_harness();
@@ -840,10 +853,16 @@ fn m92_t1_volume_menu_levels_set_volume_and_undo_in_one_step() {
             "{options_label} should focus {expected_section:?}"
         );
         frames(&mut h, 2);
-        assert!(crate::panels::is_shown(
-            &h.editor,
-            crate::dock::Panel::Media
-        ));
+        // Docking is off: the fixed Properties panel shows the section with More… open.
+        assert_eq!(
+            h.editor.ui.properties_tab,
+            crate::PropertiesTab::Object,
+            "{options_label} opens the Object tab"
+        );
+        assert!(
+            h.editor.ui.panels.sections.is_more_open(expected_section),
+            "{options_label} opens More…"
+        );
     }
 }
 
@@ -929,7 +948,7 @@ fn m92_t1_volume_disabled_when_locked_or_edit_state() {
         .expect("lock vid1");
     assert_eq!(
         super::contextual::available(&h.editor, ContextOp::MediaVolume),
-        Err(crate::size_panel::LOCKED_TOOLTIP)
+        Err(crate::properties::size::LOCKED_TOOLTIP)
     );
 
     h.editor
@@ -1054,5 +1073,139 @@ fn m92_t1_pinned_quick_access_volume_uses_dynamic_icon() {
         h.find_text_in(&Icon::SpeakerLow.codepoint().to_string(), qat_vol)
             .is_some(),
         "pinned QAT Volume at 50% should draw SpeakerLow"
+    );
+}
+
+/// A harness with a fresh table selected and Table Tools › Design open.
+fn table_design_harness() -> TestHarness {
+    let mut h = harness(serde_json::json!([]), false);
+    crate::toolbar::insert_table(&mut h.editor);
+    h.editor.ui.ribbon.tab = "table_design";
+    frames(&mut h, 3);
+    h
+}
+
+fn first_table(h: &TestHarness) -> ObjectKind {
+    h.editor
+        .session
+        .course
+        .slide("sl1")
+        .expect("slide")
+        .objects
+        .iter()
+        .find(|o| matches!(o.kind, ObjectKind::Table { .. }))
+        .expect("a table")
+        .kind
+        .clone()
+}
+
+fn click_widget(h: &mut TestHarness, pred: impl Fn(&str) -> bool, what: &str) {
+    let at = h
+        .last_widgets
+        .iter()
+        .find(|w| w.label.as_deref().is_some_and(&pred))
+        .map(|w| w.bounds.center())
+        .unwrap_or_else(|| panic!("{what}"));
+    h.click_at(at);
+    frames(h, 2);
+}
+
+#[test]
+fn table_borders_menu_remembers_the_last_set_and_the_main_part_repeats_it() {
+    let mut h = table_design_harness();
+    assert_eq!(h.editor.ui.table_pen.last_border, "all");
+    click_widget(&mut h, |l| l == "Borders options", "the Borders ▾");
+    assert!(h.find_text("Pen Style").is_some(), "the menu has Pen Style");
+    click_widget(&mut h, |l| l == "Top Border", "Top Border in the menu");
+    assert_eq!(h.editor.ui.table_pen.last_border, "top");
+    let ObjectKind::Table { rows, .. } = first_table(&h) else {
+        panic!("table");
+    };
+    assert!(
+        rows[0].cells[0].borders.top.is_some(),
+        "the top edge is drawn"
+    );
+    assert!(rows[1].cells[0].borders.top.is_none(), "only the top rim");
+
+    // Clear the borders, then the main part repeats Top Border.
+    super::contextual::format_cells(
+        &mut h.editor,
+        serde_json::json!({ "border": "all", "line": null }),
+    );
+    click_widget(&mut h, |l| l == "Borders", "the Borders main part");
+    let ObjectKind::Table { rows, .. } = first_table(&h) else {
+        panic!("table");
+    };
+    assert!(
+        rows[0].cells[0].borders.top.is_some(),
+        "Top Border repeated"
+    );
+    assert!(
+        rows[0].cells[0].borders.left.is_none(),
+        "not All Borders: the left edge stays clear"
+    );
+
+    // No Border is remembered too.
+    h.editor.ui.table_pen.last_border = super::contextual::NO_BORDER.into();
+    super::contextual::run(&mut h.editor, ContextOp::TableBorders, &mut Vec::new());
+    let ObjectKind::Table { rows, .. } = first_table(&h) else {
+        panic!("table");
+    };
+    assert!(rows[0].cells[0].borders.top.is_none(), "No Border repeated");
+}
+
+#[test]
+fn table_pen_style_dash_reaches_the_cell_edges() {
+    use coursecraft_course::DashStyle;
+    let mut h = table_design_harness();
+    click_widget(&mut h, |l| l == "Borders options", "the Borders ▾");
+    click_widget(&mut h, |l| l == "Pen Style", "Pen Style submenu");
+    click_widget(&mut h, |l| l == "Dash-dot", "Dash-dot style");
+    assert_eq!(h.editor.ui.table_pen.dash, DashStyle::DashDot);
+    assert_eq!(
+        h.editor.ui.table_pen.line()["dash"],
+        serde_json::json!("dash_dot")
+    );
+    h.editor.ui.table_cell = Some((1, 1));
+    super::contextual::run(&mut h.editor, ContextOp::TableBorders, &mut Vec::new());
+    let ObjectKind::Table { rows, .. } = first_table(&h) else {
+        panic!("table");
+    };
+    let edges = &rows[1].cells[1].borders;
+    for side in [&edges.top, &edges.right, &edges.bottom, &edges.left] {
+        assert_eq!(side.as_ref().map(|o| o.dash), Some(DashStyle::DashDot));
+    }
+    // A solid pen leaves `dash` out of the outline.
+    h.editor.ui.table_pen.dash = DashStyle::Solid;
+    assert!(h.editor.ui.table_pen.line().get("dash").is_none());
+}
+
+#[test]
+fn table_shading_menu_applies_a_theme_colour_and_shows_it_on_the_button() {
+    let mut h = table_design_harness();
+    let accent = h.editor.session.course.theme.accent.0.to_uppercase();
+    h.editor.ui.table_cell = Some((0, 1));
+    click_widget(&mut h, |l| l == "Shading options", "the Shading ▾");
+    assert!(
+        h.find_text("No Fill").is_some(),
+        "No Fill stays in the menu"
+    );
+    click_widget(
+        &mut h,
+        |l| l.starts_with("Accent 1 ("),
+        "the Accent 1 theme swatch",
+    );
+    let ObjectKind::Table { rows, .. } = first_table(&h) else {
+        panic!("table");
+    };
+    assert_eq!(
+        rows[0].cells[1].fill.as_ref().map(|f| f.0.to_uppercase()),
+        Some(accent.clone())
+    );
+    assert_eq!(h.editor.ui.table_pen.shading.to_uppercase(), accent);
+    let bar = super::contextual::shading_bar(&h.editor);
+    assert_eq!(
+        Some(bar),
+        coursecraft_render::parse_color(&coursecraft_course::Color(accent))
     );
 }

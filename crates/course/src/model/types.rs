@@ -38,6 +38,8 @@ pub const CHROME_STRINGS: &[(&str, &str)] = &[
     ("previousTooltip", "Previous (←)"),
     ("nextTooltip", "Next (→)"),
     ("nextLockedTooltip", "Complete this slide to continue"),
+    ("submit", "Submit"),
+    ("submitTooltip", "Submit your answer"),
     ("locked", "locked"),
     ("playbackSpeed", "Playback speed"),
     ("speedValue", "{n} times"),
@@ -1302,6 +1304,11 @@ pub struct PlayerSettings {
     /// Show the player's Previous/Next buttons.
     #[serde(default = "yes")]
     pub show_nav: bool,
+    /// Show a Submit button in the player bar on slides with a question. It
+    /// grades the question and takes the place of Previous/Next until the
+    /// question is answered. Omitted when false.
+    #[serde(default, skip_serializing_if = "is_false_bool")]
+    pub show_submit: bool,
     /// Show the slide menu (scene/slide outline).
     #[serde(default = "yes")]
     pub show_menu: bool,
@@ -1367,6 +1374,7 @@ impl Default for PlayerSettings {
         Self {
             show_bar: true,
             show_nav: true,
+            show_submit: false,
             show_menu: true,
             show_seekbar: true,
             show_speed: true,
@@ -1461,6 +1469,9 @@ pub struct SlidePlayerOverrides {
     /// Replaces `player.show_nav` on this slide.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub show_nav: Option<bool>,
+    /// Replaces `player.show_submit` on this slide.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_submit: Option<bool>,
     /// Replaces `player.show_seekbar` on this slide.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub show_seekbar: Option<bool>,

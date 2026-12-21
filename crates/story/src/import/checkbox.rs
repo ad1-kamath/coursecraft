@@ -21,6 +21,8 @@ use super::values::first_child;
 use crate::NoteKind;
 use crate::model::Item;
 
+/// A radio's default ring width on a 960-wide slide (3 px at 1280).
+const RADIO_RING: f64 = 2.25;
 /// The box's side and its gap from the label's left edge, at a slide 960 px wide.
 const BOX_SIDE: f64 = 15.0;
 const BOX_GAP: f64 = 3.0;
@@ -118,7 +120,17 @@ pub(crate) fn checkbox_box(
         ("rectangle", "check_mark", MARK)
     };
     let mut kind = json!({ "type": "shape", "shape": box_shape, "fill": box_fill });
-    if let (Some(o), Value::Object(k)) = (outline(look, scx.palette), &mut kind) {
+    if let (Some(mut o), Value::Object(k)) = (outline(look, scx.palette), &mut kind) {
+        // A radio's ring left at `lineStyle w="0"` (or unset) is the player's
+        // default ring, 3 px on a 1280-wide slide.
+        let set_width = look
+            .and_then(|b| b.child("lineStyle"))
+            .and_then(|l| l.attr("w"))
+            .and_then(|w| w.parse::<f64>().ok())
+            .is_some_and(|w| w.is_finite() && w > 0.0);
+        if radio && !set_width {
+            o["width"] = json!(round(RADIO_RING * scale));
+        }
         k.insert("outline".into(), o);
     }
     let inset = round(side * (1.0 - mark_share) / 2.0);

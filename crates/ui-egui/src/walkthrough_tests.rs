@@ -97,15 +97,13 @@ fn set_object_frame(harness: &mut TestHarness, x: f32, y: f32, w: f32, h: f32) {
 
 fn set_object_name(harness: &mut TestHarness, name: &str) {
     if harness
-        .find_text_in("Name", harness.right_panel_rect())
+        .scroll_right_panel_to("Name")
         .is_none_or(|p| p.y < 120.0)
     {
         harness.scroll_over(pos2(1100.0, 300.0), 300.0);
         harness.idle_frame();
     }
-    let n = harness
-        .find_text_in("Name", harness.right_panel_rect())
-        .expect("Name label");
+    let n = harness.scroll_right_panel_to("Name").expect("Name label");
     let name_pos = n + vec2(110.0, 0.0);
     harness.set_field(name_pos, name);
 }
@@ -122,14 +120,14 @@ fn set_multiline_text(harness: &mut TestHarness, label_pos: Pos2, text: &str) {
         },
         Event::Text(text.into()),
     ]);
-    let frame_label = scroll_to_label(harness, "Frame");
+    let frame_label = scroll_to_label(harness, "Position");
     harness.click_at(frame_label);
     harness.idle_frame();
 }
 
 fn ensure_layers_panel_open(harness: &mut TestHarness) {
-    if harness.editor.ui.inspector_tab != crate::InspectorTab::Slide {
-        click_inspector_tab(harness, "Slide");
+    if harness.editor.ui.properties_tab != crate::PropertiesTab::Slide {
+        click_properties_tab(harness, "Slide");
     }
 }
 
@@ -185,10 +183,7 @@ fn add_button_with_visited(
 ) {
     insert_object(harness, "Button");
     set_object_name(harness, name);
-    let label_pos = harness
-        .find_text_in("Label", harness.right_panel_rect())
-        .expect("Label label")
-        + vec2(110.0, 0.0);
+    let label_pos = harness.scroll_right_panel_to("Label").expect("Label label") + vec2(110.0, 0.0);
     harness.set_field(label_pos, label);
     set_object_frame(harness, x, y, w, h);
 
@@ -330,9 +325,7 @@ fn build_intro_slide(harness: &mut TestHarness) {
     // Focusing the size field scrolled the inspector; bring the Style row back into view.
     let panel_mid = harness.right_panel_rect().center();
     harness.scroll_over(panel_mid, 400.0);
-    let bold_pos = harness
-        .find_text_in("B", harness.right_panel_rect())
-        .expect("Bold button");
+    let bold_pos = harness.scroll_right_panel_to("B").expect("Bold button");
     harness.click_at(bold_pos);
     harness.idle_frame();
     let text_pos = scroll_to_label(harness, "Text content") + vec2(110.0, 0.0);
@@ -341,10 +334,7 @@ fn build_intro_slide(harness: &mut TestHarness) {
     // Button `btn-start`
     insert_object(harness, "Button");
     set_object_name(harness, "btn-start");
-    let label_pos = harness
-        .find_text_in("Label", harness.right_panel_rect())
-        .expect("Label label")
-        + vec2(110.0, 0.0);
+    let label_pos = harness.scroll_right_panel_to("Label").expect("Label label") + vec2(110.0, 0.0);
     harness.set_field(label_pos, "Start");
     set_object_frame(harness, 80.0, 520.0, 200.0, 60.0);
     let start_pos = scroll_to_label(harness, "Start (ms)") + vec2(120.0, 0.0);
@@ -353,15 +343,9 @@ fn build_intro_slide(harness: &mut TestHarness) {
     // Button `btn-about`
     insert_object(harness, "Button");
     set_object_name(harness, "btn-about");
-    let label_pos = harness
-        .find_text_in("Label", harness.right_panel_rect())
-        .expect("Label label")
-        + vec2(110.0, 0.0);
+    let label_pos = harness.scroll_right_panel_to("Label").expect("Label label") + vec2(110.0, 0.0);
     harness.set_field(label_pos, "About this course");
-    let fill_pos = harness
-        .find_text_in("Fill", harness.right_panel_rect())
-        .expect("Fill label")
-        + vec2(170.0, 0.0);
+    let fill_pos = harness.scroll_right_panel_to("Fill").expect("Fill label") + vec2(170.0, 0.0);
     harness.set_field(fill_pos, "#5A5A5A");
     set_object_frame(harness, 300.0, 520.0, 260.0, 60.0);
 
@@ -397,10 +381,7 @@ fn build_intro_slide(harness: &mut TestHarness) {
     // Rounded Rectangle `about-panel`
     insert_shape_object(harness, ShapeKind::RoundedRectangle);
     set_object_name(harness, "about-panel");
-    let fill_pos = harness
-        .find_text_in("Fill", harness.right_panel_rect())
-        .expect("Fill label")
-        + vec2(170.0, 0.0);
+    let fill_pos = harness.scroll_right_panel_to("Fill").expect("Fill label") + vec2(170.0, 0.0);
     harness.set_field(fill_pos, "#FFFFFFF0");
     set_object_frame(harness, 240.0, 140.0, 800.0, 440.0);
 
@@ -414,10 +395,7 @@ fn build_intro_slide(harness: &mut TestHarness) {
     // Button `btn-close`
     insert_object(harness, "Button");
     set_object_name(harness, "btn-close");
-    let label_pos = harness
-        .find_text_in("Label", harness.right_panel_rect())
-        .expect("Label label")
-        + vec2(110.0, 0.0);
+    let label_pos = harness.scroll_right_panel_to("Label").expect("Label label") + vec2(110.0, 0.0);
     harness.set_field(label_pos, "Close");
     set_object_frame(harness, 820.0, 500.0, 180.0, 56.0);
 
@@ -559,10 +537,7 @@ fn build_tabs_slide(harness: &mut TestHarness) {
     // Button btn-next
     insert_object(harness, "Button");
     set_object_name(harness, "btn-next");
-    let label_pos = harness
-        .find_text_in("Label", harness.right_panel_rect())
-        .expect("Label label")
-        + vec2(110.0, 0.0);
+    let label_pos = harness.scroll_right_panel_to("Label").expect("Label label") + vec2(110.0, 0.0);
     harness.set_field(label_pos, "Next");
     set_object_frame(harness, 1000.0, 600.0, 200.0, 60.0);
 
@@ -891,10 +866,7 @@ fn build_quiz_slide(harness: &mut TestHarness) {
     add_layer(harness, "Correct");
     insert_object(harness, "Button");
     set_object_name(harness, "btn-continue-ok");
-    let label_pos = harness
-        .find_text_in("Label", harness.right_panel_rect())
-        .expect("Label label")
-        + vec2(110.0, 0.0);
+    let label_pos = harness.scroll_right_panel_to("Label").expect("Label label") + vec2(110.0, 0.0);
     harness.set_field(label_pos, "Continue");
     set_object_frame(harness, 540.0, 420.0, 200.0, 60.0);
 
@@ -931,10 +903,7 @@ fn build_quiz_slide(harness: &mut TestHarness) {
     add_layer(harness, "Incorrect");
     insert_object(harness, "Button");
     set_object_name(harness, "btn-try-again");
-    let label_pos = harness
-        .find_text_in("Label", harness.right_panel_rect())
-        .expect("Label label")
-        + vec2(110.0, 0.0);
+    let label_pos = harness.scroll_right_panel_to("Label").expect("Label label") + vec2(110.0, 0.0);
     harness.set_field(label_pos, "Try again");
     set_object_frame(harness, 540.0, 420.0, 200.0, 60.0);
 
@@ -1612,7 +1581,7 @@ fn topmost_in_inspector(harness: &mut TestHarness, label: &str) -> Option<Pos2> 
         .min_by(|a, b| a.y.total_cmp(&b.y))
 }
 
-fn click_inspector_tab(harness: &mut TestHarness, tab: &str) {
+fn click_properties_tab(harness: &mut TestHarness, tab: &str) {
     // The tabs sit in the top toolbar above the right inspector panel.
     let right_x = harness.right_panel_rect().min.x;
     let pos = harness
@@ -1646,7 +1615,7 @@ fn author_sets_an_animation_and_notes_through_the_inspector_and_previews() {
     };
 
     // Animate tab: Effect None -> Fly in.
-    click_inspector_tab(&mut harness, "Animate");
+    click_properties_tab(&mut harness, "Animations");
     let effect = topmost_in_inspector(&mut harness, "None").expect("entrance effect picker");
     harness.click_at(effect);
     harness.idle_frame();
@@ -1710,7 +1679,7 @@ fn author_sets_an_animation_and_notes_through_the_inspector_and_previews() {
     harness.editor.selection.slide = slide.clone();
     harness.editor.selection.set_many([id.clone()]);
     harness.idle_frame();
-    click_inspector_tab(&mut harness, "Animate");
+    click_properties_tab(&mut harness, "Animations");
     assert!(
         topmost_in_inspector(&mut harness, "Fly in").is_some(),
         "Fly in still shown after leaving the slide"
@@ -1719,13 +1688,15 @@ fn author_sets_an_animation_and_notes_through_the_inspector_and_previews() {
     // Slide tab: type speaker notes, click away to commit.
     harness.editor.selection.clear_objects();
     harness.idle_frame();
-    click_inspector_tab(&mut harness, "Slide");
+    click_properties_tab(&mut harness, "Slide");
     let _ = scroll_to_label(&mut harness, "Notes");
     harness.scroll_over(harness.right_panel_rect().center(), -80.0);
+    // "Notes" is the section header; the Narrate… row and then the field sit below it.
     let notes = scroll_to_label(&mut harness, "Notes");
-    harness.click_at(notes + vec2(0.0, 40.0));
+    harness.click_at(notes + vec2(0.0, 60.0));
     harness.type_text("Welcome the learner.");
-    let away = scroll_to_label(&mut harness, "Notes");
+    // Click the empty left end of the Narrate… row to commit (the header would collapse).
+    let away = scroll_to_label(&mut harness, "Notes") + vec2(0.0, 26.0);
     harness.click_at(away);
     harness.idle_frame();
     let saved = harness

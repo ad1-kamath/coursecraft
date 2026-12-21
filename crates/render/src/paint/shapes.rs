@@ -1579,6 +1579,7 @@ pub(super) fn paint_dashed_polyline(
             join: StrokeJoin::from_outline(outline.join, outline.miter_limit),
             fill: None,
             pixels_per_point: painter.pixels_per_point(),
+            slide_scale: 1.0,
         },
     );
     if !mesh.is_empty() {
@@ -1657,6 +1658,7 @@ pub(super) fn paint_path(
                 join,
                 fill,
                 pixels_per_point: painter.pixels_per_point(),
+                slide_scale: scale,
             },
         );
         if !mesh.is_empty() {
@@ -1773,6 +1775,7 @@ pub(super) fn paint_path(
                 join,
                 fill: None,
                 pixels_per_point: painter.pixels_per_point(),
+                slide_scale: scale,
             },
         );
         if !mesh.is_empty() {
@@ -1795,6 +1798,7 @@ pub(super) fn paint_path(
                     join,
                     fill: None,
                     pixels_per_point: painter.pixels_per_point(),
+                    slide_scale: scale,
                 },
             );
             if !sub_mesh.is_empty() {
@@ -1858,6 +1862,7 @@ pub(super) fn paint_path_silhouette(
             join,
             fill,
             pixels_per_point: painter.pixels_per_point(),
+            slide_scale: scale,
         },
     );
     if !mesh.is_empty() {
@@ -2042,6 +2047,7 @@ pub fn paint_hotspot_shape(
             join: StrokeJoin::default(),
             fill: freeform_fill,
             pixels_per_point: painter.pixels_per_point(),
+            slide_scale: 1.0,
         },
     );
     if !mesh.is_empty() {

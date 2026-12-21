@@ -714,7 +714,7 @@ fn m76_s2_web_inspector_accepts_embed_code_and_normalizes() {
 
     let panel_rect = h.right_panel_rect();
     let url_pos = h
-        .find_text_in("https://example.com", panel_rect)
+        .scroll_right_panel_to("https://example.com")
         .expect("URL field in inspector");
     h.click_at(url_pos);
     h.idle_frame();

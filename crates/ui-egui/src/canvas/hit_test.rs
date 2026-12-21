@@ -43,8 +43,39 @@ pub(crate) fn table_cell_slide_rect(
     rect.is_positive().then_some(rect)
 }
 
+/// The slide-space rect of a range of table cells `(row, column, rows, columns)`.
+pub(super) fn table_range_slide_rect(
+    object: &coursecraft_course::Object,
+    (row, column, row_count, column_count): (usize, usize, usize, usize),
+) -> Option<Rect> {
+    let ObjectKind::Table { columns, rows, .. } = &object.kind else {
+        return None;
+    };
+    let col_offsets = coursecraft_course::table_fraction_offsets(columns);
+    let heights: Vec<f32> = rows.iter().map(|line| line.height).collect();
+    let row_offsets = coursecraft_course::table_fraction_offsets(&heights);
+    let (left, _) = *col_offsets.get(column)?;
+    let (_, right) = *col_offsets.get(column.saturating_add(column_count).checked_sub(1)?)?;
+    let (top, _) = *row_offsets.get(row)?;
+    let (_, bottom) = *row_offsets.get(row.saturating_add(row_count).checked_sub(1)?)?;
+    let rect = Rect::from_min_max(
+        pos2(
+            object.frame.x + left * object.frame.w,
+            object.frame.y + top * object.frame.h,
+        ),
+        pos2(
+            object.frame.x + right * object.frame.w,
+            object.frame.y + bottom * object.frame.h,
+        ),
+    );
+    rect.is_positive().then_some(rect)
+}
+
 /// Find the table cell under a slide-space point, returning its merge anchor.
-fn table_cell_at_point(object: &coursecraft_course::Object, point: Pos2) -> Option<(usize, usize)> {
+pub(super) fn table_cell_at_point(
+    object: &coursecraft_course::Object,
+    point: Pos2,
+) -> Option<(usize, usize)> {
     let ObjectKind::Table { columns, rows, .. } = &object.kind else {
         return None;
     };
@@ -70,6 +101,96 @@ fn table_cell_at_point(object: &coursecraft_course::Object, point: Pos2) -> Opti
         .and_then(|line| line.get(column))
         .copied()
         .flatten()
+}
+
+/// Screen pixels along a selected table's frame where a press still moves the
+/// table while its cells are being selected.
+const TABLE_EDGE_MOVE_PX: f32 = 6.0;
+
+/// The cell a press at `start_pos` (screen) starts a cell drag from: in
+/// cell-selection mode, when the one selected object is a table with a
+/// selected cell, as `(object, cell)`. A press on the frame's edge is left to
+/// move the table.
+pub(super) fn table_cell_press(
+    editor: &Editor,
+    t: &SlideTransform,
+    start_pos: Pos2,
+) -> Option<(String, (usize, usize))> {
+    if editor.selection.is_multi() || editor.ui.table_cell.is_none() {
+        return None;
+    }
+    let object_id = editor.selection.object.clone()?;
+    let slide = editor.session.course.slide(&editor.selection.slide)?;
+    let (object, _) = slide.object(&object_id)?;
+    if !matches!(object.kind, ObjectKind::Table { .. }) {
+        return None;
+    }
+    let scale = t.scale();
+    let edge = if scale.is_finite() && scale > 0.0 {
+        TABLE_EDGE_MOVE_PX / scale
+    } else {
+        TABLE_EDGE_MOVE_PX
+    };
+    let inner = Rect::from_min_size(
+        pos2(object.frame.x, object.frame.y),
+        vec2(object.frame.w, object.frame.h),
+    )
+    .shrink(edge);
+    let point = t.to_slide_pos(start_pos);
+    if !inner.is_positive() || !inner.contains(point) {
+        return None;
+    }
+    table_cell_at_point(object, point).map(|cell| (object_id, cell))
+}
+
+/// Shift+Arrow in cell-selection mode: move the range's focus corner one
+/// step, past any merged cell that would leave the range unchanged. Returns
+/// whether the selected table took the key.
+pub(crate) fn extend_table_cells(
+    editor: &mut Editor,
+    rows_step: isize,
+    columns_step: isize,
+) -> bool {
+    if editor.selection.is_multi() {
+        return false;
+    }
+    let Some(anchor) = editor.ui.table_cell else {
+        return false;
+    };
+    let Some(object) = editor.selection.object.as_deref().and_then(|id| {
+        editor
+            .session
+            .course
+            .slide(&editor.selection.slide)
+            .and_then(|slide| slide.object(id))
+            .map(|(object, _)| object)
+    }) else {
+        return false;
+    };
+    let ObjectKind::Table { columns, rows, .. } = &object.kind else {
+        return false;
+    };
+    let before =
+        crate::ui_state::table_cell_range(rows, columns.len(), anchor, editor.ui.table_cell_focus);
+    if before.is_none() {
+        return false;
+    }
+    let mut focus = editor.ui.table_cell_focus.unwrap_or(anchor);
+    loop {
+        let next = (
+            focus.0.saturating_add_signed(rows_step),
+            focus.1.saturating_add_signed(columns_step),
+        );
+        if next == focus || next.0 >= rows.len() || next.1 >= columns.len() {
+            break;
+        }
+        focus = next;
+        if crate::ui_state::table_cell_range(rows, columns.len(), anchor, Some(focus)) != before {
+            break;
+        }
+    }
+    editor.ui.table_cell_focus = (focus != anchor).then_some(focus);
+    true
 }
 
 /// The next visible cell after `(row, column)`, wrapping within the table.
@@ -689,6 +810,7 @@ pub(super) fn placeholder_item(object: &Object) -> Option<DrawItem> {
         is_state_extra: false,
         anim: coursecraft_render::AnimLook::IDENTITY,
         group_anim: None,
+        stretch: false,
     })
 }
 
@@ -1232,6 +1354,70 @@ fn click_placeholder(editor: &mut Editor, slide_pos: Pos2, scale: f32, pos: Pos2
     true
 }
 
+/// A click with the format painter armed: paint the picked object (its whole
+/// group for an animation painter), or disarm a one-shot painter on empty canvas.
+fn format_painter_click(editor: &mut Editor, picked: Option<String>) {
+    if let Some(id) = picked {
+        let targets = if editor.animation_painter_armed()
+            && editor.ui.group_focus.is_none()
+            && editor
+                .selection
+                .group_members(&editor.session.course, &id)
+                .len()
+                >= 2
+            && let Some(gid) = editor
+                .session
+                .course
+                .slide(&editor.selection.slide)
+                .and_then(|s| s.object(&id))
+                .and_then(|(o, _)| o.group.clone())
+        {
+            vec![gid]
+        } else {
+            editor.selection.group_members(&editor.session.course, &id)
+        };
+        editor.apply_format_painter(&targets);
+    } else if editor
+        .ui
+        .format_painter
+        .as_ref()
+        .is_some_and(|fp| !fp.sticky)
+    {
+        editor.ui.format_painter = None;
+    }
+}
+
+/// Select the table cell a click picked (or none). Shift+click in the selected
+/// table's cells extends a range of cells from the anchor cell instead of
+/// adding to the object selection: then it returns `true` and the click is done.
+fn select_clicked_table_cell(
+    editor: &mut Editor,
+    picked: Option<&str>,
+    slide_pos: Pos2,
+    modifiers: egui::Modifiers,
+) -> bool {
+    let picked_cell = picked.and_then(|id| {
+        editor
+            .session
+            .course
+            .slide(&editor.selection.slide)
+            .and_then(|slide| slide.object(id))
+            .and_then(|(object, _)| table_cell_at_point(object, slide_pos))
+    });
+    if let (Some(id), Some(cell)) = (picked, picked_cell)
+        && modifiers.shift
+        && !modifiers.command
+        && !editor.selection.is_multi()
+        && editor.selection.object.as_deref() == Some(id)
+        && editor.ui.table_cell.is_some()
+    {
+        editor.ui.table_cell_focus = (editor.ui.table_cell != Some(cell)).then_some(cell);
+        return true;
+    }
+    editor.ui.set_table_cell(picked_cell);
+    false
+}
+
 pub(super) fn handle_canvas_click(
     editor: &mut Editor,
     pos: Pos2,
@@ -1316,44 +1502,12 @@ pub(super) fn handle_canvas_click(
             return;
         }
         if editor.ui.format_painter.is_some() {
-            if let Some(id) = picked {
-                let targets = if editor.animation_painter_armed()
-                    && editor.ui.group_focus.is_none()
-                    && editor
-                        .selection
-                        .group_members(&editor.session.course, &id)
-                        .len()
-                        >= 2
-                    && let Some(gid) = editor
-                        .session
-                        .course
-                        .slide(&editor.selection.slide)
-                        .and_then(|s| s.object(&id))
-                        .and_then(|(o, _)| o.group.clone())
-                {
-                    vec![gid]
-                } else {
-                    editor.selection.group_members(&editor.session.course, &id)
-                };
-                editor.apply_format_painter(&targets);
-            } else if editor
-                .ui
-                .format_painter
-                .as_ref()
-                .is_some_and(|fp| !fp.sticky)
-            {
-                editor.ui.format_painter = None;
-            }
+            format_painter_click(editor, picked);
             return;
         }
-        editor.ui.table_cell = picked.as_deref().and_then(|id| {
-            editor
-                .session
-                .course
-                .slide(&editor.selection.slide)
-                .and_then(|slide| slide.object(id))
-                .and_then(|(object, _)| table_cell_at_point(object, slide_pos))
-        });
+        if select_clicked_table_cell(editor, picked.as_deref(), slide_pos, modifiers) {
+            return;
+        }
         if let Some(edit) = editor.ui.path_edit.as_ref()
             && picked.as_deref() != Some(edit.object.as_str())
         {

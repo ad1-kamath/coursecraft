@@ -106,6 +106,10 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
         "font.highlight",
         "Set the background highlight colour behind the selected text.",
     ),
+    (
+        "font.fill",
+        "Fill the whole text box behind its text with a colour, or remove the fill.",
+    ),
     ("font.color", "Change the colour of the selected text."),
     // Home › Paragraph
     (
@@ -400,10 +404,10 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
     ),
     ("view.panel_slides", "Show or hide the Scenes panel."),
     ("view.panel_timeline", "Show or hide the Timeline panel."),
-    ("view.panel_format", "Show or hide the Format inspector."),
-    ("view.panel_animate", "Show or hide the Animate inspector."),
-    ("view.panel_slide", "Show or hide the Slide inspector."),
-    ("view.panel_course", "Show or hide the Course inspector."),
+    (
+        "view.panel_properties",
+        "Show or hide the Properties panel: object, animation, slide and course settings.",
+    ),
     ("view.light", "Use the light editor appearance."),
     ("view.dark", "Use the dark editor appearance."),
     (
@@ -459,7 +463,7 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "animations.size_position",
-        "Open the Size and Position settings panel.",
+        "Open Size and Position in the Properties panel.",
     ),
     // AI tab
     (

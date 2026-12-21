@@ -230,6 +230,7 @@ impl TileStyle {
                 state_scale: 1.0,
             },
             group_anim: None,
+            stretch: false,
         }
     }
 }
@@ -307,7 +308,7 @@ fn designer_name(kind: FrameKind) -> String {
     .to_string()
 }
 
-/// Picture frame picker row for the Shape Style panel.
+/// Picture frame picker row for Properties › Object › Style › More….
 pub(crate) fn frame_picker_row(
     ui: &mut Ui,
     slide_id: &str,

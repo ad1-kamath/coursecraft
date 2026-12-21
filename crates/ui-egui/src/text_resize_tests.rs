@@ -96,6 +96,7 @@ fn new_ribbon_dock_harness(course: Course) -> TestHarness {
         workspace: None,
         collapsed: crate::dock::CollapsedEdges::default(),
         quick_access: Vec::new(),
+        ..crate::dock::LayoutPrefs::default()
     });
     h.editor.ui.snap_to_guides = false;
     for _ in 0..3 {
@@ -710,14 +711,17 @@ fn inspector_autofit_combo_offers_grow_and_refits_existing_area_text() {
     let course: Course = serde_json::from_value(raw).expect("valid course");
     let mut h = TestHarness::new(course);
     h.editor.selection.set_many(["area1".to_owned()]);
-    h.editor.ui.inspector_tab = crate::properties::InspectorTab::Format;
+    h.editor.ui.properties_tab = crate::properties::PropertiesTab::Object;
     h.idle_frame();
     h.idle_frame();
 
     // Existing object keeps Autofit::None (shown as "Off").
-    let right = h.right_panel_rect();
+    // Autofit is a Text Box row of Object › Text › More….
+    let autofit = h.scroll_right_panel_to("Autofit").expect("Autofit row");
     let off_pos = h
-        .find_text_in("Off", right)
+        .find_texts("Off")
+        .into_iter()
+        .find(|p| (p.y - autofit.y).abs() < 8.0)
         .expect("Autofit combo showing Off");
     let undo_before = h.editor.undo_len_for_test();
     h.click_at(off_pos);

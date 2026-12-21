@@ -176,7 +176,11 @@ pub(crate) fn border_menu(editor: &mut Editor, ui: &mut Ui) {
     });
     ui.separator();
     if ui.button(tl!("Options…")).clicked() {
-        crate::panels::open_at(editor, crate::dock::Panel::Format, None);
+        crate::panels::open_at(
+            editor,
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectStyle),
+        );
         ui.close();
     }
 }

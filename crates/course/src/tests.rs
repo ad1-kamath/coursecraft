@@ -1477,6 +1477,7 @@ fn animation_and_transition_serialization_and_validation() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
 
     assert_eq!(errors(&c), Vec::<String>::new());
@@ -2194,6 +2195,70 @@ fn freeform_validation_requires_a_slide_condition_and_no_other_payload() {
     );
 }
 
+#[test]
+fn freeform_object_feedback_names_slide_objects_and_layers_once_and_only_on_freeform() {
+    let cond =
+        serde_json::json!({ "compare": { "variable": "tabs_seen", "op": "ge", "value": 0 } });
+    let freeform = |feedback: serde_json::Value| {
+        serde_json::json!({
+            "kind": "freeform",
+            "prompt": "Pick.",
+            "choices": [],
+            "correct_when": cond,
+            "object_feedback": feedback
+        })
+    };
+    let good = set_quiz(freeform(serde_json::json!([
+        { "object": "btn-submit", "layer": "correct" }
+    ])));
+    assert!(good.is_empty(), "{good:?}");
+
+    let e = set_quiz(freeform(serde_json::json!([
+        { "object": "nowhere", "layer": "correct" }
+    ])));
+    assert!(e.iter().any(|m| m.contains("object_feedback/0")), "{e:?}");
+
+    let e = set_quiz(freeform(serde_json::json!([
+        { "object": "btn-submit", "layer": "correct" },
+        { "object": "btn-submit", "layer": "incorrect" }
+    ])));
+    assert!(e.iter().any(|m| m.contains("listed twice")), "{e:?}");
+
+    let e = set_quiz(freeform(serde_json::json!([
+        { "object": "btn-submit", "layer": "gone" }
+    ])));
+    assert!(e.iter().any(|m| m.contains("gone")), "{e:?}");
+
+    let e = set_quiz(serde_json::json!({
+        "kind": "multiple_choice",
+        "prompt": "Q?",
+        "choices": [
+            { "id": "a", "text": "A", "correct": true },
+            { "id": "b", "text": "B" }
+        ],
+        "object_feedback": [{ "object": "btn-submit", "layer": "correct" }]
+    }));
+    assert!(
+        e.iter()
+            .any(|m| m.contains("object_feedback is only allowed on freeform")),
+        "{e:?}"
+    );
+
+    // Omitted when empty, kept when set.
+    let q: crate::Question = serde_json::from_value(freeform(serde_json::json!([]))).unwrap();
+    assert!(
+        !serde_json::to_string(&q)
+            .unwrap()
+            .contains("object_feedback")
+    );
+    assert_eq!(q.feedback_mode(), crate::FeedbackMode::None);
+    let q: crate::Question = serde_json::from_value(freeform(serde_json::json!([
+        { "object": "btn-submit", "layer": "correct" }
+    ])))
+    .unwrap();
+    assert_eq!(q.feedback_mode(), crate::FeedbackMode::ByChoice);
+}
+
 fn quiz_with_objects(objects: serde_json::Value, question: serde_json::Value) -> Vec<String> {
     mutate(|c| {
         let slide = c.slide_mut("s-quiz").unwrap();
@@ -2556,6 +2621,21 @@ fn image_crop_round_trips_and_is_omitted_when_unset() {
 }
 
 #[test]
+fn object_stretch_round_trips_and_is_omitted_when_false() {
+    let mut c = course_with_image_crop(None);
+    let saved = c.to_json().unwrap();
+    assert!(!saved.contains("\"stretch\""));
+    if let Some(media) = c.scenes[0].slides[0].objects.last_mut() {
+        media.stretch = true;
+    }
+    let saved = c.to_json().unwrap();
+    assert!(saved.contains("\"stretch\": true"));
+    let reloaded = Course::from_json(&saved).unwrap();
+    assert!(reloaded.scenes[0].slides[0].objects.last().unwrap().stretch);
+    assert_eq!(reloaded.to_json().unwrap(), saved);
+}
+
+#[test]
 fn hostile_image_crops_are_validation_errors() {
     let bad = [
         crate::CropRect {
@@ -2660,6 +2740,7 @@ fn course_with_media(kind: crate::ObjectKind) -> Course {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
     course
 }
@@ -4080,6 +4161,7 @@ fn shape_outline_and_text_round_trip() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
     assert!(errors(&c).is_empty(), "{:?}", errors(&c));
     let json = c.to_json().unwrap();
@@ -4180,6 +4262,7 @@ fn invalid_outline_and_shape_text_are_rejected() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
     assert!(errors(&c).iter().any(|e| e.contains("outline width")));
 
@@ -4577,6 +4660,7 @@ fn paragraph_and_link_serde_defaults_and_omission() {
     );
 
     let kind = crate::ObjectKind::Text {
+        fill: None,
         text: "Line".into(),
         style: crate::TextStyle::default(),
         runs: Vec::new(),
@@ -4591,6 +4675,7 @@ fn paragraph_and_link_serde_defaults_and_omission() {
     assert!(json.get("autofit").is_none());
 
     let with_paragraphs = crate::ObjectKind::Text {
+        fill: None,
         text: "Line".into(),
         style: crate::TextStyle::default(),
         runs: Vec::new(),
@@ -4753,6 +4838,7 @@ fn unknown_font_names_warn_and_known_course_families_do_not() {
 fn links_are_validated_by_scheme_and_slide() {
     let mut course = Course::from_json(HELLO).unwrap();
     let make_text = |link: crate::Link| crate::ObjectKind::Text {
+        fill: None,
         text: "Go".into(),
         style: crate::TextStyle::default(),
         runs: vec![crate::TextRun {
@@ -4819,6 +4905,7 @@ fn table_kind(columns: Vec<f32>, rows: Vec<crate::TableRow>) -> crate::ObjectKin
         rows,
         borders: crate::TableBorders::default(),
         header_row: false,
+        plain_header: false,
         total_row: false,
         first_column: false,
         last_column: false,
@@ -4913,6 +5000,7 @@ fn table_validation_accepts_a_merged_header_table() {
         ],
         borders: crate::TableBorders::default(),
         header_row: true,
+        plain_header: false,
         total_row: false,
         first_column: false,
         last_column: false,
@@ -5344,10 +5432,12 @@ fn panel_membership_and_nesting_are_validated() {
             locked: false,
             editor_hidden: false,
             placeholder: None,
+            stretch: false,
         });
         let mut child = slide.objects[0].clone();
         child.id = "child".into();
         child.kind = ObjectKind::Text {
+            fill: None,
             text: "Child".into(),
             style: Default::default(),
             runs: Vec::new(),
@@ -8496,6 +8586,7 @@ fn pt_01_point_text_true_roundtrips() {
     let mut point_obj = slide.objects[0].clone();
     point_obj.id = "pt-text".into();
     point_obj.kind = crate::ObjectKind::Text {
+        fill: None,
         text: "Point text".into(),
         style: crate::TextStyle {
             wrap: false,
@@ -8595,6 +8686,7 @@ fn pt_01_point_text_true_roundtrips() {
     let mut area_obj = slide.objects[0].clone();
     area_obj.id = "area-text".into();
     area_obj.kind = crate::ObjectKind::Text {
+        fill: None,
         text: "Area text".into(),
         style: crate::TextStyle::default(),
         runs: Vec::new(),
@@ -9134,6 +9226,7 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
                 }],
                 borders: crate::TableBorders::default(),
                 header_row: false,
+                plain_header: false,
                 total_row: false,
                 first_column: false,
                 last_column: false,
@@ -9444,6 +9537,7 @@ fn gb_02_validation_accepts_valid_interactive_group_and_triggers() {
     let text_obj = make_obj(
         "btn-label",
         crate::ObjectKind::Text {
+            fill: None,
             text: "Continue".into(),
             style: crate::TextStyle::default(),
             runs: Vec::new(),
@@ -9570,6 +9664,7 @@ fn gb_02_validation_accepts_valid_interactive_group_and_triggers() {
     let layer_text = make_obj(
         "l-txt",
         crate::ObjectKind::Text {
+            fill: None,
             text: "Close".into(),
             style: crate::TextStyle::default(),
             runs: Vec::new(),
@@ -12703,6 +12798,7 @@ fn m92_t3_table_flags_round_trip_and_default_omission() {
         }],
         borders: crate::TableBorders::default(),
         header_row: true,
+        plain_header: false,
         total_row: true,
         first_column: true,
         last_column: true,
@@ -13152,5 +13248,39 @@ fn m100_s15a_used_fonts_includes_question_only_theme_fonts() {
     assert!(
         used_default_heading_weight.contains(&("Merriweather".to_owned(), 700, false)),
         "expected Merriweather 700 for question prompt in {used_default_heading_weight:?}"
+    );
+}
+
+#[test]
+fn a_text_box_fill_saves_only_when_set_and_must_be_a_colour() {
+    let course = |fill: serde_json::Value| {
+        Course::from_json(
+            &serde_json::json!({
+                "schema_version": 1,
+                "id": "text-fill",
+                "title": "Text fill",
+                "scenes": [{ "id": "sc", "title": "Scene", "slides": [{
+                    "id": "s1", "title": "Slide",
+                    "objects": [{
+                        "id": "t1",
+                        "kind": { "type": "text", "text": "Hi", "fill": fill },
+                        "frame": { "x": 10.0, "y": 10.0, "w": 160.0, "h": 48.0 }
+                    }]
+                }]}]
+            })
+            .to_string(),
+        )
+        .expect("deserialize")
+    };
+    let filled = course(serde_json::json!("#D70064"));
+    assert!(errors(&filled).is_empty(), "{:?}", errors(&filled));
+    assert!(filled.to_json().unwrap().contains("\"fill\": \"#D70064\""));
+    let plain = course(serde_json::Value::Null);
+    assert!(!plain.to_json().unwrap().contains("\"fill\""));
+    let bad = course(serde_json::json!("pink"));
+    assert!(
+        errors(&bad).iter().any(|e| e.contains("kind/fill")),
+        "{:?}",
+        errors(&bad)
     );
 }

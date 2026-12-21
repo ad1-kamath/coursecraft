@@ -168,9 +168,9 @@ element! {
         ///
         /// ❓ Import: ignored. Seen as: guid.
         state_g: Guid = "stateG",
-        /// `@stop`: Stop the base layer's media.
+        /// `@stop`: Hide the other layers when this one shows (published `hideOthers`: `never` when false) → `hide_other_layers`.
         ///
-        /// 🟡 Import: ignored. Seen as: bool.
+        /// ✅ Import: mapped. Seen as: bool.
         stop: Flag = "stop",
         /// `@stopInheritable`: ❓ Not studied yet.
         ///
@@ -736,9 +736,9 @@ element! {
         ///
         /// ❓ Import: ignored. Seen as: guid.
         state_g: Guid = "stateG",
-        /// `@stop`: Stop the base layer's media.
+        /// `@stop`: Hide the other layers when this one shows (published `hideOthers`: `never` when false) → `hide_other_layers`.
         ///
-        /// 🟡 Import: ignored. Seen as: bool.
+        /// ✅ Import: mapped. Seen as: bool.
         stop: Flag = "stop",
         /// `@timeManagerVisibilityLocked`: Editor timeline panel lock.
         ///

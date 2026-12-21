@@ -279,7 +279,7 @@ fn design_fonts_main_button_opens_the_theme_fonts_window_directly() {
     );
 }
 
-/// A harness with the inspector column `column` points wide and Shape Style opened.
+/// A harness with the Properties column `column` points wide, open at Object › Style.
 fn narrow_inspector(column: f32) -> TestHarness {
     use craft_ui::docking::Node;
     use craft_ui::layout::SplitSize;
@@ -292,7 +292,11 @@ fn narrow_inspector(column: f32) -> TestHarness {
         *size = SplitSize::FixedSecond(column);
     }
     h.editor.ui.dock.workspace = craft_ui::docking::Workspace::new(layout);
-    crate::panels::open_at(&mut h.editor, crate::dock::Panel::ShapeStyle, None);
+    crate::panels::open_at(
+        &mut h.editor,
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::ObjectStyle),
+    );
     h.idle_frame();
     h.idle_frame();
     h
@@ -308,7 +312,7 @@ fn elided_texts(shape: &egui::Shape, out: &mut Vec<String>) {
 }
 
 #[test]
-fn inspector_tab_names_are_never_cut_to_three_letters() {
+fn properties_tab_names_are_never_cut_to_three_letters() {
     // Tabs that do not fit at their natural width shrink to a common width. A name cut to
     // "Ani…" is unreadable, so the tabs that do not fit go to the overflow menu instead.
     for column in (200..=420).step_by(10) {
@@ -317,7 +321,7 @@ fn inspector_tab_names_are_never_cut_to_three_letters() {
         for clipped in h.frame_shapes(Vec::new()) {
             elided_texts(&clipped.shape, &mut cut);
         }
-        cut.retain(|t| ["Format", "Animate", "Slide", "Course"].contains(&t.as_str()));
+        cut.retain(|t| ["Object", "Animations", "Slide", "Course"].contains(&t.as_str()));
         assert!(cut.is_empty(), "column {column}: tab names cut: {cut:?}");
     }
 }
@@ -361,7 +365,8 @@ fn font_color_and_highlight_show_a_colour_bar_under_the_icon() {
     );
     let accent = coursecraft_render::parse_color(&h.editor.session.course.theme.accent)
         .expect("accent colour");
-    assert_eq!(colour_bars(&mut h, accent).len(), 1);
+    // Font Color and Text Fill both start at the theme accent.
+    assert_eq!(colour_bars(&mut h, accent).len(), 2);
     // The bar follows the last colour picked.
     h.editor.ui.ribbon.last_highlight = Some("#FF00FF".to_owned());
     h.idle_frame();
@@ -406,7 +411,7 @@ fn clicking_the_main_part_applies_the_bar_colour_and_the_arrow_opens_the_list() 
 
 #[test]
 fn scale_base_is_kept_only_while_the_size_is_the_one_it_was_taken_for() {
-    use crate::size_panel::scale_base;
+    use crate::properties::size::scale_base;
     let stored = ("a".to_owned(), 100.0, 50.0, 100.0, 50.0);
     assert_eq!(scale_base(Some(&stored), "a", (100.0, 50.0)), (100.0, 50.0));
     // A drag on the canvas or an undo changed the size: the base is the new size.
@@ -425,31 +430,35 @@ fn scale_base_is_kept_only_while_the_size_is_the_one_it_was_taken_for() {
     );
 }
 
+// Covers the frame-change path; `reselecting_an_object_scaled_in_the_panel_reads_one_hundred_percent`
+// guards the reset on reselection.
 #[test]
-fn reselecting_an_object_resized_elsewhere_reads_one_hundred_percent() {
+fn reselecting_an_object_after_a_frame_change_elsewhere_reads_one_hundred_percent() {
     let mut h = TestHarness::new_with_size(course(), (1600.0, 900.0));
+    h.editor.ui.dock.enabled = true;
+    h.inspectors_take_the_right_column();
     h.editor.selection = crate::Selection::new("s-intro");
     h.editor.selection.object = Some("title".into());
     crate::panels::open_at(
         &mut h.editor,
-        crate::dock::Panel::SizePosition,
-        Some(crate::panels::Section::Size),
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::ObjectSize),
     );
     h.idle_frame();
     h.idle_frame();
-    let width = |h: &TestHarness| {
-        h.editor
-            .session
-            .course
-            .slide("s-intro")
-            .and_then(|s| s.object("title"))
-            .map(|(o, _)| o.frame)
-            .expect("title")
-    };
-    let frame = width(&h);
+    let frame0 = h
+        .editor
+        .session
+        .course
+        .slide("s-intro")
+        .and_then(|s| s.object("title"))
+        .map(|(o, _)| o.frame)
+        .expect("title");
+    // The Scale base is taken from the first drawn frame.
+    assert!(h.scroll_right_panel_to("Scale width").is_some());
     let widened = coursecraft_course::Rect {
-        w: frame.w * 2.0,
-        ..frame
+        w: frame0.w * 2.0,
+        ..frame0
     };
     h.editor
         .run(
@@ -463,11 +472,77 @@ fn reselecting_an_object_resized_elsewhere_reads_one_hundred_percent() {
     h.editor.selection.object = Some("title".into());
     h.idle_frame();
     h.idle_frame();
+    let panel = h
+        .editor
+        .ui
+        .dock
+        .rect(crate::dock::Panel::Properties)
+        .expect("Properties drawn");
+    let label = h.scroll_right_panel_to("Scale width").expect("Scale width");
     let texts = h.layout_report(1).texts;
     assert!(
         !texts.iter().any(|t| t == "200"),
         "Scale width must not read 200 % against the old base: {texts:?}"
     );
+    // The field sits right of the label, in the same row.
+    let row = egui::Rect::from_min_max(
+        egui::pos2(label.x + 20.0, label.y - 10.0),
+        egui::pos2(panel.max.x, label.y + 10.0),
+    );
+    assert!(
+        h.find_text_in("100", row).is_some(),
+        "Scale width reads 100 % after the reselect: {:?}",
+        h.layout_report(1).texts
+    );
+}
+
+#[test]
+fn reselecting_an_object_scaled_in_the_panel_reads_one_hundred_percent() {
+    let mut h = TestHarness::new_with_size(course(), (1600.0, 900.0));
+    h.editor.ui.dock.enabled = true;
+    h.inspectors_take_the_right_column();
+    h.editor.selection = crate::Selection::new("s-intro");
+    h.editor.selection.object = Some("title".into());
+    crate::panels::open_at(
+        &mut h.editor,
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::ObjectSize),
+    );
+    h.idle_frame();
+    h.idle_frame();
+    let panel = h
+        .editor
+        .ui
+        .dock
+        .rect(crate::dock::Panel::Properties)
+        .expect("Properties drawn");
+    let label = h.scroll_right_panel_to("Scale width").expect("Scale width");
+    let field = egui::pos2(panel.min.x + 145.0, label.y);
+    let row = |label: egui::Pos2| {
+        egui::Rect::from_min_max(
+            egui::pos2(label.x + 20.0, label.y - 10.0),
+            egui::pos2(panel.max.x, label.y + 10.0),
+        )
+    };
+    // Scaling to 200 % keeps the base, so the field reads 200 while it stays selected.
+    h.set_field(field, "200");
+    h.idle_frame();
+    h.idle_frame();
+    let label = h.scroll_right_panel_to("Scale width").expect("Scale width");
+    assert!(h.find_text_in("200", row(label)).is_some(), "reads 200 %");
+    // Deselecting forgets the base: the next selection reads 100 % of the new size.
+    h.editor.selection.object = None;
+    h.idle_frame();
+    h.editor.selection.object = Some("title".into());
+    h.idle_frame();
+    h.idle_frame();
+    let label = h.scroll_right_panel_to("Scale width").expect("Scale width");
+    assert!(
+        h.find_text_in("100", row(label)).is_some(),
+        "Scale width reads 100 % after the reselect: {:?}",
+        h.layout_report(1).texts
+    );
+    assert!(h.find_text_in("200", row(label)).is_none());
 }
 
 /// The hello course with the title and the Start button selected.

@@ -504,7 +504,7 @@ fn m102_s2_course_map_f2_starts_slide_rename_and_commits_in_one_undo() {
     assert_eq!(slide_title(&h, "s1"), "First Slide");
 
     // F2 is ignored while a text field has keyboard focus.
-    h.editor.ui.inspector_tab = crate::InspectorTab::Slide;
+    h.editor.ui.properties_tab = crate::PropertiesTab::Slide;
     h.idle_frame();
     let title_field = h
         .find_text("Slide title")

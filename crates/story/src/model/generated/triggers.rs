@@ -522,7 +522,7 @@ element! {
         ///
         /// ❓ Import: ignored. Seen as: bool.
         acc: Flag = "acc",
-        /// `@actionG`: The player's Prev / Next / Submit button; such slide triggers are dropped.
+        /// `@actionG`: The player's Prev / Next / Submit button (`0ec0db78…` Next, `ae475cc5…` Prev, `ded656e9…` Submit, the same in every project); Prev and Next triggers are dropped, Submit actions other than the submit itself become `submit` triggers.
         ///
         /// ✅ Import: parsed. Seen as: guid.
         action_g: Guid = "actionG",

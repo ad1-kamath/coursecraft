@@ -608,6 +608,7 @@ fn empty_object(id: &str, name: &str, kind: ObjectKind, frame: ModelRect) -> Obj
         name: name.to_owned(),
         kind,
         frame,
+        stretch: false,
         timing: Timing::default(),
         states: Vec::new(),
         initial_state: "normal".to_owned(),
@@ -650,6 +651,7 @@ fn make_label(id: &str, text: &str, frame: ModelRect) -> Object {
         id,
         text,
         ObjectKind::Text {
+            fill: None,
             text: text.to_owned(),
             style: TextStyle {
                 size: 10.5,
@@ -763,6 +765,7 @@ fn render_sheet_group(spec: &SheetSpec<'_>) {
             "hdr",
             "Header",
             ObjectKind::Text {
+                fill: None,
                 text: format!(
                     "{} — sheet {}/{} ({} shapes, frame {}x{}, outline {}px)",
                     spec.title,

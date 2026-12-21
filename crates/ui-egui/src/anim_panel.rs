@@ -1,5 +1,5 @@
-//! M46 phase 5: the Entrance and Exit cards of the Animate panel
-//! (docs/plans/m46-animation-system.md › Animations dock panel).
+//! M46 phase 5: the Entrance, Emphasis and Exit cards of Properties › Animations
+//! (docs/plans/m46-animation-system.md › Animations dock panel; `docs/ui/panels.md`).
 //!
 //! Each card has an effect picker (drawn icon and name; it opens a gallery with search, Recent
 //! and category headers), one row of icon buttons per option the effect takes, Duration,

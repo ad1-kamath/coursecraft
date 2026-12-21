@@ -5,7 +5,7 @@ use std::sync::Arc;
 use coursecraft_course::Course;
 use coursecraft_render::{RenderError, RgbaImage, ThemeMode, apply_style, render_ui};
 
-use crate::{BottomTab, Editor, InspectorTab};
+use crate::{BottomTab, Editor, PropertiesTab};
 
 /// Selection options for headless editor snapshot generation.
 #[derive(Debug, Clone, Default)]
@@ -15,7 +15,7 @@ pub struct SnapshotSelect {
     /// Object to select by ID (opens inspector for this object).
     pub object: Option<String>,
     /// Inspector tab to activate.
-    pub inspector_tab: Option<InspectorTab>,
+    pub properties_tab: Option<PropertiesTab>,
     /// Bottom panel tab to activate.
     pub bottom_tab: Option<BottomTab>,
     /// Open the Course Settings dialog.
@@ -49,10 +49,10 @@ impl SnapshotSelect {
         if let Some(ref obj_id) = self.object {
             editor.selection.object = Some(obj_id.clone());
         }
-        if let Some(tab) = self.inspector_tab {
-            editor.ui.inspector_tab = tab;
-            // Each inspector is its own dock panel: bring the asked-for one forward.
-            crate::panels::open_at(editor, crate::dock::Panel::for_inspector(tab), None);
+        if let Some(tab) = self.properties_tab {
+            editor.ui.properties_tab = tab;
+            // Bring the Properties panel forward at the asked-for tab.
+            crate::panels::open_at(editor, crate::dock::Panel::Properties, None);
         }
         if let Some(tab) = self.bottom_tab {
             editor.ui.bottom_tab = tab;
@@ -208,9 +208,6 @@ fn open_test_course(editor: &mut Editor) {
 pub const WINDOWS: &[WindowSpec] = &[
     window!("course-settings", "Course settings", |e| {
         e.ui.show_course_settings_window = true;
-    }),
-    window!("player-properties", "Player properties", |e| {
-        e.open_player_properties();
     }),
     window!("theme", "Theme", |e| e.ui.show_theme_window = true),
     window!("palette", "Palette", |e| {

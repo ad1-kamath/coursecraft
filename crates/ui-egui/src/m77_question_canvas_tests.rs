@@ -125,7 +125,9 @@ fn reset_layout_is_disabled_until_something_moved_and_then_clears_it() {
     );
     h.idle_frame();
     h.idle_frame();
-    let at = h.find_text("Reset layout").expect("Reset layout button");
+    let at = h
+        .scroll_right_panel_to("Reset layout")
+        .expect("Reset layout button");
     h.click_at(at);
     h.idle_frame();
     let q = question_of(&h, &sid);
@@ -186,6 +188,7 @@ fn picking_a_text_box_in_the_panel_links_it_and_none_clears_it() {
     h.editor.selection.object = None;
     h.idle_frame();
     h.idle_frame();
+    h.scroll_right_panel_to("Use text box… None");
     let combos = h.find_texts("Use text box… None");
     assert!(!combos.is_empty(), "a picker per answer");
     h.click_at(combos[0]);

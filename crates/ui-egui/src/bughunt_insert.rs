@@ -5,7 +5,7 @@
 //! `layout_report`, then undoes with Cmd+Z and expects the course to be exactly
 //! what it was before the insert.
 
-use crate::properties::InspectorTab;
+use crate::properties::PropertiesTab;
 use crate::test_harness::TestHarness;
 use crate::{Editor, toolbar};
 use coursecraft_course::{Course, QuestionKind};
@@ -60,7 +60,7 @@ fn format_problems(harness: &mut TestHarness, id: &str) -> Vec<String> {
     let slide = harness.editor.selection.slide.clone();
     harness.editor.selection.slide = slide;
     harness.editor.selection.set_many([id]);
-    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness.editor.ui.properties_tab = PropertiesTab::Object;
     let report = harness.layout_report(3);
     report
         .findings
@@ -499,7 +499,7 @@ fn m31_09_scroll_panel_fit_to_content_with_tall_frame_does_not_panic() {
         .h = 25_000.0;
 
     harness.editor.selection.set_many([panel_id.clone()]);
-    harness.editor.ui.inspector_tab = InspectorTab::Format;
+    harness.editor.ui.properties_tab = PropertiesTab::Object;
     harness.idle_frame();
     harness.idle_frame();
 

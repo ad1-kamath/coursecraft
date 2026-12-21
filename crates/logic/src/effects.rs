@@ -374,16 +374,11 @@ fn fade(_: &AnimEffect, ctx: &EffectCtx) -> ObjectSample {
     }
 }
 
-fn grow(_: &AnimEffect, ctx: &EffectCtx) -> ObjectSample {
-    ObjectSample {
-        scale: ObjectSample::uniform(ctx.travel().max(0.0)),
-        ..ObjectSample::IDENTITY
-    }
-}
-
-fn fly_in(effect: &AnimEffect, ctx: &EffectCtx) -> ObjectSample {
+/// Where the object sits when it starts off the slide on side `dir` (just past the slide's
+/// edge), as an offset from its frame; scaled by `1 - travel` while it flies in.
+fn off_slide(dir: Direction, ctx: &EffectCtx) -> (f32, f32) {
     let f = ctx.frame;
-    let (vx, vy) = from(effect).vector();
+    let (vx, vy) = dir.vector();
     let off = |v: f32, pos: f32, size: f32, slide: f32| {
         if v < 0.0 {
             -(pos + size)
@@ -398,21 +393,39 @@ fn fly_in(effect: &AnimEffect, ctx: &EffectCtx) -> ObjectSample {
         off(vy, f.y, f.h, ctx.slide_size.h as f32),
     );
     let away = 1.0 - ctx.travel();
+    (full.0 * away, full.1 * away)
+}
+
+/// The fly-in offset of an effect with an optional arrival side (Grow, Wheel): none when it
+/// plays in place.
+fn arrival_offset(effect: &AnimEffect, ctx: &EffectCtx) -> (f32, f32) {
+    effect
+        .arrival()
+        .map_or((0.0, 0.0), |dir| off_slide(dir, ctx))
+}
+
+fn grow(effect: &AnimEffect, ctx: &EffectCtx) -> ObjectSample {
     ObjectSample {
-        offset: (full.0 * away, full.1 * away),
+        scale: ObjectSample::uniform(ctx.travel().max(0.0)),
+        offset: arrival_offset(effect, ctx),
         ..ObjectSample::IDENTITY
     }
 }
 
-/// How far Float travels, in slide pixels.
-const FLOAT_DISTANCE: f32 = 40.0;
+fn fly_in(effect: &AnimEffect, ctx: &EffectCtx) -> ObjectSample {
+    ObjectSample {
+        offset: off_slide(from(effect), ctx),
+        ..ObjectSample::IDENTITY
+    }
+}
 
 fn float(effect: &AnimEffect, ctx: &EffectCtx) -> ObjectSample {
     let (vx, vy) = from(effect).vector();
+    let distance = f32::from(effect.distance().unwrap_or(40));
     let s = ctx.shown();
     let away = 1.0 - ctx.travel();
     ObjectSample {
-        offset: (vx * FLOAT_DISTANCE * away, vy * FLOAT_DISTANCE * away),
+        offset: (vx * distance * away, vy * distance * away),
         opacity: s,
         ..ObjectSample::IDENTITY
     }
@@ -478,7 +491,8 @@ fn shape(effect: &AnimEffect, ctx: &EffectCtx) -> ObjectSample {
 fn wheel(effect: &AnimEffect, ctx: &EffectCtx) -> ObjectSample {
     let s = ctx.shown();
     let n = u32::from(effect.spokes().unwrap_or(1).max(1));
-    with_mask(reveal(s, || {
+    let offset = arrival_offset(effect, ctx);
+    let swept = with_mask(reveal(s, || {
         const R: f32 = 1.0;
         const CHUNK: f32 = std::f32::consts::FRAC_PI_4;
         let sector = std::f32::consts::TAU / n as f32;
@@ -511,7 +525,8 @@ fn wheel(effect: &AnimEffect, ctx: &EffectCtx) -> ObjectSample {
             }
         }
         polys
-    }))
+    }));
+    ObjectSample { offset, ..swept }
 }
 
 /// Runs of consecutive shown pieces, as `(first, last + 1)`.
@@ -1495,6 +1510,78 @@ mod tests {
                 (start.rotation_deg + 360.0).abs() < 1e-3,
                 "out of range plays the default"
             );
+        }
+    }
+
+    #[test]
+    fn float_travels_its_distance_or_forty_pixels() {
+        let plain = AnimEffect::with_from("float", Direction::Right);
+        let start = sample_effect(&plain, &ctx_at(0.0));
+        assert!((start.offset.0 - 40.0).abs() < 1e-3, "{start:?}");
+        let far = AnimEffect {
+            distance: Some(113),
+            ..plain.clone()
+        };
+        let start = sample_effect(&far, &ctx_at(0.0));
+        assert!((start.offset.0 - 113.0).abs() < 1e-3, "{start:?}");
+        assert!(start.opacity.abs() < 1e-3);
+        let half = sample_effect(&far, &ctx_at(0.5));
+        assert!((half.offset.0 - 56.5).abs() < 1e-3, "{half:?}");
+        assert_eq!(sample_effect(&far, &ctx_at(1.0)), ObjectSample::IDENTITY);
+    }
+
+    #[test]
+    fn each_paragraph_floats_its_distance_from_its_own_start() {
+        let anim: coursecraft_course::Animation = serde_json::from_value(serde_json::json!({
+            "effect": { "type": "float", "from": "right", "distance": 113 },
+            "duration_ms": 1000, "easing": "linear",
+            "sequence": "by_paragraph", "paragraph_starts_ms": [0, 2000]
+        }))
+        .expect("animation");
+        let starts = anim.custom_paragraph_starts().expect("starts").to_vec();
+        let ctx = ctx_at(0.0);
+        let at = |index: usize, clock_ms: u32| {
+            crate::sample_paragraph_entrance(
+                &anim,
+                &starts,
+                index,
+                coursecraft_course::Timing::default(),
+                10_000,
+                clock_ms,
+                ctx.frame,
+                ctx.slide_size,
+                false,
+            )
+        };
+        // Paragraph 2 starts at 2 s, 113 px to the right, and moves in like paragraph 1.
+        let first = at(0, 0);
+        assert!((first.offset.0 - 113.0).abs() < 1e-3, "{first:?}");
+        assert!(at(1, 1500).opacity.abs() < 1e-3, "not yet");
+        let second = at(1, 2000);
+        assert!((second.offset.0 - 113.0).abs() < 1e-3, "{second:?}");
+        let mid = at(1, 2500);
+        assert!((mid.offset.0 - 56.5).abs() < 1e-3, "{mid:?}");
+        assert_eq!(at(1, 3000), ObjectSample::IDENTITY);
+    }
+
+    #[test]
+    fn grow_and_wheel_from_a_side_fly_in_from_off_the_slide() {
+        for id in ["grow", "wheel"] {
+            let still = sample_effect(&AnimEffect::new(id), &ctx_at(0.25));
+            assert_eq!(still.offset, (0.0, 0.0), "{id} plays in place");
+            let e = AnimEffect::with_from(id, Direction::Left);
+            assert_eq!(e.arrival(), Some(Direction::Left));
+            // Frame x 100, w 200: starts just past the left edge.
+            let start = sample_effect(&e, &ctx_at(0.0));
+            assert!((start.offset.0 + 300.0).abs() < 1e-3, "{id}: {start:?}");
+            assert!(start.offset.1.abs() < 1e-3);
+            let half = sample_effect(&e, &ctx_at(0.5));
+            assert!((half.offset.0 + 150.0).abs() < 1e-3, "{id}: {half:?}");
+            assert_eq!(sample_effect(&e, &ctx_at(1.0)), ObjectSample::IDENTITY);
+            // A corner is not an arrival side: it plays in place.
+            let corner = AnimEffect::with_from(id, Direction::TopLeft);
+            assert_eq!(corner.arrival(), None);
+            assert_eq!(sample_effect(&corner, &ctx_at(0.25)).offset, (0.0, 0.0));
         }
     }
 

@@ -220,10 +220,11 @@ fn assert_m106_inline_matches_slide(align: Align, direction: ParagraphDirection,
         count,
         "{align:?}: inline galley must keep every paragraph"
     );
-    for i in 0..count {
-        let (slide_left, slide_right) = m106_row_edges(&slide.paragraphs[i].galley, 0);
-        let slide_left = slide.paragraphs[i].pos.x + slide_left;
-        let slide_right = slide.paragraphs[i].pos.x + slide_right;
+    assert!(slide.paragraphs.len() >= count);
+    for (i, paragraph) in slide.paragraphs.iter().enumerate().take(count) {
+        let (slide_left, slide_right) = m106_row_edges(&paragraph.galley, 0);
+        let slide_left = paragraph.pos.x + slide_left;
+        let slide_right = paragraph.pos.x + slide_right;
         let (inline_left, inline_right) = m106_row_edges(&galley, i);
         assert!(
             (inline_left - slide_left).abs() < 1.5 && (inline_right - slide_right).abs() < 1.5,

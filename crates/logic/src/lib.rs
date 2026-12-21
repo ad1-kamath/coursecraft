@@ -26,6 +26,7 @@ mod run;
 pub mod spotlight;
 pub mod state_tween;
 pub mod suspend;
+pub mod timeline_paths;
 pub mod trace;
 
 pub use animation::{
@@ -45,6 +46,7 @@ pub use suspend::{
     SUSPEND_PREFIX, SUSPEND_PREFIX_V1, SuspendError, SuspendImport, decode_suspend,
     decode_suspend_report, encode_suspend,
 };
+pub use timeline_paths::timeline_triggered_paths;
 pub use trace::{
     BlockReason, MAX_TRACE_ENTRIES_PER_INPUT, SkipReason, Trace, TraceEntry, TraceOutcome,
     TriggerStatus, TriggerTrace,
@@ -2534,7 +2536,7 @@ impl<'c> Player<'c> {
     }
 
     /// The player settings in effect on the current slide: the course settings
-    /// with the slide's `show_bar`, `show_nav`, `show_seekbar`, `show_menu`,
+    /// with the slide's `show_bar`, `show_nav`, `show_submit`, `show_seekbar`, `show_menu`,
     /// `swipe_prev` and `swipe_next` overrides applied. A question drawn from a bank takes its draw slide's
     /// overrides first, then its own. Every host and the runtime read this, never
     /// `course.player` directly, for those flags.
@@ -2545,10 +2547,55 @@ impl<'c> Player<'c> {
         let origin = slide
             .filter(|s| self.course.bank_slide(&s.id).is_some())
             .and_then(|s| draw::draw_origin(self.course, self.st.draw_seed, &s.id));
-        match origin {
+        let mut settings = match origin {
             Some(draw) => self.course.player.for_slide(Some(draw)).for_slide(slide),
             None => self.course.player.for_slide(slide),
+        };
+        // Submit belongs to a question: it takes the place of Previous / Next
+        // until the question is locked, then hands it back.
+        let Some(slide) = slide.filter(|s| s.question.is_some()) else {
+            settings.show_submit = false;
+            return settings;
+        };
+        if settings.show_submit {
+            let own_nav = [Some(slide), origin]
+                .into_iter()
+                .flatten()
+                .find_map(|s| s.player.as_ref().and_then(|overrides| overrides.show_nav));
+            let locked = self.question_locked_on(slide);
+            settings.show_submit = !locked;
+            settings.show_nav = own_nav == Some(true) || (locked && self.course.player.show_nav);
         }
+        settings
+    }
+
+    /// Whether the player bar's Submit button works right now: it is on the bar
+    /// (see [`Player::effective_player`]) and nothing sits over the question, be
+    /// it a dialog, a lightbox, a feedback layer or a layer that blocks clicks on
+    /// the slide.
+    #[must_use]
+    pub fn can_submit(&self) -> bool {
+        if !self.st.started
+            || self.st.exited
+            || self.st.lightbox.is_some()
+            || self.dialog_layer_open()
+            || self.base_clicks_prevented()
+            || !self.effective_player().submit_available()
+        {
+            return false;
+        }
+        let Some(question) = self.current_slide().and_then(|s| s.question.as_ref()) else {
+            return false;
+        };
+        let feedback = [
+            &question.correct_layer,
+            &question.incorrect_layer,
+            &question.try_again_layer,
+        ];
+        !feedback
+            .into_iter()
+            .flatten()
+            .any(|layer| self.st.visible_layers.contains(layer))
     }
 
     /// Set the playback speed. Snaps to the nearest of 0.5, 0.75, 1, 1.25, 1.5

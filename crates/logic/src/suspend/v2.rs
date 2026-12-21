@@ -196,7 +196,7 @@ fn question_key(q: &Question) -> u16 {
     for d in &q.drag_items {
         h.bytes(b"d")
             .bytes(d.item.as_bytes())
-            .bytes(d.target.as_bytes());
+            .bytes(d.target.as_deref().unwrap_or_default().as_bytes());
     }
     for t in &q.drop_targets {
         h.bytes(b"t").bytes(t.as_bytes());

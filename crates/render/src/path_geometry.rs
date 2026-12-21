@@ -546,19 +546,28 @@ fn add_dot(mesh: &mut Mesh, centre: Pt, radius: f32, color: Color32, ppp: f32) {
     }
 }
 
-/// Head size in the same units as the path. Thin lines still show a head.
+/// Half the width of a line end, in the same units as the path: an arrow head
+/// is three line widths wide and three long, like a medium arrow head in
+/// Storyline and PowerPoint. `slide_scale` is the path units per slide pixel;
+/// a thin line still shows a head 5 slide pixels wide, so the head grows and
+/// shrinks with the slide like the line does.
 #[must_use]
-pub fn line_end_size(width: f32) -> f32 {
+pub fn line_end_size(width: f32, slide_scale: f32) -> f32 {
     let width = if width.is_finite() && width > 0.0 {
         width
     } else {
         1.0
     };
-    (width * 2.0).max(5.0)
+    let slide_scale = if slide_scale.is_finite() && slide_scale > 0.0 {
+        slide_scale
+    } else {
+        1.0
+    };
+    (width * 1.5).max(2.5 * slide_scale)
 }
 
-fn end_extent(end: LineEnd, width: f32) -> f32 {
-    let half = line_end_size(width);
+fn end_extent(end: LineEnd, width: f32, slide_scale: f32) -> f32 {
+    let half = line_end_size(width, slide_scale);
     match end {
         LineEnd::Arrow | LineEnd::OpenArrow | LineEnd::Diamond => half * 2.0,
         LineEnd::Dot => two_thirds(half),
@@ -566,16 +575,18 @@ fn end_extent(end: LineEnd, width: f32) -> f32 {
     }
 }
 
+/// Draws one line end at `tip`, pointing along `forward`, in `spec`'s colour and
+/// sized from its width and slide scale.
 fn add_line_end(
     mesh: &mut Mesh,
     tip: Pt,
     forward: Pt,
     end: LineEnd,
-    width: f32,
-    color: Color32,
+    spec: &PathMeshSpec,
     ppp: f32,
 ) {
-    let half = line_end_size(width);
+    let (width, color) = (spec.width, spec.color);
+    let half = line_end_size(width, spec.slide_scale);
     let head_len = half * 2.0;
     let back = sub(tip, mul(forward, head_len));
     let side = (forward.1, -forward.0);
@@ -630,6 +641,9 @@ pub struct PathMeshSpec {
     pub join: StrokeJoin,
     pub fill: Option<Color32>,
     pub pixels_per_point: f32,
+    /// Path units per slide pixel (the slide's zoom on screen). Line ends
+    /// size their floor from it.
+    pub slide_scale: f32,
 }
 
 /// Build the fill, stroke band and line ends for a path in one mesh.
@@ -686,8 +700,8 @@ pub fn path_mesh(
         (0.0, 0.0)
     } else {
         (
-            end_extent(start_end, spec.width) * 0.9,
-            end_extent(end_end, spec.width) * 0.9,
+            end_extent(start_end, spec.width, spec.slide_scale) * 0.9,
+            end_extent(end_end, spec.width, spec.slide_scale) * 0.9,
         )
     };
     let start_direction = flat
@@ -721,15 +735,12 @@ pub fn path_mesh(
                 tip,
                 (-direction.0, -direction.1),
                 start_end,
-                spec.width,
-                spec.color,
+                spec,
                 ppp,
             );
         }
         if let (Some(&tip), Some(direction)) = (flat.last(), end_direction) {
-            add_line_end(
-                &mut mesh, tip, direction, end_end, spec.width, spec.color, ppp,
-            );
+            add_line_end(&mut mesh, tip, direction, end_end, spec, ppp);
         }
     }
     mesh
@@ -929,8 +940,12 @@ mod tests {
 
     #[test]
     fn line_end_sizes_have_a_floor() {
-        assert!(line_end_size(0.5) >= 5.0);
-        assert!(line_end_size(10.0) == 20.0);
+        // A thin line keeps a head 5 slide pixels wide at any zoom; a thick
+        // one is three line widths wide.
+        assert!((line_end_size(0.5, 1.0) - 2.5).abs() < 1e-6);
+        assert!((line_end_size(0.5, 0.4) - 1.0).abs() < 1e-6);
+        assert!((line_end_size(10.0, 1.0) - 15.0).abs() < 1e-6);
+        assert!((line_end_size(4.0, 2.0) - 6.0).abs() < 1e-6);
     }
 
     #[test]
@@ -959,6 +974,7 @@ mod tests {
                         join: StrokeJoin::default(),
                         fill: None,
                         pixels_per_point: 1.0,
+                        slide_scale: 1.0,
                     },
                 );
                 assert!(!mesh.is_empty(), "{style:?} {end:?} drew nothing");
@@ -999,6 +1015,7 @@ mod tests {
                     join: StrokeJoin::default(),
                     fill: Some(Color32::from_rgb(10, 20, 30)),
                     pixels_per_point: 1.0,
+                    slide_scale: 1.0,
                 },
             );
             assert!(!mesh.is_empty());

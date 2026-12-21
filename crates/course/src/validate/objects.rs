@@ -1768,6 +1768,7 @@ fn check_text_kind(course: &Course, cx: &mut Ctx<'_>, kind: &ObjectKind) {
         paragraphs,
         text_style,
         outline,
+        fill,
         ..
     } = kind
     else {
@@ -1799,6 +1800,14 @@ fn check_text_kind(course: &Course, cx: &mut Ctx<'_>, kind: &ObjectKind) {
         cx.warn_at(
             "kind/text_style",
             format!("text style {id:?} does not exist; the box keeps its own look"),
+        );
+    }
+    if let Some(fill) = fill
+        && !fill.is_valid()
+    {
+        cx.err_at(
+            "kind/fill",
+            format!("color {:?} is not #RRGGBB or #RRGGBBAA", fill.0),
         );
     }
     if !style.color.is_valid() {

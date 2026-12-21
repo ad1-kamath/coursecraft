@@ -366,9 +366,11 @@ fn m85_s6_playback_preview_and_ribbon_menu_export() {
     )));
 
     // Format inspector Edit… button opens the Captions Editor.
-    h.editor.ui.inspector_tab = crate::properties::InspectorTab::Format;
+    h.editor.ui.properties_tab = crate::properties::PropertiesTab::Object;
     h.idle_frame();
-    let edit_pos = h.find_text("Edit…").expect("Format inspector Edit… button");
+    let edit_pos = h
+        .scroll_right_panel_to("Edit…")
+        .expect("Format inspector Edit… button");
     h.click_at(edit_pos);
     h.idle_frame();
     assert!(h.editor.ui.captions_editor.open);

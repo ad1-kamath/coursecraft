@@ -442,7 +442,9 @@ impl QuestionIds {
         }
         for d in &question.drag_items {
             ids.register(&d.item);
-            ids.register(&d.target);
+            if let Some(target) = &d.target {
+                ids.register(target);
+            }
         }
         ids
     }
@@ -567,7 +569,10 @@ fn correct_responses(question: &Question, id_map: &mut QuestionIds) -> Vec<Respo
             question
                 .drag_items
                 .iter()
-                .map(|d| (id_map.register(&d.item), id_map.register(&d.target)))
+                .filter_map(|d| {
+                    let target = d.target.as_deref()?;
+                    Some((id_map.register(&d.item), id_map.register(target)))
+                })
                 .collect(),
         )],
         QuestionKind::Likert | QuestionKind::ShortAnswer | QuestionKind::Essay => vec![],

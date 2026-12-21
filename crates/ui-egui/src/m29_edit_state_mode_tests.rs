@@ -2,7 +2,7 @@
 //! `Esc` stack (`SUS-13`, `UX-13`), rotate/crop routing, and undo/delete safety (`U-08`, `U-11`, `U-18`).
 
 use crate::BottomTab;
-use crate::InspectorTab;
+use crate::PropertiesTab;
 use crate::test_harness::TestHarness;
 use coursecraft_course::Course;
 use egui::{Key, Modifiers, pos2, vec2};
@@ -282,9 +282,8 @@ fn u11_parent_frame_and_object_controls_locked_in_edit_state_mode() {
 
     // Check Format tab: Position X/Y is now unlocked for per-state frame overrides (M93),
     // while Name and Animate tab remain disabled with the shared-across-states tooltip.
-    let right_rect = h.right_panel_rect();
     let x_pos = h
-        .find_text_in("Position", right_rect)
+        .scroll_right_panel_to("Position")
         .expect("Position row in Format tab");
     let tip = h.probe_tooltip(x_pos + vec2(80.0, 0.0));
     assert_eq!(
@@ -294,7 +293,7 @@ fn u11_parent_frame_and_object_controls_locked_in_edit_state_mode() {
     );
 
     let name_pos = h
-        .find_text_in("Name", right_rect)
+        .scroll_right_panel_to("Name")
         .expect("Name row in Format tab");
     let name_tip = h.probe_tooltip(name_pos + vec2(80.0, 0.0));
     assert_eq!(
@@ -304,7 +303,7 @@ fn u11_parent_frame_and_object_controls_locked_in_edit_state_mode() {
     );
 
     // Animate tab controls must also be disabled with shared-across-states tooltip.
-    h.editor.ui.inspector_tab = InspectorTab::Animate;
+    h.editor.ui.properties_tab = PropertiesTab::Animations;
     h.idle_frame();
     assert!(
         h.find_text_containing("Shared across all states").is_some(),

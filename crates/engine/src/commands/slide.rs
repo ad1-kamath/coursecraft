@@ -863,6 +863,7 @@ pub(super) fn slide_set_player_overrides(s: &mut Session, p: &Json) -> Result<Js
         flag_override(C, map, "show_menu")?,
         flag_override(C, map, "swipe_prev")?,
         flag_override(C, map, "swipe_next")?,
+        flag_override(C, map, "show_submit")?,
     ];
     let sl = slide_mut(s, &sid)?;
     let mut overrides = sl.player.take().unwrap_or_default();
@@ -886,6 +887,9 @@ pub(super) fn slide_set_player_overrides(s: &mut Session, p: &Json) -> Result<Js
     }
     if let Some(value) = flags[5] {
         overrides.swipe_next = value;
+    }
+    if let Some(value) = flags[6] {
+        overrides.show_submit = value;
     }
     sl.player = if overrides == coursecraft_course::SlidePlayerOverrides::default() {
         None
@@ -1536,6 +1540,7 @@ fn placeholder_underlying_kind(course: &Course, kind: PlaceholderKind) -> Object
                 style.size = 24.0;
             }
             ObjectKind::Text {
+                fill: None,
                 text: String::new(),
                 style,
                 runs: Vec::new(),
@@ -1608,6 +1613,7 @@ fn placeholder_object(course: &Course, kind: PlaceholderKind, frame: Rect, id: S
         drag: None,
         locked: false,
         editor_hidden: false,
+        stretch: false,
     }
 }
 
@@ -1894,13 +1900,14 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
             style,
             autofit,
             outline,
+            fill,
             text_style,
             point_text,
             ..
         } => Some((
             style.clone(),
             *autofit,
-            outline.clone(),
+            (outline.clone(), fill.clone()),
             text_style.clone(),
             *point_text,
         )),
@@ -1917,11 +1924,11 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
                      paragraphs: Vec<coursecraft_course::Paragraph>,
                      style: TextStyle,
                      autofit: Autofit,
-                     outline: Option<Outline>,
+                     outline: (Option<Outline>, Option<coursecraft_course::Color>),
                      text_style: Option<String>,
                      point_text: bool|
      -> ObjectKind {
-        let (style, autofit, outline, text_style, point_text) = from_placeholder
+        let (style, autofit, (outline, fill), text_style, point_text) = from_placeholder
             .clone()
             .unwrap_or((style, autofit, outline, text_style, point_text));
         ObjectKind::Text {
@@ -1932,6 +1939,7 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
             autofit,
             text_style,
             outline,
+            fill,
             point_text,
         }
     };
@@ -1944,6 +1952,7 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
             autofit,
             text_style,
             outline,
+            fill,
             point_text,
         }) if matches!(
             ph_kind,
@@ -1953,7 +1962,14 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
             // The supplied text wins, an empty one included: the editor fills a placeholder
             // empty when you click it, so you type the title yourself (GitHub #34).
             text_fill(
-                text, runs, paragraphs, style, autofit, outline, text_style, point_text,
+                text,
+                runs,
+                paragraphs,
+                style,
+                autofit,
+                (outline, fill),
+                text_style,
+                point_text,
             )
         }
         Some(k @ ObjectKind::Image { .. })
@@ -1973,7 +1989,8 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
         }
         None => match ph_kind {
             PlaceholderKind::Text | PlaceholderKind::Content => {
-                let Some((style, autofit, outline, text_style, point_text)) = from_placeholder
+                let Some((style, autofit, (outline, fill), text_style, point_text)) =
+                    from_placeholder
                 else {
                     return Err(bad(
                         C,
@@ -1991,11 +2008,13 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
                     autofit,
                     text_style,
                     outline,
+                    fill,
                     point_text,
                 }
             }
             PlaceholderKind::Title => {
-                let Some((style, autofit, outline, text_style, point_text)) = from_placeholder
+                let Some((style, autofit, (outline, fill), text_style, point_text)) =
+                    from_placeholder
                 else {
                     return Err(bad(
                         C,
@@ -2016,6 +2035,7 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
                     autofit,
                     text_style,
                     outline,
+                    fill,
                     point_text,
                 }
             }
@@ -2065,6 +2085,7 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
         drag: None,
         locked: false,
         editor_hidden: false,
+        stretch: false,
     });
     if let Some(follow) = follow_before {
         follow.apply(&mut s.course, &sid, &phid);
@@ -2332,6 +2353,7 @@ fn sync_filled_placeholder_from_master(obj: &mut Object, before: &Object, after:
                 runs,
                 autofit,
                 outline,
+                fill,
                 text_style,
                 point_text,
                 ..
@@ -2340,6 +2362,7 @@ fn sync_filled_placeholder_from_master(obj: &mut Object, before: &Object, after:
                 style: b_style,
                 autofit: b_autofit,
                 outline: b_outline,
+                fill: b_fill,
                 text_style: b_text_style,
                 point_text: b_point_text,
                 ..
@@ -2348,6 +2371,7 @@ fn sync_filled_placeholder_from_master(obj: &mut Object, before: &Object, after:
                 style: a_style,
                 autofit: a_autofit,
                 outline: a_outline,
+                fill: a_fill,
                 text_style: a_text_style,
                 point_text: a_point_text,
                 ..
@@ -2359,6 +2383,9 @@ fn sync_filled_placeholder_from_master(obj: &mut Object, before: &Object, after:
             }
             if *outline == *b_outline {
                 outline.clone_from(a_outline);
+            }
+            if *fill == *b_fill {
+                fill.clone_from(a_fill);
             }
             if *text_style == *b_text_style {
                 text_style.clone_from(a_text_style);
@@ -2611,6 +2638,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
                 style,
                 autofit,
                 outline,
+                fill,
                 text_style,
                 point_text,
                 ..
@@ -2619,6 +2647,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
                 style: m_style,
                 autofit: m_autofit,
                 outline: m_outline,
+                fill: m_fill,
                 text_style: m_text_style,
                 point_text: m_point,
                 ..
@@ -2627,6 +2656,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
             style.clone_from(m_style);
             *autofit = *m_autofit;
             outline.clone_from(m_outline);
+            fill.clone_from(m_fill);
             text_style.clone_from(m_text_style);
             *point_text = *m_point;
             // Editor formatting lives in per-run overrides, not `style`:
@@ -2811,6 +2841,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
             ObjectKind::Table {
                 borders,
                 header_row,
+                plain_header,
                 total_row,
                 first_column,
                 last_column,
@@ -2822,6 +2853,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
             ObjectKind::Table {
                 borders: m_borders,
                 header_row: m_header,
+                plain_header: m_plain,
                 total_row: m_total,
                 first_column: m_first_col,
                 last_column: m_last_col,
@@ -2833,6 +2865,7 @@ fn reset_object_to_master(object: &mut Object, master: &Object) -> bool {
         ) => {
             borders.clone_from(m_borders);
             *header_row = *m_header;
+            *plain_header = *m_plain;
             *total_row = *m_total;
             *first_column = *m_first_col;
             *last_column = *m_last_col;
@@ -3314,6 +3347,7 @@ fn layout_text(
         id,
         name: name.to_owned(),
         kind: ObjectKind::Text {
+            fill: None,
             text,
             style: coursecraft_course::TextStyle {
                 font: if heading {
@@ -3361,6 +3395,7 @@ fn layout_text(
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     }
 }
 
@@ -3517,6 +3552,7 @@ fn layout_objects(layout: &str, slide: &Slide, size: Size, theme: &Theme) -> Vec
                 locked: false,
                 editor_hidden: false,
                 placeholder: None,
+                stretch: false,
             },
             role => layout_text(
                 next(p.prefix),
@@ -3871,7 +3907,9 @@ fn outline_slide(
                 coursecraft_course::FeedbackKind::Incorrect,
             ],
         );
-        add_submit_button(&mut slide, theme, size);
+        if !course.bar_submits(&slide) {
+            add_submit_button(&mut slide, theme, size);
+        }
     }
     slide
 }
@@ -4694,13 +4732,14 @@ fn copy_slide(
         }
         remap_question_objects(question, &object_map);
         question.drag_items.retain_mut(|drag| {
-            match (object_map.get(&drag.item), object_map.get(&drag.target)) {
-                (Some(item), Some(target)) => {
+            let target = drag.target.as_ref().map(|t| object_map.get(t));
+            match (object_map.get(&drag.item), target) {
+                (_, Some(None)) | (None, _) => false,
+                (Some(item), target) => {
                     drag.item = item.clone();
-                    drag.target = target.clone();
+                    drag.target = target.flatten().cloned();
                     true
                 }
-                _ => false,
             }
         });
         let mut targets = Vec::with_capacity(question.drop_targets.len());
@@ -4826,6 +4865,7 @@ pub(super) fn results_button(id: String, label: &str, fill: Color, frame: Rect) 
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     }
 }
 
@@ -5106,6 +5146,7 @@ fn certificate_text(
         id,
         name: name.to_owned(),
         kind: ObjectKind::Text {
+            fill: None,
             text,
             style: TextStyle {
                 font: theme.font.clone(),
@@ -5147,6 +5188,7 @@ fn certificate_text(
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     }
 }
 
@@ -5236,6 +5278,7 @@ fn build_certificate_slide(id: &str, theme: &Theme, size: Size) -> Slide {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
 
     let mut push = |prefix: &str, name: &str, text: String, size: f32, bold: bool, frame: Rect| {

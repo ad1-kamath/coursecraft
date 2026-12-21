@@ -1217,6 +1217,7 @@ impl MediaDriver {
                         caption_cutouts: &[],
                         needs_still: false,
                         covered_by_dialog: false,
+                        stretch: false,
                     },
                 );
             }
@@ -1258,6 +1259,7 @@ impl MediaDriver {
                             caption_cutouts: &[],
                             needs_still: false,
                             covered_by_dialog: false,
+                            stretch: false,
                         },
                     );
                 }
@@ -1289,6 +1291,7 @@ impl MediaDriver {
                     caption_cutouts: &self.scratch_cutouts,
                     needs_still: false,
                     covered_by_dialog: false,
+                    stretch: false,
                 },
             );
             self.laid_out.insert(open_vid.to_owned());
@@ -1311,6 +1314,7 @@ impl MediaDriver {
                     caption_cutouts: &[],
                     needs_still: false,
                     covered_by_dialog: false,
+                    stretch: false,
                 },
             );
         }
@@ -1335,7 +1339,7 @@ impl MediaDriver {
                         } else {
                             g.visible_clip
                         };
-                        Some((g, vis, use_axis_aligned_vis))
+                        Some((g, vis, use_axis_aligned_vis, item.stretch))
                     }
                     _ => None,
                 })
@@ -1354,6 +1358,7 @@ impl MediaDriver {
                         caption_cutouts: &[],
                         needs_still: true,
                         covered_by_dialog: true,
+                        stretch: false,
                     },
                 );
             } else {
@@ -1367,15 +1372,16 @@ impl MediaDriver {
                             .map(|r| [r.min.x, r.min.y, r.width(), r.height()]),
                     );
                 }
-                let needs_still = geom_and_vis.is_some_and(|(g, vis, _)| {
+                let needs_still = geom_and_vis.is_some_and(|(g, vis, _, _)| {
                     coursecraft_playback::overlay_clip::rects_intersect_any(
                         g.screen_bounds(),
                         Some(vis),
                         &self.scratch_cutouts,
                     )
                 });
+                let stretch = geom_and_vis.is_some_and(|(_, _, _, stretch)| stretch);
                 let (rect, tx, local_clip, opacity, visible_clip) = match geom_and_vis {
-                    Some((g, vis, use_axis_aligned_vis)) => (
+                    Some((g, vis, use_axis_aligned_vis, _)) => (
                         Some(g.rect),
                         g.transform,
                         if use_axis_aligned_vis {
@@ -1406,6 +1412,7 @@ impl MediaDriver {
                         caption_cutouts: chrome_cutouts,
                         needs_still,
                         covered_by_dialog: false,
+                        stretch,
                     },
                 );
             }
@@ -1658,6 +1665,9 @@ impl MediaSource for PlaybackMediaSource<'_> {
     }
     fn video_frame(&self, object: &str) -> Option<Arc<coursecraft_playback::VideoFrame>> {
         self.backend.video_frame(object)
+    }
+    fn request_video_width(&self, object: &str, shown_px: f32) {
+        self.backend.request_video_width(object, shown_px);
     }
     fn video_error(&self, object: &str) -> Option<&str> {
         self.backend.video_error(object)

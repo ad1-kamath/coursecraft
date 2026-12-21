@@ -153,10 +153,13 @@ fn the_icon_format_tab_draws_for_a_selected_icon() {
 fn the_format_inspector_shows_the_icon_section() {
     let mut h = harness();
     assert!(insert_icon(&mut h.editor, "home", IconStyle::Filled));
-    crate::dock::request_inspector_tab(&mut h.editor, crate::InspectorTab::Format);
+    crate::dock::request_properties_tab(&mut h.editor, crate::PropertiesTab::Object);
     h.idle_frame();
     h.idle_frame();
-    assert!(h.find_text("Background").is_some(), "background row");
+    assert!(
+        h.scroll_right_panel_to("Background").is_some(),
+        "background row"
+    );
     assert!(
         h.find_text("Padding").is_none(),
         "no padding without a background"

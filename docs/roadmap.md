@@ -956,19 +956,91 @@ Plan: `docs/testing/m103-plan.md`. Fixes all 28 bugs from `docs/bug-hunt/2026-12
 Hindi and other Indic scripts, Arabic, Hebrew, Chinese, Japanese, Korean and similar: shaping, right-to-left text and layout, fonts, editing, publishing, translation.
 Later, not M101 (owner: lower priority): screen readers reading formatted text in parts; autosave in the web editor. Dropped: loading large pictures in the background (measured: 0.16 to 0.23 s for 12 MP, once).
 
-## Ideas from the SCORMCraft comparison (2026-12-05, not scheduled)
+## Ideas from the SCORMCraft comparison (2026-12-19, not scheduled)
 
-Seen in SCORMCraft and worth a decision by the owner before they get a milestone:
+Second comparison, against SCORMCraft 0.2.3 (2026-12-17); it replaces the list of 2026-12-05. Of 48
+SCORMCraft features, CourseCraft has 17, has 20 in part and lacks 11. SCORMCraft is MIT licensed:
+logic and data may be reused with its notice and credit (AGENTS.md rule 6). Its UI (Dioxus, DOM
+renderer) and its multi-tenant server do not fit our egui editor and file-based model and are not
+candidates. Each idea needs a decision by the owner before it gets a milestone.
 
-- **Web editor beta** (owner, 2026-12-15: keep, not planned yet): ship the browser build of the editor as a hosted page, so Chromebooks, tablets with a keyboard and locked-down PCs can use CourseCraft without installing it (and as the answer to requests like #40, Android). It already opens, saves (download) and publishes; still needed: autosave in browser storage and direct file saving where the browser allows it, a font upload flow, publish without desktop transcoding (as-is media, browser encoding later), large-media warnings, an audit of editor features that break in the browser, and hosting from the release workflow.
-- **Slide designs**: one slide's content (title, lead, items, buttons, media) laid out by any of
-  several designs, switched without losing a word or an object id.
-- **Theme packs**: one file holding a course theme, colourways, fonts and slide templates, with
-  a checker.
-- **Offline review copy**: a copy of the course a reviewer opens in a browser, comments on
-  slides (or a spot on one) and sends back as a small file that the editor puts on the right
-  slides. Today "review/comment workflow" is under "Not planned for now".
-- **Local text to speech** (no cloud key), with captions timed from the speech.
+Already done since the first comparison: local text to speech (Kokoro, `kokoro_voice.rs`).
+
+**Suggested first (small, code or data largely reusable):**
+
+- **Player labels in the course's language.** Next, Submit, Correct, results, menus and
+  screen-reader labels built in for about 15 languages, chosen by the course language; author
+  overrides still win. Today `CHROME_STRINGS` has English defaults only. SCORMCraft's player
+  catalogs (`crates/i18n/catalogs`) are data we can reuse.
+- **All triggers in the course in one list**: search, show only those with a problem or of one
+  kind, open one to fix it, enable, disable or delete many as one undo step. Today the Triggers
+  panel works slide by slide.
+- **Contrast fixer**: after an import (and from the Accessibility panel), one row per hard-to-read
+  colour with Keep, the nearest readable shade, white, black or a picked colour, applied as one
+  undo step. `audit.rs` reports contrast but suggests nothing.
+- **Signed updates**: Ed25519 signatures checked against a key built into the app, and
+  self-update on Windows. Today `updates.rs` checks `SHA256SUMS.txt` only. SCORMCraft's `updater`
+  crate is reusable.
+- **MCP `export_check`** (is the zip ready for an LMS: manifest, identifier, launch page, every
+  listed file, safe paths), built on `crates/strict-lms`; and `render_preview` with a phone mode
+  and a numbered contact sheet of the whole course.
+
+**Larger, each a milestone:**
+
+- **Components**: reusable object groups with instances, per-instance overrides (text, picture,
+  fill, visibility) with "same as the component", and editing the original once for every copy.
+- **Charts**: column, bar, line and pie objects with editable data, a colour-blind-safe palette
+  and a data table for screen readers; PowerPoint charts imported as charts (today
+  `SkipKind::Chart`).
+- **Combined completion rules and video guard**: all or any of slides finished, a share of slides
+  viewed, a quiz score and a variable (today `TrackingSettings` is "any" and has no variable
+  rule); a `NextRequirement` that holds Next until each video on the slide has played its whole
+  length. Runtime change: specify in `docs/spec/triggers.md` first.
+- **Rise 360 import**: rebuild a Rise SCORM package as an editable course (text, lists, media,
+  quizzes, tabs and accordions as layers) instead of one `web` object. SCORMCraft's Rise reader is
+  reusable.
+- **Offline review copy**: a copy of the course a reviewer opens in a browser, comments on slides
+  (or a spot on one) and sends back as a small file that the editor puts on the right slides.
+  Today "review/comment workflow" is under "Not planned for now".
+- **Web editor beta** (owner, 2026-12-15: keep, not planned yet): ship the browser build of the
+  editor as a hosted page, so Chromebooks, tablets with a keyboard and locked-down PCs can use
+  CourseCraft without installing it (and as the answer to requests like #40, Android). It already
+  opens, saves (download) and publishes; still needed: autosave in browser storage and direct file
+  saving where the browser allows it, a font upload flow, publish without desktop transcoding
+  (as-is media, browser encoding later), large-media warnings, an audit of editor features that
+  break in the browser, and hosting from the release workflow.
+
+**Architecture decision first:**
+
+- **Flow layout**: row, column and grid containers with gap, padding and hug/fill sizing, so slides
+  reflow into one scrolling column on a phone. It is the base for **slide designs** (one slide's
+  content by role laid out by any of several designs, switched without losing a word or an object
+  id) and overlaps "Phone-friendly, scrolling lessons" under "After the first release".
+- **Theme packs**: one file holding a course theme, colourways, fonts, slide templates and
+  components, with a checker and "save this slide to a theme". Best after components.
+
+**Small gaps, each a few steps:**
+
+- Glossary terms marked in slide text, with a tooltip on point, press or Tab.
+- Learner caption colours and position; volume, speed and captions remembered across visits.
+- Sequence questions dragged freely (today up/down buttons); matching as draggable tiles with
+  pick-then-place from the keyboard.
+- Several questions on one slide; question look (header band, answer border, picked colour, Submit
+  label) owned by the theme; a points penalty for a wrong answer; a "Back to the question" button
+  after a remediation jump.
+- Move objects between the base slide and a layer, keeping their triggers and effects; Copy as
+  CSS; a Simple / Advanced interface switch.
+- Named button and shape styles (today text styles only); guides saved per slide (today
+  course-wide).
+- Find and replace also in captions, templates and player labels.
+- Spell check beyond English; a high-contrast editor skin.
+- Published courses that work offline (service worker), and a SCORM queue that resends data lost
+  while the connection was down.
+- Common Cartridge export; captions burned into MP4 export (M62).
+
+Docs out of step with the code, found in this comparison: `docs/ui/localization.md` says player
+labels follow the course language (English only today), and the spell check row in
+`docs/ui/feature-parity.md` is ✅ though only English is checked.
 
 ## `.story` import parity (M56–M65, planned)
 

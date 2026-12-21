@@ -1728,7 +1728,7 @@ fn m101_t6a_properties_reuses_cached_transcript() {
     h.editor.selection.object = Some("aud1".to_owned());
     h.idle_frame();
     assert!(
-        h.find_text("8000 words").is_some(),
+        h.scroll_right_panel_to("8000 words").is_some(),
         "Properties displays the transcript word count"
     );
     let gen_after_first = h.editor.transcript_cache_gen;

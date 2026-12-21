@@ -84,6 +84,29 @@ pub(crate) fn paragraph_start(el: &Item) -> Option<u32> {
         .min()
 }
 
+/// Each paragraph's start (`paraTmCtx@start`, ms on the slide's timeline), in reading
+/// order (`p@start` is the paragraph's first character). Paragraphs without a time
+/// are left out.
+pub(crate) fn paragraph_starts(el: &Item) -> Vec<u32> {
+    let Some(list) = el.child("parLst") else {
+        return Vec::new();
+    };
+    let mut ps: Vec<(u64, u32)> = list
+        .children("p")
+        .take(2_000)
+        .filter_map(|p| {
+            let at = p
+                .attr("start")
+                .and_then(|v| v.parse::<u64>().ok())
+                .unwrap_or(0);
+            let start = p.child("tmCtxLst").and_then(first_child)?;
+            Some((at, ms(start, "start")?))
+        })
+        .collect();
+    ps.sort_by_key(|(at, _)| *at);
+    ps.into_iter().map(|(_, start)| start).collect()
+}
+
 /// When the object shows on its timeline: `start`, and an end unless it stays to the end.
 pub(crate) fn timing(el: &Item) -> Option<Value> {
     let ctx = el.child("tmCtxLst").and_then(first_child)?;
@@ -101,14 +124,41 @@ pub(crate) fn timing(el: &Item) -> Option<Value> {
 }
 
 pub(crate) fn animation(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, effect: &Item) -> Value {
+    let (value, unknown) = effect_animation(effect);
+    if let Some(other) = unknown {
+        cx.report.note(
+            Some(scx.slide_no),
+            NoteKind::Animation,
+            format!("{other} effect played as fade"),
+        );
+    }
+    value
+}
+
+/// An entrance or exit effect as a CourseCraft `Animation`, and the source kind when it
+/// has no equivalent (it plays as a fade).
+fn effect_animation(effect: &Item) -> (Value, Option<&str>) {
+    let mut unknown = None;
+    // `dir` is often `none` while `wd` holds the wipe's side.
+    let dir = ["wd", "dir"]
+        .iter()
+        .find_map(|k| effect.attr(k).and_then(side));
+    // A fade with a direction comes in from off the slide on that side while it
+    // fades (the published player tweens both, the move easing out): a fly in.
+    let directed_fade = effect.local() == "fade" && dir.is_some();
+    // Grow and wheel with a side also fly in from off the slide on that side, the
+    // move easing out (the published player tweens the position as for a fade).
+    let arrives = matches!(effect.local(), "growShrink" | "wheel")
+        && matches!(dir, Some("left" | "right" | "top" | "bottom"));
     let (id, takes_side) = match effect.local() {
+        "fade" if directed_fade => ("fly_in", true),
         "fade" => ("fade", false),
         "fly" => ("fly_in", true),
         "float" => ("rise", false),
-        "growShrink" => ("grow", false),
+        "growShrink" => ("grow", arrives),
         "wipe" => ("wipe", true),
         "split" => ("split", false),
-        "wheel" => ("wheel", false),
+        "wheel" => ("wheel", arrives),
         "zoom" => ("zoom", false),
         "spin" => ("spin", false),
         "spinGrow" => ("spin_grow", false),
@@ -116,20 +166,12 @@ pub(crate) fn animation(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, effect: &Item) -> V
         "bounce" => ("bounce", false),
         "shpMask" => ("shape", false),
         other => {
-            cx.report.note(
-                Some(scx.slide_no),
-                NoteKind::Animation,
-                format!("{other} effect played as fade"),
-            );
+            unknown = Some(other);
             ("fade", false)
         }
     };
     let mut e = Map::new();
     e.insert("type".into(), json!(id));
-    // `dir` is often `none` while `wd` holds the wipe's side.
-    let dir = ["wd", "dir"]
-        .iter()
-        .find_map(|k| effect.attr(k).and_then(side));
     if takes_side && let Some(side) = dir {
         e.insert("from".into(), json!(side));
     }
@@ -148,6 +190,17 @@ pub(crate) fn animation(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, effect: &Item) -> V
         };
         e.insert("inout".into(), json!(inout));
     }
+    if id == "wheel" {
+        // `amt`: how many spokes sweep at once.
+        let spokes = match effect.attr("amt") {
+            Some("two") => 2,
+            Some("three") => 3,
+            Some("four") => 4,
+            Some("eight") => 8,
+            _ => 1,
+        };
+        e.insert("spokes".into(), json!(spokes));
+    }
     if id.starts_with("spin") {
         // `amt`: how far it turns. Only clockwise turns are kept.
         let turn = match effect.attr("amt") {
@@ -163,7 +216,15 @@ pub(crate) fn animation(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, effect: &Item) -> V
         .and_then(iso_duration_ms)
         .unwrap_or(500)
         .clamp(1, 60_000);
-    json!({ "effect": e, "duration_ms": duration, "easing": easing(effect) })
+    let easing = if directed_fade || arrives {
+        "ease_out"
+    } else {
+        easing(effect)
+    };
+    (
+        json!({ "effect": e, "duration_ms": duration, "easing": easing }),
+        unknown,
+    )
 }
 
 fn side(code: &str) -> Option<&'static str> {
@@ -252,20 +313,25 @@ pub(crate) fn motion_path(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item) {
         });
         return;
     }
+    // `loc` holds the path's two ends measured from the place where the object sits:
+    // it runs from left, top to right, bottom, so one that ends at zero brings the
+    // object back home. With a relative start only its length counts.
     let (l, t, r, b) = ltrb(el);
-    let (dx, dy) = (r - l, b - t);
-    // A reversed path runs from its far end back to where the object sits, so the
-    // object arrives at its authored place.
-    let reversed = flag(el, "reverse") == Some(true);
-    let points = if reversed {
-        json!([{ "x": dx, "y": dy }, { "x": 0.0, "y": 0.0 }])
+    let (from, to) = if flag(el, "relativeStart") == Some(true) {
+        ((0.0, 0.0), (r - l, b - t))
     } else {
-        json!([{ "x": 0.0, "y": 0.0 }, { "x": dx, "y": dy }])
+        ((l, t), (r, b))
     };
+    // A reversed path runs from its far end back, so one that starts at zero lets the
+    // object arrive at its authored place.
+    let reversed = flag(el, "reverse") == Some(true);
+    let (from, to) = if reversed { (to, from) } else { (from, to) };
+    let points = json!([{ "x": from.0, "y": from.1 }, { "x": to.0, "y": to.1 }]);
     let value = path_value(el, points, &[], duration, false);
     // A path that comes back cannot stand in for an entrance.
-    let arrive = (reversed && flag(el, "autoReverse") != Some(true)).then_some(Arrival {
-        offset: (dx, dy),
+    let arrives = reversed && to == (0.0, 0.0) && flag(el, "autoReverse") != Some(true);
+    let arrive = arrives.then_some(Arrival {
+        offset: from,
         duration_ms: duration,
         easing: easing(el),
     });
@@ -446,8 +512,8 @@ pub(crate) fn thin(points: Vec<Point>, max: usize) -> Vec<Point> {
         .collect()
 }
 
-/// Move an absolute path (`relative: false`, points relative to its first) so it starts
-/// at the object's frame origin.
+/// Move an absolute path (`relative: false`, points measured from the object's place)
+/// onto the object's frame origin.
 fn place_absolute(value: &mut Value, origin: (f64, f64)) {
     if value.get("relative").and_then(Value::as_bool) != Some(false) {
         return;
@@ -607,12 +673,17 @@ fn starter_trigger(
 }
 
 /// Fold a path that brings the object in as it appears into its entrance, as the
-/// published player does: a wipe that also travels is Float & peek in (it travels the
-/// path's length from where it comes, revealed from its leading edge), a fade or no
-/// entrance that travels is Float in. False, leaving the path as it is, for any other
-/// entrance.
+/// published player does: a wipe that also travels is Float & peek in, a fade or no
+/// entrance that travels is Float in; either travels the path's length from where it
+/// comes (Float & peek revealed from its leading edge). False, leaving the path as it
+/// is, for any other entrance, and for a wipe whose paragraphs have starts of their
+/// own (the path moves the whole object in while each paragraph wipes in at its time).
+/// A folded entrance keeps playing by paragraph, with each paragraph's own start: the
+/// published player fades and moves every paragraph in from its start.
 fn fold_arrival(obj: &mut Value, a: Arrival) -> bool {
     let entrance = obj.get("entrance");
+    let paragraph_starts = entrance.and_then(|e| e.get("paragraph_starts_ms")).cloned();
+    let sequence = entrance.and_then(|e| e.get("sequence")).cloned();
     let effect = entrance
         .and_then(|e| e.get("effect"))
         .and_then(|e| e.get("type"))
@@ -626,6 +697,7 @@ fn fold_arrival(obj: &mut Value, a: Arrival) -> bool {
         "bottom"
     };
     let id = match effect {
+        Some("wipe") if paragraph_starts.is_some() => return false,
         Some("wipe") => "float_peek",
         Some("fade") | None => "float",
         _ => return false,
@@ -637,9 +709,7 @@ fn fold_arrival(obj: &mut Value, a: Arrival) -> bool {
         .unwrap_or(0);
     let Value::Object(o) = obj else { return false };
     let mut effect = json!({ "type": id, "from": comes_from });
-    if id == "float_peek"
-        && let Value::Object(e) = &mut effect
-    {
+    if let Value::Object(e) = &mut effect {
         let distance = dx.hypot(dy).round();
         let distance = if distance.is_finite() {
             distance.clamp(1.0, 4000.0) as u16
@@ -648,13 +718,110 @@ fn fold_arrival(obj: &mut Value, a: Arrival) -> bool {
         };
         e.insert("distance".into(), json!(distance));
     }
-    o.insert(
-        "entrance".into(),
-        json!({
-            "effect": effect,
-            "duration_ms": own.max(a.duration_ms).clamp(1, 60_000),
-            "easing": a.easing,
-        }),
-    );
+    let mut folded = json!({
+        "effect": effect,
+        "duration_ms": own.max(a.duration_ms).clamp(1, 60_000),
+        "easing": a.easing,
+    });
+    if let Value::Object(f) = &mut folded {
+        if let Some(sequence) = sequence {
+            f.insert("sequence".into(), sequence);
+        }
+        if let Some(starts) = paragraph_starts {
+            f.insert("paragraph_starts_ms".into(), starts);
+        }
+    }
+    o.insert("entrance".into(), folded);
     true
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use serde_json::{Value, json};
+
+    use super::{Arrival, effect_animation, fold_arrival};
+    use crate::model::parse_document as parse;
+
+    #[test]
+    fn a_fade_with_a_path_and_paragraph_starts_floats_every_paragraph_in() {
+        // A text box fading in by paragraph while a reversed 112.5 px path brings it
+        // in from the right: the published player fades and moves each paragraph in
+        // from its own start.
+        let mut obj = json!({
+            "id": "t",
+            "frame": { "x": 100, "y": 100, "w": 400, "h": 200 },
+            "entrance": {
+                "effect": { "type": "fade" }, "duration_ms": 500, "easing": "linear",
+                "sequence": "by_paragraph", "paragraph_starts_ms": [0, 2000]
+            }
+        });
+        let arrival = Arrival {
+            offset: (112.5, 0.0),
+            duration_ms: 1000,
+            easing: "ease_out",
+        };
+        assert!(fold_arrival(&mut obj, arrival));
+        let e = &obj["entrance"];
+        assert_eq!(
+            e["effect"],
+            json!({ "type": "float", "from": "right", "distance": 113 })
+        );
+        assert_eq!(e["duration_ms"], 1000);
+        assert_eq!(e["easing"], "ease_out");
+        assert_eq!(e["sequence"], "by_paragraph");
+        assert_eq!(e["paragraph_starts_ms"], json!([0, 2000]));
+        // It reads back as a valid animation.
+        let anim: coursecraft_course::Animation = serde_json::from_value(e.clone()).unwrap();
+        assert_eq!(anim.effect.distance(), Some(113));
+    }
+
+    #[test]
+    fn a_wipe_with_paragraph_starts_keeps_its_path() {
+        let mut obj = json!({
+            "id": "t",
+            "entrance": {
+                "effect": { "type": "wipe", "from": "left" }, "duration_ms": 500,
+                "easing": "linear", "paragraph_starts_ms": [0, 2000]
+            }
+        });
+        let arrival = Arrival {
+            offset: (-80.0, 0.0),
+            duration_ms: 1000,
+            easing: "ease_out",
+        };
+        assert!(!fold_arrival(&mut obj, arrival));
+        assert_eq!(obj["entrance"]["effect"]["type"], "wipe");
+    }
+
+    #[test]
+    fn grow_and_wheel_from_a_side_fly_in_from_it() {
+        let anim = |xml: &str| {
+            let el = parse(xml.as_bytes()).unwrap();
+            let (value, unknown) = effect_animation(&el);
+            assert_eq!(unknown, None);
+            value
+        };
+        let grow = anim(
+            r#"<growShrink dur="PT0.5S" lvl="none" easingDir="none" easingType="lin" dir="l" />"#,
+        );
+        assert_eq!(grow["effect"], json!({ "type": "grow", "from": "left" }));
+        assert_eq!(grow["duration_ms"], 500);
+        assert_eq!(grow["easing"], "ease_out");
+        let wheel = anim(
+            r#"<wheel dur="PT1S" lvl="none" easingDir="none" easingType="lin" dir="l" amt="one" />"#,
+        );
+        assert_eq!(
+            wheel["effect"],
+            json!({ "type": "wheel", "from": "left", "spokes": 1 })
+        );
+        assert_eq!(wheel["easing"], "ease_out");
+        // Without a side it grows in place, at its own easing.
+        let still = anim(r#"<growShrink dur="PT0.5S" easingDir="none" easingType="lin" />"#);
+        assert_eq!(still["effect"], json!({ "type": "grow" }));
+        assert_ne!(still["easing"], Value::from("ease_out"));
+        let four = anim(r#"<wheel dur="PT1S" amt="four" />"#);
+        assert_eq!(four["effect"]["spokes"], 4);
+    }
 }

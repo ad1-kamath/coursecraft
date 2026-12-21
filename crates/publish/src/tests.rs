@@ -131,6 +131,7 @@ fn web_object(id: &str, path: &str, entry: &str) -> Object {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     }
 }
 
@@ -561,6 +562,7 @@ fn course_with_image_packaged_under_media() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
 
     let fake_png: Arc<[u8]> = Arc::from([0x89, 0x50, 0x4e, 0x47].as_slice());
@@ -649,6 +651,7 @@ fn course_with_svg_image_packaged_under_media() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
 
     let svg: Arc<[u8]> = Arc::from(
@@ -780,6 +783,7 @@ fn missing_media_errors() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
 
     let no_media = |_src: &str| -> Option<Arc<[u8]>> { None };
@@ -873,6 +877,7 @@ fn each_unsafe_path_case_errors() {
             locked: false,
             editor_hidden: false,
             placeholder: None,
+            stretch: false,
         });
 
         let dummy_media =
@@ -1069,6 +1074,7 @@ fn dedupes_identical_media_sources() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
     course.scenes[0].slides[0].objects.push(Object {
         former_group: None,
@@ -1118,6 +1124,7 @@ fn dedupes_identical_media_sources() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
 
     let resolve_count = std::sync::atomic::AtomicUsize::new(0);
@@ -1203,6 +1210,7 @@ fn skips_remote_http_and_https_sources() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
     course.scenes[0].slides[0].objects.push(Object {
         former_group: None,
@@ -1252,6 +1260,7 @@ fn skips_remote_http_and_https_sources() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
 
     let no_media = |_src: &str| -> Option<Arc<[u8]>> { None };
@@ -1357,6 +1366,7 @@ fn distinct_sources_never_collide_in_package() {
             locked: false,
             editor_hidden: false,
             placeholder: None,
+            stretch: false,
         });
     }
     let media = |src: &str| -> Option<Arc<[u8]>> {
@@ -1433,6 +1443,7 @@ fn editor_saved_project_roundtrips_to_publish_package() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
 
     let media_bytes = vec![0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
@@ -1518,6 +1529,7 @@ fn course_with_audio_and_video_packaged_under_media() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
     course.scenes[0].slides[0].objects.push(Object {
         former_group: None,
@@ -1567,6 +1579,7 @@ fn course_with_audio_and_video_packaged_under_media() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
 
     let wav_bytes: Arc<[u8]> = Arc::from([b'R', b'I', b'F', b'F', 0, 0, 0, 0].as_slice());
@@ -1657,6 +1670,7 @@ fn course_with_a_lottie_animation_packages_its_file() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
     let lottie_bytes: Arc<[u8]> = Arc::from(b"PK\x03\x04fake lottie".as_slice());
     let media = |src: &str| -> Option<Arc<[u8]>> {
@@ -2013,6 +2027,7 @@ fn media_object(id: &str, kind: ObjectKind) -> Object {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     }
 }
 
@@ -2184,6 +2199,7 @@ fn master_media_is_packaged_templates_are_stripped_and_their_media_is_not() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     };
 
     let mut master = course.scenes[0].slides[0].clone();
@@ -2289,6 +2305,7 @@ fn feedback_layouts_are_stripped_from_the_published_course_and_their_media_is_no
             locked: false,
             editor_hidden: false,
             placeholder: None,
+            stretch: false,
         }],
         triggers: Vec::new(),
         hide_other_layers: true,
@@ -2404,6 +2421,7 @@ fn a_picture_shape_fill_is_packaged_as_media() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
 
     let media = |src: &str| -> Option<Arc<[u8]>> {
@@ -2511,6 +2529,7 @@ fn media_used_only_on_a_bank_slide_is_packaged() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
     course.banks.push(coursecraft_course::QuestionBank {
         id: "bank1".into(),
@@ -3268,6 +3287,7 @@ fn m31_12_empty_state_src_builds_and_zips_with_base_image() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
     assert!(
         course.is_playable(),
@@ -3428,6 +3448,7 @@ fn r2_03_zero_copy_publish_shares_media_web_and_player_arcs() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
     course.scenes[0].slides[0]
         .objects
@@ -3974,6 +3995,7 @@ fn r1_02_publish_media_walker_golden_and_errors() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     };
 
     {
@@ -4246,6 +4268,7 @@ fn r2_01_shared_package_zipper_matches_zip_package_across_chunk_sizes() {
         locked: false,
         editor_hidden: false,
         placeholder: None,
+        stretch: false,
     });
     course.background_audio = Some(BackgroundAudio {
         src: "audio.mp3".into(),
@@ -5404,6 +5427,7 @@ fn m66_publish_collects_button_only_font_face() {
             locked: false,
             editor_hidden: false,
             placeholder: None,
+            stretch: false,
         });
     let faces = collect_used_font_faces(&course);
     assert!(
@@ -6528,6 +6552,7 @@ fn m100_s17c_publish_auto_embeds_svg_fonts_respects_licence_and_warns_missing() 
             locked: false,
             editor_hidden: false,
             placeholder: None,
+            stretch: false,
         });
     pic.id = "pic1".into();
     pic.kind = ObjectKind::Image {

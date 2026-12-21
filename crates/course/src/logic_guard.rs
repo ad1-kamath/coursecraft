@@ -441,6 +441,9 @@ fn check_unshown_layers(slide: &Slide, prefix: &str, issues: &mut Vec<Issue>) {
         if let Some(id) = q.try_again_layer.as_deref() {
             shown.insert(id);
         }
+        for entry in &q.object_feedback {
+            shown.insert(entry.layer.as_str());
+        }
     }
 
     for (ly, layer) in slide.layers.iter().enumerate() {

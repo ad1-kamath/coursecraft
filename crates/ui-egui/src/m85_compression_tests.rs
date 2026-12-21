@@ -130,9 +130,16 @@ fn m85_s5_ribbon_compression_menu_dispatches_set_media() {
     assert_eq!(compression_of(&h, "vid1"), None);
 
     // Format inspector shows Compression combo for both audio and video and updates the model.
-    h.editor.ui.inspector_tab = crate::properties::InspectorTab::Format;
+    h.editor.ui.properties_tab = crate::properties::PropertiesTab::Object;
     h.editor.selection.set_many(["aud1"]);
+    // Compression is a More… row of the Audio section.
+    h.editor
+        .ui
+        .panels
+        .sections
+        .set_more_open(crate::panels::Section::ObjectAudio, true);
     h.idle_frame();
+    h.scroll_right_panel_to("Compression");
     h.pick_combo("Light", "High");
     h.idle_frame();
     assert_eq!(compression_of(&h, "aud1"), Some(MediaCompression::High));

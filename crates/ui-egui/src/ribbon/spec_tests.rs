@@ -311,11 +311,17 @@ fn hide_background_graphics_toggle_needs_a_master_and_flips_the_slide_flag() {
         spec::UiAction::HideMasterGraphics
     ));
 
-    // The Slide inspector carries the same choice as a checkbox.
-    h.editor.ui.inspector_tab = crate::InspectorTab::Slide;
+    // Properties › Slide › Background › More… carries the same choice as a checkbox.
+    h.editor.ui.properties_tab = crate::PropertiesTab::Slide;
+    h.editor
+        .ui
+        .panels
+        .sections
+        .set_more_open(crate::panels::Section::SlideBackground, true);
     h.idle_frame();
     assert!(
-        h.find_text("Hide background graphics").is_some(),
+        h.scroll_right_panel_to("Hide background graphics")
+            .is_some(),
         "Slide Properties has the Hide background graphics checkbox"
     );
 }
@@ -679,7 +685,7 @@ fn the_ribbon_replaces_the_toolbar_and_the_insert_menu() {
     // The toolbar's "New slide" and the inspector switch are gone; the
     // inspector draws its own tabs.
     assert!(h.find_text("New slide").is_none());
-    assert!(h.find_text("Animate").is_some(), "inspector tabs");
+    assert!(h.find_text("Animations").is_some(), "Properties tabs");
     h.editor.ui.ribbon.visible = false;
     h.idle_frame();
     assert!(
@@ -689,14 +695,14 @@ fn the_ribbon_replaces_the_toolbar_and_the_insert_menu() {
 }
 
 #[test]
-fn inspector_tabs_switch_the_inspector() {
+fn properties_tabs_switch_the_inspector() {
     let mut h = harness_with_ribbon();
     let pos = h.find_text("Course").expect("Course inspector tab");
     h.click_at(pos);
     h.idle_frame();
     assert_eq!(
-        h.editor.ui.inspector_tab,
-        crate::properties::InspectorTab::Course
+        h.editor.ui.properties_tab,
+        crate::properties::PropertiesTab::Course
     );
 }
 
@@ -1574,4 +1580,32 @@ fn m90_t6_quick_access_text_split_click_does_not_both_mutate_and_open_popup() {
         egui::Popup::is_any_open(&h.ctx),
         "menu-only text item Line Spacing should open its popup on QAT click"
     );
+}
+
+#[test]
+fn every_properties_launcher_and_button_names_its_section() {
+    use spec::{CONTEXT_TABS, FEEDBACK_TAB, MASTER_TAB, UiAction};
+    fn check(action: Action, owner: &str) {
+        if let Action::Ui(UiAction::PanelAt(crate::dock::Panel::Properties, section)) = action {
+            assert!(
+                section.is_some(),
+                "{owner} opens Properties without a section"
+            );
+        }
+    }
+    let tabs = TABS
+        .iter()
+        .chain(std::iter::once(&MASTER_TAB))
+        .chain(std::iter::once(&FEEDBACK_TAB))
+        .chain(CONTEXT_TABS.iter().map(|c| &c.tab));
+    for tab in tabs {
+        for group in tab.groups.iter().chain(tab.map_groups.unwrap_or(&[])) {
+            if let Some(launcher) = group.launcher {
+                check(launcher, group.id);
+            }
+        }
+    }
+    for item in spec::all_items() {
+        check(item.action, item.id);
+    }
 }

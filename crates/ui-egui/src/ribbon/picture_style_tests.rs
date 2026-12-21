@@ -170,7 +170,7 @@ fn the_effects_menu_sets_a_shadow() {
         .expect("Picture Effects button");
     h.click_at(button);
     frames(&mut h, 2);
-    let shadow = h.find_text("Shadow").expect("Shadow entry");
+    let shadow = h.find_text_last("Shadow").expect("Shadow entry");
     h.click_at(shadow);
     frames(&mut h, 2);
     let soft = h.find_text("Soft").expect("Soft preset");
@@ -259,7 +259,8 @@ fn the_effects_menu_sets_a_reflection_and_soft_edge() {
         .expect("Picture Effects button");
     h.click_at(button);
     frames(&mut h, 2);
-    let reflection = h.find_text("Reflection").expect("Reflection entry");
+    // Object › Style › More… also has a Reflection row: the menu's entry is drawn last.
+    let reflection = h.find_text_last("Reflection").expect("Reflection entry");
     h.click_at(reflection);
     frames(&mut h, 2);
     let preset = h.find_text("Short reflection").expect("preset");

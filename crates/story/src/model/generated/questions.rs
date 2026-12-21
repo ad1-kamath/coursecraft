@@ -916,7 +916,7 @@ token_enum! {
 }
 
 element! {
-    /// `<feedbackTextBox>`: Feedback text → `text` object. It sits where the layer layout's master placeholder of the same `ph@type` sits and takes its look; a title still holding the player's English default ("Correct", "Incorrect", "Thank you") shows the player's string for it.
+    /// `<feedbackTextBox>`: Feedback text → `text` object. Never moved or resized (`@state` bits `0x100` moved and `0x200` resized clear), it sits where the layer layout's master placeholder of the same `ph@type` sits, else at its own `loc`; it takes that placeholder's look; a title still holding the player's English default ("Correct", "Incorrect", "Thank you") shows the player's string for it.
     ///
     /// ✅ Import: mapped.
     ///

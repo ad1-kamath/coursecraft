@@ -1,8 +1,8 @@
 //! M39 Package F: theme heading font, the Theme Fonts pickers, Design › Fonts,
 //! and Scale in the Size and Position panel.
 
+use crate::properties::size::{original_size, scale_percent, scaled_frame};
 use crate::ribbon::spec::{self, Menu, UiMenu};
-use crate::size_panel::{original_size, reset_frame, scale_percent, scaled_frame};
 use crate::test_harness::TestHarness;
 use crate::theme_dialog::{builtin_font_pairs, font_pair_params, open_theme_fonts_dialog};
 use coursecraft_course::{Course, CropRect, Rect};
@@ -142,23 +142,4 @@ fn original_size_applies_the_crop_and_rejects_empty_sizes() {
     );
     assert_eq!(original_size((0.0, 600.0), None), None);
     assert_eq!(original_size((f32::NAN, 600.0), None), None);
-}
-
-#[test]
-fn reset_to_original_size_is_clamped_to_the_slide() {
-    let frame = Rect {
-        x: 600.0,
-        y: 300.0,
-        w: 100.0,
-        h: 100.0,
-    };
-    let slide = (1280.0, 720.0);
-    let small = reset_frame(frame, (200.0, 100.0), slide);
-    assert_eq!((small.w, small.h), (200.0, 100.0));
-    assert!(small.x >= 0.0 && small.x + small.w <= slide.0);
-    let huge = reset_frame(frame, (4000.0, 2000.0), slide);
-    assert!(huge.w <= slide.0 && huge.h <= slide.1, "{huge:?}");
-    assert!((huge.w / huge.h - 2.0).abs() < 1e-3, "aspect is kept");
-    assert!(huge.x >= 0.0 && huge.y >= 0.0);
-    assert!(huge.x + huge.w <= slide.0 + 0.01 && huge.y + huge.h <= slide.1 + 0.01);
 }

@@ -3552,6 +3552,7 @@ mod tests {
             locked: false,
             editor_hidden: false,
             placeholder: None,
+            stretch: false,
         }
     }
 
@@ -3948,6 +3949,7 @@ mod tests {
                 return_if_wrong: false,
                 one_per_target: true,
                 drop_states_on_submit: false,
+                object_feedback: Vec::new(),
                 correct_when: None,
                 frame: None,
                 prompt_object: None,
@@ -3985,6 +3987,7 @@ mod tests {
                 show_bar: Some(false),
                 next_requires: None,
                 show_nav: Some(false),
+                show_submit: Some(true),
                 show_seekbar: None,
                 show_menu: None,
                 swipe_prev: Some(false),
@@ -4128,6 +4131,7 @@ mod tests {
         // Sanity check that `Autofit` import isn't needed elsewhere; verify a Text object estimate too.
         let mut text_obj = sample_object("t1", 0.0);
         text_obj.kind = ObjectKind::Text {
+            fill: None,
             text: "Hello CourseCraft".to_owned(),
             style: TextStyle::default(),
             runs: Vec::new(),

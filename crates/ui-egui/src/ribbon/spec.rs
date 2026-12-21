@@ -170,6 +170,8 @@ pub enum TextOp {
     Case,
     /// Highlight ▾: the colour behind the letters.
     Highlight,
+    /// Text Fill ▾: the colour filling the whole text box behind its text.
+    Fill,
     /// Text Direction ▾.
     Direction,
     /// Reading Direction ▾: automatic, left to right, or right to left.
@@ -209,6 +211,7 @@ impl TextOp {
                 | TextOp::AlignText
                 | TextOp::Case
                 | TextOp::Highlight
+                | TextOp::Fill
                 | TextOp::Direction
                 | TextOp::ReadingDirection
                 | TextOp::Numbering
@@ -217,13 +220,18 @@ impl TextOp {
     }
 
     /// A click on the main part opens the menu too. Numbering toggles on the main part, and
-    /// Font Color and Highlight apply their last colour there; their menus stay behind the ▾.
+    /// Font Color, Highlight and Text Fill apply their last colour there; their menus stay behind
+    /// the ▾.
     #[must_use]
     pub fn main_opens(self) -> bool {
         self.has_menu()
             && !matches!(
                 self,
-                TextOp::Bullets | TextOp::Numbering | TextOp::Color | TextOp::Highlight
+                TextOp::Bullets
+                    | TextOp::Numbering
+                    | TextOp::Color
+                    | TextOp::Highlight
+                    | TextOp::Fill
             )
     }
 }
@@ -348,9 +356,12 @@ pub enum UiAction {
     ShowComments,
     /// Show or hide a dock panel.
     Panel(crate::dock::Panel),
-    /// A ↘ launcher: open a panel (a settings panel at one of its sections)
+    /// A ↘ launcher: open a panel (Properties or a Tools panel at one of its sections)
     /// and bring it forward. Never closes it.
     PanelAt(crate::dock::Panel, Option<crate::panels::Section>),
+    /// Shape Effect and Button Effects: open Properties › Object › Style with More…
+    /// open, where the effects are. They write the base object, never a state.
+    EffectOptions,
     ResetPanels,
     /// View › Panels › More panels ▾: its menu lists every panel as a toggle.
     MorePanels,
@@ -561,6 +572,8 @@ pub enum ContextOp {
     TableInsertRight,
     TableDeleteRow,
     TableDeleteColumn,
+    /// Merge the selected range of cells into one.
+    TableMerge,
     TableSplit,
     /// Open the icon picker to swap the selected icon's glyph.
     IconChange,
@@ -705,8 +718,8 @@ pub enum UiMenu {
 }
 
 /// Why a control whose feature exists is not wired to the ribbon yet (M37 step 2).
-pub const WIRING_FORMAT: &str = "ribbon wiring (use the Format inspector)";
-const WIRING_SLIDE: &str = "ribbon wiring (use the Slide inspector)";
+pub const WIRING_FORMAT: &str = "ribbon wiring (use Properties › Object)";
+const WIRING_SLIDE: &str = "ribbon wiring (use Properties › Slide)";
 const WIRING_BANKS: &str = "ribbon wiring (use Question banks in the slides panel)";
 
 const fn item(
@@ -937,8 +950,8 @@ const HOME_SLIDE: &[Group] = &[
         id: "font",
         label: "Font",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Text,
-            Some(crate::panels::Section::Font),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectText),
         ))),
         items: &[
             item(
@@ -1035,6 +1048,13 @@ const HOME_SLIDE: &[Group] = &[
                 Text(TextOp::Highlight),
             ),
             item(
+                "font.fill",
+                "Text Fill",
+                Icon::Drop,
+                ToggleSplit,
+                Text(TextOp::Fill),
+            ),
+            item(
                 "font.color",
                 "Font Colour",
                 Icon::Palette,
@@ -1057,8 +1077,8 @@ const HOME_SLIDE: &[Group] = &[
         id: "paragraph",
         label: "Paragraph",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Text,
-            Some(crate::panels::Section::Paragraph),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectText),
         ))),
         items: &[
             item(
@@ -1171,8 +1191,8 @@ const HOME_SLIDE: &[Group] = &[
         id: "drawing",
         label: "Drawing",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::ShapeStyle,
-            Some(crate::panels::Section::Fill),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectStyle),
         ))),
         items: &[
             split(
@@ -1897,8 +1917,8 @@ const SLIDES: &[Group] = &[
         id: "slides.slide",
         label: "Slide",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::SlideProperties,
-            Some(crate::panels::Section::SlideOptions),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::SlideGeneral),
         ))),
         items: &[
             Item {
@@ -2167,32 +2187,11 @@ const VIEW: &[Group] = &[
                 Ui(UiAction::Panel(crate::dock::Panel::Timeline)),
             ),
             item(
-                "view.panel_format",
-                "Format",
+                "view.panel_properties",
+                "Properties",
                 Icon::SlidersHorizontal,
                 Small,
-                Ui(UiAction::Panel(crate::dock::Panel::Format)),
-            ),
-            item(
-                "view.panel_animate",
-                "Animate",
-                Icon::Sparkle,
-                Small,
-                Ui(UiAction::Panel(crate::dock::Panel::Animate)),
-            ),
-            item(
-                "view.panel_slide",
-                "Slide",
-                Icon::Presentation,
-                Small,
-                Ui(UiAction::Panel(crate::dock::Panel::SlideInspector)),
-            ),
-            item(
-                "view.panel_course",
-                "Course",
-                Icon::GraduationCap,
-                Small,
-                Ui(UiAction::Panel(crate::dock::Panel::CourseInspector)),
+                Ui(UiAction::Panel(crate::dock::Panel::Properties)),
             ),
             helped(
                 item(
@@ -2210,9 +2209,12 @@ const VIEW: &[Group] = &[
                     "Text",
                     Icon::TextT,
                     Small,
-                    Ui(UiAction::Panel(crate::dock::Panel::Text)),
+                    Ui(UiAction::PanelAt(
+                        crate::dock::Panel::Properties,
+                        Some(crate::panels::Section::ObjectText),
+                    )),
                 ),
-                "Every text setting: font, paragraph, text box. Opens by itself when you edit text.",
+                "Every text setting: font, paragraph, text box, in Properties › Object › Text. Opens by itself when you edit text.",
             ),
             helped(
                 split(
@@ -2277,7 +2279,7 @@ const DESIGN: &[Group] = &[
         id: "design.setup",
         label: "Setup",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::CoursePlayer,
+            crate::dock::Panel::Properties,
             Some(crate::panels::Section::CourseGeneral),
         ))),
         items: &[helped(
@@ -2295,8 +2297,8 @@ const DESIGN: &[Group] = &[
         id: "design.themes",
         label: "Themes",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Theme,
-            Some(crate::panels::Section::ThemeColors),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::CourseTheme),
         ))),
         items: &[helped(
             item(
@@ -2313,8 +2315,8 @@ const DESIGN: &[Group] = &[
         id: "design.options",
         label: "Theme Options",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Theme,
-            Some(crate::panels::Section::ThemeColors),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::CourseTheme),
         ))),
         items: &[
             item(
@@ -2338,7 +2340,7 @@ const DESIGN: &[Group] = &[
         id: "design.background",
         label: "Background",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::SlideProperties,
+            crate::dock::Panel::Properties,
             Some(crate::panels::Section::SlideBackground),
         ))),
         items: &[
@@ -2370,8 +2372,8 @@ const TRANSITIONS: &[Group] = &[
         id: "transitions.to_this_slide",
         label: "Transition to This Slide",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::SlideInspector,
-            None,
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::Transition),
         ))),
         items: &[
             helped(
@@ -2397,7 +2399,10 @@ const TRANSITIONS: &[Group] = &[
     Group {
         id: "transitions.timing",
         label: "Timing",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Transition, None))),
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::Transition),
+        ))),
         items: &[
             item(
                 "transitions.duration",
@@ -2429,7 +2434,10 @@ const ANIMATIONS: &[Group] = &[
     Group {
         id: "animations.advanced",
         label: "Advanced",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animation, None))),
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::AnimEntrance),
+        ))),
         items: &[item(
             "animations.painter",
             "Animation Painter",
@@ -2441,7 +2449,10 @@ const ANIMATIONS: &[Group] = &[
     Group {
         id: "animations.entrance",
         label: "Entrance Animations",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animation, None))),
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::AnimEntrance),
+        ))),
         items: &[
             helped(
                 item(
@@ -2473,7 +2484,10 @@ const ANIMATIONS: &[Group] = &[
     Group {
         id: "animations.exit",
         label: "Exit Animations",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animation, None))),
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::AnimExit),
+        ))),
         items: &[
             helped(
                 item(
@@ -2505,7 +2519,10 @@ const ANIMATIONS: &[Group] = &[
     Group {
         id: "animations.emphasis",
         label: "Emphasis Animations",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animation, None))),
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::AnimEmphasis),
+        ))),
         items: &[helped(
             item(
                 "animations.emphasis",
@@ -2520,7 +2537,10 @@ const ANIMATIONS: &[Group] = &[
     Group {
         id: "animations.motion",
         label: "Motion Paths",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Animation, None))),
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::AnimMotionPaths),
+        ))),
         items: &[
             helped(
                 item(
@@ -2549,8 +2569,8 @@ const ANIMATIONS: &[Group] = &[
         id: "animations.size",
         label: "Size and Position",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::SizePosition,
-            Some(crate::panels::Section::Size),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectSize),
         ))),
         items: &[item(
             "animations.size_position",
@@ -2558,8 +2578,8 @@ const ANIMATIONS: &[Group] = &[
             Icon::CornersOut,
             Large,
             Ui(UiAction::PanelAt(
-                crate::dock::Panel::SizePosition,
-                Some(crate::panels::Section::Size),
+                crate::dock::Panel::Properties,
+                Some(crate::panels::Section::ObjectSize),
             )),
         )],
     },
@@ -2810,8 +2830,8 @@ const HELP: &[Group] = &[
 // Contextual tabs (contextual-tabs.md)
 // ---------------------------------------------------------------------------
 
-/// Why a contextual control whose feature exists is still in the Format panel.
-const WIRING_MEDIA: &str = "ribbon wiring (use the Format inspector's media rows)";
+/// Why a contextual control whose feature exists is still only in Properties › Object.
+const WIRING_MEDIA: &str = "ribbon wiring (use the media rows in Properties › Object)";
 
 const fn ctx(op: ContextOp) -> Action {
     Ui(UiAction::Context(op))
@@ -2880,8 +2900,8 @@ const ARRANGE_AND_ALIGN: Group = Group {
             Icon::ArrowClockwise,
             Small,
             Ui(UiAction::PanelAt(
-                crate::dock::Panel::SizePosition,
-                Some(crate::panels::Section::Rotate),
+                crate::dock::Panel::Properties,
+                Some(crate::panels::Section::ObjectSize),
             )),
         ),
     ],
@@ -2891,8 +2911,8 @@ const SIZE_AND_POSITION: Group = Group {
     id: "ctx_size",
     label: "Size and Position",
     launcher: Some(Ui(UiAction::PanelAt(
-        crate::dock::Panel::SizePosition,
-        Some(crate::panels::Section::Size),
+        crate::dock::Panel::Properties,
+        Some(crate::panels::Section::ObjectSize),
     ))),
     items: &[
         number("ctx.x", "X", FrameField::X),
@@ -2903,19 +2923,19 @@ const SIZE_AND_POSITION: Group = Group {
 };
 
 const SHAPE_STYLE_LAUNCHER: Option<Action> = Some(Ui(UiAction::PanelAt(
-    crate::dock::Panel::ShapeStyle,
-    Some(crate::panels::Section::Fill),
+    crate::dock::Panel::Properties,
+    Some(crate::panels::Section::ObjectStyle),
 )));
 
 const SHAPE_FILL: Action = Ui(UiAction::PanelAt(
-    crate::dock::Panel::ShapeStyle,
-    Some(crate::panels::Section::Fill),
+    crate::dock::Panel::Properties,
+    Some(crate::panels::Section::ObjectStyle),
 ));
 const SHAPE_OUTLINE: Action = Ui(UiAction::PanelAt(
-    crate::dock::Panel::ShapeStyle,
-    Some(crate::panels::Section::Outline),
+    crate::dock::Panel::Properties,
+    Some(crate::panels::Section::ObjectStyle),
 ));
-const SHAPE_EFFECT: Action = Ui(UiAction::PanelAt(crate::dock::Panel::ShapeStyle, None));
+const SHAPE_EFFECT: Action = Ui(UiAction::EffectOptions);
 
 const DRAWING_FORMAT: &[Group] = &[
     Group {
@@ -3027,7 +3047,10 @@ const BUTTON_FORMAT: &[Group] = &[
                     "Selection Group",
                     Icon::RadioButton,
                     LargeSplit,
-                    Ui(UiAction::PanelAt(crate::dock::Panel::Format, None)),
+                    Ui(UiAction::PanelAt(
+                        crate::dock::Panel::Properties,
+                        Some(crate::panels::Section::ObjectKind),
+                    )),
                     Menu::Ui(UiMenu::SelectionGroup),
                 ),
                 "Make the selected buttons a group where choosing one deselects the others.",
@@ -3058,7 +3081,10 @@ const BUTTON_FORMAT: &[Group] = &[
                 "Icon Colour",
                 Icon::Palette,
                 Small,
-                Ui(UiAction::PanelAt(crate::dock::Panel::Format, None)),
+                Ui(UiAction::PanelAt(
+                    crate::dock::Panel::Properties,
+                    Some(crate::panels::Section::ObjectKind),
+                )),
             ),
             item(
                 "button_fmt.icon_remove",
@@ -3073,8 +3099,8 @@ const BUTTON_FORMAT: &[Group] = &[
         id: "button_styles",
         label: "Button Styles",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::ShapeStyle,
-            Some(crate::panels::Section::Fill),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectStyle),
         ))),
         items: &[
             item(
@@ -3090,8 +3116,8 @@ const BUTTON_FORMAT: &[Group] = &[
                 Icon::PaintBrush,
                 Small,
                 Ui(UiAction::PanelAt(
-                    crate::dock::Panel::ShapeStyle,
-                    Some(crate::panels::Section::Fill),
+                    crate::dock::Panel::Properties,
+                    Some(crate::panels::Section::ObjectStyle),
                 )),
             ),
             split(
@@ -3100,8 +3126,8 @@ const BUTTON_FORMAT: &[Group] = &[
                 Icon::Square,
                 SmallSplit,
                 Ui(UiAction::PanelAt(
-                    crate::dock::Panel::ShapeStyle,
-                    Some(crate::panels::Section::Outline),
+                    crate::dock::Panel::Properties,
+                    Some(crate::panels::Section::ObjectStyle),
                 )),
                 Menu::Ui(UiMenu::ButtonBorder),
             ),
@@ -3171,7 +3197,10 @@ const ICON_FORMAT: &[Group] = &[
     Group {
         id: "icon_styles",
         label: "Icon Styles",
-        launcher: Some(Ui(UiAction::PanelAt(crate::dock::Panel::Format, None))),
+        launcher: Some(Ui(UiAction::PanelAt(
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectKind),
+        ))),
         items: &[
             helped(
                 item(
@@ -3179,9 +3208,12 @@ const ICON_FORMAT: &[Group] = &[
                     "Icon Colours",
                     Icon::Palette,
                     Large,
-                    Ui(UiAction::PanelAt(crate::dock::Panel::Format, None)),
+                    Ui(UiAction::PanelAt(
+                        crate::dock::Panel::Properties,
+                        Some(crate::panels::Section::ObjectKind),
+                    )),
                 ),
-                "Set the icon's fill, outline and background colours in the Format panel.",
+                "Set the icon's fill, outline and background colours in Properties › Object.",
             ),
             item(
                 "icon_fmt.no_background",
@@ -3224,8 +3256,8 @@ const ICON_FORMAT: &[Group] = &[
         id: "icon_size",
         label: "Size",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::SizePosition,
-            Some(crate::panels::Section::Size),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectSize),
         ))),
         items: &[
             number("icon_fmt.x", "X", FrameField::X),
@@ -3430,8 +3462,8 @@ const PICTURE_FORMAT: &[Group] = &[
         id: "picture_adjust",
         label: "Adjust",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Media,
-            Some(crate::panels::Section::MediaPicture),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectPicture),
         ))),
         items: &[
             helped(
@@ -3503,8 +3535,8 @@ const PICTURE_FORMAT: &[Group] = &[
         id: "picture_styles",
         label: "Picture Styles",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::ShapeStyle,
-            Some(crate::panels::Section::Fill),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectStyle),
         ))),
         items: &[
             helped(
@@ -3558,8 +3590,8 @@ const PICTURE_FORMAT: &[Group] = &[
         id: "picture_size",
         label: "Size",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::SizePosition,
-            Some(crate::panels::Section::Size),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectSize),
         ))),
         items: &[
             item(
@@ -3605,8 +3637,8 @@ const VIDEO_OPTIONS: &[Group] = &[
         id: "video_options",
         label: "Video Options",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Media,
-            Some(crate::panels::Section::MediaVideo),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectVideo),
         ))),
         items: &[
             helped(
@@ -3760,8 +3792,8 @@ const AUDIO_OPTIONS: &[Group] = &[
         id: "audio_options",
         label: "Audio Options",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Media,
-            Some(crate::panels::Section::MediaAudio),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectAudio),
         ))),
         items: &[
             helped(
@@ -3874,8 +3906,8 @@ const TABLE_DESIGN: &[Group] = &[
         id: "table_style_options",
         label: "Table Style Options",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Table,
-            Some(crate::panels::Section::TableStyle),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectTable),
         ))),
         items: &[
             helped(
@@ -3904,8 +3936,8 @@ const TABLE_DESIGN: &[Group] = &[
         id: "table_styles",
         label: "Table Styles",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Table,
-            Some(crate::panels::Section::TableStyle),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectTable),
         ))),
         items: &[
             helped(
@@ -3950,8 +3982,8 @@ const TABLE_LAYOUT: &[Group] = &[
         id: "table_rows_columns",
         label: "Rows & Columns",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Table,
-            Some(crate::panels::Section::TableLayout),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectTable),
         ))),
         items: &[
             item(
@@ -4002,16 +4034,19 @@ const TABLE_LAYOUT: &[Group] = &[
         id: "table_merge",
         label: "Merge",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Table,
-            Some(crate::panels::Section::TableLayout),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectTable),
         ))),
         items: &[
-            item(
-                "table_layout.merge",
-                "Merge Cells",
-                Icon::CornersIn,
-                Small,
-                NotYet("selecting a range of table cells"),
+            helped(
+                item(
+                    "table_layout.merge",
+                    "Merge Cells",
+                    Icon::CornersIn,
+                    Small,
+                    ctx(ContextOp::TableMerge),
+                ),
+                "Merge the selected cells into one. Shift+click or drag across cells to select them.",
             ),
             helped(
                 item(
@@ -4029,8 +4064,8 @@ const TABLE_LAYOUT: &[Group] = &[
         id: "table_cell_size",
         label: "Cell Size",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Table,
-            Some(crate::panels::Section::TableLayout),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectTable),
         ))),
         items: &[
             item(
@@ -4073,8 +4108,8 @@ const TABLE_LAYOUT: &[Group] = &[
         id: "table_alignment",
         label: "Alignment",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Table,
-            Some(crate::panels::Section::TableLayout),
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::ObjectTable),
         ))),
         items: &[
             item(
@@ -4384,7 +4419,7 @@ const SLIDE_MASTER: &[Group] = &[
         id: "master.background",
         label: "Background",
         launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::SlideProperties,
+            crate::dock::Panel::Properties,
             Some(crate::panels::Section::SlideBackground),
         ))),
         items: &[

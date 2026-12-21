@@ -11,6 +11,7 @@ pub(super) fn show_drag_controls(
     props: &mut PropertiesState,
     slide: &coursecraft_course::Slide,
     obj: &coursecraft_course::Object,
+    with_header: bool,
     actions: &mut Vec<(&'static str, Json)>,
 ) {
     // Question widgets are not allowed to be draggable
@@ -27,8 +28,10 @@ pub(super) fn show_drag_controls(
     }
 
     let mut drag_changed = false;
-    inspector_separator(ui);
-    inspector_section_header(ui, "Draggable");
+    if with_header {
+        inspector_separator(ui);
+        inspector_section_header(ui, "Draggable");
+    }
 
     inspector_row(ui, "Draggable", |ui| {
         let response = ui.checkbox(&mut props.drag_enabled, "");

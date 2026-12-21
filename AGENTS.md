@@ -36,6 +36,10 @@ It is built to the conventions of the ArtCraft Crafting Apps (storytold) so it c
    `docs/ui/ribbon.md` (or `contextual-tabs.md`) and `docs/ui/feature-parity.md` in the same
    change. The UI is built on `craft-ui`; every user-facing string goes through `tl!`
    (craft-i18n, `docs/ui/localization.md`).
+9. **Never name where a rule came from.** Code, comments, tests, docs and commit messages
+   state a rule and the evidence in general terms ("as the published player draws it"). They
+   never name the project, course, client, file, path or slide number it was found in, and test
+   fixtures use neutral text and made-up GUIDs, not text copied from a real project.
 
 ## Drive it headlessly
 

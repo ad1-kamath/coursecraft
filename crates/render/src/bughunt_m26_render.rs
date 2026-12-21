@@ -576,3 +576,47 @@ fn a2_10_extreme_angles_corner_radial_and_tiny_vs_full_shapes() {
         Arc::new(0),
     );
 }
+
+#[test]
+fn a_text_box_fill_is_drawn_behind_its_text() {
+    let course = |fill: serde_json::Value| {
+        let json = serde_json::json!({
+            "schema_version": 1,
+            "id": "text-fill",
+            "title": "Fill",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{ "id": "sc1", "title": "S", "slides": [{
+                "id": "s1", "title": "S1", "duration_ms": 5000, "background": "#FFFFFF",
+                "objects": [{
+                    "id": "t1",
+                    "kind": { "type": "text", "text": "Title", "fill": fill,
+                              "style": { "size": 20.0, "color": "#FFFFFF" } },
+                    "frame": { "x": 120.0, "y": 420.0, "w": 520.0, "h": 170.0 }
+                }]
+            }]}]
+        });
+        Course::from_json(&json.to_string()).unwrap()
+    };
+    let render = |c: &Course| {
+        render_slide_rgba(
+            c,
+            "s1",
+            &RenderOptions {
+                width: 1280,
+                mode: RenderMode::Player,
+                ..Default::default()
+            },
+            &NoMedia,
+        )
+        .unwrap()
+    };
+    // Bottom-right of the box, clear of the text.
+    let filled = render(&course(serde_json::json!("#D70064")));
+    let [r, g, b, _] = px_at(&filled, 600, 570);
+    assert!(r > 200 && g < 20 && (90..=110).contains(&b), "{r} {g} {b}");
+    // Outside the box the slide stays white.
+    assert_eq!(px_at(&filled, 700, 570)[..3], [255, 255, 255]);
+    // Without a fill the box is see-through.
+    let plain = render(&course(serde_json::Value::Null));
+    assert_eq!(px_at(&plain, 600, 570)[..3], [255, 255, 255]);
+}
