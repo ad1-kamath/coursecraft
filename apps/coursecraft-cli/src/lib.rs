@@ -3429,7 +3429,7 @@ fn transcribe_input(args: &TranscribeArgs, models_dir: &Path) -> Res<Transcripti
     let (transcriber, aligner) = if let Some((id, spec)) = chosen_transcriber {
         let model_dir =
             coursecraft_transcribe::download::ModelPaths::for_spec(models_dir, spec).install;
-        let transcriber = coursecraft_transcribe::load_transcriber(id, &model_dir, false)
+        let transcriber = coursecraft_transcribe::load_transcriber(id, &model_dir, true)
             .map_err(|e| e.to_string())?;
         let aligner = if id.is_whisper() {
             let helper = aligner_spec.ok_or_else(|| {
@@ -3437,7 +3437,7 @@ fn transcribe_input(args: &TranscribeArgs, models_dir: &Path) -> Res<Transcripti
             })?;
             let dir =
                 coursecraft_transcribe::download::ModelPaths::for_spec(models_dir, helper).install;
-            Some(coursecraft_transcribe::load_aligner(&dir, false).map_err(|e| e.to_string())?)
+            Some(coursecraft_transcribe::load_aligner(&dir, true).map_err(|e| e.to_string())?)
         } else {
             None
         };
@@ -3448,7 +3448,7 @@ fn transcribe_input(args: &TranscribeArgs, models_dir: &Path) -> Res<Transcripti
         };
         let dir = coursecraft_transcribe::download::ModelPaths::for_spec(models_dir, spec).install;
         let aligner =
-            coursecraft_transcribe::load_aligner(&dir, false).map_err(|e| e.to_string())?;
+            coursecraft_transcribe::load_aligner(&dir, true).map_err(|e| e.to_string())?;
         (None, Some(aligner))
     };
     let options = coursecraft_transcribe::TranscribeOptions {
@@ -3456,7 +3456,7 @@ fn transcribe_input(args: &TranscribeArgs, models_dir: &Path) -> Res<Transcripti
         script_hint,
         chunk_secs: 30,
         overlap_secs: 5,
-        use_metal: false,
+        use_metal: true,
     };
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let json = args.json;

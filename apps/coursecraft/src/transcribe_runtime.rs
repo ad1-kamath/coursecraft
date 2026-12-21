@@ -139,6 +139,10 @@ impl<T> WarmCache<T> {
             entry.last_used = now;
         }
     }
+
+    fn evict(&mut self) {
+        self.0 = None;
+    }
 }
 
 /// At most one loaded transcriber and one loaded word-timing helper, each
@@ -208,6 +212,10 @@ pub struct TranscribeRuntime {
     download_job: Option<DownloadJob>,
     transcribe_job: Option<TranscribeJob>,
     warm: Arc<Mutex<WarmPair>>,
+    /// True when the author forced speech models onto the CPU. Read when a
+    /// model is loaded (and when a transcription starts), never cached in
+    /// the warm entries themselves: changing it evicts the warm models.
+    force_cpu_speech: Arc<AtomicBool>,
 }
 
 impl TranscribeRuntime {
@@ -220,6 +228,19 @@ impl TranscribeRuntime {
             download_job: None,
             transcribe_job: None,
             warm: Arc::new(Mutex::new(WarmPair::new())),
+            force_cpu_speech: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// Force offline speech models onto the CPU (or back to automatic).
+    /// Warm models loaded on the other device are evicted, so the next
+    /// transcription loads its model with the new setting.
+    pub fn set_force_cpu_speech(&self, force_cpu: bool) {
+        let was = self.force_cpu_speech.swap(force_cpu, Ordering::Relaxed);
+        if was != force_cpu {
+            let mut warm = self.warm.lock().unwrap_or_else(|p| p.into_inner());
+            warm.transcriber.evict();
+            warm.aligner.evict();
         }
     }
 
@@ -449,6 +470,7 @@ impl TranscribeRuntime {
     ) -> Result<(), String> {
         let root = self.models_root.clone();
         let warm = Arc::clone(&self.warm);
+        let force_cpu_speech = Arc::clone(&self.force_cpu_speech);
         let model_id_owned = model_id.to_owned();
         let media_owned = media_src.to_owned();
         let has_script = script_hint
@@ -458,9 +480,11 @@ impl TranscribeRuntime {
             || coursecraft_transcribe::registry::model_by_slug(model_id)
                 .is_some_and(|spec| spec.family == ModelFamily::Whisper);
         let work: TranscribeWork = Arc::new(move |audio, cancel, progress| {
+            let use_metal = !force_cpu_speech.load(Ordering::Relaxed);
             run_transcription(
                 root.as_deref(),
                 &warm,
+                use_metal,
                 &model_id_owned,
                 &media_owned,
                 script_hint.clone(),
@@ -701,6 +725,7 @@ fn download_specs(
 fn run_transcription(
     models_root: Option<&Path>,
     warm: &Arc<Mutex<WarmPair>>,
+    use_metal: bool,
     model_id: &str,
     media_src: &str,
     script_hint: Option<String>,
@@ -756,7 +781,7 @@ fn run_transcription(
         if cancel.load(Ordering::Relaxed) {
             return Err("Transcription cancelled.".to_string());
         }
-        let loaded = load_cached_transcriber(warm, spec, &model_dir)?;
+        let loaded = load_cached_transcriber(warm, spec, &model_dir, use_metal)?;
         (Some(model_dir), Some(loaded), aligner_dir)
     };
 
@@ -764,7 +789,7 @@ fn run_transcription(
         return Err("Transcription cancelled.".to_string());
     }
     let aligner = match &aligner_dir {
-        Some(dir) => Some(load_cached_aligner(warm, dir)?),
+        Some(dir) => Some(load_cached_aligner(warm, dir, use_metal)?),
         None => None,
     };
     if cancel.load(Ordering::Relaxed) {
@@ -779,7 +804,7 @@ fn run_transcription(
         script_hint,
         chunk_secs: 30,
         overlap_secs: 5,
-        use_metal: false,
+        use_metal,
     };
     let result = coursecraft_transcribe::transcribe_audio_bytes(
         bytes,
@@ -806,6 +831,7 @@ fn load_cached_transcriber(
     warm: &Arc<Mutex<WarmPair>>,
     spec: &ModelSpec,
     model_dir: &Path,
+    use_metal: bool,
 ) -> Result<Arc<Box<dyn Transcriber>>, String> {
     {
         let mut cache = warm.lock().unwrap_or_else(|p| p.into_inner());
@@ -813,7 +839,7 @@ fn load_cached_transcriber(
             return Ok(hit);
         }
     }
-    let loaded = coursecraft_transcribe::load_transcriber(spec.id, model_dir, false)
+    let loaded = coursecraft_transcribe::load_transcriber(spec.id, model_dir, use_metal)
         .map_err(|error| error.to_string())?;
     let value = Arc::new(loaded);
     let mut cache = warm.lock().unwrap_or_else(|p| p.into_inner());
@@ -826,6 +852,7 @@ fn load_cached_transcriber(
 fn load_cached_aligner(
     warm: &Arc<Mutex<WarmPair>>,
     model_dir: &Path,
+    use_metal: bool,
 ) -> Result<Arc<Box<dyn ForcedAligner>>, String> {
     {
         let mut cache = warm.lock().unwrap_or_else(|p| p.into_inner());
@@ -833,7 +860,7 @@ fn load_cached_aligner(
             return Ok(hit);
         }
     }
-    let loaded = coursecraft_transcribe::load_aligner(model_dir, false)
+    let loaded = coursecraft_transcribe::load_aligner(model_dir, use_metal)
         .map_err(|error| error.to_string())?;
     let value = Arc::new(loaded);
     let mut cache = warm.lock().unwrap_or_else(|p| p.into_inner());
@@ -1082,6 +1109,46 @@ mod tests {
         {
             Ok(Vec::new())
         }
+    }
+
+    #[test]
+    fn m107_s4_force_cpu_speech_evicts_warm_models_on_change_only() {
+        let dir = temp_root("force-cpu");
+        let config_dir = dir.join("config");
+        std::fs::create_dir_all(&config_dir).expect("config dir");
+        let runtime = TranscribeRuntime::new(Some(&config_dir));
+        let spec = MODELS[0];
+        let paths = download::ModelPaths::for_spec(&config_dir.join(MODELS_FOLDER), &spec);
+        let fake: Arc<Box<dyn Transcriber>> = Arc::new(Box::new(FakeTranscriber));
+        {
+            let mut warm = runtime.warm.lock().expect("warm lock");
+            warm.transcriber
+                .put(paths.install.clone(), Arc::clone(&fake), Instant::now());
+        }
+        // Re-setting the same value keeps the warm model.
+        runtime.set_force_cpu_speech(false);
+        {
+            let mut warm = runtime.warm.lock().expect("warm lock");
+            assert!(
+                warm.transcriber
+                    .get(&paths.install, Instant::now())
+                    .is_some(),
+                "unchanged setting must not evict"
+            );
+        }
+        // Changing it evicts, so the next load uses the new device.
+        runtime.set_force_cpu_speech(true);
+        assert!(runtime.force_cpu_speech.load(Ordering::Relaxed));
+        {
+            let mut warm = runtime.warm.lock().expect("warm lock");
+            assert!(
+                warm.transcriber
+                    .get(&paths.install, Instant::now())
+                    .is_none(),
+                "changing the device setting evicts warm models"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1682,6 +1749,7 @@ mod tests {
         let err = run_transcription(
             Some(&models_root),
             &warm,
+            false,
             "whisper-tiny-en",
             "clip.wav",
             Some("Hello world".to_string()),
@@ -1700,6 +1768,7 @@ mod tests {
         let cancel_err = run_transcription(
             Some(&models_root),
             &warm,
+            false,
             "whisper-tiny-en",
             "clip.wav",
             Some("Hello world".to_string()),

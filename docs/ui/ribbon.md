@@ -80,7 +80,7 @@ Project commands (below the start actions once a course is open):
 | Export ▸ Video (MP4)…, Word for review…, PDF for review… | `ui:export.*` | ✅ | File › Export |
 | Course Info… | `course.info` | 🟡 | Course settings |
 | Version History… | `ui:versionHistory` | ✅ | `version_history.rs` |
-| Preferences… | `ui:preferences` | ✅ | File › Preferences…; Interface section: Ribbon, Docked Panels, Text size unit (Points by default, or Pixels); Graphics section (desktop): renderer Automatic, DirectX 12, Vulkan, Metal or OpenGL, used from the next start |
+| Preferences… | `ui:preferences` | ✅ | File › Preferences…; Interface section: Ribbon, Docked Panels, Text size unit (Points by default, or Pixels); Graphics section (desktop): renderer Automatic, DirectX 12, Vulkan, Metal or OpenGL, used from the next start; Transcription section (desktop): offline model manager and the "Use CPU for speech models" checkbox |
 | Close | `ui:file.close` | ✅ | `EditorRequest::Close` (also Ctrl+W, desktop only): asks to save, then shows the start page with no course; disabled with no course open and in the browser |
 | Save Slide as Template | `template.save` | ✅ | Project › Save as Template |
 | Fonts ▸ Add Font…, Manage Fonts… | `ui:fonts.*` | ✅ | File › Add font…, Manage fonts… |

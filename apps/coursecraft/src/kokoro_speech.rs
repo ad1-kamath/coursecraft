@@ -151,6 +151,10 @@ pub fn synthesize_wav_timed(
         };
         let kokoro = match cached {
             Some(model) => model,
+            // CPU load on purpose: Kokoro's Metal output is outside the
+            // measured tolerance until the vocoder step (see
+            // `Kokoro::load`), so the app does not use Metal for this
+            // model yet. The force-CPU setting evicts this cache.
             None => Arc::new(Kokoro::load(model_dir).map_err(|error| error.to_string())?),
         };
         let out = kokoro

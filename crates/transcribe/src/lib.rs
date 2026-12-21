@@ -96,7 +96,9 @@ impl Default for TranscribeOptions {
             script_hint: None,
             chunk_secs: 30,
             overlap_secs: 5,
-            use_metal: false,
+            // Automatic: Metal on macOS when it works, CPU otherwise (the
+            // loaders and their session fallback enforce this).
+            use_metal: true,
         }
     }
 }
@@ -355,12 +357,7 @@ pub fn transcribe_audio_bytes(
     transcribe_samples(&samples, transcriber, aligner, options, cancel, progress)
 }
 
-/// Loads a transcriber model from its install folder.
-///
-/// # Errors
-/// [`TranscribeError::Model`] when the model files are missing or damaged;
-/// [`TranscribeError::Unsupported`] for model families not yet implemented.
-pub fn load_transcriber(
+fn load_transcriber_inner(
     id: ModelId,
     model_dir: &Path,
     use_metal: bool,
@@ -386,7 +383,109 @@ pub fn load_transcriber(
     }
 }
 
+/// Loads a transcriber model from its install folder.
+///
+/// With `use_metal` on macOS the model loads on Metal when it starts; if
+/// loading on Metal fails, the model is loaded again on the CPU and the
+/// failure is remembered for the session, so the next load of the same
+/// model goes straight to the CPU. A model that loads on Metal but fails
+/// its first run is replaced by a CPU copy on that run and retried once
+/// (see `MetalFallbackTranscriber`).
+///
+/// # Errors
+/// [`TranscribeError::Model`] when the model files are missing or damaged;
+/// [`TranscribeError::Unsupported`] for model families not yet implemented.
+pub fn load_transcriber(
+    id: ModelId,
+    model_dir: &Path,
+    use_metal: bool,
+) -> Result<Box<dyn Transcriber>, TranscribeError> {
+    let key = id.as_str();
+    let wanted = use_metal && !device::metal_disabled_for(key);
+    match load_transcriber_inner(id, model_dir, wanted) {
+        Ok(model) => Ok(Box::new(MetalFallbackTranscriber {
+            inner: std::sync::Mutex::new(model),
+            id,
+            dir: model_dir.to_path_buf(),
+            on_metal: device::metal_will_be_used(wanted, key),
+        })),
+        Err(_) if device::metal_will_be_used(wanted, key) => {
+            device::remember_metal_failure(key);
+            load_transcriber_inner(id, model_dir, false)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// Whether a guarded model call failed in a way a CPU retry could fix:
+/// anything except the author cancelling.
+fn metal_retryable(error: &TranscribeError) -> bool {
+    !matches!(error, TranscribeError::Cancelled)
+}
+
+/// Runs one chunk, turning a model panic into a plain run error.
+fn run_chunk_guarded(
+    model: &dyn Transcriber,
+    samples: &[f32],
+    cancel: &AtomicBool,
+) -> Result<Vec<TranscriptWord>, TranscribeError> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        model.transcribe_chunk(samples, cancel)
+    })) {
+        Ok(result) => result,
+        Err(_) => Err(TranscribeError::Run(
+            "The model stopped unexpectedly.".to_owned(),
+        )),
+    }
+}
+
+/// A transcriber that, when its first Metal run fails, remembers the
+/// failure for the session, swaps in a CPU copy of the same model and
+/// retries that chunk once. CPU models and later chunks never pay for the
+/// check beyond the lock they already need.
+struct MetalFallbackTranscriber {
+    inner: std::sync::Mutex<Box<dyn Transcriber>>,
+    id: ModelId,
+    dir: std::path::PathBuf,
+    on_metal: bool,
+}
+
+impl Transcriber for MetalFallbackTranscriber {
+    fn model_id(&self) -> ModelId {
+        self.id
+    }
+
+    fn transcribe_chunk(
+        &self,
+        samples: &[f32],
+        cancel: &AtomicBool,
+    ) -> Result<Vec<TranscriptWord>, TranscribeError> {
+        let mut guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match run_chunk_guarded(&**guard, samples, cancel) {
+            Ok(words) => Ok(words),
+            Err(error) if self.on_metal && metal_retryable(&error) => {
+                device::remember_metal_failure(self.id.as_str());
+                match load_transcriber_inner(self.id, &self.dir, false) {
+                    Ok(cpu_model) => {
+                        *guard = cpu_model;
+                        run_chunk_guarded(&**guard, samples, cancel)
+                    }
+                    Err(_) => Err(error),
+                }
+            }
+            Err(error) => Err(error),
+        }
+    }
+}
+
 /// Loads the wav2vec2 word-timing helper from its install folder.
+///
+/// The Metal policy is the same as [`load_transcriber`]'s: load on Metal
+/// when asked and it starts, fall back to the CPU (and remember it for the
+/// session) when loading or the first run on Metal fails.
 ///
 /// # Errors
 /// [`TranscribeError::Model`] when the model files are missing or damaged.
@@ -394,7 +493,60 @@ pub fn load_aligner(
     model_dir: &Path,
     use_metal: bool,
 ) -> Result<Box<dyn ForcedAligner>, TranscribeError> {
-    Ok(Box::new(aligner::Wav2Vec2Aligner::load(
-        model_dir, use_metal,
-    )?))
+    let wanted = use_metal && !device::metal_disabled_for(ALIGNER_SLUG);
+    match aligner::Wav2Vec2Aligner::load(model_dir, wanted) {
+        Ok(model) => Ok(Box::new(MetalFallbackAligner {
+            inner: std::sync::Mutex::new(model),
+            dir: model_dir.to_path_buf(),
+            on_metal: device::metal_will_be_used(wanted, ALIGNER_SLUG),
+        })),
+        Err(_) if device::metal_will_be_used(wanted, ALIGNER_SLUG) => {
+            device::remember_metal_failure(ALIGNER_SLUG);
+            Ok(Box::new(aligner::Wav2Vec2Aligner::load(model_dir, false)?))
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// The aligner twin of [`MetalFallbackTranscriber`].
+struct MetalFallbackAligner {
+    inner: std::sync::Mutex<aligner::Wav2Vec2Aligner>,
+    dir: std::path::PathBuf,
+    on_metal: bool,
+}
+
+impl ForcedAligner for MetalFallbackAligner {
+    fn align(
+        &self,
+        samples: &[f32],
+        words: &[String],
+        cancel: &AtomicBool,
+    ) -> Result<Vec<TranscriptWord>, TranscribeError> {
+        let run = |model: &aligner::Wav2Vec2Aligner| match std::panic::catch_unwind(
+            std::panic::AssertUnwindSafe(|| model.align(samples, words, cancel)),
+        ) {
+            Ok(result) => result,
+            Err(_) => Err(TranscribeError::Run(
+                "The model stopped unexpectedly.".to_owned(),
+            )),
+        };
+        let mut guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match run(&guard) {
+            Ok(aligned) => Ok(aligned),
+            Err(error) if self.on_metal && metal_retryable(&error) => {
+                device::remember_metal_failure(ALIGNER_SLUG);
+                match aligner::Wav2Vec2Aligner::load(&self.dir, false) {
+                    Ok(cpu_model) => {
+                        *guard = cpu_model;
+                        run(&guard)
+                    }
+                    Err(_) => Err(error),
+                }
+            }
+            Err(error) => Err(error),
+        }
+    }
 }

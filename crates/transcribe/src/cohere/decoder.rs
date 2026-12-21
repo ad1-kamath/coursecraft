@@ -405,12 +405,23 @@ fn attention_step(q: &Tensor, k: &Tensor, v: &Tensor) -> Result<Tensor, Transcri
     let mut heads_out: Vec<Tensor> = Vec::with_capacity(heads);
     for head in 0..heads {
         let kv_head = head / group;
-        let q_head = q.narrow(1, head, 1).map_err(run_err)?;
-        let k_head = k.narrow(1, kv_head, 1).map_err(run_err)?;
-        let v_head = v.narrow(1, kv_head, 1).map_err(run_err)?;
-        let scores = q_head
-            .matmul(&k_head.transpose(2, 3).map_err(run_err)?)
+        let q_head = q
+            .narrow(1, head, 1)
+            .map_err(run_err)?
+            .contiguous()
             .map_err(run_err)?;
+        let k_head = k.narrow(1, kv_head, 1).map_err(run_err)?;
+        let v_head = v
+            .narrow(1, kv_head, 1)
+            .map_err(run_err)?
+            .contiguous()
+            .map_err(run_err)?;
+        let k_t = k_head
+            .transpose(2, 3)
+            .map_err(run_err)?
+            .contiguous()
+            .map_err(run_err)?;
+        let scores = q_head.matmul(&k_t).map_err(run_err)?;
         let scores = (scores / scale).map_err(run_err)?;
         let weights = candle_nn::ops::softmax(&scores, 3).map_err(run_err)?;
         heads_out.push(weights.matmul(&v_head).map_err(run_err)?);
@@ -418,6 +429,8 @@ fn attention_step(q: &Tensor, k: &Tensor, v: &Tensor) -> Result<Tensor, Transcri
     let merged = Tensor::cat(&heads_out, 1).map_err(run_err)?;
     merged
         .transpose(1, 2)
+        .map_err(run_err)?
+        .contiguous()
         .map_err(run_err)?
         .reshape((batch, 1, heads.saturating_mul(head_dim)))
         .map_err(run_err)
@@ -541,7 +554,11 @@ impl CohereDecoder {
                 )
             })?
         };
-        let embed_t = embed.transpose(0, 1).map_err(weight_err)?;
+        let embed_t = embed
+            .transpose(0, 1)
+            .map_err(weight_err)?
+            .contiguous()
+            .map_err(weight_err)?;
         let final_norm = required_rms(
             &root_vb,
             &["final_norm", "decoder_final_norm", "norm", "layer_norm"],
@@ -619,6 +636,8 @@ impl CohereDecoder {
                 .reshape((1, frames, attn.kv_heads, head_dim))
                 .map_err(run_err)?
                 .transpose(1, 2)
+                .map_err(run_err)?
+                .contiguous()
                 .map_err(run_err)?;
             let k = rms_norm(&k, &attn.k_norm, self.config.rms_norm_eps, 3)?;
             let v = attn.v_proj.forward(encoder_out).map_err(run_err)?;
@@ -626,6 +645,8 @@ impl CohereDecoder {
                 .reshape((1, frames, attn.kv_heads, head_dim))
                 .map_err(run_err)?
                 .transpose(1, 2)
+                .map_err(run_err)?
+                .contiguous()
                 .map_err(run_err)?;
             cross_k.push(k);
             cross_v.push(v);
@@ -675,6 +696,8 @@ impl CohereDecoder {
                 .reshape((1, 1, self_heads, head_dim))
                 .map_err(run_err)?
                 .transpose(1, 2)
+                .map_err(run_err)?
+                .contiguous()
                 .map_err(run_err)?;
             let q = rms_norm(&q, &layer.self_attn.q_norm, eps, 3)?;
             let k_new = layer
@@ -685,6 +708,8 @@ impl CohereDecoder {
                 .reshape((1, 1, self_kv, head_dim))
                 .map_err(run_err)?
                 .transpose(1, 2)
+                .map_err(run_err)?
+                .contiguous()
                 .map_err(run_err)?;
             let k_new = rms_norm(&k_new, &layer.self_attn.k_norm, eps, 3)?;
             let (q, k_new) =
@@ -697,6 +722,8 @@ impl CohereDecoder {
                 .reshape((1, 1, self_kv, head_dim))
                 .map_err(run_err)?
                 .transpose(1, 2)
+                .map_err(run_err)?
+                .contiguous()
                 .map_err(run_err)?;
             let cached_k = match state.self_k.get_mut(index) {
                 Some(slot) => {
@@ -747,6 +774,8 @@ impl CohereDecoder {
                 .reshape((1, 1, cross_heads, head_dim))
                 .map_err(run_err)?
                 .transpose(1, 2)
+                .map_err(run_err)?
+                .contiguous()
                 .map_err(run_err)?;
             let q = rms_norm(&q, &layer.cross_attn.q_norm, eps, 3)?;
             let context = attention_step(&q, &state.cross_k[index], &state.cross_v[index])?;
@@ -1203,7 +1232,7 @@ impl BoundaryHead {
             .ok()?
             .unsqueeze(0)
             .ok()?;
-        let up_channels = up.transpose(1, 2).ok()?; // [1, hidden, T_mel]
+        let up_channels = up.transpose(1, 2).ok()?.contiguous().ok()?; // [1, hidden, T_mel]
         if cancel.load(Ordering::Relaxed) {
             return None;
         }
@@ -1293,13 +1322,13 @@ impl CohereAlignmentHead {
         if !alignment_cells_ok(frames, vocab) || cancel.load(Ordering::Relaxed) {
             return None;
         }
-        let transposed = state.transpose(1, 2).ok()?; // [1, enc, T]
+        let transposed = state.transpose(1, 2).ok()?.contiguous().ok()?; // [1, enc, T]
         let logits = self.ctc.forward(&transposed).ok()?;
         if cancel.load(Ordering::Relaxed) {
             return None;
         }
         let log_probs = candle_nn::ops::log_softmax(&logits, 1).ok()?;
-        let frame_major = log_probs.transpose(1, 2).ok()?; // [1, T, vocab]
+        let frame_major = log_probs.transpose(1, 2).ok()?.contiguous().ok()?; // [1, T, vocab]
         if cancel.load(Ordering::Relaxed) {
             return None;
         }

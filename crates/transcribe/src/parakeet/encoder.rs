@@ -138,6 +138,8 @@ fn rel_shift(x: &Tensor) -> Result<Tensor, TranscribeError> {
         .map_err(run_err)?;
     let sliced = reshaped.narrow(2, 1, 2 * queries - 1).map_err(run_err)?;
     let restored = sliced
+        .contiguous()
+        .map_err(run_err)?
         .reshape((batch, heads, queries, wide))
         .map_err(run_err)?;
     restored.narrow(3, 0, queries).map_err(run_err)
@@ -186,10 +188,12 @@ impl RelAttention {
         let dims = x.dims();
         let (batch, frames) = (dims[0], dims[1]);
         let split_heads = |t: &Tensor| -> Result<Tensor, TranscribeError> {
-            let reshaped = t
-                .reshape((batch, frames, self.heads, self.head_dim))
-                .map_err(run_err)?;
-            reshaped.transpose(1, 2).map_err(run_err)
+            t.reshape((batch, frames, self.heads, self.head_dim))
+                .map_err(run_err)?
+                .transpose(1, 2)
+                .map_err(run_err)?
+                .contiguous()
+                .map_err(run_err)
         };
         let q = split_heads(&self.linear_q.forward(x).map_err(run_err)?)?;
         let k = split_heads(&self.linear_k.forward(x).map_err(run_err)?)?;
@@ -200,18 +204,26 @@ impl RelAttention {
             .reshape((1, pos_dims[1], self.heads, self.head_dim))
             .map_err(run_err)?
             .transpose(1, 2)
+            .map_err(run_err)?
+            .contiguous()
             .map_err(run_err)?;
         let bias_shape = (1, self.heads, 1, self.head_dim);
         let bias_u = self.pos_bias_u.reshape(bias_shape).map_err(run_err)?;
         let bias_v = self.pos_bias_v.reshape(bias_shape).map_err(run_err)?;
         let with_u = q.broadcast_add(&bias_u).map_err(run_err)?;
         let with_v = q.broadcast_add(&bias_v).map_err(run_err)?;
-        let content = with_u
-            .broadcast_matmul(&k.transpose(2, 3).map_err(run_err)?)
+        let k_t = k
+            .transpose(2, 3)
+            .map_err(run_err)?
+            .contiguous()
             .map_err(run_err)?;
-        let positional = with_v
-            .broadcast_matmul(&pos.transpose(2, 3).map_err(run_err)?)
+        let pos_t = pos
+            .transpose(2, 3)
+            .map_err(run_err)?
+            .contiguous()
             .map_err(run_err)?;
+        let content = with_u.broadcast_matmul(&k_t).map_err(run_err)?;
+        let positional = with_v.broadcast_matmul(&pos_t).map_err(run_err)?;
         let positional = rel_shift(&positional)?;
         let scores =
             (content.broadcast_add(&positional).map_err(run_err)? / self.scale).map_err(run_err)?;
@@ -219,6 +231,8 @@ impl RelAttention {
         let context = weights.broadcast_matmul(&v).map_err(run_err)?;
         let merged = context
             .transpose(1, 2)
+            .map_err(run_err)?
+            .contiguous()
             .map_err(run_err)?
             .reshape((batch, frames, self.heads * self.head_dim))
             .map_err(run_err)?;
@@ -485,6 +499,8 @@ impl DwStridingSubsampling {
         let x = mel
             .transpose(1, 2)
             .map_err(run_err)?
+            .contiguous()
+            .map_err(run_err)?
             .unsqueeze(1)
             .map_err(run_err)?;
         let x = self
@@ -508,7 +524,11 @@ impl DwStridingSubsampling {
             .relu()
             .map_err(run_err)?;
         // [B, C, T, F] -> [B, T, C * F] (channel-major frequency).
-        let x = x.permute((0, 2, 1, 3)).map_err(run_err)?;
+        let x = x
+            .permute((0, 2, 1, 3))
+            .map_err(run_err)?
+            .contiguous()
+            .map_err(run_err)?;
         let dims = x.dims();
         let (batch, frames) = (dims[0], dims[1]);
         let width = self.subsampling_channels.saturating_mul(self.freq_out);

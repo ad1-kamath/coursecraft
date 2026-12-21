@@ -173,10 +173,12 @@ impl RotaryAttention {
         let dims = x.dims();
         let (batch, frames) = (dims[0], dims[1]);
         let split = |t: &Tensor| -> Result<Tensor, TranscribeError> {
-            let r = t
-                .reshape((batch, frames, self.heads, self.head_dim))
-                .map_err(run_err)?;
-            r.transpose(1, 2).map_err(run_err)
+            t.reshape((batch, frames, self.heads, self.head_dim))
+                .map_err(run_err)?
+                .transpose(1, 2)
+                .map_err(run_err)?
+                .contiguous()
+                .map_err(run_err)
         };
         let q = split(&self.q_proj.forward(x).map_err(run_err)?)?;
         let q = rms_norm(&q, &self.q_norm, self.eps, 3)?;
@@ -184,15 +186,20 @@ impl RotaryAttention {
         let k = rms_norm(&k, &self.k_norm, self.eps, 3)?;
         let v = split(&self.v_proj.forward(x).map_err(run_err)?)?;
         let (q, k) = apply_rope(&q, &k, self.rope_theta, device)?;
-        let scores = q
-            .matmul(&k.transpose(2, 3).map_err(run_err)?)
+        let k_t = k
+            .transpose(2, 3)
+            .map_err(run_err)?
+            .contiguous()
             .map_err(run_err)?;
+        let scores = q.matmul(&k_t).map_err(run_err)?;
         let scale = (self.head_dim as f64).sqrt().max(1.0);
         let scores = (scores / scale).map_err(run_err)?;
         let weights = candle_nn::ops::softmax(&scores, 3).map_err(run_err)?;
         let context = weights.matmul(&v).map_err(run_err)?;
         let merged = context
             .transpose(1, 2)
+            .map_err(run_err)?
+            .contiguous()
             .map_err(run_err)?
             .reshape((batch, frames, self.heads * self.head_dim))
             .map_err(run_err)?;
@@ -495,6 +502,8 @@ impl PreEncode {
         let x = mel
             .transpose(1, 2)
             .map_err(run_err)?
+            .contiguous()
+            .map_err(run_err)?
             .unsqueeze(1)
             .map_err(run_err)?;
         let x = self
@@ -518,7 +527,11 @@ impl PreEncode {
             .silu()
             .map_err(run_err)?;
         // [1, C, T, F] -> [1, T, C * F]
-        let x = x.permute((0, 2, 1, 3)).map_err(run_err)?;
+        let x = x
+            .permute((0, 2, 1, 3))
+            .map_err(run_err)?
+            .contiguous()
+            .map_err(run_err)?;
         let dims = x.dims();
         let (batch, frames) = (dims[0], dims[1]);
         let width = self.subsampling_channels.saturating_mul(self.freq_out);

@@ -312,9 +312,17 @@ impl Wav2Vec2Net {
                         x = gn.forward(&x).map_err(Self::run_err)?;
                     }
                     Some(FirstNorm::Layer(ln)) => {
-                        x = x.transpose(1, 2).map_err(Self::run_err)?;
+                        x = x
+                            .transpose(1, 2)
+                            .map_err(Self::run_err)?
+                            .contiguous()
+                            .map_err(Self::run_err)?;
                         x = ln.forward(&x).map_err(Self::run_err)?;
-                        x = x.transpose(1, 2).map_err(Self::run_err)?;
+                        x = x
+                            .transpose(1, 2)
+                            .map_err(Self::run_err)?
+                            .contiguous()
+                            .map_err(Self::run_err)?;
                     }
                     None => {}
                 }
@@ -323,7 +331,11 @@ impl Wav2Vec2Net {
             check_cancel(cancel)?;
         }
         // (1, T, C) -> LayerNorm -> Linear (1, T, H)
-        x = x.transpose(1, 2).map_err(Self::run_err)?;
+        x = x
+            .transpose(1, 2)
+            .map_err(Self::run_err)?
+            .contiguous()
+            .map_err(Self::run_err)?;
         x = self.proj_norm.forward(&x).map_err(Self::run_err)?;
         x = self.projection.forward(&x).map_err(Self::run_err)?;
         let frames = x.dims().get(1).copied().unwrap_or(0);
@@ -332,13 +344,21 @@ impl Wav2Vec2Net {
         }
 
         // Convolutional positional embedding with residual add.
-        let pos_in = x.transpose(1, 2).map_err(Self::run_err)?;
+        let pos_in = x
+            .transpose(1, 2)
+            .map_err(Self::run_err)?
+            .contiguous()
+            .map_err(Self::run_err)?;
         let mut pos = self.pos_conv.forward(&pos_in).map_err(Self::run_err)?;
         if pos.dims().get(2).copied().unwrap_or(0) > frames {
             pos = pos.narrow(2, 0, frames).map_err(Self::run_err)?;
         }
         pos = pos.gelu_erf().map_err(Self::run_err)?;
-        pos = pos.transpose(1, 2).map_err(Self::run_err)?;
+        pos = pos
+            .transpose(1, 2)
+            .map_err(Self::run_err)?
+            .contiguous()
+            .map_err(Self::run_err)?;
         x = x.broadcast_add(&pos).map_err(Self::run_err)?;
 
         let stable = self.config.do_stable_layer_norm;
@@ -422,23 +442,30 @@ impl Wav2Vec2Net {
         let dims = x.dims();
         let (batch, frames) = (dims[0], dims[1]);
         let split_heads = |t: &Tensor| -> Result<Tensor, TranscribeError> {
-            let r = t
-                .reshape((batch, frames, heads, head_dim))
-                .map_err(run_err)?;
-            r.transpose(1, 2).map_err(run_err)
+            t.reshape((batch, frames, heads, head_dim))
+                .map_err(run_err)?
+                .transpose(1, 2)
+                .map_err(run_err)?
+                .contiguous()
+                .map_err(run_err)
         };
         let q = split_heads(&layer.q_proj.forward(x).map_err(run_err)?)?;
         let k = split_heads(&layer.k_proj.forward(x).map_err(run_err)?)?;
         let v = split_heads(&layer.v_proj.forward(x).map_err(run_err)?)?;
-        let scores = q
-            .matmul(&k.transpose(2, 3).map_err(run_err)?)
+        let k_t = k
+            .transpose(2, 3)
+            .map_err(run_err)?
+            .contiguous()
             .map_err(run_err)?;
+        let scores = q.matmul(&k_t).map_err(run_err)?;
         let scale = (head_dim as f64).sqrt();
         let scores = (scores / scale).map_err(run_err)?;
         let weights = candle_nn::ops::softmax(&scores, 3).map_err(run_err)?;
         let context = weights.matmul(&v).map_err(run_err)?;
         let merged = context
             .transpose(1, 2)
+            .map_err(run_err)?
+            .contiguous()
             .map_err(run_err)?
             .reshape((batch, frames, heads * head_dim))
             .map_err(run_err)?;
@@ -497,7 +524,11 @@ fn fused_pos_weight(
     // or a single scalar broadcast.
     if g_dims == [1, 1, kernel] || g_dims == [1] || g_dims.is_empty() {
         let _ = v_dims;
-        let transposed = v.permute((2, 0, 1)).map_err(err)?;
+        let transposed = v
+            .permute((2, 0, 1))
+            .map_err(err)?
+            .contiguous()
+            .map_err(err)?;
         let flat = transposed
             .reshape((kernel, hidden * in_per_group))
             .map_err(err)?;

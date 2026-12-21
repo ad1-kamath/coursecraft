@@ -667,6 +667,25 @@ pub fn show_transcription_settings(
         ui.colored_label(p.danger, error);
     }
     ui.add_space(4.0);
+    let mut force_cpu = editor.ui.prefs.force_cpu_speech;
+    if ui
+        .checkbox(&mut force_cpu, tl!("Use CPU for speech models"))
+        .on_hover_text(tl!(
+            "Runs the offline speech models on the CPU instead of the graphics processor. Automatic is faster on most Macs."
+        ))
+        .changed()
+    {
+        editor.ui.prefs.force_cpu_speech = force_cpu;
+        requests.push(EditorRequest::SetForceCpuSpeech(force_cpu));
+    }
+    ui.label(
+        RichText::new(tl!(
+            "Applies to the transcription models below and the Kokoro voice. Takes effect the next time a model is loaded."
+        ))
+        .small()
+        .color(p.text_secondary),
+    );
+    ui.add_space(4.0);
 
     let helper_ready = aligner_ready(&editor.transcription);
     let models = editor.transcription.models.clone();

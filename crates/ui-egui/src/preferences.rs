@@ -58,6 +58,9 @@ pub struct PrefsState {
     pub text_unit: crate::text_units::TextUnit,
     /// Graphics backend used the next time CourseCraft starts (desktop only).
     pub renderer: crate::renderer::RendererPref,
+    /// Force offline speech models onto the CPU instead of automatic
+    /// (Metal on macOS when it works).
+    pub force_cpu_speech: bool,
 }
 
 impl Default for PrefsState {
@@ -76,6 +79,7 @@ impl Default for PrefsState {
             show_off_slide_objects: true,
             text_unit: crate::text_units::TextUnit::default(),
             renderer: crate::renderer::RendererPref::default(),
+            force_cpu_speech: false,
         }
     }
 }
@@ -106,6 +110,11 @@ impl Editor {
     /// Show the saved automatic update check setting in the window.
     pub fn set_auto_check_updates(&mut self, enabled: bool) {
         self.ui.prefs.auto_check_updates = enabled;
+    }
+
+    /// Show the saved force-CPU-for-speech-models setting in the window.
+    pub fn set_force_cpu_speech(&mut self, force_cpu: bool) {
+        self.ui.prefs.force_cpu_speech = force_cpu;
     }
 
     /// Open the Preferences window.
@@ -377,6 +386,9 @@ pub fn show_preferences_window(
     }
     let mut before_cmp = before.clone();
     before_cmp.tab = editor.ui.prefs.tab;
+    // The Transcription tab owns this one and reports it through
+    // `SetForceCpuSpeech`, not the general preferences save.
+    before_cmp.force_cpu_speech = editor.ui.prefs.force_cpu_speech;
     if editor.ui.prefs != before_cmp {
         if editor.ui.prefs.performance_mode != editor.performance_mode {
             editor.performance_mode = editor.ui.prefs.performance_mode;
@@ -530,6 +542,36 @@ mod tests {
         assert_eq!(
             h.editor.ui.prefs.renderer,
             crate::renderer::RendererPref::OpenGl
+        );
+    }
+
+    /// M107 s4: the "Use CPU for speech models" checkbox on
+    /// Preferences › Transcription emits `SetForceCpuSpeech` and flips the
+    /// saved view state, without emitting `SetPreferences`.
+    #[test]
+    fn m107_s4_force_cpu_speech_checkbox_emits_request() {
+        let mut h = TestHarness::new_with_size(sample_course(), (1280.0, 1200.0));
+        h.editor.set_transcription_available(true);
+        assert!(!h.editor.ui.prefs.force_cpu_speech);
+
+        h.editor.open_transcription_preferences();
+        h.idle_frame();
+        h.idle_frame();
+
+        let toggle_pos = h
+            .find_text("Use CPU for speech models")
+            .expect("force-CPU checkbox");
+        let reqs = h.click_at_requests(toggle_pos);
+        assert!(h.editor.ui.prefs.force_cpu_speech);
+        assert!(
+            reqs.contains(&EditorRequest::SetForceCpuSpeech(true)),
+            "expected SetForceCpuSpeech(true), got {reqs:?}"
+        );
+        assert!(
+            !reqs
+                .iter()
+                .any(|r| matches!(r, EditorRequest::SetPreferences { .. })),
+            "toggling force-CPU must not emit SetPreferences, got {reqs:?}"
         );
     }
 

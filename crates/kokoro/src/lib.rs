@@ -204,13 +204,30 @@ impl std::fmt::Display for KokoroError {
 
 impl std::error::Error for KokoroError {}
 
+/// Whether loading or running on Metal already failed this session. Once
+/// set, every later Kokoro load goes straight to the CPU (the same policy
+/// as `coursecraft-transcribe`'s device module, kept local so this crate
+/// stays independent).
+static METAL_DISABLED: AtomicBool = AtomicBool::new(false);
+
+/// Whether Metal already failed for Kokoro this session.
+#[must_use]
+pub fn metal_disabled() -> bool {
+    METAL_DISABLED.load(Ordering::Relaxed)
+}
+
+/// Remember that Metal failed for Kokoro this session.
+fn remember_metal_failure() {
+    METAL_DISABLED.store(true, Ordering::Relaxed);
+}
+
 /// A loaded Kokoro model.
 pub struct Kokoro {
-    model: vendor::KModel,
+    model: Mutex<vendor::KModel>,
     config: vendor::ModelConfig,
     dir: PathBuf,
-    device: Device,
-    on_metal: bool,
+    device: Mutex<Device>,
+    on_metal: AtomicBool,
     g2p: Mutex<HashMap<bool, Arc<G2p>>>,
     packs: Mutex<HashMap<String, Arc<VoicePack>>>,
 }
@@ -219,6 +236,12 @@ impl Kokoro {
     /// Load the model from a folder holding `config.json`,
     /// `kokoro-v1_0.safetensors` and `voices/<id>.safetensors`.
     ///
+    /// Always loads on the CPU for now: the Metal output currently differs
+    /// from the CPU output beyond the M107 tolerance (see
+    /// `docs/testing/m107-bench-baseline.md`), so Kokoro stays on the CPU
+    /// until the vocoder step brings Metal within tolerance. Callers that
+    /// explicitly want Metal (the bench) use [`Self::load_with_device`].
+    ///
     /// # Errors
     /// Returns [`KokoroError::Model`] when a file is missing or damaged.
     pub fn load(model_dir: &Path) -> Result<Self, KokoroError> {
@@ -226,7 +249,8 @@ impl Kokoro {
     }
 
     /// Load the model, preferring Metal on macOS when `use_metal` is set and
-    /// falling back to the CPU when Metal cannot start.
+    /// falling back to the CPU when Metal cannot start, when loading on
+    /// Metal fails, or when Metal already failed earlier this session.
     ///
     /// # Errors
     /// Returns [`KokoroError::Model`] when a file is missing or damaged.
@@ -246,28 +270,63 @@ impl Kokoro {
         let config_text = std::fs::read_to_string(&config_path).map_err(|_| bad("damaged"))?;
         let config: vendor::ModelConfig =
             serde_json::from_str(&config_text).map_err(|_| bad("damaged"))?;
+        let wanted = use_metal && !metal_disabled();
+        match Self::build_model(model_dir, &config, wanted) {
+            Ok((model, device, on_metal)) => Ok(Self {
+                model: Mutex::new(model),
+                config,
+                dir: model_dir.to_path_buf(),
+                device: Mutex::new(device),
+                on_metal: AtomicBool::new(on_metal),
+                g2p: Mutex::new(HashMap::new()),
+                packs: Mutex::new(HashMap::new()),
+            }),
+            Err(_) if wanted => {
+                // Loading on Metal failed: remember it for the session and
+                // load the same files on the CPU instead.
+                remember_metal_failure();
+                let (model, device, on_metal) = Self::build_model(model_dir, &config, false)?;
+                Ok(Self {
+                    model: Mutex::new(model),
+                    config,
+                    dir: model_dir.to_path_buf(),
+                    device: Mutex::new(device),
+                    on_metal: AtomicBool::new(on_metal),
+                    g2p: Mutex::new(HashMap::new()),
+                    packs: Mutex::new(HashMap::new()),
+                })
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Build the network on the CPU, or on Metal when `use_metal` is set
+    /// and Metal starts. The weights file is read on each call, so a Metal
+    /// failure can be retried on the CPU without holding two copies.
+    fn build_model(
+        model_dir: &Path,
+        config: &vendor::ModelConfig,
+        use_metal: bool,
+    ) -> Result<(vendor::KModel, Device, bool), KokoroError> {
+        let bad = |what: &str| {
+            KokoroError::Model(format!(
+                "The Kokoro voice files are {what}. Remove and download them again."
+            ))
+        };
         let weights = std::fs::read(model_dir.join(WEIGHTS_FILE)).map_err(|_| bad("missing"))?;
         let (device, on_metal) = select_kokoro_device(use_metal);
         let vb = VarBuilder::from_buffered_safetensors(weights, DType::F32, &device)
             .map_err(|_| bad("damaged"))?;
-        let model = catch_unwind(AssertUnwindSafe(|| vendor::KModel::load(&config, vb)))
+        let model = catch_unwind(AssertUnwindSafe(|| vendor::KModel::load(config, vb)))
             .map_err(|_| bad("damaged"))?
             .map_err(|_| bad("damaged"))?;
-        Ok(Self {
-            model,
-            config,
-            dir: model_dir.to_path_buf(),
-            device,
-            on_metal,
-            g2p: Mutex::new(HashMap::new()),
-            packs: Mutex::new(HashMap::new()),
-        })
+        Ok((model, device, on_metal))
     }
 
     /// Whether this model is running on Metal (macOS) rather than the CPU.
     #[must_use]
     pub fn is_metal(&self) -> bool {
-        self.on_metal
+        self.on_metal.load(Ordering::Relaxed)
     }
 
     /// The voices that are on the offered list and have a pack file in the folder.
@@ -500,17 +559,18 @@ impl Kokoro {
             vendor::SynthesisMode::Stochastic
         };
         let style = pack.style_for(ids.len());
-        let result = catch_unwind(AssertUnwindSafe(
-            || -> candle_core::Result<(Vec<f32>, Vec<i64>)> {
-                let ref_s = Tensor::from_vec(style.to_vec(), (1, voices::STYLE_DIM), &self.device)?;
-                let (audio, pred_dur) =
-                    self.model
-                        .forward_with_durations(ids, &ref_s, speed, &self.device, mode)?;
-                Ok((audio.to_vec1::<f32>()?, pred_dur))
-            },
-        ));
-        match result {
-            Ok(Ok((samples, pred_dur))) => Ok((
+        let attempt = |model: &vendor::KModel, device: &Device| {
+            catch_unwind(AssertUnwindSafe(
+                || -> candle_core::Result<(Vec<f32>, Vec<i64>)> {
+                    let ref_s = Tensor::from_vec(style.to_vec(), (1, voices::STYLE_DIM), device)?;
+                    let (audio, pred_dur) =
+                        model.forward_with_durations(ids, &ref_s, speed, device, mode)?;
+                    Ok((audio.to_vec1::<f32>()?, pred_dur))
+                },
+            ))
+        };
+        let sanitize = |(samples, pred_dur): (Vec<f32>, Vec<i64>)| {
+            (
                 samples
                     .into_iter()
                     .map(|s| {
@@ -522,18 +582,46 @@ impl Kokoro {
                     })
                     .collect(),
                 pred_dur,
-            )),
+            )
+        };
+        let mut model = self
+            .model
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut device = self
+            .device
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match attempt(&model, &device) {
+            Ok(Ok(done)) => Ok(sanitize(done)),
+            _ if self.is_metal() => {
+                // The first Metal run failed: remember it for the session,
+                // swap in a CPU copy of the same model and retry once.
+                remember_metal_failure();
+                match Self::build_model(&self.dir, &self.config, false) {
+                    Ok((cpu_model, cpu_device, _)) => {
+                        *model = cpu_model;
+                        *device = cpu_device;
+                        self.on_metal.store(false, Ordering::Relaxed);
+                        match attempt(&model, &device) {
+                            Ok(Ok(done)) => Ok(sanitize(done)),
+                            _ => Err(run_error()),
+                        }
+                    }
+                    Err(_) => Err(run_error()),
+                }
+            }
             _ => Err(run_error()),
         }
     }
 }
 
-/// Picks the compute device: Metal on macOS when asked and it starts,
-/// otherwise the CPU.
+/// Picks the compute device: Metal on macOS when asked, not already
+/// disabled for the session, and it starts; otherwise the CPU.
 fn select_kokoro_device(use_metal: bool) -> (Device, bool) {
     #[cfg(target_os = "macos")]
     {
-        if use_metal {
+        if use_metal && !metal_disabled() {
             if let Ok(device) = Device::new_metal(0) {
                 return (device, true);
             }
@@ -883,6 +971,18 @@ mod tests {
             "final word ends at {last_end} ms, WAV is {wav_ms} ms"
         );
         assert_monotonic(&out.words);
+    }
+
+    #[test]
+    fn m107_s4_kokoro_cpu_load_stays_cpu_when_metal_disabled() {
+        // The CPU load never consults Metal, so the session flag (whatever
+        // earlier tests left it as) cannot change its outcome: a missing
+        // folder is still a plain model error, never a panic.
+        let dir = std::env::temp_dir().join(format!("cc-kokoro-m107-s4-{}", std::process::id()));
+        assert!(matches!(
+            Kokoro::load_with_device(&dir, false),
+            Err(KokoroError::Model(_))
+        ));
     }
 
     #[test]
