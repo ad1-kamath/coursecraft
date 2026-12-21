@@ -51,7 +51,20 @@ worse word timings). No `unsafe`, so no memory-mapped weights (`from_mmaped_safe
 
 ## Part B
 
-Fix every bug from the s13 hunt, then release.
+Fix every bug from the s13 hunt (`docs/bug-hunt/2026-12-21-break-it-m107.md`: 4 high, 8 medium,
+8 low). Each hunt test is in the tree with `#[ignore = "M107 Part B bN: …"]`; the step that fixes it
+removes the mark. Findings proven only by command or by reading get a new test in the step that fixes
+them. B9 (Kokoro's changed sound) waits for the owner's listening check.
+
+| Step | Findings | What |
+|---|---|---|
+| b1 | H1, H2, H3, L1 | Chunk merging: compare words without punctuation or case, drop a repeated word whose spans touch or overlap within a small gap, keep transcript order when sharpening falls back, no words from a near-empty clip |
+| b2 | H4, M1, L4 | Aligner windows follow the audio, not the script length; word timings back within the 5 ms tolerance (tune the overlap per model, or measure and record why not); leading-zero numbers read digit by digit |
+| b3 | M2, M3, M4, M5, L2, L3 | Kokoro text: Cancel stops mid-chunk, inline pronunciation markup keeps sentence-level G2P and stays whole, linear G2P on brackets with a cancel check, abbreviations don't end sentences, long words keep their full timing |
+| b4 | M6, M7, M8, L5, L6, L7, L8 | `bench-speech` and device: refuse outputs that are inputs, check the reference's rate and length, report incomplete samples, sane memory parsing, a cap on `--repeats`, `transcribe --device` and the CPU preference, check output paths before the work |
+
+Then a Neon review of b1–b4 with its fixes, a full gate, the player build, the perf check, and a
+back-to-back bench of the changed models by Claude.
 
 ## Checks the owner or Claude does
 

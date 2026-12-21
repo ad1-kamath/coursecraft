@@ -9,9 +9,9 @@ use clap::Parser as _;
 
 use crate::bench_speech::{
     BenchDevice, BenchReport, ModelBenchResult, SampleBenchResult, bench_model_ids, format_result,
-    median_f64, normalize_word, onset_errors, parse_footprint_bytes, parse_tasklist_kb,
-    parse_vm_rss_kb, parse_wav, percentile95, resolve_device, resolve_model_dir, rms, signal_diff,
-    word_edit_distance, word_error_rate,
+    load_samples, median_f64, normalize_word, onset_errors, parse_footprint_bytes,
+    parse_tasklist_kb, parse_vm_rss_kb, parse_wav, percentile95, resolve_device, resolve_model_dir,
+    rms, signal_diff, word_edit_distance, word_error_rate,
 };
 use crate::{Cli, Cmd};
 
@@ -360,4 +360,41 @@ fn m107_s1_bench_report_serialises_the_expected_json_shape() {
         format_result(&failed),
         "parakeet: failed: model files not found"
     );
+}
+
+#[test]
+#[ignore = "M107 Part B b4: break-it hunt finding"]
+fn hunt0190s_c_tasklist_negative_memory_is_rejected() {
+    assert_eq!(
+        parse_tasklist_kb("\"a.exe\",\"1\",\"Console\",\"1\",\"-1 K\"\n"),
+        None,
+        "a negative tasklist memory value must not be read as positive"
+    );
+}
+
+#[test]
+#[ignore = "M107 Part B b4: break-it hunt finding"]
+fn hunt0190s_c_load_samples_reports_incomplete_sample_folders() {
+    let root = std::env::temp_dir().join(format!(
+        "coursecraft-hunt-samples-incomplete-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    for (id, with_truth) in [("A", true), ("B", false)] {
+        let dir = root.join(id);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        std::fs::write(dir.join("spliced.wav"), b"RIFF").expect("wav");
+        if with_truth {
+            std::fs::write(
+                dir.join("ground_truth.json"),
+                r#"{"text":"hello","words":[]}"#,
+            )
+            .expect("truth");
+        }
+    }
+    assert!(
+        load_samples(&root).is_err(),
+        "sample folder B has spliced.wav but no ground_truth.json and was silently skipped"
+    );
+    let _ = std::fs::remove_dir_all(&root);
 }

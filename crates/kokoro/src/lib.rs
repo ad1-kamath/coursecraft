@@ -1257,4 +1257,137 @@ mod tests {
         fn assert_send_sync<T: Send + Sync>() {}
         assert_send_sync::<Kokoro>();
     }
+
+    #[test]
+    #[ignore = "M107 Part B b3: break-it hunt finding"]
+    fn hunt0190s_b_inline_markup_keeps_sentence_pronunciation() {
+        let g2p = G2p::new(Dialect::American, OovFallback::Neural).expect("g2p");
+        let sentence = "I read [read](/ɹɛd/) yesterday.";
+        let display: Vec<&str> = sentence.split_whitespace().collect();
+        let phonemes = sentence_phonemes(&g2p, sentence, &display).expect("phonemes");
+        assert_eq!(display.len(), phonemes.len());
+        assert_eq!(
+            phonemes[1], "ɹˈɛd",
+            "inline markup dropped the sentence context for read: {phonemes:?}"
+        );
+    }
+
+    #[test]
+    #[ignore = "M107 Part B b3: break-it hunt finding"]
+    fn hunt0190s_b_multiword_inline_markup_keeps_words_spoken() {
+        let g2p = G2p::new(Dialect::American, OovFallback::Neural).expect("g2p");
+        let sentence = "I read [hello world](/hɛloʊ wɜrld/) today.";
+        let display: Vec<&str> = sentence.split_whitespace().collect();
+        let phonemes = sentence_phonemes(&g2p, sentence, &display).expect("phonemes");
+        let joined = phonemes.concat();
+        assert!(
+            joined.contains("hɛloʊ") && joined.contains("wɜrld"),
+            "multi-word markup lost its pronunciation: {display:?} -> {phonemes:?}"
+        );
+    }
+
+    #[test]
+    #[ignore = "M107 Part B b3: break-it hunt finding"]
+    fn hunt0190s_b_cancel_stops_synthesis_before_the_chunk_finishes() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+
+        let dir = std::env::var("COURSECRAFT_KOKORO_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| PathBuf::from("/Users/aditya/Models/coursecraft/kokoro-82m"));
+        if !dir.join(WEIGHTS_FILE).is_file() {
+            return;
+        }
+        let kokoro = Kokoro::load(&dir).expect("load");
+        let cancel = Arc::new(AtomicBool::new(false));
+        let worker_cancel = Arc::clone(&cancel);
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let result = kokoro.synthesize_timed_with_progress(
+                "Welcome to the course. In this lesson you will learn how to complete the \
+                 safety checklist before every shift and keep your team safe.",
+                "af_heart",
+                1.0,
+                &worker_cancel,
+                &mut |_, _| {},
+            );
+            let _ = tx.send(result.is_err());
+        });
+        std::thread::sleep(Duration::from_millis(1200));
+        cancel.store(true, Ordering::Relaxed);
+        let stopped = rx
+            .recv_timeout(Duration::from_millis(400))
+            .expect("cancelled synthesis did not return within 400 ms of Cancel");
+        assert!(stopped, "cancelled synthesis returned audio");
+    }
+
+    #[test]
+    #[ignore = "M107 Part B b3: break-it hunt finding"]
+    fn hunt0190s_b_abbreviation_does_not_split_a_long_sentence() {
+        let g2p = G2p::new(Dialect::American, OovFallback::Neural).expect("g2p");
+        let text = format!("Dr. {}end.", "word ".repeat(60));
+        let cleaned = prepare_text(&text).expect("cleaned");
+        let sentences: Vec<Vec<(String, Vec<i64>)>> = text::split_sentences(&cleaned)
+            .iter()
+            .map(|sentence| {
+                let display: Vec<&str> = sentence.split_whitespace().collect();
+                let phonemes = sentence_phonemes(&g2p, sentence, &display).expect("phonemes");
+                display
+                    .iter()
+                    .zip(phonemes.iter())
+                    .map(|(word, phonemes)| {
+                        (
+                            (*word).to_string(),
+                            phonemes.chars().map(|_| 5_i64).collect(),
+                        )
+                    })
+                    .collect()
+            })
+            .collect();
+        let chunks = text::pack_word_chunks(&sentences, text::TARGET_CHUNK_TOKENS);
+        assert_eq!(
+            chunks.len(),
+            1,
+            "Dr. split the sentence into {} chunks (a pause after the title)",
+            chunks.len()
+        );
+    }
+
+    #[test]
+    #[ignore = "M107 Part B b3: break-it hunt finding"]
+    fn hunt0190s_b_long_word_split_across_chunks_keeps_end_timing() {
+        let sentences = vec![vec![("longword".to_string(), vec![7_i64; 1_200])]];
+        let chunks = text::pack_word_chunks(&sentences, text::TARGET_CHUNK_TOKENS);
+        assert_eq!(chunks.len(), 3);
+        let samples_per_token = SAMPLE_RATE as usize / 50; // 20 ms per token
+        let mut words = Vec::new();
+        let mut offset_ms = 0u64;
+        let mut total_ms = 0u64;
+        for (i, chunk) in chunks.iter().enumerate() {
+            if i > 0 {
+                offset_ms += PAUSE_MS as u64;
+                total_ms += PAUSE_MS as u64;
+            }
+            let samples_len = chunk.tokens.len() * samples_per_token;
+            let chunk_ms = samples_len as u64 * 1000 / u64::from(SAMPLE_RATE);
+            let mut pred = vec![1_i64; chunk.tokens.len() + 2];
+            pred[chunk.tokens.len() + 1] = 0;
+            words.extend(token_durations_to_word_timings(
+                &chunk.word_spans,
+                &pred,
+                samples_len,
+                SAMPLE_RATE,
+                offset_ms,
+            ));
+            offset_ms += chunk_ms;
+            total_ms += chunk_ms;
+        }
+        assert_eq!(words.len(), 1);
+        assert!(
+            words[0].end_ms >= total_ms.saturating_sub(50),
+            "the only word ends at {} ms of {} ms of audio",
+            words[0].end_ms,
+            total_ms
+        );
+    }
 }

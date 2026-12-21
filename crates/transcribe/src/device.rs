@@ -359,4 +359,15 @@ mod tests {
         use super::{is_low_memory, is_low_memory_machine, total_memory_bytes};
         assert_eq!(is_low_memory_machine(), is_low_memory(total_memory_bytes()));
     }
+
+    #[test]
+    #[ignore = "M107 Part B b4: break-it hunt finding"]
+    fn hunt0190s_c_systeminfo_negative_total_is_rejected() {
+        use super::parse_systeminfo_total_bytes;
+        assert_eq!(
+            parse_systeminfo_total_bytes("Total Physical Memory: -1 MB\n"),
+            None,
+            "a hostile negative total must not be read as a positive low-memory value"
+        );
+    }
 }

@@ -915,6 +915,158 @@ fn m101_t3_window_joins_preserve_absolute_frames() {
 }
 
 #[test]
+#[ignore = "M107 Part B b2: break-it hunt finding"]
+fn hunt0190s_b_long_audio_short_script_is_not_confined_to_last_window() {
+    use candle_nn::VarBuilder;
+    use std::collections::HashMap;
+
+    let device = Device::Cpu;
+    let config = Wav2Vec2Config {
+        conv_dim: vec![1; 7],
+        conv_kernel: vec![10, 3, 3, 3, 3, 2, 2],
+        conv_stride: vec![50, 2, 2, 2, 2, 2, 2],
+        hidden_size: 4,
+        num_hidden_layers: 1,
+        num_attention_heads: 1,
+        intermediate_size: 4,
+        num_conv_pos_embedding_groups: 1,
+        num_conv_pos_embeddings: 4,
+        vocab_size: 32,
+        feat_extract_norm: "none".to_owned(),
+        do_stable_layer_norm: false,
+        layer_norm_eps: 1e-5,
+    };
+    let zeros = |shape: &[usize]| Tensor::zeros(shape, DType::F32, &device).expect("zeros");
+    let ones = |shape: &[usize]| Tensor::ones(shape, DType::F32, &device).expect("ones");
+    let mut tensors: HashMap<String, Tensor> = HashMap::new();
+    let mut in_ch = 1usize;
+    for (i, &out_ch) in config.conv_dim.iter().enumerate() {
+        tensors.insert(
+            format!("wav2vec2.feature_extractor.conv_layers.{i}.conv.weight"),
+            zeros(&[out_ch, in_ch, config.conv_kernel[i]]),
+        );
+        in_ch = out_ch;
+    }
+    tensors.insert(
+        "wav2vec2.feature_projection.layer_norm.weight".into(),
+        ones(&[in_ch]),
+    );
+    tensors.insert(
+        "wav2vec2.feature_projection.layer_norm.bias".into(),
+        zeros(&[in_ch]),
+    );
+    tensors.insert(
+        "wav2vec2.feature_projection.projection.weight".into(),
+        zeros(&[config.hidden_size, in_ch]),
+    );
+    tensors.insert(
+        "wav2vec2.feature_projection.projection.bias".into(),
+        zeros(&[config.hidden_size]),
+    );
+    tensors.insert(
+        "wav2vec2.encoder.pos_conv_embed.conv.weight".into(),
+        zeros(&[
+            config.hidden_size,
+            config.hidden_size / config.num_conv_pos_embedding_groups,
+            config.num_conv_pos_embeddings,
+        ]),
+    );
+    tensors.insert(
+        "wav2vec2.encoder.pos_conv_embed.conv.bias".into(),
+        zeros(&[config.hidden_size]),
+    );
+    tensors.insert(
+        "wav2vec2.encoder.layer_norm.weight".into(),
+        ones(&[config.hidden_size]),
+    );
+    tensors.insert(
+        "wav2vec2.encoder.layer_norm.bias".into(),
+        zeros(&[config.hidden_size]),
+    );
+    for name in ["q_proj", "k_proj", "v_proj", "out_proj"] {
+        tensors.insert(
+            format!("wav2vec2.encoder.layers.0.attention.{name}.weight"),
+            zeros(&[config.hidden_size, config.hidden_size]),
+        );
+        tensors.insert(
+            format!("wav2vec2.encoder.layers.0.attention.{name}.bias"),
+            zeros(&[config.hidden_size]),
+        );
+    }
+    tensors.insert(
+        "wav2vec2.encoder.layers.0.layer_norm.weight".into(),
+        ones(&[config.hidden_size]),
+    );
+    tensors.insert(
+        "wav2vec2.encoder.layers.0.layer_norm.bias".into(),
+        zeros(&[config.hidden_size]),
+    );
+    tensors.insert(
+        "wav2vec2.encoder.layers.0.feed_forward.intermediate_dense.weight".into(),
+        zeros(&[config.intermediate_size, config.hidden_size]),
+    );
+    tensors.insert(
+        "wav2vec2.encoder.layers.0.feed_forward.intermediate_dense.bias".into(),
+        zeros(&[config.intermediate_size]),
+    );
+    tensors.insert(
+        "wav2vec2.encoder.layers.0.feed_forward.output_dense.weight".into(),
+        zeros(&[config.hidden_size, config.intermediate_size]),
+    );
+    tensors.insert(
+        "wav2vec2.encoder.layers.0.feed_forward.output_dense.bias".into(),
+        zeros(&[config.hidden_size]),
+    );
+    tensors.insert(
+        "wav2vec2.encoder.layers.0.final_layer_norm.weight".into(),
+        ones(&[config.hidden_size]),
+    );
+    tensors.insert(
+        "wav2vec2.encoder.layers.0.final_layer_norm.bias".into(),
+        zeros(&[config.hidden_size]),
+    );
+    tensors.insert(
+        "lm_head.weight".into(),
+        zeros(&[config.vocab_size, config.hidden_size]),
+    );
+    tensors.insert("lm_head.bias".into(), zeros(&[config.vocab_size]));
+    let vb = VarBuilder::from_tensors(tensors, DType::F32, &device);
+    let net = Wav2Vec2Net::load(
+        &vb,
+        &QuantizedWeights::new(HashMap::new()),
+        &config,
+        &device,
+    )
+    .expect("tiny net");
+    let mut tokens = vec!["<pad>".to_string(), "|".to_string(), "<unk>".to_string()];
+    for c in 'A'..='Z' {
+        tokens.push(c.to_string());
+    }
+    tokens.extend(["0".to_string(), "1".to_string(), "2".to_string()]);
+    let vocab = CtcVocab::from_tokens(tokens).expect("vocab");
+    let aligner = Wav2Vec2Aligner { net, vocab };
+    let cancel = AtomicBool::new(false);
+    let words = vec!["HELLO".to_string()];
+    let short = aligner
+        .align(&vec![0.0_f32; 900 * 16_000], &words, &cancel)
+        .expect("align 900 s");
+    let long = aligner
+        .align(&vec![0.0_f32; 901 * 16_000], &words, &cancel)
+        .expect("align 901 s");
+    assert_eq!(short.len(), 1);
+    assert_eq!(long.len(), 1);
+    println!(
+        "900s -> {}..{}  901s -> {}..{}",
+        short[0].start_ms, short[0].end_ms, long[0].start_ms, long[0].end_ms
+    );
+    assert!(
+        long[0].start_ms < 10_000,
+        "extending 900 s to 901 s moved the only word to {} ms of a 901000 ms clip",
+        long[0].start_ms
+    );
+}
+
+#[test]
 fn m107_s9_aligner_compute_dtype_is_bf16_on_metal_and_never_f16() {
     assert_eq!(aligner_compute_dtype(true), DType::BF16);
     assert_eq!(aligner_compute_dtype(false), DType::F32);

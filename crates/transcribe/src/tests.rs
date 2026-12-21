@@ -4364,6 +4364,25 @@ fn probe_wav(fmt: u16, channels: u16, rate: u32, bits: u16, declared: u32, data:
 }
 
 #[test]
+#[ignore = "M107 Part B b2: break-it hunt finding"]
+fn hunt0190s_b_aligner_reads_leading_zero_numbers_digit_by_digit() {
+    let mut tokens = vec!["<pad>".to_string(), "|".to_string(), "<unk>".to_string()];
+    for c in 'A'..='Z' {
+        tokens.push(c.to_string());
+    }
+    tokens.extend(["0".to_string(), "1".to_string(), "2".to_string()]);
+    let vocab = CtcVocab::from_tokens(tokens).expect("vocab");
+    let spelled: String = normalize_word_to_tokens("000123", &vocab)
+        .iter()
+        .filter_map(|id| vocab.id_to_token(*id))
+        .collect();
+    assert_eq!(
+        spelled, "ZEROZEROZEROONETWOTHREE",
+        "a six-digit code with leading zeros was not read digit by digit"
+    );
+}
+
+#[test]
 fn probe0170_a_hostile_audio_inputs_are_clean_errors_or_sanitized() {
     use crate::audio::decode_to_16k_mono;
     // Non-finite samples are sanitized and a NaN-only recording is silence.
