@@ -27,10 +27,49 @@ use super::ctc;
 const DIRECT_MAX_SECS: usize = 60;
 /// Window length for chunked emission runs on longer audio.
 const WINDOW_SECS: usize = 30;
+/// Direct-pass length on low-memory machines (8 GiB or less, step s9):
+/// one pass over more audio needs more memory, so the 20-second window
+/// replaces the 60 s direct pass there.
+const LOW_MEMORY_DIRECT_MAX_SECS: usize = 20;
+/// Window length on low-memory machines (step s9).
+const LOW_MEMORY_WINDOW_SECS: usize = 20;
 /// Overlap trimmed between consecutive chunked windows.
 const OVERLAP_SECS: usize = 5;
-/// Step between chunked windows.
-const STEP_SECS: usize = WINDOW_SECS - OVERLAP_SECS;
+
+/// How long audio may be before chunked windows take over, and how long each
+/// window is. Low-memory machines (8 GiB or less) use 20 s windows so the
+/// peak memory stays about a third lower; elsewhere the 60 s direct pass
+/// and 30 s windows stay (step s9).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct WindowPlan {
+    direct_max_secs: usize,
+    window_secs: usize,
+}
+
+/// The [`WindowPlan`] for a machine with `total` bytes of memory. An
+/// unreadable total counts as more than 8 GiB, so it keeps the current
+/// window (step s9).
+fn window_plan_for_total_memory(total: Option<u64>) -> WindowPlan {
+    if crate::device::is_low_memory(total) {
+        WindowPlan {
+            direct_max_secs: LOW_MEMORY_DIRECT_MAX_SECS,
+            window_secs: LOW_MEMORY_WINDOW_SECS,
+        }
+    } else {
+        WindowPlan {
+            direct_max_secs: DIRECT_MAX_SECS,
+            window_secs: WINDOW_SECS,
+        }
+    }
+}
+
+/// Compute dtype for the aligner (step s9): BF16 on Metal, F32 on the CPU,
+/// where the Q8_0 linears also compute in F32. Never F16: measured on
+/// samples A–C it underflowed in the GroupNorm and Transformer and made
+/// word onsets 5–10 times worse, while BF16 matches the F32 onsets.
+pub(crate) fn aligner_compute_dtype(is_metal: bool) -> DType {
+    if is_metal { DType::BF16 } else { DType::F32 }
+}
 /// Beyond this length, alignment is windowed word-by-word instead of one
 /// global CTC pass, keeping memory bounded on multi-hour clips.
 const WINDOWED_AFTER_SECS: usize = 15 * 60;
@@ -145,6 +184,8 @@ struct Wav2Vec2Net {
     layers: Vec<EncoderLayer>,
     lm_head: QLinear,
     device: Device,
+    compute_dtype: DType,
+    windows: WindowPlan,
 }
 
 #[derive(Debug)]
@@ -303,6 +344,8 @@ impl Wav2Vec2Net {
             layers,
             lm_head,
             device: device.clone(),
+            compute_dtype: aligner_compute_dtype(device.is_metal()),
+            windows: window_plan_for_total_memory(crate::device::total_memory_bytes()),
         })
     }
 
@@ -322,7 +365,11 @@ impl Wav2Vec2Net {
             return Ok(Vec::new());
         }
         let normalized = normalize_waveform(samples);
+        // The waveform enters in the compute dtype (BF16 on Metal, F32 on
+        // the CPU); the convolutions and linears expect that dtype.
         let mut x = Tensor::from_vec(normalized, (1, 1, samples.len()), &self.device)
+            .map_err(Self::run_err)?
+            .to_dtype(self.compute_dtype)
             .map_err(Self::run_err)?;
         for (i, conv) in self.convs.iter().enumerate() {
             x = conv.forward(&x).map_err(Self::run_err)?;
@@ -403,6 +450,9 @@ impl Wav2Vec2Net {
         check_cancel(cancel)?;
 
         let logits = self.lm_head.forward(&x).map_err(Self::run_err)?;
+        // Log-softmax in F32 (step s9): in BF16 it loses the small
+        // probabilities the CTC alignment reads.
+        let logits = logits.to_dtype(DType::F32).map_err(Self::run_err)?;
         let log_probs = candle_nn::ops::log_softmax(&logits, 2).map_err(Self::run_err)?;
         let flat = log_probs
             .reshape((frames, self.config.vocab_size))
@@ -480,7 +530,7 @@ impl Wav2Vec2Net {
         let scores = q.matmul(&k_t).map_err(run_err)?;
         let scale = (head_dim as f64).sqrt();
         let scores = (scores / scale).map_err(run_err)?;
-        let weights = candle_nn::ops::softmax(&scores, 3).map_err(run_err)?;
+        let weights = candle_nn::ops::softmax_last_dim(&scores).map_err(run_err)?;
         let context = weights.matmul(&v).map_err(run_err)?;
         let merged = context
             .transpose(1, 2)
@@ -525,9 +575,15 @@ fn fused_pos_weight(
     let err = |e: candle_core::Error| {
         model_err(format!("The wav2vec2 weights do not match the config: {e}"))
     };
+    // The magnitude is computed in F32 (step s9), then cast back to the
+    // model dtype, so BF16 weights never lose the normalisation to
+    // rounding or overflow in the squares.
+    let orig_dtype = v.dtype();
+    let v_f32 = v.to_dtype(DType::F32).map_err(err)?;
+    let g_f32 = g.to_dtype(DType::F32).map_err(err)?;
     // Per-output-channel magnitude: g shaped [hidden, 1, 1] or [hidden].
     if g_dims == [hidden, 1, 1] || g_dims == [hidden] {
-        let norm = v
+        let norm = v_f32
             .sqr()
             .map_err(err)?
             .sum_keepdim(1)
@@ -536,15 +592,19 @@ fn fused_pos_weight(
             .map_err(err)?
             .sqrt()
             .map_err(err)?;
-        let g3 = g.reshape((hidden, 1, 1)).map_err(err)?;
-        let scaled = v.broadcast_div(&norm).map_err(err)?;
-        return scaled.broadcast_mul(&g3).map_err(err);
+        let g3 = g_f32.reshape((hidden, 1, 1)).map_err(err)?;
+        let scaled = v_f32.broadcast_div(&norm).map_err(err)?;
+        return scaled
+            .broadcast_mul(&g3)
+            .map_err(err)?
+            .to_dtype(orig_dtype)
+            .map_err(err);
     }
     // Per-kernel-position magnitude (the published checkpoint): g [1, 1, K],
     // or a single scalar broadcast.
     if g_dims == [1, 1, kernel] || g_dims == [1] || g_dims.is_empty() {
         let _ = v_dims;
-        let transposed = v
+        let transposed = v_f32
             .permute((2, 0, 1))
             .map_err(err)?
             .contiguous_on_metal()
@@ -561,13 +621,17 @@ fn fused_pos_weight(
             .map_err(err)?
             .reshape((1, 1, kernel))
             .map_err(err)?;
-        let scaled = v.broadcast_div(&norm).map_err(err)?;
+        let scaled = v_f32.broadcast_div(&norm).map_err(err)?;
         let g3 = if g_dims == [1, 1, kernel] {
-            g
+            g_f32
         } else {
-            g.reshape((1, 1, 1)).map_err(err)?
+            g_f32.reshape((1, 1, 1)).map_err(err)?
         };
-        return scaled.broadcast_mul(&g3).map_err(err);
+        return scaled
+            .broadcast_mul(&g3)
+            .map_err(err)?
+            .to_dtype(orig_dtype)
+            .map_err(err);
     }
     Err(model_err(
         "The wav2vec2 weights do not match the config: unexpected weight_g shape.".to_owned(),
@@ -635,14 +699,17 @@ fn load_inner(dir: &Path, use_metal: bool) -> Result<Wav2Vec2Aligner, Transcribe
         ));
     }
     let device = strict_device(use_metal)?;
-    let options = options_for_model(crate::ModelId::Wav2vec2Base960h, DType::F32, &device);
+    // BF16 on Metal (never F16, step s9); on the CPU the registry's Q8_0
+    // linears load as before and everything else stays F32.
+    let dtype = aligner_compute_dtype(device.is_metal());
+    let options = options_for_model(crate::ModelId::Wav2vec2Base960h, dtype, &device);
     let (vb, quantized_map) = load_registered_weights_with_options(
         crate::ModelId::Wav2vec2Base960h,
         dir,
         options,
         &device,
     )?
-    .into_parts(DType::F32, &device)?;
+    .into_parts(dtype, &device)?;
     let net = Wav2Vec2Net::load(&vb, &QuantizedWeights::new(quantized_map), &config, &device)?;
     Ok(Wav2Vec2Aligner { net, vocab })
 }
@@ -701,6 +768,7 @@ impl Wav2Vec2Aligner {
         visit_windows(
             samples.len(),
             config,
+            self.net.windows,
             |range| {
                 check_cancel(cancel)?;
                 self.net
@@ -751,14 +819,20 @@ impl Wav2Vec2Aligner {
 fn visit_windows(
     samples: usize,
     config: &Wav2Vec2Config,
+    plan: WindowPlan,
     mut infer: impl FnMut(std::ops::Range<usize>) -> Result<Vec<Vec<f32>>, TranscribeError>,
     mut consume: impl FnMut(usize, usize, Vec<Vec<f32>>) -> Result<(), TranscribeError>,
 ) -> Result<(), TranscribeError> {
     let rate = crate::SAMPLE_RATE as usize;
     let stride = config.total_stride();
-    let direct = samples <= DIRECT_MAX_SECS * rate;
-    let window = if direct { samples } else { WINDOW_SECS * rate };
-    let step = STEP_SECS * rate / stride;
+    let direct = samples <= plan.direct_max_secs * rate;
+    let window = if direct {
+        samples
+    } else {
+        plan.window_secs * rate
+    };
+    let step_secs = plan.window_secs.saturating_sub(OVERLAP_SECS).max(1);
+    let step = step_secs * rate / stride;
     let mut base = 0;
     let mut next = 0;
     loop {
@@ -813,6 +887,10 @@ fn m101_t3_window_joins_preserve_absolute_frames() {
         visit_windows(
             samples,
             &config,
+            WindowPlan {
+                direct_max_secs: DIRECT_MAX_SECS,
+                window_secs: WINDOW_SECS,
+            },
             |range| {
                 let base = range.start / 320;
                 Ok((0..conv_frames(range.len(), &config))
@@ -833,5 +911,112 @@ fn m101_t3_window_joins_preserve_absolute_frames() {
         )
         .unwrap();
         assert_eq!(index, (samples - 400) / 320 + 1);
+    }
+}
+
+#[test]
+fn m107_s9_aligner_compute_dtype_is_bf16_on_metal_and_never_f16() {
+    assert_eq!(aligner_compute_dtype(true), DType::BF16);
+    assert_eq!(aligner_compute_dtype(false), DType::F32);
+    assert_ne!(aligner_compute_dtype(true), DType::F16);
+    assert_ne!(aligner_compute_dtype(false), DType::F16);
+}
+
+#[test]
+fn m107_s9_window_plan_uses_twenty_seconds_at_eight_gib_or_less() {
+    let gib = 1024 * 1024 * 1024u64;
+    let low = window_plan_for_total_memory(Some(8 * gib));
+    assert_eq!(low.direct_max_secs, 20);
+    assert_eq!(low.window_secs, 20);
+    let smaller = window_plan_for_total_memory(Some(4 * gib));
+    assert_eq!(smaller, low);
+    // More memory, and an unreadable total, keep the current window.
+    for total in [Some(8 * gib + 1), Some(24 * gib), None] {
+        let plan = window_plan_for_total_memory(total);
+        assert_eq!(plan.direct_max_secs, DIRECT_MAX_SECS, "{total:?}");
+        assert_eq!(plan.window_secs, WINDOW_SECS, "{total:?}");
+    }
+}
+
+#[test]
+fn m107_s9_low_memory_windows_cover_every_frame() {
+    let config = Wav2Vec2Config::parse(
+        r#"{
+        "conv_dim":[512,512,512,512,512,512,512], "conv_kernel":[10,3,3,3,3,2,2],
+        "conv_stride":[5,2,2,2,2,2,2], "hidden_size":768, "num_hidden_layers":12,
+        "num_attention_heads":12, "intermediate_size":3072, "num_conv_pos_embeddings":128,
+        "vocab_size":32
+    }"#,
+    )
+    .unwrap();
+    let plan = WindowPlan {
+        direct_max_secs: LOW_MEMORY_DIRECT_MAX_SECS,
+        window_secs: LOW_MEMORY_WINDOW_SECS,
+    };
+    for samples in [36 * 16000, 80 * 16000 + 401] {
+        let mut index = 0;
+        let mut longest = 0usize;
+        visit_windows(
+            samples,
+            &config,
+            plan,
+            |range| {
+                longest = longest.max(range.len());
+                let base = range.start / 320;
+                Ok((0..conv_frames(range.len(), &config))
+                    .map(|i| vec![(base + i) as f32])
+                    .collect())
+            },
+            |_start, _end, rows| {
+                for row in rows {
+                    assert_eq!(row[0] as usize, index);
+                    index += 1;
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(index, (samples - 400) / 320 + 1, "{samples}");
+        assert!(longest <= LOW_MEMORY_WINDOW_SECS * 16000, "{longest}");
+        assert_eq!(longest, LOW_MEMORY_WINDOW_SECS * 16000, "{samples}");
+    }
+}
+
+#[test]
+fn m107_s9_fused_pos_weight_computes_in_f32_and_casts_back() {
+    use std::collections::HashMap;
+
+    // hidden 4, in_per_group 2, kernel 3, with a per-kernel-position g.
+    let device = Device::Cpu;
+    let v_values: Vec<f32> = (0..24).map(|i| (i as f32 - 11.5) * 0.35).collect();
+    let g_values = [0.5f32, 1.0, 0.8];
+    let v = Tensor::from_vec(v_values.clone(), (4, 2, 3), &device)
+        .unwrap()
+        .to_dtype(DType::BF16)
+        .unwrap();
+    let g = Tensor::from_vec(g_values.to_vec(), (1, 1, 3), &device)
+        .unwrap()
+        .to_dtype(DType::BF16)
+        .unwrap();
+    let tensors = HashMap::from([("weight_v".to_owned(), v), ("weight_g".to_owned(), g)]);
+    let vb = VarBuilder::from_tensors(tensors, DType::BF16, &device);
+    let fused = fused_pos_weight(&vb, 4, 2, 3).unwrap();
+    assert_eq!(fused.dtype(), DType::BF16);
+    assert_eq!(fused.dims(), &[4, 2, 3]);
+
+    // Each kernel position ends up with magnitude |g| (the F32 reference
+    // computation, read back through BF16 rounding).
+    let flat = fused
+        .to_dtype(DType::F32)
+        .unwrap()
+        .permute((2, 0, 1))
+        .unwrap()
+        .reshape((3, 8))
+        .unwrap()
+        .to_vec2::<f32>()
+        .unwrap();
+    for (row, want) in flat.iter().zip(g_values) {
+        let norm: f32 = row.iter().map(|x| x * x).sum::<f32>().sqrt();
+        assert!((norm - want).abs() < 0.02, "norm {norm} vs {want}");
     }
 }

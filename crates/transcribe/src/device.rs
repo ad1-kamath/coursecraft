@@ -140,6 +140,103 @@ pub fn metal_will_be_used(use_metal: bool, model: &str) -> bool {
     use_metal && !metal_disabled_for(model) && metal_available()
 }
 
+/// Total-memory ceiling for the low-memory settings: machines with at most
+/// 8 GiB of memory get the smaller working set (step s9).
+pub(crate) const LOW_MEMORY_THRESHOLD_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+
+/// Whether `total` counts as a low-memory machine: at most 8 GiB. An
+/// unreadable total (`None`) is treated as more than 8 GiB, so a failed
+/// reading never shrinks the working set.
+#[must_use]
+pub(crate) fn is_low_memory(total: Option<u64>) -> bool {
+    matches!(total, Some(bytes) if bytes <= LOW_MEMORY_THRESHOLD_BYTES)
+}
+
+/// Parses `MemTotal: 16384000 kB` out of Linux `/proc/meminfo`.
+#[allow(dead_code)]
+pub(crate) fn parse_memtotal_bytes(meminfo: &str) -> Option<u64> {
+    for line in meminfo.lines() {
+        if let Some(rest) = line.strip_prefix("MemTotal:") {
+            let kb: u64 = rest.split_whitespace().next()?.parse().ok()?;
+            return kb.checked_mul(1024);
+        }
+    }
+    None
+}
+
+/// Parses the bare byte count printed by macOS `sysctl -n hw.memsize`.
+#[allow(dead_code)]
+pub(crate) fn parse_sysctl_memsize(text: &str) -> Option<u64> {
+    match text.trim().parse::<u64>() {
+        Ok(bytes) if bytes > 0 => Some(bytes),
+        _ => None,
+    }
+}
+
+/// Parses `Total Physical Memory: 8,192 MB` out of Windows `systeminfo`.
+#[allow(dead_code)]
+pub(crate) fn parse_systeminfo_total_bytes(text: &str) -> Option<u64> {
+    for line in text.lines() {
+        let Some(at) = line.find("Total Physical Memory:") else {
+            continue;
+        };
+        let rest = &line[at + "Total Physical Memory:".len()..];
+        let cleaned: String = rest.chars().filter(|c| c.is_ascii_digit()).collect();
+        let value: u64 = cleaned.parse().ok()?;
+        let multiplier = if rest.contains("GB") {
+            1024 * 1024 * 1024
+        } else if rest.contains("KB") {
+            1024
+        } else {
+            1024 * 1024
+        };
+        return value.checked_mul(multiplier);
+    }
+    None
+}
+
+/// Reading total physical memory once per process: `sysctl` on macOS,
+/// `/proc/meminfo` on Linux and `systeminfo` on Windows. Any failure is
+/// `None`, which callers treat as more than 8 GiB (see [`is_low_memory`]).
+fn read_total_memory_bytes() -> Option<u64> {
+    #[cfg(target_os = "macos")]
+    {
+        let output = std::process::Command::new("sysctl")
+            .args(["-n", "hw.memsize"])
+            .output()
+            .ok()?;
+        if output.status.success() {
+            return parse_sysctl_memsize(&String::from_utf8_lossy(&output.stdout));
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(meminfo) = std::fs::read_to_string("/proc/meminfo") {
+            return parse_memtotal_bytes(&meminfo);
+        }
+    }
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("systeminfo").output().ok()?;
+        if output.status.success() {
+            return parse_systeminfo_total_bytes(&String::from_utf8_lossy(&output.stdout));
+        }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+    {
+        // No safe reading on this platform.
+    }
+    None
+}
+
+/// Total physical memory in bytes, read once and cached for the process.
+/// `None` when this platform has no safe way to read it.
+#[must_use]
+pub(crate) fn total_memory_bytes() -> Option<u64> {
+    static TOTAL: OnceLock<Option<u64>> = OnceLock::new();
+    *TOTAL.get_or_init(read_total_memory_bytes)
+}
+
 /// Whether Metal can start on this machine (always false off macOS).
 #[must_use]
 pub fn metal_available() -> bool {
@@ -191,5 +288,42 @@ mod tests {
     #[test]
     fn m107_s4_metal_will_be_used_needs_the_switch_on() {
         assert!(!metal_will_be_used(false, "m107-s4-any-model"));
+    }
+
+    #[test]
+    fn m107_s9_total_memory_parsers_and_low_memory_decision() {
+        use super::{
+            LOW_MEMORY_THRESHOLD_BYTES, is_low_memory, parse_memtotal_bytes, parse_sysctl_memsize,
+            parse_systeminfo_total_bytes,
+        };
+
+        // Linux /proc/meminfo (kB), macOS sysctl (bare bytes) and Windows
+        // systeminfo (grouped number plus unit) all read as 8 GiB here.
+        let meminfo = "MemTotal:        8388608 kB\nMemFree: 1 kB\n";
+        assert_eq!(
+            parse_memtotal_bytes(meminfo),
+            Some(LOW_MEMORY_THRESHOLD_BYTES)
+        );
+        assert_eq!(parse_memtotal_bytes("MemFree: 1 kB\n"), None);
+        assert_eq!(
+            parse_sysctl_memsize("8589934592\n"),
+            Some(LOW_MEMORY_THRESHOLD_BYTES)
+        );
+        assert_eq!(parse_sysctl_memsize("0\n"), None);
+        assert_eq!(parse_sysctl_memsize("nonsense"), None);
+        let systeminfo = "Total Physical Memory:     8,192 MB\n";
+        assert_eq!(
+            parse_systeminfo_total_bytes(systeminfo),
+            Some(LOW_MEMORY_THRESHOLD_BYTES)
+        );
+        assert_eq!(parse_systeminfo_total_bytes("nothing here\n"), None);
+
+        // At most 8 GiB is low memory; anything above, and an unreadable
+        // total, is not.
+        assert!(is_low_memory(Some(LOW_MEMORY_THRESHOLD_BYTES)));
+        assert!(is_low_memory(Some(LOW_MEMORY_THRESHOLD_BYTES / 2)));
+        assert!(!is_low_memory(Some(LOW_MEMORY_THRESHOLD_BYTES + 1)));
+        assert!(!is_low_memory(Some(24 * LOW_MEMORY_THRESHOLD_BYTES / 8)));
+        assert!(!is_low_memory(None));
     }
 }
