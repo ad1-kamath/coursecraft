@@ -62,6 +62,12 @@ pub struct EmittedToken {
     pub confidence: f32,
 }
 
+#[cfg(test)]
+thread_local! {
+    // (sanitization scans, greedy logits reads) on this decoder thread.
+    static READBACKS: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
+}
+
 /// Replaces any non-finite value with 0 so hostile weights or encoder
 /// states can never propagate NaNs through the decoder state.
 ///
@@ -89,6 +95,8 @@ fn sanitize_tensor(tensor: Tensor) -> Result<Tensor, TranscribeError> {
     } else {
         tensor.to_dtype(DType::F32).map_err(run_err)?
     };
+    #[cfg(test)]
+    READBACKS.with(|counts| counts.set((counts.get().0 + 1, counts.get().1)));
     let mut values = f32_tensor
         .reshape((count,))
         .map_err(run_err)?
@@ -569,6 +577,8 @@ pub fn decode_encoder_output(
                 .iter()
                 .try_fold(1usize, |n, &dim| n.checked_mul(dim))
                 .ok_or_else(|| run_err("joint logits size overflow"))?;
+            #[cfg(test)]
+            READBACKS.with(|counts| counts.set((counts.get().0, counts.get().1 + 1)));
             logits
                 .reshape((count,))
                 .map_err(run_err)?
@@ -786,13 +796,12 @@ mod tests {
         }
     }
 
-    fn small_joint_and_pred() -> (JointNet, PredictionNet) {
+    fn small_joint_and_pred(device: &candle_core::Device) -> (JointNet, PredictionNet) {
         use std::collections::HashMap;
 
-        use candle_core::{DType, Device, Tensor};
+        use candle_core::{DType, Tensor};
         use candle_nn::VarBuilder;
 
-        let device = &Device::Cpu;
         let config = small_config();
         let value = |i: usize| ((i * 5) % 9) as f32 * 0.12 - 0.45;
         let flat = |n: usize| (0..n).map(value).collect::<Vec<f32>>();
@@ -852,7 +861,7 @@ mod tests {
     fn m107_s8_joint_projected_logits_match_direct_logits() {
         use candle_core::{DType, Device, Tensor};
 
-        let (joint, _pred) = small_joint_and_pred();
+        let (joint, _pred) = small_joint_and_pred(&Device::Cpu);
         let device = &Device::Cpu;
         let frame = Tensor::from_vec(vec![0.3f32, -1.0, 2.0, 0.5, -0.25], (1, 5), device).unwrap();
         let prediction = Tensor::from_vec(vec![1.0f32, -0.5, 0.25], (1, 3), device).unwrap();
@@ -912,10 +921,40 @@ mod tests {
     }
 
     #[test]
+    fn m107_s8_metal_reads_only_final_logits_on_blank_and_nonblank_steps() {
+        use candle_core::{DType, Tensor};
+
+        let device = crate::device::select_device(true);
+        let (mut joint, pred) = small_joint_and_pred(&device);
+        let encoder = Tensor::zeros((1, 3, 4), DType::F32, &device).unwrap();
+        // Force one frame per step, first all blanks, then all emissions.
+        for token in [6, 1] {
+            let bias = Tensor::new(logits(7, 3, token, 1), &device).unwrap();
+            joint.out = crate::qlinear::QLinear::dense(
+                Tensor::zeros((10, 5), DType::F32, &device).unwrap(),
+                Some(bias),
+            );
+            super::READBACKS.with(|counts| counts.set((0, 0)));
+            let cancel = AtomicBool::new(false);
+            let tokens =
+                decode_encoder_output(&encoder, &pred, &joint, &[0, 1, 2], 6, &cancel).unwrap();
+            assert_eq!(tokens.len(), if token == 6 { 0 } else { 3 });
+            let (scans, reads) = super::READBACKS.with(|counts| counts.get());
+            assert_eq!(reads, 3);
+            if device.is_metal() {
+                assert_eq!(scans, 0);
+            } else {
+                // CPU scans provide a positive control on hosts without Metal.
+                assert!(scans > 0);
+            }
+        }
+    }
+
+    #[test]
     fn m107_s8_decode_with_cached_projection_runs_end_to_end() {
         use candle_core::{Device, Tensor};
 
-        let (joint, pred) = small_joint_and_pred();
+        let (joint, pred) = small_joint_and_pred(&Device::Cpu);
         let config = small_config();
         let device = &Device::Cpu;
         let encoder_out = Tensor::from_vec(

@@ -19,7 +19,7 @@
 //! Loading is safe (no mmap): weights come from
 //! [`crate::safetensors_safe::load_registered_weights_with_options`] inside a
 //! `catch_unwind`, in the compute dtype for the device (F32 on the
-//! CPU, native BF16 on Metal; step s7), and every failure becomes
+//! CPU and for Full, BF16 for Nano on Metal), and every failure becomes
 //! [`TranscribeError::Model`].
 
 use std::path::Path;
@@ -61,11 +61,9 @@ fn check_cancel(cancel: &AtomicBool) -> Result<(), TranscribeError> {
     }
 }
 
-/// The dtype Cohere weights load in and compute in: native BF16 on
-/// Metal (the checkpoints ship in BF16, so nothing is widened), F32 on
-/// the CPU. Metal-only, by device (step s7).
-pub(crate) fn cohere_compute_dtype(device: &Device) -> DType {
-    if device.is_metal() {
+/// Full needs F32 even on Metal to keep sample A's p95 onset error in budget.
+pub(crate) fn cohere_compute_dtype(id: crate::ModelId, is_metal: bool) -> DType {
+    if is_metal && id == crate::ModelId::CohereTranscribe2Nano {
         DType::BF16
     } else {
         DType::F32
@@ -1083,7 +1081,7 @@ fn load_inner(model_dir: &Path, use_metal: bool) -> Result<CohereAudioEncoder, T
     } else {
         crate::ModelId::CohereTranscribe2Nano
     };
-    let dtype = cohere_compute_dtype(&device);
+    let dtype = cohere_compute_dtype(id, device.is_metal());
     let options = options_for_model(id, dtype, &device);
     let (vb, quantized) = load_registered_weights_with_options(id, model_dir, options, &device)?
         .into_parts(dtype, &device)?;
@@ -1181,12 +1179,13 @@ fn m101_t5a_subsampling_uses_time_first_and_channel_major_frequency() {
 }
 
 #[test]
-fn m107_s7_cohere_compute_dtype_is_bf16_only_on_metal() {
-    assert_eq!(cohere_compute_dtype(&Device::Cpu), DType::F32);
-    let metal = crate::device::select_device(true);
-    if metal.is_metal() {
-        assert_eq!(cohere_compute_dtype(&metal), DType::BF16);
-    }
+fn m107_s7_only_nano_on_metal_uses_bf16() {
+    use crate::ModelId::{CohereTranscribe2 as Full, CohereTranscribe2Nano as Nano};
+
+    assert_eq!(cohere_compute_dtype(Full, true), DType::F32);
+    assert_eq!(cohere_compute_dtype(Full, false), DType::F32);
+    assert_eq!(cohere_compute_dtype(Nano, true), DType::BF16);
+    assert_eq!(cohere_compute_dtype(Nano, false), DType::F32);
 }
 
 #[test]

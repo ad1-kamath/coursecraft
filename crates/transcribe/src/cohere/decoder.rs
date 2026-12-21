@@ -2085,7 +2085,7 @@ fn load_inner(
     // One streamed load shared by encoder, decoder and alignment heads
     // (the 4 GB Full checkpoint is never read twice), bounded by the
     // selected model's own registered resident size.
-    let dtype = cohere_compute_dtype(&device);
+    let dtype = cohere_compute_dtype(id, device.is_metal());
     let options = options_for_model(id, dtype, &device);
     let (vb, quantized_map) =
         load_registered_weights_with_options(id, model_dir, options, &device)?

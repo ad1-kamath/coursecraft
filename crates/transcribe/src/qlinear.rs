@@ -121,6 +121,13 @@ impl QLinear {
         bias: bool,
     ) -> candle_core::Result<Self> {
         if let Some(matmul) = quantized.get(weight_name) {
+            let dims = match matmul {
+                QMatMul::QTensor(t) => t.shape().dims(),
+                QMatMul::Tensor(t) | QMatMul::TensorF16(t) => t.dims(),
+            };
+            if dims != [out_dim, in_dim] {
+                candle_core::bail!("{weight_name}: expected [{out_dim}, {in_dim}], got {dims:?}");
+            }
             let bias = if bias {
                 Some(vb.get(out_dim, "bias")?)
             } else {
@@ -208,6 +215,10 @@ fn m107_s6_quantized_linear_matches_dense_and_keeps_bias() {
     let tensors = HashMap::from([("encoder.linear.bias".to_owned(), bias.clone())]);
     let vb = VarBuilder::from_tensors(tensors, DType::F32, &device);
     let layer_vb = vb.pp("encoder").pp("linear");
+    // Without a bias, only the stored matrix can catch a config mismatch.
+    assert!(QLinear::load(&layer_vb, &qw, 32, 3, false).is_err());
+    assert!(QLinear::load(&layer_vb, &qw, 64, 2, false).is_err());
+    assert!(QLinear::load(&layer_vb, &qw, 32, 2, false).is_ok());
     let line = QLinear::load(&layer_vb, &qw, 32, 2, true).unwrap();
     assert!(line.is_quantized());
 

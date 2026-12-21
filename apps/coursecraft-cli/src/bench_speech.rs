@@ -1613,6 +1613,91 @@ pub fn run_bench_speech(args: &BenchSpeechArgs) -> Result<ExitCode, String> {
 mod regression {
     use super::*;
 
+    // s1 recorded onset scores but no tokens. Token references below come
+    // from the pre-s6 Base CPU and pre-s7 Full Metal reports respectively.
+    fn check_unassisted(model: &str, device: &str, expected: [(&str, f64, f64, &str); 3]) {
+        let root = default_models_dir();
+        let samples = load_samples(&root.join("samples")).unwrap();
+        let result = bench_transcriber(model, &root, &samples, device == "metal", device, 1);
+        eprintln!("{}", serde_json::to_string_pretty(&result).unwrap());
+        assert_eq!(result.status, "ok");
+        assert_eq!(result.samples.len(), 3);
+        for (name, median, p95, text) in expected {
+            let row = result.samples.iter().find(|s| s.sample == name).unwrap();
+            let actual = row.normalized_tokens.as_ref().unwrap().join(" ");
+            if model == "cohere-full" && name == "A" {
+                assert!(actual == text || actual == text.replace("coursecraft", "course craft"));
+            } else {
+                assert_eq!(actual, text);
+            }
+            if matches!(name, "B" | "C") {
+                let wer = if name == "B" { 6.0 / 47.0 } else { 0.0 };
+                assert!((row.word_error_rate.unwrap() - wer).abs() < 1e-6);
+            }
+            let delta = row.median_onset_error_ms.unwrap() - median;
+            assert!(delta.abs() <= 5.0, "{name}");
+            assert!(row.p95_onset_error_ms.unwrap() <= p95 + 5.0, "{name}");
+        }
+    }
+
+    const SAMPLE_C: &str = "great question notice how the picture changes the moment the narrator \
+                raises her voice that tiny emphasis tells learners exactly where to look \
+                and it makes the whole example feel alive and memorable";
+
+    #[test]
+    #[ignore = "requires local speech checkpoints and samples A-C"]
+    fn m107_s6_unassisted_base_cpu() {
+        check_unassisted(
+            "whisper-base-en",
+            "cpu",
+            [
+                (
+                    "A",
+                    174.5,
+                    723.0,
+                    "welcome to course craft let's sing this slide to your narration",
+                ),
+                (
+                    "B",
+                    604.0,
+                    1490.0,
+                    "in this lesson we will inspect a course file the file contains 12 slides 3 \
+                    videos and 1 quiz with 5 questions mr lee from the uk office sent the \
+                    summary at noon p pay attention to slide 9 because it repeats the key idea \
+                    from the introduction",
+                ),
+                ("C", 120.0, 540.0, SAMPLE_C),
+            ],
+        );
+    }
+
+    #[test]
+    #[ignore = "requires Metal, local speech checkpoints and samples A-C"]
+    fn m107_s7_unassisted_full_metal() {
+        check_unassisted(
+            "cohere-full",
+            "metal",
+            [
+                (
+                    "A",
+                    16.5,
+                    30.0,
+                    "welcome to coursecraft let's sync this slide to your narration",
+                ),
+                (
+                    "B",
+                    17.0,
+                    27.0,
+                    "in this lesson we will inspect a course file the file contains 12 slides 3 \
+                    videos and 1 quiz with 5 questions mr lee from the uk office sent the \
+                    summary at noon pay attention to slide 9 9 because it repeats the key idea \
+                    from the introduction",
+                ),
+                ("C", 18.0, 25.0, SAMPLE_C),
+            ],
+        );
+    }
+
     #[test]
     fn strict_failure_continues_and_auto_restarts_on_cpu() {
         for id in ["whisper-tiny-en", "aligner", "kokoro"] {

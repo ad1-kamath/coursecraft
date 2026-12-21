@@ -429,9 +429,8 @@ pub static MODELS: &[ModelSpec] = &[
         revision: "911407f4214e0e1d82085af863093ec0b66f9cd6",
         family: ModelFamily::Whisper,
         role: ModelRole::Transcriber,
-        // Step s6: tokens and word error identical on A-C; the rough
-        // (pre-helper) sample C onsets drift about 50 ms median.
-        cpu_weights: CpuWeights::Q8,
+        // Q8_0 exceeds the unassisted onset limits on samples B and C.
+        cpu_weights: CpuWeights::Dense,
         licence: "MIT",
         credit: WHISPER_CREDIT,
         speed_note: "Small download; rough word times that the helper then sharpens.",
@@ -577,9 +576,8 @@ fn m107_s6_cpu_weight_decisions_match_the_measured_policy() {
             !spec.quantizes_on_cpu(true)
         }
     };
-    // Whisper: base/small are Q8 on the CPU; tiny (measured drift),
-    // medium and turbo (not measured here) stay dense.
-    assert!(q8(ModelId::WhisperBaseEn));
+    // Only Small passed both token and onset checks with Q8.
+    assert!(!q8(ModelId::WhisperBaseEn));
     assert!(q8(ModelId::WhisperSmallEn));
     assert!(!q8(ModelId::WhisperTinyEn));
     assert!(!q8(ModelId::WhisperMediumEn));
