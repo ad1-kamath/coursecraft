@@ -6,6 +6,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ### New
 - `bench-speech` command measures the downloaded speech models (Whisper, Parakeet, Cohere, the word-timing helper and Kokoro): load time, run time, real-time factor, peak memory, and word accuracy and word-timing error on the sample narrations, with an optional JSON report.
+- Transcription and audio importing are faster: the mel spectrogram step (30 seconds of audio) now takes about 15–17 ms instead of 97–125 ms, and resampling 60 seconds of 48 kHz stereo audio to 16 kHz took about 66 ms instead of 107 ms through decode. The sounds heard and transcribed are unchanged.
 
 ## 0.18.0
 
