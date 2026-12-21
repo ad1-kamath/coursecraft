@@ -687,3 +687,40 @@ fn m105_s6_five_thousand_comments_export_completely_and_fast() {
         "export took {elapsed:?}"
     );
 }
+
+#[test]
+#[ignore = "M105 Part B b2: break-it hunt finding"]
+fn hunt0190_c_second_composer_silently_discards_the_open_draft() {
+    // app.rs keeps the toolbar Add comment button live while a composer is
+    // open; pressing it starts placing and the next click calls begin_new,
+    // which replaces the open composer and its typed text.
+    let mut review = state();
+    assert!(review.save_name("Jo"));
+    review.begin_new(pin());
+    review.composer.as_mut().expect("composer").text = "typed but not saved".to_owned();
+    review.enter_placing(1280.0, 720.0);
+    let mut pinned = pin();
+    pinned.x = Some(600.0);
+    review.begin_new(pinned);
+    assert_eq!(
+        review.composer.as_ref().expect("composer").text,
+        "typed but not saved",
+        "reopening the composer must not silently discard the open draft"
+    );
+}
+
+#[test]
+#[ignore = "M105 Part B b3: break-it hunt finding"]
+fn hunt0190_c_save_draft_formats_a_pre_epoch_clock_as_utc() {
+    let mut review = state();
+    assert!(review.save_name("Jo"));
+    review.begin_new(pin());
+    if let Some(composer) = review.composer.as_mut() {
+        composer.text = "clock skew note".to_owned();
+    }
+    assert!(review.save_draft(Some("own-neg".to_owned()), -1));
+    assert_eq!(
+        review.comment("own-neg").expect("comment").date,
+        "1969-12-31T23:59:59.999Z"
+    );
+}

@@ -241,3 +241,24 @@ fn m105_s10_cli_parses_comments_subcommands_and_import_feedback() {
         assert!(Cli::try_parse_from(&args).is_ok(), "args: {args:?}");
     }
 }
+
+#[test]
+#[ignore = "M105 Part B b1: break-it hunt finding"]
+fn hunt0190_a_comments_export_refuses_hardlink_to_course() {
+    let dir = scratch_dir("hunt0190-hardlink");
+    let course_path = dir.join("course.json");
+    let bytes = include_bytes!("../../../examples/hello-course/course.json");
+    std::fs::write(&course_path, bytes).expect("write course");
+    let link = dir.join("comments.csv");
+    std::fs::hard_link(&course_path, &link).expect("hard link");
+    let result = run_comments_export(course_path.clone(), link);
+    assert!(
+        result.is_err(),
+        "export must refuse writing the input course"
+    );
+    assert_eq!(
+        std::fs::read(&course_path).expect("read course"),
+        bytes.to_vec(),
+        "the course file must not be overwritten through a hard link"
+    );
+}

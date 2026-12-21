@@ -505,3 +505,118 @@ fn orphan_and_comment_history_budget() {
     s.undo().expect("undo");
     assert_eq!(s.course.comments[1].status.as_str(), "open");
 }
+
+#[test]
+#[ignore = "M105 Part B b4: break-it hunt finding"]
+fn hunt0190_a_long_reply_chain_import_is_not_quadratic() {
+    let n = 20_000usize;
+    let mut csv = String::from(HEADER);
+    csv.push('\n');
+    for i in 0..n {
+        let parent = if i + 1 < n {
+            format!("c{}", i + 1)
+        } else {
+            String::new()
+        };
+        csv.push_str(&format!(
+            "c{i},{parent},slide1,,,,,,,2026-01-01T00:00:00Z,note {i},open,,\n"
+        ));
+    }
+    let mut s = session();
+    let started = std::time::Instant::now();
+    let out = s
+        .execute("comments.import_csv", &json!({"csv": csv}))
+        .expect("import chain");
+    let elapsed = started.elapsed();
+    eprintln!("imported {} comments in {:?}", out["new"], elapsed);
+    assert_eq!(out["new"], n as u64);
+    assert!(
+        elapsed < std::time::Duration::from_secs(2),
+        "import of a {n}-row reply chain took {elapsed:?} (quadratic validation)"
+    );
+}
+
+#[test]
+#[ignore = "M105 Part B b4: break-it hunt finding"]
+fn hunt0190_a_export_reimport_preserves_comment_fields() {
+    let mut s = session();
+    s.execute(
+        "comment.add",
+        &json!({
+            "id": "c1", "slide_id": "slide1",
+            "reviewer": "Sam", "date": " 2026-01-01T00:00:00Z ",
+            "text": "hello", "course_id": "course-a", "course_version": " 1.2 ",
+        }),
+    )
+    .expect("add");
+    let before = s.course.comments.clone();
+    let csv = s
+        .execute("comments.export_csv", &json!({}))
+        .expect("export")["csv"]
+        .as_str()
+        .expect("csv")
+        .to_owned();
+    let summary = s
+        .execute("comments.import_csv", &json!({ "csv": csv }))
+        .expect("import");
+    assert_eq!(summary["changed"], 0, "{summary}");
+    assert_eq!(s.course.comments, before);
+}
+
+#[test]
+#[ignore = "M105 Part B b4: break-it hunt finding"]
+fn hunt0190_a_noncharacter_comment_cannot_be_exported() {
+    let mut s = session();
+    s.execute(
+        "comment.add",
+        &json!({ "id": "c1", "slide_id": "slide1", "text": "pasted\u{fffe}text" }),
+    )
+    .expect("comment.add accepted the noncharacter");
+    let exported = s.execute("comments.export_csv", &json!({}));
+    assert!(exported.is_ok(), "export failed: {exported:?}");
+}
+
+#[test]
+#[ignore = "M105 Part B b4: break-it hunt finding"]
+fn hunt0190_a_update_comment_on_deleted_layer_still_edits_text() {
+    let mut s = session();
+    let layer = s
+        .execute("layer.add", &json!({ "slide": "slide1", "name": "Notes" }))
+        .expect("layer")["id"]
+        .as_str()
+        .expect("layer id")
+        .to_owned();
+    s.execute(
+        "comment.add",
+        &json!({ "id": "c1", "slide_id": "slide1", "layer_id": layer, "text": "first" }),
+    )
+    .expect("add");
+    s.execute(
+        "layer.delete",
+        &json!({ "slide": "slide1", "layer": layer }),
+    )
+    .expect("delete layer");
+    assert!(
+        s.course.is_playable(),
+        "comment on a deleted layer is a warning only"
+    );
+    let out = s.execute("comment.update", &json!({ "id": "c1", "text": "second" }));
+    assert!(out.is_ok(), "editing text failed: {out:?}");
+    assert_eq!(s.course.comment("c1").expect("comment").text, "second");
+}
+
+#[test]
+#[ignore = "M105 Part B b4: break-it hunt finding"]
+fn hunt0190_a_set_status_rejects_empty_status() {
+    let mut s = session();
+    s.execute(
+        "comment.add",
+        &json!({"id": "c1", "slide_id": "slide1", "text": "hi", "status": "fixed"}),
+    )
+    .expect("add");
+    let out = s.execute("comment.set_status", &json!({"id": "c1", "status": "  "}));
+    assert!(
+        out.is_err(),
+        "empty status is not one of open/fixed/won't fix: {out:?}"
+    );
+}

@@ -492,3 +492,29 @@ fn feedback_read_stops_at_sentinel_and_counts_decoded_bytes() {
         Err(ReviewCsvError::TooLarge)
     ));
 }
+
+#[test]
+#[ignore = "M105 Part B b4: break-it hunt finding"]
+fn hunt0190_a_delimiter_tie_between_tab_and_semicolon_is_comma() {
+    // Spec: the more frequent delimiter wins and a tie is a comma.
+    // The header has 14 commas, and one unknown column holding 15 tabs and
+    // 15 semicolons (a tie above the comma count): comma must still win.
+    let unknown = format!("{}{}", "\t".repeat(15), ";".repeat(15));
+    let header = format!("{HEADER},{unknown}");
+    let text = format!("{header}\nc1,,s1,,,,,,Pat,,Hello,open,,\n");
+    let parsed = parse_review_csv(text.as_bytes()).expect("comma wins the tie");
+    assert_eq!(parsed.delimiter, ',');
+    assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+    assert_eq!(parsed.rows.len(), 1);
+}
+
+#[test]
+#[ignore = "M105 Part B b4: break-it hunt finding"]
+fn hunt0190_a_writer_refuses_c1_control_character() {
+    let mut row = sample_row();
+    row.comment = "has\u{85}control".to_owned();
+    assert!(
+        write_review_csv(&[row]).is_err(),
+        "spec: writer refuses a cell containing a control character"
+    );
+}

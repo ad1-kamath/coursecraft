@@ -62,7 +62,19 @@ Neon's check (`target/m105/patent-report.md`, not legal advice; Google Patents b
 
 ## Part B
 
-Fix every bug from the s12 hunt.
+Fix every bug from the s12 hunt (`docs/bug-hunt/2026-12-21-break-it-m105.md`: 7 high, 15 medium,
+10 low). Each hunt test is in the tree with `#[ignore = "M105 Part B bN: …"]`; the step that fixes it
+removes the mark. Findings proven only by a browser probe get a new test in the step that fixes them.
+
+| Step | Findings | What |
+|---|---|---|
+| b1 | H1, H2, H3, L4 | Publish and export never write over their input: refuse the course folder (and any folder holding the source `course.json`) as the output for every standard, compare file identity (device and inode) as well as paths, prune old review copies when a package is published into the same folder, correct CLI messages |
+| b2 | H4, H5, H6, M1, M2, M5, L5, L6 | Reviewer mode never touches the course and never loses a draft: pinning swallows the click (quiz, hotspot, slider, link, word bank, drag), Run JavaScript and Open URL run as published (`docs/spec/triggers.md`), a second pin asks before discarding a draft, focus lands in the comment box, unique accessible nodes, the name prompt is a focused dialog drawn above the start overlay, Escape closes boxes, checked and selected states exposed |
+| b3 | M3, M4, M7, M8, L7 | Reviewer mode layout and media: pins under windows, the toolbar wraps on narrow screens, web objects render, media names with `?`, `#` or spaces get the right type, pre-1970 dates |
+| b4 | M12, M13, M14, M15, L1, L2, L3 | CSV and comment commands: linear reply-chain validation, padded fields round-trip unchanged, comments on deleted layers stay editable, noncharacters handled the same on input and export, delimiter tie is a comma, C1 controls refused, empty status refused |
+| b5 | H7, M6, M9, M10, M11, L8, L9, L10 | Editor: Comments panel stays fast at 10,000 comments (no per-frame quadratic work), For review then Web picks Web, first View › Comments click shows the docked panel, pins for extreme positions (clamped), jumping to a master's comment enters Master View, the other-course warning counts what will import, translatable headings, `feature-parity.md` counts |
+
+Then a Neon review of b1–b5 with its fixes, a full gate, the player build and the perf check.
 
 ## Owner checks
 

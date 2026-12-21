@@ -866,6 +866,80 @@ fn m105_s4_cli_publish_review_writes_one_self_contained_page() {
     assert!(html.contains("window.__coursecraftReview"), "{html}");
 }
 
+#[test]
+#[ignore = "M105 Part B b1: break-it hunt finding"]
+fn hunt0190_b_lms_publish_after_review_leaves_review_copy_in_package_folder() {
+    let scratch = scratch_dir("hunt0190-b-review-leak");
+    let course_path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/review-round/course.json");
+    let player_dir = scratch.join("fake-player");
+    std::fs::create_dir_all(player_dir.join("snippets/eframe-test")).expect("create player dirs");
+    std::fs::write(
+        player_dir.join("index.html"),
+        "<!DOCTYPE html><html><head><title>Player</title><link rel=\"preload\" href=\"course.json\"></head><body><canvas id=\"coursecraft_canvas\"></canvas><script type=\"module\">import init from './app.js';</script></body></html>",
+    )
+    .expect("index");
+    std::fs::write(
+        player_dir.join("app.js"),
+        "import { start } from './snippets/eframe-test/inline0.js';\nasync function __wbg_init(m) { return m; }\nconst u = new URL('app_bg.wasm', import.meta.url);\nexport { __wbg_init as default };\n",
+    )
+    .expect("app.js");
+    std::fs::write(
+        player_dir.join("snippets/eframe-test/inline0.js"),
+        "export function start() {}\n",
+    )
+    .expect("snippet");
+    std::fs::write(player_dir.join("app_bg.wasm"), b"\0asm fake review wasm").expect("wasm");
+    std::fs::write(
+        player_dir.join("loading_guard.js"),
+        "window.__guard = true;\n",
+    )
+    .expect("guard");
+    let out_dir = scratch.join("out");
+    let publish = |standard: &str| {
+        let cli = <Cli as clap::Parser>::try_parse_from([
+            "coursecraft-cli",
+            "publish",
+            course_path.to_str().expect("course path"),
+            "--player",
+            player_dir.to_str().expect("player path"),
+            "--out-dir",
+            out_dir.to_str().expect("out path"),
+            "--standard",
+            standard,
+        ])
+        .expect("parse publish");
+        run(cli).expect("run publish");
+    };
+    publish("review");
+    assert!(out_dir.join("review.html").is_file());
+    publish("scorm12");
+    assert!(out_dir.join("imsmanifest.xml").is_file());
+    let leftovers: Vec<String> = std::fs::read_dir(&out_dir)
+        .expect("read out dir")
+        .filter_map(|entry| entry.ok())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .collect();
+    assert!(
+        !leftovers
+            .iter()
+            .any(|name| name == "review.html" || name == "README.txt"),
+        "LMS publish into a folder holding an earlier review copy leaves the review copy beside the package: {leftovers:?}"
+    );
+    for entry in std::fs::read_dir(&out_dir).expect("read out dir") {
+        let path = entry.expect("entry").path();
+        if path.is_file()
+            && let Ok(bytes) = std::fs::read(&path)
+            && String::from_utf8_lossy(&bytes).contains("Check the title wording on this slide")
+        {
+            panic!(
+                "review comments leaked into the LMS package folder in {}",
+                path.display()
+            );
+        }
+    }
+}
+
 struct LocalMediaSource {
     dir: PathBuf,
 }

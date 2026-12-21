@@ -569,6 +569,36 @@ fn m105_s11_review_cap_is_cumulative_in_path_order() {
 }
 
 #[test]
+#[ignore = "M105 Part B b3: break-it hunt finding"]
+fn hunt0190_b_review_mime_handles_media_names_with_query_or_hash_after_extension() {
+    // `?` and `#` are legal characters in a course media path, but `mime_for`
+    // looks at everything after the last `.`, so it returns octet-stream and
+    // Chrome refuses to play the streamed media data URL.
+    assert_eq!(mime_for("tone.wav?draft"), "audio/wav");
+    assert_eq!(mime_for("clip.mp4#1"), "video/mp4");
+    let url = data_url("tone.wav?draft", b"RIFF");
+    assert!(url.starts_with("data:audio/wav;base64,"), "{url}");
+}
+
+#[test]
+#[ignore = "M105 Part B b3: break-it hunt finding"]
+fn hunt0190_b_review_mount_does_not_set_placeholder_srcdoc_before_resolving() {
+    // Chrome ignores a second `iframe.srcdoc` assignment once the first
+    // navigation has begun (verified in probes/B/mount_probe.out): the page
+    // keeps showing the offline label and never runs the mounted web object.
+    let entry = REVIEW_FETCH_SCRIPT
+        .find("var entry = review.resolve(path);")
+        .expect("resolve entry");
+    let placeholder = REVIEW_FETCH_SCRIPT
+        .find("frame.srcdoc = label.outerHTML;")
+        .expect("placeholder srcdoc");
+    assert!(
+        placeholder > entry,
+        "review.mount sets frame.srcdoc to the offline placeholder before resolving the media; in Chrome the later srcdoc assignment is ignored, so every web-object folder shows the offline label instead of its content"
+    );
+}
+
+#[test]
 fn m105_s4_review_bundle_rejects_unbundlable_player_scripts() {
     let mut player = review_player();
     // A second main script makes the bundle ambiguous.
