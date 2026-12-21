@@ -1222,3 +1222,7 @@ Plan: `docs/testing/m104-plan.md`. Arabic, Hebrew, Persian and Urdu (right to le
 ## M105 Review and comments (planned)
 
 Publish › For review writes one self-contained `review.html`; reviewers pin comments and export CSV; the editor imports and merges the CSVs into a Comments panel. No server.
+
+## M107 Faster speech models (planned)
+
+Plan: `docs/testing/m107-plan.md`. From Neon's research of 2026-12-21: faster mel and resampling, Whisper attention cache, 8-bit CPU weights, faster Cohere, Parakeet, aligner and Kokoro, Metal on Macs, measured on Windows and Linux runners too. Part A (12 steps and a break-it hunt), Part B (hunt fixes), one release.
