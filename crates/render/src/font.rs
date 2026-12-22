@@ -407,6 +407,21 @@ pub(crate) fn base_definitions() -> FontDefinitions {
 }
 
 pub(crate) fn base_definitions_from(mut fonts: FontDefinitions) -> FontDefinitions {
+    // epaint's builtin text faces must not leak into CourseCraft chains:
+    // when a workspace build enables epaint's `default_fonts` feature (by
+    // feature unification), `FontDefinitions::default()` carries
+    // Ubuntu-Light (and Hack for Monospace), and Ubuntu-Light covers
+    // scripts the bundled Inter subset does not (such as Cyrillic). That
+    // would make every family look already covered, so the weighted
+    // system-font coverage lookup never runs and definitions differ
+    // between builds. The icon/emoji faces cover no letters and stay.
+    const EPAINT_TEXT_FACES: &[&str] = &["Ubuntu-Light", "Hack"];
+    for name in EPAINT_TEXT_FACES {
+        fonts.font_data.remove(*name);
+    }
+    for chain in fonts.families.values_mut() {
+        chain.retain(|key| !EPAINT_TEXT_FACES.contains(&key.as_str()));
+    }
     fonts.font_data.insert(
         "inter_regular".to_owned(),
         Arc::new(FontData::from_static(INTER_REGULAR)),
@@ -507,10 +522,18 @@ pub(crate) fn base_definitions_from(mut fonts: FontDefinitions) -> FontDefinitio
     fonts
         .families
         .insert(FontFamily::Proportional, make_family("inter_regular"));
+    // A Monospace chain left holding only epaint's icon/emoji faces (its
+    // text faces were stripped above) has no face that draws letters, so
+    // it needs the Inter chain just like an empty one.
+    const EPAINT_ICON_FACES: &[&str] = &["egui-icons", "NotoEmoji-Regular", "emoji-icon-font"];
     if fonts
         .families
         .get(&FontFamily::Monospace)
-        .is_none_or(Vec::is_empty)
+        .is_none_or(|chain| {
+            chain
+                .iter()
+                .all(|key| EPAINT_ICON_FACES.contains(&key.as_str()))
+        })
     {
         fonts
             .families
