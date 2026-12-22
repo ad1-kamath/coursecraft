@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "id": "media-check",
+  "title": "Media check",
+  "slide_size": { "w": 1280, "h": 720 },
+  "variables": [],
+  "scenes": [
+    {
+      "id": "sc-media",
+      "title": "Media checks",
+      "slides": [
+        {
+          "id": "s-cue",
+          "uid": "a1b2c3d4-5e6f-47a8-b9c0-d1e2f3040501",
+          "title": "Video held at a cue",
+          "duration_ms": 30000,
+          "objects": [
+            { "id": "vid", "kind": { "type": "video", "src": "clip.mp4", "autoplay": true, "captions": "clip.vtt", "cues": [ { "id": "cue-pop", "name": "Pop-up cue", "at_ms": 3000, "pause": true } ] }, "frame": { "x": 80, "y": 120, "w": 640, "h": 360 } },
+            { "id": "btn-pause-video", "kind": { "type": "button", "label": "Pause video" }, "frame": { "x": 760, "y": 120, "w": 200, "h": 56 } },
+            { "id": "btn-next", "kind": { "type": "button", "label": "Next slide" }, "frame": { "x": 1000, "y": 600, "w": 200, "h": 60 } }
+          ],
+          "layers": [
+            {
+              "id": "pop",
+              "name": "Pop-up",
+              "prevent_base_clicks": true,
+              "objects": [
+                { "id": "pop-panel", "kind": { "type": "shape", "shape": "rounded_rectangle", "fill": "#FFFFFFF0" }, "frame": { "x": 440, "y": 220, "w": 560, "h": 280 } },
+                { "id": "pop-text", "kind": { "type": "text", "text": "The video is held at its cue point." }, "frame": { "x": 480, "y": 260, "w": 480, "h": 120 } },
+                { "id": "btn-close", "kind": { "type": "button", "label": "Close" }, "frame": { "x": 620, "y": 400, "w": 200, "h": 56 } }
+              ],
+              "triggers": [
+                { "action": { "action": "hide_layer" }, "when": { "event": "click", "object": "btn-close" } },
+                { "action": { "action": "play_media", "object": "vid" }, "when": { "event": "click", "object": "btn-close" } }
+              ]
+            }
+          ],
+          "triggers": [
+            { "action": { "action": "show_layer", "layer": "pop" }, "when": { "event": "cue_reached", "object": "vid", "cue": "cue-pop" } },
+            { "action": { "action": "pause_media", "object": "vid" }, "when": { "event": "click", "object": "btn-pause-video" } },
+            { "action": { "action": "jump_to_slide", "target": "next" }, "when": { "event": "click", "object": "btn-next" } }
+          ]
+        },
+        {
+          "id": "s-trim",
+          "uid": "a1b2c3d4-5e6f-47a8-b9c0-d1e2f3040502",
+          "title": "Trimmed clip",
+          "duration_ms": 30000,
+          "objects": [
+            { "id": "v2", "kind": { "type": "video", "src": "clip.mp4", "autoplay": true, "captions": "clip.vtt", "trim": { "start_ms": 8000, "end_ms": 25000 } }, "frame": { "x": 80, "y": 120, "w": 640, "h": 360 } },
+            { "id": "btn-next", "kind": { "type": "button", "label": "Next slide" }, "frame": { "x": 1000, "y": 600, "w": 200, "h": 60 } }
+          ],
+          "triggers": [
+            { "action": { "action": "jump_to_slide", "target": "next" }, "when": { "event": "click", "object": "btn-next" } }
+          ]
+        },
+        {
+          "id": "s-pdf",
+          "uid": "a1b2c3d4-5e6f-47a8-b9c0-d1e2f3040503",
+          "title": "PDF page",
+          "objects": [
+            { "id": "pdf", "kind": { "type": "web", "source": { "type": "folder", "path": "web/doc", "entry": "manual.pdf" } }, "frame": { "x": 80, "y": 120, "w": 880, "h": 560 } }
+          ]
+        }
+      ]
+    }
+  ]
+}

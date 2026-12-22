@@ -3,7 +3,11 @@ name: Review browser check
 # Builds the real web player (slow, so not part of the main CI gate),
 # publishes examples/hello-course as a review copy, and opens review.html
 # from file:// in a headless browser: the course must start, a comment must
-# be addable, and Export comments (CSV) must produce the comment. Chrome and
+# be addable, and Export comments (CSV) must produce the comment. The same
+# jobs also publish examples/media-check and run scripts/media_browser_check.py:
+# a cue-held video resuming after its pop-up closes, a trimmed clip, the
+# comment box over video, and a PDF with no sandbox, in the review copy and
+# in a web package served with and without byte ranges. Chrome and
 # Firefox run on Linux, Edge on Windows. Safari cannot run headless; its
 # manual check is in docs/recipes/review-round.md.
 on:
@@ -11,6 +15,7 @@ on:
   pull_request:
     paths:
       - 'examples/hello-course/**'
+      - 'examples/media-check/**'
       - 'crates/publish/**'
       - 'crates/format/**'
       - 'crates/engine/src/commands/comments.rs'
@@ -18,11 +23,13 @@ on:
       - 'apps/coursecraft-player/**'
       - 'apps/coursecraft-cli/**'
       - 'scripts/review_browser_check.py'
+      - 'scripts/media_browser_check.py'
       - '.github/workflows/review-browser.yml'
   push:
     branches: [main]
     paths:
       - 'examples/hello-course/**'
+      - 'examples/media-check/**'
       - 'crates/publish/**'
       - 'crates/format/**'
       - 'crates/engine/src/commands/comments.rs'
@@ -30,6 +37,7 @@ on:
       - 'apps/coursecraft-player/**'
       - 'apps/coursecraft-cli/**'
       - 'scripts/review_browser_check.py'
+      - 'scripts/media_browser_check.py'
       - '.github/workflows/review-browser.yml'
 
 permissions:
@@ -60,6 +68,15 @@ jobs:
             --standard review --player target/player-dist \
             --out-dir target/review-copy
           ls -la target/review-copy
+      - name: Publish media-check (review copy and web package)
+        run: |
+          cargo run -p coursecraft-cli -- publish examples/media-check/course.json \
+            --standard review --player target/player-dist \
+            --out-dir target/media-review-copy
+          cargo run -p coursecraft-cli -- publish examples/media-check/course.json \
+            --standard web --player target/player-dist \
+            --out-dir target/media-web-package
+          ls -la target/media-review-copy target/media-web-package
       - name: Install browser test dependencies
         run: |
           python3 -m pip install playwright
@@ -75,11 +92,23 @@ jobs:
           xvfb-run -a python3 scripts/review_browser_check.py --browser firefox --headed \
             target/review-copy/review.html \
             --screenshot-on-failure target/review-copy/failure-firefox.png
+      - name: Media check in Chrome (review copy and web package)
+        run: |
+          python3 scripts/media_browser_check.py --browser chrome \
+            target/media-review-copy/review.html target/media-web-package \
+            --screenshot-on-failure target/media-review-copy/failure-chrome.png
+      - name: Media check in Firefox (virtual screen)
+        run: |
+          xvfb-run -a python3 scripts/media_browser_check.py --browser firefox --headed \
+            target/media-review-copy/review.html target/media-web-package \
+            --screenshot-on-failure target/media-review-copy/failure-firefox.png
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: review-browser-failure-linux
-          path: target/review-copy/failure-*.png
+          path: |
+            target/review-copy/failure-*.png
+            target/media-review-copy/failure-*.png
 
   windows:
     runs-on: windows-latest
@@ -99,13 +128,24 @@ jobs:
         run: |
           cargo run -p coursecraft-cli -- publish examples/hello-course/course.json --standard review --player target/player-dist --out-dir target/review-copy
           Get-ChildItem target/review-copy
+      - name: Publish media-check (review copy and web package)
+        run: |
+          cargo run -p coursecraft-cli -- publish examples/media-check/course.json --standard review --player target/player-dist --out-dir target/media-review-copy
+          cargo run -p coursecraft-cli -- publish examples/media-check/course.json --standard web --player target/player-dist --out-dir target/media-web-package
+          Get-ChildItem target/media-review-copy
+          Get-ChildItem target/media-web-package
       - name: Install browser test dependencies
         run: python -m pip install playwright
       - name: Edge (headless, file://)
         run: |
           python scripts/review_browser_check.py --browser edge target/review-copy/review.html --screenshot-on-failure target/review-copy/failure-edge.png
+      - name: Media check in Edge (review copy and web package)
+        run: |
+          python scripts/media_browser_check.py --browser edge target/media-review-copy/review.html target/media-web-package --screenshot-on-failure target/media-review-copy/failure-edge.png
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: review-browser-failure-windows
-          path: target/review-copy/failure-*.png
+          path: |
+            target/review-copy/failure-*.png
+            target/media-review-copy/failure-*.png
