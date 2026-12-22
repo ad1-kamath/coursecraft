@@ -910,12 +910,15 @@ fn script_kind(ch: char) -> ScriptKind {
 
 /// Plain sans families found on Windows, macOS and Linux alike, most
 /// preferred first, for Cyrillic, Greek and other European letters.
+// Arial goes before Helvetica: both embed whole in a published course to keep
+// their kerning, and an Arial file holds one face (under 1 MB) where the
+// Helvetica collections hold them all (4 MB).
 const PLAIN_SANS_FAMILIES: &[&str] = &[
     "Inter",
     "Segoe UI",
+    "Arial",
     "Helvetica Neue",
     "Helvetica",
-    "Arial",
     "Noto Sans",
     "DejaVu Sans",
     "Liberation Sans",

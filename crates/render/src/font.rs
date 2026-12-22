@@ -407,20 +407,16 @@ pub(crate) fn base_definitions() -> FontDefinitions {
 }
 
 pub(crate) fn base_definitions_from(mut fonts: FontDefinitions) -> FontDefinitions {
-    // epaint's builtin text faces must not leak into CourseCraft chains:
-    // when a workspace build enables epaint's `default_fonts` feature (by
-    // feature unification), `FontDefinitions::default()` carries
-    // Ubuntu-Light (and Hack for Monospace), and Ubuntu-Light covers
-    // scripts the bundled Inter subset does not (such as Cyrillic). That
-    // would make every family look already covered, so the weighted
-    // system-font coverage lookup never runs and definitions differ
-    // between builds. The icon/emoji faces cover no letters and stay.
-    const EPAINT_TEXT_FACES: &[&str] = &["Ubuntu-Light", "Hack"];
-    for name in EPAINT_TEXT_FACES {
-        fonts.font_data.remove(*name);
-    }
+    // When a workspace build enables epaint's `default_fonts` feature (by
+    // feature unification), `FontDefinitions::default()` carries Ubuntu-Light,
+    // which covers scripts the bundled Inter subset does not (such as
+    // Cyrillic). Every family would then look covered and draw those scripts
+    // thin, whatever the weight, instead of asking for an installed face. Hack
+    // stays: only the fixed-width family of the interface uses it.
+    const EPAINT_TEXT_FACE: &str = "Ubuntu-Light";
+    fonts.font_data.remove(EPAINT_TEXT_FACE);
     for chain in fonts.families.values_mut() {
-        chain.retain(|key| !EPAINT_TEXT_FACES.contains(&key.as_str()));
+        chain.retain(|key| key != EPAINT_TEXT_FACE);
     }
     fonts.font_data.insert(
         "inter_regular".to_owned(),
@@ -522,9 +518,8 @@ pub(crate) fn base_definitions_from(mut fonts: FontDefinitions) -> FontDefinitio
     fonts
         .families
         .insert(FontFamily::Proportional, make_family("inter_regular"));
-    // A Monospace chain left holding only epaint's icon/emoji faces (its
-    // text faces were stripped above) has no face that draws letters, so
-    // it needs the Inter chain just like an empty one.
+    // A Monospace chain left holding only epaint's icon/emoji faces has no
+    // face that draws letters, so it needs the Inter chain like an empty one.
     const EPAINT_ICON_FACES: &[&str] = &["egui-icons", "NotoEmoji-Regular", "emoji-icon-font"];
     if fonts
         .families

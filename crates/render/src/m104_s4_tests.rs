@@ -705,3 +705,18 @@ fn m108_b11_bold_installed_font_does_not_inherit_proportional_regular_coverage()
         "bold installed font must order bold package fallback before regular: {pkg_chain:?}"
     );
 }
+
+/// The light builtin face covers Cyrillic and Greek at one weight only, so it
+/// never stands in for them; the fixed-width interface font keeps its face.
+#[test]
+fn m108_builtin_light_face_never_draws_course_text() {
+    let defs = crate::font::base_definitions();
+    for (family, chain) in &defs.families {
+        assert!(!chain.iter().any(|key| key == "Ubuntu-Light"), "{family:?}");
+    }
+    let builtin = egui::FontDefinitions::default();
+    if builtin.font_data.contains_key("Hack") {
+        let mono = &defs.families[&egui::FontFamily::Monospace];
+        assert_eq!(mono.first().map(String::as_str), Some("Hack"));
+    }
+}
