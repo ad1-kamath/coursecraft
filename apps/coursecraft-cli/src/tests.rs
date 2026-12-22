@@ -4877,3 +4877,59 @@ fn hunt0170_a_cli_transcribe_vtt_accepts_long_valid_word() {
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+#[ignore = "M108 Part B b1: break-it hunt finding F2"]
+fn hunt0191_f_folder_publish_long_media_file_name_fails_on_temp_suffix() {
+    // A 249-byte media file name is legal in a course and publishes fine to a
+    // zip, but the folder writer's sibling temp name adds
+    // `.<name>.tmp-<pid>-<seq>`, pushing the name over the filesystem's
+    // NAME_MAX (255 bytes) and failing the folder publish.
+    let scratch = scratch_dir("hunt0191-f-long-name");
+    let out = scratch.join("out");
+    let source = scratch.join("course.json");
+    std::fs::write(&source, HELLO_JSON).expect("course");
+    let long_name = format!("{}.png", "a".repeat(245));
+    let files = vec![coursecraft_publish::PackageFile {
+        path: format!("media/{long_name}"),
+        bytes: std::sync::Arc::from(b"png".as_slice()),
+    }];
+    let result = crate::write_publish_folder(&out, &source, StandardArg::Web, &files);
+    assert!(
+        result.is_ok(),
+        "a 249-byte media name must publish to a folder: {result:?}"
+    );
+    assert_eq!(
+        std::fs::read(out.join("media").join(&long_name)).expect("published media"),
+        b"png"
+    );
+}
+
+#[test]
+#[ignore = "M108 Part B b1: break-it hunt finding F1"]
+fn hunt0191_f_legacy_folder_prune_deletes_author_file_with_player_prefix() {
+    // A folder with an old marker (no recorded file list) only prunes files
+    // "unmistakably" written by a CourseCraft player build. `is_hashed_player_name`
+    // accepts any `coursecraft-player-*.js` name, so an author's own script
+    // with that prefix is deleted.
+    let scratch = scratch_dir("hunt0191-f-player-prefix");
+    let course_path = scratch.join("course.json");
+    std::fs::write(&course_path, HELLO_JSON).expect("course");
+    let player = m105_b1_fake_player(&scratch.join("fake-player"));
+    let out_dir = scratch.join("out");
+    std::fs::create_dir_all(&out_dir).expect("out dir");
+    std::fs::write(
+        out_dir.join("coursecraft-package.json"),
+        r#"{"standard":"web"}"#,
+    )
+    .expect("old marker");
+    let author_file = out_dir.join("coursecraft-player-notes.js");
+    std::fs::write(&author_file, "// my own notes").expect("author file");
+
+    let code = m105_b1_publish_cli(&course_path, &player, &out_dir, StandardArg::Web).expect("web");
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert_eq!(
+        std::fs::read_to_string(&author_file).expect("author file must survive"),
+        "// my own notes"
+    );
+}

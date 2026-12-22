@@ -4815,6 +4815,49 @@ mod tests {
     }
 
     #[test]
+    fn hunt0191_f_space_on_name_prompt_does_not_start_course() {
+        let course: Course = serde_json::from_value(serde_json::json!({
+            "schema_version": 1,
+            "id": "hunt-name-space",
+            "title": "Name Space",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [{ "id": "s1", "title": "Slide 1", "objects": [] }]
+            }]
+        }))
+        .expect("course");
+        let mut playing = Playing::from_course(course, false).expect("playing");
+        playing.frame.awaiting_start = true;
+        playing.review = Some(m105_test_review_state(Vec::new(), ""));
+        let ctx = egui::Context::default();
+        coursecraft_render::install_fonts(&ctx);
+        // First frame renders the name prompt with focus still pending.
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.0);
+        assert!(playing.review.as_ref().expect("review").needs_name_prompt());
+        // Space pressed while the name prompt is open must not start the
+        // course behind the modal dialog.
+        run_playing_frame(
+            &ctx,
+            &mut playing,
+            vec![egui::Event::Key {
+                key: egui::Key::Space,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            0.05,
+        );
+        assert!(
+            playing.frame.awaiting_start,
+            "Space on the name prompt must not start the course behind it"
+        );
+        assert!(!playing.player.state().started);
+    }
+
+    #[test]
     fn m105_b2_existing_pin_over_slider_quiz_and_hotspot_leaks_zero_inputs() {
         // H4: pressing and releasing over an existing pin sitting on a slider,
         // a quiz choice, or a hotspot must never leak SetInputValue,

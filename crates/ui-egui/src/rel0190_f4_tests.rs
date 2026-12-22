@@ -378,3 +378,39 @@ fn rel0190_f4_output_scroll_not_consumed_by_properties_panel() {
         "the Course settings dialog consumes the scroll request"
     );
 }
+
+/// C2 follow-up: a panel opened with no anchor must actually be drawn with a
+/// usable rect (not just present in the workspace layout).
+#[test]
+fn hunt0191_f_panel_opened_with_no_anchor_is_drawn() {
+    for panel in [
+        Panel::Comments,
+        Panel::Ai,
+        Panel::GridGuides,
+        Panel::Variables,
+        Panel::Question,
+    ] {
+        let mut h = hello_harness();
+        dock::set_open(&mut h.editor, Panel::Properties, false);
+        dock::set_open(&mut h.editor, Panel::Triggers, false);
+        for _ in 0..2 {
+            h.idle_frame();
+        }
+        dock::set_open(&mut h.editor, panel, true);
+        for _ in 0..3 {
+            h.idle_frame();
+        }
+        assert!(dock::is_open(&h.editor, panel), "{panel:?} open");
+        assert!(panels::is_shown(&h.editor, panel), "{panel:?} shown");
+        let rect = h
+            .editor
+            .ui
+            .dock
+            .rect(panel)
+            .unwrap_or_else(|| panic!("{panel:?} has no drawn rect"));
+        assert!(
+            rect.width() >= 80.0 && rect.height() >= 80.0,
+            "{panel:?} drawn tiny: {rect:?}"
+        );
+    }
+}

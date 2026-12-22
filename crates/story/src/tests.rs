@@ -3673,3 +3673,374 @@ fn a_table_cell_with_an_empty_fill_and_custom_edges_draws_only_its_solid_rules()
         Some("#000000")
     );
 }
+
+// ---------------- hunt0191 probes ----------------
+
+#[test]
+#[ignore = "M108 Part B b7: break-it hunt finding E1"]
+fn hunt0191_e_oval_callout_with_text_is_a_callout_shape() {
+    use coursecraft_course::ShapeKind;
+    let text = esc(
+        r#"<Document><Content><Block><Span Text="Hello"><Style FontSize="12" /></Span></Block></Content></Document>"#,
+    );
+    let shapes = format!(
+        r#"<origOvalCallout g="c1" name="Bubble"><loc l="100" t="100" r="200" b="150" /><bG><solidFill><clr><srgbClr val="D31145" /></clr></solidFill></bG><prstGeom><legacyOvalCallout><v x="0.5" y="1.5" /></legacyOvalCallout></prstGeom><text>{text}</text><plain>Hello</plain></origOvalCallout>"#
+    );
+    let imported = import_story(&one_slide("", &shapes), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    assert!(
+        imported
+            .report
+            .notes
+            .iter()
+            .all(|n| !n.detail.contains("origOvalCallout")),
+        "{:?}",
+        imported.report.notes
+    );
+    let o = s
+        .objects
+        .iter()
+        .find(|o| o.name == "Bubble")
+        .expect("callout imported");
+    let ObjectKind::Shape { shape, .. } = &o.kind else {
+        panic!("callout is a shape, got {:?}", o.kind)
+    };
+    assert_eq!(*shape, ShapeKind::CalloutOval);
+}
+
+#[test]
+#[ignore = "M108 Part B b7: break-it hunt finding E4"]
+fn hunt0191_e_state_blank_text_with_stale_fmtext_clears_state_text() {
+    let base = esc(
+        r#"<Document><Content><Block><Span Text="Base"><Style FontSize="12" /></Span></Block></Content></Document>"#,
+    );
+    let stale = esc(
+        r#"<Document><Content><Block><Span Text="Stale"><Style FontSize="12" /></Span></Block></Content></Document>"#,
+    );
+    let shapes = format!(
+        r#"<rect g="r1" name="Box"><loc l="10" t="10" r="210" b="110" /><text>{base}</text><plain>Base</plain><stateLst><state name="Selected"><shapeLst><rect><loc l="10" t="10" r="210" b="110" /><text></text><fmtText>{stale}</fmtText><plain></plain></rect></shapeLst></state></stateLst></rect>"#
+    );
+    let imported = import_story(&one_slide("", &shapes), "T").unwrap();
+    let o = &imported.course.scenes[0].slides[0].objects[0];
+    let state = o
+        .states
+        .iter()
+        .find(|st| st.name == "selected")
+        .expect("selected");
+    assert_eq!(
+        state.text.as_deref(),
+        Some(""),
+        "blank text beside stale fmtText draws no text, so the state clears the base text: {state:?}"
+    );
+}
+
+#[test]
+#[ignore = "M108 Part B b7: break-it hunt finding E5"]
+fn hunt0191_e_mc_choice_blank_text_ignores_stale_fmtext() {
+    let blank = esc(r#"<Document><Content><Block><Span Text="" /></Block></Content></Document>"#);
+    let stale =
+        esc(r#"<Document><Content><Block><Span Text="Old label" /></Block></Content></Document>"#);
+    let shapes = format!(
+        r#"<multiChoiceIntr g="q1" name="Q"><loc l="100" t="100" r="700" b="400" /><intrProps corPts="1" attempts="one" /><childLst><g>r1</g><g>r2</g></childLst></multiChoiceIntr><radio g="r1" parentG="q1" name="A"><loc l="100" t="150" r="600" b="190" /><text>{blank}</text><fmtText>{stale}</fmtText><plain></plain><scoreData correct="true" /></radio><radio g="r2" parentG="q1" name="B"><loc l="100" t="210" r="600" b="250" /><text>{blank}</text><fmtText>{stale}</fmtText><plain></plain><scoreData correct="false" /></radio>"#
+    );
+    let imported = import_story(&one_slide("", &shapes), "T").unwrap();
+    let q = imported.course.scenes[0].slides[0]
+        .question
+        .as_ref()
+        .expect("question");
+    assert!(
+        q.choices.iter().all(|c| c.text != "Old label"),
+        "choice text should not come from stale fmtText: {:?}",
+        q.choices.iter().map(|c| &c.text).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+#[ignore = "M108 Part B b8: break-it hunt finding E6"]
+fn hunt0191_e_master_object_trigger_on_a_layer_targets_its_own_layers_copy() {
+    use coursecraft_course::Action;
+    let master = r#"<master g="m1" name="Feedback" role="Feedback"><bg><noFill /></bg><shapeLst><rect g="mbox" name="Master Box"><loc l="100" t="80" r="600" b="320" /></rect></shapeLst></master>"#;
+    let layout = r#"<layout g="66666666-0000-0000-0000-000000000001" internalG="66666666-0000-0000-0000-000000000002" name="Shared Feedback"><shapeLst /></layout>"#;
+    let slide = format!(
+        r#"<sld g="{SLIDE_A}" name="Test"><shapeLst /><sldLayerLst><feedBackLayer g="fb1" name="One" layoutG="66666666-0000-0000-0000-000000000002"><shapeLst><btn g="b1" name="Go"><loc l="0" t="0" r="80" b="30" /><plain>Go</plain><trigLst><trig type="user"><data event="OnClick" action="changeShapeState"><shape setStateG="mbox" setStateName="Normal" /></data></trig></trigLst></btn></shapeLst></feedBackLayer><feedBackLayer g="fb2" name="Two" layoutG="66666666-0000-0000-0000-000000000002"><shapeLst /></feedBackLayer></sldLayerLst></sld>"#
+    );
+    let imported = import_story(&feedback_layout_package(master, layout, &slide), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let box_id = |layer: usize| {
+        s.layers[layer]
+            .objects
+            .iter()
+            .find(|o| o.name == "Master Box")
+            .map(|o| o.id.clone())
+            .expect("master box")
+    };
+    let trig = s.layers[0]
+        .triggers
+        .iter()
+        .find(|t| matches!(t.action, Action::ChangeState { .. }))
+        .expect("layer trigger");
+    let Action::ChangeState { object, .. } = &trig.action else {
+        panic!("layer trigger is not a state change")
+    };
+    assert_eq!(
+        object,
+        &box_id(0),
+        "a layer's trigger naming the master object acts on that layer's own copy, not layer two's copy ({})",
+        box_id(1)
+    );
+}
+
+#[test]
+#[ignore = "M108 Part B b7: break-it hunt finding E3"]
+fn hunt0191_e_state_no_fill_and_no_line_override_the_base_look() {
+    let shapes = r#"<rect g="r1" name="Box"><loc l="10" t="10" r="210" b="110" /><bG><solidFill><clr><srgbClr val="FF0000" /></clr></solidFill><solidLine><clr><srgbClr val="0000FF" /></clr></solidLine></bG><stateLst><state name="Hover"><shapeLst><rect><loc l="0" t="0" r="200" b="100" /><bG><noFill /><noLine /></bG></rect></shapeLst></state></stateLst></rect>"#;
+    let imported = import_story(&one_slide("", shapes), "T").unwrap();
+    let o = &imported.course.scenes[0].slides[0].objects[0];
+    let hover = o.states.iter().find(|s| s.name == "hover").expect("hover");
+    assert_eq!(
+        hover.fill.as_ref().map(|f| f.0.as_str()),
+        Some("#00000000"),
+        "a state's noFill makes the shape transparent: {hover:?}"
+    );
+    assert!(
+        hover.clear_outline || hover.outline.is_none(),
+        "a state's noLine removes the base outline: {hover:?}"
+    );
+}
+
+#[test]
+#[ignore = "M108 Part B b7: break-it hunt finding E2"]
+fn hunt0191_e_rect_callout_keeps_its_tail_tip() {
+    use coursecraft_course::ShapeKind;
+    let shapes = r#"<rectCallout g="c1" name="Note"><loc l="100" t="100" r="300" b="200" /><prstGeom><rectCallout><v x="0.8" y="1.12" /></rectCallout></prstGeom><plain>Hi</plain></rectCallout><roundRectCallout g="c2" name="Rounded"><loc l="100" t="250" r="300" b="350" /><prstGeom><roundRectCallout><v x="0.1" y="1.4" /></roundRectCallout></prstGeom><plain>Hi</plain></roundRectCallout>"#;
+    let imported = import_story(&one_slide("", shapes), "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    for (name, expected, kind) in [
+        ("Note", [0.8f32, 1.12], ShapeKind::CalloutRectangle),
+        ("Rounded", [0.1, 1.4], ShapeKind::CalloutRounded),
+    ] {
+        let o = s.objects.iter().find(|o| o.name == name).expect(name);
+        let ObjectKind::Shape { shape, adjust, .. } = &o.kind else {
+            panic!("{name}: a shape")
+        };
+        assert_eq!(*shape, kind);
+        let a = adjust.as_slice();
+        assert!(
+            a.len() >= 2 && (a[0] - expected[0]).abs() < 1e-4 && (a[1] - expected[1]).abs() < 1e-4,
+            "{name}: tail tip from prstGeom v: got {a:?}, expected {expected:?}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "M108 Part B b8: break-it hunt finding E7"]
+fn hunt0191_e_placeholder_by_paragraph_entrance_keeps_sequence_and_starts() {
+    use coursecraft_course::Sequence;
+    let layout = r#"<ph g="phb"><loc l="0" t="0" r="500" b="200" /><animEffect><entr><fade dur="PT0.5S" lvl="txt1" dir="none" /></entr></animEffect><ph type="body" /></ph>"#;
+    let text = esc(
+        r#"<Document><Content><Block><Span Text="First" /><Span Text="&#xA;" /></Block><Block><Span Text="Second" /></Block></Content></Document>"#,
+    );
+    let slide = format!(
+        r#"<textBox g="t1" name="Body"><loc l="10" t="10" r="510" b="110" /><text>{text}</text><parLst><p start="0"><tmCtxLst><paraTmCtx start="1500" /></tmCtxLst></p><p start="6"><tmCtxLst><paraTmCtx start="2500" /></tmCtxLst></p></parLst><ph g="phb" type="body" /></textBox>"#
+    );
+    let c = import_story(&themed_package_with("", "", ["", layout, &slide]), "T")
+        .unwrap()
+        .course;
+    let o = &c.scenes[0].slides[0].objects[0];
+    let entrance = o.entrance.as_ref().expect("inherited entrance");
+    assert_eq!(entrance.effect.id, "fade");
+    assert_eq!(
+        entrance.sequence,
+        Sequence::ByParagraph,
+        "a by-paragraph entrance inherited from the layout placeholder stays by paragraph"
+    );
+    assert_eq!(
+        entrance.paragraph_starts_ms.as_deref(),
+        Some([0, 1000].as_slice())
+    );
+}
+
+#[test]
+#[ignore = "M108 Part B b8: break-it hunt finding E8"]
+fn hunt0191_e_placeholder_text_box_wrap_none_stays_unwrapped() {
+    let layout = r#"<ph g="phb"><loc l="0" t="0" r="500" b="100" /><ph type="body" /></ph>"#;
+    let slide = r#"<ph g="t1" name="Body" wrap="none" autoFit="def"><loc l="0" t="0" r="500" b="100" /><plain>A long line kept on one line</plain><ph g="phb" type="body" /></ph>"#;
+    let c = import_story(&themed_package_with("", "", ["", layout, slide]), "T")
+        .unwrap()
+        .course;
+    let o = &c.scenes[0].slides[0].objects[0];
+    let ObjectKind::Text { style, .. } = &o.kind else {
+        panic!("a text: {:?}", o.kind)
+    };
+    assert!(
+        !style.wrap,
+        "wrap=none without autoFit=resize keeps a placeholder text box on one line"
+    );
+}
+
+fn hunt0191_e_broken_master_package(master: &str, layout: &str, slide: &str) -> Vec<u8> {
+    let rels = |body: &str| {
+        format!(
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{body}</Relationships>"#
+        )
+        .into_bytes()
+    };
+    zip(&[
+        (
+            "_rels/.rels",
+            rels(r#"<Relationship Type="main" Target="/story/story.xml" Id="R1" />"#),
+        ),
+        (
+            "story/story.xml",
+            br#"<story id="p"><sceneLst><scene g="s1" name="S"><sldIdLst><sldId>Rs</sldId></sldIdLst></scene></sceneLst></story>"#.to_vec(),
+        ),
+        (
+            "story/_rels/story.xml.rels",
+            rels(
+                r#"<Relationship Type="slide" Target="/story/slides/slide.xml" Id="Rs" /><Relationship Type="theme" Target="/story/theme/theme.xml" Id="Rt" />"#,
+            ),
+        ),
+        ("story/theme/theme.xml", b"<theme />".to_vec()),
+        (
+            "story/theme/_rels/theme.xml.rels",
+            rels(r#"<Relationship Type="slideMaster" Target="/story/slideMasters/slideMaster.xml" Id="Rm" />"#),
+        ),
+        ("story/slideMasters/slideMaster.xml", master.as_bytes().to_vec()),
+        (
+            "story/slideMasters/_rels/slideMaster.xml.rels",
+            rels(r#"<Relationship Type="slideLayout" Target="/story/slideLayouts/slideLayout.xml" Id="Rl" />"#),
+        ),
+        ("story/slideLayouts/slideLayout.xml", layout.as_bytes().to_vec()),
+        ("story/slides/slide.xml", slide.as_bytes().to_vec()),
+        ("[Content_Types].xml", b"<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\" />".to_vec()),
+    ])
+}
+
+#[test]
+#[ignore = "M108 Part B b7: break-it hunt finding E9"]
+fn hunt0191_e_unreadable_master_or_layout_is_reported() {
+    let good_master = r#"<master g="m1"><shapeLst><rect g="mb" name="Master Box"><loc l="10" t="10" r="110" b="60" /></rect></shapeLst></master>"#;
+    let layout = r#"<layout g="l1" internalG="l2" name="L"><shapeLst /></layout>"#;
+    let slide = format!(
+        r#"<sld g="{SLIDE_A}" layoutG="l2" name="S"><shapeLst><rect g="r1" name="Own"><loc l="0" t="0" r="50" b="50" /></rect></shapeLst></sld>"#
+    );
+    let good = import_story(
+        &hunt0191_e_broken_master_package(good_master, layout, &slide),
+        "T",
+    )
+    .unwrap();
+    assert!(
+        good.course
+            .masters
+            .iter()
+            .any(|m| m.objects.iter().any(|o| o.name == "Master Box")),
+        "baseline: master object on the slide's master"
+    );
+    let broken = import_story(
+        &hunt0191_e_broken_master_package("<master g=\"m1\"><shapeLst><rect", layout, &slide),
+        "T",
+    )
+    .unwrap();
+    assert!(
+        !broken
+            .course
+            .masters
+            .iter()
+            .any(|m| m.objects.iter().any(|o| o.name == "Master Box")),
+        "the damaged master drops its objects"
+    );
+    assert!(
+        broken.report.notes.iter().any(|n| {
+            let d = n.detail.to_ascii_lowercase();
+            d.contains("master") || d.contains("layout") || d.contains("theme")
+        }),
+        "dropping the master's objects must be noted in the report: {:?}",
+        broken.report.notes
+    );
+}
+
+#[test]
+#[ignore = "M108 Part B b8: break-it hunt finding E11"]
+fn hunt0191_e_checkbox_multiple_response_keeps_choice_triggers() {
+    use coursecraft_course::{Action, Event};
+    let shapes = r#"<multiRespIntr g="q" name="Q"><loc l="100" t="100" r="700" b="400" /><intrProps corPts="1" attempts="two" /><childLst><g>a</g><g>b</g></childLst></multiRespIntr>
+<checkBox g="a" parentG="q" name="A"><loc l="100" t="150" r="600" b="190" /><plain>Yes</plain><scoreData correct="true" /><trigLst><trig type="user"><data event="OnClick" action="adjustVar"><other varG="22222222-0000-0000-0000-000000000001" op="add" dblVal="1" /></data><condLst /></trig></trigLst></checkBox>
+<checkBox g="b" parentG="q" name="B"><loc l="100" t="210" r="600" b="250" /><plain>No</plain><scoreData correct="false" /></checkBox>"#;
+    // Use a user variable so the trigger converts.
+    let hash = md5_hex(PNG_1X1);
+    let story = r#"<?xml version="1.0" encoding="utf-8"?><story id="p">
+<varLst><var g="11111111-0000-0000-0000-000000000001" name="Score" dataType="num" val="0" type="user" /></varLst>
+<mediaLst><mediaLst><media g="55555555-0000-0000-0000-000000000001" type="Png" bytes="68"><md5Checksum><stream>HASH</stream></md5Checksum></media></mediaLst></mediaLst>
+<sceneLst><scene g="s1" name="Intro"><sldIdLst><sldId>RslideA</sldId><sldId>RslideB</sldId></sldIdLst></scene></sceneLst>
+<propLst><prop id="15"><sz w="1280" h="720" /></prop></propLst>
+</story>"#.replace("HASH", &hash);
+    let slide = format!(
+        r#"<?xml version="1.0" encoding="utf-8"?><sld g="{SLIDE_A}" name="Q"><shapeLst>{shapes}</shapeLst></sld>"#
+    );
+    let bytes = zip(&[
+        ("story/story.xml", story.into_bytes()),
+        ("_rels/.rels", br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="main" Target="/story/story.xml" Id="R1" /></Relationships>"#.to_vec()),
+        ("story/_rels/story.xml.rels", br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="slide" Target="/story/slides/slide.xml" Id="RslideA" /><Relationship Type="slide" Target="/story/slides/slide2.xml" Id="RslideB" /></Relationships>"#.to_vec()),
+        ("story/slides/slide.xml", slide.into_bytes()),
+        ("story/slides/slide2.xml", slide_b().into_bytes()),
+        ("story/media/R5abcdefghij.jpg", PNG_1X1.to_vec()),
+        ("[Content_Types].xml", b"<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\" />".to_vec()),
+    ]);
+    let imported = import_story(&bytes, "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let q = s.question.as_ref().expect("question");
+    assert_eq!(q.kind, coursecraft_course::QuestionKind::MultipleResponse);
+    let trigger_lost = !s.triggers.iter().any(|t| {
+        matches!(t.when, Event::ChoiceSelected { .. })
+            && matches!(t.action, Action::SetVariable { .. })
+    });
+    if trigger_lost {
+        assert!(
+            imported
+                .report
+                .notes
+                .iter()
+                .any(|n| n.kind == NoteKind::Trigger),
+            "a choice trigger that was not converted must be reported"
+        );
+    }
+}
+
+#[test]
+#[ignore = "M108 Part B b7: break-it hunt finding E10"]
+fn hunt0191_e_missing_slide_part_is_reported_not_silently_skipped() {
+    let hash = md5_hex(PNG_1X1);
+    let only_slide = format!(
+        r#"<?xml version="1.0" encoding="utf-8"?><sld g="{SLIDE_A}" name="One"><shapeLst><rect g="r1" name="Box"><loc l="0" t="0" r="50" b="50" /></rect></shapeLst></sld>"#
+    );
+    let bytes = zip(&[
+        (
+            "story/story.xml",
+            story_xml(&hash, PNG_1X1.len()).into_bytes(),
+        ),
+        (
+            "_rels/.rels",
+            br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="main" Target="/story/story.xml" Id="R1" /></Relationships>"#.to_vec(),
+        ),
+        (
+            "story/_rels/story.xml.rels",
+            br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="slide" Target="/story/slides/slide.xml" Id="RslideA" /><Relationship Type="slide" Target="/story/slides/slide2.xml" Id="RslideB" /></Relationships>"#.to_vec(),
+        ),
+        ("story/slides/slide.xml", only_slide.into_bytes()),
+        ("story/media/R5abcdefghij.jpg", PNG_1X1.to_vec()),
+        (
+            "[Content_Types].xml",
+            b"<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\" />".to_vec(),
+        ),
+    ]);
+    let imported = import_story(&bytes, "T").unwrap();
+    assert_eq!(imported.course.scenes[0].slides.len(), 1);
+    assert!(
+        imported.report.notes.iter().any(|n| {
+            let d = n.detail.to_ascii_lowercase();
+            d.contains("slide") || d.contains("missing") || d.contains("part")
+        }),
+        "the scene lists two slides but the second part is missing; the report must say so: {:?}",
+        imported.report.notes
+    );
+}

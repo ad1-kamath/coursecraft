@@ -1,11 +1,12 @@
 //! Release 0.19.0 step f6: colour wheel drag, locked objects, translated labels.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::PropertiesTab;
 use crate::dock::Panel;
 use crate::panels::{self, Section};
 use crate::test_harness::TestHarness;
 use coursecraft_course::{Course, ObjectKind};
-use egui::{Event, Modifiers, PointerButton};
+use egui::{Event, Key, Modifiers, PointerButton};
 
 fn frames(h: &mut TestHarness, n: usize) {
     for _ in 0..n {
@@ -387,5 +388,77 @@ fn rel0190_f6_locked_table_cell_text_is_disabled_in_properties() {
     assert_eq!(
         unlocked_text, "Changed cell",
         "unlocked table cell text must be editable via the same Properties field"
+    );
+}
+
+/// C11 follow-up: show_slide_options_controls still has a single-slot
+/// action_to_run, so a Slide title edit committed by clicking another control
+/// in the same frame (Hide slide from navigation) is silently dropped.
+#[test]
+#[ignore = "M108 Part B b4: break-it hunt finding F5"]
+fn hunt0191_f_slide_title_blur_and_hide_checkbox_same_frame_both_apply() {
+    let mut h = harness(true, false, "txt1");
+    h.editor.selection.clear_objects();
+    h.editor.ui.feedback_layouts_view = false;
+    h.editor.ui.properties_tab = PropertiesTab::Slide;
+    h.editor.ui.dock.shown_inspector = PropertiesTab::Slide;
+    h.collapse_sections_except(&[Section::SlideGeneral]);
+    h.editor
+        .ui
+        .panels
+        .sections
+        .set_collapsed(Section::SlideGeneral, false);
+    h.editor.ui.panels.focus = None;
+    frames(&mut h, 4);
+    let panel = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Properties)
+        .expect("Properties drawn");
+    let title_row = h
+        .find_text_in("Slide title", panel)
+        .expect("Slide title row");
+    let hide_pos = h
+        .find_text_in("Hide slide from navigation", panel)
+        .expect("Hide slide checkbox");
+    h.click_at(egui::pos2(panel.min.x + 180.0, title_row.y));
+    h.frame(vec![
+        Event::Key {
+            key: Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::COMMAND,
+        },
+        Event::Text("Renamed slide".to_owned()),
+    ]);
+    // Press and release the checkbox in one frame: the title field loses
+    // focus (committing) on the press while the checkbox toggles on release.
+    h.frame(vec![
+        Event::PointerMoved(hide_pos),
+        Event::PointerButton {
+            pos: hide_pos,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        },
+        Event::PointerButton {
+            pos: hide_pos,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        },
+    ]);
+    frames(&mut h, 3);
+    let slide = h.editor.session.course.slide("sl1").expect("slide sl1");
+    assert!(
+        slide.hide_from_menu,
+        "Hide slide from navigation click took effect"
+    );
+    assert_eq!(
+        slide.title.trim(),
+        "Renamed slide",
+        "Slide title edit took effect"
     );
 }

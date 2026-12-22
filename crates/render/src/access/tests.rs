@@ -4422,3 +4422,51 @@ fn m90b_3_captions_and_aa_have_distinct_accessible_names_and_tooltips() {
         course.chrome_string("captionStyle")
     );
 }
+
+#[test]
+#[ignore = "M108 Part B b5: break-it hunt finding B8"]
+fn hunt0191_b_merged_header_cell_access_rect_covers_span() {
+    let table = json!({
+        "id": "scores",
+        "name": "Scores",
+        "kind": {
+            "type": "table",
+            "columns": [0.5, 0.5],
+            "rows": [
+                {
+                    "height": 0.4,
+                    "cells": [
+                        { "text": "Name", "col_span": 2 },
+                        { "text": "" }
+                    ]
+                },
+                {
+                    "height": 0.6,
+                    "cells": [
+                        { "text": "Ada" },
+                        { "text": "10" }
+                    ]
+                }
+            ],
+            "header_row": true
+        },
+        "frame": { "x": 0.0, "y": 0.0, "w": 400.0, "h": 200.0 }
+    });
+    let course = course(json!([{
+        "id": "s1",
+        "title": "Slide",
+        "objects": [table]
+    }]));
+    let player = player(&course);
+    let tree = tree_for(&player, false, false);
+    let header = tree
+        .nodes
+        .iter()
+        .find(|n| n.role == AccessRole::ColumnHeader && n.label == "Name")
+        .expect("merged header column header node");
+    assert!(
+        (header.rect.width() - 400.0).abs() < 0.5,
+        "merged header spans both 200 px columns; accessible rect is {:?}",
+        header.rect
+    );
+}

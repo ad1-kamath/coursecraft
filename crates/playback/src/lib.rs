@@ -4309,6 +4309,8 @@ impl GainRamp {
 mod bughunt_m26_a7_native_video;
 #[cfg(test)]
 mod f23_last_frame_tests;
+#[cfg(test)]
+mod hunt0191_d_tests;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod m85_camera_tests;
 #[cfg(test)]

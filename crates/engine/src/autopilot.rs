@@ -1872,6 +1872,74 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "M108 Part B b3: break-it hunt finding F3"]
+    fn hunt0191_f_fail_learner_skips_hidden_drag_item_when_choosing_a_wrong_answer() {
+        // A legal drag-drop question may contain a hidden (or disabled) object
+        // while a visible wrong drop is available: the fail learner should
+        // drop a visible item on a wrong target instead of trying a hidden
+        // distractor and reporting the course stuck.
+        let course: Course = serde_json::from_value(json!({
+            "schema_version": 1,
+            "id": "dd-hidden-distractor",
+            "title": "DD Hidden Distractor",
+            "slide_size": { "w": 1280, "h": 720 },
+            "player": { "show_submit": true },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Main",
+                "slides": [
+                    {
+                        "id": "s1",
+                        "title": "Sort",
+                        "duration_ms": 5000,
+                        "objects": [
+                            { "id": "ghost", "initial_state": "hidden",
+                              "kind": { "type": "shape", "shape": "rectangle", "fill": "#101010" },
+                              "frame": { "x": 0, "y": 0, "w": 80, "h": 80 } },
+                            { "id": "card",
+                              "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+                              "frame": { "x": 0, "y": 120, "w": 80, "h": 80 } },
+                            { "id": "chip",
+                              "kind": { "type": "shape", "shape": "rectangle", "fill": "#223344" },
+                              "frame": { "x": 0, "y": 240, "w": 80, "h": 80 } },
+                            { "id": "box",
+                              "kind": { "type": "shape", "shape": "rectangle", "fill": "#334455" },
+                              "frame": { "x": 300, "y": 0, "w": 120, "h": 120 } },
+                            { "id": "decoy",
+                              "kind": { "type": "shape", "shape": "rectangle", "fill": "#445566" },
+                              "frame": { "x": 500, "y": 0, "w": 120, "h": 120 } }
+                        ],
+                        "question": {
+                            "kind": "drag_drop",
+                            "prompt": "Sort the cards.",
+                            "choices": [],
+                            "drag_items": [
+                                { "item": "ghost" },
+                                { "item": "card", "target": "box" },
+                                { "item": "chip", "target": "decoy" }
+                            ],
+                            "drop_targets": ["box", "decoy"],
+                            "points": 10,
+                            "attempts": 1
+                        }
+                    },
+                    { "id": "s2", "title": "Done", "duration_ms": 1000 }
+                ]
+            }]
+        }))
+        .expect("parse drag-drop course");
+        assert!(course.is_playable(), "{:?}", course.first_error());
+        let report = prove_course(&course, AutopilotOptions::default()).expect("prove dd");
+        assert!(
+            report.passed,
+            "both learners must complete: {} | stuck: {:?}",
+            report.plain_summary(),
+            report.stuck_slides
+        );
+        assert!(report.stuck_slides.is_empty(), "{:?}", report.stuck_slides);
+    }
+
+    #[test]
     fn m54_i09_autopilot_ignores_expired_objects_and_checks_visible_layer_timed_triggers() {
         let course: Course = serde_json::from_value(json!({
             "schema_version": 1,

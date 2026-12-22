@@ -64,6 +64,8 @@ mod hunt0180_a_tests;
 #[cfg(test)]
 mod hunt0180_b_tests;
 #[cfg(test)]
+mod hunt0191_d_tests;
+#[cfg(test)]
 mod icon_render_tests;
 #[cfg(test)]
 mod issue45_button_label_tests;

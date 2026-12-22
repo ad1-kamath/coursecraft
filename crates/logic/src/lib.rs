@@ -4141,6 +4141,8 @@ mod builtin_tests;
 #[cfg(test)]
 mod f23_media_timeline_tests;
 #[cfg(test)]
+mod hunt0191_d_tests;
+#[cfg(test)]
 mod m100_52_visited_link_tests;
 #[cfg(test)]
 mod m100_s17a_tests;

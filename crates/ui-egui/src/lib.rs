@@ -314,6 +314,10 @@ mod hunt0180_b_tests;
 #[cfg(test)]
 mod hunt0190_d_tests;
 #[cfg(test)]
+mod hunt0191_a_tests;
+#[cfg(test)]
+mod hunt0191_b_tests;
+#[cfg(test)]
 mod i18n_tests;
 #[cfg(test)]
 mod idle_tests;
