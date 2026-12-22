@@ -2841,6 +2841,133 @@ fn apply_state_extra_pending_edits(editor: &mut Editor, actions: Vec<(&'static s
     }
 }
 
+/// The numeric inspector buffers (frame, rotation, opacity, timing) a flush
+/// must not lose when the selection, tab or another control takes over
+/// before Enter/blur committed them. A buffer still equal to the object's
+/// (or the edited state's resolved) value is not an edit.
+fn collect_object_numeric_pending_edits(
+    props: &PropertiesState,
+    slide: &coursecraft_course::Slide,
+    obj: &coursecraft_course::Object,
+    edit_state: Option<&coursecraft_course::StateDef>,
+    state_name: Option<&str>,
+    actions: &mut Vec<(&'static str, Json)>,
+) {
+    let eff_frame = state_name.map_or(obj.frame, |name| obj.resolved_frame(name));
+    if [props.frame_x, props.frame_y, props.frame_w, props.frame_h]
+        .iter()
+        .all(|v| v.is_finite())
+    {
+        let frame = coursecraft_course::Rect {
+            x: props.frame_x.clamp(-20_000.0, 20_000.0),
+            y: props.frame_y.clamp(-20_000.0, 20_000.0),
+            w: props.frame_w.clamp(1.0, 20_000.0),
+            h: props.frame_h.clamp(1.0, 20_000.0),
+        };
+        if frame != eff_frame {
+            if let Some(sname) = state_name {
+                actions.push((
+                    "object.patch_state",
+                    serde_json::json!({
+                        "slide": slide.id,
+                        "object": obj.id,
+                        "name": sname,
+                        "patch": { "frame": frame },
+                    }),
+                ));
+            } else {
+                actions.push((
+                    "object.set_frame",
+                    serde_json::json!({
+                        "slide": slide.id,
+                        "object": obj.id,
+                        "frame": frame,
+                    }),
+                ));
+            }
+        }
+    }
+
+    if props.rotation.is_finite() {
+        let eff_rotation = coursecraft_course::normalize_rotation(
+            edit_state.and_then(|s| s.rotation).unwrap_or(obj.rotation),
+        );
+        let rotation = coursecraft_course::normalize_rotation(props.rotation);
+        if (rotation - eff_rotation).abs() > 0.001 {
+            if let Some(sname) = state_name {
+                actions.push((
+                    "object.patch_state",
+                    serde_json::json!({
+                        "slide": slide.id,
+                        "object": obj.id,
+                        "name": sname,
+                        "patch": { "rotation": rotation },
+                    }),
+                ));
+            } else {
+                actions.push((
+                    "object.set_rotation",
+                    serde_json::json!({
+                        "slide": slide.id,
+                        "object": obj.id,
+                        "degrees": rotation,
+                    }),
+                ));
+            }
+        }
+    }
+
+    if props.opacity.is_finite() {
+        let eff_opacity = coursecraft_course::clamp_opacity(
+            edit_state.and_then(|s| s.opacity).unwrap_or(obj.opacity),
+        );
+        let opacity = coursecraft_course::clamp_opacity(props.opacity);
+        if (opacity - eff_opacity).abs() > 0.001 {
+            if let Some(sname) = state_name {
+                actions.push((
+                    "object.patch_state",
+                    serde_json::json!({
+                        "slide": slide.id,
+                        "object": obj.id,
+                        "name": sname,
+                        "patch": { "opacity": opacity },
+                    }),
+                ));
+            } else {
+                actions.push((
+                    "object.set_opacity",
+                    serde_json::json!({
+                        "slide": slide.id,
+                        "object": obj.id,
+                        "opacity": opacity,
+                    }),
+                ));
+            }
+        }
+    }
+
+    if state_name.is_none() {
+        let timing = coursecraft_course::Timing {
+            start_ms: props.start_ms,
+            end_ms: if props.until_end {
+                None
+            } else {
+                Some(props.end_ms)
+            },
+        };
+        if timing != obj.timing {
+            actions.push((
+                "object.update",
+                serde_json::json!({
+                    "slide": slide.id,
+                    "object": obj.id,
+                    "timing": timing,
+                }),
+            ));
+        }
+    }
+}
+
 fn collect_object_pending_edits(
     props: &PropertiesState,
     slide: &coursecraft_course::Slide,
@@ -2880,6 +3007,8 @@ fn collect_object_pending_edits(
             ));
         }
     }
+
+    collect_object_numeric_pending_edits(props, slide, obj, edit_state, state_name, actions);
 
     match &obj.kind {
         ObjectKind::Text { .. }
@@ -3591,7 +3720,8 @@ pub(crate) fn collect_pending_edits(editor: &Editor, expected_rev: u64) -> Pendi
             ));
         }
         let bg_trimmed = props.slide_background.trim();
-        if bg_trimmed != course.slide_background(slide).0.as_str()
+        if coursecraft_course::normalize_hex(bg_trimmed)
+            != coursecraft_course::normalize_hex(course.slide_background(slide).0.as_str())
             && parse_color(&Color(bg_trimmed.to_owned())).is_some()
         {
             actions.push((
@@ -3622,6 +3752,69 @@ pub(crate) fn collect_pending_edits(editor: &Editor, expected_rev: u64) -> Pendi
                 .iter()
                 .filter_map(|id| slide.object(id).map(|(o, _)| o))
                 .collect();
+            // Numeric multi buffers: the frame fields hold the common value
+            // (empty while mixed), rotation/opacity show the first object's,
+            // so only a buffer different from what was shown is an edit and
+            // a mixed selection stays mixed until then.
+            let set_x = parse_finite(&props.multi_x).map(|v| v.clamp(-20_000.0, 20_000.0));
+            let set_y = parse_finite(&props.multi_y).map(|v| v.clamp(-20_000.0, 20_000.0));
+            let set_w = parse_finite(&props.multi_w).map(|v| v.clamp(1.0, 20_000.0));
+            let set_h = parse_finite(&props.multi_h).map(|v| v.clamp(1.0, 20_000.0));
+            if set_x.is_some() || set_y.is_some() || set_w.is_some() || set_h.is_some() {
+                for object in &objects {
+                    let frame = coursecraft_course::Rect {
+                        x: set_x.unwrap_or(object.frame.x),
+                        y: set_y.unwrap_or(object.frame.y),
+                        w: set_w.unwrap_or(object.frame.w),
+                        h: set_h.unwrap_or(object.frame.h),
+                    };
+                    if frame != object.frame {
+                        actions.push((
+                            "object.set_frame",
+                            serde_json::json!({
+                                "slide": slide.id,
+                                "object": object.id,
+                                "frame": frame,
+                            }),
+                        ));
+                    }
+                }
+            }
+            if props.rotation.is_finite()
+                && let Some(first) = objects.first()
+            {
+                let first_rotation = coursecraft_course::normalize_rotation(first.rotation);
+                let rotation = coursecraft_course::normalize_rotation(props.rotation);
+                if (rotation - first_rotation).abs() > 0.001 {
+                    actions.push((
+                        "object.set_rotation",
+                        serde_json::json!({
+                            "slide": slide.id,
+                            "objects": prev_sel.ids(),
+                            "degrees": rotation,
+                        }),
+                    ));
+                }
+            }
+            if props.opacity.is_finite()
+                && let Some(first) = objects.first()
+            {
+                let opacity = coursecraft_course::clamp_opacity(props.opacity);
+                if (opacity - first.opacity).abs() > 0.001 {
+                    for object in &objects {
+                        if (opacity - object.opacity).abs() > 0.001 {
+                            actions.push((
+                                "object.set_opacity",
+                                serde_json::json!({
+                                    "slide": slide.id,
+                                    "object": object.id,
+                                    "opacity": opacity,
+                                }),
+                            ));
+                        }
+                    }
+                }
+            }
             if let Some(first_group) = objects.first().and_then(|o| o.group.as_deref())
                 && objects
                     .iter()
@@ -3705,6 +3898,11 @@ pub(crate) fn prepare(editor: &mut Editor, ui: &Ui) -> bool {
         .map(|s| s.state_name.clone());
     let selection_changed = editor.ui.properties.last_synced_selection != editor.selection;
     let state_changed = editor.ui.properties.last_synced_editing_state != active_state_name;
+    // A focused numeric field keeps its typed text inside the widget until
+    // it loses focus, so syncing to the new selection now would rebind the
+    // widget before the text is parsed into the old object's value.
+    // Surrender focus and let the panel draw the old selection once more
+    // (see `show_properties_panel`); the sync happens next frame.
     if selection_changed || state_changed {
         editor.flush_panel_edits();
     }
@@ -5265,7 +5463,11 @@ fn show_multi_properties(
                 .custom_formatter(|value, _| format!("{:.0}%", value * 100.0)),
         );
         props.opacity_rect = Some(response.rect);
-        let valid = props.opacity.is_finite();
+        // The slider shows the first object's opacity: only a value
+        // different from that is an edit, so an unchanged commit must not
+        // flatten a mixed selection.
+        let valid = props.opacity.is_finite()
+            && (coursecraft_course::clamp_opacity(props.opacity) - orig_opacity).abs() > 0.001;
         let mut op_val = props.opacity;
         let phase = crate::drag_preview::handle_drag_many(
             ui,
@@ -5610,8 +5812,7 @@ fn show_object_properties(
                 .unwrap_or(obj.opacity);
             let mut op_val = props.opacity;
             let clamped = coursecraft_course::clamp_opacity(op_val);
-            let valid = op_val.is_finite()
-                && ((clamped - base_or_curr).abs() > 0.001 || state_ctx_ref.is_some());
+            let valid = op_val.is_finite() && (clamped - base_or_curr).abs() > 0.001;
             let phase = crate::drag_preview::handle_drag(
                 ui,
                 &response,
@@ -6051,7 +6252,7 @@ fn show_object_properties(
                     props.path_outline_width = width_val;
                     let valid = width_val.is_finite()
                         && (0.0..=50.0).contains(&width_val)
-                        && ((width_val - orig_w).abs() > f32::EPSILON || state_ctx_ref.is_some());
+                        && (width_val - orig_w).abs() > f32::EPSILON;
                     let build_cmd = |p: &PropertiesState| {
                         let out = outline_json(
                             &p.path_outline_color,

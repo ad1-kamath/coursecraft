@@ -751,6 +751,72 @@ fn slot_hex(draft: &str) -> Option<String> {
         .flatten()
 }
 
+/// Buffered theme colours (the slot hex fields and the player bar/accent
+/// fields) that were typed but not yet committed, collected against the
+/// pre-flush course snapshot so switching tabs or selection does not
+/// discard them. A draft still equal to the slot's stored (or automatic)
+/// colour makes no command.
+pub(crate) fn collect_pending_edits(
+    editor: &crate::Editor,
+    expected_rev: u64,
+) -> Vec<(&'static str, serde_json::Value)> {
+    let state = &editor.ui.theme_dialog;
+    if !state.last_synced_revision.is(expected_rev) {
+        return Vec::new();
+    }
+    let course = &editor.session.course;
+    let mut actions: Vec<(&'static str, serde_json::Value)> = Vec::new();
+    let recolor = !state.keep_matching_uses;
+    for (index, slot) in ALL_THEME_COLOR_SLOTS.into_iter().enumerate() {
+        let Some(color) = slot_hex(&state.slot_drafts[index]) else {
+            continue;
+        };
+        let model = course
+            .theme
+            .slot(slot)
+            .cloned()
+            .unwrap_or_else(|| course.theme.effective_slot(slot));
+        let model_hex = coursecraft_course::normalize_hex(&model.0);
+        if Some(&color) != model_hex.as_ref() {
+            actions.push((
+                "theme.set_color_slot",
+                serde_json::json!({
+                    "slot": slot.key(), "color": color, "recolor": recolor,
+                }),
+            ));
+        }
+    }
+
+    let mut patch = serde_json::Map::new();
+    for (key, draft, saved) in [
+        (
+            "bar",
+            state.bar.as_str(),
+            course.theme.player.bar.0.as_str(),
+        ),
+        (
+            "bar_text",
+            state.bar_text.as_str(),
+            course.theme.player.bar_text.0.as_str(),
+        ),
+        (
+            "accent",
+            state.accent.as_str(),
+            course.theme.accent.0.as_str(),
+        ),
+    ] {
+        let trimmed = draft.trim();
+        if trimmed != saved && coursecraft_course::normalize_hex(trimmed).is_some() {
+            patch.insert(key.to_owned(), serde_json::json!(trimmed));
+        }
+    }
+    if !patch.is_empty() {
+        actions.push(("course.set_theme", serde_json::Value::Object(patch)));
+    }
+
+    actions
+}
+
 fn slot_color_is_shared(theme: &Theme, slot: Slot, old: &str) -> bool {
     ALL_THEME_COLOR_SLOTS
         .into_iter()

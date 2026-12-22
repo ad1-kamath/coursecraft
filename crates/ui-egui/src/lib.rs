@@ -4215,10 +4215,23 @@ impl Editor {
         let question = question::collect_pending_edits(self, expected_rev);
         let form = question_form::collect_pending_edits(self, expected_rev);
         let states = states::collect_pending_edits(self, expected_rev);
+        let course_settings = course_settings::collect_pending_edits(self, expected_rev);
+        let theme = theme_dialog::collect_pending_edits(self, expected_rev);
         properties::apply_pending_edits(self, props);
         question::apply_pending_edits(self, question);
         question_form::apply_pending_edits(self, form);
         states::apply_pending_edits(self, states);
+        for actions in [course_settings, theme] {
+            if actions.len() > 1 {
+                let steps: Vec<(String, Json)> = actions
+                    .into_iter()
+                    .map(|(cmd, params)| (cmd.to_owned(), params))
+                    .collect();
+                self.run_batch(&steps);
+            } else if let Some((cmd, params)) = actions.into_iter().next() {
+                self.run(cmd, params);
+            }
+        }
     }
 
     /// Flush any in-progress inline or panel edits into the course session.

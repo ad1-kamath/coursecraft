@@ -30,7 +30,6 @@ pub(super) fn show_object_a11y(
         return;
     };
     let props = &mut editor.ui.properties;
-    let mut action_to_run: Option<(&'static str, Json)> = None;
     let mut bulk_alt = false;
 
     match rows {
@@ -48,7 +47,7 @@ pub(super) fn show_object_a11y(
                     } else {
                         Json::String(props.description.trim().to_owned())
                     };
-                    action_to_run = Some((
+                    actions_to_run.push((
                         "object.update",
                         json!({ "slide": slide.id, "object": obj.id, "description": value }),
                     ));
@@ -56,7 +55,7 @@ pub(super) fn show_object_a11y(
             });
             inspector_row(ui, "Decorative", |ui| {
                 if ui.checkbox(&mut props.decorative, "").changed() {
-                    action_to_run = Some((
+                    actions_to_run.push((
                         "object.update",
                         json!({ "slide": slide.id, "object": obj.id, "decorative": props.decorative }),
                     ));
@@ -71,7 +70,7 @@ pub(super) fn show_object_a11y(
                     crate::grid_panel::committed_drag(ui, id, current, |d| d.speed(1.0));
                 if let Some(order) = committed {
                     props.focus_order = Some(order);
-                    action_to_run = Some((
+                    actions_to_run.push((
                         "object.update",
                         json!({ "slide": slide.id, "object": obj.id, "focus_order": order }),
                     ));
@@ -82,7 +81,7 @@ pub(super) fn show_object_a11y(
                     .clicked()
                 {
                     props.focus_order = None;
-                    action_to_run = Some((
+                    actions_to_run.push((
                         "object.update",
                         json!({ "slide": slide.id, "object": obj.id, "focus_order": Json::Null }),
                     ));
@@ -96,9 +95,6 @@ pub(super) fn show_object_a11y(
         }
     }
 
-    if let Some(act) = action_to_run {
-        actions_to_run.push(act);
-    }
     if bulk_alt {
         editor.open_alt_text_dialog();
     }

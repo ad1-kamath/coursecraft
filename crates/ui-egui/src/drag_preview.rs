@@ -348,7 +348,17 @@ pub(crate) fn track_drag_value<N: Copy + PartialEq + Send + Sync + 'static>(
             }
             return DragPhase::Cancelled;
         }
-        return DragPhase::Commit;
+        // Releasing without moving or changing anything is not an edit.
+        // A changed value commits even when it lands back on the numeric
+        // origin (a mixed field's placeholder), because typing into the
+        // field is the change; callers still gate on the real old value.
+        let changed = state.as_ref().is_some_and(|s| s.dirty)
+            || *value != state.as_ref().map_or(original, |s| s.origin);
+        return if changed {
+            DragPhase::Commit
+        } else {
+            DragPhase::Idle
+        };
     }
 
     let enter = resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -370,7 +380,15 @@ pub(crate) fn track_drag_value<N: Copy + PartialEq + Send + Sync + 'static>(
             }
             return DragPhase::Cancelled;
         }
-        return DragPhase::Commit;
+        // Enter or blur without changing the value is not an edit (see the
+        // drag-stopped case above for why `dirty` counts as a change).
+        let changed = state.as_ref().is_some_and(|s| s.dirty)
+            || *value != state.as_ref().map_or(original, |s| s.origin);
+        return if changed {
+            DragPhase::Commit
+        } else {
+            DragPhase::Idle
+        };
     }
 
     if resp.has_focus() {

@@ -1942,6 +1942,99 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
     }
 }
 
+/// Buffered Course texts (title/ID/language, caption colours, label drafts,
+/// passing percent) that were typed but not yet committed, collected against
+/// the pre-flush course snapshot so switching tabs or selection does not
+/// discard them. Unchanged buffers make no command.
+pub(crate) fn collect_pending_edits(
+    editor: &crate::Editor,
+    expected_rev: u64,
+) -> Vec<(&'static str, serde_json::Value)> {
+    let state = &editor.ui.course_settings;
+    if !state.last_synced_revision.is(expected_rev) {
+        return Vec::new();
+    }
+    let course = &editor.session.course;
+    let mut actions: Vec<(&'static str, serde_json::Value)> = Vec::new();
+
+    let tag = state.language.trim();
+    let language_valid = tag.is_empty() || coursecraft_course::is_language_tag_valid(tag);
+    let language_changed = language_valid && Some(tag) != course.language.as_deref();
+    let title_changed = !state.title.trim().is_empty() && state.title.trim() != course.title;
+    let id_changed = state.id.trim() != course.id;
+    if title_changed || id_changed || language_changed {
+        let language = if !language_valid {
+            course
+                .language
+                .clone()
+                .map_or(serde_json::Value::Null, serde_json::Value::String)
+        } else if tag.is_empty() {
+            serde_json::Value::Null
+        } else {
+            serde_json::json!(tag)
+        };
+        actions.push((
+            "course.update",
+            serde_json::json!({
+                "title": state.title.trim(),
+                "id": state.id.trim(),
+                "language": language,
+            }),
+        ));
+    }
+
+    let mut caption_patch = serde_json::Map::new();
+    if let Some(hex) = caption_hex(&state.caption_text)
+        && hex != course.player.caption_style.text_color
+    {
+        caption_patch.insert("text_color".to_owned(), serde_json::json!(hex));
+    }
+    if let Some(hex) = caption_hex(&state.caption_background)
+        && hex != course.player.caption_style.background_color
+    {
+        caption_patch.insert("background_color".to_owned(), serde_json::json!(hex));
+    }
+    if !caption_patch.is_empty() {
+        actions.push((
+            "course.set_player",
+            serde_json::json!({ "caption_style": caption_patch }),
+        ));
+    }
+
+    let mut strings = serde_json::Map::new();
+    for &(key, english) in coursecraft_course::CHROME_STRINGS {
+        let Some(draft) = state.label_drafts.get(key) else {
+            continue;
+        };
+        let current = course.strings.get(key).map(String::as_str).unwrap_or("");
+        if draft.as_str() == current {
+            continue;
+        }
+        if draft.trim().is_empty() || draft.as_str() == english {
+            if course.strings.contains_key(key) {
+                strings.insert(key.to_owned(), serde_json::Value::Null);
+            }
+        } else {
+            strings.insert(key.to_owned(), serde_json::json!(draft));
+        }
+    }
+    if !strings.is_empty() {
+        actions.push((
+            "course.set_strings",
+            serde_json::json!({ "strings": strings }),
+        ));
+    }
+
+    if state.quiz_enabled && Some(state.passing_percent) != course.quiz.map(|q| q.passing_percent) {
+        actions.push((
+            "course.set_quiz",
+            serde_json::json!({ "passing_percent": state.passing_percent }),
+        ));
+    }
+
+    actions
+}
+
 pub(crate) fn apply_string_updates(
     editor: &mut crate::Editor,
     reset_all: bool,

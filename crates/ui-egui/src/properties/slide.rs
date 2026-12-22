@@ -635,11 +635,12 @@ pub(super) fn show_slide_tab(
                     show_master_picker_row(editor, ui, &slide_id, actions_to_run);
                 }
                 if let Some(slide) = editor.session.course.slide(&slide_id) {
-                    if let Some(act) =
-                        show_slide_options_controls(&mut editor.ui.properties, slide, ui, is_master)
-                    {
-                        actions_to_run.push(act);
-                    }
+                    actions_to_run.extend(show_slide_options_controls(
+                        &mut editor.ui.properties,
+                        slide,
+                        ui,
+                        is_master,
+                    ));
                     if !is_master {
                         show_slide_cursor_row(slide, ui, &mut mouse_requested);
                     }
@@ -668,21 +669,25 @@ pub(super) fn show_slide_tab(
                 let Some(slide) = editor.session.course.slide(&slide_id) else {
                     return;
                 };
-                let act = match rows {
-                    SectionRows::Common => {
-                        show_slide_background_controls(&mut editor.ui.properties, slide, ui)
-                    }
+                let effective_bg = editor.session.course.slide_background(slide).0.clone();
+                let acts = match rows {
+                    SectionRows::Common => show_slide_background_controls(
+                        &mut editor.ui.properties,
+                        slide,
+                        &effective_bg,
+                        ui,
+                    ),
                     SectionRows::More => {
                         let has_master = slide
                             .master
                             .as_deref()
                             .is_some_and(|id| editor.session.course.master(id).is_some());
                         show_hide_master_graphics_row(slide, ui, has_master)
+                            .into_iter()
+                            .collect()
                     }
                 };
-                if let Some(act) = act {
-                    actions_to_run.push(act);
-                }
+                actions_to_run.extend(acts);
             },
         );
     }
@@ -819,8 +824,8 @@ fn show_slide_options_controls(
     slide: &coursecraft_course::Slide,
     ui: &mut Ui,
     is_master: bool,
-) -> Option<(&'static str, Json)> {
-    let mut action_to_run = None;
+) -> Vec<(&'static str, Json)> {
+    let mut actions_to_run = Vec::new();
 
     inspector_row(ui, "Slide title", |ui| {
         let rem_w = ui.available_width().max(30.0);
@@ -835,7 +840,7 @@ fn show_slide_options_controls(
             && !props.slide_title.trim().is_empty()
             && props.slide_title.trim() != slide.title
         {
-            action_to_run = Some((
+            actions_to_run.push((
                 "slide.update",
                 serde_json::json!({
                     "slide": slide.id,
@@ -859,7 +864,7 @@ fn show_slide_options_controls(
             if (r.drag_stopped() || r.lost_focus() || enter)
                 && props.slide_duration_ms != slide.duration_ms
             {
-                action_to_run = Some((
+                actions_to_run.push((
                     "slide.update",
                     serde_json::json!({
                         "slide": slide.id,
@@ -895,7 +900,7 @@ fn show_slide_options_controls(
                     RevisitMode::Reset => "reset",
                     RevisitMode::Resume => "resume",
                 };
-                action_to_run = Some((
+                actions_to_run.push((
                     "slide.update",
                     serde_json::json!({
                         "slide": slide.id,
@@ -913,7 +918,7 @@ fn show_slide_options_controls(
                     "Leaves the slide out of the player's slide menu; it still plays in order"
                 ));
             if resp.changed() {
-                action_to_run = Some((
+                actions_to_run.push((
                     "slide.update",
                     serde_json::json!({
                         "slide": slide.id,
@@ -924,7 +929,7 @@ fn show_slide_options_controls(
         });
     }
 
-    action_to_run
+    actions_to_run
 }
 
 /// General › More…: "Use the title on the slide", for a slide whose title box or question
@@ -1019,24 +1024,29 @@ fn show_hide_master_graphics_row(
 fn show_slide_background_controls(
     props: &mut PropertiesState,
     slide: &coursecraft_course::Slide,
+    effective_bg: &str,
     ui: &mut Ui,
-) -> Option<(&'static str, Json)> {
-    let mut action_to_run = None;
+) -> Vec<(&'static str, Json)> {
+    let mut actions_to_run = Vec::new();
     inspector_row(ui, "Background", |ui| {
         let (cr, valid_color) =
             show_color_field(ui, "", &mut props.slide_background, "prop_slide_bg");
-        if is_committed(&cr, ui)
-            && valid_color
-            && slide.background.as_ref().map(|c| c.0.as_str())
-                != Some(props.slide_background.trim())
-        {
-            action_to_run = Some((
-                "slide.set_background",
-                serde_json::json!({
-                    "slide": slide.id,
-                    "background": props.slide_background.trim(),
-                }),
-            ));
+        if is_committed(&cr, ui) && valid_color {
+            let typed = props.slide_background.trim();
+            let typed_hex = coursecraft_course::normalize_hex(typed);
+            let effective_hex = coursecraft_course::normalize_hex(effective_bg);
+            // The field shows the effective background (theme or master), so
+            // committing it unchanged must not write an explicit slide
+            // background that detaches the slide from it.
+            if typed_hex != effective_hex {
+                actions_to_run.push((
+                    "slide.set_background",
+                    serde_json::json!({
+                        "slide": slide.id,
+                        "background": typed,
+                    }),
+                ));
+            }
         }
     });
     // On its own row: beside the colour field it overflows the panel.
@@ -1045,7 +1055,7 @@ fn show_slide_background_controls(
     if slide.background.is_some() || slide.background_fill.is_some() {
         inspector_row(ui, "", |ui| {
             if ui.button(crate::tl!("Use theme")).clicked() {
-                action_to_run = Some((
+                actions_to_run.push((
                     "slide.set_background",
                     serde_json::json!({
                         "slide": slide.id,
@@ -1056,7 +1066,7 @@ fn show_slide_background_controls(
             }
         });
     }
-    action_to_run
+    actions_to_run
 }
 
 fn show_slide_player_chrome_controls(

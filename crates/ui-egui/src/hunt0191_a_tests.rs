@@ -269,7 +269,6 @@ fn hunt0191_a_table_cell_buffers_stale_after_undo() {
 /// Typing a slide title then clicking "Hide slide from navigation" in the
 /// same frame drops the title edit.
 #[test]
-#[ignore = "M108 Part B b4: break-it hunt finding A5"]
 fn hunt0191_a_slide_title_dropped_when_hide_clicked_same_frame() {
     let mut h = harness(two_shape_course());
     h.editor.ui.properties_tab = PropertiesTab::Slide;
@@ -313,7 +312,6 @@ fn hunt0191_a_slide_title_dropped_when_hide_clicked_same_frame() {
 /// Typing an object's accessible description then clicking Decorative in the
 /// same frame drops the description edit.
 #[test]
-#[ignore = "M108 Part B b4: break-it hunt finding A6"]
 fn hunt0191_a_a11y_description_dropped_when_decorative_clicked_same_frame() {
     let mut h = harness(two_shape_course());
     h.editor.selection.object = Some("a".to_owned());
@@ -360,7 +358,6 @@ fn hunt0191_a_a11y_description_dropped_when_decorative_clicked_same_frame() {
 /// field and pressing Enter unchanged silently flattens both to the first
 /// object's rotation and adds an undo step.
 #[test]
-#[ignore = "M108 Part B b4: break-it hunt finding A3"]
 fn hunt0191_a_multi_rotation_unchanged_commit_flattens_rotations() {
     let mut h = harness(two_shape_course());
     h.editor.selection.set_many(["a", "b"]);
@@ -404,7 +401,6 @@ fn hunt0191_a_multi_rotation_unchanged_commit_flattens_rotations() {
 /// With two objects at different opacities selected, clicking the Opacity
 /// slider handle without moving it flattens every object to the first's.
 #[test]
-#[ignore = "M108 Part B b4: break-it hunt finding A4"]
 fn hunt0191_a_multi_opacity_enter_unchanged_flattens_opacity() {
     let mut h = harness(two_shape_course());
     h.editor.selection.set_many(["a", "b"]);
@@ -447,7 +443,6 @@ fn hunt0191_a_multi_opacity_enter_unchanged_flattens_opacity() {
 /// Typing a new object width in Properties and clicking another object on
 /// the canvas must commit the width before the selection changes.
 #[test]
-#[ignore = "M108 Part B b4: break-it hunt finding A2"]
 fn hunt0191_a_size_edit_lost_when_clicking_another_object() {
     let mut h = harness(two_shape_course());
     h.editor.selection.object = Some("a".to_owned());
@@ -458,6 +453,9 @@ fn hunt0191_a_size_edit_lost_when_clicking_another_object() {
     let panel = properties_rect(&h);
     let _ = h.scroll_right_panel_to("Size");
     h.idle_frame();
+    // Let the panel's scroll settle before aiming at the field, so the
+    // click lands on W rather than on whatever scrolls under it.
+    frames(&mut h, 16);
     let width_field = h
         .find_text_in("120 px", panel)
         .or_else(|| h.find_text_in("120", panel))
@@ -493,7 +491,7 @@ fn hunt0191_a_size_edit_lost_when_clicking_another_object() {
 /// Typing a Course ID in Properties › Course and clicking another Properties
 /// tab without pressing Enter must still save the edit.
 #[test]
-#[ignore = "M108 Part B b4: break-it hunt finding A7"]
+
 fn hunt0191_a_course_id_lost_on_properties_tab_click() {
     let mut h = harness(two_shape_course());
     h.editor.ui.properties_tab = PropertiesTab::Course;
@@ -535,7 +533,7 @@ fn hunt0191_a_course_id_lost_on_properties_tab_click() {
 /// Typing a valid custom colour in Properties › Course › Theme and clicking
 /// another Properties tab must save the slot colour.
 #[test]
-#[ignore = "M108 Part B b4: break-it hunt finding A7"]
+
 fn hunt0191_a_theme_slot_hex_lost_on_properties_tab_click() {
     let mut h = harness(two_shape_course());
     h.editor.ui.properties_tab = PropertiesTab::Course;
@@ -584,7 +582,6 @@ fn hunt0191_a_theme_slot_hex_lost_on_properties_tab_click() {
 /// In Edit-State Mode, focusing the Opacity value box and pressing Enter
 /// unchanged must not add an opacity override to the state or an undo step.
 #[test]
-#[ignore = "M108 Part B b4: break-it hunt finding A8"]
 fn hunt0191_a_state_edit_opacity_unchanged_commit_adds_override() {
     let mut h = harness(two_shape_course());
     h.editor.enter_edit_state("sl1", "a", "Hover");
@@ -633,7 +630,6 @@ fn hunt0191_a_state_edit_opacity_unchanged_commit_adds_override() {
 /// and pressing Enter unchanged must not write an explicit slide background
 /// override that detaches the slide from the theme.
 #[test]
-#[ignore = "M108 Part B b4: break-it hunt finding A9"]
 fn hunt0191_a_slide_background_unchanged_commit_overrides_theme() {
     let mut h = harness(two_shape_course());
     h.editor.ui.properties_tab = PropertiesTab::Slide;

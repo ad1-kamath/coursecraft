@@ -395,7 +395,6 @@ fn rel0190_f6_locked_table_cell_text_is_disabled_in_properties() {
 /// action_to_run, so a Slide title edit committed by clicking another control
 /// in the same frame (Hide slide from navigation) is silently dropped.
 #[test]
-#[ignore = "M108 Part B b4: break-it hunt finding F5"]
 fn hunt0191_f_slide_title_blur_and_hide_checkbox_same_frame_both_apply() {
     let mut h = harness(true, false, "txt1");
     h.editor.selection.clear_objects();
