@@ -105,13 +105,35 @@ fn a_line_emptied_by_tag_stripping_does_not_split_the_cue() {
 
 #[test]
 fn a_huge_line_of_open_angle_brackets_is_read_in_linear_time() {
-    let mut input = b"00:00:00,000 --> 00:00:01,000\n".to_vec();
-    input.extend(std::iter::repeat_n(b'<', MAX_INPUT_BYTES - 64));
-    let started = std::time::Instant::now();
-    let cues = parse_srt(&input).expect("cues");
-    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    let header = b"00:00:00,000 --> 00:00:01,000\n";
+    let input_of = |brackets: usize| {
+        let mut input = header.to_vec();
+        input.extend(std::iter::repeat_n(b'<', brackets));
+        input
+    };
+    let cues = parse_srt(&input_of(MAX_INPUT_BYTES - 64)).expect("cues");
     assert_eq!(cues.len(), 1);
     assert!(cues.first().is_some_and(|c| c.text.starts_with("<<<<")));
+
+    // Growth, not a wall-clock limit: four times the brackets must not take
+    // more than about eight times as long (best of 3, tiny times floored).
+    let measure = |brackets: usize| {
+        let input = input_of(brackets);
+        (0..3)
+            .map(|_| {
+                let started = std::time::Instant::now();
+                let _ = parse_srt(&input).expect("cues");
+                started.elapsed()
+            })
+            .min()
+            .unwrap_or_default()
+    };
+    let small = measure((MAX_INPUT_BYTES - 64) / 4).max(std::time::Duration::from_millis(5));
+    let large = measure(MAX_INPUT_BYTES - 64).max(std::time::Duration::from_millis(5));
+    assert!(
+        large <= small * 8,
+        "parsing grew faster than the line: quarter size took {small:?}, full size took {large:?}"
+    );
 }
 
 #[test]

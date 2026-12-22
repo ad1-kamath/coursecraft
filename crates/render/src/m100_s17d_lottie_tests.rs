@@ -669,8 +669,11 @@ fn m100_s17d_hostile_masks_stay_bounded_and_unmasked_perf_unchanged() {
         }
     }
     let elapsed = t0.elapsed();
+    // Hang guard only (the whole test ran in a fraction of a second here):
+    // the frame-for-frame equality above is what proves the unmasked path
+    // is unchanged; frame-time budgets live in the release perf tests.
     assert!(
-        elapsed.as_secs_f64() < 2.0,
+        elapsed.as_secs_f64() < 10.0,
         "400 unmasked frames took too long: {elapsed:?}"
     );
 }

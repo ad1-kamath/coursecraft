@@ -1182,8 +1182,10 @@ fn m53_b49_save_to_read_only_folder_fails_fast_without_sync_lock_message() {
     let err = result.expect_err("saving to a read-only folder must fail");
     assert_eq!(err.kind(), std::io::ErrorKind::PermissionDenied);
     assert_ne!(err.to_string(), LOCKED_MESSAGE);
+    // Hang guard only: the error kind and message above are what prove the
+    // save did not fall into the sync-lock retry sleeps.
     assert!(
-        elapsed < Duration::from_secs(1),
+        elapsed < Duration::from_secs(10),
         "read-only folder error must not sleep for sync-lock retries (took {elapsed:?})"
     );
 }

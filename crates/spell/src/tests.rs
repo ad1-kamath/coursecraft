@@ -1,5 +1,5 @@
 use std::collections::BTreeSet;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::{Misspelling, Speller};
 
@@ -215,15 +215,26 @@ fn five_thousand_words_check_quickly() {
     let paragraph = "This is a short paragraph with several common words that are spelled correctly and one teh mistake here and there. ";
     let text = paragraph.repeat(250);
     assert!(text.split_whitespace().count() >= 5_000);
+    assert_eq!(speller.misspellings(&text).len(), 250);
 
-    let started = Instant::now();
-    let found = speller.misspellings(&text);
-    let elapsed = started.elapsed();
-    assert_eq!(found.len(), 250);
+    // Growth, not a wall-clock limit: checking four times the text must not
+    // take more than about eight times as long (best of 3, tiny times floored).
+    let measure = |repeats: usize| {
+        let text = paragraph.repeat(repeats);
+        (0..3)
+            .map(|_| {
+                let started = Instant::now();
+                let _ = speller.misspellings(&text);
+                started.elapsed()
+            })
+            .min()
+            .unwrap_or_default()
+    };
+    let small = measure(62).max(Duration::from_millis(5));
+    let large = measure(250).max(Duration::from_millis(5));
     assert!(
-        elapsed.as_millis() < 200,
-        "spell check took {} ms",
-        elapsed.as_millis()
+        large <= small * 8,
+        "spell check grew faster than the text: 62 repeats took {small:?}, 250 repeats took {large:?}"
     );
 }
 

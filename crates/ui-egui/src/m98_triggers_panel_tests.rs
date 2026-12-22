@@ -532,6 +532,7 @@ fn m98_m5_paste_onto_500_objects_stays_fast() {
     }))
     .expect("course");
 
+    let base_course = course.clone();
     let mut h = TestHarness::new(course);
     h.editor.selection.slide = "s1".into();
     let all_triggers = h
@@ -552,19 +553,33 @@ fn m98_m5_paste_onto_500_objects_stays_fast() {
         5 + 499
     );
 
-    // 5 triggers onto 195 objects.
-    h.editor.selection.object = Some("obj-1".into());
-    h.editor.selection.also = (2..196).map(|i| format!("obj-{i}")).collect();
-    let start = std::time::Instant::now();
-    crate::triggers::paste_triggers_from(&mut h.editor, "s1", None, &all_triggers);
-    let elapsed = start.elapsed();
-    assert_eq!(
-        h.editor.session.course.slide("s1").unwrap().triggers.len(),
-        5 + 499 + 5 * 195
-    );
+    // Growth, not a wall-clock limit: pasting the same 5 triggers onto four
+    // times as many objects must not take more than about eight times as
+    // long (best of 3 on a fresh harness each time, tiny times floored).
+    let measure = |targets: usize| {
+        (0..3)
+            .map(|_| {
+                let mut h = TestHarness::new(base_course.clone());
+                h.editor.selection.slide = "s1".into();
+                h.editor.selection.object = Some("obj-1".into());
+                h.editor.selection.also = (2..2 + targets).map(|i| format!("obj-{i}")).collect();
+                let started = std::time::Instant::now();
+                crate::triggers::paste_triggers_from(&mut h.editor, "s1", None, &all_triggers);
+                let elapsed = started.elapsed();
+                assert_eq!(
+                    h.editor.session.course.slide("s1").unwrap().triggers.len(),
+                    5 + 5 * (targets + 1)
+                );
+                elapsed
+            })
+            .min()
+            .unwrap_or_default()
+    };
+    let small = measure(49).max(std::time::Duration::from_millis(5));
+    let large = measure(195).max(std::time::Duration::from_millis(5));
     assert!(
-        elapsed.as_millis() < 500,
-        "pasting 5 triggers onto 195 objects took {elapsed:?}"
+        large <= small * 8,
+        "pasting grew faster than the targets: 49 objects took {small:?}, 195 took {large:?}"
     );
 }
 

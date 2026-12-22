@@ -1634,8 +1634,10 @@ mod tests {
                 "one slot per display word for {} chars",
                 sentence.chars().count()
             );
+            // Hang guard only: these cases ran in well under a second here
+            // in a debug build; the growth check below pins the scaling.
             assert!(
-                elapsed < std::time::Duration::from_secs(1),
+                elapsed < std::time::Duration::from_secs(10),
                 "G2P on {} chars took {elapsed:?}",
                 sentence.chars().count()
             );
@@ -1646,6 +1648,28 @@ mod tests {
                 Err(KokoroError::Cancelled)
             );
         }
+
+        // Growth, not a wall-clock limit: four times the bracket run must
+        // not take more than about eight times as long (best of 3, tiny
+        // times floored). A rescanning markup scan grows sixteen-fold here.
+        let measure = |brackets: usize| {
+            let sentence = "(".repeat(brackets);
+            let display: Vec<&str> = sentence.split_whitespace().collect();
+            (0..3)
+                .map(|_| {
+                    let started = std::time::Instant::now();
+                    let _ = sentence_phonemes(&g2p, &sentence, &display).expect("phonemes");
+                    started.elapsed()
+                })
+                .min()
+                .unwrap_or_default()
+        };
+        let small = measure(1_000).max(std::time::Duration::from_millis(5));
+        let large = measure(4_000).max(std::time::Duration::from_millis(5));
+        assert!(
+            large <= small * 8,
+            "G2P grew faster than the run: 1000 brackets took {small:?}, 4000 took {large:?}"
+        );
     }
 
     /// Runs the real model: a word longer than one chunk gets one

@@ -212,28 +212,43 @@ fn m105_s3_validation_warns_on_missing_layer_and_missing_reply_parent() {
 
 #[test]
 fn m105_b4_long_reply_chain_validation_is_not_quadratic() {
-    // 100,000 chained replies, child before parent (the order a CSV
-    // round trip can produce): cycle checking must stay near-linear and
-    // finish well under a second in a debug build.
-    let mut course = course_with("[]");
-    let n = 100_000usize;
-    for i in 0..n {
-        let mut c = comment(&format!("c{i}"));
-        if i + 1 < n {
-            c.reply_to = Some(format!("c{}", i + 1));
+    // Chained replies, child before parent (the order a CSV round trip can
+    // produce): cycle checking must stay near-linear. Growth, not a
+    // wall-clock limit: four times the chain must not take more than about
+    // eight times as long (best of 3, tiny times floored).
+    let chain = |n: usize| {
+        let mut course = course_with("[]");
+        for i in 0..n {
+            let mut c = comment(&format!("c{i}"));
+            if i + 1 < n {
+                c.reply_to = Some(format!("c{}", i + 1));
+            }
+            course.comments.push(c);
         }
-        course.comments.push(c);
-    }
-    let started = std::time::Instant::now();
-    let issues = course.validate();
-    let elapsed = started.elapsed();
-    eprintln!("validated {n}-comment reply chain in {elapsed:?}");
+        course
+    };
+    let measure = |course: &Course| {
+        (0..3)
+            .map(|_| {
+                let started = std::time::Instant::now();
+                let _ = course.validate();
+                started.elapsed()
+            })
+            .min()
+            .unwrap_or_default()
+    };
+    let small_course = chain(25_000);
+    let large_course = chain(100_000);
+    let issues = large_course.validate();
     assert!(
         issues.iter().all(|i| i.severity != Severity::Error),
         "{issues:?}"
     );
+    let small = measure(&small_course).max(std::time::Duration::from_millis(10));
+    let large = measure(&large_course).max(std::time::Duration::from_millis(10));
+    eprintln!("validated 100000-comment reply chain in {large:?} (best of 3)");
     assert!(
-        elapsed < std::time::Duration::from_secs(5),
-        "validation of a {n}-comment reply chain took {elapsed:?}"
+        large <= small * 8,
+        "validation grew faster than the chain: 25000 comments took {small:?}, 100000 took {large:?}"
     );
 }

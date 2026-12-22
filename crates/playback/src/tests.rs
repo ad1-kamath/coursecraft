@@ -332,8 +332,10 @@ mod sound_tests {
             crate::media_duration_ms(MediaKind::Audio, "big.wav", &big),
             Some(expected)
         );
+        // Hang guard only (measured near-instant here): the header value
+        // above is what proves the probe never decodes.
         assert!(
-            started.elapsed() < std::time::Duration::from_secs(2),
+            started.elapsed() < std::time::Duration::from_secs(10),
             "the header read took {:?}",
             started.elapsed()
         );

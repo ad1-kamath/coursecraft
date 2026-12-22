@@ -76,6 +76,16 @@ A patent check on 2026-11-11 found nothing that CourseCraft as built practises. 
 - **Learner classification and adaptive content:** machine learning that classifies learners and reorders content is Adobe US10911553B2 (to 2038); knowledge tracing with hints is Adobe US10943497B2.
 - **Video codecs:** since 2026-11-29 `coursecraft-video` decodes H.264 and HEVC and encodes H.264 and AAC with craft-libs' own code instead of the operating system's licensed codecs, as DeckCraft does. These codecs are covered by patent pools (Via LA for AVC and AAC; Access Advance and Via LA for HEVC). VP9 and AV1 are offered royalty-free. Check the pools' terms before a commercial distribution of the app.
 
+## Timing tests
+
+A wall-clock limit close to the real time fails on a busy or slow machine, so:
+
+- **Quadratic or worse growth:** compare two sizes in the same run. Best of 3 for each size, `N` against `4N`, with a floor (a few milliseconds) so tiny times do not matter; four times the input must not take more than about eight times as long. A quadratic bug grows sixteen-fold and fails on any machine.
+- **"Does not hang" or "does not block":** the limit must be at least 10 times the time measured in a debug build on a normal machine. Where a correctness assertion already proves the behaviour (the result, the error, the count of work done), say so in a comment and keep the time limit as a hang guard only.
+- **A real promise in milliseconds** (such as answering within one frame): keep the promise by counting work or calls where possible. Otherwise mark the test `#[ignore]` with a reason and make sure the release perf tests cover it.
+
+Every timing test must still fail for the bug it was written for. When converting one, prove it by temporarily undoing the fix.
+
 ## Style
 
 - Never panic on input. Use `get()` instead of indexing for input-derived indices, use checked/saturating arithmetic, and bound recursion.

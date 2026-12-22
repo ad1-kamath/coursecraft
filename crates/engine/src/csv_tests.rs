@@ -245,21 +245,41 @@ fn rows_of_only_commas_or_whitespace_are_skipped_as_blank() {
 
 #[test]
 fn importing_2000_rows_does_not_slow_down_quadratically() {
-    let mut csv = String::from("type,question,choice1,choice2,correct\n");
-    for i in 0..MAX_CSV_ROWS {
-        csv.push_str(&format!("multiple_choice,Question {i}?,Alpha,Beta,1\n"));
-    }
+    // Growth, not a wall-clock limit: four times the rows must not take more
+    // than about eight times as long (best of 3, tiny times floored).
+    let rows_csv = |rows: usize| {
+        let mut csv = String::from("type,question,choice1,choice2,correct\n");
+        for i in 0..rows {
+            csv.push_str(&format!("multiple_choice,Question {i}?,Alpha,Beta,1\n"));
+        }
+        csv
+    };
+    let measure = |rows: usize| {
+        let csv = rows_csv(rows);
+        (0..3)
+            .map(|_| {
+                let mut s = session();
+                let started = std::time::Instant::now();
+                let res = import(&mut s, &csv).unwrap();
+                assert_eq!(res["imported"], rows);
+                started.elapsed()
+            })
+            .min()
+            .unwrap_or_default()
+    };
+    let small = measure(MAX_CSV_ROWS / 4).max(std::time::Duration::from_millis(10));
+    let large = measure(MAX_CSV_ROWS).max(std::time::Duration::from_millis(10));
+    eprintln!("imported {MAX_CSV_ROWS} question rows in {large:?} (best of 3)");
+
     let mut s = session();
-    let start = std::time::Instant::now();
-    let res = import(&mut s, &csv).unwrap();
-    let elapsed = start.elapsed();
+    let res = import(&mut s, &rows_csv(MAX_CSV_ROWS)).unwrap();
     assert_eq!(res["imported"], MAX_CSV_ROWS);
     let ids = res["slides"].as_array().unwrap();
     let unique: std::collections::HashSet<&str> = ids.iter().map(|v| v.as_str().unwrap()).collect();
     assert_eq!(unique.len(), MAX_CSV_ROWS);
     assert!(
-        // About 0.5 s here; the wide margin is for slow, busy CI machines.
-        elapsed.as_secs_f64() < 5.0,
-        "2000-row import took {elapsed:?}, expected < 5s"
+        large <= small * 8,
+        "import grew faster than the rows: {} rows took {small:?}, {MAX_CSV_ROWS} rows took {large:?}",
+        MAX_CSV_ROWS / 4
     );
 }

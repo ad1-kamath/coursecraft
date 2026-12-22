@@ -98,7 +98,9 @@ fn resampler_refuses_an_absurdly_low_source_rate() {
     let input = vec![1i16; 100_000];
     let started = std::time::Instant::now();
     assert!(resample_to_stereo(&input, 1, 1).is_empty());
-    assert!(started.elapsed() < std::time::Duration::from_secs(2));
+    // Hang guard only (measured near-instant here): the empty result above
+    // is what proves the absurd rate is refused before any allocation.
+    assert!(started.elapsed() < std::time::Duration::from_secs(10));
 }
 
 #[test]

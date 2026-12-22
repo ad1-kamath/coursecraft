@@ -3004,7 +3004,9 @@ mod tests {
         let started = std::time::Instant::now();
         let err = parse_composition(json.as_bytes()).expect_err("diamond must be refused");
         assert!(err.contains("per frame"), "{err}");
-        assert!(started.elapsed() < std::time::Duration::from_secs(2));
+        // Hang guard only (measured near-instant here): the refusal above
+        // is what proves the work budget stops the expansion.
+        assert!(started.elapsed() < std::time::Duration::from_secs(20));
     }
 
     /// N79: repeaters in one group multiply, so four of 256 copies is 256^4.

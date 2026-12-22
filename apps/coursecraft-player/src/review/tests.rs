@@ -667,24 +667,40 @@ fn m105_s6_five_hundred_pins_on_one_slide_cluster_without_loss() {
 #[test]
 fn m105_s6_five_thousand_comments_export_completely_and_fast() {
     let course = course_with_baseline();
-    let review = ReviewState::new(
-        Vec::new(),
-        many_comments(5_000),
-        true,
-        Vec::new(),
-        storage_key("course-1", "v1"),
-    );
-    let started = std::time::Instant::now();
-    let bytes = review.export_csv(&course).expect("export 5000");
-    let elapsed = started.elapsed();
+    let review_for = |count: usize| {
+        ReviewState::new(
+            Vec::new(),
+            many_comments(count),
+            true,
+            Vec::new(),
+            storage_key("course-1", "v1"),
+        )
+    };
+    let bytes = review_for(5_000).export_csv(&course).expect("export 5000");
     let parsed = parse_review_csv(&bytes).expect("parse exported csv");
     assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
     assert_eq!(parsed.rows.len(), 5_000);
     assert_eq!(parsed.rows[0].id, "c0");
     assert_eq!(parsed.rows[4_999].id, "c4999");
+
+    // Growth, not a wall-clock limit: four times the comments must not take
+    // more than about eight times as long (best of 3, tiny times floored).
+    let measure = |count: usize| {
+        let review = review_for(count);
+        (0..3)
+            .map(|_| {
+                let started = std::time::Instant::now();
+                let _ = review.export_csv(&course).expect("export");
+                started.elapsed()
+            })
+            .min()
+            .unwrap_or_default()
+    };
+    let small = measure(1_250).max(std::time::Duration::from_millis(5));
+    let large = measure(5_000).max(std::time::Duration::from_millis(5));
     assert!(
-        elapsed < std::time::Duration::from_secs(5),
-        "export took {elapsed:?}"
+        large <= small * 8,
+        "export grew faster than the comments: 1250 took {small:?}, 5000 took {large:?}"
     );
 }
 

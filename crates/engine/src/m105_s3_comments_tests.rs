@@ -508,30 +508,44 @@ fn orphan_and_comment_history_budget() {
 
 #[test]
 fn hunt0190_a_long_reply_chain_import_is_not_quadratic() {
-    let n = 20_000usize;
-    let mut csv = String::from(HEADER);
-    csv.push('\n');
-    for i in 0..n {
-        let parent = if i + 1 < n {
-            format!("c{}", i + 1)
-        } else {
-            String::new()
-        };
-        csv.push_str(&format!(
-            "c{i},{parent},slide1,,,,,,,2026-01-01T00:00:00Z,note {i},open,,\n"
-        ));
-    }
-    let mut s = session();
-    let started = std::time::Instant::now();
-    let out = s
-        .execute("comments.import_csv", &json!({"csv": csv}))
-        .expect("import chain");
-    let elapsed = started.elapsed();
-    eprintln!("imported {} comments in {:?}", out["new"], elapsed);
-    assert_eq!(out["new"], n as u64);
+    // Growth, not a wall-clock limit: four times the rows must not take more
+    // than about eight times as long (best of 3, tiny times floored).
+    let chain_csv = |n: usize| {
+        let mut csv = String::from(HEADER);
+        csv.push('\n');
+        for i in 0..n {
+            let parent = if i + 1 < n {
+                format!("c{}", i + 1)
+            } else {
+                String::new()
+            };
+            csv.push_str(&format!(
+                "c{i},{parent},slide1,,,,,,,2026-01-01T00:00:00Z,note {i},open,,\n"
+            ));
+        }
+        csv
+    };
+    let measure = |n: usize| {
+        let csv = chain_csv(n);
+        (0..3)
+            .map(|_| {
+                let mut s = session();
+                let started = std::time::Instant::now();
+                let out = s
+                    .execute("comments.import_csv", &json!({"csv": csv}))
+                    .expect("import chain");
+                assert_eq!(out["new"], n as u64);
+                started.elapsed()
+            })
+            .min()
+            .unwrap_or_default()
+    };
+    let small = measure(5_000).max(std::time::Duration::from_millis(10));
+    let large = measure(20_000).max(std::time::Duration::from_millis(10));
+    eprintln!("imported 20000 comments in {large:?} (best of 3)");
     assert!(
-        elapsed < std::time::Duration::from_secs(2),
-        "import of a {n}-row reply chain took {elapsed:?} (quadratic validation)"
+        large <= small * 8,
+        "import grew faster than the rows: 5000 took {small:?}, 20000 took {large:?} (quadratic validation)"
     );
 }
 
