@@ -147,6 +147,26 @@ pub fn baseline_shift_fraction(bytes: &[u8], face_index: u32) -> f32 {
     ((win_ascent - metrics.ascent).clamp(0.0, gap) / upem).clamp(0.0, 0.5)
 }
 
+/// True when the face at `face_index` in `bytes` parses with usable scale
+/// metrics, so a text layouter can scale its glyphs. A bitmap-only face
+/// reports no units per em; handing it to a layouter divides by that zero
+/// and aborts, so such faces are treated as not drawable. Unreadable,
+/// oversized or empty input is not drawable either.
+#[must_use]
+pub fn font_face_drawable(bytes: &[u8], face_index: u32) -> bool {
+    if bytes.is_empty() || bytes.len() > MAX_FONT_BYTES {
+        return false;
+    }
+    let Ok(font) = skrifa::FontRef::from_index(bytes, face_index) else {
+        return false;
+    };
+    let metrics = font.metrics(
+        skrifa::instance::Size::unscaled(),
+        skrifa::instance::LocationRef::default(),
+    );
+    metrics.units_per_em > 0 && metrics.ascent.is_finite() && metrics.descent.is_finite()
+}
+
 /// True when the face at `face_index` in `bytes` has a glyph for `ch`
 /// (a mapping to a glyph other than `.notdef`). Unreadable, oversized or
 /// empty input covers nothing.

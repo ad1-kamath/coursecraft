@@ -141,6 +141,10 @@ pub struct SystemFontIndex {
     face_weights: HashMap<String, u16>,
     /// Cached file bytes keyed by path, loaded on first use.
     bytes_cache: Mutex<HashMap<PathBuf, Arc<[u8]>>>,
+    /// Whether a face's glyphs can be scaled at all (its units per em are
+    /// usable), decided once per face. Only the verdict is kept, never the
+    /// bytes a probe had to read to reach it.
+    drawable_cache: Mutex<HashMap<(PathBuf, u32), bool>>,
     cmap_cache: CmapCache,
     orders: RankOrders,
     /// Lower-cased family names and ranking flags, built on first coverage
@@ -339,6 +343,7 @@ impl SystemFontIndex {
             lookup,
             face_weights,
             bytes_cache: Mutex::new(HashMap::new()),
+            drawable_cache: Mutex::new(HashMap::new()),
             cmap_cache,
             orders: Mutex::default(),
             rank_data: OnceLock::new(),
@@ -551,7 +556,12 @@ impl SystemFontIndex {
             let face = family.faces.get(face_idx)?;
             let set = self.face_charset(face);
             if wanted.iter().all(|ch| set.binary_search(ch).is_ok()) {
-                return Some((family, face));
+                // A bitmap-only face has a cmap but no scale metrics: a
+                // layouter handed it divides by zero units per em. Skip to
+                // the next covering face, which draws the same characters.
+                if self.face_is_drawable(face) {
+                    return Some((family, face));
+                }
             }
         }
         None
@@ -673,6 +683,41 @@ impl SystemFontIndex {
             }
         }
         out
+    }
+
+    /// Whether `face`'s glyphs can be scaled by a layouter (it parses with
+    /// usable scale metrics). The verdict is cached per face; the bytes a
+    /// probe reads are not retained, so probing many faces stays cheap.
+    fn face_is_drawable(&self, face: &SystemFontFace) -> bool {
+        let key = (face.path.clone(), face.face_index);
+        if let Ok(cache) = self.drawable_cache.lock()
+            && let Some(drawable) = cache.get(&key)
+        {
+            return *drawable;
+        }
+        let cached_bytes = self
+            .bytes_cache
+            .lock()
+            .ok()
+            .and_then(|cache| cache.get(&face.path).cloned());
+        let drawable = match cached_bytes {
+            Some(bytes) => crate::font::font_face_drawable(&bytes, face.face_index),
+            None => {
+                let meta_ok = std::fs::metadata(&face.path)
+                    .map(|meta| meta.len() <= MAX_FONT_BYTES as u64)
+                    .unwrap_or(false);
+                meta_ok
+                    && std::fs::read(&face.path)
+                        .is_ok_and(|bytes| crate::font::font_face_drawable(&bytes, face.face_index))
+            }
+        };
+        if let Ok(mut cache) = self.drawable_cache.lock() {
+            if cache.len() >= 4096 {
+                cache.clear();
+            }
+            cache.insert(key, drawable);
+        }
+        drawable
     }
 
     /// Load and cache the bytes for `face`. Returns `None` if the file was
@@ -959,6 +1004,7 @@ mod priority_tests {
             lookup,
             face_weights: HashMap::new(),
             bytes_cache: Mutex::new(bytes),
+            drawable_cache: Mutex::new(HashMap::new()),
             cmap_cache,
             orders: Mutex::default(),
             rank_data: OnceLock::new(),

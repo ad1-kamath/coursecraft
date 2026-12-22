@@ -2,11 +2,17 @@
 //!
 //! One A4 landscape page per [`ReviewPage`]: the heading, the slide picture as
 //! a JPEG, the speaker notes and the slide's text. Text that does not fit
-//! continues on a page headed `"{heading} (continued)"`. Helvetica is used, so
-//! the writer needs no font program and no new dependency.
+//! continues on a page headed `"{heading} (continued)"`. Lines WinAnsi can
+//! write are set in Helvetica exactly as before; a line in any other script
+//! is drawn with the course's text renderer as a greyscale picture carrying
+//! its words as actual text, so no font program is embedded.
+
+use std::sync::Arc;
 
 use coursecraft_course::Course;
-use coursecraft_render::MediaSource;
+use coursecraft_render::{
+    MediaSource, SystemFontProvider, TextLinePicture, TextLineRasterizer, WrappedTextLine,
+};
 
 use crate::pages::{ExportError, ReviewOptions, ReviewPage, review_pages};
 
@@ -25,6 +31,12 @@ const NOTES_SIZE: f32 = 10.0;
 const NOTES_LEADING: f32 = 12.0;
 const TEXT_SIZE: f32 = 9.0;
 const TEXT_LEADING: f32 = 11.0;
+/// Most rasterised text lines in one document: a bound so a hostile or
+/// enormous text cannot mint thousands of pictures. Lines past the bound
+/// fall back to WinAnsi, as they did before.
+const MAX_TEXT_PICTURES: usize = 2000;
+/// Most pixels in one rasterised text line.
+const MAX_TEXT_PICTURE_PIXELS: usize = 600_000;
 
 /// Helvetica advance widths for ASCII 0x20..=0x7E, in 1/1000 em.
 const HELVETICA_WIDTHS: [u16; 95] = [
@@ -80,6 +92,22 @@ struct Line {
     bytes: Vec<u8>,
 }
 
+/// A text line drawn as a greyscale picture because WinAnsi cannot carry it.
+struct TextPicture {
+    picture: TextLinePicture,
+    obj: usize,
+}
+
+/// Where one [`TextPicture`] sits on its page, and the words it stands for.
+struct TextPlacement {
+    picture: usize,
+    x: f32,
+    bottom: f32,
+    width: f32,
+    height: f32,
+    actual: String,
+}
+
 struct PdfPage {
     /// The review page's heading without any continuation suffix.
     base: String,
@@ -87,6 +115,8 @@ struct PdfPage {
     image: Option<usize>,
     image_rect: Option<(f32, f32, f32, f32)>,
     lines: Vec<Line>,
+    text_pictures: Vec<TextPicture>,
+    placements: Vec<TextPlacement>,
     image_obj: usize,
     page_obj: usize,
     content_obj: usize,
@@ -99,6 +129,8 @@ impl PdfPage {
             image: None,
             image_rect: None,
             lines: Vec::new(),
+            text_pictures: Vec::new(),
+            placements: Vec::new(),
             image_obj: 0,
             page_obj: 0,
             content_obj: 0,
@@ -112,15 +144,48 @@ impl PdfPage {
 /// The writer is currently infallible; the result matches the other exporters
 /// and leaves room for a failing encoder later.
 pub fn write_pdf(course: &Course, pages: &[ReviewPage]) -> Result<Vec<u8>, ExportError> {
-    let mut layout = layout_pages(pages);
+    write_pdf_inner(course, pages, None)
+}
+
+/// The installed-font provider of this machine (desktop only), matching the
+/// slide pictures, so text lines draw in the fonts the editor shows. Absent
+/// on wasm, where no installed fonts exist.
+#[cfg(not(target_arch = "wasm32"))]
+fn desktop_text_provider() -> Option<Arc<dyn SystemFontProvider>> {
+    Some(Arc::new(
+        coursecraft_render::IndexFontProvider::desktop().clone(),
+    ))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn desktop_text_provider() -> Option<Arc<dyn SystemFontProvider>> {
+    None
+}
+
+fn write_pdf_inner(
+    course: &Course,
+    pages: &[ReviewPage],
+    media: Option<&dyn MediaSource>,
+) -> Result<Vec<u8>, ExportError> {
+    let mut rasterizer = make_rasterizer(course, pages, media);
+    let mut layout = layout_pages(pages, &mut rasterizer);
 
     // Object numbers: 1 catalogue, 2 page tree, 3 info, 4 bold font,
-    // 5 regular font, then one image per page that has a picture, then the
-    // page dictionaries, then the content streams.
+    // 5 regular font, then one image per page that has a picture, then one
+    // greyscale picture per rasterised text line, then the page
+    // dictionaries, then the content streams. A document whose text is all
+    // WinAnsi allocates no text pictures and writes exactly the objects it
+    // always wrote.
     let mut next = 6usize;
     for page in &mut layout {
         if page.image.is_some() {
             page.image_obj = next;
+            next = next.saturating_add(1);
+        }
+    }
+    for page in &mut layout {
+        for picture in &mut page.text_pictures {
+            picture.obj = next;
             next = next.saturating_add(1);
         }
     }
@@ -173,6 +238,11 @@ pub fn write_pdf(course: &Course, pages: &[ReviewPage]) -> Result<Vec<u8>, Expor
         }
     }
     for page in &layout {
+        for picture in &page.text_pictures {
+            objects.push((picture.obj, text_picture_object(&picture.picture)));
+        }
+    }
+    for page in &layout {
         objects.push((page.page_obj, page_object(page)));
     }
     for page in &layout {
@@ -221,7 +291,7 @@ pub fn export_pdf(
     options: &ReviewOptions,
 ) -> Result<Vec<u8>, ExportError> {
     let pages = review_pages(course, media, options)?;
-    write_pdf(course, &pages)
+    write_pdf_inner(course, &pages, Some(media))
 }
 
 fn info_object(course: &Course) -> Vec<u8> {
@@ -257,12 +327,99 @@ fn image_object(page: &ReviewPage) -> Vec<u8> {
     object
 }
 
+/// One greyscale text-line picture, compressed with the PDF run-length
+/// filter: white rows are long repeats, so the stream stays small without
+/// any encoder dependency.
+fn text_picture_object(picture: &TextLinePicture) -> Vec<u8> {
+    let encoded = encode_run_length(&picture.gray);
+    let mut object = Vec::new();
+    object.extend_from_slice(
+        format!(
+            "<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /RunLengthDecode /Length {} >>\nstream\n",
+            picture.width_px,
+            picture.height_px,
+            encoded.len()
+        )
+        .as_bytes(),
+    );
+    object.extend_from_slice(&encoded);
+    object.extend_from_slice(b"\nendstream");
+    object
+}
+
+/// Encode `data` for `/RunLengthDecode`: a header byte `n` copies the next
+/// `n + 1` literal bytes, `257 - n` repeats the next byte `n` times, and
+/// 128 ends the stream.
+fn encode_run_length(data: &[u8]) -> Vec<u8> {
+    fn flush_literals(out: &mut Vec<u8>, literals: &[u8]) {
+        for chunk in literals.chunks(128) {
+            if chunk.is_empty() {
+                continue;
+            }
+            out.push((chunk.len() - 1) as u8);
+            out.extend_from_slice(chunk);
+        }
+    }
+    let mut out = Vec::with_capacity(
+        data.len()
+            .saturating_add(data.len() / 128)
+            .saturating_add(1),
+    );
+    let mut literals: Vec<u8> = Vec::new();
+    let mut index = 0usize;
+    while index < data.len() {
+        let byte = data[index];
+        let mut run = 1usize;
+        while index + run < data.len() && data.get(index + run) == Some(&byte) && run < 128 {
+            run += 1;
+        }
+        if run >= 3 {
+            flush_literals(&mut out, &literals);
+            literals.clear();
+            let mut remaining = run;
+            // A run longer than the counter holds is repeated in parts;
+            // any tail of one or two bytes goes back to the literals.
+            while remaining >= 3 {
+                let part = remaining.min(128);
+                out.push((257 - part) as u8);
+                out.push(byte);
+                remaining -= part;
+            }
+            for _ in 0..remaining {
+                literals.push(byte);
+            }
+            index += run;
+        } else {
+            literals.push(byte);
+            index += 1;
+            if literals.len() >= 128 {
+                flush_literals(&mut out, &literals);
+                literals.clear();
+            }
+        }
+    }
+    flush_literals(&mut out, &literals);
+    out.push(128);
+    out
+}
+
 fn page_object(page: &PdfPage) -> Vec<u8> {
     let mut dict = format!(
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {PAGE_WIDTH} {PAGE_HEIGHT}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >>"
     );
+    let mut xobjects = String::new();
     if page.image.is_some() {
-        dict.push_str(&format!(" /XObject << /Im0 {} 0 R >>", page.image_obj));
+        xobjects.push_str(&format!(" /Im0 {} 0 R", page.image_obj));
+    }
+    for (index, picture) in page.text_pictures.iter().enumerate() {
+        xobjects.push_str(&format!(
+            " /Im{} {} 0 R",
+            index.saturating_add(1),
+            picture.obj
+        ));
+    }
+    if !xobjects.is_empty() {
+        dict.push_str(&format!(" /XObject <<{xobjects} >>"));
     }
     dict.push_str(&format!(" >> /Contents {} 0 R >>", page.content_obj));
     dict.into_bytes()
@@ -288,6 +445,26 @@ fn content_object(page: &PdfPage) -> Vec<u8> {
         data.extend_from_slice(&line.bytes);
         data.extend_from_slice(b") Tj ET\n");
     }
+    for placement in &page.placements {
+        // The picture carries the words for searching and copying: the
+        // marked content's actual text is the line itself, in UTF-16BE.
+        data.extend_from_slice(b"/Span <</ActualText <FEFF");
+        for unit in placement.actual.encode_utf16() {
+            data.extend_from_slice(format!("{unit:04X}").as_bytes());
+        }
+        data.extend_from_slice(b">>>> BDC\n");
+        data.extend_from_slice(
+            format!(
+                "q {} 0 0 {} {} {} cm /Im{} Do Q\nEMC\n",
+                placement.width,
+                placement.height,
+                placement.x,
+                placement.bottom,
+                placement.picture.saturating_add(1)
+            )
+            .as_bytes(),
+        );
+    }
     let mut object = Vec::new();
     object.extend_from_slice(format!("<< /Length {} >>\nstream\n", data.len()).as_bytes());
     object.extend_from_slice(&data);
@@ -309,14 +486,43 @@ pub(crate) fn image_size(pixel_width: u32, pixel_height: u32) -> (f32, f32) {
     }
 }
 
+/// Whether WinAnsi can write every character of `text` (whitespace aside,
+/// which wrapping discards). Such lines keep the exact bytes they always had.
+fn can_winansi(text: &str) -> bool {
+    text.chars()
+        .all(|ch| ch.is_whitespace() || winansi_byte(ch).is_some())
+}
+
+/// A rasterizer for the lines WinAnsi cannot write, or `None` when every
+/// line is WinAnsi, so a Western European document is untouched.
+fn make_rasterizer(
+    course: &Course,
+    pages: &[ReviewPage],
+    media: Option<&dyn MediaSource>,
+) -> Option<TextLineRasterizer> {
+    let needs = pages.iter().any(|page| {
+        !can_winansi(&page.heading)
+            || !can_winansi(&page.notes)
+            || page.text.iter().any(|line| !can_winansi(line))
+    });
+    needs.then(|| TextLineRasterizer::new(Some(course), media, desktop_text_provider()))
+}
+
 /// Lay out every review page, adding continuation pages where text overflows.
-fn layout_pages(pages: &[ReviewPage]) -> Vec<PdfPage> {
+fn layout_pages(pages: &[ReviewPage], rasterizer: &mut Option<TextLineRasterizer>) -> Vec<PdfPage> {
     let top = PAGE_HEIGHT - MARGIN;
+    let mut budget = MAX_TEXT_PICTURES;
     let mut out = Vec::new();
     for (index, page) in pages.iter().enumerate() {
         let mut current = PdfPage::new(&page.heading);
         let mut cursor = top;
-        push_heading(&mut current, &mut cursor, &page.heading);
+        push_heading(
+            &mut current,
+            &mut cursor,
+            &page.heading,
+            rasterizer,
+            &mut budget,
+        );
 
         if page.width > 0 && page.height > 0 {
             let (width, height) = image_size(page.width, page.height);
@@ -328,16 +534,16 @@ fn layout_pages(pages: &[ReviewPage]) -> Vec<PdfPage> {
             }
         }
 
-        let notes = wrap(&page.notes, NOTES_SIZE, CONTENT_WIDTH);
-        for line in notes {
-            ensure_room(&mut current, &mut out, &mut cursor, NOTES_SIZE);
-            push_line(
+        for paragraph in page.notes.split('\n') {
+            push_paragraph(
                 &mut current,
+                &mut out,
                 &mut cursor,
-                Font::Regular,
+                paragraph,
                 NOTES_SIZE,
                 NOTES_LEADING,
-                &line,
+                rasterizer,
+                &mut budget,
             );
         }
 
@@ -345,27 +551,96 @@ fn layout_pages(pages: &[ReviewPage]) -> Vec<PdfPage> {
             cursor -= 6.0;
         }
 
-        let mut text = Vec::new();
         for paragraph in &page.text {
-            text.extend(wrap(paragraph, TEXT_SIZE, CONTENT_WIDTH));
-        }
-        for line in text {
-            ensure_room(&mut current, &mut out, &mut cursor, TEXT_SIZE);
-            push_line(
-                &mut current,
-                &mut cursor,
-                Font::Regular,
-                TEXT_SIZE,
-                TEXT_LEADING,
-                &line,
-            );
+            for sub in paragraph.split('\n') {
+                push_paragraph(
+                    &mut current,
+                    &mut out,
+                    &mut cursor,
+                    sub,
+                    TEXT_SIZE,
+                    TEXT_LEADING,
+                    rasterizer,
+                    &mut budget,
+                );
+            }
         }
         out.push(current);
     }
     out
 }
 
-fn push_heading(page: &mut PdfPage, cursor: &mut f32, text: &str) {
+/// Push one paragraph: WinAnsi paragraphs wrap and draw exactly as before;
+/// any other paragraph wraps by its real font widths and its whole lines
+/// are drawn as pictures, mixed scripts included.
+#[allow(clippy::too_many_arguments)]
+fn push_paragraph(
+    page: &mut PdfPage,
+    out: &mut Vec<PdfPage>,
+    cursor: &mut f32,
+    paragraph: &str,
+    size: f32,
+    leading: f32,
+    rasterizer: &mut Option<TextLineRasterizer>,
+    budget: &mut usize,
+) {
+    if can_winansi(paragraph) || rasterizer.is_none() {
+        for line in wrap(paragraph, size, CONTENT_WIDTH) {
+            ensure_room(page, out, cursor, size, rasterizer, budget);
+            push_line(page, cursor, Font::Regular, size, leading, &line);
+        }
+        return;
+    }
+    let wrapped = rasterizer
+        .as_mut()
+        .map_or_else(Vec::new, |r| r.wrap(paragraph, size, false, CONTENT_WIDTH));
+    for line in &wrapped {
+        ensure_room(page, out, cursor, size, rasterizer, budget);
+        push_raster_line(
+            page,
+            cursor,
+            Font::Regular,
+            size,
+            leading,
+            line,
+            rasterizer,
+            budget,
+        );
+    }
+}
+
+fn push_heading(
+    page: &mut PdfPage,
+    cursor: &mut f32,
+    text: &str,
+    rasterizer: &mut Option<TextLineRasterizer>,
+    budget: &mut usize,
+) {
+    if !can_winansi(text)
+        && let Some(raster) = rasterizer.as_mut()
+    {
+        let wrapped = raster.wrap(text, HEADING_SIZE, true, CONTENT_WIDTH);
+        if !wrapped.is_empty() {
+            for (index, line) in wrapped.iter().enumerate() {
+                let leading = if index == 0 {
+                    HEADING_SIZE + 8.0
+                } else {
+                    HEADING_SIZE + 4.0
+                };
+                push_raster_line(
+                    page,
+                    cursor,
+                    Font::Bold,
+                    HEADING_SIZE,
+                    leading,
+                    line,
+                    rasterizer,
+                    budget,
+                );
+            }
+            return;
+        }
+    }
     page.lines.push(Line {
         font: Font::Bold,
         size: HEADING_SIZE,
@@ -374,6 +649,59 @@ fn push_heading(page: &mut PdfPage, cursor: &mut f32, text: &str) {
         bytes: encode_winansi(text),
     });
     *cursor -= HEADING_SIZE + 8.0;
+}
+
+/// Draw one wrapped line as a greyscale picture at the same baseline a
+/// WinAnsi line at `size` would have, right-aligned for a right-to-left
+/// paragraph. Falls back to WinAnsi when the picture budget is spent or the
+/// line has no ink, so layout always makes progress.
+#[allow(clippy::too_many_arguments)]
+fn push_raster_line(
+    page: &mut PdfPage,
+    cursor: &mut f32,
+    font: Font,
+    size: f32,
+    leading: f32,
+    line: &WrappedTextLine,
+    rasterizer: &mut Option<TextLineRasterizer>,
+    budget: &mut usize,
+) {
+    let rendered = if *budget == 0 {
+        None
+    } else {
+        rasterizer
+            .as_mut()
+            .and_then(|raster| raster.render_line(line))
+            .filter(|picture| {
+                picture.gray.len() <= MAX_TEXT_PICTURE_PIXELS
+                    && picture.width_px > 0
+                    && picture.height_px > 0
+            })
+    };
+    let Some(picture) = rendered else {
+        push_line(page, cursor, font, size, leading, &line.text);
+        return;
+    };
+    *budget = budget.saturating_sub(1);
+    let baseline = *cursor - size;
+    let baseline_from_top = picture.baseline_from_top_pt.min(picture.height_pt);
+    let right_edge = MARGIN + CONTENT_WIDTH;
+    let x = if line.rtl {
+        right_edge - picture.width_pt
+    } else {
+        MARGIN
+    };
+    let index = page.text_pictures.len();
+    page.placements.push(TextPlacement {
+        picture: index,
+        x,
+        bottom: baseline - (picture.height_pt - baseline_from_top),
+        width: picture.width_pt,
+        height: picture.height_pt,
+        actual: line.text.clone(),
+    });
+    page.text_pictures.push(TextPicture { picture, obj: 0 });
+    *cursor -= leading;
 }
 
 fn push_line(
@@ -394,14 +722,21 @@ fn push_line(
     *cursor -= leading;
 }
 
-fn ensure_room(page: &mut PdfPage, out: &mut Vec<PdfPage>, cursor: &mut f32, size: f32) {
+fn ensure_room(
+    page: &mut PdfPage,
+    out: &mut Vec<PdfPage>,
+    cursor: &mut f32,
+    size: f32,
+    rasterizer: &mut Option<TextLineRasterizer>,
+    budget: &mut usize,
+) {
     if *cursor - size >= MARGIN {
         return;
     }
     let heading = format!("{} (continued)", page.base);
     let mut next = PdfPage::new(&page.base);
     let mut next_cursor = PAGE_HEIGHT - MARGIN;
-    push_heading(&mut next, &mut next_cursor, &heading);
+    push_heading(&mut next, &mut next_cursor, &heading, rasterizer, budget);
     let previous = std::mem::replace(page, next);
     out.push(previous);
     *cursor = next_cursor;

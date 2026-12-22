@@ -191,9 +191,9 @@ fn strip_isolate_contents(text: &str) -> std::borrow::Cow<'_, str> {
 /// CourseCraft's alignment, indents and markers, and its `job_direction`
 /// drives the egui `LayoutJob`, so the two can never disagree.
 #[derive(Clone, Copy)]
-struct ResolvedParagraphDirection {
-    rtl: bool,
-    job_direction: JobDirection,
+pub(crate) struct ResolvedParagraphDirection {
+    pub(crate) rtl: bool,
+    pub(crate) job_direction: JobDirection,
 }
 
 /// Resolve a paragraph's direction following UAX #9 rules P2/P3, through
@@ -205,7 +205,7 @@ struct ResolvedParagraphDirection {
 /// only) inherits the previous paragraph's direction, and that inherited
 /// direction is set on the job explicitly: egui's `Auto` would otherwise fall
 /// back to left-to-right for neutral text and disagree with the alignment.
-fn resolve_paragraph_direction(
+pub(crate) fn resolve_paragraph_direction(
     style: &Paragraph,
     text: &str,
     previous_rtl: bool,

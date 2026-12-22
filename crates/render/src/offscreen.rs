@@ -529,6 +529,441 @@ fn render_ui_at_bounded(
     ))
 }
 
+/// Scale at which a single text line is rasterised for documents such as a
+/// PDF: three points per point is 216 dpi at print size.
+pub const TEXT_LINE_SCALE: f32 = 3.0;
+/// Most characters of one paragraph considered when wrapping a text line.
+pub const MAX_TEXT_LINE_CHARS: usize = 20_000;
+/// Most lines one [`TextLineRasterizer::wrap`] call returns.
+pub const MAX_TEXT_LINE_LINES: usize = 4_000;
+const MAX_MEASURE_CACHE: usize = 4096;
+
+/// Media source with nothing in it, so a course's embedded faces cannot be
+/// loaded (installed-font fallback still applies).
+struct MissingTextMedia;
+
+impl MediaSource for MissingTextMedia {
+    fn get(&self, _src: &str) -> crate::media::MediaFetch {
+        crate::media::MediaFetch::Missing
+    }
+}
+
+/// One wrapped line of text, measured with the course's own fonts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WrappedTextLine {
+    /// The line's text, in logical order.
+    pub text: String,
+    /// The line's width in points at its font size.
+    pub width_pt: f32,
+    /// Whether the paragraph this line came from reads right to left.
+    pub rtl: bool,
+    /// Font size in points.
+    pub size: f32,
+    /// Whether the line is bold.
+    pub bold: bool,
+}
+
+/// A text line rasterised as greyscale pixels, cropped to its ink.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextLinePicture {
+    /// One byte per pixel, row by row: 255 is the page, 0 is solid ink.
+    pub gray: Vec<u8>,
+    /// Picture width in pixels.
+    pub width_px: u32,
+    /// Picture height in pixels.
+    pub height_px: u32,
+    /// Picture width in points.
+    pub width_pt: f32,
+    /// Picture height in points.
+    pub height_pt: f32,
+    /// Distance from the picture's top edge to the text baseline, in points.
+    pub baseline_from_top_pt: f32,
+}
+
+/// Rasterises single lines of text with the fonts a slide uses: the course's
+/// embedded faces when they can be loaded, installed system faces, and
+/// script fallback for characters no font in the chain covers.
+///
+/// One context is kept for the whole document, so font coverage is probed
+/// once per character and measured widths stay consistent between wrapping
+/// and drawing. A machine without a font for a character draws the usual
+/// missing-glyph box instead of failing.
+pub struct TextLineRasterizer {
+    ctx: egui::Context,
+    textures: HashMap<TextureId, StoredTexture>,
+    course_rtl: bool,
+    measure_cache: HashMap<(String, u32, bool, bool), f32>,
+}
+
+impl TextLineRasterizer {
+    /// A rasterizer for `course` (when given), loading its embedded faces
+    /// through `media` (missing faces when no media source is given) and
+    /// installed faces through `provider` (desktop only).
+    #[must_use]
+    pub fn new(
+        course: Option<&Course>,
+        media: Option<&dyn MediaSource>,
+        provider: Option<std::sync::Arc<dyn crate::font::SystemFontProvider>>,
+    ) -> Self {
+        let ctx = egui::Context::default();
+        ctx.set_pixels_per_point(1.0);
+        install_fonts(&ctx);
+        if let Some(provider) = provider {
+            crate::font::set_system_font_provider(&ctx, Some(provider));
+        }
+        let missing = MissingTextMedia;
+        if let Some(course) = course {
+            crate::text_layout::set_text_language(&ctx, course.language.as_deref());
+            crate::font::note_course_fonts(course);
+            install_course_fonts(&ctx, course, media.unwrap_or(&missing));
+        }
+        let mut rasterizer = Self {
+            ctx,
+            textures: HashMap::new(),
+            course_rtl: course.is_some_and(crate::chrome::course_is_rtl),
+            measure_cache: HashMap::new(),
+        };
+        // Fonts are not available until the context has run a pass, and the
+        // installed definitions apply at the start of the next one.
+        rasterizer.settle_fonts();
+        rasterizer
+    }
+
+    fn settle_fonts(&mut self) {
+        for _ in 0..2 {
+            let raw = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(16.0, 16.0))),
+                time: Some(0.0),
+                predicted_dt: 1.0 / 60.0,
+                max_texture_side: Some(8192),
+                ..Default::default()
+            };
+            let mut output = self.ctx.run_pass(raw, |_| {});
+            apply_texture_deltas(&self.ctx, &mut self.textures, &output.textures_delta);
+            for id in &output.textures_delta.free {
+                self.textures.remove(id);
+            }
+            output.textures_delta.clear();
+        }
+    }
+
+    fn ensure_settled(&mut self, family: &egui::FontFamily, text: &str) {
+        let before = crate::font::font_epoch(&self.ctx);
+        crate::font::ensure_family_coverage(&self.ctx, family, text);
+        if crate::font::font_epoch(&self.ctx) != before {
+            self.measure_cache.clear();
+            self.settle_fonts();
+        }
+    }
+
+    fn measure(&mut self, text: &str, size: f32, bold: bool, rtl: bool) -> f32 {
+        if text.is_empty() {
+            return 0.0;
+        }
+        let font_id = crate::font::slide_font(&self.ctx, bold, false, size);
+        self.ensure_settled(&font_id.family, text);
+        let key = (text.to_owned(), size.to_bits(), bold, rtl);
+        if let Some(width) = self.measure_cache.get(&key) {
+            return *width;
+        }
+        let mut job = egui::epaint::text::LayoutJob {
+            halign: egui::Align::LEFT,
+            direction: if rtl {
+                egui::epaint::text::TextDirection::RightToLeft
+            } else {
+                egui::epaint::text::TextDirection::Auto
+            },
+            wrap: egui::epaint::text::TextWrapping {
+                max_width: f32::INFINITY,
+                ..Default::default()
+            },
+            break_on_newline: false,
+            ..Default::default()
+        };
+        crate::text_layout::apply_text_language(&self.ctx, &mut job);
+        job.append(
+            text,
+            0.0,
+            egui::epaint::text::TextFormat {
+                font_id,
+                color: egui::Color32::BLACK,
+                ..Default::default()
+            },
+        );
+        let galley = self.ctx.fonts_mut(|fonts| fonts.layout_job(job));
+        let width = galley.size().x;
+        let width = if width.is_finite() && width > 0.0 {
+            width
+        } else {
+            0.0
+        };
+        if self.measure_cache.len() >= MAX_MEASURE_CACHE {
+            self.measure_cache.clear();
+        }
+        self.measure_cache.insert(key, width);
+        width
+    }
+
+    /// Wrap `text` to `max_width_pt` at `size`, measuring with the real
+    /// fonts. Paragraphs split on newlines; direction follows the text
+    /// itself, inheriting the course direction for neutral paragraphs.
+    pub fn wrap(
+        &mut self,
+        text: &str,
+        size: f32,
+        bold: bool,
+        max_width_pt: f32,
+    ) -> Vec<WrappedTextLine> {
+        let size = if size.is_finite() {
+            size.clamp(1.0, 200.0)
+        } else {
+            10.0
+        };
+        let max_width = if max_width_pt.is_finite() && max_width_pt > 0.0 {
+            max_width_pt.min(10_000.0)
+        } else {
+            1.0
+        };
+        let space_width = self.measure(" ", size, bold, false);
+        let mut out: Vec<WrappedTextLine> = Vec::new();
+        let mut previous_rtl = self.course_rtl;
+        for paragraph_raw in text.split('\n') {
+            if out.len() >= MAX_TEXT_LINE_LINES {
+                break;
+            }
+            let paragraph_raw = paragraph_raw.strip_suffix('\r').unwrap_or(paragraph_raw);
+            let paragraph: String = paragraph_raw.chars().take(MAX_TEXT_LINE_CHARS).collect();
+            let style = coursecraft_course::Paragraph::default();
+            let resolved =
+                crate::text_layout::resolve_paragraph_direction(&style, &paragraph, previous_rtl);
+            previous_rtl = resolved.rtl;
+            let rtl = resolved.rtl;
+            let mut line = String::new();
+            let mut line_width = 0.0f32;
+            for word in paragraph.split_whitespace() {
+                if out.len() >= MAX_TEXT_LINE_LINES {
+                    break;
+                }
+                let word_width = self.measure(word, size, bold, rtl);
+                if word_width > max_width {
+                    if !line.is_empty() {
+                        let width = self.measure(&line, size, bold, rtl);
+                        out.push(WrappedTextLine {
+                            text: std::mem::take(&mut line),
+                            width_pt: width,
+                            rtl,
+                            size,
+                            bold,
+                        });
+                        line_width = 0.0;
+                    }
+                    let bounds = crate::text_layout::grapheme_boundaries(word);
+                    let mut start = 0usize;
+                    while start < word.len() && out.len() < MAX_TEXT_LINE_LINES {
+                        let mut last = start;
+                        for &boundary in bounds.iter().filter(|&&b| b > start) {
+                            let piece = word.get(start..boundary).unwrap_or_default();
+                            if self.measure(piece, size, bold, rtl) <= max_width {
+                                last = boundary;
+                            } else {
+                                break;
+                            }
+                        }
+                        if last == start {
+                            last = bounds
+                                .iter()
+                                .copied()
+                                .find(|&b| b > start)
+                                .unwrap_or(word.len());
+                        }
+                        let piece = word.get(start..last).unwrap_or_default();
+                        let width = self.measure(piece, size, bold, rtl);
+                        out.push(WrappedTextLine {
+                            text: piece.to_owned(),
+                            width_pt: width,
+                            rtl,
+                            size,
+                            bold,
+                        });
+                        start = last;
+                    }
+                    continue;
+                }
+                let separator = if line.is_empty() { 0.0 } else { space_width };
+                if !line.is_empty() && line_width + separator + word_width > max_width {
+                    let width = self.measure(&line, size, bold, rtl);
+                    out.push(WrappedTextLine {
+                        text: std::mem::take(&mut line),
+                        width_pt: width,
+                        rtl,
+                        size,
+                        bold,
+                    });
+                    line = word.to_owned();
+                    line_width = word_width;
+                } else {
+                    if !line.is_empty() {
+                        line.push(' ');
+                        line_width += space_width;
+                    }
+                    line.push_str(word);
+                    line_width += word_width;
+                }
+            }
+            if !line.is_empty() && out.len() < MAX_TEXT_LINE_LINES {
+                let width = self.measure(&line, size, bold, rtl);
+                out.push(WrappedTextLine {
+                    text: line,
+                    width_pt: width,
+                    rtl,
+                    size,
+                    bold,
+                });
+            }
+        }
+        out
+    }
+
+    /// Rasterise one wrapped line at [`TEXT_LINE_SCALE`] (216 dpi).
+    /// Returns `None` for a line with no ink (blank, or clipped away).
+    pub fn render_line(&mut self, line: &WrappedTextLine) -> Option<TextLinePicture> {
+        if line.text.trim().is_empty() || line.text.chars().count() > MAX_TEXT_LINE_CHARS {
+            return None;
+        }
+        let size_pt = if line.size.is_finite() {
+            line.size.clamp(1.0, 200.0)
+        } else {
+            10.0
+        };
+        let size_px = size_pt * TEXT_LINE_SCALE;
+        let font_id = crate::font::slide_font(&self.ctx, line.bold, false, size_px);
+        let direction = if line.rtl {
+            egui::epaint::text::TextDirection::RightToLeft
+        } else {
+            egui::epaint::text::TextDirection::Auto
+        };
+        let make_job = |font_id: egui::FontId| {
+            let mut job = egui::epaint::text::LayoutJob {
+                halign: egui::Align::LEFT,
+                direction,
+                wrap: egui::epaint::text::TextWrapping {
+                    max_width: f32::INFINITY,
+                    ..Default::default()
+                },
+                break_on_newline: false,
+                ..Default::default()
+            };
+            job.append(
+                &line.text,
+                0.0,
+                egui::epaint::text::TextFormat {
+                    font_id,
+                    color: egui::Color32::BLACK,
+                    ..Default::default()
+                },
+            );
+            job
+        };
+        // Measure once at print scale to size the canvas, then settle any
+        // coverage faces before the first pass draws.
+        self.ensure_settled(&font_id.family, &line.text);
+        let mut measure_job = make_job(font_id.clone());
+        crate::text_layout::apply_text_language(&self.ctx, &mut measure_job);
+        let galley = self.ctx.fonts_mut(|fonts| fonts.layout_job(measure_job));
+        let baseline_px = galley
+            .rows
+            .first()
+            .and_then(|row| row.glyphs.first().map(|glyph| row.pos.y + glyph.pos.y))
+            .unwrap_or(size_px);
+        let pad = (size_px * 0.5).ceil();
+        let canvas_w = (galley.size().x + 2.0 * pad)
+            .ceil()
+            .clamp(MIN_RENDER_WIDTH as f32, MAX_RENDER_WIDTH as f32) as u32;
+        let canvas_h = (galley.size().y.max(size_px * 1.2) + 2.0 * pad)
+            .ceil()
+            .clamp(MIN_RENDER_WIDTH as f32, 1024.0) as u32;
+        let screen_rect = Rect::from_min_size(Pos2::ZERO, vec2(canvas_w as f32, canvas_h as f32));
+        let mut last_shapes: Option<Vec<egui::epaint::ClippedShape>> = None;
+        for _pass in 0..6 {
+            let raw = egui::RawInput {
+                screen_rect: Some(screen_rect),
+                time: Some(0.0),
+                predicted_dt: 1.0 / 60.0,
+                max_texture_side: Some(8192),
+                ..Default::default()
+            };
+            let text = &line.text;
+            let output = self.ctx.run_pass(raw, |ctx| {
+                let painter = ctx.layer_painter(egui::LayerId::background());
+                crate::font::ensure_family_coverage(ctx, &font_id.family, text);
+                let mut job = make_job(font_id.clone());
+                crate::text_layout::apply_text_language(ctx, &mut job);
+                let laid = painter.layout_job(job);
+                painter.galley(Pos2::new(pad, pad), laid, egui::Color32::BLACK);
+            });
+            let stable = output.textures_delta.set.is_empty();
+            apply_texture_deltas(&self.ctx, &mut self.textures, &output.textures_delta);
+            for id in &output.textures_delta.free {
+                self.textures.remove(id);
+            }
+            let mut output = output;
+            let shapes = std::mem::take(&mut output.shapes);
+            output.textures_delta.clear();
+            last_shapes = Some(shapes);
+            if stable {
+                break;
+            }
+        }
+        let shapes = last_shapes?;
+        let image = rasterise_shapes(&self.ctx, shapes, &self.textures, canvas_w, canvas_h, 1.0);
+        let mut gray: Vec<u8> = Vec::with_capacity(image.pixels.len() / 4);
+        for pixel in image.pixels.as_chunks::<4>().0 {
+            let luminance = (2126 * u32::from(pixel[0])
+                + 7152 * u32::from(pixel[1])
+                + 722 * u32::from(pixel[2]))
+                / 10_000;
+            gray.push(luminance.min(255) as u8);
+        }
+        let width = image.width.max(1) as usize;
+        let (mut min_x, mut min_y) = (width, image.height as usize);
+        let (mut max_x, mut max_y) = (0usize, 0usize);
+        for (index, value) in gray.iter().enumerate() {
+            if *value < 248 {
+                let x = index % width;
+                let y = index / width;
+                min_x = min_x.min(x);
+                min_y = min_y.min(y);
+                max_x = max_x.max(x);
+                max_y = max_y.max(y);
+            }
+        }
+        if min_x > max_x {
+            return None;
+        }
+        let x0 = min_x.saturating_sub(1);
+        let y0 = min_y.saturating_sub(1);
+        let x1 = (max_x + 1).min(width.saturating_sub(1));
+        let y1 = (max_y + 1).min((image.height as usize).saturating_sub(1));
+        let crop_w = x1 + 1 - x0;
+        let crop_h = y1 + 1 - y0;
+        let mut cropped: Vec<u8> = Vec::with_capacity(crop_w.saturating_mul(crop_h));
+        for y in y0..=y1 {
+            let row_start = y.saturating_mul(width).saturating_add(x0);
+            let row_end = row_start.saturating_add(crop_w).min(gray.len());
+            cropped.extend_from_slice(gray.get(row_start..row_end).unwrap_or_default());
+        }
+        let baseline_from_top_pt = ((pad + baseline_px - y0 as f32) / TEXT_LINE_SCALE).max(0.0);
+        Some(TextLinePicture {
+            width_pt: crop_w as f32 / TEXT_LINE_SCALE,
+            height_pt: crop_h as f32 / TEXT_LINE_SCALE,
+            width_px: crop_w as u32,
+            height_px: crop_h as u32,
+            baseline_from_top_pt,
+            gray: cropped,
+        })
+    }
+}
+
 fn apply_texture_deltas(
     ctx: &egui::Context,
     textures: &mut HashMap<TextureId, StoredTexture>,

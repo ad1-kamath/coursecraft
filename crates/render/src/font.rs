@@ -858,7 +858,7 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
         }
     });
     if let Some(face) = whole_run
-        && coursecraft_media::font_collection_info(&face.data.bytes).is_ok()
+        && coursecraft_media::font_face_drawable(&face.data.bytes, face.data.face_index)
     {
         let data_key = coverage_data_key(&face);
         to_add.push((face, data_key));
@@ -870,8 +870,8 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
             else {
                 continue;
             };
-            // Never hand egui bytes that do not parse as a font.
-            if coursecraft_media::font_collection_info(&face.data.bytes).is_err() {
+            // Never hand egui bytes that do not parse as a drawable font.
+            if !coursecraft_media::font_face_drawable(&face.data.bytes, face.data.face_index) {
                 continue;
             }
             let data_key = coverage_data_key(&face);

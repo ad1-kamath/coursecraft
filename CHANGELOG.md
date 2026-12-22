@@ -21,6 +21,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Borders › No Border on a styled table now also hides the edges the table style draws, in the editor, the player and exports; a single merged cell no longer offers inside border edges it cannot draw, and the border diagram now reports style edges it draws.
 - Table cells can no longer be edited on the canvas while editing a custom state, and a merged cell's screen-reader rectangle now covers its whole span.
 - MP4, PDF and Word exports and Save Picture now draw text in the fonts installed on your machine, matching the editor, instead of falling back to the bundled font.
+- PDF review documents now show and carry every script (Arabic, Hebrew, Chinese, Polish and the rest) instead of turning characters outside Western European letters into question marks; right-to-left lines sit at the right margin, and the text stays searchable.
 - A stretched picture inside a designer frame now fills the frame opening squeezed, instead of being cropped.
 - The editor timeline now shows the same poses as the player when a trigger and a timed path start together, a path starting at the slide's end no longer moves its object, and an entrance that starts after the slide ends no longer starts chained paths.
 - The text contrast check no longer passes faded text boxes whose fill is drawn translucent, and the font picker previews a substituted font the way the canvas draws it.

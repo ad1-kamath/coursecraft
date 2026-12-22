@@ -1450,6 +1450,270 @@ fn m108_b6_mp4_exporter_uses_the_installed_font_provider() {
     );
 }
 
+fn fnv1a_hex(bytes: &[u8]) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{hash:016x}:{}", bytes.len())
+}
+
+#[test]
+fn m108_b10_western_document_is_byte_identical() {
+    let mut course = hello_course();
+    course.title = "Café".to_owned();
+    let page = crate::pages::ReviewPage {
+        heading: "1. Café".to_owned(),
+        jpeg: Vec::new(),
+        width: 0,
+        height: 0,
+        notes: "Crème brûlée – naïve façade.".to_owned(),
+        text: vec!["Plain western text 123.".to_owned()],
+    };
+    let pdf = write_pdf(&course, std::slice::from_ref(&page)).expect("write pdf");
+    assert_eq!(check_pdf(&pdf), 1);
+    assert!(find(&pdf, b"/DeviceGray").is_none(), "no raster text");
+    assert!(find(&pdf, b"ActualText").is_none(), "no marked content");
+    assert_eq!(fnv1a_hex(&pdf), "ade3042da34a7ffc:993");
+}
+
+fn count_occurrences(haystack: &[u8], needle: &[u8]) -> usize {
+    let mut count = 0;
+    let mut start = 0usize;
+    while let Some(at) = find(&haystack[start.min(haystack.len())..], needle) {
+        count += 1;
+        start = start.saturating_add(at).saturating_add(needle.len());
+        if start >= haystack.len() {
+            break;
+        }
+    }
+    count
+}
+
+fn actual_text_needle(text: &str) -> String {
+    let hex: String = text.encode_utf16().map(|u| format!("{u:04X}")).collect();
+    format!("/ActualText <FEFF{hex}>")
+}
+
+fn plain_page(heading: &str, notes: &str, text: &[&str]) -> crate::pages::ReviewPage {
+    crate::pages::ReviewPage {
+        heading: heading.to_owned(),
+        jpeg: Vec::new(),
+        width: 0,
+        height: 0,
+        notes: notes.to_owned(),
+        text: text.iter().map(|line| (*line).to_owned()).collect(),
+    }
+}
+
+/// The `(width, height, x, bottom)` operands of the `cm` before the first
+/// `Do` for `name` (such as `/Im1`) in the content streams.
+fn placement_before(pdf: &[u8], name: &[u8]) -> (f32, f32, f32, f32) {
+    let do_at = find(pdf, name).expect("picture is drawn");
+    let cm_at = find_last(&pdf[..do_at], b" cm").expect("placement matrix");
+    let start = find_last(&pdf[..cm_at], b"q ").expect("placement start") + 2;
+    let operands = std::str::from_utf8(&pdf[start..cm_at]).expect("operands are ASCII");
+    let values: Vec<f32> = operands
+        .split_whitespace()
+        .map(|token| token.parse().expect("operand is a number"))
+        .collect();
+    assert_eq!(values.len(), 6, "cm operands: {operands}");
+    (values[0], values[3], values[4], values[5])
+}
+
+#[test]
+fn m108_b10_polish_lines_are_drawn_without_question_marks() {
+    let course = hello_course();
+    let notes = "Zażółć gęślą jaźń";
+    let page = plain_page("1. Slide", notes, &["Zaźółć jaźń gęślą"]);
+    let pdf = write_pdf(&course, std::slice::from_ref(&page)).expect("write pdf");
+    assert_eq!(check_pdf(&pdf), 1);
+    assert!(
+        find(&pdf, actual_text_needle(notes).as_bytes()).is_some(),
+        "the Polish notes line is carried as searchable text"
+    );
+    assert!(
+        find(&pdf, &encode_winansi(notes)).is_none(),
+        "the Polish line is not written as WinAnsi question marks"
+    );
+    assert!(
+        count_occurrences(&pdf, b"/DeviceGray") >= 2,
+        "both Polish lines are drawn as pictures"
+    );
+}
+
+#[test]
+fn m108_b10_other_scripts_are_drawn_without_question_marks() {
+    let course = hello_course();
+    for line in [
+        "Привет мир",
+        "مرحبا بالعالم",
+        "नमस्ते दुनिया",
+        "Γειά σου κόσμε",
+        "你好世界",
+        "שלום עולם",
+        "สวัสดีชาวโลก",
+        "こんにちは世界",
+        "안녕하세요 세계",
+        "İstanbul'da şeker ğüöçı",
+    ] {
+        let page = plain_page("1. Slide", line, &[]);
+        let pdf = write_pdf(&course, std::slice::from_ref(&page)).expect("write pdf");
+        assert_eq!(check_pdf(&pdf), 1, "{line}");
+        assert!(
+            find(&pdf, b"/DeviceGray").is_some(),
+            "{line} is drawn as a picture"
+        );
+        assert!(
+            find(&pdf, actual_text_needle(line).as_bytes()).is_some(),
+            "{line} is carried as searchable text"
+        );
+        assert!(
+            find(&pdf, &encode_winansi(line)).is_none(),
+            "{line} is not written as WinAnsi question marks"
+        );
+    }
+}
+
+#[test]
+fn m108_b10_rtl_line_sits_at_the_right_margin() {
+    let course = hello_course();
+    let page = plain_page("1. Slide", "مرحبا بالعالم", &["नमस्ते दुनिया"]);
+    let pdf = write_pdf(&course, std::slice::from_ref(&page)).expect("write pdf");
+    // The notes line is the first text picture on the page.
+    let (width, _height, x, _bottom) = placement_before(&pdf, b"/Im1 Do");
+    let right_margin = 842.0 - 36.0;
+    assert!(
+        (x + width - right_margin).abs() < 0.6,
+        "right-to-left line ends at the right margin: x={x} w={width}"
+    );
+    // The Hindi line after it is left-to-right and starts at the left margin.
+    let (lwidth, _lheight, lx, _lbottom) = placement_before(&pdf, b"/Im2 Do");
+    assert!(lwidth > 0.0);
+    assert!(
+        (lx - 36.0).abs() < 0.6,
+        "left-to-right line starts at the left margin: x={lx}"
+    );
+}
+
+#[test]
+fn m108_b10_mixed_line_is_one_picture() {
+    let course = hello_course();
+    let line = "Hello مرحبا world 123";
+    let page = plain_page("1. Slide", line, &[]);
+    let pdf = write_pdf(&course, std::slice::from_ref(&page)).expect("write pdf");
+    assert_eq!(check_pdf(&pdf), 1);
+    assert_eq!(
+        count_occurrences(&pdf, b"/DeviceGray"),
+        1,
+        "the whole mixed line is one picture, not half and half"
+    );
+    assert!(
+        find(&pdf, actual_text_needle(line).as_bytes()).is_some(),
+        "the mixed line is carried whole as searchable text"
+    );
+    assert!(
+        find(&pdf, b"(Hello ????? world 123)").is_none(),
+        "the Latin half is not drawn separately as text"
+    );
+}
+
+#[test]
+fn m108_b10_long_nonlatin_notes_flow_over_pages() {
+    let course = hello_course();
+    let page = plain_page(
+        "1. Slide",
+        &"مرحبا بالعالم هذا نص طويل للمراجعة. ".repeat(300),
+        &[],
+    );
+    let pdf = write_pdf(&course, std::slice::from_ref(&page)).expect("write pdf");
+    let count = check_pdf(&pdf);
+    assert!(count > 1, "{count} pages for long notes");
+    assert!(
+        find(&pdf, b"continued").is_some(),
+        "the continuation page is headed (continued)"
+    );
+    assert!(
+        find(&pdf, b"/DeviceGray").is_some(),
+        "the notes are drawn as pictures"
+    );
+}
+
+#[test]
+fn m108_b10_title_is_utf16be_in_the_pdf_information() {
+    let mut course = hello_course();
+    course.title = "مرحبا नमस्ते".to_owned();
+    let page = plain_page("1. Slide", "notes", &[]);
+    let pdf = write_pdf(&course, std::slice::from_ref(&page)).expect("write pdf");
+    let hex: String = course
+        .title
+        .encode_utf16()
+        .map(|u| format!("{u:04X}"))
+        .collect();
+    assert!(
+        find(&pdf, format!("/Title <FEFF{hex}>").as_bytes()).is_some(),
+        "the course title is a UTF-16BE string in the info dictionary"
+    );
+}
+
+#[test]
+fn m108_b10_very_long_word_stays_bounded() {
+    let course = hello_course();
+    // One unbroken word far longer than a line, well past any page.
+    let page = plain_page("1. Slide", &"مرحبا".repeat(2000), &[]);
+    let pdf = write_pdf(&course, std::slice::from_ref(&page)).expect("write pdf");
+    let pages = check_pdf(&pdf);
+    assert!(pages > 1 && pages <= 20, "{pages} pages for one long word");
+    // Every text picture is a sane size, whatever the input claimed.
+    let mut at = 0usize;
+    let mut pictures = 0usize;
+    while let Some(found) = find(&pdf[at..], b"/DeviceGray") {
+        let start = at + found;
+        let window = &pdf[start.saturating_sub(80)..start];
+        let width_at = find_last(window, b"/Width ").expect("picture width") + 7;
+        let digits: String = window[width_at..]
+            .iter()
+            .take_while(|b| b.is_ascii_digit())
+            .map(|b| *b as char)
+            .collect();
+        let width: u32 = digits.parse().expect("picture width is a number");
+        assert!(width <= 2600, "text picture width stays bounded: {width}");
+        pictures += 1;
+        at = start + b"/DeviceGray".len();
+    }
+    assert!(pictures > 0 && pictures <= 2000, "{pictures} pictures");
+}
+
+#[test]
+fn m108_b10_nonlatin_heading_is_drawn() {
+    let course = hello_course();
+    let heading = "1. Zażółć gęślą";
+    let page = plain_page(heading, "plain notes", &[]);
+    let pdf = write_pdf(&course, std::slice::from_ref(&page)).expect("write pdf");
+    assert_eq!(check_pdf(&pdf), 1);
+    assert!(
+        find(&pdf, actual_text_needle(heading).as_bytes()).is_some(),
+        "the heading is carried as searchable text"
+    );
+    assert!(
+        find(&pdf, &encode_winansi(heading)).is_none(),
+        "the heading is not written as WinAnsi question marks"
+    );
+}
+
+#[test]
+fn m108_b10_docx_keeps_nonlatin_text() {
+    let course = hello_course();
+    let page = plain_page("1. Zażółć", "مرحبا بالعالم", &["नमस्ते दुनिया", "Привет мир"]);
+    let docx = write_docx(&course, std::slice::from_ref(&page)).expect("write docx");
+    let document = String::from_utf8(read_zip_part(&docx, "word/document.xml")).expect("utf8");
+    for expected in ["Zażółć", "مرحبا بالعالم", "नमस्ते दुनिया", "Привет мир"]
+    {
+        assert!(document.contains(expected), "Word keeps {expected:?}");
+    }
+}
+
 #[test]
 fn m108_b6_review_pages_use_the_installed_font_provider() {
     let course = installed_font_course();
