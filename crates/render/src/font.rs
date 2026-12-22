@@ -20,6 +20,11 @@ pub struct SystemFontData {
 pub struct CoveringFace {
     /// The installed family the face belongs to.
     pub family: String,
+    /// The weight (`100..=900`) the face really draws at: the ranked face's
+    /// own weight, which a variable face reports as its default instance.
+    pub weight: u16,
+    /// Whether the face is italic or oblique.
+    pub italic: bool,
     /// The face's bytes and collection index.
     pub data: SystemFontData,
 }
@@ -58,6 +63,19 @@ pub trait SystemFontProvider: Send + Sync {
         None
     }
 
+    /// Like [`Self::face_covering`], for text drawn at `weight`
+    /// (`100..=900`), upright or italic as asked, so bold text is covered
+    /// by a bold face when one covers. The default asks at regular weight.
+    fn face_covering_weighted(
+        &self,
+        ch: char,
+        prefer: Option<&str>,
+        _weight: u16,
+        _italic: bool,
+    ) -> Option<CoveringFace> {
+        self.face_covering(ch, prefer)
+    }
+
     /// One installed face covering every character in `chars`, so a run of
     /// mixed script text draws in a single face instead of a patchwork
     /// (M104 s10). The default asks [`Self::face_covering`] per character
@@ -70,6 +88,40 @@ pub trait SystemFontProvider: Send + Sync {
                 continue;
             }
             let found = self.face_covering(ch, prefer)?;
+            match &face {
+                None => face = Some(found),
+                Some(current) => {
+                    if current.family != found.family
+                        || current.data.face_index != found.data.face_index
+                        || !(std::sync::Arc::ptr_eq(&current.data.bytes, &found.data.bytes)
+                            || current.data.bytes == found.data.bytes)
+                    {
+                        return None;
+                    }
+                }
+            }
+        }
+        face
+    }
+
+    /// Like [`Self::face_covering_all`], at the asked weight and slant.
+    /// The default asks [`Self::face_covering_weighted`] per character.
+    fn face_covering_all_weighted(
+        &self,
+        chars: &[char],
+        prefer: Option<&str>,
+        weight: u16,
+        italic: bool,
+    ) -> Option<CoveringFace> {
+        if weight == 400 && !italic {
+            return self.face_covering_all(chars, prefer);
+        }
+        let mut face: Option<CoveringFace> = None;
+        for &ch in chars {
+            if ch.is_whitespace() || ch.is_control() {
+                continue;
+            }
+            let found = self.face_covering_weighted(ch, prefer, weight, italic)?;
             match &face {
                 None => face = Some(found),
                 Some(current) => {
@@ -168,31 +220,66 @@ impl SystemFontProvider for IndexFontProvider {
     }
 
     fn face_covering(&self, ch: char, prefer: Option<&str>) -> Option<CoveringFace> {
-        let (family, face) = self.0.covering_face(ch, prefer)?;
-        let bytes = self.0.load_face_bytes(face)?;
-        Some(CoveringFace {
-            family: family.name.clone(),
-            data: SystemFontData {
-                bytes,
-                face_index: face.face_index,
-            },
-        })
+        self.face_covering_weighted(ch, prefer, 400, false)
+    }
+
+    fn face_covering_weighted(
+        &self,
+        ch: char,
+        prefer: Option<&str>,
+        weight: u16,
+        italic: bool,
+    ) -> Option<CoveringFace> {
+        let (family, face) = self.0.covering_face_styled(ch, prefer, weight, italic)?;
+        Some(found_covering_face(
+            family,
+            face,
+            self.0.load_face_bytes(face)?,
+        ))
     }
 
     fn face_covering_all(&self, chars: &[char], prefer: Option<&str>) -> Option<CoveringFace> {
-        let (family, face) = self.0.face_covering_chars(chars, prefer, 400)?;
-        let bytes = self.0.load_face_bytes(face)?;
-        Some(CoveringFace {
-            family: family.name.clone(),
-            data: SystemFontData {
-                bytes,
-                face_index: face.face_index,
-            },
-        })
+        self.face_covering_all_weighted(chars, prefer, 400, false)
+    }
+
+    fn face_covering_all_weighted(
+        &self,
+        chars: &[char],
+        prefer: Option<&str>,
+        weight: u16,
+        italic: bool,
+    ) -> Option<CoveringFace> {
+        let (family, face) = self
+            .0
+            .face_covering_chars_styled(chars, prefer, weight, italic)?;
+        Some(found_covering_face(
+            family,
+            face,
+            self.0.load_face_bytes(face)?,
+        ))
     }
 
     fn covers_char(&self, ch: char, prefer: Option<&str>) -> bool {
         self.0.face_covering(ch, prefer).is_some()
+    }
+}
+
+/// The covering face for one ranked installed face: the bytes, weight,
+/// slant and collection index really drawn are the ranked face's own.
+#[cfg(not(target_arch = "wasm32"))]
+fn found_covering_face(
+    family: &coursecraft_media::system_fonts::SystemFontFamily,
+    face: &coursecraft_media::system_fonts::SystemFontFace,
+    bytes: Arc<[u8]>,
+) -> CoveringFace {
+    CoveringFace {
+        family: family.name.clone(),
+        weight: face.weight,
+        italic: face.italic,
+        data: SystemFontData {
+            bytes,
+            face_index: face.face_index,
+        },
     }
 }
 
@@ -692,7 +779,9 @@ fn clear_tried_system_faces(ctx: &egui::Context) {
     ctx.data_mut(|data| {
         data.remove::<HashSet<(String, u16, bool)>>(egui::Id::unique(TRIED_WEIGHTED_FACES_ID));
         // Coverage decisions may change with the provider or font set.
-        data.remove::<Arc<HashSet<(String, char)>>>(egui::Id::unique(COVERAGE_PROBED_ID));
+        data.remove::<Arc<HashSet<(String, u16, bool, char)>>>(egui::Id::unique(
+            COVERAGE_PROBED_ID,
+        ));
     });
 }
 
@@ -711,6 +800,10 @@ fn clear_coverage_faces(ctx: &egui::Context) {
 pub struct CoverageFace {
     /// The installed family the face belongs to.
     pub family: String,
+    /// The weight (`100..=900`) the face really draws at.
+    pub weight: u16,
+    /// Whether the face is italic or oblique.
+    pub italic: bool,
     /// The collection index of the face in `bytes`.
     pub face_index: u32,
     /// The egui font-data key the face was installed under.
@@ -724,6 +817,71 @@ pub struct CoverageFace {
 pub fn coverage_faces(ctx: &egui::Context) -> Vec<CoverageFace> {
     ctx.data(|data| data.get_temp::<Arc<Vec<CoverageFace>>>(egui::Id::unique(COVERAGE_FACES_ID)))
         .map_or_else(Vec::new, |faces| (*faces).clone())
+}
+
+/// The own family name, weight and slant of text drawn in `family`, for a
+/// coverage lookup: bundled Inter weights ask for "Inter" at their weight,
+/// course and installed weighted families ask for their own family at
+/// their weight, and anything else asks for its own name at regular.
+fn coverage_request(family: &FontFamily) -> (Option<String>, u16, bool) {
+    match family {
+        FontFamily::Proportional | FontFamily::Monospace => (Some("Inter".to_owned()), 400, false),
+        FontFamily::Name(name) => {
+            let (prefer, weight, italic) = match &**name {
+                "inter" => ("Inter".to_owned(), 400, false),
+                "inter-medium" => ("Inter".to_owned(), 500, false),
+                "inter-semibold" => ("Inter".to_owned(), 600, false),
+                "inter-bold" => ("Inter".to_owned(), 700, false),
+                "inter-italic" => ("Inter".to_owned(), 400, true),
+                "inter-bold-italic" => ("Inter".to_owned(), 700, true),
+                _ => parse_registered_family(name)
+                    .unwrap_or_else(|| (String::from(&**name), 400, false)),
+            };
+            (Some(prefer), weight.clamp(100, 900), italic)
+        }
+    }
+}
+
+/// The `(family, weight, italic)` a registered egui family name encodes,
+/// for `coursecraft-font:` / `coursecraft-sysfont:` families in weighted
+/// (`:w700:n`) or style (`:bold`) form.
+fn parse_registered_family(name: &str) -> Option<(String, u16, bool)> {
+    let rest = name
+        .strip_prefix("coursecraft-font:")
+        .or_else(|| name.strip_prefix("coursecraft-sysfont:"))?;
+    // Weighted form ends in `:w{weight}:n` or `:w{weight}:i`.
+    let slant = match rest.as_bytes().last() {
+        Some(b'n') => Some(false),
+        Some(b'i') => Some(true),
+        _ => None,
+    };
+    if let Some(italic) = slant
+        && let Some(at) = rest.rfind(":w")
+    {
+        let digits = &rest[at + 2..rest.len().saturating_sub(2)];
+        if !digits.is_empty()
+            && digits.bytes().all(|b| b.is_ascii_digit())
+            && let Ok(weight) = digits.parse::<u16>()
+        {
+            return Some((rest[..at].to_owned(), weight, italic));
+        }
+    }
+    // Style form ends in `:regular`, `:bold`, `:italic` or `:bold_italic`.
+    let (own, style) = rest.rsplit_once(':')?;
+    let (weight, italic) = match style {
+        "regular" => (400, false),
+        "bold" => (700, false),
+        "italic" => (400, true),
+        "bold_italic" => (700, true),
+        _ => return None,
+    };
+    Some((own.to_owned(), weight, italic))
+}
+
+/// The weight and slant text drawn in `family` is set at.
+fn family_weight_italic(family: &FontFamily) -> (u16, bool) {
+    let (_, weight, italic) = coverage_request(family);
+    (weight, italic)
 }
 
 fn coverage_family_key(family: &FontFamily) -> String {
@@ -768,11 +926,13 @@ fn coverage_data_key(face: &CoveringFace) -> String {
 /// Make sure every character of `text` can be drawn by some font in
 /// `family`'s fallback chain. On desktop (a system font provider is
 /// registered), each character no font in the chain covers is looked up
-/// among the installed fonts, and a covering face is appended to the chain
-/// before the Phosphor icons, with its glyphs baseline-aligned to the
-/// family's first font. Each character is decided once per family, each
-/// face is installed once, and one call that adds faces bumps the font
-/// epoch once. Latin text every bundled font draws adds nothing.
+/// among the installed fonts at the weight and slant `family` is set at,
+/// preferring a face of the family's own name, and a covering face is
+/// appended to the chain before the Phosphor icons, with its glyphs
+/// baseline-aligned to the family's first font. Each character is decided
+/// once per family, weight and slant, each face is installed once, and
+/// one call that adds faces bumps the font epoch once. Latin text every
+/// bundled font draws adds nothing.
 pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &str) {
     if text.is_empty() {
         return;
@@ -782,14 +942,18 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
     if provider.is_none() && course_faces == 0 {
         return;
     }
+    let (prefer, weight, italic) = coverage_request(family);
     let fam_key = coverage_family_key(family);
     let probed_id = egui::Id::unique(COVERAGE_PROBED_ID);
-    let already: Arc<HashSet<(String, char)>> = ctx
-        .data(|data| data.get_temp::<Arc<HashSet<(String, char)>>>(probed_id))
+    let already: Arc<HashSet<(String, u16, bool, char)>> = ctx
+        .data(|data| data.get_temp::<Arc<HashSet<(String, u16, bool, char)>>>(probed_id))
         .unwrap_or_default();
     let mut pending: Vec<char> = Vec::new();
     for ch in text.chars() {
-        if ch.is_whitespace() || ch.is_control() || already.contains(&(fam_key.clone(), ch)) {
+        if ch.is_whitespace()
+            || ch.is_control()
+            || already.contains(&(fam_key.clone(), weight, italic, ch))
+        {
             continue;
         }
         if pending.contains(&ch) {
@@ -826,26 +990,12 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
         }
     }
     uncovered.extend(pending.iter().filter(|ch| !covered.contains(ch)));
-    // Reuse existing face data before consulting the OS.
-    let mut reuse = Vec::new();
-    for index in 0..course_faces {
-        if uncovered.is_empty() {
-            break;
-        }
-        let key = format!("course-font-{index}");
-        if chain.contains(&key) {
-            continue;
-        }
-        if let Some(data) = defs.font_data.get(&key) {
-            let flags = coursecraft_media::font_covers_chars(data.bytes(), data.index, &uncovered);
-            if flags.iter().any(|covered| *covered) {
-                reuse.push(key);
-                let mut flags = flags.into_iter();
-                uncovered.retain(|_| !flags.next().unwrap_or(false));
-            }
-        }
-    }
-    let prefer = family_key(family).map(ToOwned::to_owned);
+    // Reuse existing face data before consulting the OS, nearest weight
+    // and slant first, so bold text reuses a bold course face when one
+    // covers and only falls back to a regular course face otherwise.
+    let (reuse, still_uncovered) =
+        reuse_course_faces(&defs, &chain, course_faces, uncovered, weight, italic);
+    uncovered = still_uncovered;
     let mut to_add: Vec<(CoveringFace, String)> = Vec::new();
     // One face covering the whole uncovered run wins over a face per
     // character, so mixed-script text keeps one look (M104 s10). Only when
@@ -854,7 +1004,7 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
         if uncovered.is_empty() {
             None
         } else {
-            p.face_covering_all(&uncovered, prefer.as_deref())
+            p.face_covering_all_weighted(&uncovered, prefer.as_deref(), weight, italic)
         }
     });
     if let Some(face) = whole_run
@@ -866,7 +1016,7 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
         for &ch in &uncovered {
             let Some(face) = provider
                 .as_ref()
-                .and_then(|p| p.face_covering(ch, prefer.as_deref()))
+                .and_then(|p| p.face_covering_weighted(ch, prefer.as_deref(), weight, italic))
             else {
                 continue;
             };
@@ -883,11 +1033,11 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
     // Every pending character is now decided for this family, whatever the
     // outcome, so later layouts do not re-probe.
     ctx.data_mut(|data| {
-        let mut decided: HashSet<(String, char)> = data
-            .get_temp::<Arc<HashSet<(String, char)>>>(probed_id)
+        let mut decided: HashSet<(String, u16, bool, char)> = data
+            .get_temp::<Arc<HashSet<(String, u16, bool, char)>>>(probed_id)
             .map_or_else(HashSet::default, |set| (*set).clone());
         for ch in &pending {
-            decided.insert((fam_key.clone(), *ch));
+            decided.insert((fam_key.clone(), weight, italic, *ch));
         }
         data.insert_temp(probed_id, Arc::new(decided));
     });
@@ -925,6 +1075,8 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
         }
         added_faces.push(CoverageFace {
             family: face.family.clone(),
+            weight: face.weight,
+            italic: face.italic,
             face_index: face.data.face_index,
             data_key: data_key.clone(),
             bytes: Arc::clone(&face.data.bytes),
@@ -951,6 +1103,55 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
         .map_or_else(|| "inter_regular".to_owned(), |(_, key)| key.clone());
     set_fonts_and_track(ctx, new_defs, &marker_key);
     ctx.request_repaint();
+}
+
+/// Course faces already installed that cover some of `uncovered`, nearest
+/// the wanted weight and slant first, and the characters still uncovered
+/// after them. Faces already in `chain` are not candidates.
+fn reuse_course_faces(
+    defs: &FontDefinitions,
+    chain: &[String],
+    course_faces: usize,
+    mut uncovered: Vec<char>,
+    weight: u16,
+    italic: bool,
+) -> (Vec<String>, Vec<char>) {
+    let mut candidates: Vec<(bool, u16, String)> = Vec::new();
+    for index in 0..course_faces {
+        if uncovered.is_empty() {
+            break;
+        }
+        let key = format!("course-font-{index}");
+        if chain.contains(&key) {
+            continue;
+        }
+        if let Some(data) = defs.font_data.get(&key) {
+            let flags = coursecraft_media::font_covers_chars(data.bytes(), data.index, &uncovered);
+            if flags.iter().any(|covered| *covered) {
+                let (face_weight, face_italic) =
+                    coursecraft_media::font_info_at(data.bytes(), data.index)
+                        .map_or((400, false), |info| (info.weight, info.italic));
+                candidates.push((face_italic != italic, face_weight.abs_diff(weight), key));
+            }
+        }
+    }
+    candidates.sort_by_key(|candidate| (candidate.0, candidate.1));
+    let mut reuse = Vec::new();
+    for (_, _, key) in candidates {
+        if uncovered.is_empty() {
+            break;
+        }
+        let Some(data) = defs.font_data.get(&key) else {
+            continue;
+        };
+        let flags = coursecraft_media::font_covers_chars(data.bytes(), data.index, &uncovered);
+        if flags.iter().any(|covered| *covered) {
+            reuse.push(key);
+            let mut flags = flags.into_iter();
+            uncovered.retain(|_| !flags.next().unwrap_or(false));
+        }
+    }
+    (reuse, uncovered)
 }
 
 /// Installed course faces' `(weight, italic)` per lower-cased family.
@@ -1163,7 +1364,7 @@ pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn Me
     let mut weights: CourseWeights = std::collections::HashMap::new();
     let mut shifts: BaselineShifts = std::collections::HashMap::new();
     let mut course_font_bytes: Vec<(String, Arc<[u8]>)> = Vec::new();
-    let mut fallback_keys: Vec<String> = Vec::new();
+    let mut fallback_keys: Vec<(String, u16, bool)> = Vec::new();
     for (index, face) in course.fonts.iter().enumerate() {
         let MediaFetch::Ready(bytes) = media.get(&face.src) else {
             continue;
@@ -1203,7 +1404,7 @@ pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn Me
             fonts
                 .font_data
                 .insert(data_key.clone(), Arc::new(font_data));
-            fallback_keys.push(data_key);
+            fallback_keys.push((data_key, face.weight_value(), face.style.is_italic()));
             continue;
         }
         fonts
@@ -1249,7 +1450,16 @@ pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn Me
             {
                 continue;
             }
-            for key in &fallback_keys {
+            // A package may carry the same fallback family at several
+            // weights: each chain puts the face nearest its own weight
+            // and slant first, so bold text draws the bold fallback and
+            // regular text the regular one, whatever their package order.
+            let (own_weight, own_italic) = family_weight_italic(family);
+            let mut ordered = fallback_keys.clone();
+            ordered.sort_by_key(|(_, weight, italic)| {
+                (*italic != own_italic, weight.abs_diff(own_weight))
+            });
+            for (key, _, _) in &ordered {
                 if !chain.contains(key) {
                     let at = chain
                         .iter()

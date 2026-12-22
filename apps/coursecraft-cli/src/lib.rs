@@ -3219,6 +3219,19 @@ impl coursecraft_publish::PublishFontProvider for CliFontProvider<'_> {
         found_covering_face(self.0, family, face)
     }
 
+    fn lookup_covering_weighted(
+        &self,
+        ch: char,
+        prefer: Option<&str>,
+        weight: u16,
+        italic: bool,
+    ) -> coursecraft_publish::PublishCoveringLookup {
+        let Some((family, face)) = self.0.covering_face_styled(ch, prefer, weight, italic) else {
+            return coursecraft_publish::PublishCoveringLookup::Missing;
+        };
+        found_covering_face(self.0, family, face)
+    }
+
     fn lookup_covering_all(
         &self,
         chars: &[char],
@@ -3228,6 +3241,22 @@ impl coursecraft_publish::PublishFontProvider for CliFontProvider<'_> {
         // by the shared coverage rules: well-known script font, regular
         // weight, ahead of UI-only and ultra-thin faces.
         let Some((family, face)) = self.0.face_covering_chars(chars, prefer, 400) else {
+            return coursecraft_publish::PublishCoveringLookup::Missing;
+        };
+        found_covering_face(self.0, family, face)
+    }
+
+    fn lookup_covering_all_weighted(
+        &self,
+        chars: &[char],
+        prefer: Option<&str>,
+        weight: u16,
+        italic: bool,
+    ) -> coursecraft_publish::PublishCoveringLookup {
+        let Some((family, face)) = self
+            .0
+            .face_covering_chars_styled(chars, prefer, weight, italic)
+        else {
             return coursecraft_publish::PublishCoveringLookup::Missing;
         };
         found_covering_face(self.0, family, face)

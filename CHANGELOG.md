@@ -21,6 +21,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Table controls in Properties now act on the whole selected cell range (insert, delete, merge and cell fill), cell text and fill no longer show the previous table's values after switching tables or undoing, and deleting rows or columns can no longer leave a cell selection pointing past the end of the table.
 - Borders › No Border on a styled table now also hides the edges the table style draws, in the editor, the player and exports; a single merged cell no longer offers inside border edges it cannot draw, and the border diagram now reports style edges it draws.
 - Table cells can no longer be edited on the canvas while editing a custom state, and a merged cell's screen-reader rectangle now covers its whole span.
+- Bold text in scripts the chosen font lacks (such as Russian and Greek) now falls back to a bold face of a matching installed font instead of a thin regular one, in the editor, the player, published packages and exports.
 - MP4, PDF and Word exports and Save Picture now draw text in the fonts installed on your machine, matching the editor, instead of falling back to the bundled font.
 - PDF review documents now show and carry every script (Arabic, Hebrew, Chinese, Polish and the rest) instead of turning characters outside Western European letters into question marks; right-to-left lines sit at the right margin, and the text stays searchable.
 - A stretched picture inside a designer frame now fills the frame opening squeezed, instead of being cropped.

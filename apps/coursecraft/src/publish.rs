@@ -167,41 +167,77 @@ impl PublishFontProvider for DesktopFontProvider<'_> {
     }
 
     fn lookup_covering(&self, ch: char, prefer: Option<&str>) -> PublishCoveringLookup {
-        let Some((family, face)) = self.0.covering_face(ch, prefer) else {
+        self.lookup_covering_weighted(ch, prefer, 400, false)
+    }
+
+    fn lookup_covering_weighted(
+        &self,
+        ch: char,
+        prefer: Option<&str>,
+        weight: u16,
+        italic: bool,
+    ) -> PublishCoveringLookup {
+        let Some((family, face)) = self.0.covering_face_styled(ch, prefer, weight, italic) else {
             return PublishCoveringLookup::Missing;
         };
-        if face.embedding_restricted {
-            return PublishCoveringLookup::Restricted {
-                family: family.name.clone(),
-            };
-        }
-        let Some(bytes) = self.0.load_face_bytes(face) else {
-            return PublishCoveringLookup::Unreadable {
-                family: family.name.clone(),
-            };
-        };
-        let style = match face.style {
-            FontFileStyle::Regular => FontStyle::Regular,
-            FontFileStyle::Bold => FontStyle::Bold,
-            FontFileStyle::Italic => FontStyle::Italic,
-            FontFileStyle::BoldItalic => FontStyle::BoldItalic,
-        };
-        let extension = if bytes.starts_with(b"OTTO") {
-            "otf"
-        } else if bytes.starts_with(b"ttcf") {
-            "ttc"
-        } else {
-            "ttf"
-        };
-        PublishCoveringLookup::Found(PublishCoveringFont {
-            family: family.name.clone(),
-            style,
-            weight: Some(face.weight),
-            bytes,
-            extension,
-            face_index: face.face_index,
-        })
+        found_covering_face(self.0, family, face)
     }
+
+    fn lookup_covering_all_weighted(
+        &self,
+        chars: &[char],
+        prefer: Option<&str>,
+        weight: u16,
+        italic: bool,
+    ) -> PublishCoveringLookup {
+        let Some((family, face)) = self
+            .0
+            .face_covering_chars_styled(chars, prefer, weight, italic)
+        else {
+            return PublishCoveringLookup::Missing;
+        };
+        found_covering_face(self.0, family, face)
+    }
+}
+
+/// The publish covering lookup result for one installed face.
+#[cfg(not(target_arch = "wasm32"))]
+fn found_covering_face(
+    index: &SystemFontIndex,
+    family: &coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontFamily,
+    face: &SystemFontFace,
+) -> PublishCoveringLookup {
+    if face.embedding_restricted {
+        return PublishCoveringLookup::Restricted {
+            family: family.name.clone(),
+        };
+    }
+    let Some(bytes) = index.load_face_bytes(face) else {
+        return PublishCoveringLookup::Unreadable {
+            family: family.name.clone(),
+        };
+    };
+    let style = match face.style {
+        FontFileStyle::Regular => FontStyle::Regular,
+        FontFileStyle::Bold => FontStyle::Bold,
+        FontFileStyle::Italic => FontStyle::Italic,
+        FontFileStyle::BoldItalic => FontStyle::BoldItalic,
+    };
+    let extension = if bytes.starts_with(b"OTTO") {
+        "otf"
+    } else if bytes.starts_with(b"ttcf") {
+        "ttc"
+    } else {
+        "ttf"
+    };
+    PublishCoveringLookup::Found(PublishCoveringFont {
+        family: family.name.clone(),
+        style,
+        weight: Some(face.weight),
+        bytes,
+        extension,
+        face_index: face.face_index,
+    })
 }
 
 /// The publish lookup result for one installed face.

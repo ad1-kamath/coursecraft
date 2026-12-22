@@ -7485,6 +7485,116 @@ fn m106_s6_covering_embedded_font_gets_no_fallback_warning() {
     assert!(course_needs_fallback_fonts(&course, &media));
 }
 
+/// Records weighted covering asks and answers Cyrillic with a regular or
+/// bold face of one fake family, by the weight asked for.
+struct M108B11Provider {
+    asks: std::cell::RefCell<Vec<(Option<String>, u16, bool)>>,
+}
+
+impl PublishFontProvider for M108B11Provider {
+    fn lookup_font(&self, _family: &str, _style: FontStyle) -> PublishFontLookup {
+        PublishFontLookup::Missing
+    }
+
+    fn lookup_covering(&self, ch: char, prefer: Option<&str>) -> PublishCoveringLookup {
+        self.lookup_covering_weighted(ch, prefer, 400, false)
+    }
+
+    fn lookup_covering_weighted(
+        &self,
+        ch: char,
+        prefer: Option<&str>,
+        weight: u16,
+        italic: bool,
+    ) -> PublishCoveringLookup {
+        self.asks
+            .borrow_mut()
+            .push((prefer.map(ToOwned::to_owned), weight, italic));
+        if ch != 'Ж' {
+            return PublishCoveringLookup::Missing;
+        }
+        let bold = weight >= 600;
+        let bytes = std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+                "../open-fonts/fonts/lato/{}.ttf",
+                if bold { "bold" } else { "regular" }
+            )),
+        )
+        .unwrap_or_default();
+        PublishCoveringLookup::Found(PublishCoveringFont {
+            family: "Fake Sans".into(),
+            style: if bold {
+                FontStyle::Bold
+            } else {
+                FontStyle::Regular
+            },
+            weight: Some(if bold { 700 } else { 400 }),
+            bytes: Arc::from(bytes),
+            extension: "ttf",
+            face_index: 0,
+        })
+    }
+}
+
+#[test]
+fn m108_b11_published_package_embeds_regular_and_bold_fallbacks() {
+    let mut course = m104_s5_course_with_text("ЖЖ");
+    if let coursecraft_course::ObjectKind::Text { runs, style, .. } =
+        &mut course.scenes[0].slides[0].objects[0].kind
+    {
+        style.font = "Inter".into();
+        *runs = serde_json::from_value(serde_json::json!([
+            {"text": "Ж"}, {"text": "Ж", "bold": true}
+        ]))
+        .unwrap();
+    }
+    let provider = M108B11Provider {
+        asks: std::cell::RefCell::new(Vec::new()),
+    };
+    let result = auto_embed_fonts(&course, Some(&provider));
+
+    assert_eq!(
+        result.fallback_files.len(),
+        2,
+        "regular and bold fallback faces both embed: {:?}",
+        result
+            .fallback_files
+            .iter()
+            .map(|(face, _)| face)
+            .collect::<Vec<_>>()
+    );
+    let mut weights: Vec<u16> = result
+        .fallback_files
+        .iter()
+        .map(|(face, _)| face.weight_value())
+        .collect();
+    weights.sort_unstable();
+    assert_eq!(weights, [400, 700]);
+    assert!(
+        result.fallback_files.iter().all(|(face, _)| face.fallback),
+        "both registered as fallback faces"
+    );
+    for (_, bytes) in &result.fallback_files {
+        assert!(
+            coursecraft_media::font_covers_chars(bytes, 0, &['Ж']) == [true],
+            "each embedded subset draws the Cyrillic character"
+        );
+    }
+    let asks = provider.asks.borrow();
+    assert!(
+        asks.iter().any(|(prefer, weight, italic)| {
+            prefer.as_deref() == Some("Inter") && *weight == 700 && !*italic
+        }),
+        "bold text asked for its own family at bold weight: {asks:?}"
+    );
+    assert!(
+        asks.iter().any(|(prefer, weight, italic)| {
+            prefer.as_deref() == Some("Inter") && *weight == 400 && !*italic
+        }),
+        "regular text asked at regular weight: {asks:?}"
+    );
+}
+
 #[test]
 fn m106_s6_large_shaping_font_subsets_without_spacing_warning() {
     // Changed expectation (M106 s9, M12): skera subsets keep GPOS/GSUB, so

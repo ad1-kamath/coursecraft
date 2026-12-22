@@ -1555,6 +1555,19 @@ pub trait PublishFontProvider {
         PublishCoveringLookup::Missing
     }
 
+    /// Like [`Self::lookup_covering`], for text drawn at `weight`
+    /// (`100..=900`), upright or italic as asked, so bold text embeds a
+    /// bold covering face when one covers. The default asks at weight 400.
+    fn lookup_covering_weighted(
+        &self,
+        ch: char,
+        prefer: Option<&str>,
+        _weight: u16,
+        _italic: bool,
+    ) -> PublishCoveringLookup {
+        self.lookup_covering(ch, prefer)
+    }
+
     /// One installed face covering every character in `chars`, so a run of
     /// text embeds as a single face instead of a patchwork (M104 s10). The
     /// default asks [`Self::lookup_covering`] per character and accepts the
@@ -1567,6 +1580,46 @@ pub trait PublishFontProvider {
                 continue;
             }
             let PublishCoveringLookup::Found(face) = self.lookup_covering(ch, prefer) else {
+                return PublishCoveringLookup::Missing;
+            };
+            match &found_face {
+                None => found_face = Some(face),
+                Some(current) => {
+                    if current.family != face.family
+                        || current.face_index != face.face_index
+                        || current.style != face.style
+                        || current.weight != face.weight
+                        || (!Arc::ptr_eq(&current.bytes, &face.bytes)
+                            && current.bytes != face.bytes)
+                    {
+                        return PublishCoveringLookup::Missing;
+                    }
+                }
+            }
+        }
+        found_face.map_or(PublishCoveringLookup::Missing, PublishCoveringLookup::Found)
+    }
+
+    /// Like [`Self::lookup_covering_all`], at the asked weight and slant.
+    /// The default asks [`Self::lookup_covering_weighted`] per character.
+    fn lookup_covering_all_weighted(
+        &self,
+        chars: &[char],
+        prefer: Option<&str>,
+        weight: u16,
+        italic: bool,
+    ) -> PublishCoveringLookup {
+        if weight == 400 && !italic {
+            return self.lookup_covering_all(chars, prefer);
+        }
+        let mut found_face: Option<PublishCoveringFont> = None;
+        for &ch in chars {
+            if ch.is_whitespace() || ch.is_control() {
+                continue;
+            }
+            let PublishCoveringLookup::Found(face) =
+                self.lookup_covering_weighted(ch, prefer, weight, italic)
+            else {
                 return PublishCoveringLookup::Missing;
             };
             match &found_face {
@@ -1900,16 +1953,22 @@ impl EmbedState {
         media: &[(String, Arc<[u8]>)],
         provider: Option<&dyn PublishFontProvider>,
     ) {
-        let chars = fallback_chars_needed(&self.course, media, &self.embedded_files);
+        let needed = fallback_groups_needed(&self.course, media, &self.embedded_files);
         let Some(provider) = provider else {
-            self.fallback_warnings
-                .extend(chars.into_iter().map(|ch| FontWarning::Uncovered {
-                    ch,
-                    code: u32::from(ch),
-                }));
+            let mut seen: HashSet<char> = HashSet::new();
+            for group in &needed {
+                for ch in &group.chars {
+                    if seen.insert(*ch) {
+                        self.fallback_warnings.push(FontWarning::Uncovered {
+                            ch: *ch,
+                            code: u32::from(*ch),
+                        });
+                    }
+                }
+            }
             return;
         };
-        if chars.is_empty() {
+        if needed.is_empty() {
             return;
         }
         struct Group {
@@ -1917,16 +1976,42 @@ impl EmbedState {
             chars: Vec<char>,
         }
         let mut groups: Vec<Group> = Vec::new();
-        // One face covering every uncovered character wins over a face per
-        // character, so the run keeps one look (M104 s10).
-        if let PublishCoveringLookup::Found(face) = provider.lookup_covering_all(&chars, None) {
-            groups.push(Group {
-                face,
-                chars: chars.clone(),
-            });
-        } else {
+        let mut warned: HashSet<char> = HashSet::new();
+        // Each run group is covered at its own weight and slant,
+        // preferring the run's own family, so bold text embeds the bold
+        // covering face and regular text the regular one.
+        for needed_group in &needed {
+            let prefer = if needed_group.family.trim().is_empty() {
+                None
+            } else {
+                Some(needed_group.family.trim())
+            };
+            let chars = &needed_group.chars;
+            // One face covering every uncovered character wins over a face
+            // per character, so the run keeps one look (M104 s10).
+            if let PublishCoveringLookup::Found(face) = provider.lookup_covering_all_weighted(
+                chars,
+                prefer,
+                needed_group.weight,
+                needed_group.italic,
+            ) {
+                // `chars` holds each character once per group; the same
+                // face may serve several groups at several weights only
+                // through the embed step's own coverage check, so groups
+                // stay separate here and that check decides.
+                groups.push(Group {
+                    face,
+                    chars: chars.clone(),
+                });
+                continue;
+            }
             for ch in chars.iter().copied() {
-                match provider.lookup_covering(ch, None) {
+                match provider.lookup_covering_weighted(
+                    ch,
+                    prefer,
+                    needed_group.weight,
+                    needed_group.italic,
+                ) {
                     PublishCoveringLookup::Found(face) => {
                         // Two faces can share family, index, style and
                         // weight yet be different files (M106 s6), so the
@@ -1946,10 +2031,13 @@ impl EmbedState {
                                     || group.face.bytes == face.bytes)
                         });
                         match existing {
-                            // `chars` holds each character once, so a group
-                            // never needs a duplicate check here.
+                            // The same character can be needed by several
+                            // run groups one face serves at its real
+                            // weight, so a group never holds it twice.
                             Some(index) => {
-                                if let Some(group) = groups.get_mut(index) {
+                                if let Some(group) = groups.get_mut(index)
+                                    && !group.chars.contains(&ch)
+                                {
                                     group.chars.push(ch);
                                 }
                             }
@@ -1969,10 +2057,12 @@ impl EmbedState {
                     // the same words validate uses, instead of dropping
                     // the glyph silently (M106 s6, M13).
                     PublishCoveringLookup::Missing => {
-                        self.fallback_warnings.push(FontWarning::Uncovered {
-                            code: u32::from(ch),
-                            ch,
-                        });
+                        if warned.insert(ch) {
+                            self.fallback_warnings.push(FontWarning::Uncovered {
+                                code: u32::from(ch),
+                                ch,
+                            });
+                        }
                     }
                 }
             }
@@ -1982,14 +2072,20 @@ impl EmbedState {
         }
     }
 
-    /// True when the fallback faces added earlier in this
-    /// run already draw every character in `chars` (coverage, not names).
-    fn fallback_files_cover(&self, chars: &[char]) -> bool {
+    /// True when the fallback faces added earlier in this run at the
+    /// same weight and slant already draw every character in `chars`
+    /// (coverage, not names). A regular fallback already embedded does
+    /// not make a bold one unnecessary: bold text would draw it instead.
+    fn fallback_files_cover(&self, chars: &[char], weight: u16, italic: bool) -> bool {
         if chars.is_empty() {
             return true;
         }
         let mut covered: HashSet<char> = HashSet::new();
-        for (face, bytes) in &self.fallback_files {
+        for (face, bytes) in self
+            .fallback_files
+            .iter()
+            .filter(|(face, _)| face.weight_value() == weight && face.style.is_italic() == italic)
+        {
             let index = matching_face_index(bytes, face).unwrap_or(0);
             let flags = coursecraft_media::font_covers_chars(bytes, index, chars);
             for (ch, ok) in chars.iter().zip(flags.iter()) {
@@ -2015,7 +2111,8 @@ impl EmbedState {
         // shares this family name but lacks the glyphs must not block the
         // embed. Faces embedded earlier in this same run are re-checked
         // by coverage so a second group they already draw is not doubled.
-        if self.fallback_files_cover(chars) {
+        let drawn_weight = face_weight.unwrap_or(default_weight);
+        if self.fallback_files_cover(chars, drawn_weight, face.style.is_italic()) {
             return;
         }
         if self.course.fonts.len() >= coursecraft_course::MAX_FONT_FACES {
@@ -2194,6 +2291,66 @@ fn fallback_chars_needed(
     chars
 }
 
+/// The missing characters grouped by the family, weight and slant of the
+/// runs that need them, in first-use order, so each group embeds a
+/// covering face at its own weight (regular text embeds the regular
+/// face, bold text the bold one) preferring the runs' own family.
+struct FallbackGroupNeeded {
+    family: String,
+    weight: u16,
+    italic: bool,
+    chars: Vec<char>,
+}
+
+fn fallback_groups_needed(
+    course: &Course,
+    media: &[(String, Arc<[u8]>)],
+    embedded: &[(FontFace, Vec<u8>)],
+) -> Vec<FallbackGroupNeeded> {
+    let mut texts = Vec::new();
+    collect_marker_and_variable_text(course, &mut texts);
+    for (name, bytes) in media {
+        if name.trim().eq_ignore_ascii_case("vtt")
+            || name
+                .trim()
+                .rsplit('.')
+                .next()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("vtt"))
+        {
+            texts.push(String::from_utf8_lossy(bytes).into_owned());
+        }
+    }
+    let mut groups: Vec<FallbackGroupNeeded> = Vec::new();
+    visit_missing_styled(
+        course,
+        media,
+        embedded,
+        &texts,
+        |_, ch, family, weight, italic| {
+            let family = family.trim();
+            let group = groups.iter_mut().find(|group| {
+                group.family.eq_ignore_ascii_case(family)
+                    && group.weight == weight
+                    && group.italic == italic
+            });
+            match group {
+                Some(group) => {
+                    if !group.chars.contains(&ch) {
+                        group.chars.push(ch);
+                    }
+                }
+                None => groups.push(FallbackGroupNeeded {
+                    family: family.to_owned(),
+                    weight,
+                    italic,
+                    chars: vec![ch],
+                }),
+            }
+        },
+    );
+    groups
+}
+
 /// Report missing glyphs at their course locations after project fonts
 /// have been resolved. Captions and variables have no object location.
 pub fn visit_missing_glyphs(
@@ -2214,6 +2371,18 @@ fn visit_missing(
     embedded: &[(FontFace, Vec<u8>)],
     extra: &[String],
     mut report: impl FnMut(Option<&coursecraft_course::Location>, char),
+) {
+    visit_missing_styled(course, media, embedded, extra, |loc, ch, _, _, _| {
+        report(loc, ch);
+    });
+}
+
+fn visit_missing_styled(
+    course: &Course,
+    media: &[(String, Arc<[u8]>)],
+    embedded: &[(FontFace, Vec<u8>)],
+    extra: &[String],
+    mut report: impl FnMut(Option<&coursecraft_course::Location>, char, &str, u16, bool),
 ) {
     use coursecraft_course::{Location, nearest_weight, visit_text_runs};
     let mut files: HashMap<_, _> = media
@@ -2282,7 +2451,7 @@ fn visit_missing(
         }
         for ch in text.chars() {
             if checked.get(&(selected, ch)) == Some(&false) {
-                report(loc, ch);
+                report(loc, ch, family, weight, italic);
             }
         }
     };

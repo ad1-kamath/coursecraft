@@ -54,6 +54,8 @@ impl SystemFontProvider for FakeCoveringProvider {
         };
         Some(CoveringFace {
             family: "Fake Arabic".to_owned(),
+            weight: 700,
+            italic: false,
             data: SystemFontData {
                 bytes,
                 face_index: 0,
@@ -292,6 +294,8 @@ impl SystemFontProvider for SplitScriptProvider {
         };
         Some(CoveringFace {
             family: family.to_owned(),
+            weight: 700,
+            italic: false,
             data: SystemFontData {
                 bytes: Arc::from(FAKE_FACE_BYTES),
                 face_index: 0,
@@ -340,4 +344,233 @@ fn m104_s4_undrawable_with_provider_omits_characters_installed_fonts_cover() {
     );
     let with_none = undrawable_chars_with_provider(&course, None);
     assert_eq!(with_none, bundled_only);
+}
+
+/// Every weighted coverage ask: the preferred family, weight and slant.
+type CoverageAsks = Arc<std::sync::Mutex<Vec<(Option<String>, u16, bool)>>>;
+
+/// Records every weighted coverage ask and answers Cyrillic from a fake
+/// sans family with regular, semibold and bold faces (or regular only).
+struct WeightedFakeProvider {
+    asks: CoverageAsks,
+    only_regular: bool,
+}
+
+fn is_cyrillic(ch: char) -> bool {
+    ('\u{0400}'..='\u{052f}').contains(&ch)
+}
+
+impl SystemFontProvider for WeightedFakeProvider {
+    fn load_face(&self, _family: &str, _style: FontStyle) -> Option<(FontStyle, SystemFontData)> {
+        None
+    }
+
+    fn face_covering(&self, ch: char, prefer: Option<&str>) -> Option<CoveringFace> {
+        self.face_covering_weighted(ch, prefer, 400, false)
+    }
+
+    fn face_covering_weighted(
+        &self,
+        ch: char,
+        prefer: Option<&str>,
+        weight: u16,
+        italic: bool,
+    ) -> Option<CoveringFace> {
+        if let Ok(mut asks) = self.asks.lock() {
+            asks.push((prefer.map(ToOwned::to_owned), weight, italic));
+        }
+        if !is_cyrillic(ch) {
+            return None;
+        }
+        let weights: &[u16] = if self.only_regular {
+            &[400]
+        } else {
+            &[400, 600, 700]
+        };
+        let nearest =
+            coursecraft_course::nearest_weight(weights.iter().copied(), weight).unwrap_or(400);
+        let bytes: Arc<[u8]> = Arc::from(if nearest >= 600 {
+            coursecraft_media::text_metrics::INTER_BOLD
+        } else {
+            coursecraft_media::text_metrics::INTER_REGULAR
+        });
+        Some(CoveringFace {
+            family: "SansFake".to_owned(),
+            weight: nearest,
+            italic,
+            data: SystemFontData {
+                bytes,
+                face_index: 0,
+            },
+        })
+    }
+
+    fn face_covering_all_weighted(
+        &self,
+        chars: &[char],
+        prefer: Option<&str>,
+        weight: u16,
+        italic: bool,
+    ) -> Option<CoveringFace> {
+        let mut face: Option<CoveringFace> = None;
+        for &ch in chars {
+            if ch.is_whitespace() || ch.is_control() {
+                continue;
+            }
+            let found = self.face_covering_weighted(ch, prefer, weight, italic)?;
+            match &face {
+                None => face = Some(found),
+                Some(current) => {
+                    if current.family != found.family || current.weight != found.weight {
+                        return None;
+                    }
+                }
+            }
+        }
+        face
+    }
+}
+
+fn weighted_ctx(only_regular: bool) -> (egui::Context, CoverageAsks) {
+    let ctx = egui::Context::default();
+    crate::install_fonts(&ctx);
+    ctx.run_ui(egui::RawInput::default(), |_ui| {})
+        .drop_without_applying_deltas();
+    let asks = Arc::new(std::sync::Mutex::new(Vec::new()));
+    crate::set_system_font_provider(
+        &ctx,
+        Some(Arc::new(WeightedFakeProvider {
+            asks: Arc::clone(&asks),
+            only_regular,
+        })),
+    );
+    (ctx, asks)
+}
+
+fn named_family(name: &str) -> FontFamily {
+    FontFamily::Name(name.into())
+}
+
+#[test]
+fn m108_b11_bold_cyrillic_asks_for_bold_and_installs_the_bold_face() {
+    let (ctx, asks) = weighted_ctx(false);
+    ensure_family_coverage(&ctx, &named_family("inter-bold"), "ЖЖЖ");
+    let faces = coverage_faces(&ctx);
+    assert_eq!(faces.len(), 1, "one covering face for the bold run");
+    assert_eq!(faces[0].family, "SansFake");
+    assert_eq!(faces[0].weight, 700, "the bold face really drawn");
+    assert!(
+        asks.lock()
+            .is_ok_and(|asks| asks.iter().any(|(prefer, weight, italic)| {
+                prefer.as_deref() == Some("Inter") && *weight == 700 && !*italic
+            })),
+        "asked for Inter at weight 700, got {:?}",
+        asks.lock().map(|asks| asks.clone())
+    );
+    let chain = family_chain(&ctx, &named_family("inter-bold"));
+    assert!(
+        chain.contains(&faces[0].data_key),
+        "the bold face is in the bold family's chain: {chain:?}"
+    );
+}
+
+#[test]
+fn m108_b11_semibold_cyrillic_asks_for_weight_600() {
+    let (ctx, asks) = weighted_ctx(false);
+    ensure_family_coverage(&ctx, &named_family("inter-semibold"), "Д");
+    let faces = coverage_faces(&ctx);
+    assert_eq!(faces.len(), 1);
+    assert_eq!(faces[0].weight, 600);
+    assert!(
+        asks.lock().is_ok_and(|asks| asks
+            .iter()
+            .any(|(prefer, weight, _)| { prefer.as_deref() == Some("Inter") && *weight == 600 })),
+        "asked at weight 600: {:?}",
+        asks.lock().map(|asks| asks.clone())
+    );
+}
+
+#[test]
+fn m108_b11_regular_cyrillic_is_unchanged() {
+    let (ctx, asks) = weighted_ctx(false);
+    ensure_family_coverage(&ctx, &named_family("inter"), "Ж");
+    let faces = coverage_faces(&ctx);
+    assert_eq!(faces.len(), 1);
+    assert_eq!(faces[0].weight, 400);
+    assert!(
+        asks.lock().is_ok_and(|asks| asks
+            .iter()
+            .any(|(_, weight, italic)| *weight == 400 && !*italic)),
+        "regular text still asks at regular: {:?}",
+        asks.lock().map(|asks| asks.clone())
+    );
+}
+
+#[test]
+fn m108_b11_only_regular_available_uses_the_regular_preferred_face() {
+    let (ctx, _) = weighted_ctx(true);
+    ensure_family_coverage(&ctx, &named_family("inter-bold"), "Ж");
+    let faces = coverage_faces(&ctx);
+    assert_eq!(faces.len(), 1);
+    assert_eq!(
+        (faces[0].family.as_str(), faces[0].weight),
+        ("SansFake", 400),
+        "only a regular face covers: it is used, at its real weight"
+    );
+}
+
+#[test]
+fn m108_b11_cached_decisions_do_not_mix_weights() {
+    let (ctx, asks) = weighted_ctx(false);
+    ensure_family_coverage(&ctx, &named_family("inter"), "Ж");
+    ensure_family_coverage(&ctx, &named_family("inter-bold"), "Ж");
+    let faces = coverage_faces(&ctx);
+    assert_eq!(faces.len(), 2, "regular and bold each got their own face");
+    let mut weights: Vec<u16> = faces.iter().map(|face| face.weight).collect();
+    weights.sort_unstable();
+    assert_eq!(weights, [400, 700]);
+    // Repeating both asks neither re-probes nor adds faces.
+    let asks_after = asks.lock().map_or(0, |asks| asks.len());
+    ensure_family_coverage(&ctx, &named_family("inter"), "Ж");
+    ensure_family_coverage(&ctx, &named_family("inter-bold"), "Ж");
+    assert_eq!(asks.lock().map_or(0, |asks| asks.len()), asks_after);
+    assert_eq!(coverage_faces(&ctx).len(), 2);
+}
+
+#[test]
+fn m108_b11_course_family_asks_for_its_own_name_at_its_weight() {
+    struct AnyFontMedia;
+    impl crate::MediaSource for AnyFontMedia {
+        fn get(&self, _src: &str) -> crate::MediaFetch {
+            crate::MediaFetch::Ready(Arc::from(coursecraft_media::text_metrics::INTER_BOLD))
+        }
+    }
+    let (ctx, asks) = weighted_ctx(false);
+    let course = coursecraft_course::Course::from_json(
+        r#"{"schema_version":1,"id":"c","title":"T","slide_size":{"w":400,"h":300},
+          "fonts":[{"family":"Brand","style":"bold","weight":700,"src":"fonts/brand.ttf"}],
+          "scenes":[{"id":"sc","title":"S","slides":[{"id":"s","title":"T","objects":[]}]}]}"#,
+    )
+    .expect("course parses");
+    crate::font::install_course_fonts(&ctx, &course, &AnyFontMedia);
+    ctx.run_ui(egui::RawInput::default(), |_ui| {})
+        .drop_without_applying_deltas();
+    let family = crate::font::course_weight_family("Brand", 700, false);
+    ensure_family_coverage(&ctx, &family, "Ж");
+    let faces = coverage_faces(&ctx);
+    assert_eq!(faces.len(), 1, "the course family's bold gap is covered");
+    assert_eq!(faces[0].weight, 700);
+    assert!(
+        asks.lock()
+            .is_ok_and(|asks| asks.iter().any(|(prefer, weight, _)| {
+                prefer
+                    .as_deref()
+                    .is_some_and(|name| name.eq_ignore_ascii_case("Brand"))
+                    && *weight == 700
+            })),
+        "asked for the course family itself at 700: {:?}",
+        asks.lock().map(|asks| asks.clone())
+    );
+    let chain = family_chain(&ctx, &family);
+    assert!(chain.contains(&faces[0].data_key), "{chain:?}");
 }

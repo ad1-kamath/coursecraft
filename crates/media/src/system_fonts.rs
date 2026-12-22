@@ -67,7 +67,7 @@ impl SystemFontFamily {
 /// Each set is a sorted, deduplicated list so coverage checks are a binary
 /// search and the memory per face stays at four bytes per codepoint.
 type CmapCache = HashMap<PathBuf, HashMap<u32, Box<[char]>>>;
-type RankOrders = Mutex<HashMap<(Option<String>, Vec<String>, u16), Arc<[(usize, usize)]>>>;
+type RankOrders = Mutex<HashMap<(Option<String>, Vec<String>, u16, bool), Arc<[(usize, usize)]>>>;
 
 #[cfg(test)]
 thread_local! {
@@ -504,10 +504,26 @@ impl SystemFontIndex {
         prefer: Option<&str>,
         target_weight: u16,
     ) -> Option<(&SystemFontFamily, &SystemFontFace)> {
+        self.covering_face_styled(ch, prefer, target_weight, false)
+    }
+
+    /// Like [`Self::covering_face`], for text drawn at `target_weight`
+    /// (`100..=900`), upright or italic as asked. Family preference still
+    /// comes before weight distance, so when only a regular face of the
+    /// preferred family covers, that face wins over a bold face of some
+    /// other family.
+    #[must_use]
+    pub fn covering_face_styled(
+        &self,
+        ch: char,
+        prefer: Option<&str>,
+        target_weight: u16,
+        italic: bool,
+    ) -> Option<(&SystemFontFamily, &SystemFontFace)> {
         if ch.is_whitespace() || ch.is_control() {
             return None;
         }
-        self.face_covering_chars(&[ch], prefer, target_weight)
+        self.face_covering_chars_styled(&[ch], prefer, target_weight, italic)
     }
 
     /// Find one installed face covering every character in `chars`
@@ -521,6 +537,21 @@ impl SystemFontIndex {
         prefer: Option<&str>,
         target_weight: u16,
     ) -> Option<(&SystemFontFamily, &SystemFontFace)> {
+        self.face_covering_chars_styled(chars, prefer, target_weight, false)
+    }
+
+    /// Like [`Self::face_covering_chars`], for text drawn at
+    /// `target_weight` (`100..=900`), upright or italic as asked. The face
+    /// returned is the ranked one: its own weight, slant and collection
+    /// index are the ones that will be drawn.
+    #[must_use]
+    pub fn face_covering_chars_styled(
+        &self,
+        chars: &[char],
+        prefer: Option<&str>,
+        target_weight: u16,
+        italic: bool,
+    ) -> Option<(&SystemFontFamily, &SystemFontFace)> {
         let mut wanted: Vec<char> = Vec::new();
         let mut seen: HashSet<char> = HashSet::new();
         for &ch in chars {
@@ -531,18 +562,19 @@ impl SystemFontIndex {
         if wanted.is_empty() {
             return None;
         }
-        let pref_names = preferred_family_names_for_chars(&wanted);
         let prefer_lower = prefer
             .map(|name| name.trim().to_lowercase())
             .filter(|name| !name.is_empty());
-        let key = (prefer_lower, pref_names, target_weight);
+        let serif = prefer_lower.as_deref().is_some_and(is_known_serif_family);
+        let pref_names = preferred_family_names_for_chars(&wanted, serif);
+        let key = (prefer_lower, pref_names, target_weight, italic);
         let cached = self
             .orders
             .lock()
             .ok()
             .and_then(|orders| orders.get(&key).cloned());
         let order = cached.unwrap_or_else(|| {
-            let order = self.rank_faces(&key.0, &key.1, target_weight);
+            let order = self.rank_faces(&key.0, &key.1, target_weight, italic);
             if let Ok(mut orders) = self.orders.lock() {
                 if orders.len() >= 64 {
                     orders.clear();
@@ -572,6 +604,7 @@ impl SystemFontIndex {
         prefer_lower: &Option<String>,
         pref_names: &[String],
         target_weight: u16,
+        target_italic: bool,
     ) -> Arc<[(usize, usize)]> {
         let pref_lowers: Vec<String> = pref_names
             .iter()
@@ -612,7 +645,7 @@ impl SystemFontIndex {
                         u8::from(interface),
                         u8::from(thin),
                         pref_rank,
-                        face.italic,
+                        face.italic != target_italic,
                         face.weight.abs_diff(target_weight),
                     ),
                     family: family_idx,
@@ -654,6 +687,20 @@ impl SystemFontIndex {
             .map(|(_, face)| face)
     }
 
+    /// One installed face covering every character in `chars`, at the
+    /// asked weight and slant; see [`Self::face_covering_chars_styled`].
+    #[must_use]
+    pub fn face_covering_all_styled(
+        &self,
+        chars: &[char],
+        prefer: Option<&str>,
+        target_weight: u16,
+        italic: bool,
+    ) -> Option<&SystemFontFace> {
+        self.face_covering_chars_styled(chars, prefer, target_weight, italic)
+            .map(|(_, face)| face)
+    }
+
     /// The distinct installed faces covering the characters of `text`, in
     /// first-use order. Whitespace and control characters are skipped. One
     /// face covering the whole text is returned alone when there is one.
@@ -663,6 +710,19 @@ impl SystemFontIndex {
         text: &str,
         prefer: Option<&str>,
     ) -> Vec<(&SystemFontFamily, &SystemFontFace)> {
+        self.faces_covering_styled(text, prefer, 400, false)
+    }
+
+    /// Like [`Self::faces_covering`], for text drawn at `target_weight`
+    /// (`100..=900`), upright or italic as asked.
+    #[must_use]
+    pub fn faces_covering_styled(
+        &self,
+        text: &str,
+        prefer: Option<&str>,
+        target_weight: u16,
+        italic: bool,
+    ) -> Vec<(&SystemFontFamily, &SystemFontFace)> {
         let mut chars: Vec<char> = Vec::new();
         let mut seen_chars: HashSet<char> = HashSet::new();
         for ch in text.chars() {
@@ -670,13 +730,14 @@ impl SystemFontIndex {
                 chars.push(ch);
             }
         }
-        if let Some(found) = self.face_covering_chars(&chars, prefer, 400) {
+        if let Some(found) = self.face_covering_chars_styled(&chars, prefer, target_weight, italic)
+        {
             return vec![found];
         }
         let mut seen_faces: HashSet<(PathBuf, u32)> = HashSet::new();
         let mut out = Vec::new();
         for ch in chars {
-            if let Some(found) = self.covering_face(ch, prefer)
+            if let Some(found) = self.covering_face_styled(ch, prefer, target_weight, italic)
                 && seen_faces.insert((found.1.path.clone(), found.1.face_index))
             {
                 out.push(found);
@@ -788,6 +849,9 @@ enum ScriptKind {
     Japanese,
     Chinese,
     Korean,
+    Cyrillic,
+    Greek,
+    European,
     Other,
 }
 
@@ -819,14 +883,88 @@ fn script_kind(ch: char) -> ScriptKind {
         | '\u{4e00}'..='\u{9fff}'
         | '\u{f900}'..='\u{faff}'
         | '\u{20000}'..='\u{2fa1f}' => ScriptKind::Chinese,
+        '\u{0400}'..='\u{052f}'
+        | '\u{2de0}'..='\u{2dff}'
+        | '\u{a640}'..='\u{a69f}'
+        | '\u{1c80}'..='\u{1c8f}' => ScriptKind::Cyrillic,
+        '\u{0370}'..='\u{03ff}' | '\u{1f00}'..='\u{1fff}' => ScriptKind::Greek,
+        // Other European letters: accented and extended Latin, Armenian
+        // and Georgian.
+        '\u{00c0}'..='\u{00ff}'
+        | '\u{0100}'..='\u{024f}'
+        | '\u{1e00}'..='\u{1eff}'
+        | '\u{0530}'..='\u{058f}'
+        | '\u{10a0}'..='\u{10ff}' => ScriptKind::European,
         _ => ScriptKind::Other,
     }
 }
 
+/// Plain sans families found on Windows, macOS and Linux alike, most
+/// preferred first, for Cyrillic, Greek and other European letters.
+const PLAIN_SANS_FAMILIES: &[&str] = &[
+    "Inter",
+    "Segoe UI",
+    "Helvetica Neue",
+    "Helvetica",
+    "Arial",
+    "Noto Sans",
+    "DejaVu Sans",
+    "Liberation Sans",
+];
+
+/// Plain serif families found on Windows, macOS and Linux alike, most
+/// preferred first, for serif Cyrillic, Greek and other European text.
+const PLAIN_SERIF_FAMILIES: &[&str] = &[
+    "Georgia",
+    "Times New Roman",
+    "Times",
+    "PT Serif",
+    "Liberation Serif",
+    "DejaVu Serif",
+    "Noto Serif",
+    "Tinos",
+    "Gelasio",
+];
+
+/// Whether the lower-cased family name `lower` is a known serif family,
+/// so serif text prefers serif fallback families.
+fn is_known_serif_family(lower: &str) -> bool {
+    if lower.contains("serif") {
+        return true;
+    }
+    const KNOWN: &[&str] = &[
+        "times",
+        "times new roman",
+        "georgia",
+        "tinos",
+        "gelasio",
+        "merriweather",
+        "playfair display",
+        "lora",
+        "garamond",
+        "eb garamond",
+        "cormorant garamond",
+        "libre baskerville",
+        "palatino",
+        "book antiqua",
+        "charis sil",
+        "gentium",
+        "source serif",
+    ];
+    KNOWN.iter().any(|known| {
+        lower == *known
+            || lower
+                .strip_prefix(known)
+                .is_some_and(|rest| rest.starts_with(' '))
+    })
+}
+
 /// Well-known fonts for the scripts in `chars`, most preferred first. A
 /// run mixing kana with kanji is Japanese text, so the Japanese fonts come
-/// before the Chinese ones a lone kanji would suggest (M104 s10).
-fn preferred_family_names_for_chars(chars: &[char]) -> Vec<String> {
+/// before the Chinese ones a lone kanji would suggest (M104 s10). Serif
+/// text (whose own family is a known serif) prefers serif families for
+/// the European scripts.
+fn preferred_family_names_for_chars(chars: &[char], serif: bool) -> Vec<String> {
     let mut scripts: Vec<ScriptKind> = Vec::new();
     for &ch in chars {
         let script = script_kind(ch);
@@ -840,7 +978,7 @@ fn preferred_family_names_for_chars(chars: &[char]) -> Vec<String> {
     }
     let mut out: Vec<String> = Vec::new();
     for script in scripts {
-        for name in preferred_family_names_for_script(script) {
+        for name in preferred_family_names_for_script(script, serif) {
             if !out
                 .iter()
                 .any(|existing| existing.eq_ignore_ascii_case(&name))
@@ -854,7 +992,20 @@ fn preferred_family_names_for_chars(chars: &[char]) -> Vec<String> {
 
 /// Well-known fonts for `script`, most preferred first: the fonts the
 /// platform ships for it, then the Noto fonts other platforms carry.
-fn preferred_family_names_for_script(script: ScriptKind) -> Vec<String> {
+/// Cyrillic, Greek and other European letters use one fixed plain list
+/// that exists on every platform; serif text prefers serif families.
+fn preferred_family_names_for_script(script: ScriptKind, serif: bool) -> Vec<String> {
+    match script {
+        ScriptKind::Cyrillic | ScriptKind::Greek | ScriptKind::European => {
+            let list = if serif {
+                PLAIN_SERIF_FAMILIES
+            } else {
+                PLAIN_SANS_FAMILIES
+            };
+            return list.iter().map(|name| (*name).to_owned()).collect();
+        }
+        _ => {}
+    }
     let platform: &[&str] = if cfg!(target_os = "macos") {
         match script {
             ScriptKind::Arabic => &["Geeza Pro", "Arial"],
@@ -870,6 +1021,7 @@ fn preferred_family_names_for_script(script: ScriptKind) -> Vec<String> {
             ScriptKind::Japanese => &["Hiragino Sans", "Hiragino Kaku Gothic ProN"],
             ScriptKind::Chinese => &["PingFang SC", "Songti SC", "STHeiti"],
             ScriptKind::Korean => &["Apple SD Gothic Neo", "AppleGothic"],
+            ScriptKind::Cyrillic | ScriptKind::Greek | ScriptKind::European => &[],
             ScriptKind::Other => &[],
         }
     } else if cfg!(target_os = "windows") {
@@ -887,6 +1039,7 @@ fn preferred_family_names_for_script(script: ScriptKind) -> Vec<String> {
             ScriptKind::Japanese => &["Yu Gothic", "Yu Gothic UI", "MS Gothic"],
             ScriptKind::Chinese => &["Microsoft YaHei", "SimSun"],
             ScriptKind::Korean => &["Malgun Gothic", "Gulim"],
+            ScriptKind::Cyrillic | ScriptKind::Greek | ScriptKind::European => &[],
             ScriptKind::Other => &["Segoe UI"],
         }
     } else {
@@ -906,6 +1059,7 @@ fn preferred_family_names_for_script(script: ScriptKind) -> Vec<String> {
         ScriptKind::Japanese => &["Noto Sans JP", "Noto Sans CJK JP"],
         ScriptKind::Chinese => &["Noto Sans SC", "Noto Sans CJK SC"],
         ScriptKind::Korean => &["Noto Sans KR", "Noto Sans CJK KR"],
+        ScriptKind::Cyrillic | ScriptKind::Greek | ScriptKind::European => &[],
         ScriptKind::Other => &[],
     };
     let mut out: Vec<String> = platform.iter().map(|name| (*name).to_owned()).collect();
@@ -1185,7 +1339,7 @@ mod priority_tests {
     fn m104_s10_mixed_kana_kanji_run_prefers_japanese_fonts() {
         // "職場の安全の基本" mixes kanji (Chinese script range) with kana; the
         // run is Japanese, so Hiragino ranks before PingFang.
-        let names = preferred_family_names_for_chars(&['職', '場', 'の', '安', '全']);
+        let names = preferred_family_names_for_chars(&['職', '場', 'の', '安', '全'], false);
         let rank = |wanted: &str| {
             names
                 .iter()
@@ -1309,5 +1463,127 @@ mod priority_tests {
             "a chosen face still loads its bytes on demand"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    const B11_SANS_REGULAR: &[u8] =
+        include_bytes!("../../open-fonts/fonts/liberation-sans/regular.ttf");
+    const B11_SANS_BOLD: &[u8] = include_bytes!("../../open-fonts/fonts/liberation-sans/bold.ttf");
+    const B11_SANS_ITALIC: &[u8] =
+        include_bytes!("../../open-fonts/fonts/liberation-sans/italic.ttf");
+    const B11_SERIF_BOLD: &[u8] =
+        include_bytes!("../../open-fonts/fonts/liberation-serif/bold.ttf");
+
+    #[test]
+    fn m108_b11_bold_cyrillic_picks_bold_preferred_sans_not_earlier_serif() {
+        let index = index_with(&[
+            ("Alpha Decorative", 700, false, B11_SERIF_BOLD),
+            ("Noto Sans", 400, false, B11_SANS_REGULAR),
+            ("Noto Sans", 600, false, B11_SANS_BOLD),
+            ("Noto Sans", 700, false, B11_SANS_BOLD),
+        ]);
+        let bold = index.covering_face_styled('Ж', Some("Inter"), 700, false);
+        assert_eq!(
+            bold.map(|(family, face)| (family.name.as_str(), face.weight)),
+            Some(("Noto Sans", 700)),
+            "bold Cyrillic takes the bold face of the preferred sans"
+        );
+        let greek = index.covering_face_styled('Ω', Some("Inter"), 700, false);
+        assert_eq!(
+            greek.map(|(family, face)| (family.name.as_str(), face.weight)),
+            Some(("Noto Sans", 700)),
+            "bold Greek takes the bold face of the preferred sans"
+        );
+        // Regular text is unchanged: the regular face of the same family.
+        let regular = index.covering_face_styled('Ж', Some("Inter"), 400, false);
+        assert_eq!(
+            regular.map(|(family, face)| (family.name.as_str(), face.weight)),
+            Some(("Noto Sans", 400))
+        );
+        let plain = index.covering_face('Ж', Some("Inter"));
+        assert_eq!(
+            plain.map(|(family, face)| (family.name.as_str(), face.weight)),
+            Some(("Noto Sans", 400)),
+            "the unweighted lookup still ranks at regular"
+        );
+    }
+
+    #[test]
+    fn m108_b11_semibold_cyrillic_picks_the_semibold_face() {
+        let index = index_with(&[
+            ("Alpha Decorative", 700, false, B11_SERIF_BOLD),
+            ("Noto Sans", 400, false, B11_SANS_REGULAR),
+            ("Noto Sans", 600, false, B11_SANS_BOLD),
+            ("Noto Sans", 700, false, B11_SANS_BOLD),
+        ]);
+        let found = index.covering_face_styled('Д', Some("Inter"), 600, false);
+        assert_eq!(
+            found.map(|(family, face)| (family.name.as_str(), face.weight)),
+            Some(("Noto Sans", 600))
+        );
+        // The whole run at semibold takes the same face.
+        let run = index.face_covering_chars_styled(&['Д', 'ж', 'Ω'], Some("Inter"), 600, false);
+        assert_eq!(
+            run.map(|(family, face)| (family.name.as_str(), face.weight)),
+            Some(("Noto Sans", 600))
+        );
+    }
+
+    #[test]
+    fn m108_b11_only_regular_preferred_face_beats_decorative_bold() {
+        // Family preference comes before weight distance: the regular face
+        // of the preferred sans wins over a bold decorative serif.
+        let index = index_with(&[
+            ("Alpha Decorative", 700, false, B11_SERIF_BOLD),
+            ("Noto Sans", 400, false, B11_SANS_REGULAR),
+        ]);
+        let found = index.covering_face_styled('Ж', Some("Inter"), 700, false);
+        assert_eq!(
+            found.map(|(family, face)| (family.name.as_str(), face.weight)),
+            Some(("Noto Sans", 400))
+        );
+    }
+
+    #[test]
+    fn m108_b11_italic_cyrillic_picks_the_italic_face() {
+        let index = index_with(&[
+            ("Noto Sans", 400, false, B11_SANS_REGULAR),
+            ("Noto Sans", 400, true, B11_SANS_ITALIC),
+            ("Noto Sans", 700, false, B11_SANS_BOLD),
+        ]);
+        let found = index.covering_face_styled('Ж', Some("Inter"), 400, true);
+        assert_eq!(
+            found.map(|(family, face)| (family.name.as_str(), face.weight, face.italic)),
+            Some(("Noto Sans", 400, true))
+        );
+    }
+
+    #[test]
+    fn m108_b11_serif_text_prefers_a_serif_family_for_cyrillic() {
+        let index = index_with(&[
+            ("Alpha Sans", 700, false, B11_SANS_BOLD),
+            ("Liberation Serif", 700, false, B11_SERIF_BOLD),
+            ("Noto Sans", 700, false, B11_SANS_BOLD),
+        ]);
+        let found = index.covering_face_styled('Ж', Some("Times New Roman"), 700, false);
+        assert_eq!(
+            found.map(|(family, face)| (family.name.as_str(), face.weight)),
+            Some(("Liberation Serif", 700)),
+            "serif text takes a serif fallback, not the alphabetically earlier sans"
+        );
+    }
+
+    #[test]
+    fn m108_b11_preferred_names_cover_cyrillic_greek_and_european() {
+        let sans = preferred_family_names_for_chars(&['Ж'], false);
+        assert!(sans.iter().any(|name| name == "Segoe UI"), "{sans:?}");
+        assert!(sans.iter().any(|name| name == "DejaVu Sans"), "{sans:?}");
+        let serif = preferred_family_names_for_chars(&['Ω'], true);
+        assert!(
+            serif.iter().any(|name| name == "Liberation Serif"),
+            "{serif:?}"
+        );
+        assert!(!serif.iter().any(|name| name == "Segoe UI"), "{serif:?}");
+        let european = preferred_family_names_for_chars(&['ă'], false);
+        assert!(european.iter().any(|name| name == "Arial"), "{european:?}");
     }
 }
