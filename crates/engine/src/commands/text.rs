@@ -1095,9 +1095,10 @@ pub(super) fn text_set_paragraph(s: &mut Session, p: &Json) -> Result<Json> {
     if let Some(v) = valign {
         if let Some(slot) = parts.valign.as_deref_mut() {
             *slot = v;
-        } else {
-            parts.style.valign = v;
         }
+        // Keep the style in step: readers that look at the cell's style
+        // must see the same alignment the cell itself carries.
+        parts.style.valign = v;
     }
     if let Some(w) = wrap {
         parts.style.wrap = w;

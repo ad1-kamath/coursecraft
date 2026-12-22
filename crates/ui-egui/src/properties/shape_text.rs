@@ -516,10 +516,10 @@ fn show_font_caps_and_underline(
     target: &TextTarget<'_>,
     prefix: &str,
     route: &impl Fn((&'static str, Json), &TextTarget<'_>) -> (&'static str, Json),
-    action_to_run: &mut Option<(&'static str, Json)>,
+    actions_to_run: &mut Vec<(&'static str, Json)>,
 ) {
     let mut run_or_route = |action: (&'static str, Json)| {
-        *action_to_run = Some(if target.is_button {
+        actions_to_run.push(if target.is_button {
             action
         } else {
             route(action, target)
@@ -718,7 +718,6 @@ pub(super) fn show_text_more_rows(
     };
     let (slide, obj) = (ctx.slide, ctx.obj);
     let state_ctx = ctx.state_ctx;
-    let mut action_to_run: Option<(&'static str, Json)> = None;
     let route = |action: (&'static str, Json), target: &TextTarget<'_>| match state_ctx {
         Some(sctx) => {
             let view = crate::state_text_route::StateTextView {
@@ -809,7 +808,7 @@ pub(super) fn show_text_more_rows(
             &mut no_font_requests,
             &mut preview,
         ) {
-            action_to_run = Some(if target.is_button {
+            actions_to_run.push(if target.is_button {
                 action
             } else {
                 route(action, &target)
@@ -830,7 +829,7 @@ pub(super) fn show_text_more_rows(
             &target,
             prefix,
             &route,
-            &mut action_to_run,
+            actions_to_run,
         );
     }
 
@@ -877,7 +876,7 @@ pub(super) fn show_text_more_rows(
             true,
             &mut preview,
         ) {
-            action_to_run = Some(route(action, &target));
+            actions_to_run.push(route(action, &target));
         }
         if let Some((wid, cmd)) = preview {
             let routed = route(cmd, &target);
@@ -892,7 +891,7 @@ pub(super) fn show_text_more_rows(
             target.paragraphs,
             prefix,
         ) {
-            action_to_run = Some(route(action, &target));
+            actions_to_run.push(route(action, &target));
         }
     }
 
@@ -912,12 +911,13 @@ pub(super) fn show_text_more_rows(
                 &obj.id,
                 &target.style,
                 target.point_text,
+                false,
                 &mut preview,
             )
         });
         if state_ctx.is_none() {
             if let Some(action) = box_resp.inner {
-                action_to_run = Some(action);
+                actions_to_run.push(action);
             }
             if let Some((wid, cmd)) = preview {
                 crate::drag_preview::submit_preview(ui.ctx(), wid, &slide.id, vec![cmd]);
@@ -944,19 +944,15 @@ pub(super) fn show_text_more_rows(
             target.point_text,
             &mut preview,
         ) {
-            action_to_run = Some(route(action, &target));
+            actions_to_run.push(route(action, &target));
         }
         if let Some((wid, cmd)) = preview {
             let routed = route(cmd, &target);
             crate::drag_preview::submit_preview(ui.ctx(), wid, &slide.id, vec![routed]);
         }
         if let Some(action) = show_columns_rows(ui, &slide.id, &obj.id, &target.style, prefix) {
-            action_to_run = Some(route(action, &target));
+            actions_to_run.push(route(action, &target));
         }
-    }
-
-    if let Some(action) = action_to_run {
-        actions_to_run.push(action);
     }
 }
 
@@ -1622,29 +1618,38 @@ fn show_text_box_rows(
     obj_id: &str,
     style: &TextStyle,
     point_text: bool,
+    hide_valign: bool,
     preview_out: &mut Option<(egui::Id, (&'static str, Json))>,
 ) -> Option<(&'static str, Json)> {
     let mut action_to_run = None;
-    inspector_row(ui, tl!("VAlign"), |ui| {
-        let cur_valign = style.valign;
-        for (valign, name) in [
-            (VAlign::Top, "top"),
-            (VAlign::Middle, "middle"),
-            (VAlign::Bottom, "bottom"),
-        ] {
-            let label = match valign {
-                VAlign::Top => tl!("Top"),
-                VAlign::Middle => tl!("Middle"),
-                VAlign::Bottom => tl!("Bottom"),
-            };
-            if ui.selectable_label(cur_valign == valign, label).clicked() && cur_valign != valign {
-                action_to_run = Some((
-                    "text.set_paragraph",
-                    serde_json::json!({ "slide": slide_id, "object": obj_id, "valign": name }),
-                ));
+    if hide_valign {
+        // A table cell's vertical alignment lives in Table › Layout, where
+        // it applies across the selected range; the style's own valign is
+        // not the cell's.
+    } else {
+        inspector_row(ui, tl!("VAlign"), |ui| {
+            let cur_valign = style.valign;
+            for (valign, name) in [
+                (VAlign::Top, "top"),
+                (VAlign::Middle, "middle"),
+                (VAlign::Bottom, "bottom"),
+            ] {
+                let label = match valign {
+                    VAlign::Top => tl!("Top"),
+                    VAlign::Middle => tl!("Middle"),
+                    VAlign::Bottom => tl!("Bottom"),
+                };
+                if ui.selectable_label(cur_valign == valign, label).clicked()
+                    && cur_valign != valign
+                {
+                    action_to_run = Some((
+                        "text.set_paragraph",
+                        serde_json::json!({ "slide": slide_id, "object": obj_id, "valign": name }),
+                    ));
+                }
             }
-        }
-    });
+        });
+    }
 
     inspector_row(ui, tl!("Wrap"), |ui| {
         let mut wrap = style.wrap;
@@ -1793,7 +1798,9 @@ pub(super) fn show_text_box_controls(
     {
         action_to_run = Some(action);
     }
-    if let Some(action) = show_text_box_rows(ui, slide_id, obj_id, style, point_text, preview_out) {
+    if let Some(action) =
+        show_text_box_rows(ui, slide_id, obj_id, style, point_text, false, preview_out)
+    {
         action_to_run = Some(action);
     }
     action_to_run
@@ -3231,8 +3238,15 @@ pub(super) fn show_text_controls(
 
     if opts.include_box_controls
         && unsectioned
-        && let Some(action) =
-            show_text_box_rows(ui, slide_id, obj_id, style, point_text, preview_out)
+        && let Some(action) = show_text_box_rows(
+            ui,
+            slide_id,
+            obj_id,
+            style,
+            point_text,
+            cell.is_some(),
+            preview_out,
+        )
     {
         action_to_run = Some(action);
     }
@@ -5128,7 +5142,6 @@ pub(super) fn show_style_more_rows(
     props: &mut PropertiesState,
     ctx: &StyleMoreCtx<'_>,
     actions_to_run: &mut Vec<(&'static str, Json)>,
-    action_to_run: &mut Option<(&'static str, Json)>,
 ) {
     let (slide, obj, state_ctx_ref) = (ctx.slide, ctx.obj, ctx.state_ctx);
     let more = super::SectionRows::More;
@@ -5150,7 +5163,6 @@ pub(super) fn show_style_more_rows(
                 ctx.media_names,
                 more,
                 actions_to_run,
-                action_to_run,
             );
             shape_outline_rows(
                 ui,
@@ -5163,7 +5175,6 @@ pub(super) fn show_style_more_rows(
                 state_ctx_ref,
                 more,
                 actions_to_run,
-                action_to_run,
             );
         }
         ObjectKind::Button {
@@ -5183,7 +5194,6 @@ pub(super) fn show_style_more_rows(
                 ctx.media_names,
                 more,
                 actions_to_run,
-                action_to_run,
             );
             shape_outline_rows(
                 ui,
@@ -5196,7 +5206,6 @@ pub(super) fn show_style_more_rows(
                 state_ctx_ref,
                 more,
                 actions_to_run,
-                action_to_run,
             );
         }
         ObjectKind::Image {
@@ -5221,7 +5230,6 @@ pub(super) fn show_style_more_rows(
                 *shape,
                 state_ctx_ref,
                 actions_to_run,
-                action_to_run,
             );
             let transparent = Color("#00000000".into());
             shape_outline_rows(
@@ -5235,7 +5243,6 @@ pub(super) fn show_style_more_rows(
                 state_ctx_ref,
                 more,
                 actions_to_run,
-                action_to_run,
             );
         }
         _ => {}
@@ -5269,7 +5276,6 @@ pub(super) fn shape_fill_rows(
     media_names: &[String],
     rows: super::SectionRows,
     actions_to_run: &mut Vec<(&'static str, Json)>,
-    action_to_run: &mut Option<(&'static str, Json)>,
 ) {
     let base_kind = serde_json::to_value(&obj.kind).unwrap_or(Json::Null);
     let kind_with = |shape: ShapeKind, fill: &str| -> Json {
@@ -5286,6 +5292,7 @@ pub(super) fn shape_fill_rows(
     let has_fill = eff_fill.0 != "#00000000" || props.fill_style.is_some();
     let fill_overridden = state_ctx_ref.is_some_and(|ctx| ctx.state.fill.is_some());
     if rows == super::SectionRows::Common {
+        let mut row_actions: Vec<(&'static str, Json)> = Vec::new();
         inspector_row_state(
             ui,
             "Fill",
@@ -5295,6 +5302,7 @@ pub(super) fn shape_fill_rows(
             serde_json::json!({ "fill": null }),
             actions_to_run,
             |ui| {
+                let actions_to_run = &mut row_actions;
                 let mut checked = has_fill;
                 if ui.checkbox(&mut checked, "").changed() {
                     let base_fill_style = match &obj.kind {
@@ -5318,7 +5326,7 @@ pub(super) fn shape_fill_rows(
                         props.shape_fill = "#00000000".to_owned();
                         props.fill_style = None;
                         if let Some(ctx) = state_ctx_ref {
-                            *action_to_run = Some(patch_state_action(
+                            actions_to_run.push(patch_state_action(
                                 ctx,
                                 serde_json::json!({
                                     "fill": "#00000000",
@@ -5329,7 +5337,7 @@ pub(super) fn shape_fill_rows(
                         } else {
                             let mut kind = kind_with(*shape, "#00000000");
                             kind["fill_style"] = Json::Null;
-                            *action_to_run = Some((
+                            actions_to_run.push((
                                 "object.update",
                                 serde_json::json!({
                                     "slide": slide.id,
@@ -5349,7 +5357,7 @@ pub(super) fn shape_fill_rows(
                         props.shape_fill = next_color.clone();
                         props.fill_style = next_style.clone();
                         if let Some(ctx) = state_ctx_ref {
-                            *action_to_run = Some(patch_state_action(
+                            actions_to_run.push(patch_state_action(
                                 ctx,
                                 serde_json::json!({
                                     "fill": next_color,
@@ -5360,7 +5368,7 @@ pub(super) fn shape_fill_rows(
                         } else {
                             let mut kind = kind_with(*shape, &next_color);
                             kind["fill_style"] = fill_style_json(&next_style);
-                            *action_to_run = Some((
+                            actions_to_run.push((
                                 "object.update",
                                 serde_json::json!({
                                     "slide": slide.id,
@@ -5378,12 +5386,12 @@ pub(super) fn shape_fill_rows(
                     if is_committed(&cr, ui) && valid_color && props.shape_fill.trim() != eff_fill.0
                     {
                         if let Some(ctx) = state_ctx_ref {
-                            *action_to_run = Some(patch_state_action(
+                            actions_to_run.push(patch_state_action(
                                 ctx,
                                 serde_json::json!({ "fill": props.shape_fill.trim() }),
                             ));
                         } else {
-                            *action_to_run = Some((
+                            actions_to_run.push((
                                 "object.update",
                                 serde_json::json!({
                                     "slide": slide.id,
@@ -5396,6 +5404,7 @@ pub(super) fn shape_fill_rows(
                 }
             },
         );
+        actions_to_run.extend(row_actions);
     }
 
     if has_fill && rows == super::SectionRows::More {
@@ -5434,7 +5443,6 @@ pub(super) fn shape_outline_rows(
     state_ctx_ref: Option<&StateEditCtx<'_>>,
     rows: super::SectionRows,
     actions_to_run: &mut Vec<(&'static str, Json)>,
-    action_to_run: &mut Option<(&'static str, Json)>,
 ) {
     let base_kind = serde_json::to_value(&obj.kind).unwrap_or(Json::Null);
     // A button has no shape of its own: its kind is sent as it is.
@@ -5461,6 +5469,7 @@ pub(super) fn shape_outline_rows(
     };
     let common = rows == super::SectionRows::Common;
     if common {
+        let mut row_actions: Vec<(&'static str, Json)> = Vec::new();
         inspector_row_state(
             ui,
             "Outline",
@@ -5470,6 +5479,7 @@ pub(super) fn shape_outline_rows(
             serde_json::json!({ "outline": null, "clear_outline": false }),
             actions_to_run,
             |ui| {
+                let actions_to_run = &mut row_actions;
                 let mut has_outline = props.shape_outline_enabled;
                 if ui.checkbox(&mut has_outline, "").changed() {
                     props.shape_outline_enabled = has_outline;
@@ -5481,7 +5491,7 @@ pub(super) fn shape_outline_rows(
                         } else {
                             serde_json::json!({ "outline": null, "clear_outline": false })
                         };
-                        *action_to_run = Some(patch_state_action(ctx, patch));
+                        actions_to_run.push(patch_state_action(ctx, patch));
                     } else {
                         let out_json = if has_outline {
                             build_shape_outline(props)
@@ -5490,7 +5500,7 @@ pub(super) fn shape_outline_rows(
                         };
                         let mut kind = kind_with(shape, &fill.0);
                         kind["outline"] = out_json;
-                        *action_to_run = Some((
+                        actions_to_run.push((
                             "object.update",
                             serde_json::json!({
                                 "slide": slide.id,
@@ -5502,6 +5512,7 @@ pub(super) fn shape_outline_rows(
                 }
             },
         );
+        actions_to_run.extend(row_actions);
     }
 
     if props.shape_outline_enabled {
@@ -5516,14 +5527,14 @@ pub(super) fn shape_outline_rows(
                 props.color_rect = Some(cr.rect);
                 if is_committed(&cr, ui) && valid_color {
                     if let Some(ctx) = state_ctx_ref {
-                        *action_to_run = Some(patch_state_action(
+                        actions_to_run.push(patch_state_action(
                             ctx,
                             serde_json::json!({ "outline": build_shape_outline(props) }),
                         ));
                     } else {
                         let mut kind = kind_with(shape, &fill.0);
                         kind["outline"] = build_shape_outline(props);
-                        *action_to_run = Some((
+                        actions_to_run.push((
                             "object.update",
                             serde_json::json!({
                                 "slide": slide.id,
@@ -5590,7 +5601,7 @@ pub(super) fn shape_outline_rows(
                         }
                     }
                     crate::drag_preview::DragPhase::Commit if valid => {
-                        *action_to_run = Some(build_outline_cmd(props));
+                        actions_to_run.push(build_outline_cmd(props));
                     }
                     _ => {}
                 }
@@ -5608,7 +5619,7 @@ pub(super) fn shape_outline_rows(
                 &mut props.shape_outline_gap,
                 &mut dash_preview_id,
             ) {
-                *action_to_run = Some(build_outline_cmd(props));
+                actions_to_run.push(build_outline_cmd(props));
             } else if let Some(wid) = dash_preview_id {
                 crate::drag_preview::submit_preview(
                     ui.ctx(),
@@ -5623,12 +5634,12 @@ pub(super) fn shape_outline_rows(
                 && show_corners_control(ui, "prop_shape_outline", &mut props.shape_outline_join)
             {
                 if let Some(ctx) = state_ctx_ref {
-                    *action_to_run = Some(patch_state_action(
+                    actions_to_run.push(patch_state_action(
                         ctx,
                         serde_json::json!({ "outline": build_shape_outline(props) }),
                     ));
                 } else {
-                    *action_to_run = Some((
+                    actions_to_run.push((
                         "object.set_outline_join",
                         serde_json::json!({
                             "slide": slide.id,

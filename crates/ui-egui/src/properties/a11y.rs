@@ -109,7 +109,21 @@ pub(super) fn show_object_a11y(
 pub(super) fn show_slide_a11y(editor: &mut Editor, ui: &mut Ui, rows: SectionRows) {
     match rows {
         SectionRows::Common => show_focus_order_section(editor, ui),
-        SectionRows::More => show_contrast_section(editor, ui),
+        SectionRows::More => {
+            // Bulk alt text works on the whole slide, so it belongs here
+            // too: with nothing or several objects selected there is no
+            // single-object Accessibility section to hold it.
+            let mut bulk_alt = false;
+            inspector_row(ui, "", |ui| {
+                if ui.button(tl!("Bulk alt text…")).clicked() {
+                    bulk_alt = true;
+                }
+            });
+            if bulk_alt {
+                editor.open_alt_text_dialog();
+            }
+            show_contrast_section(editor, ui);
+        }
     }
 }
 

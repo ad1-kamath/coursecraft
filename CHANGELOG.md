@@ -80,6 +80,7 @@ Review and comments: Publish › For review makes one `review.html` that reviewe
 - A panel now opens even when the panel it usually sits beside is closed (for example AI or Grid and Guides after Properties is closed), instead of the menu doing nothing.
 - While the Reset theme confirmation is on screen, editor shortcuts such as Delete and Undo no longer change the slide behind it.
 - The Publish window's Quality link now scrolls Course settings to Output quality even when Properties › Course › General is open behind it.
+- Focusing a transition, animation or video cue field without changing it no longer adds an empty undo step, and choosing an effect for several objects including a spotlight now applies it to the objects that can play it instead of failing for all of them.
 
 ## 0.18.0
 

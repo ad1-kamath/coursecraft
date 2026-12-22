@@ -417,6 +417,8 @@ mod m89_t2_tests;
 mod m91_hotspot_tests;
 #[cfg(test)]
 mod rel0190_f4_tests;
+#[cfg(test)]
+mod rel0190_f5_tests;
 
 #[cfg(test)]
 mod bugfix_motion_transition_tests;
@@ -2042,6 +2044,15 @@ impl Editor {
                 }
                 _ => None,
             });
+        let locked = self
+            .session
+            .course
+            .slide(&slide_id)
+            .and_then(|slide| slide.object(object_id))
+            .is_some_and(|(object, _)| object.locked);
+        if locked {
+            return false;
+        }
         let Some((src, stored, object_frame)) = found else {
             return false;
         };
@@ -2214,6 +2225,15 @@ impl Editor {
         else {
             return;
         };
+        let locked = self
+            .session
+            .course
+            .slide(&slide_id)
+            .and_then(|slide| slide.object(&object_id))
+            .is_some_and(|(object, _)| object.locked);
+        if locked {
+            return;
+        }
         if let Some(state_session) = self.editing_custom_state().cloned()
             && state_session.slide_id == slide_id
             && state_session.object_id == object_id

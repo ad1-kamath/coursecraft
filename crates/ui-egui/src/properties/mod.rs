@@ -2576,9 +2576,11 @@ pub(crate) fn show_paired_numeric_row(
     l1: &str,
     v1: &mut f32,
     speed1: f32,
+    range1: std::ops::RangeInclusive<f32>,
     l2: &str,
     v2: &mut f32,
     speed2: f32,
+    range2: std::ops::RangeInclusive<f32>,
 ) -> ((Response, bool), (Response, bool)) {
     inspector_row(ui, label, |ui| {
         let p = coursecraft_render::palette(ui.ctx());
@@ -2602,7 +2604,11 @@ pub(crate) fn show_paired_numeric_row(
                     let r = add_drag_left(
                         ui,
                         [rem, coursecraft_render::CONTROL_COMPACT],
-                        DragValue::new(v1).speed(speed1).suffix(" px"),
+                        DragValue::new(v1)
+                            .speed(speed1)
+                            .range(range1.clone())
+                            .max_decimals(1)
+                            .suffix(" px"),
                     );
                     let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     (r, enter)
@@ -2625,7 +2631,11 @@ pub(crate) fn show_paired_numeric_row(
                     let r = add_drag_left(
                         ui,
                         [rem, coursecraft_render::CONTROL_COMPACT],
-                        DragValue::new(v2).speed(speed2).suffix(" px"),
+                        DragValue::new(v2)
+                            .speed(speed2)
+                            .range(range2.clone())
+                            .max_decimals(1)
+                            .suffix(" px"),
                     );
                     let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     (r, enter)
@@ -5373,7 +5383,6 @@ fn show_object_properties(
     actions_to_run: &mut Vec<(&'static str, Json)>,
 ) {
     use crate::panels::Section;
-    let mut action_to_run: Option<(&'static str, Json)> = None;
     let mut font_requests: Vec<crate::EditorRequest> = Vec::new();
     let mut replace_image_requested = false;
     let mut replace_audio_requested = false;
@@ -5555,7 +5564,7 @@ fn show_object_properties(
                     .color(coursecraft_render::palette(ui.ctx()).text_secondary),
             );
             if is_committed(&r, ui) && props.name != obj.name {
-                action_to_run = Some((
+                actions_to_run.push((
                     "object.update",
                     serde_json::json!({
                         "slide": slide.id,
@@ -5645,6 +5654,7 @@ fn show_object_properties(
                     Some(ctx) if ctx.state.outline.is_some() => ctx.state.outline.as_ref(),
                     _ => outline.as_ref(),
                 };
+                let mut row_actions: Vec<(&'static str, Json)> = Vec::new();
                 inspector_row_state(
                     ui,
                     "Outline",
@@ -5654,6 +5664,7 @@ fn show_object_properties(
                     serde_json::json!({ "outline": null, "clear_outline": false }),
                     actions_to_run,
                     |ui| {
+                        let actions_to_run = &mut row_actions;
                         let mut has_border = eff_outline.is_some();
                         let mut changed = ui.checkbox(&mut has_border, "").changed();
                         let mut cur =
@@ -5770,7 +5781,7 @@ fn show_object_properties(
                                 } else {
                                     serde_json::json!({ "outline": null, "clear_outline": false })
                                 };
-                                action_to_run = Some(patch_state_action(ctx, patch));
+                                actions_to_run.push(patch_state_action(ctx, patch));
                             } else {
                                 let mut kind =
                                     serde_json::to_value(&obj.kind).unwrap_or(Json::Null);
@@ -5779,7 +5790,7 @@ fn show_object_properties(
                                 } else {
                                     Json::Null
                                 };
-                                action_to_run = Some((
+                                actions_to_run.push((
                                     "object.update",
                                     serde_json::json!({
                                         "slide": slide.id,
@@ -5791,6 +5802,7 @@ fn show_object_properties(
                         }
                     },
                 );
+                actions_to_run.extend(row_actions);
             }
             ObjectKind::Button {
                 fill,
@@ -5809,7 +5821,6 @@ fn show_object_properties(
                     &lists.media_names,
                     SectionRows::Common,
                     actions_to_run,
-                    &mut action_to_run,
                 );
                 // The border (the shape outline rows), per state like the fill.
                 inspector_separator(ui);
@@ -5825,7 +5836,6 @@ fn show_object_properties(
                     state_ctx_ref,
                     SectionRows::Common,
                     actions_to_run,
-                    &mut action_to_run,
                 );
                 props.color_rect = fill_rect_kept;
             }
@@ -5875,7 +5885,7 @@ fn show_object_properties(
                                         kind_json["text"] = Json::Null;
                                         kind_json["outline"] = Json::Null;
                                     }
-                                    action_to_run = Some((
+                                    actions_to_run.push((
                                         "object.update",
                                         serde_json::json!({
                                             "slide": slide.id,
@@ -5901,7 +5911,6 @@ fn show_object_properties(
                     &lists.media_names,
                     SectionRows::Common,
                     actions_to_run,
-                    &mut action_to_run,
                 );
 
                 if !adjust.is_empty() {
@@ -5910,7 +5919,7 @@ fn show_object_properties(
                             if ui.button(tl!("Reset shape")).clicked() {
                                 let mut kind = kind_with(*shape, &fill.0);
                                 kind["adjust"] = serde_json::json!([]);
-                                action_to_run = Some((
+                                actions_to_run.push((
                                     "object.update",
                                     serde_json::json!({
                                         "slide": slide.id,
@@ -5937,7 +5946,6 @@ fn show_object_properties(
                     state_ctx_ref,
                     SectionRows::Common,
                     actions_to_run,
-                    &mut action_to_run,
                 );
             }
             ObjectKind::Path { path } => {
@@ -5969,6 +5977,7 @@ fn show_object_properties(
                         props.path_outline_join,
                     )
                 };
+                let mut row_actions: Vec<(&'static str, Json)> = Vec::new();
                 inspector_row_state(
                     ui,
                     "Colour",
@@ -5978,6 +5987,7 @@ fn show_object_properties(
                     serde_json::json!({ "outline": null, "clear_outline": false }),
                     actions_to_run,
                     |ui| {
+                        let actions_to_run = &mut row_actions;
                         let (cr, valid_color) = show_color_field(
                             ui,
                             "",
@@ -5987,14 +5997,14 @@ fn show_object_properties(
                         props.color_rect = Some(cr.rect);
                         if is_committed(&cr, ui) && valid_color {
                             if let Some(ctx) = state_ctx_ref {
-                                action_to_run = Some(patch_state_action(
+                                actions_to_run.push(patch_state_action(
                                     ctx,
                                     serde_json::json!({ "outline": build_path_outline(props) }),
                                 ));
                             } else {
                                 let mut kind = base_kind.clone();
                                 kind["outline"] = build_path_outline(props);
-                                action_to_run = Some((
+                                actions_to_run.push((
                                     "object.update",
                                     serde_json::json!({
                                         "slide": slide.id,
@@ -6006,6 +6016,7 @@ fn show_object_properties(
                         }
                     },
                 );
+                actions_to_run.extend(row_actions);
 
                 inspector_row(ui, "Width", |ui| {
                     let rem_w = ui.available_width().max(30.0);
@@ -6064,7 +6075,7 @@ fn show_object_properties(
                             }
                         }
                         crate::drag_preview::DragPhase::Commit if valid => {
-                            action_to_run = Some(build_cmd(props));
+                            actions_to_run.push(build_cmd(props));
                         }
                         _ => {}
                     }
@@ -6099,7 +6110,7 @@ fn show_object_properties(
                     &mut props.path_outline_gap,
                     &mut dash_preview_id,
                 ) {
-                    action_to_run = Some(build_path_dash_cmd(props));
+                    actions_to_run.push(build_path_dash_cmd(props));
                 } else if let Some(wid) = dash_preview_id {
                     crate::drag_preview::submit_preview(
                         ui.ctx(),
@@ -6120,7 +6131,7 @@ fn show_object_properties(
                 if props.path_start_end != path.start_end {
                     let mut kind = base_kind.clone();
                     kind["start_end"] = serde_json::json!(props.path_start_end);
-                    action_to_run = Some((
+                    actions_to_run.push((
                         "object.update",
                         serde_json::json!({
                             "slide": slide.id,
@@ -6140,7 +6151,7 @@ fn show_object_properties(
                 if props.path_end_end != path.end_end {
                     let mut kind = base_kind.clone();
                     kind["end_end"] = serde_json::json!(props.path_end_end);
-                    action_to_run = Some((
+                    actions_to_run.push((
                         "object.update",
                         serde_json::json!({
                             "slide": slide.id,
@@ -6185,7 +6196,7 @@ fn show_object_properties(
                         if changed {
                             let mut kind = base_kind.clone();
                             kind["connector"] = serde_json::json!(props.path_connector);
-                            action_to_run = Some((
+                            actions_to_run.push((
                                 "object.update",
                                 serde_json::json!({
                                     "slide": slide.id,
@@ -6221,7 +6232,7 @@ fn show_object_properties(
                         if changed {
                             let mut kind = base_kind.clone();
                             kind["style"] = serde_json::json!(props.path_style);
-                            action_to_run = Some((
+                            actions_to_run.push((
                                 "object.update",
                                 serde_json::json!({
                                     "slide": slide.id,
@@ -6244,7 +6255,7 @@ fn show_object_properties(
                         } else {
                             Json::Null
                         };
-                        action_to_run = Some((
+                        actions_to_run.push((
                             "object.update",
                             serde_json::json!({
                                 "slide": slide.id,
@@ -6258,6 +6269,7 @@ fn show_object_properties(
                 if path.closed {
                     let path_fill_overridden =
                         state_ctx_ref.is_some_and(|ctx| ctx.state.fill.is_some());
+                    let mut row_actions: Vec<(&'static str, Json)> = Vec::new();
                     inspector_row_state(
                         ui,
                         "Fill",
@@ -6267,19 +6279,20 @@ fn show_object_properties(
                         serde_json::json!({ "fill": null }),
                         actions_to_run,
                         |ui| {
+                            let actions_to_run = &mut row_actions;
                             let (cr, valid_color) =
                                 show_color_field(ui, "", &mut props.path_fill, "prop_path_fill");
                             props.color_rect = Some(cr.rect);
                             if is_committed(&cr, ui) && valid_color {
                                 if let Some(ctx) = state_ctx_ref {
-                                    action_to_run = Some(patch_state_action(
+                                    actions_to_run.push(patch_state_action(
                                         ctx,
                                         serde_json::json!({ "fill": props.path_fill.trim() }),
                                     ));
                                 } else {
                                     let mut kind = base_kind.clone();
                                     kind["fill"] = serde_json::json!(props.path_fill.trim());
-                                    action_to_run = Some((
+                                    actions_to_run.push((
                                         "object.update",
                                         serde_json::json!({
                                             "slide": slide.id,
@@ -6291,6 +6304,7 @@ fn show_object_properties(
                             }
                         },
                     );
+                    actions_to_run.extend(row_actions);
                 }
             }
             // A picture's border: the outline rows, per state.
@@ -6307,7 +6321,6 @@ fn show_object_properties(
                     state_ctx_ref,
                     SectionRows::Common,
                     actions_to_run,
-                    &mut action_to_run,
                 );
             }
             _ => {}
@@ -6325,7 +6338,6 @@ fn show_object_properties(
                     media_names: &lists.media_names,
                 },
                 actions_to_run,
-                &mut action_to_run,
             );
         }
     }
@@ -6410,7 +6422,7 @@ fn show_object_properties(
                     &mut font_requests,
                     &mut preview,
                 ) {
-                    action_to_run = Some(match state_ctx_ref {
+                    actions_to_run.push(match state_ctx_ref {
                         Some(ctx) => {
                             let view = state_text_view(ctx, style, runs, paragraphs, text);
                             route_text_set_to_state(action, ctx, &view)
@@ -6454,6 +6466,7 @@ fn show_object_properties(
                 let eff_label = state_label.as_deref().unwrap_or(label.as_str());
                 let fill_style_json = serde_json::to_value(fill_style).unwrap_or(Json::Null);
                 let label_overridden = state_label.is_some();
+                let mut row_actions: Vec<(&'static str, Json)> = Vec::new();
                 inspector_row_state(
                     ui,
                     "Label",
@@ -6463,6 +6476,7 @@ fn show_object_properties(
                     serde_json::json!({ "text": null, "runs": null }),
                     actions_to_run,
                     |ui| {
+                        let actions_to_run = &mut row_actions;
                         let rem_w = ui.available_width().max(30.0);
                         let r = ui.add_sized(
                             [rem_w, coursecraft_render::CONTROL_COMPACT],
@@ -6471,7 +6485,7 @@ fn show_object_properties(
                         props.btn_label_rect = Some(r.rect);
                         if is_committed(&r, ui) && props.button_label != eff_label {
                             if let Some(ctx) = state_ctx_ref {
-                                action_to_run = Some(patch_state_action(
+                                actions_to_run.push(patch_state_action(
                                     ctx,
                                     state_text_patch(
                                         Some(ctx.state),
@@ -6484,7 +6498,7 @@ fn show_object_properties(
                                 kind["label"] = serde_json::json!(props.button_label);
                                 kind["fill"] = serde_json::json!(fill.0);
                                 kind["fill_style"] = fill_style_json.clone();
-                                action_to_run = Some((
+                                actions_to_run.push((
                                     "object.update",
                                     serde_json::json!({
                                         "slide": slide.id,
@@ -6496,6 +6510,7 @@ fn show_object_properties(
                         }
                     },
                 );
+                actions_to_run.extend(row_actions);
 
                 let fill_color_rect = props.color_rect;
                 let slide_bg = coursecraft_course::effective_slide_background(
@@ -6538,7 +6553,7 @@ fn show_object_properties(
                 }
                 if state_ctx_ref.is_none() {
                     if let Some(action) = text_resp.inner {
-                        action_to_run = Some(action);
+                        actions_to_run.push(action);
                     }
                     if let Some((wid, cmd)) = preview {
                         crate::drag_preview::submit_preview(ui.ctx(), wid, &slide.id, vec![cmd]);
@@ -6636,7 +6651,7 @@ fn show_object_properties(
                         &mut font_requests,
                         &mut preview,
                     ) {
-                        action_to_run = Some(match state_ctx_ref {
+                        actions_to_run.push(match state_ctx_ref {
                             Some(ctx) => {
                                 let base_paras =
                                     text.as_ref().map_or(&[][..], |t| &t.paragraphs[..]);
@@ -6703,7 +6718,7 @@ fn show_object_properties(
             &mut hovered_text_style,
         ) {
             editor.ui.hover_preview.clear();
-            action_to_run = Some(action);
+            actions_to_run.push(action);
         } else if let Some(style_id) = hovered_text_style {
             let rev = editor.session.revision;
             let slide_key = editor.selection.slide.clone();
@@ -6748,7 +6763,6 @@ fn show_object_properties(
             original: picture_original,
         },
         actions_to_run,
-        &mut action_to_run,
     );
 
     // Picture, Video, Audio.
@@ -6788,6 +6802,7 @@ fn show_object_properties(
                         adjust: adjust.as_ref(),
                         state_ctx: state_ctx_ref,
                         media_names: &lists.media_names,
+                        locked: obj.locked,
                     },
                     &mut editor.pending_image_pick,
                     &mut replace_image_requested,
@@ -6795,7 +6810,6 @@ fn show_object_properties(
                     &mut suggest_alt_requested,
                     &mut crop_action,
                     actions_to_run,
-                    &mut action_to_run,
                 );
                 if suggest_alt_requested {
                     props.alt_suggest_request = Some((slide.id.clone(), obj.id.clone()));
@@ -6838,7 +6852,7 @@ fn show_object_properties(
                         let kind = patch_object_kind(&obj.kind, |map| {
                             map.insert("src".into(), serde_json::json!(props.media_src.trim()));
                         });
-                        action_to_run = Some((
+                        actions_to_run.push((
                             "object.update",
                             serde_json::json!({
                                 "slide": slide.id,
@@ -6854,15 +6868,12 @@ fn show_object_properties(
 
                 inspector_row(ui, "Autoplay", |ui| {
                     if ui.checkbox(&mut props.media_autoplay, "").changed() {
-                        let kind = patch_object_kind(&obj.kind, |map| {
-                            map.insert("autoplay".into(), serde_json::json!(props.media_autoplay));
-                        });
-                        action_to_run = Some((
-                            "object.update",
+                        actions_to_run.push((
+                            "object.set_media",
                             serde_json::json!({
                                 "slide": slide.id,
                                 "object": obj.id,
-                                "kind": kind,
+                                "autoplay": props.media_autoplay,
                             }),
                         ));
                     }
@@ -6871,7 +6882,7 @@ fn show_object_properties(
                 inspector_row(ui, "Show in new window", |ui| {
                     let mut show_new_window = *new_window;
                     if ui.checkbox(&mut show_new_window, "").changed() {
-                        action_to_run = Some((
+                        actions_to_run.push((
                             "object.set_media",
                             serde_json::json!({
                                 "slide": slide.id,
@@ -6882,9 +6893,9 @@ fn show_object_properties(
                     }
                 });
 
-                show_media_volume_row(ui, props, &slide.id, &obj.id, *volume, &mut action_to_run);
+                show_media_volume_row(ui, props, &slide.id, &obj.id, *volume, actions_to_run);
                 media::gated_locked_or_state(ui, obj.locked, editing_state_mode, |ui| {
-                    show_video_controls_row(ui, &slide.id, &obj.id, *controls, &mut action_to_run);
+                    show_video_controls_row(ui, &slide.id, &obj.id, *controls, actions_to_run);
                 });
 
                 inspector_row(ui, "Captions", |ui| {
@@ -6898,7 +6909,7 @@ fn show_object_properties(
                         &mut edit_captions_requested,
                         &mut pick_captions_requested,
                         &mut generate_captions_requested,
-                        &mut action_to_run,
+                        actions_to_run,
                     );
                 });
 
@@ -6929,7 +6940,7 @@ fn show_object_properties(
                         ))
                         .clicked();
                     if pause_point || plain_cue {
-                        action_to_run = Some((
+                        actions_to_run.push((
                             "video.add_cue",
                             serde_json::json!({
                                 "slide": slide.id,
@@ -6941,7 +6952,7 @@ fn show_object_properties(
                     }
                 });
                 if ui.button(tl!("Add question here")).clicked() {
-                    action_to_run = Some((
+                    actions_to_run.push((
                         "video.add_question_cue",
                         serde_json::json!({
                             "slide": slide.id,
@@ -6996,7 +7007,10 @@ fn show_object_properties(
                                     "cue": cue.id,
                                 }),
                             ));
-                        } else if name_commit || time_commit || pause_changed {
+                        } else if (name_commit && edit.name != cue.name)
+                            || (time_commit && edit.at_ms != cue.at_ms)
+                            || pause_changed
+                        {
                             cue_action = Some((
                                 "video.set_cue",
                                 serde_json::json!({
@@ -7017,7 +7031,7 @@ fn show_object_properties(
                         .push((cue.id.clone(), row.response.rect));
                 }
                 if let Some(action) = cue_action {
-                    action_to_run = Some(action);
+                    actions_to_run.push(action);
                 }
                 ui.add_space(6.0);
 
@@ -7073,7 +7087,7 @@ fn show_object_properties(
                         let kind = patch_object_kind(&obj.kind, |map| {
                             map.insert("src".into(), serde_json::json!(props.media_src.trim()));
                         });
-                        action_to_run = Some((
+                        actions_to_run.push((
                             "object.update",
                             serde_json::json!({
                                 "slide": slide.id,
@@ -7089,21 +7103,18 @@ fn show_object_properties(
 
                 inspector_row(ui, "Autoplay", |ui| {
                     if ui.checkbox(&mut props.media_autoplay, "").changed() {
-                        let kind = patch_object_kind(&obj.kind, |map| {
-                            map.insert("autoplay".into(), serde_json::json!(props.media_autoplay));
-                        });
-                        action_to_run = Some((
-                            "object.update",
+                        actions_to_run.push((
+                            "object.set_media",
                             serde_json::json!({
                                 "slide": slide.id,
                                 "object": obj.id,
-                                "kind": kind,
+                                "autoplay": props.media_autoplay,
                             }),
                         ));
                     }
                 });
 
-                show_media_volume_row(ui, props, &slide.id, &obj.id, *volume, &mut action_to_run);
+                show_media_volume_row(ui, props, &slide.id, &obj.id, *volume, actions_to_run);
 
                 inspector_row(ui, "Captions", |ui| {
                     show_captions_row(
@@ -7116,7 +7127,7 @@ fn show_object_properties(
                         &mut edit_captions_requested,
                         &mut pick_captions_requested,
                         &mut generate_captions_requested,
-                        &mut action_to_run,
+                        actions_to_run,
                     );
                 });
 
@@ -7191,7 +7202,7 @@ fn show_object_properties(
                 if state_ctx_ref.is_none()
                     && let Some(action) = crate::icon_ui::button_icon_section(ui, &slide.id, obj)
                 {
-                    action_to_run = Some(action);
+                    actions_to_run.push(action);
                 }
             }
             ObjectKind::Lottie { src, speed, .. } => {
@@ -7206,7 +7217,7 @@ fn show_object_properties(
                         && !props.media_src.trim().is_empty()
                         && props.media_src.trim() != src
                     {
-                        action_to_run = Some((
+                        actions_to_run.push((
                             "object.update",
                             serde_json::json!({
                                 "slide": slide.id,
@@ -7228,7 +7239,7 @@ fn show_object_properties(
 
                 inspector_row(ui, "Loop", |ui| {
                     if ui.checkbox(&mut props.lottie_loop, "").changed() {
-                        action_to_run = Some((
+                        actions_to_run.push((
                             "object.set_lottie",
                             serde_json::json!({
                                 "slide": slide.id,
@@ -7241,7 +7252,7 @@ fn show_object_properties(
 
                 inspector_row(ui, "Autoplay", |ui| {
                     if ui.checkbox(&mut props.lottie_autoplay, "").changed() {
-                        action_to_run = Some((
+                        actions_to_run.push((
                             "object.set_lottie",
                             serde_json::json!({
                                 "slide": slide.id,
@@ -7265,7 +7276,7 @@ fn show_object_properties(
                     if crate::grid_panel::drag_committed(ui, &r)
                         && (props.lottie_speed - speed).abs() > f32::EPSILON
                     {
-                        action_to_run = Some((
+                        actions_to_run.push((
                             "object.set_lottie",
                             serde_json::json!({
                                 "slide": slide.id,
@@ -7298,7 +7309,7 @@ fn show_object_properties(
                             }
                         });
                     if next_shape != *shape {
-                        action_to_run = Some((
+                        actions_to_run.push((
                             "object.set_hotspot",
                             serde_json::json!({
                                 "slide": slide.id,
@@ -7317,7 +7328,7 @@ fn show_object_properties(
                                 .id_salt("prop_hotspot_label"),
                         );
                         if is_committed(&r, ui) && props.hotspot_label != label.as_str() {
-                            action_to_run = Some((
+                            actions_to_run.push((
                                 "object.set_hotspot",
                                 serde_json::json!({
                                     "slide": slide.id,
@@ -7341,7 +7352,7 @@ fn show_object_properties(
             }
             ObjectKind::Icon { .. } => {
                 if let Some(action) = crate::icon_ui::inspector_section(ui, &slide.id, obj) {
-                    action_to_run = Some(action);
+                    actions_to_run.push(action);
                 }
             }
             ObjectKind::TextEntry { .. }
@@ -7384,7 +7395,7 @@ fn show_object_properties(
                             if !matches!(source, coursecraft_course::WebSource::Url { url: old } if old == &url)
                             {
                                 props.web_url = url.clone();
-                                action_to_run = Some((
+                                actions_to_run.push((
                                     "object.set_web_source",
                                     serde_json::json!({
                                         "slide": slide.id,
@@ -7411,13 +7422,7 @@ fn show_object_properties(
                                 .hint_text("web/<name>"),
                         );
                         if is_committed(&r, ui) {
-                            commit_web_folder(
-                                props,
-                                &slide.id,
-                                &obj.id,
-                                source,
-                                &mut action_to_run,
-                            );
+                            commit_web_folder(props, &slide.id, &obj.id, source, actions_to_run);
                         }
                     });
                     inspector_row(ui, "Entry", |ui| {
@@ -7427,13 +7432,7 @@ fn show_object_properties(
                             TextEdit::singleline(&mut props.web_entry).id_salt("prop_web_entry"),
                         );
                         if is_committed(&r, ui) {
-                            commit_web_folder(
-                                props,
-                                &slide.id,
-                                &obj.id,
-                                source,
-                                &mut action_to_run,
-                            );
+                            commit_web_folder(props, &slide.id, &obj.id, source, actions_to_run);
                         }
                     });
                 }
@@ -7452,7 +7451,7 @@ fn show_object_properties(
                             "Allows saved progress, browser storage, and modern module scripts. The content can also read the learner's LMS session and change scores, so only tick this for content you made or trust."
                         ));
                     if cb.changed() {
-                        action_to_run = Some((
+                        actions_to_run.push((
                             "object.set_web_trusted",
                             serde_json::json!({
                                 "slide": slide.id,
@@ -7591,10 +7590,6 @@ fn show_object_properties(
     }
 
     editor.pending_requests.append(&mut font_requests);
-
-    if let Some(act) = action_to_run {
-        actions_to_run.push(act);
-    }
 }
 
 /// A button's Fill rows: `Common` the fill on or off and its colour, `More` the fill
@@ -7611,7 +7606,6 @@ pub(super) fn button_fill_rows(
     media_names: &[String],
     rows: SectionRows,
     actions_to_run: &mut Vec<(&'static str, Json)>,
-    action_to_run: &mut Option<(&'static str, Json)>,
 ) {
     let base_kind = serde_json::to_value(&obj.kind).unwrap_or(Json::Null);
     let eff_fill = state_ctx_ref
@@ -7623,6 +7617,7 @@ pub(super) fn button_fill_rows(
     let has_fill = eff_fill.0 != "#00000000" || props.fill_style.is_some();
     let fill_overridden = state_ctx_ref.is_some_and(|ctx| ctx.state.fill.is_some());
     if rows == SectionRows::Common {
+        let mut row_actions: Vec<(&'static str, Json)> = Vec::new();
         inspector_row_state(
             ui,
             "Fill",
@@ -7632,6 +7627,7 @@ pub(super) fn button_fill_rows(
             serde_json::json!({ "fill": null }),
             actions_to_run,
             |ui| {
+                let actions_to_run = &mut row_actions;
                 let mut checked = has_fill;
                 if ui.checkbox(&mut checked, "").changed() {
                     let state_name = state_ctx_ref.map(|ctx| ctx.state_name);
@@ -7651,7 +7647,7 @@ pub(super) fn button_fill_rows(
                         props.button_fill = "#00000000".to_owned();
                         props.fill_style = None;
                         if let Some(ctx) = state_ctx_ref {
-                            *action_to_run = Some(patch_state_action(
+                            actions_to_run.push(patch_state_action(
                                 ctx,
                                 serde_json::json!({
                                     "fill": "#00000000",
@@ -7664,7 +7660,7 @@ pub(super) fn button_fill_rows(
                             kind["label"] = serde_json::json!(props.button_label);
                             kind["fill"] = serde_json::json!("#00000000");
                             kind["fill_style"] = Json::Null;
-                            *action_to_run = Some((
+                            actions_to_run.push((
                                 "object.update",
                                 serde_json::json!({
                                     "slide": slide.id,
@@ -7684,7 +7680,7 @@ pub(super) fn button_fill_rows(
                         props.button_fill = next_color.clone();
                         props.fill_style = next_style.clone();
                         if let Some(ctx) = state_ctx_ref {
-                            *action_to_run = Some(patch_state_action(
+                            actions_to_run.push(patch_state_action(
                                 ctx,
                                 serde_json::json!({
                                     "fill": next_color,
@@ -7697,7 +7693,7 @@ pub(super) fn button_fill_rows(
                             kind["label"] = serde_json::json!(props.button_label);
                             kind["fill"] = serde_json::json!(next_color);
                             kind["fill_style"] = crate::properties::fill_style_json(&next_style);
-                            *action_to_run = Some((
+                            actions_to_run.push((
                                 "object.update",
                                 serde_json::json!({
                                     "slide": slide.id,
@@ -7717,7 +7713,7 @@ pub(super) fn button_fill_rows(
                         && props.button_fill.trim() != eff_fill.0
                     {
                         if let Some(ctx) = state_ctx_ref {
-                            *action_to_run = Some(patch_state_action(
+                            actions_to_run.push(patch_state_action(
                                 ctx,
                                 serde_json::json!({ "fill": props.button_fill.trim() }),
                             ));
@@ -7726,7 +7722,7 @@ pub(super) fn button_fill_rows(
                             kind["label"] = serde_json::json!(props.button_label);
                             kind["fill"] = serde_json::json!(props.button_fill.trim());
                             kind["fill_style"] = fill_style_json.clone();
-                            *action_to_run = Some((
+                            actions_to_run.push((
                                 "object.update",
                                 serde_json::json!({
                                     "slide": slide.id,
@@ -7739,6 +7735,7 @@ pub(super) fn button_fill_rows(
                 }
             },
         );
+        actions_to_run.extend(row_actions);
     }
 
     if has_fill && rows == SectionRows::More {

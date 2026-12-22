@@ -14,7 +14,7 @@ pub(super) fn commit_web_folder(
     slide_id: &str,
     object_id: &str,
     current: &coursecraft_course::WebSource,
-    action_to_run: &mut Option<(&'static str, Json)>,
+    actions_to_run: &mut Vec<(&'static str, Json)>,
 ) {
     let path = props.web_path.trim();
     if path.is_empty() {
@@ -34,7 +34,7 @@ pub(super) fn commit_web_folder(
     if unchanged {
         return;
     }
-    *action_to_run = Some((
+    actions_to_run.push((
         "object.set_web_source",
         serde_json::json!({
             "slide": slide_id,
@@ -60,6 +60,8 @@ pub(super) struct ImagePropTarget<'a> {
     pub(super) adjust: Option<&'a coursecraft_course::PictureAdjust>,
     pub(super) state_ctx: Option<&'a StateEditCtx<'a>>,
     pub(super) media_names: &'a [String],
+    /// A locked picture cannot be reset or cropped.
+    pub(super) locked: bool,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -89,7 +91,6 @@ pub(super) fn show_image_properties(
     suggest_alt_requested: &mut bool,
     crop_action: &mut CropAction,
     actions: &mut Vec<(&'static str, Json)>,
-    action_to_run: &mut Option<(&'static str, Json)>,
 ) {
     let state_ctx = target.state_ctx;
     if let Some(ctx) = state_ctx {
@@ -157,12 +158,14 @@ pub(super) fn show_image_properties(
             }
         });
     }
-    ui.add_enabled_ui(state_ctx.is_none(), |ui| {
+    gated_locked(ui, target.locked, |ui| {
         inspector_row(ui, "", |ui| {
             if ui.button(tl!("Reset to natural size")).clicked() {
                 *reset_natural_size_src = Some(target.src.to_owned());
             }
         });
+    });
+    ui.add_enabled_ui(state_ctx.is_none(), |ui| {
         inspector_row(ui, "Alt", |ui| {
             let rem_w = (ui.available_width() - 76.0).max(30.0);
             let r = ui.add_sized(
@@ -176,7 +179,7 @@ pub(super) fn show_image_properties(
                 let kind = patch_object_kind(target.kind, |map| {
                     map.insert("alt".into(), serde_json::json!(props.image_alt.trim()));
                 });
-                *action_to_run = Some((
+                actions.push((
                     "object.update",
                     serde_json::json!({
                         "slide": target.slide_id,
@@ -205,6 +208,7 @@ pub(super) fn show_image_properties(
         target.has_crop,
         target.cropping,
         target.can_crop,
+        target.locked,
         state_ctx,
         actions,
     );
@@ -221,7 +225,6 @@ pub(crate) fn image_shape_row(
     base_shape: Option<ShapeKind>,
     state_ctx: Option<&StateEditCtx<'_>>,
     actions: &mut Vec<(&'static str, Json)>,
-    action_to_run: &mut Option<(&'static str, Json)>,
 ) {
     let eff_shape = match state_ctx {
         Some(ctx) if ctx.state.clear_image_shape => None,
@@ -231,6 +234,7 @@ pub(crate) fn image_shape_row(
     let shape_overridden =
         state_ctx.is_some_and(|ctx| ctx.state.image_shape.is_some() || ctx.state.clear_image_shape);
     let mut shape_state_action = None;
+    let mut row_actions: Vec<(&'static str, Json)> = Vec::new();
     inspector_row_state(
         ui,
         "Image shape",
@@ -240,6 +244,7 @@ pub(crate) fn image_shape_row(
         serde_json::json!({ "image_shape": null, "clear_image_shape": false }),
         actions,
         |ui| {
+            let actions = &mut row_actions;
             let rem_w = ui.available_width().max(30.0);
             crate::widgets::styled_combo(ui, "prop_image_shape", rem_w)
                 .selected_text(image_shape_label(eff_shape))
@@ -278,7 +283,7 @@ pub(crate) fn image_shape_row(
                                         map.remove("shape");
                                     }
                                 });
-                                *action_to_run = Some((
+                                actions.push((
                                     "object.update",
                                     serde_json::json!({
                                         "slide": slide_id,
@@ -292,6 +297,7 @@ pub(crate) fn image_shape_row(
                 });
         },
     );
+    actions.extend(row_actions);
     if let Some(act) = shape_state_action {
         actions.push(act);
     }
@@ -308,7 +314,7 @@ pub(crate) fn show_captions_row(
     edit_requested: &mut bool,
     pick_requested: &mut bool,
     generate_requested: &mut bool,
-    action: &mut Option<(&'static str, Json)>,
+    action: &mut Vec<(&'static str, Json)>,
 ) {
     let label = if props.media_captions.is_empty() {
         tl!("None").to_owned()
@@ -328,7 +334,7 @@ pub(crate) fn show_captions_row(
             *generate_requested = true;
         }
         if captions.is_some() && ui.button(tl!("Clear")).clicked() {
-            *action = Some((
+            action.push((
                 "object.set_captions",
                 serde_json::json!({
                     "slide": slide_id,
@@ -393,24 +399,51 @@ pub(crate) fn handle_image_actions(
         editor.request(crate::EditorRequest::PickCaptions);
     }
     if let Some(src) = reset_natural_size_src
-        && let Some((w, h)) = editor.natural_image_size(&src)
+        && let Some(natural) = editor.natural_image_size(&src)
         && let Some(ref obj_id) = editor.selection.object
         && let Some(slide) = editor.session.course.slide(&editor.selection.slide)
         && let Some((obj, _)) = slide.object(obj_id)
+        && !obj.locked
+        && let ObjectKind::Image { crop, .. } = &obj.kind
+        && let Some(original) = super::size::original_size(natural, *crop)
     {
-        actions_to_run.push((
-            "object.set_frame",
-            serde_json::json!({
-                "slide": slide.id,
-                "object": obj.id,
-                "frame": {
-                    "x": obj.frame.x,
-                    "y": obj.frame.y,
-                    "w": w,
-                    "h": h,
-                },
-            }),
-        ));
+        #[allow(clippy::cast_precision_loss)]
+        let slide_size = (
+            editor.session.course.slide_size.w as f32,
+            editor.session.course.slide_size.h as f32,
+        );
+        let state_session = editor
+            .editing_custom_state()
+            .filter(|s| s.slide_id == slide.id && s.object_id == obj.id)
+            .cloned();
+        let base_frame = match &state_session {
+            Some(s) => obj.resolved_frame(&s.state_name),
+            None => obj.frame,
+        };
+        let frame = super::size::reset_frame(base_frame, original, slide_size);
+        match state_session {
+            Some(s) => {
+                actions_to_run.push((
+                    "object.patch_state",
+                    serde_json::json!({
+                        "slide": slide.id,
+                        "object": obj.id,
+                        "name": s.state_name,
+                        "patch": { "frame": frame },
+                    }),
+                ));
+            }
+            None => {
+                actions_to_run.push((
+                    "object.set_frame",
+                    serde_json::json!({
+                        "slide": slide.id,
+                        "object": obj.id,
+                        "frame": frame,
+                    }),
+                ));
+            }
+        }
     }
 }
 
@@ -496,7 +529,7 @@ pub(crate) fn show_media_volume_row(
     slide_id: &str,
     object_id: &str,
     volume: f32,
-    action_to_run: &mut Option<(&'static str, Json)>,
+    actions_to_run: &mut Vec<(&'static str, Json)>,
 ) {
     inspector_row(ui, "Volume", |ui| {
         let response = add_inspector_slider(
@@ -511,7 +544,7 @@ pub(crate) fn show_media_volume_row(
             let new_volume = (props.media_volume / 100.0).clamp(0.0, 1.0);
             props.media_volume = new_volume * 100.0;
             if (new_volume - volume).abs() > 0.001 {
-                *action_to_run = Some((
+                actions_to_run.push((
                     "object.set_media",
                     serde_json::json!({
                         "slide": slide_id,
@@ -531,7 +564,7 @@ pub(crate) fn show_media_trim_row(
     slide_id: &str,
     object_id: &str,
     trim: Option<Trim>,
-    action_to_run: &mut Option<(&'static str, Json)>,
+    actions_to_run: &mut Vec<(&'static str, Json)>,
 ) {
     let mut commit = false;
     inspector_row(ui, "Trim start", |ui| {
@@ -558,7 +591,7 @@ pub(crate) fn show_media_trim_row(
     });
     let p = coursecraft_render::palette(ui.ctx());
     if trim.is_some() && ui.button(tl!("Reset")).clicked() {
-        *action_to_run = Some((
+        actions_to_run.push((
             "object.set_media",
             serde_json::json!({
                 "slide": slide_id,
@@ -577,7 +610,7 @@ pub(crate) fn show_media_trim_row(
     if parsed_start.is_none() || parsed_end.is_none() {
         ui.colored_label(p.danger, tl!("Use m:ss.t"));
     } else if commit && let (Some(start_ms), Some(end_ms)) = (parsed_start, parsed_end) {
-        *action_to_run = Some((
+        actions_to_run.push((
             "object.set_media",
             serde_json::json!({
                 "slide": slide_id,
@@ -616,7 +649,7 @@ pub(crate) fn show_media_compression_row(
     slide_id: &str,
     object_id: &str,
     compression: Option<MediaCompression>,
-    action_to_run: &mut Option<(&'static str, Json)>,
+    actions_to_run: &mut Vec<(&'static str, Json)>,
 ) {
     inspector_row(ui, "Compression", |ui| {
         let rem_w = ui.available_width().max(30.0);
@@ -642,7 +675,7 @@ pub(crate) fn show_media_compression_row(
                     .clicked()
                     && !selected
                 {
-                    *action_to_run = Some((
+                    actions_to_run.push((
                         "object.set_media",
                         serde_json::json!({
                             "slide": slide_id,
@@ -679,7 +712,7 @@ pub(crate) fn show_video_controls_row(
     slide_id: &str,
     object_id: &str,
     controls: VideoControls,
-    action_to_run: &mut Option<(&'static str, Json)>,
+    actions_to_run: &mut Vec<(&'static str, Json)>,
 ) {
     inspector_row(ui, "Player controls", |ui| {
         let rem_w = ui.available_width().max(30.0);
@@ -702,7 +735,7 @@ pub(crate) fn show_video_controls_row(
                     .clicked()
                     && !selected
                 {
-                    *action_to_run = Some((
+                    actions_to_run.push((
                         "object.set_media",
                         serde_json::json!({
                             "slide": slide_id,
@@ -974,6 +1007,7 @@ pub(crate) fn show_crop_row(
     has_crop: bool,
     cropping: bool,
     can_crop: bool,
+    locked: bool,
     state_ctx: Option<&StateEditCtx<'_>>,
     actions: &mut Vec<(&'static str, Json)>,
 ) -> CropAction {
@@ -998,20 +1032,22 @@ pub(crate) fn show_crop_row(
                 }
                 return;
             }
-            ui.add_enabled_ui(can_crop, |ui| {
-                let crop = ui.button(tl!("Crop"));
-                let crop = if can_crop {
-                    crop
-                } else {
-                    crop.on_disabled_hover_text(tl!("Load the image file first"))
-                };
-                if crop.clicked() {
-                    action = CropAction::Start;
+            gated_locked(ui, locked, |ui| {
+                ui.add_enabled_ui(can_crop, |ui| {
+                    let crop = ui.button(tl!("Crop"));
+                    let crop = if can_crop {
+                        crop
+                    } else {
+                        crop.on_disabled_hover_text(tl!("Load the image file first"))
+                    };
+                    if crop.clicked() {
+                        action = CropAction::Start;
+                    }
+                });
+                if has_crop && ui.button(tl!("Reset")).clicked() {
+                    action = CropAction::Reset;
                 }
             });
-            if has_crop && ui.button(tl!("Reset")).clicked() {
-                action = CropAction::Reset;
-            }
         },
     );
     action
@@ -1080,11 +1116,9 @@ pub(super) fn show_picture_more_rows(
     .response
     .on_disabled_hover_text(tl!(crate::STATE_LOCK_TOOLTIP));
 
-    let mut single: Option<(&'static str, Json)> = None;
     gated_locked(ui, locked, |ui| {
-        show_media_compression_row(ui, slide_id, &obj.id, *compression, &mut single);
+        show_media_compression_row(ui, slide_id, &obj.id, *compression, actions);
     });
-    actions.extend(single);
 }
 
 /// Video › More…: Fade in/out, Trim and Compression.
@@ -1105,12 +1139,9 @@ pub(super) fn show_video_more_rows(
     else {
         return;
     };
-    let mut single: Option<(&'static str, Json)> = None;
     show_media_fade_rows(ui, *fade_in_ms, *fade_out_ms, slide_id, &obj.id, actions);
-    show_media_trim_row(ui, props, slide_id, &obj.id, *trim, &mut single);
-    actions.extend(single.take());
-    show_media_compression_row(ui, slide_id, &obj.id, *compression, &mut single);
-    actions.extend(single);
+    show_media_trim_row(ui, props, slide_id, &obj.id, *trim, actions);
+    show_media_compression_row(ui, slide_id, &obj.id, *compression, actions);
 }
 
 /// Audio › More…: Fade in/out, Loop, Trim and Compression.
@@ -1132,11 +1163,8 @@ pub(super) fn show_audio_more_rows(
     else {
         return;
     };
-    let mut single: Option<(&'static str, Json)> = None;
     show_media_fade_rows(ui, *fade_in_ms, *fade_out_ms, slide_id, &obj.id, actions);
     show_audio_loop_row(ui, *loop_playback, slide_id, &obj.id, actions);
-    show_media_trim_row(ui, props, slide_id, &obj.id, *trim, &mut single);
-    actions.extend(single.take());
-    show_media_compression_row(ui, slide_id, &obj.id, *compression, &mut single);
-    actions.extend(single);
+    show_media_trim_row(ui, props, slide_id, &obj.id, *trim, actions);
+    show_media_compression_row(ui, slide_id, &obj.id, *compression, actions);
 }

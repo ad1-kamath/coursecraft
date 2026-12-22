@@ -833,14 +833,16 @@ fn table_wide_vertical_align_shows_only_with_no_cell_selected() {
     frames(&mut h, 3);
     h.scroll_over(rect.center(), -5000.0);
     frames(&mut h, 2);
-    // The Cell controls draw the per-cell row, labelled "VAlign"; the table-wide
-    // "Vertical align" row is not drawn beside it.
-    assert!(row(&mut h, "VAlign").is_some(), "Cell controls row");
-    assert_eq!(h.find_texts("VAlign").len(), 1, "drawn once");
+    // Finding C4: the Layout "Vertical align" row is drawn with a cell
+    // selected too (reading the cell's own valign, applying across the
+    // range), and the Cell controls no longer draw a duplicate "VAlign"
+    // row beside it. (This test's name keeps the old expectation.)
     assert!(
-        h.find_texts("Vertical align").is_empty(),
-        "no table-wide row"
+        row(&mut h, "Vertical align").is_some(),
+        "Vertical align row with a cell selected"
     );
+    assert_eq!(h.find_texts("Vertical align").len(), 1, "drawn once");
+    assert!(h.find_texts("VAlign").is_empty(), "no duplicate VAlign row");
 }
 
 /// Insert a table, open Properties › Object › Table at its Borders and return the table id and the

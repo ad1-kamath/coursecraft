@@ -142,6 +142,23 @@ pub(crate) fn original_size(
     (w.is_finite() && h.is_finite() && w >= 1.0 && h >= 1.0).then_some((w, h))
 }
 
+/// The frame "Reset to original size" sets: the original size, shrunk (keeping
+/// the aspect ratio) to fit the slide, around the old centre and moved back
+/// inside the slide.
+pub(crate) fn reset_frame(frame: Rect, original: (f32, f32), slide: (f32, f32)) -> Rect {
+    let (mut w, mut h) = original;
+    let fit = (slide.0 / w).min(slide.1 / h).min(1.0);
+    if fit.is_finite() && fit > 0.0 {
+        w = (w * fit).max(1.0);
+        h = (h * fit).max(1.0);
+    }
+    let cx = frame.x + frame.w / 2.0;
+    let cy = frame.y + frame.h / 2.0;
+    let x = (cx - w / 2.0).clamp(0.0, (slide.0 - w).max(0.0));
+    let y = (cy - h / 2.0).clamp(0.0, (slide.1 - h).max(0.0));
+    Rect { x, y, w, h }
+}
+
 /// Scale `(w, h)` down together so neither side passes the frame maximum (BH-B9): an
 /// aspect-locked resize of a tall object must not derive a side `object.set_frame` rejects.
 fn clamp_pair(w: f32, h: f32) -> (f32, f32) {
@@ -178,28 +195,13 @@ pub(super) fn show_single(
     props: &mut PropertiesState,
     target: &SingleTarget<'_>,
     actions_to_run: &mut Vec<(&'static str, Json)>,
-    action_to_run: &mut Option<(&'static str, Json)>,
 ) {
     if !begin_section(panels, ui, Section::ObjectSize) {
         return;
     }
-    draw_single(
-        ui,
-        props,
-        target,
-        SectionRows::Common,
-        actions_to_run,
-        action_to_run,
-    );
+    draw_single(ui, props, target, SectionRows::Common, actions_to_run);
     if more_link(panels, ui, Section::ObjectSize) {
-        draw_single(
-            ui,
-            props,
-            target,
-            SectionRows::More,
-            actions_to_run,
-            action_to_run,
-        );
+        draw_single(ui, props, target, SectionRows::More, actions_to_run);
     }
 }
 
@@ -209,7 +211,6 @@ fn draw_single(
     target: &SingleTarget<'_>,
     rows: SectionRows,
     actions_to_run: &mut Vec<(&'static str, Json)>,
-    action_to_run: &mut Option<(&'static str, Json)>,
 ) {
     let obj = target.object;
     let slide_id = target.slide_id;
@@ -235,13 +236,13 @@ fn draw_single(
                 lock_tip,
                 lock_aspect,
                 origin,
-                action_to_run,
+                actions_to_run,
             );
             gated(ui, frame_locked, lock_tip, |ui| {
-                rotation_row(ui, props, target, action_to_run, actions_to_run);
+                rotation_row(ui, props, target, actions_to_run);
             });
             inspector_separator(ui);
-            timing_rows(ui, props, target, action_to_run);
+            timing_rows(ui, props, target, actions_to_run);
         }
         SectionRows::More => {
             let mut lock_aspect = ui.data(|d| d.get_temp::<bool>(lock_aspect_id())) == Some(true);
@@ -278,7 +279,7 @@ fn draw_single(
                 scale_rows(ui, target, lock_aspect, actions_to_run);
             });
             gated(ui, frame_locked, lock_tip, |ui| {
-                flip_row(ui, target, action_to_run, actions_to_run);
+                flip_row(ui, target, actions_to_run);
             });
             if let Some(ctx) = state_ctx_ref {
                 gated(ui, frame_locked, lock_tip, |ui| {
@@ -290,7 +291,7 @@ fn draw_single(
                 lock_row(ui, &mut locked);
             });
             if locked != obj.locked {
-                *action_to_run = Some((
+                actions_to_run.push((
                     "object.lock",
                     json!({ "slide": slide_id, "objects": [obj.id], "locked": locked }),
                 ));
@@ -433,13 +434,14 @@ fn frame_rows(
     lock_tip: &'static str,
     lock_aspect: bool,
     origin: Origin,
-    action_to_run: &mut Option<(&'static str, Json)>,
+    actions_to_run: &mut Vec<(&'static str, Json)>,
 ) {
     let obj = target.object;
     let slide_id = target.slide_id;
     let state_ctx_ref = target.state;
     let mut frame_committed = false;
     let mut frame_preview_id: Option<egui::Id> = None;
+    let (mut x_active, mut y_active, mut w_active, mut h_active) = (false, false, false, false);
     let eff_frame = state_ctx_ref.map_or(obj.frame, |ctx| obj.resolved_frame(ctx.state_name));
     // With Position measured from the centre the fields show the centre point; the
     // offset comes off again before the frame is built.
@@ -458,20 +460,34 @@ fn frame_rows(
             "X",
             &mut props.frame_x,
             1.0,
+            -MAX_SPAN..=MAX_SPAN,
             "Y",
             &mut props.frame_y,
             1.0,
+            -MAX_SPAN..=MAX_SPAN,
         );
         props.frame_x_rect = Some(rx.rect);
-        for (response, value, original) in [
-            (&rx, &mut props.frame_x, eff_frame.x + dx),
-            (&ry, &mut props.frame_y, eff_frame.y + dy),
-        ] {
-            match crate::drag_preview::track_drag_value(ui, response, value, original) {
-                crate::drag_preview::DragPhase::Preview => frame_preview_id = Some(response.id),
-                crate::drag_preview::DragPhase::Commit => frame_committed = true,
-                _ => {}
+        match crate::drag_preview::track_drag_value(ui, &rx, &mut props.frame_x, eff_frame.x + dx) {
+            crate::drag_preview::DragPhase::Preview => {
+                frame_preview_id = Some(rx.id);
+                x_active = true;
             }
+            crate::drag_preview::DragPhase::Commit => {
+                frame_committed = true;
+                x_active = true;
+            }
+            _ => {}
+        }
+        match crate::drag_preview::track_drag_value(ui, &ry, &mut props.frame_y, eff_frame.y + dy) {
+            crate::drag_preview::DragPhase::Preview => {
+                frame_preview_id = Some(ry.id);
+                y_active = true;
+            }
+            crate::drag_preview::DragPhase::Commit => {
+                frame_committed = true;
+                y_active = true;
+            }
+            _ => {}
         }
         props.frame_x -= dx;
         props.frame_y -= dy;
@@ -482,53 +498,95 @@ fn frame_rows(
             "W",
             &mut props.frame_w,
             1.0,
+            1.0..=MAX_SPAN,
             "H",
             &mut props.frame_h,
             1.0,
+            1.0..=MAX_SPAN,
         );
-        for (response, value, original) in [
-            (&rw, &mut props.frame_w, eff_frame.w),
-            (&rh, &mut props.frame_h, eff_frame.h),
-        ] {
-            match crate::drag_preview::track_drag_value(ui, response, value, original) {
-                crate::drag_preview::DragPhase::Preview => frame_preview_id = Some(response.id),
-                crate::drag_preview::DragPhase::Commit => frame_committed = true,
-                _ => {}
+        match crate::drag_preview::track_drag_value(ui, &rw, &mut props.frame_w, eff_frame.w) {
+            crate::drag_preview::DragPhase::Preview => {
+                frame_preview_id = Some(rw.id);
+                w_active = true;
             }
+            crate::drag_preview::DragPhase::Commit => {
+                frame_committed = true;
+                w_active = true;
+            }
+            _ => {}
+        }
+        match crate::drag_preview::track_drag_value(ui, &rh, &mut props.frame_h, eff_frame.h) {
+            crate::drag_preview::DragPhase::Preview => {
+                frame_preview_id = Some(rh.id);
+                h_active = true;
+            }
+            crate::drag_preview::DragPhase::Commit => {
+                frame_committed = true;
+                h_active = true;
+            }
+            _ => {}
         }
     })
     .response
     .on_disabled_hover_text(tl!(lock_tip));
 
+    // A side counts as edited when it was dragged or committed this frame,
+    // or its typed value changed from one already inside the field range
+    // (a value clamped by the field range alone is not an edit).
+    let w_edited = w_active
+        || ((props.frame_w - typed_w).abs() > f32::EPSILON && (1.0..=MAX_SPAN).contains(&typed_w));
+    let h_edited = h_active
+        || ((props.frame_h - typed_h).abs() > f32::EPSILON && (1.0..=MAX_SPAN).contains(&typed_h));
+    let (mut w_derived, mut h_derived) = (false, false);
     // With the aspect locked, the side that was not edited follows the one that was.
     if lock_aspect && !frame_locked {
-        let w_edited = (props.frame_w - typed_w).abs() > f32::EPSILON;
-        let h_edited = (props.frame_h - typed_h).abs() > f32::EPSILON;
-        let (w, h) = (props.frame_w, props.frame_h);
-        if w_edited && !h_edited && eff_frame.w > 0.0 && w.is_finite() {
+        if w_edited && !h_edited && eff_frame.w > 0.0 && props.frame_w.is_finite() {
+            let w = props.frame_w.clamp(1.0, MAX_SPAN);
             let (w, h) = clamp_pair(w, eff_frame.h * w / eff_frame.w);
             props.frame_w = w;
             props.frame_h = h;
-        } else if h_edited && !w_edited && eff_frame.h > 0.0 && h.is_finite() {
+            h_derived = true;
+        } else if h_edited && !w_edited && eff_frame.h > 0.0 && props.frame_h.is_finite() {
+            let h = props.frame_h.clamp(1.0, MAX_SPAN);
             let (w, h) = clamp_pair(eff_frame.w * h / eff_frame.h, h);
             props.frame_w = w;
             props.frame_h = h;
+            w_derived = true;
         }
     }
 
-    let fx = props.frame_x.round();
-    let fy = props.frame_y.round();
-    let fw = props.frame_w.round().max(4.0);
-    let fh = props.frame_h.round().max(4.0);
-    let valid_changed = [fx, fy, fw, fh].iter().all(|v| v.is_finite())
-        && (fx != eff_frame.x || fy != eff_frame.y || fw != eff_frame.w || fh != eff_frame.h);
+    // Build from the effective frame, replacing only the sides that were
+    // edited: an X/Y move never resizes (a 2 px divider stays 2 px), and
+    // fractional values are kept as typed (one decimal, not rounded).
+    let mut cand = eff_frame;
+    if x_active {
+        cand.x = props.frame_x.clamp(-MAX_SPAN, MAX_SPAN);
+    }
+    if y_active {
+        cand.y = props.frame_y.clamp(-MAX_SPAN, MAX_SPAN);
+    }
+    if w_edited {
+        cand.w = props.frame_w.clamp(1.0, MAX_SPAN);
+    }
+    if h_edited {
+        cand.h = props.frame_h.clamp(1.0, MAX_SPAN);
+    }
+    if w_derived {
+        cand.w = props
+            .frame_w
+            .clamp(1.0, coursecraft_course::MAX_OBJECT_FRAME_SIZE);
+    }
+    if h_derived {
+        cand.h = props
+            .frame_h
+            .clamp(1.0, coursecraft_course::MAX_OBJECT_FRAME_SIZE);
+    }
+    let valid_changed = [cand.x, cand.y, cand.w, cand.h]
+        .iter()
+        .all(|v| v.is_finite())
+        && cand != eff_frame;
     let build = || {
-        let frame = Rect {
-            x: fx,
-            y: fy,
-            w: fw,
-            h: fh,
-        };
+        let frame = cand;
         match state_ctx_ref {
             Some(ctx) => patch_state_action(ctx, json!({ "frame": frame })),
             None => (
@@ -545,7 +603,7 @@ fn frame_rows(
         }
     }
     if frame_committed && valid_changed {
-        *action_to_run = Some(build());
+        actions_to_run.push(build());
     }
 }
 
@@ -553,13 +611,13 @@ fn rotation_row(
     ui: &mut Ui,
     props: &mut PropertiesState,
     target: &SingleTarget<'_>,
-    action_to_run: &mut Option<(&'static str, Json)>,
     actions_to_run: &mut Vec<(&'static str, Json)>,
 ) {
     let obj = target.object;
     let slide_id = target.slide_id;
     let state_ctx_ref = target.state;
     let overridden = state_ctx_ref.is_some_and(|ctx| ctx.state.rotation.is_some());
+    let mut rot_commit: Option<(&'static str, Json)> = None;
     inspector_row_state(
         ui,
         "Rotation",
@@ -575,7 +633,7 @@ fn rotation_row(
                 [rem_w, coursecraft_render::CONTROL_COMPACT],
                 DragValue::new(&mut props.rotation)
                     .speed(1.0)
-                    .range(0.0..=360.0)
+                    .range(-360.0..=360.0)
                     .suffix("°"),
             );
             props.rotation_rect = Some(r.rect);
@@ -585,8 +643,7 @@ fn rotation_row(
             let mut rot_val = props.rotation;
             let rotation = coursecraft_course::normalize_rotation(rot_val);
             let valid = rot_val.is_finite()
-                && ((rotation - coursecraft_course::normalize_rotation(curr)).abs() > 0.001
-                    || state_ctx_ref.is_some());
+                && (rotation - coursecraft_course::normalize_rotation(curr)).abs() > 0.001;
             let phase = crate::drag_preview::handle_drag(
                 ui,
                 &r,
@@ -605,7 +662,7 @@ fn rotation_row(
                         )
                     }
                 },
-                action_to_run,
+                &mut rot_commit,
             );
             props.rotation = if phase == crate::drag_preview::DragPhase::Commit {
                 coursecraft_course::normalize_rotation(rot_val)
@@ -614,18 +671,21 @@ fn rotation_row(
             };
         },
     );
+    if let Some(cmd) = rot_commit {
+        actions_to_run.push(cmd);
+    }
 }
 
 fn flip_row(
     ui: &mut Ui,
     target: &SingleTarget<'_>,
-    action_to_run: &mut Option<(&'static str, Json)>,
     actions_to_run: &mut Vec<(&'static str, Json)>,
 ) {
     let obj = target.object;
     let state_ctx_ref = target.state;
     let overridden =
         state_ctx_ref.is_some_and(|ctx| ctx.state.flip_h.is_some() || ctx.state.flip_v.is_some());
+    let mut row_actions: Vec<(&'static str, Json)> = Vec::new();
     inspector_row_state(
         ui,
         "Flip",
@@ -635,6 +695,7 @@ fn flip_row(
         json!({ "flip_h": null, "flip_v": null }),
         actions_to_run,
         |ui| {
+            let actions_to_run = &mut row_actions;
             let eff_flip_h = state_ctx_ref
                 .and_then(|ctx| ctx.state.flip_h)
                 .unwrap_or(obj.flip_h);
@@ -656,7 +717,7 @@ fn flip_row(
                 ),
             ] {
                 if crate::widgets::icon_toggle(ui, icon, active, label).clicked() {
-                    *action_to_run = Some(if let Some(ctx) = state_ctx_ref {
+                    actions_to_run.push(if let Some(ctx) = state_ctx_ref {
                         let key = if axis == "horizontal" {
                             "flip_h"
                         } else {
@@ -673,13 +734,14 @@ fn flip_row(
             }
         },
     );
+    actions_to_run.extend(row_actions);
 }
 
 fn timing_rows(
     ui: &mut Ui,
     props: &mut PropertiesState,
     target: &SingleTarget<'_>,
-    action_to_run: &mut Option<(&'static str, Json)>,
+    actions_to_run: &mut Vec<(&'static str, Json)>,
 ) {
     let obj = target.object;
     let slide_id = target.slide_id;
@@ -757,7 +819,7 @@ fn timing_rows(
         }
     }
     if timing_committed && new_timing != obj.timing {
-        *action_to_run = Some(update());
+        actions_to_run.push(update());
     }
 }
 
@@ -879,7 +941,7 @@ fn multi_frame_rows(
         props.multi_x_rect = Some(r.rect);
         let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if r.lost_focus() || enter {
-            set_x = parse_finite(&props.multi_x);
+            set_x = parse_finite(&props.multi_x).map(|value| value.clamp(-MAX_SPAN, MAX_SPAN));
         }
         ui.label(RichText::new("Y").color(p.text_secondary));
         let mut r = ui.add_sized(
@@ -893,7 +955,7 @@ fn multi_frame_rows(
         }
         let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if r.lost_focus() || enter {
-            set_y = parse_finite(&props.multi_y);
+            set_y = parse_finite(&props.multi_y).map(|value| value.clamp(-MAX_SPAN, MAX_SPAN));
         }
     });
 
@@ -910,7 +972,7 @@ fn multi_frame_rows(
         }
         let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if r.lost_focus() || enter {
-            set_w = parse_finite(&props.multi_w).map(|value| value.max(4.0));
+            set_w = parse_finite(&props.multi_w).map(|value| value.clamp(1.0, MAX_SPAN));
         }
         ui.label(RichText::new("H").color(p.text_secondary));
         let mut r = ui.add_sized(
@@ -924,7 +986,7 @@ fn multi_frame_rows(
         }
         let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if r.lost_focus() || enter {
-            set_h = parse_finite(&props.multi_h).map(|value| value.max(4.0));
+            set_h = parse_finite(&props.multi_h).map(|value| value.clamp(1.0, MAX_SPAN));
         }
     });
 
@@ -972,7 +1034,7 @@ fn multi_rotation_row(
             [rem_w, coursecraft_render::CONTROL_COMPACT],
             DragValue::new(&mut props.rotation)
                 .speed(1.0)
-                .range(0.0..=360.0)
+                .range(-360.0..=360.0)
                 .suffix("°"),
         );
         let valid = props.rotation.is_finite() && {

@@ -349,38 +349,85 @@ fn show_multi_animations(
     run_card_preview(editor, ui.ctx(), false, entrance_preview);
     run_card_preview(editor, ui.ctx(), true, exit_preview);
     let props = &mut editor.ui.properties;
-    if entrance_action.is_some() {
-        for id in &ids {
-            actions_to_run.push(with_sequence(
-                animation_command(
-                    "entrance",
-                    &props.entrance_effect,
-                    &props.entrance_fx,
-                    props.entrance_duration_ms,
-                    props.entrance_easing,
-                    &slide_id,
-                    id,
-                ),
-                props.entrance_sequence,
-            ));
-        }
+    if entrance_action.is_some()
+        && let Some(slide) = editor.session.course.slide(&slide_id)
+    {
+        actions_to_run.extend(multi_animation_actions(
+            slide,
+            &ids,
+            "entrance",
+            &props.entrance_effect,
+            &props.entrance_fx,
+            props.entrance_duration_ms,
+            props.entrance_easing,
+            props.entrance_sequence,
+        ));
     }
-    if exit_action.is_some() {
-        for id in &ids {
-            actions_to_run.push(with_sequence(
-                animation_command(
-                    "exit",
-                    &props.exit_effect,
-                    &props.exit_fx,
-                    props.exit_duration_ms,
-                    props.exit_easing,
-                    &slide_id,
-                    id,
-                ),
-                props.exit_sequence,
-            ));
-        }
+    if exit_action.is_some()
+        && let Some(slide) = editor.session.course.slide(&slide_id)
+    {
+        actions_to_run.extend(multi_animation_actions(
+            slide,
+            &ids,
+            "exit",
+            &props.exit_effect,
+            &props.exit_fx,
+            props.exit_duration_ms,
+            props.exit_easing,
+            props.exit_sequence,
+        ));
     }
+}
+
+/// The `object.set_animation` calls a multi-selection card change makes:
+/// one per selected object whose stored animation actually changes.
+/// A spotlight in a mixed selection is skipped when the chosen effect is
+/// not one a spotlight can play (or carries options), instead of letting
+/// the engine reject the whole batch and dropping the change for every
+/// other object too.
+#[allow(clippy::too_many_arguments)]
+fn multi_animation_actions(
+    slide: &coursecraft_course::Slide,
+    ids: &[String],
+    which: &'static str,
+    effect: &str,
+    fx: &AnimEffect,
+    duration_ms: u32,
+    easing: Easing,
+    sequence: coursecraft_course::Sequence,
+) -> Vec<(&'static str, Json)> {
+    let mut out = Vec::new();
+    for id in ids {
+        let Some((obj, _)) = slide.object(id) else {
+            continue;
+        };
+        let cmd = with_sequence(
+            animation_command(which, effect, fx, duration_ms, easing, &slide.id, id),
+            sequence,
+        );
+        if animation_unchanged(&cmd, obj) {
+            continue;
+        }
+        if matches!(obj.kind, coursecraft_course::ObjectKind::Spotlight { .. }) && effect != "none"
+        {
+            if coursecraft_course::spotlight_effect_def(effect).is_none() {
+                continue;
+            }
+            // A spotlight effect takes no options: the built effect must
+            // be the bare id.
+            let bare = cmd
+                .1
+                .get("animation")
+                .and_then(|a| a.get("effect"))
+                .and_then(Json::as_object)
+                .is_some_and(|m| m.len() == 1);
+            if !bare {
+                continue;
+            }
+        }
+        out.push(cmd);
+    }
+    out
 }
 
 /// The Transition section: effect, duration and options; More… adds Apply to All. A slide
@@ -1334,13 +1381,21 @@ fn show_transition_section(
                 })
                 .unwrap_or(Json::Null)
             });
-        *action_to_run = Some((
-            "slide.set_transition",
-            serde_json::json!({
-                "slide": slide.id,
-                "transition": trans_json,
-            }),
-        ));
+        // Re-picking the current effect, or blurring Duration unchanged,
+        // must not add a no-op undo step.
+        let unchanged = matches!(
+            serde_json::from_value::<Option<coursecraft_course::Transition>>(trans_json.clone()),
+            Ok(new) if new == slide.transition
+        );
+        if !unchanged {
+            *action_to_run = Some((
+                "slide.set_transition",
+                serde_json::json!({
+                    "slide": slide.id,
+                    "transition": trans_json,
+                }),
+            ));
+        }
     }
 }
 
@@ -2061,7 +2116,7 @@ pub(super) fn show_inline_notes_fallback(editor: &Editor) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{show_inline_notes_fallback, tri_state_texts};
+    use super::{multi_animation_actions, show_inline_notes_fallback, tri_state_texts};
     use crate::i18n::{Lang, set_current};
 
     #[test]
@@ -2108,5 +2163,76 @@ mod tests {
             show_inline_notes_fallback(&editor),
             "closed floating Notes window must show inline notes fallback"
         );
+    }
+
+    /// C19: a mixed Spotlight + Shape batch applies a non-spotlight effect
+    /// to the shape only (instead of failing atomically), a spotlight
+    /// effect to both, and nothing when the animation is unchanged.
+    #[test]
+    fn rel0190_f5_multi_animation_skips_spotlight_for_plain_effects() {
+        let course = coursecraft_course::Course::from_json(
+            r##"{
+                "schema_version": 1,
+                "id": "mixed-anim",
+                "title": "Mixed",
+                "slide_size": { "w": 1000, "h": 600 },
+                "scenes": [{ "id": "sc1", "title": "S1", "slides": [{
+                    "id": "s1",
+                    "title": "Slide 1",
+                    "objects": [
+                        { "id": "spot1",
+                          "frame": { "x": 10.0, "y": 10.0, "w": 100.0, "h": 60.0 },
+                          "kind": { "type": "spotlight", "targets": ["sh1"] } },
+                        { "id": "sh1",
+                          "frame": { "x": 200.0, "y": 10.0, "w": 100.0, "h": 60.0 },
+                          "kind": { "type": "shape", "shape": "rectangle", "fill": "#336699" } }
+                    ]
+                }] }]
+            }"##,
+        )
+        .expect("course");
+        let slide = course.slide("s1").expect("slide");
+        let ids = vec!["spot1".to_owned(), "sh1".to_owned()];
+        let bare = coursecraft_course::AnimEffect::default();
+
+        let wipe = multi_animation_actions(
+            slide,
+            &ids,
+            "entrance",
+            "wipe",
+            &bare,
+            500,
+            coursecraft_course::Easing::EaseOut,
+            coursecraft_course::Sequence::AsOne,
+        );
+        assert_eq!(wipe.len(), 1, "only the shape takes Wipe: {wipe:?}");
+        assert_eq!(
+            wipe[0].1.get("object").and_then(|v| v.as_str()),
+            Some("sh1")
+        );
+
+        let fade = multi_animation_actions(
+            slide,
+            &ids,
+            "entrance",
+            "fade",
+            &bare,
+            500,
+            coursecraft_course::Easing::EaseOut,
+            coursecraft_course::Sequence::AsOne,
+        );
+        assert_eq!(fade.len(), 2, "both take a bare Fade: {fade:?}");
+
+        let none = multi_animation_actions(
+            slide,
+            &ids,
+            "entrance",
+            "none",
+            &bare,
+            500,
+            coursecraft_course::Easing::EaseOut,
+            coursecraft_course::Sequence::AsOne,
+        );
+        assert!(none.is_empty(), "clearing an unset animation is a no-op");
     }
 }

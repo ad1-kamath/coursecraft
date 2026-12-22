@@ -53,9 +53,24 @@ pub(super) fn show_table_controls(
     }
     let object_id = obj.id.as_str();
     let rows = table.rows.as_slice();
-    if props.table_cell != selected_cell {
-        props.table_cell = selected_cell;
-        if let Some((row, column)) = selected_cell
+    // The cell every part of the section edits: the inline cell when typing,
+    // else the canvas selection, mapped to the owner of a covered merged cell.
+    let owners = table_cell_owners(rows, table.columns.len());
+    let resolved_cell = more
+        .inline_cell
+        .or(selected_cell)
+        .filter(|&(r, c)| r < rows.len() && c < table.columns.len())
+        .map(|(r, c)| {
+            owners
+                .get(r)
+                .and_then(|line| line.get(c))
+                .copied()
+                .flatten()
+                .unwrap_or((r, c))
+        });
+    if props.table_cell != resolved_cell {
+        props.table_cell = resolved_cell;
+        if let Some((row, column)) = resolved_cell
             && let Some(cell) = rows.get(row).and_then(|line| line.cells.get(column))
         {
             props.text_body = cell.text.clone();
@@ -73,85 +88,96 @@ pub(super) fn show_table_controls(
         }
     }
 
-    show_table_rows_columns_controls(
-        ui,
-        slide_id,
-        object_id,
-        table.columns.len(),
-        rows.len(),
-        selected_cell,
-        actions,
-    );
+    if more.state_locked {
+        ui.label(
+            RichText::new(crate::tl!(crate::STATE_LOCK_TOOLTIP))
+                .color(coursecraft_render::palette(ui.ctx()).text_secondary)
+                .size(coursecraft_render::SIZE_SMALL),
+        );
+    }
+    ui.add_enabled_ui(!more.state_locked, |ui| {
+        show_table_rows_columns_controls(
+            ui,
+            slide_id,
+            object_id,
+            table.columns.len(),
+            rows.len(),
+            resolved_cell,
+            actions,
+        );
+    });
 
     inspector_separator(ui);
-    if let Some((row, column)) = selected_cell
+    if let Some((row, column)) = resolved_cell
         && let Some(cell) = rows.get(row).and_then(|line| line.cells.get(column))
     {
         inspector_section_header(ui, "Cell");
-        inspector_row(ui, "Fill", |ui| {
-            let (response, valid_color) =
-                show_color_field(ui, "", &mut props.table_cell_fill, "prop_table_cell_fill");
-            props.color_rect = Some(response.rect);
-            if is_committed(&response, ui) && valid_color {
-                actions.push((
-                    "table.set_cell",
-                    serde_json::json!({
-                        "slide": slide_id,
-                        "object": object_id,
-                        "row": row,
-                        "column": column,
-                        "fill": props.table_cell_fill.trim(),
-                    }),
-                ));
+        ui.add_enabled_ui(!more.state_locked, |ui| {
+            inspector_row(ui, "Fill", |ui| {
+                let (response, valid_color) =
+                    show_color_field(ui, "", &mut props.table_cell_fill, "prop_table_cell_fill");
+                props.color_rect = Some(response.rect);
+                if is_committed(&response, ui) && valid_color {
+                    actions.push((
+                        "table.set_cell",
+                        serde_json::json!({
+                            "slide": slide_id,
+                            "object": object_id,
+                            "row": row,
+                            "column": column,
+                            "fill": props.table_cell_fill.trim(),
+                        }),
+                    ));
+                }
+            });
+            let mut preview = None;
+            if let Some(action) = show_text_controls(
+                ui,
+                props,
+                slide_id,
+                object_id,
+                &cell.style,
+                &cell.runs,
+                &cell.text,
+                "table_cell",
+                font_families,
+                Some((row, column)),
+                None,
+                false,
+                TextControlsOptions {
+                    include_box_controls: true,
+                    ..Default::default()
+                },
+                system_fonts,
+                font_requests,
+                &mut preview,
+            ) {
+                actions.push(action);
+            }
+            if let Some((wid, cmd)) = preview {
+                crate::drag_preview::submit_preview(ui.ctx(), wid, slide_id, vec![cmd]);
+            }
+            let mut para_preview = None;
+            if let Some(action) = show_paragraph_controls(
+                ui,
+                props,
+                slide_id,
+                object_id,
+                &cell.runs,
+                &cell.paragraphs,
+                slides,
+                &cell.text,
+                "table_cell",
+                Some((row, column)),
+                false,
+                &mut para_preview,
+            ) {
+                actions.push(action);
+            }
+            if let Some((wid, cmd)) = para_preview {
+                crate::drag_preview::submit_preview(ui.ctx(), wid, slide_id, vec![cmd]);
             }
         });
-        let mut preview = None;
-        if let Some(action) = show_text_controls(
-            ui,
-            props,
-            slide_id,
-            object_id,
-            &cell.style,
-            &cell.runs,
-            &cell.text,
-            "table_cell",
-            font_families,
-            Some((row, column)),
-            None,
-            false,
-            TextControlsOptions {
-                include_box_controls: true,
-                ..Default::default()
-            },
-            system_fonts,
-            font_requests,
-            &mut preview,
-        ) {
-            actions.push(action);
-        }
-        if let Some((wid, cmd)) = preview {
-            crate::drag_preview::submit_preview(ui.ctx(), wid, slide_id, vec![cmd]);
-        }
-        let mut para_preview = None;
-        if let Some(action) = show_paragraph_controls(
-            ui,
-            props,
-            slide_id,
-            object_id,
-            &cell.runs,
-            &cell.paragraphs,
-            slides,
-            &cell.text,
-            "table_cell",
-            Some((row, column)),
-            false,
-            &mut para_preview,
-        ) {
-            actions.push(action);
-        }
-        if let Some((wid, cmd)) = para_preview {
-            crate::drag_preview::submit_preview(ui.ctx(), wid, slide_id, vec![cmd]);
-        }
     } else {
         inspector_row(ui, "Cell", |ui| {
             ui.label(
@@ -163,24 +189,11 @@ pub(super) fn show_table_controls(
     }
 
     if more_link(more.panels, ui, Section::ObjectTable) {
-        let cell = more
-            .inline_cell
-            .or(selected_cell)
-            .filter(|&(r, c)| r < table.rows.len() && c < table.columns.len())
-            .map(|(r, c)| {
-                let owners = table_cell_owners(&table.rows, table.columns.len());
-                owners
-                    .get(r)
-                    .and_then(|line| line.get(c))
-                    .copied()
-                    .flatten()
-                    .unwrap_or((r, c))
-            });
         show_table_more(
             ui,
             props,
             &table,
-            cell,
+            resolved_cell,
             more.pen,
             more.theme_accent,
             more.state_locked,
@@ -201,13 +214,8 @@ fn show_table_more(
     state_locked: bool,
     actions: &mut Vec<(&'static str, Json)>,
 ) {
-    if state_locked {
-        ui.label(
-            RichText::new(crate::tl!(crate::STATE_LOCK_TOOLTIP))
-                .color(coursecraft_render::palette(ui.ctx()).text_secondary)
-                .size(coursecraft_render::SIZE_SMALL),
-        );
-    }
+    // The Edit-State Mode banner stands above the Common rows in
+    // `show_table_controls`; the More… rows are simply disabled here.
     ui.add_enabled_ui(!state_locked, |ui| {
         inspector_separator(ui);
         inspector_section_header(ui, "Style");
@@ -978,39 +986,37 @@ fn show_alignment_and_margins(
         t.rows.get(r).and_then(|row| row.cells.get(c))
     });
 
-    // With a cell selected the Cell controls hold its vertical alignment; with none,
-    // this row sets it for the whole table.
-    if selected_cell.is_none() {
-        let current_valign = active_cell.map(|c| c.valign);
-        inspector_row(ui, "Vertical align", |ui| {
-            ui.horizontal(|ui| {
-                for (valign, label) in [
-                    (VAlign::Top, "Top"),
-                    (VAlign::Middle, "Middle"),
-                    (VAlign::Bottom, "Bottom"),
-                ] {
-                    let on = current_valign == Some(valign);
-                    if ui.selectable_label(on, crate::tl!(label)).clicked()
-                        && let Some(t) = table
-                    {
-                        let (row, column, rows, columns) = target_range(t, selected_cell);
-                        actions.push((
-                            "table.format_cells",
-                            json!({
-                                "slide": t.slide_id,
-                                "object": t.object_id,
-                                "row": row,
-                                "column": column,
-                                "rows": rows,
-                                "columns": columns,
-                                "valign": valign,
-                            }),
-                        ));
-                    }
+    // Vertical alignment is always set here, from the cell's own `valign`,
+    // across the whole target range (one cell, or the selected range).
+    let current_valign = active_cell.map(|c| c.valign);
+    inspector_row(ui, "Vertical align", |ui| {
+        ui.horizontal(|ui| {
+            for (valign, label) in [
+                (VAlign::Top, "Top"),
+                (VAlign::Middle, "Middle"),
+                (VAlign::Bottom, "Bottom"),
+            ] {
+                let on = current_valign == Some(valign);
+                if ui.selectable_label(on, crate::tl!(label)).clicked()
+                    && let Some(t) = table
+                {
+                    let (row, column, rows, columns) = target_range(t, selected_cell);
+                    actions.push((
+                        "table.format_cells",
+                        json!({
+                            "slide": t.slide_id,
+                            "object": t.object_id,
+                            "row": row,
+                            "column": column,
+                            "rows": rows,
+                            "columns": columns,
+                            "valign": valign,
+                        }),
+                    ));
                 }
-            });
+            }
         });
-    }
+    });
 
     let current_margins = active_cell.and_then(|c| c.margins).unwrap_or(TextInsets {
         left: TABLE_CELL_MARGIN,
@@ -1332,6 +1338,76 @@ fn border_edges(table: &SelectedTable, selected_cell: Option<(usize, usize)>) ->
     };
 
     if let Some((r, c)) = selected_cell {
+        // A multi-cell range also has inside edges between its rows and
+        // columns; aggregate them over the cells of the range.
+        let (rr, cc, rh, cw) = target_range(table, selected_cell);
+        if rh > 1 || cw > 1 {
+            let mut found: [Option<&Outline>; 6] = [None; 6];
+            let mut own = [false; 6];
+            for gr in rr..rr.saturating_add(rh) {
+                for gc in cc..cc.saturating_add(cw) {
+                    if owner_at(gr, gc) != Some((gr, gc)) {
+                        continue;
+                    }
+                    let Some(cell) = cell_at((gr, gc)) else {
+                        continue;
+                    };
+                    let bottom_row = gr.saturating_add(usize::from(cell.row_span.max(1)));
+                    let right_col = gc.saturating_add(usize::from(cell.col_span.max(1)));
+                    let sides = cell.borders.sides();
+                    let indices = [
+                        if gr == rr { 0 } else { 4 },
+                        if right_col >= cc.saturating_add(cw) {
+                            1
+                        } else {
+                            5
+                        },
+                        if bottom_row >= rr.saturating_add(rh) {
+                            2
+                        } else {
+                            4
+                        },
+                        if gc == cc { 3 } else { 5 },
+                    ];
+                    for (side, line) in sides.into_iter().enumerate() {
+                        let Some(line) = line else {
+                            continue;
+                        };
+                        let Some(&index) = indices.get(side) else {
+                            continue;
+                        };
+                        if let Some(slot) = own.get_mut(index) {
+                            *slot = true;
+                        }
+                        if let Some(slot) = found.get_mut(index)
+                            && slot.is_none()
+                            && drawable(line)
+                        {
+                            *slot = Some(line);
+                        }
+                    }
+                }
+            }
+            return BorderEdge::ALL
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| match index {
+                    4 => rh > 1,
+                    5 => cw > 1,
+                    _ => true,
+                })
+                .map(|(index, &edge)| EdgeState {
+                    edge,
+                    shown: found
+                        .get(index)
+                        .copied()
+                        .flatten()
+                        .map(|o| (o.clone(), LineSource::Cell))
+                        .or_else(|| table_line(index < 4)),
+                    own: own.get(index).copied().unwrap_or(false),
+                })
+                .collect();
+        }
         let Some(cell) = cell_at((r, c)) else {
             return Vec::new();
         };
@@ -1836,6 +1912,25 @@ fn show_borders_section(
             }
         });
     });
+
+    // The diagram is a mouse surface; these buttons give keyboard users
+    // (Tab, then Space or Enter) the same one-edge toggles.
+    if let Some(t) = table {
+        let edges = border_edges(t, selected_cell);
+        ui.horizontal_wrapped(|ui| {
+            for state in &edges {
+                if ui.button(crate::tl!(state.edge.label())).clicked() {
+                    let line = if state.own { Json::Null } else { pen.clone() };
+                    actions.push(format_borders(
+                        t,
+                        selected_cell,
+                        state.edge.border_set(),
+                        line,
+                    ));
+                }
+            }
+        });
+    }
 
     inspector_separator(ui);
     if let Some(t) = table {
