@@ -1975,6 +1975,55 @@ impl EmbedState {
             face: PublishCoveringFont,
             chars: Vec<char>,
         }
+        let effective_weight = |face: &PublishCoveringFont| {
+            face.weight
+                .unwrap_or(if face.style.is_bold() { 700 } else { 400 })
+        };
+        let merge_group = |groups: &mut Vec<Group>, face: PublishCoveringFont, chars: &[char]| {
+            // Two faces can share family, index, style and weight yet be
+            // different files (M106 s6), so the bytes are part of a group's
+            // identity too: same allocation, or equal contents when a provider
+            // hands out a fresh copy per call.
+            let face_weight = effective_weight(&face);
+            let existing = groups.iter().position(|group| {
+                group
+                    .face
+                    .family
+                    .trim()
+                    .eq_ignore_ascii_case(face.family.trim())
+                    && group.face.face_index == face.face_index
+                    && group.face.style == face.style
+                    && effective_weight(&group.face) == face_weight
+                    && (Arc::ptr_eq(&group.face.bytes, &face.bytes)
+                        || group.face.bytes == face.bytes)
+            });
+            match existing {
+                // Several run groups (for example semibold 600 and bold 700
+                // served by the same bold face) merge into one subset so the
+                // same face is embedded once without duplicate characters.
+                Some(index) => {
+                    if let Some(group) = groups.get_mut(index) {
+                        for &ch in chars {
+                            if !group.chars.contains(&ch) {
+                                group.chars.push(ch);
+                            }
+                        }
+                    }
+                }
+                None => {
+                    let mut deduped = Vec::with_capacity(chars.len());
+                    for &ch in chars {
+                        if !deduped.contains(&ch) {
+                            deduped.push(ch);
+                        }
+                    }
+                    groups.push(Group {
+                        face,
+                        chars: deduped,
+                    });
+                }
+            }
+        };
         let mut groups: Vec<Group> = Vec::new();
         let mut warned: HashSet<char> = HashSet::new();
         // Each run group is covered at its own weight and slant,
@@ -1995,14 +2044,7 @@ impl EmbedState {
                 needed_group.weight,
                 needed_group.italic,
             ) {
-                // `chars` holds each character once per group; the same
-                // face may serve several groups at several weights only
-                // through the embed step's own coverage check, so groups
-                // stay separate here and that check decides.
-                groups.push(Group {
-                    face,
-                    chars: chars.clone(),
-                });
+                merge_group(&mut groups, face, chars);
                 continue;
             }
             for ch in chars.iter().copied() {
@@ -2013,41 +2055,7 @@ impl EmbedState {
                     needed_group.italic,
                 ) {
                     PublishCoveringLookup::Found(face) => {
-                        // Two faces can share family, index, style and
-                        // weight yet be different files (M106 s6), so the
-                        // bytes are part of a group's identity too: same
-                        // allocation, or equal contents when a provider
-                        // hands out a fresh copy per call.
-                        let existing = groups.iter().position(|group| {
-                            group
-                                .face
-                                .family
-                                .trim()
-                                .eq_ignore_ascii_case(face.family.trim())
-                                && group.face.face_index == face.face_index
-                                && group.face.style == face.style
-                                && group.face.weight == face.weight
-                                && (Arc::ptr_eq(&group.face.bytes, &face.bytes)
-                                    || group.face.bytes == face.bytes)
-                        });
-                        match existing {
-                            // The same character can be needed by several
-                            // run groups one face serves at its real
-                            // weight, so a group never holds it twice.
-                            Some(index) => {
-                                if let Some(group) = groups.get_mut(index)
-                                    && !group.chars.contains(&ch)
-                                {
-                                    group.chars.push(ch);
-                                }
-                            }
-                            None => {
-                                groups.push(Group {
-                                    face,
-                                    chars: vec![ch],
-                                });
-                            }
-                        }
+                        merge_group(&mut groups, face, &[ch]);
                     }
                     PublishCoveringLookup::Restricted { family }
                     | PublishCoveringLookup::Unreadable { family } => {
@@ -2153,8 +2161,10 @@ impl EmbedState {
                 Some(subset) => {
                     let extension = if subset.starts_with(b"OTTO") {
                         "otf"
+                    } else if subset.starts_with(b"ttcf") {
+                        "ttc"
                     } else {
-                        face.extension
+                        "ttf"
                     };
                     (subset, extension, None)
                 }
@@ -2402,11 +2412,33 @@ fn visit_missing_styled(
             Some((face, bytes, matching_face_index(bytes, face)?))
         })
         .collect();
+    // "Open Sans" is the legacy default drawn with Inter (or `course.theme.font`)
+    // unless the course holds Open Sans faces of its own, matching
+    // `coursecraft_course::used_font_weights` and `coursecraft-render`.
+    let real_open_sans = course
+        .fonts
+        .iter()
+        .any(|face| face.family.trim().eq_ignore_ascii_case("Open Sans"));
+    let theme_font = course.theme.font.trim();
+    let default_family = if !theme_font.is_empty()
+        && (real_open_sans || !theme_font.eq_ignore_ascii_case("Open Sans"))
+    {
+        theme_font
+    } else {
+        "Inter"
+    };
     // Each named face belongs to one chain. Only fallback faces are
     // visible to every run, including player chrome and captions.
     let mut checked = HashMap::new();
     let mut scan = |loc: Option<&Location>, text: &str, family: &str, weight, italic| {
-        let family = family.trim();
+        let trimmed = family.trim();
+        let family = if trimmed.is_empty()
+            || (!real_open_sans && trimmed.eq_ignore_ascii_case("Open Sans"))
+        {
+            default_family
+        } else {
+            trimmed
+        };
         let named = |face: &FontFace| {
             !face.fallback
                 && !family.eq_ignore_ascii_case("Inter")
@@ -2485,7 +2517,7 @@ fn matching_face_index(bytes: &[u8], face: &FontFace) -> Option<u32> {
     Some(coursecraft_media::font::collection_face_index(
         &faces,
         &face.family,
-        face.weight,
+        Some(face.weight_value()),
         |style| style_of(style) == face.style,
     ))
 }

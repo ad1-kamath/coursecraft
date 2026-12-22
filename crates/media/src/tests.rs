@@ -1354,3 +1354,54 @@ fn hunt0180_system_fonts_duplicate_family_loses_second_face() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn m108_b11_collection_face_index_prefers_exact_weight_then_style() {
+    let make_face = |index: u32, subfamily: &str, style: FontFileStyle, weight: u16| {
+        (
+            index,
+            crate::FontInfo {
+                family: "Sample Sans".to_owned(),
+                subfamily: subfamily.to_owned(),
+                style,
+                weight,
+                italic: matches!(style, FontFileStyle::Italic | FontFileStyle::BoldItalic),
+                face_family: None,
+                embedding_restricted: false,
+                licence: None,
+            },
+            Vec::new(),
+        )
+    };
+    let faces = vec![
+        make_face(0, "Light", FontFileStyle::Regular, 300),
+        make_face(1, "Regular", FontFileStyle::Regular, 400),
+        make_face(2, "SemiBold", FontFileStyle::Bold, 600),
+        make_face(3, "Bold", FontFileStyle::Bold, 700),
+    ];
+    assert_eq!(
+        crate::font::collection_face_index(&faces, "Sample Sans", Some(700), |s| {
+            s == FontFileStyle::Bold
+        }),
+        3,
+        "exact 700 Bold beats an earlier 600 Bold face"
+    );
+    assert_eq!(
+        crate::font::collection_face_index(&faces, "Sample Sans", Some(400), |s| {
+            s == FontFileStyle::Regular
+        }),
+        1,
+        "exact 400 Regular beats an earlier 300 Regular face"
+    );
+    let without_700 = vec![
+        make_face(0, "Light", FontFileStyle::Regular, 300),
+        make_face(1, "SemiBold", FontFileStyle::Bold, 600),
+    ];
+    assert_eq!(
+        crate::font::collection_face_index(&without_700, "Sample Sans", Some(700), |s| {
+            s == FontFileStyle::Bold
+        }),
+        1,
+        "falls back to (family, style) 600 Bold when no 700 face exists"
+    );
+}

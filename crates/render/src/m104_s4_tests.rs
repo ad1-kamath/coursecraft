@@ -574,3 +574,134 @@ fn m108_b11_course_family_asks_for_its_own_name_at_its_weight() {
     let chain = family_chain(&ctx, &family);
     assert!(chain.contains(&faces[0].data_key), "{chain:?}");
 }
+
+#[test]
+fn m108_b11_bold_installed_font_does_not_inherit_proportional_regular_coverage() {
+    const CYRILLIC_REGULAR: &[u8] =
+        include_bytes!("../../open-fonts/fonts/liberation-sans/regular.ttf");
+    const CYRILLIC_BOLD: &[u8] = include_bytes!("../../open-fonts/fonts/liberation-sans/bold.ttf");
+
+    struct LatinAndCyrillicProvider;
+
+    impl SystemFontProvider for LatinAndCyrillicProvider {
+        fn load_face(&self, family: &str, style: FontStyle) -> Option<(FontStyle, SystemFontData)> {
+            if !family.eq_ignore_ascii_case("LatinOnly") {
+                return None;
+            }
+            let bytes = if style.is_bold() {
+                coursecraft_media::text_metrics::INTER_BOLD
+            } else {
+                coursecraft_media::text_metrics::INTER_REGULAR
+            };
+            Some((
+                style,
+                SystemFontData {
+                    bytes: Arc::from(bytes),
+                    face_index: 0,
+                },
+            ))
+        }
+
+        fn face_covering(&self, ch: char, prefer: Option<&str>) -> Option<CoveringFace> {
+            self.face_covering_weighted(ch, prefer, 400, false)
+        }
+
+        fn face_covering_weighted(
+            &self,
+            ch: char,
+            _prefer: Option<&str>,
+            weight: u16,
+            italic: bool,
+        ) -> Option<CoveringFace> {
+            if !is_cyrillic(ch) {
+                return None;
+            }
+            let (chosen_weight, bytes): (u16, &[u8]) = if weight >= 600 {
+                (700, CYRILLIC_BOLD)
+            } else {
+                (400, CYRILLIC_REGULAR)
+            };
+            Some(CoveringFace {
+                family: "CyrSans".to_owned(),
+                weight: chosen_weight,
+                italic,
+                data: SystemFontData {
+                    bytes: Arc::from(bytes),
+                    face_index: 0,
+                },
+            })
+        }
+    }
+
+    let ctx = egui::Context::default();
+    crate::install_fonts(&ctx);
+    ctx.run_ui(egui::RawInput::default(), |_ui| {})
+        .drop_without_applying_deltas();
+    crate::set_system_font_provider(&ctx, Some(Arc::new(LatinAndCyrillicProvider)));
+
+    // 1. Probe Proportional first, installing a 400 Cyrillic coverage face.
+    ensure_family_coverage(&ctx, &FontFamily::Proportional, "Ж");
+    let after_prop = coverage_faces(&ctx);
+    assert_eq!(after_prop.len(), 1);
+    assert_eq!(after_prop[0].weight, 400);
+    let regular_key = after_prop[0].data_key.clone();
+
+    // 2. Lazily install a bold Latin-only system font and ensure Cyrillic coverage.
+    let bold_font = crate::font::slide_font_weighted(&ctx, Some("LatinOnly"), 700, false, 16.0);
+    ensure_family_coverage(&ctx, &bold_font.family, "Ж");
+    let faces = coverage_faces(&ctx);
+    let bold_key = faces
+        .iter()
+        .find(|face| face.weight == 700)
+        .map(|face| face.data_key.clone())
+        .expect("bold installed font must query and install a 700 covering face");
+    let bold_chain = family_chain(&ctx, &bold_font.family);
+    assert!(
+        bold_chain.contains(&bold_key),
+        "bold installed font chain must include the 700 covering face: {bold_chain:?}"
+    );
+    assert!(
+        !bold_chain.contains(&regular_key),
+        "bold installed font must not inherit Proportional's 400 coverage face: {bold_chain:?}"
+    );
+
+    // 3. Published package fallback order: a bold installed system font must
+    // order inherited `fallback: true` bold faces ahead of regular ones.
+    struct FallbackMedia;
+    impl crate::MediaSource for FallbackMedia {
+        fn get(&self, src: &str) -> crate::MediaFetch {
+            let bytes = if src.contains("bold") {
+                CYRILLIC_BOLD
+            } else {
+                CYRILLIC_REGULAR
+            };
+            crate::MediaFetch::Ready(Arc::from(bytes))
+        }
+    }
+    let course = coursecraft_course::Course::from_json(
+        r#"{"schema_version":1,"id":"c","title":"T","slide_size":{"w":400,"h":300},
+          "fonts":[
+            {"family":"CyrSans","style":"regular","src":"fonts/reg.ttf","fallback":true},
+            {"family":"CyrSans","style":"bold","src":"fonts/bold.ttf","fallback":true}
+          ],
+          "scenes":[{"id":"sc","title":"S","slides":[{"id":"s","title":"T","objects":[]}]}]}"#,
+    )
+    .expect("course parses");
+    crate::font::install_course_fonts(&ctx, &course, &FallbackMedia);
+    ctx.run_ui(egui::RawInput::default(), |_ui| {})
+        .drop_without_applying_deltas();
+    let bold_pkg_font = crate::font::slide_font_weighted(&ctx, Some("LatinOnly"), 700, false, 16.0);
+    let pkg_chain = family_chain(&ctx, &bold_pkg_font.family);
+    let reg_pos = pkg_chain
+        .iter()
+        .position(|k| k == "course-font-0")
+        .expect("regular fallback present");
+    let bold_pos = pkg_chain
+        .iter()
+        .position(|k| k == "course-font-1")
+        .expect("bold fallback present");
+    assert!(
+        bold_pos < reg_pos,
+        "bold installed font must order bold package fallback before regular: {pkg_chain:?}"
+    );
+}

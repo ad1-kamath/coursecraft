@@ -508,10 +508,10 @@ impl SystemFontIndex {
     }
 
     /// Like [`Self::covering_face`], for text drawn at `target_weight`
-    /// (`100..=900`), upright or italic as asked. Family preference still
-    /// comes before weight distance, so when only a regular face of the
-    /// preferred family covers, that face wins over a bold face of some
-    /// other family.
+    /// (`100..=900`), upright or italic as asked. Preferred families stay
+    /// ahead of unpreferred/decorative ones, while within the preferred
+    /// tier matching boldness and slant beats a regular-only preferred
+    /// family.
     #[must_use]
     pub fn covering_face_styled(
         &self,
@@ -631,21 +631,28 @@ impl SystemFontIndex {
                 .get(family_idx)
                 .copied()
                 .unwrap_or(false);
-            let pref_rank = match prefer_lower {
-                Some(wanted_name) if rank_data.matches(family_idx, wanted_name) => -1,
-                _ => pref_lowers
+            let (unpreferred, pref_rank) = match prefer_lower {
+                Some(wanted_name) if rank_data.matches(family_idx, wanted_name) => (false, -1),
+                _ => match pref_lowers
                     .iter()
                     .position(|name| rank_data.matches(family_idx, name))
-                    .map_or(pref_lowers.len() as i32, |rank| rank as i32),
+                {
+                    Some(rank) => (false, rank as i32),
+                    None => (true, pref_lowers.len() as i32),
+                },
             };
             for (face_idx, face) in family.faces.iter().enumerate() {
                 let thin = face.weight < 300 && target_weight >= 300;
+                let wrong_boldness = (face.weight >= 600) != (target_weight >= 600);
+                let wrong_slant = face.italic != target_italic;
                 candidates.push(Candidate {
                     key: (
                         u8::from(interface),
                         u8::from(thin),
+                        u8::from(unpreferred),
+                        wrong_boldness,
+                        wrong_slant,
                         pref_rank,
-                        face.italic != target_italic,
                         face.weight.abs_diff(target_weight),
                     ),
                     family: family_idx,
@@ -804,10 +811,12 @@ impl SystemFontIndex {
 
 /// How a candidate face ranks for a coverage lookup, best first (M104 s10):
 /// not a UI-only "Interface" face, not an ultra-thin face when regular text
-/// is wanted, then the requested family, then the well-known script fonts,
-/// then upright, then nearest the wanted weight, then by family name
-/// (compared from the precomputed lower-cased names, then by position).
-type CoverageRank = (u8, u8, i32, bool, u16);
+/// is wanted, preferred tier (requested family or well-known script font)
+/// before unpreferred families, matching boldness (`>= 600` vs `< 600`),
+/// matching slant, preference order within the tier, nearest the wanted
+/// weight, then by family name (compared from the precomputed lower-cased
+/// names, then by position).
+type CoverageRank = (u8, u8, u8, bool, bool, i32, u16);
 
 /// True for UI-only faces such as "Hiragino Kaku Gothic Interface": the
 /// platform's interface font, whose look clashes with the document fonts
@@ -929,6 +938,9 @@ const PLAIN_SERIF_FAMILIES: &[&str] = &[
 /// Whether the lower-cased family name `lower` is a known serif family,
 /// so serif text prefers serif fallback families.
 fn is_known_serif_family(lower: &str) -> bool {
+    if lower.contains("sans") {
+        return false;
+    }
     if lower.contains("serif") {
         return true;
     }
@@ -1585,5 +1597,76 @@ mod priority_tests {
         assert!(!serif.iter().any(|name| name == "Segoe UI"), "{serif:?}");
         let european = preferred_family_names_for_chars(&['ă'], false);
         assert!(european.iter().any(|name| name == "Arial"), "{european:?}");
+    }
+
+    #[test]
+    fn m108_b11_regular_only_preferred_family_does_not_block_bold_plain_sans() {
+        let index = index_with(&[
+            ("Inter", 400, false, B11_SANS_REGULAR),
+            ("Helvetica Neue", 400, false, B11_SANS_REGULAR),
+            ("Helvetica Neue", 700, false, B11_SANS_BOLD),
+            ("Alpha Decorative", 700, false, B11_SERIF_BOLD),
+        ]);
+        let bold = index.covering_face_styled('Ж', Some("Inter"), 700, false);
+        assert_eq!(
+            bold.map(|(family, face)| (family.name.as_str(), face.weight)),
+            Some(("Helvetica Neue", 700)),
+            "bold Cyrillic must take a bold preferred sans over a regular-only Inter"
+        );
+        let semibold = index.covering_face_styled('Ω', Some("Inter"), 600, false);
+        assert_eq!(
+            semibold.map(|(family, face)| (family.name.as_str(), face.weight)),
+            Some(("Helvetica Neue", 700)),
+            "semibold Greek must also take the bold preferred sans over regular-only Inter"
+        );
+        let regular = index.covering_face_styled('Ж', Some("Inter"), 400, false);
+        assert_eq!(
+            regular.map(|(family, face)| (family.name.as_str(), face.weight)),
+            Some(("Inter", 400)),
+            "regular Cyrillic still prefers Inter 400"
+        );
+        // When no preferred family has a bold face, a preferred regular face
+        // still beats an unpreferred decorative bold face.
+        let regular_only = index_with(&[
+            ("Noto Sans", 400, false, B11_SANS_REGULAR),
+            ("Alpha Decorative", 700, false, B11_SERIF_BOLD),
+        ]);
+        let fallback = regular_only.covering_face_styled('Ж', Some("Inter"), 700, false);
+        assert_eq!(
+            fallback.map(|(family, face)| (family.name.as_str(), face.weight)),
+            Some(("Noto Sans", 400))
+        );
+    }
+
+    #[test]
+    fn m108_b11_sans_serif_names_are_not_treated_as_serif() {
+        let index = index_with(&[
+            ("Liberation Serif", 700, false, B11_SERIF_BOLD),
+            ("Noto Sans", 700, false, B11_SANS_BOLD),
+        ]);
+        for sans in ["Microsoft Sans Serif", "MS Sans Serif", "sans-serif"] {
+            assert!(
+                !is_known_serif_family(&sans.to_lowercase()),
+                "{sans} must not be classified as serif"
+            );
+            let found = index.covering_face_styled('Ж', Some(sans), 700, false);
+            assert_eq!(
+                found.map(|(family, _)| family.name.as_str()),
+                Some("Noto Sans"),
+                "{sans} must get sans fallback"
+            );
+        }
+        for serif in ["Times New Roman", "Liberation Serif", "Noto Serif"] {
+            assert!(
+                is_known_serif_family(&serif.to_lowercase()),
+                "{serif} must be classified as serif"
+            );
+            let found = index.covering_face_styled('Ж', Some(serif), 700, false);
+            assert_eq!(
+                found.map(|(family, _)| family.name.as_str()),
+                Some("Liberation Serif"),
+                "{serif} must get serif fallback"
+            );
+        }
     }
 }

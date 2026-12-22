@@ -309,6 +309,10 @@ const TRIED_WEIGHTED_FACES_ID: &str = "coursecraft-tried-weighted-faces";
 /// `ctx.data` key holding the installed course faces' `(weight, italic)` per
 /// lower-cased family.
 const COURSE_WEIGHTS_ID: &str = "coursecraft-course-face-weights";
+/// `ctx.data` key holding the installed course `fallback: true` faces as
+/// `(data_key, weight, italic)` so lazy installed system fonts inherit them
+/// ordered nearest their own weight and slant.
+const COURSE_FALLBACK_KEYS_ID: &str = "coursecraft-course-fallback-keys";
 const BASELINE_SHIFTS_ID: &str = "coursecraft-face-baseline-shifts";
 /// `ctx.data` key holding the `(family key, char)` pairs already decided for
 /// installed-font coverage, so each character is probed once per family.
@@ -729,6 +733,7 @@ fn install_base(ctx: &egui::Context) {
     set_fonts_and_track(ctx, base_definitions(), "inter_regular");
     ctx.data_mut(|data| {
         data.remove::<Arc<CourseWeights>>(egui::Id::unique(COURSE_WEIGHTS_ID));
+        data.remove::<Arc<Vec<(String, u16, bool)>>>(egui::Id::unique(COURSE_FALLBACK_KEYS_ID));
         data.remove::<Arc<BaselineShifts>>(egui::Id::unique(BASELINE_SHIFTS_ID));
         data.remove::<Arc<Vec<(String, Arc<[u8]>)>>>(egui::Id::unique(COURSE_FONT_BYTES_ID));
     });
@@ -1377,7 +1382,7 @@ pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn Me
         let face_index = coursecraft_media::font::collection_face_index(
             &faces,
             &face.family,
-            face.weight,
+            Some(face.weight_value()),
             |style| to_course_style(style) == face.style,
         );
         course_font_bytes.push((face.family.clone(), Arc::clone(&bytes)));
@@ -1459,22 +1464,16 @@ pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn Me
             ordered.sort_by_key(|(_, weight, italic)| {
                 (*italic != own_italic, weight.abs_diff(own_weight))
             });
-            for (key, _, _) in &ordered {
-                if !chain.contains(key) {
-                    let at = chain
-                        .iter()
-                        .position(|existing| existing.starts_with("phosphor"));
-                    match at {
-                        Some(at) => chain.insert(at, key.clone()),
-                        None => chain.push(key.clone()),
-                    }
-                }
-            }
+            insert_fallback_keys(chain, &ordered);
         }
     }
 
     ctx.data_mut(|data| {
         data.insert_temp(egui::Id::unique(COURSE_WEIGHTS_ID), Arc::new(weights));
+        data.insert_temp(
+            egui::Id::unique(COURSE_FALLBACK_KEYS_ID),
+            Arc::new(fallback_keys),
+        );
         data.insert_temp(egui::Id::unique(BASELINE_SHIFTS_ID), Arc::new(shifts));
         data.insert_temp(
             egui::Id::unique(COURSE_FONT_BYTES_ID),
@@ -1638,6 +1637,20 @@ fn registered_families(ctx: &egui::Context) -> Option<Arc<HashSet<FontFamily>>> 
     })
 }
 
+fn insert_fallback_keys(chain: &mut Vec<String>, ordered: &[(String, u16, bool)]) {
+    for (key, _, _) in ordered {
+        if !chain.contains(key) {
+            let at = chain
+                .iter()
+                .position(|existing| existing.starts_with("phosphor"));
+            match at {
+                Some(at) => chain.insert(at, key.clone()),
+                None => chain.push(key.clone()),
+            }
+        }
+    }
+}
+
 /// Register `data` as egui family `target` (with Inter after it) unless it exists.
 fn install_system_data(
     ctx: &egui::Context,
@@ -1668,11 +1681,49 @@ fn install_system_data(
     let mut font_data = FontData::from_owned(data.bytes.to_vec());
     font_data.index = data.face_index;
     defs.font_data.insert(data_key.clone(), Arc::new(font_data));
-    let inter_fallback = defs
+    // Inherit Inter, symbol and Phosphor fallbacks from Proportional without
+    // copying Proportional's regular-weight coverage faces, so
+    // `ensure_family_coverage` resolves `target`'s own weight and slant. Any
+    // package `fallback: true` course faces are re-ordered nearest `target`'s
+    // weight and slant to match `install_course_fonts`.
+    let (own_weight, own_italic) = family_weight_italic(&target);
+    let proportional = defs
         .families
         .get(&FontFamily::Proportional)
         .cloned()
         .unwrap_or_else(|| vec!["inter_regular".to_owned()]);
+    let mut inherited_course_fallbacks: Vec<String> = Vec::new();
+    let mut inter_fallback = Vec::with_capacity(proportional.len());
+    for key in proportional {
+        if key.starts_with("coursecraft-coverage:") {
+            continue;
+        }
+        if key.starts_with("course-font-") {
+            inherited_course_fallbacks.push(key);
+            continue;
+        }
+        inter_fallback.push(key);
+    }
+    let course_fallbacks = ctx.data(|data| {
+        data.get_temp::<Arc<Vec<(String, u16, bool)>>>(egui::Id::unique(COURSE_FALLBACK_KEYS_ID))
+    });
+    let mut ordered_fallbacks: Vec<(String, u16, bool)> = match course_fallbacks {
+        Some(keys) => (*keys).clone(),
+        None => inherited_course_fallbacks
+            .into_iter()
+            .map(|key| {
+                let (weight, italic) = defs
+                    .font_data
+                    .get(&key)
+                    .and_then(|d| coursecraft_media::font_info_at(d.bytes(), d.index).ok())
+                    .map_or((400, false), |info| (info.weight, info.italic));
+                (key, weight, italic)
+            })
+            .collect(),
+    };
+    ordered_fallbacks
+        .sort_by_key(|(_, weight, italic)| (*italic != own_italic, weight.abs_diff(own_weight)));
+    insert_fallback_keys(&mut inter_fallback, &ordered_fallbacks);
     let mut list = Vec::with_capacity(1 + inter_fallback.len());
     list.push(data_key.clone());
     list.extend(inter_fallback);

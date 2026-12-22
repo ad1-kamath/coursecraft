@@ -21,7 +21,8 @@ pub enum FontFileStyle {
 }
 
 /// Select the same collection member for rendering and coverage scans.
-/// Prefer an exact match, then the family, then the file's default face.
+/// Prefer an exact `(family, style, weight)` match, then `(family, style)`,
+/// then `family`, then the file's default face.
 #[must_use]
 pub fn collection_face_index(
     faces: &[(u32, FontInfo, Vec<String>)],
@@ -39,6 +40,11 @@ pub fn collection_face_index(
             matches_family(info, aliases)
                 && matches_style(info.style)
                 && weight.is_none_or(|w| w == info.weight)
+        })
+        .or_else(|| {
+            faces.iter().find(|(_, info, aliases)| {
+                matches_family(info, aliases) && matches_style(info.style)
+            })
         })
         .or_else(|| {
             faces

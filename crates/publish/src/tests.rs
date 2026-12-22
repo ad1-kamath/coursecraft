@@ -7596,6 +7596,158 @@ fn m108_b11_published_package_embeds_regular_and_bold_fallbacks() {
 }
 
 #[test]
+fn m108_b11_multiple_weights_sharing_one_fallback_face_embed_once() {
+    struct SharedBoldProvider {
+        bytes: Arc<[u8]>,
+    }
+
+    impl PublishFontProvider for SharedBoldProvider {
+        fn lookup_font(&self, _family: &str, _style: FontStyle) -> PublishFontLookup {
+            PublishFontLookup::Missing
+        }
+
+        fn lookup_covering(&self, ch: char, prefer: Option<&str>) -> PublishCoveringLookup {
+            self.lookup_covering_weighted(ch, prefer, 400, false)
+        }
+
+        fn lookup_covering_weighted(
+            &self,
+            ch: char,
+            _prefer: Option<&str>,
+            weight: u16,
+            italic: bool,
+        ) -> PublishCoveringLookup {
+            if !matches!(ch, 'А' | 'Б') || weight < 600 || italic {
+                return PublishCoveringLookup::Missing;
+            }
+            PublishCoveringLookup::Found(PublishCoveringFont {
+                family: "Shared Sans".into(),
+                style: FontStyle::Bold,
+                weight: Some(700),
+                bytes: Arc::clone(&self.bytes),
+                extension: "ttf",
+                face_index: 0,
+            })
+        }
+    }
+
+    let mut course = m104_s5_course_with_text("АБ");
+    if let coursecraft_course::ObjectKind::Text { runs, style, .. } =
+        &mut course.scenes[0].slides[0].objects[0].kind
+    {
+        style.font = "Inter".into();
+        *runs = serde_json::from_value(serde_json::json!([
+            {"text": "А", "weight": 600},
+            {"text": "Б", "weight": 700}
+        ]))
+        .unwrap();
+    }
+    let bytes = include_bytes!("../../open-fonts/fonts/liberation-sans/bold.ttf");
+    let provider = SharedBoldProvider {
+        bytes: Arc::from(bytes.as_slice()),
+    };
+    let result = auto_embed_fonts(&course, Some(&provider));
+    assert_eq!(
+        result.fallback_files.len(),
+        1,
+        "semibold and bold sharing one 700 face must embed once: {:?}",
+        result
+            .fallback_files
+            .iter()
+            .map(|(face, _)| face)
+            .collect::<Vec<_>>()
+    );
+    let (_, subset_bytes) = &result.fallback_files[0];
+    assert_eq!(
+        coursecraft_media::font_covers_chars(subset_bytes, 0, &['А', 'Б']),
+        [true, true],
+        "the single subset must cover both 'А' and 'Б'"
+    );
+}
+
+#[test]
+fn m108_b11_legacy_open_sans_publish_asks_for_inter_not_open_sans() {
+    let course = m104_s5_course_with_text("Ж");
+    assert!(
+        course.fonts.is_empty(),
+        "course has no Open Sans faces of its own"
+    );
+    let provider = M108B11Provider {
+        asks: std::cell::RefCell::new(Vec::new()),
+    };
+    let _ = auto_embed_fonts(&course, Some(&provider));
+    let asks = provider.asks.borrow();
+    assert!(
+        !asks.is_empty(),
+        "Cyrillic text must query the fallback provider"
+    );
+    assert!(
+        asks.iter()
+            .all(|(prefer, _, _)| prefer.as_deref() == Some("Inter")),
+        "legacy default Open Sans must ask for Inter, not Open Sans: {asks:?}"
+    );
+}
+
+#[test]
+fn m108_b11_subsetted_ttc_fallback_uses_ttf_extension() {
+    let mut face0 = m104_s5_lato_bytes();
+    let mut face1 = m104_s5_lato_bytes();
+    let header_len = 12u32 + 2 * 4;
+    let off0 = header_len;
+    let off1 = off0 + face0.len() as u32;
+    let shift_offsets = |sfnt: &mut [u8], delta: u32| {
+        let num_tables = u16::from_be_bytes([sfnt[4], sfnt[5]]) as usize;
+        for i in 0..num_tables {
+            let entry = 12 + i * 16;
+            let orig = u32::from_be_bytes([
+                sfnt[entry + 8],
+                sfnt[entry + 9],
+                sfnt[entry + 10],
+                sfnt[entry + 11],
+            ]);
+            let shifted = (orig + delta).to_be_bytes();
+            sfnt[entry + 8..entry + 12].copy_from_slice(&shifted);
+        }
+    };
+    shift_offsets(&mut face0, off0);
+    shift_offsets(&mut face1, off1);
+    let mut ttc = Vec::new();
+    ttc.extend_from_slice(b"ttcf");
+    ttc.extend_from_slice(&0x0001_0000u32.to_be_bytes());
+    ttc.extend_from_slice(&2u32.to_be_bytes());
+    ttc.extend_from_slice(&off0.to_be_bytes());
+    ttc.extend_from_slice(&off1.to_be_bytes());
+    ttc.extend_from_slice(&face0);
+    ttc.extend_from_slice(&face1);
+
+    let mut state = EmbedState::new(&minimal_course("TTC Subset Ext"));
+    state.embed_fallback_group(
+        PublishCoveringFont {
+            family: "Collection Sans".into(),
+            style: FontStyle::Regular,
+            weight: Some(400),
+            bytes: Arc::from(ttc.as_slice()),
+            extension: "ttc",
+            face_index: 1,
+        },
+        &['Ж'],
+    );
+    assert_eq!(state.fallback_files.len(), 1);
+    let (face, subset) = &state.fallback_files[0];
+    assert!(subset.len() < ttc.len(), "TTC face was subsetted");
+    assert!(!subset.starts_with(b"ttcf"), "subset is a single-face TTF");
+    assert!(
+        face.src.ends_with(".ttf"),
+        "subsetted TrueType face from a .ttc must get a .ttf extension, got {}",
+        face.src
+    );
+    assert_eq!(
+        coursecraft_media::font_covers_chars(subset, 0, &['Ж']),
+        [true]
+    );
+}
+
+#[test]
 fn m106_s6_large_shaping_font_subsets_without_spacing_warning() {
     // Changed expectation (M106 s9, M12): skera subsets keep GPOS/GSUB, so
     // a large face with shaping tables is subset at any size with no
