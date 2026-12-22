@@ -1302,3 +1302,7 @@ Plan: `docs/testing/m105-plan.md`. Publish › For review writes one self-contai
 ## M107 Faster speech models ✅
 
 Plan: `docs/testing/m107-plan.md`. From Neon's research of 2026-12-21: faster mel and resampling, Whisper attention cache, 8-bit CPU weights, faster Cohere, Parakeet, aligner and Kokoro, Metal on Macs, CPU gains on Windows and Linux (measured on their runners), models unloaded right after use on small machines. Part A (12 steps and a break-it hunt), Part B (hunt fixes), one release.
+
+## M108 Stability (current)
+
+Plan: `docs/testing/m108-plan.md`. Tests on Windows for every change, a gate that catches platform mistakes, steadier timing tests, a wider browser check, then a break-it hunt on the Properties panel, tables, player questions, motion and `.story` import (Part A) and every fix (Part B). Ships as 0.19.1.
