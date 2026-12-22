@@ -33,3 +33,6 @@ All original, made for this course, well under 1 MB in total:
 ```
 cargo run -p coursecraft-cli -- validate examples/media-check/course.json
 ```
+
+The two video slides last 10 minutes so that a slow test machine never reaches the end of the slide
+(the player bar would then offer Play instead of Pause).
