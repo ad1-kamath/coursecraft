@@ -3753,7 +3753,6 @@ fn hunt0191_e_mc_choice_blank_text_ignores_stale_fmtext() {
 }
 
 #[test]
-#[ignore = "M108 Part B b8: break-it hunt finding E6"]
 fn hunt0191_e_master_object_trigger_on_a_layer_targets_its_own_layers_copy() {
     use coursecraft_course::Action;
     let master = r#"<master g="m1" name="Feedback" role="Feedback"><bg><noFill /></bg><shapeLst><rect g="mbox" name="Master Box"><loc l="100" t="80" r="600" b="320" /></rect></shapeLst></master>"#;
@@ -3828,7 +3827,6 @@ fn hunt0191_e_rect_callout_keeps_its_tail_tip() {
 }
 
 #[test]
-#[ignore = "M108 Part B b8: break-it hunt finding E7"]
 fn hunt0191_e_placeholder_by_paragraph_entrance_keeps_sequence_and_starts() {
     use coursecraft_course::Sequence;
     let layout = r#"<ph g="phb"><loc l="0" t="0" r="500" b="200" /><animEffect><entr><fade dur="PT0.5S" lvl="txt1" dir="none" /></entr></animEffect><ph type="body" /></ph>"#;
@@ -3856,7 +3854,6 @@ fn hunt0191_e_placeholder_by_paragraph_entrance_keeps_sequence_and_starts() {
 }
 
 #[test]
-#[ignore = "M108 Part B b8: break-it hunt finding E8"]
 fn hunt0191_e_placeholder_text_box_wrap_none_stays_unwrapped() {
     let layout = r#"<ph g="phb"><loc l="0" t="0" r="500" b="100" /><ph type="body" /></ph>"#;
     let slide = r#"<ph g="t1" name="Body" wrap="none" autoFit="def"><loc l="0" t="0" r="500" b="100" /><plain>A long line kept on one line</plain><ph g="phb" type="body" /></ph>"#;
@@ -3954,7 +3951,6 @@ fn hunt0191_e_unreadable_master_or_layout_is_reported() {
 }
 
 #[test]
-#[ignore = "M108 Part B b8: break-it hunt finding E11"]
 fn hunt0191_e_checkbox_multiple_response_keeps_choice_triggers() {
     use coursecraft_course::{Action, Event};
     let shapes = r#"<multiRespIntr g="q" name="Q"><loc l="100" t="100" r="700" b="400" /><intrProps corPts="1" attempts="two" /><childLst><g>a</g><g>b</g></childLst></multiRespIntr>
@@ -3998,6 +3994,47 @@ fn hunt0191_e_checkbox_multiple_response_keeps_choice_triggers() {
             "a choice trigger that was not converted must be reported"
         );
     }
+}
+
+#[test]
+fn m108_b8_checkbox_choice_trigger_becomes_a_choice_trigger() {
+    use coursecraft_course::{Action, Event};
+    let shapes = r#"<multiRespIntr g="q" name="Q"><loc l="100" t="100" r="700" b="400" /><intrProps corPts="1" attempts="two" /><childLst><g>a</g><g>b</g></childLst></multiRespIntr>
+<checkBox g="a" parentG="q" name="A"><loc l="100" t="150" r="600" b="190" /><plain>Yes</plain><scoreData correct="true" /><trigLst><trig type="user"><data event="OnClick" action="adjustVar"><other varG="11111111-0000-0000-0000-000000000001" op="add" dblVal="1" /></data><condLst /></trig></trigLst></checkBox>
+<checkBox g="b" parentG="q" name="B"><loc l="100" t="210" r="600" b="250" /><plain>No</plain><scoreData correct="false" /></checkBox>"#;
+    let hash = md5_hex(PNG_1X1);
+    let story = r#"<?xml version="1.0" encoding="utf-8"?><story id="p">
+<varLst><var g="11111111-0000-0000-0000-000000000001" name="Score" dataType="num" val="0" type="user" /></varLst>
+<mediaLst><mediaLst><media g="55555555-0000-0000-0000-000000000001" type="Png" bytes="68"><md5Checksum><stream>HASH</stream></md5Checksum></media></mediaLst></mediaLst>
+<sceneLst><scene g="s1" name="Intro"><sldIdLst><sldId>RslideA</sldId><sldId>RslideB</sldId></sldIdLst></scene></sceneLst>
+<propLst><prop id="15"><sz w="1280" h="720" /></prop></propLst>
+</story>"#.replace("HASH", &hash);
+    let slide = format!(
+        r#"<?xml version="1.0" encoding="utf-8"?><sld g="{SLIDE_A}" name="Q"><shapeLst>{shapes}</shapeLst></sld>"#
+    );
+    let bytes = zip(&[
+        ("story/story.xml", story.into_bytes()),
+        ("_rels/.rels", br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="main" Target="/story/story.xml" Id="R1" /></Relationships>"#.to_vec()),
+        ("story/_rels/story.xml.rels", br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="slide" Target="/story/slides/slide.xml" Id="RslideA" /><Relationship Type="slide" Target="/story/slides/slide2.xml" Id="RslideB" /></Relationships>"#.to_vec()),
+        ("story/slides/slide.xml", slide.into_bytes()),
+        ("story/slides/slide2.xml", slide_b().into_bytes()),
+        ("story/media/R5abcdefghij.jpg", PNG_1X1.to_vec()),
+        ("[Content_Types].xml", b"<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\" />".to_vec()),
+    ]);
+    let imported = import_story(&bytes, "T").unwrap();
+    let s = &imported.course.scenes[0].slides[0];
+    let t = s
+        .triggers
+        .iter()
+        .find(|t| matches!(t.action, Action::SetVariable { .. }))
+        .expect("the check box's trigger converts");
+    assert_eq!(
+        t.when,
+        Event::ChoiceSelected {
+            choice: Some("c1".to_string())
+        },
+        "clicking the first check box is selecting its choice"
+    );
 }
 
 #[test]

@@ -145,10 +145,13 @@ pub(crate) fn convert(
     intr: &Item,
     shapes: &Item,
     base: &[Value],
+    choices_by_guid: &mut HashMap<String, String>,
 ) -> Option<Value> {
     let result = match intr.local() {
         "whichWordIntr" => word_bank(cx, scx, intr, shapes, base),
-        "pickOneIntr" | "pickManyIntr" => choice_list(cx, scx, intr, shapes, base, "likert"),
+        "pickOneIntr" | "pickManyIntr" => {
+            choice_list(cx, scx, intr, shapes, base, "likert", choices_by_guid)
+        }
         "matchDragDropIntr" | "matchDropDownIntr" => matching(cx, scx, intr, shapes, base),
         "seqDragDropIntr" | "seqDropDownIntr" | "rankingDrapDropIntr" => {
             sequence(cx, scx, intr, shapes, base)
@@ -281,6 +284,7 @@ pub(super) fn choice_list(
     shapes: &Item,
     base: &[Value],
     kind: &str,
+    choices_by_guid: &mut HashMap<String, String>,
 ) -> Option<Value> {
     let ig = guid(intr, "g")?;
     let rows = sorted(
@@ -291,17 +295,19 @@ pub(super) fn choice_list(
     );
     let survey_one = intr.local() == "pickOneIntr";
     let survey_many = intr.local() == "pickManyIntr";
-    let mut choices: Vec<Value> = rows
-        .iter()
-        .take(20)
-        .enumerate()
-        .map(|(i, e)| {
-            let correct = survey_many
-                || (!survey_one
-                    && e.child("scoreData").and_then(|d| d.attr("correct")) == Some("true"));
-            json!({ "id": format!("c{}", i.saturating_add(1)), "text": words_or(scx, e, "Choice"), "correct": correct })
-        })
-        .collect();
+    // Each choice's id by its source GUID, so a trigger on the choice (a
+    // check box of a multiple-response list, say) becomes a choice trigger.
+    let mut choices: Vec<Value> = Vec::new();
+    for (i, e) in rows.iter().take(20).enumerate() {
+        let id = format!("c{}", i.saturating_add(1));
+        if let Some(g) = guid(e, "g") {
+            choices_by_guid.insert(g.to_string(), id.clone());
+        }
+        let correct = survey_many
+            || (!survey_one
+                && e.child("scoreData").and_then(|d| d.attr("correct")) == Some("true"));
+        choices.push(json!({ "id": id, "text": words_or(scx, e, "Choice"), "correct": correct }));
+    }
     let max = if survey_one { 11 } else { 20 };
     if choices.len() < 2 || choices.len() > max {
         note(cx, scx, "question whose choices were not found");

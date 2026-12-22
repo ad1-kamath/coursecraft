@@ -29,7 +29,8 @@ pub(crate) struct SlideInfo<'a> {
     /// The slide's own GUID, which a timeline action names for the base timeline.
     pub(crate) slide_g: Option<&'a str>,
     pub(crate) has_question: bool,
-    /// The question's choice ids by the GUID of each choice's `radio`.
+    /// The question's choice ids by the GUID of each choice (`radio` or
+    /// `checkBox`).
     pub(crate) choices: &'a HashMap<String, String>,
 }
 
@@ -137,8 +138,14 @@ fn build(
     } else {
         vec![(event_json(cx, scx, info, p, data, event)?, None)]
     };
-    let act = action_json(cx, scx, info, data)?;
-    let own = conditions(cx, scx, p.trig.first::<CondLst>(), p.owner.as_deref())?;
+    let act = action_json(cx, scx, info, p.layer, data)?;
+    let own = conditions(
+        cx,
+        scx,
+        p.layer,
+        p.trig.first::<CondLst>(),
+        p.owner.as_deref(),
+    )?;
     let mut out = Vec::new();
     for (when, also) in whens {
         let mut t = Map::new();
@@ -186,9 +193,10 @@ fn timeline_action(
     target: Option<&str>,
     scx: &SlideCx<'_>,
     info: &SlideInfo<'_>,
+    own_layer: Option<usize>,
 ) -> Value {
     let layer = target
-        .and_then(|t| scx.ids.get(t))
+        .and_then(|t| scx.scoped_id(own_layer, t))
         .filter(|id| info.layer_ids.contains(id));
     match (target, layer) {
         (_, Some(layer)) => json!({ "action": tag, "timeline": { "layer": layer } }),
@@ -302,14 +310,14 @@ fn event_json(
             // The end of an emphasis animation: the runtime has no such event, and
             // read as the end of the entrance it would fire on its own.
             if let Some(anim) = other.and_then(|o| g(&o.animation_g))
-                && !scx.paths.contains_key(anim)
+                && scx.path_ref(p.layer, anim).is_none()
                 && scx.emphasis.keys().any(|(_, e)| e == anim)
             {
                 return skip("event OnAnimationComplete of an emphasis animation");
             }
             if let Some((target, path)) = other
                 .and_then(|o| g(&o.animation_g))
-                .and_then(|g| scx.paths.get(g))
+                .and_then(|g| scx.path_ref(p.layer, g))
                 && *target == obj
             {
                 m.insert("path".into(), json!(path));
@@ -372,10 +380,13 @@ fn state_change_events(
     for g in &watched {
         // A GUID found nowhere on the slide names an object deleted from it: the
         // player has nothing to watch there, so the rest of the list decides.
-        if !scx.ids.contains_key(g) && !scx.present.is_empty() && !scx.present.contains(g) {
+        if scx.scoped_id(p.layer, g).is_none()
+            && !scx.present.is_empty()
+            && !scx.present.contains(g)
+        {
             continue;
         }
-        let id = object_ref(scx, Some(g.as_str()), "event OnStateChange")?;
+        let id = object_ref(scx, p.layer, Some(g.as_str()), "event OnStateChange")?;
         if !objects.contains(&id) {
             objects.push(id);
         }
@@ -443,7 +454,7 @@ fn drop_events(
         .flat_map(|l| l.all::<G>())
         .take(64);
     for g in listed {
-        if let Some(id) = scx.ids.get(g.text().trim())
+        if let Some(id) = scx.scoped_id(p.layer, g.text().trim())
             && *id != object
             && !targets.contains(id)
         {
@@ -464,8 +475,8 @@ fn drop_events(
         .collect())
 }
 
-fn object_ref(scx: &SlideCx<'_>, g: Option<&str>, what: &str) -> Res<String> {
-    g.and_then(|g| scx.ids.get(g))
+fn object_ref(scx: &SlideCx<'_>, layer: Option<usize>, g: Option<&str>, what: &str) -> Res<String> {
+    g.and_then(|g| scx.scoped_id(layer, g))
         // A master's and layout's objects are `mobj…` (`SlideCx::in_master`).
         .filter(|id| id.starts_with("obj") || id.starts_with("mobj"))
         .cloned()
@@ -479,6 +490,7 @@ fn action_json(
     cx: &mut Ctx<'_>,
     scx: &SlideCx<'_>,
     info: &SlideInfo<'_>,
+    layer: Option<usize>,
     data: &Data,
 ) -> Res<Value> {
     let other = data.first::<Other>();
@@ -516,7 +528,7 @@ fn action_json(
         DataAction::ShowSubSlide => {
             let layer = layer_ref
                 .and_then(|l| g(&l.show_g))
-                .and_then(|g| scx.ids.get(g))
+                .and_then(|g| scx.scoped_id(layer, g))
                 .filter(|id| id.starts_with("layer"))
                 .map_or_else(|| skip("show a layer that was not imported"), Ok)?;
             json!({ "action": "show_layer", "layer": layer })
@@ -524,8 +536,7 @@ fn action_json(
         DataAction::HideSubSlide => match layer_ref.and_then(|l| g(&l.hide_g)) {
             Some(g) if sub != Some(&DataActSubType::Me) => {
                 let layer = scx
-                    .ids
-                    .get(g)
+                    .scoped_id(layer, g)
                     .filter(|id| id.starts_with("layer"))
                     .map_or_else(|| skip("hide a layer that was not imported"), Ok)?;
                 json!({ "action": "hide_layer", "layer": layer })
@@ -534,7 +545,12 @@ fn action_json(
         },
         DataAction::ChangeShapeState => {
             let shape = data.first::<Shape>();
-            let obj = object_ref(scx, shape.and_then(|s| g(&s.set_state_g)), "change state")?;
+            let obj = object_ref(
+                scx,
+                layer,
+                shape.and_then(|s| g(&s.set_state_g)),
+                "change state",
+            )?;
             let state = state_name(
                 shape
                     .and_then(|s| raw(&s.set_state_name))
@@ -555,7 +571,7 @@ fn action_json(
         DataAction::Move => {
             let path = other
                 .and_then(|o| g(&o.motion_path_g))
-                .and_then(|g| scx.paths.get(g))
+                .and_then(|g| scx.path_ref(layer, g))
                 .map_or_else(|| skip("move on a path that was not imported"), Ok)?;
             json!({ "action": "move_on_path", "object": path.0, "path": path.1 })
         }
@@ -565,11 +581,11 @@ fn action_json(
             } else {
                 ("pause_media", "pauseG")
             };
-            let obj = object_ref(scx, media_target(data, attr), "media action")?;
+            let obj = object_ref(scx, layer, media_target(data, attr), "media action")?;
             json!({ "action": tag, "object": obj })
         }
         DataAction::StopMedia => {
-            let obj = object_ref(scx, media_target(data, "stopG"), "media action")?;
+            let obj = object_ref(scx, layer, media_target(data, "stopG"), "media action")?;
             json!({ "action": "stop_media", "object": obj })
         }
         DataAction::PauseTimeline => timeline_action(
@@ -577,12 +593,14 @@ fn action_json(
             other.and_then(|o| g(&o.pause_g)),
             scx,
             info,
+            layer,
         ),
         DataAction::ResumeTimeline => timeline_action(
             "resume_timeline",
             other.and_then(|o| g(&o.resume_g)),
             scx,
             info,
+            layer,
         ),
         DataAction::SubmitInteraction if info.has_question => {
             json!({ "action": "submit_question" })
@@ -610,7 +628,7 @@ fn action_json(
             let data_el = elements(&data.children).find(|e| e.local() == "emphasisAnimationData");
             let shape = data_el.and_then(|e| guid(e, "ShapeGuid"));
             let anim = data_el.and_then(|e| guid(e, "EmphasisAnimationGuid"));
-            let obj = object_ref(scx, shape, "emphasize")?;
+            let obj = object_ref(scx, layer, shape, "emphasize")?;
             let (Some(shape), Some(anim)) = (shape, anim) else {
                 return skip("emphasize with no emphasis animation");
             };
@@ -720,13 +738,14 @@ fn literal(kind: &str, b: Option<&str>, n: Option<f64>, s: Option<&str>) -> Valu
 fn conditions(
     cx: &mut Ctx<'_>,
     scx: &SlideCx<'_>,
+    layer: Option<usize>,
     list: Option<&CondLst>,
     owner: Option<&str>,
 ) -> Res<Option<Value>> {
     let Some(list) = list else { return Ok(None) };
     let mut groups: Vec<Vec<Value>> = Vec::new();
     for (i, c) in list.all::<TrigCond>().take(64).enumerate() {
-        let v = condition(cx, scx, c, owner)?;
+        let v = condition(cx, scx, layer, c, owner)?;
         if i == 0 || c.and_or == Some(TrigCondAndOr::Or) {
             groups.push(vec![v]);
         } else if let Some(g) = groups.last_mut() {
@@ -750,20 +769,31 @@ fn conditions(
     })
 }
 
-fn condition(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, c: &TrigCond, owner: Option<&str>) -> Res<Value> {
+fn condition(
+    cx: &mut Ctx<'_>,
+    scx: &SlideCx<'_>,
+    layer: Option<usize>,
+    c: &TrigCond,
+    owner: Option<&str>,
+) -> Res<Value> {
     match raw(&c.data_type).unwrap_or_default() {
-        "state" => state_condition(scx, c, owner),
+        "state" => state_condition(scx, layer, c, owner),
         "value" | "var" => compare_condition(cx, c),
         other => skip(format!("condition on {other}")),
     }
 }
 
-fn state_condition(scx: &SlideCx<'_>, c: &TrigCond, owner: Option<&str>) -> Res<Value> {
+fn state_condition(
+    scx: &SlideCx<'_>,
+    layer: Option<usize>,
+    c: &TrigCond,
+    owner: Option<&str>,
+) -> Res<Value> {
     let st = c
         .first::<ShapeState>()
         .map_or_else(|| skip("condition on an object state"), Ok)?;
     let obj = match g(&st.shape_g) {
-        Some(g) => object_ref(scx, Some(g), "condition")?,
+        Some(g) => object_ref(scx, layer, Some(g), "condition")?,
         None => owner
             .map(str::to_string)
             .map_or_else(|| skip("condition on an object state"), Ok)?,

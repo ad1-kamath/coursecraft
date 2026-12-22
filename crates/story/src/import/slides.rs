@@ -218,6 +218,7 @@ pub(crate) fn convert<'a>(
     scx.question_parts = forms::parts(root.child("shapeLst"));
     let mut base = objects::surface(cx, &mut scx, root.child("shapeLst"), None);
     scx.question_parts.clear();
+    scx.snapshot_scope(None);
     if let Some(bg) = background_picture(cx, &mut scx, root) {
         base.insert(0, bg);
     }
@@ -269,6 +270,9 @@ pub(crate) fn convert<'a>(
             scx.placeholders = p;
             scx.master_placeholders.clear();
         }
+        // This layer's copies of its layout's and master's objects are its own:
+        // references from its triggers resolve to them, not to a later layer's.
+        scx.snapshot_scope(Some(i));
         layer_objects.push(objs);
         for trig in own_triggers(l) {
             scx.triggers.push(PendingTrigger {

@@ -39,7 +39,9 @@ pub(crate) fn convert(
         "trueFalseIntr" => "true_false",
         "freePickOneIntr" | "freePickManyIntr" => return freeform_pick(cx, scx, intr),
         "dragDropIntr" => return drag_drop(cx, scx, intr, base),
-        other if forms::handles(other) => return forms::convert(cx, scx, intr, shapes, base),
+        other if forms::handles(other) => {
+            return forms::convert(cx, scx, intr, shapes, base, choices_by_guid);
+        }
         _ => {
             cx.report
                 .note(Some(scx.slide_no), NoteKind::Question, "question");
@@ -57,7 +59,7 @@ pub(crate) fn convert(
         .collect();
     // A multiple response list made of check boxes rather than radio buttons.
     if radios.is_empty() {
-        return forms::choice_list(cx, scx, intr, shapes, base, kind);
+        return forms::choice_list(cx, scx, intr, shapes, base, kind, choices_by_guid);
     }
     // The rows show top to bottom as the radios sit on the slide; `childLst` keeps
     // its own order (a true/false question lists False first), so it only breaks ties.

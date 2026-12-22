@@ -16,6 +16,9 @@ use crate::xml::iso_duration_ms;
 
 /// A motion path waiting for its target object.
 pub(crate) struct PendingPath {
+    /// The surface the path sits on (`None` for the base layer), so its target
+    /// resolves to that surface's copy when several layers share a layout.
+    pub(crate) layer: Option<usize>,
     pub(crate) target_guid: String,
     pub(crate) path_guid: String,
     pub(crate) value: Value,
@@ -65,7 +68,37 @@ pub(crate) fn inherit_group_animation(
                 .and_then(|a| a.child(key))
                 .and_then(first_child)
             {
-                obj.insert(field.into(), animation(cx, scx, a));
+                let mut anim = animation(cx, scx, a);
+                // A by-paragraph entrance inherited from the group plays the
+                // member's paragraphs, as one inherited from a placeholder does.
+                if key == "entr"
+                    && a.attr("lvl").is_some_and(|l| l.starts_with("txt"))
+                    && let Value::Object(m) = &mut anim
+                {
+                    m.insert("sequence".into(), json!("by_paragraph"));
+                    let starts = paragraph_starts(el);
+                    if starts.windows(2).any(|w| w[0] != w[1])
+                        && let Some(&first) = starts.iter().min()
+                    {
+                        let offsets: Vec<u32> =
+                            starts.iter().map(|s| s.saturating_sub(first)).collect();
+                        m.insert("paragraph_starts_ms".into(), json!(offsets));
+                    }
+                    if let Some(first) = paragraph_start(el)
+                        && first > 0
+                    {
+                        let t = obj.entry("timing").or_insert_with(|| json!({}));
+                        if let Value::Object(tm) = t {
+                            tm.insert("start_ms".into(), json!(first));
+                        }
+                    } else if let Some(first) = paragraph_start(el)
+                        && first == 0
+                        && let Some(Value::Object(tm)) = obj.get_mut("timing")
+                    {
+                        tm.remove("start_ms");
+                    }
+                }
+                obj.insert(field.into(), anim);
                 break;
             }
             parent = guid(group, "parentG");
@@ -286,7 +319,12 @@ pub(crate) fn is_motion_path(name: &str) -> bool {
 /// (reversed by swapping its points, so it can fold into the entrance); curved, turning,
 /// freeform and circle paths keep their geometry ([`path_geometry`]). Arc paths, other
 /// shape paths and rotated paths are reported.
-pub(crate) fn motion_path(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item) {
+pub(crate) fn motion_path(
+    cx: &mut Ctx<'_>,
+    scx: &mut SlideCx<'_>,
+    layer: Option<usize>,
+    el: &Item,
+) {
     let (Some(target), Some(path)) = (guid(el, "shapeG"), guid(el, "g")) else {
         return;
     };
@@ -306,6 +344,7 @@ pub(crate) fn motion_path(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item) {
         };
         let value = path_value(el, json!(points), &controls, duration, true);
         scx.pending_paths.push(PendingPath {
+            layer,
             target_guid: target.to_string(),
             path_guid: path.to_string(),
             value,
@@ -336,6 +375,7 @@ pub(crate) fn motion_path(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item) {
         easing: easing(el),
     });
     scx.pending_paths.push(PendingPath {
+        layer,
         target_guid: target.to_string(),
         path_guid: path.to_string(),
         value,
@@ -550,7 +590,7 @@ pub(crate) fn attach_paths(
     surfaces: &mut [&mut Vec<Value>],
 ) {
     for p in std::mem::take(&mut scx.pending_paths) {
-        let Some(obj_id) = scx.ids.get(&p.target_guid).cloned() else {
+        let Some(obj_id) = scx.scoped_id(p.layer, &p.target_guid).cloned() else {
             cx.report.note(
                 Some(scx.slide_no),
                 NoteKind::MotionPath,
@@ -613,7 +653,8 @@ pub(crate) fn attach_paths(
                 }
             }
         }
-        scx.paths.insert(p.path_guid, (obj_id, path_id));
+        scx.paths
+            .insert((p.layer, p.path_guid.clone()), (obj_id, path_id));
     }
 }
 

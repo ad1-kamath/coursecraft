@@ -32,6 +32,10 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - If a master, layout or theme part of a `.story` file cannot be read, the import report now says its objects, colours and fonts were left out.
 - If a slide part is missing from a `.story` package, the import report now says that slide was left out instead of silently importing one slide fewer.
 - A freeform drawing with very many points now imports thinned to the point limit, keeping its shape and both ends, instead of being dropped.
+- A trigger on one feedback layer that names an object from the layout both layers share now acts on that layer's copy, instead of the other layer's.
+- A by-paragraph entrance set on a layout placeholder now keeps its sequence and paragraph starts on slide text that inherits it, instead of fading in all at once.
+- Title and body placeholders set not to wrap now stay on one line after import, instead of wrapping onto several lines.
+- Triggers on the check boxes of a multiple-response question now come in as choice triggers, instead of being lost.
 
 ## 0.19.0
 

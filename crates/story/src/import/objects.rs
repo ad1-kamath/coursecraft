@@ -76,11 +76,19 @@ pub(crate) struct SlideCx<'a> {
     pub(crate) fonts: &'a Fonts,
     /// Source GUID → CourseCraft id, for objects, layers and groups on this slide.
     pub(crate) ids: HashMap<String, String>,
+    /// A snapshot of `ids` per surface (`None` for the base layer), taken when
+    /// that surface finishes converting. Two layers sharing a layout each get
+    /// their own copy of the layout's and master's objects under the same
+    /// source GUIDs, so a deferred reference (a trigger naming a master
+    /// object) resolves in the scope of the surface that holds it: the layer
+    /// that owns the trigger, not whichever copy converted last.
+    pub(crate) scopes: HashMap<Option<usize>, HashMap<String, String>>,
     /// Every `@g` in the slide's document, imported or not. Empty when unknown (a master):
     /// a trigger reference outside it names something deleted from the slide.
     pub(crate) present: HashSet<String>,
-    /// Source motion-path GUID → (object id, path id).
-    pub(crate) paths: HashMap<String, (String, String)>,
+    /// (surface, source motion-path GUID) → (object id, path id). A path's GUID
+    /// repeats when its master's objects are copied onto several layers.
+    pub(crate) paths: HashMap<(Option<usize>, String), (String, String)>,
     /// (object GUID, emphasis GUID) → the emphasis an Emphasize action plays, or the
     /// name of an emphasis kind that has no equivalent. An emphasis GUID is unique
     /// only inside its object: copies of an object keep it.
@@ -131,6 +139,7 @@ impl<'a> SlideCx<'a> {
             palette,
             fonts,
             ids: HashMap::new(),
+            scopes: HashMap::new(),
             present: HashSet::new(),
             paths: HashMap::new(),
             states: HashMap::new(),
@@ -150,6 +159,34 @@ impl<'a> SlideCx<'a> {
             emphasis: HashMap::new(),
             counter: 0,
         }
+    }
+
+    /// Remember the ids as they stand for one surface, so a later surface's
+    /// copies of the same source GUIDs do not steal this surface's references.
+    pub(crate) fn snapshot_scope(&mut self, layer: Option<usize>) {
+        self.scopes.insert(layer, self.ids.clone());
+    }
+
+    /// The id `source` has on `layer`'s surface, else the id it has anywhere
+    /// on the slide (a layer id, named from the base layer, say).
+    pub(crate) fn scoped_id(&self, layer: Option<usize>, source: &str) -> Option<&String> {
+        self.scopes
+            .get(&layer)
+            .and_then(|m| m.get(source))
+            .or_else(|| self.ids.get(source))
+    }
+
+    /// The path `guid` on `layer`'s surface, else any copy of it on the slide.
+    pub(crate) fn path_ref(&self, layer: Option<usize>, guid: &str) -> Option<&(String, String)> {
+        self.paths
+            .get(&(layer, guid.to_string()))
+            .or_else(|| self.paths.get(&(None, guid.to_string())))
+            .or_else(|| {
+                self.paths
+                    .iter()
+                    .find(|((_, g), _)| g == guid)
+                    .map(|(_, v)| v)
+            })
     }
 
     /// A fresh id on this slide (`{prefix}{n}`), remembered under `source` when given.
@@ -259,8 +296,15 @@ pub(crate) fn surface<'a>(
             continue;
         }
         // A choice of a question's list is drawn by the player; its triggers (a click
-        // that enables Submit, say) still run when the learner selects it.
-        if el.local() == "radio" && el.attr("parentG").is_some() {
+        // that enables Submit, say) still run when the learner selects it. A check
+        // box is a choice the same way when it belongs to a form question (a
+        // multiple-response list made of check boxes); a free-standing one the
+        // learner ticks is an ordinary object.
+        let choice_part = guid(el, "g").is_some_and(|g| scx.question_parts.contains(g));
+        if matches!(el.local(), "radio" | "checkBox")
+            && el.attr("parentG").is_some()
+            && (el.local() == "radio" || choice_part)
+        {
             if let Some(g) = guid(el, "g") {
                 for trig in trigger_list(el) {
                     scx.triggers.push(PendingTrigger {
@@ -276,11 +320,11 @@ pub(crate) fn surface<'a>(
         if not_drawn(scx, el) {
             continue;
         }
-        if let Some(mut obj) = object(cx, scx, el) {
+        if let Some(mut obj) = object(cx, scx, layer, el) {
             inherit_group_animation(cx, scx, el, &group_els, &mut obj);
             let owner = obj.get("id").and_then(Value::as_str).map(str::to_string);
             collect_triggers(scx, el, layer, owner);
-            let mut parts = state_icons(cx, scx, el, &mut obj);
+            let mut parts = state_icons(cx, scx, layer, el, &mut obj);
             if matches!(el.local(), "checkBox" | "radio") {
                 parts.extend(super::checkbox::checkbox_box(cx, scx, el, &mut obj));
                 if el.local() == "radio"
@@ -358,7 +402,13 @@ fn demote_buttons(scx: &mut SlideCx<'_>, buttons: &[String], objs: &[Value], fir
 /// state as one; the same shape in each other state becomes that icon's state.
 /// An object already in a group keeps its icons out. On a master the object, its
 /// icons and their group stay on the master (see `masters::convert`).
-fn state_icons(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item, obj: &mut Value) -> Vec<Value> {
+fn state_icons(
+    cx: &mut Ctx<'_>,
+    scx: &mut SlideCx<'_>,
+    layer: Option<usize>,
+    el: &Item,
+    obj: &mut Value,
+) -> Vec<Value> {
     let Some(list) = el.child("stateLst") else {
         return Vec::new();
     };
@@ -403,7 +453,7 @@ fn state_icons(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item, obj: &mut Val
         .collect();
     let mut icons = Vec::new();
     for (i, child) in normal.iter().enumerate().skip(1) {
-        let Some(mut icon) = object(cx, scx, child) else {
+        let Some(mut icon) = object(cx, scx, layer, child) else {
             continue;
         };
         if let Some(Value::Object(f)) = icon.get_mut("frame") {
@@ -569,14 +619,19 @@ fn is_question_part(el: &Item) -> bool {
     name.ends_with("Intr") || (name == "radio" && el.attr("parentG").is_some())
 }
 
-fn object(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item) -> Option<Value> {
+fn object(
+    cx: &mut Ctx<'_>,
+    scx: &mut SlideCx<'_>,
+    layer: Option<usize>,
+    el: &Item,
+) -> Option<Value> {
     let name = el.local();
     if is_question_part(el) {
         // Questions are read by the slide (convert.rs); their parts never become objects.
         return None;
     }
     if is_motion_path(name) {
-        motion_path(cx, scx, el);
+        motion_path(cx, scx, layer, el);
         return None;
     }
     let kind = match name {
@@ -722,15 +777,19 @@ fn finish(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item, mut kind: Value) -
     };
     obj.insert("frame".into(), placed_frame(scx, el, place));
     let mut timing = timing(el);
+    // The entrance the object plays is its own, else its layout placeholder's;
+    // either may play by paragraph (`lvl="txt…"`), and the paragraphs and their
+    // starts are the object's own either way.
+    let ph = placeholder(scx, el);
+    let by_paragraph = [Some(el), ph]
+        .into_iter()
+        .flatten()
+        .find_map(|e| e.child("animEffect")?.child("entr").and_then(first_child))
+        .and_then(|e| e.attr("lvl"))
+        .is_some_and(|l| l.starts_with("txt"));
     // An entrance played by paragraph starts when the first paragraph does, earlier
     // or later than the object's own start: the published player shows the object
     // with its first paragraph.
-    let by_paragraph = el
-        .child("animEffect")
-        .and_then(|a| a.child("entr"))
-        .and_then(first_child)
-        .and_then(|e| e.attr("lvl"))
-        .is_some_and(|l| l.starts_with("txt"));
     if by_paragraph && let Some(first) = paragraph_start(el) {
         let t = timing.get_or_insert_with(|| json!({}));
         if let Value::Object(m) = t {
@@ -764,8 +823,7 @@ fn finish(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item, mut kind: Value) -
         obj.insert("shadow".into(), sh);
     }
     // An object without an entrance or exit of its own plays its layout
-    // placeholder's.
-    let ph = placeholder(scx, el);
+    // placeholder's (found above, for the by-paragraph decision).
     for (key, field) in [("entr", "entrance"), ("exit", "exit")] {
         let effect = [Some(el), ph]
             .into_iter()
@@ -1141,13 +1199,14 @@ fn halign(el: &Item, ph: Option<&Item>) -> Option<&'static str> {
 /// draws it: `wrap="false"`, or `wrap="none"` unless the box grows to fit its
 /// text (`autoFit="resize"`). `autoFit="def"` takes its layout placeholder's: a
 /// body placeholder set to resize wraps.
-/// Shapes always wrap.
+/// A placeholder (or a feedback or interaction title box) is a text box here
+/// too: filled from one on a slide, it keeps its one line. Shapes always wrap.
 fn no_wrap(el: &Item, ph: Option<&Item>) -> bool {
     let auto_fit = || match el.attr("autoFit") {
         Some("def") | None => ph.and_then(|p| p.attr("autoFit")),
         own => own,
     };
-    el.local() == "textBox"
+    is_text_box(el)
         && match el.attr("wrap") {
             Some("false") => true,
             Some("none") => auto_fit() != Some("resize"),
