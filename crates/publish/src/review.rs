@@ -849,9 +849,39 @@ const REVIEW_FETCH_SCRIPT: &str = r#"(function () {
       var key = mediaKey(dependency(base, ref));
       return key && (review.media[key] || review.folderMedia[key]) || "";
     }
-    function css(base, text) {
+    // A sandboxed srcdoc frame has an opaque origin and, in some browsers,
+    // cannot load blob URLs owned by this file:// page. Folder sub-assets
+    // are therefore handed to the frame as data URLs (within a size cap;
+    // larger ones keep the blob URL, which works where data URLs are
+    // impractical). Inline media already is a data URL and passes through.
+    var inlineCap = 16 * 1024 * 1024;
+    function blobToDataUrl(blob) {
+      return new Promise(function (resolvePromise, rejectPromise) {
+        var reader = new FileReader();
+        reader.onload = function () { resolvePromise(reader.result); };
+        reader.onerror = function () { rejectPromise(reader.error); };
+        reader.readAsDataURL(blob);
+      });
+    }
+    async function srcdocUrl(target) {
+      if (!target.startsWith("blob:")) return target;
+      try {
+        var blob = await (await originalFetch(target)).blob();
+        if (blob.size > inlineCap) return target;
+        var data = await blobToDataUrl(blob);
+        return typeof data === "string" ? data : target;
+      } catch (_) { return target; }
+    }
+    async function css(base, text) {
+      var refs = [];
+      text.replace(/url\(\s*['"]?([^'")]+)['"]?\s*\)/gi, function (all, ref) { refs.push(ref); });
+      var targets = {};
+      for (var oneRef of refs) {
+        var found = local(base, oneRef);
+        if (found && !(oneRef in targets)) targets[oneRef] = await srcdocUrl(found);
+      }
       return text.replace(/url\(\s*['"]?([^'")]+)['"]?\s*\)/gi, function (all, ref) {
-        var target = local(base, ref);
+        var target = targets[ref];
         return target ? 'url("' + target + '")' : all;
       });
     }
@@ -859,7 +889,7 @@ const REVIEW_FETCH_SCRIPT: &str = r#"(function () {
       var template = document.createElement("template");
       template.innerHTML = await (await originalFetch(entry)).text();
       for (var el of template.content.querySelectorAll("[src], [href], [poster], style")) {
-        if (el.tagName === "STYLE") el.textContent = css(path, el.textContent);
+        if (el.tagName === "STYLE") el.textContent = await css(path, el.textContent);
         for (var attr of ["src", "href", "poster"]) {
           var ref = el.getAttribute(attr);
           if (!ref || ref.startsWith('#') || ref.startsWith("data:")) continue;
@@ -868,10 +898,10 @@ const REVIEW_FETCH_SCRIPT: &str = r#"(function () {
             var style = document.createElement("style");
             var sheet = dependency(path, ref);
             var text = await (await originalFetch(review.resolve(sheet))).text();
-            style.textContent = css(sheet, text);
+            style.textContent = await css(sheet, text);
             el.replaceWith(style);
           } else if (target) {
-            el.setAttribute(attr, target);
+            el.setAttribute(attr, await srcdocUrl(target));
           } else {
             el.removeAttribute(attr);
           }
@@ -885,6 +915,11 @@ const REVIEW_FETCH_SCRIPT: &str = r#"(function () {
     if (typeof input === "string") { raw = input; }
     else if (input && typeof input.url === "string") { raw = input.url; }
     if (raw !== null) {
+      // A blob or data URL is already local (the page CSP allows both), so
+      // it goes to the real fetch instead of the offline rejection below.
+      if (raw.startsWith("blob:") || raw.startsWith("data:")) {
+        return originalFetch(input, init);
+      }
       var rel = relativePath(raw);
       if (rel === "course.json") {
         return Promise.resolve(new Response(review.courseJson, {
@@ -930,7 +965,9 @@ const REVIEW_BOOTSTRAP_SCRIPT: &str = r#"(function () {
     fail("Something went wrong while loading the course. Reload the page to try again.");
     return;
   }
-  var binary = atob(window.__coursecraftReviewWasm);
+  var wasmText = window.__coursecraftReviewWasm;
+  window.__coursecraftReviewWasm = undefined;
+  var binary = atob(wasmText);
   var bytes = new Uint8Array(binary.length);
   for (var i = 0; i < binary.length; i++) { bytes[i] = binary.charCodeAt(i); }
   init({ module_or_path: bytes }).then(function (wasm) {

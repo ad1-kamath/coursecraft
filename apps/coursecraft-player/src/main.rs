@@ -144,6 +144,21 @@ pub(crate) fn web_object_sandbox(
     }
 }
 
+/// The sandbox a review copy gives one web-object frame: a lone PDF keeps
+/// no sandbox (it blocks the browser's PDF viewer), everything else a
+/// review frame mounts is script-only.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn review_web_object_sandbox(
+    source: &coursecraft_course::WebSource,
+    single_file: bool,
+) -> Option<&'static str> {
+    if web_object_is_pdf(source) && single_file {
+        None
+    } else {
+        Some("allow-scripts")
+    }
+}
+
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) const WEB_URL_IFRAME_ALLOW: &str =
     "fullscreen; autoplay; encrypted-media; picture-in-picture";
@@ -193,6 +208,20 @@ pub(crate) const LOADING_TEXT_ID: &str = "coursecraft_loading_text";
 #[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
 pub(crate) const LOADING_START_ERROR: &str =
     "Unable to start the course player. Reload the page or try another browser.";
+/// Shown instead when the start failed because the browser has no WebGL.
+pub(crate) const LOADING_WEBGL_ERROR: &str = "This course could not start because this browser or device has no WebGL available. \
+     Try another browser, or turn on hardware acceleration, then reload the page.";
+
+/// The loading screen's start-failure message for a player that could not
+/// start: the WebGL one when the browser has none, the general one otherwise.
+#[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
+pub(crate) fn loading_start_error(webgl_available: bool) -> &'static str {
+    if webgl_available {
+        LOADING_START_ERROR
+    } else {
+        LOADING_WEBGL_ERROR
+    }
+}
 
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn remove_loading_overlay() {
@@ -249,6 +278,35 @@ fn main() -> eframe::Result {
     )
 }
 
+/// Whether a scratch canvas can get a WebGL context. Unknowns (no document,
+/// no canvas) count as available so the general start message stands.
+#[cfg(target_arch = "wasm32")]
+fn webgl_available() -> bool {
+    use eframe::wasm_bindgen::{JsCast as _, JsValue};
+    let Some(document) = web_sys::window().and_then(|w| w.document()) else {
+        return true;
+    };
+    let Ok(element) = document.create_element("canvas") else {
+        return true;
+    };
+    let Ok(get_context) = js_sys::Reflect::get(element.as_ref(), &JsValue::from_str("getContext"))
+    else {
+        return true;
+    };
+    let Ok(get_context) = get_context.dyn_into::<js_sys::Function>() else {
+        return true;
+    };
+    for kind in ["webgl2", "webgl"] {
+        if let Ok(context) = get_context.call1(element.as_ref(), &JsValue::from_str(kind))
+            && !context.is_null()
+            && !context.is_undefined()
+        {
+            return true;
+        }
+    }
+    false
+}
+
 #[cfg(target_arch = "wasm32")]
 fn main() {
     use eframe::wasm_bindgen::JsCast as _;
@@ -273,7 +331,7 @@ fn main() {
             )
             .await
         {
-            show_loading_error(LOADING_START_ERROR);
+            show_loading_error(loading_start_error(webgl_available()));
             web_sys::console::error_1(&e);
         }
     });

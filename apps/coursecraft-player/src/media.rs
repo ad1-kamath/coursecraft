@@ -513,26 +513,36 @@ pub(crate) fn web_media_url(src: &str) -> String {
     coursecraft_course::media_url(src)
 }
 
+/// The URL a streamed element may use for review media: a picked folder
+/// blob, or the inline copy resolved to a blob URL. A raw inline `data:`
+/// URL is never handed over: browsers cap or refuse long data URLs on media
+/// elements (and Safari cannot seek them), while the short blob URL works
+/// for the whole inline size range.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn review_stream_url(
+    folder_blob: Option<String>,
+    resolved_blob: Option<String>,
+) -> Option<String> {
+    folder_blob.or(resolved_blob)
+}
+
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn web_stream_url(src: &str) -> Option<String> {
     // A review page (Publish › For review) embeds its media as data URLs
-    // under `window.__coursecraftReview.media[src]`: a streamed element
-    // (`<video>`, `<audio>`) loads its `src` directly, bypassing the fetch
-    // answers the review page installs for the course and fetched media, so
-    // hand it the data URL here. Media the review page left in its `media/`
-    // folder becomes available only after a pick.
+    // under `window.__coursecraftReview.media[src]`, and media it left in
+    // its `media/` folder becomes available only after a pick. Resolve
+    // either to a (cached) blob URL for the streamed element, as PDFs and
+    // open-URL actions already do, instead of handing over the data URL.
     #[cfg(target_arch = "wasm32")]
-    if let Some(object_url) = review_media_url(src, "folderMedia") {
-        return Some(object_url);
-    }
-    #[cfg(target_arch = "wasm32")]
-    if let Some(data_url) = review_media_url(src, "media").filter(|text| text.starts_with("data:"))
     {
-        return Some(data_url);
-    }
-    #[cfg(target_arch = "wasm32")]
-    if crate::review::has_embedded_review() {
-        return None;
+        let folder_blob = review_media_url(src, "folderMedia");
+        let resolved_blob = crate::review::local_url(&format!("media/{src}"));
+        if let Some(url) = review_stream_url(folder_blob, resolved_blob) {
+            return Some(url);
+        }
+        if crate::review::has_embedded_review() {
+            return None;
+        }
     }
     coursecraft_course::is_safe_media_path(src).then(|| web_media_url(src))
 }

@@ -873,7 +873,11 @@ impl Playing {
 
     /// Update backend video layout positions for the current slide's videos.
     pub fn layout_videos(&mut self) {
-        let hide = should_hide_dom_overlays(&self.player, &self.frame, self.ended);
+        let review_modal = self
+            .review
+            .as_ref()
+            .is_some_and(crate::review::ReviewState::blocks_dom_overlays);
+        let hide = should_hide_dom_overlays(&self.player, &self.frame, self.ended, review_modal);
         self.media
             .layout_videos_with_cutouts(&self.player, &self.view, hide, &self.chrome_cutouts);
     }
@@ -1446,7 +1450,7 @@ impl eframe::App for PlayerApp {
         if matches!(self.state, State::Loading) {
             self.poll_web_loader();
         }
-        // The HTML loading screen (and its 45 s timeout with a Reload button) stays until
+        // The HTML loading screen (and its 90 s timeout with a Reload button) stays until
         // the course fetch has resolved: a stalled `course.json` must not spin forever.
         #[cfg(target_arch = "wasm32")]
         if should_remove_loading_overlay(
@@ -1643,7 +1647,16 @@ impl Playing {
     /// overlay before painting the frame.
     #[cfg(target_arch = "wasm32")]
     fn poll_video_controls_dom(&mut self, ctx: &egui::Context) {
-        let hide_dom = should_hide_dom_overlays(&self.player, &self.frame, self.ended);
+        let review_modal = self
+            .review
+            .as_ref()
+            .is_some_and(crate::review::ReviewState::blocks_dom_overlays);
+        // While a pin is being placed the control bars must neither show nor
+        // take inputs: the click belongs to the review layer.
+        let placing = self.review.as_ref().is_some_and(|review| review.placing);
+        let hide_dom =
+            should_hide_dom_overlays(&self.player, &self.frame, self.ended, review_modal)
+                || placing;
         let dialog_open = self.player.dialog_layer_open();
         let hovered = crate::video_controls_dom::hovered_object().filter(|object| {
             !(dialog_open && crate::a11y_dialog::object_outside_dialog(&self.player, object))
@@ -2203,6 +2216,7 @@ impl Playing {
             let picked = crate::review::take_folder_picked();
             if !picked.is_empty() {
                 self.web_objects.clear();
+                self.media_cache.invalidate(&picked);
                 self.media_source.retry_srcs(&picked);
                 let inputs = self
                     .media
@@ -2721,6 +2735,47 @@ impl Playing {
         })
     }
 
+    /// Chrome cutouts for the review layer: a hole in every DOM overlay at
+    /// each visible pin (and, while placing, at the placement cursor and the
+    /// pointer preview), so pins over a video or web object stay visible and
+    /// clickable without hiding or pausing the overlay.
+    fn review_pin_cutouts(&self, ui: &egui::Ui) -> Vec<[f32; 4]> {
+        let Some(transform) = self.view.last_transform() else {
+            return Vec::new();
+        };
+        let Some(layout) = self.review_pin_layout(&transform) else {
+            return Vec::new();
+        };
+        let mut points: Vec<(f32, f32)> = layout
+            .groups
+            .iter()
+            .filter_map(|group| {
+                group
+                    .first()
+                    .and_then(|first| layout.points.get(*first).copied())
+            })
+            .collect();
+        if let Some(review) = self.review.as_ref()
+            && review.placing
+        {
+            if let Some((cx, cy)) = review.pin_cursor
+                && cx.is_finite()
+                && cy.is_finite()
+            {
+                #[allow(clippy::cast_possible_truncation)]
+                let spot = transform.to_screen_pos(egui::pos2(cx as f32, cy as f32));
+                points.push((spot.x, spot.y));
+            }
+            if let Some(pos) =
+                ui.input(|i| i.pointer.interact_pos().or_else(|| i.pointer.hover_pos()))
+                && transform.slide_rect().contains(pos)
+            {
+                points.push((pos.x, pos.y));
+            }
+        }
+        crate::review::pin_cutout_rects(&points)
+    }
+
     /// Whether the pointer currently sits over any visible review pin's tap
     /// target, so `SlideView` blocks pointer-down events (such as a slider or
     /// dial drag) before they can fire on the course under the pin.
@@ -3070,6 +3125,10 @@ impl Playing {
                 .filter(|r| r.is_finite() && r.is_positive())
                 .map(|r| [r.min.x, r.min.y, r.width(), r.height()]),
         );
+        // Pins (and the placing preview) get a hole in every DOM overlay, so
+        // they stay visible and clickable over videos and web objects.
+        let pin_cutouts = playing.review_pin_cutouts(ui);
+        playing.chrome_cutouts.extend(pin_cutouts);
         // Review pins paint over the slide; a click that placed or picked
         // a pin is taken here so the course under it does not fire too.
         let review_click_consumed = playing.review_overlay(ui);
@@ -3090,7 +3149,17 @@ impl Playing {
         );
         #[cfg(target_arch = "wasm32")]
         {
-            let hide_dom = should_hide_dom_overlays(&playing.player, &playing.frame, playing.ended);
+            let review_modal = playing
+                .review
+                .as_ref()
+                .is_some_and(crate::review::ReviewState::blocks_dom_overlays);
+            let placing = playing.review.as_ref().is_some_and(|review| review.placing);
+            let hide_dom = should_hide_dom_overlays(
+                &playing.player,
+                &playing.frame,
+                playing.ended,
+                review_modal,
+            ) || placing;
             let dialog_open = playing.player.dialog_layer_open();
             let bars: Vec<_> = playing
                 .view
@@ -3236,12 +3305,25 @@ impl Playing {
         post_paint_dispatched |= playing.poll_media_time(Some(ui.ctx()), dt_ms);
         #[cfg(target_arch = "wasm32")]
         {
-            let hide = should_hide_dom_overlays(&playing.player, &playing.frame, playing.ended);
+            let review_modal = playing
+                .review
+                .as_ref()
+                .is_some_and(crate::review::ReviewState::blocks_dom_overlays);
+            let hide = should_hide_dom_overlays(
+                &playing.player,
+                &playing.frame,
+                playing.ended,
+                review_modal,
+            );
+            // While placing a pin the frames stay painted (so their spot is
+            // visible through the pin hole) but must not take the click.
+            let placing = playing.review.as_ref().is_some_and(|review| review.placing);
             playing.web_objects.layout(
                 &playing.player,
                 &playing.view,
                 hide,
                 &playing.chrome_cutouts,
+                placing,
             );
         }
 
@@ -3411,15 +3493,22 @@ fn video_input_object(input: &Input) -> Option<&str> {
 }
 
 /// Returns `true` when DOM overlays (HTML `<video>` and `<iframe>` web objects)
-/// must be hidden so they do not cover the start gate, outline drawer, or ended
-/// card. The caption (`Aa`) menu is mirrored as a DOM overlay above `<video>`,
-/// so it does not hide DOM overlays.
+/// must be hidden so they do not cover the start gate, outline drawer, ended
+/// card, or an open modal review window (`review_modal`). The caption (`Aa`)
+/// menu is mirrored as a DOM overlay above `<video>`, so it does not hide DOM
+/// overlays. Hiding an overlay only stops painting it; its media keeps
+/// playing, so a hidden video still sounds and advances.
 pub(crate) fn should_hide_dom_overlays(
     _player: &Player<'_>,
     frame: &PlayerFrame,
     ended: bool,
+    review_modal: bool,
 ) -> bool {
-    frame.overlays().hide_all || frame.awaiting_start || ended || frame.drawer_open()
+    review_modal
+        || frame.overlays().hide_all
+        || frame.awaiting_start
+        || ended
+        || frame.drawer_open()
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
@@ -3755,7 +3844,7 @@ mod tests {
             let _ = frame.show(ui, &player, &mut view, None);
         });
         out1.textures_delta.clear();
-        assert!(should_hide_dom_overlays(&player, &frame, false));
+        assert!(should_hide_dom_overlays(&player, &frame, false, false));
 
         // Simulate closing via Escape so drawer_open becomes false while drawer_progress is still > 0.01.
         let mut esc = egui::RawInput::default();
@@ -3775,15 +3864,48 @@ mod tests {
             frame.overlays().hide_all,
             "closing drawer must keep overlays().hide_all == true"
         );
-        assert!(should_hide_dom_overlays(&player, &frame, false));
+        assert!(should_hide_dom_overlays(&player, &frame, false, false));
 
         // Start gate and end card also hide DOM overlays.
         let mut gate_frame = PlayerFrame::new();
         gate_frame.awaiting_start = true;
-        assert!(should_hide_dom_overlays(&player, &gate_frame, false));
+        assert!(should_hide_dom_overlays(&player, &gate_frame, false, false));
         let plain_frame = PlayerFrame::new();
-        assert!(should_hide_dom_overlays(&player, &plain_frame, true));
-        assert!(!should_hide_dom_overlays(&player, &plain_frame, false));
+        assert!(should_hide_dom_overlays(&player, &plain_frame, true, false));
+        assert!(!should_hide_dom_overlays(
+            &player,
+            &plain_frame,
+            false,
+            false
+        ));
+    }
+
+    #[test]
+    fn rel0190_f2_review_modal_hides_dom_overlays() {
+        let course: Course = serde_json::from_value(serde_json::json!({
+            "schema_version": 1,
+            "id": "rel0190-f2-hide-dom",
+            "title": "Hide DOM",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide 1",
+                    "objects": []
+                }]
+            }]
+        }))
+        .expect("valid course");
+        let mut player = Player::new(&course).expect("player");
+        player.handle(&Input::Start);
+        let frame = PlayerFrame::new();
+        assert!(
+            should_hide_dom_overlays(&player, &frame, false, true),
+            "an open review composer or dialog must hide video and web-object DOM overlays"
+        );
+        assert!(!should_hide_dom_overlays(&player, &frame, false, false));
     }
 
     #[test]

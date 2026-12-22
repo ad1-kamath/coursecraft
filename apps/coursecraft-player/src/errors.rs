@@ -164,7 +164,15 @@ mod tests {
         assert!(html.contains("loading_guard.js"));
         assert!(js.contains("unhandledrejection"));
         assert!(js.contains("addEventListener(\"error\""));
-        assert!(js.contains("LOAD_TIMEOUT_MS = 45000"), "load timeout");
+        assert!(js.contains("LOAD_TIMEOUT_MS = 90000"), "load timeout");
+        assert!(
+            !js.contains("Check your connection"),
+            "an offline review page has no connection to check"
+        );
+        assert!(
+            js.contains("cc-failed"),
+            "an earlier failure message is never replaced by the timeout"
+        );
         assert!(js.contains("location.reload()"));
     }
 

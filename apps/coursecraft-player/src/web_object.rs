@@ -109,6 +109,7 @@ impl WebObjects {
         view: &SlideView,
         hide_overlays: bool,
         chrome_cutouts: &[[f32; 4]],
+        pointer_blocked: bool,
     ) {
         // The start gate, drawer, and ended card draw over the page,
         // so every iframe hides while any of them is active.
@@ -152,13 +153,7 @@ impl WebObjects {
                         video_card(player.course(), &src)
                     };
                     let (src, sandbox, allow, is_pdf) = if review {
-                        let src = match source {
-                            coursecraft_course::WebSource::Url { .. } => String::new(),
-                            _ if is_pdf => crate::review::local_url(&src).unwrap_or_default(),
-                            _ => src,
-                        };
-                        let pdf = is_pdf && src.starts_with("blob:");
-                        (src, Some("allow-scripts"), None, pdf)
+                        review_frame_parts(source, src, is_pdf, *single_file)
                     } else {
                         (src, sandbox, allow, is_pdf)
                     };
@@ -291,6 +286,7 @@ impl WebObjects {
                 );
             }
             layout_frame_clipped(frame, geom, &self.scratch_cutouts);
+            set_frame_pointer_blocked(frame, pointer_blocked);
             self.laid_out.insert(key);
         }
     }
@@ -299,6 +295,49 @@ impl WebObjects {
 impl Drop for WebObjects {
     fn drop(&mut self) {
         self.clear();
+    }
+}
+
+/// A review copy's frame parts for one web object: remote URLs stay empty
+/// (offline), a PDF resolves to its blob URL with no sandbox when it is the
+/// folder's only file, and folder pages keep their mounted content apart
+/// from the script-only sandbox.
+fn review_frame_parts(
+    source: &coursecraft_course::WebSource,
+    src: String,
+    is_pdf: bool,
+    single_file: bool,
+) -> (String, Option<&'static str>, Option<&'static str>, bool) {
+    let src = match source {
+        coursecraft_course::WebSource::Url { .. } => String::new(),
+        _ if is_pdf => crate::review::local_url(&src).unwrap_or_default(),
+        _ => src,
+    };
+    let pdf = is_pdf && src.starts_with("blob:");
+    (
+        src,
+        crate::review_web_object_sandbox(source, single_file),
+        None,
+        pdf,
+    )
+}
+
+/// While a review pin is being placed the frame stays painted but must let
+/// the click through to the canvas.
+fn set_frame_pointer_blocked(frame: &WebFrame, blocked: bool) {
+    let style = frame.element.style();
+    if blocked {
+        let _ = style.set_property("pointer-events", "none");
+    } else {
+        let _ = style.remove_property("pointer-events");
+    }
+    if let Some(link) = frame.pdf_link.as_ref() {
+        let link_style = link.style();
+        if blocked {
+            let _ = link_style.set_property("pointer-events", "none");
+        } else {
+            let _ = link_style.remove_property("pointer-events");
+        }
     }
 }
 

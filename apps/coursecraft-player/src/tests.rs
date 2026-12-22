@@ -1414,14 +1414,18 @@ fn b08_should_hide_dom_overlays_covers_gate_ended_drawer_and_lightbox() {
 
     let mut frame = coursecraft_render::PlayerFrame::new();
     assert!(!crate::app::should_hide_dom_overlays(
-        &player, &frame, false
+        &player, &frame, false, false
     ));
 
     frame.awaiting_start = true;
-    assert!(crate::app::should_hide_dom_overlays(&player, &frame, false));
+    assert!(crate::app::should_hide_dom_overlays(
+        &player, &frame, false, false
+    ));
     frame.awaiting_start = false;
 
-    assert!(crate::app::should_hide_dom_overlays(&player, &frame, true));
+    assert!(crate::app::should_hide_dom_overlays(
+        &player, &frame, true, false
+    ));
 
     let ctx = egui::Context::default();
     coursecraft_render::install_fonts(&ctx);
@@ -1448,7 +1452,9 @@ fn b08_should_hide_dom_overlays_covers_gate_ended_drawer_and_lightbox() {
     };
     toggle_drawer(&ctx, &mut frame);
     assert!(frame.drawer_open(), "expected drawer to open");
-    assert!(crate::app::should_hide_dom_overlays(&player, &frame, false));
+    assert!(crate::app::should_hide_dom_overlays(
+        &player, &frame, false, false
+    ));
     toggle_drawer(&ctx, &mut frame);
     assert!(!frame.drawer_open(), "expected drawer to close");
 
@@ -1457,7 +1463,7 @@ fn b08_should_hide_dom_overlays_covers_gate_ended_drawer_and_lightbox() {
     });
     assert!(player.lightbox_open(), "expected lightbox to be open");
     assert!(
-        !crate::app::should_hide_dom_overlays(&player, &frame, false),
+        !crate::app::should_hide_dom_overlays(&player, &frame, false, false),
         "lightbox slide's own DOM overlays must remain visible"
     );
 }
@@ -3369,6 +3375,54 @@ fn m76_s3_pdf_folder_omits_sandbox_and_marks_pdf() {
 }
 
 #[test]
+fn rel0190_f2_review_single_file_pdf_omits_sandbox_but_html_keeps_scripts() {
+    let pdf_folder = coursecraft_course::WebSource::Folder {
+        path: "web/doc".into(),
+        entry: "Guide.PDF".into(),
+    };
+    let html_folder = coursecraft_course::WebSource::Folder {
+        path: "web/site".into(),
+        entry: "index.html".into(),
+    };
+    assert_eq!(crate::review_web_object_sandbox(&pdf_folder, true), None);
+    assert_eq!(
+        crate::review_web_object_sandbox(&pdf_folder, false),
+        Some("allow-scripts")
+    );
+    assert_eq!(
+        crate::review_web_object_sandbox(&html_folder, true),
+        Some("allow-scripts")
+    );
+    assert_eq!(
+        crate::review_web_object_sandbox(&html_folder, false),
+        Some("allow-scripts")
+    );
+}
+
+#[test]
+fn rel0190_f2_review_stream_never_hands_a_data_url_to_the_media_element() {
+    use crate::media::review_stream_url;
+    assert_eq!(
+        review_stream_url(None, Some("blob:file:///clip".to_owned())),
+        Some("blob:file:///clip".to_owned())
+    );
+    assert_eq!(
+        review_stream_url(Some("blob:file:///picked".to_owned()), None),
+        Some("blob:file:///picked".to_owned())
+    );
+    // Inline review media that could not be resolved to a blob is missing,
+    // never the raw data URL.
+    assert_eq!(review_stream_url(None, None), None);
+}
+
+#[test]
+fn rel0190_f2_loading_start_error_names_missing_webgl_plainly() {
+    assert!(crate::loading_start_error(false).contains("WebGL"));
+    assert!(!crate::loading_start_error(true).contains("WebGL"));
+    assert_eq!(crate::loading_start_error(true), crate::LOADING_START_ERROR);
+}
+
+#[test]
 fn m76_s3_pdf_link_pos_clamps_within_viewport() {
     assert_eq!(
         crate::web_object_pdf_link_pos([40.0, 50.0, 400.0, 300.0], Some(720.0)),
@@ -3631,7 +3685,7 @@ fn m90b_2_open_caption_menu_keeps_dom_overlays_visible() {
     run(&mut frame);
     run(&mut frame);
     assert!(!crate::app::should_hide_dom_overlays(
-        &player, &frame, false
+        &player, &frame, false, false
     ));
     frame
         .focus_mut()
@@ -3641,14 +3695,18 @@ fn m90b_2_open_caption_menu_keeps_dom_overlays_visible() {
     run(&mut frame);
     assert!(frame.caption_menu_open(), "the Aa menu opened");
     assert!(
-        !crate::app::should_hide_dom_overlays(&player, &frame, false),
+        !crate::app::should_hide_dom_overlays(&player, &frame, false, false),
         "opening the Aa menu must not hide DOM video overlays"
     );
 
     // Other blocking overlays still hide DOM overlays.
-    assert!(crate::app::should_hide_dom_overlays(&player, &frame, true));
+    assert!(crate::app::should_hide_dom_overlays(
+        &player, &frame, true, false
+    ));
     frame.awaiting_start = true;
-    assert!(crate::app::should_hide_dom_overlays(&player, &frame, false));
+    assert!(crate::app::should_hide_dom_overlays(
+        &player, &frame, false, false
+    ));
     frame.awaiting_start = false;
     frame
         .focus_mut()
@@ -3657,7 +3715,9 @@ fn m90b_2_open_caption_menu_keeps_dom_overlays_visible() {
         )));
     run(&mut frame);
     assert!(frame.drawer_open());
-    assert!(crate::app::should_hide_dom_overlays(&player, &frame, false));
+    assert!(crate::app::should_hide_dom_overlays(
+        &player, &frame, false, false
+    ));
 }
 
 #[test]

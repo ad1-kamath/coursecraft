@@ -210,6 +210,19 @@ pub(crate) enum PlacingKey {
     None,
 }
 
+/// Cutout rectangles (screen `[x, y, w, h]`) around pin centres, one tap
+/// target each. DOM overlays (video, web objects) clip these holes so a pin
+/// painted on the canvas shows, and can be clicked, over them.
+#[must_use]
+pub(crate) fn pin_cutout_rects(points: &[(f32, f32)]) -> Vec<[f32; 4]> {
+    let half = PIN_TAP_SIZE / 2.0;
+    points
+        .iter()
+        .filter(|(x, y)| x.is_finite() && y.is_finite())
+        .map(|&(x, y)| [x - half, y - half, PIN_TAP_SIZE, PIN_TAP_SIZE])
+        .collect()
+}
+
 /// Map a key pressed while placing a pin. Arrow keys move in screen space
 /// either way round: right always goes right, in right-to-left courses too.
 /// Shift takes the larger step.
@@ -850,6 +863,16 @@ impl ReviewState {
     #[must_use]
     pub(crate) fn needs_name_prompt(&self) -> bool {
         self.name.trim().is_empty() && !self.name_dismissed
+    }
+
+    /// Whether a modal review window (the comment composer, the
+    /// discard-draft question, or the name prompt) is open. While one is,
+    /// DOM overlays must hide: they sit above the canvas in the browser, so
+    /// the window would otherwise be painted over and unclickable. Hiding
+    /// an overlay does not pause its media.
+    #[must_use]
+    pub(crate) fn blocks_dom_overlays(&self) -> bool {
+        self.composer.is_some() || self.pending_composer.is_some() || self.needs_name_prompt()
     }
 
     pub(crate) fn restore(

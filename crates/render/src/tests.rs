@@ -7784,6 +7784,49 @@ mod caption_tests {
     }
 
     #[test]
+    fn rel0190_f2_picked_folder_recovers_a_missing_caption_file() {
+        use std::cell::Cell as StdCell;
+        struct LateCaption {
+            ready: StdCell<bool>,
+        }
+        impl MediaSource for LateCaption {
+            fn get(&self, src: &str) -> MediaFetch {
+                if src == "a.vtt" && self.ready.get() {
+                    MediaFetch::Ready(Arc::from(AUDIO_VTT.as_bytes()))
+                } else if src == "a.vtt" {
+                    MediaFetch::Missing
+                } else {
+                    MediaFetch::Ready(Arc::from(&b"media"[..]))
+                }
+            }
+        }
+        let (player, mut driver, backend) = setup(true, false);
+        let source = LateCaption {
+            ready: StdCell::new(false),
+        };
+        let view = SlideView::new();
+        backend.set_position_ms("audio1", 1_500);
+        assert!(
+            driver
+                .caption_frame(&player, Some(&source), &view)
+                .is_none(),
+            "the caption file is missing before the pick"
+        );
+        source.ready.set(true);
+        assert!(
+            driver
+                .caption_frame(&player, Some(&source), &view)
+                .is_none(),
+            "a remembered missing caption stays missing until invalidated"
+        );
+        driver.retry_sources(&player, &["a.vtt".to_owned()], &source);
+        let frame = driver
+            .caption_frame(&player, Some(&source), &view)
+            .expect("caption loads after the pick");
+        assert_eq!(frame.text, "hello");
+    }
+
+    #[test]
     fn caption_store_logs_and_fetches_a_bad_file_once() {
         struct Bad(Cell<usize>);
         impl MediaSource for Bad {

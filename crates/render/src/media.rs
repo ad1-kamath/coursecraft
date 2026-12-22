@@ -2023,6 +2023,17 @@ impl MediaCache {
             .retain(|_, entry| entry.weak.strong_count() > 0);
     }
 
+    /// Forget every cached result for `srcs`, including remembered failures,
+    /// so each one is fetched again the next time it is drawn. A review page
+    /// calls this when the reviewer picks the course folder: pictures, SVGs
+    /// and animations visited before the pick were cached as missing.
+    pub fn invalidate(&mut self, srcs: &[String]) {
+        if srcs.is_empty() {
+            return;
+        }
+        self.retain_by(|key| !srcs.iter().any(|src| src == key));
+    }
+
     /// Retain only textures whose keys are in `srcs`, dropping all others.
     pub fn retain<S: std::borrow::Borrow<str> + std::hash::Hash + Eq>(
         &mut self,
@@ -2236,6 +2247,49 @@ mod tests {
 
     fn picture_key(n: usize) -> String {
         format!("p{n}.png")
+    }
+
+    #[test]
+    fn rel0190_f2_invalidate_lets_a_missing_picture_load_once_picked() {
+        let ctx = egui::Context::default();
+        let mut source = TestSource::new();
+        let mut cache = MediaCache::new();
+        // Visited before the reviewer picks the course folder: missing, and
+        // the failure is remembered so the source is not asked again.
+        let view = cache.texture(&ctx, "hero.png", &source);
+        assert!(matches!(view, MediaView::Failed(_)), "missing at first");
+        assert_eq!(source.fetches(), 1);
+        source.add("hero.png", solid_png(4, 4));
+        let view = cache.texture(&ctx, "hero.png", &source);
+        assert!(
+            matches!(view, MediaView::Failed(_)),
+            "still failed until invalidated"
+        );
+        assert_eq!(source.fetches(), 1, "a remembered failure is not refetched");
+        cache.invalidate(&["hero.png".to_owned()]);
+        let view = cache.texture(&ctx, "hero.png", &source);
+        assert!(
+            matches!(view, MediaView::Ready { size: [4, 4], .. }),
+            "the picked picture loads after invalidation"
+        );
+
+        // A missing Lottie animation is likewise forgotten on invalidation.
+        let mut cache = MediaCache::new();
+        assert!(matches!(
+            cache.lottie_view("anim.json", &source),
+            LottieView::Failed(_)
+        ));
+        cache.invalidate(&["anim.json".to_owned()]);
+        let before = source.fetches();
+        assert!(matches!(
+            cache.lottie_view("anim.json", &source),
+            LottieView::Failed(_)
+        ));
+        assert_eq!(
+            source.fetches(),
+            before + 1,
+            "an invalidated animation is fetched again"
+        );
     }
 
     #[test]

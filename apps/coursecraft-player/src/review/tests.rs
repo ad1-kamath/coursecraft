@@ -896,6 +896,39 @@ fn m105_b2_name_prompt_pending_focus_and_checked_state() {
 }
 
 #[test]
+fn rel0190_f2_open_review_windows_block_dom_overlays_and_pins_get_cutouts() {
+    let mut review = state();
+    assert!(review.save_name("Jo"));
+    assert!(!review.blocks_dom_overlays());
+    review.begin_new(pin());
+    assert!(
+        review.blocks_dom_overlays(),
+        "the composer is a modal window"
+    );
+    review.composer = None;
+    assert!(!review.blocks_dom_overlays());
+    review.pending_composer = Some(super::PendingComposer::Close);
+    assert!(
+        review.blocks_dom_overlays(),
+        "the discard-draft question is a modal window"
+    );
+    review.pending_composer = None;
+    let unnamed = state();
+    assert!(
+        unnamed.blocks_dom_overlays(),
+        "the name prompt is a modal window"
+    );
+
+    let cutouts = pin_cutout_rects(&[(100.0, 200.0), (f32::NAN, 0.0), (300.0, 400.0)]);
+    assert_eq!(cutouts.len(), 2, "non-finite pin points make no cutout");
+    let half = PIN_TAP_SIZE / 2.0;
+    assert_eq!(
+        cutouts[0],
+        [100.0 - half, 200.0 - half, PIN_TAP_SIZE, PIN_TAP_SIZE]
+    );
+}
+
+#[test]
 fn hunt0190_c_save_draft_formats_a_pre_epoch_clock_as_utc() {
     let mut review = state();
     assert!(review.save_name("Jo"));

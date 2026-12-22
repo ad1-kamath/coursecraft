@@ -2649,10 +2649,22 @@ struct WebTrack {
 #[derive(Default)]
 struct WholeFile {
     started: std::cell::Cell<bool>,
+    /// Set when a whole-file attempt failed (or the source cannot be
+    /// reopened whole): later seeks go straight to the streaming element.
+    failed: std::cell::Cell<bool>,
     /// The Blob URL the element now plays, revoked when the track drops.
     url: std::cell::RefCell<Option<String>>,
     /// Cleared when the track drops, so a late download is thrown away.
     dropped: std::cell::Cell<bool>,
+    /// Aborts the in-flight download when the track drops.
+    controller: std::cell::RefCell<Option<web_sys::AbortController>>,
+    /// Play-promise handlers for the post-swap play, sharing the track's
+    /// pending counter so a blocked autoplay surfaces as a media failure.
+    pending_plays: std::rc::Rc<std::cell::Cell<usize>>,
+    play_resolve: std::cell::RefCell<Option<PlayClosure>>,
+    play_reject: std::cell::RefCell<Option<PlayClosure>>,
+    /// Resumed before the post-swap play, as in a fresh play.
+    audio_ctx: std::cell::RefCell<Option<web_sys::AudioContext>>,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2660,6 +2672,9 @@ impl Drop for WebTrack {
     fn drop(&mut self) {
         use wasm_bindgen::JsCast as _;
         self.whole_file.dropped.set(true);
+        if let Some(controller) = self.whole_file.controller.borrow().as_ref() {
+            controller.abort();
+        }
         if let Some(url) = self.whole_file.url.borrow_mut().take() {
             let _ = web_sys::Url::revoke_object_url(&url);
         }
@@ -2719,6 +2734,14 @@ impl Drop for WebTrack {
                 closure.forget();
             }
             if let Some(closure) = self.reject_closure.take() {
+                closure.forget();
+            }
+            // The whole-file post-swap play shares the same counter and its
+            // handlers live in the shared state, so leak those the same way.
+            if let Some(closure) = self.whole_file.play_resolve.borrow_mut().take() {
+                closure.forget();
+            }
+            if let Some(closure) = self.whole_file.play_reject.borrow_mut().take() {
                 closure.forget();
             }
         }
@@ -2890,62 +2913,128 @@ impl WebBackend {
         whole_file: &std::rc::Rc<WholeFile>,
     ) {
         use wasm_bindgen::JsCast as _;
+        if whole_file.failed.get() {
+            // A failed fallback must never leave a pending seek behind:
+            // `position_ms` would report it forever while the element plays
+            // on elsewhere.
+            pending_seek.set(None);
+            return;
+        }
         if whole_file.started.replace(true) {
             return;
         }
         let Some(window) = web_sys::window() else {
+            whole_file.failed.set(true);
+            pending_seek.set(None);
             return;
         };
         let url = element.current_src();
-        if url.is_empty() {
+        if !is_streamable_for_whole_file(&url) {
+            // A blob or data URL is already in memory and seekable; reopening
+            // it can only fail (an offline review page rejects the fetch).
+            whole_file.failed.set(true);
+            pending_seek.set(None);
             return;
         }
         let element = element.clone();
         let pending_seek = std::rc::Rc::clone(pending_seek);
         let state = std::rc::Rc::clone(whole_file);
-        let request = window.fetch_with_str(&url);
+        let controller = web_sys::AbortController::new().ok();
+        if let Some(controller) = &controller {
+            *state.controller.borrow_mut() = Some(controller.clone());
+        }
+        let request = match controller.as_ref().map(web_sys::AbortController::signal) {
+            Some(signal) => {
+                let init = web_sys::RequestInit::new();
+                init.set_signal(Some(&signal));
+                window.fetch_with_str_and_init(&url, &init)
+            }
+            None => window.fetch_with_str(&url),
+        };
         wasm_bindgen_futures::spawn_local(async move {
-            let Ok(response) = wasm_bindgen_futures::JsFuture::from(request).await else {
-                return;
-            };
-            let Ok(response) = response.dyn_into::<web_sys::Response>() else {
-                return;
-            };
-            let length = response
-                .headers()
-                .get("content-length")
-                .ok()
-                .flatten()
-                .and_then(|text| text.trim().parse::<f64>().ok());
-            if state.dropped.get() || !response.ok() || !whole_file_allowed(length) {
-                log::warn!("media cannot seek: its server ignores byte ranges");
-                return;
-            }
-            let Ok(blob) = response.blob() else {
-                return;
-            };
-            let Ok(blob) = wasm_bindgen_futures::JsFuture::from(blob).await else {
-                return;
-            };
-            let Ok(blob) = blob.dyn_into::<web_sys::Blob>() else {
-                return;
-            };
-            let Ok(blob_url) = web_sys::Url::create_object_url_with_blob(&blob) else {
-                return;
-            };
-            if state.dropped.get() {
-                let _ = web_sys::Url::revoke_object_url(&blob_url);
-                return;
-            }
-            let position = pending_seek
-                .take()
-                .unwrap_or_else(|| element.current_time());
-            let playing = !element.paused();
-            pending_seek.set(Some(position));
-            element.set_src(&blob_url);
-            *state.url.borrow_mut() = Some(blob_url);
-            if playing {
-                let _ = element.play();
+            'task: {
+                // Every failure path forgets the fallback, clears its controller,
+                // and drops the pending seek so the reported position follows the
+                // element again instead of freezing at the seek target.
+                macro_rules! bail {
+                    () => {{
+                        state.failed.set(true);
+                        *state.controller.borrow_mut() = None;
+                        pending_seek.set(None);
+                        break 'task;
+                    }};
+                }
+                let Ok(response) = wasm_bindgen_futures::JsFuture::from(request).await else {
+                    bail!();
+                };
+                let Ok(response) = response.dyn_into::<web_sys::Response>() else {
+                    bail!();
+                };
+                let length = response
+                    .headers()
+                    .get("content-length")
+                    .ok()
+                    .flatten()
+                    .and_then(|text| text.trim().parse::<f64>().ok());
+                if state.dropped.get() {
+                    bail!();
+                }
+                if !response.ok() || !whole_file_allowed(length) {
+                    log::warn!("media cannot seek: its server ignores byte ranges");
+                    bail!();
+                }
+                let Ok(blob) = response.blob() else {
+                    bail!();
+                };
+                let Ok(blob) = wasm_bindgen_futures::JsFuture::from(blob).await else {
+                    bail!();
+                };
+                let Ok(blob) = blob.dyn_into::<web_sys::Blob>() else {
+                    bail!();
+                };
+                // A body larger than the cap is never swapped in, whatever the
+                // header promised.
+                if blob.size() > WHOLE_FILE_MAX_BYTES {
+                    bail!();
+                }
+                let Ok(blob_url) = web_sys::Url::create_object_url_with_blob(&blob) else {
+                    bail!();
+                };
+                if state.dropped.get() {
+                    let _ = web_sys::Url::revoke_object_url(&blob_url);
+                    bail!();
+                }
+                *state.controller.borrow_mut() = None;
+                let position = pending_seek
+                    .take()
+                    .unwrap_or_else(|| element.current_time());
+                let playing = !element.paused();
+                pending_seek.set(Some(position));
+                element.set_src(&blob_url);
+                *state.url.borrow_mut() = Some(blob_url);
+                if playing {
+                    if let Some(ctx) = state.audio_ctx.borrow().as_ref() {
+                        let _ = ctx.resume();
+                    }
+                    match element.play() {
+                        Ok(promise) => {
+                            // Route the verdict through the track's handlers so a
+                            // blocked autoplay after the async swap is reported
+                            // instead of becoming an unhandled rejection.
+                            let resolve = state.play_resolve.borrow();
+                            let reject = state.play_reject.borrow();
+                            if let (Some(resolve), Some(reject)) = (&*resolve, &*reject) {
+                                state
+                                    .pending_plays
+                                    .set(state.pending_plays.get().saturating_add(1));
+                                let _ = promise.then2(resolve, reject);
+                            }
+                        }
+                        Err(error) => {
+                            log::warn!("media play() after whole-file load failed: {error:?}");
+                        }
+                    }
+                }
             }
         });
     }
@@ -3131,7 +3220,11 @@ impl WebBackend {
 
         let pending_seek_secs = std::rc::Rc::new(std::cell::Cell::new(None));
         let pending_seek_cb = std::rc::Rc::clone(&pending_seek_secs);
-        let whole_file = std::rc::Rc::new(WholeFile::default());
+        let pending_plays = std::rc::Rc::new(std::cell::Cell::new(0usize));
+        let whole_file = std::rc::Rc::new(WholeFile {
+            pending_plays: std::rc::Rc::clone(&pending_plays),
+            ..WholeFile::default()
+        });
         let whole_file_cb = std::rc::Rc::clone(&whole_file);
         let streamed = blob_url.is_none();
         let elem_cb = element.clone();
@@ -3145,13 +3238,24 @@ impl WebBackend {
                     Self::apply_rate(&elem_cb, elem_cb.default_playback_rate());
                     if streamed
                         && whole_file_cb.url.borrow().is_none()
+                        && !whole_file_cb.failed.get()
+                        && !whole_file_cb.started.get()
+                        && is_streamable_for_whole_file(&elem_cb.current_src())
                         && let Some(seconds) = pending_seek_cb.get()
-                        && seek_moves(elem_cb.current_time(), seconds)
-                        && !seek_reachable(&Self::seekable_ranges(&elem_cb), seconds)
                     {
-                        // As in `seek`: this server cannot seek the stream.
-                        Self::load_whole_file(&elem_cb, &pending_seek_cb, &whole_file_cb);
-                        return;
+                        let target = clamped_seek_secs(seconds, Some(elem_cb.duration()));
+                        if seek_moves(elem_cb.current_time(), target)
+                            && !seek_reachable_clamped(
+                                &Self::seekable_ranges(&elem_cb),
+                                seconds,
+                                Some(elem_cb.duration()),
+                            )
+                        {
+                            // As in `seek`: this server cannot seek the stream.
+                            pending_seek_cb.set(Some(target));
+                            Self::load_whole_file(&elem_cb, &pending_seek_cb, &whole_file_cb);
+                            return;
+                        }
                     }
                     if let Some(seconds) = pending_seek_cb.take()
                         && Self::apply_seek_to_element(&elem_cb, seconds)
@@ -3204,7 +3308,6 @@ impl WebBackend {
             None
         };
 
-        let pending_plays = std::rc::Rc::new(std::cell::Cell::new(0usize));
         let pending_resolve = std::rc::Rc::clone(&pending_plays);
         let resolve_closure =
             wasm_bindgen::closure::Closure::<dyn FnMut(wasm_bindgen::JsValue)>::new(
@@ -3248,6 +3351,50 @@ impl WebBackend {
                     }
                 },
             );
+
+        // A second handler pair for the whole-file post-swap play: it shares
+        // the pending counter and failure queue, so a blocked autoplay there
+        // surfaces exactly like a blocked first play.
+        {
+            let whole_pending = std::rc::Rc::clone(&pending_plays);
+            let whole_resolve =
+                wasm_bindgen::closure::Closure::<dyn FnMut(wasm_bindgen::JsValue)>::new(
+                    move |_val: wasm_bindgen::JsValue| {
+                        whole_pending.set(whole_pending.get().saturating_sub(1));
+                    },
+                );
+            let whole_pending_reject = std::rc::Rc::clone(&pending_plays);
+            let whole_failed = std::rc::Rc::clone(&load_failed);
+            let whole_queue = Arc::clone(&self.failure_queue);
+            let whole_repaint = self.repaint_cb.clone();
+            let whole_obj = object.to_string();
+            let whole_reject =
+                wasm_bindgen::closure::Closure::<dyn FnMut(wasm_bindgen::JsValue)>::new(
+                    move |err: wasm_bindgen::JsValue| {
+                        whole_pending_reject.set(whole_pending_reject.get().saturating_sub(1));
+                        let name =
+                            js_sys::Reflect::get(&err, &wasm_bindgen::JsValue::from_str("name"))
+                                .ok()
+                                .and_then(|v| v.as_string())
+                                .unwrap_or_default();
+                        if name == "NotAllowedError" || name == "NotSupportedError" {
+                            let failure = if name == "NotAllowedError" {
+                                MediaFailure::AutoplayBlocked
+                            } else {
+                                whole_failed.set(true);
+                                MediaFailure::LoadFailed
+                            };
+                            if let Ok(mut q) = whole_queue.lock() {
+                                q.push((whole_obj.clone(), generation, failure));
+                            }
+                            Self::notify_repaint(&whole_repaint);
+                        }
+                    },
+                );
+            *whole_file.play_resolve.borrow_mut() = Some(whole_resolve);
+            *whole_file.play_reject.borrow_mut() = Some(whole_reject);
+            *whole_file.audio_ctx.borrow_mut() = self.audio_ctx.clone();
+        }
 
         // From here the track owns the element and optional blob URL: dropping it
         // on an error path removes listeners/element and revokes or aborts the URL.
@@ -3437,21 +3584,39 @@ impl MediaBackend for WebBackend {
                 return;
             }
             track.pending_seek_secs.set(None);
-            if track.blob_url.is_none()
+            // Clamp first: a seek past a clip's duration ends the clip, it
+            // does not make an unreachable stream worth downloading whole.
+            let target = clamped_seek_secs(seconds, Some(track.element.duration()));
+            let streamed_whole = track.blob_url.is_none()
                 && track.whole_file.url.borrow().is_none()
-                && seek_moves(track.element.current_time(), seconds)
-                && !seek_reachable(&Self::seekable_ranges(&track.element), seconds)
+                && !track.whole_file.failed.get()
+                && is_streamable_for_whole_file(&track.element.current_src());
+            if streamed_whole && track.whole_file.started.get() {
+                // A whole-file download is already in flight: leave the
+                // newest target for it to apply, instead of seeking the
+                // unseekable stream underneath it.
+                track.pending_seek_secs.set(Some(target));
+                return;
+            }
+            if streamed_whole
+                && !track.whole_file.started.get()
+                && seek_moves(track.element.current_time(), target)
+                && !seek_reachable_clamped(
+                    &Self::seekable_ranges(&track.element),
+                    seconds,
+                    Some(track.element.duration()),
+                )
             {
                 // The server ignores byte ranges: seeking this stream would
                 // send it back to the start. Load the file whole and seek
                 // there once it is in; the position meanwhile stays put.
-                track.pending_seek_secs.set(Some(seconds));
+                track.pending_seek_secs.set(Some(target));
                 Self::load_whole_file(&track.element, &track.pending_seek_secs, &track.whole_file);
                 return;
             }
             // Browsers differ on whether seeking to the end of a paused element
             // fires `ended`; finish it here so the runtime always hears about it.
-            if Self::apply_seek_to_element(&track.element, seconds) {
+            if Self::apply_seek_to_element(&track.element, target) {
                 Some((object.to_owned(), track.generation))
             } else {
                 None
@@ -4012,10 +4177,40 @@ pub(crate) fn seek_reachable(ranges: &[(f64, f64)], target: f64) -> bool {
 }
 
 /// Whether the web player may load a file of `content_length` bytes (from the
-/// HTTP header, when sent) whole so it can seek in it.
+/// HTTP header) whole so it can seek in it. A missing length is not allowed:
+/// without a declared bound, a chunked or live body could be buffered into
+/// memory without limit.
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn whole_file_allowed(content_length: Option<f64>) -> bool {
-    content_length.is_none_or(|len| len.is_finite() && len <= WHOLE_FILE_MAX_BYTES)
+    content_length.is_some_and(|len| (0.0..=WHOLE_FILE_MAX_BYTES).contains(&len))
+}
+
+/// `seconds` clamped to a known `duration`, so a seek past the end of a clip
+/// (a slide longer than its media) is judged against the clip's real end.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn clamped_seek_secs(seconds: f64, duration: Option<f64>) -> f64 {
+    match duration {
+        Some(duration) if duration.is_finite() && duration >= 0.0 => seconds.min(duration),
+        _ => seconds,
+    }
+}
+
+/// [`seek_reachable`] with the target first clamped to `duration`.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn seek_reachable_clamped(
+    ranges: &[(f64, f64)],
+    target: f64,
+    duration: Option<f64>,
+) -> bool {
+    seek_reachable(ranges, clamped_seek_secs(target, duration))
+}
+
+/// Whether `url` names a streamed file worth reopening whole. An empty URL
+/// has nothing to fetch, and a blob or data URL is already in memory and
+/// seekable, so reopening it can only fail.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn is_streamable_for_whole_file(url: &str) -> bool {
+    !url.is_empty() && !url.starts_with("blob:") && !url.starts_with("data:")
 }
 
 /// Whether a track already playing `track_src` under an object id may serve a

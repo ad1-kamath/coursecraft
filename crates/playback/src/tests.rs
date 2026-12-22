@@ -1718,8 +1718,41 @@ fn cue_resume_stream_without_byte_ranges_cannot_seek_past_the_start() {
 }
 
 #[test]
+fn rel0190_f2_seek_past_duration_is_clamped_before_reachable_check() {
+    assert_eq!(crate::clamped_seek_secs(12.0, Some(10.0)), 10.0);
+    assert_eq!(crate::clamped_seek_secs(5.0, Some(10.0)), 5.0);
+    assert_eq!(crate::clamped_seek_secs(12.0, None), 12.0);
+    assert_eq!(crate::clamped_seek_secs(12.0, Some(f64::NAN)), 12.0);
+    assert!(crate::seek_reachable_clamped(
+        &[(0.0, 10.0)],
+        12.0,
+        Some(10.0)
+    ));
+    assert!(!crate::seek_reachable_clamped(
+        &[(0.0, 0.0)],
+        12.0,
+        Some(20.0)
+    ));
+}
+
+#[test]
+fn rel0190_f2_local_blob_and_data_urls_are_not_reopened_whole() {
+    assert!(!crate::is_streamable_for_whole_file("blob:file:///x"));
+    assert!(!crate::is_streamable_for_whole_file(
+        "data:video/mp4;base64,AAAA"
+    ));
+    assert!(!crate::is_streamable_for_whole_file(""));
+    assert!(crate::is_streamable_for_whole_file(
+        "https://example.com/clip.mp4"
+    ));
+    assert!(crate::is_streamable_for_whole_file("media/clip.mp4"));
+}
+
+#[test]
 fn cue_resume_whole_file_fallback_has_a_size_cap() {
-    assert!(crate::whole_file_allowed(None));
+    // A missing Content-Length no longer allows the download: without a
+    // declared bound a chunked or live body could fill memory unbounded.
+    assert!(!crate::whole_file_allowed(None));
     assert!(crate::whole_file_allowed(Some(500_978.0)));
     assert!(crate::whole_file_allowed(Some(crate::WHOLE_FILE_MAX_BYTES)));
     assert!(!crate::whole_file_allowed(Some(

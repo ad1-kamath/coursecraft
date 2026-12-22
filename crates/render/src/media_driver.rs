@@ -87,6 +87,13 @@ impl CaptionStore {
         self.entries.is_empty()
     }
 
+    /// Forget the named caption files, including remembered missing and
+    /// failed ones, so each is loaded again the next time it is needed.
+    pub fn invalidate(&mut self, paths: &[String]) {
+        self.entries
+            .retain(|path, _| !paths.iter().any(|picked| picked == path));
+    }
+
     /// Caption text active at `position_ms`, loading and parsing `path` once.
     ///
     /// A pending asset is retried next frame. A missing file or a parse error is
@@ -348,6 +355,7 @@ impl MediaDriver {
         picked: &[String],
         source: &dyn MediaSource,
     ) -> Vec<Input> {
+        self.captions.invalidate(picked);
         let files: std::collections::HashSet<_> = picked.iter().collect();
         let objects: Vec<_> = self
             .issues

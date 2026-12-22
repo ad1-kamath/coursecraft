@@ -187,7 +187,9 @@ fn m105_s4_review_html_is_self_contained_and_keeps_comments() {
     let html = file_text(&build, "review.html");
     assert!(html.contains("default-src 'none'"));
     assert!(html.contains("connect-src blob: data:"));
-    assert!(!html.contains("originalFetch(input"));
+    // The only pass-through to the real fetch is for local blob/data URLs
+    // (finding D4: the rest of the offline page must never reach it).
+    assert!(html.contains("return originalFetch(input, init);"));
     assert!(html.contains("Promise.reject"));
     let files =
         crate::build_package_standard_with_folders(&input, crate::PackageStandard::Review, &|_| {
@@ -715,6 +717,39 @@ fn rel0190_f1_missing_intermediate_parent_dotdot_still_conflicts_with_the_course
         "a sibling folder beside the course folder must stay publishable"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn rel0190_f2_review_page_never_tells_an_offline_reviewer_to_check_a_connection() {
+    let course = course_with_comment_and_audio("Offline words", "a.mp3");
+    let player_files = review_player();
+    let course_json = course.to_json().expect("course json");
+    let media = |src: &str| -> Option<Arc<[u8]>> {
+        (src == "a.mp3").then(|| Arc::from(b"AAAAAA".as_slice()))
+    };
+    let input = review_input(&course, &player_files, &course_json, &media);
+    let build = build_review_files(&input, &|_| None, &ReviewOptions::default()).expect("build");
+    let html = file_text(&build, "review.html");
+    assert!(
+        !html.contains("Check your connection"),
+        "an offline file:// page has no connection to check:\n{html}"
+    );
+    // The embedded wasm string is dropped once decoded, and a local blob or
+    // data URL fetch goes to the real fetch instead of the offline rejection.
+    assert!(
+        html.contains("__coursecraftReviewWasm = undefined"),
+        "the base64 wasm string must be released after decoding"
+    );
+    assert!(
+        html.contains("startsWith(\"blob:\")") && html.contains("startsWith(\"data:\")"),
+        "the review fetch must forward local blob/data URLs"
+    );
+    // Folder-picked sub-assets become data URLs for the sandboxed srcdoc
+    // frame, which cannot load the parent page's blob URLs in every browser.
+    assert!(
+        html.contains("readAsDataURL"),
+        "folder sub-assets must be converted for srcdoc embedding:\n{html}"
+    );
 }
 
 #[test]
