@@ -20,7 +20,7 @@ on:
       - 'scripts/review_browser_check.py'
       - '.github/workflows/review-browser.yml'
   push:
-    branches: [main, "release-check/**"]
+    branches: [main]
     paths:
       - 'examples/hello-course/**'
       - 'crates/publish/**'
