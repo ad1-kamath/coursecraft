@@ -2292,7 +2292,15 @@ fn push_table_nodes(
                 disabled: false,
                 current: false,
                 target: None,
-                rect: cell_rect(item.rect, &col_offsets, &row_offsets, row_index, column),
+                rect: cell_rect(
+                    item.rect,
+                    &col_offsets,
+                    &row_offsets,
+                    row_index,
+                    column,
+                    usize::from(cell.row_span.max(1)),
+                    usize::from(cell.col_span.max(1)),
+                ),
                 screen: false,
             });
         }
@@ -2306,13 +2314,24 @@ fn cell_rect(
     rows: &[(f32, f32)],
     row: usize,
     column: usize,
+    row_span: usize,
+    col_span: usize,
 ) -> Rect {
-    let Some((left, right)) = columns.get(column) else {
+    let Some((left, _)) = columns.get(column) else {
         return frame;
     };
-    let Some((top, bottom)) = rows.get(row) else {
+    let Some((top, _)) = rows.get(row) else {
         return frame;
     };
+    // A merged cell covers its whole span, not just its anchor column or row.
+    let last_column = column
+        .saturating_add(col_span.max(1).saturating_sub(1))
+        .min(columns.len().saturating_sub(1));
+    let last_row = row
+        .saturating_add(row_span.max(1).saturating_sub(1))
+        .min(rows.len().saturating_sub(1));
+    let right = columns.get(last_column).map_or(*left, |o| o.1);
+    let bottom = rows.get(last_row).map_or(*top, |o| o.1);
     Rect::from_min_max(
         egui::pos2(
             frame.left() + left * frame.width(),

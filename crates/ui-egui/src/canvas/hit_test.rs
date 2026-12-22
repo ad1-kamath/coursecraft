@@ -173,7 +173,11 @@ pub(crate) fn extend_table_cells(
     let before =
         crate::ui_state::table_cell_range(rows, columns.len(), anchor, editor.ui.table_cell_focus);
     if before.is_none() {
-        return false;
+        // The anchor row or column no longer exists (the table changed under
+        // it): drop the stale selection and keep the key, so Shift+Arrow does
+        // not fall through to nudging the whole table.
+        editor.ui.set_table_cell(None);
+        return true;
     }
     let mut focus = editor.ui.table_cell_focus.unwrap_or(anchor);
     loop {

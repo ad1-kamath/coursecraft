@@ -712,6 +712,7 @@ impl TableBorderAccumulator {
                 &self.inner_borders,
                 self.inner_explicit_none && !self.inner_inherited,
             ),
+            hide_style_edges: false,
         }
     }
 }

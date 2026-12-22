@@ -1432,7 +1432,7 @@ fn resolve_table(
         || coursecraft_course::Color("#000000".into()),
         |t| t.text.clone(),
     );
-    // Table-wide lines replace the style's grid.
+    // Table-wide lines replace the style's grid, as does hiding it (No Border).
     let style_edges = borders.is_empty();
     let resolved_rows = rows
         .iter()

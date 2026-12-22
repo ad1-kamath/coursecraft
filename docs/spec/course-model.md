@@ -551,6 +551,7 @@ A `table` is a grid of rich-text cells with fills and borders.
 | `cell.borders` | optional `{top?, right?, bottom?, left?}`, each `{color, width, dash?}` with the shape outline rules; a set edge draws over the table lines |
 | `cell.margins` | optional `{left, top, right, bottom}` space around the text in slide pixels, `0..=500`; omitted means 6 on every side |
 | `borders.outer` / `borders.inner` | optional `{color, width, dash?}` with the shape outline rules |
+| `borders.hide_style_edges` | when true, the style's own edges are hidden (Borders › No Border); omitted when false, so tables saved before it existed keep the style's edges |
 | `header_row` | the first row is the header; omitted when false |
 | `plain_header` | the header row keeps its cells' own look: no default bold text or accent wash; its meaning for assistive technology is unchanged, and a `style` still applies; omitted when false |
 | `total_row` | the last row is styled as a total row; omitted when false |
@@ -560,7 +561,7 @@ A `table` is a grid of rich-text cells with fills and borders.
 | `banded_columns` | every other body column takes the style's band look; omitted when false |
 | `style` | optional `{preset, color}`: a built-in look drawn in one `#RRGGBB` colour; omitted when unset |
 
-**Table styles.** `preset` is one of `grid`, `light1`, `light2`, `light3`, `medium1`, `medium2`, `medium3`, `dark1`, `dark2` (gallery order, light to dark). A style gives each cell a fill, a text colour, bold for the header and four edges, from tints and shades of `color` (`grid` uses the theme text colour). The cell's own `fill` and `borders` edges win over the style. The style's edges are used only when the table sets no `borders`. Without a style, a header row is bold and its unfilled cells get a 15 % theme-accent wash, unless `plain_header` is set (imports whose cells already store their exact look use it).
+**Table styles.** `preset` is one of `grid`, `light1`, `light2`, `light3`, `medium1`, `medium2`, `medium3`, `dark1`, `dark2` (gallery order, light to dark). A style gives each cell a fill, a text colour, bold for the header and four edges, from tints and shades of `color` (`grid` uses the theme text colour). The cell's own `fill` and `borders` edges win over the style. The style's edges are used only when the table sets no `borders` and `borders.hide_style_edges` is not set. Without a style, a header row is bold and its unfilled cells get a 15 % theme-accent wash, unless `plain_header` is set (imports whose cells already store their exact look use it).
 
 Non-finite or negative fractions are repaired to 0 and then normalised; an all-zero or empty list becomes equal fractions. Spans must stay inside the grid. Covered cells are kept in the JSON so every row still has one entry per column, but they are empty and are not drawn. Table borders honour the outline `dash` and `dash_pattern`. Text wraps inside the cell with 6 slide pixels of padding; a row keeps its fraction and overflowing text is clipped in the player and marked on the editor canvas. Rotation, flips, opacity, shadow and glow apply to the whole table. On the web the access layer emits a real table, with header-row cells as column headers, and keyboard focus treats the table as one stop. XLIFF and find/replace cover each cell's text.
 

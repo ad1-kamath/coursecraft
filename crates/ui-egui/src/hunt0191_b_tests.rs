@@ -118,7 +118,6 @@ fn table_rows(h: &TestHarness) -> Vec<coursecraft_course::TableRow> {
 /// and docs/ui/feature-parity.md say the Table section inserts and deletes on
 /// the selected range.
 #[test]
-#[ignore = "M108 Part B b5: break-it hunt finding B1"]
 fn hunt0191_b_properties_delete_row_ignores_selected_range() {
     let mut h = harness_from(table_course(4, 3));
     h.editor.ui.set_table_cell(Some((1, 0)));
@@ -136,7 +135,6 @@ fn hunt0191_b_properties_delete_row_ignores_selected_range() {
 }
 
 #[test]
-#[ignore = "M108 Part B b5: break-it hunt finding B1"]
 fn hunt0191_b_properties_insert_above_ignores_selected_range() {
     let mut h = harness_from(table_course(3, 3));
     h.editor.ui.set_table_cell(Some((1, 0)));
@@ -157,7 +155,6 @@ fn hunt0191_b_properties_insert_above_ignores_selected_range() {
 /// selected range, while Table Tools Shading and the Table section's Layout and
 /// Borders controls act on the whole range.
 #[test]
-#[ignore = "M108 Part B b5: break-it hunt finding B2"]
 fn hunt0191_b_properties_cell_fill_ignores_selected_range() {
     let mut h = harness_from(table_course(3, 3));
     h.editor.ui.set_table_cell(Some((0, 0)));
@@ -186,7 +183,6 @@ fn hunt0191_b_properties_cell_fill_ignores_selected_range() {
 /// end of the table (and Shift+Arrow then nudges the whole table instead of
 /// extending cells).
 #[test]
-#[ignore = "M108 Part B b5: break-it hunt finding B3"]
 fn hunt0191_b_properties_delete_row_leaves_stale_out_of_bounds_cell() {
     let mut h = harness_from(table_course(2, 2));
     h.editor.ui.set_table_cell(Some((1, 0)));
@@ -204,7 +200,6 @@ fn hunt0191_b_properties_delete_row_leaves_stale_out_of_bounds_cell() {
 }
 
 #[test]
-#[ignore = "M108 Part B b5: break-it hunt finding B3"]
 fn hunt0191_b_shift_arrow_with_stale_cell_nudges_table() {
     let mut h = harness_from(table_course(3, 3));
     h.editor.ui.set_table_cell(Some((2, 0)));
@@ -250,7 +245,6 @@ fn hunt0191_b_shift_arrow_with_stale_cell_nudges_table() {
 /// cell opens the inline editor on the base table and commits base cell text,
 /// bypassing the state-mode lock that disables the Table section.
 #[test]
-#[ignore = "M108 Part B b5: break-it hunt finding B4"]
 fn hunt0191_b_inline_cell_edit_mutates_base_table_in_edit_state_mode() {
     let mut h = harness_from(table_course(2, 2));
     assert!(
@@ -291,7 +285,6 @@ fn hunt0191_b_inline_cell_edit_mutates_base_table_in_edit_state_mode() {
 /// Finding: the Borders diagram exposes Inside horizontal / Inside vertical
 /// controls for a single merged cell, where they can never draw anything.
 #[test]
-#[ignore = "M108 Part B b5: break-it hunt finding B6"]
 fn hunt0191_b_border_controls_offer_inside_edges_for_a_single_merged_cell() {
     let mut h = harness_from(table_course(3, 3));
     assert!(
@@ -317,7 +310,6 @@ fn hunt0191_b_border_controls_offer_inside_edges_for_a_single_merged_cell() {
 /// Finding: the Borders diagram's tooltip ignores the table style's edges, so
 /// a Medium 2 table's visible white 2 px header edge reads "Top: none".
 #[test]
-#[ignore = "M108 Part B b5: break-it hunt finding B7"]
 fn hunt0191_b_border_diagram_ignores_style_edges() {
     let mut h = harness_from(table_course(2, 2));
     assert!(
@@ -375,7 +367,6 @@ fn hunt0191_b_delete_row_via_ribbon_on_range_works_baseline() {
 /// with one neighbour even when a multi-cell range is selected, instead of
 /// merging the selected range.
 #[test]
-#[ignore = "M108 Part B b5: break-it hunt finding B1"]
 fn hunt0191_b_properties_merge_right_ignores_selected_range() {
     let mut h = harness_from(table_course(3, 3));
     h.editor.ui.set_table_cell(Some((0, 0)));
@@ -398,7 +389,6 @@ fn hunt0191_b_properties_merge_right_ignores_selected_range() {
 /// borders exist, so on the default Medium 2 table (which starts with a style
 /// and no borders) No Border changes nothing that is drawn.
 #[test]
-#[ignore = "M108 Part B b5: break-it hunt finding B5"]
 fn hunt0191_b_no_border_leaves_table_style_edges() {
     let mut h = harness_from(table_course(2, 2));
     assert!(

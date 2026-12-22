@@ -930,8 +930,8 @@ fn table_border_diagram_click_on_a_drawn_edge_clears_it() {
     let left = egui::pos2(square.left(), square.top() + square.height() * 0.25);
     let tip = h.probe_tooltip(left).expect("edge tooltip");
     assert!(
-        tip.contains("Left: none"),
-        "missing edge says none, got {tip:?}"
+        tip.contains("Left: 2 px #FFFFFF, solid (from the table style)"),
+        "an edge the style draws is reported as drawn, got {tip:?}"
     );
 }
 

@@ -452,6 +452,11 @@ pub(super) fn table_set_borders(s: &mut Session, p: &Json) -> Result<Json> {
     if has_inner {
         borders.inner = inner;
     }
+    if has_outer || has_inner {
+        // Setting the table's own lines hands the grid back to them: with
+        // both cleared again the style's edges show as they did before.
+        borders.hide_style_edges = false;
+    }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
 }
@@ -616,6 +621,11 @@ pub(super) fn table_format_cells(s: &mut Session, p: &Json) -> Result<Json> {
     }
     let row_end = row.saturating_add(row_count).min(rows_len);
     let column_end = column.saturating_add(column_count).min(columns_len);
+    // Clearing every edge (Borders › No Border) also hides the edges the
+    // table style would otherwise draw in their place.
+    if border_set == Some(BorderSet::All) && line.is_none() {
+        t.borders.hide_style_edges = true;
+    }
     let owners = table_cell_owners(t.rows, columns_len);
     for r in row..row_end {
         for c in column..column_end {

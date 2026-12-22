@@ -247,6 +247,13 @@ pub(super) fn start_extra_inline_edit(
     editor.ui.inline_edit_live_rect = None;
 }
 
+/// Whether `editor` is in Edit-State Mode on this object's own custom state.
+fn editing_own_custom_state(editor: &Editor, slide_id: &str, object_id: &str) -> bool {
+    editor
+        .editing_custom_state()
+        .is_some_and(|s| s.slide_id == slide_id && s.object_id == object_id)
+}
+
 /// Enter in-place editing of a table cell.
 pub(super) fn start_table_cell_edit(
     editor: &mut Editor,
@@ -262,6 +269,11 @@ pub(super) fn start_table_cell_edit(
         return;
     };
     if object.locked {
+        return;
+    }
+    // A table's cells are shared by every state: Edit-State Mode locks them,
+    // on the canvas just as in Properties.
+    if editing_own_custom_state(editor, &slide_id, object_id) {
         return;
     }
     let ObjectKind::Table { rows, .. } = &object.kind else {
@@ -826,6 +838,11 @@ fn commit_inline_edit_inner(editor: &mut Editor) {
             }
         }
         coursecraft_course::ObjectKind::Table { rows, .. } => {
+            // An edit begun before Edit-State Mode must not land on the base
+            // table's cells either.
+            if editing_own_custom_state(editor, &edit.slide, &edit.object) {
+                return;
+            }
             let Some((row, column)) = edit.cell else {
                 return;
             };

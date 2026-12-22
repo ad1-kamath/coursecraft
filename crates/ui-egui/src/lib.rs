@@ -4985,6 +4985,36 @@ impl Editor {
         self.ui.zoom = self.zoom_out_level();
     }
 
+    /// Keep the selected table cell inside the selected table after a command
+    /// changed it (a deleted row or column can strand the old index).
+    fn clamp_table_cell_selection(&mut self) {
+        let Some(object_id) = self.selection.object.clone() else {
+            return;
+        };
+        let Some(slide) = self.session.course.slide(&self.selection.slide) else {
+            return;
+        };
+        let Some((object, _)) = slide.object(&object_id) else {
+            self.ui.set_table_cell(None);
+            return;
+        };
+        let coursecraft_course::ObjectKind::Table { columns, rows, .. } = &object.kind else {
+            return;
+        };
+        if rows.is_empty() || columns.is_empty() {
+            self.ui.set_table_cell(None);
+            return;
+        }
+        let last = (rows.len() - 1, columns.len() - 1);
+        let clamp = |cell: (usize, usize)| (cell.0.min(last.0), cell.1.min(last.1));
+        if let Some(cell) = self.ui.table_cell {
+            self.ui.table_cell = Some(clamp(cell));
+        }
+        if let Some(focus) = self.ui.table_cell_focus {
+            self.ui.table_cell_focus = Some(clamp(focus));
+        }
+    }
+
     /// Single place that calls `session.execute`.
     ///
     /// On `Err` it stores the error message in `ui.last_error` and returns `None`.
@@ -5013,6 +5043,7 @@ impl Editor {
                 }
                 self.ui.pending_undo_redo = matches!(id, "edit.undo" | "edit.redo");
                 self.select_created(id, &v);
+                self.clamp_table_cell_selection();
                 if self.session.revision != rev_before
                     && !self.ui.story_view
                     && !self.ui.master_view
@@ -5053,6 +5084,7 @@ impl Editor {
                 for (step, res) in steps.iter().zip(&results) {
                     self.select_created(&step.0, res);
                 }
+                self.clamp_table_cell_selection();
                 let is_undo_redo = steps
                     .iter()
                     .any(|(cmd, _)| matches!(cmd.as_str(), "edit.undo" | "edit.redo"));

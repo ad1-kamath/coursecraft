@@ -441,6 +441,9 @@ pub struct PropertiesState {
     pub table_inner_width: f32,
     /// The cell whose fill and text the inspector edits.
     pub table_cell: Option<(usize, usize)>,
+    /// The `(slide, object)` the cell buffers above were filled from, so moving
+    /// to the same cell coordinate on another table refills them.
+    pub table_cell_owner: Option<(String, String)>,
     pub table_cell_fill: String,
 
     // Accessibility buffers
@@ -719,6 +722,7 @@ impl Default for PropertiesState {
             table_inner_color: "#1F1F1F".into(),
             table_inner_width: 1.0,
             table_cell: None,
+            table_cell_owner: None,
             table_cell_fill: "#FFFFFF".into(),
             description: String::new(),
             decorative: false,

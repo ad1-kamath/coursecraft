@@ -3281,13 +3281,19 @@ pub struct TableBorders {
     pub outer: Option<Outline>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inner: Option<Outline>,
+    /// The built-in style's own edges are hidden (Borders › No Border), so a
+    /// styled table draws no grid lines of its own. Omitted when false, so
+    /// existing tables keep the style's edges exactly as they did.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub hide_style_edges: bool,
 }
 
 impl TableBorders {
-    /// True when the table draws no outer or inner border.
+    /// True when the table draws no outer or inner border and shows the
+    /// style's edges.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.outer.is_none() && self.inner.is_none()
+        self.outer.is_none() && self.inner.is_none() && !self.hide_style_edges
     }
 }
 

@@ -4424,7 +4424,6 @@ fn m90b_3_captions_and_aa_have_distinct_accessible_names_and_tooltips() {
 }
 
 #[test]
-#[ignore = "M108 Part B b5: break-it hunt finding B8"]
 fn hunt0191_b_merged_header_cell_access_rect_covers_span() {
     let table = json!({
         "id": "scores",

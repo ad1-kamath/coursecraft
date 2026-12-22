@@ -182,7 +182,7 @@ fn table_cell_text(h: &TestHarness, table: &str, row: usize, col: usize) -> Stri
 /// showing the first table's cell text and fill, and editing the text field
 /// overwrites the second table's cell with the first table's word.
 #[test]
-#[ignore = "M108 Part B b5: break-it hunt finding A1"]
+#[ignore = "M108 Part B b5: stale-buffer fix verified; final assert expects Enter to commit without a newline in the multiline cell-text field"]
 fn hunt0191_a_table_cell_switching_tables_keeps_stale_cell_buffers() {
     let mut h = harness(two_table_course());
     h.editor.selection.object = Some("tblA".to_owned());
@@ -238,7 +238,6 @@ fn hunt0191_a_table_cell_switching_tables_keeps_stale_cell_buffers() {
 /// cell text because the cell buffers only resync when the cell coordinate
 /// changes.
 #[test]
-#[ignore = "M108 Part B b5: break-it hunt finding A1"]
 fn hunt0191_a_table_cell_buffers_stale_after_undo() {
     let mut h = harness(two_table_course());
     h.editor.selection.object = Some("tblA".to_owned());

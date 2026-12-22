@@ -17,6 +17,9 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Validation now follows a question-bank draw slide's Show submit setting, so bank questions are neither flagged nor missed incorrectly.
 - Test course no longer reports freeform, drag-and-drop and similar questions as stuck when the player bar's Submit is on: its learners now answer those questions the way a learner could, including leaving a drag item correctly placed when a wrong drop would go straight home.
 - Properties fields no longer lose a typed value when you click another object or another Properties tab before confirming it, and confirming a field you did not change no longer writes the first selected object's value to every selected object (or detaches a slide or state from what it inherits).
+- Table controls in Properties now act on the whole selected cell range (insert, delete, merge and cell fill), cell text and fill no longer show the previous table's values after switching tables or undoing, and deleting rows or columns can no longer leave a cell selection pointing past the end of the table.
+- Borders › No Border on a styled table now also hides the edges the table style draws, in the editor, the player and exports; a single merged cell no longer offers inside border edges it cannot draw, and the border diagram now reports style edges it draws.
+- Table cells can no longer be edited on the canvas while editing a custom state, and a merged cell's screen-reader rectangle now covers its whole span.
 
 ## 0.19.0
 

@@ -6,8 +6,9 @@ use super::{
 use crate::panels::{PanelsState, Section};
 use crate::ribbon::contextual::{TablePen, resized};
 use coursecraft_course::{
-    Color, DashStyle, Object, ObjectKind, Outline, Rect, TABLE_CELL_MARGIN, TABLE_PRESETS,
-    TableBorders, TablePreset, TableRow, TableStyle, TextInsets, VAlign, table_cell_owners,
+    CellPlace, Color, DashStyle, Object, ObjectKind, Outline, Rect, TABLE_CELL_MARGIN,
+    TABLE_MAX_AXIS, TABLE_PRESETS, TableBorders, TablePreset, TableRow, TableStyle,
+    TableStyleOptions, TextInsets, VAlign, cell_look, table_cell_owners,
 };
 use egui::{
     Color32, DragValue, Painter, Pos2, Rect as ScreenRect, RichText, Sense, Stroke, Ui, pos2, vec2,
@@ -68,11 +69,19 @@ pub(super) fn show_table_controls(
                 .flatten()
                 .unwrap_or((r, c))
         });
-    if props.table_cell != resolved_cell {
-        props.table_cell = resolved_cell;
-        if let Some((row, column)) = resolved_cell
-            && let Some(cell) = rows.get(row).and_then(|line| line.cells.get(column))
-        {
+    // The buffers follow the cell's owner as well as its coordinate: the same
+    // coordinate on another table (or slide) is a different cell. They also
+    // follow the model text when it changes under them (undo, for one), as
+    // the shape-text sync does for every other object.
+    let cell_owner = resolved_cell.map(|_| (slide_id.to_owned(), object_id.to_owned()));
+    let identity_changed =
+        props.table_cell != resolved_cell || props.table_cell_owner != cell_owner;
+    props.table_cell = resolved_cell;
+    props.table_cell_owner = cell_owner;
+    if let Some((row, column)) = resolved_cell
+        && let Some(cell) = rows.get(row).and_then(|line| line.cells.get(column))
+    {
+        if identity_changed {
             props.text_body = cell.text.clone();
             props.text_size = cell.style.size;
             props.text_color = cell.style.color.0.clone();
@@ -85,6 +94,8 @@ pub(super) fn show_table_controls(
                 .fill
                 .as_ref()
                 .map_or_else(|| "#FFFFFF".into(), |fill| fill.0.clone());
+        } else if props.text_body != cell.text {
+            props.text_body = cell.text.clone();
         }
     }
 
@@ -103,6 +114,7 @@ pub(super) fn show_table_controls(
             table.columns.len(),
             rows.len(),
             resolved_cell,
+            resolved_cell.map(|_| target_range(&table, resolved_cell)),
             actions,
         );
     });
@@ -118,16 +130,32 @@ pub(super) fn show_table_controls(
                     show_color_field(ui, "", &mut props.table_cell_fill, "prop_table_cell_fill");
                 props.color_rect = Some(response.rect);
                 if is_committed(&response, ui) && valid_color {
+                    // Like Table Tools Shading, the fill covers the whole
+                    // selected range, not just its anchor cell.
+                    let (range_row, range_column, range_rows, range_columns) =
+                        target_range(&table, resolved_cell);
                     actions.push((
-                        "table.set_cell",
+                        "table.format_cells",
                         serde_json::json!({
                             "slide": slide_id,
                             "object": object_id,
-                            "row": row,
-                            "column": column,
+                            "row": range_row,
+                            "column": range_column,
+                            "rows": range_rows,
+                            "columns": range_columns,
                             "fill": props.table_cell_fill.trim(),
                         }),
                     ));
+                } else if !response.has_focus() {
+                    // Not being typed in: follow the model, so an undo (or any
+                    // other change) does not leave the old fill showing.
+                    let model_fill = cell
+                        .fill
+                        .as_ref()
+                        .map_or_else(|| "#FFFFFF".to_owned(), |fill| fill.0.clone());
+                    if props.table_cell_fill != model_fill {
+                        props.table_cell_fill = model_fill;
+                    }
                 }
             });
             let mut preview = None;
@@ -237,6 +265,9 @@ fn show_table_more(
 }
 
 /// Rows and Columns insert/delete controls of Properties › Object › Table.
+/// `cell_range` is the selected range as (row, column, rows, columns): every
+/// row or column it spans is inserted or deleted, as on the ribbon.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn show_table_rows_columns_controls(
     ui: &mut Ui,
     slide_id: &str,
@@ -244,10 +275,18 @@ pub(crate) fn show_table_rows_columns_controls(
     columns_len: usize,
     rows_len: usize,
     selected_cell: Option<(usize, usize)>,
+    cell_range: Option<(usize, usize, usize, usize)>,
     actions: &mut Vec<(&'static str, Json)>,
 ) {
     let has_cell = selected_cell.is_some();
     let select_cell_tip = crate::tl!("Select a table cell first");
+    let (range_row, range_column, range_rows, range_columns) = cell_range.unwrap_or((0, 0, 1, 1));
+    // One action per row or column, all at the same index, so the batch the
+    // panel runs is a single undo step (as the ribbon does).
+    let insert_row_count = range_rows.min(TABLE_MAX_AXIS.saturating_sub(rows_len).max(1));
+    let insert_column_count = range_columns.min(TABLE_MAX_AXIS.saturating_sub(columns_len).max(1));
+    let delete_row_count = range_rows.min(rows_len.saturating_sub(1));
+    let delete_column_count = range_columns.min(columns_len.saturating_sub(1));
 
     inspector_separator(ui);
     inspector_section_header(ui, "Rows");
@@ -269,33 +308,38 @@ pub(crate) fn show_table_rows_columns_controls(
             .add_enabled(has_cell, egui::Button::new(crate::tl!("Insert above")))
             .on_disabled_hover_text(select_cell_tip)
             .clicked()
-            && let Some((row, _)) = selected_cell
+            && selected_cell.is_some()
         {
-            actions.push((
-                "table.insert_row",
-                serde_json::json!({
-                    "slide": slide_id,
-                    "object": object_id,
-                    "index": row.min(rows_len),
-                }),
-            ));
+            for _ in 0..insert_row_count.max(1) {
+                actions.push((
+                    "table.insert_row",
+                    serde_json::json!({
+                        "slide": slide_id,
+                        "object": object_id,
+                        "index": range_row.min(rows_len),
+                    }),
+                ));
+            }
         }
         if ui
             .add_enabled(has_cell, egui::Button::new(crate::tl!("Insert below")))
             .on_disabled_hover_text(select_cell_tip)
             .clicked()
-            && let Some((row, _)) = selected_cell
+            && selected_cell.is_some()
         {
-            actions.push((
-                "table.insert_row",
-                serde_json::json!({
-                    "slide": slide_id,
-                    "object": object_id,
-                    "index": row.saturating_add(1).min(rows_len),
-                }),
-            ));
+            let index = range_row.saturating_add(range_rows.max(1)).min(rows_len);
+            for _ in 0..insert_row_count.max(1) {
+                actions.push((
+                    "table.insert_row",
+                    serde_json::json!({
+                        "slide": slide_id,
+                        "object": object_id,
+                        "index": index,
+                    }),
+                ));
+            }
         }
-        let can_delete_row = has_cell && rows_len > 1;
+        let can_delete_row = has_cell && rows_len > 1 && range_rows < rows_len;
         let delete_row_tip = if !has_cell {
             select_cell_tip
         } else {
@@ -305,16 +349,18 @@ pub(crate) fn show_table_rows_columns_controls(
             .add_enabled(can_delete_row, egui::Button::new(crate::tl!("Delete row")))
             .on_disabled_hover_text(delete_row_tip)
             .clicked()
-            && let Some((row, _)) = selected_cell
+            && selected_cell.is_some()
         {
-            actions.push((
-                "table.delete_row",
-                serde_json::json!({
-                    "slide": slide_id,
-                    "object": object_id,
-                    "index": row.min(rows_len.saturating_sub(1)),
-                }),
-            ));
+            for _ in 0..delete_row_count.max(1) {
+                actions.push((
+                    "table.delete_row",
+                    serde_json::json!({
+                        "slide": slide_id,
+                        "object": object_id,
+                        "index": range_row.min(rows_len.saturating_sub(1)),
+                    }),
+                ));
+            }
         }
     });
 
@@ -341,33 +387,40 @@ pub(crate) fn show_table_rows_columns_controls(
             .add_enabled(has_cell, egui::Button::new(crate::tl!("Insert left")))
             .on_disabled_hover_text(select_cell_tip)
             .clicked()
-            && let Some((_, column)) = selected_cell
+            && selected_cell.is_some()
         {
-            actions.push((
-                "table.insert_column",
-                serde_json::json!({
-                    "slide": slide_id,
-                    "object": object_id,
-                    "index": column.min(columns_len),
-                }),
-            ));
+            for _ in 0..insert_column_count.max(1) {
+                actions.push((
+                    "table.insert_column",
+                    serde_json::json!({
+                        "slide": slide_id,
+                        "object": object_id,
+                        "index": range_column.min(columns_len),
+                    }),
+                ));
+            }
         }
         if ui
             .add_enabled(has_cell, egui::Button::new(crate::tl!("Insert right")))
             .on_disabled_hover_text(select_cell_tip)
             .clicked()
-            && let Some((_, column)) = selected_cell
+            && selected_cell.is_some()
         {
-            actions.push((
-                "table.insert_column",
-                serde_json::json!({
-                    "slide": slide_id,
-                    "object": object_id,
-                    "index": column.saturating_add(1).min(columns_len),
-                }),
-            ));
+            let index = range_column
+                .saturating_add(range_columns.max(1))
+                .min(columns_len);
+            for _ in 0..insert_column_count.max(1) {
+                actions.push((
+                    "table.insert_column",
+                    serde_json::json!({
+                        "slide": slide_id,
+                        "object": object_id,
+                        "index": index,
+                    }),
+                ));
+            }
         }
-        let can_delete_col = has_cell && columns_len > 1;
+        let can_delete_col = has_cell && columns_len > 1 && range_columns < columns_len;
         let delete_col_tip = if !has_cell {
             select_cell_tip
         } else {
@@ -380,16 +433,18 @@ pub(crate) fn show_table_rows_columns_controls(
             )
             .on_disabled_hover_text(delete_col_tip)
             .clicked()
-            && let Some((_, column)) = selected_cell
+            && selected_cell.is_some()
         {
-            actions.push((
-                "table.delete_column",
-                serde_json::json!({
-                    "slide": slide_id,
-                    "object": object_id,
-                    "index": column.min(columns_len.saturating_sub(1)),
-                }),
-            ));
+            for _ in 0..delete_column_count.max(1) {
+                actions.push((
+                    "table.delete_column",
+                    serde_json::json!({
+                        "slide": slide_id,
+                        "object": object_id,
+                        "index": range_column.min(columns_len.saturating_sub(1)),
+                    }),
+                ));
+            }
         }
     });
 }
@@ -1160,11 +1215,47 @@ fn show_merge_split_controls(
         let sr = usize::from(cell.row_span.max(1));
         let sc = usize::from(cell.col_span.max(1));
         let can_split = sr > 1 || sc > 1;
-        let can_right = oc.saturating_add(sc) < t.columns.len()
-            && can_merge_range(&t.rows, &owners, or, oc, sr, sc.saturating_add(1));
-        let can_down = or.saturating_add(sr) < t.rows.len()
-            && can_merge_range(&t.rows, &owners, or, oc, sr.saturating_add(1), sc);
-        Some((t, or, oc, sr, sc, can_split, can_right, can_down))
+        // A range spanning more than one visible cell merges as the range
+        // itself; a single (possibly merged) cell grows by one neighbour.
+        let (rr, cc, rh, cw) = target_range(t, Some((r, c)));
+        let range_visible = {
+            let mut seen: Option<(usize, usize)> = None;
+            let mut many = false;
+            for gr in rr..rr.saturating_add(rh) {
+                for gc in cc..cc.saturating_add(cw) {
+                    let Some(owner) = owners
+                        .get(gr)
+                        .and_then(|line| line.get(gc))
+                        .copied()
+                        .flatten()
+                    else {
+                        continue;
+                    };
+                    match seen {
+                        None => seen = Some(owner),
+                        Some(first) if first != owner => many = true,
+                        Some(_) => {}
+                    }
+                }
+            }
+            many
+        };
+        let (right_rect, down_rect, can_right, can_down) = if range_visible {
+            let can = can_merge_range(&t.rows, &owners, rr, cc, rh, cw);
+            ((rr, cc, rh, cw), (rr, cc, rh, cw), can, can)
+        } else {
+            (
+                (or, oc, sr, sc.saturating_add(1)),
+                (or, oc, sr.saturating_add(1), sc),
+                oc.saturating_add(sc) < t.columns.len()
+                    && can_merge_range(&t.rows, &owners, or, oc, sr, sc.saturating_add(1)),
+                or.saturating_add(sr) < t.rows.len()
+                    && can_merge_range(&t.rows, &owners, or, oc, sr.saturating_add(1), sc),
+            )
+        };
+        Some((
+            t, or, oc, sr, sc, can_split, can_right, can_down, right_rect, down_rect,
+        ))
     });
 
     let (can_split, can_right, can_down) = merge_info
@@ -1188,17 +1279,18 @@ fn show_merge_split_controls(
             .add_enabled(can_right, egui::Button::new(crate::tl!("Merge right")))
             .on_disabled_hover_text(merge_tip)
             .clicked()
-            && let Some((t, or, oc, sr, sc, ..)) = merge_info
+            && let Some((t, .., right_rect, _)) = merge_info
         {
+            let (row, column, rows, columns) = right_rect;
             actions.push((
                 "table.merge",
                 json!({
                     "slide": t.slide_id,
                     "object": t.object_id,
-                    "row": or,
-                    "column": oc,
-                    "rows": sr,
-                    "columns": sc.saturating_add(1),
+                    "row": row,
+                    "column": column,
+                    "rows": rows,
+                    "columns": columns,
                 }),
             ));
         }
@@ -1206,17 +1298,18 @@ fn show_merge_split_controls(
             .add_enabled(can_down, egui::Button::new(crate::tl!("Merge down")))
             .on_disabled_hover_text(merge_tip)
             .clicked()
-            && let Some((t, or, oc, sr, sc, ..)) = merge_info
+            && let Some((t, .., down_rect)) = merge_info
         {
+            let (row, column, rows, columns) = down_rect;
             actions.push((
                 "table.merge",
                 json!({
                     "slide": t.slide_id,
                     "object": t.object_id,
-                    "row": or,
-                    "column": oc,
-                    "rows": sr.saturating_add(1),
-                    "columns": sc,
+                    "row": row,
+                    "column": column,
+                    "rows": rows,
+                    "columns": columns,
                 }),
             ));
         }
@@ -1298,6 +1391,8 @@ enum LineSource {
     TableOuter,
     /// The table's inner border.
     TableInner,
+    /// The table style's edge, where no table border replaces it.
+    TableStyle,
 }
 
 /// What the border diagram knows about one edge.
@@ -1318,9 +1413,130 @@ fn drawable(outline: &Outline) -> bool {
         && coursecraft_render::parse_color(&outline.color).is_some_and(|c| c.a() > 0)
 }
 
+/// The style's edges for a cell, as compose draws them: only where the
+/// table sets no borders of its own (or hides the style's). The text colour
+/// argument does not affect the edges.
+fn styled_cell_edges(
+    table: &SelectedTable,
+    row: usize,
+    column: usize,
+    rows: usize,
+    cols: usize,
+) -> [Option<Outline>; 4] {
+    if !table.borders.is_empty() {
+        return [None, None, None, None];
+    }
+    let Some(style) = &table.style else {
+        return [None, None, None, None];
+    };
+    let opts = TableStyleOptions {
+        header_row: table.header_row,
+        total_row: table.total_row,
+        first_column: table.first_column,
+        last_column: table.last_column,
+        banded_rows: table.banded_rows,
+        banded_columns: table.banded_columns,
+    };
+    cell_look(
+        style,
+        CellPlace::at(row, column, rows, cols, opts),
+        &Color("#000000".into()),
+    )
+    .edges
+    .map(|edge| edge.filter(drawable))
+}
+
+/// Whether the rectangle holds an inside horizontal or vertical edge: two
+/// different visible cells stacked or side by side. One merged cell covering
+/// the rectangle has neither, however tall or wide it spans.
+fn range_inside_edges(
+    owners: &[Vec<Option<(usize, usize)>>],
+    r0: usize,
+    c0: usize,
+    rh: usize,
+    cw: usize,
+) -> (bool, bool) {
+    let owner_at = |r: usize, c: usize| owners.get(r).and_then(|l| l.get(c)).copied().flatten();
+    let (mut horizontal, mut vertical) = (false, false);
+    for gr in r0..r0.saturating_add(rh) {
+        for gc in c0..c0.saturating_add(cw) {
+            let Some(owner) = owner_at(gr, gc) else {
+                continue;
+            };
+            if gr.saturating_add(1) < r0.saturating_add(rh)
+                && owner_at(gr.saturating_add(1), gc).is_some_and(|below| below != owner)
+            {
+                horizontal = true;
+            }
+            if gc.saturating_add(1) < c0.saturating_add(cw)
+                && owner_at(gr, gc.saturating_add(1)).is_some_and(|right| right != owner)
+            {
+                vertical = true;
+            }
+        }
+    }
+    (horizontal, vertical)
+}
+
+/// Aggregate found lines into edge states, keeping the inside edges only
+/// where the target holds more than one visible cell across that line.
+fn aggregated_edge_states(
+    table: &SelectedTable,
+    found: &[Option<Outline>; 6],
+    styled_found: &[Option<Outline>; 6],
+    own: &[bool; 6],
+    inside_h: bool,
+    inside_v: bool,
+) -> Vec<EdgeState> {
+    BorderEdge::ALL
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| match index {
+            4 => inside_h,
+            5 => inside_v,
+            _ => true,
+        })
+        .map(|(index, &edge)| EdgeState {
+            edge,
+            shown: found
+                .get(index)
+                .cloned()
+                .flatten()
+                .map(|o| (o, LineSource::Cell))
+                .or_else(|| {
+                    styled_found
+                        .get(index)
+                        .cloned()
+                        .flatten()
+                        .map(|o| (o, LineSource::TableStyle))
+                })
+                .or_else(|| {
+                    let rim = index < 4;
+                    let line = if rim {
+                        &table.borders.outer
+                    } else {
+                        &table.borders.inner
+                    };
+                    line.clone().filter(drawable).map(|o| {
+                        (
+                            o,
+                            if rim {
+                                LineSource::TableOuter
+                            } else {
+                                LineSource::TableInner
+                            },
+                        )
+                    })
+                }),
+            own: own.get(index).copied().unwrap_or(false),
+        })
+        .collect()
+}
+
 /// The edges of the selected cell, or of the whole table when no cell is
 /// selected, with the line each one shows: the cell's own, else the
-/// neighbouring cell's, else the table's outer or inner border.
+/// neighbouring cell's, else the table's outer or inner border, else the
+/// table style's edge where the style still draws it.
 fn border_edges(table: &SelectedTable, selected_cell: Option<(usize, usize)>) -> Vec<EdgeState> {
     let rows = table.rows.len();
     let cols = table.columns.len();
@@ -1344,13 +1560,17 @@ fn border_edges(table: &SelectedTable, selected_cell: Option<(usize, usize)>) ->
                 .map(|o| (o, LineSource::TableInner))
         }
     };
+    let styled_edges = |r: usize, c: usize| styled_cell_edges(table, r, c, rows, cols);
+    let inside_edges =
+        |r0: usize, c0: usize, rh: usize, cw: usize| range_inside_edges(&owners, r0, c0, rh, cw);
 
     if let Some((r, c)) = selected_cell {
         // A multi-cell range also has inside edges between its rows and
         // columns; aggregate them over the cells of the range.
         let (rr, cc, rh, cw) = target_range(table, selected_cell);
         if rh > 1 || cw > 1 {
-            let mut found: [Option<&Outline>; 6] = [None; 6];
+            let mut found: [Option<Outline>; 6] = [None, None, None, None, None, None];
+            let mut styled_found: [Option<Outline>; 6] = [None, None, None, None, None, None];
             let mut own = [false; 6];
             for gr in rr..rr.saturating_add(rh) {
                 for gc in cc..cc.saturating_add(cw) {
@@ -1391,30 +1611,26 @@ fn border_edges(table: &SelectedTable, selected_cell: Option<(usize, usize)>) ->
                             && slot.is_none()
                             && drawable(line)
                         {
+                            *slot = Some(line.clone());
+                        }
+                    }
+                    for (side, line) in styled_edges(gr, gc).into_iter().enumerate() {
+                        let Some(line) = line else {
+                            continue;
+                        };
+                        let Some(&index) = indices.get(side) else {
+                            continue;
+                        };
+                        if let Some(slot) = styled_found.get_mut(index)
+                            && slot.is_none()
+                        {
                             *slot = Some(line);
                         }
                     }
                 }
             }
-            return BorderEdge::ALL
-                .iter()
-                .enumerate()
-                .filter(|(index, _)| match index {
-                    4 => rh > 1,
-                    5 => cw > 1,
-                    _ => true,
-                })
-                .map(|(index, &edge)| EdgeState {
-                    edge,
-                    shown: found
-                        .get(index)
-                        .copied()
-                        .flatten()
-                        .map(|o| (o.clone(), LineSource::Cell))
-                        .or_else(|| table_line(index < 4)),
-                    own: own.get(index).copied().unwrap_or(false),
-                })
-                .collect();
+            let (inside_h, inside_v) = inside_edges(rr, cc, rh, cw);
+            return aggregated_edge_states(table, &found, &styled_found, &own, inside_h, inside_v);
         }
         let Some(cell) = cell_at((r, c)) else {
             return Vec::new();
@@ -1447,7 +1663,14 @@ fn border_edges(table: &SelectedTable, selected_cell: Option<(usize, usize)>) ->
                     .filter(|o| drawable(o))
                     .map(|o| (o.clone(), LineSource::Cell))
                     .or_else(|| neighbour.map(|o| (o.clone(), LineSource::Neighbour)))
-                    .or_else(|| table_line(rim.get(side).copied().unwrap_or(true)));
+                    .or_else(|| table_line(rim.get(side).copied().unwrap_or(true)))
+                    .or_else(|| {
+                        styled_edges(r, c)
+                            .get(side)
+                            .cloned()
+                            .flatten()
+                            .map(|o| (o, LineSource::TableStyle))
+                    });
                 Some(EdgeState {
                     edge,
                     shown,
@@ -1458,7 +1681,23 @@ fn border_edges(table: &SelectedTable, selected_cell: Option<(usize, usize)>) ->
     }
 
     // The whole table: rim sides, then the lines between rows and columns.
-    let mut found: [Option<&Outline>; 6] = [None; 6];
+    let (found, styled_found, own) = whole_table_aggregates(table);
+    let (inside_h, inside_v) = inside_edges(0, 0, rows, cols);
+    aggregated_edge_states(table, &found, &styled_found, &own, inside_h, inside_v)
+}
+
+/// Every drawn line of the whole table, aggregated by diagram edge: the
+/// cells' own lines, the style's, and which edges a cell stores itself.
+fn whole_table_aggregates(
+    table: &SelectedTable,
+) -> ([Option<Outline>; 6], [Option<Outline>; 6], [bool; 6]) {
+    let rows = table.rows.len();
+    let cols = table.columns.len();
+    let owners = table_cell_owners(&table.rows, cols);
+    let owner_at = |r: usize, c: usize| owners.get(r).and_then(|l| l.get(c)).copied().flatten();
+    let cell_at = |(r, c): (usize, usize)| table.rows.get(r).and_then(|l| l.cells.get(c));
+    let mut found: [Option<Outline>; 6] = [None, None, None, None, None, None];
+    let mut styled_found: [Option<Outline>; 6] = [None, None, None, None, None, None];
     let mut own = [false; 6];
     for r in 0..rows {
         for c in 0..cols {
@@ -1489,30 +1728,32 @@ fn border_edges(table: &SelectedTable, selected_cell: Option<(usize, usize)>) ->
                     && slot.is_none()
                     && drawable(line)
                 {
+                    *slot = Some(line.clone());
+                }
+            }
+            for (side, line) in styled_cell_edges(table, r, c, rows, cols)
+                .into_iter()
+                .enumerate()
+            {
+                let Some(line) = line else {
+                    continue;
+                };
+                let index = if rim.get(side).copied().unwrap_or(true) {
+                    side
+                } else if side % 2 == 0 {
+                    4
+                } else {
+                    5
+                };
+                if let Some(slot) = styled_found.get_mut(index)
+                    && slot.is_none()
+                {
                     *slot = Some(line);
                 }
             }
         }
     }
-    BorderEdge::ALL
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| match index {
-            4 => rows > 1,
-            5 => cols > 1,
-            _ => true,
-        })
-        .map(|(index, &edge)| EdgeState {
-            edge,
-            shown: found
-                .get(index)
-                .copied()
-                .flatten()
-                .map(|o| (o.clone(), LineSource::Cell))
-                .or_else(|| table_line(index < 4)),
-            own: own.get(index).copied().unwrap_or(false),
-        })
-        .collect()
+    (found, styled_found, own)
 }
 
 /// The two ends of an edge inside the diagram's square.
@@ -1655,6 +1896,7 @@ fn edge_description(state: &EdgeState) -> String {
         LineSource::Neighbour => Some(crate::tl!("from the neighbouring cell")),
         LineSource::TableOuter => Some(crate::tl!("from the table's outer border")),
         LineSource::TableInner => Some(crate::tl!("from the table's inner border")),
+        LineSource::TableStyle => Some(crate::tl!("from the table style")),
     };
     if let Some(from) = from {
         text.push_str(" (");
