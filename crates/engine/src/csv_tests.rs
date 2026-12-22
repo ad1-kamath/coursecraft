@@ -244,7 +244,7 @@ fn rows_of_only_commas_or_whitespace_are_skipped_as_blank() {
 }
 
 #[test]
-fn importing_2000_rows_completes_under_a_second() {
+fn importing_2000_rows_does_not_slow_down_quadratically() {
     let mut csv = String::from("type,question,choice1,choice2,correct\n");
     for i in 0..MAX_CSV_ROWS {
         csv.push_str(&format!("multiple_choice,Question {i}?,Alpha,Beta,1\n"));
@@ -258,7 +258,8 @@ fn importing_2000_rows_completes_under_a_second() {
     let unique: std::collections::HashSet<&str> = ids.iter().map(|v| v.as_str().unwrap()).collect();
     assert_eq!(unique.len(), MAX_CSV_ROWS);
     assert!(
-        elapsed.as_secs_f64() < 1.0,
-        "2000-row import took {elapsed:?}, expected < 1s"
+        // About 0.5 s here; the wide margin is for slow, busy CI machines.
+        elapsed.as_secs_f64() < 5.0,
+        "2000-row import took {elapsed:?}, expected < 5s"
     );
 }

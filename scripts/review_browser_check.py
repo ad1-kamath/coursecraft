@@ -91,10 +91,13 @@ def main():
     parser.add_argument("--browser", choices=["chrome", "edge", "firefox"], required=True)
     parser.add_argument("page", type=Path)
     parser.add_argument("--screenshot-on-failure")
+    parser.add_argument("--headed", action="store_true", help="Firefox: show a window")
     args = parser.parse_args()
     with sync_playwright() as browsers:
         if args.browser == "firefox":
-            browser = browsers.firefox.launch()
+            # Headless Firefox has no WebGL on a machine without a screen, so CI
+            # runs this one with a window, under xvfb-run.
+            browser = browsers.firefox.launch(headless=not args.headed)
         else:
             channel = "msedge" if args.browser == "edge" else "chrome"
             browser = browsers.chromium.launch(channel=channel)

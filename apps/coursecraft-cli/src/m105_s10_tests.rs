@@ -159,7 +159,9 @@ fn m105_s11_sample_review_round_merges() {
     let course_path = dir.join("course.json");
     std::fs::copy(examples.join("course.json"), &course_path).expect("copy sample course");
     let expected = std::fs::read_to_string(examples.join("expected-summary.txt"))
-        .expect("read expected summary");
+        .expect("read expected summary")
+        // Git may check text files out with CRLF on Windows.
+        .replace("\r\n", "\n");
     let csvs = [examples.join("ana.csv"), examples.join("ben.csv")];
 
     let (code, summary) =

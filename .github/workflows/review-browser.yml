@@ -64,14 +64,15 @@ jobs:
         run: |
           python3 -m pip install playwright
           python3 -m playwright install --with-deps firefox
+          sudo apt-get install -y xvfb libgl1-mesa-dri libegl1
       - name: Chrome (headless, file://)
         run: |
           python3 scripts/review_browser_check.py --browser chrome \
             target/review-copy/review.html \
             --screenshot-on-failure target/review-copy/failure-chrome.png
-      - name: Firefox (headless, file://)
+      - name: Firefox (virtual screen, file://)
         run: |
-          python3 scripts/review_browser_check.py --browser firefox \
+          xvfb-run -a python3 scripts/review_browser_check.py --browser firefox --headed \
             target/review-copy/review.html \
             --screenshot-on-failure target/review-copy/failure-firefox.png
       - uses: actions/upload-artifact@v7
