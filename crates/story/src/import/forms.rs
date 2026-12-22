@@ -911,21 +911,24 @@ fn words_at(scx: &SlideCx<'_>, el: &Item, depth: u8) -> String {
             return clip(p, 1_000);
         }
     }
-    for field in ["text", "fmtText"] {
-        let Some(raw) = el.child(field).map(Item::text) else {
-            continue;
-        };
+    // `text` counts where present, even when blank: a `fmtText` beside it is
+    // the stale label from before the text was cleared.
+    let field = if el.child("text").is_some() {
+        "text"
+    } else {
+        "fmtText"
+    };
+    if let Some(raw) = el.child(field).map(Item::text) {
         let t = raw.trim();
-        if t.is_empty() {
-            continue;
-        }
-        if !t.starts_with('<') {
-            return clip(t, 1_000);
-        }
-        if let Some(rich) = text::read(t, scx.palette, scx.fonts) {
-            let s = rich.text.trim();
-            if !s.is_empty() {
-                return clip(s, 1_000);
+        if !t.is_empty() {
+            if !t.starts_with('<') {
+                return clip(t, 1_000);
+            }
+            if let Some(rich) = text::read(t, scx.palette, scx.fonts) {
+                let s = rich.text.trim();
+                if !s.is_empty() {
+                    return clip(s, 1_000);
+                }
             }
         }
     }

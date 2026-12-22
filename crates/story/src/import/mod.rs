@@ -73,7 +73,7 @@ pub(crate) fn run(
     cx.slide_size = size;
     let variables = project::variables(&mut cx, story);
     project::media_library(&mut cx, story);
-    let masters = Masters::read(&pkg, &main);
+    let masters = Masters::read(&pkg, &main, &mut cx.report);
 
     let story_rels = pkg.rels(&main);
     let scene_defs = project::scenes(story);
@@ -101,9 +101,19 @@ pub(crate) fn run(
     let mut planned: Vec<(Place, Item)> = Vec::new();
     for (place, rid) in places {
         let Some(part) = story_rels.target(rid) else {
+            cx.report.note(
+                None,
+                NoteKind::Object,
+                "a slide listed in the project is missing its part reference and was left out",
+            );
             continue;
         };
         let Some(root) = xml_part(&pkg, part)? else {
+            cx.report.note(
+                None,
+                NoteKind::Object,
+                "a slide listed in the project has a missing part in the package and was left out",
+            );
             continue;
         };
         if planned.len() >= limits.max_slides {

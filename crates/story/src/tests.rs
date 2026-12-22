@@ -3677,7 +3677,6 @@ fn a_table_cell_with_an_empty_fill_and_custom_edges_draws_only_its_solid_rules()
 // ---------------- hunt0191 probes ----------------
 
 #[test]
-#[ignore = "M108 Part B b7: break-it hunt finding E1"]
 fn hunt0191_e_oval_callout_with_text_is_a_callout_shape() {
     use coursecraft_course::ShapeKind;
     let text = esc(
@@ -3709,7 +3708,6 @@ fn hunt0191_e_oval_callout_with_text_is_a_callout_shape() {
 }
 
 #[test]
-#[ignore = "M108 Part B b7: break-it hunt finding E4"]
 fn hunt0191_e_state_blank_text_with_stale_fmtext_clears_state_text() {
     let base = esc(
         r#"<Document><Content><Block><Span Text="Base"><Style FontSize="12" /></Span></Block></Content></Document>"#,
@@ -3735,7 +3733,6 @@ fn hunt0191_e_state_blank_text_with_stale_fmtext_clears_state_text() {
 }
 
 #[test]
-#[ignore = "M108 Part B b7: break-it hunt finding E5"]
 fn hunt0191_e_mc_choice_blank_text_ignores_stale_fmtext() {
     let blank = esc(r#"<Document><Content><Block><Span Text="" /></Block></Content></Document>"#);
     let stale =
@@ -3791,7 +3788,6 @@ fn hunt0191_e_master_object_trigger_on_a_layer_targets_its_own_layers_copy() {
 }
 
 #[test]
-#[ignore = "M108 Part B b7: break-it hunt finding E3"]
 fn hunt0191_e_state_no_fill_and_no_line_override_the_base_look() {
     let shapes = r#"<rect g="r1" name="Box"><loc l="10" t="10" r="210" b="110" /><bG><solidFill><clr><srgbClr val="FF0000" /></clr></solidFill><solidLine><clr><srgbClr val="0000FF" /></clr></solidLine></bG><stateLst><state name="Hover"><shapeLst><rect><loc l="0" t="0" r="200" b="100" /><bG><noFill /><noLine /></bG></rect></shapeLst></state></stateLst></rect>"#;
     let imported = import_story(&one_slide("", shapes), "T").unwrap();
@@ -3809,7 +3805,6 @@ fn hunt0191_e_state_no_fill_and_no_line_override_the_base_look() {
 }
 
 #[test]
-#[ignore = "M108 Part B b7: break-it hunt finding E2"]
 fn hunt0191_e_rect_callout_keeps_its_tail_tip() {
     use coursecraft_course::ShapeKind;
     let shapes = r#"<rectCallout g="c1" name="Note"><loc l="100" t="100" r="300" b="200" /><prstGeom><rectCallout><v x="0.8" y="1.12" /></rectCallout></prstGeom><plain>Hi</plain></rectCallout><roundRectCallout g="c2" name="Rounded"><loc l="100" t="250" r="300" b="350" /><prstGeom><roundRectCallout><v x="0.1" y="1.4" /></roundRectCallout></prstGeom><plain>Hi</plain></roundRectCallout>"#;
@@ -3917,7 +3912,6 @@ fn hunt0191_e_broken_master_package(master: &str, layout: &str, slide: &str) -> 
 }
 
 #[test]
-#[ignore = "M108 Part B b7: break-it hunt finding E9"]
 fn hunt0191_e_unreadable_master_or_layout_is_reported() {
     let good_master = r#"<master g="m1"><shapeLst><rect g="mb" name="Master Box"><loc l="10" t="10" r="110" b="60" /></rect></shapeLst></master>"#;
     let layout = r#"<layout g="l1" internalG="l2" name="L"><shapeLst /></layout>"#;
@@ -4007,7 +4001,6 @@ fn hunt0191_e_checkbox_multiple_response_keeps_choice_triggers() {
 }
 
 #[test]
-#[ignore = "M108 Part B b7: break-it hunt finding E10"]
 fn hunt0191_e_missing_slide_part_is_reported_not_silently_skipped() {
     let hash = md5_hex(PNG_1X1);
     let only_slide = format!(
@@ -4042,5 +4035,47 @@ fn hunt0191_e_missing_slide_part_is_reported_not_silently_skipped() {
         }),
         "the scene lists two slides but the second part is missing; the report must say so: {:?}",
         imported.report.notes
+    );
+}
+
+#[test]
+fn m108_b7_long_polyline_is_thinned_keeping_its_ends() {
+    let mut pts = String::new();
+    for i in 0..=3_000u32 {
+        let y = if i % 2 == 0 { 0.2 } else { 0.8 };
+        pts.push_str(&format!(r#"<pt x="{}" y="{y}" />"#, i as f32 / 3_000.0));
+    }
+    let shapes = format!(
+        r#"<freeForm g="f1" name="Squiggle"><loc l="0" t="0" r="300" b="100" /><bG><noFill /><solidLine><clr><srgbClr val="000000" /></clr></solidLine><lineStyle w="2" /></bG><pts>{pts}</pts></freeForm>"#
+    );
+    let imported = import_story(&one_slide("", &shapes), "T").unwrap();
+    let o = imported.course.scenes[0].slides[0]
+        .objects
+        .iter()
+        .find(|o| o.name == "Squiggle")
+        .expect("the long freeform is imported, thinned, not dropped");
+    let ObjectKind::Path { path } = &o.kind else {
+        panic!("a path, got {:?}", o.kind)
+    };
+    assert_eq!(
+        path.points.len(),
+        2_000,
+        "thinned to the model's point limit"
+    );
+    let (first, last) = (
+        path.points.first().expect("first point"),
+        path.points.last().expect("last point"),
+    );
+    assert!(
+        (first.x).abs() < 1e-6 && (first.y - 0.2).abs() < 1e-6,
+        "{first:?}"
+    );
+    assert!(
+        (last.x - 1.0).abs() < 1e-6 && (last.y - 0.2).abs() < 1e-6,
+        "{last:?}"
+    );
+    assert!(
+        path.points.iter().any(|p| p.y > 0.7),
+        "the zigzag shape survives the thinning"
     );
 }

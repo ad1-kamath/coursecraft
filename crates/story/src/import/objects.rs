@@ -591,8 +591,12 @@ fn object(cx: &mut Ctx<'_>, scx: &mut SlideCx<'_>, el: &Item) -> Option<Value> {
         "dial" => dial_kind(cx, scx, el)?,
         "checkBox" | "radio" => super::checkbox::label_kind(cx, scx, el),
         "line" | "arrow" => line_kind(scx, el),
-        "origOvalCallout" if rich(scx, el).is_none_or(|t| t.is_blank()) => {
-            if let Some((kind, frame)) = oval_callout(scx, el) {
+        "origOvalCallout" => {
+            // A bubble holding text becomes the model's oval callout shape, which
+            // carries its text; a blank one keeps the exact path outline.
+            if rich(scx, el).is_none_or(|t| t.is_blank())
+                && let Some((kind, frame)) = oval_callout(scx, el)
+            {
                 let mut obj = finish(cx, scx, el, kind);
                 if let Value::Object(m) = &mut obj {
                     m.insert("frame".into(), frame);
@@ -1496,7 +1500,29 @@ pub(crate) fn shape_kind(cx: &mut Ctx<'_>, scx: &SlideCx<'_>, el: &Item, shape: 
     if let Some(adjust) = block_arc_adjust(el, shape) {
         m.insert("adjust".into(), json!(adjust));
     }
+    if matches!(
+        shape,
+        "callout_rectangle" | "callout_rounded" | "callout_oval"
+    ) && let Some(tail) = callout_tail(el)
+    {
+        m.insert("adjust".into(), json!(tail));
+    }
     Value::Object(m)
+}
+
+/// A callout's tail tip from `prstGeom › …Callout › v`, as the model's adjustment
+/// pair (fractions of the frame, the tip may lie outside it). Both coordinates
+/// must be present and finite.
+fn callout_tail(el: &Item) -> Option<Vec<f32>> {
+    let v = el
+        .child("prstGeom")?
+        .elements()
+        .find_map(|geom| geom.child("v"))?;
+    let (x, y) = (num_f32(v, "x")?, num_f32(v, "y")?);
+    if !(x.is_finite() && y.is_finite()) {
+        return None;
+    }
+    Some(vec![x.clamp(-2.0, 3.0), y.clamp(-2.0, 3.0)])
 }
 
 /// A block arc's band and sweep from `prstGeom › blockArc`, as the model's
@@ -2043,17 +2069,39 @@ pub(crate) fn vector_kind(scx: &SlideCx<'_>, el: &Item) -> Option<Value> {
     Some(Value::Object(m))
 }
 
+/// Thin a polyline over the model's point limit down to that limit, evenly
+/// spaced (as [`fit_points`] thins a vector figure) and keeping both ends, so
+/// the shape is kept rather than dropped when the course is validated.
+fn thin_polyline(points: &[(f32, f32)]) -> Vec<(f32, f32)> {
+    let n = points.len();
+    if n <= MAX_PATH_POINTS || n < 2 {
+        return points.to_vec();
+    }
+    let last = n.saturating_sub(1);
+    let span = MAX_PATH_POINTS.saturating_sub(1);
+    (0..MAX_PATH_POINTS)
+        .filter_map(|i| {
+            let at = (i.saturating_mul(last).saturating_add(span / 2)) / span;
+            points.get(at).copied()
+        })
+        .collect()
+}
+
 /// A freeform drawn as straight segments (`pts/pt`, each point a `0..=1` fraction
 /// of the object's frame), such as a feedback layout's check mark. Open unless it
 /// has a fill; the line style gives the outline.
 fn polyline_kind(scx: &SlideCx<'_>, el: &Item) -> Option<Value> {
-    let points: Vec<Value> = el
+    let raw: Vec<(f32, f32)> = el
         .child("pts")?
         .children("pt")
         .take(20_000)
         .filter_map(|p| Some((num_f32(p, "x")?, num_f32(p, "y")?)))
         .filter(|(x, y)| x.is_finite() && y.is_finite())
-        .map(|(x, y)| json!({ "x": x.clamp(0.0, 1.0), "y": y.clamp(0.0, 1.0) }))
+        .map(|(x, y)| (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0)))
+        .collect();
+    let points: Vec<Value> = thin_polyline(&raw)
+        .into_iter()
+        .map(|(x, y)| json!({ "x": x, "y": y }))
         .collect();
     if points.len() < 2 {
         return None;
@@ -2132,7 +2180,13 @@ fn fit_points(f: &mut Figure) {
     }
     let ends: Vec<(f32, f32)> = f.chain.iter().copied().step_by(3).collect();
     let step = ends.len().div_ceil(MAX_PATH_POINTS / 3).max(1);
-    let kept: Vec<(f32, f32)> = ends.into_iter().step_by(step).collect();
+    let mut kept: Vec<(f32, f32)> = ends.iter().copied().step_by(step).collect();
+    // Sampling can miss the figure's last end; keep it, as both ends are the shape.
+    if let Some(&last) = ends.last()
+        && kept.last() != Some(&last)
+    {
+        kept.push(last);
+    }
     let mut chain = Vec::with_capacity(kept.len().saturating_mul(3));
     for (i, p) in kept.iter().enumerate() {
         match chain.last().copied() {

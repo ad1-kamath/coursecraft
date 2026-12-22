@@ -60,6 +60,11 @@ pub(crate) fn apply_normal_state(scx: &SlideCx<'_>, el: &Item, kind: &mut Value)
             }
             if let Some(o) = outline(copy.child("bG"), scx.palette) {
                 k.insert("outline".into(), o);
+            } else if copy
+                .child("bG")
+                .is_some_and(|bg| bg.child("noLine").is_some())
+            {
+                k.remove("outline");
             }
             if let Some(t) = rich(scx, copy) {
                 let mut text = shape_text(t, el, placeholder(scx, el));
@@ -151,6 +156,22 @@ fn state_overrides(
     let base_type = base_kind
         .and_then(|k| k.get("type"))
         .and_then(Value::as_str);
+    // A state's `noFill` is a fill of its own: transparent, clearing any picture
+    // or gradient style the base shape carries.
+    if base_type == Some("shape") && matches!(fill(copy.child("bG"), scx.palette), Some(None)) {
+        let has_style = base_kind.and_then(|k| k.get("fill_style")).is_some();
+        if has_style
+            || base_kind
+                .and_then(|k| k.get("fill"))
+                .and_then(Value::as_str)
+                != Some("#00000000")
+        {
+            def.insert("fill".into(), json!("#00000000"));
+        }
+        if has_style {
+            def.insert("clear_fill_style".into(), json!(true));
+        }
+    }
     if base_type == Some("shape")
         && let Some(Some(c)) = fill(copy.child("bG"), scx.palette)
     {
@@ -189,6 +210,15 @@ fn state_overrides(
     {
         def.insert("outline".into(), o);
     }
+    // A state's `noLine` removes the base outline rather than inheriting it.
+    if base_type == Some("shape")
+        && copy
+            .child("bG")
+            .is_some_and(|bg| bg.child("noLine").is_some())
+        && base_kind.and_then(|k| k.get("outline")).is_some()
+    {
+        def.insert("clear_outline".into(), json!(true));
+    }
     let base_text = match base_type {
         Some("shape") => base_kind
             .and_then(|k| k.get("text"))
@@ -196,10 +226,12 @@ fn state_overrides(
         _ => base_kind.and_then(|k| k.get("text")),
     };
     // A copy whose formatted text is empty shows no text (a visited button that
-    // swaps its number for a tick, say).
+    // swaps its number for a tick, say). A blank `text` element is that empty
+    // formatted text even beside a stale `fmtText` (which counts only where
+    // there is no `text`), so its presence clears the text too.
     if matches!(base_type, Some("shape" | "text"))
         && rich(scx, copy).is_none()
-        && formatted_text(copy)
+        && (formatted_text(copy) || copy.child("text").is_some())
         && copy
             .child("plain")
             .is_some_and(|p| p.text().trim().is_empty())
@@ -259,6 +291,7 @@ fn state_overrides(
 
 /// Whether `copy` stores formatted text (paragraphs or a text document), not
 /// only the plain text a state copy keeps when its look follows Normal.
+/// `fmtText` counts only where there is no `text` (see [`rich`]).
 fn formatted_text(copy: &Item) -> bool {
     copy.child("parLst")
         .is_some_and(|pl| pl.elements().next().is_some())

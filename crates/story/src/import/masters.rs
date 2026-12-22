@@ -87,7 +87,7 @@ pub(crate) fn with_background(mut slide: Value, background: &Background) -> Valu
 }
 
 impl Masters {
-    pub(crate) fn read(pkg: &Package, story_part: &str) -> Self {
+    pub(crate) fn read(pkg: &Package, story_part: &str, report: &mut crate::ImportReport) -> Self {
         let mut list = Vec::new();
         let mut by_layout = HashMap::new();
         let mut master_parts = Vec::new();
@@ -98,6 +98,13 @@ impl Masters {
             .into_iter()
             .find(|r| r.kind() == "theme");
         if let Some(theme) = theme {
+            if soft_part(pkg, &theme.target).is_none() {
+                report.note(
+                    None,
+                    NoteKind::Object,
+                    "the theme part could not be read, so the masters' theme colours and fonts were left out",
+                );
+            }
             for rel in pkg
                 .rels(&theme.target)
                 .list
@@ -106,6 +113,11 @@ impl Masters {
                 .take(200)
             {
                 let Some(master) = soft_part(pkg, &rel.target) else {
+                    report.note(
+                        None,
+                        NoteKind::Object,
+                        "a slide master could not be read, so its objects, theme colours and fonts were left out",
+                    );
                     continue;
                 };
                 let palette = Palette::from_master(&master);
@@ -139,6 +151,12 @@ impl Masters {
                                 .or_insert((idx, bg.clone(), li));
                         }
                         layout_parts.push(layout);
+                    } else {
+                        report.note(
+                            None,
+                            NoteKind::Object,
+                            "a slide layout could not be read, so its objects were left out",
+                        );
                     }
                 }
             }

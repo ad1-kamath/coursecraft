@@ -403,16 +403,18 @@ fn choice_text(scx: &SlideCx<'_>, r: &Radio) -> String {
     if !plain.is_empty() {
         return plain.chars().take(1_000).collect();
     }
-    let fields = [
-        r.first::<Text>().map(Element::text),
-        r.first::<FmtText>().map(Element::text),
-    ];
-    for field in fields.into_iter().flatten() {
-        if let Some(t) = text::read(&field, scx.palette, scx.fonts) {
-            let t = t.text.trim().to_string();
-            if !t.is_empty() {
-                return t.chars().take(1_000).collect();
-            }
+    // `text` counts where present, even when it is a blank document: a
+    // `fmtText` beside it is the stale label from before it was cleared.
+    let field = r
+        .first::<Text>()
+        .map(Element::text)
+        .or_else(|| r.first::<FmtText>().map(Element::text));
+    if let Some(field) = field
+        && let Some(t) = text::read(&field, scx.palette, scx.fonts)
+    {
+        let t = t.text.trim().to_string();
+        if !t.is_empty() {
+            return t.chars().take(1_000).collect();
         }
     }
     // The text may live only in the Normal state's copy, directly or in the radio

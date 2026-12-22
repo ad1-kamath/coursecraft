@@ -24,6 +24,14 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - A stretched picture inside a designer frame now fills the frame opening squeezed, instead of being cropped.
 - The editor timeline now shows the same poses as the player when a trigger and a timed path start together, a path starting at the slide's end no longer moves its object, and an entrance that starts after the slide ends no longer starts chained paths.
 - The text contrast check no longer passes faded text boxes whose fill is drawn translucent, and the font picker previews a substituted font the way the canvas draws it.
+- Importing a `.story` file no longer loses an oval speech bubble that holds text: it now comes in as an oval callout with its text.
+- Imported rectangular and rounded callouts now keep where their tail points, instead of always pointing at the default spot.
+- An object state that removes its fill or its outline now shows that way after import, instead of keeping the Normal fill and outline.
+- A state whose label was cleared now shows no label in that state, instead of the Normal label.
+- Multiple-choice and form choices whose label was cleared no longer show the old label after import.
+- If a master, layout or theme part of a `.story` file cannot be read, the import report now says its objects, colours and fonts were left out.
+- If a slide part is missing from a `.story` package, the import report now says that slide was left out instead of silently importing one slide fewer.
+- A freeform drawing with very many points now imports thinned to the point limit, keeping its shape and both ends, instead of being dropped.
 
 ## 0.19.0
 
