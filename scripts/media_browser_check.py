@@ -30,6 +30,8 @@ from playwright.sync_api import expect, sync_playwright
 CUE_MS = 3000
 TRIM_START_MS = 8000
 REVIEWER = "Ada Reviewer"
+NEXT_TRIM_BUTTON = "Next: trimmed clip"
+NEXT_PDF_BUTTON = "Next: PDF"
 
 MIME_TYPES = {
     **SimpleHTTPRequestHandler.extensions_map,
@@ -190,6 +192,13 @@ def press(locator):
         locator.evaluate("el => el.click()")
 
 
+def wait_for_button(page, name, within=None):
+    host = within if within is not None else page
+    expect(host.get_by_role("button", name=name, exact=True).first).to_be_attached(
+        timeout=60000
+    )
+
+
 def click_button(page, name, within=None):
     host = within if within is not None else page
     press(host.get_by_role("button", name=name, exact=True).first)
@@ -206,17 +215,42 @@ def type_into(page, locator, text):
     page.keyboard.type(text)
 
 
-def wait_advances(page, by=1.0, timeout_ms=20000):
-    """Poll until the video has played at least `by` seconds further."""
+def wait_advances(page, by=1.0, min_time=None, timeout_ms=20000):
+    """Poll until the video has played at least `by` seconds further.
+
+    When `min_time` is given (captured before clicking Close or Save), any
+    drop below `min_time` fails immediately so a restart from 0.0 cannot
+    pass by playing forward from the beginning.
+    """
     state = video_state(page)
     assert state is not None, "no video element"
-    page.wait_for_function(
-        """({base, by}) => {
+    if min_time is not None:
+        assert state["time"] >= min_time, (
+            f"video restarted before advancing: time={state['time']:.2f}s"
+            f" < min_time={min_time:.2f}s ({state})"
+        )
+        base = max(state["time"], min_time)
+    else:
+        base = state["time"]
+    handle = page.wait_for_function(
+        """({target, minTime}) => {
             const video = [...document.querySelectorAll('video')].pop();
-            return !!video && !video.paused && video.currentTime >= base + by;
+            if (!video) return null;
+            if (minTime !== null && video.currentTime < minTime) {
+                return {ok: false, time: video.currentTime, paused: video.paused};
+            }
+            if (!video.paused && video.currentTime >= target) {
+                return {ok: true, time: video.currentTime};
+            }
+            return null;
         }""",
-        arg={"base": state["time"], "by": by},
+        arg={"target": base + by, "minTime": min_time},
         timeout=timeout_ms,
+    )
+    outcome = handle.json_value()
+    assert outcome and outcome.get("ok"), (
+        f"video restarted while advancing: time={outcome.get('time', -1):.2f}s"
+        f" < min_time={min_time:.2f}s (target={base + by:.2f}s)"
     )
 
 
@@ -309,7 +343,7 @@ def check_comments(page):
 
     # Close on the pop-up resumes from the cue.
     click_button(page, "Close")
-    wait_advances(page, by=1.0)
+    wait_advances(page, by=1.0, min_time=CUE_MS / 1000 - 0.6)
 
     # While playing: the box leaves the video visible and pauses it;
     # Save shows the pin and playback continues.
@@ -318,11 +352,11 @@ def check_comments(page):
     expect.poll(lambda: (video_state(page) or {}).get("paused"), timeout=30000).to_be_truthy()
     state = video_state(page)
     assert state is not None and state["visible"], f"video hidden by comment box: {state}"
-    wait_still_paused(page, seconds=1.2)
+    paused_state = wait_still_paused(page, seconds=1.2)
     save_comment(page, host)
     pin = host.get_by_role("button", name=re.compile("^Comment 1 by Ada Reviewer"))
     expect(pin).to_be_attached(timeout=30000)
-    wait_advances(page, by=1.0)
+    wait_advances(page, by=1.0, min_time=max(0.0, paused_state["time"] - 0.6))
 
     # Learner already paused: Save must not resume playback.
     click_button(page, "Pause")
@@ -349,7 +383,7 @@ def check_trim(page):
         )
 
     expect.poll(at_trim, timeout=60000).to_be_truthy()
-    wait_advances(page, by=0.8)
+    wait_advances(page, by=0.8, min_time=TRIM_START_MS / 1000 - 1.0)
 
 
 def check_pdf(page):
@@ -365,7 +399,7 @@ def check_cue_pop(page):
     expect(close).to_be_attached(timeout=60000)
     at_cue(page)
     click_button(page, "Close")
-    wait_advances(page, by=1.0)
+    wait_advances(page, by=1.0, min_time=CUE_MS / 1000 - 0.6)
 
 
 def review_flow(page, review_page, video_ok):
@@ -376,14 +410,16 @@ def review_flow(page, review_page, video_ok):
         expect(close).to_be_attached(timeout=60000)
         at_cue(page)
         check_comments(page)
-        click_button(page, "Next slide")
+        click_button(page, NEXT_TRIM_BUTTON)
+        wait_for_button(page, NEXT_PDF_BUTTON)
         check_trim(page)
-        click_button(page, "Next slide")
+        click_button(page, NEXT_PDF_BUTTON)
     else:
         print("  NOTE: this browser cannot play H.264; skipping the video"
               " parts and checking the PDF slide only", flush=True)
-        click_button(page, "Next slide")
-        click_button(page, "Next slide")
+        click_button(page, NEXT_TRIM_BUTTON)
+        wait_for_button(page, NEXT_PDF_BUTTON)
+        click_button(page, NEXT_PDF_BUTTON)
     check_pdf(page)
     print("  review copy ok", flush=True)
 
@@ -399,21 +435,26 @@ def web_flow(page, web_dir, support_ranges, video_ok, browser_name):
         page.goto(f"{origin}/index.html")
         click_button(page, "Play")
         check_cue_pop(page)
-        click_button(page, "Next slide")
+        click_button(page, NEXT_TRIM_BUTTON)
+        wait_for_button(page, NEXT_PDF_BUTTON)
         check_trim(page)
     print(f"  web package ({mode}) ok", flush=True)
 
 
 def check(page, review_page, web_dir, browser_name):
     # Playwright's Firefox build may have no H.264 decoder. Ask the
-    # browser itself; an empty answer means the video parts cannot run
-    # here, which is reported, never silent.
+    # browser itself for clip.mp4's codec (High level 1.2 + AAC-LC); only
+    # Firefox may skip the video parts when H.264 is unavailable.
     playable = page.evaluate(
         """() => document.createElement('video')
-            .canPlayType('video/mp4; codecs="avc1.64001e, mp4a.40.2"')"""
+            .canPlayType('video/mp4; codecs="avc1.64000c, mp4a.40.2"')"""
     )
     video_ok = bool(playable)
     if not video_ok:
+        assert browser_name == "firefox", (
+            f"{browser_name} reports no H.264 support (canPlayType={playable!r}); "
+            "only Firefox may skip video checks"
+        )
         print(f"NOTE: {browser_name} reports no H.264 support "
               f"(canPlayType={playable!r}); video parts will be skipped"
               " with a note, the PDF part still runs", flush=True)
