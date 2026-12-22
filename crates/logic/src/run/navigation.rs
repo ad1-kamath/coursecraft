@@ -150,7 +150,12 @@ impl<'c> Player<'c> {
         self.st.cue_layers.clear();
         self.st.muted_videos.clear();
         self.st.video_ended_once.clear();
+        let bg_epoch = self.st.epoch;
         self.resume_background_paused_by_video_window(out);
+        if self.st.exited || self.st.epoch != bg_epoch {
+            q.clear();
+            return;
+        }
 
         self.drop_zoom(out);
         self.st.epoch = self.st.epoch.wrapping_add(1);
@@ -355,7 +360,12 @@ impl<'c> Player<'c> {
                 }
             }
             self.resume_media_paused_by_video_window(false, out);
+            let bg_epoch = self.st.epoch;
             self.resume_background_paused_by_video_window(out);
+            if self.st.exited || self.st.epoch != bg_epoch {
+                q.clear();
+                return;
+            }
             let lb = Lightbox {
                 slide: idx,
                 base_slide: self.st.slide,
@@ -418,7 +428,12 @@ impl<'c> Player<'c> {
                     op: MediaOp::Stop,
                 });
             }
+            let bg_epoch = self.st.epoch;
             self.resume_background_paused_by_video_window(out);
+            if self.st.exited || self.st.epoch != bg_epoch {
+                q.clear();
+                return;
+            }
             if let Some(old) = old {
                 out.push(Effect::LightboxClosed { slide: old });
             }
@@ -644,7 +659,11 @@ impl<'c> Player<'c> {
         self.st.video_ended_once = lb.base_video_ended_once;
         self.check_intersections(&mut Queue::new());
         if resume_media {
+            let epoch = self.st.epoch;
             self.resume_background_paused_by_video_window(out);
+            if self.st.exited || self.st.epoch != epoch {
+                return;
+            }
             let playing: Vec<String> = self
                 .st
                 .media_playback
@@ -653,11 +672,23 @@ impl<'c> Player<'c> {
                 .map(|(object, _)| object.clone())
                 .collect();
             for object in playing {
+                if self.st.exited || self.st.epoch != epoch {
+                    return;
+                }
+                if self.st.media_playback.get(&object) != Some(&MediaPlaybackState::Playing) {
+                    continue;
+                }
+                if self.materialize_held_end(&object, out) {
+                    continue;
+                }
                 out.push(Effect::Media {
                     object: object.clone(),
                     op: MediaOp::Play,
                 });
                 self.release_pending_seek(&object, out);
+            }
+            if self.st.exited || self.st.epoch != epoch {
+                return;
             }
             // The learner's pause ended when the lightbox opened, so media it was
             // holding resumes now (unless the author's hold still applies).

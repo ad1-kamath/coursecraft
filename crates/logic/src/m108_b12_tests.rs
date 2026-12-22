@@ -479,3 +479,416 @@ fn m108_b12_suspend_keeps_its_format_with_a_kept_end_pending() {
     let fx = q.handle(&Input::PlayerResume);
     assert!(!fx_has(&fx, &media_fx("vid", MediaOp::Play)), "{fx:?}");
 }
+
+/// Course builder for re-entrant `media_ends` tests: slide `s1` has two base
+/// media objects (`a_vid`, `b_vid`), a video window (`vidwin`), two holding
+/// layers (`l_hold`, `l_hold2`), and buttons to play both, hold/unhold, jump
+/// to `s2`, open lightbox `s2`, or exit; slides `s2` and `s3` are targets.
+fn reentrant_course(
+    trigger_object: &str,
+    trigger_action: serde_json::Value,
+    bg_loop: Option<bool>,
+) -> Course {
+    let mut root = json!({
+        "schema_version": 1,
+        "id": "m108-b12-reentrant",
+        "title": "Reentrant held ends",
+        "variables": [{ "name": "hits", "value": 0 }],
+        "scenes": [{ "id": "sc", "title": "Scene", "slides": [
+            {
+                "id": "s1",
+                "title": "One",
+                "duration_ms": 5000,
+                "objects": [
+                    { "id": "a_vid", "kind": { "type": "video", "src": "a.mp4", "autoplay": false },
+                      "frame": { "x": 0, "y": 0, "w": 320, "h": 180 } },
+                    { "id": "b_vid", "kind": { "type": "video", "src": "b.mp4", "autoplay": false },
+                      "frame": { "x": 340, "y": 0, "w": 320, "h": 180 } },
+                    { "id": "vidwin", "kind": { "type": "video", "src": "win.mp4", "autoplay": false, "new_window": true },
+                      "frame": { "x": 0, "y": 200, "w": 320, "h": 180 } },
+                    { "id": "btn_play_both", "kind": { "type": "button", "label": "Play both" },
+                      "frame": { "x": 0, "y": 400, "w": 100, "h": 40 } },
+                    { "id": "btn_hold", "kind": { "type": "button", "label": "Hold" },
+                      "frame": { "x": 110, "y": 400, "w": 100, "h": 40 } },
+                    { "id": "btn_unhold", "kind": { "type": "button", "label": "Unhold" },
+                      "frame": { "x": 220, "y": 400, "w": 100, "h": 40 } },
+                    { "id": "btn_next", "kind": { "type": "button", "label": "Next" },
+                      "frame": { "x": 330, "y": 400, "w": 100, "h": 40 } },
+                    { "id": "btn_lightbox", "kind": { "type": "button", "label": "Lightbox" },
+                      "frame": { "x": 440, "y": 400, "w": 100, "h": 40 } },
+                    { "id": "btn_pause_bg", "kind": { "type": "button", "label": "Pause bg" },
+                      "frame": { "x": 550, "y": 400, "w": 100, "h": 40 } },
+                    { "id": "btn_exit", "kind": { "type": "button", "label": "Exit" },
+                      "frame": { "x": 660, "y": 400, "w": 100, "h": 40 } }
+                ],
+                "layers": [
+                    { "id": "l_hold", "name": "Holder 1", "duration_ms": 3000,
+                      "pause_base_timeline": true, "hide_other_layers": false,
+                      "objects": [] },
+                    { "id": "l_hold2", "name": "Holder 2", "duration_ms": 3000,
+                      "pause_base_timeline": true, "hide_other_layers": false,
+                      "objects": [] }
+                ],
+                "triggers": [
+                    { "when": { "event": "click", "object": "btn_play_both" },
+                      "action": { "action": "play_media", "object": "a_vid" } },
+                    { "when": { "event": "click", "object": "btn_play_both" },
+                      "action": { "action": "play_media", "object": "b_vid" } },
+                    { "when": { "event": "click", "object": "btn_hold" },
+                      "action": { "action": "show_layer", "layer": "l_hold" } },
+                    { "when": { "event": "click", "object": "btn_unhold" },
+                      "action": { "action": "hide_layer", "layer": "l_hold" } },
+                    { "when": { "event": "click", "object": "btn_next" },
+                      "action": { "action": "jump_to_slide", "target": { "id": "s2" } } },
+                    { "when": { "event": "click", "object": "btn_lightbox" },
+                      "action": { "action": "lightbox_slide", "slide": "s2" } },
+                    { "when": { "event": "timeline_reaches", "ms": 200 },
+                      "action": { "action": "lightbox_slide", "slide": "s2" } },
+                    { "when": { "event": "click", "object": "btn_pause_bg" },
+                      "action": { "action": "pause_media", "object": "Course.BackgroundAudio" } },
+                    { "when": { "event": "click", "object": "btn_exit" },
+                      "action": { "action": "exit_course" } },
+                    { "when": { "event": "media_ends", "object": "a_vid" },
+                      "action": { "action": "set_variable", "variable": "hits", "op": "add", "value": 1 } },
+                    { "when": { "event": "media_ends", "object": trigger_object },
+                      "action": trigger_action }
+                ]
+            },
+            { "id": "s2", "title": "Two", "duration_ms": 5000, "objects": [] },
+            { "id": "s3", "title": "Three", "duration_ms": 5000, "objects": [] }
+        ] }]
+    });
+    if let Some(looping) = bg_loop {
+        root["background_audio"] = json!({ "src": "bg.mp3", "volume": 0.5, "loop": looping });
+    } else if let Some(triggers) = root["scenes"][0]["slides"][0]["triggers"].as_array_mut() {
+        triggers.retain(|t| !t.to_string().contains("Course.BackgroundAudio"));
+    }
+    Course::from_json(&root.to_string()).expect("valid course")
+}
+
+#[test]
+fn m108_b12_player_resume_aborts_when_held_end_exits_or_jumps() {
+    // Exit: b_vid must never play after Effect::Exit.
+    let c = reentrant_course("a_vid", json!({ "action": "exit_course" }), None);
+    let mut p = started(&c);
+    p.handle(&click("btn_play_both"));
+    p.handle(&Input::PlayerPause);
+    assert!(p.handle(&ended("a_vid")).is_empty());
+
+    let fx = p.handle(&Input::PlayerResume);
+    assert!(fx_has(&fx, &Effect::Exit), "{fx:?}");
+    assert!(
+        !fx_has(&fx, &media_fx("b_vid", MediaOp::Play)),
+        "b_vid must not play after Exit: {fx:?}"
+    );
+
+    // Jump: b_vid must not play after jumping away from s1.
+    let c = reentrant_course(
+        "a_vid",
+        json!({ "action": "jump_to_slide", "target": { "id": "s2" } }),
+        None,
+    );
+    let mut p = started(&c);
+    p.handle(&click("btn_play_both"));
+    p.handle(&Input::PlayerPause);
+    assert!(p.handle(&ended("a_vid")).is_empty());
+
+    let fx = p.handle(&Input::PlayerResume);
+    assert!(
+        fx_has(&fx, &Effect::SlideEntered { slide: "s2".into() }),
+        "{fx:?}"
+    );
+    assert!(
+        !fx_has(&fx, &media_fx("b_vid", MediaOp::Play)),
+        "b_vid must not play after jumping to s2: {fx:?}"
+    );
+}
+
+#[test]
+fn m108_b12_timeline_unhold_aborts_when_held_end_pauses_timeline_or_exits() {
+    // Showing a second pause_base_timeline layer on a_vid's held end keeps
+    // b_vid paused by timeline instead of playing it over l_hold2.
+    let c = reentrant_course(
+        "a_vid",
+        json!({ "action": "show_layer", "layer": "l_hold2" }),
+        None,
+    );
+    let mut p = started(&c);
+    p.handle(&click("btn_play_both"));
+    p.handle(&click("btn_hold"));
+    assert!(p.handle(&ended("a_vid")).is_empty());
+
+    let fx = p.handle(&click("btn_unhold"));
+    assert!(
+        !fx_has(&fx, &media_fx("b_vid", MediaOp::Play)),
+        "b_vid must not play over the newly shown l_hold2: {fx:?}"
+    );
+    assert_eq!(
+        p.media_state("b_vid"),
+        Some(MediaPlaybackState::PausedByTimeline)
+    );
+
+    // Exiting on a_vid's held end must not emit Media { b_vid, Play }.
+    let c = reentrant_course("a_vid", json!({ "action": "exit_course" }), None);
+    let mut p = started(&c);
+    p.handle(&click("btn_play_both"));
+    p.handle(&click("btn_hold"));
+    assert!(p.handle(&ended("a_vid")).is_empty());
+
+    let fx = p.handle(&click("btn_unhold"));
+    assert!(fx_has(&fx, &Effect::Exit), "{fx:?}");
+    assert!(
+        !fx_has(&fx, &media_fx("b_vid", MediaOp::Play)),
+        "b_vid must not play after Exit: {fx:?}"
+    );
+}
+
+#[test]
+fn m108_b12_video_window_close_orders_closed_effect_and_stops_on_exit_jump_or_hold() {
+    // Exit: VideoWindowClosed precedes Exit, and neither b_vid nor background plays.
+    let c = reentrant_course("a_vid", json!({ "action": "exit_course" }), Some(true));
+    let mut p = started(&c);
+    p.handle(&Input::Tick { ms: 50 });
+    p.handle(&click("btn_play_both"));
+    p.handle(&click("vidwin"));
+    assert!(p.handle(&ended("a_vid")).is_empty());
+
+    let fx = p.handle(&Input::CloseVideoWindow);
+    let closed_idx = fx
+        .iter()
+        .position(|e| {
+            *e == Effect::VideoWindowClosed {
+                object: "vidwin".into(),
+            }
+        })
+        .expect("VideoWindowClosed emitted");
+    let exit_idx = fx
+        .iter()
+        .position(|e| *e == Effect::Exit)
+        .expect("Exit emitted");
+    assert!(
+        closed_idx < exit_idx,
+        "VideoWindowClosed must precede Exit: {fx:?}"
+    );
+    assert!(
+        !fx_has(&fx, &media_fx("b_vid", MediaOp::Play)),
+        "b_vid must not play after Exit: {fx:?}"
+    );
+    assert!(
+        !fx_has(&fx, &media_fx("Course.BackgroundAudio", MediaOp::Play)),
+        "background audio must not resume after Exit: {fx:?}"
+    );
+
+    // Jump: VideoWindowClosed precedes SlideEntered("s2"), and b_vid does not play.
+    let c = reentrant_course(
+        "a_vid",
+        json!({ "action": "jump_to_slide", "target": { "id": "s2" } }),
+        None,
+    );
+    let mut p = started(&c);
+    p.handle(&click("btn_play_both"));
+    p.handle(&click("vidwin"));
+    assert!(p.handle(&ended("a_vid")).is_empty());
+
+    let fx = p.handle(&Input::CloseVideoWindow);
+    let closed_idx = fx
+        .iter()
+        .position(|e| {
+            *e == Effect::VideoWindowClosed {
+                object: "vidwin".into(),
+            }
+        })
+        .expect("VideoWindowClosed emitted");
+    let entered_idx = fx
+        .iter()
+        .position(|e| *e == Effect::SlideEntered { slide: "s2".into() })
+        .expect("SlideEntered emitted");
+    assert!(
+        closed_idx < entered_idx,
+        "VideoWindowClosed must precede SlideEntered: {fx:?}"
+    );
+    assert!(
+        !fx_has(&fx, &media_fx("b_vid", MediaOp::Play)),
+        "b_vid must not play after jump: {fx:?}"
+    );
+
+    // Show pause_base_timeline layer: b_vid transitions to PausedByTimeline without Play.
+    let c = reentrant_course(
+        "a_vid",
+        json!({ "action": "show_layer", "layer": "l_hold2" }),
+        None,
+    );
+    let mut p = started(&c);
+    p.handle(&click("btn_play_both"));
+    p.handle(&click("vidwin"));
+    assert!(p.handle(&ended("a_vid")).is_empty());
+
+    let fx = p.handle(&Input::CloseVideoWindow);
+    assert!(
+        !fx_has(&fx, &media_fx("b_vid", MediaOp::Play)),
+        "b_vid must not play over l_hold2: {fx:?}"
+    );
+    assert_eq!(
+        p.media_state("b_vid"),
+        Some(MediaPlaybackState::PausedByTimeline)
+    );
+}
+
+#[test]
+fn m108_b12_background_held_end_on_slide_change_and_lightbox_respects_exit_and_jump() {
+    // Exit triggered by held background end when navigating Next to s2.
+    let c = reentrant_course(
+        "Course.BackgroundAudio",
+        json!({ "action": "exit_course" }),
+        Some(false),
+    );
+    let mut p = started(&c);
+    p.handle(&Input::Tick { ms: 50 });
+    p.handle(&click("vidwin"));
+    assert!(p.handle(&ended("Course.BackgroundAudio")).is_empty());
+
+    let fx = p.handle(&Input::Next);
+    assert!(fx_has(&fx, &Effect::Exit), "{fx:?}");
+    assert!(
+        !fx.iter().any(|e| matches!(e, Effect::SlideEntered { .. })),
+        "no SlideEntered may follow Exit: {fx:?}"
+    );
+    assert!(!p.state().background.ended_while_held);
+
+    // Jump to s3 triggered by held background end when navigating Next to s2.
+    let c = reentrant_course(
+        "Course.BackgroundAudio",
+        json!({ "action": "jump_to_slide", "target": { "id": "s3" } }),
+        Some(false),
+    );
+    let mut p = started(&c);
+    p.handle(&Input::Tick { ms: 50 });
+    p.handle(&click("vidwin"));
+    assert!(p.handle(&ended("Course.BackgroundAudio")).is_empty());
+
+    let fx = p.handle(&Input::Next);
+    assert!(
+        fx_has(&fx, &Effect::SlideEntered { slide: "s3".into() }),
+        "{fx:?}"
+    );
+    assert!(
+        !fx_has(&fx, &Effect::SlideEntered { slide: "s2".into() }),
+        "destination s2 must not clobber jump to s3: {fx:?}"
+    );
+    assert_eq!(p.current_slide().map(|s| s.id.as_str()), Some("s3"));
+
+    // Same guards when a trigger opens a lightbox while the video window is open.
+    let c = reentrant_course(
+        "Course.BackgroundAudio",
+        json!({ "action": "exit_course" }),
+        Some(false),
+    );
+    let mut p = started(&c);
+    p.handle(&Input::Tick { ms: 50 });
+    p.handle(&click("vidwin"));
+    assert!(p.handle(&ended("Course.BackgroundAudio")).is_empty());
+
+    let fx = p.handle(&Input::Tick { ms: 200 });
+    assert!(fx_has(&fx, &Effect::Exit), "{fx:?}");
+    assert!(
+        !fx.iter()
+            .any(|e| matches!(e, Effect::LightboxOpened { .. })),
+        "no LightboxOpened may follow Exit: {fx:?}"
+    );
+
+    let c = reentrant_course(
+        "Course.BackgroundAudio",
+        json!({ "action": "jump_to_slide", "target": { "id": "s3" } }),
+        Some(false),
+    );
+    let mut p = started(&c);
+    p.handle(&Input::Tick { ms: 50 });
+    p.handle(&click("vidwin"));
+    assert!(p.handle(&ended("Course.BackgroundAudio")).is_empty());
+
+    let fx = p.handle(&Input::Tick { ms: 200 });
+    assert!(
+        fx_has(&fx, &Effect::SlideEntered { slide: "s3".into() }),
+        "{fx:?}"
+    );
+    assert!(
+        !fx.iter()
+            .any(|e| matches!(e, Effect::LightboxOpened { .. })),
+        "lightbox must not open after jump to s3: {fx:?}"
+    );
+    assert_eq!(p.current_slide().map(|s| s.id.as_str()), Some("s3"));
+
+    // ExitCourse clears ended_while_held and stops background audio.
+    let c = reentrant_course(
+        "a_vid",
+        json!({ "action": "set_variable", "variable": "hits", "op": "add", "value": 0 }),
+        Some(false),
+    );
+    let mut p = started(&c);
+    p.handle(&Input::Tick { ms: 50 });
+    p.handle(&click("btn_pause_bg"));
+    assert!(p.handle(&ended("Course.BackgroundAudio")).is_empty());
+    assert!(p.state().background.ended_while_held);
+
+    let fx = p.handle(&click("btn_exit"));
+    assert!(
+        fx_has(&fx, &media_fx("Course.BackgroundAudio", MediaOp::Stop)),
+        "ExitCourse must stop held background audio: {fx:?}"
+    );
+    assert!(fx_has(&fx, &Effect::Exit), "{fx:?}");
+    assert!(!p.state().background.ended_while_held);
+}
+
+#[test]
+fn m108_b12_lightbox_paused_base_media_end_fires_on_close_without_play() {
+    // A base-slide video paused by opening a lightbox keeps a racing end
+    // without warning and applies it on CloseLightbox instead of restarting.
+    let c = reentrant_course(
+        "b_vid",
+        json!({ "action": "set_variable", "variable": "hits", "op": "add", "value": 10 }),
+        None,
+    );
+    let mut p = started(&c);
+    p.handle(&click("btn_play_both"));
+    let fx = p.handle(&click("btn_lightbox"));
+    assert!(
+        fx_has(&fx, &Effect::LightboxOpened { slide: "s2".into() }),
+        "{fx:?}"
+    );
+    assert!(fx_has(&fx, &media_fx("a_vid", MediaOp::Pause)), "{fx:?}");
+
+    let fx = p.handle(&ended("a_vid"));
+    assert!(
+        !warned(&fx) && fx.is_empty(),
+        "racing end for lightbox-paused base media must not warn or fire early: {fx:?}"
+    );
+    assert_eq!(var(&p, "hits"), 0);
+
+    let fx = p.handle(&Input::CloseLightbox);
+    assert!(
+        !fx_has(&fx, &media_fx("a_vid", MediaOp::Play)),
+        "closing lightbox must not restart an ended base clip: {fx:?}"
+    );
+    assert!(
+        fx_has(&fx, &media_fx("b_vid", MediaOp::Play)),
+        "unended base clip still resumes: {fx:?}"
+    );
+    assert_eq!(var(&p, "hits"), 1);
+    assert_eq!(p.media_state("a_vid"), None);
+    assert_eq!(p.media_state("b_vid"), Some(MediaPlaybackState::Playing));
+
+    // When a lightbox-paused base clip's held end calls exit_course on close,
+    // subsequent base clips must not play after Exit.
+    let c = reentrant_course("a_vid", json!({ "action": "exit_course" }), None);
+    let mut p = started(&c);
+    p.handle(&click("btn_play_both"));
+    p.handle(&click("btn_lightbox"));
+    assert!(p.handle(&ended("a_vid")).is_empty());
+
+    let fx = p.handle(&Input::CloseLightbox);
+    assert!(fx_has(&fx, &Effect::Exit), "{fx:?}");
+    assert!(
+        !fx_has(&fx, &media_fx("b_vid", MediaOp::Play)),
+        "b_vid must not play after Exit during CloseLightbox: {fx:?}"
+    );
+}

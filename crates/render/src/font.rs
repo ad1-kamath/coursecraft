@@ -364,7 +364,7 @@ fn with_visible_notdef(target: &[u8], donor: &[u8]) -> Vec<u8> {
     let Some((t_glyf, t_glyf_len)) = sfnt_table(target, b"glyf") else {
         return unchanged();
     };
-    let Some((d_glyf, _d_glyf_len)) = sfnt_table(donor, b"glyf") else {
+    let Some((d_glyf, d_glyf_len)) = sfnt_table(donor, b"glyf") else {
         return unchanged();
     };
     let (Some(t_offsets), Some(d_offsets)) = (glyph_offsets(target), glyph_offsets(donor)) else {
@@ -388,17 +388,6 @@ fn with_visible_notdef(target: &[u8], donor: &[u8]) -> Vec<u8> {
     ) else {
         return unchanged();
     };
-    // The target's `.notdef` is empty when it has no glyph data or its
-    // outline declares zero contours.
-    let target_empty = match (usize::try_from(t0), usize::try_from(t1)) {
-        (Ok(t0), Ok(t1)) => target
-            .get(t_glyf.saturating_add(t0)..t_glyf.saturating_add(t1))
-            .is_none_or(|g| g.is_empty() || be_u16(g, 0) == Some(0)),
-        _ => false,
-    };
-    if !target_empty || d1 <= d0 {
-        return unchanged(); // target already draws, or donor has no box to give
-    }
     let (Ok(t0), Ok(t1), Ok(d0), Ok(d1)) = (
         usize::try_from(t0),
         usize::try_from(t1),
@@ -407,16 +396,44 @@ fn with_visible_notdef(target: &[u8], donor: &[u8]) -> Vec<u8> {
     ) else {
         return unchanged();
     };
-    let Some(donor_glyph) = donor
-        .get(d_glyf.saturating_add(d0)..d_glyf.saturating_add(d1))
-        .filter(|g| !g.is_empty())
-    else {
+    // Glyph 0 must sit at the start of `glyf` with a non-negative span;
+    // any inverted or shifted `loca` entry is treated as hostile.
+    if t0 != 0 || d1 <= d0 {
+        return unchanged();
+    }
+    let Some(old_len) = t1.checked_sub(t0) else {
         return unchanged();
     };
     let Some(t_glyf_end) = t_glyf.checked_add(t_glyf_len) else {
         return unchanged();
     };
-    let Some(tail) = target.get(t_glyf.saturating_add(t1)..t_glyf_end) else {
+    let Some(t_glyph0_end) = t_glyf.checked_add(t1) else {
+        return unchanged();
+    };
+    if t_glyph0_end > t_glyf_end {
+        return unchanged();
+    }
+    // The target's `.notdef` is empty when it has no glyph data or its
+    // outline declares zero contours.
+    let target_empty = target
+        .get(t_glyf..t_glyph0_end)
+        .is_some_and(|g| g.is_empty() || be_u16(g, 0) == Some(0));
+    if !target_empty {
+        return unchanged(); // target already draws, or offsets are invalid
+    }
+    let Some(d_glyf_end) = d_glyf.checked_add(d_glyf_len) else {
+        return unchanged();
+    };
+    let (Some(d_start), Some(d_end)) = (d_glyf.checked_add(d0), d_glyf.checked_add(d1)) else {
+        return unchanged();
+    };
+    if d_end > d_glyf_end {
+        return unchanged();
+    }
+    let Some(donor_glyph) = donor.get(d_start..d_end).filter(|g| !g.is_empty()) else {
+        return unchanged();
+    };
+    let Some(tail) = target.get(t_glyph0_end..t_glyf_end) else {
         return unchanged();
     };
     // Short loca offsets are even; keep the replacement segment even too.
@@ -436,7 +453,13 @@ fn with_visible_notdef(target: &[u8], donor: &[u8]) -> Vec<u8> {
             .unwrap_or_default()
             .to_be_bytes(),
     );
-    let shift = segment.len() as i64 - (t1 - t0) as i64;
+    let (Ok(seg_len_i64), Ok(old_len_i64)) = (i64::try_from(segment.len()), i64::try_from(old_len))
+    else {
+        return unchanged();
+    };
+    let Some(shift) = seg_len_i64.checked_sub(old_len_i64) else {
+        return unchanged();
+    };
     let mut new_loca = Vec::with_capacity(t_offsets.len().saturating_mul(4));
     for (index, &off) in t_offsets.iter().enumerate() {
         // Only glyphs after the replaced glyph 0 move with the segment.
@@ -2549,6 +2572,46 @@ mod tests {
         assert_eq!(
             with_visible_notdef(INTER_REGULAR, b"not a font"),
             INTER_REGULAR.to_vec()
+        );
+
+        // Malformed loca tables (inverted glyph 0 offsets `t0 > t1`, or a
+        // non-zero empty glyph 0 `t0 == t1 > 0`) must return unchanged
+        // without underflow or corrupting glyph 0's offset.
+        let patch_loca = |loca0: u32, loca1: u32| -> Vec<u8> {
+            let mut bad = INTER_REGULAR.to_vec();
+            let (head_off, _) = sfnt_table(&bad, b"head").expect("head");
+            let format = i16::from_be_bytes(
+                be_u16(&bad, head_off + 50)
+                    .expect("indexToLocFormat")
+                    .to_be_bytes(),
+            );
+            let (loca_off, _) = sfnt_table(&bad, b"loca").expect("loca");
+            match format {
+                0 => {
+                    bad[loca_off..loca_off + 2]
+                        .copy_from_slice(&((loca0 / 2) as u16).to_be_bytes());
+                    bad[loca_off + 2..loca_off + 4]
+                        .copy_from_slice(&((loca1 / 2) as u16).to_be_bytes());
+                }
+                1 => {
+                    bad[loca_off..loca_off + 4].copy_from_slice(&loca0.to_be_bytes());
+                    bad[loca_off + 4..loca_off + 8].copy_from_slice(&loca1.to_be_bytes());
+                }
+                other => panic!("unexpected indexToLocFormat {other}"),
+            }
+            bad
+        };
+        let inverted = patch_loca(16, 4);
+        assert_eq!(
+            with_visible_notdef(&inverted, INTER_MEDIUM),
+            inverted,
+            "inverted loca[0] > loca[1] must return input unchanged without panicking"
+        );
+        let shifted = patch_loca(16, 16);
+        assert_eq!(
+            with_visible_notdef(&shifted, INTER_MEDIUM),
+            shifted,
+            "non-zero loca[0] == loca[1] must return input unchanged"
         );
     }
 

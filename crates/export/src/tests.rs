@@ -1563,58 +1563,62 @@ fn m108_b10_polish_lines_are_drawn_without_question_marks() {
 
 #[test]
 fn m108_b10_other_scripts_are_drawn_without_question_marks() {
-    let _no_fonts = NoInstalledFonts::new();
     let course = hello_course();
-    for line in [
-        "Привет мир",
-        "مرحبا بالعالم",
-        "नमस्ते दुनिया",
-        "Γειά σου κόσμε",
-        "你好世界",
-        "שלום עולם",
-        "สวัสดีชาวโลก",
-        "こんにちは世界",
-        "안녕하세요 세계",
-        "İstanbul'da şeker ğüöçı",
-    ] {
-        let page = plain_page("1. Slide", line, &[]);
-        let pdf = write_pdf(&course, std::slice::from_ref(&page)).expect("write pdf");
-        assert_eq!(check_pdf(&pdf), 1, "{line}");
-        assert!(
-            find(&pdf, b"/DeviceGray").is_some(),
-            "{line} is drawn as a picture"
-        );
-        assert!(
-            find(&pdf, actual_text_needle(line).as_bytes()).is_some(),
-            "{line} is carried as searchable text"
-        );
-        assert!(
-            find(&pdf, &encode_winansi(line)).is_none(),
-            "{line} is not written as WinAnsi question marks"
-        );
+    for no_fonts in [false, true] {
+        let _no_fonts = no_fonts.then(NoInstalledFonts::new);
+        for line in [
+            "Привет мир",
+            "مرحبا بالعالم",
+            "नमस्ते दुनिया",
+            "Γειά σου κόσμε",
+            "你好世界",
+            "שלום עולם",
+            "สวัสดีชาวโลก",
+            "こんにちは世界",
+            "안녕하세요 세계",
+            "İstanbul'da şeker ğüöçı",
+        ] {
+            let page = plain_page("1. Slide", line, &[]);
+            let pdf = write_pdf(&course, std::slice::from_ref(&page)).expect("write pdf");
+            assert_eq!(check_pdf(&pdf), 1, "{line} (no_fonts={no_fonts})");
+            assert!(
+                find(&pdf, b"/DeviceGray").is_some(),
+                "{line} is drawn as a picture (no_fonts={no_fonts})"
+            );
+            assert!(
+                find(&pdf, actual_text_needle(line).as_bytes()).is_some(),
+                "{line} is carried as searchable text (no_fonts={no_fonts})"
+            );
+            assert!(
+                find(&pdf, &encode_winansi(line)).is_none(),
+                "{line} is not written as WinAnsi question marks (no_fonts={no_fonts})"
+            );
+        }
     }
 }
 
 #[test]
 fn m108_b10_rtl_line_sits_at_the_right_margin() {
-    let _no_fonts = NoInstalledFonts::new();
     let course = hello_course();
-    let page = plain_page("1. Slide", "مرحبا بالعالم", &["नमस्ते दुनिया"]);
-    let pdf = write_pdf(&course, std::slice::from_ref(&page)).expect("write pdf");
-    // The notes line is the first text picture on the page.
-    let (width, _height, x, _bottom) = placement_before(&pdf, b"/Im1 Do");
-    let right_margin = 842.0 - 36.0;
-    assert!(
-        (x + width - right_margin).abs() < 0.6,
-        "right-to-left line ends at the right margin: x={x} w={width}"
-    );
-    // The Hindi line after it is left-to-right and starts at the left margin.
-    let (lwidth, _lheight, lx, _lbottom) = placement_before(&pdf, b"/Im2 Do");
-    assert!(lwidth > 0.0);
-    assert!(
-        (lx - 36.0).abs() < 0.6,
-        "left-to-right line starts at the left margin: x={lx}"
-    );
+    for no_fonts in [false, true] {
+        let _no_fonts = no_fonts.then(NoInstalledFonts::new);
+        let page = plain_page("1. Slide", "مرحبا بالعالم", &["नमस्ते दुनिया"]);
+        let pdf = write_pdf(&course, std::slice::from_ref(&page)).expect("write pdf");
+        // The notes line is the first text picture on the page.
+        let (width, _height, x, _bottom) = placement_before(&pdf, b"/Im1 Do");
+        let right_margin = 842.0 - 36.0;
+        assert!(
+            (x + width - right_margin).abs() < 0.6,
+            "right-to-left line ends at the right margin (no_fonts={no_fonts}): x={x} w={width}"
+        );
+        // The Hindi line after it is left-to-right and starts at the left margin.
+        let (lwidth, _lheight, lx, _lbottom) = placement_before(&pdf, b"/Im2 Do");
+        assert!(lwidth > 0.0);
+        assert!(
+            (lx - 36.0).abs() < 0.6,
+            "left-to-right line starts at the left margin (no_fonts={no_fonts}): x={lx}"
+        );
+    }
 }
 
 #[test]
@@ -1736,41 +1740,43 @@ fn m108_b10_docx_keeps_nonlatin_text() {
 
 #[test]
 fn m108_b10_actual_text_marked_content_has_valid_pdf_syntax() {
-    let _no_fonts = NoInstalledFonts::new();
     let course = hello_course();
-    let page = plain_page("1. Zażółć gęślą", "مرحبا بالعالم", &["こんにちは世界"]);
-    let pdf = write_pdf(&course, std::slice::from_ref(&page)).expect("write pdf");
-    assert_eq!(check_pdf(&pdf), 1);
-    assert!(
-        find(&pdf, b">>>>").is_none(),
-        "PDF content streams must never contain stray `>>>>` brackets"
-    );
+    for no_fonts in [false, true] {
+        let _no_fonts = no_fonts.then(NoInstalledFonts::new);
+        let page = plain_page("1. Zażółć gęślą", "مرحبا بالعالم", &["こんにちは世界"]);
+        let pdf = write_pdf(&course, std::slice::from_ref(&page)).expect("write pdf");
+        assert_eq!(check_pdf(&pdf), 1, "no_fonts={no_fonts}");
+        assert!(
+            find(&pdf, b">>>>").is_none(),
+            "PDF content streams must never contain stray `>>>>` brackets (no_fonts={no_fonts})"
+        );
 
-    let needle = b"/ActualText <FEFF";
-    let mut start = 0usize;
-    let mut checked = 0usize;
-    while let Some(offset) = find(&pdf[start..], needle) {
-        let mut cursor = start + offset + needle.len();
-        let hex_start = cursor;
-        while pdf.get(cursor).is_some_and(u8::is_ascii_hexdigit) {
-            cursor += 1;
+        let needle = b"/ActualText <FEFF";
+        let mut start = 0usize;
+        let mut checked = 0usize;
+        while let Some(offset) = find(&pdf[start..], needle) {
+            let mut cursor = start + offset + needle.len();
+            let hex_start = cursor;
+            while pdf.get(cursor).is_some_and(u8::is_ascii_hexdigit) {
+                cursor += 1;
+            }
+            assert!(
+                cursor > hex_start && (cursor - hex_start).is_multiple_of(4),
+                "ActualText payload must be UTF-16BE hex (no_fonts={no_fonts})"
+            );
+            assert!(
+                pdf.get(cursor..)
+                    .is_some_and(|rest| rest.starts_with(b"> >> BDC\n")),
+                "every /ActualText marked-content operator must end with `> >> BDC\\n` (no_fonts={no_fonts})"
+            );
+            checked += 1;
+            start = cursor;
         }
-        assert!(
-            cursor > hex_start && (cursor - hex_start).is_multiple_of(4),
-            "ActualText payload must be UTF-16BE hex"
+        assert_eq!(
+            checked, 3,
+            "expected 3 rasterised lines (heading, notes, text) (no_fonts={no_fonts})"
         );
-        assert!(
-            pdf.get(cursor..)
-                .is_some_and(|rest| rest.starts_with(b"> >> BDC\n")),
-            "every /ActualText marked-content operator must end with `> >> BDC\\n`"
-        );
-        checked += 1;
-        start = cursor;
     }
-    assert_eq!(
-        checked, 3,
-        "expected 3 rasterised lines (heading, notes, text)"
-    );
 }
 
 /// Collect every `(width, height, x, bottom)` from `q ... cm /Im... Do Q`
@@ -1934,4 +1940,51 @@ fn m108_b6_review_pages_use_the_installed_font_provider() {
         plain[0].jpeg, installed[0].jpeg,
         "PDF/Word review pictures must draw an installed family with its own face, not the bundled one"
     );
+}
+
+#[test]
+fn m108_b12_pdf_without_installed_fonts_draws_scripts_across_weights() {
+    let _no_fonts = NoInstalledFonts::new();
+    let course = hello_course();
+    for (heading, notes, text) in [
+        ("1. Привет мир", "مرحبا بالعالم", "नमस्ते दुनिया"),
+        ("2. Γειά σου κόσμε", "你好世界", "שלום עולם"),
+        ("3. こんにちは世界", "안녕하세요 세계", "สวัสดีชาวโลก"),
+        (
+            "4. İstanbul'da şeker ğüöçı",
+            "Zażółć gęślą jaźń",
+            "Hello مرحبا 123",
+        ),
+    ] {
+        let page = plain_page(heading, notes, &[text]);
+        let pdf = write_pdf(&course, std::slice::from_ref(&page)).expect("write pdf");
+        assert_eq!(check_pdf(&pdf), 1, "{heading}");
+        assert_eq!(
+            count_occurrences(&pdf, b"/DeviceGray"),
+            3,
+            "bold heading, regular notes, and regular slide text must all rasterise without installed fonts: {heading}"
+        );
+        for line in [heading, notes, text] {
+            assert!(
+                find(&pdf, actual_text_needle(line).as_bytes()).is_some(),
+                "{line} is carried as searchable ActualText"
+            );
+            assert!(
+                find(&pdf, &encode_winansi(line)).is_none(),
+                "{line} must not fall back to WinAnsi question marks"
+            );
+        }
+        assert!(
+            find(&pdf, b">>>>").is_none(),
+            "ActualText syntax stays valid without installed fonts"
+        );
+        let placements = all_image_placements(&pdf);
+        assert_eq!(placements.len(), 3, "three text pictures placed: {heading}");
+        for (w, h, _x, _bottom) in placements {
+            assert!(
+                w > 0.0 && h > 0.0,
+                "rasterised text has visible bounds: {heading}"
+            );
+        }
+    }
 }

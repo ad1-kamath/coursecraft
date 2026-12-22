@@ -620,10 +620,10 @@ impl<'c> Player<'c> {
             Input::MediaEnded { object } => {
                 if self.st.media_playback.get(object) != Some(&MediaPlaybackState::Playing) {
                     // An end that raced a hold (the learner's pause, a
-                    // timeline hold, the video window, or the author's own
-                    // pause) is kept and applies when the hold releases,
-                    // instead of the resume replaying an ended element.
-                    // Any other non-playing end is stale and dropped.
+                    // timeline hold, the video window, a lightbox, or the
+                    // author's own pause) is kept and applies when the hold
+                    // releases, instead of the resume replaying an ended
+                    // element. Any other non-playing end is stale and dropped.
                     if matches!(
                         self.st.media_playback.get(object),
                         Some(
@@ -634,6 +634,30 @@ impl<'c> Player<'c> {
                         )
                     ) {
                         self.st.held_media_ends.insert(object.clone());
+                        return;
+                    }
+                    // When a lightbox paused the base slide underneath, a
+                    // base-slide clip's racing end arrives while `object` is
+                    // stashed in `lb.base_media_playback` rather than the
+                    // lightbox's own `media_playback`. Only match when the
+                    // lightbox slide itself does not own an object with that
+                    // id (colliding ids are stopped on open, so a non-playing
+                    // end for a lightbox object is stale).
+                    let on_current_slide = self.slide().and_then(|s| s.object(object)).is_some();
+                    if !on_current_slide
+                        && let Some(lb) = self.st.lightbox.as_mut()
+                        && matches!(
+                            lb.base_media_playback.get(object),
+                            Some(
+                                MediaPlaybackState::Playing
+                                    | MediaPlaybackState::Paused
+                                    | MediaPlaybackState::PausedByTimeline
+                                    | MediaPlaybackState::PausedByPlayer
+                                    | MediaPlaybackState::PausedByVideoWindow
+                            )
+                        )
+                    {
+                        lb.base_held_media_ends.insert(object.clone());
                         return;
                     }
                     warn(out, format!("media {object:?} is not playing"));
@@ -1837,10 +1861,12 @@ impl<'c> Player<'c> {
                 if self.st.background.playing
                     || self.st.background.paused_by_author
                     || self.st.video_window_paused_bg
+                    || self.st.background.ended_while_held
                 {
                     self.st.background.playing = false;
                     self.st.background.paused_by_author = false;
                     self.st.background.started_pending = false;
+                    self.st.background.ended_while_held = false;
                     self.st.video_window_paused_bg = false;
                     out.push(Effect::Media {
                         object: BACKGROUND_AUDIO_ID.to_owned(),
@@ -2556,8 +2582,12 @@ impl<'c> Player<'c> {
             return;
         }
         self.st.player_paused = paused;
+        let epoch = self.st.epoch;
         let ids: Vec<String> = self.st.media_playback.keys().cloned().collect();
         for id in ids {
+            if self.st.exited || self.st.epoch != epoch || (!paused && self.st.player_paused) {
+                break;
+            }
             let state = self.st.media_playback.get(&id).copied();
             if paused {
                 if state == Some(MediaPlaybackState::Playing) {
@@ -2976,12 +3006,15 @@ impl<'c> Player<'c> {
             }
         } else if was_paused && !is_paused {
             let Some(slide) = self.slide() else { return };
-            let player_paused = self.st.player_paused;
+            let epoch = self.st.epoch;
             for obj in &slide.objects {
+                if self.st.exited || self.st.epoch != epoch || self.base_timeline_is_paused() {
+                    break;
+                }
                 if self.st.media_playback.get(&obj.id)
                     == Some(&MediaPlaybackState::PausedByTimeline)
                 {
-                    if player_paused {
+                    if self.st.player_paused {
                         // The learner still has the pause: hand these over to it.
                         self.st
                             .media_playback
@@ -4032,11 +4065,14 @@ impl<'c> Player<'c> {
             object: object.clone(),
             op: MediaOp::Stop,
         });
-        if resume_media {
-            self.resume_media_paused_by_video_window(true, out);
-            self.resume_background_paused_by_video_window(out);
-        }
         out.push(Effect::VideoWindowClosed { object });
+        if resume_media {
+            let epoch = self.st.epoch;
+            self.resume_media_paused_by_video_window(true, out);
+            if !self.st.exited && self.st.epoch == epoch && self.st.video_window.is_none() {
+                self.resume_background_paused_by_video_window(out);
+            }
+        }
     }
 
     pub(super) fn resume_media_paused_by_video_window(
@@ -4044,6 +4080,7 @@ impl<'c> Player<'c> {
         emit_play: bool,
         out: &mut Vec<Effect>,
     ) {
+        let epoch = self.st.epoch;
         let paused_ids: Vec<String> = self
             .st
             .media_playback
@@ -4051,18 +4088,23 @@ impl<'c> Player<'c> {
             .filter(|(_, state)| **state == MediaPlaybackState::PausedByVideoWindow)
             .map(|(obj_id, _)| obj_id.clone())
             .collect();
-        let player_paused = self.st.player_paused;
-        let base_paused = self.base_timeline_is_paused();
         for obj_id in paused_ids {
+            if self.st.exited || self.st.epoch != epoch || self.st.video_window.is_some() {
+                break;
+            }
+            if self.st.media_playback.get(&obj_id) != Some(&MediaPlaybackState::PausedByVideoWindow)
+            {
+                continue;
+            }
             let on_base = self
                 .slide()
                 .and_then(|slide| slide.object(&obj_id))
                 .is_some_and(|(_, layer)| layer.is_none());
-            if player_paused {
+            if self.st.player_paused {
                 self.st
                     .media_playback
                     .insert(obj_id, MediaPlaybackState::PausedByPlayer);
-            } else if on_base && base_paused {
+            } else if on_base && self.base_timeline_is_paused() {
                 self.st
                     .media_playback
                     .insert(obj_id, MediaPlaybackState::PausedByTimeline);
