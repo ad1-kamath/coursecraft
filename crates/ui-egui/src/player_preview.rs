@@ -430,7 +430,7 @@ fn show_preview_bar(
                 ui.horizontal(|ui| {
                     if course.player.logo.is_some() {
                         ui.label(
-                            egui::RichText::new("[Logo]")
+                            egui::RichText::new(crate::tl!("[Logo]"))
                                 .color(bar_fg)
                                 .size(coursecraft_render::SIZE_SMALL),
                         );
@@ -486,28 +486,28 @@ fn show_preview_bar(
                 }
                 if course.player.show_speed {
                     ui.label(
-                        egui::RichText::new("1x")
+                        egui::RichText::new(crate::tl!("1x"))
                             .color(bar_fg)
                             .size(coursecraft_render::SIZE_SMALL),
                     );
                 }
                 if course.player.show_volume {
                     ui.label(
-                        egui::RichText::new("Vol")
+                        egui::RichText::new(crate::tl!("Vol"))
                             .color(bar_fg)
                             .size(coursecraft_render::SIZE_SMALL),
                     );
                 }
                 if course.player.show_captions {
                     ui.label(
-                        egui::RichText::new("CC")
+                        egui::RichText::new(crate::tl!("CC"))
                             .color(bar_fg)
                             .size(coursecraft_render::SIZE_SMALL),
                     );
                 }
                 if course.player.show_fullscreen {
                     ui.label(
-                        egui::RichText::new("FS")
+                        egui::RichText::new(crate::tl!("FS"))
                             .color(bar_fg)
                             .size(coursecraft_render::SIZE_SMALL),
                     );

@@ -296,7 +296,7 @@ fn show_contrast_section(editor: &Editor, ui: &mut Ui) {
     if let ContrastStatus::Unknown { reason } = &check.status {
         ui.add_space(4.0);
         ui.label(
-            RichText::new(reason)
+            RichText::new(tl!(reason.as_str()))
                 .color(p.text_secondary)
                 .size(coursecraft_render::SIZE_SMALL),
         );

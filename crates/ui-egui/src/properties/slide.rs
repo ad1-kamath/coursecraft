@@ -485,7 +485,13 @@ fn show_master_picker_row(
     let masters = editor.session.course.masters.clone();
     if masters.is_empty() {
         inspector_row(ui, "Master", |ui| {
-            if crate::quiet_button(ui, "Create a master", crate::QuietTone::Accent, true).clicked()
+            if crate::quiet_button(
+                ui,
+                crate::tl!("Create a master"),
+                crate::QuietTone::Accent,
+                true,
+            )
+            .clicked()
             {
                 editor.enter_master_view();
             }
@@ -500,7 +506,7 @@ fn show_master_picker_row(
     let selected_label = current
         .as_deref()
         .map(|id| crate::slides::master_display_name(&editor.session.course, id))
-        .unwrap_or_else(|| "None".to_owned());
+        .unwrap_or_else(|| crate::tl!("None").to_owned());
     let mut set_to: Option<Option<String>> = None;
     let mut hovered_master: Option<Option<String>> = None;
     inspector_row(ui, "Master", |ui| {
@@ -508,7 +514,7 @@ fn show_master_picker_row(
         crate::widgets::styled_combo(ui, "prop_master", rem_w)
             .selected_text(selected_label)
             .show_ui(ui, |ui| {
-                let none_resp = ui.selectable_label(current.is_none(), "None");
+                let none_resp = ui.selectable_label(current.is_none(), crate::tl!("None"));
                 if none_resp.hovered() {
                     hovered_master = Some(None);
                 }
@@ -865,21 +871,21 @@ fn show_slide_options_controls(
 
         inspector_row(ui, "When revisiting", |ui| {
             let label = match props.slide_revisit {
-                RevisitMode::Auto => "Automatic",
-                RevisitMode::Reset => "Start over",
-                RevisitMode::Resume => "Resume where it left off",
+                RevisitMode::Auto => crate::tl!("Automatic"),
+                RevisitMode::Reset => crate::tl!("Start over"),
+                RevisitMode::Resume => crate::tl!("Resume where it left off"),
             };
             let mut chosen = props.slide_revisit;
             let rem_w = ui.available_width().max(90.0);
             crate::widgets::styled_combo(ui, "prop_slide_revisit", rem_w)
                 .selected_text(label)
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut chosen, RevisitMode::Auto, "Automatic");
-                    ui.selectable_value(&mut chosen, RevisitMode::Reset, "Start over");
+                    ui.selectable_value(&mut chosen, RevisitMode::Auto, crate::tl!("Automatic"));
+                    ui.selectable_value(&mut chosen, RevisitMode::Reset, crate::tl!("Start over"));
                     ui.selectable_value(
                         &mut chosen,
                         RevisitMode::Resume,
-                        "Resume where it left off",
+                        crate::tl!("Resume where it left off"),
                     );
                 });
             if chosen != props.slide_revisit {
@@ -1038,7 +1044,7 @@ fn show_slide_background_controls(
     // could never be reset to the theme from here (BH-A15).
     if slide.background.is_some() || slide.background_fill.is_some() {
         inspector_row(ui, "", |ui| {
-            if ui.button("Use theme").clicked() {
+            if ui.button(crate::tl!("Use theme")).clicked() {
                 action_to_run = Some((
                     "slide.set_background",
                     serde_json::json!({
@@ -1080,7 +1086,7 @@ fn show_slide_player_chrome_controls(
         }
     });
     let overrides = slide.player.clone().unwrap_or_default();
-    ui.label(RichText::new("Player on this slide").strong());
+    ui.label(RichText::new(crate::tl!("Player on this slide")).strong());
     for (key, label, value, on_label, off_label) in [
         ("show_bar", "Player bar", overrides.show_bar, "On", "Off"),
         (
@@ -1531,7 +1537,14 @@ pub fn show_animations_section(
             .map_or(slide.duration_ms, |layer| layer.duration_ms);
         let new_path_start =
             path_start_at(editor.ui.timeline.playhead_ms, &obj.timing, duration_ms);
-        if crate::quiet_button(ui, "+ Add motion path", crate::QuietTone::Accent, true).clicked() {
+        if crate::quiet_button(
+            ui,
+            crate::tl!("+ Add motion path"),
+            crate::QuietTone::Accent,
+            true,
+        )
+        .clicked()
+        {
             // It plays by itself at the playhead (or when the object appears); untick
             // "On timeline" to start it only from a trigger.
             action_to_run = Some((
@@ -1565,7 +1578,7 @@ pub fn show_animations_section(
                                 ui,
                                 coursecraft_render::Icon::Trash,
                                 true,
-                                "Delete motion path",
+                                crate::tl!("Delete motion path"),
                             )
                             .clicked()
                             {

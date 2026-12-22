@@ -92,11 +92,13 @@ impl ResourceBuffers {
     /// Draw the section and collect what the author asked for.
     pub fn show(&mut self, ui: &mut Ui, open: bool) -> ResourceActions {
         let mut actions = ResourceActions::default();
-        egui::CollapsingHeader::new(egui::RichText::new("Resources & glossary").heading())
-            .id_salt("course_settings_resources")
-            .default_open(false)
-            .open(open.then_some(true))
-            .show(ui, |ui| self.rows(ui, &mut actions));
+        egui::CollapsingHeader::new(
+            egui::RichText::new(crate::tl!("Resources & glossary")).heading(),
+        )
+        .id_salt("course_settings_resources")
+        .default_open(false)
+        .open(open.then_some(true))
+        .show(ui, |ui| self.rows(ui, &mut actions));
         actions
     }
 
@@ -115,10 +117,10 @@ impl ResourceBuffers {
     }
 
     fn rows(&mut self, ui: &mut Ui, actions: &mut ResourceActions) {
-        ui.label("Resources");
+        ui.label(crate::tl!("Resources"));
         self.resource_rows(ui, actions);
         ui.add_space(6.0);
-        ui.label("Glossary");
+        ui.label(crate::tl!("Glossary"));
         self.glossary_rows(ui, actions);
     }
 
@@ -127,7 +129,7 @@ impl ResourceBuffers {
         for (index, row) in self.resources.iter_mut().enumerate() {
             show_resource_row(ui, row, index, count, actions);
         }
-        if ui.button("Add resource").clicked() {
+        if ui.button(crate::tl!("Add resource")).clicked() {
             actions.runs.push((
                 "resource.add",
                 json!({
@@ -144,7 +146,7 @@ impl ResourceBuffers {
             show_glossary_row(ui, row, index, count, actions);
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Add term").clicked() {
+            if ui.button(crate::tl!("Add term")).clicked() {
                 actions
                     .runs
                     .push(("glossary.add", json!({ "term": "New term" })));
@@ -152,14 +154,14 @@ impl ResourceBuffers {
             let sorted = is_glossary_sorted(&self.glossary);
             let can_sort = self.glossary.len() >= 2 && !sorted;
             let sort_tooltip = if self.glossary.len() < 2 {
-                "Add at least two terms to sort"
+                crate::tl!("Add at least two terms to sort")
             } else if sorted {
-                "Glossary is already sorted A–Z"
+                crate::tl!("Glossary is already sorted A–Z")
             } else {
-                "Sort glossary terms alphabetically (A–Z)"
+                crate::tl!("Sort glossary terms alphabetically (A–Z)")
             };
             if ui
-                .add_enabled(can_sort, egui::Button::new("Sort A–Z"))
+                .add_enabled(can_sort, egui::Button::new(crate::tl!("Sort A–Z")))
                 .on_hover_text(sort_tooltip)
                 .on_disabled_hover_text(sort_tooltip)
                 .clicked()
@@ -186,8 +188,8 @@ fn order_buttons(
     let min_btn = egui::vec2(24.0, 24.0);
     if ui
         .add_enabled(index > 0, egui::Button::new("↑").min_size(min_btn))
-        .on_hover_text("Move up")
-        .on_disabled_hover_text("Already at the top")
+        .on_hover_text(crate::tl!("Move up"))
+        .on_disabled_hover_text(crate::tl!("Already at the top"))
         .clicked()
     {
         actions
@@ -199,8 +201,8 @@ fn order_buttons(
             index.saturating_add(1) < count,
             egui::Button::new("↓").min_size(min_btn),
         )
-        .on_hover_text("Move down")
-        .on_disabled_hover_text("Already at the bottom")
+        .on_hover_text(crate::tl!("Move down"))
+        .on_disabled_hover_text(crate::tl!("Already at the bottom"))
         .clicked()
     {
         actions
@@ -209,7 +211,7 @@ fn order_buttons(
     }
     if ui
         .add(egui::Button::new("✕").min_size(min_btn))
-        .on_hover_text("Remove")
+        .on_hover_text(crate::tl!("Remove"))
         .clicked()
     {
         actions.runs.push((remove_id, json!({ "id": id })));
@@ -238,7 +240,7 @@ fn show_resource_row(
             TextEdit::singleline(&mut row.title)
                 .id_salt(("resource_title", index))
                 .desired_width(title_w)
-                .hint_text("Title"),
+                .hint_text(crate::tl!("Title")),
         );
         if committed(&title, ui) && !row.title.trim().is_empty() {
             actions.runs.push((
@@ -248,10 +250,14 @@ fn show_resource_row(
         }
         let mut is_file = row.is_file;
         crate::widgets::styled_combo(ui, ("resource_kind", index), 60.0)
-            .selected_text(if is_file { "File" } else { "Link" })
+            .selected_text(if is_file {
+                crate::tl!("File")
+            } else {
+                crate::tl!("Link")
+            })
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut is_file, false, "Link");
-                ui.selectable_value(&mut is_file, true, "File");
+                ui.selectable_value(&mut is_file, false, crate::tl!("Link"));
+                ui.selectable_value(&mut is_file, true, crate::tl!("File"));
             });
         if is_file != row.is_file {
             row.is_file = is_file;
@@ -270,13 +276,13 @@ fn show_resource_row(
         if row.is_file {
             ui.add(
                 egui::Label::new(if row.src.is_empty() {
-                    "(none)"
+                    crate::tl!("(none)")
                 } else {
-                    &row.src
+                    row.src.as_str()
                 })
                 .truncate(),
             );
-            if ui.button("Choose file…").clicked() {
+            if ui.button(crate::tl!("Choose file…")).clicked() {
                 actions.pick_file = Some(row.id.clone());
             }
         } else {
@@ -318,7 +324,7 @@ fn show_glossary_row(
             TextEdit::singleline(&mut row.term)
                 .id_salt(("glossary_term", index))
                 .desired_width(term_w)
-                .hint_text("Term"),
+                .hint_text(crate::tl!("Term")),
         );
         if committed(&term, ui) && !row.term.trim().is_empty() {
             actions.runs.push((
@@ -331,7 +337,7 @@ fn show_glossary_row(
                 .id_salt(("glossary_definition", index))
                 .desired_width(def_w)
                 .desired_rows(2)
-                .hint_text("Definition"),
+                .hint_text(crate::tl!("Definition")),
         );
         if committed(&definition, ui) {
             actions.runs.push((

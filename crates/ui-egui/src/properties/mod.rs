@@ -2315,6 +2315,16 @@ pub(crate) fn named_color_swatch_picker(
     label: &str,
 ) -> bool {
     let p = coursecraft_render::palette(ui.ctx());
+    let popup_id = color_picker_id(ui, id_salt);
+    let pending_id = popup_id.with("pending");
+    let drag_id = popup_id.with("drag_hex");
+    let mut pending = ui.data(|d| d.get_temp::<bool>(pending_id)).unwrap_or(false);
+    // Callers that pass a frame-local buffer lose the live dragged colour
+    // between frames; restore it while the drag is still pending so the
+    // release commits the dragged colour, not the buffer's old value.
+    if pending && let Some(hex) = ui.data(|d| d.get_temp::<String>(drag_id)) {
+        *color_hex = hex;
+    }
     let parsed = parse_color(&Color(color_hex.trim().to_owned()));
     let (rect, response) = ui.allocate_exact_size(vec2(side, side), Sense::click());
     let response = response
@@ -2333,12 +2343,9 @@ pub(crate) fn named_color_swatch_picker(
         StrokeKind::Outside,
     );
 
-    let popup_id = color_picker_id(ui, id_salt);
     // Use the full 64-bit hash: `egui::Id`'s `Debug` output only keeps source
     // names in debug builds and truncates to 16 bits (`id_XXXX`) in release.
     let field_key = crate::eyedropper::field_key(&popup_id.value());
-    let pending_id = popup_id.with("pending");
-    let mut pending = ui.data(|d| d.get_temp::<bool>(pending_id)).unwrap_or(false);
     let mut swatch_picked = false;
     // A finished eyedropper pick lands here on the next frame. It follows the
     // exact same path as a swatch click: one command, one undo step, remembered.
@@ -2357,7 +2364,10 @@ pub(crate) fn named_color_swatch_picker(
     let picked = swatch_picked || (pending && !ui.input(|i| i.pointer.any_down()));
     if picked {
         pending = false;
+        ui.data_mut(|d| d.remove::<String>(drag_id));
         remember_color(ui.ctx(), color_hex);
+    } else if pending {
+        ui.data_mut(|d| d.insert_temp(drag_id, color_hex.clone()));
     }
     ui.data_mut(|d| d.insert_temp(pending_id, pending));
     picked
@@ -5954,12 +5964,16 @@ fn show_object_properties(
                     ui.label(format!("{}", path.points.len()));
                     if ui
                         .add_enabled(
-                            crate::canvas::path_points_editable(path),
+                            !obj.locked && crate::canvas::path_points_editable(path),
                             egui::Button::new(tl!("Edit points")),
                         )
-                        .on_disabled_hover_text(tl!(
-                            "A vector graphic is moved and resized by its frame"
-                        ))
+                        .on_disabled_hover_text(if obj.locked {
+                            tl!(
+                                "A locked object can't be moved, resized, rotated, flipped, text-edited or deleted until you unlock it."
+                            )
+                        } else {
+                            tl!("A vector graphic is moved and resized by its frame")
+                        })
                         .clicked()
                     {
                         edit_points_requested = true;
@@ -6416,6 +6430,7 @@ fn show_object_properties(
                     *point_text,
                     TextControlsOptions {
                         rows: Some(SectionRows::Common),
+                        content_locked: obj.locked,
                         ..Default::default()
                     },
                     system_fonts,
@@ -6478,12 +6493,19 @@ fn show_object_properties(
                     |ui| {
                         let actions_to_run = &mut row_actions;
                         let rem_w = ui.available_width().max(30.0);
-                        let r = ui.add_sized(
-                            [rem_w, coursecraft_render::CONTROL_COMPACT],
-                            TextEdit::singleline(&mut props.button_label).id_salt("prop_btn_label"),
-                        );
+                        let added = ui.add_enabled_ui(!obj.locked, |ui| {
+                            ui.add_sized(
+                                [rem_w, coursecraft_render::CONTROL_COMPACT],
+                                TextEdit::singleline(&mut props.button_label)
+                                    .id_salt("prop_btn_label"),
+                            )
+                        });
+                        added.response.on_disabled_hover_text(tl!(
+                            "A locked object can't be moved, resized, rotated, flipped, text-edited or deleted until you unlock it."
+                        ));
+                        let r = added.inner;
                         props.btn_label_rect = Some(r.rect);
-                        if is_committed(&r, ui) && props.button_label != eff_label {
+                        if !obj.locked && is_committed(&r, ui) && props.button_label != eff_label {
                             if let Some(ctx) = state_ctx_ref {
                                 actions_to_run.push(patch_state_action(
                                     ctx,
@@ -6645,6 +6667,7 @@ fn show_object_properties(
                         false,
                         TextControlsOptions {
                             rows: Some(SectionRows::Common),
+                            content_locked: obj.locked,
                             ..Default::default()
                         },
                         system_fonts,

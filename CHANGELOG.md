@@ -81,6 +81,9 @@ Review and comments: Publish › For review makes one `review.html` that reviewe
 - While the Reset theme confirmation is on screen, editor shortcuts such as Delete and Undo no longer change the slide behind it.
 - The Publish window's Quality link now scrolls Course settings to Output quality even when Properties › Course › General is open behind it.
 - Focusing a transition, animation or video cue field without changing it no longer adds an empty undo step, and choosing an effect for several objects including a spotlight now applies it to the objects that can play it instead of failing for all of them.
+- Dragging in a colour picker's colour wheel now keeps the dragged colour when the pointer is released, instead of falling back to the colour the field started with.
+- A locked object's text, button label and path points can no longer be edited in Properties, matching what the Lock tooltip promises; its timing and animations stay editable.
+- Properties labels that stayed in English in translated builds now translate like the rest of the interface.
 
 ## 0.18.0
 

@@ -181,7 +181,7 @@ pub(super) fn show_table_controls(
     } else {
         inspector_row(ui, "Cell", |ui| {
             ui.label(
-                RichText::new("Click a cell to edit its text and fill")
+                RichText::new(crate::tl!("Click a cell to edit its text and fill"))
                     .color(coursecraft_render::palette(ui.ctx()).text_secondary)
                     .size(coursecraft_render::SIZE_SMALL),
             );
@@ -252,10 +252,12 @@ pub(crate) fn show_table_rows_columns_controls(
     inspector_section_header(ui, "Rows");
     inspector_row(ui, "Row", |ui| {
         if let Some((row, _)) = selected_cell {
-            ui.label(format!(
-                "{} of {}",
-                row.saturating_add(1).min(rows_len.max(1)),
-                rows_len
+            ui.label(craft_i18n::fmt(
+                crate::tl!("{n} of {total}"),
+                &[
+                    ("n", &row.saturating_add(1).min(rows_len.max(1)).to_string()),
+                    ("total", &rows_len.to_string()),
+                ],
             ));
         } else {
             ui.label("—").on_hover_text(crate::tl!("No cell selected"));
@@ -319,10 +321,15 @@ pub(crate) fn show_table_rows_columns_controls(
     inspector_section_header(ui, "Columns");
     inspector_row(ui, "Column", |ui| {
         if let Some((_, column)) = selected_cell {
-            ui.label(format!(
-                "{} of {}",
-                column.saturating_add(1).min(columns_len.max(1)),
-                columns_len
+            ui.label(craft_i18n::fmt(
+                crate::tl!("{n} of {total}"),
+                &[
+                    (
+                        "n",
+                        &column.saturating_add(1).min(columns_len.max(1)).to_string(),
+                    ),
+                    ("total", &columns_len.to_string()),
+                ],
             ));
         } else {
             ui.label("—").on_hover_text(crate::tl!("No cell selected"));
@@ -1266,7 +1273,7 @@ impl BorderEdge {
         }
     }
 
-    /// Sentence-case English name, looked up with `tl!`.
+    /// Sentence-case English name, looked up with `crate::tl!`.
     const fn label(self) -> &'static str {
         match self {
             Self::Top => "Top",

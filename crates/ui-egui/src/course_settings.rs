@@ -118,10 +118,10 @@ pub fn next_rule_editor(
         120.0
     };
     let label = match current {
-        None => "Course default",
-        Some(NextRequirement::Nothing) => "Always",
-        Some(NextRequirement::TimelineEnds) => "When the timeline ends",
-        Some(NextRequirement::Variable { .. }) => "When a variable is true",
+        None => crate::tl!("Course default"),
+        Some(NextRequirement::Nothing) => crate::tl!("Always"),
+        Some(NextRequirement::TimelineEnds) => crate::tl!("When the timeline ends"),
+        Some(NextRequirement::Variable { .. }) => crate::tl!("When a variable is true"),
     };
     let first_variable = variables.first().cloned().unwrap_or_default();
     let mut chosen: Option<Option<NextRequirement>> = None;
@@ -130,13 +130,16 @@ pub fn next_rule_editor(
         .show_ui(ui, |ui| {
             if allow_default
                 && ui
-                    .selectable_label(current.is_none(), "Course default")
+                    .selectable_label(current.is_none(), crate::tl!("Course default"))
                     .clicked()
             {
                 chosen = Some(None);
             }
             if ui
-                .selectable_label(current == Some(&NextRequirement::Nothing), "Always")
+                .selectable_label(
+                    current == Some(&NextRequirement::Nothing),
+                    crate::tl!("Always"),
+                )
                 .clicked()
             {
                 chosen = Some(Some(NextRequirement::Nothing));
@@ -144,7 +147,7 @@ pub fn next_rule_editor(
             if ui
                 .selectable_label(
                     current == Some(&NextRequirement::TimelineEnds),
-                    "When the timeline ends",
+                    crate::tl!("When the timeline ends"),
                 )
                 .clicked()
             {
@@ -153,7 +156,7 @@ pub fn next_rule_editor(
             let is_variable = matches!(current, Some(NextRequirement::Variable { .. }));
             if !first_variable.is_empty()
                 && ui
-                    .selectable_label(is_variable, "When a variable is true")
+                    .selectable_label(is_variable, crate::tl!("When a variable is true"))
                     .clicked()
                 && !is_variable
             {
@@ -936,10 +939,10 @@ pub(crate) fn course_settings_form(ui: &egui::Ui) -> Form {
             crate::tl!("Position"),
             crate::tl!("Passing score"),
             crate::tl!("Volume"),
-            crate::tl!(crate::tl!("Preset")),
-            crate::tl!(crate::tl!("Pictures")),
-            crate::tl!(crate::tl!("Video")),
-            crate::tl!(crate::tl!("Audio")),
+            crate::tl!("Preset"),
+            crate::tl!("Pictures"),
+            crate::tl!("Video"),
+            crate::tl!("Audio"),
         ],
     )
 }
@@ -1020,7 +1023,7 @@ pub(crate) fn show_course_id_language_rows(
                 .size(coursecraft_render::SIZE_SMALL),
             );
         } else {
-            ui.colored_label(p.danger, "Use a tag such as en, fr or pt-BR.");
+            ui.colored_label(p.danger, crate::tl!("Use a tag such as en, fr or pt-BR."));
         }
     });
 }
@@ -1056,10 +1059,19 @@ pub(crate) fn show_cover_and_media_rows(
     if let Some(src) = editor.ui.course_settings.background_audio_src.clone() {
         ui.horizontal_wrapped(|ui| {
             ui.label(src);
-            if crate::quiet_button(ui, "Replace…", crate::QuietTone::Secondary, true).clicked() {
+            if crate::quiet_button(
+                ui,
+                crate::tl!("Replace…"),
+                crate::QuietTone::Secondary,
+                true,
+            )
+            .clicked()
+            {
                 outcome.pick_background_audio = true;
             }
-            if crate::quiet_button(ui, "Remove", crate::QuietTone::Danger, true).clicked() {
+            if crate::quiet_button(ui, crate::tl!("Remove"), crate::QuietTone::Danger, true)
+                .clicked()
+            {
                 outcome.remove_background_audio = true;
             }
         });
@@ -1099,7 +1111,7 @@ pub(crate) fn show_cover_and_media_rows(
             outcome.update_background_loop = true;
         }
     } else {
-        if crate::quiet_primary_button(ui, "Choose…").clicked() {
+        if crate::quiet_primary_button(ui, crate::tl!("Choose…")).clicked() {
             outcome.pick_background_audio = true;
         }
         ui.label(
@@ -1624,7 +1636,7 @@ pub(crate) fn show_quiz_tab(
     if ui
         .checkbox(
             &mut editor.ui.course_settings.quiz_enabled,
-            "Enable quiz grading and passing percentage",
+            crate::tl!("Enable quiz grading and passing percentage"),
         )
         .changed()
     {
@@ -1666,7 +1678,7 @@ pub(crate) fn show_tracking_tab(
                     "This course never reports a result to the LMS: add a Finish button on the last slide"
                 ),
             );
-            if crate::quiet_primary_button(ui, "Add Finish button").clicked() {
+            if crate::quiet_primary_button(ui, crate::tl!("Add Finish button")).clicked() {
                 outcome.add_finish = true;
             }
         });
@@ -1916,7 +1928,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
             dialog.footer(|ui| {
                 ui.add_space(coursecraft_render::SPACE_SM);
                 ui.horizontal(|ui| {
-                    if crate::primary_button(ui, "Close").clicked() {
+                    if crate::primary_button(ui, crate::tl!("Close")).clicked() {
                         close = true;
                     }
                 });

@@ -735,6 +735,7 @@ pub(super) fn show_text_more_rows(
         include_box_controls: false,
         button_mode: target.is_button,
         hide_text_content: true,
+        content_locked: obj.locked,
         rows: Some(super::SectionRows::More),
     };
     // The More rows of the font controls never pick a font: nothing to collect.
@@ -968,10 +969,10 @@ pub(super) fn show_state_extras_list(
     for (idx, extra) in state.extras.iter().enumerate() {
         let is_selected = session.selected_extra.as_deref() == Some(extra.id.as_str());
         let kind_tag = match &extra.kind {
-            coursecraft_course::StateExtraKind::Shape { .. } => "Shape",
-            coursecraft_course::StateExtraKind::Image { .. } => "Image",
-            coursecraft_course::StateExtraKind::Text { .. } => "Text",
-            coursecraft_course::StateExtraKind::Path { .. } => "Path",
+            coursecraft_course::StateExtraKind::Shape { .. } => tl!("Shape"),
+            coursecraft_course::StateExtraKind::Image { .. } => tl!("Image"),
+            coursecraft_course::StateExtraKind::Text { .. } => tl!("Text"),
+            coursecraft_course::StateExtraKind::Path { .. } => tl!("Path"),
         };
         let label = if extra.name.trim().is_empty() {
             format!("{} ({kind_tag})", extra.id)
@@ -1058,7 +1059,7 @@ pub(super) fn show_state_extras_list(
         ui.add_space(4.0);
         if ui
             .add(
-                egui::Button::new(RichText::new("Edit parent").color(p.accent_text))
+                egui::Button::new(RichText::new(tl!("Edit parent")).color(p.accent_text))
                     .frame(false)
                     .min_size(egui::vec2(24.0, 24.0)),
             )
@@ -1319,8 +1320,8 @@ pub(super) fn show_state_extra_properties(
         }
         let mut fh = extra.flip_h;
         if ui
-            .selectable_label(fh, "Flip H")
-            .on_hover_text("Flip horizontally")
+            .selectable_label(fh, tl!("Flip H"))
+            .on_hover_text(tl!("Flip horizontally"))
             .clicked()
         {
             fh = !fh;
@@ -1328,8 +1329,8 @@ pub(super) fn show_state_extra_properties(
         }
         let mut fv = extra.flip_v;
         if ui
-            .selectable_label(fv, "Flip V")
-            .on_hover_text("Flip vertically")
+            .selectable_label(fv, tl!("Flip V"))
+            .on_hover_text(tl!("Flip vertically"))
             .clicked()
         {
             fv = !fv;
@@ -1362,7 +1363,7 @@ pub(super) fn show_state_extra_properties(
             });
             let mut has_outline = outline.is_some();
             inspector_row(ui, "Outline", |ui| {
-                if ui.checkbox(&mut has_outline, "Enabled").changed() {
+                if ui.checkbox(&mut has_outline, tl!("Enabled")).changed() {
                     let mut new_kind = extra.kind.clone();
                     if let coursecraft_course::StateExtraKind::Shape {
                         outline: ref mut out,
@@ -1477,7 +1478,7 @@ pub(super) fn show_state_extra_properties(
                 let name = src.rsplit('/').next().unwrap_or(src);
                 ui.label(name).on_hover_text(src);
                 if ui
-                    .add(egui::Button::new("Replace…").min_size(egui::vec2(24.0, 24.0)))
+                    .add(egui::Button::new(tl!("Replace…")).min_size(egui::vec2(24.0, 24.0)))
                     .clicked()
                 {
                     replace_image_requested = true;
@@ -1520,7 +1521,7 @@ pub(super) fn show_state_extra_properties(
     inspector_section_header(ui, "Effects");
     let mut has_shadow = extra.shadow.is_some();
     inspector_row(ui, "Shadow", |ui| {
-        if ui.checkbox(&mut has_shadow, "Enabled").changed() {
+        if ui.checkbox(&mut has_shadow, tl!("Enabled")).changed() {
             let val = if has_shadow {
                 serde_json::json!({ "color": "#00000044", "offset_x": 0.0, "offset_y": 4.0, "blur": 8.0 })
             } else {
@@ -1531,7 +1532,7 @@ pub(super) fn show_state_extra_properties(
     });
     let mut has_glow = extra.glow.is_some();
     inspector_row(ui, "Glow", |ui| {
-        if ui.checkbox(&mut has_glow, "Enabled").changed() {
+        if ui.checkbox(&mut has_glow, tl!("Enabled")).changed() {
             let val = if has_glow {
                 serde_json::json!({ "color": "#1166CC88", "size": 8.0 })
             } else {
@@ -2530,7 +2531,7 @@ fn show_shadow_highlight_row(
     let mut action_to_run = None;
     inspector_row(ui, "Highlight", |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        if crate::widgets::mixed_toggle(ui, "Sh", tri_shadow, "Text shadow").clicked() {
+        if crate::widgets::mixed_toggle(ui, "Sh", tri_shadow, tl!("Text shadow")).clicked() {
             let next = tri_shadow != Some(true);
             if let Some(pos) = caret {
                 set_pending(props, pos, &|p| p.shadow = Some(next));
@@ -2825,6 +2826,8 @@ pub(super) struct TextControlsOptions {
     pub include_box_controls: bool,
     pub button_mode: bool,
     pub hide_text_content: bool,
+    /// The object is locked, so its text content cannot be edited here.
+    pub content_locked: bool,
     /// Properties › Object › Text draws these controls in two calls: `Common` gives
     /// font, weight, style, size, colour, alignment and the text itself; `More` gives
     /// character spacing, shadow and highlight. `None` draws the one list a table cell
@@ -3254,8 +3257,15 @@ pub(super) fn show_text_controls(
     if !opts.hide_text_content
         && main_rows
         && action_to_run.is_none()
-        && let Some(action) =
-            show_text_content_row(ui, props, text_edit_id, slide_id, obj_id, current_text)
+        && let Some(action) = show_text_content_row(
+            ui,
+            props,
+            text_edit_id,
+            slide_id,
+            obj_id,
+            current_text,
+            opts.content_locked,
+        )
     {
         action_to_run = Some(action);
     }
@@ -3385,7 +3395,7 @@ fn show_style_toggles_row(
         ui.spacing_mut().item_spacing.x = 2.0;
         let bold_tip = crate::menu::tooltip_with_shortcut(
             ui.ctx(),
-            "Bold",
+            tl!("Bold"),
             Some(crate::shortcuts::shortcut_for_action(
                 crate::shortcuts::ShortcutAction::Bold,
             )),
@@ -3415,7 +3425,7 @@ fn show_style_toggles_row(
         }
         let italic_tip = crate::menu::tooltip_with_shortcut(
             ui.ctx(),
-            "Italic",
+            tl!("Italic"),
             Some(crate::shortcuts::shortcut_for_action(
                 crate::shortcuts::ShortcutAction::Italic,
             )),
@@ -3441,7 +3451,7 @@ fn show_style_toggles_row(
         }
         let underline_tip = crate::menu::tooltip_with_shortcut(
             ui.ctx(),
-            "Underline",
+            tl!("Underline"),
             Some(crate::shortcuts::shortcut_for_action(
                 crate::shortcuts::ShortcutAction::Underline,
             )),
@@ -3475,7 +3485,7 @@ fn show_style_toggles_row(
             ui,
             RichText::new("S").strikethrough(),
             tri_strike,
-            "Strikethrough",
+            tl!("Strikethrough"),
         )
         .clicked()
         {
@@ -3530,13 +3540,13 @@ fn show_baseline_toggles(
     for (label, tip, tri_val, target_base) in [
         (
             "x\u{b2}",
-            "Superscript",
+            tl!("Superscript"),
             tri_super,
             coursecraft_course::Baseline::Superscript,
         ),
         (
             "x\u{2082}",
-            "Subscript",
+            tl!("Subscript"),
             tri_sub,
             coursecraft_course::Baseline::Subscript,
         ),
@@ -3583,10 +3593,10 @@ fn show_text_align_row(
             (Align::Justify, "justify"),
         ] {
             let label = match align {
-                Align::Left => "Left",
-                Align::Center => "Center",
-                Align::Right => "Right",
-                Align::Justify => "Justify",
+                Align::Left => tl!("Left"),
+                Align::Center => tl!("Center"),
+                Align::Right => tl!("Right"),
+                Align::Justify => tl!("Justify"),
             };
             if ui.selectable_label(cur_align == align, label).clicked() && cur_align != align {
                 action_to_run = Some((
@@ -3606,15 +3616,22 @@ fn show_text_content_row(
     slide_id: &str,
     obj_id: &str,
     current_text: &str,
+    content_locked: bool,
 ) -> Option<(&'static str, Json)> {
     let mut action_to_run = None;
     inspector_row(ui, "Text content", |ui| {
         let rem_w = ui.available_width().max(30.0);
-        let output = TextEdit::multiline(&mut props.text_body)
-            .id(text_edit_id)
-            .desired_rows(3)
-            .min_size(vec2(rem_w, 60.0))
-            .show(ui);
+        let added = ui.add_enabled_ui(!content_locked, |ui| {
+            TextEdit::multiline(&mut props.text_body)
+                .id(text_edit_id)
+                .desired_rows(3)
+                .min_size(vec2(rem_w, 60.0))
+                .show(ui)
+        });
+        added.response.on_disabled_hover_text(tl!(
+            "A locked object can't be moved, resized, rotated, flipped, text-edited or deleted until you unlock it."
+        ));
+        let output = added.inner;
         if !props.spell_words.is_empty() {
             let words = crate::spell_check::underline_rects(
                 &output.galley,
@@ -3668,7 +3685,8 @@ fn show_text_content_row(
             }
         }
         let r = &output.response;
-        if (r.lost_focus() || r.changed())
+        if !content_locked
+            && (r.lost_focus() || r.changed())
             && props.text_body != current_text
             && action_to_run.is_none()
         {
@@ -3752,8 +3770,8 @@ pub(super) fn show_paragraph_controls(
 
     inspector_row(ui, "Lists", |ui| {
         for (kind, label) in [
-            (ListKind::Bullet, "Bullets"),
-            (ListKind::Number, "Numbering"),
+            (ListKind::Bullet, tl!("Bullets")),
+            (ListKind::Number, tl!("Numbering")),
         ] {
             if ui
                 .selectable_label(current_paragraph.list == kind, label)
@@ -3807,9 +3825,9 @@ pub(super) fn show_paragraph_controls(
     inspector_row(ui, "Indent", |ui| {
         let level = current_paragraph.level.min(4);
         if ui
-            .add_enabled(level > 0, egui::Button::new("Decrease"))
-            .on_hover_text("Decrease indent")
-            .on_disabled_hover_text("Already at minimum indent")
+            .add_enabled(level > 0, egui::Button::new(tl!("Decrease")))
+            .on_hover_text(tl!("Decrease indent"))
+            .on_disabled_hover_text(tl!("Already at minimum indent"))
             .clicked()
         {
             let mut params = paragraph_base();
@@ -3817,9 +3835,9 @@ pub(super) fn show_paragraph_controls(
             action_to_run = Some(("text.set_paragraphs", params));
         }
         if ui
-            .add_enabled(level < 4, egui::Button::new("Increase"))
-            .on_hover_text("Increase indent")
-            .on_disabled_hover_text("Already at maximum indent")
+            .add_enabled(level < 4, egui::Button::new(tl!("Increase")))
+            .on_hover_text(tl!("Increase indent"))
+            .on_disabled_hover_text(tl!("Already at maximum indent"))
             .clicked()
         {
             let mut params = paragraph_base();
@@ -3859,7 +3877,7 @@ pub(super) fn show_paragraph_controls(
                     DragValue::new(&mut props.line_spacing_custom)
                         .speed(0.05)
                         .range(0.8..=3.0)
-                        .prefix("custom ")
+                        .prefix(tl!("custom "))
                         .suffix("×"),
                 );
                 let phase = crate::drag_preview::track_drag_value(
@@ -3969,7 +3987,7 @@ pub(super) fn show_paragraph_controls(
     }
 
     inspector_row(ui, "Link", |ui| {
-        if ui.button("Link…").clicked() {
+        if ui.button(tl!("Link…")).clicked() {
             props.link_dialog_open = true;
             props.link_use_slide = false;
             props.link_url.clear();
@@ -3991,19 +4009,19 @@ pub(super) fn show_paragraph_controls(
         let mut close = false;
         let mut apply = false;
         let mut remove = false;
-        crate::dialog::Dialog::new("Link")
+        crate::dialog::Dialog::new(tl!("Link"))
             .id(egui::Id::unique(("link_dialog", id_prefix, obj_id)))
             .show(ui.ctx(), |ui| {
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut props.link_use_slide, false, "URL");
-                    ui.selectable_value(&mut props.link_use_slide, true, "Slide");
+                    ui.selectable_value(&mut props.link_use_slide, false, tl!("URL"));
+                    ui.selectable_value(&mut props.link_use_slide, true, tl!("Slide"));
                 });
                 if props.link_use_slide {
                     let chosen = slides
                         .iter()
                         .find(|(id, _)| id == &props.link_slide)
                         .map(|(_, title)| title.clone())
-                        .unwrap_or_else(|| "Choose a slide…".to_owned());
+                        .unwrap_or_else(|| tl!("Choose a slide…").to_owned());
                     crate::widgets::styled_combo(ui, ("link_slide_pick", id_prefix, obj_id), 180.0)
                         .selected_text(chosen)
                         .show_ui(ui, |ui| {
@@ -4019,13 +4037,13 @@ pub(super) fn show_paragraph_controls(
                     );
                 }
                 ui.horizontal(|ui| {
-                    if ui.button("Apply").clicked() {
+                    if ui.button(tl!("Apply")).clicked() {
                         apply = true;
                     }
-                    if ui.button("Remove link").clicked() {
+                    if ui.button(tl!("Remove link")).clicked() {
                         remove = true;
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(tl!("Cancel")).clicked() {
                         close = true;
                     }
                 });
@@ -4153,10 +4171,10 @@ pub(super) fn show_fill_style_editor(
             let rem_w = ui.available_width().max(30.0);
             let current = fill_style_kind(&props.fill_style);
             crate::widgets::styled_combo(ui, "prop_fill_type", rem_w)
-                .selected_text(current)
+                .selected_text(tl!(current))
                 .show_ui(ui, |ui| {
                     for label in ["Solid", "Linear gradient", "Radial gradient", "Picture"] {
-                        if ui.selectable_label(current == label, label).clicked()
+                        if ui.selectable_label(current == label, tl!(label)).clicked()
                             && current != label
                         {
                             next_style = match label {
@@ -4299,14 +4317,14 @@ pub(super) fn show_fill_style_editor(
             inspector_row(ui, "Image", |ui| {
                 let rem_w = ui.available_width().max(30.0);
                 let selected = if src.is_empty() {
-                    "Choose an image".to_owned()
+                    tl!("Choose an image").to_owned()
                 } else {
                     src.clone()
                 };
                 crate::widgets::styled_combo(ui, "prop_picture_src", rem_w)
                     .selected_text(selected)
                     .show_ui(ui, |ui| {
-                        if ui.selectable_label(false, "Choose a file…").clicked() {
+                        if ui.selectable_label(false, tl!("Choose a file…")).clicked() {
                             props.pick_picture_fill = true;
                         }
                         let pictures: Vec<&String> = media_names
@@ -4328,15 +4346,15 @@ pub(super) fn show_fill_style_editor(
                 let rem_w = ui.available_width().max(30.0);
                 crate::widgets::styled_combo(ui, "prop_picture_mode", rem_w)
                     .selected_text(match mode {
-                        coursecraft_course::PictureFillMode::Stretch => "Stretch",
-                        coursecraft_course::PictureFillMode::Fill => "Fill",
-                        coursecraft_course::PictureFillMode::Tile => "Tile",
+                        coursecraft_course::PictureFillMode::Stretch => tl!("Stretch"),
+                        coursecraft_course::PictureFillMode::Fill => tl!("Fill"),
+                        coursecraft_course::PictureFillMode::Tile => tl!("Tile"),
                     })
                     .show_ui(ui, |ui| {
                         for (value, label) in [
-                            (coursecraft_course::PictureFillMode::Stretch, "Stretch"),
-                            (coursecraft_course::PictureFillMode::Fill, "Fill"),
-                            (coursecraft_course::PictureFillMode::Tile, "Tile"),
+                            (coursecraft_course::PictureFillMode::Stretch, tl!("Stretch")),
+                            (coursecraft_course::PictureFillMode::Fill, tl!("Fill")),
+                            (coursecraft_course::PictureFillMode::Tile, tl!("Tile")),
                         ] {
                             if ui.selectable_label(*mode == value, label).clicked()
                                 && *mode != value
@@ -4493,94 +4511,98 @@ fn show_gradient_stops(
             continue;
         };
         ui.push_id(("fill_stop", i), |ui| {
-            gradient_stop_row(ui, &format!("Colour {}", i + 1), |ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                ui.spacing_mut().button_padding = vec2(3.0, 1.0);
-                // Leave room for the position field (42+2), move up/down icon buttons (26+2 each)
-                // and optional remove icon button (26+2), so the whole row stays inside the panel.
-                let reserve = 44.0 + 58.0 + if can_remove { 28.0 } else { 0.0 };
-                let field_w = (ui.available_width() - reserve).max(40.0);
-                let (color_response, valid) = ui
-                    .allocate_ui_with_layout(
-                        vec2(field_w, coursecraft_render::CONTROL_COMPACT),
-                        egui::Layout::left_to_right(egui::Align::Center),
-                        |ui| show_color_field(ui, "", &mut stop.color.0, "prop_stop_color"),
-                    )
-                    .inner;
-                if color_response.changed() {
-                    *text_changed = true;
-                }
-                if is_committed(&color_response, ui) && valid {
-                    *changed = true;
-                }
-                let orig_percent = stop.position * 100.0;
-                let mut percent = orig_percent;
-                let response = ui
-                    .add_sized(
-                        [42.0, coursecraft_render::CONTROL_COMPACT],
-                        DragValue::new(&mut percent)
-                            .speed(1.0)
-                            .range(0.0..=100.0)
-                            .suffix("%"),
-                    )
-                    .on_hover_text("Where this colour sits along the gradient");
-                match crate::drag_preview::track_drag_value(
-                    ui,
-                    &response,
-                    &mut percent,
-                    orig_percent,
-                ) {
-                    crate::drag_preview::DragPhase::Preview => {
-                        stop.position = (percent / 100.0).clamp(0.0, 1.0);
-                        *live_changed = true;
-                        if percent.is_finite() {
-                            *preview_id = Some(response.id);
-                        }
+            gradient_stop_row(
+                ui,
+                &craft_i18n::fmt(tl!("Colour {n}"), &[("n", &(i + 1).to_string())]),
+                |ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    ui.spacing_mut().button_padding = vec2(3.0, 1.0);
+                    // Leave room for the position field (42+2), move up/down icon buttons (26+2 each)
+                    // and optional remove icon button (26+2), so the whole row stays inside the panel.
+                    let reserve = 44.0 + 58.0 + if can_remove { 28.0 } else { 0.0 };
+                    let field_w = (ui.available_width() - reserve).max(40.0);
+                    let (color_response, valid) = ui
+                        .allocate_ui_with_layout(
+                            vec2(field_w, coursecraft_render::CONTROL_COMPACT),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| show_color_field(ui, "", &mut stop.color.0, "prop_stop_color"),
+                        )
+                        .inner;
+                    if color_response.changed() {
+                        *text_changed = true;
                     }
-                    crate::drag_preview::DragPhase::Commit => {
-                        stop.position = (percent / 100.0).clamp(0.0, 1.0);
+                    if is_committed(&color_response, ui) && valid {
                         *changed = true;
                     }
-                    crate::drag_preview::DragPhase::Cancelled => {
-                        stop.position = (percent / 100.0).clamp(0.0, 1.0);
-                        *live_changed = true;
-                    }
-                    crate::drag_preview::DragPhase::Idle => {}
-                }
-                if crate::widgets::icon_button_enabled_reason(
-                    ui,
-                    coursecraft_render::Icon::ArrowUp,
-                    i > 0,
-                    tl!("Move colour up"),
-                    tl!("Already first colour"),
-                )
-                .clicked()
-                {
-                    move_up = Some(i);
-                }
-                if crate::widgets::icon_button_enabled_reason(
-                    ui,
-                    coursecraft_render::Icon::ArrowDown,
-                    i + 1 < len,
-                    tl!("Move colour down"),
-                    tl!("Already last colour"),
-                )
-                .clicked()
-                {
-                    move_down = Some(i);
-                }
-                if can_remove
-                    && crate::widgets::icon_button_danger(
+                    let orig_percent = stop.position * 100.0;
+                    let mut percent = orig_percent;
+                    let response = ui
+                        .add_sized(
+                            [42.0, coursecraft_render::CONTROL_COMPACT],
+                            DragValue::new(&mut percent)
+                                .speed(1.0)
+                                .range(0.0..=100.0)
+                                .suffix("%"),
+                        )
+                        .on_hover_text(tl!("Where this colour sits along the gradient"));
+                    match crate::drag_preview::track_drag_value(
                         ui,
-                        coursecraft_render::Icon::X,
-                        true,
-                        tl!("Remove this colour"),
+                        &response,
+                        &mut percent,
+                        orig_percent,
+                    ) {
+                        crate::drag_preview::DragPhase::Preview => {
+                            stop.position = (percent / 100.0).clamp(0.0, 1.0);
+                            *live_changed = true;
+                            if percent.is_finite() {
+                                *preview_id = Some(response.id);
+                            }
+                        }
+                        crate::drag_preview::DragPhase::Commit => {
+                            stop.position = (percent / 100.0).clamp(0.0, 1.0);
+                            *changed = true;
+                        }
+                        crate::drag_preview::DragPhase::Cancelled => {
+                            stop.position = (percent / 100.0).clamp(0.0, 1.0);
+                            *live_changed = true;
+                        }
+                        crate::drag_preview::DragPhase::Idle => {}
+                    }
+                    if crate::widgets::icon_button_enabled_reason(
+                        ui,
+                        coursecraft_render::Icon::ArrowUp,
+                        i > 0,
+                        tl!("Move colour up"),
+                        tl!("Already first colour"),
                     )
                     .clicked()
-                {
-                    remove = Some(i);
-                }
-            });
+                    {
+                        move_up = Some(i);
+                    }
+                    if crate::widgets::icon_button_enabled_reason(
+                        ui,
+                        coursecraft_render::Icon::ArrowDown,
+                        i + 1 < len,
+                        tl!("Move colour down"),
+                        tl!("Already last colour"),
+                    )
+                    .clicked()
+                    {
+                        move_down = Some(i);
+                    }
+                    if can_remove
+                        && crate::widgets::icon_button_danger(
+                            ui,
+                            coursecraft_render::Icon::X,
+                            true,
+                            tl!("Remove this colour"),
+                        )
+                        .clicked()
+                    {
+                        remove = Some(i);
+                    }
+                },
+            );
         });
     }
     if let Some(i) = move_up
@@ -4605,7 +4627,7 @@ fn show_gradient_stops(
         *changed = true;
     }
     if stops.len() < coursecraft_course::MAX_GRADIENT_STOPS {
-        let response = ui.button("Add colour");
+        let response = ui.button(tl!("Add colour"));
         *add_stop_rect = Some(response.rect);
         if response.clicked() {
             add = true;
@@ -5702,18 +5724,18 @@ pub(super) fn show_corners_control(
     let mut changed = false;
     inspector_row(ui, "Corners", |ui| {
         let label = match *join {
-            coursecraft_course::LineJoin::Miter => "Sharp",
-            coursecraft_course::LineJoin::Round => "Round",
-            coursecraft_course::LineJoin::Bevel => "Bevel",
+            coursecraft_course::LineJoin::Miter => tl!("Sharp"),
+            coursecraft_course::LineJoin::Round => tl!("Round"),
+            coursecraft_course::LineJoin::Bevel => tl!("Bevel"),
         };
         let rem_w = ui.available_width().max(30.0);
         crate::widgets::styled_combo(ui, format!("{id_prefix}_corners"), rem_w)
             .selected_text(label)
             .show_ui(ui, |ui| {
                 for (choice, choice_label) in [
-                    (coursecraft_course::LineJoin::Miter, "Sharp"),
-                    (coursecraft_course::LineJoin::Round, "Round"),
-                    (coursecraft_course::LineJoin::Bevel, "Bevel"),
+                    (coursecraft_course::LineJoin::Miter, tl!("Sharp")),
+                    (coursecraft_course::LineJoin::Round, tl!("Round")),
+                    (coursecraft_course::LineJoin::Bevel, tl!("Bevel")),
                 ] {
                     if ui.selectable_value(join, choice, choice_label).clicked() {
                         changed = true;
@@ -5736,22 +5758,22 @@ pub(super) fn show_dash_controls(
     let mut changed = false;
     inspector_row(ui, "Dash", |ui| {
         let label = match *dash {
-            coursecraft_course::DashStyle::Solid => "Solid",
-            coursecraft_course::DashStyle::Dash => "Dash",
-            coursecraft_course::DashStyle::Dot => "Dot",
-            coursecraft_course::DashStyle::DashDot => "Dash-dot",
-            coursecraft_course::DashStyle::Custom => "Custom",
+            coursecraft_course::DashStyle::Solid => tl!("Solid"),
+            coursecraft_course::DashStyle::Dash => tl!("Dash"),
+            coursecraft_course::DashStyle::Dot => tl!("Dot"),
+            coursecraft_course::DashStyle::DashDot => tl!("Dash-dot"),
+            coursecraft_course::DashStyle::Custom => tl!("Custom"),
         };
         let rem_w = ui.available_width().max(30.0);
         crate::widgets::styled_combo(ui, format!("{id_prefix}_dash"), rem_w)
             .selected_text(label)
             .show_ui(ui, |ui| {
                 for (choice, choice_label) in [
-                    (coursecraft_course::DashStyle::Solid, "Solid"),
-                    (coursecraft_course::DashStyle::Dash, "Dash"),
-                    (coursecraft_course::DashStyle::Dot, "Dot"),
-                    (coursecraft_course::DashStyle::DashDot, "Dash-dot"),
-                    (coursecraft_course::DashStyle::Custom, "Custom"),
+                    (coursecraft_course::DashStyle::Solid, tl!("Solid")),
+                    (coursecraft_course::DashStyle::Dash, tl!("Dash")),
+                    (coursecraft_course::DashStyle::Dot, tl!("Dot")),
+                    (coursecraft_course::DashStyle::DashDot, tl!("Dash-dot")),
+                    (coursecraft_course::DashStyle::Custom, tl!("Custom")),
                 ] {
                     if ui.selectable_value(dash, choice, choice_label).clicked() {
                         if choice == coursecraft_course::DashStyle::Custom {
@@ -5844,7 +5866,7 @@ fn line_end_label(end: coursecraft_course::LineEnd) -> &'static str {
 pub(super) fn show_line_end_combo(ui: &mut Ui, id: &str, value: &mut coursecraft_course::LineEnd) {
     let rem_w = ui.available_width().max(30.0);
     crate::widgets::styled_combo(ui, id, rem_w)
-        .selected_text(line_end_label(*value))
+        .selected_text(tl!(line_end_label(*value)))
         .show_ui(ui, |ui| {
             for end in [
                 coursecraft_course::LineEnd::None,
@@ -5853,7 +5875,7 @@ pub(super) fn show_line_end_combo(ui: &mut Ui, id: &str, value: &mut coursecraft
                 coursecraft_course::LineEnd::Dot,
                 coursecraft_course::LineEnd::Diamond,
             ] {
-                ui.selectable_value(value, end, line_end_label(end));
+                ui.selectable_value(value, end, tl!(line_end_label(end)));
             }
         });
 }
