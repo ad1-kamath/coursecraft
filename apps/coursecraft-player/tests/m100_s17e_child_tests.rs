@@ -238,21 +238,22 @@ fn m100_s17e_child_process_enforces_turn_deadline() {
     assert!(result.inputs.is_empty());
     assert_eq!(result.warnings, vec!["The script took too long".to_owned()]);
 
-    // A short turn_deadline caps a slow script even when per_script_timeout is 1 s.
-    // The 800 ms bound below is deliberately distinguishing: ignoring the
-    // turn deadline would let the script run to its 1 s per-script timeout.
+    // A short turn_deadline caps a slow script even when per_script_timeout is
+    // wide (10 s). The 5 s bound leaves ample room for slow CI child startup
+    // while still decisively failing if turn_deadline is ignored (which lets
+    // the script run to the 10 s per-script timeout).
     let start = Instant::now();
     let result = js_native::run_javascript_in_child(
         player_exe(),
-        "for (let i = 0; i < 200; i++) { 'a'.repeat(200000).split('').sort(); }",
+        "const s = 'a'.repeat(100000); for (let i = 0; i < 400000; i++) { s.indexOf('b'); }",
         &kinds,
         &values,
-        js_native::MAX_SCRIPT_WALL_TIME,
-        Some(Instant::now() + Duration::from_millis(60)),
+        Duration::from_secs(10),
+        Some(Instant::now() + Duration::from_millis(100)),
     );
     assert!(
-        start.elapsed() < Duration::from_millis(800),
-        "expected turn_deadline to stop script well before 1 s, took {:?}",
+        start.elapsed() < Duration::from_secs(5),
+        "expected turn_deadline to stop script well before 10 s per_script_timeout, took {:?}",
         start.elapsed()
     );
     assert!(result.inputs.is_empty());

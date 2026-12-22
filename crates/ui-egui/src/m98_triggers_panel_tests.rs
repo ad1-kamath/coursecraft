@@ -498,42 +498,44 @@ fn m98_m5_paste_skips_question_choice_object_click() {
 
 #[test]
 fn m98_m5_paste_onto_500_objects_stays_fast() {
-    let mut objects = Vec::with_capacity(500);
-    for i in 0..500 {
-        objects.push(serde_json::json!({
-            "id": format!("obj-{i}"),
-            "name": format!("Obj {i}"),
-            "kind": { "type": "shape", "shape": "rectangle", "fill": "#2563EB" },
-            "frame": { "x": 10.0, "y": 10.0, "w": 40.0, "h": 40.0 }
-        }));
-    }
-    let course: Course = serde_json::from_value(serde_json::json!({
-        "schema_version": 1,
-        "id": "m98-m5-perf",
-        "title": "M98 M5 Perf",
-        "slide_size": { "w": 1280, "h": 720 },
-        "scenes": [{
-            "id": "scene-1",
-            "title": "Scene 1",
-            "slides": [{
-                "id": "s1",
-                "title": "Slide 1",
-                "duration_ms": 5000,
-                "objects": objects,
-                "triggers": [
-                    { "when": { "event": "click", "object": "obj-0" }, "action": { "action": "pause_timeline" } },
-                    { "when": { "event": "click", "object": "obj-0" }, "action": { "action": "resume_timeline" } },
-                    { "when": { "event": "click", "object": "obj-0" }, "action": { "action": "change_state", "object": "obj-0", "state": "hidden" } },
-                    { "when": { "event": "click", "object": "obj-0" }, "action": { "action": "change_state", "object": "obj-0", "state": "normal" } },
-                    { "when": { "event": "hover_start", "object": "obj-0" }, "action": { "action": "pause_timeline" } }
-                ]
+    let course_with_objects = |count: usize| -> Course {
+        let mut objects = Vec::with_capacity(count);
+        for i in 0..count {
+            objects.push(serde_json::json!({
+                "id": format!("obj-{i}"),
+                "name": format!("Obj {i}"),
+                "kind": { "type": "shape", "shape": "rectangle", "fill": "#2563EB" },
+                "frame": { "x": 10.0, "y": 10.0, "w": 40.0, "h": 40.0 }
+            }));
+        }
+        serde_json::from_value(serde_json::json!({
+            "schema_version": 1,
+            "id": "m98-m5-perf",
+            "title": "M98 M5 Perf",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "scene-1",
+                "title": "Scene 1",
+                "slides": [{
+                    "id": "s1",
+                    "title": "Slide 1",
+                    "duration_ms": 5000,
+                    "objects": objects,
+                    "triggers": [
+                        { "when": { "event": "click", "object": "obj-0" }, "action": { "action": "pause_timeline" } },
+                        { "when": { "event": "click", "object": "obj-0" }, "action": { "action": "resume_timeline" } },
+                        { "when": { "event": "click", "object": "obj-0" }, "action": { "action": "change_state", "object": "obj-0", "state": "hidden" } },
+                        { "when": { "event": "click", "object": "obj-0" }, "action": { "action": "change_state", "object": "obj-0", "state": "normal" } },
+                        { "when": { "event": "hover_start", "object": "obj-0" }, "action": { "action": "pause_timeline" } }
+                    ]
+                }]
             }]
-        }]
-    }))
-    .expect("course");
+        }))
+        .expect("course")
+    };
 
-    let base_course = course.clone();
-    let mut h = TestHarness::new(course);
+    let course_500 = course_with_objects(500);
+    let mut h = TestHarness::new(course_500.clone());
     h.editor.selection.slide = "s1".into();
     let all_triggers = h
         .editor
@@ -553,33 +555,36 @@ fn m98_m5_paste_onto_500_objects_stays_fast() {
         5 + 499
     );
 
-    // Growth, not a wall-clock limit: pasting the same 5 triggers onto four
-    // times as many objects must not take more than about eight times as
-    // long (best of 3 on a fresh harness each time, tiny times floored).
-    let measure = |targets: usize| {
+    // Growth, not a wall-clock limit: scale the slide's object count together
+    // with the selected target count (N vs 4N) so per-candidate full-course
+    // validation (`O(targets * objects)`) grows ~16x while linear trigger
+    // validation grows ~4x (best of 3 on a fresh harness, tiny times floored).
+    let measure = |base: &Course, object_count: usize| {
+        let targets = object_count - 1;
         (0..3)
             .map(|_| {
-                let mut h = TestHarness::new(base_course.clone());
+                let mut h = TestHarness::new(base.clone());
                 h.editor.selection.slide = "s1".into();
                 h.editor.selection.object = Some("obj-1".into());
-                h.editor.selection.also = (2..2 + targets).map(|i| format!("obj-{i}")).collect();
+                h.editor.selection.also = (2..object_count).map(|i| format!("obj-{i}")).collect();
                 let started = std::time::Instant::now();
                 crate::triggers::paste_triggers_from(&mut h.editor, "s1", None, &all_triggers);
                 let elapsed = started.elapsed();
                 assert_eq!(
                     h.editor.session.course.slide("s1").unwrap().triggers.len(),
-                    5 + 5 * (targets + 1)
+                    5 + 5 * targets
                 );
                 elapsed
             })
             .min()
             .unwrap_or_default()
     };
-    let small = measure(49).max(std::time::Duration::from_millis(5));
-    let large = measure(195).max(std::time::Duration::from_millis(5));
+    let course_125 = course_with_objects(125);
+    let small = measure(&course_125, 125).max(std::time::Duration::from_millis(5));
+    let large = measure(&course_500, 500).max(std::time::Duration::from_millis(5));
     assert!(
         large <= small * 8,
-        "pasting grew faster than the targets: 49 objects took {small:?}, 195 took {large:?}"
+        "pasting grew faster than the slide and targets: 125 objects took {small:?}, 500 took {large:?}"
     );
 }
 

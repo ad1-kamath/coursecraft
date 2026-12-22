@@ -211,8 +211,13 @@ fn hunt0190_d_comments_panel_10k_comments_hangs() {
     let frame_start = Instant::now();
     h.idle_frame();
     let frame_elapsed = frame_start.elapsed();
-    // Hang guard only (measured well under the whole test's runtime here):
-    // the growth check above is what pins the per-frame work.
+    let drawn_rows = h.editor.ui.comments_panel.row_heights.len();
+    assert!(
+        drawn_rows > 0 && drawn_rows < 200,
+        "expected viewport culling to draw only rows near the viewport, drew {drawn_rows} of 10000"
+    );
+    // Hang guard only: the `distinct_reviewers` growth check and the
+    // viewport-culled `drawn_rows` bound above pin the per-frame work.
     assert!(
         frame_elapsed < Duration::from_secs(10),
         "one Comments panel frame took {frame_elapsed:?}"

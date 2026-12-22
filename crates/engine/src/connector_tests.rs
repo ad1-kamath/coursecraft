@@ -587,8 +587,6 @@ fn duplicating_a_slide_or_layer_remaps_glue_inside_the_copy() {
 
 #[test]
 fn big_slide_reroutes_quickly() {
-    let mut s = Session::blank("Big");
-    let slide = &mut s.course.scenes[0].slides[0];
     let outline = Outline {
         color: Color("#1F1F1F".into()),
         width: 2.0,
@@ -597,31 +595,21 @@ fn big_slide_reroutes_quickly() {
         join: Default::default(),
         miter_limit: None,
     };
-    for index in 0..2000usize {
-        #[allow(clippy::cast_precision_loss)]
-        let x = (index % 50) as f32 * 20.0;
-        #[allow(clippy::cast_precision_loss)]
-        let y = (index / 50) as f32 * 18.0;
-        let target = index < 200;
-        slide.objects.push(Object {
-            former_group: None,
-            button_set: None,
-            id: format!("object{index}"),
-            name: String::new(),
-            kind: if target {
-                ObjectKind::Shape {
-                    reflection: None,
-                    soft_edge: None,
-                    effect_3d: None,
-                    shape: ShapeKind::Rectangle,
-                    fill: Color("#D9D9D9".into()),
-                    fill_style: None,
-                    outline: None,
-                    text: None,
-                    adjust: Vec::new(),
-                }
-            } else {
-                ObjectKind::Path {
+    let build_course = |targets: usize| {
+        let mut s = Session::blank("Big");
+        let slide = &mut s.course.scenes[0].slides[0];
+        let filler_count = targets * 9;
+        for index in 0..filler_count {
+            #[allow(clippy::cast_precision_loss)]
+            let x = (index % 50) as f32 * 20.0;
+            #[allow(clippy::cast_precision_loss)]
+            let y = (index / 50) as f32 * 18.0;
+            slide.objects.push(Object {
+                former_group: None,
+                button_set: None,
+                id: format!("filler{index}"),
+                name: String::new(),
+                kind: ObjectKind::Path {
                     path: Path {
                         points: vec![PathPoint { x: 0.0, y: 0.0 }, PathPoint { x: 1.0, y: 1.0 }],
                         style: coursecraft_course::PathStyle::Straight,
@@ -632,115 +620,194 @@ fn big_slide_reroutes_quickly() {
                         outline: outline.clone(),
                         start_end: LineEnd::None,
                         end_end: LineEnd::None,
-                        connector: target.then_some(ConnectorStyle::Elbow),
-                        start_glue: target.then(|| Glue {
-                            object: format!("object{index}"),
-                            site: 0,
+                        connector: None,
+                        start_glue: None,
+                        end_glue: None,
+                        text: None,
+                    },
+                },
+                frame: Rect {
+                    x,
+                    y,
+                    w: 100.0,
+                    h: 60.0,
+                },
+                timing: Default::default(),
+                states: Vec::new(),
+                initial_state: "normal".into(),
+                state_transition_ms: 0,
+                entrance: None,
+                exit: None,
+                motion_paths: Vec::new(),
+                emphasis: Vec::new(),
+                focus_order: None,
+                decorative: false,
+                description: None,
+                group: None,
+                panel: None,
+                rotation: 0.0,
+                flip_h: false,
+                flip_v: false,
+                opacity: 1.0,
+                shadow: None,
+                glow: None,
+                drag: None,
+                locked: false,
+                editor_hidden: false,
+                placeholder: None,
+                stretch: false,
+            });
+        }
+        for index in 0..targets {
+            #[allow(clippy::cast_precision_loss)]
+            let x = (index % 50) as f32 * 20.0 + 3.0;
+            #[allow(clippy::cast_precision_loss)]
+            let y = (index / 50) as f32 * 18.0;
+            slide.objects.push(Object {
+                former_group: None,
+                button_set: None,
+                id: format!("object{index}"),
+                name: String::new(),
+                kind: ObjectKind::Shape {
+                    reflection: None,
+                    soft_edge: None,
+                    effect_3d: None,
+                    shape: ShapeKind::Rectangle,
+                    fill: Color("#D9D9D9".into()),
+                    fill_style: None,
+                    outline: None,
+                    text: None,
+                    adjust: Vec::new(),
+                },
+                frame: Rect {
+                    x,
+                    y,
+                    w: 100.0,
+                    h: 60.0,
+                },
+                timing: Default::default(),
+                states: Vec::new(),
+                initial_state: "normal".into(),
+                state_transition_ms: 0,
+                entrance: None,
+                exit: None,
+                motion_paths: Vec::new(),
+                emphasis: Vec::new(),
+                focus_order: None,
+                decorative: false,
+                description: None,
+                group: None,
+                panel: None,
+                rotation: 0.0,
+                flip_h: false,
+                flip_v: false,
+                opacity: 1.0,
+                shadow: None,
+                glow: None,
+                drag: None,
+                locked: false,
+                editor_hidden: false,
+                placeholder: None,
+                stretch: false,
+            });
+        }
+        for index in 0..targets {
+            let target = format!("object{index}");
+            let connector = Object {
+                former_group: None,
+                button_set: None,
+                id: format!("connector{index}"),
+                name: String::new(),
+                kind: ObjectKind::Path {
+                    path: Path {
+                        points: vec![PathPoint { x: 0.0, y: 0.0 }, PathPoint { x: 1.0, y: 1.0 }],
+                        style: coursecraft_course::PathStyle::Straight,
+                        closed: false,
+                        subpaths: Vec::new(),
+                        fill: None,
+                        fill_style: None,
+                        outline: outline.clone(),
+                        start_end: LineEnd::None,
+                        end_end: LineEnd::None,
+                        connector: Some(ConnectorStyle::Elbow),
+                        start_glue: Some(Glue {
+                            object: target,
+                            site: (index % 4) as u8,
                         }),
                         end_glue: None,
                         text: None,
                     },
-                }
-            },
-            frame: Rect {
-                x,
-                y,
-                w: 100.0,
-                h: 60.0,
-            },
-            timing: Default::default(),
-            states: Vec::new(),
-            initial_state: "normal".into(),
-            state_transition_ms: 0,
-            entrance: None,
-            exit: None,
-            motion_paths: Vec::new(),
-            emphasis: Vec::new(),
-            focus_order: None,
-            decorative: false,
-            description: None,
-            group: None,
-            panel: None,
-            rotation: 0.0,
-            flip_h: false,
-            flip_v: false,
-            opacity: 1.0,
-            shadow: None,
-            glow: None,
-            drag: None,
-            locked: false,
-            editor_hidden: false,
-            placeholder: None,
-            stretch: false,
-        });
-    }
-    for index in 0..200usize {
-        let target = format!("object{index}");
-        slide.objects[index].frame.x += 3.0;
-        let connector = Object {
-            former_group: None,
-            button_set: None,
-            id: format!("connector{index}"),
-            name: String::new(),
-            kind: ObjectKind::Path {
-                path: Path {
-                    points: vec![PathPoint { x: 0.0, y: 0.0 }, PathPoint { x: 1.0, y: 1.0 }],
-                    style: coursecraft_course::PathStyle::Straight,
-                    closed: false,
-                    subpaths: Vec::new(),
-                    fill: None,
-                    fill_style: None,
-                    outline: outline.clone(),
-                    start_end: LineEnd::None,
-                    end_end: LineEnd::None,
-                    connector: Some(ConnectorStyle::Elbow),
-                    start_glue: Some(Glue {
-                        object: target,
-                        site: (index % 4) as u8,
-                    }),
-                    end_glue: None,
-                    text: None,
                 },
-            },
-            frame: Rect {
-                x: 0.0,
-                y: 0.0,
-                w: 10.0,
-                h: 10.0,
-            },
-            timing: Default::default(),
-            states: Vec::new(),
-            initial_state: "normal".into(),
-            state_transition_ms: 0,
-            entrance: None,
-            exit: None,
-            motion_paths: Vec::new(),
-            emphasis: Vec::new(),
-            focus_order: None,
-            decorative: false,
-            description: None,
-            group: None,
-            panel: None,
-            rotation: 0.0,
-            flip_h: false,
-            flip_v: false,
-            opacity: 1.0,
-            shadow: None,
-            glow: None,
-            drag: None,
-            locked: false,
-            editor_hidden: false,
-            placeholder: None,
-            stretch: false,
-        };
-        slide.objects.push(connector);
-    }
-    let start = std::time::Instant::now();
-    reroute_connectors(&mut s.course);
-    let elapsed = start.elapsed();
+                frame: Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 10.0,
+                    h: 10.0,
+                },
+                timing: Default::default(),
+                states: Vec::new(),
+                initial_state: "normal".into(),
+                state_transition_ms: 0,
+                entrance: None,
+                exit: None,
+                motion_paths: Vec::new(),
+                emphasis: Vec::new(),
+                focus_order: None,
+                decorative: false,
+                description: None,
+                group: None,
+                panel: None,
+                rotation: 0.0,
+                flip_h: false,
+                flip_v: false,
+                opacity: 1.0,
+                shadow: None,
+                glow: None,
+                drag: None,
+                locked: false,
+                editor_hidden: false,
+                placeholder: None,
+                stretch: false,
+            };
+            slide.objects.push(connector);
+        }
+        s.course
+    };
+
+    // Growth, not a wall-clock limit: scale objects and glued connectors
+    // together (N vs 4N, best of 3 on a fresh course with a floor). Quadratic
+    // target lookup grows ~16x while indexed lookup grows ~4x.
+    let measure = |base: &coursecraft_course::Course| {
+        (0..3)
+            .map(|_| {
+                let mut course = base.clone();
+                let start = std::time::Instant::now();
+                reroute_connectors(&mut course);
+                let elapsed = start.elapsed();
+                let routed = course.scenes[0].slides[0]
+                    .objects
+                    .iter()
+                    .find(|o| o.id == "connector0")
+                    .and_then(|o| match &o.kind {
+                        ObjectKind::Path { path } => Some(path.points.len()),
+                        _ => None,
+                    });
+                assert!(
+                    routed.is_some_and(|len| len >= 2),
+                    "connector0 should still be routed"
+                );
+                elapsed
+            })
+            .min()
+            .unwrap_or_default()
+    };
+    let small_course = build_course(300);
+    let large_course = build_course(1200);
+    let small = measure(&small_course).max(std::time::Duration::from_millis(3));
+    let large = measure(&large_course).max(std::time::Duration::from_millis(3));
     assert!(
-        elapsed < std::time::Duration::from_secs(2),
-        "rerouting a 2200-object slide took {elapsed:?}"
+        large <= small * 8,
+        "rerouting grew faster than the slide: 3300 objects took {small:?}, 13200 took {large:?}"
     );
 }
 
