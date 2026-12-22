@@ -557,7 +557,7 @@ pub(crate) fn show_media_volume_row(
     });
 }
 
-/// The inspector's Trim rows: "Trim start" and "Trim end" plus a Reset button.
+/// The inspector's Trim rows: "Trim start" and "Trim end" plus a Reset trim button.
 pub(crate) fn show_media_trim_row(
     ui: &mut Ui,
     props: &mut PropertiesState,
@@ -590,7 +590,7 @@ pub(crate) fn show_media_trim_row(
         commit |= is_committed(&end, ui);
     });
     let p = coursecraft_render::palette(ui.ctx());
-    if trim.is_some() && ui.button(tl!("Reset")).clicked() {
+    if trim.is_some() && ui.button(tl!("Reset trim")).clicked() {
         actions_to_run.push((
             "object.set_media",
             serde_json::json!({
@@ -1121,10 +1121,9 @@ pub(super) fn show_picture_more_rows(
     });
 }
 
-/// Video › More…: Fade in/out, Trim and Compression.
+/// Video › More…: Fade in/out and Compression.
 pub(super) fn show_video_more_rows(
     ui: &mut Ui,
-    props: &mut PropertiesState,
     slide_id: &str,
     obj: &Object,
     actions: &mut Vec<(&'static str, Json)>,
@@ -1132,7 +1131,6 @@ pub(super) fn show_video_more_rows(
     let ObjectKind::Video {
         fade_in_ms,
         fade_out_ms,
-        trim,
         compression,
         ..
     } = &obj.kind
@@ -1140,14 +1138,12 @@ pub(super) fn show_video_more_rows(
         return;
     };
     show_media_fade_rows(ui, *fade_in_ms, *fade_out_ms, slide_id, &obj.id, actions);
-    show_media_trim_row(ui, props, slide_id, &obj.id, *trim, actions);
     show_media_compression_row(ui, slide_id, &obj.id, *compression, actions);
 }
 
-/// Audio › More…: Fade in/out, Loop, Trim and Compression.
+/// Audio › More…: Fade in/out, Loop and Compression.
 pub(super) fn show_audio_more_rows(
     ui: &mut Ui,
-    props: &mut PropertiesState,
     slide_id: &str,
     obj: &Object,
     actions: &mut Vec<(&'static str, Json)>,
@@ -1156,7 +1152,6 @@ pub(super) fn show_audio_more_rows(
         fade_in_ms,
         fade_out_ms,
         loop_playback,
-        trim,
         compression,
         ..
     } = &obj.kind
@@ -1165,6 +1160,5 @@ pub(super) fn show_audio_more_rows(
     };
     show_media_fade_rows(ui, *fade_in_ms, *fade_out_ms, slide_id, &obj.id, actions);
     show_audio_loop_row(ui, *loop_playback, slide_id, &obj.id, actions);
-    show_media_trim_row(ui, props, slide_id, &obj.id, *trim, actions);
     show_media_compression_row(ui, slide_id, &obj.id, *compression, actions);
 }

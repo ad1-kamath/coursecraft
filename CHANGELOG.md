@@ -5,6 +5,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 ### Fixes
+- Trim start and Trim end are back in plain view in Properties › Object for video and audio, instead of behind More…. Thanks to yudark.
 - The MCP server now runs on a full-sized stack like the command line, so it no longer runs out of stack on Windows in an unoptimised build.
 - Publishing into a folder from an older version no longer deletes your own files that merely start with the player name; only a recognised pair of old player files is removed.
 - Publishing to a folder now works for media files with very long names, which previously failed with "File name too long".

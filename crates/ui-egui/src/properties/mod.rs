@@ -23,7 +23,8 @@ use self::inputs::{
 use self::media::{
     CropAction, ImagePropTarget, PictureMore, commit_web_folder, handle_image_actions,
     is_loaded_image, show_audio_more_rows, show_captions_row, show_image_properties,
-    show_media_volume_row, show_picture_more_rows, show_video_controls_row, show_video_more_rows,
+    show_media_trim_row, show_media_volume_row, show_picture_more_rows, show_video_controls_row,
+    show_video_more_rows,
 };
 use self::shape_text::{
     TextControlsOptions, fill_style_json, outline_json, shape_fill_rows, shape_outline_rows,
@@ -7085,6 +7086,7 @@ fn show_object_properties(
             volume,
             new_window,
             controls,
+            trim,
             ..
         } => {
             if begin_section(&mut editor.ui.panels, ui, Section::ObjectVideo) {
@@ -7174,6 +7176,8 @@ fn show_object_properties(
                     &mut sync_to_narration_requested,
                     &mut captions_from_transcript_requested,
                 );
+
+                show_media_trim_row(ui, props, &slide.id, &obj.id, *trim, actions_to_run);
 
                 ui.add_space(6.0);
                 ui.label(RichText::new(tl!("Cues")).color(p.text_secondary));
@@ -7310,7 +7314,7 @@ fn show_object_properties(
                     ui.colored_label(p.danger, err);
                 }
                 if more_link(&mut editor.ui.panels, ui, Section::ObjectVideo) {
-                    show_video_more_rows(ui, props, &slide.id, obj, actions_to_run);
+                    show_video_more_rows(ui, &slide.id, obj, actions_to_run);
                 }
             }
         }
@@ -7319,6 +7323,7 @@ fn show_object_properties(
             autoplay: _,
             captions,
             volume,
+            trim,
             ..
         } => {
             let audio_open = begin_section(&mut editor.ui.panels, ui, Section::ObjectAudio);
@@ -7393,6 +7398,8 @@ fn show_object_properties(
                     &mut captions_from_transcript_requested,
                 );
 
+                show_media_trim_row(ui, props, &slide.id, &obj.id, *trim, actions_to_run);
+
                 inspector_row(ui, "", |ui| {
                     ui.horizontal_wrapped(|ui| {
                         if ui.button(tl!("Replace audio…")).clicked() {
@@ -7411,7 +7418,7 @@ fn show_object_properties(
                     });
                 });
                 if more_link(&mut editor.ui.panels, ui, Section::ObjectAudio) {
-                    show_audio_more_rows(ui, props, &slide.id, obj, actions_to_run);
+                    show_audio_more_rows(ui, &slide.id, obj, actions_to_run);
                 }
             }
         }

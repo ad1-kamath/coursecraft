@@ -1025,13 +1025,13 @@ const LAUNCHERS: [(&str, &str, Section, &[&str]); 3] = [
         "video_options",
         "vid1",
         Section::ObjectVideo,
-        &["Fade in", "Trim start", "Compression"],
+        &["Fade in", "Compression"],
     ),
     (
         "audio_options",
         "aud1",
         Section::ObjectAudio,
-        &["Fade in", "Trim start", "Compression"],
+        &["Fade in", "Compression"],
     ),
 ];
 
@@ -1128,5 +1128,25 @@ fn media_launcher_with_another_kind_shows_hint_and_no_section() {
                 .any(|(t, _)| t == header && !hint.contains(t)),
             "{group}: no {header} section"
         );
+    }
+}
+
+/// Trim is a row people look for: it shows without opening More…, and once.
+#[test]
+fn m108_trim_rows_show_without_more_for_video_and_audio() {
+    for (object, section) in [
+        ("vid1", Section::ObjectVideo),
+        ("aud1", Section::ObjectAudio),
+    ] {
+        let mut h = media_harness();
+        select(&mut h, object);
+        for more in [false, true] {
+            h.editor.ui.panels.sections.set_more_open(section, more);
+            frames(&mut h, 2);
+            assert!(h.scroll_right_panel_to("Trim end").is_some(), "{object}");
+            for label in ["Trim start", "Trim end"] {
+                assert_eq!(drawn(&mut h, label), 1, "{object} {label} more={more}");
+            }
+        }
     }
 }
