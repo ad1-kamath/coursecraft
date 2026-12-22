@@ -572,8 +572,17 @@ pub fn load_transcriber(
             dir: model_dir.to_path_buf(),
         })),
         Err(_) if wanted => {
-            device::remember_metal_failure(key);
-            load_transcriber_strict(id, model_dir, false)
+            // Remember the Metal failure only once the CPU load succeeds:
+            // a load that also fails on the CPU says nothing about Metal
+            // (the files may be missing or damaged), and a repaired model
+            // must be free to try Metal again in this session.
+            match load_transcriber_strict(id, model_dir, false) {
+                Ok(model) => {
+                    device::remember_metal_failure(key);
+                    Ok(model)
+                }
+                Err(error) => Err(error),
+            }
         }
         Err(error) => Err(error),
     }
@@ -615,14 +624,34 @@ impl<M> Loaded<M> {
     ) -> Result<T, TranscribeError> {
         match run(&self.model) {
             Err(error) if self.on_metal && metal_retryable(&error) => {
-                device::remember_metal_failure(key);
                 self.model = cpu().map_err(|_| error)?;
+                device::remember_metal_failure(key);
                 self.on_metal = false;
                 run(&self.model)
             }
             result => result,
         }
     }
+}
+
+#[test]
+fn rel0190_f7_failed_loads_do_not_disable_metal_for_the_session() {
+    // A missing/corrupt model fails on the CPU too, so it proves nothing
+    // about Metal: Metal must stay available for a repaired model.
+    let dir = std::env::temp_dir().join(format!("coursecraft-rel0190-f7-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    assert!(load_transcriber(ModelId::WhisperTinyEn, &dir, true).is_err());
+    assert!(
+        !device::metal_disabled_for(ModelId::WhisperTinyEn.as_str()),
+        "a failed CPU load must not remember a Metal failure"
+    );
+    assert!(load_aligner(&dir, true).is_err());
+    assert!(
+        !device::metal_disabled_for(ALIGNER_SLUG),
+        "a failed CPU aligner load must not remember a Metal failure"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -716,10 +745,14 @@ pub fn load_aligner(
             }),
             dir: model_dir.to_path_buf(),
         })),
-        Err(_) if wanted => {
-            device::remember_metal_failure(ALIGNER_SLUG);
-            Ok(Box::new(aligner::Wav2Vec2Aligner::load(model_dir, false)?))
-        }
+        Err(_) if wanted => match aligner::Wav2Vec2Aligner::load(model_dir, false) {
+            // Only a CPU load that succeeds proves the failure was Metal's.
+            Ok(model) => {
+                device::remember_metal_failure(ALIGNER_SLUG);
+                Ok(Box::new(model) as Box<dyn ForcedAligner>)
+            }
+            Err(error) => Err(error),
+        },
         Err(error) => Err(error),
     }
 }

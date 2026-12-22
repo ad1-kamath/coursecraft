@@ -170,74 +170,32 @@ pub(crate) fn parse_memtotal_bytes(meminfo: &str) -> Option<u64> {
 /// Parses the bare byte count printed by macOS `sysctl -n hw.memsize`.
 #[allow(dead_code)]
 pub(crate) fn parse_sysctl_memsize(text: &str) -> Option<u64> {
-    match text.trim().parse::<u64>() {
+    parse_plain_byte_count(text)
+}
+
+/// Parses a bare byte count such as `17179869184` (the Windows PowerShell
+/// reading of total physical memory, and the macOS `sysctl` reading).
+///
+/// The count is plain digits only: no label, unit or thousands grouping is
+/// parsed, because any of those is locale text. A sign, a decimal point,
+/// an empty string or zero is rejected (`None`), never read as a positive
+/// total.
+#[allow(dead_code)]
+pub(crate) fn parse_plain_byte_count(text: &str) -> Option<u64> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() || !trimmed.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    match trimmed.parse::<u64>() {
         Ok(bytes) if bytes > 0 => Some(bytes),
         _ => None,
     }
 }
 
-/// Parses `Total Physical Memory: 8,192 MB` out of Windows `systeminfo`.
-///
-/// The number may use thousands separators and a decimal part (`8.5 GB`).
-/// A negative, zero or malformed number is rejected (`None`), never read as a
-/// positive total: keeping only its digits would turn `-1 MB` into 1 MiB and
-/// `8.5 GB` into 85 GiB.
-#[allow(dead_code)]
-pub(crate) fn parse_systeminfo_total_bytes(text: &str) -> Option<u64> {
-    for line in text.lines() {
-        let Some(at) = line.find("Total Physical Memory:") else {
-            continue;
-        };
-        let rest = &line[at + "Total Physical Memory:".len()..];
-        let mut fields = rest.split_whitespace();
-        let token = fields.next()?;
-        let multiplier = match fields.next().unwrap_or("MB") {
-            "TB" => 1024_u64.checked_pow(4)?,
-            "GB" => 1024 * 1024 * 1024,
-            "KB" => 1024,
-            _ => 1024 * 1024,
-        };
-        return parse_decimal_scaled(token, multiplier);
-    }
-    None
-}
-
-/// Parses a non-negative decimal such as `8,192` or `8.5`, scaled by
-/// `multiplier`, exactly in integer arithmetic. Commas are thousands
-/// separators. Signs, empty parts, a second point, too many fractional
-/// digits, zero and overflow are all rejected.
-#[allow(dead_code)]
-fn parse_decimal_scaled(token: &str, multiplier: u64) -> Option<u64> {
-    if token.starts_with(['-', '+']) || token.contains(['-', '+']) {
-        return None;
-    }
-    let cleaned: String = token.chars().filter(|c| *c != ',').collect();
-    let (whole, fraction) = match cleaned.split_once('.') {
-        Some((whole, fraction)) => (whole, fraction),
-        None => (cleaned.as_str(), ""),
-    };
-    if whole.is_empty()
-        || !whole.bytes().all(|b| b.is_ascii_digit())
-        || !fraction.bytes().all(|b| b.is_ascii_digit())
-        || fraction.len() > 18
-        || cleaned.matches('.').count() > 1
-    {
-        return None;
-    }
-    let whole_value: u64 = whole.parse().ok()?;
-    let mut bytes = whole_value.checked_mul(multiplier)?;
-    if !fraction.is_empty() {
-        let scale = 10_u64.checked_pow(fraction.len() as u32)?;
-        let fraction_value: u64 = fraction.parse().ok()?;
-        let extra = fraction_value.checked_mul(multiplier)? / scale;
-        bytes = bytes.checked_add(extra)?;
-    }
-    if bytes == 0 { None } else { Some(bytes) }
-}
-
 /// Reading total physical memory once per process: `sysctl` on macOS,
-/// `/proc/meminfo` on Linux and `systeminfo` on Windows. Any failure is
-/// `None`, which callers treat as more than 8 GiB (see [`is_low_memory`]).
+/// `/proc/meminfo` on Linux and a plain PowerShell byte count on Windows.
+/// Any failure is `None`, which callers treat as more than 8 GiB
+/// (see [`is_low_memory`]).
 fn read_total_memory_bytes() -> Option<u64> {
     #[cfg(target_os = "macos")]
     {
@@ -257,40 +215,121 @@ fn read_total_memory_bytes() -> Option<u64> {
     }
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        use std::process::Stdio;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let output = std::process::Command::new("systeminfo")
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .ok()?;
-        if output.status.success() {
-            return parse_systeminfo_total_bytes(&String::from_utf8_lossy(&output.stdout));
-        }
+        read_windows_total_memory()
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     {
         // No safe reading on this platform.
     }
+    #[cfg(not(windows))]
     None
+}
+
+/// Windows reading: a plain byte count from PowerShell, no localized
+/// label or grouped number to parse, read without a window and with a
+/// timeout so a slow PowerShell start can never hang the caller.
+#[cfg(windows)]
+fn read_windows_total_memory() -> Option<u64> {
+    use std::io::Read as _;
+    use std::os::windows::process::CommandExt;
+    use std::process::Stdio;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+    let mut child = std::process::Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory",
+        ])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .stdout(Stdio::piped())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .ok()?;
+    let deadline = std::time::Instant::now() + TIMEOUT;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                if !status.success() {
+                    return None;
+                }
+                let mut text = String::new();
+                child.stdout.take()?.read_to_string(&mut text).ok()?;
+                return parse_plain_byte_count(&text);
+            }
+            Ok(None) => {
+                if std::time::Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return None;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            Err(_) => return None,
+        }
+    }
+}
+
+/// The one cached reading for the process. Kept at module level so a
+/// caller that must never block (the editor's UI thread) can ask what is
+/// already known without starting or waiting for the reading.
+static TOTAL_MEMORY: OnceLock<Option<u64>> = OnceLock::new();
+static TOTAL_MEMORY_STARTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Start the one total-memory reading on a background thread, if it has
+/// not been started yet. Worker threads call this before model work so
+/// the reading is under way (and usually ready) by the time a job ends,
+/// without any thread waiting on it here.
+pub fn warm_total_memory() {
+    use std::sync::atomic::Ordering;
+    if TOTAL_MEMORY.get().is_some() {
+        return;
+    }
+    if TOTAL_MEMORY_STARTED.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let _ = std::thread::Builder::new().spawn(|| {
+        let _ = total_memory_bytes();
+    });
+}
+
+/// The total already read this process, without starting or waiting for
+/// a reading: `None` when nothing is known yet (or the reading failed),
+/// which callers treat as a normal machine.
+#[must_use]
+pub(crate) fn known_total_memory_bytes() -> Option<u64> {
+    TOTAL_MEMORY.get().copied().flatten()
 }
 
 /// Whether this machine counts as low-memory (at most 8 GiB), for callers
 /// outside this crate (the editor unloads speech models right after each
 /// job there; see step s12). An unreadable total is not low-memory.
+/// This can wait for the one reading, so UI-thread callers must use
+/// [`is_low_memory_machine_if_known`] instead.
 #[must_use]
 pub fn is_low_memory_machine() -> bool {
     is_low_memory(total_memory_bytes())
 }
 
+/// Whether this machine counts as low-memory based only on a reading
+/// already taken: an unknown total is not low-memory. Never starts a
+/// reading and never waits, so it is safe on the UI thread.
+#[must_use]
+pub fn is_low_memory_machine_if_known() -> bool {
+    is_low_memory(known_total_memory_bytes())
+}
+
 /// Total physical memory in bytes, read once and cached for the process.
-/// `None` when this platform has no safe way to read it.
+/// `None` when this platform has no safe way to read it. The first
+/// caller may wait for the reading; call it from a worker thread.
 #[must_use]
 pub(crate) fn total_memory_bytes() -> Option<u64> {
-    static TOTAL: OnceLock<Option<u64>> = OnceLock::new();
-    *TOTAL.get_or_init(read_total_memory_bytes)
+    use std::sync::atomic::Ordering;
+    TOTAL_MEMORY_STARTED.store(true, Ordering::Relaxed);
+    *TOTAL_MEMORY.get_or_init(read_total_memory_bytes)
 }
 
 /// Whether Metal can start on this machine (always false off macOS).
@@ -350,11 +389,11 @@ mod tests {
     fn m107_s9_total_memory_parsers_and_low_memory_decision() {
         use super::{
             LOW_MEMORY_THRESHOLD_BYTES, is_low_memory, parse_memtotal_bytes, parse_sysctl_memsize,
-            parse_systeminfo_total_bytes,
         };
 
-        // Linux /proc/meminfo (kB), macOS sysctl (bare bytes) and Windows
-        // systeminfo (grouped number plus unit) all read as 8 GiB here.
+        // Linux /proc/meminfo (kB) and macOS sysctl (bare bytes) read as
+        // 8 GiB here; the Windows plain byte count is covered by the
+        // rel0190_f7 test below.
         let meminfo = "MemTotal:        8388608 kB\nMemFree: 1 kB\n";
         assert_eq!(
             parse_memtotal_bytes(meminfo),
@@ -368,16 +407,6 @@ mod tests {
         );
         assert_eq!(parse_sysctl_memsize("0\n"), None);
         assert_eq!(parse_sysctl_memsize("nonsense"), None);
-        let systeminfo = "Total Physical Memory:     8,192 MB\n";
-        assert_eq!(
-            parse_systeminfo_total_bytes(systeminfo),
-            Some(LOW_MEMORY_THRESHOLD_BYTES)
-        );
-        assert_eq!(
-            parse_systeminfo_total_bytes("Total Physical Memory: 0 MB\n"),
-            None
-        );
-        assert_eq!(parse_systeminfo_total_bytes("nothing here\n"), None);
 
         // At most 8 GiB is low memory; anything above, and an unreadable
         // total, is not.
@@ -395,37 +424,32 @@ mod tests {
     }
 
     #[test]
-    fn hunt0190s_c_systeminfo_negative_total_is_rejected() {
-        use super::parse_systeminfo_total_bytes;
+    fn rel0190_f7_plain_memory_count_reads_bytes_and_rejects_bad_counts() {
+        use super::parse_plain_byte_count;
         assert_eq!(
-            parse_systeminfo_total_bytes("Total Physical Memory: -1 MB\n"),
-            None,
-            "a hostile negative total must not be read as a positive low-memory value"
+            parse_plain_byte_count("17179869184\n"),
+            Some(17_179_869_184)
         );
+        assert_eq!(parse_plain_byte_count(" 8589934592 "), Some(8_589_934_592));
+        for bad in ["", "0", "-1", "+8", "8.5", "16,384", "abc"] {
+            assert_eq!(parse_plain_byte_count(bad), None, "{bad:?}");
+        }
+        // The known-only reading never blocks or starts a read: unknown
+        // counts as a normal (not low-memory) machine.
+        assert!(!super::is_low_memory(super::known_total_memory_bytes()));
     }
 
     #[test]
-    fn m107_b4_systeminfo_parser_reads_decimals_and_rejects_malformed_values() {
-        use super::parse_systeminfo_total_bytes;
-        // 8.5 GiB, not the 85 GiB a digit-only filter would read.
+    fn hunt0190s_c_systeminfo_negative_total_is_rejected() {
+        // The localized `systeminfo` parser is gone (release 0.19.0 fix):
+        // Windows now reads a plain byte count, so a negative or grouped
+        // figure is rejected by the same rule, never read as positive.
+        use super::parse_plain_byte_count;
         assert_eq!(
-            parse_systeminfo_total_bytes("Total Physical Memory: 8.5 GB\n"),
-            Some(9_126_805_504)
+            parse_plain_byte_count("-1\n"),
+            None,
+            "a hostile negative total must not be read as a positive low-memory value"
         );
-        assert_eq!(
-            parse_systeminfo_total_bytes("Total Physical Memory: 1,024.5 MB\n"),
-            Some(1_074_266_112)
-        );
-        for bad in [
-            "Total Physical Memory: -0.5 GB\n",
-            "Total Physical Memory: 0.0 GB\n",
-            "Total Physical Memory: 8.5.1 GB\n",
-            "Total Physical Memory: abc MB\n",
-            "Total Physical Memory: .5 GB\n",
-            "Total Physical Memory: 999999999999999999999 GB\n",
-            "Total Physical Memory: +8 GB\n",
-        ] {
-            assert_eq!(parse_systeminfo_total_bytes(bad), None, "{bad:?}");
-        }
+        assert_eq!(parse_plain_byte_count("999999999999999999999\n"), None);
     }
 }

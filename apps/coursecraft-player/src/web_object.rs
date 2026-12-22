@@ -138,25 +138,13 @@ impl WebObjects {
                     single_file,
                 } = &object.kind
                 {
-                    let src = crate::web_object_url(source);
                     let title = if object.name.trim().is_empty() {
                         "Web object".to_owned()
                     } else {
                         object.name.clone()
                     };
-                    let sandbox = crate::web_object_sandbox(source, *trusted, *single_file);
-                    let allow = crate::web_object_allow(source);
-                    let is_pdf = crate::web_object_is_pdf(source);
-                    let card = if review {
-                        None
-                    } else {
-                        video_card(player.course(), &src)
-                    };
-                    let (src, sandbox, allow, is_pdf) = if review {
-                        review_frame_parts(source, src, is_pdf, *single_file)
-                    } else {
-                        (src, sandbox, allow, is_pdf)
-                    };
+                    let (src, sandbox, allow, is_pdf, card) =
+                        web_frame_parts(player.course(), source, *trusted, *single_file, review);
                     let occ = view.slide_overlay_occlusion(&object.id);
                     let behind_dialog = (dialog_open
                         && crate::a11y_dialog::object_outside_dialog(player, &object.id))
@@ -296,6 +284,39 @@ impl Drop for WebObjects {
     fn drop(&mut self) {
         self.clear();
     }
+}
+
+/// The frame parts for one web object: its URL, sandbox, allow and PDF
+/// flags, plus the disk-mode video card (never in a review copy, where
+/// the review frame parts replace the first four instead).
+fn web_frame_parts(
+    course: &Course,
+    source: &coursecraft_course::WebSource,
+    trusted: bool,
+    single_file: bool,
+    review: bool,
+) -> (
+    String,
+    Option<&'static str>,
+    Option<&'static str>,
+    bool,
+    Option<VideoCard>,
+) {
+    let src = crate::web_object_url(source);
+    let sandbox = crate::web_object_sandbox(source, trusted, single_file);
+    let allow = crate::web_object_allow(source);
+    let is_pdf = crate::web_object_is_pdf(source);
+    let card = if review {
+        None
+    } else {
+        video_card(course, &src)
+    };
+    let (src, sandbox, allow, is_pdf) = if review {
+        review_frame_parts(source, src, is_pdf, single_file)
+    } else {
+        (src, sandbox, allow, is_pdf)
+    };
+    (src, sandbox, allow, is_pdf, card)
 }
 
 /// A review copy's frame parts for one web object: remote URLs stay empty

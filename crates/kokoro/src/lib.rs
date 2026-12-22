@@ -321,10 +321,12 @@ impl Kokoro {
                 packs: Mutex::new(HashMap::new()),
             }),
             Err(_) if wanted && allow_fallback => {
-                // Loading on Metal failed: remember it for the session and
-                // load the same files on the CPU instead.
-                remember_metal_failure();
+                // Loading on Metal failed: load the same files on the CPU
+                // instead, and remember the Metal failure only once that
+                // succeeds (a CPU failure too means the files are at
+                // fault, and a repaired model may retry Metal).
                 let (model, device, on_metal) = Self::build_model(model_dir, &config, false)?;
+                remember_metal_failure();
                 Ok(Self {
                     model: Mutex::new(model),
                     config,
@@ -775,11 +777,12 @@ impl Kokoro {
             Ok(Ok(done)) => Ok(sanitize(done)),
             _ if cancel.load(Ordering::Relaxed) => Err(KokoroError::Cancelled),
             _ if self.allow_fallback && self.is_metal() => {
-                // The first Metal run failed: remember it for the session,
-                // swap in a CPU copy of the same model and retry once.
-                remember_metal_failure();
+                // The first Metal run failed: swap in a CPU copy of the
+                // same model and retry once, remembering the failure only
+                // once the CPU copy is loaded.
                 match Self::build_model(&self.dir, &self.config, false) {
                     Ok((cpu_model, cpu_device, _)) => {
+                        remember_metal_failure();
                         *model = cpu_model;
                         *device = cpu_device;
                         self.on_metal.store(false, Ordering::Relaxed);
@@ -1354,6 +1357,38 @@ mod tests {
             Kokoro::load_with_device(&dir, false),
             Err(KokoroError::Model(_))
         ));
+    }
+
+    #[test]
+    fn rel0190_f7_failed_kokoro_load_does_not_disable_metal() {
+        // A folder with a readable config but no weights fails on the CPU
+        // too, so it must not remember a Metal failure for the session.
+        // (Run on a slug this flag has not already consumed: skip when a
+        // previous test already disabled Metal.)
+        if metal_disabled() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("cc-kokoro-rel0190-f7-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        // A valid config with no weights file: the load gets past reading
+        // the config and fails for the missing weights on either device.
+        let config_text = r#"{"istftnet":{"upsample_kernel_sizes":[4],"upsample_rates":[2],"gen_istft_hop_size":1,"gen_istft_n_fft":4,"resblock_dilation_sizes":[[1]],"resblock_kernel_sizes":[3],"upsample_initial_channel":8},"hidden_dim":8,"n_layer":1,"n_token":10,"style_dim":8,"plbert":{"hidden_size":8,"num_attention_heads":1,"num_hidden_layers":1,"intermediate_size":8,"max_position_embeddings":8,"dropout":0.0}}"#;
+        let parsed: Result<vendor::ModelConfig, _> = serde_json::from_str(config_text);
+        assert!(parsed.is_ok(), "test config must parse: {:?}", parsed.err());
+        std::fs::write(dir.join(CONFIG_FILE), config_text).expect("write config");
+        match Kokoro::load_with_device(&dir, true) {
+            Err(KokoroError::Model(message)) => {
+                assert!(message.contains("missing"), "unexpected error: {message}");
+            }
+            Err(other) => panic!("unexpected error: {other}"),
+            Ok(_) => panic!("load must fail for missing weights"),
+        }
+        assert!(
+            !metal_disabled(),
+            "a load that also fails on the CPU must not disable Metal"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

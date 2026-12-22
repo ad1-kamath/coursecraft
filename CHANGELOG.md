@@ -84,6 +84,7 @@ Review and comments: Publish › For review makes one `review.html` that reviewe
 - Dragging in a colour picker's colour wheel now keeps the dragged colour when the pointer is released, instead of falling back to the colour the field started with.
 - A locked object's text, button label and path points can no longer be edited in Properties, matching what the Lock tooltip promises; its timing and animations stay editable.
 - Properties labels that stayed in English in translated builds now translate like the rest of the interface.
+- The web editor and its media preview build for the browser again, as they did before this version: the playback code now asks for the browser timer it uses, so building them for the web no longer fails.
 
 ## 0.18.0
 

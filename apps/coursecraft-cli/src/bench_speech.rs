@@ -636,9 +636,14 @@ pub fn parse_footprint_bytes(text: &str) -> Option<u64> {
 
 /// Parses tasklist CSV memory (`"1,234 K"`) from Windows, in KiB.
 ///
-/// The figure may carry thousands separators and a decimal part (`12.5 K`
-/// reads as 12 KiB, the whole KiB it holds). A negative, zero or malformed
-/// figure is rejected: keeping only its digits would read `-1 K` as 1 KiB.
+/// `tasklist` always prints a whole KiB count, but the thousands
+/// separator is locale text: `,` in the US, `.` in much of Europe and a
+/// (non-breaking) space in France and elsewhere. The unit word that
+/// follows (`K`, `Ko`, ...) is stripped, signs are rejected, and a
+/// separator followed by a group that is not three digits is a decimal
+/// point (`12.5 K` is 12 KiB) rather than a thousands separator. A
+/// negative, zero or malformed figure is rejected: keeping only its
+/// digits would read `-1 K` as 1 KiB.
 #[must_use]
 #[allow(dead_code)]
 pub fn parse_tasklist_kb(csv: &str) -> Option<u64> {
@@ -646,45 +651,68 @@ pub fn parse_tasklist_kb(csv: &str) -> Option<u64> {
         // Each field is quoted, and the memory figure itself contains a
         // comma ("1,234 K"), so read the quoted fields, not comma fields.
         let quoted: Vec<&str> = line.split('"').skip(1).step_by(2).collect();
-        if let Some(field) = quoted.last() {
-            let Some(token) = field.split_whitespace().next() else {
-                continue;
-            };
-            if token.starts_with('-') {
-                return None;
-            }
-            if let Some(kb) = parse_tasklist_token(token) {
-                return Some(kb);
-            }
+        if let Some(field) = quoted.last()
+            && let Some(kb) = parse_tasklist_field(field)
+        {
+            return Some(kb);
         }
     }
     None
 }
 
-/// One tasklist figure token (`1,234`, `12.5`) as whole KiB, or none when it
-/// is signed, malformed or zero.
-fn parse_tasklist_token(token: &str) -> Option<u64> {
-    if token.starts_with(['-', '+']) || token.contains(['-', '+']) {
+/// One tasklist memory field (`1,234 K`, `123.456 K`, `123 Ko` with a
+/// non-breaking space) as whole KiB, or none when it is signed,
+/// malformed or zero.
+fn parse_tasklist_field(field: &str) -> Option<u64> {
+    if field.contains(['-', '+']) {
         return None;
     }
-    let cleaned: String = token.chars().filter(|c| *c != ',').collect();
-    let (whole, fraction) = match cleaned.split_once('.') {
-        Some((whole, fraction)) => (whole, fraction),
-        None => (cleaned.as_str(), ""),
-    };
-    if whole.is_empty()
-        || !whole.bytes().all(|b| b.is_ascii_digit())
-        || !fraction.bytes().all(|b| b.is_ascii_digit())
-        || cleaned.matches('.').count() > 1
+    // The number runs up to the unit word: digits plus thousands
+    // separators (comma, dot, space, non-breaking or narrow space).
+    let is_separator = |c: char| matches!(c, ',' | '.' | ' ' | '\u{00a0}' | '\u{202f}');
+    let numeric_end = field
+        .char_indices()
+        .find(|(_, c)| !(c.is_ascii_digit() || is_separator(*c)))
+        .map(|(index, _)| index)
+        .unwrap_or(field.len());
+    let numeric = field[..numeric_end].trim_matches(is_separator);
+    let unit = field[numeric_end..].trim();
+    if numeric.is_empty()
+        || numeric.starts_with(is_separator)
+        || numeric.ends_with(is_separator)
+        || !unit.chars().all(|c| c.is_alphabetic())
     {
         return None;
     }
-    let kb: u64 = whole.parse().ok()?;
-    // Zero, and a figure below one whole KiB, are not readings.
-    if kb == 0 {
+    // Split into digit groups at every separator.
+    let mut groups: Vec<&str> = Vec::new();
+    let mut group_start = 0_usize;
+    for (index, c) in numeric.char_indices() {
+        if is_separator(c) {
+            groups.push(&numeric[group_start..index]);
+            group_start = index + c.len_utf8();
+        }
+    }
+    groups.push(&numeric[group_start..]);
+    if groups.iter().any(|group| group.is_empty()) {
         return None;
     }
-    Some(kb)
+    // A lone `.`/`,` separator whose trailing group is not three digits
+    // is a decimal point: the reading is the whole KiB it holds.
+    let separator_kinds: Vec<char> = numeric.chars().filter(|c| is_separator(*c)).collect();
+    if separator_kinds.len() == 1 && matches!(separator_kinds[0], '.' | ',') && groups[1].len() != 3
+    {
+        let kb: u64 = groups[0].parse().ok()?;
+        return if kb == 0 { None } else { Some(kb) };
+    }
+    // Otherwise every separator is a thousands separator, so every
+    // group after the first must hold exactly three digits.
+    if groups[1..].iter().any(|group| group.len() != 3) {
+        return None;
+    }
+    let digits: String = groups.concat();
+    let kb: u64 = digits.parse().ok()?;
+    if kb == 0 { None } else { Some(kb) }
 }
 
 fn current_rss_bytes() -> Option<u64> {
@@ -698,10 +726,18 @@ fn current_rss_bytes() -> Option<u64> {
     }
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
+        use std::process::Stdio;
+        // No console window: this runs every 50 ms from a possibly
+        // windowless (`#![windows_subsystem = "windows"]`) process.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let pid = std::process::id().to_string();
         let filter = format!("PID eq {pid}");
         let output = std::process::Command::new("tasklist")
             .args(["/FI", &filter, "/FO", "CSV", "/NH"])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
             .output()
             .ok()?;
         if output.status.success()
@@ -1462,18 +1498,11 @@ fn same_named_file(a: &Path, b: &Path) -> bool {
     same_existing_file(a, b)
 }
 
-#[cfg(unix)]
 fn same_existing_file(a: &Path, b: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    match (std::fs::metadata(a), std::fs::metadata(b)) {
-        (Ok(left), Ok(right)) => left.dev() == right.dev() && left.ino() == right.ino(),
-        _ => false,
-    }
-}
-
-#[cfg(not(unix))]
-fn same_existing_file(_a: &Path, _b: &Path) -> bool {
-    false
+    // The publish crate's shared identity check: device+inode on Unix,
+    // volume+file index (via `same-file`) on Windows, so a hard link is
+    // the same file on every platform.
+    coursecraft_publish::same_file_identity(a, b)
 }
 
 /// Every regular file (including linked files) under `dir`, following

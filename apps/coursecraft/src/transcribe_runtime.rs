@@ -477,7 +477,9 @@ impl TranscribeRuntime {
     /// machines). Returns how long until the next eviction is due, when a
     /// model is still warm.
     pub(crate) fn evict_warm_if_idle(&self, now: Instant) -> Option<Duration> {
-        let ttl = || idle_ttl(coursecraft_transcribe::device::is_low_memory_machine());
+        // UI thread: only a reading already taken may decide, never a
+        // new (blocking) one; unknown counts as a normal machine.
+        let ttl = || idle_ttl(coursecraft_transcribe::device::is_low_memory_machine_if_known());
         match self.warm.try_lock() {
             Ok(mut warm) => warm.evict_if_idle_with(now, ttl),
             Err(TryLockError::Poisoned(poisoned)) => {
@@ -775,6 +777,9 @@ fn run_transcription(
     if cancel.load(Ordering::Relaxed) {
         return Err("Transcription cancelled.".to_string());
     }
+    // Worker thread: start the one total-memory reading in the background
+    // so the UI thread never has to wait for it (see device::warm_total_memory).
+    coursecraft_transcribe::device::warm_total_memory();
     let Some(root) = models_root else {
         return Err("There is no folder to keep the transcription models in.".to_string());
     };

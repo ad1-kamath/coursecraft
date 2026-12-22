@@ -90,7 +90,9 @@ static KOKORO_CACHE: Mutex<WarmCache<Kokoro>> = Mutex::new(WarmCache::new());
 /// the cache. Returns `Some(remaining)` if a model is still warm so the caller
 /// can schedule a delayed wake.
 pub fn evict_if_idle(now: Instant) -> Option<Duration> {
-    let ttl = || idle_ttl(coursecraft_transcribe::device::is_low_memory_machine());
+    // UI thread: only a reading already taken may decide, never a new
+    // (blocking) one; unknown counts as a normal machine.
+    let ttl = || idle_ttl(coursecraft_transcribe::device::is_low_memory_machine_if_known());
     match KOKORO_CACHE.try_lock() {
         Ok(mut cache) => cache.evict_if_idle_with(now, ttl),
         Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner().evict_if_idle_with(now, ttl),
@@ -210,6 +212,9 @@ fn synthesize_wav_timed_inner(
     on_chunk: &mut dyn FnMut(&ChunkAudio),
 ) -> Result<TimedWav, String> {
     let run = || -> Result<TimedWav, String> {
+        // Worker thread: start the one total-memory reading in the
+        // background so the UI thread never has to wait for it.
+        coursecraft_transcribe::device::warm_total_memory();
         let cached = {
             let mut cache = KOKORO_CACHE.lock().unwrap_or_else(|p| p.into_inner());
             cache.get(model_dir, Instant::now())

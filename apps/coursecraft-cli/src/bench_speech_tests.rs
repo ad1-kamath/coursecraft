@@ -366,6 +366,46 @@ fn m107_s1_bench_report_serialises_the_expected_json_shape() {
 }
 
 #[test]
+fn rel0190_f7_tasklist_reads_dot_space_and_nbsp_thousands_groups() {
+    let tasklist = |memory: &str| format!("\"a.exe\",\"1\",\"Console\",\"1\",\"{memory}\"\n");
+    assert_eq!(parse_tasklist_kb(&tasklist("123.456 K")), Some(123_456));
+    assert_eq!(parse_tasklist_kb(&tasklist("1.234.567 K")), Some(1_234_567));
+    assert_eq!(parse_tasklist_kb(&tasklist("524.288 K")), Some(524_288));
+    assert_eq!(
+        parse_tasklist_kb(&tasklist("123\u{00a0}456 Ko")),
+        Some(123_456)
+    );
+    assert_eq!(parse_tasklist_kb(&tasklist("1,234 K")), Some(1234));
+}
+
+#[test]
+fn rel0190_f7_bench_outputs_refuse_a_hard_link_to_the_reference() {
+    let root =
+        std::env::temp_dir().join(format!("coursecraft-bench-hardlink-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).expect("mkdir");
+    let reference = root.join("reference.wav");
+    std::fs::write(&reference, b"RIFF").expect("reference");
+    let hard = root.join("reference-hard.wav");
+    std::fs::hard_link(&reference, &hard).expect("hard link");
+    let args = BenchSpeechArgs {
+        model: "kokoro".to_owned(),
+        models_dir: None,
+        samples: None,
+        device: BenchDevice::Cpu,
+        repeats: 1,
+        overlap_secs: 0,
+        json: None,
+        reference: Some(reference.clone()),
+        wav_out: Some(hard),
+    };
+    let error = validate_bench_outputs(&args, &root.join("models"), &root.join("samples"))
+        .expect_err("a hard link to the reference must be refused");
+    assert!(error.contains("same file as the input"), "{error}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn hunt0190s_c_tasklist_negative_memory_is_rejected() {
     assert_eq!(
         parse_tasklist_kb("\"a.exe\",\"1\",\"Console\",\"1\",\"-1 K\"\n"),

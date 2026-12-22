@@ -81,6 +81,7 @@ pub(crate) fn seek_fill_percent(view: &VideoBarView) -> f32 {
 
 /// Map a viewport `clientX` coordinate inside `seek_rect` to a file-time seek
 /// position in milliseconds, clamped to `[trim_start_ms, trim_start_ms + duration_ms]`.
+#[cfg(test)]
 #[must_use]
 pub(crate) fn seek_ms_from_client_x(
     client_x: f32,
@@ -171,6 +172,7 @@ pub(crate) fn seek_track_css(scale: f32, text_rgba: [u8; 4]) -> String {
 }
 
 /// Inline CSS for the seek track accent progress fill.
+#[cfg(test)]
 #[must_use]
 pub(crate) fn seek_fill_css(pct: f32, accent_rgba: [u8; 4]) -> String {
     seek_fill_css_rtl(pct, accent_rgba, false)
@@ -189,6 +191,7 @@ pub(crate) fn seek_fill_css_rtl(pct: f32, accent_rgba: [u8; 4], rtl: bool) -> St
 }
 
 /// Inline CSS for the seek thumb dot.
+#[cfg(test)]
 #[must_use]
 pub(crate) fn seek_thumb_css(pct: f32, scale: f32, accent_rgba: [u8; 4]) -> String {
     seek_thumb_css_rtl(pct, scale, accent_rgba, false)

@@ -190,6 +190,33 @@ fn check_wasm() -> bool {
     cargo(&args)
 }
 
+/// Lint the web player on `wasm32-unknown-unknown`, where the native
+/// clippy pass cannot see its code. Skipped (with a note, not a failure)
+/// when the target is not installed, so a machine without the wasm
+/// toolchain can still run `ci`.
+fn lint_player_wasm() -> bool {
+    let rustup = std::env::var("RUSTUP").unwrap_or_else(|_| "rustup".into());
+    let installed = Command::new(&rustup)
+        .args(["target", "list", "--installed"])
+        .output()
+        .map(|out| String::from_utf8_lossy(&out.stdout).contains("wasm32-unknown-unknown"))
+        .unwrap_or(false);
+    if !installed {
+        println!("ci: skipping wasm32 clippy for coursecraft-player (target not installed)");
+        return true;
+    }
+    cargo(&[
+        "clippy",
+        "-p",
+        "coursecraft-player",
+        "--target",
+        "wasm32-unknown-unknown",
+        "--",
+        "-D",
+        "warnings",
+    ])
+}
+
 /// Dependencies copied whole by `dep-src`.
 const DEP_SRC_CRATES: &[&str] = &[
     "image",
@@ -1132,6 +1159,7 @@ fn main() -> ExitCode {
                     .map_err(|e| eprintln!("story-model: {e}"))
                     .is_ok()
                 && check_wasm()
+                && lint_player_wasm()
         }
         _ => {
             eprintln!(
