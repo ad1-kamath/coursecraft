@@ -1715,6 +1715,190 @@ fn m108_b10_docx_keeps_nonlatin_text() {
 }
 
 #[test]
+fn m108_b10_actual_text_marked_content_has_valid_pdf_syntax() {
+    let course = hello_course();
+    let page = plain_page("1. Zażółć gęślą", "مرحبا بالعالم", &["こんにちは世界"]);
+    let pdf = write_pdf(&course, std::slice::from_ref(&page)).expect("write pdf");
+    assert_eq!(check_pdf(&pdf), 1);
+    assert!(
+        find(&pdf, b">>>>").is_none(),
+        "PDF content streams must never contain stray `>>>>` brackets"
+    );
+
+    let needle = b"/ActualText <FEFF";
+    let mut start = 0usize;
+    let mut checked = 0usize;
+    while let Some(offset) = find(&pdf[start..], needle) {
+        let mut cursor = start + offset + needle.len();
+        let hex_start = cursor;
+        while pdf.get(cursor).is_some_and(u8::is_ascii_hexdigit) {
+            cursor += 1;
+        }
+        assert!(
+            cursor > hex_start && (cursor - hex_start).is_multiple_of(4),
+            "ActualText payload must be UTF-16BE hex"
+        );
+        assert!(
+            pdf.get(cursor..)
+                .is_some_and(|rest| rest.starts_with(b"> >> BDC\n")),
+            "every /ActualText marked-content operator must end with `> >> BDC\\n`"
+        );
+        checked += 1;
+        start = cursor;
+    }
+    assert_eq!(
+        checked, 3,
+        "expected 3 rasterised lines (heading, notes, text)"
+    );
+}
+
+/// Collect every `(width, height, x, bottom)` from `q ... cm /Im... Do Q`
+/// placements across all PDF content streams.
+fn all_image_placements(pdf: &[u8]) -> Vec<(f32, f32, f32, f32)> {
+    let mut out = Vec::new();
+    let mut start = 0usize;
+    while let Some(offset) = find(&pdf[start..], b" cm /Im") {
+        let cm_at = start + offset;
+        let q_at = find_last(&pdf[..cm_at], b"q ").expect("placement start") + 2;
+        let operands = std::str::from_utf8(&pdf[q_at..cm_at]).expect("operands are ASCII");
+        let values: Vec<f32> = operands
+            .split_whitespace()
+            .map(|token| token.parse().expect("operand is a number"))
+            .collect();
+        assert_eq!(values.len(), 6, "cm operands: {operands}");
+        out.push((values[0], values[3], values[4], values[5]));
+        start = cm_at + b" cm /Im".len();
+    }
+    out
+}
+
+/// Collect every `(x, y)` from `1 0 0 1 x y Tm` text matrices across all PDF
+/// content streams.
+fn all_text_positions(pdf: &[u8]) -> Vec<(f32, f32)> {
+    let needle = b" 1 0 0 1 ";
+    let mut out = Vec::new();
+    let mut start = 0usize;
+    while let Some(offset) = find(&pdf[start..], needle) {
+        let coords_start = start + offset + needle.len();
+        let tm_rel = find(&pdf[coords_start..], b" Tm").expect("Tm operator");
+        let coords = std::str::from_utf8(&pdf[coords_start..coords_start + tm_rel])
+            .expect("Tm coords are ASCII");
+        let values: Vec<f32> = coords
+            .split_whitespace()
+            .map(|token| token.parse().expect("coord is a number"))
+            .collect();
+        assert_eq!(values.len(), 2, "Tm coords: {coords}");
+        out.push((values[0], values[1]));
+        start = coords_start + tm_rel + b" Tm".len();
+    }
+    out
+}
+
+#[test]
+fn m108_b10_long_nonlatin_heading_stays_on_page_and_spacing_is_ordered() {
+    let course = hello_course();
+    let notes = (1..=20)
+        .map(|i| format!("Reviewer note line {i}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let long_page = crate::pages::ReviewPage {
+        heading: "مرحبا بالعالم عنوان طويل ".repeat(150),
+        jpeg: vec![0xFF, 0xD8, 0xFF, 0xD9],
+        width: 1280,
+        height: 720,
+        notes,
+        text: Vec::new(),
+    };
+    let pdf = write_pdf(&course, std::slice::from_ref(&long_page)).expect("write pdf");
+    let pages = check_pdf(&pdf);
+    assert!(
+        pages <= 3,
+        "long non-Latin heading must not explode continuation pages, got {pages} pages"
+    );
+    let image_placements = all_image_placements(&pdf);
+    assert!(
+        !image_placements.is_empty(),
+        "expected slide and heading placements"
+    );
+    for (w, h, x, y) in &image_placements {
+        assert!(
+            *y >= 36.0,
+            "image placement fell below bottom margin: w={w} h={h} x={x} y={y}"
+        );
+    }
+    let text_positions = all_text_positions(&pdf);
+    assert_eq!(text_positions.len(), 20, "all 20 note lines were placed");
+    for (x, y) in &text_positions {
+        assert!(
+            *y >= 36.0,
+            "text placement fell below bottom margin: x={x} y={y}"
+        );
+    }
+
+    // A 2-line heading uses tighter spacing between its two lines (HEADING_SIZE + 4)
+    // than below its second line (HEADING_SIZE + 8, matching a 1-line heading).
+    let one_line_page = crate::pages::ReviewPage {
+        heading: "مرحبا بالعالم عنوان".to_owned(),
+        jpeg: vec![0xFF, 0xD8, 0xFF, 0xD9],
+        width: 1280,
+        height: 720,
+        notes: String::new(),
+        text: Vec::new(),
+    };
+    let one_pdf = write_pdf(&course, std::slice::from_ref(&one_line_page)).expect("write pdf");
+    let (_, one_img_h, _, one_img_y) = placement_before(&one_pdf, b"/Im0 Do");
+    let (_, _, _, one_head_bottom) = placement_before(&one_pdf, b"/Im1 Do");
+    let one_gap_below = one_head_bottom - (one_img_y + one_img_h);
+
+    let two_line_page = crate::pages::ReviewPage {
+        heading: "مرحبا بالعالم عنوان ".repeat(10),
+        jpeg: vec![0xFF, 0xD8, 0xFF, 0xD9],
+        width: 1280,
+        height: 720,
+        notes: String::new(),
+        text: Vec::new(),
+    };
+    let two_pdf = write_pdf(&course, std::slice::from_ref(&two_line_page)).expect("write pdf");
+    let (_, two_img_h, _, two_img_y) = placement_before(&two_pdf, b"/Im0 Do");
+    let (_, _, _, line1_bottom) = placement_before(&two_pdf, b"/Im1 Do");
+    let (_, _, _, line2_bottom) = placement_before(&two_pdf, b"/Im2 Do");
+    let inter_line_step = line1_bottom - line2_bottom;
+    let two_gap_below = line2_bottom - (two_img_y + two_img_h);
+    assert!(
+        (inter_line_step - 20.0).abs() < 1.5,
+        "2-line heading inter-line step should be ~20 pt (HEADING_SIZE + 4), got {inter_line_step}"
+    );
+    assert!(
+        (two_gap_below - one_gap_below).abs() < 1.5,
+        "gap below line 2 ({two_gap_below}) should match 1-line heading gap ({one_gap_below}), not shrink by 4 pt"
+    );
+}
+
+#[test]
+fn m108_b10_no_ink_non_winansi_lines_do_not_emit_question_marks() {
+    let course = hello_course();
+    let page = plain_page(
+        "\u{200B}",
+        "\u{200B}\n\u{200F}\n\u{FEFF}\n\u{200C}\u{200D}",
+        &["\u{200B}", "\u{200C}\u{200D}", "Visible line"],
+    );
+    let pdf = write_pdf(&course, std::slice::from_ref(&page)).expect("write pdf");
+    assert_eq!(check_pdf(&pdf), 1);
+    assert!(
+        find(&pdf, b"(?) Tj").is_none(),
+        "no-ink non-WinAnsi lines must not fall back to `(?) Tj`"
+    );
+    assert!(
+        find(&pdf, b"(??) Tj").is_none(),
+        "no-ink non-WinAnsi lines must not fall back to `(??) Tj`"
+    );
+    assert!(
+        find(&pdf, b"(Visible line) Tj").is_some(),
+        "visible lines after no-ink lines still render"
+    );
+}
+
+#[test]
 fn m108_b6_review_pages_use_the_installed_font_provider() {
     let course = installed_font_course();
     let provider: Arc<dyn coursecraft_render::SystemFontProvider> = Arc::new(LiberationSans);

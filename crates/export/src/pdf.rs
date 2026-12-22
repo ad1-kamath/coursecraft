@@ -27,6 +27,9 @@ const CONTENT_WIDTH: f32 = PAGE_WIDTH - 2.0 * MARGIN;
 /// and the page margin. A 16:9 picture at full width is about 433 pt tall.
 const MAX_IMAGE_HEIGHT: f32 = 440.0;
 const HEADING_SIZE: f32 = 16.0;
+/// Most wrapped lines a non-Latin heading may occupy, keeping total heading
+/// height bounded so the slide picture and continuation body fit on the page.
+const MAX_HEADING_LINES: usize = 2;
 const NOTES_SIZE: f32 = 10.0;
 const NOTES_LEADING: f32 = 12.0;
 const TEXT_SIZE: f32 = 9.0;
@@ -448,11 +451,11 @@ fn content_object(page: &PdfPage) -> Vec<u8> {
     for placement in &page.placements {
         // The picture carries the words for searching and copying: the
         // marked content's actual text is the line itself, in UTF-16BE.
-        data.extend_from_slice(b"/Span <</ActualText <FEFF");
+        data.extend_from_slice(b"/Span << /ActualText <FEFF");
         for unit in placement.actual.encode_utf16() {
             data.extend_from_slice(format!("{unit:04X}").as_bytes());
         }
-        data.extend_from_slice(b">>>> BDC\n");
+        data.extend_from_slice(b"> >> BDC\n");
         data.extend_from_slice(
             format!(
                 "q {} 0 0 {} {} {} cm /Im{} Do Q\nEMC\n",
@@ -620,9 +623,10 @@ fn push_heading(
         && let Some(raster) = rasterizer.as_mut()
     {
         let wrapped = raster.wrap(text, HEADING_SIZE, true, CONTENT_WIDTH);
-        if !wrapped.is_empty() {
-            for (index, line) in wrapped.iter().enumerate() {
-                let leading = if index == 0 {
+        let drawn_len = wrapped.len().min(MAX_HEADING_LINES);
+        if drawn_len > 0 {
+            for (index, line) in wrapped.iter().take(drawn_len).enumerate() {
+                let leading = if index + 1 == drawn_len {
                     HEADING_SIZE + 8.0
                 } else {
                     HEADING_SIZE + 4.0
@@ -653,8 +657,9 @@ fn push_heading(
 
 /// Draw one wrapped line as a greyscale picture at the same baseline a
 /// WinAnsi line at `size` would have, right-aligned for a right-to-left
-/// paragraph. Falls back to WinAnsi when the picture budget is spent or the
-/// line has no ink, so layout always makes progress.
+/// paragraph. Falls back to WinAnsi when the picture budget is spent or a
+/// rendered picture exceeds the pixel cap; lines that draw no ink simply
+/// advance the cursor without emitting WinAnsi `?` replacements.
 #[allow(clippy::too_many_arguments)]
 fn push_raster_line(
     page: &mut PdfPage,
@@ -666,22 +671,25 @@ fn push_raster_line(
     rasterizer: &mut Option<TextLineRasterizer>,
     budget: &mut usize,
 ) {
-    let rendered = if *budget == 0 {
-        None
-    } else {
-        rasterizer
-            .as_mut()
-            .and_then(|raster| raster.render_line(line))
-            .filter(|picture| {
-                picture.gray.len() <= MAX_TEXT_PICTURE_PIXELS
-                    && picture.width_px > 0
-                    && picture.height_px > 0
-            })
-    };
-    let Some(picture) = rendered else {
+    if *budget == 0 {
+        push_line(page, cursor, font, size, leading, &line.text);
+        return;
+    }
+    let Some(raster) = rasterizer.as_mut() else {
         push_line(page, cursor, font, size, leading, &line.text);
         return;
     };
+    let Some(picture) = raster.render_line(line) else {
+        *cursor -= leading;
+        return;
+    };
+    if picture.gray.len() > MAX_TEXT_PICTURE_PIXELS
+        || picture.width_px == 0
+        || picture.height_px == 0
+    {
+        push_line(page, cursor, font, size, leading, &line.text);
+        return;
+    }
     *budget = budget.saturating_sub(1);
     let baseline = *cursor - size;
     let baseline_from_top = picture.baseline_from_top_pt.min(picture.height_pt);

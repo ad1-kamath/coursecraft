@@ -671,7 +671,7 @@ impl TextLineRasterizer {
             direction: if rtl {
                 egui::epaint::text::TextDirection::RightToLeft
             } else {
-                egui::epaint::text::TextDirection::Auto
+                egui::epaint::text::TextDirection::LeftToRight
             },
             wrap: egui::epaint::text::TextWrapping {
                 max_width: f32::INFINITY,
@@ -840,7 +840,7 @@ impl TextLineRasterizer {
         let direction = if line.rtl {
             egui::epaint::text::TextDirection::RightToLeft
         } else {
-            egui::epaint::text::TextDirection::Auto
+            egui::epaint::text::TextDirection::LeftToRight
         };
         let make_job = |font_id: egui::FontId| {
             let mut job = egui::epaint::text::LayoutJob {
@@ -3331,5 +3331,89 @@ mod tests {
             .expect_err("exceeding cap must fail");
         let msg = cap_err.to_string();
         assert!(msg.contains("cap") && msg.contains("1×"), "got: {msg}");
+    }
+
+    #[test]
+    fn m108_b10_wrapped_ltr_continuation_starting_with_rtl_keeps_ltr_order() {
+        let mut providers: Vec<Option<std::sync::Arc<dyn crate::font::SystemFontProvider>>> =
+            vec![None];
+        #[cfg(not(target_arch = "wasm32"))]
+        providers.push(Some(std::sync::Arc::new(
+            crate::font::IndexFontProvider::desktop().clone(),
+        )));
+
+        for provider in providers {
+            let mut raster = TextLineRasterizer::new(None, None, provider);
+            let prefix = "English lead-in words";
+            let continuation = "بالعالم and English........";
+            let paragraph = format!("{prefix} {continuation}");
+
+            let prefix_w = raster.measure(prefix, 16.0, false, false);
+            let cont_w = raster.measure(continuation, 16.0, false, false);
+            let max_width = prefix_w.max(cont_w) + 4.0;
+            let lines = raster.wrap(&paragraph, 16.0, false, max_width);
+            assert_eq!(lines.len(), 2, "expected 2 wrapped lines: {lines:?}");
+            assert!(
+                !lines[0].rtl && !lines[1].rtl,
+                "continuation line must inherit LTR paragraph direction"
+            );
+            assert_eq!(lines[1].text, continuation);
+
+            let ltr_pic = raster
+                .render_line(&lines[1])
+                .expect("LTR continuation line renders");
+            let mut rtl_line = lines[1].clone();
+            rtl_line.rtl = true;
+            let rtl_pic = raster
+                .render_line(&rtl_line)
+                .expect("RTL reference line renders");
+            assert_ne!(
+                ltr_pic.gray, rtl_pic.gray,
+                "LTR continuation line starting with an RTL word must not flip to RTL order"
+            );
+
+            // Trailing periods have ink only near the baseline (bottom half),
+            // whereas the RTL word (or its fallback boxes) has ink in the top half.
+            // In LTR order the top-half ink is on the left and the trailing dots
+            // occupy the right edge; in RTL order the dots flip to the left edge.
+            let top_half_ink = |pic: &TextLinePicture, x_range: std::ops::Range<usize>| -> usize {
+                let w = pic.width_px as usize;
+                let top_h = (pic.height_px as usize) / 2;
+                let mut dark = 0usize;
+                for y in 0..top_h {
+                    for x in x_range.clone() {
+                        if pic.gray[y * w + x] < 200 {
+                            dark += 1;
+                        }
+                    }
+                }
+                dark
+            };
+
+            let dots_px = ((raster.measure("........", 16.0, false, false) * TEXT_LINE_SCALE) * 0.7)
+                .round() as usize;
+            let strip = dots_px.max(4).min((ltr_pic.width_px as usize) / 4);
+            let ltr_w = ltr_pic.width_px as usize;
+            assert!(
+                top_half_ink(&ltr_pic, 0..strip) > 0,
+                "LTR continuation must place the RTL word's tall glyphs on the left"
+            );
+            assert_eq!(
+                top_half_ink(&ltr_pic, (ltr_w - strip)..ltr_w),
+                0,
+                "LTR continuation must keep the trailing dots on the right"
+            );
+
+            let rtl_w = rtl_pic.width_px as usize;
+            assert_eq!(
+                top_half_ink(&rtl_pic, 0..strip),
+                0,
+                "RTL control must flip the trailing dots to the left"
+            );
+            assert!(
+                top_half_ink(&rtl_pic, (rtl_w - strip)..rtl_w) > 0,
+                "RTL control must place the RTL word on the right"
+            );
+        }
     }
 }
