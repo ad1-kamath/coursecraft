@@ -684,7 +684,10 @@ fn m105_s6_five_thousand_comments_export_completely_and_fast() {
     assert_eq!(parsed.rows[4_999].id, "c4999");
 
     // Growth, not a wall-clock limit: four times the comments must not take
-    // more than about eight times as long (best of 3, tiny times floored).
+    // more than about eight times as long (best of 3). The smaller size is
+    // large enough to take tens of ms here, so a few ms of noise on a slow
+    // machine cannot move the ratio near eight; the smaller time is floored
+    // at 25 ms for faster machines still.
     let measure = |count: usize| {
         let review = review_for(count);
         (0..3)
@@ -696,11 +699,11 @@ fn m105_s6_five_thousand_comments_export_completely_and_fast() {
             .min()
             .unwrap_or_default()
     };
-    let small = measure(1_250).max(std::time::Duration::from_millis(5));
-    let large = measure(5_000).max(std::time::Duration::from_millis(5));
+    let small = measure(5_000).max(std::time::Duration::from_millis(25));
+    let large = measure(20_000).max(std::time::Duration::from_millis(25));
     assert!(
         large <= small * 8,
-        "export grew faster than the comments: 1250 took {small:?}, 5000 took {large:?}"
+        "export grew faster than the comments: 5000 took {small:?}, 20000 took {large:?}"
     );
 }
 

@@ -775,8 +775,11 @@ fn big_slide_reroutes_quickly() {
     };
 
     // Growth, not a wall-clock limit: scale objects and glued connectors
-    // together (N vs 4N, best of 3 on a fresh course with a floor). Quadratic
-    // target lookup grows ~16x while indexed lookup grows ~4x.
+    // together (N vs 4N, best of 3 on a fresh course). The smaller time is
+    // floored at 50 ms, so the larger run may take up to 400 ms before this
+    // fails: noise of a few ms on a slow machine cannot trip it. Quadratic
+    // target lookup grows ~16x while indexed lookup grows ~4x, and at the
+    // larger size a linear scan per connector exceeds 400 ms.
     let measure = |base: &coursecraft_course::Course| {
         (0..3)
             .map(|_| {
@@ -801,13 +804,13 @@ fn big_slide_reroutes_quickly() {
             .min()
             .unwrap_or_default()
     };
-    let small_course = build_course(300);
-    let large_course = build_course(1200);
-    let small = measure(&small_course).max(std::time::Duration::from_millis(3));
-    let large = measure(&large_course).max(std::time::Duration::from_millis(3));
+    let small_course = build_course(1200);
+    let large_course = build_course(4800);
+    let small = measure(&small_course).max(std::time::Duration::from_millis(50));
+    let large = measure(&large_course).max(std::time::Duration::from_millis(50));
     assert!(
         large <= small * 8,
-        "rerouting grew faster than the slide: 3300 objects took {small:?}, 13200 took {large:?}"
+        "rerouting grew faster than the slide: 13200 objects took {small:?}, 52800 took {large:?}"
     );
 }
 

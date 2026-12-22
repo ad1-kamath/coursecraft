@@ -182,8 +182,11 @@ fn hunt0190_d_comments_panel_10k_comments_hangs() {
     );
 
     // Growth, not a wall-clock limit: four times the unique reviewers must
-    // not take more than about eight times as long (best of 3, tiny times
-    // floored). A quadratic scan grows sixteen-fold here.
+    // not take more than about eight times as long (best of 3). The smaller
+    // time is floored at 50 ms, so the larger run may take up to 400 ms
+    // before this fails: scheduling noise of a few ms on a machine several
+    // times slower cannot trip it at these sizes. A quadratic scan at
+    // 40,000 reviewers still takes far longer than that.
     let measure = |course: &Course| {
         (0..3)
             .map(|_| {
@@ -194,12 +197,13 @@ fn hunt0190_d_comments_panel_10k_comments_hangs() {
             .min()
             .unwrap_or_default()
     };
-    let small_course = course_with_reviewers(2_500);
-    let small = measure(&small_course).max(Duration::from_millis(5));
-    let large = measure(&large_course).max(Duration::from_millis(5));
+    let small_course = course_with_reviewers(10_000);
+    let growth_large_course = course_with_reviewers(40_000);
+    let small = measure(&small_course).max(Duration::from_millis(50));
+    let large = measure(&growth_large_course).max(Duration::from_millis(50));
     assert!(
         large <= small * 8,
-        "distinct_reviewers grew faster than the reviewers: 2500 took {small:?}, 10000 took {large:?}"
+        "distinct_reviewers grew faster than the reviewers: 10000 took {small:?}, 40000 took {large:?}"
     );
 
     let mut h = TestHarness::new_with_size(large_course, (1600.0, 1400.0));

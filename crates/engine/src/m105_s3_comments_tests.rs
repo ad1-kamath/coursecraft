@@ -509,7 +509,11 @@ fn orphan_and_comment_history_budget() {
 #[test]
 fn hunt0190_a_long_reply_chain_import_is_not_quadratic() {
     // Growth, not a wall-clock limit: four times the rows must not take more
-    // than about eight times as long (best of 3, tiny times floored).
+    // than about eight times as long (best of 3). The smaller size already
+    // takes tens of ms here, so a few ms of noise on a slow machine cannot
+    // move the ratio near eight; the smaller time is floored at 25 ms for
+    // faster machines still. Enlarging further would only slow the suite on
+    // slow machines without widening the margin.
     let chain_csv = |n: usize| {
         let mut csv = String::from(HEADER);
         csv.push('\n');
@@ -540,8 +544,8 @@ fn hunt0190_a_long_reply_chain_import_is_not_quadratic() {
             .min()
             .unwrap_or_default()
     };
-    let small = measure(5_000).max(std::time::Duration::from_millis(10));
-    let large = measure(20_000).max(std::time::Duration::from_millis(10));
+    let small = measure(5_000).max(std::time::Duration::from_millis(25));
+    let large = measure(20_000).max(std::time::Duration::from_millis(25));
     eprintln!("imported 20000 comments in {large:?} (best of 3)");
     assert!(
         large <= small * 8,

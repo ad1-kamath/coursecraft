@@ -1650,8 +1650,11 @@ mod tests {
         }
 
         // Growth, not a wall-clock limit: four times the bracket run must
-        // not take more than about eight times as long (best of 3, tiny
-        // times floored). A rescanning markup scan grows sixteen-fold here.
+        // not take more than about eight times as long (best of 3). The
+        // smaller size takes tens of ms here, so a few ms of noise on a slow
+        // machine cannot move the ratio near eight; the smaller time is
+        // floored at 25 ms for faster machines still. A rescanning markup
+        // scan grows sixteen-fold here and exceeds the floored bound.
         let measure = |brackets: usize| {
             let sentence = "(".repeat(brackets);
             let display: Vec<&str> = sentence.split_whitespace().collect();
@@ -1664,11 +1667,11 @@ mod tests {
                 .min()
                 .unwrap_or_default()
         };
-        let small = measure(1_000).max(std::time::Duration::from_millis(5));
-        let large = measure(4_000).max(std::time::Duration::from_millis(5));
+        let small = measure(2_000).max(std::time::Duration::from_millis(25));
+        let large = measure(8_000).max(std::time::Duration::from_millis(25));
         assert!(
             large <= small * 8,
-            "G2P grew faster than the run: 1000 brackets took {small:?}, 4000 took {large:?}"
+            "G2P grew faster than the run: 2000 brackets took {small:?}, 8000 took {large:?}"
         );
     }
 

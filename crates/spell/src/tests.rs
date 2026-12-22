@@ -218,7 +218,9 @@ fn five_thousand_words_check_quickly() {
     assert_eq!(speller.misspellings(&text).len(), 250);
 
     // Growth, not a wall-clock limit: checking four times the text must not
-    // take more than about eight times as long (best of 3, tiny times floored).
+    // take more than about eight times as long (best of 3). The smaller time
+    // is floored at 50 ms, so the larger run may take up to 400 ms before
+    // this fails: noise of a few ms on a slow machine cannot trip it.
     let measure = |repeats: usize| {
         let text = paragraph.repeat(repeats);
         (0..3)
@@ -230,11 +232,11 @@ fn five_thousand_words_check_quickly() {
             .min()
             .unwrap_or_default()
     };
-    let small = measure(62).max(Duration::from_millis(5));
-    let large = measure(250).max(Duration::from_millis(5));
+    let small = measure(250).max(Duration::from_millis(50));
+    let large = measure(1_000).max(Duration::from_millis(50));
     assert!(
         large <= small * 8,
-        "spell check grew faster than the text: 62 repeats took {small:?}, 250 repeats took {large:?}"
+        "spell check grew faster than the text: 250 repeats took {small:?}, 1000 repeats took {large:?}"
     );
 }
 

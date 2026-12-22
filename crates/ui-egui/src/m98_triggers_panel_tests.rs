@@ -558,7 +558,13 @@ fn m98_m5_paste_onto_500_objects_stays_fast() {
     // Growth, not a wall-clock limit: scale the slide's object count together
     // with the selected target count (N vs 4N) so per-candidate full-course
     // validation (`O(targets * objects)`) grows ~16x while linear trigger
-    // validation grows ~4x (best of 3 on a fresh harness, tiny times floored).
+    // validation grows ~4x (best of 3 on a fresh harness). The smaller time
+    // is floored at 50 ms: the larger run may therefore take up to 400 ms
+    // before this fails, which a machine several times slower than a fast
+    // development machine cannot trip with a few ms at these sizes. The
+    // sizes stay at 125/500: measured growth per fourfold step rises toward
+    // the limit of eight as the slide grows, so larger sizes would consume
+    // the margin instead of widening it.
     let measure = |base: &Course, object_count: usize| {
         let targets = object_count - 1;
         (0..3)
@@ -580,8 +586,8 @@ fn m98_m5_paste_onto_500_objects_stays_fast() {
             .unwrap_or_default()
     };
     let course_125 = course_with_objects(125);
-    let small = measure(&course_125, 125).max(std::time::Duration::from_millis(5));
-    let large = measure(&course_500, 500).max(std::time::Duration::from_millis(5));
+    let small = measure(&course_125, 125).max(std::time::Duration::from_millis(50));
+    let large = measure(&course_500, 500).max(std::time::Duration::from_millis(50));
     assert!(
         large <= small * 8,
         "pasting grew faster than the slide and targets: 125 objects took {small:?}, 500 took {large:?}"

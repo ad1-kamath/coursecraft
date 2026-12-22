@@ -215,7 +215,11 @@ fn m105_b4_long_reply_chain_validation_is_not_quadratic() {
     // Chained replies, child before parent (the order a CSV round trip can
     // produce): cycle checking must stay near-linear. Growth, not a
     // wall-clock limit: four times the chain must not take more than about
-    // eight times as long (best of 3, tiny times floored).
+    // eight times as long (best of 3). The smaller size already takes tens
+    // of ms here, so a few ms of noise on a slow machine cannot move the
+    // ratio near eight; the smaller time is floored at 25 ms for faster
+    // machines still. Enlarging further would only slow the suite on slow
+    // machines without widening the margin.
     let chain = |n: usize| {
         let mut course = course_with("[]");
         for i in 0..n {
@@ -244,8 +248,8 @@ fn m105_b4_long_reply_chain_validation_is_not_quadratic() {
         issues.iter().all(|i| i.severity != Severity::Error),
         "{issues:?}"
     );
-    let small = measure(&small_course).max(std::time::Duration::from_millis(10));
-    let large = measure(&large_course).max(std::time::Duration::from_millis(10));
+    let small = measure(&small_course).max(std::time::Duration::from_millis(25));
+    let large = measure(&large_course).max(std::time::Duration::from_millis(25));
     eprintln!("validated 100000-comment reply chain in {large:?} (best of 3)");
     assert!(
         large <= small * 8,

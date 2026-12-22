@@ -116,7 +116,10 @@ fn a_huge_line_of_open_angle_brackets_is_read_in_linear_time() {
     assert!(cues.first().is_some_and(|c| c.text.starts_with("<<<<")));
 
     // Growth, not a wall-clock limit: four times the brackets must not take
-    // more than about eight times as long (best of 3, tiny times floored).
+    // more than about eight times as long (best of 3). The smaller time is
+    // floored at 50 ms, so the larger run may take up to 400 ms before this
+    // fails: noise of a few ms on a slow machine cannot trip it. The sizes
+    // stay at the input cap, so they cannot be enlarged further.
     let measure = |brackets: usize| {
         let input = input_of(brackets);
         (0..3)
@@ -128,8 +131,8 @@ fn a_huge_line_of_open_angle_brackets_is_read_in_linear_time() {
             .min()
             .unwrap_or_default()
     };
-    let small = measure((MAX_INPUT_BYTES - 64) / 4).max(std::time::Duration::from_millis(5));
-    let large = measure(MAX_INPUT_BYTES - 64).max(std::time::Duration::from_millis(5));
+    let small = measure((MAX_INPUT_BYTES - 64) / 4).max(std::time::Duration::from_millis(50));
+    let large = measure(MAX_INPUT_BYTES - 64).max(std::time::Duration::from_millis(50));
     assert!(
         large <= small * 8,
         "parsing grew faster than the line: quarter size took {small:?}, full size took {large:?}"

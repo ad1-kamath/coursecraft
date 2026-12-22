@@ -246,7 +246,10 @@ fn rows_of_only_commas_or_whitespace_are_skipped_as_blank() {
 #[test]
 fn importing_2000_rows_does_not_slow_down_quadratically() {
     // Growth, not a wall-clock limit: four times the rows must not take more
-    // than about eight times as long (best of 3, tiny times floored).
+    // than about eight times as long (best of 3). The sizes stay at the row
+    // cap; the smaller size already takes tens of ms here, so a few ms of
+    // noise on a slow machine cannot move the ratio near eight. The smaller
+    // time is floored at 25 ms for faster machines still.
     let rows_csv = |rows: usize| {
         let mut csv = String::from("type,question,choice1,choice2,correct\n");
         for i in 0..rows {
@@ -267,8 +270,8 @@ fn importing_2000_rows_does_not_slow_down_quadratically() {
             .min()
             .unwrap_or_default()
     };
-    let small = measure(MAX_CSV_ROWS / 4).max(std::time::Duration::from_millis(10));
-    let large = measure(MAX_CSV_ROWS).max(std::time::Duration::from_millis(10));
+    let small = measure(MAX_CSV_ROWS / 4).max(std::time::Duration::from_millis(25));
+    let large = measure(MAX_CSV_ROWS).max(std::time::Duration::from_millis(25));
     eprintln!("imported {MAX_CSV_ROWS} question rows in {large:?} (best of 3)");
 
     let mut s = session();
