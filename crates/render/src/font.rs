@@ -1566,15 +1566,27 @@ pub fn slide_font_weighted_loaded(
         .find(|family| registered.contains(family))
         .map(|family| FontId::new(size, family))
     };
-    loaded(name, weight).or_else(|| {
-        let (base, named) = coursecraft_course::split_font_weight(name)?;
-        let weight = match weight {
-            400 => named,
-            700 => named.max(700),
-            other => other,
-        };
-        loaded(base, weight)
-    })
+    loaded(name, weight)
+        .or_else(|| {
+            // The same substitution families the canvas draws with, so a
+            // preview row matches the slide when only the substitute is installed.
+            substitutes(name)
+                .iter()
+                .find_map(|alias| loaded(alias, weight))
+        })
+        .or_else(|| {
+            let (base, named) = coursecraft_course::split_font_weight(name)?;
+            let weight = match weight {
+                400 => named,
+                700 => named.max(700),
+                other => other,
+            };
+            loaded(base, weight).or_else(|| {
+                substitutes(base)
+                    .iter()
+                    .find_map(|alias| loaded(alias, weight))
+            })
+        })
 }
 
 /// [`slide_font_weighted`], and whether the text must be slanted by the layout

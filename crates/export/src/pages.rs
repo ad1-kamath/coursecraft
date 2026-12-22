@@ -5,9 +5,27 @@
 //! writers consume the same list, so they always agree on what a reviewer sees.
 
 use std::cmp::Ordering;
+use std::sync::Arc;
 
 use coursecraft_course::{Course, Object, ObjectKind, Slide, TextRun};
-use coursecraft_render::{MediaSource, RenderMode, RenderOptions, render_slide_rgba};
+use coursecraft_render::{
+    MediaSource, RenderMode, RenderOptions, SystemFontProvider, render_slide_rgba_with_provider,
+};
+
+/// The installed-font provider of this machine (desktop only), so review
+/// pictures draw the faces the editor shows. Absent on wasm, where no
+/// installed fonts exist. Only faces the course's text asks for are loaded.
+#[cfg(not(target_arch = "wasm32"))]
+fn desktop_font_provider() -> Option<Arc<dyn SystemFontProvider>> {
+    Some(Arc::new(
+        coursecraft_render::IndexFontProvider::desktop().clone(),
+    ))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn desktop_font_provider() -> Option<Arc<dyn SystemFontProvider>> {
+    None
+}
 
 /// Longest text kept for one page, in characters.
 const MAX_TEXT_CHARS: usize = 20_000;
@@ -85,13 +103,28 @@ pub fn review_pages(
     media: &dyn MediaSource,
     options: &ReviewOptions,
 ) -> Result<Vec<ReviewPage>, ExportError> {
+    review_pages_with_provider(course, media, options, desktop_font_provider())
+}
+
+/// Like [`review_pages`], with an installed-font provider (desktop only) for
+/// the slide pictures, so they draw the faces the editor shows.
+///
+/// # Errors
+/// Returns [`ExportError::Render`] when a slide cannot be drawn and
+/// [`ExportError::Encoding`] when its picture cannot be encoded.
+pub fn review_pages_with_provider(
+    course: &Course,
+    media: &dyn MediaSource,
+    options: &ReviewOptions,
+    provider: Option<Arc<dyn SystemFontProvider>>,
+) -> Result<Vec<ReviewPage>, ExportError> {
     let width = options.image_width.clamp(MIN_IMAGE_WIDTH, MAX_IMAGE_WIDTH);
     let mut pages = Vec::new();
     for (index, slide) in course.slides().enumerate() {
         let number = index.saturating_add(1);
         let heading = format!("{number}. {}", slide.title);
         pages.push(build_page(
-            course, media, slide, heading, width, None, options,
+            course, media, slide, heading, width, None, options, &provider,
         )?);
         if options.include_layers {
             for layer in &slide.layers {
@@ -104,6 +137,7 @@ pub fn review_pages(
                     width,
                     Some(layer.id.as_str()),
                     options,
+                    &provider,
                 )?);
             }
         }
@@ -120,6 +154,7 @@ pub fn review_pages(
                     width,
                     None,
                     options,
+                    &provider,
                 )?);
                 if options.include_layers {
                     for layer in &slide.layers {
@@ -132,6 +167,7 @@ pub fn review_pages(
                             width,
                             Some(layer.id.as_str()),
                             options,
+                            &provider,
                         )?);
                     }
                 }
@@ -141,6 +177,7 @@ pub fn review_pages(
     Ok(pages)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_page(
     course: &Course,
     media: &dyn MediaSource,
@@ -149,6 +186,7 @@ fn build_page(
     width: u32,
     layer: Option<&str>,
     options: &ReviewOptions,
+    provider: &Option<Arc<dyn SystemFontProvider>>,
 ) -> Result<ReviewPage, ExportError> {
     let render = RenderOptions {
         width,
@@ -156,8 +194,9 @@ fn build_page(
         layers: layer.map(|id| vec![id.to_owned()]).unwrap_or_default(),
         at_ms: None,
     };
-    let image = render_slide_rgba(course, &slide.id, &render, media)
-        .map_err(|error| ExportError::Render(error.to_string()))?;
+    let image =
+        render_slide_rgba_with_provider(course, &slide.id, &render, media, provider.clone())
+            .map_err(|error| ExportError::Render(error.to_string()))?;
     let jpeg = encode_jpeg(&image.pixels, image.width, image.height)?;
 
     let notes = if options.include_notes {

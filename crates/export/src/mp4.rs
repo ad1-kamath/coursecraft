@@ -368,8 +368,26 @@ pub(crate) struct Exporter<'a> {
     exit: bool,
 }
 
+/// The installed-font provider of this machine, so exported frames draw the
+/// faces the editor shows. Only faces the course's text asks for are loaded.
+fn desktop_font_provider() -> Option<Arc<dyn coursecraft_render::SystemFontProvider>> {
+    Some(Arc::new(
+        coursecraft_render::IndexFontProvider::desktop().clone(),
+    ))
+}
+
 impl<'a> Exporter<'a> {
     pub(crate) fn new(course: &'a Course, width: u32) -> Result<Self, ExportError> {
+        Self::new_with_provider(course, width, desktop_font_provider())
+    }
+
+    /// Like [`Exporter::new`], with an installed-font provider (desktop only)
+    /// for the frames, so the video draws the faces the editor shows.
+    pub(crate) fn new_with_provider(
+        course: &'a Course,
+        width: u32,
+        provider: Option<Arc<dyn coursecraft_render::SystemFontProvider>>,
+    ) -> Result<Self, ExportError> {
         let player = Player::new(course).map_err(|issues| {
             ExportError::NotPlayable(
                 issues
@@ -382,7 +400,7 @@ impl<'a> Exporter<'a> {
             player,
             mixer: AudioMixer::new(),
             video: VideoPlayback::new(width),
-            renderer: OffscreenRenderer::new(),
+            renderer: OffscreenRenderer::with_system_font_provider(provider),
             warnings: Vec::new(),
             skipped_questions: Vec::new(),
             slide_end_t: None,

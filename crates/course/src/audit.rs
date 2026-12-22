@@ -700,7 +700,7 @@ impl Audit<'_> {
             return;
         }
         let subject = format!("Text {:?}", snippet(run.text));
-        let measured = with_own_fill(text_box_fill(object), || {
+        let measured = text_box_background(object, || {
             measure_background(self.course, slide, frame, below)
         });
         match measured {
@@ -1488,6 +1488,17 @@ fn text_box_fill(object: &Object) -> Option<Rgba> {
     }
 }
 
+/// The backdrop behind a text box's text, with the box's own fill counted only
+/// at full object opacity: a faded box draws both fill and text faded over what
+/// is behind it, so its unfaded colours say nothing about the contrast drawn.
+fn text_box_background(object: &Object, below: impl FnOnce() -> Background) -> Background {
+    let own = text_box_fill(object);
+    if own.is_some() && (!object.opacity.is_finite() || object.opacity < 1.0) {
+        return Background::Unknown;
+    }
+    with_own_fill(own, below)
+}
+
 /// The backdrop behind a box's text: its own fill when opaque, else the fill over
 /// what `below` measures (unknown when that is unknown).
 fn with_own_fill(own: Option<Rgba>, below: impl FnOnce() -> Background) -> Background {
@@ -2026,7 +2037,7 @@ pub fn check_selection_contrast(course: &Course, slide: &Slide, object_id: &str)
             if !runs.iter().any(|r| !r.text.trim().is_empty()) {
                 return unknown_contrast("Object has no text to check.");
             }
-            let measured = with_own_fill(text_box_fill(object), || {
+            let measured = text_box_background(object, || {
                 measure_selection_backdrop(course, slide, frame, &below)
             });
             match measured {

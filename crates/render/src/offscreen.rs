@@ -712,6 +712,7 @@ struct FrameCacheKey {
 pub struct OffscreenRenderer {
     ctx: egui::Context,
     course_fonts_installed: bool,
+    system_font_provider: Option<std::sync::Arc<dyn crate::font::SystemFontProvider>>,
     media_cache: MediaCache,
     textures: HashMap<TextureId, StoredTexture>,
     warmed: bool,
@@ -737,12 +738,48 @@ impl OffscreenRenderer {
         Self {
             ctx,
             course_fonts_installed: false,
+            system_font_provider: None,
             media_cache,
             textures: HashMap::new(),
             warmed: false,
             last_key: None,
             last_image: None,
         }
+    }
+
+    /// Like [`Self::new`], with an installed-font provider (desktop only), so
+    /// text no bundled or course font draws rasterises as it does on the
+    /// author's machine, as [`render_slide_rgba_with_provider`] does. Only the
+    /// faces the course's text asks for are loaded.
+    #[must_use]
+    pub fn with_system_font_provider(
+        provider: Option<std::sync::Arc<dyn crate::font::SystemFontProvider>>,
+    ) -> Self {
+        let mut renderer = Self::new();
+        renderer.system_font_provider = provider;
+        renderer
+    }
+
+    /// Set (or clear) the installed-font provider for later frames. Changing
+    /// it drops the cached frame and the installed course fonts, so the next
+    /// frame resolves text with the new provider.
+    pub fn set_system_font_provider(
+        &mut self,
+        provider: Option<std::sync::Arc<dyn crate::font::SystemFontProvider>>,
+    ) {
+        let unchanged = match (&self.system_font_provider, &provider) {
+            (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        if unchanged {
+            return;
+        }
+        self.system_font_provider = provider;
+        self.course_fonts_installed = false;
+        self.last_key = None;
+        self.last_image = None;
+        self.warmed = false;
     }
 
     /// Render a live player's current slide to an RGBA image, reusing cached
@@ -855,6 +892,9 @@ impl OffscreenRenderer {
         time: Option<f64>,
     ) -> Result<RgbaImage, RenderError> {
         if !self.course_fonts_installed {
+            if self.system_font_provider.is_some() {
+                crate::font::set_system_font_provider(&self.ctx, self.system_font_provider.clone());
+            }
             install_course_fonts(&self.ctx, course, source);
             self.course_fonts_installed = true;
         }
@@ -1047,6 +1087,23 @@ pub fn render_player_rgba(
     time: Option<f64>,
 ) -> Result<RgbaImage, RenderError> {
     render_player_rgba_with(player, width, exclude, None, media, time, None)
+}
+
+/// Like [`render_player_rgba`], with an installed-font provider (desktop
+/// only), so text no bundled or course font draws rasterises as it does on
+/// the author's machine.
+///
+/// # Errors
+/// As [`render_player_rgba`].
+pub fn render_player_rgba_with_provider(
+    player: &Player<'_>,
+    width: u32,
+    exclude: &[String],
+    media: &dyn MediaSource,
+    time: Option<f64>,
+    provider: Option<std::sync::Arc<dyn crate::font::SystemFontProvider>>,
+) -> Result<RgbaImage, RenderError> {
+    render_player_rgba_with(player, width, exclude, None, media, time, provider)
 }
 
 fn render_player_rgba_with(
@@ -1363,6 +1420,21 @@ pub fn render_slide_picture_png(
     media: &dyn MediaSource,
     scale: f32,
 ) -> Result<Vec<u8>, RenderError> {
+    render_slide_picture_png_with_provider(course, slide, media, scale, None)
+}
+
+/// Like [`render_slide_picture_png`], with an installed-font provider (desktop
+/// only), so the saved picture draws the installed faces the editor shows.
+///
+/// # Errors
+/// As [`render_slide_picture_png`].
+pub fn render_slide_picture_png_with_provider(
+    course: &Course,
+    slide: &Slide,
+    media: &dyn MediaSource,
+    scale: f32,
+    provider: Option<std::sync::Arc<dyn crate::font::SystemFontProvider>>,
+) -> Result<Vec<u8>, RenderError> {
     let spec = SavePictureSpec::new(scale)?;
     let slide_w = course.slide_size.w as f32;
     let slide_h = course.slide_size.h as f32;
@@ -1391,6 +1463,9 @@ pub fn render_slide_picture_png(
         1.0,
         None,
         |ctx| {
+            if provider.is_some() {
+                crate::font::set_system_font_provider(ctx, provider.clone());
+            }
             crate::text_layout::set_text_language(ctx, course.language.as_deref());
             install_course_fonts(ctx, course, media);
         },
@@ -1443,6 +1518,35 @@ pub fn render_objects_picture_png(
     active_state: Option<(&str, &str)>,
     media: &dyn MediaSource,
     scale: f32,
+) -> Result<Vec<u8>, RenderError> {
+    render_objects_picture_png_with_provider(
+        course,
+        slide,
+        layer_id,
+        object_ids,
+        active_state,
+        media,
+        scale,
+        None,
+    )
+}
+
+/// Like [`render_objects_picture_png`], with an installed-font provider
+/// (desktop only), so the saved picture draws the installed faces the editor
+/// shows.
+///
+/// # Errors
+/// As [`render_objects_picture_png`].
+#[allow(clippy::too_many_arguments)]
+pub fn render_objects_picture_png_with_provider(
+    course: &Course,
+    slide: &Slide,
+    layer_id: Option<&str>,
+    object_ids: &[String],
+    active_state: Option<(&str, &str)>,
+    media: &dyn MediaSource,
+    scale: f32,
+    provider: Option<std::sync::Arc<dyn crate::font::SystemFontProvider>>,
 ) -> Result<Vec<u8>, RenderError> {
     let spec = SavePictureSpec::new(scale)?;
     let slide_w = course.slide_size.w as f32;
@@ -1512,6 +1616,9 @@ pub fn render_objects_picture_png(
         1.0,
         None,
         |ctx| {
+            if provider.is_some() {
+                crate::font::set_system_font_provider(ctx, provider.clone());
+            }
             ctx.data_mut(|d| {
                 d.insert_temp(
                     egui::Id::unique("coursecraft-clear-color"),

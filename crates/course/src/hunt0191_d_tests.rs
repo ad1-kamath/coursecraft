@@ -10,7 +10,6 @@ use crate::{ContrastStatus, Course, check_selection_contrast};
 /// against the unfaded black fill and reports a pass (21:1), unlike shape text,
 /// which reports Unknown when the object is translucent.
 #[test]
-#[ignore = "M108 Part B b6: break-it hunt finding D6"]
 fn hunt0191_d_text_fill_contrast_ignores_object_opacity() {
     let course = Course::from_json(
         r##"{

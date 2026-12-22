@@ -25,7 +25,7 @@ pub mod pages;
 pub mod pdf;
 
 pub use docx::{export_docx, write_docx};
-pub use pages::{ExportError, ReviewOptions, ReviewPage, review_pages};
+pub use pages::{ExportError, ReviewOptions, ReviewPage, review_pages, review_pages_with_provider};
 pub use pdf::{export_pdf, write_pdf};
 
 #[cfg(not(target_arch = "wasm32"))]

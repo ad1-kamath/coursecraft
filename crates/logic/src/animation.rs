@@ -458,11 +458,31 @@ pub fn sample_motion_pose(
 /// object of `frame` at `clock_ms`, as the player leaves it when nothing else moves it: the
 /// paths start in start order, each from where the one before left the object (from its pose
 /// at that moment when it is still running), and the last one started holds its resting pose.
+///
+/// A path whose start is the clock itself has not started yet, as in the player: a tick that
+/// lands exactly on `start_ms` does not start it, so one starting at the slide's duration
+/// never moves the object in the player or on the timeline.
 #[must_use]
 pub fn timeline_path_pose(paths: &[MotionPath], clock_ms: u32, frame: Rect) -> PathPose {
+    timeline_path_pose_inner(paths, clock_ms, frame, false)
+}
+
+/// [`timeline_path_pose`] with the paths starting at `clock_ms` counted as started (at their
+/// first point), for asking where a path begins: at that moment a path starting with it is
+/// already under way at elapsed zero.
+fn timeline_path_pose_inner(
+    paths: &[MotionPath],
+    clock_ms: u32,
+    frame: Rect,
+    include_start_at_clock: bool,
+) -> PathPose {
     let mut started: Vec<(u32, &MotionPath)> = paths
         .iter()
-        .filter_map(|p| p.start_ms.filter(|&s| s <= clock_ms).map(|s| (s, p)))
+        .filter_map(|p| {
+            p.start_ms
+                .filter(|&s| s < clock_ms || (include_start_at_clock && s == clock_ms))
+                .map(|s| (s, p))
+        })
         .collect();
     started.sort_by_key(|(s, _)| *s);
     let mut pose = PathPose {
@@ -474,7 +494,15 @@ pub fn timeline_path_pose(paths: &[MotionPath], clock_ms: u32, frame: Rect) -> P
     let mut running: Option<(u32, &MotionPath, PathPose)> = None;
     for (start, path) in started {
         if let Some((s, p, from)) = running {
-            let elapsed = start.saturating_sub(s);
+            // A path starting at the very moment the running one started is
+            // started by the tick that crosses that moment, so it inherits
+            // where the running path has travelled by the clock, not its pose
+            // at the moment itself.
+            let elapsed = if start == s {
+                clock_ms.saturating_sub(s)
+            } else {
+                start.saturating_sub(s)
+            };
             pose = sample_motion_pose(p, elapsed, from.offset, from.rotation_deg, frame);
             if elapsed >= p.run_ms() {
                 if !p.auto_reverse {
@@ -531,7 +559,7 @@ pub fn timeline_path_from(paths: &[MotionPath], index: usize, frame: Rect) -> Pa
         })
         .map(|(_, p)| p.clone())
         .collect();
-    timeline_path_pose(&before, start, frame)
+    timeline_path_pose_inner(&before, start, frame, true)
 }
 
 /// Where a path leaves the object when it completes: at the end of its travel (back at its

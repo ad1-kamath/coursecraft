@@ -3460,13 +3460,17 @@ fn paint_framed_image(
     let mask = framer.mask(user);
     framer.behind(&mask);
     let fx = picture_fx::fx_for(img.soft_edge, img.reflection, img.scale, content.size());
+    // A stretched picture carries the whole source as its crop window: it fills
+    // the opening squeezed, never cover-cropped. Any other window (none, or a
+    // kept crop) cover-crops to the opening as before.
+    let stretch = img.crop == Some(crate::compose::WHOLE_SOURCE);
     let drawn = shapes::paint_picture_contours(
         painter,
         content,
         &mask,
         img.src,
         false,
-        true,
+        !stretch,
         img.crop.unwrap_or(FULL_UV),
         [1.0, 1.0],
         img.scale,

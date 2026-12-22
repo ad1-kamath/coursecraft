@@ -10,7 +10,7 @@ use coursecraft_render::{MediaFetch, MediaSource};
 use crate::audio_mix::{mix_add, resample_to_stereo};
 use crate::docx::{export_docx, write_docx};
 use crate::mp4::{ExportMedia, branch_slides, exceeds_max_total};
-use crate::pages::{ReviewOptions, review_pages};
+use crate::pages::{ReviewOptions, review_pages, review_pages_with_provider};
 use crate::pdf::{encode_winansi, export_pdf, write_pdf};
 
 struct NoMedia;
@@ -1366,5 +1366,103 @@ fn m100_s14a_learners_never_see_off_slide_in_video_export() {
     assert!(
         frame.pixels.as_chunks::<4>().0.iter().any(|p| p[2] > 200),
         "the on-slide object is rendered in the exported video frame"
+    );
+}
+
+/// An installed Liberation Sans face, not embedded in the course.
+struct LiberationSans;
+
+impl coursecraft_render::SystemFontProvider for LiberationSans {
+    fn load_face(
+        &self,
+        family: &str,
+        _style: coursecraft_course::FontStyle,
+    ) -> Option<(
+        coursecraft_course::FontStyle,
+        coursecraft_render::SystemFontData,
+    )> {
+        family.eq_ignore_ascii_case("liberation sans").then(|| {
+            (
+                coursecraft_course::FontStyle::Regular,
+                coursecraft_render::SystemFontData {
+                    bytes: Arc::from(
+                        &include_bytes!("../../open-fonts/fonts/liberation-sans/regular.ttf")[..],
+                    ),
+                    face_index: 0,
+                },
+            )
+        })
+    }
+
+    fn weights(&self, family: &str, italic: bool) -> Vec<u16> {
+        if family.eq_ignore_ascii_case("liberation sans") && !italic {
+            vec![400]
+        } else {
+            Vec::new()
+        }
+    }
+}
+
+fn installed_font_course() -> Course {
+    Course::from_json(
+        r##"{
+          "schema_version": 1, "id": "c", "title": "C",
+          "slide_size": { "w": 640, "h": 360 },
+          "scenes": [{ "id": "sc", "title": "S", "slides": [{
+            "id": "s1", "title": "S1", "duration_ms": 1000, "background": "#FFFFFF",
+            "objects": [{
+              "id": "t1",
+              "kind": { "type": "text", "text": "MWMWMW mmmm",
+                "style": { "font": "Liberation Sans", "size": 48.0, "color": "#000000" } },
+              "frame": { "x": 20.0, "y": 60.0, "w": 600.0, "h": 120.0 }
+            }]
+          }] }]
+        }"##,
+    )
+    .expect("course")
+}
+
+#[test]
+fn m108_b6_mp4_exporter_uses_the_installed_font_provider() {
+    let course = installed_font_course();
+    let provider: Arc<dyn coursecraft_render::SystemFontProvider> = Arc::new(LiberationSans);
+
+    let mut plain = crate::mp4::Exporter::new_with_provider(&course, 640, None).expect("exporter");
+    plain.player.handle(&coursecraft_logic::Input::Start);
+    let plain_frame = plain
+        .render_frame(0, 640, &NoMedia)
+        .expect("plain frame")
+        .pixels
+        .clone();
+
+    let mut installed =
+        crate::mp4::Exporter::new_with_provider(&course, 640, Some(provider)).expect("exporter");
+    installed.player.handle(&coursecraft_logic::Input::Start);
+    let installed_frame = installed
+        .render_frame(0, 640, &NoMedia)
+        .expect("installed frame")
+        .pixels
+        .clone();
+
+    assert_ne!(
+        plain_frame, installed_frame,
+        "the MP4 exporter must draw an installed family with its own face, not the bundled one"
+    );
+}
+
+#[test]
+fn m108_b6_review_pages_use_the_installed_font_provider() {
+    let course = installed_font_course();
+    let provider: Arc<dyn coursecraft_render::SystemFontProvider> = Arc::new(LiberationSans);
+    let options = ReviewOptions::default();
+
+    let plain =
+        review_pages_with_provider(&course, &NoRenderMedia, &options, None).expect("plain pages");
+    let installed = review_pages_with_provider(&course, &NoRenderMedia, &options, Some(provider))
+        .expect("installed pages");
+
+    assert_ne!(
+        plain[0].jpeg, installed[0].jpeg,
+        "PDF/Word review pictures must draw an installed family with its own face, not the bundled one"
     );
 }

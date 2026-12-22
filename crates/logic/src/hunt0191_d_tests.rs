@@ -12,7 +12,6 @@ use crate::{Input, Player, timeline_path_pose, timeline_triggered_paths};
 /// timeline resolves the trigger before the `start_ms` path, so the start_ms
 /// path wins and the editor shows a different pose from the player.
 #[test]
-#[ignore = "M108 Part B b6: break-it hunt finding D1"]
 fn hunt0191_d_timeline_trigger_and_start_path_same_time_pose_differs() {
     let course = Course::from_json(
         r##"{
@@ -73,7 +72,6 @@ fn hunt0191_d_timeline_trigger_and_start_path_same_time_pose_differs() {
 /// player never fires that completion; the timeline walk still fires it at the
 /// slide duration and shows the triggered path.
 #[test]
-#[ignore = "M108 Part B b6: break-it hunt finding D3"]
 fn hunt0191_d_timeline_invented_entrance_completion_after_slide_end() {
     let course = Course::from_json(
         r##"{
@@ -125,7 +123,6 @@ fn hunt0191_d_timeline_invented_entrance_completion_after_slide_end() {
 /// `timeline_path_pose` includes any path with `start_ms <= clock_ms`, so at the end
 /// of the timeline the editor shows the object at the path's first point.
 #[test]
-#[ignore = "M108 Part B b6: break-it hunt finding D2"]
 fn hunt0191_d_timeline_path_starting_at_duration_moves_object_in_editor_only() {
     let course = Course::from_json(
         r##"{

@@ -46,13 +46,11 @@ impl SystemFontProvider for LiberationSans {
     }
 }
 
-/// MP4/PDF/Word export rasterise through `OffscreenRenderer::new()` /
-/// `render_slide_rgba` with no installed-font provider, so a course using a font
-/// installed on the author's machine is exported in Inter while the editor and
-/// `render`/`snapshot-player` show the installed face. The 0.19.0 Go Noto → Noto
-/// Sans alias has the same gap.
+/// The export renderer must rasterise through the same installed-font
+/// provider as the editor and `render`/`snapshot-player`, so a course using a
+/// font installed on the author's machine is not exported in Inter. The
+/// 0.19.0 Go Noto → Noto Sans alias resolves through the same provider.
 #[test]
-#[ignore = "M108 Part B b6: break-it hunt finding D4"]
 fn hunt0191_d_export_renderer_ignores_installed_font_while_render_uses_it() {
     let course = Course::from_json(
         r##"{
@@ -81,13 +79,13 @@ fn hunt0191_d_export_renderer_ignores_installed_font_while_render_uses_it() {
             ..Default::default()
         },
         &NoMedia,
-        Some(provider),
+        Some(provider.clone()),
     )
     .expect("editor/render still");
 
     let mut player = Player::new(&course).expect("player");
     player.handle(&Input::Start);
-    let mut renderer = OffscreenRenderer::new();
+    let mut renderer = OffscreenRenderer::with_system_font_provider(Some(provider));
     let exported = renderer
         .render_player(&player, 640, &[], &NoMedia, Some(0.0))
         .expect("export still")
@@ -121,7 +119,6 @@ impl MediaSource for BandSvg {
 /// the tall picture is centre-cropped to the frame opening and its red top band
 /// is cut away instead of being squeezed into the opening.
 #[test]
-#[ignore = "M108 Part B b6: break-it hunt finding D5"]
 fn hunt0191_d_stretched_picture_in_designer_frame_is_cover_cropped() {
     let course = Course::from_json(
         r##"{
@@ -171,7 +168,6 @@ fn hunt0191_d_stretched_picture_in_designer_frame_is_cover_cropped() {
 /// picker previews the family in Inter (or as missing) while the canvas draws
 /// Noto Sans.
 #[test]
-#[ignore = "M108 Part B b6: break-it hunt finding D8"]
 fn hunt0191_d_font_picker_preview_misses_the_go_noto_alias() {
     struct NotoSansInstalled;
     impl SystemFontProvider for NotoSansInstalled {

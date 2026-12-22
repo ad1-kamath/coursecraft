@@ -88,6 +88,7 @@ fn walk<'a>(
     };
 
     let mut triggered: BTreeSet<&str> = BTreeSet::new();
+    let mut trigger_starts: Vec<(u32, &Object, &str)> = Vec::new();
     for (when, object, path) in triggers {
         let Some(object) = find(object) else { continue };
         triggered.insert(object.id.as_str());
@@ -103,12 +104,16 @@ fn walk<'a>(
             _ => None,
         };
         if let Some(at) = at {
-            push(&mut queue, at, Moment::Start { object, path });
+            trigger_starts.push((at, object, path));
         }
     }
     if triggered.is_empty() {
         return;
     }
+    // The objects' own `start_ms` starts are queued before the timeline trigger
+    // starts, as the player starts them first and only then processes the
+    // triggers a tick fires, so at one moment a trigger start wins over a
+    // `start_ms` start on the same object.
     for object in objects {
         for path in &object.motion_paths {
             if let Some(at) = path.start_ms.filter(|at| *at < duration_ms) {
@@ -122,7 +127,11 @@ fn walk<'a>(
                 );
             }
         }
-        if let Some(entrance) = &object.entrance {
+        // An entrance that starts after the timeline ends never plays, so its
+        // completion never fires, as in the player.
+        if let Some(entrance) = &object.entrance
+            && object.timing.start_ms <= duration_ms
+        {
             let paragraphs = entrance.custom_paragraph_starts().map_or(1, |_| {
                 object
                     .kind
@@ -136,6 +145,9 @@ fn walk<'a>(
                 Moment::EntranceEnd { object },
             );
         }
+    }
+    for (at, object, path) in trigger_starts {
+        push(&mut queue, at, Moment::Start { object, path });
     }
 
     let mut starts: BTreeMap<&str, Vec<MotionPath>> = BTreeMap::new();
@@ -204,7 +216,13 @@ fn walk<'a>(
         }
     }
     for id in triggered {
-        out.insert(id.to_owned(), starts.remove(id).unwrap_or_default());
+        // No start was ever resolved for this object: leave it absent, so its
+        // own paths stay the whole story instead of an empty list replacing them.
+        if let Some(paths) = starts.remove(id)
+            && !paths.is_empty()
+        {
+            out.insert(id.to_owned(), paths);
+        }
     }
 }
 

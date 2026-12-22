@@ -2677,7 +2677,7 @@ pub(crate) fn save_objects_as_picture(editor: &mut Editor, scale: f32) {
         sanitize_picture_filename(raw, "selection")
     };
     let media = crate::MemoryMediaSource::from_store(&editor.media);
-    match coursecraft_render::render_objects_picture_png(
+    match coursecraft_render::render_objects_picture_png_with_provider(
         &editor.session.course,
         slide,
         layer_id,
@@ -2685,6 +2685,7 @@ pub(crate) fn save_objects_as_picture(editor: &mut Editor, scale: f32) {
         active_state,
         &media,
         scale,
+        editor.system_font_provider.clone(),
     ) {
         Ok(png) => editor.request(EditorRequest::SaveImage {
             png,
@@ -2701,8 +2702,13 @@ pub(crate) fn save_slide_as_picture(editor: &mut Editor, slide_id: &str, scale: 
     };
     let suggested_name = sanitize_picture_filename(&slide.title, &slide.id);
     let media = crate::MemoryMediaSource::from_store(&editor.media);
-    match coursecraft_render::render_slide_picture_png(&editor.session.course, slide, &media, scale)
-    {
+    match coursecraft_render::render_slide_picture_png_with_provider(
+        &editor.session.course,
+        slide,
+        &media,
+        scale,
+        editor.system_font_provider.clone(),
+    ) {
         Ok(png) => editor.request(EditorRequest::SaveImage {
             png,
             suggested_name,
