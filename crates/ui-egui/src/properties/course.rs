@@ -69,7 +69,14 @@ pub(super) fn show_course_tab(
             SectionRows::Common => show_course_general_rows(editor, ui, actions_to_run),
             SectionRows::More => {
                 show_course_id_language_rows(editor, ui, &form, &mut outcome);
-                show_cover_and_media_rows(editor, ui, &form, tl!("Cover image"), &mut outcome);
+                show_cover_and_media_rows(
+                    editor,
+                    ui,
+                    &form,
+                    tl!("Cover image"),
+                    &mut outcome,
+                    false,
+                );
             }
         },
     );
@@ -170,6 +177,15 @@ pub(super) fn show_course_tab(
                 );
                 outcome.reset_all_strings |= reset_all;
                 outcome.pending_string_updates.extend(updates);
+                // The grid this search filters sits under More…: a search
+                // with nothing to search yet would look broken, so open it.
+                if !editor.ui.course_settings.label_search.trim().is_empty() {
+                    editor
+                        .ui
+                        .panels
+                        .sections
+                        .set_more_open(Section::CourseLabels, true);
+                }
             }
             SectionRows::More => {
                 let updates = show_labels_grid_rows(

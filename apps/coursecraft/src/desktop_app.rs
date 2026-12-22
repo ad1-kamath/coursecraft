@@ -241,6 +241,7 @@ impl EditorApp {
         editor.set_layout_prefs(&prefs.layout());
         editor.set_coach_marks_done(prefs.coach_marks_done);
         editor.set_preferences(prefs.autosave_minutes_clamped(), prefs.default_slide.size());
+        editor.set_author_name(&prefs.author_name);
         editor.set_versions_to_keep(prefs.versions_to_keep_clamped());
         editor.set_spell_preferences(prefs.spell_check_as_you_type, prefs.spell_words.clone());
         editor.set_performance_mode(prefs.performance_mode.into());
@@ -1672,6 +1673,12 @@ impl EditorApp {
                 if let Some(ref dir) = self.config_dir {
                     let _ = prefs::save_prefs(dir, &self.prefs);
                 }
+            }
+            EditorRequest::SetAuthorName(name) => {
+                // Stored trimmed, like `Editor::set_author_name`; the editor
+                // keeps the text as typed while the window is open.
+                self.prefs.author_name = name.trim().chars().take(512).collect::<String>();
+                self.persist_prefs();
             }
             EditorRequest::SaveLayout(layout) => {
                 self.prefs.set_layout(layout);

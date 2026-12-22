@@ -435,6 +435,8 @@ fn reveal_at(editor: &mut Editor, panel: Panel, section: Option<Section>, open_m
     {
         if let Some(tab) = section.tab() {
             editor.ui.properties_tab = tab;
+            // A launcher explicitly asked for this tab: Properties comes forward.
+            editor.ui.dock.reveal_inspector_requested = true;
         }
         // Reveal the section: expanded, its More… open (launchers only), a hint if it
         // does not apply. Only a section drawn in a Properties tab can leave a hint there.

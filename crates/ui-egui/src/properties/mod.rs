@@ -3809,37 +3809,71 @@ pub(crate) fn section_applies(editor: &Editor, section: crate::panels::Section) 
         })
         .flatten();
     let kind = single.map(|object| &object.kind);
+    // While a state extra is selected, the parent object's own rows are not
+    // drawn (the extra's rows are), so its sections do not apply. The sections
+    // drawn below the extra's rows (Question, States, A11y, Advanced) still do.
+    let extra_selected = editor.editing_custom_state().is_some_and(|session| {
+        let Some(extra_id) = session.selected_extra.as_ref() else {
+            return false;
+        };
+        session.slide_id == editor.selection.slide
+            && editor.selection.object.as_deref() == Some(session.object_id.as_str())
+            && slide.is_some_and(|slide| {
+                slide.object(&session.object_id).is_some_and(|(object, _)| {
+                    object.states.iter().any(|state| {
+                        state.name == session.state_name
+                            && state.extras.iter().any(|extra| &extra.id == extra_id)
+                    })
+                })
+            })
+    });
     match section {
-        Section::ObjectStyle
-        | Section::ObjectKind
-        | Section::ObjectA11y
-        | Section::ObjectAdvanced => single.is_some(),
+        Section::ObjectStyle | Section::ObjectKind => single.is_some() && !extra_selected,
+        Section::ObjectA11y | Section::ObjectAdvanced => single.is_some(),
         // A group of selected objects has the frame, rotation, flips and lock rows too.
         Section::ObjectSize => {
-            single.is_some()
-                || slide.is_some_and(|s| {
-                    editor.selection.is_multi()
-                        && editor
-                            .selection
-                            .ids()
-                            .iter()
-                            .any(|id| s.object(id).is_some())
-                })
+            !extra_selected
+                && (single.is_some()
+                    || slide.is_some_and(|s| {
+                        editor.selection.is_multi()
+                            && editor
+                                .selection
+                                .ids()
+                                .iter()
+                                .any(|id| s.object(id).is_some())
+                    }))
         }
         Section::ObjectStates => single.is_some() && !editor.ui.master_view,
-        Section::ObjectText => kind.is_some_and(|kind| section_applies_to(section, kind)),
+        Section::ObjectText => {
+            !extra_selected && kind.is_some_and(|kind| section_applies_to(section, kind))
+        }
         Section::ObjectPicture
         | Section::ObjectVideo
         | Section::ObjectAudio
-        | Section::ObjectTable => kind.is_some_and(|kind| section_applies_to(section, kind)),
+        | Section::ObjectTable => {
+            !extra_selected && kind.is_some_and(|kind| section_applies_to(section, kind))
+        }
         Section::ObjectQuestion => {
             single.is_some()
                 && crate::question::selected_object_is_question_related(course, &editor.selection)
         }
-        Section::AnimEntrance
-        | Section::AnimEmphasis
-        | Section::AnimExit
-        | Section::AnimMotionPaths => editor.selection.object.is_some(),
+        Section::AnimEntrance | Section::AnimExit => {
+            editor.selected_group_for_animation().is_some()
+                || single.is_some()
+                || editor.selection.is_multi()
+        }
+        // Emphasis is drawn for one object (never a spotlight) and for a whole
+        // group, but not for a general multi-selection.
+        Section::AnimEmphasis => {
+            editor.selected_group_for_animation().is_some()
+                || single.is_some_and(|object| !matches!(object.kind, ObjectKind::Spotlight { .. }))
+        }
+        // Motion paths are one object's only, never a spotlight's, and never
+        // on a slide master.
+        Section::AnimMotionPaths => {
+            !editor.ui.master_view
+                && single.is_some_and(|object| !matches!(object.kind, ObjectKind::Spotlight { .. }))
+        }
         // A slide master has no transition: the section says so.
         Section::Transition => slide.is_some(),
         Section::SlideGeneral | Section::SlideBackground | Section::SlideA11y => slide.is_some(),
@@ -4264,7 +4298,9 @@ fn show_object_tab(
     }
 
     // Advanced: the object's technical ID, last.
-    if let Some(id) = editor.selection.object.clone() {
+    if section_applies(editor, Section::ObjectAdvanced)
+        && let Some(id) = editor.selection.object.clone()
+    {
         show_section(editor, ui, Section::ObjectAdvanced, false, |_, ui, _| {
             inspector_row(ui, "ID", |ui| {
                 ui.label(RichText::new(&id).monospace().strong());

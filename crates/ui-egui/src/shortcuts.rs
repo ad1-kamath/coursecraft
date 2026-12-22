@@ -579,6 +579,7 @@ impl Editor {
             || ui.paste_special.open
             || ui.focus_order.open
             || ui.theme_dialog.fonts_open
+            || ui.theme_dialog.confirm_reset
             || ui.show_shortcuts_dialog
             || ui.command_search.open
             || ui.show_outline_dialog

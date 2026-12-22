@@ -230,9 +230,12 @@ pub struct DockState {
     /// Where each panel's body was drawn last frame.
     pub rects: Vec<(Panel, Rect)>,
     /// The inspector last brought forward: when `ui.properties_tab` moves away
-    /// from it (a ribbon button, a new selection), that panel is opened and
-    /// activated.
+    /// from it through an explicit request (a ribbon button, a launcher), that
+    /// panel is opened and activated; a passive selection sync only updates this.
     pub shown_inspector: PropertiesTab,
+    /// An explicit inspector request is waiting: bring Properties forward on
+    /// the next frame even if another of its tabs (Comments, AI, …) is showing.
+    pub reveal_inspector_requested: bool,
     /// The bottom tab last brought forward, as `shown_inspector` for
     /// `ui.bottom_tab`.
     pub shown_bottom: BottomTab,
@@ -254,6 +257,7 @@ impl Default for DockState {
             workspace: Workspace::new(default_layout()),
             rects: Vec::new(),
             shown_inspector: PropertiesTab::default(),
+            reveal_inspector_requested: false,
             shown_bottom: BottomTab::default(),
             forwarded: Vec::new(),
             collapsed: CollapsedEdges::default(),
@@ -717,7 +721,7 @@ fn edge_saved_panels_mut(dock: &mut DockState, edge: CollapseEdge) -> &mut Vec<P
     }
 }
 
-fn set_open_raw(editor: &mut Editor, panel: Panel, open: bool) {
+fn set_open_raw(editor: &mut Editor, panel: Panel, open: bool) -> bool {
     let fallback = default_anchor(editor, panel);
     if let Err(err) = editor
         .ui
@@ -727,6 +731,7 @@ fn set_open_raw(editor: &mut Editor, panel: Panel, open: bool) {
     {
         log::debug!("panel {panel:?} not changed: {err:?}");
     }
+    is_open(editor, panel) == open
 }
 
 /// Collapse or expand `edge` (left, right, or bottom).
@@ -821,16 +826,24 @@ pub fn toggle_edge_collapsed(editor: &mut Editor, edge: CollapseEdge) {
 /// Show or hide one panel (View › Panels). Shown panels come back where they
 /// were closed; the canvas can't be hidden.
 pub fn set_open(editor: &mut Editor, panel: Panel, open: bool) {
-    if open && let Some(edge) = edge_for_panel(panel) {
-        editor.ui.dock.collapsed.set(edge, false);
-        edge_saved_panels_mut(&mut editor.ui.dock, edge).clear();
+    if open {
+        // Only un-collapse the edge (and forget its saved panels) once the
+        // panel really opened; a refused open keeps the collapsed state intact.
+        if set_open_raw(editor, panel, true)
+            && let Some(edge) = edge_for_panel(panel)
+        {
+            editor.ui.dock.collapsed.set(edge, false);
+            edge_saved_panels_mut(&mut editor.ui.dock, edge).clear();
+        }
+    } else {
+        set_open_raw(editor, panel, false);
     }
-    set_open_raw(editor, panel, open);
 }
 
 /// Where a panel with no recorded place opens: Variables and Question join
 /// Triggers' group, Comments and a tools panel join the Properties panel's
-/// group as a tab, any other panel goes beside the canvas.
+/// group as a tab, and with no preferred anchor open the panel opens as a
+/// new split on the right edge (`None`).
 fn default_anchor(editor: &Editor, panel: Panel) -> Option<Panel> {
     if matches!(panel, Panel::Variables | Panel::Question) {
         let beside = [Panel::Triggers, Panel::Variables, Panel::Question]
@@ -857,7 +870,9 @@ fn default_anchor(editor: &Editor, panel: Panel) -> Option<Panel> {
                 .find(|p| *p != panel && is_open(editor, *p))
         })
         .flatten();
-    inspector.or(Some(Panel::Canvas).filter(|p| *p != panel))
+    // No anchor: the canvas accepts no tabs, so naming it would refuse the
+    // open. `None` opens a new split on the right edge of the workspace.
+    inspector
 }
 
 /// Open `panel` if it is closed, then make it the active tab of its group.
@@ -1148,15 +1163,24 @@ fn record_timeline(editor: &mut Editor, ui: &Ui) {
 
 /// Bring the Properties panel forward when `ui.properties_tab` changed since
 /// the last frame: opened if closed, then made the active tab of its group.
+/// A passive change (the selection syncing the tab, a comment jump clearing
+/// the selection) must not do that while Properties sits open behind a
+/// sibling tab: activating it then would bury whichever tab the author is
+/// looking at beside it (Comments, AI, …). It only records the new tab.
 pub fn reveal_inspector(editor: &mut Editor) {
     let tab = editor.ui.properties_tab;
-    if editor.ui.dock.shown_inspector == tab {
+    let requested = editor.ui.dock.reveal_inspector_requested;
+    if editor.ui.dock.shown_inspector == tab && !requested {
+        return;
+    }
+    editor.ui.dock.reveal_inspector_requested = false;
+    editor.ui.dock.shown_inspector = tab;
+    if !requested && is_open(editor, Panel::Properties) {
         return;
     }
     if editor.ui.dock.collapsed.right {
         set_edge_collapsed(editor, CollapseEdge::Right, false);
     }
-    editor.ui.dock.shown_inspector = tab;
     let panel = Panel::Properties;
     if !is_open(editor, panel) {
         set_open(editor, panel, true);
@@ -1173,6 +1197,7 @@ pub fn request_properties_tab(editor: &mut Editor, tab: PropertiesTab) {
         set_edge_collapsed(editor, CollapseEdge::Right, false);
     }
     editor.ui.properties_tab = tab;
+    editor.ui.dock.reveal_inspector_requested = true;
     if editor.ui.dock.shown_inspector == tab {
         // Forget what was brought forward, so that `reveal_inspector` acts again.
         editor.ui.dock.shown_inspector = if tab == PropertiesTab::Slide {

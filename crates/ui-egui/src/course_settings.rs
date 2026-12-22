@@ -973,7 +973,7 @@ fn show_general_tab(
         });
     });
 
-    show_cover_and_media_rows(editor, ui, form, crate::tl!("Course image"), outcome);
+    show_cover_and_media_rows(editor, ui, form, crate::tl!("Course image"), outcome, true);
 }
 
 /// Course ID and Language, with the language note (or its error) under them.
@@ -1032,6 +1032,7 @@ pub(crate) fn show_cover_and_media_rows(
     form: &Form,
     cover_label: &str,
     outcome: &mut CourseSettingsOutcome,
+    consume_output_scroll: bool,
 ) {
     if let Some(choice) = image_picker(
         ui,
@@ -1110,7 +1111,7 @@ pub(crate) fn show_cover_and_media_rows(
 
     ui.add_space(8.0);
     ui.separator();
-    outcome.new_output = output::output_quality_section(ui, form, editor);
+    outcome.new_output = output::output_quality_section(ui, form, editor, consume_output_scroll);
 }
 
 /// The layout cards, with a warning when the side menu cannot show. `menu_below`

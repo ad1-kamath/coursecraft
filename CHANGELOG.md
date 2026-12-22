@@ -77,6 +77,9 @@ Review and comments: Publish › For review makes one `review.html` that reviewe
 - Storyline feedback titles and texts the author moved or resized keep their own place on the feedback layer, and a title on two lines no longer gains an empty line between them.
 - Duplicating a slide with per-choice feedback now points each choice at the copy's own feedback layer instead of the original slide's moved layer.
 - Test course no longer reports a drag-and-drop question as stuck for the Fail learner: that learner now drops an item on a wrong target, so the question is graded instead of left unanswered.
+- A panel now opens even when the panel it usually sits beside is closed (for example AI or Grid and Guides after Properties is closed), instead of the menu doing nothing.
+- While the Reset theme confirmation is on screen, editor shortcuts such as Delete and Undo no longer change the slide behind it.
+- The Publish window's Quality link now scrolls Course settings to Output quality even when Properties › Course › General is open behind it.
 
 ## 0.18.0
 

@@ -409,6 +409,10 @@ pub fn show_preferences_window(
     // The Transcription tab owns this one and reports it through
     // `SetForceCpuSpeech`, not the general preferences save.
     before_cmp.force_cpu_speech = editor.ui.prefs.force_cpu_speech;
+    // Your name reports through `SetAuthorName` below, not the general save.
+    before_cmp
+        .author_name
+        .clone_from(&editor.ui.prefs.author_name);
     if editor.ui.prefs != before_cmp {
         if editor.ui.prefs.performance_mode != editor.performance_mode {
             editor.performance_mode = editor.ui.prefs.performance_mode;
@@ -422,6 +426,18 @@ pub fn show_preferences_window(
             spell_words: editor.ui.spell_words.clone(),
             performance_mode: editor.ui.prefs.performance_mode,
         });
+    }
+    if editor.ui.prefs.author_name != before.author_name {
+        requests.push(EditorRequest::SetAuthorName(
+            editor
+                .ui
+                .prefs
+                .author_name
+                .trim()
+                .chars()
+                .take(512)
+                .collect(),
+        ));
     }
     if auto_check != editor.ui.prefs.auto_check_updates {
         editor.ui.prefs.auto_check_updates = auto_check;

@@ -327,6 +327,9 @@ pub struct Prefs {
     /// Editor performance mode (`auto` / `standard` / `lite`).
     #[serde(default)]
     pub performance_mode: PerformanceModePref,
+    /// The author's display name for comment replies, omitted when unset.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub author_name: String,
     /// Check GitHub on startup for a newer desktop version (craft-update's check at start).
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
@@ -565,6 +568,7 @@ impl Default for Prefs {
             layout_generation: 0,
             properties_sections: coursecraft_ui_egui::properties::SectionPrefs::default(),
             performance_mode: PerformanceModePref::default(),
+            author_name: String::new(),
             auto_check_updates: true,
             preview_choices_on_hover: true,
             flow_arrows: true,
@@ -1063,6 +1067,38 @@ mod tests {
             load_prefs(&dir).preview_device,
             PreviewDevice::PhonePortrait
         );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rel0190_f4_author_name_defaults_empty_and_round_trips() {
+        let dir = std::env::temp_dir().join(format!(
+            "coursecraft-prefs-rel0190f4-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+
+        // A 0.18.0 prefs.json has no author_name: it loads empty, and an
+        // empty name is omitted from the file again.
+        std::fs::write(dir.join("prefs.json"), r#"{"recent": []}"#).expect("write legacy prefs");
+        let legacy = load_prefs(&dir);
+        assert_eq!(legacy.author_name, "");
+        assert!(
+            !serde_json::to_string(&legacy)
+                .expect("write prefs")
+                .contains("author_name"),
+            "an unset name is not written"
+        );
+
+        // A set name survives a save and reload.
+        let populated = Prefs {
+            author_name: "Alex Author".to_owned(),
+            ..Prefs::default()
+        };
+        save_prefs(&dir, &populated).expect("save prefs");
+        assert_eq!(load_prefs(&dir).author_name, "Alex Author");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

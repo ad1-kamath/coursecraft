@@ -32,7 +32,9 @@ any more.
 
 **The tab follows the selection.** Selecting an object shows Object, unless Animations is showing,
 which stays. Clearing the selection or selecting a slide shows Slide. Entering the Course Map shows
-Slide. Course is chosen only by the author or by a launcher.
+Slide. Course is chosen only by the author or by a launcher. A selection change only retargets the
+tab; it does not bring Properties forward over another panel open beside it (Comments, AI, Grid and
+Guides) — an explicit tab button or launcher does.
 
 **Sections.** Each section shows its **common rows**. A **More…** link expands the full rows inline,
 under the common ones. Every section collapses. Collapsed and More… states are remembered per
@@ -109,7 +111,7 @@ More… open it under their common rows; Resources and Glossary are one list eac
 | Resources | the resources list | none |
 | Glossary | the glossary | none |
 | Player colours and effects | Chrome mode (Dark, Light), Bar fill, Bar text, Accent colour | Captions (font, size, colours, opacity, position) |
-| Text labels | search, Reset All, live sample | the label grid |
+| Text labels | search, Reset All, live sample | the label grid (typing in the search opens it) |
 | Quiz & tracking | quiz grading, Passing score, a tracking summary (while More… is closed) | the Tracking controls, with the Add Finish button fix |
 
 The Player Properties dialog's **Other** tab rows are kept once: Seekbar and Next unlocks in Player
@@ -188,6 +190,8 @@ heading per family (`panels.rs`, `family()`).
 Every panel but Canvas closes. The Format, Animate, Slide and Course inspectors and the settings
 panels are gone as panels: Text, Shape Style, Size and Position, Media, Table, Accessibility,
 Animation, Transition, Slide Properties, Theme and Course and Player are sections of Properties.
+When the neighbour a closed panel would join is itself closed, the panel opens as a new split at
+the right edge instead, so asking for a panel always opens it.
 
 ## Default layout
 

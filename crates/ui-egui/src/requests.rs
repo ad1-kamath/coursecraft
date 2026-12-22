@@ -237,6 +237,9 @@ pub enum EditorRequest {
         /// Editor performance mode (`Auto` / `Standard` / `Lite`).
         performance_mode: coursecraft_render::PerformanceMode,
     },
+    /// Preferences › Writing › Your name: the display name used on comment
+    /// replies, to save.
+    SetAuthorName(String),
     /// File > Open Folder…: open a project folder (kept in git).
     OpenFolder,
     /// File > Save As Project Folder (for git)…

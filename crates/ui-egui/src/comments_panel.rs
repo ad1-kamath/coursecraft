@@ -827,8 +827,10 @@ impl Editor {
             }),
         );
         if result.is_some() {
-            if !name.is_empty() {
+            if !name.is_empty() && self.ui.prefs.author_name != name {
                 self.ui.prefs.author_name.clone_from(&name);
+                self.pending_requests
+                    .push(EditorRequest::SetAuthorName(name));
             }
             self.ui.comments_panel.reply_to = None;
             self.ui.comments_panel.reply_draft.clear();
