@@ -57,28 +57,54 @@ pub const PACKAGE_MARKER: &str = "coursecraft-package.json";
 /// copy one of ours wrote, so a later publish into that folder may prune it.
 pub const REVIEW_MARKER: &str = "coursecraft-review.json";
 
-/// Resolve `p` for a same-file check even when it does not exist yet: the
-/// parent is resolved and the file name added back.
+/// Resolve `p` for a same-file check even when it does not exist yet.
+///
+/// The path is made absolute, then walked component by component: each
+/// existing prefix is canonicalized (so links in it resolve to their real
+/// target before a following `..` pops), and a prefix that does not exist
+/// yet is kept lexically, where a following `..` simply pops it. That sees
+/// through `<dir>/nonexistent/../course.json` even though neither the whole
+/// path nor its parent can be canonicalized.
 fn resolve_for_compare(p: &std::path::Path) -> std::path::PathBuf {
     if let Ok(real) = std::fs::canonicalize(p) {
         return real;
     }
-    let parent = p
-        .parent()
-        .filter(|d| !d.as_os_str().is_empty())
-        .unwrap_or_else(|| std::path::Path::new("."));
-    match (std::fs::canonicalize(parent), p.file_name()) {
-        (Ok(dir), Some(name)) => dir.join(name),
-        _ => p.to_path_buf(),
+    let absolute = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        match std::env::current_dir() {
+            Ok(cwd) => cwd.join(p),
+            Err(_) => return p.to_path_buf(),
+        }
+    };
+    let mut resolved = std::path::PathBuf::new();
+    for component in absolute.components() {
+        match component {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                resolved.pop();
+            }
+            std::path::Component::Normal(name) => {
+                resolved.push(name);
+                if let Ok(real) = std::fs::canonicalize(&resolved) {
+                    resolved = real;
+                }
+            }
+            other => {
+                resolved.push(other.as_os_str());
+            }
+        }
     }
+    resolved
 }
 
 /// Whether two existing paths name the same file, by identity (device and
 /// inode on Unix, volume and file index on Windows), so a hard link or a
 /// symbolic-link alias counts as the same file. Paths that cannot be read
 /// fall back to the canonical-path comparison in the callers.
+#[must_use]
 #[cfg(all(not(target_arch = "wasm32"), unix))]
-fn same_file_identity(a: &std::path::Path, b: &std::path::Path) -> bool {
+pub fn same_file_identity(a: &std::path::Path, b: &std::path::Path) -> bool {
     use std::os::unix::fs::MetadataExt as _;
     let (Ok(ma), Ok(mb)) = (std::fs::metadata(a), std::fs::metadata(b)) else {
         return false;
@@ -87,20 +113,23 @@ fn same_file_identity(a: &std::path::Path, b: &std::path::Path) -> bool {
 }
 
 /// Windows twin of [`same_file_identity`].
+#[must_use]
 #[cfg(all(not(target_arch = "wasm32"), windows))]
-fn same_file_identity(a: &std::path::Path, b: &std::path::Path) -> bool {
+pub fn same_file_identity(a: &std::path::Path, b: &std::path::Path) -> bool {
     same_file::is_same_file(a, b).unwrap_or(false)
 }
 
 /// No file identity to compare on this target; paths decide.
+#[must_use]
 #[cfg(all(not(target_arch = "wasm32"), not(unix), not(windows)))]
-fn same_file_identity(_a: &std::path::Path, _b: &std::path::Path) -> bool {
+pub fn same_file_identity(_a: &std::path::Path, _b: &std::path::Path) -> bool {
     false
 }
 
 /// No filesystem targets exist in the browser build.
+#[must_use]
 #[cfg(target_arch = "wasm32")]
-fn same_file_identity(_a: &std::path::Path, _b: &std::path::Path) -> bool {
+pub fn same_file_identity(_a: &std::path::Path, _b: &std::path::Path) -> bool {
     false
 }
 
@@ -135,12 +164,30 @@ pub fn output_conflicts_with_course(course: &std::path::Path, out: &std::path::P
 /// Whether the folder `dir` is the course's folder or holds the course file
 /// at `course` anywhere inside it, so publishing into `dir` (and pruning an
 /// old publish there) could overwrite or delete the source course.
+///
+/// A folder inside the course's own project folder conflicts too: the
+/// project's `media/` folder holds the course's media, so publishing there
+/// would write over the author's project even though `course.json` itself
+/// is not inside `dir`. For a course given as a project folder, any folder
+/// inside that project conflicts. For a bare `course.json` (or a `.ccraft`),
+/// the project's `media/` folder beside it conflicts — but an ordinary
+/// sister folder beside the file (a publish `out/` folder next to a loose
+/// `course.json`) stays publishable.
 #[must_use]
 pub fn output_folder_contains_course(course: &std::path::Path, dir: &std::path::Path) -> bool {
     let source = course_source_file(course);
     let source_resolved = resolve_for_compare(&source);
     let dir_resolved = resolve_for_compare(dir);
-    source_resolved.starts_with(&dir_resolved) || same_file_identity(dir, course)
+    if source_resolved.starts_with(&dir_resolved) || same_file_identity(dir, course) {
+        return true;
+    }
+    if course.is_dir() {
+        return dir_resolved.starts_with(resolve_for_compare(course));
+    }
+    match source_resolved.parent() {
+        Some(parent) => dir_resolved.starts_with(parent.join("media")),
+        None => false,
+    }
 }
 
 /// A package standard: SCORM, one of the xAPI flavors, LTI, or standalone Web.

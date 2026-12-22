@@ -747,7 +747,22 @@ fn test_cli_publish_lti_has_marker_and_no_manifest() {
 
     let marker = std::fs::read_to_string(out_dir.join("coursecraft-package.json"))
         .expect("read package marker");
-    assert_eq!(marker, r#"{"standard":"lti"}"#);
+    // The folder marker also records the files written, so a later publish
+    // there prunes only what an earlier one recorded; the zip's marker
+    // stays exactly `{"standard":"lti"}`.
+    let marker_json: serde_json::Value = serde_json::from_str(&marker).expect("marker json");
+    assert_eq!(marker_json["standard"], "lti");
+    let recorded: Vec<&str> = marker_json["files"]
+        .as_array()
+        .expect("recorded files")
+        .iter()
+        .filter_map(|v| v.as_str())
+        .collect();
+    assert!(
+        recorded.contains(&"coursecraft-package.json"),
+        "{recorded:?}"
+    );
+    assert!(recorded.contains(&"index.html"), "{recorded:?}");
     assert!(
         !out_dir.join("imsmanifest.xml").exists(),
         "LTI packages have no imsmanifest.xml"
@@ -793,7 +808,21 @@ fn test_cli_publish_web_has_marker_and_no_manifest() {
 
     let marker = std::fs::read_to_string(out_dir.join("coursecraft-package.json"))
         .expect("read package marker");
-    assert_eq!(marker, r#"{"standard":"web"}"#);
+    // See the LTI test: the folder marker records the written files beside
+    // the standard; the zip's marker stays exactly `{"standard":"web"}`.
+    let marker_json: serde_json::Value = serde_json::from_str(&marker).expect("marker json");
+    assert_eq!(marker_json["standard"], "web");
+    let recorded: Vec<&str> = marker_json["files"]
+        .as_array()
+        .expect("recorded files")
+        .iter()
+        .filter_map(|v| v.as_str())
+        .collect();
+    assert!(
+        recorded.contains(&"coursecraft-package.json"),
+        "{recorded:?}"
+    );
+    assert!(recorded.contains(&"index.html"), "{recorded:?}");
     assert!(
         !out_dir.join("imsmanifest.xml").exists(),
         "Web packages have no imsmanifest.xml"
@@ -1063,9 +1092,12 @@ fn m105_b1_legacy_review_folder_is_pruned_by_an_lms_publish() {
         m105_b1_publish_cli(&course_path, &player, &out_dir, StandardArg::Scorm12).expect("scorm");
     assert_eq!(code, ExitCode::SUCCESS);
     assert!(out_dir.join("imsmanifest.xml").is_file());
+    // The review copy itself is gone (its comments must never ride along in
+    // a learner package), but a legacy folder recorded no file list, so its
+    // other files are left alone: only hashed player builds are pruned.
     assert!(!out_dir.join("review.html").exists());
     assert!(!out_dir.join("README.txt").exists());
-    assert!(!out_dir.join("media/big.bin").exists());
+    assert!(out_dir.join("media/big.bin").is_file());
 }
 
 #[test]
@@ -1085,6 +1117,216 @@ fn m105_b1_third_party_manifest_folder_without_course_json_is_not_pruned() {
     assert_eq!(
         std::fs::read_to_string(out_dir.join("keep.txt")).expect("keep.txt must remain"),
         "do not delete"
+    );
+}
+
+#[test]
+fn rel0190_f1_republish_into_nonempty_folder_keeps_unrelated_files() {
+    let scratch = scratch_dir("rel0190-f1-shared-folder");
+    let course_path = scratch.join("course.json");
+    std::fs::write(&course_path, HELLO_JSON).expect("course");
+    let player = m105_b1_fake_player(&scratch.join("fake-player"));
+    let out_dir = scratch.join("shared");
+    std::fs::create_dir_all(out_dir.join("subdir")).expect("subdir");
+    std::fs::write(out_dir.join("important-notes.txt"), "notes").expect("notes");
+    std::fs::write(out_dir.join("subdir/photo.jpg"), b"photo").expect("photo");
+
+    for standard in [
+        StandardArg::Review,
+        StandardArg::Review,
+        StandardArg::Web,
+        StandardArg::Web,
+    ] {
+        let code = m105_b1_publish_cli(&course_path, &player, &out_dir, standard)
+            .expect("republish into shared folder");
+        assert_eq!(code, ExitCode::SUCCESS);
+    }
+    assert_eq!(
+        std::fs::read_to_string(out_dir.join("important-notes.txt")).expect("notes after"),
+        "notes",
+        "an unrelated file in the publish folder must survive a republish"
+    );
+    assert_eq!(
+        std::fs::read(out_dir.join("subdir/photo.jpg")).expect("photo after"),
+        b"photo".to_vec(),
+        "an unrelated subfolder file must survive a republish"
+    );
+}
+
+#[test]
+fn rel0190_f1_publish_into_project_media_folder_is_refused() {
+    let scratch = scratch_dir("rel0190-f1-project-media");
+    let proj = scratch.join("proj");
+    std::fs::create_dir_all(proj.join("media")).expect("media dir");
+    let course_path = proj.join("course.json");
+    std::fs::write(&course_path, HELLO_JSON).expect("course");
+    std::fs::write(proj.join("media/hero.png"), b"hero").expect("hero");
+    let player = m105_b1_fake_player(&scratch.join("fake-player"));
+
+    let result = m105_b1_publish_cli(
+        &course_path,
+        &player,
+        &proj.join("media"),
+        StandardArg::Review,
+    );
+    assert!(
+        result.is_err(),
+        "publishing into the project's media folder must be refused"
+    );
+    assert_eq!(
+        std::fs::read(proj.join("media/hero.png")).expect("hero after"),
+        b"hero".to_vec(),
+        "the project's own media must not be deleted or overwritten"
+    );
+}
+
+#[test]
+fn rel0190_f1_missing_intermediate_dotdot_output_is_refused() {
+    let scratch = scratch_dir("rel0190-f1-missing-dotdot");
+    let course_dir = scratch.join("proj");
+    std::fs::create_dir_all(&course_dir).expect("course dir");
+    let course_path = course_dir.join("course.json");
+    std::fs::write(&course_path, HELLO_JSON).expect("course");
+    let player = m105_b1_fake_player(&scratch.join("fake-player"));
+    let before = std::fs::read(&course_path).expect("course before");
+
+    // Folder output through a not-yet-existing intermediate folder.
+    let result = m105_b1_publish_cli(
+        &course_path,
+        &player,
+        &course_dir.join("nonexistent/.."),
+        StandardArg::Web,
+    );
+    assert!(
+        result.is_err(),
+        "publish into `nonexistent/..` (the course folder) must be refused"
+    );
+    assert_eq!(std::fs::read(&course_path).expect("course after"), before);
+
+    // Comments export to a file through a missing intermediate folder.
+    let csv_out = course_dir.join("nonexistent/../course.json");
+    let result = crate::run_comments_export(course_path.clone(), csv_out);
+    assert!(
+        result.is_err(),
+        "comments export through `nonexistent/..` must be refused"
+    );
+    assert_eq!(
+        std::fs::read(&course_path).expect("course after export"),
+        before,
+        "course.json must stay byte-identical"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn rel0190_f1_publish_never_writes_through_links_in_the_output_folder() {
+    // (a) A symlinked destination file.
+    let scratch = scratch_dir("rel0190-f1-symlink-file");
+    let course_path = scratch.join("course.json");
+    std::fs::write(&course_path, HELLO_JSON).expect("course");
+    let player = m105_b1_fake_player(&scratch.join("fake-player"));
+    let out_dir = scratch.join("out");
+    std::fs::create_dir_all(&out_dir).expect("out dir");
+    std::os::unix::fs::symlink(&course_path, out_dir.join("review.html")).expect("symlink review");
+    let before = std::fs::read(&course_path).expect("course before");
+    let result = m105_b1_publish_cli(&course_path, &player, &out_dir, StandardArg::Review);
+    assert!(
+        result.is_err(),
+        "publishing through a symlinked review.html must be refused"
+    );
+    assert_eq!(std::fs::read(&course_path).expect("course after"), before);
+
+    // (b) A hardlinked destination file.
+    let scratch = scratch_dir("rel0190-f1-hardlink-file");
+    let course_path = scratch.join("course.json");
+    std::fs::write(&course_path, HELLO_JSON).expect("course");
+    let player = m105_b1_fake_player(&scratch.join("fake-player"));
+    let out_dir = scratch.join("out");
+    std::fs::create_dir_all(&out_dir).expect("out dir");
+    std::fs::hard_link(&course_path, out_dir.join("review.html")).expect("hard link review");
+    let before = std::fs::read(&course_path).expect("course before");
+    let result = m105_b1_publish_cli(&course_path, &player, &out_dir, StandardArg::Review);
+    assert!(
+        result.is_err(),
+        "publishing over a hard link to the course must be refused"
+    );
+    assert_eq!(std::fs::read(&course_path).expect("course after"), before);
+
+    // (c) A symlinked media folder inside the output folder.
+    let scratch = scratch_dir("rel0190-f1-symlink-media");
+    let showcase = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/showcase");
+    let course_path = showcase.join("course.json");
+    let player = m105_b1_fake_player(&scratch.join("fake-player"));
+    let out_dir = scratch.join("out");
+    std::fs::create_dir_all(&out_dir).expect("out dir");
+    std::os::unix::fs::symlink(showcase.join("media"), out_dir.join("media"))
+        .expect("symlink media");
+    let banner = showcase.join("media/banner.png");
+    let before = std::fs::read(&banner).expect("banner before");
+    let result = m105_b1_publish_cli(&course_path, &player, &out_dir, StandardArg::Web);
+    assert!(
+        result.is_err(),
+        "publishing through a symlinked media folder must be refused"
+    );
+    assert_eq!(std::fs::read(&banner).expect("banner after"), before);
+}
+
+#[test]
+fn rel0190_f1_legacy_review_readme_with_crlf_is_recognised() {
+    let scratch = scratch_dir("rel0190-f1-crlf-readme");
+    let readme = scratch.join("README.txt");
+    std::fs::write(
+        &readme,
+        b"CourseCraft review copy\r\n=======================\r\n",
+    )
+    .expect("crlf readme");
+    assert!(
+        crate::is_legacy_review_readme(&readme),
+        "a CRLF review README must still be recognised as a review copy note"
+    );
+}
+
+#[test]
+fn rel0190_f1_legacy_folder_prunes_only_hashed_player_files() {
+    let scratch = scratch_dir("rel0190-f1-legacy-folder");
+    let course_path = scratch.join("course.json");
+    std::fs::write(&course_path, HELLO_JSON).expect("course");
+    let player = m105_b1_fake_player(&scratch.join("fake-player"));
+    let out_dir = scratch.join("out");
+    std::fs::create_dir_all(&out_dir).expect("out dir");
+    // An old (0.18-style) marker with no recorded file list.
+    std::fs::write(
+        out_dir.join("coursecraft-package.json"),
+        r#"{"standard":"web"}"#,
+    )
+    .expect("old marker");
+    std::fs::write(out_dir.join("coursecraft-player-deadbeefcafe.js"), "old js")
+        .expect("old hashed js");
+    std::fs::write(
+        out_dir.join("coursecraft-player-deadbeefcafe_bg.wasm"),
+        "old wasm",
+    )
+    .expect("old hashed wasm");
+    std::fs::write(out_dir.join("keep.txt"), "keep me").expect("keep");
+    std::fs::write(out_dir.join("index.html"), "old page").expect("old index");
+
+    let code = m105_b1_publish_cli(&course_path, &player, &out_dir, StandardArg::Web)
+        .expect("republish into legacy folder");
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert!(
+        !out_dir.join("coursecraft-player-deadbeefcafe.js").exists(),
+        "the old hashed player script is stale and unmistakably ours, so it goes"
+    );
+    assert!(
+        !out_dir
+            .join("coursecraft-player-deadbeefcafe_bg.wasm")
+            .exists(),
+        "the old hashed player wasm is stale and unmistakably ours, so it goes"
+    );
+    assert_eq!(
+        std::fs::read_to_string(out_dir.join("keep.txt")).expect("keep after"),
+        "keep me",
+        "without a recorded list nothing else in a legacy folder may be deleted"
     );
 }
 
@@ -3172,10 +3414,12 @@ fn m54_i11_publish_out_dir_removes_stale_files_across_standard_switch() {
         assert_eq!(code, ExitCode::SUCCESS);
     };
 
-    // 1) SCORM 1.2 -> imsmanifest.xml present
+    // 1) SCORM 1.2 -> imsmanifest.xml present. A folder publish always
+    // writes its marker with the recorded file list (the zip still omits
+    // it for 1.2), so the next publish prunes only recorded paths.
     publish_with(StandardArg::Scorm12, &out_dir);
     assert!(out_dir.join("imsmanifest.xml").is_file());
-    assert!(!out_dir.join("coursecraft-package.json").exists());
+    assert!(out_dir.join("coursecraft-package.json").is_file());
 
     // Seed a stale nested file in a subdirectory and (on Unix) a symlink to an external folder.
     let stale_subdir = out_dir.join("old-assets");
@@ -3199,9 +3443,11 @@ fn m54_i11_publish_out_dir_removes_stale_files_across_standard_switch() {
         !out_dir.join("imsmanifest.xml").exists(),
         "stale imsmanifest.xml should be removed when switching to web"
     );
+    // The seeded stale file was never recorded by a publish, so it must
+    // survive even though its (now empty of recorded files) folder is ours.
     assert!(
-        !stale_subdir.exists(),
-        "emptied stale subdirectory should be pruned"
+        stale_subdir.join("stale.wasm").is_file(),
+        "an unrecorded file must never be pruned, whatever folder it sits in"
     );
     #[cfg(unix)]
     assert!(
@@ -3209,13 +3455,15 @@ fn m54_i11_publish_out_dir_removes_stale_files_across_standard_switch() {
         "prune must never follow symlinks outside out_dir"
     );
 
-    // 3) Switch back to SCORM 1.2 -> imsmanifest.xml back, stale coursecraft-package.json removed
+    // 3) Switch back to SCORM 1.2 -> imsmanifest.xml back. The folder marker
+    // stays (it records the new publish's files for 1.2 too) and now names
+    // scorm12; only the zip omits it.
     publish_with(StandardArg::Scorm12, &out_dir);
     assert!(out_dir.join("imsmanifest.xml").is_file());
-    assert!(
-        !out_dir.join("coursecraft-package.json").exists(),
-        "stale coursecraft-package.json should be removed when switching back to scorm12"
-    );
+    let marker = std::fs::read_to_string(out_dir.join("coursecraft-package.json"))
+        .expect("folder marker after scorm12 republish");
+    let marker_json: serde_json::Value = serde_json::from_str(&marker).expect("marker json");
+    assert_eq!(marker_json["standard"], "scorm12");
 
     // 4) Unrelated directory without a previous CourseCraft package marker is NOT wiped
     let unrelated = scratch.join("unrelated");

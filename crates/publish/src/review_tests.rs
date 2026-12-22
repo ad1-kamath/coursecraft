@@ -668,7 +668,9 @@ fn m105_b1_output_conflicts_detect_a_hard_link_to_the_course() {
         &dir.join("course")
     ));
     assert!(output_folder_contains_course(&course_path, &dir));
-    assert!(!output_folder_contains_course(
+    // A folder inside the course project root conflicts (see the
+    // `rel0190_f1` test): the project's media folder is the course's own.
+    assert!(output_folder_contains_course(
         &course_path,
         &dir.join("course/media")
     ));
@@ -676,6 +678,42 @@ fn m105_b1_output_conflicts_detect_a_hard_link_to_the_course() {
         &course_path,
         &dir.join("elsewhere.zip")
     ));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn rel0190_f1_missing_intermediate_parent_dotdot_still_conflicts_with_the_course() {
+    let dir = std::env::temp_dir().join(format!("coursecraft-rel0190-f1-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("course/media")).expect("course dirs");
+    let course_path = dir.join("course/course.json");
+    std::fs::write(&course_path, "{}").expect("course file");
+    // `nonexistent` does not exist yet, so canonicalizing the whole path (or
+    // its parent) fails; the check must still see through the `..`.
+    assert!(
+        output_conflicts_with_course(&course_path, &dir.join("course/nonexistent/../course.json")),
+        "a missing intermediate folder plus `..` must not hide the course file"
+    );
+    assert!(
+        output_folder_contains_course(&course_path, &dir.join("course/nonexistent/..")),
+        "a missing intermediate folder plus `..` must not hide the course folder"
+    );
+    assert!(
+        output_folder_contains_course(&course_path, &dir.join("course/media")),
+        "a folder inside the course project root (its media folder) conflicts too"
+    );
+    assert!(
+        output_folder_contains_course(&dir.join("course"), &dir.join("course/new-subdir")),
+        "a not-yet-existing folder inside a project-folder course conflicts too"
+    );
+    assert!(
+        !output_folder_contains_course(&course_path, &dir.join("course/out")),
+        "an ordinary sister folder beside a bare course.json stays publishable"
+    );
+    assert!(
+        !output_folder_contains_course(&course_path, &dir.join("beside")),
+        "a sibling folder beside the course folder must stay publishable"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

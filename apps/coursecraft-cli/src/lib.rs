@@ -69,6 +69,28 @@ impl StandardArg {
             StandardArg::Review => None,
         }
     }
+
+    /// The id a folder publish writes into its marker file.
+    fn marker_id(self) -> &'static str {
+        match self {
+            StandardArg::Scorm12 => "scorm12",
+            StandardArg::Scorm2004 => "scorm2004",
+            StandardArg::Cmi5 => "cmi5",
+            StandardArg::Xapi => "xapi",
+            StandardArg::Lti => "lti",
+            StandardArg::Web => "web",
+            StandardArg::Review => "review",
+        }
+    }
+
+    /// The marker file a folder publish writes its recorded file list into.
+    fn marker_name(self) -> &'static str {
+        if self == StandardArg::Review {
+            coursecraft_publish::REVIEW_MARKER
+        } else {
+            coursecraft_publish::PACKAGE_MARKER
+        }
+    }
 }
 
 #[derive(Parser)]
@@ -629,20 +651,45 @@ fn is_ccraft_path(p: &Path) -> bool {
     coursecraft_format::is_ccraft_path(p)
 }
 
-/// Resolve `p` for a same-file check even when it does not exist yet: the
-/// parent is resolved and the file name added back.
+/// Resolve `p` for a same-file check even when it does not exist yet.
+///
+/// The path is made absolute, then walked component by component: each
+/// existing prefix is canonicalized (so links in it resolve to their real
+/// target before a following `..` pops), and a prefix that does not exist
+/// yet is kept lexically, where a following `..` simply pops it. That sees
+/// through `<dir>/nonexistent/../course.json` even though neither the whole
+/// path nor its parent can be canonicalized.
 pub(crate) fn resolve_for_compare(p: &Path) -> PathBuf {
     if let Ok(real) = std::fs::canonicalize(p) {
         return real;
     }
-    let parent = p
-        .parent()
-        .filter(|d| !d.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    match (std::fs::canonicalize(parent), p.file_name()) {
-        (Ok(dir), Some(name)) => dir.join(name),
-        _ => p.to_path_buf(),
+    let absolute = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        match std::env::current_dir() {
+            Ok(cwd) => cwd.join(p),
+            Err(_) => return p.to_path_buf(),
+        }
+    };
+    let mut resolved = PathBuf::new();
+    for component in absolute.components() {
+        match component {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                resolved.pop();
+            }
+            std::path::Component::Normal(name) => {
+                resolved.push(name);
+                if let Ok(real) = std::fs::canonicalize(&resolved) {
+                    resolved = real;
+                }
+            }
+            other => {
+                resolved.push(other.as_os_str());
+            }
+        }
     }
+    resolved
 }
 
 /// Refuse an output path that is the input course, or the `course.json` inside
@@ -1808,19 +1855,7 @@ fn run_publish(
     }
 
     if let Some(dir) = &out_dir {
-        if dir.is_dir() && is_previous_publish_dir(dir) {
-            let new_paths: std::collections::HashSet<&str> =
-                files.iter().map(|f| f.path.as_str()).collect();
-            prune_stale_publish_files(dir, "", &new_paths)?;
-        }
-        for file in &files {
-            let dest = dir.join(&file.path);
-            if let Some(parent) = dest.parent() {
-                std::fs::create_dir_all(parent)
-                    .map_err(|e| format!("{}: {e}", parent.display()))?;
-            }
-            std::fs::write(&dest, &file.bytes).map_err(|e| format!("{}: {e}", dest.display()))?;
-        }
+        write_publish_folder(dir, &course, standard, &files)?;
     }
 
     let zip_len = if let Some(zip_path) = &out {
@@ -2128,60 +2163,355 @@ fn is_legacy_review_readme(path: &Path) -> bool {
             Err(_) => return false,
         }
     }
-    matches!(std::str::from_utf8(&first), Ok("CourseCraft review copy"))
+    let first = first.strip_suffix(b"\r").unwrap_or(&first);
+    matches!(std::str::from_utf8(first), Ok("CourseCraft review copy"))
 }
 
-/// Whether `dir` holds a publish this tool wrote before, by its marker file
-/// (`coursecraft-package.json`, the review marker) or a CourseCraft LMS
-/// manifest alongside `course.json` (`imsmanifest.xml`, `tincan.xml`,
-/// `cmi5.xml`). A folder that merely holds a `course.json` and an
-/// `index.html` is an authoring folder, not a publish, and a folder holding
-/// a third-party manifest without `course.json` is not one of ours; neither
-/// is pruned.
-fn is_previous_publish_dir(dir: &Path) -> bool {
-    dir.join("coursecraft-package.json").is_file()
-        || (dir.join("course.json").is_file()
-            && (dir.join("imsmanifest.xml").is_file()
-                || dir.join("tincan.xml").is_file()
-                || dir.join("cmi5.xml").is_file()))
-        || is_review_dir(dir)
+/// Largest marker file whose recorded file list is trusted at all, and the
+/// most paths it may record; anything bigger is treated as a legacy marker
+/// with no list (prune almost nothing) rather than scanned whole.
+const MAX_MARKER_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_RECORDED_FILES: usize = 200_000;
+
+/// Whether a path recorded in a marker is a plain relative path inside the
+/// publish folder: no absolute prefix, no `..` or `.` components, no
+/// backslashes. Recorded lists are untrusted input (anyone can plant a
+/// marker), so anything else is ignored rather than followed.
+fn is_safe_recorded_path(rel: &str) -> bool {
+    if rel.is_empty() || rel.len() > 4096 || rel.contains('\\') || rel.contains('\0') {
+        return false;
+    }
+    let path = Path::new(rel);
+    !path.is_absolute()
+        && path
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
 }
 
-fn prune_stale_publish_files(
+/// The file list a marker in `dir` recorded, when it carries one: this
+/// publish's own markers record every relative path they wrote, in the
+/// marker's `files` field, beside the `standard` the player reads. A marker
+/// without the field (written before lists existed), a linked marker, or an
+/// oversized one yields `None`.
+fn recorded_files_from_marker(
     dir: &Path,
-    prefix: &str,
-    new_paths: &std::collections::HashSet<&str>,
-) -> Res<()> {
-    let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    for entry in entries {
-        let entry = entry.map_err(|e| format!("{}: {e}", dir.display()))?;
-        let ft = entry
-            .file_type()
-            .map_err(|e| format!("{}: {e}", entry.path().display()))?;
-        if ft.is_symlink() {
+    marker: &str,
+) -> Option<std::collections::HashSet<String>> {
+    let path = dir.join(marker);
+    let meta = std::fs::symlink_metadata(&path).ok()?;
+    if meta.file_type().is_symlink() || !meta.is_file() || meta.len() > MAX_MARKER_BYTES {
+        return None;
+    }
+    let text = std::fs::read_to_string(&path).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let files = value.get("files")?.as_array()?;
+    if files.len() > MAX_RECORDED_FILES {
+        return None;
+    }
+    let mut recorded = std::collections::HashSet::new();
+    for entry in files {
+        if let Some(rel) = entry.as_str()
+            && is_safe_recorded_path(rel)
+        {
+            recorded.insert(rel.to_owned());
+        }
+    }
+    Some(recorded)
+}
+
+/// The folder marker's bytes: the standard the player and any LMS read,
+/// plus the relative paths this publish wrote, so a later publish into the
+/// same folder removes only what an earlier publish recorded. The paths are
+/// package-relative, never absolute, so they leak nothing about the
+/// author's machine. Zip output is built separately and never carries this
+/// list, so a learner package is byte-for-byte what it was.
+fn folder_marker_bytes(
+    standard_id: &str,
+    recorded: &std::collections::BTreeSet<String>,
+) -> Vec<u8> {
+    let value = serde_json::json!({ "standard": standard_id, "files": recorded });
+    serde_json::to_vec(&value)
+        .unwrap_or_else(|_| format!("{{\"standard\":{standard_id:?}}}").into_bytes())
+}
+
+/// Whether `name` is unmistakably a CourseCraft player build file (the
+/// hashed `coursecraft-player-<hash>.js` / `..._bg.wasm` names a player
+/// build writes at a package root), the only files a legacy folder prunes.
+fn is_hashed_player_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    if !lower
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    {
+        return false;
+    }
+    let hashed = lower.starts_with("coursecraft-player-")
+        && (lower.ends_with(".js") || lower.ends_with(".wasm"));
+    let legacy = lower == "coursecraft-player_bg.wasm" || lower == "coursecraft_player_bg.wasm";
+    hashed || legacy
+}
+
+/// Remove one regular file inside `dir` by its recorded relative path,
+/// refusing to follow any link or leave the folder. A path that is missing,
+/// linked, or not a plain file is left alone. Folder ancestors left empty
+/// by the removal are removed too, never `dir` itself.
+fn remove_recorded_path(dir: &Path, rel: &str) -> Res<()> {
+    let mut current = dir.to_path_buf();
+    for part in rel.split('/') {
+        current.push(part);
+        if current.is_symlink() {
+            return Ok(());
+        }
+    }
+    let Ok(meta) = std::fs::symlink_metadata(&current) else {
+        return Ok(());
+    };
+    if !meta.is_file() {
+        return Ok(());
+    }
+    // Belt and braces: the real parent folder must stay inside `dir`.
+    if let (Ok(real_dir), Some(parent)) = (
+        std::fs::canonicalize(dir),
+        current.parent().map(std::fs::canonicalize),
+    ) && let Ok(real_parent) = parent
+        && !real_parent.starts_with(&real_dir)
+    {
+        return Ok(());
+    }
+    std::fs::remove_file(&current).map_err(|e| format!("{}: {e}", current.display()))?;
+    let mut ancestor = current.parent().map(Path::to_path_buf);
+    while let Some(folder) = ancestor
+        && folder != dir
+        && folder.starts_with(dir)
+    {
+        let empty = std::fs::read_dir(&folder).is_ok_and(|mut entries| entries.next().is_none());
+        if !empty {
+            break;
+        }
+        if std::fs::remove_dir(&folder).is_err() {
+            break;
+        }
+        ancestor = folder.parent().map(Path::to_path_buf);
+    }
+    Ok(())
+}
+
+/// Remove a legacy review copy's own files (its page, note and marker) from
+/// `dir`. Review comments must never remain in a learner package folder, so
+/// an old `review.html` with a CourseCraft review marker (or the legacy
+/// review note) goes even when no file list was recorded; nothing else in
+/// `keep` (the new publish's own paths) is touched, and no link is followed.
+fn remove_legacy_review_files(dir: &Path, keep: &std::collections::HashSet<String>) -> Res<()> {
+    for name in ["review.html", coursecraft_publish::REVIEW_MARKER] {
+        if keep.contains(name) {
             continue;
         }
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let rel = if prefix.is_empty() {
-            name
-        } else {
-            format!("{prefix}/{name}")
-        };
-        if ft.is_dir() {
-            prune_stale_publish_files(&path, &rel, new_paths)?;
-            let is_empty = std::fs::read_dir(&path)
-                .map_err(|e| format!("{}: {e}", path.display()))?
-                .next()
-                .is_none();
-            if is_empty {
-                std::fs::remove_dir(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            }
-        } else if ft.is_file() && !new_paths.contains(rel.as_str()) {
+        let path = dir.join(name);
+        if path.is_symlink() {
+            continue;
+        }
+        if std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
+            std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+    }
+    if !keep.contains("README.txt") && is_legacy_review_readme(&dir.join("README.txt")) {
+        let path = dir.join("README.txt");
+        if !path.is_symlink() {
             std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         }
     }
     Ok(())
+}
+
+/// Pruning for a folder whose earlier publish recorded no file list (a
+/// folder written before lists existed): delete nothing except hashed
+/// player build files, which are unmistakably ours, and the review copy's
+/// own files above. Everything else — the author's own files beside an old
+/// publish — stays.
+fn prune_legacy_publish_files(dir: &Path, keep: &std::collections::HashSet<String>) -> Res<()> {
+    let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("{}: {e}", dir.display()))?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if keep.contains(&name) || !is_hashed_player_name(&name) {
+            continue;
+        }
+        let path = entry.path();
+        if path.is_symlink() {
+            continue;
+        }
+        if std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
+            std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Refuse a publish destination inside `dir` that would write through a
+/// link, or onto the source course itself: every existing component of
+/// `rel`, and `rel` itself, must not be a link, and the destination must
+/// not share the course file's identity (a hard link) or resolve to it.
+fn check_publish_dest(dir: &Path, rel: &str, source: &Path) -> Res<()> {
+    if !is_safe_recorded_path(rel) {
+        return Err(format!(
+            "{rel}: refusing to write outside the publish folder"
+        ));
+    }
+    let dest = dir.join(rel);
+    if coursecraft_publish::same_file_identity(&dest, source)
+        || resolve_for_compare(&dest) == resolve_for_compare(source)
+    {
+        return Err(format!(
+            "{}: refusing to overwrite the course file being published",
+            dest.display()
+        ));
+    }
+    let mut current = dir.to_path_buf();
+    let parts: Vec<&str> = rel.split('/').collect();
+    for (index, part) in parts.iter().enumerate() {
+        current.push(part);
+        match std::fs::symlink_metadata(&current) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() {
+                    return Err(format!(
+                        "{}: refusing to write through a link",
+                        current.display()
+                    ));
+                }
+                if index + 1 < parts.len() && !meta.is_dir() {
+                    return Err(format!(
+                        "{}: refusing to write through a file",
+                        current.display()
+                    ));
+                }
+                if index + 1 == parts.len() && meta.is_dir() {
+                    return Err(format!(
+                        "{}: a folder is in the way of this file",
+                        current.display()
+                    ));
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    Ok(())
+}
+
+/// Write one published file into `dir` at `rel`, beside-and-rename through a
+/// sibling temp file, after re-checking that neither the destination nor
+/// any folder component inside `dir` is a link. Renaming replaces a linked
+/// or hardlinked name itself rather than writing through it to its target.
+fn write_publish_file(dir: &Path, rel: &str, bytes: &[u8], source: &Path) -> Res<()> {
+    use std::io::Write as _;
+    check_publish_dest(dir, rel, source)?;
+    let dest = dir.join(rel);
+    // Create missing parent folders one by one, re-checking each step, so a
+    // linked folder component is refused rather than created through.
+    let mut current = dir.to_path_buf();
+    let parts: Vec<&str> = rel.split('/').collect();
+    for part in parts.iter().take(parts.len().saturating_sub(1)) {
+        current.push(part);
+        match std::fs::symlink_metadata(&current) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                return Err(format!(
+                    "{}: refusing to write through a link",
+                    current.display()
+                ));
+            }
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => {
+                return Err(format!("{}: a file blocks this folder", current.display()));
+            }
+            Err(_) => {
+                std::fs::create_dir(&current).map_err(|e| format!("{}: {e}", current.display()))?;
+            }
+        }
+    }
+    let tmp = sibling_temp_path(&dest, "file");
+    let result = (|| -> Res<()> {
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)
+            .map_err(|e| format!("{}: {e}", tmp.display()))?;
+        file.write_all(bytes)
+            .map_err(|e| format!("{}: {e}", tmp.display()))?;
+        file.sync_all()
+            .map_err(|e| format!("{}: {e}", tmp.display()))?;
+        drop(file);
+        check_publish_dest(dir, rel, source)?;
+        std::fs::rename(&tmp, &dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
+}
+
+/// Write a folder publish into `dir` without ever deleting or overwriting
+/// the author's own files:
+///
+/// - every destination is checked before anything is pruned or written
+///   (no writes through links, nothing onto the source course), and the
+///   input-as-output refusal is re-run once `dir` exists, so a path through
+///   folders that did not exist yet cannot slip past it;
+/// - pruning removes only paths an earlier publish recorded in its marker
+///   (confined to `dir`, links never followed) that this publish does not
+///   write again, plus a legacy review copy's own files, so review comments
+///   never remain in a learner package folder;
+/// - a folder from before markers recorded lists loses nothing except
+///   hashed player build files and that review copy;
+/// - the new marker (written last) records exactly the paths written.
+fn write_publish_folder(
+    dir: &Path,
+    source: &Path,
+    standard: StandardArg,
+    files: &[PackageFile],
+) -> Res<()> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    refuse_publish_outputs(source, None, Some(dir))?;
+    let marker_name = standard.marker_name();
+    let mut recorded: std::collections::BTreeSet<String> =
+        files.iter().map(|f| f.path.clone()).collect();
+    recorded.insert(marker_name.to_owned());
+    let keep: std::collections::HashSet<String> = recorded.iter().cloned().collect();
+    for rel in &recorded {
+        check_publish_dest(dir, rel, source)?;
+    }
+    let mut recorded_old: Option<std::collections::HashSet<String>> = None;
+    for marker in [
+        coursecraft_publish::REVIEW_MARKER,
+        coursecraft_publish::PACKAGE_MARKER,
+    ] {
+        if let Some(list) = recorded_files_from_marker(dir, marker) {
+            recorded_old
+                .get_or_insert_with(std::collections::HashSet::new)
+                .extend(list);
+        }
+    }
+    match &recorded_old {
+        Some(old) => {
+            let mut stale: Vec<String> =
+                old.iter().filter(|p| !keep.contains(*p)).cloned().collect();
+            stale.sort();
+            for rel in stale {
+                remove_recorded_path(dir, &rel)?;
+            }
+        }
+        None => prune_legacy_publish_files(dir, &keep)?,
+    }
+    if standard != StandardArg::Review && is_review_dir(dir) {
+        remove_legacy_review_files(dir, &keep)?;
+    }
+    for file in files {
+        if file.path == marker_name {
+            continue;
+        }
+        write_publish_file(dir, &file.path, &file.bytes, source)?;
+    }
+    let marker_bytes = folder_marker_bytes(standard.marker_id(), &recorded);
+    write_publish_file(dir, marker_name, &marker_bytes, source)
 }
 
 /// Write a published package zip atomically through a sibling temp file,

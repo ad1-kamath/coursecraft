@@ -134,6 +134,15 @@ impl Course {
             clean_slide_refs(layouts, &kept_slide_ids, &kept_scene_ids);
         }
 
+        // Review comments pinned on slides that are not kept go with them:
+        // a copy scoped to one scene or slide must not carry comments (and
+        // their text) from the slides it excludes. Comments on a kept master
+        // stay, as masters still draw under the kept slides.
+        let master_ids: HashSet<&str> = scoped.masters.iter().map(|m| m.id.as_str()).collect();
+        scoped.comments.retain(|c| {
+            kept_slide_ids.contains(&c.slide_id) || master_ids.contains(c.slide_id.as_str())
+        });
+
         Ok(scoped)
     }
 }
@@ -443,6 +452,49 @@ mod tests {
             })
         );
         assert_no_errors(&quiz_scene, "quiz scene errors");
+    }
+
+    #[test]
+    fn rel0190_f1_scoped_publish_keeps_only_kept_slide_comments() {
+        use crate::{Comment, CommentStatus};
+
+        fn comment(id: &str, slide_id: &str) -> Comment {
+            Comment {
+                id: id.to_owned(),
+                reply_to: None,
+                slide_id: slide_id.to_owned(),
+                layer_id: None,
+                x: None,
+                y: None,
+                time_ms: None,
+                reviewer: String::new(),
+                date: String::new(),
+                text: "note".to_owned(),
+                status: CommentStatus::Open,
+                round: 1,
+                source_course_id: String::new(),
+                source_course_version: String::new(),
+            }
+        }
+
+        let mut course = multi_scene_course();
+        course.comments.push(comment("c1", "s-1"));
+        course.comments.push(comment("c2", "s-2"));
+
+        let slide_scoped = course
+            .scoped_for_publish(&PublishScope::Slide("s-1".into()))
+            .unwrap();
+        let kept: Vec<&str> = slide_scoped
+            .comments
+            .iter()
+            .map(|c| c.id.as_str())
+            .collect();
+        assert_eq!(kept, ["c1"], "only the kept slide's comment may remain");
+
+        let scene_scoped = course
+            .scoped_for_publish(&PublishScope::Scene("sc-1".into()))
+            .unwrap();
+        assert_eq!(scene_scoped.comments.len(), 2);
     }
 
     #[test]
