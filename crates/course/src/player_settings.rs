@@ -294,9 +294,37 @@ impl Course {
     }
 
     /// Whether the player bar's Submit button grades `slide`'s question.
+    ///
+    /// A question drawn from a bank takes its settings from the draw slide
+    /// first, then its own (as at play time): when a slide draws from the
+    /// bank, the question is gradable by the bar if any draw slide's
+    /// effective settings leave Submit on. A bank slide no draw slide
+    /// references, and every ordinary slide, reads its own settings.
     #[must_use]
     pub fn bar_submits(&self, slide: &Slide) -> bool {
-        slide.question.is_some() && self.player_for(slide).submit_available()
+        if slide.question.is_none() {
+            return false;
+        }
+        let Some(bank) = self
+            .banks
+            .iter()
+            .find(|bank| bank.slides.iter().any(|s| s.id == slide.id))
+        else {
+            return self.player_for(slide).submit_available();
+        };
+        let mut draws = self
+            .slides()
+            .filter(|s| s.draw.as_ref().is_some_and(|d| d.bank == bank.id))
+            .peekable();
+        if draws.peek().is_none() {
+            return self.player_for(slide).submit_available();
+        }
+        draws.any(|draw| {
+            self.player
+                .for_slide(Some(draw))
+                .for_slide(Some(slide))
+                .submit_available()
+        })
     }
 
     /// Slides whose overrides change a course player setting, in course order.

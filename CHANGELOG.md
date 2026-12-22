@@ -10,6 +10,11 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Publishing to a folder now works for media files with very long names, which previously failed with "File name too long".
 - In a review copy, streamed audio and video whose file name contains a percent sign (such as `a%20b.wav`) now play instead of showing as missing.
 - A clip trimmed to start a fraction of a second in now starts at the trim point in the web player instead of playing the trimmed lead-in.
+- Retrying a quiz now clears a freeform question's pick, so a retried question is not already answered before anything is picked.
+- A locked freeform question's feedback layer now reappears when its slide is revisited or the course is resumed, even when the slide resets its states on revisit.
+- The player bar's Submit now grades the question when a conditional Submit trigger is skipped by its condition, instead of doing nothing.
+- Resuming a course no longer paints a drag item in its drop state when its drop was not saved; the item starts from its start state.
+- Validation now follows a question-bank draw slide's Show submit setting, so bank questions are neither flagged nor missed incorrectly.
 
 ## 0.19.0
 

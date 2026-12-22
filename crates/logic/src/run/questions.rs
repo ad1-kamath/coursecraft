@@ -567,6 +567,13 @@ impl<'c> Player<'c> {
                             .map(|offset| (item.clone(), *offset))
                     })
                     .collect(),
+                // The pick's feedback layer for a freeform question, resolved
+                // while the pick is still in its submitted state.
+                object_feedback_layer: if kind == QuestionKind::Freeform {
+                    by_choice.clone()
+                } else {
+                    None
+                },
             },
         );
         let attempts_left = (limit != 0).then(|| limit.saturating_sub(attempts));
@@ -780,11 +787,25 @@ impl<'c> Player<'c> {
         for id in &question_ids {
             self.st.saved_slides.remove(id);
         }
-        // The drops are gone, so the drop states they set go too.
+        // The drops are gone, so the drop states they set go too. A freeform
+        // pick is an object state too, so the objects the answer reads (the
+        // `correct_when` condition and the `object_feedback` entries) go back
+        // to their start states; otherwise the retried question would still
+        // be answered before the learner picks anything.
         for slide in self.slides.iter().filter(|s| Self::in_quiz(s, graded)) {
             let Some(question) = slide.question.as_ref() else {
                 continue;
             };
+            let starts: Vec<(String, String)> = freeform_answer_objects(question)
+                .into_iter()
+                .map(|object| {
+                    let start = slide
+                        .object(&object)
+                        .map_or("normal", |(obj, _)| obj.start_state())
+                        .to_owned();
+                    (object, start)
+                })
+                .collect();
             let Some(states) = self.st.object_states.get_mut(&slide.id) else {
                 continue;
             };
@@ -795,6 +816,9 @@ impl<'c> Player<'c> {
                 ) {
                     states.insert(drag.item.clone(), "normal".to_owned());
                 }
+            }
+            for (object, start) in starts {
+                states.insert(object, start);
             }
         }
         if !self.course.banks.is_empty() {
@@ -937,6 +961,42 @@ impl Player<'_> {
                 )
             })
             .map(|entry| entry.layer.clone())
+    }
+}
+
+/// The objects whose states make up a freeform question's answer: every
+/// object named by its `correct_when` condition, plus the objects with an
+/// `object_feedback` entry. Empty for every other kind.
+pub(super) fn freeform_answer_objects(question: &coursecraft_course::Question) -> Vec<String> {
+    if question.kind != QuestionKind::Freeform {
+        return Vec::new();
+    }
+    let mut out: Vec<String> = Vec::new();
+    if let Some(condition) = &question.correct_when {
+        collect_condition_objects(condition, &mut out);
+    }
+    for entry in &question.object_feedback {
+        if !out.iter().any(|object| object == &entry.object) {
+            out.push(entry.object.clone());
+        }
+    }
+    out
+}
+
+fn collect_condition_objects(condition: &coursecraft_course::Condition, out: &mut Vec<String>) {
+    match condition {
+        coursecraft_course::Condition::All(list) | coursecraft_course::Condition::Any(list) => {
+            for child in list {
+                collect_condition_objects(child, out);
+            }
+        }
+        coursecraft_course::Condition::Not(inner) => collect_condition_objects(inner, out),
+        coursecraft_course::Condition::ObjectState { object, .. } => {
+            if !out.iter().any(|named| named == object) {
+                out.push(object.clone());
+            }
+        }
+        coursecraft_course::Condition::Compare { .. } => {}
     }
 }
 

@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use coursecraft_course::{Event, ObjectKind, RevisitMode, Slide};
+use coursecraft_course::{Event, ObjectKind, QuestionKind, RevisitMode, Slide};
 
 use super::{Queue, object_in_timing_window, warn};
 use crate::{Clock, Effect, Player};
@@ -255,6 +255,45 @@ impl<'c> Player<'c> {
                 }
                 for object in reset {
                     self.invalidate_hover_restore(&object);
+                }
+            }
+            // A freeform answer is its objects' states, so the pick goes
+            // back to its start state with the rest of the answer.
+            if slide
+                .question
+                .as_ref()
+                .is_some_and(|q| q.kind == QuestionKind::Freeform)
+            {
+                let question = slide.question.as_ref().cloned();
+                if let Some(question) = question {
+                    let starts: Vec<(String, String)> =
+                        super::questions::freeform_answer_objects(&question)
+                            .into_iter()
+                            .map(|object| {
+                                let start = slide
+                                    .object(&object)
+                                    .map_or("normal", |(obj, _)| obj.start_state())
+                                    .to_owned();
+                                (object, start)
+                            })
+                            .collect();
+                    let mut changed: Vec<(String, String)> = Vec::new();
+                    {
+                        let states = self.st.object_states.entry(slide_id).or_default();
+                        for (object, start) in starts {
+                            if states.get(&object).map(String::as_str) != Some(start.as_str()) {
+                                states.insert(object.clone(), start.clone());
+                                changed.push((object, start));
+                            }
+                        }
+                    }
+                    for (object, start) in changed {
+                        out.push(Effect::StateChanged {
+                            object: object.clone(),
+                            state: start,
+                        });
+                        self.invalidate_hover_restore(&object);
+                    }
                 }
             }
         }

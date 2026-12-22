@@ -305,6 +305,7 @@ pub(super) fn encode(course: &Course, st: &PlayerState) -> String {
             obj_len = obj_idx.saturating_add(1);
             if let Some(cur) = durable_object_state(slide_states, &obj.id, drag_override)
                 && cur != obj.start_state()
+                && !super::is_unsaved_drop_state(slide, &obj.id, cur)
                 && let Some(state_idx) = state_to_index(obj, cur)
             {
                 diffs.push((obj_idx as u64, state_idx));
@@ -676,6 +677,9 @@ pub(super) fn decode(
             _ => report.answers_dropped = report.answers_dropped.saturating_add(1),
         }
     }
+
+    super::clean_resumed_drop_states(&slides, &mut st);
+    super::restore_freeform_feedback(&slides, &mut st);
 
     let report = (!same_build).then_some(report);
     Ok((st, report))

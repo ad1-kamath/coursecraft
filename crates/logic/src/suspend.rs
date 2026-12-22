@@ -70,7 +70,7 @@ use std::fmt;
 
 use coursecraft_course::{BUILTIN_STATES, Course, Group, Object, Slide, Value};
 
-use crate::{Answer, PlayerState};
+use crate::{Answer, AnswerSnapshot, PlayerState};
 
 /// Prefix of the legacy (positional only) CourseCraft suspend data strings.
 pub const SUSPEND_PREFIX_V1: &str = "cc1:";
@@ -408,6 +408,81 @@ pub(crate) fn normalize_button_sets(slides: &[&Slide], st: &mut PlayerState) {
     }
 }
 
+/// Whether `state` is a drop state (from a drop that suspend data does not
+/// keep) on a drag item of `slide`'s drag-and-drop question. Such a state
+/// describes a drop, so it is never written to suspend data.
+fn is_unsaved_drop_state(slide: &Slide, object: &str, state: &str) -> bool {
+    matches!(state, "drop_correct" | "drop_incorrect")
+        && slide.question.as_ref().is_some_and(|q| {
+            q.kind == coursecraft_course::QuestionKind::DragDrop
+                && q.drag_items.iter().any(|d| d.item == object)
+        })
+}
+
+/// Undo drop states a saved string kept (older builds wrote them even though
+/// the drops themselves are not saved): each drag item goes back to its
+/// start state, matching its missing drop.
+pub(crate) fn clean_resumed_drop_states(slides: &[&Slide], st: &mut PlayerState) {
+    for slide in slides.iter().copied() {
+        let Some(question) = &slide.question else {
+            continue;
+        };
+        if question.kind != coursecraft_course::QuestionKind::DragDrop {
+            continue;
+        }
+        let Some(states) = st.object_states.get_mut(&slide.id) else {
+            continue;
+        };
+        for drag in &question.drag_items {
+            if matches!(
+                states.get(&drag.item).map(String::as_str),
+                Some("drop_correct" | "drop_incorrect")
+            ) {
+                let start = slide
+                    .object(&drag.item)
+                    .map_or("normal", |(obj, _)| obj.start_state())
+                    .to_owned();
+                states.insert(drag.item.clone(), start);
+            }
+        }
+    }
+}
+
+/// Record the feedback layer of each answered freeform question's pick, read
+/// from the restored object states. The review snapshot that held it is not
+/// part of suspend data, and a `revisit: reset` slide would lose the pick
+/// from its live states on entry, so the safe-resume layer is rebuilt here.
+pub(crate) fn restore_freeform_feedback(slides: &[&Slide], st: &mut PlayerState) {
+    for slide in slides.iter().copied() {
+        if !st.answers.contains_key(&slide.id) || st.review_answers.contains_key(&slide.id) {
+            continue;
+        }
+        let Some(question) = &slide.question else {
+            continue;
+        };
+        if question.kind != coursecraft_course::QuestionKind::Freeform {
+            continue;
+        }
+        let Some(states) = st.object_states.get(&slide.id) else {
+            continue;
+        };
+        let layer = question
+            .object_feedback
+            .iter()
+            .find(|entry| states.get(&entry.object).map(String::as_str) == Some("selected"))
+            .map(|entry| entry.layer.clone());
+        if let Some(layer) = layer {
+            st.review_answers.insert(
+                slide.id.clone(),
+                AnswerSnapshot {
+                    object_feedback_layer: Some(layer),
+                    ..AnswerSnapshot::default()
+                },
+            );
+        }
+    }
+}
+
 fn rebuild_initial_states(slide: &Slide) -> BTreeMap<String, String> {
     slide_objects(slide)
         .map(|o| (o.id.clone(), o.start_state().to_owned()))
@@ -502,6 +577,7 @@ pub(crate) fn encode_suspend_v1(course: &Course, st: &PlayerState) -> String {
                 obj_len = obj_idx.saturating_add(1);
                 if let Some(cur_state) = durable_object_state(slide_states, &obj.id, drag_override)
                     && cur_state != obj.start_state()
+                    && !is_unsaved_drop_state(slide, &obj.id, cur_state)
                     && let Some(state_idx) = state_to_index(obj, cur_state)
                 {
                     diffs.push((obj_idx as u64, state_idx));
@@ -787,6 +863,9 @@ fn decode_v1(course: &Course, payload: &str) -> Result<PlayerState, SuspendError
     if !cursor.is_empty() {
         return Err(SuspendError::TrailingBytes);
     }
+
+    clean_resumed_drop_states(&slides, &mut st);
+    restore_freeform_feedback(&slides, &mut st);
 
     Ok(st)
 }

@@ -38,7 +38,6 @@ fn bank_course(draw_player: serde_json::Value) -> Course {
 }
 
 #[test]
-#[ignore = "M108 Part B b2: break-it hunt finding C7"]
 fn hunt0191_c_bank_warns_about_missing_submit_when_draw_slide_hides_bar_submit() {
     let c = bank_course(serde_json::json!({ "show_submit": false }));
     let errors: Vec<_> = c
@@ -64,7 +63,6 @@ fn hunt0191_c_bank_warns_about_missing_submit_when_draw_slide_hides_bar_submit()
 }
 
 #[test]
-#[ignore = "M108 Part B b2: break-it hunt finding C7"]
 fn hunt0191_c_bank_no_false_warning_when_draw_slide_shows_bar_submit() {
     let mut c = bank_course(serde_json::json!({ "show_submit": true }));
     c.player.show_submit = false;

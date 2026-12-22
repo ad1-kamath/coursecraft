@@ -105,7 +105,6 @@ fn layers_fb() -> serde_json::Value {
 }
 
 #[test]
-#[ignore = "M108 Part B b2: break-it hunt finding C1"]
 fn hunt0191_c_retry_quiz_keeps_freeform_selected_state() {
     let c = freeform(layers_fb());
     let mut p = Player::new(&c).unwrap();
@@ -143,7 +142,6 @@ fn hunt0191_c_retry_quiz_keeps_freeform_selected_state() {
 }
 
 #[test]
-#[ignore = "M108 Part B b2: break-it hunt finding C2"]
 fn hunt0191_c_locked_freeform_object_feedback_lost_on_revisit_reset() {
     // A question slide that resets its states on revisit: leaving it and coming
     // back must still show its outcome layer (safe resume).
@@ -174,7 +172,6 @@ fn hunt0191_c_locked_freeform_object_feedback_lost_on_revisit_reset() {
 }
 
 #[test]
-#[ignore = "M108 Part B b2: break-it hunt finding C3"]
 fn hunt0191_c_conditional_submit_trigger_blocks_bar_submit() {
     // The bar Submit leaves grading to an enabled submit+submit_question trigger.
     // When that trigger's condition is false, the button does nothing at all.
@@ -211,7 +208,6 @@ fn hunt0191_c_conditional_submit_trigger_blocks_bar_submit() {
 }
 
 #[test]
-#[ignore = "M108 Part B b2: break-it hunt finding C4"]
 fn hunt0191_c_suspend_keeps_drop_state_without_drop() {
     // Suspend after dropping a drag item on its target with a built-in
     // drop_correct state. Drops are not saved in suspend data, so on resume
@@ -261,5 +257,84 @@ fn hunt0191_c_suspend_keeps_drop_state_without_drop() {
         r.object_state("card"),
         Some("drop_correct"),
         "resumed with no drop but the item still shows its drop_correct state"
+    );
+}
+
+#[test]
+fn m108_b2_locked_freeform_feedback_survives_suspend_resume_on_reset_slide() {
+    // The C2 fix across a suspend/resume: the pick's state is saved, but
+    // entering the reset-on-revisit slide restores start states, so the
+    // feedback layer has to come from the recorded pick.
+    let mut c = freeform(layers_fb());
+    if let Some(slide) = c.slide_mut("q") {
+        slide.revisit = coursecraft_course::RevisitMode::Reset;
+    }
+    let mut p = Player::new(&c).unwrap();
+    p.handle(&Input::Start);
+    p.handle(&Input::GoTo { slide: "q".into() });
+    p.handle(&Input::Click { object: "b".into() });
+    let fx = p.handle(&Input::Submit);
+    assert_eq!(answered(&fx).map(|a| a.0), Some(false), "{fx:?}");
+    let s = encode_suspend(&c, p.state());
+    let decoded = decode_suspend(&c, &s).unwrap();
+    let mut r = Player::resume(&c, decoded).unwrap();
+    r.handle(&Input::Start);
+    assert_eq!(r.current_slide().map(|s| s.id.as_str()), Some("q"));
+    assert!(
+        r.state().visible_layers.iter().any(|l| l == "fb-b"),
+        "resumed locked freeform question must show its pick's feedback layer: {:?}",
+        r.state().visible_layers
+    );
+}
+
+#[test]
+fn m108_b2_try_again_hide_clears_freeform_pick() {
+    // Hiding the try-again layer clears the in-progress answer; for a
+    // freeform question that is the pick's object state.
+    let c = course(
+        serde_json::json!({
+            "kind": "freeform",
+            "prompt": "Pick one",
+            "choices": [],
+            "attempts": 2,
+            "points": 10,
+            "try_again_layer": "ta",
+            "correct_when": { "object_state": { "object": "a", "state": "selected", "is": true } },
+            "object_feedback": [{ "object": "a", "layer": "fb-a" }, { "object": "b", "layer": "fb-b" }]
+        }),
+        answer_objects(),
+        serde_json::json!({
+            "layers": [
+                { "id": "fb-a", "name": "Feedback A", "objects": [] },
+                { "id": "fb-b", "name": "Feedback B", "objects": [] },
+                { "id": "ta", "name": "Try again", "objects": [
+                    { "id": "again", "kind": { "type": "button", "label": "Again" }, "frame": { "x": 0, "y": 0, "w": 100, "h": 40 } }
+                ]}
+            ],
+            "triggers": [
+                { "when": { "event": "click", "object": "a" }, "action": { "action": "change_state", "object": "a", "state": "selected" } },
+                { "when": { "event": "click", "object": "b" }, "action": { "action": "change_state", "object": "b", "state": "selected" } },
+                { "when": { "event": "click", "object": "again" }, "action": { "action": "hide_layer", "layer": "ta" } }
+            ]
+        }),
+    );
+    let mut p = Player::new(&c).unwrap();
+    p.handle(&Input::Start);
+    p.handle(&Input::GoTo { slide: "q".into() });
+    p.handle(&Input::Click { object: "b".into() });
+    let fx = p.handle(&Input::Submit);
+    assert_eq!(answered(&fx).map(|a| a.0), Some(false), "{fx:?}");
+    assert!(
+        p.state().visible_layers.iter().any(|l| l == "ta"),
+        "{:?}",
+        p.state().visible_layers
+    );
+    p.handle(&Input::Click {
+        object: "again".into(),
+    });
+    assert_ne!(
+        p.object_state("b"),
+        Some("selected"),
+        "hiding the try-again layer must clear the freeform pick"
     );
 }

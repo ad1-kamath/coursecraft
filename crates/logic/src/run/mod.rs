@@ -723,7 +723,37 @@ impl<'c> Player<'c> {
                 }
                 return;
             }
-            Input::Submit => self.submit_input(&mut q, out),
+            Input::Submit => {
+                let epoch = self.st.epoch;
+                let out_start = out.len();
+                let attempts_before = self
+                    .st
+                    .answers
+                    .get(self.current_slide_id())
+                    .map_or(0, |a| a.attempts);
+                let delegated = self.submit_input(&mut q, out);
+                self.process_with_budget(&mut q, out, trace.as_deref_mut(), &mut budget);
+                // The bar left grading to a `submit` trigger, but every such
+                // trigger was skipped by its condition: no trigger graded the
+                // question, so the bar grades it itself now that the triggers
+                // have run. A trigger that graded (attempts moved), asked for
+                // an answer, or left the slide leaves nothing to do.
+                let asked = out[out_start..]
+                    .iter()
+                    .any(|effect| matches!(effect, Effect::AnswerRequired));
+                let still_open = self.st.epoch == epoch
+                    && !self.st.exited
+                    && self.slide().is_some_and(|slide| {
+                        !self.question_locked_on_slide(slide)
+                            && self.st.answers.get(&slide.id).map_or(0, |a| a.attempts)
+                                == attempts_before
+                    });
+                if delegated && still_open && !asked {
+                    self.grade(&mut q, out);
+                    self.process_with_budget(&mut q, out, trace.as_deref_mut(), &mut budget);
+                }
+                return;
+            }
             Input::Next | Input::Previous | Input::SwipeNext | Input::SwipePrevious => {
                 // A swipe is the same input as the button it stands in for,
                 // plus its own on/off switch: every gate below (lightbox,
@@ -1103,12 +1133,16 @@ impl<'c> Player<'c> {
     /// player bar's Submit button is available it grades the question itself,
     /// before any `submit` trigger, unless such a trigger grades it. Pressed with
     /// no answer it only asks for one: that is not a submit, so no trigger runs.
-    fn submit_input(&mut self, q: &mut Queue, out: &mut Vec<Effect>) {
+    /// Returns whether grading was left to a `submit` trigger, so the caller
+    /// can grade after the triggers when every one of them was skipped by its
+    /// condition.
+    fn submit_input(&mut self, q: &mut Queue, out: &mut Vec<Effect>) -> bool {
         if self.dialog_layer_open() {
             warn(out, "submit is disabled while a dialog layer is open");
-            return;
+            return false;
         }
-        if self.can_submit() && !self.submit_trigger_grades() {
+        let delegated = self.can_submit() && self.submit_trigger_grades();
+        if self.can_submit() && !delegated {
             let before = out.len();
             self.grade(q, out);
             if out
@@ -1116,10 +1150,11 @@ impl<'c> Player<'c> {
                 .skip(before)
                 .any(|effect| matches!(effect, Effect::AnswerRequired))
             {
-                return;
+                return false;
             }
         }
         self.push(q, Event::Submit);
+        delegated
     }
 
     /// Whether an enabled trigger on the slide or a visible layer already grades

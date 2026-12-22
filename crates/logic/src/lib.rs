@@ -1026,6 +1026,11 @@ pub struct AnswerSnapshot {
     /// Where each dropped item rested when the answer was graded (drag offsets).
     #[serde(default)]
     pub drop_offsets: BTreeMap<String, (f32, f32)>,
+    /// The `object_feedback` layer shown for a freeform pick when the answer
+    /// was graded, if any. Kept so re-entering the slide (where `revisit:
+    /// reset` restores the objects' start states) can show the same layer.
+    #[serde(default)]
+    pub object_feedback_layer: Option<String>,
 }
 
 /// What the learner submitted for the last graded question.

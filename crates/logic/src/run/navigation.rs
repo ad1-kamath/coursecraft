@@ -447,7 +447,13 @@ impl<'c> Player<'c> {
                 .st
                 .review_answers
                 .get(&slide.id)
-                .and_then(|a| choice_feedback(question, &a.selected))
+                .and_then(|a| {
+                    choice_feedback(question, &a.selected).or_else(|| {
+                        // The freeform pick's layer was recorded at grading:
+                        // its object state may since have been reset.
+                        a.object_feedback_layer.clone()
+                    })
+                })
                 .or_else(|| self.object_feedback_layer(question));
             let outcome = by_choice
                 .or_else(|| {
