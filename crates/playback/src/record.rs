@@ -86,6 +86,7 @@ const DEVICE_QUERY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs
 pub fn input_devices() -> Vec<String> {
     let (tx, rx) = std::sync::mpsc::channel::<Vec<String>>();
     std::thread::spawn(move || {
+        crate::system_audio::hold();
         let host = cpal::default_host();
         let names = match host.input_devices() {
             Ok(devices) => devices.filter_map(|device| device.name().ok()).collect(),
@@ -260,6 +261,7 @@ fn open_and_record(
     ready: std::sync::mpsc::SyncSender<Result<(u32, u16), RecordError>>,
     stop_rx: std::sync::mpsc::Receiver<()>,
 ) {
+    crate::system_audio::hold();
     let host = cpal::default_host();
     let device = match resolve_device(&host, name.as_deref()) {
         Ok(device) => device,

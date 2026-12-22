@@ -28,6 +28,8 @@ pub mod record;
 #[cfg(not(target_arch = "wasm32"))]
 mod sound;
 #[cfg(not(target_arch = "wasm32"))]
+mod system_audio;
+#[cfg(not(target_arch = "wasm32"))]
 use sound::{
     DecodeSlot, PcmSource, SharedDecode, SoundCache, SoundKey, SoundPcm, decode_result,
     decode_sound, spawn_decode,
@@ -2056,6 +2058,7 @@ impl RodioBackend {
         }
 
         if self.stream.is_none() {
+            system_audio::hold();
             match rodio::OutputStreamBuilder::open_default_stream() {
                 Ok(s) => self.stream = Some(s),
                 Err(e) => {
