@@ -240,5 +240,13 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// A unique temporary name next to `path`.
 pub(crate) fn tmp_sibling(path: &Path) -> PathBuf {
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
-    path.with_file_name(format!(".{name}.tmp-{}-{}", std::process::id(), next_tmp()))
+    let suffix = format!(".tmp-{}-{}", std::process::id(), next_tmp());
+    // Trim the copied name so the temporary name fits the file system's
+    // 255-byte limit even for a destination name at that limit.
+    let budget = 255usize.saturating_sub(suffix.len() + 1);
+    let mut end = budget.min(name.len());
+    while end > 0 && !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    path.with_file_name(format!(".{}{suffix}", &name[..end]))
 }

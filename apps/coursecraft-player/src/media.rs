@@ -526,6 +526,18 @@ pub(crate) fn review_stream_url(
     folder_blob.or(resolved_blob)
 }
 
+/// The path `review.resolve` is asked for a streamed `src`: the same
+/// percent-encoded `media/…` URL a web or LMS package is played from.
+/// `resolve` decodes that path before looking the media up by its raw
+/// name, so a raw source name carrying a literal percent sequence (for
+/// example `a%20b.wav`) must be encoded first, or the lookup would ask
+/// for `a b.wav` and miss. That keeps review copies consistent with the
+/// web and LMS copies, which already carry the encoded form.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn review_stream_path(src: &str) -> String {
+    web_media_url(src)
+}
+
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn web_stream_url(src: &str) -> Option<String> {
     // A review page (Publish › For review) embeds its media as data URLs
@@ -536,7 +548,7 @@ pub(crate) fn web_stream_url(src: &str) -> Option<String> {
     #[cfg(target_arch = "wasm32")]
     {
         let folder_blob = review_media_url(src, "folderMedia");
-        let resolved_blob = crate::review::local_url(&format!("media/{src}"));
+        let resolved_blob = crate::review::local_url(&review_stream_path(src));
         if let Some(url) = review_stream_url(folder_blob, resolved_blob) {
             return Some(url);
         }

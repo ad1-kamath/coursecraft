@@ -6,6 +6,10 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ### Fixes
 - The MCP server now runs on a full-sized stack like the command line, so it no longer runs out of stack on Windows in an unoptimised build.
+- Publishing into a folder from an older version no longer deletes your own files that merely start with the player name; only a recognised pair of old player files is removed.
+- Publishing to a folder now works for media files with very long names, which previously failed with "File name too long".
+- In a review copy, streamed audio and video whose file name contains a percent sign (such as `a%20b.wav`) now play instead of showing as missing.
+- A clip trimmed to start a fraction of a second in now starts at the trim point in the web player instead of playing the trimmed lead-in.
 
 ## 0.19.0
 

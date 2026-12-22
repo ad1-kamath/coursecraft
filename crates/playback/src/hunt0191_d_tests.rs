@@ -8,7 +8,6 @@
 /// 50 ms, so the clip plays from 0 with the trimmed audio/video included (and
 /// a seek to 50 ms is silently ignored too).
 #[test]
-#[ignore = "M108 Part B b1: break-it hunt finding D7"]
 fn hunt0191_d_trim_start_under_the_seek_noop_is_ignored() {
     let trim_start_ms = 50u64;
     let seconds = trim_start_ms as f64 / 1000.0;

@@ -24,7 +24,15 @@ fn sibling_temp_path(target: &Path, fallback_name: &str) -> PathBuf {
         .and_then(|n| n.to_str())
         .unwrap_or(fallback_name);
     let counter = IO_TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    target.with_file_name(format!("{file_name}.tmp-{}-{counter}", std::process::id()))
+    let suffix = format!(".tmp-{}-{counter}", std::process::id());
+    // Trim the copied name so the temporary name fits the file system's
+    // 255-byte limit even for a destination name at that limit.
+    let budget = 255usize.saturating_sub(suffix.len());
+    let mut end = budget.min(file_name.len());
+    while end > 0 && !file_name.is_char_boundary(end) {
+        end -= 1;
+    }
+    target.with_file_name(format!("{}{suffix}", &file_name[..end]))
 }
 
 /// Whether `path` has a `.ccraft` extension (case-insensitive).

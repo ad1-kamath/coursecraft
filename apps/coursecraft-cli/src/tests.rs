@@ -1300,10 +1300,13 @@ fn rel0190_f1_legacy_folder_prunes_only_hashed_player_files() {
         r#"{"standard":"web"}"#,
     )
     .expect("old marker");
-    std::fs::write(out_dir.join("coursecraft-player-deadbeefcafe.js"), "old js")
-        .expect("old hashed js");
     std::fs::write(
-        out_dir.join("coursecraft-player-deadbeefcafe_bg.wasm"),
+        out_dir.join("coursecraft-player-deadbeefcafebabe.js"),
+        "old js",
+    )
+    .expect("old hashed js");
+    std::fs::write(
+        out_dir.join("coursecraft-player-deadbeefcafebabe_bg.wasm"),
         "old wasm",
     )
     .expect("old hashed wasm");
@@ -1314,12 +1317,14 @@ fn rel0190_f1_legacy_folder_prunes_only_hashed_player_files() {
         .expect("republish into legacy folder");
     assert_eq!(code, ExitCode::SUCCESS);
     assert!(
-        !out_dir.join("coursecraft-player-deadbeefcafe.js").exists(),
+        !out_dir
+            .join("coursecraft-player-deadbeefcafebabe.js")
+            .exists(),
         "the old hashed player script is stale and unmistakably ours, so it goes"
     );
     assert!(
         !out_dir
-            .join("coursecraft-player-deadbeefcafe_bg.wasm")
+            .join("coursecraft-player-deadbeefcafebabe_bg.wasm")
             .exists(),
         "the old hashed player wasm is stale and unmistakably ours, so it goes"
     );
@@ -4879,7 +4884,6 @@ fn hunt0170_a_cli_transcribe_vtt_accepts_long_valid_word() {
 }
 
 #[test]
-#[ignore = "M108 Part B b1: break-it hunt finding F2"]
 fn hunt0191_f_folder_publish_long_media_file_name_fails_on_temp_suffix() {
     // A 249-byte media file name is legal in a course and publishes fine to a
     // zip, but the folder writer's sibling temp name adds
@@ -4906,12 +4910,12 @@ fn hunt0191_f_folder_publish_long_media_file_name_fails_on_temp_suffix() {
 }
 
 #[test]
-#[ignore = "M108 Part B b1: break-it hunt finding F1"]
 fn hunt0191_f_legacy_folder_prune_deletes_author_file_with_player_prefix() {
     // A folder with an old marker (no recorded file list) only prunes files
-    // "unmistakably" written by a CourseCraft player build. `is_hashed_player_name`
-    // accepts any `coursecraft-player-*.js` name, so an author's own script
-    // with that prefix is deleted.
+    // "unmistakably" written by a CourseCraft player build: an exact
+    // generated name (a 16-digit hexadecimal hash) whose published script
+    // and wasm pair are both present. An author's own script whose name
+    // merely starts with the player prefix is not a generated name.
     let scratch = scratch_dir("hunt0191-f-player-prefix");
     let course_path = scratch.join("course.json");
     std::fs::write(&course_path, HELLO_JSON).expect("course");
@@ -4932,4 +4936,53 @@ fn hunt0191_f_legacy_folder_prune_deletes_author_file_with_player_prefix() {
         std::fs::read_to_string(&author_file).expect("author file must survive"),
         "// my own notes"
     );
+}
+
+#[test]
+fn m108_b1_unpaired_hashed_player_file_survives_legacy_prune() {
+    // A lone file with a generated-looking player name is kept: only the
+    // recognised script-and-wasm pair sharing one hash may be pruned from
+    // a legacy folder, and when the pair cannot be recognised the file
+    // stays.
+    let scratch = scratch_dir("m108-b1-unpaired-player");
+    let course_path = scratch.join("course.json");
+    std::fs::write(&course_path, HELLO_JSON).expect("course");
+    let player = m105_b1_fake_player(&scratch.join("fake-player"));
+    let out_dir = scratch.join("out");
+    std::fs::create_dir_all(&out_dir).expect("out dir");
+    std::fs::write(
+        out_dir.join("coursecraft-package.json"),
+        r#"{"standard":"web"}"#,
+    )
+    .expect("old marker");
+    let lone = out_dir.join("coursecraft-player-deadbeefcafebabe.js");
+    std::fs::write(&lone, "// lone").expect("lone file");
+
+    let code = m105_b1_publish_cli(&course_path, &player, &out_dir, StandardArg::Web).expect("web");
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert_eq!(
+        std::fs::read_to_string(&lone).expect("lone file must survive"),
+        "// lone"
+    );
+}
+
+#[test]
+fn m108_b1_sibling_temp_name_fits_name_max_for_long_names() {
+    // The temporary name beside a destination must fit the 255-byte file
+    // name limit for any legal destination name, including one already at
+    // the limit and one whose last multi-byte character crosses it.
+    for target_name in [
+        format!("{}.png", "a".repeat(251)),
+        format!("{}é.png", "b".repeat(248)),
+    ] {
+        let target = Path::new("media").join(&target_name);
+        let tmp = crate::sibling_temp_path(&target, "file");
+        let tmp_name = tmp.file_name().expect("temp name").to_string_lossy();
+        assert!(
+            tmp_name.len() <= 255,
+            "temp name {} bytes must fit the limit: {tmp_name}",
+            tmp_name.len()
+        );
+        assert!(tmp_name.contains(".tmp-"), "temp name keeps its marker");
+    }
 }

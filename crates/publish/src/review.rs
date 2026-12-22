@@ -815,6 +815,12 @@ const REVIEW_FETCH_SCRIPT: &str = r#"(function () {
   review.resolve = function (path) {
     var key = mediaKey(path);
     if (!key) return null;
+    // Callers pass a percent-encoded URL path, decoded above. If that key
+    // is not held, fall back to the path as given: a media file whose raw
+    // name itself contains a percent sequence may have been passed
+    // unencoded, and its raw name is then the key.
+    var rawKey = path.slice(6);
+    if (typeof review.media[key] !== "string" && typeof review.folderMedia[key] !== "string") key = rawKey;
     var picked = review.folderMedia[key];
     if (typeof picked === "string" && picked.startsWith("blob:")) return picked;
     var data = review.media[key];

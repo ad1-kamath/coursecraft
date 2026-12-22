@@ -4159,9 +4159,17 @@ pub(crate) const SEEK_NOOP_SECS: f64 = 0.1;
 pub(crate) const WHOLE_FILE_MAX_BYTES: f64 = 512.0 * 1024.0 * 1024.0;
 
 /// Whether seeking from `current` to `target` (seconds) moves the media.
+/// A target of any size moves media that has not moved yet (`current` is
+/// the start), so a trim start of a few milliseconds is always applied
+/// instead of playing the trimmed lead-in; elsewhere a seek within
+/// [`SEEK_NOOP_SECS`] of where the media already is (a cue snap-back a
+/// frame after it played past the cue) changes nothing visible and is
+/// skipped.
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn seek_moves(current: f64, target: f64) -> bool {
-    !current.is_finite() || (current - target).abs() >= SEEK_NOOP_SECS
+    !current.is_finite()
+        || (current == 0.0 && target > 0.0)
+        || (current - target).abs() >= SEEK_NOOP_SECS
 }
 
 /// Whether a stream whose browser-reported seekable ranges are `ranges` can

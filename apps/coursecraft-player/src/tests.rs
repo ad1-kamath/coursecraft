@@ -3792,6 +3792,26 @@ fn m90_t2_web_media_source_stream_url_rejects_unsafe_paths() {
 }
 
 #[test]
+fn m108_b1_review_stream_path_encodes_literal_percent_sequence() {
+    // A streamed source whose raw name contains a literal percent sequence
+    // is asked of the review resolver as the same encoded `media/…` URL a
+    // web or LMS package uses, so decoding it there lands back on the raw
+    // name instead of a different file name.
+    assert_eq!(
+        crate::media::review_stream_path("a%20b.wav"),
+        "media/a%2520b.wav"
+    );
+    assert_eq!(
+        crate::media::review_stream_path("dir/a%2Fb 100%.wav"),
+        "media/dir/a%252Fb%20100%25.wav"
+    );
+    assert_eq!(
+        crate::media::web_stream_url("a%20b.wav"),
+        Some("media/a%2520b.wav".to_owned())
+    );
+}
+
+#[test]
 fn m90b_2_caption_menu_dom_layout_sits_above_video_and_tracks_selection() {
     use crate::caption_menu_dom::{
         CAPTION_MENU_Z_INDEX, container_css, row_button_css, sanitized_rect,

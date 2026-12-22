@@ -2093,7 +2093,16 @@ fn sibling_temp_path(target: &Path, fallback: &str) -> PathBuf {
         .file_name()
         .map_or_else(|| fallback.into(), |n| n.to_string_lossy().into_owned());
     let seq = TEMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    target.with_file_name(format!(".{name}.tmp-{}-{seq}", std::process::id()))
+    let suffix = format!(".tmp-{}-{seq}", std::process::id());
+    // A legal destination name can be as long as the file system's limit
+    // (255 bytes), leaving no room for the suffix, so trim the copied name
+    // to whatever fits. The pid and sequence still make the name unique.
+    let budget = 255usize.saturating_sub(suffix.len() + 1);
+    let mut end = budget.min(name.len());
+    while end > 0 && !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    target.with_file_name(format!(".{}{suffix}", &name[..end]))
 }
 
 /// Whether `dir` holds an older review copy written by CourseCraft: its own
@@ -2205,21 +2214,21 @@ fn folder_marker_bytes(
         .unwrap_or_else(|_| format!("{{\"standard\":{standard_id:?}}}").into_bytes())
 }
 
-/// Whether `name` is unmistakably a CourseCraft player build file (the
-/// hashed `coursecraft-player-<hash>.js` / `..._bg.wasm` names a player
-/// build writes at a package root), the only files a legacy folder prunes.
-fn is_hashed_player_name(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    if !lower
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
-    {
-        return false;
+/// The build hash in `name` when it is exactly a player build file this
+/// app generates: `coursecraft-player-<16 hex digits>.js` or
+/// `coursecraft-player-<16 hex digits>_bg.wasm`. Anything else — including
+/// an author's own file that merely starts with the player prefix — is not
+/// a generated name and is never pruned by a legacy folder.
+fn hashed_player_hash(name: &str) -> Option<&str> {
+    let rest = name.strip_prefix("coursecraft-player-")?;
+    let hash = rest
+        .strip_suffix("_bg.wasm")
+        .or_else(|| rest.strip_suffix(".js"))?;
+    if hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Some(hash)
+    } else {
+        None
     }
-    let hashed = lower.starts_with("coursecraft-player-")
-        && (lower.ends_with(".js") || lower.ends_with(".wasm"));
-    let legacy = lower == "coursecraft-player_bg.wasm" || lower == "coursecraft_player_bg.wasm";
-    hashed || legacy
 }
 
 /// Remove one regular file inside `dir` by its recorded relative path,
@@ -2301,18 +2310,42 @@ fn remove_legacy_review_files(dir: &Path, keep: &std::collections::HashSet<Strin
 /// publish — stays.
 fn prune_legacy_publish_files(dir: &Path, keep: &std::collections::HashSet<String>) -> Res<()> {
     let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let mut found: Vec<(String, PathBuf)> = Vec::new();
     for entry in entries {
         let entry = entry.map_err(|e| format!("{}: {e}", dir.display()))?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if keep.contains(&name) || !is_hashed_player_name(&name) {
+        found.push((
+            entry.file_name().to_string_lossy().into_owned(),
+            entry.path(),
+        ));
+    }
+    // Only a recognised published pair is pruned: the script and the wasm
+    // build sharing one 16-digit hash. A lone file with a generated-looking
+    // name may be the author's own, so when the pair is not there, keep it.
+    let mut paired: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    for (name, _) in &found {
+        if let Some(hash) = hashed_player_hash(name) {
+            let partner = if name.ends_with("_bg.wasm") {
+                format!("coursecraft-player-{hash}.js")
+            } else {
+                format!("coursecraft-player-{hash}_bg.wasm")
+            };
+            if found.iter().any(|(n, _)| n == &partner) {
+                paired.insert(hash);
+            }
+        }
+    }
+    for (name, path) in &found {
+        if keep.contains(name) {
             continue;
         }
-        let path = entry.path();
-        if path.is_symlink() {
+        let Some(hash) = hashed_player_hash(name) else {
+            continue;
+        };
+        if !paired.contains(hash) || path.is_symlink() {
             continue;
         }
-        if std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
-            std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        if std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file()) {
+            std::fs::remove_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
         }
     }
     Ok(())
