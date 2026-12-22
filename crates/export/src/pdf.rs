@@ -150,11 +150,29 @@ pub fn write_pdf(course: &Course, pages: &[ReviewPage]) -> Result<Vec<u8>, Expor
     write_pdf_inner(course, pages, None)
 }
 
+#[cfg(test)]
+thread_local! {
+    // Test-only switch: rasterise text lines with no installed-font
+    // provider, so a machine that has fonts for a script still proves the
+    // bundled-only drawing (the web player's situation).
+    static NO_INSTALLED_TEXT_FONTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Test-only: turn the no-installed-fonts switch above on or off.
+#[cfg(test)]
+pub(crate) fn set_no_installed_text_fonts_for_test(on: bool) {
+    NO_INSTALLED_TEXT_FONTS.with(|flag| flag.set(on));
+}
+
 /// The installed-font provider of this machine (desktop only), matching the
 /// slide pictures, so text lines draw in the fonts the editor shows. Absent
 /// on wasm, where no installed fonts exist.
 #[cfg(not(target_arch = "wasm32"))]
 fn desktop_text_provider() -> Option<Arc<dyn SystemFontProvider>> {
+    #[cfg(test)]
+    if NO_INSTALLED_TEXT_FONTS.with(std::cell::Cell::get) {
+        return None;
+    }
     Some(Arc::new(
         coursecraft_render::IndexFontProvider::desktop().clone(),
     ))

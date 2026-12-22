@@ -290,6 +290,272 @@ use coursecraft_media::text_metrics::{SYMBOLS_FALLBACK, SYMBOLS_UNICODE};
 const PHOSPHOR_REGULAR: &[u8] = include_bytes!("../fonts/Phosphor.ttf");
 const PHOSPHOR_FILL: &[u8] = include_bytes!("../fonts/Phosphor-Fill.ttf");
 
+fn be_u16(bytes: &[u8], at: usize) -> Option<u16> {
+    bytes
+        .get(at..at.saturating_add(2))
+        .and_then(|b| b.try_into().ok())
+        .map(u16::from_be_bytes)
+}
+
+fn be_u32(bytes: &[u8], at: usize) -> Option<u32> {
+    bytes
+        .get(at..at.saturating_add(4))
+        .and_then(|b| b.try_into().ok())
+        .map(u32::from_be_bytes)
+}
+
+/// The `(offset, length)` of table `tag` in an SFNT face, if present and in range.
+fn sfnt_table(bytes: &[u8], tag: &[u8; 4]) -> Option<(usize, usize)> {
+    let count = usize::from(be_u16(bytes, 4)?);
+    for i in 0..count {
+        let entry = 12usize.checked_add(i.checked_mul(16)?)?;
+        if bytes.get(entry..entry.saturating_add(4))? == tag {
+            let offset = usize::try_from(be_u32(bytes, entry.checked_add(8)?)?).ok()?;
+            let length = usize::try_from(be_u32(bytes, entry.checked_add(12)?)?).ok()?;
+            // The table must lie inside the file.
+            let end = offset.checked_add(length)?;
+            if end <= bytes.len() {
+                return Some((offset, length));
+            }
+            return None;
+        }
+    }
+    None
+}
+
+/// Glyph offsets from a face's `loca` table (`head` says short or long).
+fn glyph_offsets(bytes: &[u8]) -> Option<Vec<u64>> {
+    let (head_off, head_len) = sfnt_table(bytes, b"head")?;
+    if head_len < 52 {
+        return None;
+    }
+    let format = i16::from_be_bytes(be_u16(bytes, head_off.checked_add(50)?)?.to_be_bytes());
+    let (maxp_off, maxp_len) = sfnt_table(bytes, b"maxp")?;
+    if maxp_len < 6 {
+        return None;
+    }
+    let count = usize::from(be_u16(bytes, maxp_off.checked_add(4)?)?);
+    let (loca_off, _) = sfnt_table(bytes, b"loca")?;
+    let mut offsets = Vec::with_capacity(count.saturating_add(1));
+    for i in 0..=count {
+        let value = match format {
+            0 => u64::from(be_u16(bytes, loca_off.checked_add(i.checked_mul(2)?)?)?) * 2,
+            1 => u64::from(be_u32(bytes, loca_off.checked_add(i.checked_mul(4)?)?)?),
+            _ => return None,
+        };
+        offsets.push(value);
+    }
+    Some(offsets)
+}
+
+/// A copy of `target` whose `.notdef` glyph (glyph 0) carries the outline of
+/// `donor`'s `.notdef`, when the target's own `.notdef` is empty and the
+/// donor's is not. The bundled Inter Regular, Bold, Italic and Bold Italic
+/// faces ship an empty `.notdef`, so a character no font covers drew
+/// nothing (its advance still took space); Medium and SemiBold ship the
+/// usual visible box. All bundled Inter faces share units-per-em and the
+/// `.notdef` advance, so transplanting the outline changes no advance,
+/// metric or cmap: text that draws today draws byte-identically, and only
+/// otherwise-invisible missing glyphs gain the box. Anything unexpected
+/// (unreadable tables, mismatched units, a target that already draws)
+/// returns `target` unchanged.
+fn with_visible_notdef(target: &[u8], donor: &[u8]) -> Vec<u8> {
+    let unchanged = || target.to_vec();
+    let Some((t_glyf, t_glyf_len)) = sfnt_table(target, b"glyf") else {
+        return unchanged();
+    };
+    let Some((d_glyf, _d_glyf_len)) = sfnt_table(donor, b"glyf") else {
+        return unchanged();
+    };
+    let (Some(t_offsets), Some(d_offsets)) = (glyph_offsets(target), glyph_offsets(donor)) else {
+        return unchanged();
+    };
+    // Same units per em, or the transplanted outline would scale wrongly.
+    let units_per_em = |bytes: &[u8]| -> Option<u16> {
+        let (off, len) = sfnt_table(bytes, b"head")?;
+        (len >= 20)
+            .then(|| be_u16(bytes, off.checked_add(18)?))
+            .flatten()
+    };
+    if units_per_em(target).is_none_or(|u| Some(u) != units_per_em(donor)) {
+        return unchanged();
+    }
+    let (Some(&t0), Some(&t1), Some(&d0), Some(&d1)) = (
+        t_offsets.first(),
+        t_offsets.get(1),
+        d_offsets.first(),
+        d_offsets.get(1),
+    ) else {
+        return unchanged();
+    };
+    // The target's `.notdef` is empty when it has no glyph data or its
+    // outline declares zero contours.
+    let target_empty = match (usize::try_from(t0), usize::try_from(t1)) {
+        (Ok(t0), Ok(t1)) => target
+            .get(t_glyf.saturating_add(t0)..t_glyf.saturating_add(t1))
+            .is_none_or(|g| g.is_empty() || be_u16(g, 0) == Some(0)),
+        _ => false,
+    };
+    if !target_empty || d1 <= d0 {
+        return unchanged(); // target already draws, or donor has no box to give
+    }
+    let (Ok(t0), Ok(t1), Ok(d0), Ok(d1)) = (
+        usize::try_from(t0),
+        usize::try_from(t1),
+        usize::try_from(d0),
+        usize::try_from(d1),
+    ) else {
+        return unchanged();
+    };
+    let Some(donor_glyph) = donor
+        .get(d_glyf.saturating_add(d0)..d_glyf.saturating_add(d1))
+        .filter(|g| !g.is_empty())
+    else {
+        return unchanged();
+    };
+    let Some(t_glyf_end) = t_glyf.checked_add(t_glyf_len) else {
+        return unchanged();
+    };
+    let Some(tail) = target.get(t_glyf.saturating_add(t1)..t_glyf_end) else {
+        return unchanged();
+    };
+    // Short loca offsets are even; keep the replacement segment even too.
+    let mut segment = donor_glyph.to_vec();
+    if segment.len() % 2 == 1 {
+        segment.push(0);
+    }
+    let mut new_glyf = Vec::with_capacity(segment.len().saturating_add(tail.len()));
+    new_glyf.extend_from_slice(&segment);
+    new_glyf.extend_from_slice(tail);
+    // Rebuild loca for the shifted tail glyphs.
+    let Some((t_head_off, _)) = sfnt_table(target, b"head") else {
+        return unchanged();
+    };
+    let format = i16::from_be_bytes(
+        be_u16(target, t_head_off.saturating_add(50))
+            .unwrap_or_default()
+            .to_be_bytes(),
+    );
+    let shift = segment.len() as i64 - (t1 - t0) as i64;
+    let mut new_loca = Vec::with_capacity(t_offsets.len().saturating_mul(4));
+    for (index, &off) in t_offsets.iter().enumerate() {
+        // Only glyphs after the replaced glyph 0 move with the segment.
+        let shifted = if index == 0 {
+            off as i64
+        } else {
+            (off as i64).saturating_add(shift)
+        };
+        if shifted < 0 {
+            return unchanged();
+        }
+        match format {
+            0 => {
+                let Ok(half) = u16::try_from(shifted / 2) else {
+                    return unchanged();
+                };
+                if shifted % 2 != 0 {
+                    return unchanged();
+                }
+                new_loca.extend_from_slice(&half.to_be_bytes());
+            }
+            1 => {
+                let Ok(v) = u32::try_from(shifted) else {
+                    return unchanged();
+                };
+                new_loca.extend_from_slice(&v.to_be_bytes());
+            }
+            _ => return unchanged(),
+        }
+    }
+    // Reassemble: header and directory first, then each table 4-aligned,
+    // with glyf and loca replaced. The original directory order is kept.
+    let Some(count) = be_u16(target, 4).map(usize::from) else {
+        return unchanged();
+    };
+    let header_len = 12usize.saturating_add(count.saturating_mul(16));
+    let mut out: Vec<u8> = Vec::with_capacity(header_len.saturating_add(new_glyf.len()));
+    out.extend_from_slice(target.get(..header_len).unwrap_or_default());
+    if out.len() != header_len {
+        return unchanged();
+    }
+    let mut placements: Vec<(usize, usize, usize)> = Vec::with_capacity(count);
+    for i in 0..count {
+        let entry = 12usize.saturating_add(i.saturating_mul(16));
+        let Some(tag) = target.get(entry..entry.saturating_add(4)) else {
+            return unchanged();
+        };
+        let (data_off, data_len) = if tag == b"glyf" {
+            (out.len(), new_glyf.len())
+        } else if tag == b"loca" {
+            (out.len(), new_loca.len())
+        } else {
+            let Ok(tag4) = <&[u8; 4]>::try_from(tag) else {
+                return unchanged();
+            };
+            let Some((off, len)) = sfnt_table(target, tag4) else {
+                return unchanged();
+            };
+            let Some(data) = target.get(off..off.saturating_add(len)) else {
+                return unchanged();
+            };
+            let data_off = out.len();
+            out.extend_from_slice(data);
+            // Pad to the next 4-byte boundary.
+            while !out.len().is_multiple_of(4) {
+                out.push(0);
+            }
+            placements.push((entry, data_off, len));
+            continue;
+        };
+        if tag == b"glyf" {
+            out.extend_from_slice(&new_glyf);
+        } else {
+            out.extend_from_slice(&new_loca);
+        }
+        while !out.len().is_multiple_of(4) {
+            out.push(0);
+        }
+        placements.push((entry, data_off, data_len));
+    }
+    // The glyf segment was appended out of directory order above when an
+    // earlier table came first in the directory; placements recorded the
+    // real offsets, so just patch the directory entries now.
+    for (entry, off, len) in placements {
+        let Some(off_bytes) = u32::try_from(off).ok() else {
+            return unchanged();
+        };
+        let Some(len_bytes) = u32::try_from(len).ok() else {
+            return unchanged();
+        };
+        out[entry.saturating_add(8)..entry.saturating_add(12)]
+            .copy_from_slice(&off_bytes.to_be_bytes());
+        out[entry.saturating_add(12)..entry.saturating_add(16)]
+            .copy_from_slice(&len_bytes.to_be_bytes());
+        // Checksums of the two replaced tables no longer match their data;
+        // zero them rather than keep a wrong value.
+        let tag = out[entry..entry.saturating_add(4)].to_vec();
+        if tag == b"glyf" || tag == b"loca" {
+            out[entry.saturating_add(4)..entry.saturating_add(8)].fill(0);
+        }
+        let _ = &tag;
+    }
+    out
+}
+
+/// [`with_visible_notdef`] applied to one bundled Inter face, computed once.
+fn visible_notdef_face(
+    bytes: &'static [u8],
+    slot: &'static std::sync::OnceLock<Vec<u8>>,
+) -> Vec<u8> {
+    slot.get_or_init(|| with_visible_notdef(bytes, INTER_MEDIUM))
+        .clone()
+}
+
+static INTER_REGULAR_VISIBLE_NOTDEF: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+static INTER_BOLD_VISIBLE_NOTDEF: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+static INTER_ITALIC_VISIBLE_NOTDEF: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+static INTER_BOLD_ITALIC_VISIBLE_NOTDEF: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+
 /// `ctx.data` key holding `(face_count, fnv1a_hash)` of the course font set currently installed.
 const COURSE_FONT_HASH_ID: &str = "coursecraft-course-font-hash";
 /// `ctx.data` key holding `Arc<Vec<(String, Arc<[u8]>)>>` of loaded course font bytes
@@ -418,9 +684,16 @@ pub(crate) fn base_definitions_from(mut fonts: FontDefinitions) -> FontDefinitio
     for chain in fonts.families.values_mut() {
         chain.retain(|key| key != EPAINT_TEXT_FACE);
     }
+    // Regular, Bold, Italic and Bold Italic ship an empty `.notdef`, so a
+    // character no font covers would draw nothing at all. Give those faces
+    // the visible `.notdef` outline Medium ships (same units and advance);
+    // Medium and SemiBold already draw theirs.
     fonts.font_data.insert(
         "inter_regular".to_owned(),
-        Arc::new(FontData::from_static(INTER_REGULAR)),
+        Arc::new(FontData::from_owned(visible_notdef_face(
+            INTER_REGULAR,
+            &INTER_REGULAR_VISIBLE_NOTDEF,
+        ))),
     );
     fonts.font_data.insert(
         "inter_medium".to_owned(),
@@ -432,15 +705,24 @@ pub(crate) fn base_definitions_from(mut fonts: FontDefinitions) -> FontDefinitio
     );
     fonts.font_data.insert(
         "inter_bold".to_owned(),
-        Arc::new(FontData::from_static(INTER_BOLD)),
+        Arc::new(FontData::from_owned(visible_notdef_face(
+            INTER_BOLD,
+            &INTER_BOLD_VISIBLE_NOTDEF,
+        ))),
     );
     fonts.font_data.insert(
         "inter_italic".to_owned(),
-        Arc::new(FontData::from_static(INTER_ITALIC)),
+        Arc::new(FontData::from_owned(visible_notdef_face(
+            INTER_ITALIC,
+            &INTER_ITALIC_VISIBLE_NOTDEF,
+        ))),
     );
     fonts.font_data.insert(
         "inter_bold_italic".to_owned(),
-        Arc::new(FontData::from_static(INTER_BOLD_ITALIC)),
+        Arc::new(FontData::from_owned(visible_notdef_face(
+            INTER_BOLD_ITALIC,
+            &INTER_BOLD_ITALIC_VISIBLE_NOTDEF,
+        ))),
     );
     fonts.font_data.insert(
         "symbols_fallback".to_owned(),
@@ -2199,6 +2481,75 @@ mod tests {
         ] {
             assert!(coursecraft_media::text_metrics::bundled_fonts_can_draw(ch));
         }
+    }
+
+    /// The four Inter faces whose `.notdef` shipped empty gain Medium's
+    /// visible box outline at start-up; their cmap, advances and metrics
+    /// tables are untouched, so drawn text and its widths do not change.
+    #[test]
+    fn m108_b12_bundled_inter_faces_gain_a_visible_notdef() {
+        for bytes in [INTER_REGULAR, INTER_BOLD, INTER_ITALIC, INTER_BOLD_ITALIC] {
+            let patched = with_visible_notdef(bytes, INTER_MEDIUM);
+            assert!(
+                coursecraft_media::font_face_drawable(&patched, 0),
+                "patched face still parses"
+            );
+            // Glyph 0 was empty in the bundled face and draws in the copy.
+            let glyph0 = |face: &[u8]| -> Vec<u8> {
+                let (glyf_off, _) = sfnt_table(face, b"glyf").expect("glyf");
+                let offs = glyph_offsets(face).expect("loca");
+                let start = glyf_off.saturating_add(offs.first().copied().unwrap_or(0) as usize);
+                let end = glyf_off.saturating_add(offs.get(1).copied().unwrap_or(0) as usize);
+                face.get(start..end).map(<[u8]>::to_vec).unwrap_or_default()
+            };
+            let before = glyph0(bytes);
+            assert!(
+                before.is_empty() || be_u16(&before, 0) == Some(0),
+                "bundled face ships an empty .notdef"
+            );
+            let after = glyph0(&patched);
+            assert!(
+                be_u16(&after, 0).is_some_and(|n| n > 0),
+                "patched face draws its .notdef"
+            );
+            // Coverage is unchanged: drawn text keeps its glyphs, missing
+            // characters stay missing (they draw the box, not a substitute).
+            for ch in ['a', '€', '\u{0928}', '\u{0416}', '\u{25FB}'] {
+                assert_eq!(
+                    coursecraft_media::font_covers_char(&patched, 0, ch),
+                    coursecraft_media::font_covers_char(bytes, 0, ch),
+                    "{ch:?} coverage changed"
+                );
+            }
+            // Advances and metrics tables are byte-identical.
+            for tag in [b"hmtx".as_slice(), b"hhea", b"maxp", b"OS/2", b"cmap"] {
+                let table = |face: &[u8]| -> Option<Vec<u8>> {
+                    let tag4: &[u8; 4] = tag.try_into().ok()?;
+                    let (off, len) = sfnt_table(face, tag4)?;
+                    face.get(off..off.saturating_add(len)).map(<[u8]>::to_vec)
+                };
+                assert_eq!(
+                    table(&patched),
+                    table(bytes),
+                    "{} table changed",
+                    String::from_utf8_lossy(tag)
+                );
+            }
+        }
+        // Medium already draws its `.notdef`; it is left alone.
+        assert_eq!(
+            with_visible_notdef(INTER_MEDIUM, INTER_MEDIUM),
+            INTER_MEDIUM.to_vec()
+        );
+        // Hostile bytes never panic and come back unchanged.
+        assert_eq!(
+            with_visible_notdef(b"not a font", INTER_MEDIUM),
+            b"not a font".to_vec()
+        );
+        assert_eq!(
+            with_visible_notdef(INTER_REGULAR, b"not a font"),
+            INTER_REGULAR.to_vec()
+        );
     }
 
     /// Every character a symbol table maps is in the bundled Unicode symbol font, and the font

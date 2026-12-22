@@ -39,6 +39,8 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - A by-paragraph entrance set on a layout placeholder now keeps its sequence and paragraph starts on slide text that inherits it, instead of fading in all at once.
 - Title and body placeholders set not to wrap now stay on one line after import, instead of wrapping onto several lines.
 - Triggers on the check boxes of a multiple-response question now come in as choice triggers, instead of being lost.
+- A video or sound that ends in the same moment the player is paused now finishes properly on resume — its end triggers fire once — instead of starting again from the beginning with its cue pop-ups reopening.
+- Text in a script no available font covers (for example Hindi on a machine without a Hindi font) now draws as visible boxes in every weight, in slides, the players and PDF exports, instead of disappearing.
 
 ## 0.19.0
 

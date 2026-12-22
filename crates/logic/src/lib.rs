@@ -1172,6 +1172,8 @@ pub struct Lightbox {
     pub base_muted_videos: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub base_video_ended_once: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub base_held_media_ends: BTreeSet<String>,
 }
 
 /// Runtime cue progress for one video object: which cues have fired and the
@@ -1221,13 +1223,18 @@ pub struct BackgroundState {
     pub paused_by_author: bool,
     /// The track was started but no tick has confirmed the host started it.
     pub started_pending: bool,
+    /// The track ended while a hold (the author's pause, or the video
+    /// window) kept it from playing; the end applies on the next play.
+    /// Runtime-only; never encoded in `suspend_data`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub ended_while_held: bool,
 }
 
 impl BackgroundState {
     /// Whether nothing is playing or paused: omitted from serialised state.
     #[must_use]
     pub fn is_idle(&self) -> bool {
-        !self.playing && !self.paused_by_author && !self.started_pending
+        !self.playing && !self.paused_by_author && !self.started_pending && !self.ended_while_held
     }
 }
 
@@ -1326,6 +1333,13 @@ pub struct PlayerState {
     /// never in suspend data.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub video_ended_once: BTreeSet<String>,
+    /// Runtime-only: media objects whose natural end arrived while a hold
+    /// (the learner's pause, a timeline hold, the video window, or the
+    /// author's `pause_media`) kept them from playing. The end applies when
+    /// the hold releases instead of the resume replaying the clip. Never in
+    /// suspend data.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub held_media_ends: BTreeSet<String>,
     /// Runtime-only: the learner's pause flag. Never in suspend data.
     #[serde(default, skip_serializing_if = "is_false")]
     pub player_paused: bool,
@@ -4151,6 +4165,8 @@ mod hunt0191_d_tests;
 mod m100_52_visited_link_tests;
 #[cfg(test)]
 mod m100_s17a_tests;
+#[cfg(test)]
+mod m108_b12_tests;
 #[cfg(test)]
 mod m41_swipe_tests;
 #[cfg(test)]

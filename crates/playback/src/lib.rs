@@ -2399,8 +2399,21 @@ impl MediaBackend for RodioBackend {
             self.poll_video_audio(&obj);
         }
         let mut finished = Vec::new();
+        let now = std::time::Instant::now();
         for (obj, track) in &self.tracks {
-            if !track.is_paused && track.sink.empty() && !self.videos.contains_key(obj) {
+            // A paused track whose clock already reached the end of its PCM
+            // finished in the race with the pause: report it ended too, so
+            // the runtime can keep the end for the resume instead of the
+            // element restarting from zero then.
+            let reached_end = track
+                .pcm
+                .as_ref()
+                .and_then(|pcm| pcm_duration_ms(pcm))
+                .is_some_and(|dur| dur > 0 && track.clock.position_ms(now) >= dur);
+            if track.sink.empty()
+                && !self.videos.contains_key(obj)
+                && (!track.is_paused || reached_end)
+            {
                 finished.push(obj.clone());
             }
         }

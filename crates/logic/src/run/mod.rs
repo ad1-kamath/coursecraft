@@ -619,6 +619,23 @@ impl<'c> Player<'c> {
             }
             Input::MediaEnded { object } => {
                 if self.st.media_playback.get(object) != Some(&MediaPlaybackState::Playing) {
+                    // An end that raced a hold (the learner's pause, a
+                    // timeline hold, the video window, or the author's own
+                    // pause) is kept and applies when the hold releases,
+                    // instead of the resume replaying an ended element.
+                    // Any other non-playing end is stale and dropped.
+                    if matches!(
+                        self.st.media_playback.get(object),
+                        Some(
+                            MediaPlaybackState::Paused
+                                | MediaPlaybackState::PausedByTimeline
+                                | MediaPlaybackState::PausedByPlayer
+                                | MediaPlaybackState::PausedByVideoWindow
+                        )
+                    ) {
+                        self.st.held_media_ends.insert(object.clone());
+                        return;
+                    }
                     warn(out, format!("media {object:?} is not playing"));
                     return;
                 }
@@ -1960,6 +1977,7 @@ impl<'c> Player<'c> {
 
     /// Mark `object` stopped and queue `MediaEnds`, the way a natural end does.
     fn finish_media(&mut self, object: &str, q: &mut Queue) {
+        self.st.held_media_ends.remove(object);
         self.st.media_playback.remove(object);
         self.st.media_pending_seek.remove(object);
         self.st.video_ended_once.insert(object.to_owned());
@@ -2210,6 +2228,13 @@ impl<'c> Player<'c> {
         trace: Option<&mut TraceSink<'_>>,
     ) {
         if !self.st.background.playing {
+            // An end that raced a hold (the author's pause, or the video
+            // window) is kept and applies on the next play, like a slide
+            // media end held under a pause. Any other end is stale.
+            if self.st.background.paused_by_author || self.st.video_window_paused_bg {
+                self.st.background.ended_while_held = true;
+                return;
+            }
             warn(out, format!("media {BACKGROUND_AUDIO_ID:?} is not playing"));
             return;
         }
@@ -2244,6 +2269,58 @@ impl<'c> Player<'c> {
         }
     }
 
+    /// Apply an end kept while `object` was held, instead of playing it:
+    /// a looping audio starts its next round, anything else finishes and
+    /// fires `media_ends` once. Returns whether a kept end was applied.
+    fn materialize_held_end(&mut self, object: &str, out: &mut Vec<Effect>) -> bool {
+        if !self.st.held_media_ends.remove(object) {
+            return false;
+        }
+        if let Some((obj, _)) = self.slide().and_then(|s| s.object(object))
+            && audio_loops(obj)
+        {
+            let trim_start = media_trim(obj).map_or(0, |t| t.start_ms);
+            self.st.media_pending_seek.remove(object);
+            self.st
+                .media_playback
+                .insert(object.to_owned(), MediaPlaybackState::Playing);
+            out.push(Effect::Media {
+                object: object.to_owned(),
+                op: MediaOp::Play,
+            });
+            if trim_start > 0 {
+                out.push(Effect::MediaSeek {
+                    object: object.to_owned(),
+                    ms: trim_start,
+                });
+            }
+            return true;
+        }
+        let mut q = Queue::new();
+        self.finish_media(object, &mut q);
+        self.process(&mut q, out, None);
+        true
+    }
+
+    /// Apply a background-audio end kept while a hold kept the track from
+    /// playing. Returns whether a kept end was applied.
+    fn materialize_held_background_end(&mut self, out: &mut Vec<Effect>) -> bool {
+        if !std::mem::take(&mut self.st.background.ended_while_held) {
+            return false;
+        }
+        // The track reached its end, so it did start: run the usual ending
+        // (triggers first, then the loop-or-stop decision) as if the end
+        // had arrived just now.
+        self.st.background.playing = true;
+        self.st.background.started_pending = false;
+        let mut q = Queue::new();
+        self.background_media_ended(&mut q, out, None);
+        if self.st.background.playing {
+            self.st.background.paused_by_author = false;
+        }
+        true
+    }
+
     fn play_media(&mut self, object: &str, out: &mut Vec<Effect>) {
         if object == BACKGROUND_AUDIO_ID {
             if self.course.background_audio.is_none() {
@@ -2251,6 +2328,11 @@ impl<'c> Player<'c> {
                 return;
             }
             self.st.video_window_paused_bg = false;
+            // A kept end applies instead of a fresh play (a looping track
+            // still starts its next round, as the ending decides).
+            if self.materialize_held_background_end(out) {
+                return;
+            }
             self.st.background.playing = true;
             self.st.background.paused_by_author = false;
             out.push(Effect::Media {
@@ -2260,6 +2342,12 @@ impl<'c> Player<'c> {
             return;
         }
         if self.check_media_target(object, out).is_none() {
+            return;
+        }
+        // A kept end applies instead of playing an element that already
+        // ended; while the learner's pause still holds, it waits for the
+        // resume like any other held end.
+        if !self.st.player_paused && self.materialize_held_end(object, out) {
             return;
         }
         let fresh = !self.st.media_playback.contains_key(object);
@@ -2429,6 +2517,9 @@ impl<'c> Player<'c> {
                 self.finish_media(object, q);
             }
         } else {
+            // Seeking back inside the clip moves the element off its end,
+            // so a kept end no longer applies.
+            self.st.held_media_ends.remove(object);
             self.st.video_ended_once.remove(object);
             self.st
                 .media_playback
@@ -2497,6 +2588,9 @@ impl<'c> Player<'c> {
                     self.st
                         .media_playback
                         .insert(id, MediaPlaybackState::PausedByVideoWindow);
+                } else if self.materialize_held_end(&id, out) {
+                    // The clip ended under the pause: the end applies now
+                    // instead of a Play that would restart it from zero.
                 } else {
                     self.st
                         .media_playback
@@ -2610,6 +2704,7 @@ impl<'c> Player<'c> {
             self.st.video_window_paused_bg = false;
             self.st.background.playing = false;
             self.st.background.paused_by_author = false;
+            self.st.background.ended_while_held = false;
             out.push(Effect::Media {
                 object: BACKGROUND_AUDIO_ID.to_owned(),
                 op: MediaOp::Stop,
@@ -2619,6 +2714,7 @@ impl<'c> Player<'c> {
         if self.check_media_target(object, out).is_none() {
             return;
         }
+        self.st.held_media_ends.remove(object);
         self.st.media_playback.remove(object);
         self.st.media_clocks.remove(object);
         self.st.media_pending_seek.remove(object);
@@ -2639,6 +2735,7 @@ impl<'c> Player<'c> {
             if self.st.video_window.as_deref() == Some(obj.id.as_str()) {
                 continue;
             }
+            self.st.held_media_ends.remove(&obj.id);
             if self.st.media_playback.remove(&obj.id).is_some() {
                 out.push(Effect::Media {
                     object: obj.id.clone(),
@@ -2898,6 +2995,8 @@ impl<'c> Player<'c> {
                         self.st
                             .media_playback
                             .insert(obj.id.clone(), MediaPlaybackState::PausedByVideoWindow);
+                    } else if self.materialize_held_end(&obj.id, out) {
+                        // The clip ended under the hold: apply the end now.
                     } else {
                         self.st
                             .media_playback
@@ -3895,6 +3994,7 @@ impl<'c> Player<'c> {
                 .insert(id.to_owned(), CueProgress::default());
         }
         self.st.media_pending_seek.remove(id);
+        self.st.held_media_ends.remove(id);
         self.st.video_ended_once.remove(id);
         self.st
             .media_playback
@@ -3923,6 +4023,7 @@ impl<'c> Player<'c> {
         let Some(object) = self.st.video_window.take() else {
             return;
         };
+        self.st.held_media_ends.remove(&object);
         self.st.media_playback.remove(&object);
         self.st.media_pending_seek.remove(&object);
         self.st.video_ended_once.remove(&object);
@@ -3965,6 +4066,15 @@ impl<'c> Player<'c> {
                 self.st
                     .media_playback
                     .insert(obj_id, MediaPlaybackState::PausedByTimeline);
+            } else if emit_play && self.materialize_held_end(&obj_id, out) {
+                // The clip ended under the window: apply the end now.
+            } else if self.st.held_media_ends.contains(&obj_id) {
+                // No Play is being emitted (a lightbox is opening over the
+                // base slide): keep the end pending as player-held, so the
+                // lightbox close releases it through the usual resume.
+                self.st
+                    .media_playback
+                    .insert(obj_id, MediaPlaybackState::PausedByPlayer);
             } else {
                 self.st
                     .media_playback
@@ -3986,6 +4096,9 @@ impl<'c> Player<'c> {
             && !self.st.background.paused_by_author
             && !self.st.background.playing
         {
+            if self.materialize_held_background_end(out) {
+                return;
+            }
             self.st.background.playing = true;
             out.push(Effect::Media {
                 object: BACKGROUND_AUDIO_ID.to_owned(),
@@ -4999,6 +5112,7 @@ impl<'c> Player<'c> {
                 && end_ms <= limit_ms
                 && self.st.media_playback.remove(&o.id).is_some()
             {
+                self.st.held_media_ends.remove(&o.id);
                 self.st.media_clocks.remove(&o.id);
                 self.st.media_pending_seek.remove(&o.id);
                 self.st.video_ended_once.remove(&o.id);
@@ -5323,6 +5437,7 @@ impl<'c> Player<'c> {
             return;
         }
         self.st.media_pending_seek.remove(object);
+        self.st.held_media_ends.remove(object);
         self.st
             .media_playback
             .insert(object.to_owned(), MediaPlaybackState::Playing);
@@ -5672,6 +5787,7 @@ impl<'c> Player<'c> {
                 self.st.cue_held.remove(&obj.id);
             }
             if start > position || position >= end {
+                self.st.held_media_ends.remove(&obj.id);
                 self.st.video_ended_once.remove(&obj.id);
                 if state.is_some() {
                     self.st.media_playback.remove(&obj.id);
@@ -5691,10 +5807,15 @@ impl<'c> Player<'c> {
                 media_ms = media_ms.min(end_ms);
             }
             match state {
-                Some(_) => out.push(Effect::MediaSeek {
-                    object: obj.id.clone(),
-                    ms: media_ms,
-                }),
+                Some(_) => {
+                    // The seek repositions the element, so a kept end (from
+                    // an element already at its finish) no longer applies.
+                    self.st.held_media_ends.remove(&obj.id);
+                    out.push(Effect::MediaSeek {
+                        object: obj.id.clone(),
+                        ms: media_ms,
+                    });
+                }
                 None if player_paused => {
                     self.st.video_ended_once.remove(&obj.id);
                     self.st

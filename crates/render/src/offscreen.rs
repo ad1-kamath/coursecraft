@@ -3416,4 +3416,92 @@ mod tests {
             );
         }
     }
+
+    /// Ink pixels (darker than the page) in a rasterised line picture.
+    fn ink_pixels(pic: &TextLinePicture) -> usize {
+        pic.gray.iter().filter(|&&g| g < 248).count()
+    }
+
+    #[test]
+    fn m108_b12_missing_scripts_draw_boxes_without_a_font_provider() {
+        // No installed-font provider (as on a machine with no font for the
+        // script, and in the web player): characters no bundled font covers
+        // draw the visible missing-glyph box instead of nothing.
+        let mut raster = TextLineRasterizer::new(None, None, None);
+        for (text, bold) in [
+            ("नमस्ते दुनिया", false),
+            ("नमस्ते दुनिया", true),
+            ("Привет мир", false),
+            ("Привет мир", true),
+            ("مرحبا بالعالم", false),
+            ("مرحبا بالعالم", true),
+            ("\u{25FB}", false),
+            ("\u{25FB}", true),
+        ] {
+            let lines = raster.wrap(text, 16.0, bold, 1000.0);
+            assert_eq!(lines.len(), 1, "{text:?}");
+            assert!(lines[0].width_pt > 0.0, "{text:?} measures no width");
+            let pic = raster
+                .render_line(&lines[0])
+                .unwrap_or_else(|| panic!("{text:?} (bold={bold}) rasterises to nothing"));
+            assert!(ink_pixels(&pic) > 0, "{text:?} (bold={bold}) draws no ink");
+            assert!(pic.width_pt > 0.0 && pic.height_pt > 0.0, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn m108_b12_joiners_marks_and_bidi_controls_stay_invisible() {
+        // Characters that are meant to be invisible keep zero width next to
+        // a drawn letter; only genuinely missing visible text gets a box.
+        let mut raster = TextLineRasterizer::new(None, None, None);
+        let plain = raster.measure("ab", 16.0, false, false);
+        for text in [
+            "a\u{200D}b", // zero width joiner
+            "a\u{200C}b", // zero width non-joiner
+            "a\u{FE0F}b", // variation selector
+            "a\u{200F}b", // right-to-left mark
+            "a\u{202E}b", // right-to-left override
+            "a\u{2066}b", // left-to-right isolate
+            "e\u{0301}",  // combining acute on a drawn base
+            "ab\u{0301}", // combining acute after a drawn letter
+        ] {
+            let w = raster.measure(text, 16.0, false, false);
+            let base = if text.starts_with('e') { "e" } else { "ab" };
+            let base_w = if base == "ab" {
+                plain
+            } else {
+                raster.measure("e", 16.0, false, false)
+            };
+            assert!(
+                (w - base_w).abs() < 0.5,
+                "{text:?} changes width {w} vs {base_w}"
+            );
+        }
+        // A combining mark on a missing base still draws (one box for the
+        // cluster), it does not vanish with the base.
+        let lines = raster.wrap("क\u{094D}क", 16.0, false, 1000.0);
+        let pic = raster.render_line(&lines[0]).expect("conjunct renders");
+        assert!(ink_pixels(&pic) > 0);
+    }
+
+    #[test]
+    fn m108_b12_drawn_text_keeps_its_width_with_the_visible_notdef() {
+        // Text that drew before keeps its exact measured widths: the patch
+        // only gives the empty `.notdef` an outline, at the same advance.
+        let mut raster = TextLineRasterizer::new(None, None, None);
+        for text in ["Hello world", "Sphinx of black quartz", "0123456789"] {
+            for bold in [false, true] {
+                let w = raster.measure(text, 20.0, bold, false);
+                assert!(w > 0.0, "{text:?}");
+                let lines = raster.wrap(text, 20.0, bold, 2000.0);
+                assert_eq!(lines.len(), 1);
+                assert!((lines[0].width_pt - w).abs() < 0.01, "{text:?} bold={bold}");
+            }
+        }
+        // A missing character advances by the primary face's `.notdef`
+        // advance, the same space it silently took before.
+        let unit = raster.measure("\u{25FB}", 20.0, false, false);
+        let two = raster.measure("\u{25FB}\u{25FB}", 20.0, false, false);
+        assert!((two - 2.0 * unit).abs() < 0.5, "{unit} vs {two}");
+    }
 }

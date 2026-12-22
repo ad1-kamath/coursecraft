@@ -1496,6 +1496,24 @@ fn actual_text_needle(text: &str) -> String {
     format!("/ActualText <FEFF{hex}>")
 }
 
+/// Runs the test with no installed-font provider, so the bundled faces
+/// alone must draw every script (as in the web player, and on a machine
+/// without fonts for the script).
+struct NoInstalledFonts;
+
+impl NoInstalledFonts {
+    fn new() -> Self {
+        crate::pdf::set_no_installed_text_fonts_for_test(true);
+        Self
+    }
+}
+
+impl Drop for NoInstalledFonts {
+    fn drop(&mut self) {
+        crate::pdf::set_no_installed_text_fonts_for_test(false);
+    }
+}
+
 fn plain_page(heading: &str, notes: &str, text: &[&str]) -> crate::pages::ReviewPage {
     crate::pages::ReviewPage {
         heading: heading.to_owned(),
@@ -1545,6 +1563,7 @@ fn m108_b10_polish_lines_are_drawn_without_question_marks() {
 
 #[test]
 fn m108_b10_other_scripts_are_drawn_without_question_marks() {
+    let _no_fonts = NoInstalledFonts::new();
     let course = hello_course();
     for line in [
         "Привет мир",
@@ -1578,6 +1597,7 @@ fn m108_b10_other_scripts_are_drawn_without_question_marks() {
 
 #[test]
 fn m108_b10_rtl_line_sits_at_the_right_margin() {
+    let _no_fonts = NoInstalledFonts::new();
     let course = hello_course();
     let page = plain_page("1. Slide", "مرحبا بالعالم", &["नमस्ते दुनिया"]);
     let pdf = write_pdf(&course, std::slice::from_ref(&page)).expect("write pdf");
@@ -1716,6 +1736,7 @@ fn m108_b10_docx_keeps_nonlatin_text() {
 
 #[test]
 fn m108_b10_actual_text_marked_content_has_valid_pdf_syntax() {
+    let _no_fonts = NoInstalledFonts::new();
     let course = hello_course();
     let page = plain_page("1. Zażółć gęślą", "مرحبا بالعالم", &["こんにちは世界"]);
     let pdf = write_pdf(&course, std::slice::from_ref(&page)).expect("write pdf");

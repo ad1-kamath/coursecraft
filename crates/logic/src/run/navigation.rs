@@ -142,6 +142,7 @@ impl<'c> Player<'c> {
             });
         }
         self.st.media_playback.clear();
+        self.st.held_media_ends.clear();
         self.st.media_clocks.clear();
         self.st.media_pending_seek.clear();
         self.st.cue_progress.clear();
@@ -363,6 +364,7 @@ impl<'c> Player<'c> {
                 base_visible_layers: self.st.visible_layers.clone(),
                 base_layer_clocks: self.st.layer_clocks.clone(),
                 base_media_playback: self.st.media_playback.clone(),
+                base_held_media_ends: self.st.held_media_ends.clone(),
                 base_media_clocks: self.st.media_clocks.clone(),
                 base_media_pending_seek: self.st.media_pending_seek.clone(),
                 base_running_paths: self.st.running_paths.clone(),
@@ -540,6 +542,7 @@ impl<'c> Player<'c> {
         self.st.intersecting_pairs.clear();
         self.hover_restores.clear();
         self.st.media_playback.clear();
+        self.st.held_media_ends.clear();
         self.st.media_clocks.clear();
         self.st.media_pending_seek.clear();
         self.st.cue_progress.clear();
@@ -608,6 +611,7 @@ impl<'c> Player<'c> {
         self.st.visible_layers = lb.base_visible_layers;
         self.st.layer_clocks = lb.base_layer_clocks;
         self.st.media_playback = lb.base_media_playback;
+        self.st.held_media_ends = lb.base_held_media_ends;
         self.st.media_clocks = lb.base_media_clocks;
         self.st.media_pending_seek = lb.base_media_pending_seek;
         self.st.running_paths = lb.base_running_paths;

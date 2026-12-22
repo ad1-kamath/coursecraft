@@ -3365,6 +3365,46 @@ mod media_driver {
 }
 
 #[test]
+fn m108_b12_missing_glyphs_have_ink_in_slide_layout() {
+    // The slide layouter (editor, desktop and web players share it) draws
+    // the missing-glyph box for characters the bundled faces lack, in every
+    // weight: the laid-out glyph has a real atlas rect, not an empty one.
+    let ctx = text_layout_context();
+    for family in ["inter", "inter-bold", "inter-italic", "inter-bold-italic"] {
+        let text = "नमस्ते";
+        let mut job = egui::epaint::text::LayoutJob {
+            wrap: egui::epaint::text::TextWrapping {
+                max_width: f32::INFINITY,
+                ..Default::default()
+            },
+            break_on_newline: false,
+            ..Default::default()
+        };
+        job.append(
+            text,
+            0.0,
+            egui::epaint::text::TextFormat {
+                font_id: egui::FontId::new(24.0, egui::FontFamily::Name(family.into())),
+                color: egui::Color32::BLACK,
+                ..Default::default()
+            },
+        );
+        let galley = ctx.fonts_mut(|fonts| fonts.layout_job(job));
+        assert!(galley.size().x > 0.0, "{family} measures missing text at 0");
+        let glyph = galley
+            .rows
+            .first()
+            .and_then(|row| row.glyphs.first())
+            .expect("a glyph is laid out");
+        assert!(
+            glyph.uv_rect.size.x > 0.0 && glyph.uv_rect.size.y > 0.0,
+            "{family}: missing glyph has an empty rect {:?}",
+            glyph.uv_rect
+        );
+    }
+}
+
+#[test]
 fn installed_fonts_families_exist_and_bold_face_is_wider() {
     let ctx = egui::Context::default();
     crate::install_fonts(&ctx);
