@@ -281,7 +281,17 @@ def at_cue(page):
             and CUE_MS / 1000 - 0.6 <= state["time"] <= CUE_MS / 1000 + 1.2
         )
 
-    expect.poll(held, timeout=60000).to_be_truthy()
+    wait_until(page, held, timeout=60000)
+
+
+def wait_until(page, condition, timeout):
+    """Polls `condition()` for up to `timeout` ms (Playwright for Python has no
+    `expect.poll`), letting the page run between tries."""
+    deadline = time.monotonic() + timeout / 1000
+    while not condition():
+        if time.monotonic() > deadline:
+            raise AssertionError(f"still not true after {timeout} ms; video: {video_state(page)}")
+        page.wait_for_timeout(100)
 
 
 def open_composer(page, host):
@@ -349,7 +359,7 @@ def check_comments(page):
     # Save shows the pin and playback continues.
     draft = open_composer(page, host)
     type_into(page, draft, "On the video")
-    expect.poll(lambda: (video_state(page) or {}).get("paused"), timeout=30000).to_be_truthy()
+    wait_until(page, lambda: (video_state(page) or {}).get("paused"), timeout=30000)
     state = video_state(page)
     assert state is not None and state["visible"], f"video hidden by comment box: {state}"
     paused_state = wait_still_paused(page, seconds=1.2)
@@ -360,7 +370,7 @@ def check_comments(page):
 
     # Learner already paused: Save must not resume playback.
     click_button(page, "Pause")
-    expect.poll(lambda: (video_state(page) or {}).get("paused"), timeout=30000).to_be_truthy()
+    wait_until(page, lambda: (video_state(page) or {}).get("paused"), timeout=30000)
     draft = open_composer(page, host)
     type_into(page, draft, "Still paused")
     save_comment(page, host)
@@ -382,7 +392,7 @@ def check_trim(page):
             and TRIM_START_MS / 1000 - 1.0 <= state["time"] <= TRIM_START_MS / 1000 + 4.0
         )
 
-    expect.poll(at_trim, timeout=60000).to_be_truthy()
+    wait_until(page, at_trim, timeout=60000)
     wait_advances(page, by=0.8, min_time=TRIM_START_MS / 1000 - 1.0)
 
 

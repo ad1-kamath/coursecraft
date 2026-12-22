@@ -86,6 +86,11 @@ A wall-clock limit close to the real time fails on a busy or slow machine, so:
 
 Every timing test must still fail for the bug it was written for. When converting one, prove it by temporarily undoing the fix.
 
+### Before a version is tagged
+
+Push the release candidate to a branch named `release-check/<version>`. The Linux and Windows tests and
+the browser checks run there exactly as they do on main. Tag only after all of them pass.
+
 ## Style
 
 - Never panic on input. Use `get()` instead of indexing for input-derived indices, use checked/saturating arithmetic, and bound recursion.
@@ -94,8 +99,3 @@ Every timing test must still fail for the bug it was written for. When convertin
 ## Tester feedback
 
 Tester notes, screenshots and screen recordings are kept outside the repo, in a `ScormCraft-feedback/` folder next to the checkout (`docs/user-feedback/` is ignored by git). Plans and reports cite those files by name; summarize what a plan needs from them rather than committing the originals.
-
-### Before a version is tagged
-
-Push the release candidate to a branch named `release-check/<version>`. The Linux and Windows tests and
-the browser checks run there exactly as they do on main. Tag only after all of them pass.
