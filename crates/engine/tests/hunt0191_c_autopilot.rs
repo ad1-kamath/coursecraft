@@ -46,7 +46,6 @@ fn dd_course(
 }
 
 #[test]
-#[ignore = "M108 Part B b3: break-it hunt finding C6"]
 fn hunt0191_c_autopilot_fail_stuck_on_return_if_wrong_drag_drop() {
     let c = dd_course(
         serde_json::json!([{ "item": "card", "target": "box" }, { "item": "chip", "target": "decoy" }]),
@@ -69,7 +68,6 @@ fn hunt0191_c_autopilot_fail_stuck_on_return_if_wrong_drag_drop() {
 }
 
 #[test]
-#[ignore = "M108 Part B b3: break-it hunt finding C6"]
 fn hunt0191_c_autopilot_fail_stuck_on_two_items_one_shared_target() {
     let c = dd_course(
         serde_json::json!([{ "item": "card", "target": "box" }, { "item": "chip", "target": "box" }]),
@@ -92,7 +90,6 @@ fn hunt0191_c_autopilot_fail_stuck_on_two_items_one_shared_target() {
 }
 
 #[test]
-#[ignore = "M108 Part B b3: break-it hunt finding C5"]
 fn hunt0191_c_autopilot_stuck_on_freeform_with_bar_submit() {
     let c: Course = serde_json::from_value(serde_json::json!({
         "schema_version": 1,

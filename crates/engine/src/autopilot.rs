@@ -815,6 +815,17 @@ fn decide_next_inputs(
         return click_object_decision(active, obj_id);
     }
 
+    // 4b. A freeform question the learner has answered by clicking (step 4)
+    // still needs its Submit when Submit replaces navigation or the slide
+    // is the last one: without it the bar hides Next forever and the
+    // learner reads as stuck on a slide a learner could submit and leave.
+    // The Fail learner submits an empty answer at step 2 instead.
+    let nav_blocked = is_on_last_slide(player, slide)
+        || !(player.can_next() && player.effective_player().nav_available());
+    if nav_blocked && let Some(decision) = freeform_submit_decision(player, slide, active) {
+        return decision;
+    }
+
     // 5. If we are on the last slide in play order (and no timed trigger is still pending), finish cleanly.
     let elapsed = player.slide_elapsed_ms();
     let duration = player.slide_duration_ms();
@@ -867,7 +878,14 @@ fn decide_question_inputs(
     }
     if question.kind == QuestionKind::Freeform || question.correct_when.is_some() {
         let _ = active.manual_note_slides.insert(slide.id.clone());
-        return None;
+        if active.kind.want_correct() {
+            // The learner answers by clicking the slide's own objects
+            // (step 4). Submit happens later, only if navigation is
+            // blocked until then (see `freeform_submit_decision`).
+            return None;
+        }
+        // The Fail learner submits without clicking a choice: an
+        // untouched freeform answer grades incorrect.
     }
 
     let elapsed = player.slide_elapsed_ms();
@@ -891,6 +909,49 @@ fn decide_question_inputs(
     } else {
         inputs.push(Input::Submit);
     }
+    active.submitted_this_attempt = true;
+    Some(Decision::Inputs(inputs))
+}
+
+/// Submit a freeform question after the learner's clicks (step 4), for
+/// slides where navigation stays unavailable until the question is
+/// locked (typically the player bar's Submit) or the slide ends the play
+/// order. Mirrors the submit tail of `decide_question_inputs`.
+fn freeform_submit_decision(
+    player: &Player<'_>,
+    slide: &Slide,
+    active: &mut ActiveLearner,
+) -> Option<Decision> {
+    let question = slide.question.as_ref()?;
+    if question.kind != QuestionKind::Freeform && question.correct_when.is_none() {
+        return None;
+    }
+    if player.question_locked()
+        || player.base_clicks_prevented()
+        || active.submitted_this_attempt
+        || active.attempts_on_slide >= 3
+    {
+        return None;
+    }
+    let elapsed = player.slide_elapsed_ms();
+    let needed_ms = question_ready_ms(slide, question);
+    if elapsed < needed_ms {
+        return Some(Decision::Inputs(vec![Input::Tick {
+            ms: needed_ms.saturating_sub(elapsed),
+        }]));
+    }
+    let inputs = if let Some(submit_btn) = find_submit_button(player, slide) {
+        *active
+            .clicked_objects
+            .entry(submit_btn.clone())
+            .or_insert(0) += 1;
+        vec![Input::Click { object: submit_btn }]
+    } else if has_click_submit_trigger(slide) {
+        // Custom Submit exists but is not clickable yet; let other steps run.
+        return None;
+    } else {
+        vec![Input::Submit]
+    };
     active.submitted_this_attempt = true;
     Some(Decision::Inputs(inputs))
 }
@@ -1369,10 +1430,15 @@ fn build_question_inputs(
                     .map(|c| c.id.as_str())
                     .collect()
             } else {
+                // No incorrect choice to pick: pick one correct choice
+                // instead. An empty selection grades nothing (the player
+                // asks for an answer), which reads as stuck behind a
+                // Submit bar; one correct choice alone grades incorrect.
                 question
                     .choices
                     .iter()
                     .find(|c| !c.correct)
+                    .or_else(|| question.choices.first())
                     .map(|c| c.id.as_str())
                     .into_iter()
                     .collect()
@@ -1489,12 +1555,27 @@ fn build_question_inputs(
                         (o.frame.x + o.frame.w * 0.5, o.frame.y + o.frame.h * 0.5)
                     })
             };
+            // Only drops a learner could make: item and target on screen
+            // (visible, in their timing window) and the item not disabled.
+            // A hidden or disabled item refuses the drop, and submitting
+            // after only refused drops asks for an answer forever.
+            let drop_targets: Vec<String> = question
+                .drop_targets
+                .iter()
+                .filter(|t| is_object_clickable(player, &slide.objects, 0, t))
+                .cloned()
+                .collect();
             if want_correct {
                 question
                     .drag_items
                     .iter()
                     // A distractor belongs on no target, so a right answer leaves it be.
-                    .filter(|d| d.target.is_some())
+                    .filter(|d| {
+                        d.target
+                            .as_ref()
+                            .is_some_and(|target| drop_targets.contains(target))
+                            && is_object_clickable(player, &slide.objects, 0, &d.item)
+                    })
                     .map(|d| {
                         let target = d.target.clone().unwrap_or_default();
                         let (x, y) = centre(&target);
@@ -1507,58 +1588,94 @@ fn build_question_inputs(
                     })
                     .collect()
             } else {
-                // One item on a wrong target grades incorrect. Dropping every
-                // item on no target grades nothing: on a course whose player
-                // bar hides navigation until grading, that reads as stuck.
-                let wrong = question
-                    .drag_items
-                    .iter()
-                    .find(|d| d.target.is_none())
-                    .and_then(|d| {
-                        question
-                            .drop_targets
-                            .first()
-                            .or_else(|| question.drag_items.iter().find_map(|i| i.target.as_ref()))
-                            .map(|target| (d.item.clone(), target.clone()))
-                    })
-                    .or_else(|| {
-                        question.drag_items.iter().find_map(|d| {
-                            let own = d.target.as_ref()?;
-                            let target =
-                                question
-                                    .drop_targets
-                                    .iter()
-                                    .find(|t| *t != own)
-                                    .or_else(|| {
-                                        question
-                                            .drag_items
-                                            .iter()
-                                            .find_map(|i| i.target.as_ref().filter(|t| *t != own))
-                                    })?;
-                            Some((d.item.clone(), target.clone()))
-                        })
-                    });
-                match wrong {
-                    Some((item, target)) => {
-                        let (x, y) = centre(&target);
-                        vec![Input::DragDropped {
-                            item,
-                            target: Some(target),
-                            x,
-                            y,
-                        }]
-                    }
-                    None => question
+                // Pick a placement a learner could make that still grades
+                // incorrect at Submit. One wrong drop is not always
+                // enough: with `return_if_wrong` it goes straight home
+                // and nothing is left to grade, and two items that share
+                // one target have no wrong target to swap onto. So try
+                // the simple drops first (a distractor on a target, an
+                // item on a wrong target, a single item correctly placed
+                // while the rest stay off), simulating the placement
+                // rules, and take the first that leaves a wrong answer
+                // on the slide. Dropping every item on no target grades
+                // nothing, which reads as stuck behind a Submit bar.
+                let correct_target = |item: &str| {
+                    question
                         .drag_items
                         .iter()
-                        .map(|d| Input::DragDropped {
-                            item: d.item.clone(),
-                            target: None,
-                            x: 0.0,
-                            y: 0.0,
-                        })
-                        .collect(),
+                        .find(|d| d.item == item)
+                        .and_then(|d| d.target.clone())
+                };
+                let simulate = |seq: &[(String, String)]| {
+                    let mut drops = player.state().drops.clone();
+                    for (item, target) in seq {
+                        if question.return_if_wrong
+                            && correct_target(item).as_deref() != Some(target.as_str())
+                        {
+                            drops.remove(item);
+                        } else {
+                            if question.one_per_target {
+                                drops.retain(|other, sitting| other == item || sitting != target);
+                            }
+                            drops.insert(item.clone(), target.clone());
+                        }
+                    }
+                    drops
+                };
+                let grades = |drops: &BTreeMap<String, String>| {
+                    !drops.is_empty()
+                        && !question
+                            .drag_items
+                            .iter()
+                            .all(|d| d.is_right_on(drops.get(&d.item).map(String::as_str)))
+                };
+                let mut candidates: Vec<Vec<(String, String)>> = Vec::new();
+                for d in question
+                    .drag_items
+                    .iter()
+                    .filter(|d| is_object_clickable(player, &slide.objects, 0, &d.item))
+                {
+                    match &d.target {
+                        // A distractor on some target.
+                        None => {
+                            for target in &drop_targets {
+                                candidates.push(vec![(d.item.clone(), target.clone())]);
+                            }
+                        }
+                        Some(own) => {
+                            // The item on a wrong target, then correctly
+                            // placed while the rest stay off.
+                            for target in &drop_targets {
+                                if target != own {
+                                    candidates.push(vec![(d.item.clone(), target.clone())]);
+                                }
+                            }
+                            if drop_targets.contains(own) {
+                                candidates.push(vec![(d.item.clone(), own.clone())]);
+                            }
+                        }
+                    }
                 }
+                // No placement grades incorrect (every wrong drop goes
+                // home): fall back to any placement that still grades,
+                // rather than an empty submit that asks for an answer.
+                let picked = candidates
+                    .iter()
+                    .find(|seq| grades(&simulate(seq)))
+                    .or_else(|| candidates.iter().find(|seq| !simulate(seq).is_empty()));
+                picked.map_or_else(Vec::new, |seq| {
+                    seq.iter()
+                        .map(|(item, target)| {
+                            let (x, y) = centre(target);
+                            Input::DragDropped {
+                                item: item.clone(),
+                                target: Some(target.clone()),
+                                x,
+                                y,
+                            }
+                        })
+                        .collect()
+                })
             }
         }
         QuestionKind::WordBank => {
@@ -1872,7 +1989,50 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "M108 Part B b3: break-it hunt finding F3"]
+    fn m108_b3_fail_learner_grades_instead_of_stalling_when_no_wrong_answer_exists() {
+        // With the bar Submit on, an empty Fail answer is not graded (the
+        // player asks for an answer) and navigation stays hidden, so the
+        // learner reads as stuck. A multiple-response question where
+        // every choice is correct offers the Fail learner nothing wrong
+        // to pick; it must still submit something that grades.
+        let course: Course = serde_json::from_value(json!({
+            "schema_version": 1,
+            "id": "b3-fail-grade",
+            "title": "B3 Fail Grade",
+            "slide_size": { "w": 800, "h": 600 },
+            "player": { "show_submit": true },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Main",
+                "slides": [
+                    {
+                        "id": "s1", "title": "Q", "duration_ms": 5000,
+                        "question": {
+                            "kind": "multiple_response",
+                            "prompt": "Pick",
+                            "choices": [
+                                { "id": "a", "text": "A", "correct": true },
+                                { "id": "b", "text": "B", "correct": true }
+                            ],
+                            "points": 10,
+                            "attempts": 1
+                        }
+                    },
+                    { "id": "s2", "title": "Done", "duration_ms": 1000 }
+                ]
+            }]
+        }))
+        .expect("parse course");
+        let report = prove_course(&course, AutopilotOptions::default()).expect("prove course");
+        assert!(
+            report.passed && report.stuck_slides.is_empty(),
+            "{} | stuck: {:?}",
+            report.plain_summary(),
+            report.stuck_slides
+        );
+    }
+
+    #[test]
     fn hunt0191_f_fail_learner_skips_hidden_drag_item_when_choosing_a_wrong_answer() {
         // A legal drag-drop question may contain a hidden (or disabled) object
         // while a visible wrong drop is available: the fail learner should

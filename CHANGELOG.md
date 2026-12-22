@@ -15,6 +15,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - The player bar's Submit now grades the question when a conditional Submit trigger is skipped by its condition, instead of doing nothing.
 - Resuming a course no longer paints a drag item in its drop state when its drop was not saved; the item starts from its start state.
 - Validation now follows a question-bank draw slide's Show submit setting, so bank questions are neither flagged nor missed incorrectly.
+- Test course no longer reports freeform, drag-and-drop and similar questions as stuck when the player bar's Submit is on: its learners now answer those questions the way a learner could, including leaving a drag item correctly placed when a wrong drop would go straight home.
 
 ## 0.19.0
 
