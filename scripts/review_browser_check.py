@@ -24,10 +24,17 @@ def check(page, path):
 
     def tab_to(control):
         expect(control).to_be_enabled(timeout=30000)
-        for _ in range(30):
+        for _ in range(60):
             if control.evaluate("el => el === document.activeElement"):
                 return
-            page.keyboard.press("Tab")
+            # Towards the control: tabbing past the last one would leave the
+            # page for the toolbar of a browser that shows its window.
+            behind = control.evaluate("""el => {
+                const now = document.activeElement;
+                return !!now && now !== document.body &&
+                    !!(now.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING);
+            }""")
+            page.keyboard.press("Shift+Tab" if behind else "Tab")
         expect(control).to_be_focused()
 
     def press(control):
