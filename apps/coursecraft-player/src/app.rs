@@ -3467,15 +3467,19 @@ impl Playing {
                 playing.ended,
                 review_name_prompt,
             );
-            // While placing a pin the frames stay painted (so their spot is
-            // visible through the pin hole) but must not take the click.
+            // While placing a pin or during an active egui pointer gesture
+            // (pressing, dragging, or resizing a window or widget), the frames
+            // stay painted (so their spot is visible) but must not steal
+            // pointer moves or release from the canvas.
             let placing = playing.review.as_ref().is_some_and(|review| review.placing);
+            let pointer_blocked =
+                web_object_pointer_blocked(placing, egui_pointer_active(ui.ctx()));
             playing.web_objects.layout(
                 &playing.player,
                 &playing.view,
                 hide,
                 &playing.chrome_cutouts,
-                placing,
+                pointer_blocked,
             );
         }
 
@@ -3664,6 +3668,24 @@ pub(crate) fn should_hide_dom_overlays(
         || frame.awaiting_start
         || ended
         || frame.drawer_open()
+}
+
+/// Returns `true` when web-object `<iframe>` overlays must get
+/// `pointer-events: none` so clicks, drags, or pointer releases pass through
+/// to the canvas rather than being swallowed by the iframe's browsing context.
+#[cfg(any(target_arch = "wasm32", test))]
+const fn web_object_pointer_blocked(placing: bool, egui_pointer_active: bool) -> bool {
+    placing || egui_pointer_active
+}
+
+/// Whether egui currently owns an active pointer gesture (a dragged widget,
+/// held pointer button, or active touch that started on the canvas). Checking
+/// `pointer.any_down()` / `any_touches()` alongside `dragged_id()` blocks
+/// iframes immediately on `pointerdown`, before click-and-drag widgets (such
+/// as a window title bar) cross the drag threshold.
+#[cfg(any(target_arch = "wasm32", test))]
+fn egui_pointer_active(ctx: &egui::Context) -> bool {
+    ctx.dragged_id().is_some() || ctx.input(|i| i.pointer.any_down() || i.any_touches())
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
@@ -4437,6 +4459,126 @@ mod tests {
         let review = playing.review.as_mut().expect("review");
         review.pending_composer = Some(crate::review::PendingComposer::Close);
         assert!(!review.blocks_dom_overlays());
+    }
+
+    #[test]
+    fn rel0190_f8_web_object_pointer_blocked_while_dragging_review_window() {
+        // (a) Pure gate: normal interaction leaves web objects clickable;
+        // placing a pin or any active egui drag/resize blocks iframe pointers.
+        assert!(!web_object_pointer_blocked(false, false));
+        assert!(web_object_pointer_blocked(true, false));
+        assert!(web_object_pointer_blocked(false, true));
+        assert!(web_object_pointer_blocked(true, true));
+
+        // (b) Dragging an open composer window's title bar sets
+        // `ctx.dragged_id()` (blocking web-object pointers), moves the
+        // window's cutout in `chrome_cutouts`, and clears on pointer release.
+        let slides = serde_json::json!([{
+            "id": "s1", "title": "Slide 1", "duration_ms": 6000, "objects": []
+        }]);
+        let (mut playing, ctx) = rel0190_f8_started("f8-drag-window", slides);
+        playing
+            .review
+            .as_mut()
+            .expect("review")
+            .begin_new(rel0190_f8_pin());
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.0);
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.05);
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.10);
+
+        let window_cutout = |cutouts: &[[f32; 4]]| {
+            cutouts
+                .iter()
+                .copied()
+                .find(|r| r[2] > 100.0 && r[3] > 100.0)
+                .expect("composer window cutout")
+        };
+        let before = window_cutout(&playing.chrome_cutouts);
+        assert!(ctx.dragged_id().is_none());
+        assert!(!web_object_pointer_blocked(
+            false,
+            egui_pointer_active(&ctx)
+        ));
+
+        let title_pos = egui::pos2(before[0] + before[2] * 0.5, before[1] + 12.0);
+        let dragged_pos = egui::pos2(title_pos.x - 40.0, title_pos.y - 25.0);
+        let dragged_pos2 = egui::pos2(dragged_pos.x - 20.0, dragged_pos.y - 15.0);
+
+        // Press on the title bar blocks iframe pointers on the pointerdown
+        // frame itself, even before a click-and-drag title bar crosses the
+        // drag threshold into `dragged_id()`.
+        run_playing_frame(
+            &ctx,
+            &mut playing,
+            vec![
+                egui::Event::PointerMoved(title_pos),
+                egui::Event::PointerButton {
+                    pos: title_pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            0.15,
+        );
+        assert!(
+            web_object_pointer_blocked(false, egui_pointer_active(&ctx)),
+            "pressing the composer title bar must block iframe pointers on the pointerdown frame"
+        );
+
+        // Drag upward and leftward (where window_shadow has zero margin):
+        // crosses the drag threshold so `ctx.dragged_id()` becomes `Some`,
+        // and the next pointer move shifts the window's cutout.
+        run_playing_frame(
+            &ctx,
+            &mut playing,
+            vec![egui::Event::PointerMoved(dragged_pos)],
+            0.20,
+        );
+        assert!(
+            ctx.dragged_id().is_some(),
+            "dragging the composer title bar must set ctx.dragged_id()"
+        );
+        assert!(web_object_pointer_blocked(false, egui_pointer_active(&ctx)));
+
+        run_playing_frame(
+            &ctx,
+            &mut playing,
+            vec![egui::Event::PointerMoved(dragged_pos2)],
+            0.25,
+        );
+        assert!(
+            ctx.dragged_id().is_some(),
+            "continuing to drag must keep ctx.dragged_id() set"
+        );
+        assert!(web_object_pointer_blocked(false, egui_pointer_active(&ctx)));
+        let during = window_cutout(&playing.chrome_cutouts);
+        assert!(
+            during[0] < before[0] - 10.0 && during[1] < before[1] - 10.0,
+            "dragging must move the composer cutout upward/leftward: before={before:?}, during={during:?}"
+        );
+
+        // Releasing clears both `dragged_id()` and `egui_pointer_active` so
+        // web objects become interactive again immediately.
+        run_playing_frame(
+            &ctx,
+            &mut playing,
+            vec![egui::Event::PointerButton {
+                pos: dragged_pos2,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            0.30,
+        );
+        assert!(
+            ctx.dragged_id().is_none(),
+            "releasing the pointer must clear ctx.dragged_id()"
+        );
+        assert!(
+            !web_object_pointer_blocked(false, egui_pointer_active(&ctx)),
+            "releasing the pointer must unblock iframe pointers"
+        );
     }
 
     #[test]
