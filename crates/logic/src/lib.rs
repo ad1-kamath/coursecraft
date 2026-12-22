@@ -2587,15 +2587,17 @@ impl<'c> Player<'c> {
         let Some(question) = self.current_slide().and_then(|s| s.question.as_ref()) else {
             return false;
         };
-        let feedback = [
-            &question.correct_layer,
-            &question.incorrect_layer,
-            &question.try_again_layer,
-        ];
-        !feedback
+        let by_choice = question
+            .choices
+            .iter()
+            .filter_map(|c| c.feedback_layer.as_ref())
+            .chain(question.object_feedback.iter().map(|f| &f.layer));
+        let mut feedback = [&question.correct_layer, &question.incorrect_layer]
             .into_iter()
             .flatten()
-            .any(|layer| self.st.visible_layers.contains(layer))
+            .chain(by_choice)
+            .chain(question.try_again_layer.iter());
+        !feedback.any(|layer| self.st.visible_layers.contains(layer))
     }
 
     /// Set the playback speed. Snaps to the nearest of 0.5, 0.75, 1, 1.25, 1.5

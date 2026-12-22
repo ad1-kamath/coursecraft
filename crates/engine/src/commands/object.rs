@@ -1196,7 +1196,13 @@ pub(super) fn remove_empty_group_records(slide: &mut Slide) -> Vec<String> {
 fn cleanup_empty_groups_and_triggers(s: &mut Session, sid: &str) -> Result<usize> {
     let removed_groups = {
         let slide = slide_mut(s, sid)?;
-        remove_empty_group_records(slide)
+        let removed = remove_empty_group_records(slide);
+        if let Some(question) = slide.question.as_mut() {
+            question
+                .object_feedback
+                .retain(|entry| !removed.contains(&entry.object));
+        }
+        removed
     };
     if removed_groups.is_empty() {
         return Ok(0);

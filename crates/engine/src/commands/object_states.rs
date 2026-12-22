@@ -927,7 +927,7 @@ pub(super) fn object_delete(s: &mut Session, p: &Json) -> Result<Json> {
             }
             question
                 .object_feedback
-                .retain(|entry| entry.object != *oid);
+                .retain(|entry| entry.object != *oid && !removed_groups.contains(&entry.object));
         }
         // Deleting a panel releases every child in the same undo step.
         if is_panel {

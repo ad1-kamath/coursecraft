@@ -23096,3 +23096,165 @@ fn text_set_fill_fills_text_boxes_and_shapes_in_one_undo_step() {
         .is_err()
     );
 }
+
+#[test]
+fn rel0190_f3_freeform_object_feedback_survives_duplicate_kind_switch_ungroup_and_delete() {
+    fn session() -> Session {
+        let course: coursecraft_course::Course = serde_json::from_value(json!({
+            "schema_version": 1,
+            "id": "rel0190-f3",
+            "title": "Feedback Picks",
+            "slide_size": { "w": 1280, "h": 720 },
+            "variables": [{ "name": "done", "value": false }],
+            "scenes": [{
+                "id": "sc1",
+                "title": "Main",
+                "slides": [{
+                    "id": "slide1",
+                    "title": "Pick one",
+                    "duration_ms": 5000,
+                    "groups": [
+                        { "id": "grp", "interactive": true },
+                        { "id": "solo_grp", "interactive": true },
+                        { "id": "del_grp", "interactive": true }
+                    ],
+                    "objects": [
+                        { "id": "pick", "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" }, "frame": { "x": 0, "y": 0, "w": 80, "h": 80 }, "states": [{ "name": "selected" }] },
+                        { "id": "ga", "group": "grp", "kind": { "type": "shape", "shape": "rectangle", "fill": "#223344" }, "frame": { "x": 120, "y": 0, "w": 80, "h": 80 } },
+                        { "id": "gb", "group": "grp", "kind": { "type": "shape", "shape": "rectangle", "fill": "#334455" }, "frame": { "x": 220, "y": 0, "w": 80, "h": 80 } },
+                        { "id": "solo_a", "group": "solo_grp", "kind": { "type": "shape", "shape": "rectangle", "fill": "#445566" }, "frame": { "x": 320, "y": 0, "w": 80, "h": 80 } },
+                        { "id": "del_a", "group": "del_grp", "kind": { "type": "shape", "shape": "rectangle", "fill": "#556677" }, "frame": { "x": 420, "y": 0, "w": 80, "h": 80 } }
+                    ],
+                    "layers": [
+                        { "id": "fb1", "name": "One" },
+                        { "id": "fb2", "name": "Two" },
+                        { "id": "fb3", "name": "Three" },
+                        { "id": "fb4", "name": "Four" }
+                    ],
+                    "question": {
+                        "kind": "freeform",
+                        "prompt": "Pick.",
+                        "choices": [],
+                        "attempts": 2,
+                        "correct_when": { "compare": { "variable": "done", "op": "eq", "value": true } },
+                        "object_feedback": [
+                            { "object": "pick", "layer": "fb1" },
+                            { "object": "grp", "layer": "fb2" },
+                            { "object": "solo_grp", "layer": "fb3" },
+                            { "object": "del_grp", "layer": "fb4" }
+                        ]
+                    }
+                }, {
+                    "id": "slide2",
+                    "title": "Done",
+                    "duration_ms": 1000
+                }]
+            }]
+        }))
+        .expect("parse freeform feedback course");
+        assert!(course.is_playable(), "{:?}", course.first_error());
+        Session::new(course)
+    }
+    fn feedback_objects(s: &Session, slide_id: &str) -> Vec<String> {
+        s.course
+            .slide(slide_id)
+            .expect("slide")
+            .question
+            .as_ref()
+            .expect("question")
+            .object_feedback
+            .iter()
+            .map(|entry| entry.object.clone())
+            .collect()
+    }
+
+    // Duplicating remaps every object, group and layer id.
+    let mut s = session();
+    let copy_id = ok(&mut s, "slide.duplicate", json!({ "slide": "slide1" }))["id"]
+        .as_str()
+        .expect("copy id")
+        .to_owned();
+    let copied = s.course.slide(&copy_id).expect("copied slide");
+    let copied_q = copied.question.as_ref().expect("copied question");
+    assert_eq!(copied_q.object_feedback.len(), 4);
+    for entry in &copied_q.object_feedback {
+        assert!(
+            copied.object(&entry.object).is_some()
+                || copied.interactive_group(&entry.object).is_some(),
+            "copied entry {:?} must name a copied object or group",
+            entry.object
+        );
+        assert!(
+            copied.layer(&entry.layer).is_some(),
+            "copied entry layer {:?} must be a copied layer",
+            entry.layer
+        );
+        assert!(!["pick", "grp", "solo_grp", "del_grp"].contains(&entry.object.as_str()));
+        assert!(!["fb1", "fb2", "fb3", "fb4"].contains(&entry.layer.as_str()));
+    }
+    assert!(s.course.is_playable(), "{:?}", s.course.first_error());
+
+    // Switching kind clears the freeform-only feedback.
+    let mut s = session();
+    ok(
+        &mut s,
+        "question.set_kind",
+        json!({ "slide": "slide1", "kind": "multiple_choice" }),
+    );
+    assert!(feedback_objects(&s, "slide1").is_empty());
+
+    // Ungrouping drops the group's entry only.
+    let mut s = session();
+    ok(
+        &mut s,
+        "object.ungroup",
+        json!({ "slide": "slide1", "objects": ["solo_a"] }),
+    );
+    let remaining = feedback_objects(&s, "slide1");
+    assert_eq!(remaining.len(), 3, "{remaining:?}");
+    assert!(!remaining.iter().any(|id| id == "solo_grp"));
+
+    // Deleting a group's last member drops the group's entry only.
+    let mut s = session();
+    ok(
+        &mut s,
+        "object.delete",
+        json!({ "slide": "slide1", "object": "del_a" }),
+    );
+    let remaining = feedback_objects(&s, "slide1");
+    assert_eq!(remaining.len(), 3, "{remaining:?}");
+    assert!(!remaining.iter().any(|id| id == "del_grp"));
+
+    // A choice's feedback layer is remapped on duplicate too.
+    let mut s = {
+        let mut s = session();
+        let slide = s.course.slide_mut("slide1").expect("slide1");
+        let question = slide.question.as_mut().expect("question");
+        question.kind = coursecraft_course::QuestionKind::MultipleChoice;
+        question.correct_when = None;
+        question.object_feedback.clear();
+        question.choices = vec![
+            serde_json::from_value(json!({
+                "id": "a", "text": "A", "correct": true, "feedback_layer": "fb1"
+            }))
+            .expect("choice a"),
+            serde_json::from_value(json!({ "id": "b", "text": "B" })).expect("choice b"),
+        ];
+        assert!(s.course.is_playable(), "{:?}", s.course.first_error());
+        s
+    };
+    let copy_id = ok(&mut s, "slide.duplicate", json!({ "slide": "slide1" }))["id"]
+        .as_str()
+        .expect("copy id")
+        .to_owned();
+    let copied = s.course.slide(&copy_id).expect("copied slide");
+    let copied_q = copied.question.as_ref().expect("copied question");
+    let feedback = copied_q
+        .choices
+        .iter()
+        .find_map(|c| c.feedback_layer.as_ref())
+        .expect("choice feedback layer");
+    assert_ne!(feedback, "fb1");
+    assert!(copied.layer(feedback).is_some());
+    assert!(s.course.is_playable(), "{:?}", s.course.first_error());
+}

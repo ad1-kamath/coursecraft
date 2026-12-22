@@ -75,6 +75,8 @@ Review and comments: Publish › For review makes one `review.html` that reviewe
 - A Storyline line motion path that ends where the object sits now brings it back there instead of moving it away by the same distance.
 - A Storyline layer set not to hide other slide layers keeps them shown when it opens.
 - Storyline feedback titles and texts the author moved or resized keep their own place on the feedback layer, and a title on two lines no longer gains an empty line between them.
+- Duplicating a slide with per-choice feedback now points each choice at the copy's own feedback layer instead of the original slide's moved layer.
+- Test course no longer reports a drag-and-drop question as stuck for the Fail learner: that learner now drops an item on a wrong target, so the question is graded instead of left unanswered.
 
 ## 0.18.0
 

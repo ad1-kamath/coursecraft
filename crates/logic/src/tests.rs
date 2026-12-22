@@ -5479,6 +5479,126 @@ fn the_bar_submit_grades_and_gives_way_to_navigation() {
 }
 
 #[test]
+fn rel0190_f3_bar_submit_waits_while_a_choice_feedback_layer_is_visible() {
+    let mut c = true_false_course();
+    c.player.show_submit = true;
+    {
+        let slide = c.slide_mut("s-quiz").expect("quiz slide");
+        slide.layers.push(
+            serde_json::from_value(serde_json::json!({ "id": "fb-false", "name": "Not quite" }))
+                .expect("a layer"),
+        );
+        let question = slide.question.as_mut().expect("question");
+        question.correct_layer = None;
+        question.incorrect_layer = None;
+        question.try_again_layer = None;
+        for choice in &mut question.choices {
+            if choice.id == "false" {
+                choice.feedback_layer = Some("fb-false".into());
+            }
+        }
+    }
+    let mut p = open_quiz(&c);
+    assert!(p.can_submit());
+    p.handle(&Input::SelectChoice {
+        choice: "false".into(),
+    });
+    let fx = p.handle(&Input::Submit);
+    assert_eq!(answered(&fx), Some((false, Some(1))), "{fx:?}");
+    assert!(
+        p.state().visible_layers.iter().any(|l| l == "fb-false"),
+        "{fx:?}"
+    );
+    assert!(
+        !p.can_submit(),
+        "submit must wait while the choice feedback layer is visible"
+    );
+    let fx = p.handle(&Input::Submit);
+    assert_eq!(
+        answered(&fx),
+        None,
+        "a second submit must not burn another attempt: {fx:?}"
+    );
+    assert_eq!(
+        p.state()
+            .answers
+            .get("s-quiz")
+            .map(|a| (a.correct, a.attempts)),
+        Some((false, 1))
+    );
+}
+
+#[test]
+fn rel0190_f3_bar_submit_waits_while_a_freeform_object_feedback_layer_is_visible() {
+    let mut c = quiz_with(serde_json::json!({
+        "kind": "freeform",
+        "prompt": "",
+        "choices": [],
+        "attempts": 2,
+        "correct_when": { "object_state": { "object": "b", "state": "selected", "is": true } },
+        "object_feedback": [{ "object": "a", "layer": "fb-a" }]
+    }));
+    c.player.show_submit = true;
+    add_objects(
+        &mut c,
+        serde_json::json!([
+            { "id": "a", "kind": { "type": "shape", "shape": "rectangle", "fill": "#D31145" },
+              "frame": { "x": 10, "y": 10, "w": 100, "h": 100 },
+              "states": [{ "name": "selected", "fill": "#333D47" }] },
+            { "id": "b", "kind": { "type": "shape", "shape": "rectangle", "fill": "#D31145" },
+              "frame": { "x": 200, "y": 10, "w": 100, "h": 100 },
+              "states": [{ "name": "selected", "fill": "#333D47" }] }
+        ]),
+    );
+    {
+        let slide = c.slide_mut("s-quiz").expect("quiz slide");
+        slide.layers.push(
+            serde_json::from_value(serde_json::json!({ "id": "fb-a", "name": " feedback" }))
+                .expect("a layer"),
+        );
+        slide.triggers.push(Trigger {
+            action: Action::ChangeState {
+                object: "a".into(),
+                state: "selected".into(),
+            },
+            when: Event::Click { object: "a".into() },
+            condition: None,
+            disabled: false,
+        });
+        let question = slide.question.as_mut().expect("question");
+        question.correct_layer = None;
+        question.incorrect_layer = None;
+        question.try_again_layer = None;
+    }
+    let mut p = open_quiz(&c);
+    assert!(p.can_submit());
+    p.handle(&Input::Click { object: "a".into() });
+    let fx = p.handle(&Input::Submit);
+    assert_eq!(answered(&fx), Some((false, Some(1))), "{fx:?}");
+    assert!(
+        p.state().visible_layers.iter().any(|l| l == "fb-a"),
+        "{fx:?}"
+    );
+    assert!(
+        !p.can_submit(),
+        "submit must wait while the freeform feedback layer is visible"
+    );
+    let fx = p.handle(&Input::Submit);
+    assert_eq!(
+        answered(&fx),
+        None,
+        "a second submit must not burn another attempt: {fx:?}"
+    );
+    assert_eq!(
+        p.state()
+            .answers
+            .get("s-quiz")
+            .map(|a| (a.correct, a.attempts)),
+        Some((false, 1))
+    );
+}
+
+#[test]
 fn drag_drop_grading_requires_every_item_on_its_target() {
     let c = drag_course(serde_json::json!({}));
     let mut p = open_quiz(&c);

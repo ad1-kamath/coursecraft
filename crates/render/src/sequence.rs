@@ -114,10 +114,16 @@ pub fn split_parts(item: &DrawItem, seq: Sequence) -> Option<Vec<DrawItem>> {
             let mut part = item.clone();
             let kept = only_part(runs, &unit, k);
             match &mut part.visual {
-                Visual::Text { runs, outline, .. } => {
+                Visual::Text {
+                    runs,
+                    outline,
+                    fill,
+                    ..
+                } => {
                     *runs = kept;
                     if k > 0 {
                         *outline = None;
+                        *fill = None;
                     }
                 }
                 Visual::Shape {
@@ -269,6 +275,26 @@ mod tests {
             assert_eq!(all, "First line\n\nSecond line\nThird");
         }
         assert!(split_parts(&item, Sequence::AsOne).is_none());
+    }
+
+    #[test]
+    fn rel0190_f3_sequenced_filled_text_paints_its_fill_only_on_the_first_part() {
+        let mut item = text_item("First line\nSecond line\nThird");
+        if let Visual::Text { fill, .. } = &mut item.visual {
+            *fill = Some(egui::Color32::from_rgb(255, 0, 0));
+        } else {
+            panic!("expected Visual::Text");
+        }
+        let parts = split_parts(&item, Sequence::ByParagraph).expect("parts");
+        assert_eq!(parts.len(), 3);
+        for (k, part) in parts.iter().enumerate() {
+            match &part.visual {
+                Visual::Text { fill, .. } => {
+                    assert_eq!(fill.is_some(), k == 0, "part {k} fill presence");
+                }
+                _ => panic!("expected Visual::Text"),
+            }
+        }
     }
 
     #[test]

@@ -1479,36 +1479,88 @@ fn build_question_inputs(
                 vec![Input::HotspotClicked { x: 0.0, y: 0.0 }]
             }
         }
-        QuestionKind::DragDrop => question
-            .drag_items
-            .iter()
-            // A distractor belongs on no target, so a right answer leaves it be.
-            .filter(|d| !want_correct || d.target.is_some())
-            .map(|d| {
-                if want_correct {
-                    let (x, y) = slide
-                        .objects
+        QuestionKind::DragDrop => {
+            let centre = |target: &str| {
+                slide
+                    .objects
+                    .iter()
+                    .find(|o| o.id == target)
+                    .map_or((0.0, 0.0), |o| {
+                        (o.frame.x + o.frame.w * 0.5, o.frame.y + o.frame.h * 0.5)
+                    })
+            };
+            if want_correct {
+                question
+                    .drag_items
+                    .iter()
+                    // A distractor belongs on no target, so a right answer leaves it be.
+                    .filter(|d| d.target.is_some())
+                    .map(|d| {
+                        let target = d.target.clone().unwrap_or_default();
+                        let (x, y) = centre(&target);
+                        Input::DragDropped {
+                            item: d.item.clone(),
+                            target: d.target.clone(),
+                            x,
+                            y,
+                        }
+                    })
+                    .collect()
+            } else {
+                // One item on a wrong target grades incorrect. Dropping every
+                // item on no target grades nothing: on a course whose player
+                // bar hides navigation until grading, that reads as stuck.
+                let wrong = question
+                    .drag_items
+                    .iter()
+                    .find(|d| d.target.is_none())
+                    .and_then(|d| {
+                        question
+                            .drop_targets
+                            .first()
+                            .or_else(|| question.drag_items.iter().find_map(|i| i.target.as_ref()))
+                            .map(|target| (d.item.clone(), target.clone()))
+                    })
+                    .or_else(|| {
+                        question.drag_items.iter().find_map(|d| {
+                            let own = d.target.as_ref()?;
+                            let target =
+                                question
+                                    .drop_targets
+                                    .iter()
+                                    .find(|t| *t != own)
+                                    .or_else(|| {
+                                        question
+                                            .drag_items
+                                            .iter()
+                                            .find_map(|i| i.target.as_ref().filter(|t| *t != own))
+                                    })?;
+                            Some((d.item.clone(), target.clone()))
+                        })
+                    });
+                match wrong {
+                    Some((item, target)) => {
+                        let (x, y) = centre(&target);
+                        vec![Input::DragDropped {
+                            item,
+                            target: Some(target),
+                            x,
+                            y,
+                        }]
+                    }
+                    None => question
+                        .drag_items
                         .iter()
-                        .find(|o| d.target.as_ref() == Some(&o.id))
-                        .map_or((0.0, 0.0), |o| {
-                            (o.frame.x + o.frame.w * 0.5, o.frame.y + o.frame.h * 0.5)
-                        });
-                    Input::DragDropped {
-                        item: d.item.clone(),
-                        target: d.target.clone(),
-                        x,
-                        y,
-                    }
-                } else {
-                    Input::DragDropped {
-                        item: d.item.clone(),
-                        target: None,
-                        x: 0.0,
-                        y: 0.0,
-                    }
+                        .map(|d| Input::DragDropped {
+                            item: d.item.clone(),
+                            target: None,
+                            x: 0.0,
+                            y: 0.0,
+                        })
+                        .collect(),
                 }
-            })
-            .collect(),
+            }
+        }
         QuestionKind::WordBank => {
             let blanks = question.word_bank_blanks().len();
             let bank = question.word_bank_words();
@@ -1751,6 +1803,72 @@ mod tests {
             Some(false),
             "the fail learner still grades incorrect"
         );
+    }
+
+    #[test]
+    fn rel0190_f3_test_course_fail_learner_drops_a_drag_item_on_a_wrong_target() {
+        let dd_course = |drag_items: serde_json::Value, drop_targets: serde_json::Value| {
+            serde_json::from_value(json!({
+                "schema_version": 1,
+                "id": "dd-fail",
+                "title": "DD Fail",
+                "slide_size": { "w": 1280, "h": 720 },
+                "player": { "show_submit": true },
+                "scenes": [{
+                    "id": "sc1",
+                    "title": "Main",
+                    "slides": [
+                        {
+                            "id": "s1",
+                            "title": "Sort",
+                            "duration_ms": 5000,
+                            "objects": [
+                                { "id": "card", "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" }, "frame": { "x": 0, "y": 0, "w": 80, "h": 80 } },
+                                { "id": "chip", "kind": { "type": "shape", "shape": "rectangle", "fill": "#223344" }, "frame": { "x": 0, "y": 120, "w": 80, "h": 80 } },
+                                { "id": "box", "kind": { "type": "shape", "shape": "rectangle", "fill": "#334455" }, "frame": { "x": 300, "y": 0, "w": 120, "h": 120 } },
+                                { "id": "decoy", "kind": { "type": "shape", "shape": "rectangle", "fill": "#445566" }, "frame": { "x": 500, "y": 0, "w": 120, "h": 120 } }
+                            ],
+                            "question": {
+                                "kind": "drag_drop",
+                                "prompt": "Sort the cards.",
+                                "choices": [],
+                                "drag_items": drag_items,
+                                "drop_targets": drop_targets,
+                                "points": 10,
+                                "attempts": 1
+                            }
+                        },
+                        { "id": "s2", "title": "Done", "duration_ms": 1000 }
+                    ]
+                }]
+            }))
+            .expect("parse drag-drop course")
+        };
+
+        // Two items, two targets: the fail learner swaps one onto a wrong target.
+        // One item plus a distractor: the fail learner drops the distractor on a target.
+        for (drag_items, drop_targets) in [
+            (
+                json!([{ "item": "card", "target": "box" }, { "item": "chip", "target": "decoy" }]),
+                json!(["box", "decoy"]),
+            ),
+            (
+                json!([{ "item": "card", "target": "box" }, { "item": "chip" }]),
+                json!(["box"]),
+            ),
+        ] {
+            let course: Course = dd_course(drag_items, drop_targets);
+            assert!(course.is_playable(), "{:?}", course.first_error());
+            let report = prove_course(&course, AutopilotOptions::default()).expect("prove dd");
+            assert!(
+                report.passed,
+                "both learners complete: {} | stuck: {:?}",
+                report.plain_summary(),
+                report.stuck_slides
+            );
+            assert_eq!(report.fail_outcome, LearnerOutcome::Passed);
+            assert!(report.stuck_slides.is_empty(), "{:?}", report.stuck_slides);
+        }
     }
 
     #[test]

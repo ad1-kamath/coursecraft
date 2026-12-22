@@ -4730,6 +4730,7 @@ fn copy_slide(
                 question.hotspot_image = None;
             }
         }
+        remap_question_feedback(question, &layer_map, &trigger_targets);
         remap_question_objects(question, &object_map);
         question.drag_items.retain_mut(|drag| {
             let target = drag.target.as_ref().map(|t| object_map.get(t));
@@ -4776,6 +4777,37 @@ fn remap_question_objects(question: &mut Question, object_map: &BTreeMap<String,
     for choice in &mut question.choices {
         remap(&mut choice.object);
     }
+}
+
+/// Point feedback by choice at the copied layers, and a freeform question's
+/// per-object feedback at the copied objects (or groups) and layers. Entries
+/// whose object or layer did not copy are dropped.
+fn remap_question_feedback(
+    question: &mut Question,
+    layer_map: &BTreeMap<String, String>,
+    trigger_targets: &BTreeMap<String, String>,
+) {
+    for choice in &mut question.choices {
+        if let Some(layer) = &mut choice.feedback_layer {
+            *layer = layer_map.get(layer).cloned().unwrap_or_default();
+            if layer.is_empty() {
+                choice.feedback_layer = None;
+            }
+        }
+    }
+    question.object_feedback.retain_mut(|entry| {
+        match (
+            trigger_targets.get(&entry.object),
+            layer_map.get(&entry.layer),
+        ) {
+            (Some(object), Some(layer)) => {
+                entry.object = object.clone();
+                entry.layer = layer.clone();
+                true
+            }
+            _ => false,
+        }
+    });
 }
 
 fn insert_slide_after(
