@@ -190,19 +190,23 @@ fn check_wasm() -> bool {
     cargo(&args)
 }
 
+fn target_installed(target: &str) -> bool {
+    let rustup = std::env::var("RUSTUP").unwrap_or_else(|_| "rustup".into());
+    Command::new(&rustup)
+        .args(["target", "list", "--installed"])
+        .output()
+        .map(|out| String::from_utf8_lossy(&out.stdout).contains(target))
+        .unwrap_or(false)
+}
+
 /// Lint the web player on `wasm32-unknown-unknown`, where the native
 /// clippy pass cannot see its code. Skipped (with a note, not a failure)
 /// when the target is not installed, so a machine without the wasm
 /// toolchain can still run `ci`.
-fn lint_player_wasm() -> bool {
-    let rustup = std::env::var("RUSTUP").unwrap_or_else(|_| "rustup".into());
-    let installed = Command::new(&rustup)
-        .args(["target", "list", "--installed"])
-        .output()
-        .map(|out| String::from_utf8_lossy(&out.stdout).contains("wasm32-unknown-unknown"))
-        .unwrap_or(false);
-    if !installed {
+fn lint_player_wasm(skipped: &mut Vec<String>) -> bool {
+    if !target_installed("wasm32-unknown-unknown") {
         println!("ci: skipping wasm32 clippy for coursecraft-player (target not installed)");
+        skipped.push("wasm32 clippy for coursecraft-player (target not installed)".to_owned());
         return true;
     }
     cargo(&[
@@ -215,6 +219,194 @@ fn lint_player_wasm() -> bool {
         "-D",
         "warnings",
     ])
+}
+
+const WINDOWS_CLIPPY_TARGET: &str = "x86_64-pc-windows-gnu";
+const LINUX_CLIPPY_TARGET: &str = "x86_64-unknown-linux-gnu";
+
+/// Crates linted for `x86_64-pc-windows-gnu`: every workspace crate that can
+/// be checked for that target from a Mac or Linux without a Windows C
+/// toolchain. Probed crate by crate before this list was written; crates
+/// whose Windows-only code the native pass on a Mac or Linux runner cannot
+/// see (the desktop app, the CLI, the MCP server, playback, transcription)
+/// are all here.
+const WINDOWS_CLIPPY_CRATES: &[&str] = &[
+    "coursecraft-scorm",
+    "coursecraft-spell",
+    "coursecraft-icons",
+    "coursecraft-xapi",
+    "coursecraft-codecs",
+    "coursecraft-course",
+    "coursecraft-strict-lms",
+    "coursecraft-video",
+    "coursecraft-logic",
+    "coursecraft-media",
+    "coursecraft-playback",
+    "coursecraft-open-fonts",
+    "coursecraft-render",
+    "coursecraft-ai",
+    "coursecraft-format",
+    "coursecraft-pptx",
+    "coursecraft-story",
+    "coursecraft-scorm-import",
+    "coursecraft-lms",
+    "coursecraft-lti",
+    "coursecraft-publish",
+    "coursecraft-export",
+    "coursecraft-engine",
+    "coursecraft-ui-egui",
+    "coursecraft-control",
+    "coursecraft-kokoro",
+    "coursecraft-transcribe",
+    "coursecraft-cli",
+    "coursecraft-mcp",
+    "coursecraft",
+    "coursecraft-lti-server",
+    "xtask",
+];
+
+/// Workspace crates left out of the Windows pass, with the reason. Read by
+/// the tests (which hold the two lists to the full workspace) rather than at
+/// runtime, so it is kept as documentation next to the linted list.
+#[allow(dead_code)]
+const WINDOWS_CLIPPY_EXCLUDED: &[(&str, &str)] = &[
+    (
+        "coursecraft-player",
+        "web player, only built for wasm32 (linted above)",
+    ),
+    (
+        "coursecraft-strict-lms-wasm",
+        "wasm-bindgen bundle, only built for wasm32",
+    ),
+];
+
+/// Crates linted for `x86_64-unknown-linux-gnu` from a non-Linux machine:
+/// the crates that check without Linux system libraries or a Linux C
+/// compiler. Probed crate by crate before this list was written.
+const LINUX_CLIPPY_CRATES: &[&str] = &[
+    "coursecraft-scorm",
+    "coursecraft-spell",
+    "coursecraft-icons",
+    "coursecraft-xapi",
+    "coursecraft-codecs",
+    "coursecraft-course",
+    "coursecraft-strict-lms",
+    "coursecraft-video",
+    "coursecraft-logic",
+    "coursecraft-media",
+    "coursecraft-open-fonts",
+    "coursecraft-ai",
+    "coursecraft-format",
+    "coursecraft-pptx",
+    "coursecraft-story",
+    "coursecraft-scorm-import",
+    "coursecraft-lms",
+    "coursecraft-publish",
+    "coursecraft-engine",
+    "coursecraft-kokoro",
+];
+
+/// Workspace crates left out of the Linux pass, with the reason. Read by the
+/// tests rather than at runtime, like `WINDOWS_CLIPPY_EXCLUDED`.
+#[allow(dead_code)]
+const LINUX_CLIPPY_EXCLUDED: &[(&str, &str)] = &[
+    (
+        "coursecraft-playback",
+        "needs the Linux ALSA library (cpal, via pkg-config)",
+    ),
+    (
+        "coursecraft-render",
+        "needs the Linux ALSA library (cpal, via pkg-config)",
+    ),
+    (
+        "coursecraft-export",
+        "needs the Linux ALSA library (cpal, via pkg-config)",
+    ),
+    (
+        "coursecraft-ui-egui",
+        "needs the Linux ALSA library (cpal, via pkg-config)",
+    ),
+    (
+        "coursecraft-control",
+        "needs the Linux ALSA library (cpal, via pkg-config)",
+    ),
+    (
+        "coursecraft-cli",
+        "needs the Linux ALSA library (cpal, via pkg-config)",
+    ),
+    (
+        "coursecraft-mcp",
+        "needs the Linux ALSA library (cpal, via pkg-config)",
+    ),
+    (
+        "coursecraft",
+        "needs a Linux C compiler and the Linux ALSA library",
+    ),
+    ("coursecraft-lti", "needs a Linux C compiler (ring)"),
+    ("coursecraft-lti-server", "needs a Linux C compiler (ring)"),
+    (
+        "coursecraft-transcribe",
+        "needs a Linux C compiler (whisper)",
+    ),
+    ("xtask", "needs a Linux C compiler (ring)"),
+    (
+        "coursecraft-player",
+        "web player, only built for wasm32 (linted above)",
+    ),
+    (
+        "coursecraft-strict-lms-wasm",
+        "wasm-bindgen bundle, only built for wasm32",
+    ),
+];
+
+/// Whether the host running `ci` is already that platform, so the native
+/// pass above has seen the same `cfg` code and a second pass would only
+/// repeat it.
+fn host_is_platform(target: &str) -> bool {
+    match target {
+        WINDOWS_CLIPPY_TARGET => cfg!(target_os = "windows"),
+        LINUX_CLIPPY_TARGET => cfg!(all(target_os = "linux", target_arch = "x86_64")),
+        _ => false,
+    }
+}
+
+/// Lint `crates` for `target` with `-D warnings`. Skipped (with one plain
+/// line, not a failure) when the target is not installed or the host is
+/// already that platform; the skip is recorded for the summary at the end
+/// of `ci`, so a green run never hides what was not checked.
+fn lint_cross(target: &str, crates: &[&str], skipped: &mut Vec<String>) -> bool {
+    if host_is_platform(target) {
+        println!(
+            "ci: skipping {target} clippy (already covered by the native pass on this platform)"
+        );
+        skipped.push(format!(
+            "{target} clippy (already covered by the native pass on this platform)"
+        ));
+        return true;
+    }
+    if !target_installed(target) {
+        println!("ci: skipping {target} clippy (target not installed)");
+        skipped.push(format!("{target} clippy (target not installed)"));
+        return true;
+    }
+    let mut args = vec!["clippy"];
+    for c in crates {
+        args.extend(["-p", c]);
+    }
+    args.extend(["--target", target, "--", "-D", "warnings"]);
+    cargo(&args)
+}
+
+fn format_skipped_platform_passes(skipped: &[String]) -> String {
+    if skipped.is_empty() {
+        "ci: platform passes skipped: none".to_owned()
+    } else {
+        format!("ci: platform passes skipped: {}", skipped.join(", "))
+    }
+}
+
+fn print_skipped_platform_passes(skipped: &[String]) {
+    println!("{}", format_skipped_platform_passes(skipped));
 }
 
 /// Dependencies copied whole by `dep-src`.
@@ -1141,7 +1333,8 @@ fn main() -> ExitCode {
             }
         },
         "ci" => {
-            cargo(&["fmt", "--all", "--check"])
+            let mut skipped: Vec<String> = Vec::new();
+            let ok = cargo(&["fmt", "--all", "--check"])
                 && cargo(&[
                     "clippy",
                     "--workspace",
@@ -1159,7 +1352,11 @@ fn main() -> ExitCode {
                     .map_err(|e| eprintln!("story-model: {e}"))
                     .is_ok()
                 && check_wasm()
-                && lint_player_wasm()
+                && lint_player_wasm(&mut skipped)
+                && lint_cross(WINDOWS_CLIPPY_TARGET, WINDOWS_CLIPPY_CRATES, &mut skipped)
+                && lint_cross(LINUX_CLIPPY_TARGET, LINUX_CLIPPY_CRATES, &mut skipped);
+            print_skipped_platform_passes(&skipped);
+            ok
         }
         _ => {
             eprintln!(
@@ -1341,5 +1538,93 @@ mod perf_tests {
         assert!(line.contains("player_bg.wasm"));
         assert!(line.contains("1.00 MiB"));
         assert!(line.contains("0.50 MiB"));
+    }
+
+    #[test]
+    fn m108_s2_windows_clippy_list_covers_the_platform_crates() {
+        for name in [
+            "coursecraft-cli",
+            "coursecraft-mcp",
+            "coursecraft-playback",
+            "coursecraft-transcribe",
+            "coursecraft",
+        ] {
+            assert!(
+                super::WINDOWS_CLIPPY_CRATES.contains(&name),
+                "windows pass must include {name}"
+            );
+        }
+        for (name, reason) in super::WINDOWS_CLIPPY_EXCLUDED {
+            assert!(
+                !reason.is_empty(),
+                "{name} needs a reason for being left out"
+            );
+            assert!(
+                !super::WINDOWS_CLIPPY_CRATES.contains(name),
+                "{name} is both linted and left out"
+            );
+        }
+        assert_eq!(
+            super::WINDOWS_CLIPPY_CRATES.len() + super::WINDOWS_CLIPPY_EXCLUDED.len(),
+            34,
+            "every workspace crate is either linted for Windows or left out with a reason"
+        );
+    }
+
+    #[test]
+    fn m108_s2_linux_clippy_list_stays_with_what_cross_checks() {
+        for name in [
+            "coursecraft-logic",
+            "coursecraft-engine",
+            "coursecraft-publish",
+        ] {
+            assert!(
+                super::LINUX_CLIPPY_CRATES.contains(&name),
+                "linux pass must include {name}"
+            );
+        }
+        for name in [
+            "coursecraft-playback",
+            "coursecraft-transcribe",
+            "coursecraft-lti",
+            "coursecraft",
+            "coursecraft-cli",
+        ] {
+            assert!(
+                !super::LINUX_CLIPPY_CRATES.contains(&name),
+                "{name} needs Linux system libraries or a C compiler; it must stay out"
+            );
+        }
+        for (name, reason) in super::LINUX_CLIPPY_EXCLUDED {
+            assert!(
+                !reason.is_empty(),
+                "{name} needs a reason for being left out"
+            );
+            assert!(
+                !super::LINUX_CLIPPY_CRATES.contains(name),
+                "{name} is both linted and left out"
+            );
+        }
+        assert_eq!(
+            super::LINUX_CLIPPY_CRATES.len() + super::LINUX_CLIPPY_EXCLUDED.len(),
+            34,
+            "every workspace crate is either linted for Linux or left out with a reason"
+        );
+    }
+
+    #[test]
+    fn m108_s2_skipped_platform_passes_summary_names_every_skip() {
+        assert_eq!(
+            super::format_skipped_platform_passes(&[]),
+            "ci: platform passes skipped: none"
+        );
+        let skipped = vec![
+            "wasm32 clippy for coursecraft-player (target not installed)".to_owned(),
+            "x86_64-pc-windows-gnu clippy (target not installed)".to_owned(),
+        ];
+        assert_eq!(
+            super::format_skipped_platform_passes(&skipped),
+            "ci: platform passes skipped: wasm32 clippy for coursecraft-player (target not installed), x86_64-pc-windows-gnu clippy (target not installed)"
+        );
     }
 }

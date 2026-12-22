@@ -1144,3 +1144,22 @@ fn m105_s10_mcp_comments_list_export_and_import_feedback() {
 
     assert_eq!(host.session.course.comments.len(), 1);
 }
+
+/// Windows gives a program's main thread 1 MB of stack. `main_with_args`
+/// must run its work on a thread with a full-sized stack (shared with the
+/// CLI through `coursecraft_control::run_on_command_stack`), so calling it
+/// from a 1 MB thread still works. With no mode argument it reports the
+/// missing mode and fails without reading stdin.
+#[test]
+fn m108_s2_mcp_main_with_args_runs_from_a_thread_with_a_windows_sized_stack() {
+    let code = std::thread::Builder::new()
+        .stack_size(1024 * 1024)
+        .spawn(move || crate::main_with_args(["coursecraft-mcp"].map(std::ffi::OsString::from)))
+        .expect("spawn caller")
+        .join()
+        .expect("caller does not panic");
+    assert_eq!(
+        format!("{code:?}"),
+        format!("{:?}", std::process::ExitCode::FAILURE)
+    );
+}

@@ -4673,24 +4673,16 @@ fn run(cli: Cli) -> Res<ExitCode> {
     }
 }
 
-/// Stack for a command. Windows gives a program's main thread 1 MB, which an
-/// unoptimised build overflows while parsing the arguments; macOS and Linux
-/// give 8 MB, so every platform gets that much here.
-const COMMAND_STACK_BYTES: usize = 8 * 1024 * 1024;
-
 /// Parse `args` (the first is the program name) and run the command, on a
-/// thread with [`COMMAND_STACK_BYTES`] of stack.
+/// thread with a full-sized stack (see
+/// [`coursecraft_control::run_on_command_stack`]).
 pub fn main_with_args(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode {
     let args: Vec<std::ffi::OsString> = args.into_iter().collect();
-    let command = std::thread::Builder::new()
-        .name("command".to_owned())
-        .stack_size(COMMAND_STACK_BYTES)
-        .spawn(move || parse_and_run(args));
-    match command.map(std::thread::JoinHandle::join) {
-        Ok(Ok(code)) => code,
+    match coursecraft_control::run_on_command_stack(move || parse_and_run(args)) {
+        Ok(code) => code,
         // The panic message is already on stderr.
-        Ok(Err(_)) => ExitCode::from(101),
-        Err(e) => {
+        Err(coursecraft_control::StackRunError::Panic(_)) => ExitCode::from(101),
+        Err(coursecraft_control::StackRunError::Spawn(e)) => {
             eprintln!("error: the command could not start: {e}");
             ExitCode::from(2)
         }

@@ -4,6 +4,21 @@
 
 `cargo xtask ci` must pass: fmt, clippy with `-D warnings`, tests, layers.
 
+The gate also lints for other platforms, where the native pass cannot see
+`cfg` code: the web player on `wasm32-unknown-unknown`, the crates in
+`WINDOWS_CLIPPY_CRATES` in `xtask/src/main.rs` on `x86_64-pc-windows-gnu`
+(every workspace crate except the two that are only built for wasm32), and,
+off Linux, the crates in `LINUX_CLIPPY_CRATES` on
+`x86_64-unknown-linux-gnu`. The Linux list holds only crates that cross-check
+without Linux system libraries (the ALSA sound library) or a Linux C compiler
+(ring, whisper); the rest are left out with a reason next to the list. On a
+machine that is already Windows or Linux x86_64, the native pass covers that
+platform and the cross pass for it is not run again. Install a target with
+`rustup target add x86_64-pc-windows-gnu` (likewise
+`x86_64-unknown-linux-gnu`) to have its pass run; without it the pass is
+skipped with one plain printed line, and `ci` ends by printing which platform
+passes were skipped, so a green run never hides what was not checked.
+
 A change to publishing, the player's LMS bridge or `coursecraft-lms` should also pass `cargo xtask lms-conformance` (Docker; CI runs it). Run `scripts/lms-conformance-all.sh` for lrsql, Moodle and ILIAS too: see `docs/testing/lms-conformance.md`.
 
 ## Add a command

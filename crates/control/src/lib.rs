@@ -17,6 +17,7 @@ mod client;
 mod dispatch;
 mod host;
 mod server;
+mod stack;
 
 #[cfg(test)]
 mod bughunt_m25_host;
@@ -37,3 +38,4 @@ pub use server::{
     config_dir_from_env, config_location, default_config_dir, is_portable_exe, read_line_capped,
     resolve_config_location,
 };
+pub use stack::{COMMAND_STACK_BYTES, StackRunError, run_on_command_stack};

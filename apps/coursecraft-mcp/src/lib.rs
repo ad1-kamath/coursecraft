@@ -241,8 +241,24 @@ pub fn cli_hint() -> String {
     }
 }
 
-/// Parse `args` (the first is the program name) and serve MCP over stdio.
+/// Parse `args` (the first is the program name) and serve MCP over stdio, on
+/// a thread with a full-sized stack (see
+/// [`coursecraft_control::run_on_command_stack`]): Windows gives the main
+/// thread only 1 MB, which an unoptimised build can overflow.
 pub fn main_with_args(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode {
+    let args: Vec<std::ffi::OsString> = args.into_iter().collect();
+    match coursecraft_control::run_on_command_stack(move || run_with_args(args)) {
+        Ok(code) => code,
+        // The panic message is already on stderr.
+        Err(coursecraft_control::StackRunError::Panic(_)) => ExitCode::from(101),
+        Err(coursecraft_control::StackRunError::Spawn(e)) => {
+            eprintln!("error: the server could not start: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run_with_args(args: Vec<std::ffi::OsString>) -> ExitCode {
     let args = Args::parse_from(args);
 
     let mut backend: Box<dyn McpBackend> = if let Some(ref course_path) = args.course {

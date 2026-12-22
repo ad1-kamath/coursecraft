@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+### Fixes
+- The MCP server now runs on a full-sized stack like the command line, so it no longer runs out of stack on Windows in an unoptimised build.
+
 ## 0.19.0
 
 Review and comments: Publish › For review makes one `review.html` that reviewers open from their own disk to pin comments on slides and send back as a CSV file, which the editor merges into a new Comments panel. The offline speech models are up to 3× faster and lighter (transcription, word timing and the Kokoro voice), the editor has a new Properties panel by Luca, and published videos resume correctly after a pop-up. Built in M105 and M107, with every bug from a deliberate attempt to break them fixed.
