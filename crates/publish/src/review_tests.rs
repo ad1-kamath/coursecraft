@@ -716,6 +716,38 @@ fn rel0190_f1_missing_intermediate_parent_dotdot_still_conflicts_with_the_course
         !output_folder_contains_course(&course_path, &dir.join("beside")),
         "a sibling folder beside the course folder must stay publishable"
     );
+    assert_eq!(
+        crate::resolve_for_compare(&dir.join("nonexistent/..")),
+        std::fs::canonicalize(&dir).expect("canonical dir"),
+        "resolve_for_compare must canonicalize the resolved prefix after popping `..`"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn rel0190_f1_symlinked_media_folder_conflicts_with_course() {
+    let dir = std::env::temp_dir().join(format!(
+        "coursecraft-rel0190-f1-symlink-media-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let proj = dir.join("proj");
+    let ext_media = dir.join("ext_media");
+    std::fs::create_dir_all(&proj).expect("proj dir");
+    std::fs::create_dir_all(&ext_media).expect("ext_media dir");
+    let course_path = proj.join("course.json");
+    std::fs::write(&course_path, "{}").expect("course file");
+    std::os::unix::fs::symlink(&ext_media, proj.join("media")).expect("symlink media");
+
+    assert!(
+        output_folder_contains_course(&course_path, &ext_media),
+        "publishing into the target of a symlinked project media/ folder must be refused"
+    );
+    assert!(
+        output_folder_contains_course(&proj, &ext_media),
+        "publishing a project folder into its symlinked media/ target must be refused"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -1163,10 +1163,10 @@ fn record_timeline(editor: &mut Editor, ui: &Ui) {
 
 /// Bring the Properties panel forward when `ui.properties_tab` changed since
 /// the last frame: opened if closed, then made the active tab of its group.
-/// A passive change (the selection syncing the tab, a comment jump clearing
-/// the selection) must not do that while Properties sits open behind a
-/// sibling tab: activating it then would bury whichever tab the author is
-/// looking at beside it (Comments, AI, …). It only records the new tab.
+/// Passive tab syncs (selection auto-sync, comment jumps) update
+/// `shown_inspector` directly so they never reopen a closed Properties panel
+/// or bury a sibling tab (Comments, AI, …). Any other unrequested tab change
+/// also skips activating while Properties sits open behind a sibling tab.
 pub fn reveal_inspector(editor: &mut Editor) {
     let tab = editor.ui.properties_tab;
     let requested = editor.ui.dock.reveal_inspector_requested;

@@ -65,7 +65,8 @@ pub const REVIEW_MARKER: &str = "coursecraft-review.json";
 /// yet is kept lexically, where a following `..` simply pops it. That sees
 /// through `<dir>/nonexistent/../course.json` even though neither the whole
 /// path nor its parent can be canonicalized.
-fn resolve_for_compare(p: &std::path::Path) -> std::path::PathBuf {
+#[must_use]
+pub fn resolve_for_compare(p: &std::path::Path) -> std::path::PathBuf {
     if let Ok(real) = std::fs::canonicalize(p) {
         return real;
     }
@@ -94,6 +95,9 @@ fn resolve_for_compare(p: &std::path::Path) -> std::path::PathBuf {
                 resolved.push(other.as_os_str());
             }
         }
+    }
+    if let Ok(real) = std::fs::canonicalize(&resolved) {
+        return real;
     }
     resolved
 }
@@ -181,11 +185,11 @@ pub fn output_folder_contains_course(course: &std::path::Path, dir: &std::path::
     if source_resolved.starts_with(&dir_resolved) || same_file_identity(dir, course) {
         return true;
     }
-    if course.is_dir() {
-        return dir_resolved.starts_with(resolve_for_compare(course));
+    if course.is_dir() && dir_resolved.starts_with(resolve_for_compare(course)) {
+        return true;
     }
     match source_resolved.parent() {
-        Some(parent) => dir_resolved.starts_with(parent.join("media")),
+        Some(parent) => dir_resolved.starts_with(resolve_for_compare(&parent.join("media"))),
         None => false,
     }
 }

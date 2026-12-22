@@ -146,6 +146,7 @@ pub(super) fn show_table_controls(
                 false,
                 TextControlsOptions {
                     include_box_controls: true,
+                    content_locked: obj.locked,
                     ..Default::default()
                 },
                 system_fonts,

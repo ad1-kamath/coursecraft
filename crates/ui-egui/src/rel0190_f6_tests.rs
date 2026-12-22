@@ -288,3 +288,104 @@ fn rel0190_f6_locked_text_and_edit_points_are_disabled() {
         "locked path must not enter point editing"
     );
 }
+
+#[test]
+fn rel0190_f6_locked_table_cell_text_is_disabled_in_properties() {
+    let mut course = table_course();
+    course.slide_mut("sl1").expect("slide").objects[0].locked = true;
+    let mut h = TestHarness::new_with_size(course, (1600.0, 1000.0));
+    h.editor.ui.dock.enabled = true;
+    h.editor.ui.ribbon.visible = true;
+    h.editor.selection = crate::Selection::new("sl1");
+    h.editor.selection.object = Some("tbl1".to_owned());
+    h.editor.ui.table_cell = Some((0, 0));
+    h.inspectors_take_the_right_column();
+    h.collapse_sections_except(&[Section::ObjectTable]);
+    frames(&mut h, 3);
+    let panel = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Properties)
+        .expect("Properties drawn");
+    let label = h
+        .scroll_right_panel_to("Text content")
+        .expect("Text content row in Properties > Object > Table");
+    frames(&mut h, 2);
+    let field = h
+        .last_widgets
+        .iter()
+        .filter(|w| {
+            w.role == egui::accesskit::Role::MultilineTextInput && panel.contains(w.bounds.center())
+        })
+        .min_by_key(|w| ((w.bounds.center().y - label.y).abs() * 100.0) as i32)
+        .map(|w| w.bounds.center())
+        .expect("Text content multiline field");
+    h.set_multiline_field(field, "Changed cell", label);
+    frames(&mut h, 3);
+    let cell_text = match &h
+        .editor
+        .session
+        .course
+        .slide("sl1")
+        .expect("slide")
+        .object("tbl1")
+        .expect("table")
+        .0
+        .kind
+    {
+        ObjectKind::Table { rows, .. } => rows[0].cells[0].text.clone(),
+        other => panic!("expected table, got {other:?}"),
+    };
+    assert_eq!(
+        cell_text, "A",
+        "locked table cell text must not change from Properties"
+    );
+
+    // Sanity check: unlocking lets the same Properties field edit the cell.
+    // (The earlier Cmd+A while the field was disabled ran Select All on the
+    // canvas, which skips locked objects, so re-select the table and cell.)
+    h.editor
+        .session
+        .course
+        .slide_mut("sl1")
+        .expect("slide")
+        .objects[0]
+        .locked = false;
+    h.editor.selection.object = Some("tbl1".to_owned());
+    h.editor.ui.table_cell = Some((0, 0));
+    frames(&mut h, 3);
+    let unlocked_label = h
+        .scroll_right_panel_to("Text content")
+        .expect("Text content row after unlocking");
+    frames(&mut h, 2);
+    let unlocked_field = h
+        .last_widgets
+        .iter()
+        .filter(|w| {
+            w.role == egui::accesskit::Role::MultilineTextInput && panel.contains(w.bounds.center())
+        })
+        .min_by_key(|w| ((w.bounds.center().y - unlocked_label.y).abs() * 100.0) as i32)
+        .map(|w| w.bounds.center())
+        .expect("unlocked Text content multiline field");
+    h.set_multiline_field(unlocked_field, "Changed cell", unlocked_label);
+    frames(&mut h, 3);
+    let unlocked_text = match &h
+        .editor
+        .session
+        .course
+        .slide("sl1")
+        .expect("slide")
+        .object("tbl1")
+        .expect("table")
+        .0
+        .kind
+    {
+        ObjectKind::Table { rows, .. } => rows[0].cells[0].text.clone(),
+        other => panic!("expected table, got {other:?}"),
+    };
+    assert_eq!(
+        unlocked_text, "Changed cell",
+        "unlocked table cell text must be editable via the same Properties field"
+    );
+}

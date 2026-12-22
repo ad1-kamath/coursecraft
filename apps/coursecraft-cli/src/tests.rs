@@ -1330,6 +1330,68 @@ fn rel0190_f1_legacy_folder_prunes_only_hashed_player_files() {
     );
 }
 
+#[test]
+fn rel0190_f1_learner_publish_removes_review_html_even_when_marker_omits_it() {
+    let scratch = scratch_dir("rel0190-f1-review-omitted-from-marker");
+    let course_path = scratch.join("course.json");
+    std::fs::write(&course_path, HELLO_JSON).expect("course");
+    let player = m105_b1_fake_player(&scratch.join("fake-player"));
+    let out_dir = scratch.join("out");
+    std::fs::create_dir_all(&out_dir).expect("out dir");
+    std::fs::write(out_dir.join("review.html"), "secret review comments").expect("review html");
+    std::fs::write(
+        out_dir.join(coursecraft_publish::REVIEW_MARKER),
+        r#"{"standard":"review","files":["coursecraft-review.json"]}"#,
+    )
+    .expect("review marker");
+
+    let code = m105_b1_publish_cli(&course_path, &player, &out_dir, StandardArg::Web).expect("web");
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert!(
+        std::fs::symlink_metadata(out_dir.join("review.html")).is_err(),
+        "review.html must not survive in a learner package folder when the review marker omits it"
+    );
+    assert!(out_dir.join("coursecraft-package.json").is_file());
+    assert!(out_dir.join("index.html").is_file());
+}
+
+#[cfg(unix)]
+#[test]
+fn rel0190_f1_learner_publish_refuses_symlinked_review_html_in_review_folder() {
+    let scratch = scratch_dir("rel0190-f1-symlinked-review-html");
+    let course_path = scratch.join("course.json");
+    std::fs::write(&course_path, HELLO_JSON).expect("course");
+    let player = m105_b1_fake_player(&scratch.join("fake-player"));
+    let target = scratch.join("external-review.html");
+    std::fs::write(&target, "secret review comments").expect("external review");
+    let out_dir = scratch.join("out");
+    std::fs::create_dir_all(&out_dir).expect("out dir");
+    std::fs::write(
+        out_dir.join(coursecraft_publish::REVIEW_MARKER),
+        r#"{"standard":"review","files":["coursecraft-review.json","review.html"]}"#,
+    )
+    .expect("review marker");
+    std::os::unix::fs::symlink(&target, out_dir.join("review.html")).expect("symlink review");
+
+    let result = m105_b1_publish_cli(&course_path, &player, &out_dir, StandardArg::Web);
+    assert!(
+        result.is_err(),
+        "learner publish must refuse when an old review.html symlink cannot be removed"
+    );
+    assert!(
+        !out_dir.join("index.html").exists(),
+        "no learner package files may be written beside a remaining review.html"
+    );
+    assert!(
+        !out_dir.join("coursecraft-package.json").exists(),
+        "no learner package marker may be written beside a remaining review.html"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&target).expect("target untouched"),
+        "secret review comments"
+    );
+}
+
 struct LocalMediaSource {
     dir: PathBuf,
 }

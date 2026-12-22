@@ -660,36 +660,7 @@ fn is_ccraft_path(p: &Path) -> bool {
 /// through `<dir>/nonexistent/../course.json` even though neither the whole
 /// path nor its parent can be canonicalized.
 pub(crate) fn resolve_for_compare(p: &Path) -> PathBuf {
-    if let Ok(real) = std::fs::canonicalize(p) {
-        return real;
-    }
-    let absolute = if p.is_absolute() {
-        p.to_path_buf()
-    } else {
-        match std::env::current_dir() {
-            Ok(cwd) => cwd.join(p),
-            Err(_) => return p.to_path_buf(),
-        }
-    };
-    let mut resolved = PathBuf::new();
-    for component in absolute.components() {
-        match component {
-            std::path::Component::CurDir => {}
-            std::path::Component::ParentDir => {
-                resolved.pop();
-            }
-            std::path::Component::Normal(name) => {
-                resolved.push(name);
-                if let Ok(real) = std::fs::canonicalize(&resolved) {
-                    resolved = real;
-                }
-            }
-            other => {
-                resolved.push(other.as_os_str());
-            }
-        }
-    }
-    resolved
+    coursecraft_publish::resolve_for_compare(p)
 }
 
 /// Refuse an output path that is the input course, or the `course.json` inside
@@ -2132,7 +2103,7 @@ fn is_review_dir(dir: &Path) -> bool {
     if dir.join(coursecraft_publish::REVIEW_MARKER).is_file() {
         return true;
     }
-    if !dir.join("review.html").is_file() {
+    if std::fs::symlink_metadata(dir.join("review.html")).is_err() {
         return false;
     }
     is_legacy_review_readme(&dir.join("README.txt"))
@@ -2479,6 +2450,19 @@ fn write_publish_folder(
     for rel in &recorded {
         check_publish_dest(dir, rel, source)?;
     }
+    let was_review = is_review_dir(dir);
+    let review_html = dir.join("review.html");
+    if standard != StandardArg::Review
+        && was_review
+        && !keep.contains("review.html")
+        && std::fs::symlink_metadata(&review_html)
+            .is_ok_and(|meta| meta.file_type().is_symlink() || !meta.is_file())
+    {
+        return Err(format!(
+            "{}: refusing to publish a learner package beside a review.html that cannot be removed",
+            review_html.display()
+        ));
+    }
     let mut recorded_old: Option<std::collections::HashSet<String>> = None;
     for marker in [
         coursecraft_publish::REVIEW_MARKER,
@@ -2501,8 +2485,14 @@ fn write_publish_folder(
         }
         None => prune_legacy_publish_files(dir, &keep)?,
     }
-    if standard != StandardArg::Review && is_review_dir(dir) {
+    if standard != StandardArg::Review && was_review {
         remove_legacy_review_files(dir, &keep)?;
+        if !keep.contains("review.html") && std::fs::symlink_metadata(&review_html).is_ok() {
+            return Err(format!(
+                "{}: refusing to publish a learner package beside a review.html that could not be removed",
+                review_html.display()
+            ));
+        }
     }
     for file in files {
         if file.path == marker_name {

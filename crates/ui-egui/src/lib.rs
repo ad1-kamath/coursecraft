@@ -5560,6 +5560,7 @@ impl Editor {
         if self.selection.object != self.ui.last_selected_object {
             self.ui.preview_state = None;
             self.ui.states.clear_hovered_state_preview();
+            let before = self.ui.properties_tab;
             match (&self.selection.object, &self.ui.properties_tab) {
                 (Some(_), PropertiesTab::Slide | PropertiesTab::Course) => {
                     self.ui.properties_tab = PropertiesTab::Object;
@@ -5568,6 +5569,9 @@ impl Editor {
                     self.ui.properties_tab = PropertiesTab::Slide;
                 }
                 _ => {}
+            }
+            if self.ui.properties_tab != before && !self.ui.dock.reveal_inspector_requested {
+                self.ui.dock.shown_inspector = self.ui.properties_tab;
             }
             self.ui.last_selected_object = self.selection.object.clone();
         }

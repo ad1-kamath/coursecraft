@@ -739,6 +739,9 @@ impl Editor {
                     self.ui.master_view_return_slide.take()
                 };
             self.ui.properties_tab = crate::PropertiesTab::Slide;
+            if !self.ui.dock.reveal_inspector_requested {
+                self.ui.dock.shown_inspector = self.ui.properties_tab;
+            }
         } else if self.session.course.play_slide(&comment.slide_id).is_some() {
             self.ui.master_view = false;
             self.ui.feedback_layouts_view = false;

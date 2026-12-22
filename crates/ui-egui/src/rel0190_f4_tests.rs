@@ -71,6 +71,39 @@ fn rel0190_f4_comment_selection_not_buried_by_properties() {
     );
 }
 
+#[test]
+fn rel0190_f4_comment_selection_does_not_reopen_closed_properties() {
+    let mut h = hello_harness();
+    let object_id = h.editor.session.course.slide("s-intro").unwrap().objects[0]
+        .id
+        .clone();
+    h.editor.selection.slide = "s-intro".to_owned();
+    h.editor.selection.set_many([object_id]);
+    dock::request_properties_tab(&mut h.editor, PropertiesTab::Object);
+    for _ in 0..2 {
+        h.idle_frame();
+    }
+    dock::set_open(&mut h.editor, Panel::Properties, false);
+    dock::set_open(&mut h.editor, Panel::Comments, true);
+    for _ in 0..2 {
+        h.idle_frame();
+    }
+    let c = comment("c1", "s-intro");
+    h.editor.session.course.comments.push(c.clone());
+    h.editor.select_comment(&c);
+    for _ in 0..2 {
+        h.idle_frame();
+    }
+    assert!(
+        !dock::is_open(&h.editor, Panel::Properties),
+        "selecting a comment must not reopen a closed Properties panel"
+    );
+    assert!(
+        panels::is_shown(&h.editor, Panel::Comments),
+        "Comments must stay shown when Properties is closed"
+    );
+}
+
 /// C2/D8: with Properties and Triggers closed (or the right edge collapsed),
 /// panels that start closed must still be able to open.
 #[test]
