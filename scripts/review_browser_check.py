@@ -4,6 +4,7 @@
 import argparse
 import csv
 import re
+import time
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -98,9 +99,22 @@ def main():
             channel = "msedge" if args.browser == "edge" else "chrome"
             browser = browsers.chromium.launch(channel=channel)
         page = browser.new_page(accept_downloads=True)
+        started = time.monotonic()
+        # Kept for the failure report: a page that never starts says why here.
+        events = []
+
+        def note(kind, text):
+            events.append(f"{time.monotonic() - started:6.1f}s {kind}: {text[:500]}")
+
+        page.on("console", lambda message: note(f"console {message.type}", message.text))
+        page.on("pageerror", lambda error: note("page error", str(error)))
+        page.on("crash", lambda _: note("crash", "the page crashed"))
         try:
             check(page, args.page)
         except Exception:
+            print(f"{args.browser} {browser.version}: failed after "
+                  f"{time.monotonic() - started:.1f}s; page events:")
+            print("\n".join(events) or "(none)", flush=True)
             if args.screenshot_on_failure:
                 page.screenshot(path=args.screenshot_on_failure)
             raise

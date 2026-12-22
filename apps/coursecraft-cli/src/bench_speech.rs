@@ -606,6 +606,7 @@ pub fn parse_vm_rss_kb(status: &str) -> Option<u64> {
 
 /// Parses the `Footprint: 1234 MB` headline out of macOS `footprint` output.
 #[must_use]
+#[allow(dead_code)]
 pub fn parse_footprint_bytes(text: &str) -> Option<u64> {
     for line in text.lines() {
         let Some(at) = line.find("Footprint:") else {
@@ -708,7 +709,7 @@ fn current_rss_bytes() -> Option<u64> {
         {
             return Some(kb.saturating_mul(1024));
         }
-        return None;
+        None
     }
     #[cfg(not(windows))]
     {

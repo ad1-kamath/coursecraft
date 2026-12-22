@@ -356,3 +356,25 @@ fn m52_b20_import_xliff_refuses_input_parent_folder() {
         original_json
     );
 }
+
+/// Windows gives a program's main thread 1 MB of stack, which an unoptimised
+/// build overflowed on every command.
+#[test]
+fn commands_run_from_a_thread_with_a_windows_sized_stack() {
+    let course = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/hello-course/course.json"
+    );
+    let code = std::thread::Builder::new()
+        .stack_size(1024 * 1024)
+        .spawn(move || {
+            main_with_args(["coursecraft-cli", "validate", course].map(std::ffi::OsString::from))
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+    assert_eq!(
+        format!("{code:?}"),
+        format!("{:?}", std::process::ExitCode::SUCCESS)
+    );
+}
