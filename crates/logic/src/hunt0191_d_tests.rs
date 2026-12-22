@@ -41,6 +41,12 @@ fn hunt0191_d_timeline_trigger_and_start_path_same_time_pose_differs() {
     let slide = course.slide("s").expect("slide").clone();
     let obj = slide.object("a").expect("object").0.clone();
 
+    let paths = timeline_triggered_paths(&slide);
+    let editor_paths = paths.get("a").unwrap_or(&obj.motion_paths);
+    let editor_pose_1500 = timeline_path_pose(editor_paths, 1500, obj.frame);
+    let editor_pose_2000 = timeline_path_pose(editor_paths, 2000, obj.frame);
+
+    // Coarse ticks: Tick(1000) + Tick(500) + Tick(500).
     let mut player = Player::new(&course).expect("player");
     player.handle(&Input::Start);
     player.handle(&Input::Tick { ms: 1000 });
@@ -54,16 +60,90 @@ fn hunt0191_d_timeline_trigger_and_start_path_same_time_pose_differs() {
         "the player has the trigger path running at 1000 ms"
     );
     player.handle(&Input::Tick { ms: 500 });
-
-    let player_pose = player.motion_pose(&obj);
-    let paths = timeline_triggered_paths(&slide);
-    let editor_paths = paths.get("a").unwrap_or(&obj.motion_paths);
-    let editor_pose = timeline_path_pose(editor_paths, 1500, obj.frame);
-
+    let player_pose_1500 = player.motion_pose(&obj);
     assert_eq!(
-        editor_pose.offset, player_pose.offset,
+        editor_pose_1500.offset,
+        (0.0, 50.0),
+        "editor timeline at 1500 ms must follow p_trig"
+    );
+    assert_eq!(
+        editor_pose_1500.offset, player_pose_1500.offset,
         "editor timeline ({:?}) must match the player ({:?}) at 1500 ms",
-        editor_pose.offset, player_pose.offset
+        editor_pose_1500.offset, player_pose_1500.offset
+    );
+
+    player.handle(&Input::Tick { ms: 500 });
+    let player_pose_2000 = player.motion_pose(&obj);
+    assert_eq!(
+        editor_pose_2000.offset,
+        (0.0, 100.0),
+        "editor timeline at 2000 ms must follow p_trig"
+    );
+    assert_eq!(
+        editor_pose_2000.offset, player_pose_2000.offset,
+        "editor timeline ({:?}) must match the player ({:?}) at 2000 ms",
+        editor_pose_2000.offset, player_pose_2000.offset
+    );
+
+    // Fine ticks: 10 x Tick(50) after 1000 ms (and another 10 x Tick(50) to 2000 ms).
+    let mut fine = Player::new(&course).expect("player");
+    fine.handle(&Input::Start);
+    for _ in 0..20 {
+        fine.handle(&Input::Tick { ms: 50 });
+    }
+    for _ in 0..10 {
+        fine.handle(&Input::Tick { ms: 50 });
+    }
+    assert_eq!(
+        fine.motion_pose(&obj).offset,
+        editor_pose_1500.offset,
+        "fine-tick player must match editor at 1500 ms"
+    );
+    for _ in 0..10 {
+        fine.handle(&Input::Tick { ms: 50 });
+    }
+    assert_eq!(
+        fine.motion_pose(&obj).offset,
+        editor_pose_2000.offset,
+        "fine-tick player must match editor at 2000 ms"
+    );
+}
+
+/// Two ordinary `start_ms` paths at the same moment must not have their
+/// displacements summed by `timeline_path_pose`: the second path replaces the
+/// first at elapsed 0, so at 2000 ms only the second path's displacement applies.
+#[test]
+fn hunt0191_d_simultaneous_start_ms_paths_do_not_sum_in_timeline_path_pose() {
+    let course = Course::from_json(
+        r##"{
+          "schema_version": 1, "id": "c", "title": "C",
+          "slide_size": { "w": 1000, "h": 600 },
+          "scenes": [{ "id": "sc", "title": "S", "slides": [{
+            "id": "s", "title": "S", "duration_ms": 5000,
+            "objects": [{
+              "id": "a",
+              "kind": { "type": "shape", "shape": "rectangle", "fill": "#112233" },
+              "frame": { "x": 200, "y": 200, "w": 100, "h": 100 },
+              "motion_paths": [
+                { "id": "p1", "start_ms": 1000, "duration_ms": 1000,
+                  "easing": "linear", "points": [{ "x": 0, "y": 0 }, { "x": 100, "y": 0 }] },
+                { "id": "p2", "start_ms": 1000, "duration_ms": 1000,
+                  "easing": "linear", "points": [{ "x": 0, "y": 0 }, { "x": 0, "y": 100 }] }
+              ]
+            }]
+          }] }]
+        }"##,
+    )
+    .expect("course");
+    let slide = course.slide("s").expect("slide");
+    let obj = slide.object("a").expect("object").0;
+
+    let pose = timeline_path_pose(&obj.motion_paths, 2000, obj.frame);
+    assert_eq!(
+        pose.offset,
+        (0.0, 100.0),
+        "simultaneous start_ms paths must not sum displacements: {:?}",
+        pose.offset
     );
 }
 

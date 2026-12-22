@@ -280,15 +280,34 @@ pub(crate) fn track_drag_value<N: Copy + PartialEq + Send + Sync + 'static>(
     let state_id = resp.id.with("live_drag_state");
     let ctx = ui.ctx();
 
+    // Typing into a focused numeric box (e.g. entering the first object's value
+    // on a mixed multi-selection) may parse to the same number as `original`, so
+    // egui leaves `resp.changed()` false even though the user explicitly edited.
+    let typed = ui.input(|i| {
+        i.events.iter().any(|e| {
+            matches!(
+                e,
+                egui::Event::Text(_)
+                    | egui::Event::Paste(_)
+                    | egui::Event::Key {
+                        key: egui::Key::Backspace | egui::Key::Delete,
+                        pressed: true,
+                        ..
+                    }
+            )
+        })
+    });
+
     if resp.drag_started() || resp.gained_focus() {
         clear_cancelled_for(ctx, resp.id);
+        let initial_dirty = resp.changed() || (resp.has_focus() && typed);
         ctx.data_mut(|d| {
             d.insert_temp(
                 state_id,
                 ActiveDrag {
                     origin: original,
                     cancelled: false,
-                    dirty: resp.changed(),
+                    dirty: initial_dirty,
                 },
             );
         });
@@ -383,6 +402,8 @@ pub(crate) fn track_drag_value<N: Copy + PartialEq + Send + Sync + 'static>(
         // Enter or blur without changing the value is not an edit (see the
         // drag-stopped case above for why `dirty` counts as a change).
         let changed = state.as_ref().is_some_and(|s| s.dirty)
+            || resp.changed()
+            || (enter && typed)
             || *value != state.as_ref().map_or(original, |s| s.origin);
         return if changed {
             DragPhase::Commit
@@ -397,7 +418,7 @@ pub(crate) fn track_drag_value<N: Copy + PartialEq + Send + Sync + 'static>(
             .unwrap_or(ActiveDrag {
                 origin: original,
                 cancelled: false,
-                dirty: resp.changed(),
+                dirty: resp.changed() || typed,
             });
         if esc || state.cancelled {
             state.cancelled = true;
@@ -407,7 +428,7 @@ pub(crate) fn track_drag_value<N: Copy + PartialEq + Send + Sync + 'static>(
             clear_preview_for(ctx, resp.id);
             return DragPhase::Cancelled;
         }
-        if resp.changed() {
+        if resp.changed() || typed {
             state.dirty = true;
             ctx.data_mut(|d| d.insert_temp(state_id, state));
         }

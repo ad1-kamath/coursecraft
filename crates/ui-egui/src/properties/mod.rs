@@ -2063,6 +2063,14 @@ pub(crate) fn configure_duration_drag<'a>(
         .custom_parser(parse_duration_secs)
 }
 
+/// Parse a typed opacity percentage (`50`, `50%`, `100%`) into `[0.0, 1.0]`.
+pub(crate) fn parse_opacity_percent(s: &str) -> Option<f64> {
+    let trimmed = s.trim();
+    let num = trimmed.strip_suffix('%').unwrap_or(trimmed).trim();
+    let v: f64 = num.parse().ok()?;
+    v.is_finite().then_some((v / 100.0).clamp(0.0, 1.0))
+}
+
 /// Edit a millisecond duration in seconds (`5.0 s`, `0.5 s`, `0.25 s`),
 /// clamping and rounding back to `u32` ms on change.
 pub(crate) fn duration_ms_drag(
@@ -3720,6 +3728,17 @@ pub(crate) fn collect_pending_edits(editor: &Editor, expected_rev: u64) -> Pendi
                 serde_json::json!({
                     "slide": slide.id,
                     "notes": props.slide_notes.trim(),
+                }),
+            ));
+        }
+        if props.slide_duration_ms != slide.duration_ms
+            && (100..=86_400_000).contains(&props.slide_duration_ms)
+        {
+            actions.push((
+                "slide.update",
+                serde_json::json!({
+                    "slide": slide.id,
+                    "duration_ms": props.slide_duration_ms,
                 }),
             ));
         }
@@ -5464,14 +5483,16 @@ fn show_multi_properties(
         let response = add_inspector_slider(
             ui,
             egui::Slider::new(&mut props.opacity, 0.0..=1.0)
-                .custom_formatter(|value, _| format!("{:.0}%", value * 100.0)),
+                .custom_formatter(|value, _| format!("{:.0}%", value * 100.0))
+                .custom_parser(parse_opacity_percent),
         );
         props.opacity_rect = Some(response.rect);
-        // The slider shows the first object's opacity: only a value
-        // different from that is an edit, so an unchanged commit must not
-        // flatten a mixed selection.
-        let valid = props.opacity.is_finite()
-            && (coursecraft_course::clamp_opacity(props.opacity) - orig_opacity).abs() > 0.001;
+        // Allow an explicit edit that aligns other objects to the first
+        // object's opacity; `track_drag_value` ignores unchanged commits.
+        let valid = props.opacity.is_finite() && {
+            let opacity = coursecraft_course::clamp_opacity(props.opacity);
+            objects.iter().any(|o| (opacity - o.opacity).abs() > 0.001)
+        };
         let mut op_val = props.opacity;
         let phase = crate::drag_preview::handle_drag_many(
             ui,
@@ -5808,7 +5829,8 @@ fn show_object_properties(
             let response = add_inspector_slider(
                 ui,
                 egui::Slider::new(&mut props.opacity, 0.0..=1.0)
-                    .custom_formatter(|value, _| format!("{:.0}%", value * 100.0)),
+                    .custom_formatter(|value, _| format!("{:.0}%", value * 100.0))
+                    .custom_parser(parse_opacity_percent),
             );
             props.opacity_rect = Some(response.rect);
             let base_or_curr = state_ctx_ref

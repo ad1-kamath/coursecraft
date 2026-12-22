@@ -285,6 +285,20 @@ fn m108_b2_locked_freeform_feedback_survives_suspend_resume_on_reset_slide() {
         "resumed locked freeform question must show its pick's feedback layer: {:?}",
         r.state().visible_layers
     );
+
+    // Revisit + second suspend/resume: enter_slide on the revisit: reset slide
+    // reset object_states back to normal, so the second suspend has no live
+    // `selected` object; safe-resume must still show a consistent feedback layer.
+    let s2 = encode_suspend(&c, r.state());
+    let decoded2 = decode_suspend(&c, &s2).unwrap();
+    let mut r2 = Player::resume(&c, decoded2).unwrap();
+    r2.handle(&Input::Start);
+    assert_eq!(r2.current_slide().map(|s| s.id.as_str()), Some("q"));
+    assert!(
+        r2.state().visible_layers.iter().any(|l| l == "fb-b"),
+        "second resume on revisit: reset freeform question must still show a feedback layer: {:?}",
+        r2.state().visible_layers
+    );
 }
 
 #[test]

@@ -1005,7 +1005,7 @@ pub(crate) fn show_course_id_language_rows(
         language_valid = tag.is_empty() || coursecraft_course::is_language_tag_valid(tag);
         if (lr.lost_focus() || enter)
             && language_valid
-            && Some(tag) != editor.session.course.language.as_deref()
+            && (!tag.is_empty()).then_some(tag) != editor.session.course.language.as_deref()
         {
             outcome.update_course = true;
         }
@@ -1959,7 +1959,8 @@ pub(crate) fn collect_pending_edits(
 
     let tag = state.language.trim();
     let language_valid = tag.is_empty() || coursecraft_course::is_language_tag_valid(tag);
-    let language_changed = language_valid && Some(tag) != course.language.as_deref();
+    let language_changed =
+        language_valid && (!tag.is_empty()).then_some(tag) != course.language.as_deref();
     let title_changed = !state.title.trim().is_empty() && state.title.trim() != course.title;
     let id_changed = state.id.trim() != course.id;
     if title_changed || id_changed || language_changed {
@@ -1976,7 +1977,7 @@ pub(crate) fn collect_pending_edits(
         actions.push((
             "course.update",
             serde_json::json!({
-                "title": state.title.trim(),
+                "title": if title_changed { state.title.trim() } else { &course.title },
                 "id": state.id.trim(),
                 "language": language,
             }),

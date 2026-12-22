@@ -182,7 +182,6 @@ fn table_cell_text(h: &TestHarness, table: &str, row: usize, col: usize) -> Stri
 /// showing the first table's cell text and fill, and editing the text field
 /// overwrites the second table's cell with the first table's word.
 #[test]
-#[ignore = "M108 Part B b5: stale-buffer fix verified; final assert expects Enter to commit without a newline in the multiline cell-text field"]
 fn hunt0191_a_table_cell_switching_tables_keeps_stale_cell_buffers() {
     let mut h = harness(two_table_course());
     h.editor.selection.object = Some("tblA".to_owned());
@@ -212,7 +211,6 @@ fn hunt0191_a_table_cell_switching_tables_keeps_stale_cell_buffers() {
     h.press(Key::A, Modifiers::COMMAND);
     h.type_text("Typed");
     h.idle_frame();
-    h.press(Key::Enter, Modifiers::NONE);
     frames(&mut h, 3);
     let cell_after = table_cell_text(&h, "tblB", 0, 0);
 
@@ -562,6 +560,7 @@ fn hunt0191_a_theme_slot_hex_lost_on_properties_tab_click() {
         .min_by_key(|w| (w.bounds.center().y - accent.y).abs() as i32)
         .map(|w| w.bounds.center())
         .expect("Accent 1 hex field");
+    let undo_before = h.editor.undo_len_for_test();
     h.click_at(field);
     h.idle_frame();
     h.press(Key::A, Modifiers::COMMAND);
@@ -575,6 +574,11 @@ fn hunt0191_a_theme_slot_hex_lost_on_properties_tab_click() {
     assert_eq!(
         h.editor.session.course.theme.accent.0, "#123456",
         "the typed theme colour must be saved when switching tabs"
+    );
+    assert_eq!(
+        h.editor.undo_len_for_test(),
+        undo_before + 1,
+        "a single theme edit must add exactly one undo step (no phantom course.update)"
     );
 }
 
@@ -676,4 +680,220 @@ fn hunt0191_a_slide_background_unchanged_commit_overrides_theme() {
         "unchanged Background field must not edit the slide"
     );
     assert_eq!(h.editor.undo_len_for_test(), undo_before);
+}
+
+/// Visiting Properties › Course on a course with `language: None` and switching
+/// tabs or pressing Enter unchanged in Language must not invent a `course.update`.
+#[test]
+fn hunt0191_a_course_language_none_switch_tab_and_enter_make_no_phantom_undo() {
+    let mut h = harness(two_shape_course());
+    assert!(h.editor.session.course.language.is_none());
+    h.editor.ui.properties_tab = PropertiesTab::Course;
+    h.collapse_sections_except(&[Section::CourseGeneral]);
+    h.editor
+        .ui
+        .panels
+        .sections
+        .set_more_open(Section::CourseGeneral, true);
+    panels::open_at(
+        &mut h.editor,
+        Panel::Properties,
+        Some(Section::CourseGeneral),
+    );
+    frames(&mut h, 4);
+    let panel = properties_rect(&h);
+    let rev_before = h.editor.session.revision;
+    let undo_before = h.editor.undo_len_for_test();
+
+    // Switch Properties tab without editing anything.
+    let object_tab = h
+        .find_text_in("Object", panel)
+        .expect("Object tab in Properties header");
+    h.click_at(object_tab);
+    frames(&mut h, 4);
+    assert_eq!(
+        h.editor.session.revision, rev_before,
+        "switching away from Course tab with language: None must not edit the course"
+    );
+    assert_eq!(h.editor.undo_len_for_test(), undo_before);
+
+    // Return to Course tab, focus empty Language field, press Enter unchanged.
+    let course_tab = h
+        .find_text_in("Course", panel)
+        .expect("Course tab in Properties header");
+    h.click_at(course_tab);
+    frames(&mut h, 4);
+    let lang_field = widget_on_row(&mut h, "Language", egui::accesskit::Role::TextInput);
+    h.click_at(lang_field);
+    h.idle_frame();
+    h.press(Key::Enter, Modifiers::NONE);
+    frames(&mut h, 3);
+    assert_eq!(
+        h.editor.session.revision, rev_before,
+        "pressing Enter unchanged in empty Language field must not edit the course"
+    );
+    assert_eq!(h.editor.undo_len_for_test(), undo_before);
+}
+
+/// With mixed multi-selection (a: 0° / 50%, b: 30° / 100%), explicitly typing
+/// the first object's value (0 in Rotation, 50 in Opacity) + Enter must align
+/// b to a's value in one undo step, while unchanged focus+Enter stays idle.
+#[test]
+fn hunt0191_a_multi_rotation_and_opacity_can_set_to_first_objects_value() {
+    let mut h = harness(two_shape_course());
+    h.editor.selection.set_many(["a", "b"]);
+    h.editor.ui.properties_tab = PropertiesTab::Object;
+    h.collapse_sections_except(&[Section::ObjectSize]);
+    frames(&mut h, 4);
+
+    // Rotation: unchanged focus + Enter leaves b at 30 with no undo step.
+    let rect = properties_rect(&h);
+    let label = h
+        .scroll_right_panel_to("Rotation")
+        .expect("Rotation row in multi selection");
+    let rot_field = pos2(rect.min.x + 160.0, label.y);
+    let undo_before = h.editor.undo_len_for_test();
+    h.click_at(rot_field);
+    h.idle_frame();
+    h.press(Key::Enter, Modifiers::NONE);
+    frames(&mut h, 3);
+    assert_eq!(h.editor.undo_len_for_test(), undo_before);
+    assert!(
+        (h.editor
+            .session
+            .course
+            .slide("sl1")
+            .expect("slide")
+            .object("b")
+            .expect("b")
+            .0
+            .rotation
+            - 30.0)
+            .abs()
+            < 0.5
+    );
+
+    // Explicitly typing 0 + Enter aligns b to 0° in one undo step.
+    h.click_at(rot_field);
+    h.idle_frame();
+    h.press(Key::A, Modifiers::COMMAND);
+    h.type_text("0");
+    h.idle_frame();
+    h.press(Key::Enter, Modifiers::NONE);
+    frames(&mut h, 3);
+    let rot_b = h
+        .editor
+        .session
+        .course
+        .slide("sl1")
+        .expect("slide")
+        .object("b")
+        .expect("b")
+        .0
+        .rotation;
+    assert!(
+        rot_b.abs() < 0.01,
+        "explicitly typing 0 in mixed Rotation must set b to 0°, got {rot_b}"
+    );
+    assert_eq!(h.editor.undo_len_for_test(), undo_before + 1);
+
+    // Opacity: unchanged focus + Enter leaves b at 1.0 with no extra undo step.
+    let _ = h.scroll_right_panel_to("Opacity");
+    h.idle_frame();
+    let op_rect = h
+        .editor
+        .ui
+        .properties
+        .opacity_rect
+        .expect("opacity slider rect");
+    let op_box = pos2(op_rect.right() - 18.0, op_rect.center().y);
+    let undo_before_op = h.editor.undo_len_for_test();
+    h.click_at(op_box);
+    h.idle_frame();
+    h.press(Key::Enter, Modifiers::NONE);
+    frames(&mut h, 3);
+    assert_eq!(h.editor.undo_len_for_test(), undo_before_op);
+    assert!(
+        (h.editor
+            .session
+            .course
+            .slide("sl1")
+            .expect("slide")
+            .object("b")
+            .expect("b")
+            .0
+            .opacity
+            - 1.0)
+            .abs()
+            < 0.001
+    );
+
+    // Explicitly typing 50 + Enter aligns b to 50% (0.5) in one undo step.
+    h.click_at(op_box);
+    h.idle_frame();
+    h.press(Key::A, Modifiers::COMMAND);
+    h.type_text("50");
+    h.idle_frame();
+    h.press(Key::Enter, Modifiers::NONE);
+    frames(&mut h, 3);
+    let op_b = h
+        .editor
+        .session
+        .course
+        .slide("sl1")
+        .expect("slide")
+        .object("b")
+        .expect("b")
+        .0
+        .opacity;
+    assert!(
+        (op_b - 0.5).abs() < 0.001,
+        "explicitly typing 50 in mixed Opacity must set b to 0.5, got {op_b}"
+    );
+    assert_eq!(h.editor.undo_len_for_test(), undo_before_op + 1);
+}
+
+/// Typing a new Slide duration in Properties › Slide › General and clicking
+/// another Properties tab without pressing Enter must save the duration.
+#[test]
+fn hunt0191_a_slide_duration_lost_on_properties_tab_click() {
+    let mut h = harness(two_shape_course());
+    h.editor.ui.properties_tab = PropertiesTab::Slide;
+    h.collapse_sections_except(&[Section::SlideGeneral]);
+    panels::open_at(
+        &mut h.editor,
+        Panel::Properties,
+        Some(Section::SlideGeneral),
+    );
+    frames(&mut h, 4);
+    let panel = properties_rect(&h);
+    let dur_label = h
+        .scroll_right_panel_to("Duration")
+        .expect("Duration row in Slide General");
+    frames(&mut h, 4);
+    let dur_field = h
+        .find_text_in("5.0 s", panel)
+        .or_else(|| h.find_text_in("5 s", panel))
+        .unwrap_or_else(|| pos2(panel.min.x + 160.0, dur_label.y));
+    h.click_at(dur_field);
+    h.idle_frame();
+    h.press(Key::A, Modifiers::COMMAND);
+    h.type_text("8");
+    h.idle_frame();
+    let object_tab = h
+        .find_text_in("Object", panel)
+        .expect("Object tab in Properties header");
+    h.click_at(object_tab);
+    frames(&mut h, 4);
+    let duration_ms = h
+        .editor
+        .session
+        .course
+        .slide("sl1")
+        .expect("slide")
+        .duration_ms;
+    assert_eq!(
+        duration_ms, 8000,
+        "Slide duration typed before switching tabs must be saved"
+    );
 }

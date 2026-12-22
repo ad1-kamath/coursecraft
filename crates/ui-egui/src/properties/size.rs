@@ -1039,10 +1039,11 @@ fn multi_rotation_row(
         );
         let valid = props.rotation.is_finite() && {
             let rotation = coursecraft_course::normalize_rotation(props.rotation);
-            // The field shows the first object's rotation, so only a value
-            // different from that is an edit; an unchanged commit must not
-            // flatten a mixed selection.
-            (rotation - orig_rot).abs() > 0.001
+            // Allow an explicit edit that aligns other objects to the first
+            // object's rotation; `track_drag_value` ignores unchanged commits.
+            objects.iter().any(|o| {
+                (rotation - coursecraft_course::normalize_rotation(o.rotation)).abs() > 0.001
+            })
         };
         let mut rot_val = props.rotation;
         let mut commit_cmd = None;

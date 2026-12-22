@@ -1714,6 +1714,28 @@ impl<'c> Player<'c> {
         }
     }
 
+    /// Evaluate `c` hypothetically as if `picked` were the sole `selected`
+    /// freeform object, for safe-resume fallback when `object_feedback` has no
+    /// recorded or live `selected` object left.
+    pub(super) fn eval_freeform_pick(&self, c: &Condition, picked: &str, depth: usize) -> bool {
+        if depth > MAX_CONDITION_DEPTH {
+            return false;
+        }
+        match c {
+            Condition::All(list) => list
+                .iter()
+                .all(|child| self.eval_freeform_pick(child, picked, depth + 1)),
+            Condition::Any(list) => list
+                .iter()
+                .any(|child| self.eval_freeform_pick(child, picked, depth + 1)),
+            Condition::Not(inner) => !self.eval_freeform_pick(inner, picked, depth + 1),
+            Condition::ObjectState { object, state, is } if state == "selected" => {
+                (object == picked) == *is
+            }
+            _ => self.eval(c, depth),
+        }
+    }
+
     // ------------------------------------------------------------ actions
 
     fn act(
@@ -2740,9 +2762,11 @@ impl<'c> Player<'c> {
         true
     }
 
-    /// Start the motion paths whose `start_ms` the object's clock reached this tick
-    /// (`[before, after)` on the base clock or the layer's), in start order, each
-    /// `after - start_ms` along. Returns whether any started.
+    /// Start the motion paths whose `start_ms` (< timeline duration) the
+    /// object's clock reached this tick (`start_ms == 0` when `before == 0 && after > 0`,
+    /// or `start_ms > 0` when `before < start_ms && start_ms <= after` on the base
+    /// clock or the layer's), in start order, each `after - start_ms` along.
+    /// Returns whether any started.
     fn start_timeline_paths(
         &mut self,
         slide: &'c Slide,
@@ -2755,22 +2779,27 @@ impl<'c> Player<'c> {
             &'c coursecraft_course::MotionPath,
             u32,
         )> = Vec::new();
-        let mut collect = |objects: &'c [coursecraft_course::Object], before: u32, after: u32| {
-            for o in objects {
-                for p in &o.motion_paths {
-                    if let Some(start) = p.start_ms
-                        && before <= start
-                        && start < after
-                    {
-                        due.push((start, o, p, after));
+        let mut collect =
+            |objects: &'c [coursecraft_course::Object], before: u32, after: u32, duration: u32| {
+                if before >= after {
+                    return;
+                }
+                for o in objects {
+                    for p in &o.motion_paths {
+                        if let Some(start) = p.start_ms
+                            && start < duration
+                            && ((start == 0 && before == 0)
+                                || (start > 0 && before < start && start <= after))
+                        {
+                            due.push((start, o, p, after));
+                        }
                     }
                 }
-            }
-        };
-        collect(&slide.objects, base_before, base_after);
+            };
+        collect(&slide.objects, base_before, base_after, slide.duration_ms);
         for layer in &slide.layers {
             if let Some(&(before, after)) = layer_deltas.get(&layer.id) {
-                collect(&layer.objects, before, after);
+                collect(&layer.objects, before, after, layer.duration_ms);
             }
         }
         due.sort_by_key(|(start, ..)| *start);

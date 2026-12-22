@@ -471,6 +471,26 @@ impl<'c> Player<'c> {
                         .iter()
                         .filter(|c| c.correct == answer.correct)
                         .find_map(|c| c.feedback_layer.clone())
+                })
+                // Freeform with only per-object feedback layers and no recorded
+                // or live `selected` object (e.g. after revisit: reset and a
+                // subsequent suspend/resume): pick an entry consistent with
+                // `answer.correct` if determinable, else the first entry, so
+                // the learner is never stranded without a feedback layer.
+                .or_else(|| {
+                    if question.kind != coursecraft_course::QuestionKind::Freeform {
+                        return None;
+                    }
+                    question
+                        .correct_when
+                        .as_ref()
+                        .and_then(|cond| {
+                            question.object_feedback.iter().find(|entry| {
+                                self.eval_freeform_pick(cond, &entry.object, 0) == answer.correct
+                            })
+                        })
+                        .or_else(|| question.object_feedback.first())
+                        .map(|entry| entry.layer.clone())
                 });
             if let Some(layer) = outcome
                 && !self.st.visible_layers.contains(&layer)

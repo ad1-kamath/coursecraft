@@ -1166,7 +1166,8 @@ pub(super) fn show_state_extra_properties(
         let r = ui.add_sized(
             [rem_w, coursecraft_render::CONTROL_COMPACT],
             egui::Slider::new(&mut props.extra_opacity, 0.0..=1.0)
-                .custom_formatter(|v, _| format!("{:.0}%", v * 100.0)),
+                .custom_formatter(|v, _| format!("{:.0}%", v * 100.0))
+                .custom_parser(super::parse_opacity_percent),
         );
         let phase =
             crate::drag_preview::track_drag_value(ui, &r, &mut props.extra_opacity, extra.opacity);

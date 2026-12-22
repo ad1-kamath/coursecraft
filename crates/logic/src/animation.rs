@@ -459,9 +459,9 @@ pub fn sample_motion_pose(
 /// paths start in start order, each from where the one before left the object (from its pose
 /// at that moment when it is still running), and the last one started holds its resting pose.
 ///
-/// A path whose start is the clock itself has not started yet, as in the player: a tick that
-/// lands exactly on `start_ms` does not start it, so one starting at the slide's duration
-/// never moves the object in the player or on the timeline.
+/// A path whose `start_ms` equals `clock_ms` is excluded (`start_ms < clock_ms`) so a path
+/// starting at the timeline's duration never moves the object at the end of the timeline,
+/// matching the player's rule that `start_ms >= duration` never starts.
 #[must_use]
 pub fn timeline_path_pose(paths: &[MotionPath], clock_ms: u32, frame: Rect) -> PathPose {
     timeline_path_pose_inner(paths, clock_ms, frame, false)
@@ -494,15 +494,7 @@ fn timeline_path_pose_inner(
     let mut running: Option<(u32, &MotionPath, PathPose)> = None;
     for (start, path) in started {
         if let Some((s, p, from)) = running {
-            // A path starting at the very moment the running one started is
-            // started by the tick that crosses that moment, so it inherits
-            // where the running path has travelled by the clock, not its pose
-            // at the moment itself.
-            let elapsed = if start == s {
-                clock_ms.saturating_sub(s)
-            } else {
-                start.saturating_sub(s)
-            };
+            let elapsed = start.saturating_sub(s);
             pose = sample_motion_pose(p, elapsed, from.offset, from.rotation_deg, frame);
             if elapsed >= p.run_ms() {
                 if !p.auto_reverse {
