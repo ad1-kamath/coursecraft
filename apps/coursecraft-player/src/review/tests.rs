@@ -902,16 +902,19 @@ fn rel0190_f2_open_review_windows_block_dom_overlays_and_pins_get_cutouts() {
     assert!(!review.blocks_dom_overlays());
     review.begin_new(pin());
     assert!(
-        review.blocks_dom_overlays(),
-        "the composer is a modal window"
+        !review.blocks_dom_overlays(),
+        "the composer cuts its window out of the overlays instead of hiding them"
     );
+    assert!(review.composer_box_open());
     review.composer = None;
     assert!(!review.blocks_dom_overlays());
+    assert!(!review.composer_box_open());
     review.pending_composer = Some(super::PendingComposer::Close);
     assert!(
-        review.blocks_dom_overlays(),
-        "the discard-draft question is a modal window"
+        !review.blocks_dom_overlays(),
+        "the discard-draft question also cuts out instead of hiding"
     );
+    assert!(review.composer_box_open());
     review.pending_composer = None;
     let unnamed = state();
     assert!(
@@ -926,6 +929,36 @@ fn rel0190_f2_open_review_windows_block_dom_overlays_and_pins_get_cutouts() {
         cutouts[0],
         [100.0 - half, 200.0 - half, PIN_TAP_SIZE, PIN_TAP_SIZE]
     );
+}
+
+#[test]
+fn rel0190_f8_window_cutout_expands_by_shadow_margin() {
+    let rect = egui::Rect::from_min_size(egui::pos2(100.0, 50.0), egui::vec2(200.0, 80.0));
+    let margin = egui::epaint::MarginF32 {
+        left: 10.0,
+        right: 20.0,
+        top: 5.0,
+        bottom: 40.0,
+    };
+    assert_eq!(
+        super::window_cutout_rect(rect, margin),
+        Some([90.0, 45.0, 230.0, 125.0]),
+        "the cutout covers the window plus its shadow on every side"
+    );
+    let bad_margin = egui::epaint::MarginF32 {
+        left: f32::NAN,
+        right: -3.0,
+        top: 5.0,
+        bottom: 40.0,
+    };
+    assert_eq!(
+        super::window_cutout_rect(rect, bad_margin),
+        Some([100.0, 45.0, 200.0, 125.0]),
+        "non-finite and negative shadow parts count as no margin"
+    );
+    let infinite =
+        egui::Rect::from_min_size(egui::pos2(f32::INFINITY, 0.0), egui::vec2(10.0, 10.0));
+    assert_eq!(super::window_cutout_rect(infinite, margin), None);
 }
 
 #[test]

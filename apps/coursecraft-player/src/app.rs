@@ -195,6 +195,15 @@ pub struct Playing {
     caption_prefs_saved: coursecraft_course::CaptionPrefs,
     /// Reusable screen-space chrome cutout rectangles `[x, y, w, h]` for DOM overlays.
     chrome_cutouts: Vec<[f32; 4]>,
+    /// Whether the review layer sent the course's pause for the open
+    /// comment box and still owns resuming it. Only then does closing the
+    /// box send the matching resume.
+    review_pause_owned: bool,
+    /// Whether this open comment box must not take the pause: the learner
+    /// had already paused, a video is held at a cue, or the learner (or a
+    /// slide jump) already undid the review pause. Cleared when the box
+    /// closes, so the next box decides afresh.
+    review_pause_declined: bool,
 }
 
 impl Drop for Playing {
@@ -292,6 +301,8 @@ impl Playing {
             log_effects,
             caption_prefs_saved: caption_prefs,
             chrome_cutouts: Vec::new(),
+            review_pause_owned: false,
+            review_pause_declined: false,
         })
     }
 
@@ -392,6 +403,8 @@ impl Playing {
             last_prefetched_slide_id: None,
             caption_prefs_saved: caption_prefs,
             chrome_cutouts: Vec::new(),
+            review_pause_owned: false,
+            review_pause_declined: false,
         }
     }
 
@@ -516,6 +529,8 @@ impl Playing {
     pub(crate) fn finish_restart(&mut self, player: Player<'static>, ctx: Option<&egui::Context>) {
         self.player = player;
         self.ended = false;
+        self.review_pause_owned = false;
+        self.review_pause_declined = false;
         self.ticker = Ticker::new();
         self.swipe_tracker = crate::swipe::SwipeTracker::new();
         self.last_frame_time = None;
@@ -871,13 +886,116 @@ impl Playing {
         dispatched
     }
 
+    /// Whether the course can be paused for a comment box right now: it
+    /// has started, is not at the start gate or ended, the learner has
+    /// not already paused it, no dialog layer holds the pause inputs, and
+    /// no video is held at a cue (a player resume would release that
+    /// hold, so the review layer must not take a pause it cannot undo
+    /// without disturbing the cue).
+    fn review_pause_eligible(&self) -> bool {
+        let state = self.player.state();
+        self.review.is_some()
+            && !self.frame.awaiting_start
+            && !self.ended
+            && state.started
+            && !state.exited
+            && !self.player.player_paused()
+            && !self.player.dialog_layer_open()
+            && !state
+                .media_playback
+                .values()
+                .any(|media| *media == coursecraft_logic::MediaPlaybackState::PausedAtCue)
+    }
+
+    /// Whether a review-owned pause may be resumed now that its box has
+    /// closed. The course must still be the paused, running one: a start
+    /// screen, an ended course, or a dialog layer holding the pause
+    /// inputs is left untouched (ownership is kept and retried, except a
+    /// restart or slide entry, which clears the pause flag itself).
+    fn review_resume_eligible(&self) -> bool {
+        let state = self.player.state();
+        self.review.is_some()
+            && !self.frame.awaiting_start
+            && !self.ended
+            && state.started
+            && !state.exited
+            && self.player.player_paused()
+            && !self.player.dialog_layer_open()
+    }
+
+    /// Keep the course paused exactly while a comment box is open, using
+    /// the player bar's own pause and resume inputs. The review layer
+    /// resumes only a pause it took itself: a pause the learner already
+    /// had (or a cue hold, a start screen, an ended course) is never
+    /// touched, and switching from one box to another, opening the
+    /// drawer or exporting never closes the box, so none of them flickers
+    /// between pause and play. The learner's pause flag is runtime-only
+    /// and never saved, so a review pause cannot leak into saved progress
+    /// as the learner's own.
+    fn sync_review_pause(&mut self, ctx: Option<&egui::Context>) {
+        let box_open = self
+            .review
+            .as_ref()
+            .is_some_and(crate::review::ReviewState::composer_box_open);
+        if !box_open {
+            self.review_pause_declined = false;
+            if self.review_pause_owned {
+                if !self.player.player_paused() {
+                    // The learner resumed, a slide jump reset the flag, or
+                    // the course restarted: nothing is left to resume.
+                    self.review_pause_owned = false;
+                } else if self.review_resume_eligible() {
+                    self.review_pause_owned = false;
+                    self.handle_input(&Input::PlayerResume, ctx);
+                }
+            }
+            return;
+        }
+        if self.review_pause_owned {
+            if !self.player.player_paused() {
+                // Taken away from under the box (the learner pressed play,
+                // or a jump landed on a new slide): drop ownership and do
+                // not fight it by pausing again under this box.
+                self.review_pause_owned = false;
+                self.review_pause_declined = true;
+            }
+            return;
+        }
+        if self.review_pause_declined {
+            return;
+        }
+        if !self.review_pause_eligible() {
+            // An existing learner pause or cue hold will not become the
+            // review layer's to undo under this box. A start screen or
+            // ended course is simply not eligible yet, so recheck next
+            // frame instead of declining for good.
+            let state = self.player.state();
+            if self.player.player_paused()
+                || state
+                    .media_playback
+                    .values()
+                    .any(|media| *media == coursecraft_logic::MediaPlaybackState::PausedAtCue)
+            {
+                self.review_pause_declined = true;
+            }
+            return;
+        }
+        self.handle_input(&Input::PlayerPause, ctx);
+        if self.player.player_paused() {
+            self.review_pause_owned = true;
+        }
+        // If the pause did not take (a dialog layer opened first), retry
+        // next frame rather than declining for this box.
+    }
+
     /// Update backend video layout positions for the current slide's videos.
     pub fn layout_videos(&mut self) {
-        let review_modal = self
+        let review_name_prompt = self
             .review
             .as_ref()
             .is_some_and(crate::review::ReviewState::blocks_dom_overlays);
-        let hide = should_hide_dom_overlays(&self.player, &self.frame, self.ended, review_modal);
+        let hide =
+            should_hide_dom_overlays(&self.player, &self.frame, self.ended, review_name_prompt);
         self.media
             .layout_videos_with_cutouts(&self.player, &self.view, hide, &self.chrome_cutouts);
     }
@@ -1647,7 +1765,7 @@ impl Playing {
     /// overlay before painting the frame.
     #[cfg(target_arch = "wasm32")]
     fn poll_video_controls_dom(&mut self, ctx: &egui::Context) {
-        let review_modal = self
+        let review_name_prompt = self
             .review
             .as_ref()
             .is_some_and(crate::review::ReviewState::blocks_dom_overlays);
@@ -1655,7 +1773,7 @@ impl Playing {
         // take inputs: the click belongs to the review layer.
         let placing = self.review.as_ref().is_some_and(|review| review.placing);
         let hide_dom =
-            should_hide_dom_overlays(&self.player, &self.frame, self.ended, review_modal)
+            should_hide_dom_overlays(&self.player, &self.frame, self.ended, review_name_prompt)
                 || placing;
         let dialog_open = self.player.dialog_layer_open();
         let hovered = crate::video_controls_dom::hovered_object().filter(|object| {
@@ -1772,7 +1890,7 @@ impl Playing {
             };
             from_dom || button.clicked()
         };
-        egui::Window::new(prompt)
+        let pending_response = egui::Window::new(prompt)
             .collapsible(false)
             .resizable(false)
             .order(crate::review::REVIEW_WINDOW_ORDER)
@@ -1787,6 +1905,12 @@ impl Playing {
                     }
                 });
             });
+        if let Some(inner) = &pending_response
+            && let Some(review) = review.as_mut()
+        {
+            let shadow = ui.style().visuals.window_shadow.margin();
+            review.push_window_cutout(inner.response.rect, shadow);
+        }
         if keep_clicked && let Some(review) = review.as_mut() {
             review.cancel_pending();
         }
@@ -2071,7 +2195,7 @@ impl Playing {
         let activate = |_access: &mut (), _key: &str, _label: &str, response: &egui::Response| {
             response.clicked()
         };
-        egui::Window::new(&composer_title)
+        let composer_response = egui::Window::new(&composer_title)
             .collapsible(false)
             .order(crate::review::REVIEW_WINDOW_ORDER)
             .show(ui.ctx(), |ui| {
@@ -2184,6 +2308,12 @@ impl Playing {
                     }
                 });
             });
+        if let Some(inner) = &composer_response
+            && let Some(review) = review.as_mut()
+        {
+            let shadow = ui.style().visuals.window_shadow.margin();
+            review.push_window_cutout(inner.response.rect, shadow);
+        }
         if cancel_clicked && let Some(review) = review.as_mut() {
             // Cancelling with unsaved text asks first, like starting
             // another comment over it would.
@@ -2208,6 +2338,11 @@ impl Playing {
     fn show_review_chrome(&mut self, ui: &mut egui::Ui) {
         if self.review.is_none() {
             return;
+        }
+        // This frame's review windows record fresh cutouts as they are
+        // shown below; a window closed since last frame leaves none.
+        if let Some(review) = self.review.as_mut() {
+            review.clear_window_cutouts();
         }
         // Media picked from the course folder: forget failed fetches so
         // the picked files load now.
@@ -2649,6 +2784,11 @@ impl Playing {
         {
             self.handle_input(&Input::GoTo { slide: slide_id }, Some(ui.ctx()));
         }
+        // Every path that opens or closes a comment box runs through the
+        // chrome above (save, cancel, Escape, the discard question, a
+        // switch to another box, or the jump just handled), so the pause
+        // follows the box that is open at the end of the chrome.
+        self.sync_review_pause(Some(ui.ctx()));
         #[cfg(target_arch = "wasm32")]
         if dirty && let Some(review) = self.review.as_mut() {
             review.persist();
@@ -3129,9 +3269,21 @@ impl Playing {
         // they stay visible and clickable over videos and web objects.
         let pin_cutouts = playing.review_pin_cutouts(ui);
         playing.chrome_cutouts.extend(pin_cutouts);
+        // An open comment box or discard question cuts its whole window
+        // (with shadow margin) out of every DOM overlay, instead of
+        // hiding the overlays: the video and web object stay visible,
+        // and clicks in the hole reach the window.
+        let window_cutouts: Vec<[f32; 4]> = playing
+            .review
+            .as_ref()
+            .map_or_else(Vec::new, |review| review.window_cutouts().to_vec());
+        playing.chrome_cutouts.extend(window_cutouts);
         // Review pins paint over the slide; a click that placed or picked
         // a pin is taken here so the course under it does not fire too.
         let review_click_consumed = playing.review_overlay(ui);
+        // Placing a pin with a click opens its comment box here, after
+        // the chrome ran; pause for it in the same frame.
+        playing.sync_review_pause(Some(ui.ctx()));
         // The learner's caption size and background: the DOM caption box follows
         // the frame, and the choice is kept per course (browser storage or the desktop prefs file).
         let caption_prefs = playing.frame.caption_prefs();
@@ -3149,7 +3301,7 @@ impl Playing {
         );
         #[cfg(target_arch = "wasm32")]
         {
-            let review_modal = playing
+            let review_name_prompt = playing
                 .review
                 .as_ref()
                 .is_some_and(crate::review::ReviewState::blocks_dom_overlays);
@@ -3158,7 +3310,7 @@ impl Playing {
                 &playing.player,
                 &playing.frame,
                 playing.ended,
-                review_modal,
+                review_name_prompt,
             ) || placing;
             let dialog_open = playing.player.dialog_layer_open();
             let bars: Vec<_> = playing
@@ -3305,7 +3457,7 @@ impl Playing {
         post_paint_dispatched |= playing.poll_media_time(Some(ui.ctx()), dt_ms);
         #[cfg(target_arch = "wasm32")]
         {
-            let review_modal = playing
+            let review_name_prompt = playing
                 .review
                 .as_ref()
                 .is_some_and(crate::review::ReviewState::blocks_dom_overlays);
@@ -3313,7 +3465,7 @@ impl Playing {
                 &playing.player,
                 &playing.frame,
                 playing.ended,
-                review_modal,
+                review_name_prompt,
             );
             // While placing a pin the frames stay painted (so their spot is
             // visible through the pin hole) but must not take the click.
@@ -3494,17 +3646,20 @@ fn video_input_object(input: &Input) -> Option<&str> {
 
 /// Returns `true` when DOM overlays (HTML `<video>` and `<iframe>` web objects)
 /// must be hidden so they do not cover the start gate, outline drawer, ended
-/// card, or an open modal review window (`review_modal`). The caption (`Aa`)
-/// menu is mirrored as a DOM overlay above `<video>`, so it does not hide DOM
-/// overlays. Hiding an overlay only stops painting it; its media keeps
-/// playing, so a hidden video still sounds and advances.
+/// card, or the review name prompt (`review_name_prompt`: the one review
+/// window that still hides overlays, before the course starts). An open
+/// comment box does not hide them; its window is cut out of them instead
+/// through the chrome cutouts. The caption (`Aa`) menu is mirrored as a
+/// DOM overlay above `<video>`, so it does not hide DOM overlays. Hiding
+/// an overlay only stops painting it; its media keeps playing, so a
+/// hidden video still sounds and advances.
 pub(crate) fn should_hide_dom_overlays(
     _player: &Player<'_>,
     frame: &PlayerFrame,
     ended: bool,
-    review_modal: bool,
+    review_name_prompt: bool,
 ) -> bool {
-    review_modal
+    review_name_prompt
         || frame.overlays().hide_all
         || frame.awaiting_start
         || ended
@@ -3903,9 +4058,385 @@ mod tests {
         let frame = PlayerFrame::new();
         assert!(
             should_hide_dom_overlays(&player, &frame, false, true),
-            "an open review composer or dialog must hide video and web-object DOM overlays"
+            "the review name prompt must hide video and web-object DOM overlays"
         );
         assert!(!should_hide_dom_overlays(&player, &frame, false, false));
+    }
+
+    fn rel0190_f8_course(id: &str, slides: serde_json::Value) -> Course {
+        serde_json::from_value(serde_json::json!({
+            "schema_version": 1,
+            "id": id,
+            "title": "F8",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "sc1",
+                "title": "Scene 1",
+                "slides": slides
+            }]
+        }))
+        .expect("valid course")
+    }
+
+    fn rel0190_f8_pin() -> crate::review::PinDraft {
+        crate::review::PinDraft {
+            slide_id: "s1".to_owned(),
+            layer_id: None,
+            x: Some(100.0),
+            y: Some(80.0),
+            time_ms: Some(1234),
+        }
+    }
+
+    fn rel0190_f8_started(id: &str, slides: serde_json::Value) -> (Playing, egui::Context) {
+        let course = rel0190_f8_course(id, slides);
+        let mut playing = Playing::from_course(course, false).expect("playing");
+        playing.handle_input(&Input::Start, None);
+        playing.review = Some(m105_test_review_state(Vec::new(), "Jo"));
+        let ctx = egui::Context::default();
+        coursecraft_render::install_fonts(&ctx);
+        (playing, ctx)
+    }
+
+    #[test]
+    fn rel0190_f8_composer_open_pauses_course_and_save_resumes() {
+        let slides = serde_json::json!([{
+            "id": "s1", "title": "Slide 1", "duration_ms": 6000, "objects": []
+        }]);
+        let (mut playing, ctx) = rel0190_f8_started("f8-basic", slides);
+        playing
+            .review
+            .as_mut()
+            .expect("review")
+            .begin_new(rel0190_f8_pin());
+        assert_eq!(
+            playing
+                .review
+                .as_ref()
+                .expect("review")
+                .composer
+                .as_ref()
+                .expect("composer")
+                .pin
+                .time_ms,
+            Some(1234),
+            "the pin keeps the slide time it was placed at"
+        );
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.0);
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.05);
+        assert!(
+            playing.player.player_paused(),
+            "the course pauses while the comment box is open"
+        );
+        if let Some(composer) = playing.review.as_mut().expect("review").composer.as_mut() {
+            composer.text = "a note".to_owned();
+        }
+        assert!(
+            playing
+                .review
+                .as_mut()
+                .expect("review")
+                .save_draft(Some("f8-own".to_owned()), 0),
+            "saving the draft closes the box"
+        );
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.10);
+        assert!(
+            !playing.player.player_paused(),
+            "saving resumes the course the review layer paused"
+        );
+    }
+
+    #[test]
+    fn rel0190_f8_already_paused_by_learner_stays_paused() {
+        let slides = serde_json::json!([{
+            "id": "s1", "title": "Slide 1", "duration_ms": 6000, "objects": []
+        }]);
+        let (mut playing, ctx) = rel0190_f8_started("f8-already-paused", slides);
+        playing.handle_input(&Input::PlayerPause, None);
+        assert!(playing.player.player_paused());
+        playing
+            .review
+            .as_mut()
+            .expect("review")
+            .begin_new(rel0190_f8_pin());
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.0);
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.05);
+        assert!(playing.player.player_paused(), "still paused under the box");
+        playing.review.as_mut().expect("review").cancel_composer();
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.10);
+        assert!(
+            playing.player.player_paused(),
+            "closing must not undo a pause the learner had already made"
+        );
+    }
+
+    #[test]
+    fn rel0190_f8_video_held_at_cue_stays_held() {
+        let slides = serde_json::json!([{
+            "id": "s1", "title": "Slide 1", "duration_ms": 6000,
+            "objects": [{
+                "id": "vid",
+                "kind": {
+                    "type": "video", "src": "v.mp4", "autoplay": true,
+                    "cues": [{ "id": "c1", "at_ms": 500, "name": "C1", "pause": true }]
+                },
+                "frame": { "x": 0.0, "y": 0.0, "w": 160.0, "h": 90.0 }
+            }]
+        }]);
+        let course = rel0190_f8_course("f8-cue", slides);
+        let mut playing = Playing::from_course(course, false)
+            .expect("playing")
+            .with_backend(Box::new(coursecraft_playback::NullBackend::new()));
+        // Drive the runtime directly so no host backend ends the fake
+        // video before its cue can hold it.
+        playing.player.handle(&Input::Start);
+        playing.review = Some(m105_test_review_state(Vec::new(), "Jo"));
+        let ctx = egui::Context::default();
+        coursecraft_render::install_fonts(&ctx);
+        playing.player.handle(&Input::MediaTime {
+            object: "vid".into(),
+            at_ms: 600.0,
+        });
+        assert_eq!(
+            playing.player.media_state("vid"),
+            Some(coursecraft_logic::MediaPlaybackState::PausedAtCue)
+        );
+        playing
+            .review
+            .as_mut()
+            .expect("review")
+            .begin_new(rel0190_f8_pin());
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.0);
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.05);
+        assert_eq!(
+            playing.player.media_state("vid"),
+            Some(coursecraft_logic::MediaPlaybackState::PausedAtCue),
+            "opening the box leaves the cue-held video held (no player resume is sent)"
+        );
+        assert!(
+            !playing.player.player_paused(),
+            "the review layer takes no pause it cannot cleanly undo"
+        );
+        playing.review.as_mut().expect("review").cancel_composer();
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.10);
+        assert_eq!(
+            playing.player.media_state("vid"),
+            Some(coursecraft_logic::MediaPlaybackState::PausedAtCue),
+            "closing the box still leaves the video held at its cue"
+        );
+    }
+
+    #[test]
+    fn rel0190_f8_start_screen_and_ended_course_are_untouched() {
+        let slides = serde_json::json!([{
+            "id": "s1", "title": "Slide 1", "duration_ms": 6000, "objects": []
+        }]);
+        // Start screen: the course has not started.
+        let course = rel0190_f8_course("f8-start", slides.clone());
+        let mut playing = Playing::from_course(course, false).expect("playing");
+        playing.frame.awaiting_start = true;
+        playing.review = Some(m105_test_review_state(Vec::new(), "Jo"));
+        let ctx = egui::Context::default();
+        coursecraft_render::install_fonts(&ctx);
+        playing
+            .review
+            .as_mut()
+            .expect("review")
+            .begin_new(rel0190_f8_pin());
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.0);
+        assert!(
+            !playing.player.player_paused() && !playing.player.state().started,
+            "opening a box on the start screen sends no pause"
+        );
+        playing.review.as_mut().expect("review").cancel_composer();
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.05);
+        assert!(!playing.player.player_paused());
+
+        // Ended course.
+        let (mut playing, ctx) = rel0190_f8_started("f8-ended", slides);
+        playing.ended = true;
+        playing
+            .review
+            .as_mut()
+            .expect("review")
+            .begin_new(rel0190_f8_pin());
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.0);
+        assert!(
+            !playing.player.player_paused(),
+            "opening a box on an ended course sends no pause"
+        );
+        playing.review.as_mut().expect("review").cancel_composer();
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.05);
+        assert!(!playing.player.player_paused());
+    }
+
+    #[test]
+    fn rel0190_f8_escape_closes_box_and_resumes() {
+        let slides = serde_json::json!([{
+            "id": "s1", "title": "Slide 1", "duration_ms": 6000, "objects": []
+        }]);
+        let (mut playing, ctx) = rel0190_f8_started("f8-escape", slides);
+        playing
+            .review
+            .as_mut()
+            .expect("review")
+            .begin_new(rel0190_f8_pin());
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.0);
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.05);
+        assert!(playing.player.player_paused());
+        run_playing_frame(
+            &ctx,
+            &mut playing,
+            vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            0.10,
+        );
+        assert!(
+            playing.review.as_ref().expect("review").composer.is_none(),
+            "Escape with no draft closes the box"
+        );
+        assert!(
+            !playing.player.player_paused(),
+            "Escape closing the box resumes the course"
+        );
+    }
+
+    #[test]
+    fn rel0190_f8_box_switch_drawer_and_jump_never_stray() {
+        // Switching boxes (and opening the drawer) must not flicker play
+        // between the boxes; a jump to another slide drops the review
+        // pause instead of leaving it behind.
+        let existing = coursecraft_course::Comment {
+            id: "f8-base".to_owned(),
+            reply_to: None,
+            slide_id: "s1".to_owned(),
+            layer_id: None,
+            x: Some(100.0),
+            y: Some(80.0),
+            time_ms: None,
+            reviewer: "Sam".to_owned(),
+            date: "2026-12-21T10:00:00Z".to_owned(),
+            text: "earlier note".to_owned(),
+            status: coursecraft_course::CommentStatus::Open,
+            round: 1,
+            source_course_id: String::new(),
+            source_course_version: String::new(),
+        };
+        let slides = serde_json::json!([
+            {
+                "id": "s1", "title": "Slide 1", "duration_ms": 6000,
+                "objects": [{
+                    "id": "vid",
+                    "kind": { "type": "video", "src": "v.mp4", "autoplay": true },
+                    "frame": { "x": 0.0, "y": 0.0, "w": 160.0, "h": 90.0 }
+                }]
+            },
+            { "id": "s2", "title": "Slide 2", "duration_ms": 6000, "objects": [] }
+        ]);
+        let course = rel0190_f8_course("f8-switch", slides);
+        let mut playing = Playing::from_course(course, false)
+            .expect("playing")
+            .with_backend(Box::new(coursecraft_playback::NullBackend::new()));
+        playing.player.handle(&Input::Start);
+        playing.show_log = true;
+        playing.review = Some(m105_test_review_state(vec![existing], "Jo"));
+        let ctx = egui::Context::default();
+        coursecraft_render::install_fonts(&ctx);
+        playing
+            .review
+            .as_mut()
+            .expect("review")
+            .begin_new(rel0190_f8_pin());
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.0);
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.05);
+        assert!(playing.player.player_paused());
+        playing.log.clear();
+        // Open the drawer and switch to a reply: still one continuous pause.
+        playing.review.as_mut().expect("review").show_drawer = true;
+        assert!(
+            playing
+                .review
+                .as_mut()
+                .expect("review")
+                .begin_reply("f8-base")
+        );
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.10);
+        assert!(
+            playing.player.player_paused(),
+            "switching boxes keeps the course paused"
+        );
+        assert!(
+            !playing.log.iter().any(|line| line.contains("\"play\"")),
+            "no play effect may flicker between boxes: {:?}",
+            playing.log
+        );
+        // A jump to another slide resumes there (slide entry clears the
+        // learner pause flag), and closing afterwards sends nothing.
+        playing.handle_input(&Input::GoTo { slide: "s2".into() }, None);
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.15);
+        assert_eq!(
+            playing
+                .player
+                .current_slide()
+                .map(|slide| slide.id.as_str()),
+            Some("s2")
+        );
+        assert!(
+            !playing.player.player_paused(),
+            "the jump leaves the new slide playing"
+        );
+        playing.review.as_mut().expect("review").cancel_composer();
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.20);
+        assert!(!playing.player.player_paused());
+    }
+
+    #[test]
+    fn rel0190_f8_composer_no_longer_hides_overlays_but_gets_a_cutout() {
+        let slides = serde_json::json!([{
+            "id": "s1", "title": "Slide 1", "duration_ms": 6000, "objects": []
+        }]);
+        let (mut playing, ctx) = rel0190_f8_started("f8-cutout", slides);
+        playing
+            .review
+            .as_mut()
+            .expect("review")
+            .begin_new(rel0190_f8_pin());
+        assert!(
+            !playing
+                .review
+                .as_ref()
+                .expect("review")
+                .blocks_dom_overlays(),
+            "an open composer must not hide the video or web-object overlays"
+        );
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.0);
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.05);
+        run_playing_frame(&ctx, &mut playing, Vec::new(), 0.10);
+        let review = playing.review.as_ref().expect("review");
+        assert!(review.composer.is_some());
+        let frame = PlayerFrame::new();
+        assert!(
+            !should_hide_dom_overlays(&playing.player, &frame, false, review.blocks_dom_overlays()),
+            "overlays stay shown while the composer is open"
+        );
+        assert!(
+            playing
+                .chrome_cutouts
+                .iter()
+                .any(|r| r[2] > 100.0 && r[3] > 100.0),
+            "the composer window must cut a window-sized hole (with shadow margin) \
+             out of the DOM overlays, got {:?}",
+            playing.chrome_cutouts
+        );
+        // The discard question is a box too: still no hiding.
+        let review = playing.review.as_mut().expect("review");
+        review.pending_composer = Some(crate::review::PendingComposer::Close);
+        assert!(!review.blocks_dom_overlays());
     }
 
     #[test]

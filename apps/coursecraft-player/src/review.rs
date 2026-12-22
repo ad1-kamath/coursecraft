@@ -223,6 +223,42 @@ pub(crate) fn pin_cutout_rects(points: &[(f32, f32)]) -> Vec<[f32; 4]> {
         .collect()
 }
 
+/// One review window's DOM cutout: `rect` expanded by the shadow margin
+/// on each side, as screen `[x, y, w, h]`. Non-finite or negative margin
+/// parts count as no margin on that side. `None` when the expanded rect
+/// is not finite and positive.
+#[must_use]
+pub(crate) fn window_cutout_rect(
+    rect: egui::Rect,
+    shadow: egui::epaint::MarginF32,
+) -> Option<[f32; 4]> {
+    if !rect.is_finite() {
+        return None;
+    }
+    let side = |value: f32| {
+        if value.is_finite() {
+            value.max(0.0)
+        } else {
+            0.0
+        }
+    };
+    let (left, right, top, bottom) = (
+        side(shadow.left),
+        side(shadow.right),
+        side(shadow.top),
+        side(shadow.bottom),
+    );
+    let x = rect.min.x - left;
+    let y = rect.min.y - top;
+    let w = rect.width() + left + right;
+    let h = rect.height() + top + bottom;
+    if x.is_finite() && y.is_finite() && w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 {
+        Some([x, y, w, h])
+    } else {
+        None
+    }
+}
+
 /// Map a key pressed while placing a pin. Arrow keys move in screen space
 /// either way round: right always goes right, in right-to-left courses too.
 /// Shift takes the larger step.
@@ -514,6 +550,12 @@ pub(crate) struct ReviewState {
     pub pending_composer: Option<PendingComposer>,
     /// Ask the host to move focus into the composer or name field once.
     pub focus_field_pending: bool,
+    /// Screen-space cutouts `[x, y, w, h]` under the open review windows
+    /// (composer and discard question), each expanded by the window
+    /// shadow margin. Rebuilt every frame the windows are shown; DOM
+    /// overlays clip these holes so the windows stay visible and clickable
+    /// over a video or web object without hiding the overlay.
+    window_cutouts: Vec<[f32; 4]>,
     /// Events waiting to be announced (saved, deleted, exported).
     events: Vec<ReviewEvent>,
     /// The last announcement's text, kept as a visible status line.
@@ -566,6 +608,7 @@ impl ReviewState {
             composer: None,
             pending_composer: None,
             focus_field_pending: name_pending,
+            window_cutouts: Vec::new(),
             events: Vec::new(),
             status_text: String::new(),
         }
@@ -865,14 +908,46 @@ impl ReviewState {
         self.name.trim().is_empty() && !self.name_dismissed
     }
 
-    /// Whether a modal review window (the comment composer, the
-    /// discard-draft question, or the name prompt) is open. While one is,
-    /// DOM overlays must hide: they sit above the canvas in the browser, so
-    /// the window would otherwise be painted over and unclickable. Hiding
-    /// an overlay does not pause its media.
+    /// Whether the comment box (a new comment, reply or edit composer, or
+    /// the discard-draft question over one) is open. The course pauses
+    /// while a box is open; the box's window cutouts (see
+    /// [`ReviewState::window_cutouts`]) keep it visible over DOM overlays.
+    #[must_use]
+    pub(crate) fn composer_box_open(&self) -> bool {
+        self.composer.is_some() || self.pending_composer.is_some()
+    }
+
+    /// Forget this frame's window cutouts. Called before the review
+    /// windows are shown each frame; each shown window records its own.
+    pub(crate) fn clear_window_cutouts(&mut self) {
+        self.window_cutouts.clear();
+    }
+
+    /// Record one shown review window's cutout: its rect expanded by the
+    /// window shadow margin `shadow`, so no part of the window or its
+    /// shadow is painted over by a DOM overlay. A rect that is not finite
+    /// and positive makes no cutout.
+    pub(crate) fn push_window_cutout(&mut self, rect: egui::Rect, shadow: egui::epaint::MarginF32) {
+        if let Some(cutout) = window_cutout_rect(rect, shadow) {
+            self.window_cutouts.push(cutout);
+        }
+    }
+
+    /// This frame's review-window cutouts, for the DOM overlay layouts.
+    #[must_use]
+    pub(crate) fn window_cutouts(&self) -> &[[f32; 4]] {
+        &self.window_cutouts
+    }
+
+    /// Whether DOM overlays must hide entirely for a review window. Only
+    /// the first-run name prompt hides them (the course has not started
+    /// then). The comment box and discard question instead cut their
+    /// window out of the overlays (see [`ReviewState::window_cutouts`]);
+    /// a browser without `clip-path` support falls back to hiding an
+    /// overlay that the cutout overlaps, in the overlay clip code.
     #[must_use]
     pub(crate) fn blocks_dom_overlays(&self) -> bool {
-        self.composer.is_some() || self.pending_composer.is_some() || self.needs_name_prompt()
+        self.needs_name_prompt()
     }
 
     pub(crate) fn restore(
