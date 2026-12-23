@@ -94,6 +94,7 @@ pub(crate) fn seek_ms_from_client_x(
 
 /// Like [`seek_ms_from_client_x`], mirrored for a right-to-left course: the
 /// right edge of the track is the start.
+#[cfg(test)]
 #[must_use]
 pub(crate) fn seek_ms_from_client_x_rtl(
     client_x: f32,
@@ -117,6 +118,40 @@ pub(crate) fn seek_ms_from_client_x_rtl(
     };
     let offset = (frac * duration_ms as f64).round().max(0.0) as u64;
     trim_start_ms.saturating_add(offset.min(duration_ms))
+}
+
+/// Map a viewport `clientX` inside `seek_rect` to the file-time seek the
+/// runtime expects: the fraction along the track is clip time (a drag
+/// crosses a join smoothly), converted through `map`.
+#[cfg(any(target_arch = "wasm32", test))]
+#[must_use]
+pub(crate) fn seek_file_ms_from_client_x_rtl(
+    client_x: f32,
+    seek_rect: egui::Rect,
+    map: &coursecraft_course::ClipMap,
+    rtl: bool,
+) -> u64 {
+    let Some(duration_ms) = map.clip_length_ms() else {
+        return map.effective_start_ms();
+    };
+    if !client_x.is_finite() || !seek_rect.is_finite() || seek_rect.width() <= 0.0 {
+        return map.effective_start_ms();
+    }
+    let raw = if rtl {
+        (seek_rect.right() - client_x) / seek_rect.width()
+    } else {
+        (client_x - seek_rect.left()) / seek_rect.width()
+    };
+    let frac = if raw.is_nan() {
+        0.0
+    } else {
+        raw.clamp(0.0, 1.0) as f64
+    };
+    let offset = (frac * duration_ms as f64).round().max(0.0) as u64;
+    let clip_ms = offset.min(duration_ms);
+    map.clip_to_file_ms(clip_ms)
+        .or_else(|| map.effective_end_ms())
+        .unwrap_or_else(|| map.effective_start_ms())
 }
 
 /// Sanitized scale factor for DOM bar sizing (`NaN` / non-finite falls back to `1.0`).
@@ -235,7 +270,7 @@ pub(crate) fn time_label_css(
 #[derive(Clone, PartialEq)]
 struct BarSeekState {
     seek_rect: Option<egui::Rect>,
-    trim_start_ms: u64,
+    clip_map: coursecraft_course::ClipMap,
     duration_ms: Option<u64>,
     file_dur_ms: Option<u64>,
     rtl: bool,
@@ -244,15 +279,11 @@ struct BarSeekState {
 #[cfg(target_arch = "wasm32")]
 impl BarSeekState {
     fn from_view(view: &VideoBarView) -> Self {
-        let file_dur_ms = view.clip_end_ms.or_else(|| {
-            view.duration_ms
-                .map(|d| view.trim_start_ms.saturating_add(d))
-        });
         Self {
             seek_rect: view.layout.seek_rect,
-            trim_start_ms: view.trim_start_ms,
+            clip_map: view.clip_map.clone(),
             duration_ms: view.duration_ms,
-            file_dur_ms,
+            file_dur_ms: view.clip_end_ms,
             rtl: view.layout.rtl,
         }
     }
@@ -511,10 +542,10 @@ fn emit_seek_from_state(
     let Ok(state) = seek_state.try_borrow() else {
         return false;
     };
-    let (Some(seek_rect), Some(dur)) = (state.seek_rect, state.duration_ms) else {
+    let (Some(seek_rect), Some(_dur)) = (state.seek_rect, state.duration_ms) else {
         return false;
     };
-    let ms = seek_ms_from_client_x_rtl(client_x, seek_rect, state.trim_start_ms, dur, state.rtl);
+    let ms = seek_file_ms_from_client_x_rtl(client_x, seek_rect, &state.clip_map, state.rtl);
     let file_dur_ms = state.file_dur_ms;
     drop(state);
     push_input(

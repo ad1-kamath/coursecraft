@@ -4066,6 +4066,14 @@ fn m92_t4_video_controls_dom_z_index_css_and_progress_clamping() {
         muted: false,
         trim_start_ms: 2_000,
         clip_end_ms: Some(12_000),
+        clip_map: coursecraft_course::ClipMap::new(
+            Some(coursecraft_course::Trim {
+                start_ms: 2_000,
+                end_ms: Some(12_000),
+            }),
+            &[],
+            Some(12_000),
+        ),
         elapsed_ms,
         duration_ms,
         time_text: "0:05 / 0:10".to_owned(),
@@ -4111,6 +4119,63 @@ fn m92_t4_video_controls_dom_z_index_css_and_progress_clamping() {
         seek_ms_from_client_x(f32::NAN, seek_rect, 2_000, 10_000),
         2_000
     );
+}
+
+#[test]
+fn m109_s4_dom_bar_seek_converts_clip_time_through_the_map() {
+    use crate::video_controls_dom::seek_file_ms_from_client_x_rtl;
+    use egui::{Rect, pos2, vec2};
+    // Trim from 1000, removed 3000..5000, file 10000: kept clip is 7000 ms.
+    let map = coursecraft_course::ClipMap::new(
+        Some(coursecraft_course::Trim {
+            start_ms: 1000,
+            end_ms: None,
+        }),
+        &[coursecraft_course::MediaCut {
+            start_ms: 3000,
+            end_ms: 5000,
+        }],
+        Some(10_000),
+    );
+    let seek_rect = Rect::from_min_size(pos2(100.0, 0.0), vec2(200.0, 28.0));
+    assert_eq!(
+        seek_file_ms_from_client_x_rtl(100.0, seek_rect, &map, false),
+        1000
+    );
+    assert_eq!(
+        seek_file_ms_from_client_x_rtl(200.0, seek_rect, &map, false),
+        6500
+    );
+    assert_eq!(
+        seek_file_ms_from_client_x_rtl(300.0, seek_rect, &map, false),
+        10_000
+    );
+    assert_eq!(
+        seek_file_ms_from_client_x_rtl(300.0, seek_rect, &map, true),
+        1000
+    );
+    assert_eq!(
+        seek_file_ms_from_client_x_rtl(f32::NAN, seek_rect, &map, false),
+        1000
+    );
+    assert_eq!(
+        seek_file_ms_from_client_x_rtl(f32::INFINITY, seek_rect, &map, false),
+        1000
+    );
+    // A clip with everything removed, and hostile times, never panics.
+    let hostile = coursecraft_course::ClipMap::new(
+        Some(coursecraft_course::Trim {
+            start_ms: u64::MAX,
+            end_ms: Some(u64::MAX),
+        }),
+        &[coursecraft_course::MediaCut {
+            start_ms: 0,
+            end_ms: u64::MAX,
+        }],
+        Some(u64::MAX),
+    );
+    let _ = seek_file_ms_from_client_x_rtl(200.0, seek_rect, &hostile, false);
+    let _ = seek_file_ms_from_client_x_rtl(200.0, seek_rect, &hostile, true);
 }
 
 #[test]

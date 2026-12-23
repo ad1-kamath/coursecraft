@@ -4,7 +4,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-use coursecraft_course::{Course, VideoControls};
+use coursecraft_course::{ClipMap, Course, Trim, VideoControls};
 use coursecraft_logic::{Effect, Input, Player};
 use coursecraft_playback::{MediaBackend, MediaFailure, MediaKind, sanitize_volume};
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, pos2, vec2};
@@ -387,6 +387,7 @@ fn m92_t4_video_bar_paint_at_small_and_hostile_scales_does_not_panic() {
                     clip_end_ms: Some(30_000),
                     elapsed_ms: 10_000,
                     duration_ms: Some(30_000),
+                    clip_map: ClipMap::new(None, &[], Some(30_000)),
                     time_text: "0:10 / 0:30".to_owned(),
                     focused_control: None,
                     scale,
@@ -413,6 +414,7 @@ fn m92_t4_video_bar_paint_at_small_and_hostile_scales_does_not_panic() {
             clip_end_ms: Some(30_000),
             elapsed_ms: 0,
             duration_ms: Some(30_000),
+            clip_map: ClipMap::new(None, &[], Some(30_000)),
             time_text: "0:00 / 0:30".to_owned(),
             focused_control: None,
             scale: 1.0,
@@ -742,6 +744,14 @@ fn m92_t4_focus_order_keyboard_and_access_tree_video_controls() {
         clip_end_ms: Some(20_000),
         elapsed_ms: 10_000,
         duration_ms: Some(19_000),
+        clip_map: ClipMap::new(
+            Some(Trim {
+                start_ms: 1_000,
+                end_ms: Some(20_000),
+            }),
+            &[],
+            None,
+        ),
         time_text: "0:10 / 0:19".to_owned(),
         focused_control: Some(VideoControlKind::Seek),
         scale: 1.0,
@@ -1272,4 +1282,167 @@ fn m104_s8_authoring_play_and_thumb_match_interactive_video() {
         )));
         full.drop_without_applying_deltas();
     }
+}
+
+#[test]
+fn m109_s4_video_bar_seek_spans_the_join_in_clip_time() {
+    use crate::video_controls::{seek_clip_ms_from_pos_rtl, seek_file_ms_from_pos_rtl};
+    use coursecraft_course::MediaCut;
+    // Trim from 1000, removed 3000..5000, file 10000: kept clip is 7000 ms.
+    let map = ClipMap::new(
+        Some(Trim {
+            start_ms: 1000,
+            end_ms: None,
+        }),
+        &[MediaCut {
+            start_ms: 3000,
+            end_ms: 5000,
+        }],
+        Some(10_000),
+    );
+    assert_eq!(map.clip_length_ms(), Some(7000));
+    let rect = Rect::from_min_size(pos2(100.0, 0.0), vec2(200.0, 20.0));
+    // Left edge: first kept file position. Middle: clip 3500 is file 6500,
+    // past the join, with no dead stretch for the removed part. Right
+    // edge: the effective end.
+    assert_eq!(
+        seek_file_ms_from_pos_rtl(pos2(100.0, 10.0), rect, &map, false),
+        1000
+    );
+    assert_eq!(
+        seek_file_ms_from_pos_rtl(pos2(200.0, 10.0), rect, &map, false),
+        6500
+    );
+    assert_eq!(
+        seek_file_ms_from_pos_rtl(pos2(300.0, 10.0), rect, &map, false),
+        10_000
+    );
+    // RTL mirrors: the right edge is the start.
+    assert_eq!(
+        seek_file_ms_from_pos_rtl(pos2(300.0, 10.0), rect, &map, true),
+        1000
+    );
+    // Hostile pointers fall back to the first kept position, never panic.
+    assert_eq!(
+        seek_file_ms_from_pos_rtl(pos2(f32::NAN, 10.0), rect, &map, false),
+        1000
+    );
+    assert_eq!(
+        seek_clip_ms_from_pos_rtl(pos2(150.0, 10.0), rect, 7000, false),
+        Some(1750)
+    );
+    assert_eq!(
+        seek_clip_ms_from_pos_rtl(pos2(f32::INFINITY, 10.0), rect, u64::MAX, false),
+        None
+    );
+    let hostile = ClipMap::new(
+        None,
+        &[MediaCut {
+            start_ms: 0,
+            end_ms: u64::MAX,
+        }],
+        Some(u64::MAX),
+    );
+    let _ = seek_file_ms_from_pos_rtl(pos2(200.0, 10.0), rect, &hostile, false);
+    let _ = seek_file_ms_from_pos_rtl(pos2(200.0, 10.0), rect, &hostile, true);
+}
+
+#[test]
+fn m109_s4_focus_keyboard_steps_in_clip_time_and_sends_file_time() {
+    let course = video_course(
+        "always",
+        r#", "trim": { "start_ms": 1000 }, "cuts": [{ "start_ms": 3000, "end_ms": 5000 }]"#,
+        1.0,
+    );
+    let mut player = Player::new(&course).expect("player");
+    player.handle(&Input::Start);
+    let ctx = egui::Context::default();
+    let mut focus = FocusManager::new();
+    let mut drawer_open = false;
+    let mut run_key = |focus: &mut FocusManager, key: Key, modifiers: Modifiers| -> Vec<Input> {
+        let mut raw = egui::RawInput::default();
+        raw.events.push(Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        });
+        raw.events.push(Event::Key {
+            key,
+            physical_key: None,
+            pressed: false,
+            repeat: false,
+            modifiers,
+        });
+        let mut out = Vec::new();
+        let full = ctx.run_ui(raw, |ui| {
+            out = focus.update(ui, &player, false, false, &mut drawer_open, None);
+        });
+        full.drop_without_applying_deltas();
+        out
+    };
+    let _ = run_key(&mut focus, Key::Tab, Modifiers::NONE);
+    let _ = run_key(&mut focus, Key::Tab, Modifiers::NONE);
+    let _ = run_key(&mut focus, Key::Tab, Modifiers::NONE);
+    assert_eq!(
+        focus.focused(),
+        Some(&FocusTarget::VideoControl {
+            object: "vid".to_owned(),
+            control: VideoControlKind::Seek,
+        })
+    );
+    // Bar at clip position 2000 (file 5000, just past the join): kept clip
+    // is file 1000..11000 minus the cut, 8000 ms long.
+    let rect = Rect::from_min_size(pos2(100.0, 80.0), vec2(480.0, 270.0));
+    let layout = video_controls_layout(rect, 1.0).expect("layout");
+    focus.set_video_bars(vec![VideoBarView {
+        object: "vid".to_owned(),
+        video_rect: rect,
+        layout,
+        colors: VideoBarColors::from_player(&player),
+        playing: false,
+        muted: false,
+        trim_start_ms: 1000,
+        clip_end_ms: Some(11_000),
+        elapsed_ms: 2000,
+        duration_ms: Some(8000),
+        clip_map: ClipMap::new(
+            Some(Trim {
+                start_ms: 1000,
+                end_ms: None,
+            }),
+            &[coursecraft_course::MediaCut {
+                start_ms: 3000,
+                end_ms: 5000,
+            }],
+            Some(11_000),
+        ),
+        time_text: "0:02 / 0:08".to_owned(),
+        focused_control: Some(VideoControlKind::Seek),
+        scale: 1.0,
+    }]);
+    // ArrowRight steps 5000 ms of clip time: clip 7000 is file 10000.
+    let right = run_key(&mut focus, Key::ArrowRight, Modifiers::NONE);
+    assert!(
+        right.contains(&Input::VideoSeek {
+            object: "vid".to_owned(),
+            ms: 10_000,
+            duration_ms: Some(11_000),
+        }),
+        "clip step converted to file time: {right:?}"
+    );
+    // Home goes to the first kept position; End to the effective end.
+    let home = run_key(&mut focus, Key::Home, Modifiers::NONE);
+    assert!(home.contains(&Input::VideoSeek {
+        object: "vid".to_owned(),
+        ms: 1000,
+        duration_ms: Some(11_000),
+    }));
+    let end = run_key(&mut focus, Key::End, Modifiers::NONE);
+    assert!(end.contains(&Input::VideoSeek {
+        object: "vid".to_owned(),
+        ms: 11_000,
+        duration_ms: Some(11_000),
+    }));
 }

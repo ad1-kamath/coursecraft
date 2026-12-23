@@ -3397,13 +3397,12 @@ fn handle_video_bar_pointer(
         && let Some(pos) = latest_pos.or(interact_pos)
         && let Some(bar) = video_bars.iter().rev().find(|b| b.object == drag_obj)
         && let Some(seek_rect) = bar.layout.seek_rect
-        && let Some(dur) = bar.duration_ms
+        && bar.duration_ms.is_some()
     {
-        let ms = crate::video_controls::seek_ms_from_pos_rtl(
+        let ms = crate::video_controls::seek_file_ms_from_pos_rtl(
             pos,
             seek_rect,
-            bar.trim_start_ms,
-            dur,
+            &bar.clip_map,
             bar.layout.rtl,
         );
         let file_dur = source.and_then(|s| s.media_duration_ms(&bar.object));
@@ -3427,13 +3426,12 @@ fn handle_video_bar_pointer(
             });
         } else if let Some(seek_rect) = bar.layout.seek_rect
             && seek_rect.contains(pos)
-            && let Some(dur) = bar.duration_ms
+            && bar.duration_ms.is_some()
         {
-            let ms = crate::video_controls::seek_ms_from_pos_rtl(
+            let ms = crate::video_controls::seek_file_ms_from_pos_rtl(
                 pos,
                 seek_rect,
-                bar.trim_start_ms,
-                dur,
+                &bar.clip_map,
                 bar.layout.rtl,
             );
             let file_dur = source.and_then(|s| s.media_duration_ms(&bar.object));
@@ -3467,8 +3465,8 @@ fn build_video_bar_view(
 ) -> Option<crate::video_controls::VideoBarView> {
     let slide = player.current_slide()?;
     let (obj, _) = slide.object(object_id)?;
-    let (controls, trim) = match &obj.kind {
-        coursecraft_course::ObjectKind::Video { controls, trim, .. } => (*controls, trim.as_ref()),
+    let controls = match &obj.kind {
+        coursecraft_course::ObjectKind::Video { controls, .. } => *controls,
         _ => return None,
     };
     let playing = player.is_media_playing(object_id);
@@ -3488,21 +3486,20 @@ fn build_video_bar_view(
         scale,
         crate::chrome::player_is_rtl(player),
     )?;
-    let trim_start_ms = trim.map_or(0, |t| t.start_ms);
-    let trim_end_ms = trim.and_then(|t| t.end_ms);
     let file_dur_ms = source.and_then(|s| s.media_duration_ms(object_id));
+    let clip_map = obj
+        .clip_map(file_dur_ms)
+        .unwrap_or_else(|| coursecraft_course::ClipMap::new(None, &[], file_dur_ms));
+    let trim_start_ms = clip_map.effective_start_ms();
     let pos_ms = source
         .and_then(|s| s.media_position_ms(object_id))
         .unwrap_or(trim_start_ms);
-    let clip_end_ms = match (trim_end_ms, file_dur_ms) {
-        (Some(te), Some(fd)) => Some(te.min(fd)),
-        (Some(te), None) => Some(te),
-        (None, Some(fd)) => Some(fd),
-        (None, None) => None,
-    }
-    .map(|end| end.max(trim_start_ms));
-    let duration_ms = clip_end_ms.map(|end| end.saturating_sub(trim_start_ms));
-    let raw_elapsed = pos_ms.saturating_sub(trim_start_ms);
+    let clip_end_ms = clip_map.effective_end_ms();
+    let duration_ms = clip_map.clip_length_ms();
+    // Elapsed and length are clip time; a position transiently inside a
+    // removed part (just before the runtime's skip lands) snaps forward
+    // to the join instead of running backwards.
+    let raw_elapsed = clip_map.file_to_clip_snapped_ms(pos_ms).unwrap_or(0);
     let elapsed_ms = duration_ms.map_or(raw_elapsed, |d| raw_elapsed.min(d));
     let time_text = crate::video_controls::format_time_label(elapsed_ms, duration_ms);
 
@@ -3517,6 +3514,7 @@ fn build_video_bar_view(
         clip_end_ms,
         elapsed_ms,
         duration_ms,
+        clip_map,
         time_text,
         focused_control: focused,
         scale,

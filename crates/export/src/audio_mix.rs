@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::sync::Arc;
 
+use coursecraft_course::ClipMap;
 use coursecraft_playback::sanitize_volume;
 use coursecraft_video::VideoFile;
 
@@ -24,11 +25,34 @@ struct Voice {
     object: String,
     src: String,
     start_t: u64,
+    /// File-time position at `start_t`.
     offset_ms: u64,
     volume: f32,
     samples: Arc<[i16]>,
     paused: bool,
     done: bool,
+    /// The clip's time map: export time runs in clip time, so a removed
+    /// part contributes no samples and the voice jumps over it exactly,
+    /// sample for sample, in the frame where it starts.
+    map: ClipMap,
+}
+
+/// File-time position of `voice` at export time `t`, advancing in clip
+/// time from its offset (a removed part ahead takes no export time).
+fn voice_file_ms_at(voice: &Voice, t: u64) -> u64 {
+    if voice.paused {
+        return voice.offset_ms;
+    }
+    let elapsed = t.saturating_sub(voice.start_t);
+    let clip_start = voice
+        .map
+        .file_to_clip_snapped_ms(voice.offset_ms)
+        .unwrap_or(0);
+    voice
+        .map
+        .clip_to_file_ms(clip_start.saturating_add(elapsed))
+        .or_else(|| voice.map.effective_end_ms())
+        .unwrap_or(voice.offset_ms)
 }
 
 /// Decoded source, cached so every play of the same file decodes once.
@@ -60,6 +84,7 @@ impl AudioMixer {
 
     /// Start `object` from the beginning of `src`, or resume a paused voice
     /// for the same `(object, src)` from its paused offset.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn play(
         &mut self,
         object: &str,
@@ -68,6 +93,7 @@ impl AudioMixer {
         t: u64,
         media: &dyn ExportMedia,
         warnings: &mut Vec<String>,
+        map: ClipMap,
     ) {
         if let Some(voice) = self
             .voices
@@ -77,6 +103,7 @@ impl AudioMixer {
             voice.paused = false;
             voice.start_t = t;
             voice.volume = sanitize_volume(volume);
+            voice.map = map;
             return;
         }
         self.voices.retain(|voice| voice.object != object);
@@ -92,6 +119,7 @@ impl AudioMixer {
             samples,
             paused: false,
             done: false,
+            map,
         });
     }
 
@@ -99,9 +127,7 @@ impl AudioMixer {
     pub(crate) fn pause(&mut self, object: &str, t: u64) {
         for voice in &mut self.voices {
             if voice.object == object && !voice.paused && !voice.done {
-                voice.offset_ms = voice
-                    .offset_ms
-                    .saturating_add(t.saturating_sub(voice.start_t));
+                voice.offset_ms = voice_file_ms_at(voice, t);
                 voice.start_t = t;
                 voice.paused = true;
             }
@@ -127,15 +153,7 @@ impl AudioMixer {
         self.voices
             .iter()
             .find(|voice| voice.object == object)
-            .map(|voice| {
-                if voice.paused {
-                    voice.offset_ms
-                } else {
-                    voice
-                        .offset_ms
-                        .saturating_add(t.saturating_sub(voice.start_t))
-                }
-            })
+            .map(|voice| voice_file_ms_at(voice, t))
     }
 
     /// Seed decoded 48 kHz stereo PCM for `src` in unit tests without invoking an OS decoder.
@@ -170,35 +188,73 @@ impl AudioMixer {
                 ended.push(voice.object.clone());
                 continue;
             }
-            let base = usize::try_from(
-                t.saturating_sub(voice.start_t)
-                    .saturating_add(voice.offset_ms)
-                    .saturating_mul(SAMPLES_PER_MS),
-            )
-            .unwrap_or(usize::MAX);
-            if base >= total {
-                voice.done = true;
-                ended.push(voice.object.clone());
-                continue;
-            }
-            let take = (total - base).min(frames);
-            for i in 0..take {
-                let Some(left) = voice.samples.get((base + i) * 2).copied() else {
+            // Walk the kept parts: copy whole milliseconds from the part
+            // holding the current file position, then jump over the next
+            // removed part without emitting its samples. The export is
+            // offline, so the jump is exact within this frame — no sample
+            // of a removed part is mixed while a seek settles.
+            let mut file_ms = voice_file_ms_at(voice, t);
+            let mut out = 0usize;
+            let mut exhausted = false;
+            while out < frames {
+                if file_ms < voice.map.effective_start_ms() {
+                    file_ms = voice.map.effective_start_ms();
+                }
+                if let Some(cut) = voice.map.removed_at(file_ms) {
+                    file_ms = cut.end_ms;
+                    continue;
+                }
+                let Some(part) = voice.map.kept_parts().iter().find(|part| {
+                    part.start_ms <= file_ms && part.end_ms.is_none_or(|end| file_ms < end)
+                }) else {
+                    exhausted = true;
                     break;
                 };
-                let Some(right) = voice.samples.get((base + i) * 2 + 1).copied() else {
+                let base =
+                    usize::try_from(file_ms.saturating_mul(SAMPLES_PER_MS)).unwrap_or(usize::MAX);
+                if base >= total {
+                    exhausted = true;
                     break;
-                };
-                let left = (f32::from(left) * voice.volume).round() as i32;
-                let right = (f32::from(right) * voice.volume).round() as i32;
-                if let Some(dst) = self.master.get_mut(i * 2) {
-                    *dst = sat_add(*dst, left);
                 }
-                if let Some(dst) = self.master.get_mut(i * 2 + 1) {
-                    *dst = sat_add(*dst, right);
+                let part_left_ms = part
+                    .end_ms
+                    .map_or(u64::MAX, |end| end.saturating_sub(file_ms));
+                let take = (total - base).min(frames - out).min(
+                    usize::try_from(part_left_ms.saturating_mul(SAMPLES_PER_MS))
+                        .unwrap_or(usize::MAX),
+                );
+                if take == 0 {
+                    exhausted = true;
+                    break;
+                }
+                for i in 0..take {
+                    let Some(left) = voice.samples.get((base + i) * 2).copied() else {
+                        break;
+                    };
+                    let Some(right) = voice.samples.get((base + i) * 2 + 1).copied() else {
+                        break;
+                    };
+                    let left = (f32::from(left) * voice.volume).round() as i32;
+                    let right = (f32::from(right) * voice.volume).round() as i32;
+                    if let Some(dst) = self.master.get_mut((out + i) * 2) {
+                        *dst = sat_add(*dst, left);
+                    }
+                    if let Some(dst) = self.master.get_mut((out + i) * 2 + 1) {
+                        *dst = sat_add(*dst, right);
+                    }
+                }
+                out += take;
+                file_ms = file_ms.saturating_add(
+                    (take as u64).saturating_add(SAMPLES_PER_MS - 1) / SAMPLES_PER_MS,
+                );
+                if base.saturating_add(take) >= total {
+                    exhausted = true;
                 }
             }
-            if base.saturating_add(take) >= total {
+            if exhausted
+                || usize::try_from(file_ms.saturating_mul(SAMPLES_PER_MS)).unwrap_or(usize::MAX)
+                    >= total
+            {
                 voice.done = true;
                 ended.push(voice.object.clone());
             }

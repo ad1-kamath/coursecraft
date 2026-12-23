@@ -779,6 +779,63 @@ fn m100_s16e_simulated_cued_video_ends_at_duration_or_trim_and_fails_without_eit
 }
 
 #[test]
+fn m109_s4_simulated_clock_skips_the_removed_part() {
+    // A cued video that cannot be decoded falls back to the simulated
+    // clock; with a removed part that clock must advance in clip time, so
+    // its file positions jump over the cut and never rest inside it.
+    let mut data = fixture();
+    let slides = &mut data["scenes"][0]["slides"];
+    slides[0]["objects"] = json!([{
+        "id": "v",
+        "frame": {"x": 0, "y": 0, "w": 640, "h": 360},
+        "kind": {
+            "type": "video",
+            "src": "v.mp4",
+            "autoplay": true,
+            "cuts": [{"start_ms": 1000, "end_ms": 3000}],
+            "cues": [{"id": "q", "at_ms": 3500, "name": "Q"}]
+        }
+    }]);
+    slides[0]["triggers"] = json!([]);
+    slides[1]["objects"] = json!([]);
+    slides[1]["triggers"] = json!([]);
+    let course: Course = serde_json::from_value(data).unwrap();
+    let mut player = Player::new(&course).unwrap();
+    let backend = NullBackend::new();
+    let mut driver = MediaDriver::new().with_backend(Box::new(DurationBackend {
+        inner: backend,
+        duration: Some(6000),
+    }));
+
+    let start = player.handle(&Input::Start);
+    let followups = driver.apply(&player, &start, Some(&Ready));
+    assert!(
+        followups.is_empty(),
+        "simulated clock starts: {followups:?}"
+    );
+
+    // 1500 ms of clip time lands at file 3500 (1000 kept, cut, then 500 more).
+    let reports = driver.media_time_inputs(&player, 1500);
+    assert_eq!(
+        reports,
+        vec![Input::MediaTime {
+            object: "v".to_owned(),
+            at_ms: 3500.0,
+        }],
+        "the simulated clock jumps over the removed part"
+    );
+    // Run to the kept end (4000 ms of clip in total): the clock reaches
+    // the effective file end and reports the clip ended.
+    let reports = driver.media_time_inputs(&player, 2500);
+    assert!(
+        reports.contains(&Input::MediaEnded {
+            object: "v".to_owned()
+        }),
+        "simulated clock ends at the effective end: {reports:?}"
+    );
+}
+
+#[test]
 fn m100_s16e_retry_restores_trim_seek_and_settings() {
     for failure in [MediaFailure::LoadFailed, MediaFailure::AutoplayBlocked] {
         // 1. Trimmed clip: retry restores trim.start_ms and volume/mute/rate.

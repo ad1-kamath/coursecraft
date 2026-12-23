@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use coursecraft_course::{BACKGROUND_AUDIO_ID, ObjectKind, Slide};
+use coursecraft_course::{BACKGROUND_AUDIO_ID, ClipMap, MediaCut, ObjectKind, Slide, Trim};
 use coursecraft_logic::{Effect, Input, MediaOp, Player};
 use coursecraft_media::{Cue, cue_text_at, parse_webvtt};
 use coursecraft_playback::{
@@ -20,13 +20,51 @@ use crate::compose::{Hit, Visual};
 use crate::media::{MediaFetch, MediaSource};
 use crate::view::SlideView;
 
-/// Fade and trim options for a media object.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// Fade, trim and cut options for a media object. Times are file time;
+/// conversions to clip time go through [`ClipMap`] only.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct MediaOptions {
     trim_start_ms: u64,
     trim_end_ms: Option<u64>,
+    cuts: Vec<MediaCut>,
     fade_in_ms: u64,
     fade_out_ms: u64,
+}
+
+impl MediaOptions {
+    /// The one time map of this clip over a file of `file_ms` milliseconds.
+    fn clip_map(&self, file_ms: Option<u64>) -> ClipMap {
+        ClipMap::new(
+            Some(Trim {
+                start_ms: self.trim_start_ms,
+                end_ms: self.trim_end_ms,
+            }),
+            &self.cuts,
+            file_ms,
+        )
+    }
+
+    /// First kept position in file time.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn effective_start_ms(&self) -> u64 {
+        self.clip_map(None).effective_start_ms()
+    }
+
+    /// Whether any part is actually removed (a cut wholly outside the
+    /// trim window removes nothing and does not count).
+    fn has_cuts(&self) -> bool {
+        !self.clip_map(None).is_plain()
+    }
+
+    /// Fade gain at a file-time position, ramped over the kept clip.
+    fn fade_gain(&self, file_ms: u64, file_length_ms: Option<u64>) -> f32 {
+        coursecraft_logic::media_fade_gain_with_map(
+            &self.clip_map(file_length_ms),
+            file_ms,
+            self.fade_in_ms,
+            self.fade_out_ms,
+        )
+    }
 }
 
 /// A play request waiting for its bytes to be fetched.
@@ -163,18 +201,21 @@ fn find_media_options(player: &Player<'_>, object_id: &str) -> MediaOptions {
     match &obj.kind {
         ObjectKind::Audio {
             trim,
+            cuts,
             fade_in_ms,
             fade_out_ms,
             ..
         }
         | ObjectKind::Video {
             trim,
+            cuts,
             fade_in_ms,
             fade_out_ms,
             ..
         } => MediaOptions {
             trim_start_ms: trim.as_ref().map_or(0, |t| t.start_ms),
             trim_end_ms: trim.as_ref().and_then(|t| t.end_ms),
+            cuts: cuts.clone(),
             fade_in_ms: *fade_in_ms,
             fade_out_ms: *fade_out_ms,
         },
@@ -587,12 +628,10 @@ impl MediaDriver {
             let Some((original, _)) = base.object(id) else {
                 continue;
             };
-            let start = match &original.kind {
-                ObjectKind::Audio { trim, .. } | ObjectKind::Video { trim, .. } => {
-                    trim.as_ref().map_or(0, |t| t.start_ms)
-                }
-                _ => continue,
+            let Some(map) = original.clip_map(None) else {
+                continue;
             };
+            let start = map.effective_start_ms();
             let position = self.pending_seeks.get(id).copied();
             #[cfg(not(target_arch = "wasm32"))]
             let position = position.or_else(|| {
@@ -700,16 +739,7 @@ impl MediaDriver {
                         self.backend.seek(object, *ms);
                         let opts = find_media_options(player, object);
                         if opts.fade_in_ms > 0 || opts.fade_out_ms > 0 {
-                            let clip_end = opts
-                                .trim_end_ms
-                                .or_else(|| self.backend.duration_ms(object));
-                            let gain = coursecraft_logic::media_fade_gain(
-                                *ms,
-                                opts.trim_start_ms,
-                                clip_end,
-                                opts.fade_in_ms,
-                                opts.fade_out_ms,
-                            );
+                            let gain = opts.fade_gain(*ms, self.backend.duration_ms(object));
                             self.backend.set_object_fade_gain(object, gain);
                         }
                     } else {
@@ -813,15 +843,16 @@ impl MediaDriver {
             // cues only until decoding reports a worker.
             match source.map_or(MediaFetch::Pending, |s| s.get(&src)) {
                 MediaFetch::Ready(bytes) => {
-                    self.start(object, &src, kind, effective_volume, options, bytes);
+                    self.start(object, &src, kind, effective_volume, options.clone(), bytes);
+                    let effective_end = options
+                        .clip_map(self.backend.duration_ms(object))
+                        .effective_end_ms();
                     if !self.backend.is_video_decoding(object) {
                         self.cued_sim_ends.remove(object);
-                        if options.trim_end_ms.is_some()
-                            || self.backend.duration_ms(object).is_some()
-                        {
-                            self.simulated_videos
-                                .entry(object.to_owned())
-                                .or_insert(pending_position.unwrap_or(options.trim_start_ms));
+                        if effective_end.is_some() {
+                            self.simulated_videos.entry(object.to_owned()).or_insert(
+                                pending_position.unwrap_or(options.effective_start_ms()),
+                            );
                         } else {
                             self.simulated_videos.remove(object);
                             self.report_failure(object, MediaFailure::LoadFailed, followups);
@@ -831,8 +862,8 @@ impl MediaDriver {
                         self.cued_sim_ends.insert(
                             object.to_owned(),
                             (
-                                pending_position.unwrap_or(options.trim_start_ms),
-                                options.trim_end_ms,
+                                pending_position.unwrap_or(options.effective_start_ms()),
+                                effective_end,
                             ),
                         );
                     }
@@ -843,12 +874,12 @@ impl MediaDriver {
                         src,
                         kind,
                         volume,
-                        options,
+                        options: options.clone(),
                     });
                     if !self.backend.is_video_decoding(object) {
                         self.simulated_videos
                             .entry(object.to_owned())
-                            .or_insert(pending_position.unwrap_or(options.trim_start_ms));
+                            .or_insert(pending_position.unwrap_or(options.effective_start_ms()));
                     }
                 }
                 MediaFetch::Missing => {
@@ -867,7 +898,7 @@ impl MediaDriver {
         self.pending.retain(|p| p.object != object);
         if let Some(url) = source.and_then(|s| s.stream_url(&src)) {
             self.backend.set_object_volume(object, effective_volume);
-            self.configure_fade_before_start(object, options);
+            self.configure_fade_before_start(object, options.clone());
             self.backend.set_rate(self.rate);
             if self.backend.play_url(object, &src, kind, &url) {
                 self.finish_start(object);
@@ -935,12 +966,22 @@ impl MediaDriver {
     }
 
     fn configure_fade_before_start(&mut self, object: &str, options: MediaOptions) {
+        let map = options.clip_map(self.backend.duration_ms(object));
+        // A plain clip's fade envelope is baked into the backend's sound
+        // samples. A cut clip's fades run in clip time, which that
+        // envelope (file time only) cannot express, so it is configured
+        // flat and the driver supplies the gain each frame instead.
+        let (env_in_ms, env_out_ms) = if map.is_plain() {
+            (options.fade_in_ms, options.fade_out_ms)
+        } else {
+            (0, 0)
+        };
         self.backend.configure_object_fade(
             object,
             options.trim_start_ms,
             options.trim_end_ms,
-            options.fade_in_ms,
-            options.fade_out_ms,
+            env_in_ms,
+            env_out_ms,
         );
         let initial_pos = self
             .pending_seeks
@@ -952,14 +993,10 @@ impl MediaDriver {
                     .then(|| self.backend.position_ms(object))
                     .flatten()
             })
-            .unwrap_or(options.trim_start_ms);
-        let clip_end = options
-            .trim_end_ms
-            .or_else(|| self.backend.duration_ms(object));
-        let initial_gain = coursecraft_logic::media_fade_gain(
+            .unwrap_or_else(|| map.effective_start_ms());
+        let initial_gain = coursecraft_logic::media_fade_gain_with_map(
+            &map,
             initial_pos,
-            options.trim_start_ms,
-            clip_end,
             options.fade_in_ms,
             options.fade_out_ms,
         );
@@ -1019,18 +1056,20 @@ impl MediaDriver {
                         &p.src,
                         p.kind,
                         effective_volume,
-                        p.options,
+                        p.options.clone(),
                         bytes,
                     );
                     #[cfg(not(target_arch = "wasm32"))]
                     if let Some(sim_pos) = self.simulated_videos.get(&p.object).copied() {
+                        let effective_end = p
+                            .options
+                            .clip_map(self.backend.duration_ms(&p.object))
+                            .effective_end_ms();
                         if self.backend.is_video_decoding(&p.object) {
                             self.simulated_videos.remove(&p.object);
                             self.cued_sim_ends
-                                .insert(p.object.clone(), (sim_pos, p.options.trim_end_ms));
-                        } else if p.options.trim_end_ms.is_none()
-                            && self.backend.duration_ms(&p.object).is_none()
-                        {
+                                .insert(p.object.clone(), (sim_pos, effective_end));
+                        } else if effective_end.is_none() {
                             self.simulated_videos.remove(&p.object);
                             self.report_failure(&p.object, MediaFailure::LoadFailed, &mut inputs);
                         }
@@ -1054,7 +1093,8 @@ impl MediaDriver {
     /// Report each playing media object's current position as a runtime input.
     ///
     /// Reports every video with cues, as before, plus every audio or video with
-    /// a trim end (the runtime ends the clip at that file time). The web
+    /// a trim end (the runtime ends the clip at that file time) or with removed
+    /// parts (the runtime seeks over them). The web
     /// backend reads the real HTML element. On desktop the real decoder or
     /// sink position is used whenever it is available; the simulated clock is
     /// only the fallback for cued videos whose decoding failed. Call this next
@@ -1073,46 +1113,40 @@ impl MediaDriver {
                 ObjectKind::Video {
                     cues,
                     trim,
+                    cuts,
                     fade_in_ms,
                     fade_out_ms,
                     ..
                 } => {
+                    let options = MediaOptions {
+                        trim_start_ms: trim.as_ref().map_or(0, |t| t.start_ms),
+                        trim_end_ms: trim.as_ref().and_then(|t| t.end_ms),
+                        cuts: cuts.clone(),
+                        fade_in_ms: *fade_in_ms,
+                        fade_out_ms: *fade_out_ms,
+                    };
                     let needs_time =
-                        !cues.is_empty() || trim.as_ref().is_some_and(|t| t.end_ms.is_some());
+                        !cues.is_empty() || options.trim_end_ms.is_some() || options.has_cuts();
                     let has_fade = *fade_in_ms > 0 || *fade_out_ms > 0;
-                    (needs_time || has_fade).then(|| {
-                        (
-                            object.id.clone(),
-                            MediaOptions {
-                                trim_start_ms: trim.as_ref().map_or(0, |t| t.start_ms),
-                                trim_end_ms: trim.as_ref().and_then(|t| t.end_ms),
-                                fade_in_ms: *fade_in_ms,
-                                fade_out_ms: *fade_out_ms,
-                            },
-                            needs_time,
-                        )
-                    })
+                    (needs_time || has_fade).then(|| (object.id.clone(), options, needs_time))
                 }
                 ObjectKind::Audio {
                     trim,
+                    cuts,
                     fade_in_ms,
                     fade_out_ms,
                     ..
                 } => {
-                    let needs_time = trim.as_ref().is_some_and(|t| t.end_ms.is_some());
+                    let options = MediaOptions {
+                        trim_start_ms: trim.as_ref().map_or(0, |t| t.start_ms),
+                        trim_end_ms: trim.as_ref().and_then(|t| t.end_ms),
+                        cuts: cuts.clone(),
+                        fade_in_ms: *fade_in_ms,
+                        fade_out_ms: *fade_out_ms,
+                    };
+                    let needs_time = options.trim_end_ms.is_some() || options.has_cuts();
                     let has_fade = *fade_in_ms > 0 || *fade_out_ms > 0;
-                    (needs_time || has_fade).then(|| {
-                        (
-                            object.id.clone(),
-                            MediaOptions {
-                                trim_start_ms: trim.as_ref().map_or(0, |t| t.start_ms),
-                                trim_end_ms: trim.as_ref().and_then(|t| t.end_ms),
-                                fade_in_ms: *fade_in_ms,
-                                fade_out_ms: *fade_out_ms,
-                            },
-                            needs_time,
-                        )
-                    })
+                    (needs_time || has_fade).then(|| (object.id.clone(), options, needs_time))
                 }
                 _ => None,
             })
@@ -1127,13 +1161,18 @@ impl MediaDriver {
                 && !self.backend.is_video_decoding(&object)
                 && let Some(position) = self.simulated_videos.get_mut(&object)
             {
-                *position = position.saturating_add(dt_ms);
+                // The simulated clock advances in clip time: a removed
+                // part takes no time, so the file position jumps over it.
+                let map = opts.clip_map(self.backend.duration_ms(&object));
+                let clip_pos = map.file_to_clip_snapped_ms(*position).unwrap_or(0);
+                let next_clip = clip_pos.saturating_add(dt_ms);
+                *position = map
+                    .clip_to_file_ms(next_clip)
+                    .or_else(|| map.effective_end_ms())
+                    .unwrap_or(*position);
                 let pos = *position;
                 let ended = opts.trim_end_ms.is_none()
-                    && self
-                        .backend
-                        .duration_ms(&object)
-                        .is_some_and(|dur| pos >= dur);
+                    && map.effective_end_ms().is_some_and(|end| pos >= end);
                 (Some(pos), ended)
             } else {
                 (self.backend.position_ms(&object), false)
@@ -1142,16 +1181,7 @@ impl MediaDriver {
             let (position, sim_ended) = (self.backend.position_ms(&object), false);
             if let Some(position) = position {
                 if opts.fade_in_ms > 0 || opts.fade_out_ms > 0 {
-                    let clip_end = opts
-                        .trim_end_ms
-                        .or_else(|| self.backend.duration_ms(&object));
-                    let gain = coursecraft_logic::media_fade_gain(
-                        position,
-                        opts.trim_start_ms,
-                        clip_end,
-                        opts.fade_in_ms,
-                        opts.fade_out_ms,
-                    );
+                    let gain = opts.fade_gain(position, self.backend.duration_ms(&object));
                     self.backend.set_object_fade_gain(&object, gain);
                 }
                 if needs_time {
@@ -1569,7 +1599,14 @@ impl MediaDriver {
             let Some(next_ms) = coursecraft_media::next_cue_change_ms(cues, position) else {
                 continue;
             };
-            let media_delta = next_ms.saturating_sub(position);
+            // The wake is due when the learner reaches the change in clip
+            // time: a removed part between here and it takes no time, so
+            // the file-time gap overstates the wait.
+            let map = find_media_options(player, &object.id)
+                .clip_map(self.backend.duration_ms(&object.id));
+            let clip_now = map.file_to_clip_snapped_ms(position).unwrap_or(position);
+            let clip_next = map.file_to_clip_snapped_ms(next_ms).unwrap_or(next_ms);
+            let media_delta = clip_next.saturating_sub(clip_now);
             let wall_ms = ((media_delta as f64) / speed)
                 .ceil()
                 .clamp(1.0, f64::from(u32::MAX)) as u32;
@@ -2034,6 +2071,183 @@ mod tests {
         assert!(
             calls.iter().any(|call| call == &expected_box),
             "expected vid_box at lightbox transform {expected_box}: {calls:?}"
+        );
+    }
+
+    fn m109_cut_course() -> Course {
+        Course::from_json(
+            r#"{
+              "schema_version": 1,
+              "id": "m109-s4-driver",
+              "title": "M109 s4 driver",
+              "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                  "id": "s1",
+                  "title": "Slide",
+                  "duration_ms": 20000,
+                  "objects": [
+                    {
+                      "id": "cut",
+                      "kind": {
+                        "type": "audio",
+                        "src": "media/cut.mp3",
+                        "autoplay": true,
+                        "cuts": [{ "start_ms": 3000, "end_ms": 5000 }]
+                      },
+                      "frame": { "x": 0.0, "y": 0.0, "w": 40.0, "h": 40.0 }
+                    },
+                    {
+                      "id": "plain",
+                      "kind": { "type": "audio", "src": "media/plain.mp3", "autoplay": true },
+                      "frame": { "x": 0.0, "y": 0.0, "w": 40.0, "h": 40.0 }
+                    }
+                  ]
+                }]
+              }]
+            }"#,
+        )
+        .expect("valid course")
+    }
+
+    #[test]
+    fn m109_s4_driver_reports_cut_audio_time_and_seeks_over_the_removed_part() {
+        let course = m109_cut_course();
+        let mut player = Player::new(&course).expect("player");
+        let backend = NullBackend::new();
+        let mut driver = MediaDriver::new().with_backend(Box::new(backend.clone()));
+        struct Ready;
+        impl MediaSource for Ready {
+            fn get(&self, _src: &str) -> MediaFetch {
+                MediaFetch::Ready(Arc::from(&[1u8][..]))
+            }
+        }
+        let effects = player.handle(&Input::Start);
+        driver.apply(&player, &effects, Some(&Ready));
+        // The backend transiently reports a position inside the removed
+        // part (3000..5000); the plain clip's position reports nothing.
+        backend.set_position_ms("cut", 3100);
+        backend.set_position_ms("plain", 700);
+        let inputs = driver.media_time_inputs(&player, 16);
+        assert_eq!(
+            inputs,
+            vec![Input::MediaTime {
+                object: "cut".to_owned(),
+                at_ms: 3100.0,
+            }],
+            "a clip with cuts reports time even without a trim end or cues"
+        );
+        // The runtime answers with a seek to the end of the removed part,
+        // and the driver passes that file position to the backend, so no
+        // sound from the removed part is heard after the skip.
+        let effects = player.handle(&inputs[0].clone());
+        assert!(
+            effects.contains(&Effect::MediaSeek {
+                object: "cut".to_owned(),
+                ms: 5000,
+            }),
+            "runtime seeks over the removed part: {effects:?}"
+        );
+        driver.apply(&player, &effects, Some(&Ready));
+        assert!(
+            backend
+                .recorded_calls()
+                .iter()
+                .any(|call| call == "seek:cut:5000"),
+            "backend seeked past the removed part: {:?}",
+            backend.recorded_calls()
+        );
+    }
+
+    #[test]
+    fn m109_s4_driver_fade_gain_ramps_over_the_kept_clip_and_tolerates_hostile() {
+        let options = MediaOptions {
+            trim_start_ms: 1000,
+            trim_end_ms: Some(11_000),
+            cuts: vec![MediaCut {
+                start_ms: 3000,
+                end_ms: 5000,
+            }],
+            fade_in_ms: 2000,
+            fade_out_ms: 2000,
+        };
+        // Kept clip: file 1000..11000 minus 3000..5000 = 8000 ms of clip time.
+        let file_len = Some(20_000);
+        assert_eq!(options.fade_gain(1000, file_len), 0.0);
+        assert_eq!(options.fade_gain(2000, file_len), 0.5);
+        // File 6000 is clip 4000: past the fade-in, gain is full.
+        assert_eq!(options.fade_gain(6000, file_len), 1.0);
+        // File 10500 is clip 7500 of 8000: 500 ms left of the 2000 ms fade-out.
+        assert_eq!(options.fade_gain(10_500, file_len), 0.25);
+        for hostile in [0, u64::MAX] {
+            for len in [None, Some(0), Some(u64::MAX)] {
+                let gain = options.fade_gain(hostile, len);
+                assert!(
+                    (0.0..=1.0).contains(&gain),
+                    "gain {gain} at {hostile} len {len:?} must stay in range"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn m109_s4_captions_use_the_file_position_so_cuts_keep_them_aligned() {
+        let course = Course::from_json(
+            r#"{
+              "schema_version": 1,
+              "id": "m109-s4-captions",
+              "title": "M109 s4 captions",
+              "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                  "id": "s1",
+                  "title": "Slide",
+                  "duration_ms": 20000,
+                  "objects": [{
+                    "id": "aud1",
+                    "kind": {
+                      "type": "audio",
+                      "src": "media/narration.mp3",
+                      "autoplay": true,
+                      "captions": "media/narration.vtt",
+                      "cuts": [{ "start_ms": 3000, "end_ms": 5000 }]
+                    },
+                    "frame": { "x": 0.0, "y": 0.0, "w": 40.0, "h": 40.0 }
+                  }]
+                }]
+              }]
+            }"#,
+        )
+        .expect("valid course");
+        let mut files = std::collections::HashMap::new();
+        files.insert(
+            "media/narration.vtt".to_owned(),
+            b"WEBVTT\n\n00:00.000 --> 00:03.000\nBefore the cut\n\n00:03.000 --> 00:05.000\nInside the removed part\n\n00:05.000 --> 00:08.000\nAfter the cut\n".to_vec(),
+        );
+        files.insert("media/narration.mp3".to_owned(), vec![1, 2, 3]);
+        let source = MapSource(files);
+        let mut player = Player::new(&course).expect("player");
+        let start_effects = player.handle(&Input::Start);
+        let backend = NullBackend::new();
+        let mut driver = MediaDriver::new().with_backend(Box::new(backend.clone()));
+        let view = SlideView::new();
+        driver.apply(&player, &start_effects, Some(&source));
+
+        // File position 6000 is after the removed part; the caption shown
+        // is the one cueing from file time 5000, not a clip-time shift.
+        backend.set_position_ms("aud1", 6000);
+        let frame = driver.caption_frame(&player, Some(&source), &view);
+        assert_eq!(
+            frame.as_ref().map(|c| c.text.as_str()),
+            Some("After the cut")
+        );
+        backend.set_position_ms("aud1", 1000);
+        let frame = driver.caption_frame(&player, Some(&source), &view);
+        assert_eq!(
+            frame.as_ref().map(|c| c.text.as_str()),
+            Some("Before the cut")
         );
     }
 }

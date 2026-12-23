@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
 
-use coursecraft_course::{Action, Course, ObjectKind, Slide, SlideTarget};
+use coursecraft_course::{Action, ClipMap, Course, ObjectKind, Slide, SlideTarget};
 use coursecraft_logic::{Effect, Input, MediaOp, Player};
 use coursecraft_playback::{MediaKind, VideoFrame};
 use coursecraft_render::{
@@ -453,10 +453,24 @@ impl<'a> Exporter<'a> {
         let Some((src, kind, volume)) = find_media_target(&self.player, object) else {
             return;
         };
-        self.mixer
-            .play(object, &src, volume, t, media, &mut self.warnings);
+        let map = self
+            .player
+            .current_slide()
+            .and_then(|slide| slide.object(object))
+            .and_then(|(obj, _)| obj.clip_map(None))
+            .unwrap_or_else(|| ClipMap::new(None, &[], None));
+        self.mixer.play(
+            object,
+            &src,
+            volume,
+            t,
+            media,
+            &mut self.warnings,
+            map.clone(),
+        );
         if kind == MediaKind::Video {
-            self.video.play(object, &src, media, t, &mut self.warnings);
+            self.video
+                .play(object, &src, media, t, &mut self.warnings, map);
         }
     }
 
@@ -560,18 +574,25 @@ impl<'a> Exporter<'a> {
     }
 }
 
-/// Media objects whose cues or trim end need the runtime's clock.
-fn tracked_media_ids(slide: &Slide) -> Vec<String> {
+/// Media objects whose cues, trim end or removed parts need the runtime's
+/// clock (the runtime seeks over a removed part; the mixer and video track
+/// then follow exactly).
+pub(crate) fn tracked_media_ids(slide: &Slide) -> Vec<String> {
     slide
         .objects
         .iter()
         .chain(slide.layers.iter().flat_map(|layer| layer.objects.iter()))
         .filter(|object| match &object.kind {
-            ObjectKind::Video { cues, trim, .. } => {
-                !cues.is_empty() || trim.as_ref().is_some_and(|trim| trim.end_ms.is_some())
+            ObjectKind::Video {
+                cues, trim, cuts, ..
+            } => {
+                !cues.is_empty()
+                    || trim.as_ref().is_some_and(|trim| trim.end_ms.is_some())
+                    || !ClipMap::new(*trim, cuts, None).is_plain()
             }
-            ObjectKind::Audio { trim, .. } => {
+            ObjectKind::Audio { trim, cuts, .. } => {
                 trim.as_ref().is_some_and(|trim| trim.end_ms.is_some())
+                    || !ClipMap::new(*trim, cuts, None).is_plain()
             }
             _ => false,
         })
@@ -609,13 +630,24 @@ struct VideoState {
     playing: bool,
     last: Option<Arc<VideoFrame>>,
     warned: bool,
+    /// The clip's time map: the export clock advances in clip time, so the
+    /// frame shown at `t` is the kept frame at that clip position and a
+    /// removed part contributes no frame at all.
+    map: ClipMap,
 }
 
 impl VideoState {
     fn current_ms(&self, t: u64) -> u64 {
         if self.playing {
-            self.offset_ms
-                .saturating_add(t.saturating_sub(self.start_t))
+            let elapsed = t.saturating_sub(self.start_t);
+            let clip_start = self
+                .map
+                .file_to_clip_snapped_ms(self.offset_ms)
+                .unwrap_or(0);
+            self.map
+                .clip_to_file_ms(clip_start.saturating_add(elapsed))
+                .or_else(|| self.map.effective_end_ms())
+                .unwrap_or(self.offset_ms)
         } else {
             self.paused_ms
         }
@@ -645,6 +677,7 @@ impl VideoPlayback {
         media: &dyn ExportMedia,
         t: u64,
         warnings: &mut Vec<String>,
+        map: ClipMap,
     ) {
         if let Some(state) = self.states.get_mut(object)
             && state.src == src
@@ -657,6 +690,7 @@ impl VideoPlayback {
             }
             state.start_t = t;
             state.playing = true;
+            state.map = map;
             return;
         }
         self.stop(object);
@@ -694,6 +728,7 @@ impl VideoPlayback {
                 playing: true,
                 last: None,
                 warned: false,
+                map,
             },
         );
     }

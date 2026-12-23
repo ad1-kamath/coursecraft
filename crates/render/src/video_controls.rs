@@ -5,7 +5,7 @@
 //! `VideoControls::Always` is selected, and by [`crate::focus`] and
 //! [`crate::access`] for keyboard navigation and screen-reader metadata.
 
-use coursecraft_course::VideoControls;
+use coursecraft_course::{ClipMap, VideoControls};
 use coursecraft_logic::Player;
 use egui::{
     Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Pos2, Rect, Stroke, pos2, vec2,
@@ -64,10 +64,18 @@ pub struct VideoBarView {
     pub colors: VideoBarColors,
     pub playing: bool,
     pub muted: bool,
+    /// Effective start of the kept clip in file time (the trim start,
+    /// moved forward when a removed part touches it).
     pub trim_start_ms: u64,
+    /// Effective end of the kept clip in file time.
     pub clip_end_ms: Option<u64>,
+    /// Position in clip time (trim start is 0, removed parts take no time).
     pub elapsed_ms: u64,
+    /// Kept clip length in clip time.
     pub duration_ms: Option<u64>,
+    /// The clip's one time map, for converting a bar position (clip time)
+    /// to the file-time seek the runtime expects.
+    pub clip_map: ClipMap,
     pub time_text: String,
     pub focused_control: Option<VideoControlKind>,
     pub scale: f32,
@@ -82,6 +90,16 @@ impl VideoBarView {
             VideoControlKind::Seek => self.layout.seek_rect,
             VideoControlKind::Mute => self.layout.mute_rect,
         }
+    }
+
+    /// File-time position at `clip_ms` in clip time (past the end gives
+    /// the effective end), for the seek a bar interaction sends.
+    #[must_use]
+    pub fn file_ms_at_clip_ms(&self, clip_ms: u64) -> u64 {
+        self.clip_map
+            .clip_to_file_ms(clip_ms)
+            .or_else(|| self.clip_map.effective_end_ms())
+            .unwrap_or_else(|| self.clip_map.effective_start_ms())
     }
 
     /// Playback progress fraction in `0.0..=1.0` within the kept clip.
@@ -245,6 +263,51 @@ pub fn seek_ms_from_pos(pos: Pos2, seek_rect: Rect, trim_start_ms: u64, duration
     seek_ms_from_pos_rtl(pos, seek_rect, trim_start_ms, duration_ms, false)
 }
 
+/// Map a pointer X coordinate inside `seek_rect` to a clip-time position:
+/// the fraction along the track times the kept clip length. A drag along
+/// the bar therefore crosses a join between kept parts smoothly, with no
+/// dead stretch for a removed part.
+#[must_use]
+pub fn seek_clip_ms_from_pos_rtl(
+    pos: Pos2,
+    seek_rect: Rect,
+    duration_ms: u64,
+    rtl: bool,
+) -> Option<u64> {
+    if !pos.x.is_finite() || !seek_rect.is_finite() {
+        return None;
+    }
+    let w = seek_rect.width().max(1.0);
+    let raw = if rtl {
+        (seek_rect.right() - pos.x) / w
+    } else {
+        (pos.x - seek_rect.left()) / w
+    };
+    let frac = if raw.is_nan() {
+        0.0
+    } else {
+        raw.clamp(0.0, 1.0) as f64
+    };
+    let offset = (frac * duration_ms as f64).round().max(0.0) as u64;
+    Some(offset.min(duration_ms))
+}
+
+/// Like [`seek_clip_ms_from_pos_rtl`], converted to the file-time seek the
+/// runtime expects through `map`. A non-finite pointer or rect, or a clip
+/// of unknown length, seeks to the first kept position.
+#[must_use]
+pub fn seek_file_ms_from_pos_rtl(pos: Pos2, seek_rect: Rect, map: &ClipMap, rtl: bool) -> u64 {
+    let Some(duration_ms) = map.clip_length_ms() else {
+        return map.effective_start_ms();
+    };
+    let Some(clip_ms) = seek_clip_ms_from_pos_rtl(pos, seek_rect, duration_ms, rtl) else {
+        return map.effective_start_ms();
+    };
+    map.clip_to_file_ms(clip_ms)
+        .or_else(|| map.effective_end_ms())
+        .unwrap_or_else(|| map.effective_start_ms())
+}
+
 /// Like [`seek_ms_from_pos`], mirrored for a right-to-left course: the right
 /// edge of the track is the start, so a click there seeks to the beginning.
 #[must_use]
@@ -394,6 +457,7 @@ pub fn paint_video_bar_preview_rtl(
         clip_end_ms: Some(30_000),
         elapsed_ms: 0,
         duration_ms: Some(30_000),
+        clip_map: ClipMap::new(None, &[], Some(30_000)),
         time_text: "0:00 / 0:30".to_owned(),
         focused_control: None,
         scale,

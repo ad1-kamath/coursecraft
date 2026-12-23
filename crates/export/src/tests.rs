@@ -959,7 +959,15 @@ fn m53_b33_audio_mixer_pause_resumes_from_paused_offset() {
     mixer.insert_test_audio("clip.wav", pcm);
 
     let mut warnings = Vec::new();
-    mixer.play("a1", "clip.wav", 1.0, 0, &NoMedia, &mut warnings);
+    mixer.play(
+        "a1",
+        "clip.wav",
+        1.0,
+        0,
+        &NoMedia,
+        &mut warnings,
+        coursecraft_course::ClipMap::new(None, &[], None),
+    );
     assert!(warnings.is_empty());
 
     // Mix [0, 50) ms -> all samples should be 100.
@@ -978,10 +986,157 @@ fn m53_b33_audio_mixer_pause_resumes_from_paused_offset() {
     assert!(mixer.samples().iter().all(|&s| s == 0));
 
     // Resume at t = 200 ms; must continue from 50 ms (sample value 500), not restart at 0 (100).
-    mixer.play("a1", "clip.wav", 1.0, 200, &NoMedia, &mut warnings);
+    mixer.play(
+        "a1",
+        "clip.wav",
+        1.0,
+        200,
+        &NoMedia,
+        &mut warnings,
+        coursecraft_course::ClipMap::new(None, &[], None),
+    );
     let ended = mixer.mix_step(200, 250);
     assert_eq!(mixer.samples().first().copied(), Some(500));
     assert_eq!(ended, vec!["a1".to_owned()]);
+}
+
+#[test]
+fn m109_s4_mixer_emits_no_sample_of_a_removed_part() {
+    use coursecraft_course::{ClipMap, MediaCut};
+    let mut mixer = crate::audio_mix::AudioMixer::new();
+    // 300 ms in 100 ms bands: 100, then 999 (removed), then 200.
+    let band = 48 * 100 * 2;
+    let mut pcm = vec![100i16; band];
+    pcm.extend(vec![999i16; band]);
+    pcm.extend(vec![200i16; band]);
+    mixer.insert_test_audio("clip.wav", pcm);
+    let mut warnings = Vec::new();
+    mixer.play(
+        "a1",
+        "clip.wav",
+        1.0,
+        0,
+        &NoMedia,
+        &mut warnings,
+        ClipMap::new(
+            None,
+            &[MediaCut {
+                start_ms: 100,
+                end_ms: 200,
+            }],
+            Some(300),
+        ),
+    );
+    assert!(warnings.is_empty());
+    let ended = mixer.mix_step(0, 100);
+    assert!(ended.is_empty());
+    assert!(mixer.samples().iter().all(|&s| s == 100));
+    // The next export frame is file 200..300 exactly: the removed band's
+    // samples never appear, and the voice ends at the kept end.
+    let ended = mixer.mix_step(100, 200);
+    assert_eq!(ended, vec!["a1".to_owned()]);
+    assert!(
+        mixer.samples().iter().all(|&s| s == 200),
+        "no sample of the removed part is mixed"
+    );
+    assert_eq!(
+        mixer.position_ms("a1", 150),
+        None,
+        "voice is gone after its end"
+    );
+}
+
+#[test]
+fn m109_s4_mixer_merges_overlapping_cuts_and_tolerates_hostile_maps() {
+    use coursecraft_course::{ClipMap, MediaCut};
+    let mut mixer = crate::audio_mix::AudioMixer::new();
+    // Six 50 ms bands valued 10, 20, ..., 60.
+    let mut pcm = Vec::new();
+    for value in [10i16, 20, 30, 40, 50, 60] {
+        pcm.extend(vec![value; 48 * 50 * 2]);
+    }
+    mixer.insert_test_audio("clip.wav", pcm);
+    let mut warnings = Vec::new();
+    // Unsorted, overlapping cuts merge to the removed part 100..250.
+    mixer.play(
+        "a1",
+        "clip.wav",
+        1.0,
+        0,
+        &NoMedia,
+        &mut warnings,
+        ClipMap::new(
+            None,
+            &[
+                MediaCut {
+                    start_ms: 150,
+                    end_ms: 250,
+                },
+                MediaCut {
+                    start_ms: 100,
+                    end_ms: 200,
+                },
+            ],
+            Some(300),
+        ),
+    );
+    let _ = mixer.mix_step(0, 100);
+    assert!(mixer.samples().iter().all(|&s| s == 10 || s == 20));
+    // From export time 100 the kept audio is file 250..300 (value 60 for
+    // 50 ms), then silence; bands 30/40/50 never sound.
+    let ended = mixer.mix_step(100, 200);
+    assert_eq!(mixer.samples()[0], 60);
+    assert!(mixer.samples()[48 * 50 * 2..].iter().all(|&s| s == 0));
+    assert_eq!(ended, vec!["a1".to_owned()]);
+
+    // Hostile maps never panic and never emit out-of-range gains/samples.
+    let mut hostile = crate::audio_mix::AudioMixer::new();
+    hostile.insert_test_audio("clip.wav", vec![7i16; 48 * 10 * 2]);
+    let mut warnings = Vec::new();
+    hostile.play(
+        "a1",
+        "clip.wav",
+        1.0,
+        0,
+        &NoMedia,
+        &mut warnings,
+        ClipMap::new(
+            None,
+            &[MediaCut {
+                start_ms: u64::MAX,
+                end_ms: u64::MAX,
+            }],
+            Some(u64::MAX),
+        ),
+    );
+    let _ = hostile.mix_step(0, u64::MAX);
+}
+
+#[test]
+fn m109_s4_tracked_media_ids_include_clips_with_cuts_only() {
+    let course = Course::from_json(
+        r##"{
+            "schema_version": 1, "id": "course", "title": "Course",
+            "slide_size": {"w": 400, "h": 300},
+            "scenes": [{"id": "scene", "title": "Scene", "slides": [{
+                "id": "slide", "title": "Slide", "background": "#FFFFFF", "duration_ms": 2000,
+                "objects": [
+                    {"id": "cut", "kind": {"type": "audio", "src": "a.wav",
+                        "cuts": [{"start_ms": 100, "end_ms": 200}]},
+                     "frame": {"x": 0, "y": 0, "w": 10, "h": 10}},
+                    {"id": "plain", "kind": {"type": "audio", "src": "b.wav"},
+                     "frame": {"x": 0, "y": 0, "w": 10, "h": 10}},
+                    {"id": "vid", "kind": {"type": "video", "src": "v.mp4",
+                        "cuts": [{"start_ms": 0, "end_ms": 100}]},
+                     "frame": {"x": 0, "y": 0, "w": 10, "h": 10}}
+                ]
+            }]}]
+        }"##,
+    )
+    .unwrap();
+    let slide = &course.scenes[0].slides[0];
+    let tracked = crate::mp4::tracked_media_ids(slide);
+    assert_eq!(tracked, vec!["cut".to_owned(), "vid".to_owned()]);
 }
 
 #[test]

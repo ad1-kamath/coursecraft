@@ -17,7 +17,7 @@
 //! backend, so no video frames are drawn and the poster stays. The play
 //! state machine still compiles and runs, but no media sounds.
 
-use coursecraft_course::{Course, ObjectKind, Timing};
+use coursecraft_course::{ClipMap, Course, MediaCut, ObjectKind, Timing};
 use coursecraft_playback::{MediaBackend, MediaKind, VideoFrame};
 use std::sync::Arc;
 
@@ -125,6 +125,8 @@ pub struct TimelineTrack {
     pub end_ms: u32,
     /// Optional file-time trim bounds.
     pub trim: Option<coursecraft_course::Trim>,
+    /// Removed parts of the clip, in file time.
+    pub cuts: Vec<MediaCut>,
     /// Media bytes, resolved from the editor's store at sync time.
     pub bytes: Arc<[u8]>,
     /// The backend has a live (paused or playing) track for this object.
@@ -138,6 +140,10 @@ pub struct TimelineTrack {
     pending_since_mono: Option<u64>,
     /// Plain-language error message when preview decoding failed or timed out.
     failed: Option<String>,
+    /// The removed part a skip seek was last sent for during Play, as
+    /// `(cut start_ms, file position the seek was sent at)`, so a decoder
+    /// still reporting positions inside the part is not seeked every tick.
+    cut_skip_state: Option<(u64, u64)>,
 }
 
 /// Tracks a timing row needs to build one [`TimelineTrack`].
@@ -153,6 +159,8 @@ pub struct TrackSpec {
     pub timing: Timing,
     /// Optional file-time trim bounds.
     pub trim: Option<coursecraft_course::Trim>,
+    /// Removed parts of the clip, in file time.
+    pub cuts: Vec<MediaCut>,
 }
 
 /// Every audio and video object on `slide_id`, base and layers in order.
@@ -167,9 +175,13 @@ pub fn timeline_track_specs(course: &Course, slide_id: &str) -> Vec<TrackSpec> {
         if object.editor_hidden {
             return;
         }
-        let (src, kind, trim) = match &object.kind {
-            ObjectKind::Audio { src, trim, .. } => (src.clone(), MediaKind::Audio, *trim),
-            ObjectKind::Video { src, trim, .. } => (src.clone(), MediaKind::Video, *trim),
+        let (src, kind, trim, cuts) = match &object.kind {
+            ObjectKind::Audio {
+                src, trim, cuts, ..
+            } => (src.clone(), MediaKind::Audio, *trim, cuts.clone()),
+            ObjectKind::Video {
+                src, trim, cuts, ..
+            } => (src.clone(), MediaKind::Video, *trim, cuts.clone()),
             _ => return,
         };
         specs.push(TrackSpec {
@@ -178,6 +190,7 @@ pub fn timeline_track_specs(course: &Course, slide_id: &str) -> Vec<TrackSpec> {
             kind,
             timing: object.timing,
             trim,
+            cuts,
         });
     };
     for object in &slide.objects {
@@ -204,26 +217,27 @@ fn playback_includes(start_ms: u32, end_ms: u32, playhead_ms: u32) -> bool {
     playhead_ms >= start_ms && playhead_ms < end_ms
 }
 
-/// File-time offset in ms for `track` at `playhead_ms`, accounting for `trim.start_ms`.
-fn track_file_offset_ms(track: &TimelineTrack, playhead_ms: u32) -> u64 {
-    track
-        .trim
-        .map_or(0, |t| t.start_ms)
-        .saturating_add(u64::from(playhead_ms.saturating_sub(track.start_ms)))
+/// The one time map of `track`'s clip over its probed file length.
+/// Slide time since the track's start is clip time (the track's bar start
+/// is where the kept clip begins), so every offset goes through this map.
+fn track_clip_map(track: &TimelineTrack) -> ClipMap {
+    ClipMap::new(track.trim, &track.cuts, track.media_duration_ms)
 }
 
-/// Effective end of playable media in file time, taking the minimum of
-/// probed duration and `trim.end_ms` when present.
-fn effective_media_end_ms(
-    media_dur: Option<u64>,
-    trim: Option<coursecraft_course::Trim>,
-) -> Option<u64> {
-    match (media_dur, trim.and_then(|t| t.end_ms)) {
-        (Some(d), Some(e)) => Some(d.min(e)),
-        (Some(d), None) => Some(d),
-        (None, Some(e)) => Some(e),
-        (None, None) => None,
-    }
+/// File-time offset in ms for `track` at `playhead_ms`: the slide-time
+/// distance from the track's start, read as clip time and converted to
+/// file time. Past the kept end this gives the effective end.
+fn track_file_offset_ms(track: &TimelineTrack, playhead_ms: u32) -> u64 {
+    let clip_ms = u64::from(playhead_ms.saturating_sub(track.start_ms));
+    let map = track_clip_map(track);
+    map.clip_to_file_ms(clip_ms)
+        .or_else(|| map.effective_end_ms())
+        .unwrap_or_else(|| map.effective_start_ms())
+}
+
+/// Effective end of playable media in file time for `track`.
+fn effective_media_end_ms(track: &TimelineTrack) -> Option<u64> {
+    track_clip_map(track).effective_end_ms()
 }
 
 /// Clamp `ms` into the checked `u32` range for slide time.
@@ -431,12 +445,14 @@ impl TimelinePlayback {
                     start_ms,
                     end_ms,
                     trim: spec.trim,
+                    cuts: spec.cuts.clone(),
                     bytes,
                     started: false,
                     ended: false,
                     media_duration_ms: None,
                     pending_since_mono: None,
                     failed: None,
+                    cut_skip_state: None,
                 }
             })
             .collect();
@@ -466,6 +482,7 @@ impl TimelinePlayback {
                     && old.start_ms == new.start_ms
                     && old.end_ms == new.end_ms
                     && old.trim == new.trim
+                    && old.cuts == new.cuts
             });
         if same {
             self.duration_ms = duration_ms;
@@ -576,8 +593,8 @@ impl TimelinePlayback {
             }
             if let Some(frame) = self.backend.video_frame(&track.object_id) {
                 let raw_expected = track_file_offset_ms(track, playhead_ms);
-                let expected = effective_media_end_ms(track.media_duration_ms, track.trim)
-                    .map_or(raw_expected, |end| raw_expected.min(end));
+                let expected =
+                    effective_media_end_ms(track).map_or(raw_expected, |end| raw_expected.min(end));
                 if frame.pts_ms.abs_diff(expected) <= 100 {
                     track.pending_since_mono = None;
                     continue;
@@ -623,8 +640,8 @@ impl TimelinePlayback {
                 continue;
             }
             let raw_offset = track_file_offset_ms(&track, playhead_ms);
-            let offset = effective_media_end_ms(track.media_duration_ms, track.trim)
-                .map_or(raw_offset, |end| raw_offset.min(end));
+            let offset =
+                effective_media_end_ms(&track).map_or(raw_offset, |end| raw_offset.min(end));
             self.backend.play(
                 &track.object_id,
                 &track.src,
@@ -748,7 +765,7 @@ impl TimelinePlayback {
                 }
             });
             if in_window {
-                let media_dur = self.tracks.get_mut(index).and_then(ensure_media_duration);
+                let _ = self.tracks.get_mut(index).and_then(ensure_media_duration);
                 let Some(track) = self.tracks.get(index).cloned() else {
                     continue;
                 };
@@ -760,7 +777,7 @@ impl TimelinePlayback {
                     track.started,
                 );
                 let raw_offset = track_file_offset_ms(&track, playhead_ms);
-                let eff_end = effective_media_end_ms(media_dur, track.trim);
+                let eff_end = effective_media_end_ms(&track);
                 let offset = eff_end.map_or(raw_offset, |end| raw_offset.min(end));
                 let past_media_end = eff_end.is_some_and(|end| raw_offset >= end);
                 if let Some(track) = self.tracks.get_mut(index) {
@@ -848,6 +865,41 @@ impl TimelinePlayback {
         None
     }
 
+    /// Skip removed parts while playing: a track reporting a position
+    /// inside one is seeked to its end. A decoder still reporting the
+    /// old position is re-seeked only once it has advanced 250 ms past
+    /// where the last skip was sent, so one seek is not repeated every
+    /// tick but a lost seek cannot play the removed part for long.
+    fn skip_removed_parts(&mut self) {
+        let mut skips: Vec<(String, u64)> = Vec::new();
+        for track in &mut self.tracks {
+            if !track.started {
+                continue;
+            }
+            let Some(position) = self.backend.position_ms(&track.object_id) else {
+                continue;
+            };
+            match track_clip_map(track).removed_at(position) {
+                Some(cut) => {
+                    let resend = match track.cut_skip_state {
+                        Some((start_ms, sent_at)) if start_ms == cut.start_ms => {
+                            position.saturating_sub(sent_at) >= 250
+                        }
+                        _ => true,
+                    };
+                    if resend {
+                        track.cut_skip_state = Some((cut.start_ms, position));
+                        skips.push((track.object_id.clone(), cut.end_ms));
+                    }
+                }
+                None => track.cut_skip_state = None,
+            }
+        }
+        for (object_id, file_ms) in skips {
+            self.backend.seek(&object_id, file_ms);
+        }
+    }
+
     /// Advance Play to `now_mono` and return the new playhead.
     ///
     /// The playhead follows the audio clock when a sound track reports
@@ -872,6 +924,7 @@ impl TimelinePlayback {
                 track.pending_since_mono = None;
             }
         }
+        self.skip_removed_parts();
         let mut master: Option<u32> = None;
         // Audio objects first: they are pure sound clocks.
         for track in self.tracks.iter() {
@@ -879,7 +932,9 @@ impl TimelinePlayback {
                 && track.started
                 && let Some(position) = self.backend.position_ms(&track.object_id)
             {
-                let rel = position.saturating_sub(track.trim.map_or(0, |t| t.start_ms));
+                let rel = track_clip_map(track)
+                    .file_to_clip_snapped_ms(position)
+                    .unwrap_or(0);
                 master = Some(
                     track
                         .start_ms
@@ -897,7 +952,9 @@ impl TimelinePlayback {
                     && track.started
                     && let Some(position) = self.backend.position_ms(&track.object_id)
                 {
-                    let rel = position.saturating_sub(track.trim.map_or(0, |t| t.start_ms));
+                    let rel = track_clip_map(track)
+                        .file_to_clip_snapped_ms(position)
+                        .unwrap_or(0);
                     master = Some(
                         track
                             .start_ms
@@ -920,14 +977,14 @@ impl TimelinePlayback {
         // pause tracks whose window it left. Never re-start a track that
         // already reached its natural end.
         for index in 0..self.tracks.len() {
-            let media_dur = self.tracks.get_mut(index).and_then(ensure_media_duration);
+            let _ = self.tracks.get_mut(index).and_then(ensure_media_duration);
             let Some(track) = self.tracks.get(index).cloned() else {
                 continue;
             };
             let in_window = playback_includes(track.start_ms, track.end_ms, new_playhead);
             if in_window && !track.started && !track.ended {
                 let offset = track_file_offset_ms(&track, new_playhead);
-                let eff_end = effective_media_end_ms(media_dur, track.trim);
+                let eff_end = effective_media_end_ms(&track);
                 if eff_end.is_some_and(|end| offset >= end) {
                     if let Some(track) = self.tracks.get_mut(index) {
                         track.ended = true;
@@ -954,12 +1011,10 @@ impl TimelinePlayback {
                 continue;
             }
             let in_window = playback_includes(track.start_ms, track.end_ms, new_playhead);
-            let past_trim_end = track
-                .trim
-                .and_then(|t| t.end_ms)
-                .is_some_and(|te| track_file_offset_ms(track, new_playhead) >= te);
-            if !in_window || past_trim_end {
-                let reached_end = new_playhead >= track.end_ms || past_trim_end;
+            let past_media_end = effective_media_end_ms(track)
+                .is_some_and(|end| track_file_offset_ms(track, new_playhead) >= end);
+            if !in_window || past_media_end {
+                let reached_end = new_playhead >= track.end_ms || past_media_end;
                 let object_id = track.object_id.clone();
                 self.backend.pause(&object_id);
                 if let Some(track) = self.tracks.get_mut(index) {
@@ -1021,7 +1076,7 @@ impl TimelinePlayback {
                 None => true,
                 Some(frame) => {
                     let raw_expected = track_file_offset_ms(track, playhead_ms);
-                    let expected = effective_media_end_ms(track.media_duration_ms, track.trim)
+                    let expected = effective_media_end_ms(track)
                         .map_or(raw_expected, |end| raw_expected.min(end));
                     // One frame of tolerance (the decoder returns the
                     // frame at or just after the seek).
@@ -1040,7 +1095,7 @@ impl TimelinePlayback {
 
     fn start_tracks_in_window(&mut self, playhead_ms: u32) {
         for index in 0..self.tracks.len() {
-            let media_dur = self.tracks.get_mut(index).and_then(ensure_media_duration);
+            let _ = self.tracks.get_mut(index).and_then(ensure_media_duration);
             let Some(track) = self.tracks.get(index).cloned() else {
                 continue;
             };
@@ -1051,7 +1106,7 @@ impl TimelinePlayback {
                 continue;
             }
             let offset = track_file_offset_ms(&track, playhead_ms);
-            let eff_end = effective_media_end_ms(media_dur, track.trim);
+            let eff_end = effective_media_end_ms(&track);
             if eff_end.is_some_and(|end| offset >= end) {
                 if let Some(track) = self.tracks.get_mut(index) {
                     track.ended = true;
@@ -1291,6 +1346,106 @@ pub(crate) mod tests {
         );
         assert!(!playback.seek_pending());
         assert!(!playback.has_pending_frame(3500), "frame arrived");
+    }
+
+    fn cut_course() -> Course {
+        let json = serde_json::json!({
+            "schema_version": 1,
+            "id": "timeline-cut-media",
+            "title": "Timeline cut media",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "scene1",
+                "title": "Scene 1",
+                "slides": [{
+                    "id": "s1",
+                    "title": "One",
+                    "duration_ms": 10000,
+                    "objects": [{
+                        "id": "vid",
+                        "kind": {
+                            "type": "video",
+                            "src": "intro.mp4",
+                            "autoplay": false,
+                            "trim": { "start_ms": 2000 },
+                            "cuts": [{ "start_ms": 5000, "end_ms": 7000 }]
+                        },
+                        "frame": { "x": 0, "y": 0, "w": 640, "h": 360 },
+                        "timing": { "start_ms": 1000, "end_ms": 9000 }
+                    }]
+                }]
+            }]
+        });
+        Course::from_json(&json.to_string()).expect("valid cut course")
+    }
+
+    #[test]
+    fn m109_s4_scrub_shows_the_frame_the_clip_map_gives() {
+        let course = cut_course();
+        let mut playback = fake_playback();
+        playback.sync_slide(&course, "s1", 10000, &media(), 0);
+        assert_eq!(playback.tracks().len(), 1);
+        assert_eq!(playback.tracks()[0].cuts.len(), 1);
+        // Playhead 3000 is clip 2000 (track starts at slide 1000), which is
+        // file 4000: trim start 2000 plus 2000 ms of kept clip.
+        playback.seek_to(3000, 10000, 0);
+        playback.flush_seeks(3000);
+        let frame = playback
+            .video_frame_for("vid", 3000)
+            .expect("frame for scrubbed playhead");
+        assert_eq!(frame.pts_ms, 4000, "clip time converted through the map");
+        assert!(!playback.has_pending_frame(3000), "frame arrived");
+        // Playhead 4000 is clip 3000, exactly the join: the frame is the
+        // first kept frame after the removed part (file 7000), never a
+        // frame inside it.
+        playback.seek_to(4000, 10000, 0);
+        playback.flush_seeks(4000);
+        let frame = playback
+            .video_frame_for("vid", 4000)
+            .expect("frame at the join");
+        assert_eq!(frame.pts_ms, 7000, "the join shows the next kept frame");
+        assert!(!playback.has_pending_frame(4000), "join frame arrived");
+        let vid_calls: Vec<String> = playback
+            .backend_calls_for_test()
+            .into_iter()
+            .filter(|call| call.contains(":vid"))
+            .collect();
+        assert!(
+            vid_calls.contains(&"seek:vid:7000".to_owned()),
+            "scrub seeked past the removed part: {vid_calls:?}"
+        );
+        assert!(
+            !vid_calls
+                .iter()
+                .any(|call| call.contains("seek:vid:5000") || call.contains("seek:vid:6000")),
+            "no seek lands inside the removed part: {vid_calls:?}"
+        );
+    }
+
+    #[test]
+    fn m109_s4_playing_seeks_over_the_removed_part_and_the_playhead_follows() {
+        let course = cut_course();
+        let mut playback = fake_playback();
+        playback.sync_slide(&course, "s1", 10000, &media(), 1000);
+        // Play from the track start: clip 0 is file 2000 (the trim start).
+        let at = playback.start_play(1000, 0, 10000);
+        assert_eq!(at, 1000);
+        // Let the backend run 3500 ms: it reports file 5500, inside the
+        // removed part 5000..7000. The timeline must seek it to 7000 and
+        // the playhead follows in clip time (track start + 3000 kept ms).
+        playback.advance_clock_for_test(3500);
+        let at = playback.tick(at, 3500, 10000);
+        assert_eq!(at, 4000, "playhead at the join in slide time");
+        let vid_calls = playback.backend_calls_for_test();
+        assert!(
+            vid_calls.contains(&"seek:vid:7000".to_owned()),
+            "playing seeked over the removed part: {vid_calls:?}"
+        );
+        // The held frame is the first kept frame after the cut.
+        let frame = playback
+            .video_frame_for("vid", at)
+            .expect("frame after the skip");
+        assert_eq!(frame.pts_ms, 7000);
     }
 
     #[test]

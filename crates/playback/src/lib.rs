@@ -1762,8 +1762,14 @@ struct RodioTrack {
     src: String,
     sink: rodio::Sink,
     /// The decoded sound a seek rebuilds the sink from; `None` for a
-    /// video's audio track, which seeks its sink in place.
+    /// video's audio track, whose whole decoded PCM a seek rebuilds its
+    /// sink from instead (see `video_pcm`), so no sound queued before the
+    /// seek can be heard after it.
     pcm: Option<SoundPcm>,
+    /// A video's whole decoded audio track, kept so a seek rebuilds the
+    /// sink at the new position rather than seeking a sink that may still
+    /// hold queued sound from before the seek.
+    video_pcm: Option<Arc<AudioPcm>>,
     is_paused: bool,
     clock: MediaClock,
 }
@@ -1872,10 +1878,18 @@ impl RodioBackend {
     /// clamped, so a NaN anywhere means silence.
     fn effective_volume(&self, object: &str) -> f32 {
         let object_volume = self.object_volumes.get(object).copied().unwrap_or(1.0);
-        let uses_pcm_fade = self
-            .tracks
-            .get(object)
-            .is_some_and(|track| track.pcm.is_some());
+        // A fade envelope baked into a `PcmSource` (a plain clip with
+        // fades) already carries the fade, so the sink gain must not
+        // apply it a second time. A cut clip's fades arrive only through
+        // `fade_gains` (clip time cannot be baked into the PCM envelope),
+        // so they apply here even on a `PcmSource` track.
+        let uses_pcm_fade = self.tracks.get(object).is_some_and(|track| {
+            track.pcm.is_some()
+                && self
+                    .fade_configs
+                    .get(object)
+                    .is_some_and(|config| config.fade_in_ms > 0 || config.fade_out_ms > 0)
+        });
         let fade_gain = if uses_pcm_fade {
             1.0
         } else {
@@ -2016,7 +2030,17 @@ impl RodioBackend {
         if pcm.sample_rate == 0 || pcm.channels == 0 || pcm.samples.is_empty() {
             return;
         }
+        let start_ms = position.unwrap_or(0);
+        self.start_video_audio(object, pcm, start_ms, !playing);
+    }
+
+    /// Build a video track's sink from its whole decoded PCM at `start_ms`,
+    /// replacing (and so stopping) any sink the object had. A seek rebuilds
+    /// the sink here at the new offset instead of seeking the old one, so
+    /// sound queued before the seek is never heard after it.
+    fn start_video_audio(&mut self, object: &str, pcm: Arc<AudioPcm>, start_ms: u64, paused: bool) {
         let Some(stream) = self.ensure_stream() else {
+            self.tracks.remove(object);
             return;
         };
         let sink = rodio::Sink::connect_new(stream.mixer());
@@ -2025,24 +2049,25 @@ impl RodioBackend {
         sink.set_volume(self.effective_volume(object));
         sink.set_speed(self.rate);
         sink.append(source);
-        let mut start_ms = 0u64;
-        if let Some(pos) = position
-            && sink.try_seek(rodio_seek_duration(pos, self.rate)).is_ok()
+        let mut effective_ms = 0u64;
+        if sink
+            .try_seek(rodio_seek_duration(start_ms, self.rate))
+            .is_ok()
         {
-            start_ms = pos;
+            effective_ms = start_ms;
         }
-        let is_paused = !playing;
-        if is_paused {
+        if paused {
             sink.pause();
         }
-        let clock = MediaClock::new(std::time::Instant::now(), start_ms, self.rate, !is_paused);
+        let clock = MediaClock::new(std::time::Instant::now(), effective_ms, self.rate, !paused);
         self.tracks.insert(
             object.to_string(),
             RodioTrack {
                 src: String::new(),
                 sink,
                 pcm: None,
-                is_paused,
+                video_pcm: Some(pcm),
+                is_paused: paused,
                 clock,
             },
         );
@@ -2111,6 +2136,7 @@ impl RodioBackend {
                 src: src.to_string(),
                 sink,
                 pcm: Some(pcm),
+                video_pcm: None,
                 is_paused: paused,
                 clock,
             },
@@ -2307,6 +2333,19 @@ impl MediaBackend for RodioBackend {
             self.start_sound(object, &src, pcm, ms, paused);
             return;
         }
+        // A video's audio track rebuilds its sink at the new offset too:
+        // seeking the old sink in place could leave sound queued from
+        // before the seek (a removed part the runtime just skipped over)
+        // audible after it.
+        if let Some((pcm, paused)) = self.tracks.get(object).and_then(|track| {
+            track
+                .video_pcm
+                .as_ref()
+                .map(|pcm| (Arc::clone(pcm), track.is_paused))
+        }) {
+            self.start_video_audio(object, pcm, ms, paused);
+            return;
+        }
         if let Some(track) = self.tracks.get_mut(object) {
             let now = std::time::Instant::now();
             let position = rodio_seek_duration(ms, track_rate(object, self.rate));
@@ -2342,9 +2381,9 @@ impl MediaBackend for RodioBackend {
     fn set_object_fade_gain(&mut self, object: &str, gain: f32) {
         self.fade_gains
             .insert(object.to_owned(), sanitize_volume(gain));
-        if let Some(track) = self.tracks.get(object)
-            && track.pcm.is_none()
-        {
+        // `effective_volume` decides whether the baked-in PCM fade or this
+        // gain applies, so the sink level is always refreshed here.
+        if let Some(track) = self.tracks.get(object) {
             track.sink.set_volume(self.effective_volume(object));
         }
     }

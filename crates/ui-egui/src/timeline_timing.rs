@@ -7,7 +7,7 @@
 
 use crate::Editor;
 use crate::dialog::Dialog;
-use coursecraft_course::{MAX_TIMELINE_DURATION_MS, ObjectKind, Timing};
+use coursecraft_course::{ClipMap, MAX_TIMELINE_DURATION_MS, ObjectKind, Timing};
 use coursecraft_playback::MediaKind;
 use serde_json::{Value as Json, json};
 
@@ -636,20 +636,20 @@ fn media_file_ms(editor: &Editor, kind: MediaKind, src: &str) -> Option<u64> {
     ms
 }
 
-/// Length a media object plays on the timeline, after its trim.
+/// Length a media object plays on the timeline, after its trim and cuts.
 fn media_play_ms(editor: &Editor, kind: &ObjectKind) -> Option<u32> {
-    let (media, src, trim) = match kind {
-        ObjectKind::Audio { src, trim, .. } => (MediaKind::Audio, src, *trim),
-        ObjectKind::Video { src, trim, .. } => (MediaKind::Video, src, *trim),
+    let (media, src, trim, cuts) = match kind {
+        ObjectKind::Audio {
+            src, trim, cuts, ..
+        } => (MediaKind::Audio, src, *trim, cuts),
+        ObjectKind::Video {
+            src, trim, cuts, ..
+        } => (MediaKind::Video, src, *trim, cuts),
         _ => return None,
     };
     let file = media_file_ms(editor, media, src)?;
-    let from = trim.map_or(0, |t| t.start_ms).min(file);
-    let to = trim
-        .and_then(|t| t.end_ms)
-        .map_or(file, |e| e.min(file))
-        .max(from);
-    u32::try_from(to - from).ok()
+    let len = ClipMap::new(trim, cuts, Some(file)).clip_length_ms()?;
+    u32::try_from(len).ok()
 }
 
 /// The duration Fit to Longest would give the timeline's owner (the layer or the slide).

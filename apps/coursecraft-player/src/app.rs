@@ -4612,6 +4612,7 @@ mod tests {
             duration_ms: None,
             trim_start_ms: 0,
             clip_end_ms: None,
+            clip_map: coursecraft_course::ClipMap::new(None, &[], None),
             scale: 1.0,
             time_text: "0:00".to_owned(),
             colors: VideoBarColors {
@@ -4670,6 +4671,7 @@ mod tests {
             duration_ms: None,
             trim_start_ms: 0,
             clip_end_ms: None,
+            clip_map: coursecraft_course::ClipMap::new(None, &[], None),
             scale: 1.0,
             time_text: "0:00".to_owned(),
             colors: VideoBarColors {

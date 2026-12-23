@@ -1763,3 +1763,42 @@ fn cue_resume_whole_file_fallback_has_a_size_cap() {
     assert!(!crate::whole_file_allowed(Some(f64::INFINITY)));
     assert!(!crate::whole_file_allowed(Some(f64::NAN)));
 }
+
+#[test]
+fn m109_s4_rodio_seek_rebuilds_at_the_target_and_tolerates_hostile_times() {
+    // A seek (the runtime's skip over a removed part lands here) rebuilds
+    // the sink at the new offset, so sound queued before it is dropped.
+    // With no audio device the sound simply ends, as before.
+    let mut backend = crate::RodioBackend::new();
+    backend.play(
+        "a1",
+        "ten.wav",
+        MediaKind::Audio,
+        Arc::from(wav_of_ms(10_000)),
+    );
+    let mut ended_without_device = false;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while backend.position_ms("a1").is_none() {
+        if !backend.take_ended().is_empty() {
+            ended_without_device = true;
+            break;
+        }
+        if std::time::Instant::now() >= deadline {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    if !ended_without_device && backend.position_ms("a1").is_some() {
+        backend.seek("a1", 5000);
+        let pos = backend.position_ms("a1").expect("seeking keeps the track");
+        assert!(
+            (4900..=6000).contains(&pos),
+            "position after the rebuilding seek is at the target, got {pos}"
+        );
+    }
+    // Hostile seeks never panic, with or without a track.
+    backend.seek("a1", u64::MAX);
+    backend.seek("a1", 0);
+    backend.seek("missing", u64::MAX);
+    backend.stop_all();
+}

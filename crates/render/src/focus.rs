@@ -2656,35 +2656,40 @@ impl FocusManager {
         }
         let step: u64 = if fine { 1_000 } else { 5_000 };
         let bar = self.video_bars.iter().find(|b| b.object == object);
-        let trim = player
-            .current_slide()
-            .and_then(|s| s.object(object))
-            .and_then(|(obj, _)| match &obj.kind {
-                ObjectKind::Video { trim, .. } => trim.as_ref(),
-                _ => None,
-            });
-        let trim_start_ms = bar.map_or_else(|| trim.map_or(0, |t| t.start_ms), |b| b.trim_start_ms);
+        // Steps run in clip time (removed parts take no time); the seek
+        // sent to the runtime is file time, converted through the map.
+        let map = bar.map_or_else(
+            || {
+                player
+                    .current_slide()
+                    .and_then(|s| s.object(object))
+                    .and_then(|(obj, _)| obj.clip_map(None))
+                    .unwrap_or_else(|| coursecraft_course::ClipMap::new(None, &[], None))
+            },
+            |b| b.clip_map.clone(),
+        );
         let clip_end_ms = bar
             .and_then(|b| b.clip_end_ms)
-            .or_else(|| trim.and_then(|t| t.end_ms))
-            .map(|end| end.max(trim_start_ms));
-        let current_ms = bar.map_or(trim_start_ms, |b| {
-            b.trim_start_ms.saturating_add(b.elapsed_ms)
-        });
+            .or_else(|| map.effective_end_ms());
+        let current_clip_ms = bar.map_or(0, |b| b.elapsed_ms);
 
-        let target_ms = if home {
-            trim_start_ms
+        let target_clip_ms = if home {
+            0
         } else if end {
-            let Some(clip_end) = clip_end_ms else {
+            let Some(length) = map.clip_length_ms() else {
                 return;
             };
-            clip_end
+            length
         } else if left {
-            current_ms.saturating_sub(step).max(trim_start_ms)
+            current_clip_ms.saturating_sub(step)
         } else {
-            let sum = current_ms.saturating_add(step);
-            clip_end_ms.map_or(sum, |end_ms| sum.min(end_ms))
+            let sum = current_clip_ms.saturating_add(step);
+            map.clip_length_ms().map_or(sum, |len| sum.min(len))
         };
+        let target_ms = map
+            .clip_to_file_ms(target_clip_ms)
+            .or_else(|| map.effective_end_ms())
+            .unwrap_or_else(|| map.effective_start_ms());
         inputs.push(Input::VideoSeek {
             object: object.to_owned(),
             ms: target_ms,
