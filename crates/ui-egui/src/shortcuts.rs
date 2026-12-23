@@ -453,8 +453,12 @@ pub(crate) fn build_shortcut_groups() -> Vec<ShortcutGroup> {
             shortcut: Cow::Borrowed(shortcut_for_command("object.delete").unwrap_or("Delete")),
         },
         ShortcutRow {
-            action: tl!("Nudge selection (Shift: 10 px)"),
-            shortcut: Cow::Borrowed("Arrow keys"),
+            // Canvas nudging (Shift: 10 px instead of 1 px) and the
+            // timeline clip parts, joins and grips (Tab to reach one,
+            // arrows move it, Shift for a larger step) share this row:
+            // the dialog is built to fit every row without scrolling.
+            action: tl!("Nudge / move clip parts (Shift: larger)"),
+            shortcut: Cow::Borrowed("Tab, arrow keys"),
         },
         ShortcutRow {
             action: tl!("Duplicate selection"),
@@ -839,6 +843,8 @@ impl Editor {
             && self.ui.inline_edit.is_none()
             && !self.is_cropping()
         {
+            // A focused clip part, join or grip claims the arrows first (M109 s8).
+            crate::timeline::cuts::handle_media_keyboard(self, ui);
             crate::timeline::handle_bullet_shortcuts(self, ui);
         }
         self.handle_clipboard_events(ui, preview_has_focus, text_focus);

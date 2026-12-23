@@ -169,6 +169,7 @@ Accessibility… ✅.
 | Mark start / Mark end | Audio/video row menu. Marks the playhead as the start/end of a range on the selected clip; with both marks on one clip the range is selected. Alt+dragging across the bar (listed in Help › Keyboard shortcuts) selects a range the same way, and the plain drag that moves a bar is unchanged. |
 | Remove | Audio/video row menu, the timeline header, or Delete while a part or range is selected (then Delete never deletes the object). Removes the selected part or range (`media.cut`). |
 | Restore | Audio/video row menu, offered when a removed part is selected by clicking its join on the bar. Restores the removed part (`media.restore`); its edges can also be dragged (only a marker and its time show while dragging; one undo step on release, Escape cancels). |
+| Trim start / Trim end | A selected audio/video bar carries a small grip inside each end (only on a wide enough bar; the bar's own edges keep meaning "start later" and "end earlier"). Dragging a grip sets the trim on release (`media.set_trim`, one undo step, Escape cancels); the bar's left end stays where it is. Parts, joins, edge grips and trim grips are named for screen readers ("Part 2 of 3, 0:12.0 to 0:20.5", "Removed part, 0:10.0", "Trim start, 0:01.0") with slider values on the grips, Split/Remove/Restore announce the new clip length, and Tab plus the arrow keys (Shift for a larger step; listed in Help › Keyboard shortcuts) reach and move every element without a mouse. |
 
 ### Scenes panel / Course Map
 

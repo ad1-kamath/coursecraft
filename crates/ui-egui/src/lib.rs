@@ -453,6 +453,8 @@ mod m101_text_style_tests;
 #[cfg(test)]
 mod m109_s7_timeline_cuts_tests;
 #[cfg(test)]
+mod m109_s8_timeline_trim_tests;
+#[cfg(test)]
 mod m42_course_map_tests;
 #[cfg(test)]
 mod m42_path_options_tests;

@@ -413,6 +413,20 @@ pub struct TimelineState {
     pub media_join_rects: HashMap<(String, u64), Rect>,
     /// Edge handle rects from the last frame: (object id, removed part start_ms, edge) -> rect.
     pub media_edge_handle_rects: HashMap<(String, u64, cuts::MediaEdge), Rect>,
+    /// Active drag of a trim grip (M109 s8).
+    pub media_trim_drag: Option<cuts::MediaTrimDrag>,
+    /// Trim grip rects from the last frame: (object id, edge) -> rect.
+    pub media_trim_grip_rects: HashMap<(String, cuts::MediaEdge), Rect>,
+    /// Trim grip widget ids from the last frame: (object id, edge) -> id.
+    pub media_trim_grip_ids: HashMap<(String, cuts::MediaEdge), Id>,
+    /// Kept part rects from the last frame: (object id, part start_ms) -> rect.
+    pub media_part_rects: HashMap<(String, u64), Rect>,
+    /// The media element holding keyboard focus (M109 s8).
+    pub media_focus: Option<cuts::MediaFocusTarget>,
+    /// Widget id of the last media element that held egui focus.
+    pub media_focus_id: Option<Id>,
+    /// The last arrow-key media edit, for one undo step per held-key burst.
+    pub media_key_burst: Option<cuts::MediaKeyBurst>,
     /// Split at Playhead and Remove button rects in the timeline header (for tests).
     pub media_split_button_rect: Option<Rect>,
     pub media_remove_button_rect: Option<Rect>,
@@ -492,6 +506,13 @@ impl Default for TimelineState {
             media_edge_drag: None,
             media_join_rects: HashMap::new(),
             media_edge_handle_rects: HashMap::new(),
+            media_trim_drag: None,
+            media_trim_grip_rects: HashMap::new(),
+            media_trim_grip_ids: HashMap::new(),
+            media_part_rects: HashMap::new(),
+            media_focus: None,
+            media_focus_id: None,
+            media_key_burst: None,
             media_split_button_rect: None,
             media_remove_button_rect: None,
         }
@@ -688,6 +709,13 @@ impl TimelineState {
             self.media_edge_drag = None;
             self.media_join_rects.clear();
             self.media_edge_handle_rects.clear();
+            self.media_trim_drag = None;
+            self.media_trim_grip_rects.clear();
+            self.media_trim_grip_ids.clear();
+            self.media_part_rects.clear();
+            self.media_focus = None;
+            self.media_focus_id = None;
+            self.media_key_burst = None;
         }
         if self.last_synced_selection.slide != selection.slide
             || self.last_synced_selection.layer != selection.layer
@@ -2898,6 +2926,7 @@ fn render_object_rows(
             && editor.ui.timeline.bullet_drag.is_none()
             && editor.ui.timeline.media_edge_drag.is_none()
             && editor.ui.timeline.media_range_drag.is_none()
+            && editor.ui.timeline.media_trim_drag.is_none()
             && let Some(pos) = pointer_pos
             && !on_cue
             && !on_icons
@@ -2962,6 +2991,26 @@ fn render_object_rows(
                         current_end_ms: timing.end_ms,
                         companions: Vec::new(),
                     });
+                }
+            } else if in_track && cuts::trim_grip_at(editor, oid, pos).is_some() {
+                // A trim grip inside the bar's end, clear of its own
+                // resize handle: dragging it changes the trim, never
+                // the bar's timing (the bar's edges keep their meaning).
+                ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
+                if primary_pressed {
+                    editor.ui.timeline.clear_bullet_focus(ui.ctx());
+                    select_timeline_row(editor, objects, oid, modifiers);
+                    if let Some(edge) = cuts::trim_grip_at(editor, oid, pos) {
+                        cuts::begin_trim_drag(
+                            editor,
+                            oid,
+                            edge,
+                            pos,
+                            track_rect.min.x,
+                            track_width,
+                            duration_ms,
+                        );
+                    }
                 }
             } else if in_track
                 && modifiers.alt
@@ -5352,6 +5401,7 @@ pub(crate) fn show_timeline_content(
     handle_active_drag(editor, ui, &drag_ctx, actions);
     cuts::handle_range_drag(editor, ui, &drag_ctx);
     cuts::handle_edge_drag(editor, ui);
+    cuts::handle_trim_drag(editor, ui);
     bullets::handle_drag(editor, ui, &objects, &drag_ctx, actions);
     crate::timeline_bars::handle_anim_drag(
         editor,
