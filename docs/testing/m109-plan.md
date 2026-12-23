@@ -24,6 +24,12 @@ part of 0.20.0.
   transcript, exports and publish all use it.
 - **Cue points in a removed part** do not fire; validation warns and names them. They come back with the part.
 - **Nothing else moves.** Shortening a clip never moves other objects on the timeline.
+- **The clip's own bar** follows the clip's new length only if its end matched the clip's end before the edit;
+  otherwise it stays as the author set it.
+- **Split points are saved** with the object (`splits`, file time), so Split can be undone and survives a save. They
+  never affect playback and are not published.
+- **One rendered file per set of cuts.** Objects that use one file with different cuts each get their own; the original
+  is packaged only when something else needs it, such as an object without cuts or a Resource download.
 - **The left end of a bar** keeps meaning "start later" for every object. Clips get their own trim handles.
 - **Out of scope:** cutting by deleting words in a transcript, joining different clips, changing speed.
 
