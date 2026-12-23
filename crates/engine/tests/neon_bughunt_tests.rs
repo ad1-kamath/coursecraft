@@ -474,6 +474,8 @@ fn object_apply_style_fails_on_line_shape_target() {
             captions: None,
             volume: 1.0,
             trim: None,
+            cuts: Vec::new(),
+            splits: Vec::new(),
             compression: None,
             fade_in_ms: 0,
             fade_out_ms: 0,

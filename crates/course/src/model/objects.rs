@@ -2525,6 +2525,48 @@ pub struct Trim {
     pub end_ms: Option<u64>,
 }
 
+/// Most removed parts one audio or video object may declare.
+pub const MAX_MEDIA_CUTS: usize = 64;
+/// Most author split points one audio or video object may declare.
+pub const MAX_MEDIA_SPLITS: usize = 64;
+/// Shortest removed part a cut may declare, in milliseconds.
+pub const MIN_MEDIA_CUT_MS: u64 = 100;
+/// Shortest kept part a cut may leave, in milliseconds.
+pub const MIN_MEDIA_KEPT_MS: u64 = 100;
+
+/// One removed part of an audio or video clip, in file time.
+///
+/// The range is half-open, `[start_ms, end_ms)`: a position at `start_ms`
+/// is removed, a position at `end_ms` is kept. Stored on
+/// [`ObjectKind::Audio`] and [`ObjectKind::Video`] next to `trim` and
+/// omitted from JSON when there are no cuts, so existing courses stay
+/// byte-identical. Cuts are sorted by start on load; nothing is merged or
+/// dropped there, so validation can report what was wrong.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MediaCut {
+    pub start_ms: u64,
+    pub end_ms: u64,
+}
+
+fn deserialize_media_cuts<'de, D>(deserializer: D) -> Result<Vec<MediaCut>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let mut cuts = Vec::<MediaCut>::deserialize(deserializer)?;
+    cuts.sort();
+    Ok(cuts)
+}
+
+fn deserialize_media_splits<'de, D>(deserializer: D) -> Result<Vec<u64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let mut splits = Vec::<u64>::deserialize(deserializer)?;
+    splits.sort_unstable();
+    Ok(splits)
+}
+
 /// Per-object publish compression override for [`ObjectKind::Audio`] and [`ObjectKind::Video`].
 ///
 /// `None` follows the course's Output quality setting.
@@ -2706,6 +2748,23 @@ pub enum ObjectKind {
         /// The kept part of the clip, in file time. Omitted when unset.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         trim: Option<Trim>,
+        /// Removed parts of the clip, in file time, sorted on load.
+        /// Omitted when empty.
+        #[serde(
+            default,
+            deserialize_with = "deserialize_media_cuts",
+            skip_serializing_if = "Vec::is_empty"
+        )]
+        cuts: Vec<MediaCut>,
+        /// Author split points in file time, sorted on load. They never
+        /// affect playback; they exist so a split is saved and undoable.
+        /// Omitted when empty.
+        #[serde(
+            default,
+            deserialize_with = "deserialize_media_splits",
+            skip_serializing_if = "Vec::is_empty"
+        )]
+        splits: Vec<u64>,
         /// Per-object publish compression override. Omitted when unset (uses course setting).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         compression: Option<MediaCompression>,
@@ -2739,6 +2798,23 @@ pub enum ObjectKind {
         /// The kept part of the clip, in file time. Omitted when unset.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         trim: Option<Trim>,
+        /// Removed parts of the clip, in file time, sorted on load.
+        /// Omitted when empty.
+        #[serde(
+            default,
+            deserialize_with = "deserialize_media_cuts",
+            skip_serializing_if = "Vec::is_empty"
+        )]
+        cuts: Vec<MediaCut>,
+        /// Author split points in file time, sorted on load. They never
+        /// affect playback; they exist so a split is saved and undoable.
+        /// Omitted when empty.
+        #[serde(
+            default,
+            deserialize_with = "deserialize_media_splits",
+            skip_serializing_if = "Vec::is_empty"
+        )]
+        splits: Vec<u64>,
         /// Cue points, sorted by `at_ms` on load. Omitted when empty.
         #[serde(
             default,

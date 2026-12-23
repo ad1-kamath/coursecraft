@@ -2197,6 +2197,8 @@ fn reserved_strip_never_overlaps_slide_across_aspects_and_sizes() {
             captions: Some("clip.vtt".to_owned()),
             volume: 1.0,
             trim: None,
+            cuts: Vec::new(),
+            splits: Vec::new(),
             cues: Vec::new(),
             compression: None,
             new_window: false,

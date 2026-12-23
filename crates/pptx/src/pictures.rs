@@ -473,6 +473,8 @@ pub(crate) fn process_picture(
                     captions: None,
                     volume: 1.0,
                     trim: None,
+                    cuts: Vec::new(),
+                    splits: Vec::new(),
                     cues: Vec::new(),
                     poster: poster_src,
                     compression: None,

@@ -616,6 +616,8 @@ fn fixture_session() -> Session {
             captions: None,
             volume: 1.0,
             trim: None,
+            cuts: Vec::new(),
+            splits: Vec::new(),
             cues: vec![Cue {
                 id: "vcue1".into(),
                 at_ms: 1000.0,

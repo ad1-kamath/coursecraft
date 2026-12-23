@@ -1530,6 +1530,188 @@ fn check_media_options(
     }
 }
 
+fn check_media_cuts(
+    cx: &mut Ctx<'_>,
+    trim: Option<&crate::Trim>,
+    cuts: &[crate::MediaCut],
+    splits: &[u64],
+    cues: &[crate::Cue],
+) {
+    if cuts.len() > crate::MAX_MEDIA_CUTS {
+        cx.err_at(
+            "kind/cuts",
+            format!(
+                "at most {} cuts are allowed, found {}",
+                crate::MAX_MEDIA_CUTS,
+                cuts.len()
+            ),
+        );
+        if cx.should_stop() {
+            return;
+        }
+    }
+    if splits.len() > crate::MAX_MEDIA_SPLITS {
+        cx.err_at(
+            "kind/splits",
+            format!(
+                "at most {} splits are allowed, found {}",
+                crate::MAX_MEDIA_SPLITS,
+                splits.len()
+            ),
+        );
+        if cx.should_stop() {
+            return;
+        }
+    }
+    for (i, split) in splits.iter().enumerate() {
+        if *split > crate::MAX_TRIM_MS {
+            cx.err_at(
+                &format!("kind/splits/{i}"),
+                format!("split point must be at most {} ms", crate::MAX_TRIM_MS),
+            );
+            if cx.should_stop() {
+                return;
+            }
+        }
+    }
+    if cuts.is_empty() {
+        return;
+    }
+    for (i, cut) in cuts.iter().enumerate() {
+        if cut.start_ms > crate::MAX_TRIM_MS {
+            cx.err_at(
+                &format!("kind/cuts/{i}/start_ms"),
+                format!("cut start must be at most {} ms", crate::MAX_TRIM_MS),
+            );
+        }
+        if cut.end_ms > crate::MAX_TRIM_MS {
+            cx.err_at(
+                &format!("kind/cuts/{i}/end_ms"),
+                format!("cut end must be at most {} ms", crate::MAX_TRIM_MS),
+            );
+        }
+        if cut.end_ms <= cut.start_ms {
+            cx.err_at(
+                &format!("kind/cuts/{i}/end_ms"),
+                format!(
+                    "cut [{} ms, {} ms) is empty or reversed; its end must be after its start",
+                    cut.start_ms, cut.end_ms
+                ),
+            );
+        } else if cut.end_ms.saturating_sub(cut.start_ms) < crate::MIN_MEDIA_CUT_MS {
+            cx.err_at(
+                &format!("kind/cuts/{i}/end_ms"),
+                format!(
+                    "cut [{} ms, {} ms) is shorter than {} ms",
+                    cut.start_ms,
+                    cut.end_ms,
+                    crate::MIN_MEDIA_CUT_MS
+                ),
+            );
+        }
+        if cx.should_stop() {
+            return;
+        }
+    }
+    // Overlaps are judged on the cuts themselves, sorted, regardless of
+    // stored order. Touching cuts ([a, b) and [b, c)) do not overlap.
+    let mut sorted: Vec<(usize, crate::MediaCut)> = cuts
+        .iter()
+        .enumerate()
+        .filter(|(_, cut)| cut.end_ms > cut.start_ms)
+        .map(|(i, cut)| (i, *cut))
+        .collect();
+    sorted.sort_by_key(|(_, cut)| (cut.start_ms, cut.end_ms));
+    let mut furthest_end: Option<u64> = None;
+    for (i, cut) in &sorted {
+        if furthest_end.is_some_and(|end| cut.start_ms < end) {
+            cx.err_at(
+                &format!("kind/cuts/{i}/start_ms"),
+                format!(
+                    "cut [{} ms, {} ms) overlaps another cut",
+                    cut.start_ms, cut.end_ms
+                ),
+            );
+            if cx.should_stop() {
+                return;
+            }
+        }
+        furthest_end = Some(furthest_end.map_or(cut.end_ms, |end| end.max(cut.end_ms)));
+    }
+
+    let map = crate::ClipMap::new(trim.copied(), cuts, None);
+
+    if let Some(trim) = trim {
+        for (i, cut) in cuts.iter().enumerate() {
+            let outside =
+                cut.end_ms <= trim.start_ms || trim.end_ms.is_some_and(|end| cut.start_ms >= end);
+            if outside {
+                cx.warn_at(
+                    &format!("kind/cuts/{i}"),
+                    format!(
+                        "cut [{} ms, {} ms) is wholly outside the trim window [{} ms, {}); it removes nothing",
+                        cut.start_ms,
+                        cut.end_ms,
+                        trim.start_ms,
+                        trim.end_ms
+                            .map_or_else(|| "end of file".to_owned(), |end| format!("{end} ms")),
+                    ),
+                );
+                if cx.should_stop() {
+                    return;
+                }
+            }
+        }
+    }
+
+    let window_non_empty = map
+        .window_end_ms()
+        .is_some_and(|end| map.window_start_ms() < end);
+    if map.kept_parts().is_empty() && window_non_empty {
+        cx.err_at(
+            "kind/cuts",
+            "cuts remove the whole clip; at least one kept part must remain",
+        );
+        if cx.should_stop() {
+            return;
+        }
+    }
+    for part in map.kept_parts() {
+        if let Some(len) = part.len_ms()
+            && len < crate::MIN_MEDIA_KEPT_MS
+        {
+            cx.err_at(
+                "kind/cuts",
+                format!(
+                    "kept part [{} ms, {} ms) is only {len} ms; a kept part must be at least {} ms",
+                    part.start_ms,
+                    part.end_ms.unwrap_or(u64::MAX),
+                    crate::MIN_MEDIA_KEPT_MS
+                ),
+            );
+            if cx.should_stop() {
+                return;
+            }
+        }
+    }
+
+    for (i, cue) in cues.iter().enumerate() {
+        let at_ms = cue.at_ms_u64();
+        if map.removed_at(at_ms).is_some() {
+            cx.warn_at(
+                &format!("kind/cues/{i}/at_ms"),
+                format!(
+                    "cue {:?} ({:?}) at {at_ms} ms is inside a removed part; it will not fire while that part is removed",
+                    cue.name, cue.id
+                ),
+            );
+            if cx.should_stop() {
+                return;
+            }
+        }
+    }
+}
+
 fn check_cues(cx: &mut Ctx<'_>, cues: &[crate::Cue], timeline_ms: u32) {
     if cues.is_empty() {
         return;
@@ -1907,6 +2089,8 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             captions,
             volume,
             trim,
+            cuts,
+            splits,
             fade_in_ms,
             fade_out_ms,
             ..
@@ -1933,6 +2117,9 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             }
             if !cx.should_stop() {
                 check_media_options(cx, *volume, trim.as_ref(), *fade_in_ms, *fade_out_ms);
+            }
+            if !cx.should_stop() {
+                check_media_cuts(cx, trim.as_ref(), cuts, splits, cues);
             }
         }
         ObjectKind::Lottie { src, speed, .. } => {
@@ -2061,6 +2248,8 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             captions,
             volume,
             trim,
+            cuts,
+            splits,
             fade_in_ms,
             fade_out_ms,
             ..
@@ -2074,6 +2263,9 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
             }
             if !cx.should_stop() {
                 check_media_options(cx, *volume, trim.as_ref(), *fade_in_ms, *fade_out_ms);
+            }
+            if !cx.should_stop() {
+                check_media_cuts(cx, trim.as_ref(), cuts, splits, &[]);
             }
         }
     }

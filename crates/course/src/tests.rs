@@ -1443,6 +1443,8 @@ fn animation_and_transition_serialization_and_validation() {
             captions: None,
             volume: 1.0,
             trim: None,
+            cuts: Vec::new(),
+            splits: Vec::new(),
             compression: None,
             fade_in_ms: 0,
             fade_out_ms: 0,
@@ -2754,6 +2756,8 @@ fn valid_caption_paths_are_accepted_for_audio_and_video() {
             captions: Some("captions/sound.VTT".into()),
             volume: 1.0,
             trim: None,
+            cuts: Vec::new(),
+            splits: Vec::new(),
             compression: None,
             fade_in_ms: 0,
             fade_out_ms: 0,
@@ -2765,6 +2769,8 @@ fn valid_caption_paths_are_accepted_for_audio_and_video() {
             captions: Some("clip.vtt".into()),
             volume: 1.0,
             trim: None,
+            cuts: Vec::new(),
+            splits: Vec::new(),
             cues: Vec::new(),
             poster: None,
             compression: None,
@@ -3007,6 +3013,8 @@ fn unsafe_or_non_vtt_caption_paths_name_the_object_for_audio_and_video() {
             captions: Some("../sound.vtt".into()),
             volume: 1.0,
             trim: None,
+            cuts: Vec::new(),
+            splits: Vec::new(),
             compression: None,
             fade_in_ms: 0,
             fade_out_ms: 0,
@@ -3018,6 +3026,8 @@ fn unsafe_or_non_vtt_caption_paths_name_the_object_for_audio_and_video() {
             captions: Some("clip.srt".into()),
             volume: 1.0,
             trim: None,
+            cuts: Vec::new(),
+            splits: Vec::new(),
             cues: Vec::new(),
             poster: None,
             compression: None,
@@ -3044,6 +3054,8 @@ fn caption_field_is_omitted_when_unset_and_round_trips_when_set() {
         captions: None,
         volume: 1.0,
         trim: None,
+        cuts: Vec::new(),
+        splits: Vec::new(),
         cues: Vec::new(),
         poster: None,
         compression: None,
@@ -3075,6 +3087,8 @@ fn default_media_volume_and_trim_serialize_exactly_as_before() {
         captions: Some("sound.vtt".into()),
         volume: 1.0,
         trim: None,
+        cuts: Vec::new(),
+        splits: Vec::new(),
         compression: None,
         fade_in_ms: 0,
         fade_out_ms: 0,
@@ -3110,6 +3124,8 @@ fn media_volume_and_trim_round_trip() {
         captions: None,
         volume: 1.0,
         trim: None,
+        cuts: Vec::new(),
+        splits: Vec::new(),
         cues: Vec::new(),
         poster: None,
         compression: None,
@@ -3144,6 +3160,8 @@ fn media_volume_and_trim_validation_rejects_hostile_values() {
             captions: None,
             volume,
             trim,
+            cuts: Vec::new(),
+            splits: Vec::new(),
             compression: None,
             fade_in_ms: 0,
             fade_out_ms: 0,
@@ -3200,6 +3218,257 @@ fn media_volume_and_trim_validation_rejects_hostile_values() {
             "end {end_ms} not refused: {e:?}"
         );
     }
+}
+
+#[test]
+fn m109_s1_cuts_and_splits_omit_when_empty_and_round_trip_sorted() {
+    let plain = course_with_media(crate::ObjectKind::Audio {
+        src: "sound.wav".into(),
+        autoplay: false,
+        captions: None,
+        volume: 1.0,
+        trim: None,
+        cuts: Vec::new(),
+        splits: Vec::new(),
+        compression: None,
+        fade_in_ms: 0,
+        fade_out_ms: 0,
+        loop_playback: false,
+    });
+    let json = plain.to_json().unwrap();
+    assert!(!json.contains("\"cuts\""), "{json}");
+    assert!(!json.contains("\"splits\""), "{json}");
+
+    let course = course_with_media(crate::ObjectKind::Video {
+        src: "clip.mp4".into(),
+        autoplay: false,
+        captions: None,
+        volume: 1.0,
+        trim: Some(crate::Trim {
+            start_ms: 1000,
+            end_ms: Some(10_000),
+        }),
+        cuts: vec![
+            crate::MediaCut {
+                start_ms: 3000,
+                end_ms: 4000,
+            },
+            crate::MediaCut {
+                start_ms: 1000,
+                end_ms: 2000,
+            },
+        ],
+        splits: vec![5000, 2000],
+        cues: Vec::new(),
+        poster: None,
+        compression: None,
+        new_window: false,
+        fade_in_ms: 0,
+        fade_out_ms: 0,
+        controls: crate::VideoControls::None,
+    });
+    let json = course.to_json().unwrap();
+    assert!(json.contains("\"cuts\""), "{json}");
+    assert!(json.contains("\"splits\""), "{json}");
+    let restored = Course::from_json(&json).unwrap();
+    let crate::ObjectKind::Video { cuts, splits, .. } =
+        &restored.scenes[0].slides[0].objects.last().unwrap().kind
+    else {
+        panic!("expected video");
+    };
+    assert_eq!(
+        *cuts,
+        vec![
+            crate::MediaCut {
+                start_ms: 1000,
+                end_ms: 2000
+            },
+            crate::MediaCut {
+                start_ms: 3000,
+                end_ms: 4000
+            },
+        ]
+    );
+    assert_eq!(*splits, vec![2000, 5000]);
+}
+
+#[test]
+fn m109_s1_media_cut_validation_rejects_hostile_and_degenerate_cuts() {
+    fn cut(start_ms: u64, end_ms: u64) -> crate::MediaCut {
+        crate::MediaCut { start_ms, end_ms }
+    }
+    let with = |trim: Option<crate::Trim>, cuts: Vec<crate::MediaCut>, splits: Vec<u64>| {
+        course_with_media(crate::ObjectKind::Audio {
+            src: "sound.wav".into(),
+            autoplay: false,
+            captions: None,
+            volume: 1.0,
+            trim,
+            cuts,
+            splits,
+            compression: None,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
+            loop_playback: false,
+        })
+    };
+    let trim = |start_ms: u64, end_ms: u64| {
+        Some(crate::Trim {
+            start_ms,
+            end_ms: Some(end_ms),
+        })
+    };
+
+    // A plain valid cut, and touching cuts, pass.
+    assert_eq!(
+        errors(&with(trim(0, 10_000), vec![cut(2000, 3000)], vec![1500])),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        errors(&with(
+            trim(0, 10_000),
+            vec![cut(1000, 2000), cut(2000, 3000)],
+            Vec::new()
+        )),
+        Vec::<String>::new()
+    );
+
+    // Too many cuts and splits.
+    let many_cuts: Vec<crate::MediaCut> = (0..65u64).map(|i| cut(i * 200, i * 200 + 100)).collect();
+    let e = errors(&with(None, many_cuts, Vec::new()));
+    assert!(e.iter().any(|m| m.contains("at most 64 cuts")), "{e:?}");
+    let e = errors(&with(None, Vec::new(), (0..65u64).collect()));
+    assert!(e.iter().any(|m| m.contains("at most 64 splits")), "{e:?}");
+
+    // Empty, reversed, zero-length and hostile times.
+    for bad in [cut(1000, 1000), cut(2000, 1000), cut(0, 0), cut(1000, 1050)] {
+        let e = errors(&with(None, vec![bad], Vec::new()));
+        assert!(!e.is_empty(), "cut {bad:?} was accepted");
+    }
+    let e = errors(&with(None, vec![cut(0, u64::MAX)], Vec::new()));
+    assert!(e.iter().any(|m| m.contains("/kind/cuts/0/end_ms")), "{e:?}");
+    let e = errors(&with(None, Vec::new(), vec![crate::MAX_TRIM_MS + 1]));
+    assert!(e.iter().any(|m| m.contains("/kind/splits/0")), "{e:?}");
+    let e = errors(&with(
+        None,
+        vec![cut(crate::MAX_TRIM_MS + 1, crate::MAX_TRIM_MS + 500)],
+        Vec::new(),
+    ));
+    assert!(
+        e.iter().any(|m| m.contains("/kind/cuts/0/start_ms")),
+        "{e:?}"
+    );
+
+    // Overlap, including stored out of order.
+    for cuts in [
+        vec![cut(0, 2000), cut(1000, 3000)],
+        vec![cut(1000, 3000), cut(0, 2000)],
+    ] {
+        let e = errors(&with(trim(0, 10_000), cuts, Vec::new()));
+        assert!(e.iter().any(|m| m.contains("overlaps")), "{e:?}");
+    }
+
+    // A kept part shorter than the minimum, and nothing kept at all.
+    let e = errors(&with(trim(0, 1000), vec![cut(50, 950)], Vec::new()));
+    assert!(e.iter().any(|m| m.contains("kept part")), "{e:?}");
+    let e = errors(&with(trim(0, 1000), vec![cut(0, 1000)], Vec::new()));
+    assert!(
+        e.iter().any(|m| m.contains("at least one kept part")),
+        "{e:?}"
+    );
+}
+
+#[test]
+fn m109_s1_cue_in_removed_part_warns_by_name_and_outside_trim_cut_warns() {
+    fn cue(id: &str, name: &str, at_ms: f64) -> crate::Cue {
+        crate::Cue {
+            id: id.into(),
+            at_ms,
+            name: name.into(),
+            pause: false,
+        }
+    }
+    let course = course_with_media(crate::ObjectKind::Video {
+        src: "clip.mp4".into(),
+        autoplay: false,
+        captions: None,
+        volume: 1.0,
+        trim: Some(crate::Trim {
+            start_ms: 0,
+            end_ms: Some(10_000),
+        }),
+        cuts: vec![crate::MediaCut {
+            start_ms: 1000,
+            end_ms: 2000,
+        }],
+        splits: Vec::new(),
+        cues: vec![
+            cue("at_start", "At Start", 1000.0),
+            cue("inside", "Inside", 1500.0),
+            cue("at_end", "At End", 2000.0),
+        ],
+        poster: None,
+        compression: None,
+        new_window: false,
+        fade_in_ms: 0,
+        fade_out_ms: 0,
+        controls: crate::VideoControls::None,
+    });
+    let warnings: Vec<String> = course
+        .validate()
+        .into_iter()
+        .filter(|i| i.severity == crate::Severity::Warning)
+        .map(|i| format!("{}: {}", i.path, i.message))
+        .collect();
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("At Start") && w.contains("removed part")),
+        "{warnings:?}"
+    );
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("Inside") && w.contains("removed part")),
+        "{warnings:?}"
+    );
+    assert!(
+        !warnings.iter().any(|w| w.contains("At End")),
+        "a cue exactly at a cut end is kept: {warnings:?}"
+    );
+
+    let course = course_with_media(crate::ObjectKind::Audio {
+        src: "sound.wav".into(),
+        autoplay: false,
+        captions: None,
+        volume: 1.0,
+        trim: Some(crate::Trim {
+            start_ms: 1000,
+            end_ms: Some(5000),
+        }),
+        cuts: vec![crate::MediaCut {
+            start_ms: 6000,
+            end_ms: 7000,
+        }],
+        splits: Vec::new(),
+        compression: None,
+        fade_in_ms: 0,
+        fade_out_ms: 0,
+        loop_playback: false,
+    });
+    let warnings: Vec<String> = course
+        .validate()
+        .into_iter()
+        .filter(|i| i.severity == crate::Severity::Warning)
+        .map(|i| format!("{}: {}", i.path, i.message))
+        .collect();
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("/kind/cuts/0") && w.contains("wholly outside")),
+        "{warnings:?}"
+    );
+    assert_eq!(errors(&course), Vec::<String>::new());
 }
 
 #[test]
@@ -3620,6 +3889,8 @@ fn master_with_triggers_states_media_and_interactive_group_is_valid() {
         captions: None,
         volume: 1.0,
         trim: None,
+        cuts: Vec::new(),
+        splits: Vec::new(),
         compression: None,
         fade_in_ms: 0,
         fade_out_ms: 0,
@@ -5994,6 +6265,8 @@ fn video_cue_validation_rejects_duplicates_empty_names_bad_times_and_too_many() 
         captions: None,
         volume: 1.0,
         trim: None,
+        cuts: Vec::new(),
+        splits: Vec::new(),
         cues: vec![
             crate::Cue {
                 id: "cue1".into(),
@@ -6056,6 +6329,8 @@ fn cue_reached_requires_a_video_with_that_cue() {
         captions: None,
         volume: 1.0,
         trim: None,
+        cuts: Vec::new(),
+        splits: Vec::new(),
         cues: vec![crate::Cue {
             id: "cue1".into(),
             at_ms: 1000.0,
@@ -7410,6 +7685,8 @@ fn off_slide_object_warnings_cover_base_layer_master_and_exclusions() {
         captions: None,
         volume: 1.0,
         trim: None,
+        cuts: Vec::new(),
+        splits: Vec::new(),
         compression: None,
         fade_in_ms: 0,
         fade_out_ms: 0,
@@ -9180,6 +9457,8 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
                 captions: None,
                 volume: 1.0,
                 trim: None,
+                cuts: Vec::new(),
+                splits: Vec::new(),
                 compression: None,
                 fade_in_ms: 0,
                 fade_out_ms: 0,
@@ -9194,6 +9473,8 @@ fn gb_02_validation_rejects_invalid_groups_and_plain_group_triggers() {
                 captions: None,
                 volume: 1.0,
                 trim: None,
+                cuts: Vec::new(),
+                splits: Vec::new(),
                 cues: Vec::new(),
                 poster: None,
                 compression: None,
@@ -11094,6 +11375,8 @@ fn m54_i03_validate_cue_past_timeline_names_slide_or_layer_timeline() {
         captions: None,
         volume: 1.0,
         trim: None,
+        cuts: Vec::new(),
+        splits: Vec::new(),
         cues: vec![crate::Cue {
             id: "cue1".into(),
             at_ms: 10_000.0,
@@ -12412,6 +12695,8 @@ fn m91_t2_audio_video_fade_and_loop_round_trip_and_defaults() {
         captions: None,
         volume: 1.0,
         trim: None,
+        cuts: Vec::new(),
+        splits: Vec::new(),
         compression: None,
         fade_in_ms: 0,
         fade_out_ms: 0,
@@ -12463,6 +12748,8 @@ fn m91_t2_audio_video_fade_and_loop_round_trip_and_defaults() {
         captions: None,
         volume: 1.0,
         trim: None,
+        cuts: Vec::new(),
+        splits: Vec::new(),
         cues: Vec::new(),
         poster: None,
         compression: None,

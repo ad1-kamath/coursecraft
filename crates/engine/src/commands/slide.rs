@@ -1571,6 +1571,8 @@ fn placeholder_underlying_kind(course: &Course, kind: PlaceholderKind) -> Object
             captions: None,
             volume: 1.0,
             trim: None,
+            cuts: Vec::new(),
+            splits: Vec::new(),
             cues: Vec::new(),
             poster: None,
             compression: None,

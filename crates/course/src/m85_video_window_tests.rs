@@ -14,6 +14,8 @@ fn video_object(id: &str, new_window: bool, decorative: bool, group: Option<&str
             captions: None,
             volume: 1.0,
             trim: None,
+            cuts: Vec::new(),
+            splits: Vec::new(),
             cues: Vec::new(),
             poster: None,
             compression: None,

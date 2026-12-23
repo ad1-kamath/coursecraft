@@ -2,6 +2,10 @@
 
 What changed in each release, newest first. Versions follow [semantic versioning](https://semver.org): until 1.0, a minor version (0.x) may change things, but a project saved by an older CourseCraft always opens in a newer one.
 
+## Unreleased
+
+- Audio and video clips can now carry removed parts and split points in the course file, ready for cutting on the timeline.
+
 ## 0.19.1
 
 A stability release with no new features. A deliberate attempt to break 0.19.0 found 47 bugs, and all of them are fixed, along with others found on the way: tables and typed values in the Properties panel, questions in the player, publishing into folders, and `.story` import. PDF, Word and video exports now draw text in every language with the fonts the editor uses, and Trim is back in plain view. Built in M108.
