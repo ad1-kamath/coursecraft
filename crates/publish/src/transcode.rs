@@ -14,7 +14,8 @@ use coursecraft_codecs::{
     PictureSettings, Preset, VideoCodec, VideoQuality,
 };
 use coursecraft_course::{
-    Course, MediaCompression, MediaOwner, MediaRole, MediaScope, ObjectKind, visit_course_media,
+    Course, MediaCompression, MediaCut, MediaOwner, MediaRole, MediaScope, Object, ObjectKind,
+    Slide, SlideContainer, Trim, visit_course_media,
 };
 use coursecraft_media::PictureTarget;
 
@@ -36,6 +37,57 @@ pub struct TranscodeJob<'a> {
     pub progress: &'a dyn Fn(f32),
     /// Polled during long work; `true` stops it with [`PublishError::Cancelled`].
     pub cancel: &'a dyn Fn() -> bool,
+    /// The parts of the file to keep, as half-open file-time ranges
+    /// `[start_ms, end_ms)` from the course's time map; `end_ms` is
+    /// `None` for "to the end of the file". Empty when the clip has no
+    /// removed parts and is published as usual.
+    pub kept_parts: &'a [(u64, Option<u64>)],
+    /// Where the clip is used, in plain words for error messages (for
+    /// example "slide 3, 'Introductions'"); empty when unknown.
+    pub slide_label: &'a str,
+}
+
+impl TranscodeJob<'_> {
+    /// Whether this job must encode without the removed parts.
+    #[must_use]
+    pub fn has_cuts(&self) -> bool {
+        !self.kept_parts.is_empty()
+    }
+}
+
+/// The [`PublishError::CutEncode`] for a job that could not be encoded
+/// without its removed parts.
+pub(crate) fn cut_error(job: &TranscodeJob<'_>, reason: impl Into<String>) -> PublishError {
+    let slide = if job.slide_label.trim().is_empty() {
+        "the slide it is used on".to_owned()
+    } else {
+        job.slide_label.to_owned()
+    };
+    PublishError::CutEncode {
+        src: job.src.to_owned(),
+        slide,
+        reason: reason.into(),
+    }
+}
+
+/// The quality a clip with removed parts is encoded at: the course's
+/// settings when they ask for work on this kind of media, and the High
+/// preset when they do not ("Original" still encodes these clips).
+pub(crate) fn quality_for_cuts(kind: Kind, q: &OutputQuality) -> OutputQuality {
+    if wants_work(kind, q) {
+        return *q;
+    }
+    let high = OutputQuality::preset(Preset::High);
+    let mut out = *q;
+    match kind {
+        Kind::Audio => out.audio = high.audio,
+        Kind::Video => {
+            out.video = high.video;
+            out.audio = high.audio;
+        }
+        Kind::Picture => {}
+    }
+    out
 }
 
 /// Re-encodes one media file for publishing.
@@ -58,6 +110,37 @@ impl MediaTranscoder for DefaultTranscoder {
     fn transcode(&self, job: &TranscodeJob<'_>) -> Result<Option<Encoded>, PublishError> {
         if (job.cancel)() {
             return Err(PublishError::Cancelled);
+        }
+        // A clip with removed parts must be encoded without them: never
+        // ship the original, never quietly keep it, and use the result
+        // even when it is larger than the input.
+        if job.has_cuts() {
+            return match kind_of(job.role) {
+                Some(Kind::Audio) => {
+                    let q = quality_for_cuts(Kind::Audio, job.quality);
+                    match coursecraft_codecs::reencode_audio_with_cuts(
+                        job.bytes,
+                        extension(job.src).as_deref(),
+                        &q.audio,
+                        job.kept_parts,
+                        job.cancel,
+                    ) {
+                        Ok(encoded) => {
+                            (job.progress)(1.0);
+                            Ok(Some(encoded))
+                        }
+                        Err(coursecraft_codecs::CodecError::Cancelled) => {
+                            Err(PublishError::Cancelled)
+                        }
+                        Err(e) => Err(cut_error(job, e.to_string())),
+                    }
+                }
+                Some(Kind::Video) => Err(cut_error(job, "this publisher cannot encode video")),
+                _ => Err(cut_error(
+                    job,
+                    "this publisher cannot encode this kind of media",
+                )),
+            };
         }
         let out = match kind_of(job.role) {
             Some(Kind::Picture) => transcode_picture(job),
@@ -138,8 +221,17 @@ pub(crate) fn wants_work(kind: Kind, q: &OutputQuality) -> bool {
     }
 }
 
+/// The removed parts of one clip, with where it is used.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CutInfo {
+    pub(crate) trim: Option<Trim>,
+    pub(crate) cuts: Vec<MediaCut>,
+    /// The slide the clip is on, in plain words.
+    pub(crate) label: String,
+}
+
 /// How a media path is used across the course.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct Usage {
     /// The first role that re-encodes it, with its kind.
     pub(crate) role: Option<(MediaRole, Kind)>,
@@ -153,6 +245,46 @@ pub(crate) struct Usage {
     pub(crate) compression: Option<MediaCompression>,
     /// Also referenced by a picture, clip, or background audio following the course setting.
     pub(crate) has_course_default: bool,
+    /// The removed parts of the first clip using this file, if any.
+    pub(crate) cuts: Option<CutInfo>,
+    /// Used by clips with different removed parts: publishing stops
+    /// until each set of cuts can be written as its own file.
+    pub(crate) cut_conflict: bool,
+}
+
+/// Where a clip sits, in plain words for an error message.
+fn slide_label(container: SlideContainer<'_>, slide: Option<&Slide>, object: &Object) -> String {
+    let title = slide.map_or("", |s| s.title.trim());
+    let mut label = match container {
+        SlideContainer::SceneSlide { number } => {
+            if title.is_empty() {
+                format!("slide {number}")
+            } else {
+                format!("slide {number}, '{title}'")
+            }
+        }
+        SlideContainer::Master => {
+            if title.is_empty() {
+                "a slide master".to_owned()
+            } else {
+                format!("a slide master, '{title}'")
+            }
+        }
+        SlideContainer::Bank { .. } => {
+            if title.is_empty() {
+                "a question bank slide".to_owned()
+            } else {
+                format!("a question bank slide, '{title}'")
+            }
+        }
+        SlideContainer::Template => "a slide template".to_owned(),
+        SlideContainer::FeedbackLayouts => "a feedback layout slide".to_owned(),
+        SlideContainer::Detached => "the slide it is used on".to_owned(),
+    };
+    if !object.name.trim().is_empty() {
+        label = format!("{label}, object '{}'", object.name.trim());
+    }
+    label
 }
 
 fn compression_rank(c: MediaCompression) -> u8 {
@@ -262,17 +394,49 @@ impl Usage {
                 match kind {
                     Kind::Audio | Kind::Video => {
                         if matches!(role, MediaRole::Audio | MediaRole::Video) {
-                            if let MediaOwner::Object { object, .. } = owner {
-                                match &object.kind {
-                                    ObjectKind::Audio { compression, .. }
-                                    | ObjectKind::Video { compression, .. } => match compression {
-                                        Some(c) => {
-                                            self.compression =
-                                                Some(higher_compression(self.compression, *c));
+                            if let MediaOwner::Object {
+                                container,
+                                slide,
+                                object,
+                                ..
+                            } = owner
+                            {
+                                let clip_cuts = match &object.kind {
+                                    ObjectKind::Audio {
+                                        compression,
+                                        trim,
+                                        cuts,
+                                        ..
+                                    }
+                                    | ObjectKind::Video {
+                                        compression,
+                                        trim,
+                                        cuts,
+                                        ..
+                                    } => {
+                                        match compression {
+                                            Some(c) => {
+                                                self.compression =
+                                                    Some(higher_compression(self.compression, *c));
+                                            }
+                                            None => self.has_course_default = true,
                                         }
-                                        None => self.has_course_default = true,
-                                    },
-                                    _ => {}
+                                        (!cuts.is_empty()).then(|| CutInfo {
+                                            trim: *trim,
+                                            cuts: cuts.clone(),
+                                            label: slide_label(*container, *slide, object),
+                                        })
+                                    }
+                                    _ => None,
+                                };
+                                if let Some(info) = clip_cuts {
+                                    match &self.cuts {
+                                        None => self.cuts = Some(info),
+                                        Some(existing)
+                                            if existing.trim == info.trim
+                                                && existing.cuts == info.cuts => {}
+                                        Some(_) => self.cut_conflict = true,
+                                    }
                                 }
                             }
                         } else if role == MediaRole::BackgroundAudio {
@@ -329,7 +493,10 @@ impl Usage {
     pub(crate) fn transcode_role(&self, course: &OutputQuality) -> Option<MediaRole> {
         let (role, kind) = self.role?;
         let effective = self.effective_quality(course);
-        (!self.mixed && !self.pinned && wants_work(kind, &effective)).then_some(role)
+        // A clip with removed parts is encoded even at "Original"
+        // quality (see `quality_for_cuts`).
+        (!self.mixed && !self.pinned && (self.cuts.is_some() || wants_work(kind, &effective)))
+            .then_some(role)
     }
 }
 
@@ -528,7 +695,7 @@ fn audio_secs(bytes: &[u8], ext: Option<&str>) -> Option<f64> {
 }
 
 /// Duration and frame size of a video from its container headers.
-fn video_probe(bytes: &[u8]) -> (Option<f64>, Option<(u32, u32)>) {
+pub(crate) fn video_probe(bytes: &[u8]) -> (Option<f64>, Option<(u32, u32)>) {
     use craft_audio::craft_media::isobmff;
     if let Ok(file) = isobmff::open(bytes) {
         let secs = (file.timescale > 0).then(|| file.duration as f64 / f64::from(file.timescale));

@@ -120,6 +120,7 @@ fn options(
         max_height,
         audio_bitrate_bps: 64_000,
         audio_mono: false,
+        kept_parts: Vec::new(),
     }
 }
 
@@ -263,6 +264,436 @@ fn cancel_stops_early() {
     assert!(e.is_cancelled(), "{e}");
     assert_eq!(polls.get(), 6, "stopped at the first poll that asked");
     assert!(last.get() < 0.5, "progress {}", last.get());
+}
+
+// ---- cuts (M109 s5): a different colour and tone per second ----
+
+/// Six palette colours, one per second.
+const SEC_COLOURS: [(u8, u8, u8); 6] = [
+    (220, 20, 20),
+    (20, 200, 20),
+    (20, 20, 220),
+    (220, 200, 20),
+    (20, 200, 200),
+    (200, 20, 200),
+];
+const SEC_TONES: [f64; 6] = [300.0, 500.0, 700.0, 900.0, 1100.0, 1300.0];
+
+fn solid(width: u32, height: u32, rgb: (u8, u8, u8)) -> Vec<u8> {
+    let mut rgba = Vec::with_capacity((width * height * 4) as usize);
+    for _ in 0..width * height {
+        rgba.extend_from_slice(&[rgb.0, rgb.1, rgb.2, 255]);
+    }
+    rgba
+}
+
+/// Write a clip of `units` seconds-long segments at `fps`: segment `i`
+/// is `SEC_COLOURS[i]` (when matched) or a shade derived from `i`, with
+/// tone `SEC_TONES[i]` (300 + 200i Hz) when `audio`.
+#[allow(clippy::too_many_arguments)]
+fn segment_fixture(
+    dir: &Path,
+    name: &str,
+    width: u32,
+    height: u32,
+    fps: u32,
+    units: usize,
+    audio: bool,
+    bitrate: u32,
+) -> PathBuf {
+    let path = dir.join(name);
+    let settings = Mp4Settings {
+        width,
+        height,
+        fps,
+        audio: audio.then_some(AudioSettings {
+            sample_rate: 48_000,
+            channels: 2,
+        }),
+        video_bitrate_bps: bitrate,
+    };
+    let mut writer = Mp4Writer::create(&path, settings).expect("create fixture");
+    let frames = fps as usize * units;
+    let per_frame = 48_000 / fps as usize;
+    for i in 0..frames {
+        let pts_ms = i as u64 * 1000 / u64::from(fps);
+        let seg = i / fps as usize;
+        if audio {
+            let freq = SEC_TONES[seg.min(5)];
+            let samples: Vec<i16> = (0..per_frame)
+                .flat_map(|k| {
+                    let t = (i * per_frame + k) as f64 / 48_000.0;
+                    let s = ((std::f64::consts::TAU * freq * t).sin() * 8000.0) as i16;
+                    [s, s]
+                })
+                .collect();
+            writer.write_audio(&samples, pts_ms).expect("audio");
+        }
+        let colour = SEC_COLOURS.get(seg).copied().unwrap_or_else(|| {
+            (
+                (seg as u8).wrapping_mul(37).wrapping_add(40),
+                (seg as u8).wrapping_mul(91).wrapping_add(80),
+                (seg as u8).wrapping_mul(53).wrapping_add(120),
+            )
+        });
+        writer
+            .write_frame(&solid(width, height, colour), pts_ms)
+            .expect("frame");
+    }
+    writer.finish().expect("finish fixture");
+    path
+}
+
+/// Decode every frame as (pts_ms, nearest palette second -1 if none).
+fn decoded_seconds(path: &Path) -> Vec<(u64, i64)> {
+    let mut file = VideoFile::open(path).expect("output opens");
+    file.set_max_width(MAX_DIMENSION);
+    let mut out = Vec::new();
+    while let Some(frame) = file.next_frame().expect("output decodes") {
+        let mut sums = [0f64; 3];
+        let mut count = 0f64;
+        for px in frame.rgba.as_chunks::<4>().0 {
+            sums[0] += f64::from(px[0]);
+            sums[1] += f64::from(px[1]);
+            sums[2] += f64::from(px[2]);
+            count += 1.0;
+        }
+        let avg = (sums[0] / count, sums[1] / count, sums[2] / count);
+        let mut best: i64 = -1;
+        let mut best_dist = f64::INFINITY;
+        for (i, c) in SEC_COLOURS.iter().enumerate() {
+            let d = (avg.0 - f64::from(c.0)).powi(2)
+                + (avg.1 - f64::from(c.1)).powi(2)
+                + (avg.2 - f64::from(c.2)).powi(2);
+            if d < best_dist {
+                best_dist = d;
+                best = i as i64;
+            }
+        }
+        if best_dist.sqrt() > 90.0 {
+            best = -1;
+        }
+        out.push((frame.pts_ms, best));
+    }
+    out
+}
+
+fn seconds_present(frames: &[(u64, i64)]) -> Vec<i64> {
+    let mut seen: Vec<i64> = Vec::new();
+    for &(_, sec) in frames {
+        if sec >= 0 && !seen.contains(&sec) {
+            seen.push(sec);
+        }
+    }
+    seen
+}
+
+/// The dominant tone (Hz) near `centre_ms`, by positive zero crossings.
+fn clip_tone(samples: &[i16], pcm: &Pcm, centre_ms: u64) -> f64 {
+    let rate = u64::from(pcm.sample_rate.max(1));
+    let channels = usize::from(pcm.channels.max(1));
+    let from = ((centre_ms.saturating_sub(200) * rate / 1000) as usize) * channels;
+    let to = (((centre_ms + 200) * rate / 1000) as usize * channels).min(samples.len());
+    let window = &samples[from.min(samples.len())..to];
+    let mono: Vec<i16> = window
+        .chunks_exact(channels)
+        .map(|f| f.iter().map(|s| i32::from(*s)).sum::<i32>() / channels as i32)
+        .map(|s| s as i16)
+        .collect();
+    let crossings = mono.windows(2).filter(|w| w[0] < 0 && w[1] >= 0).count() as f64;
+    crossings / (mono.len() as f64 / rate as f64)
+}
+
+fn cut_options(target: VideoTarget, kept: Vec<(u64, Option<u64>)>) -> TranscodeOptions {
+    let mut opts = options(target, TranscodeQuality::Low, Some(96));
+    opts.kept_parts = kept;
+    opts
+}
+
+fn run_cut(input: &Path, opts: &TranscodeOptions) -> Transcoded {
+    transcode(input, opts, &|_| {}, &|| false)
+        .expect("transcode with cuts")
+        .expect("a result even when not smaller")
+}
+
+#[test]
+fn m109_s5_h264_mp4_one_cut_joins_colour_and_tone_without_the_removed_second() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let input = segment_fixture(dir.path(), "in.mp4", 128, 96, 10, 6, true, 2_000_000);
+    let out = run_cut(
+        &input,
+        &cut_options(VideoTarget::H264Mp4, vec![(0, Some(2000)), (3000, None)]),
+    );
+    let path = save(dir.path(), &out);
+    let frames = decoded_seconds(&path);
+    assert_eq!(seconds_present(&frames), vec![0, 1, 3, 4, 5], "{frames:?}");
+    assert!(
+        frames.iter().all(|&(_, s)| s != 2),
+        "removed second remains"
+    );
+    let file = VideoFile::open(&path).expect("opens");
+    assert!(
+        file.duration_ms().abs_diff(5000) <= 150,
+        "{}",
+        file.duration_ms()
+    );
+    let pcm = VideoFile::decode_audio(&path)
+        .expect("decodes")
+        .expect("audio");
+    for (centre, want) in [(500, 0), (1500, 1), (2500, 3), (3500, 4), (4500, 5)] {
+        let got = clip_tone(&pcm.samples, &pcm, centre);
+        assert!(
+            (got - SEC_TONES[want]).abs() < 80.0,
+            "at {centre} ms: {got} Hz, want {}",
+            SEC_TONES[want]
+        );
+    }
+}
+
+#[test]
+fn m109_s5_vp9_webm_one_cut_joins_without_the_removed_second() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let input = segment_fixture(dir.path(), "in.mp4", 128, 96, 10, 6, true, 2_000_000);
+    let out = run_cut(
+        &input,
+        &cut_options(VideoTarget::Vp9Webm, vec![(0, Some(2000)), (3000, None)]),
+    );
+    assert_eq!(out.ext, "webm");
+    let frames = decoded_seconds(&save(dir.path(), &out));
+    assert_eq!(seconds_present(&frames), vec![0, 1, 3, 4, 5], "{frames:?}");
+    let file = VideoFile::open(&save(dir.path(), &out)).expect("opens");
+    assert!(
+        file.duration_ms().abs_diff(5000) <= 200,
+        "{}",
+        file.duration_ms()
+    );
+}
+
+#[test]
+fn m109_s5_av1_mp4_one_cut_joins_without_the_removed_second() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let input = segment_fixture(dir.path(), "in.mp4", 128, 96, 10, 6, false, 2_000_000);
+    let out = run_cut(
+        &input,
+        &cut_options(VideoTarget::Av1Mp4, vec![(0, Some(2000)), (3000, None)]),
+    );
+    let path = save(dir.path(), &out);
+    assert!(
+        !VideoFile::open(&path).expect("opens").has_audio(),
+        "no audio track in, none out"
+    );
+    let frames = decoded_seconds(&path);
+    assert_eq!(seconds_present(&frames), vec![0, 1, 3, 4, 5], "{frames:?}");
+}
+
+#[test]
+fn m109_s5_cuts_at_start_and_end() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let input = segment_fixture(dir.path(), "in.mp4", 128, 96, 10, 6, false, 2_000_000);
+    // Cut at the start: the first kept frame is at clip time 0.
+    let out = run_cut(
+        &input,
+        &cut_options(VideoTarget::H264Mp4, vec![(1000, None)]),
+    );
+    let frames = decoded_seconds(&save(dir.path(), &out));
+    assert_eq!(frames.first().map(|f| f.0), Some(0), "{frames:?}");
+    assert_eq!(seconds_present(&frames), vec![1, 2, 3, 4, 5], "{frames:?}");
+    // Cut at the end.
+    let out = run_cut(
+        &input,
+        &cut_options(VideoTarget::H264Mp4, vec![(0, Some(5000))]),
+    );
+    let path = save(dir.path(), &out);
+    let frames = decoded_seconds(&path);
+    assert_eq!(seconds_present(&frames), vec![0, 1, 2, 3, 4], "{frames:?}");
+    let file = VideoFile::open(&path).expect("opens");
+    assert!(
+        file.duration_ms().abs_diff(5000) <= 150,
+        "{}",
+        file.duration_ms()
+    );
+}
+
+#[test]
+fn m109_s5_twenty_cuts_join_without_gaps_or_removed_pieces() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    // 4.1 s in 100 ms units at 20 fps (2 frames per unit), 20 cuts
+    // removing every odd unit. Colours derive from the unit index.
+    let (width, height, fps) = (128, 96, 20u32);
+    let path = dir.path().join("in.mp4");
+    let settings = Mp4Settings {
+        width,
+        height,
+        fps,
+        audio: None,
+        video_bitrate_bps: 2_000_000,
+    };
+    let mut writer = Mp4Writer::create(&path, settings).expect("create");
+    for i in 0..(fps * 41) {
+        let unit = (i / 2) as usize;
+        let colour = (
+            (unit as u8).wrapping_mul(37).wrapping_add(40),
+            (unit as u8).wrapping_mul(91).wrapping_add(80),
+            (unit as u8).wrapping_mul(53).wrapping_add(120),
+        );
+        writer
+            .write_frame(&solid(width, height, colour), u64::from(i) * 50)
+            .expect("frame");
+    }
+    writer.finish().expect("finish");
+    let kept: Vec<(u64, Option<u64>)> = (0..21).map(|i| (i * 200, Some(i * 200 + 100))).collect();
+    let out = run_cut(&path, &cut_options(VideoTarget::H264Mp4, kept));
+    let out_path = save(dir.path(), &out);
+    let file = VideoFile::open(&out_path).expect("opens");
+    assert!(
+        file.duration_ms().abs_diff(2100) <= 150,
+        "{}",
+        file.duration_ms()
+    );
+    // Every decoded frame is close to a kept (even) unit colour and far
+    // from every removed (odd) unit colour.
+    let mut vfile = VideoFile::open(&out_path).expect("opens");
+    vfile.set_max_width(MAX_DIMENSION);
+    let mut frames = 0usize;
+    while let Some(frame) = vfile.next_frame().expect("decodes") {
+        frames += 1;
+        let mut sums = [0f64; 3];
+        let mut count = 0f64;
+        for px in frame.rgba.as_chunks::<4>().0 {
+            sums[0] += f64::from(px[0]);
+            sums[1] += f64::from(px[1]);
+            sums[2] += f64::from(px[2]);
+            count += 1.0;
+        }
+        let avg = (sums[0] / count, sums[1] / count, sums[2] / count);
+        let dist_to = |unit: usize| {
+            let c = (
+                f64::from((unit as u8).wrapping_mul(37).wrapping_add(40)),
+                f64::from((unit as u8).wrapping_mul(91).wrapping_add(80)),
+                f64::from((unit as u8).wrapping_mul(53).wrapping_add(120)),
+            );
+            ((avg.0 - c.0).powi(2) + (avg.1 - c.1).powi(2) + (avg.2 - c.2).powi(2)).sqrt()
+        };
+        let best_even = (0..21)
+            .map(|i| dist_to(i * 2))
+            .fold(f64::INFINITY, f64::min);
+        let best_odd = (0..20)
+            .map(|i| dist_to(i * 2 + 1))
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            best_even < best_odd && best_even < 90.0,
+            "frame {frames} at {} ms looks removed (even {best_even}, odd {best_odd})",
+            frame.pts_ms
+        );
+    }
+    assert!(frames >= 38, "{frames} frames for 2.1 s at 20 fps");
+}
+
+#[test]
+fn m109_s5_variable_frame_rate_cut_keeps_show_times() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("vfr.mp4");
+    let (width, height) = (128, 96);
+    let settings = Mp4Settings {
+        width,
+        height,
+        fps: 30,
+        audio: None,
+        video_bitrate_bps: 2_000_000,
+    };
+    let mut writer = Mp4Writer::create(&path, settings).expect("create");
+    // Irregular times: long holds and bursts, colour changes each second.
+    let times: [u64; 10] = [0, 90, 250, 260, 700, 1000, 1050, 1900, 2000, 2900];
+    for &pts in &times {
+        let sec = (pts / 1000) as usize;
+        writer
+            .write_frame(&solid(width, height, SEC_COLOURS[sec]), pts)
+            .expect("frame");
+    }
+    writer.finish().expect("finish");
+    // Remove second 1 entirely.
+    let out = run_cut(
+        &path,
+        &cut_options(VideoTarget::H264Mp4, vec![(0, Some(1000)), (2000, None)]),
+    );
+    let frames = decoded_seconds(&save(dir.path(), &out));
+    assert_eq!(seconds_present(&frames), vec![0, 2], "{frames:?}");
+    assert!(
+        frames.windows(2).all(|w| w[1].0 > w[0].0),
+        "times strictly increase: {frames:?}"
+    );
+    // Second 2 starts at clip time 1000 ms.
+    let first_two = frames.iter().find(|f| f.1 == 2).expect("second 2");
+    assert!(
+        first_two.0.abs_diff(1000) <= 120,
+        "second 2 at {} ms",
+        first_two.0
+    );
+}
+
+#[test]
+fn m109_s5_hostile_kept_parts_never_panic_and_empty_keeps_nothing() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let input = segment_fixture(dir.path(), "in.mp4", 128, 96, 10, 6, false, 2_000_000);
+    // Unsorted, overlapping, reversed and past the end: merges into
+    // [0, 2500) and [3000, 4000).
+    let out = run_cut(
+        &input,
+        &cut_options(
+            VideoTarget::H264Mp4,
+            vec![
+                (3000, Some(4000)),
+                (u64::MAX, Some(u64::MAX)),
+                (0, Some(2500)),
+                (1500, Some(2500)),
+                (5000, Some(1000)),
+                (4000, Some(u64::MAX)),
+            ],
+        ),
+    );
+    let frames = decoded_seconds(&save(dir.path(), &out));
+    // The past-the-end part extends the second part to the file end.
+    assert_eq!(
+        seconds_present(&frames),
+        vec![0, 1, 2, 3, 4, 5],
+        "{frames:?}"
+    );
+    // Nothing kept is an error.
+    let err = transcode(
+        &input,
+        &cut_options(VideoTarget::H264Mp4, vec![(0, Some(0)), (9000, Some(1000))]),
+        &|_| {},
+        &|| false,
+    )
+    .expect_err("nothing kept");
+    assert!(!err.is_cancelled(), "{err}");
+    // A whole-file kept range behaves like no cuts.
+    let whole = transcode(
+        &input,
+        &cut_options(VideoTarget::H264Mp4, vec![(0, None)]),
+        &|_| {},
+        &|| false,
+    )
+    .expect("whole file");
+    assert!(whole.is_some(), "smaller, so kept: {whole:?}");
+}
+
+#[test]
+fn m109_s5_cut_result_is_returned_for_a_tiny_clip() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    // A tiny, very-low-bitrate source re-encoded at High.
+    let input = segment_fixture(dir.path(), "tiny.mp4", 64, 48, 10, 1, false, 5_000);
+    let mut opts = options(VideoTarget::Vp9Webm, TranscodeQuality::High, None);
+    opts.kept_parts = vec![(0, Some(500))];
+    // The cut encode is returned (its size versus the source is
+    // overruled for cuts; that rule is exercised with a fake encoder
+    // that returns a larger file at the publish level).
+    let out = run_cut(&input, &opts);
+    assert!(!out.bytes.is_empty());
+    assert!(
+        !decoded_seconds(&save(dir.path(), &out)).is_empty(),
+        "the cut clip still decodes"
+    );
 }
 
 /// Encoder speed at 720p and an ffmpeg decode of every target, when ffmpeg is installed:

@@ -718,6 +718,60 @@ fn test_cli_showcase_publish_includes_media_and_manifest() {
 }
 
 #[test]
+fn m109_s5_cli_publish_of_unencodable_cut_video_names_clip_slide_and_fix() {
+    let scratch = scratch_dir("test-cli-publish-cut-video");
+    let player_dir = scratch.join("fake-player");
+    std::fs::create_dir_all(&player_dir).expect("player dir");
+    std::fs::write(
+        player_dir.join("index.html"),
+        "<!doctype html><html></html>",
+    )
+    .expect("index");
+    // A course whose only clip has cuts but cannot be decoded.
+    let mut value: serde_json::Value =
+        serde_json::from_str(HELLO_JSON).expect("hello course parses");
+    let slide = value
+        .pointer_mut("/scenes/0/slides/0")
+        .expect("first slide");
+    slide
+        .pointer_mut("/objects")
+        .expect("objects")
+        .as_array_mut()
+        .expect("objects array")
+        .push(serde_json::json!({
+            "id": "m109cutvideo",
+            "kind": {
+                "type": "video",
+                "src": "clip.mp4",
+                "cuts": [{ "start_ms": 1000, "end_ms": 2000 }]
+            },
+            "frame": { "x": 0, "y": 0, "w": 100, "h": 100 }
+        }));
+    let course_dir = scratch.join("course");
+    let media_dir = course_dir.join("media");
+    std::fs::create_dir_all(&media_dir).expect("media dir");
+    std::fs::write(media_dir.join("clip.mp4"), b"not a real video").expect("clip");
+    let course_path = course_dir.join("course.json");
+    std::fs::write(&course_path, serde_json::to_string(&value).expect("json")).expect("course");
+
+    let zip_out = scratch.join("cut.zip");
+    let err = run(Cli {
+        cmd: Cmd::Publish {
+            course: course_path,
+            player: Some(player_dir),
+            out: Some(zip_out.clone()),
+            out_dir: None,
+            standard: StandardArg::Scorm12,
+        },
+    })
+    .expect_err("publish stops instead of shipping the original clip");
+    assert!(err.contains("clip.mp4"), "{err}");
+    assert!(err.contains("slide 1"), "{err}");
+    assert!(err.contains("Remove the cuts from that clip"), "{err}");
+    assert!(!zip_out.exists(), "no package is written");
+}
+
+#[test]
 fn test_cli_publish_lti_has_marker_and_no_manifest() {
     let scratch = scratch_dir("test-cli-publish-lti");
     let course_path =

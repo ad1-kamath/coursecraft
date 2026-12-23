@@ -14,11 +14,16 @@ use sha2::{Digest, Sha256};
 
 use crate::PublishError;
 use crate::transcode::{
-    DefaultTranscoder, Kind, MediaTranscoder, TranscodeJob, kind_of, max_side_px,
+    DefaultTranscoder, Kind, MediaTranscoder, TranscodeJob, cut_error, kind_of, max_side_px,
+    quality_for_cuts,
 };
 
 /// Bumped when encoder output for the same settings changes, so old results are not reused.
 const CACHE_VERSION: u32 = 1;
+/// Version of the encoding that removes cut parts from a clip; part of
+/// the cache key for a job with cuts, so improved cut encodes are not
+/// served from results written before them.
+const CUTS_CACHE_VERSION: u32 = 1;
 
 /// Extensions a cached result can have; `none` marks "ship the original".
 const CACHED_EXTENSIONS: [&str; 9] = [
@@ -83,8 +88,14 @@ impl CachedTranscoder {
     }
 
     fn key(&self, job: &TranscodeJob<'_>, kind: Kind) -> String {
-        let q = job.quality;
-        let settings = match kind {
+        let adjusted;
+        let q = if job.has_cuts() {
+            adjusted = quality_for_cuts(kind, job.quality);
+            &adjusted
+        } else {
+            job.quality
+        };
+        let mut settings = match kind {
             Kind::Picture => serde_json::json!({
                 "pictures": q.pictures,
                 "max_side": max_side_px(q.pictures.max_side, job.slide_long_side),
@@ -92,6 +103,20 @@ impl CachedTranscoder {
             Kind::Audio => serde_json::json!({ "audio": q.audio }),
             Kind::Video => serde_json::json!({ "video": q.video, "audio": q.audio }),
         };
+        if job.has_cuts()
+            && let serde_json::Value::Object(map) = &mut settings
+        {
+            let kept: Vec<serde_json::Value> = job
+                .kept_parts
+                .iter()
+                .map(|&(start_ms, end_ms)| serde_json::json!([start_ms, end_ms]))
+                .collect();
+            map.insert(
+                "cuts_version".to_owned(),
+                serde_json::json!(CUTS_CACHE_VERSION),
+            );
+            map.insert("kept_parts".to_owned(), serde_json::Value::Array(kept));
+        }
         let mut hash = Sha256::new();
         hash.update(job.bytes);
         hash.update([0u8]);
@@ -133,25 +158,51 @@ impl MediaTranscoder for CachedTranscoder {
         if (job.cancel)() {
             return Err(PublishError::Cancelled);
         }
+        let has_cuts = job.has_cuts();
         let Some(kind) = kind_of(job.role) else {
-            return Ok(None);
+            return if has_cuts {
+                Err(cut_error(
+                    job,
+                    "this publisher cannot encode this kind of media",
+                ))
+            } else {
+                Ok(None)
+            };
         };
-        if kind == Kind::Video && job.quality.video.codec == VideoCodec::Original {
+        if kind == Kind::Video && job.quality.video.codec == VideoCodec::Original && !has_cuts {
             return Ok(None);
         }
         let key = self.key(job, kind);
         if let Some(hit) = self.lookup(&key) {
-            self.hits.fetch_add(1, Ordering::Relaxed);
-            (job.progress)(1.0);
-            return Ok(hit.filter(|e| e.bytes.len() < job.bytes.len()));
+            // A cached "ship the original" marker never satisfies a job
+            // with cuts: encode instead.
+            if !(has_cuts && hit.is_none()) {
+                self.hits.fetch_add(1, Ordering::Relaxed);
+                (job.progress)(1.0);
+                return Ok(if has_cuts {
+                    hit
+                } else {
+                    hit.filter(|e| e.bytes.len() < job.bytes.len())
+                });
+            }
         }
         self.misses.fetch_add(1, Ordering::Relaxed);
         let result = match kind {
             Kind::Video => self.transcode_video(job, &key)?,
             Kind::Picture | Kind::Audio => DefaultTranscoder.transcode(job)?,
         };
-        let result = result.filter(|e| e.bytes.len() < job.bytes.len());
-        self.store(&key, result.as_ref());
+        if has_cuts && result.is_none() {
+            return Err(cut_error(job, "the encoder produced no file"));
+        }
+        let result = if has_cuts {
+            result
+        } else {
+            result.filter(|e| e.bytes.len() < job.bytes.len())
+        };
+        // A clip with cuts is never cached as "ship the original".
+        if !has_cuts || result.is_some() {
+            self.store(&key, result.as_ref());
+        }
         Ok(result)
     }
 }
@@ -162,23 +213,51 @@ impl CachedTranscoder {
         job: &TranscodeJob<'_>,
         key: &str,
     ) -> Result<Option<Encoded>, PublishError> {
-        let Some(opts) = video_options(job.quality) else {
-            return Ok(None);
+        let has_cuts = job.has_cuts();
+        let adjusted;
+        let quality = if has_cuts {
+            adjusted = quality_for_cuts(Kind::Video, job.quality);
+            &adjusted
+        } else {
+            job.quality
+        };
+        let Some(opts) = video_options(quality, job) else {
+            return if has_cuts {
+                Err(cut_error(job, "the encoder produced no file"))
+            } else {
+                Ok(None)
+            };
         };
         // The decoder reads a file: write the source next to the cache.
         let ext = crate::transcode::extension(job.src).unwrap_or_else(|| "mp4".to_owned());
-        let input = self.cache_dir.join(format!(
-            "{key}.src-{}-{}.{ext}",
-            std::process::id(),
-            next_tmp()
-        ));
-        if let Err(e) = std::fs::create_dir_all(&self.cache_dir)
-            .and_then(|()| std::fs::write(&input, job.bytes.as_ref()))
-        {
-            log::warn!("transcode cache: {}: {e}", input.display());
-            let _ = std::fs::remove_file(&input);
-            return Ok(None);
-        }
+        let write_source = |dir: &Path| -> std::io::Result<PathBuf> {
+            let path = dir.join(format!(
+                "{key}.src-{}-{}.{ext}",
+                std::process::id(),
+                next_tmp()
+            ));
+            std::fs::create_dir_all(dir)?;
+            std::fs::write(&path, job.bytes.as_ref())?;
+            Ok(path)
+        };
+        let input = match write_source(&self.cache_dir) {
+            Ok(path) => Ok(path),
+            Err(e) if has_cuts => {
+                // A cache folder that cannot be written must not make a
+                // clip with cuts fail when a temporary folder works.
+                log::warn!("transcode cache: {e}");
+                write_source(&std::env::temp_dir()).map_err(|e| {
+                    cut_error(
+                        job,
+                        format!("the clip could not be prepared for encoding: {e}"),
+                    )
+                })
+            }
+            Err(e) => {
+                log::warn!("transcode cache: {e}");
+                return Ok(None);
+            }
+        }?;
         let result =
             coursecraft_video::transcode::transcode(&input, &opts, job.progress, job.cancel);
         let _ = std::fs::remove_file(&input);
@@ -187,18 +266,28 @@ impl CachedTranscoder {
                 bytes: t.bytes,
                 ext: t.ext,
             })),
-            Ok(None) => Ok(None),
+            Ok(None) => {
+                if has_cuts {
+                    Err(cut_error(job, "the encoder produced no file"))
+                } else {
+                    Ok(None)
+                }
+            }
             Err(e) if e.is_cancelled() => Err(PublishError::Cancelled),
             Err(e) => {
-                log::warn!("video {} ships as it is: {e}", job.src);
-                Ok(None)
+                if has_cuts {
+                    Err(cut_error(job, e.to_string()))
+                } else {
+                    log::warn!("video {} ships as it is: {e}", job.src);
+                    Ok(None)
+                }
             }
         }
     }
 }
 
 /// The video transcode options for `q`; `None` keeps videos as they are.
-fn video_options(q: &OutputQuality) -> Option<TranscodeOptions> {
+fn video_options(q: &OutputQuality, job: &TranscodeJob<'_>) -> Option<TranscodeOptions> {
     let target = match q.video.codec {
         VideoCodec::Original => return None,
         VideoCodec::H264 => VideoTarget::H264Mp4,
@@ -216,6 +305,7 @@ fn video_options(q: &OutputQuality) -> Option<TranscodeOptions> {
         max_height: q.video.max_height,
         audio_bitrate_bps: q.audio.bitrate_kbps.clamp(6, 512).saturating_mul(1000),
         audio_mono: q.audio.channels == Channels::Mono,
+        kept_parts: job.kept_parts.to_vec(),
     })
 }
 

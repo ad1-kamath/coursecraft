@@ -22,7 +22,7 @@ pub mod settings;
 
 pub use audio::{
     CodecError, MAX_MONO_RESAMPLE_SECS, Pcm, decode_mono_resampled, decode_pcm, decode_pcm_limited,
-    header_duration_ms, reencode_audio,
+    header_duration_ms, reencode_audio, reencode_audio_with_cuts,
 };
 pub use edit::{AudioEditOp, apply_audio_edits, edit_audio_bytes, encode_pcm_wav};
 pub use estimate::{EstimateItem, MediaKind, estimate, estimate_one};

@@ -1,4 +1,7 @@
-use crate::audio::{decode_pcm, decode_pcm_limited, header_duration_ms, reencode_audio, resample};
+use crate::audio::{
+    CodecError, decode_pcm, decode_pcm_limited, header_duration_ms, reencode_audio,
+    reencode_audio_with_cuts, resample,
+};
 use crate::settings::{AudioCodec, AudioSettings, Channels};
 use craft_audio::AudioBuffer;
 
@@ -235,6 +238,155 @@ fn decode_pcm_limited_refuses_audio_over_the_limit() {
     assert!(decode_pcm_limited(&bytes, Some("wav"), 0).is_err());
     // decode_pcm keeps its own cap and decodes the same audio.
     assert_eq!(decode_pcm(&bytes, Some("wav")).unwrap(), pcm);
+}
+
+/// A pure sine (no noise, so zero crossings read its frequency).
+fn pure_tone(rate: u32, secs: f32, freq: f32) -> Vec<f32> {
+    (0..(rate as f32 * secs) as usize)
+        .map(|i| (2.0 * std::f32::consts::PI * freq * i as f32 / rate as f32).sin() * 0.6)
+        .collect()
+}
+
+/// The dominant frequency of a mono window, by positive zero crossings.
+fn dominant_freq(samples: &[f32], rate: u32, centre_ms: u64, window_ms: u64) -> f64 {
+    let from = ((centre_ms.saturating_sub(window_ms / 2)) * u64::from(rate) / 1000) as usize;
+    let to = (((centre_ms + window_ms / 2) * u64::from(rate) / 1000) as usize).min(samples.len());
+    let window = samples.get(from..to).unwrap_or(&[]);
+    let crossings = window
+        .windows(2)
+        .filter(|w| w[0] < 0.0 && w[1] >= 0.0)
+        .count() as f64;
+    let secs = window.len() as f64 / f64::from(rate.max(1));
+    if secs > 0.0 { crossings / secs } else { 0.0 }
+}
+
+#[test]
+fn m109_s5_audio_cuts_keep_only_kept_tones() {
+    // Six seconds, a different pure tone each second.
+    let rate = 44_100;
+    let mut joined: Vec<f32> = Vec::new();
+    for freq in [300.0, 500.0, 700.0, 900.0, 1100.0, 1300.0].iter() {
+        joined.extend(pure_tone(rate, 1.0, *freq));
+    }
+    let input = wav(rate, &[joined]);
+    let s = settings(AudioCodec::Aac, 160);
+    // Remove the second-2 tone (700 Hz) entirely.
+    let out = reencode_audio_with_cuts(
+        &input,
+        Some("wav"),
+        &s,
+        &[(0, Some(2000)), (3000, None)],
+        &|| false,
+    )
+    .expect("cuts encode");
+    assert_eq!(out.ext, "m4a");
+    let pcm = decode_pcm(&out.bytes, Some("m4a")).unwrap();
+    let ms = pcm.samples.len() as u64 * 1000 / u64::from(pcm.sample_rate);
+    assert!((ms as i64 - 5000).abs() < 80, "{ms} ms");
+    for (clip_sec, want) in [
+        (500, 300.0),
+        (1500, 500.0),
+        (2500, 900.0),
+        (3500, 1100.0),
+        (4500, 1300.0),
+    ] {
+        let got = dominant_freq(&pcm.samples, pcm.sample_rate, clip_sec, 400);
+        assert!(
+            (got - want).abs() < 60.0,
+            "at {clip_sec} ms: {got} Hz, want {want}"
+        );
+    }
+    // A short kept part of a tiny input still encodes.
+    let tiny = wav(rate, &[tone(rate, 0.2, 440.0, 31)]);
+    let kept = reencode_audio_with_cuts(
+        &tiny,
+        Some("wav"),
+        &settings(AudioCodec::Aac, 320),
+        &[(0, Some(100))],
+        &|| false,
+    )
+    .expect("tiny cuts encode");
+    assert!(!kept.bytes.is_empty());
+}
+
+#[test]
+fn m109_s5_audio_cuts_at_start_end_and_many_joins_stay_in_sync() {
+    let rate = 48_000;
+    let mut joined: Vec<f32> = Vec::new();
+    for sec in 0..6u32 {
+        joined.extend(pure_tone(rate, 1.0, 300.0 + 200.0 * sec as f32));
+    }
+    let input = wav(rate, &[joined]);
+    let s = settings(AudioCodec::Mp3, 96);
+    // Cut at the start.
+    let out =
+        reencode_audio_with_cuts(&input, Some("wav"), &s, &[(1000, None)], &|| false).unwrap();
+    let pcm = decode_pcm(&out.bytes, Some("mp3")).unwrap();
+    let ms = pcm.samples.len() as u64 * 1000 / u64::from(pcm.sample_rate);
+    assert!((ms as i64 - 5000).abs() < 80, "start cut: {ms} ms");
+    assert!((dominant_freq(&pcm.samples, pcm.sample_rate, 500, 400) - 500.0).abs() < 60.0);
+    // Cut at the end.
+    let out =
+        reencode_audio_with_cuts(&input, Some("wav"), &s, &[(0, Some(5000))], &|| false).unwrap();
+    let pcm = decode_pcm(&out.bytes, Some("mp3")).unwrap();
+    assert!((dominant_freq(&pcm.samples, pcm.sample_rate, 4500, 400) - 1100.0).abs() < 60.0);
+    // Twenty 100 ms cuts from a 4.1 s tone ladder: twenty joins, and the
+    // total stays the sum of the kept parts (2.1 s), never drifting.
+    let mut ladder: Vec<f32> = Vec::new();
+    for unit in 0..41u32 {
+        ladder.extend(pure_tone(rate, 0.1, 300.0 + 10.0 * unit as f32));
+    }
+    let input = wav(rate, &[ladder]);
+    let kept: Vec<(u64, Option<u64>)> = (0..21).map(|i| (i * 200, Some(i * 200 + 100))).collect();
+    let out = reencode_audio_with_cuts(&input, Some("wav"), &s, &kept, &|| false).unwrap();
+    let pcm = decode_pcm(&out.bytes, Some("mp3")).unwrap();
+    let ms = pcm.samples.len() as u64 * 1000 / u64::from(pcm.sample_rate);
+    assert!((ms as i64 - 2100).abs() < 60, "many joins: {ms} ms");
+}
+
+#[test]
+fn m109_s5_audio_cuts_tolerate_hostile_parts_and_fail_loudly() {
+    let input = wav(44_100, &[tone(44_100, 2.0, 440.0, 71)]);
+    let s = settings(AudioCodec::Aac, 64);
+    // Unsorted, overlapping and past the end merge into [0, 2000).
+    let out = reencode_audio_with_cuts(
+        &input,
+        Some("wav"),
+        &s,
+        &[
+            (1500, Some(u64::MAX)),
+            (0, Some(1000)),
+            (500, Some(1600)),
+            (u64::MAX, Some(u64::MAX)),
+            (900, Some(100)),
+        ],
+        &|| false,
+    )
+    .expect("hostile parts still encode");
+    let pcm = decode_pcm(&out.bytes, Some("m4a")).unwrap();
+    let ms = pcm.samples.len() as u64 * 1000 / u64::from(pcm.sample_rate);
+    assert!((ms as i64 - 2000).abs() < 80, "{ms} ms");
+    // Nothing kept is an error, never an empty file.
+    assert!(matches!(
+        reencode_audio_with_cuts(
+            &input,
+            Some("wav"),
+            &s,
+            &[(0, Some(0)), (5000, Some(1000))],
+            &|| false
+        ),
+        Err(CodecError::Empty(_))
+    ));
+    // Undecodable input with cuts is an error, not a silent original.
+    assert!(
+        reencode_audio_with_cuts(b"not audio", Some("wav"), &s, &[(0, Some(1000))], &|| false)
+            .is_err()
+    );
+    // Cancellation stops the work.
+    assert!(matches!(
+        reencode_audio_with_cuts(&input, Some("wav"), &s, &[(0, Some(1000))], &|| true),
+        Err(CodecError::Cancelled)
+    ));
 }
 
 #[test]

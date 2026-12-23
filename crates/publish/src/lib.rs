@@ -442,6 +442,17 @@ pub enum PublishError {
     Cancelled,
     #[error("review publish: {0}")]
     Review(String),
+    /// A clip with removed parts could not be encoded without them, so
+    /// the publish stops instead of shipping the original file. `slide`
+    /// names where the clip is used, in plain words.
+    #[error(
+        "Couldn't remove the cut parts from '{src}' on {slide}: {reason}. Remove the cuts from that clip or replace its file, then publish again."
+    )]
+    CutEncode {
+        src: String,
+        slide: String,
+        reason: String,
+    },
 }
 
 impl From<zip::result::ZipError> for PublishError {
@@ -710,6 +721,145 @@ fn font_licences(course: &Course, media: &dyn Fn(&str) -> Option<Arc<[u8]>>) -> 
         .collect()
 }
 
+/// The kept parts of a clip with removed parts, and where it is used.
+struct CutParts {
+    kept: Vec<(u64, Option<u64>)>,
+    has_cuts: bool,
+    label: String,
+}
+
+impl CutParts {
+    fn plain() -> Self {
+        Self {
+            kept: Vec::new(),
+            has_cuts: false,
+            label: String::new(),
+        }
+    }
+}
+
+/// Why a file with removed parts cannot be published as it is, when it
+/// cannot: used with different removed parts, or not encodable as the
+/// kind of media it is.
+fn cut_entry_error(
+    src: &str,
+    cuts: Option<&transcode::CutInfo>,
+    conflict: bool,
+    role_is_none: bool,
+    in_web: bool,
+) -> Option<PublishError> {
+    let label = || cuts.map_or_else(|| "the slide it is used on".to_owned(), |c| c.label.clone());
+    if conflict {
+        return Some(PublishError::CutEncode {
+            src: src.to_owned(),
+            slide: label(),
+            reason: "it is used with different removed parts on different slides, and each \
+                     set of removed parts needs its own file"
+                .to_owned(),
+        });
+    }
+    if role_is_none && cuts.is_some() && !in_web {
+        return Some(PublishError::CutEncode {
+            src: src.to_owned(),
+            slide: label(),
+            reason: "this publisher cannot encode it without the removed parts".to_owned(),
+        });
+    }
+    None
+}
+
+/// The encoded result for one file: a larger result is kept for a clip
+/// with cuts, another clip's original stays when it is not smaller, and
+/// a clip with cuts that produced no file is an error.
+fn finish_encoded(
+    encoded: Option<Encoded>,
+    has_cuts: bool,
+    original_len: usize,
+    src: &str,
+    slide_label: &str,
+) -> Result<Option<Encoded>, PublishError> {
+    if has_cuts && encoded.is_none() {
+        return Err(PublishError::CutEncode {
+            src: src.to_owned(),
+            slide: slide_or_default(slide_label),
+            reason: "the encoder produced no file".to_owned(),
+        });
+    }
+    Ok(if has_cuts {
+        encoded
+    } else {
+        encoded.filter(|e| e.bytes.len() < original_len)
+    })
+}
+
+fn slide_or_default(label: &str) -> String {
+    if label.is_empty() {
+        "the slide it is used on".to_owned()
+    } else {
+        label.to_owned()
+    }
+}
+
+/// Why an encoded clip with cuts cannot ship when no file name is free.
+fn no_name_error(has_cuts: bool, src: &str, slide_label: &str) -> Option<PublishError> {
+    has_cuts.then(|| PublishError::CutEncode {
+        src: src.to_owned(),
+        slide: slide_or_default(slide_label),
+        reason: "no free file name was found for the encoded clip".to_owned(),
+    })
+}
+
+/// The kept parts of a clip with removed parts, from the course's one
+/// time map over the file's declared length.
+fn cut_kept_parts(
+    src: &str,
+    bytes: &Arc<[u8]>,
+    role: MediaRole,
+    info: &transcode::CutInfo,
+) -> Result<CutParts, PublishError> {
+    let file_ms = match transcode::kind_of(role) {
+        Some(transcode::Kind::Audio) => {
+            coursecraft_codecs::header_duration_ms(bytes, transcode::extension(src).as_deref())
+                .ok()
+                .flatten()
+        }
+        Some(transcode::Kind::Video) => transcode::video_probe(bytes)
+            .0
+            .filter(|s| s.is_finite() && *s > 0.0)
+            .map(|s| (s * 1000.0).round() as u64),
+        _ => None,
+    };
+    let map = coursecraft_course::ClipMap::new(info.trim, &info.cuts, file_ms);
+    let kept: Vec<(u64, Option<u64>)> = map
+        .kept_parts()
+        .iter()
+        .map(|p| (p.start_ms, p.end_ms))
+        .collect();
+    if !map.is_plain() && kept.is_empty() {
+        return Err(PublishError::CutEncode {
+            src: src.to_owned(),
+            slide: info.label.clone(),
+            reason: "the removed parts leave nothing of the clip to keep".to_owned(),
+        });
+    }
+    let has = !map.is_plain();
+    Ok(CutParts {
+        kept: if has { kept } else { Vec::new() },
+        has_cuts: has,
+        label: info.label.clone(),
+    })
+}
+
+/// The fraction of the reported publish progress that transcoding spans.
+fn transcode_share(work_bytes: f64, zip_bytes: f64) -> f32 {
+    let total = work_bytes + zip_bytes;
+    if total > 0.0 {
+        (work_bytes / total) as f32
+    } else {
+        0.0
+    }
+}
+
 fn build_package_entries(
     input: &PackageInput<'_>,
     standard: PackageStandard,
@@ -920,9 +1070,7 @@ fn build_package_entries(
             .chain(files.iter().map(|f| f.bytes.len() as f64))
             .sum::<f64>()
             * ZIP_WEIGHT;
-        let total = work_bytes + zip_bytes;
-        let share = if total > 0.0 { work_bytes / total } else { 0.0 };
-        tracker.set_span(0.0, share as f32);
+        tracker.set_span(0.0, transcode_share(work_bytes, zip_bytes));
     }
     // Package paths in use, lower case: LMS file servers may ignore case.
     let mut taken: HashSet<String> = files
@@ -963,12 +1111,33 @@ fn build_package_entries(
     let mut done_bytes = 0.0f64;
     for (index, entry) in entries.into_iter().enumerate() {
         tracker.check()?;
+        // A clip with removed parts is encoded without them, or the
+        // publish stops: the original file is never shipped for it.
+        let cut_info = usage.get(entry.src).and_then(|u| u.cuts.clone());
+        let cut_conflict = usage.get(entry.src).is_some_and(|u| u.cut_conflict);
+        if let Some(err) = cut_entry_error(
+            entry.src,
+            cut_info.as_ref(),
+            cut_conflict,
+            role_of(entry.src).is_none(),
+            in_web_folder(entry.src),
+        ) {
+            return Err(err);
+        }
         let Some(role) = role_of(entry.src) else {
             files.push(PackageFile {
                 path: format!("media/{}", entry.src),
                 bytes: entry.bytes,
             });
             continue;
+        };
+        let CutParts {
+            kept: kept_parts,
+            has_cuts,
+            label: slide_label,
+        } = match &cut_info {
+            Some(info) => cut_kept_parts(entry.src, &entry.bytes, role, info)?,
+            None => CutParts::plain(),
         };
         let len = entry.bytes.len() as f64;
         let start = done_bytes;
@@ -1000,10 +1169,16 @@ fn build_package_entries(
             slide_long_side,
             progress: &report,
             cancel,
+            kept_parts: &kept_parts,
+            slide_label: &slide_label,
         };
-        let encoded = transcoder
-            .transcode(&job)?
-            .filter(|e| e.bytes.len() < entry.bytes.len());
+        let encoded = finish_encoded(
+            transcoder.transcode(&job)?,
+            has_cuts,
+            entry.bytes.len(),
+            entry.src,
+            &slide_label,
+        )?;
         done_bytes += len;
         tracker.report(
             PublishPhase::Transcoding,
@@ -1026,6 +1201,8 @@ fn build_package_entries(
         {
             renamed.insert(entry.src.to_owned(), name.clone());
             name
+        } else if let Some(err) = no_name_error(has_cuts, entry.src, &slide_label) {
+            return Err(err);
         } else {
             // No free name: the original ships under its own path.
             files.push(PackageFile {

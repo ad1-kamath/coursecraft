@@ -46,7 +46,7 @@ pub enum TranscodeQuality {
 }
 
 /// What a transcode writes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TranscodeOptions {
     /// Codec and container.
     pub target: VideoTarget,
@@ -58,6 +58,12 @@ pub struct TranscodeOptions {
     pub audio_bitrate_bps: u32,
     /// Mix the audio down to one channel.
     pub audio_mono: bool,
+    /// The parts of the file to keep, as half-open file-time ranges
+    /// `[start_ms, end_ms)`; `end_ms` is `None` for "to the end of the
+    /// file". Empty keeps the whole file (no removed parts). When parts
+    /// are given, only they are written, joined without gaps, and the
+    /// result is returned even when it is not smaller than the input.
+    pub kept_parts: Vec<(u64, Option<u64>)>,
 }
 
 /// A transcoded file.
@@ -87,9 +93,165 @@ fn err(e: impl std::fmt::Display) -> VideoError {
     VideoError(e.to_string())
 }
 
+/// One kept part resolved against the file's length, with the clip-time
+/// position at which it starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct KeptPart {
+    start_ms: u64,
+    end_ms: u64,
+    clip_start_ms: u64,
+}
+
+/// Resolve caller-supplied kept parts against a file of `file_ms`
+/// milliseconds: clamp to the file, drop empty or reversed parts, and
+/// merge parts that overlap or touch. An empty request keeps the whole
+/// file. An error when nothing at all is kept.
+fn resolve_kept_parts(
+    raw: &[(u64, Option<u64>)],
+    file_ms: u64,
+) -> Result<(Vec<KeptPart>, bool), VideoError> {
+    if file_ms == 0 {
+        return Err(VideoError("the media file has no length".to_string()));
+    }
+    let has_cuts = !raw.is_empty();
+    let ranges: Vec<(u64, u64)> = if raw.is_empty() {
+        vec![(0, file_ms)]
+    } else {
+        let mut parts: Vec<(u64, u64)> = raw
+            .iter()
+            .filter_map(|&(start_ms, end_ms)| {
+                let start_ms = start_ms.min(file_ms);
+                let end_ms = end_ms.unwrap_or(file_ms).min(file_ms);
+                (start_ms < end_ms).then_some((start_ms, end_ms))
+            })
+            .collect();
+        parts.sort_unstable();
+        let mut merged: Vec<(u64, u64)> = Vec::with_capacity(parts.len());
+        for part in parts {
+            match merged.last_mut() {
+                Some(last) if part.0 <= last.1 => {
+                    if part.1 > last.1 {
+                        last.1 = part.1;
+                    }
+                }
+                _ => merged.push(part),
+            }
+        }
+        merged
+    };
+    if ranges.is_empty() {
+        return Err(VideoError(
+            "the removed parts leave nothing of the clip to keep".to_string(),
+        ));
+    }
+    let mut clip_start_ms = 0u64;
+    let mut kept = Vec::with_capacity(ranges.len());
+    for (start_ms, end_ms) in ranges {
+        kept.push(KeptPart {
+            start_ms,
+            end_ms,
+            clip_start_ms,
+        });
+        clip_start_ms = clip_start_ms.saturating_add(end_ms.saturating_sub(start_ms));
+    }
+    let covers_file = kept.len() == 1
+        && kept
+            .first()
+            .is_some_and(|p| p.start_ms == 0 && p.end_ms == file_ms);
+    Ok((kept, has_cuts && !covers_file))
+}
+
+/// The clip-time position of a file-time position: inside a kept part it
+/// maps into that part; inside a removed part it snaps forward to the
+/// next join (or the clip end). Used only for progress reporting.
+fn clip_position(parts: &[KeptPart], file_ms: u64, clip_length_ms: u64) -> u64 {
+    for part in parts {
+        if file_ms < part.start_ms {
+            return part.clip_start_ms;
+        }
+        if file_ms < part.end_ms {
+            return part
+                .clip_start_ms
+                .saturating_add(file_ms.saturating_sub(part.start_ms));
+        }
+    }
+    clip_length_ms
+}
+
+/// Cut decoded PCM to the kept parts and gain a short ramp on each side
+/// of every join, so the splice does not click. Sample positions are
+/// computed from the absolute file time of each boundary, never by
+/// adding up rounded part lengths, so sound cannot drift from picture
+/// over many joins.
+fn cut_pcm(pcm: &Pcm, parts: &[KeptPart]) -> Pcm {
+    let channels = usize::from(pcm.channels.max(1));
+    let rate = u64::from(pcm.sample_rate.max(1));
+    let total_frames = (pcm.samples.len() / channels) as u64;
+    let frame_at = |file_ms: u64| -> u64 {
+        (u128::from(file_ms) * u128::from(rate) / 1000).min(u128::from(total_frames)) as u64
+    };
+    let mut samples: Vec<i16> = Vec::new();
+    let mut segments: Vec<(usize, usize)> = Vec::new();
+    for part in parts {
+        let from = frame_at(part.start_ms) as usize;
+        let to = frame_at(part.end_ms) as usize;
+        if to <= from {
+            continue;
+        }
+        let out_from = samples.len() / channels;
+        let (lo, hi) = (
+            from.saturating_mul(channels),
+            to.saturating_mul(channels).min(pcm.samples.len()),
+        );
+        if let Some(chunk) = pcm.samples.get(lo..hi) {
+            samples.extend_from_slice(chunk);
+        }
+        segments.push((out_from, samples.len() / channels));
+    }
+    // A ramp of about 5 ms on each side of each join.
+    let ramp = ((rate * 5) / 1000).max(1) as usize;
+    for pair in segments.windows(2) {
+        let Some((_, prev_end)) = pair.first() else {
+            continue;
+        };
+        let Some(&(prev_from, _)) = pair.first() else {
+            continue;
+        };
+        let Some(&(next_from, next_to)) = pair.get(1) else {
+            continue;
+        };
+        let join = *prev_end;
+        for pos in join.saturating_sub(ramp).max(prev_from)..join {
+            let dist = (join - pos) as f64;
+            let gain = (dist / ramp as f64).clamp(0.0, 1.0) as f32;
+            for ch in 0..channels {
+                if let Some(s) = samples.get_mut(pos * channels + ch) {
+                    *s = (*s as f32 * gain).round() as i16;
+                }
+            }
+        }
+        let head_end = next_from.saturating_add(ramp).min(next_to);
+        for pos in next_from..head_end {
+            let dist = (pos - next_from) as f64;
+            let gain = (dist / ramp as f64).clamp(0.0, 1.0) as f32;
+            for ch in 0..channels {
+                if let Some(s) = samples.get_mut(pos * channels + ch) {
+                    *s = (*s as f32 * gain).round() as i16;
+                }
+            }
+        }
+    }
+    Pcm {
+        sample_rate: pcm.sample_rate,
+        channels: pcm.channels,
+        samples,
+    }
+}
+
 /// Re-encode `input` as `opts` says. `progress` gets 0.0..=1.0; `cancel` is polled between frames
 /// and stops the work with [`VideoError::cancelled`]. `Ok(None)` when the result is not smaller
-/// than the input file, so the original is kept.
+/// than the input file, so the original is kept — unless `opts.kept_parts`
+/// removes part of the clip, in which case the result is always returned.
 pub fn transcode(
     input: &Path,
     opts: &TranscodeOptions,
@@ -102,7 +264,41 @@ pub fn transcode(
     let mut file = VideoFile::open(input)?;
     file.set_max_width(MAX_DIMENSION);
     let (w, h) = target_size(file.width(), file.height(), opts.max_height)?;
-    let fps = frame_rate(file.track.samples.len(), file.duration_ms());
+    let file_ms = file.duration_ms();
+    let (parts, has_cuts) = resolve_kept_parts(&opts.kept_parts, file_ms)?;
+    let clip_length_ms = parts
+        .last()
+        .map_or(0, |p| {
+            p.clip_start_ms
+                .saturating_add(p.end_ms.saturating_sub(p.start_ms))
+        })
+        .max(1);
+    // Sample presentation times, sorted: a frame's display interval ends
+    // where the next frame begins (or at the file end for the last one).
+    let mut starts: Vec<u64> = file
+        .track
+        .samples
+        .iter()
+        .map(|&(ticks, _)| file.track.ms(ticks))
+        .collect();
+    starts.sort_unstable();
+    starts.dedup();
+    let kept_frame_count = parts
+        .iter()
+        .map(|p| {
+            let in_part = starts.partition_point(|&s| s < p.end_ms)
+                - starts.partition_point(|&s| s < p.start_ms);
+            // Plus the frame shown across this part's start, if any.
+            let at = starts.partition_point(|&s| s < p.start_ms);
+            let crossing = at > 0 && starts.get(at).copied().unwrap_or(file_ms) > p.start_ms;
+            in_part + usize::from(crossing)
+        })
+        .sum();
+    let fps = if has_cuts {
+        frame_rate(kept_frame_count, clip_length_ms)
+    } else {
+        frame_rate(file.track.samples.len(), file.duration_ms())
+    };
     progress(0.0);
     if cancel() {
         return Err(VideoError::cancelled());
@@ -110,7 +306,12 @@ pub fn transcode(
 
     let audio = if file.has_audio() {
         match VideoFile::decode_audio(input)? {
-            Some(pcm) if !pcm.samples.is_empty() => Some(encode_audio(&pcm, opts, cancel)?),
+            Some(pcm) if !pcm.samples.is_empty() => {
+                let pcm = if has_cuts { cut_pcm(&pcm, &parts) } else { pcm };
+                (!pcm.samples.is_empty())
+                    .then(|| encode_audio(&pcm, opts, cancel))
+                    .transpose()?
+            }
             _ => None,
         }
     } else {
@@ -121,17 +322,48 @@ pub fn transcode(
     let mut encoder = VideoEncoder::new(opts.target, w, h, fps, kbps)?;
     let mut mux = Muxing::new(opts.target, &encoder, w, h, fps, audio)?;
 
-    let duration = file.duration_ms().max(1);
     let mut last_pts: Option<u64> = None;
+    let mut part_started = vec![false; parts.len()];
+    let mut emitted_any = false;
     while let Some(frame) = file.next_frame()? {
         if cancel() {
             return Err(VideoError::cancelled());
         }
-        // Encoders need strictly increasing times; a repeated or backward pts is dropped.
-        if last_pts.is_some_and(|last| frame.pts_ms <= last) {
+        progress(
+            (clip_position(&parts, frame.pts_ms, clip_length_ms) as f64 / clip_length_ms as f64)
+                .clamp(0.0, 0.99) as f32,
+        );
+        // Where this frame stops being shown.
+        let shown_until = starts
+            .get(starts.partition_point(|&t| t <= frame.pts_ms))
+            .copied()
+            .unwrap_or(file_ms);
+        // The output times this frame is shown at: its own position in a
+        // kept part, and the start of a kept part it is shown across.
+        let mut emissions: Vec<(u64, bool)> = Vec::new();
+        for (index, part) in parts.iter().enumerate() {
+            if (part.start_ms..part.end_ms).contains(&frame.pts_ms) {
+                let mapped = if part_started[index] {
+                    part.clip_start_ms
+                        .saturating_add(frame.pts_ms.saturating_sub(part.start_ms))
+                } else {
+                    // The first kept frame of a part appears at its start.
+                    part.clip_start_ms
+                };
+                emissions.push((mapped, !part_started[index]));
+                part_started[index] = true;
+            } else if frame.pts_ms < part.start_ms && shown_until > part.start_ms {
+                // Shown across the part's start: it is the part's first
+                // frame, instead of leaving a gap.
+                if !part_started[index] {
+                    emissions.push((part.clip_start_ms, true));
+                    part_started[index] = true;
+                }
+            }
+        }
+        if emissions.is_empty() {
             continue;
         }
-        last_pts = Some(frame.pts_ms);
         let rgba = downscale(
             frame.rgba,
             frame.width as usize,
@@ -143,12 +375,20 @@ pub fn transcode(
             return Err(VideoError("scaled frame has the wrong size".to_string()));
         }
         let (y, u, v) = rgba_to_i420(&rgba, w as usize, h as usize);
-        for packet in encoder.encode(&y, &u, &v, frame.pts_ms)? {
-            mux.video(packet)?;
+        for (clip_ms, force_key) in emissions {
+            // Encoders need strictly increasing times; a repeated or
+            // backward time is dropped.
+            if last_pts.is_some_and(|last| clip_ms <= last) {
+                continue;
+            }
+            last_pts = Some(clip_ms);
+            emitted_any = true;
+            for packet in encoder.encode(&y, &u, &v, clip_ms, force_key)? {
+                mux.video(packet)?;
+            }
         }
-        progress((frame.pts_ms as f64 / duration as f64).clamp(0.0, 0.99) as f32);
     }
-    if last_pts.is_none() {
+    if !emitted_any {
         return Err(VideoError("no frame decoded".to_string()));
     }
     for packet in encoder.flush() {
@@ -156,7 +396,7 @@ pub fn transcode(
     }
     let bytes = mux.finish()?;
     progress(1.0);
-    if bytes.len() as u64 >= input_len {
+    if !has_cuts && bytes.len() as u64 >= input_len {
         return Ok(None);
     }
     let ext = match opts.target {
@@ -274,12 +514,15 @@ impl VideoEncoder {
     }
 
     /// Encode one I420 picture (`w` and `h` even, planes tightly packed).
+    /// `force_key` asks for a key frame at a join between kept parts;
+    /// encoders without such a request rely on scene-cut detection.
     fn encode(
         &mut self,
         y: &[u8],
         u: &[u8],
         v: &[u8],
         pts_ms: u64,
+        force_key: bool,
     ) -> Result<Vec<VideoPacket>, VideoError> {
         match self {
             VideoEncoder::H264(enc) => {
@@ -296,7 +539,7 @@ impl VideoEncoder {
                 Ok(packets.into_iter().map(h264_packet).collect())
             }
             VideoEncoder::Vp9(enc) => {
-                let coded = enc.encode_frame(y, u, v, false);
+                let coded = enc.encode_frame(y, u, v, force_key);
                 if coded.is_empty() {
                     return Err(VideoError("VP9 encoder coded nothing".to_string()));
                 }
@@ -317,7 +560,7 @@ impl VideoEncoder {
                     y_stride: w,
                     uv_stride: w / 2,
                 };
-                let packet = enc.encode(&frame).map_err(err)?;
+                let packet = enc.encode_with_key(&frame, force_key).map_err(err)?;
                 Ok(vec![VideoPacket {
                     data: packet.data,
                     pts_ms,

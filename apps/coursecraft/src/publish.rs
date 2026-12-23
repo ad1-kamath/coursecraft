@@ -498,6 +498,9 @@ fn readable_error(error: PublishError) -> String {
             "The path '{src}' used by object {object} can't be included in a published package."
         ),
         PublishError::Cancelled => CANCELLED_MESSAGE.to_string(),
+        PublishError::CutEncode { src, slide, reason } => format!(
+            "Couldn't remove the cut parts from '{src}' on {slide}: {reason}. Remove the cuts from that clip or replace its file, then publish again."
+        ),
         other => format!("Couldn't build the package: {other}"),
     }
 }
@@ -506,6 +509,26 @@ fn readable_error(error: PublishError) -> String {
 mod tests {
     use super::*;
     use coursecraft_engine::Session;
+
+    #[test]
+    fn m109_s5_cut_error_names_the_clip_the_slide_and_what_to_do() {
+        let message = readable_error(PublishError::CutEncode {
+            src: "clip.mp4".to_owned(),
+            slide: "slide 2, 'Welcome'".to_owned(),
+            reason: "the encoder could not decode it".to_owned(),
+        });
+        assert!(message.contains("clip.mp4"), "{message}");
+        assert!(message.contains("slide 2, 'Welcome'"), "{message}");
+        assert!(
+            message.contains("the encoder could not decode it"),
+            "{message}"
+        );
+        assert!(
+            message.contains("Remove the cuts from that clip"),
+            "{message}"
+        );
+        assert!(message.contains("publish again"), "{message}");
+    }
 
     #[test]
     fn run_publish_bytes_builds_valid_scorm12_zip_in_memory() {

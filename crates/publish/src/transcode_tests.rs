@@ -1,11 +1,18 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::type_complexity
+)]
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use coursecraft_codecs::{MaxSide, OutputQuality, PictureCodec, PictureSettings, Preset};
-use coursecraft_course::{Course, MediaScope, Object, PublishSettings, visit_course_media};
+use coursecraft_course::{
+    Course, MediaRole, MediaScope, Object, PublishSettings, visit_course_media,
+};
 
 use super::*;
 use crate::tests::{fake_player, minimal_course, noisy_jpeg};
@@ -70,6 +77,78 @@ fn audio(id: &str, src: &str) -> Object {
         "kind": { "type": "audio", "src": src },
         "frame": { "x": 0, "y": 0, "w": 10, "h": 10 }
     }))
+}
+
+fn audio_with(id: &str, src: &str, extra: serde_json::Value) -> Object {
+    let mut kind = serde_json::json!({ "type": "audio", "src": src });
+    kind.as_object_mut()
+        .expect("object")
+        .extend(extra.as_object().expect("object").clone());
+    object(serde_json::json!({
+        "id": id,
+        "kind": kind,
+        "frame": { "x": 0, "y": 0, "w": 10, "h": 10 }
+    }))
+}
+
+fn video_with(id: &str, src: &str, extra: serde_json::Value) -> Object {
+    let mut kind = serde_json::json!({ "type": "video", "src": src });
+    kind.as_object_mut()
+        .expect("object")
+        .extend(extra.as_object().expect("object").clone());
+    object(serde_json::json!({
+        "id": id,
+        "kind": kind,
+        "frame": { "x": 0, "y": 0, "w": 10, "h": 10 }
+    }))
+}
+
+/// Three seconds of 16-bit 44.1 kHz stereo WAV: 300, 500, 700 Hz.
+fn ladder_wav() -> Vec<u8> {
+    let rate = 44_100u32;
+    let mut data = Vec::new();
+    for (sec, freq) in [(0u32, 300.0f32), (1, 500.0), (2, 700.0)] {
+        let _ = sec;
+        for i in 0..rate as usize {
+            let t = i as f32 / rate as f32;
+            let s = (t * freq * std::f32::consts::TAU).sin() * 12_000.0;
+            data.extend_from_slice(&(s as i16).to_le_bytes());
+            data.extend_from_slice(&(s as i16).to_le_bytes());
+        }
+    }
+    let mut wav = Vec::with_capacity(44 + data.len());
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes());
+    wav.extend_from_slice(&rate.to_le_bytes());
+    wav.extend_from_slice(&(rate * 4).to_le_bytes());
+    wav.extend_from_slice(&4u16.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    wav.extend_from_slice(&data);
+    wav
+}
+
+fn dominant_hz(pcm: &coursecraft_codecs::Pcm, centre_ms: u64) -> f64 {
+    let rate = pcm.sample_rate.max(1);
+    let channels = usize::from(pcm.channels.max(1));
+    let mono: Vec<f32> = pcm
+        .samples
+        .chunks_exact(channels)
+        .map(|f| f.first().copied().unwrap_or(0.0))
+        .collect();
+    let from = ((centre_ms.saturating_sub(200)) * u64::from(rate) / 1000) as usize;
+    let to = (((centre_ms + 200) * u64::from(rate) / 1000) as usize).min(mono.len());
+    let window = mono.get(from..to).unwrap_or(&[]);
+    let crossings = window
+        .windows(2)
+        .filter(|w| w[0] < 0.0 && w[1] >= 0.0)
+        .count() as f64;
+    crossings / (window.len() as f64 / f64::from(rate))
 }
 
 fn resource(id: &str, src: &str) -> coursecraft_course::Resource {
@@ -577,6 +656,421 @@ fn cached_transcoder_second_publish_hits_cache() {
             name.to_string_lossy()
         );
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A job for the cache tests, with an explicit lifetime for the helper.
+fn cut_job<'a>(
+    bytes: &'a Arc<[u8]>,
+    quality: &'a OutputQuality,
+    role: MediaRole,
+    src: &'a str,
+    kept: &'a [(u64, Option<u64>)],
+    progress: &'a dyn Fn(f32),
+    cancel: &'a dyn Fn() -> bool,
+) -> TranscodeJob<'a> {
+    TranscodeJob {
+        src,
+        role,
+        bytes,
+        quality,
+        slide_long_side: 1280,
+        progress,
+        cancel,
+        kept_parts: kept,
+        slide_label: "slide 1, 'Slide 1'",
+    }
+}
+
+#[test]
+fn m109_s5_audio_cuts_encode_at_original_quality_through_the_package() {
+    let mut course = minimal_course("Cut audio");
+    course.scenes[0].slides[0].objects.push(audio_with(
+        "a1",
+        "sounds/voice.wav",
+        serde_json::json!({ "cuts": [{ "start_ms": 1000, "end_ms": 2000 }] }),
+    ));
+    // "Original" quality: a clip with cuts still encodes (at High).
+    with_output(&mut course, Some(OutputQuality::preset(Preset::Original)));
+    let wav = ladder_wav();
+    let media = media_of(&[("sounds/voice.wav", wav)]);
+    let files = build_with(&course, &media, None).expect("builds");
+    let m4a = file(&files, "media/sounds/voice.m4a").expect("encoded without the cut");
+    assert!(file(&files, "media/sounds/voice.wav").is_none());
+    let pcm = coursecraft_codecs::decode_pcm(&m4a.bytes, Some("m4a")).expect("decodes");
+    let ms = pcm.samples.len() as u64 * 1000 / u64::from(pcm.sample_rate) / u64::from(pcm.channels);
+    assert!((ms as i64 - 2000).abs() < 80, "{ms} ms");
+    assert!(
+        (dominant_hz(&pcm, 500) - 300.0).abs() < 60.0,
+        "first kept second"
+    );
+    assert!(
+        (dominant_hz(&pcm, 1500) - 700.0).abs() < 60.0,
+        "removed second is gone"
+    );
+}
+
+#[test]
+fn m109_s5_trim_only_audio_ships_unchanged_at_original_quality() {
+    let mut course = minimal_course("Trim only");
+    course.scenes[0].slides[0].objects.push(audio_with(
+        "a1",
+        "voice.wav",
+        serde_json::json!({ "trim": { "start_ms": 500 } }),
+    ));
+    with_output(&mut course, Some(OutputQuality::preset(Preset::Original)));
+    let wav = ladder_wav();
+    let files =
+        build_with(&course, &media_of(&[("voice.wav", wav.clone())]), None).expect("builds");
+    assert_eq!(
+        file(&files, "media/voice.wav")
+            .expect("original")
+            .bytes
+            .as_ref(),
+        wav.as_slice(),
+        "no cuts, no change"
+    );
+}
+
+#[test]
+fn m109_s5_video_cuts_with_default_transcoder_stop_the_publish_naming_clip_and_slide() {
+    let mut course = minimal_course("Cut video");
+    course.scenes[0].slides[0].objects.push(video_with(
+        "v1",
+        "clip.mp4",
+        serde_json::json!({ "cuts": [{ "start_ms": 1000, "end_ms": 2000 }] }),
+    ));
+    with_output(&mut course, Some(OutputQuality::preset(Preset::Original)));
+    let media = media_of(&[("clip.mp4", b"not really a video".to_vec())]);
+    let err = build_with(&course, &media, None).expect_err("publish stops");
+    assert!(
+        matches!(&err, PublishError::CutEncode { src, slide, reason }
+            if src == "clip.mp4" && slide.contains("Slide 1") && !reason.is_empty()),
+        "{err:?}"
+    );
+    let message = err.to_string();
+    assert!(message.contains("clip.mp4"), "{message}");
+    assert!(message.contains("Slide 1"), "{message}");
+    assert!(
+        message.contains("Remove the cuts from that clip"),
+        "{message}"
+    );
+}
+
+#[test]
+fn m109_s5_larger_encoded_result_is_used_for_cuts_only() {
+    struct Bigger;
+    impl MediaTranscoder for Bigger {
+        fn transcode(&self, job: &TranscodeJob<'_>) -> Result<Option<Encoded>, PublishError> {
+            Ok(Some(Encoded {
+                bytes: vec![7u8; job.bytes.len() + 64],
+                ext: "wav",
+            }))
+        }
+    }
+    let wav = ladder_wav();
+    // With cuts: the larger result is packaged.
+    let mut course = minimal_course("Bigger with cuts");
+    course.scenes[0].slides[0].objects.push(audio_with(
+        "a1",
+        "voice.wav",
+        serde_json::json!({ "cuts": [{ "start_ms": 1000, "end_ms": 2000 }] }),
+    ));
+    with_output(&mut course, high());
+    let files = build_with(
+        &course,
+        &media_of(&[("voice.wav", wav.clone())]),
+        Some(&Bigger),
+    )
+    .expect("builds");
+    assert_eq!(
+        file(&files, "media/voice.wav")
+            .expect("larger kept")
+            .bytes
+            .len(),
+        wav.len() + 64
+    );
+    // Without cuts: the original is kept.
+    let mut plain = minimal_course("Bigger plain");
+    plain.scenes[0].slides[0]
+        .objects
+        .push(audio("a1", "voice.wav"));
+    with_output(&mut plain, high());
+    let files = build_with(
+        &plain,
+        &media_of(&[("voice.wav", wav.clone())]),
+        Some(&Bigger),
+    )
+    .expect("builds");
+    assert_eq!(
+        file(&files, "media/voice.wav")
+            .expect("original kept")
+            .bytes
+            .as_ref(),
+        wav.as_slice()
+    );
+}
+
+#[test]
+fn m109_s5_fake_transcoder_sees_kept_parts_from_the_time_map() {
+    struct Recorder(std::sync::Mutex<Vec<Vec<(u64, Option<u64>)>>>);
+    impl MediaTranscoder for Recorder {
+        fn transcode(&self, job: &TranscodeJob<'_>) -> Result<Option<Encoded>, PublishError> {
+            if let Ok(mut seen) = self.0.lock() {
+                seen.push(job.kept_parts.to_vec());
+            }
+            Ok(Some(Encoded {
+                bytes: vec![1u8; 16],
+                ext: "wav",
+            }))
+        }
+    }
+    let seen = Recorder(std::sync::Mutex::new(Vec::new()));
+    let mut course = minimal_course("Recorder");
+    course.scenes[0].slides[0].objects.push(audio_with(
+        "a1",
+        "voice.wav",
+        serde_json::json!({
+            "trim": { "start_ms": 500, "end_ms": 2500 },
+            "cuts": [{ "start_ms": 1000, "end_ms": 1500 }]
+        }),
+    ));
+    with_output(&mut course, high());
+    let wav = ladder_wav();
+    build_with(&course, &media_of(&[("voice.wav", wav)]), Some(&seen)).expect("builds");
+    let seen = seen.0.lock().expect("lock").clone();
+    assert_eq!(
+        seen,
+        vec![vec![(500, Some(1000)), (1500, Some(2500))]],
+        "{seen:?}"
+    );
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn m109_s5_cached_transcoder_keys_by_cuts_and_never_ships_original_for_cuts() {
+    let dir = std::env::temp_dir().join(format!("coursecraft-cuts-{}-cache", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let cached = CachedTranscoder::new(&dir);
+    let wav = Arc::from(ladder_wav());
+    let original = OutputQuality::preset(Preset::Original);
+    let noop_progress = |_: f32| {};
+    let never_cancel = || false;
+
+    // Audio with cuts encodes even at Original quality.
+    let cuts_a: &[(u64, Option<u64>)] = &[(0, Some(1000)), (2000, None)];
+    let out = cached
+        .transcode(&cut_job(
+            &wav,
+            &original,
+            MediaRole::Audio,
+            "voice.wav",
+            cuts_a,
+            &noop_progress,
+            &never_cancel,
+        ))
+        .expect("audio cuts encode");
+    assert!(out.is_some(), "encoded at Original quality");
+    let (hits, misses) = (cached.hits(), cached.misses());
+    // The same job again is a cache hit.
+    let again = cached
+        .transcode(&cut_job(
+            &wav,
+            &original,
+            MediaRole::Audio,
+            "voice.wav",
+            cuts_a,
+            &noop_progress,
+            &never_cancel,
+        ))
+        .expect("hit");
+    assert_eq!(again, out);
+    assert_eq!((cached.hits(), cached.misses()), (hits + 1, misses));
+    // Different cuts are a different key: a miss, and a shorter clip.
+    let cuts_b: &[(u64, Option<u64>)] = &[(0, Some(500))];
+    let out_b = cached
+        .transcode(&cut_job(
+            &wav,
+            &original,
+            MediaRole::Audio,
+            "voice.wav",
+            cuts_b,
+            &noop_progress,
+            &never_cancel,
+        ))
+        .expect("other cuts encode");
+    assert_eq!(cached.misses(), misses + 1);
+    let pcm_b = coursecraft_codecs::decode_pcm(&out_b.expect("some").bytes, Some("m4a")).unwrap();
+    let ms_b = pcm_b.samples.len() as u64 * 1000
+        / u64::from(pcm_b.sample_rate)
+        / u64::from(pcm_b.channels);
+    assert!((ms_b as i64 - 500).abs() < 80, "{ms_b} ms");
+    // Undecodable audio with cuts is an error, never Ok(None).
+    let junk: Arc<[u8]> = Arc::from(b"junk".as_slice());
+    let err = cached
+        .transcode(&cut_job(
+            &junk,
+            &original,
+            MediaRole::Audio,
+            "voice.wav",
+            cuts_a,
+            &noop_progress,
+            &never_cancel,
+        ))
+        .expect_err("junk with cuts fails");
+    assert!(
+        matches!(&err, PublishError::CutEncode { src, .. } if src == "voice.wav"),
+        "{err:?}"
+    );
+    // Video with cuts that cannot decode is the same error; without
+    // cuts the original still ships (Ok(None)) as before.
+    let err = cached
+        .transcode(&cut_job(
+            &junk,
+            &original,
+            MediaRole::Video,
+            "clip.mp4",
+            cuts_a,
+            &noop_progress,
+            &never_cancel,
+        ))
+        .expect_err("video with cuts fails");
+    assert!(
+        matches!(&err, PublishError::CutEncode { src, .. } if src == "clip.mp4"),
+        "{err:?}"
+    );
+    assert_eq!(
+        cached
+            .transcode(&cut_job(
+                &junk,
+                &original,
+                MediaRole::Video,
+                "clip.mp4",
+                &[],
+                &noop_progress,
+                &never_cancel
+            ))
+            .expect("plain ships original"),
+        None
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn m109_s5_unwritable_cache_dir_still_encodes_video_cuts_from_a_temp_folder() {
+    use coursecraft_video::mp4::{AudioSettings, Mp4Settings, Mp4Writer};
+    let base = std::env::temp_dir().join(format!("coursecraft-cuts-{}-temp", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).expect("dir");
+    let src_path = base.join("in.mp4");
+    let mut writer = Mp4Writer::create(
+        &src_path,
+        Mp4Settings {
+            width: 64,
+            height: 48,
+            fps: 10,
+            audio: Some(AudioSettings {
+                sample_rate: 48_000,
+                channels: 2,
+            }),
+            video_bitrate_bps: 500_000,
+        },
+    )
+    .expect("writer");
+    for i in 0..20u64 {
+        let mut rgba = Vec::with_capacity(64 * 48 * 4);
+        for _ in 0..64 * 48 {
+            rgba.extend_from_slice(&[200, 30, 30, 255]);
+        }
+        writer.write_audio(&[0i16; 9600], i * 100).expect("audio");
+        writer.write_frame(&rgba, i * 100).expect("frame");
+    }
+    writer.finish().expect("finish");
+    let bytes: Arc<[u8]> = Arc::from(std::fs::read(&src_path).expect("read"));
+    // The "cache dir" is a regular file: it cannot be written as a folder.
+    let cache_file = base.join("not-a-dir");
+    std::fs::write(&cache_file, b"file").expect("cache file");
+    let cached = CachedTranscoder::new(&cache_file);
+    let quality = OutputQuality::preset(Preset::Original);
+    let kept: &[(u64, Option<u64>)] = &[(0, Some(1000))];
+    let reports: RefCell<Vec<f32>> = RefCell::new(Vec::new());
+    let job = TranscodeJob {
+        src: "clip.mp4",
+        role: MediaRole::Video,
+        bytes: &bytes,
+        quality: &quality,
+        slide_long_side: 1280,
+        progress: &|p| reports.borrow_mut().push(p),
+        cancel: &|| false,
+        kept_parts: kept,
+        slide_label: "slide 1, 'Slide 1'",
+    };
+    let out = cached.transcode(&job).expect("temp folder encode works");
+    let out = out.expect("encoded without the removed second");
+    assert_eq!(out.ext, "mp4");
+    {
+        let seen = reports.borrow();
+        assert!(
+            seen.iter().any(|&p| p > 0.0 && p < 1.0),
+            "progress during the encode: {seen:?}"
+        );
+        assert_eq!(seen.last(), Some(&1.0));
+    }
+    // Cancellation still stops a cut encode.
+    let noop_progress = |_: f32| {};
+    let always_cancel = || true;
+    let cancelling = cut_job(
+        &bytes,
+        &quality,
+        MediaRole::Video,
+        "clip.mp4",
+        kept,
+        &noop_progress,
+        &always_cancel,
+    );
+    assert_eq!(cached.transcode(&cancelling), Err(PublishError::Cancelled));
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn m109_s5_failed_cut_publish_leaves_the_previous_package_untouched() {
+    let mut course = minimal_course("Failed cut publish");
+    course.scenes[0].slides[0].objects.push(video_with(
+        "v1",
+        "clip.mp4",
+        serde_json::json!({ "cuts": [{ "start_ms": 1000, "end_ms": 2000 }] }),
+    ));
+    with_output(&mut course, Some(OutputQuality::preset(Preset::Original)));
+    let media = media_of(&[("clip.mp4", b"junk".to_vec())]);
+    let json = course.to_json().expect("json");
+    let resolve = |src: &str| media.get(src).cloned();
+    let player = fake_player();
+    let input = PackageInput {
+        course: &course,
+        course_json: &json,
+        player_files: &player,
+        media: &resolve,
+        transcoder: None,
+        progress: None,
+        cancel: None,
+    };
+    let dir = std::env::temp_dir().join(format!("coursecraft-cut-fail-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("dir");
+    let out = dir.join("course.zip");
+    std::fs::write(&out, b"previous package").expect("previous");
+    let result = write_package_file(&input, PackageStandard::Web, &|_| None, &out);
+    assert!(
+        matches!(result, Err(PublishError::CutEncode { .. })),
+        "{result:?}"
+    );
+    assert_eq!(
+        std::fs::read(&out).expect("previous intact"),
+        b"previous package"
+    );
+    let left: Vec<_> = std::fs::read_dir(&dir).expect("read").collect();
+    assert_eq!(left.len(), 1, "no partial file is left: {left:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

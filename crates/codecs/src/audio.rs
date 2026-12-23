@@ -337,6 +337,147 @@ pub fn reencode_audio(bytes: &[u8], ext_hint: Option<&str>, s: &AudioSettings) -
     (encoded.bytes.len() < bytes.len()).then_some(encoded)
 }
 
+/// The channel layout `s` asks for, applied to a decoded buffer.
+fn shape_channels(buf: AudioBuffer, s: &AudioSettings) -> AudioBuffer {
+    match s.channels {
+        Channels::Keep => buf,
+        Channels::Mono => downmix(&buf),
+        Channels::MonoWhenVoice if channels_identical(&buf) => downmix(&buf),
+        Channels::MonoWhenVoice => buf,
+    }
+}
+
+/// Join kept ranges of planar channels, with a ramp of about 5 ms on
+/// each side of every join so the splice does not click. `segments` are
+/// the output frame ranges that were joined.
+fn ramp_joins(channels: &mut [Vec<f32>], segments: &[(usize, usize)], rate: u32) {
+    let ramp = ((u64::from(rate) * 5) / 1000).max(1) as usize;
+    for pair in segments.windows(2) {
+        let Some(&(prev_from, join)) = pair.first() else {
+            continue;
+        };
+        let Some(&(next_from, next_to)) = pair.get(1) else {
+            continue;
+        };
+        for channel in channels.iter_mut() {
+            for pos in join.saturating_sub(ramp).max(prev_from)..join {
+                let gain = (((join - pos) as f64) / ramp as f64).clamp(0.0, 1.0) as f32;
+                if let Some(s) = channel.get_mut(pos) {
+                    *s *= gain;
+                }
+            }
+            let head_end = next_from.saturating_add(ramp).min(next_to);
+            for pos in next_from..head_end {
+                let gain = (((pos - next_from) as f64) / ramp as f64).clamp(0.0, 1.0) as f32;
+                if let Some(s) = channel.get_mut(pos) {
+                    *s *= gain;
+                }
+            }
+        }
+    }
+}
+
+/// Re-encode a sound keeping only `kept_parts` (half-open file-time
+/// ranges `[start_ms, end_ms)`; `end_ms` may be `None` for the file end).
+/// Unlike [`reencode_audio`], the result is returned even when it is not
+/// smaller than the input, and a decode or encode failure is an error:
+/// a clip with removed parts must never ship as the original file.
+/// Sample positions come from the absolute file time of each boundary,
+/// never from adding rounded part lengths, so many joins cannot drift.
+pub fn reencode_audio_with_cuts(
+    bytes: &[u8],
+    ext_hint: Option<&str>,
+    s: &AudioSettings,
+    kept_parts: &[(u64, Option<u64>)],
+    cancel: &dyn Fn() -> bool,
+) -> Result<Encoded, CodecError> {
+    if cancel() {
+        return Err(CodecError::Cancelled);
+    }
+    let (info, buf) = decode_buffer(bytes, ext_hint)?;
+    let rate = buf.sample_rate.max(1);
+    let total_frames = buf.frames() as u64;
+    let frame_at = |file_ms: u64| -> u64 {
+        (u128::from(file_ms) * u128::from(rate) / 1000).min(u128::from(total_frames)) as u64
+    };
+    // Resolve the requested ranges in file time: clamp, sort, merge.
+    let mut ranges: Vec<(u64, u64)> = Vec::new();
+    if kept_parts.is_empty() {
+        ranges.push((0, total_frames));
+    } else {
+        for &(start_ms, end_ms) in kept_parts {
+            let start = frame_at(start_ms);
+            let end = end_ms.map_or(total_frames, frame_at);
+            if start < end {
+                ranges.push((start, end));
+            }
+        }
+        ranges.sort_unstable();
+        let mut merged: Vec<(u64, u64)> = Vec::with_capacity(ranges.len());
+        for range in ranges {
+            match merged.last_mut() {
+                Some(last) if range.0 <= last.1 => {
+                    if range.1 > last.1 {
+                        last.1 = range.1;
+                    }
+                }
+                _ => merged.push(range),
+            }
+        }
+        ranges = merged;
+    }
+    if ranges.is_empty() {
+        return Err(CodecError::Empty(
+            "the removed parts leave nothing of the clip to keep",
+        ));
+    }
+    let mut channels: Vec<Vec<f32>> = vec![Vec::new(); buf.channels.len()];
+    let mut segments: Vec<(usize, usize)> = Vec::new();
+    for &(from, to) in &ranges {
+        if cancel() {
+            return Err(CodecError::Cancelled);
+        }
+        let (from, to) = (from as usize, to as usize);
+        let out_from = channels.first().map_or(0, Vec::len);
+        for (out, source) in channels.iter_mut().zip(buf.channels.iter()) {
+            let lo = from.min(source.len());
+            let hi = to.min(source.len());
+            if lo < hi
+                && let Some(chunk) = source.get(lo..hi)
+            {
+                out.extend_from_slice(chunk);
+            }
+            // A channel shorter than the others keeps the join aligned
+            // with silence rather than shifting later parts.
+            while out.len() < out_from.saturating_add(to.saturating_sub(from)) {
+                out.push(0.0);
+            }
+        }
+        segments.push((out_from, out_from.saturating_add(to.saturating_sub(from))));
+    }
+    if channels.iter().all(|c| c.is_empty()) {
+        return Err(CodecError::Empty(
+            "the removed parts leave nothing of the clip to keep",
+        ));
+    }
+    ramp_joins(&mut channels, &segments, rate);
+    let buf = AudioBuffer {
+        sample_rate: buf.sample_rate,
+        channels,
+    };
+    let buf = shape_channels(buf, s);
+    if cancel() {
+        return Err(CodecError::Cancelled);
+    }
+    // `Original` keeps the input's own codec when this crate writes it,
+    // and otherwise falls back to AAC: something must be encoded.
+    let codec = match s.codec {
+        AudioCodec::Original => same_codec(&info).unwrap_or(AudioCodec::Aac),
+        c => c,
+    };
+    encode(&buf, codec, s)
+}
+
 /// The codec to write when the settings keep the codec but change the signal: the input's own,
 /// when it is one written here.
 fn same_codec(info: &AudioInfo) -> Option<AudioCodec> {
