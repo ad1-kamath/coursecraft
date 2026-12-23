@@ -948,3 +948,36 @@ fn m109_s3_random_cut_clips_match_their_hand_made_equivalents() {
         assert!(!cut_cues.is_empty(), "case {case} must fire kept cues");
     }
 }
+
+#[test]
+fn m109_s3_player_seek_to_start_restarts_stopped_untrimmed_cut_clip_with_seek() {
+    // Untrimmed autoplay video with a middle cut [3000, 5000): effective start is 0.
+    let c = course(slide_with(
+        video_kind(true, None, &[(3000, 5000)], &[]),
+        "vid",
+        vec![],
+    ));
+    let mut p = started(&c);
+    p.handle(&Input::MediaEnded {
+        object: "vid".into(),
+    });
+    assert!(!p.is_media_playing("vid"));
+    p.handle(&Input::Tick { ms: 2000 });
+    let fx = p.handle(&Input::PlayerSeek { ms: 0 });
+    let play_pos = fx.iter().position(|e| {
+        matches!(
+            e,
+            Effect::Media {
+                object,
+                op: MediaOp::Play
+            } if object == "vid"
+        )
+    });
+    let seek_pos = fx
+        .iter()
+        .position(|e| matches!(e, Effect::MediaSeek { object, ms: 0 } if object == "vid"));
+    assert!(
+        matches!((play_pos, seek_pos), (Some(a), Some(b)) if a < b),
+        "expected Media(Play) then MediaSeek(0) for stopped untrimmed cut clip, got {fx:?}"
+    );
+}

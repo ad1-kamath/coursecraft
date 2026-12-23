@@ -510,6 +510,10 @@ impl TimelinePlayback {
         struct PrevTrackState {
             src: String,
             started: bool,
+            start_ms: u32,
+            end_ms: u32,
+            trim: Option<coursecraft_course::Trim>,
+            cuts: Vec<coursecraft_course::MediaCut>,
             media_duration_ms: Option<u64>,
             pending_since_mono: Option<u64>,
             failed: Option<String>,
@@ -523,6 +527,10 @@ impl TimelinePlayback {
                     PrevTrackState {
                         src: track.src.clone(),
                         started: track.started,
+                        start_ms: track.start_ms,
+                        end_ms: track.end_ms,
+                        trim: track.trim,
+                        cuts: track.cuts.clone(),
                         media_duration_ms: track.media_duration_ms,
                         pending_since_mono: track.pending_since_mono,
                         failed: track.failed.clone(),
@@ -531,7 +539,9 @@ impl TimelinePlayback {
             })
             .collect();
         self.tracks = next;
-        for track in &mut self.tracks {
+        let clamped_playhead = playhead_ms.min(duration_ms);
+        let mut reseek_videos: Vec<(usize, String, u64)> = Vec::new();
+        for (index, track) in self.tracks.iter_mut().enumerate() {
             if let Some(prev) = prev_state.get(&track.object_id)
                 && prev.src == track.src
             {
@@ -539,12 +549,35 @@ impl TimelinePlayback {
                 track.media_duration_ms = prev.media_duration_ms;
                 track.pending_since_mono = prev.pending_since_mono;
                 track.failed = prev.failed.clone();
+                let mapping_changed = prev.start_ms != track.start_ms
+                    || prev.end_ms != track.end_ms
+                    || prev.trim != track.trim
+                    || prev.cuts != track.cuts;
+                if track.kind == MediaKind::Video
+                    && track.started
+                    && track.failed.is_none()
+                    && mapping_changed
+                    && timing_includes(track.start_ms, track.end_ms, clamped_playhead)
+                {
+                    let _ = ensure_media_duration(track);
+                    let raw_offset = track_file_offset_ms(track, clamped_playhead);
+                    let offset =
+                        effective_media_end_ms(track).map_or(raw_offset, |end| raw_offset.min(end));
+                    reseek_videos.push((index, track.object_id.clone(), offset));
+                }
             }
         }
         self.duration_ms = duration_ms;
         self.synced_key = revision.map(|rev| (rev, slide_id.to_owned(), media.len()));
         if !self.playing {
-            self.arm_videos_at(playhead_ms.min(duration_ms));
+            for (index, object_id, offset) in reseek_videos {
+                self.backend.seek(&object_id, offset);
+                if let Some(track) = self.tracks.get_mut(index) {
+                    track.pending_since_mono = Some(self.last_mono);
+                }
+            }
+            self.arm_videos_at(clamped_playhead);
+            self.update_video_decode_status(clamped_playhead);
         }
     }
 
@@ -674,6 +707,7 @@ impl TimelinePlayback {
         };
         for track in &mut self.tracks {
             track.ended = false;
+            track.cut_skip_state = None;
         }
         self.playing = true;
         self.anchor_playhead = effective;
@@ -691,7 +725,8 @@ impl TimelinePlayback {
         }
         self.playing = false;
         self.seek_guard = None;
-        for track in &self.tracks {
+        for track in &mut self.tracks {
+            track.cut_skip_state = None;
             if track.started {
                 self.backend.pause(&track.object_id);
             }
@@ -757,6 +792,9 @@ impl TimelinePlayback {
         let playhead_ms = playhead_ms.min(self.duration_ms);
         let playing = self.playing;
         for index in 0..self.tracks.len() {
+            if let Some(track) = self.tracks.get_mut(index) {
+                track.cut_skip_state = None;
+            }
             let in_window = self.tracks.get(index).is_some_and(|track| {
                 if playing {
                     playback_includes(track.start_ms, track.end_ms, playhead_ms)
@@ -876,10 +914,16 @@ impl TimelinePlayback {
             if !track.started {
                 continue;
             }
+            let _ = ensure_media_duration(track);
             let Some(position) = self.backend.position_ms(&track.object_id) else {
                 continue;
             };
-            match track_clip_map(track).removed_at(position) {
+            let map = track_clip_map(track);
+            if map.effective_end_ms().is_some_and(|end| position >= end) {
+                track.cut_skip_state = None;
+                continue;
+            }
+            match map.removed_at(position) {
                 Some(cut) => {
                     let resend = match track.cut_skip_state {
                         Some((start_ms, sent_at)) if start_ms == cut.start_ms => {
@@ -1011,14 +1055,28 @@ impl TimelinePlayback {
                 continue;
             }
             let in_window = playback_includes(track.start_ms, track.end_ms, new_playhead);
-            let past_media_end = effective_media_end_ms(track)
-                .is_some_and(|end| track_file_offset_ms(track, new_playhead) >= end);
+            let eff_end = effective_media_end_ms(track);
+            let past_media_end =
+                eff_end.is_some_and(|end| track_file_offset_ms(track, new_playhead) >= end);
             if !in_window || past_media_end {
                 let reached_end = new_playhead >= track.end_ms || past_media_end;
                 let object_id = track.object_id.clone();
+                let snap_to_end = if past_media_end && track.kind == MediaKind::Video {
+                    eff_end.filter(|&end| {
+                        self.backend
+                            .position_ms(&object_id)
+                            .is_some_and(|pos| pos > end)
+                    })
+                } else {
+                    None
+                };
                 self.backend.pause(&object_id);
+                if let Some(end) = snap_to_end {
+                    self.backend.seek(&object_id, end);
+                }
                 if let Some(track) = self.tracks.get_mut(index) {
                     track.started = false;
+                    track.cut_skip_state = None;
                     if reached_end {
                         track.ended = true;
                     }
@@ -1095,7 +1153,10 @@ impl TimelinePlayback {
 
     fn start_tracks_in_window(&mut self, playhead_ms: u32) {
         for index in 0..self.tracks.len() {
-            let _ = self.tracks.get_mut(index).and_then(ensure_media_duration);
+            if let Some(track) = self.tracks.get_mut(index) {
+                track.cut_skip_state = None;
+                let _ = ensure_media_duration(track);
+            }
             let Some(track) = self.tracks.get(index).cloned() else {
                 continue;
             };
@@ -1989,6 +2050,160 @@ pub(crate) mod tests {
         assert!(
             !calls.contains(&"seek:vid:5500".to_owned()),
             "must not seek past trim.end_ms: {calls:?}"
+        );
+    }
+
+    #[test]
+    fn m109_s4_trailing_cut_video_never_seeks_past_cut_and_holds_kept_frame() {
+        let json = serde_json::json!({
+            "schema_version": 1,
+            "id": "trailing-cut-video",
+            "title": "Trailing cut video",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "scene1",
+                "title": "Scene 1",
+                "slides": [{
+                    "id": "s1",
+                    "title": "One",
+                    "duration_ms": 10000,
+                    "objects": [{
+                        "id": "vid",
+                        "kind": {
+                            "type": "video",
+                            "src": "clip.mp4",
+                            "autoplay": false,
+                            "cuts": [{ "start_ms": 5000, "end_ms": 8000 }]
+                        },
+                        "frame": { "x": 0, "y": 0, "w": 320, "h": 180 },
+                        "timing": { "start_ms": 0, "end_ms": 10000 }
+                    }]
+                }]
+            }]
+        });
+        let course = Course::from_json(&json.to_string()).expect("valid course");
+        let mut playback = fake_playback();
+        playback.sync_slide(&course, "s1", 10000, &media(), 0);
+        // Simulate an 8000 ms source file with trailing cut [5000, 8000).
+        playback.tracks[0].media_duration_ms = Some(8000);
+
+        let at = playback.start_play(0, 0, 10000);
+        assert_eq!(at, 0);
+        // Advance just past 5000 into the trailing cut (5010 ms).
+        playback.advance_clock_for_test(5010);
+        let at = playback.tick(at, 5010, 10000);
+        assert_eq!(at, 5000);
+
+        let calls = playback.backend_calls_for_test();
+        assert!(
+            !calls.contains(&"seek:vid:8000".to_owned()),
+            "trailing cut must never seek to cut.end_ms (8000): {calls:?}"
+        );
+        let frame = playback
+            .video_frame_for("vid", at)
+            .expect("held frame at end of kept video");
+        assert!(
+            frame.pts_ms <= 5000,
+            "held frame must be at or before 5000 ms, got {} ms",
+            frame.pts_ms
+        );
+        assert!(!playback.tracks()[0].started);
+        assert!(playback.tracks()[0].ended);
+    }
+
+    #[test]
+    fn m109_s4_cut_skip_state_clears_on_seek_and_restart_so_reentry_skips_immediately() {
+        let course = cut_course();
+        let mut playback = fake_playback();
+        playback.sync_slide(&course, "s1", 10000, &media(), 1000);
+
+        // Play and enter the cut [5000, 7000) at file 5200 ms: triggers skip to 7000.
+        let at = playback.start_play(1000, 0, 10000);
+        playback.set_seek_lag_for_test(true);
+        playback.set_position_for_test("vid", 5200);
+        let _ = playback.tick(at, 3200, 10000);
+        let first_skips = playback
+            .backend_calls_for_test()
+            .iter()
+            .filter(|c| c.as_str() == "seek:vid:7000")
+            .count();
+        assert_eq!(first_skips, 1, "first entry into cut skips to 7000");
+
+        // Seek back before the cut while playing, then re-enter at 5100 ms (< previous sent_at 5200):
+        // must skip immediately instead of waiting for 5200 + 250 ms.
+        playback.seek_to(1000, 10000, 3300);
+        playback.flush_seeks(1000);
+        playback.set_position_for_test("vid", 5100);
+        let _ = playback.tick(1000, 3400, 10000);
+        let second_skips = playback
+            .backend_calls_for_test()
+            .iter()
+            .filter(|c| c.as_str() == "seek:vid:7000")
+            .count();
+        assert_eq!(
+            second_skips,
+            2,
+            "seek must clear cut_skip_state so re-entering at 5100 skips immediately: {:?}",
+            playback.backend_calls_for_test()
+        );
+
+        // Pause and restart Play, then re-enter at 5050 ms: must also skip immediately.
+        playback.pause_play();
+        let at = playback.start_play(1000, 3500, 10000);
+        playback.set_position_for_test("vid", 5050);
+        let _ = playback.tick(at, 3600, 10000);
+        let third_skips = playback
+            .backend_calls_for_test()
+            .iter()
+            .filter(|c| c.as_str() == "seek:vid:7000")
+            .count();
+        assert_eq!(
+            third_skips,
+            3,
+            "pause/restart must clear cut_skip_state so re-entering at 5050 skips immediately: {:?}",
+            playback.backend_calls_for_test()
+        );
+    }
+
+    #[test]
+    fn m109_s4_editing_cuts_while_paused_reseeks_canvas_and_clears_pending_frame() {
+        let mut course = cut_course();
+        // Start without cuts so playhead 4000 (track start 1000, trim start 2000) maps to file 5000.
+        if let coursecraft_course::ObjectKind::Video { ref mut cuts, .. } =
+            course.scenes[0].slides[0].objects[0].kind
+        {
+            cuts.clear();
+        }
+        let mut playback = fake_playback();
+        playback.sync_slide(&course, "s1", 10000, &media(), 4000);
+        let before = playback
+            .video_frame_for("vid", 4000)
+            .expect("initial paused frame");
+        assert_eq!(before.pts_ms, 5000);
+        assert!(!playback.has_pending_frame(4000));
+
+        // Add cut [5000, 7000) while paused at playhead 4000: mapped file offset jumps to 7000.
+        if let coursecraft_course::ObjectKind::Video { ref mut cuts, .. } =
+            course.scenes[0].slides[0].objects[0].kind
+        {
+            cuts.push(coursecraft_course::MediaCut {
+                start_ms: 5000,
+                end_ms: 7000,
+            });
+        }
+        playback.sync_slide(&course, "s1", 10000, &media(), 4000);
+        let calls = playback.backend_calls_for_test();
+        assert!(
+            calls.contains(&"seek:vid:7000".to_owned()),
+            "editing cuts while paused must re-seek started video to new mapped offset: {calls:?}"
+        );
+        let after = playback
+            .video_frame_for("vid", 4000)
+            .expect("updated paused frame");
+        assert_eq!(after.pts_ms, 7000);
+        assert!(
+            !playback.has_pending_frame(4000),
+            "pending frame must clear once updated frame lands"
         );
     }
 }

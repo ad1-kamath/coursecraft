@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
 
-use coursecraft_course::{Action, ClipMap, Course, ObjectKind, Slide, SlideTarget};
+use coursecraft_course::{Action, ClipMap, Course, MediaCut, ObjectKind, Slide, SlideTarget, Trim};
 use coursecraft_logic::{Effect, Input, MediaOp, Player};
 use coursecraft_playback::{MediaKind, VideoFrame};
 use coursecraft_render::{
@@ -259,7 +259,7 @@ fn run_export(
     loop {
         exporter.render_and_write(t, width, media, writer)?;
         let next_t = frame_time_ms(index.saturating_add(1), fps);
-        let ended = exporter.mixer.mix_step(t, next_t);
+        let audio_ended = exporter.mixer.mix_step(t, next_t);
         writer
             .write_audio(exporter.mixer.samples(), t)
             .map_err(encoder)?;
@@ -277,19 +277,6 @@ fn run_export(
             return Err(ExportError::Cancelled);
         }
 
-        for object in ended {
-            let effects = exporter.player.handle(&Input::MediaEnded {
-                object: object.clone(),
-            });
-            exporter.apply(&effects, media, next_t);
-            if exporter.exit {
-                break;
-            }
-            exporter.note_current_slide();
-        }
-        if exporter.exit {
-            break;
-        }
         if exceeds_max_total(next_t, options.max_total_ms) {
             return Err(ExportError::TooLong);
         }
@@ -300,14 +287,9 @@ fn run_export(
         };
         t = next_t;
         index = index.saturating_add(1);
-        let effects = exporter.player.handle(&Input::Tick { ms: step });
-        exporter.apply(&effects, media, t);
+        exporter.advance_after_frame(step, audio_ended, media, t);
         // An exit or a restart ends the video here: no frame of the restarted start
         // slide, and no report line for it.
-        if exporter.exit {
-            break;
-        }
-        exporter.report_media_times(media, t);
         if exporter.exit {
             break;
         }
@@ -453,25 +435,99 @@ impl<'a> Exporter<'a> {
         let Some((src, kind, volume)) = find_media_target(&self.player, object) else {
             return;
         };
-        let map = self
+        let (trim, cuts) = self
             .player
             .current_slide()
             .and_then(|slide| slide.object(object))
-            .and_then(|(obj, _)| obj.clip_map(None))
-            .unwrap_or_else(|| ClipMap::new(None, &[], None));
-        self.mixer.play(
+            .map(|(obj, _)| match &obj.kind {
+                ObjectKind::Audio { trim, cuts, .. } | ObjectKind::Video { trim, cuts, .. } => {
+                    (*trim, cuts.clone())
+                }
+                _ => (None, Vec::new()),
+            })
+            .unwrap_or((None, Vec::new()));
+        self.mixer.play_clip(
             object,
             &src,
             volume,
             t,
             media,
             &mut self.warnings,
-            map.clone(),
+            trim,
+            &cuts,
         );
         if kind == MediaKind::Video {
             self.video
-                .play(object, &src, media, t, &mut self.warnings, map);
+                .play(object, &src, media, t, &mut self.warnings, trim, &cuts);
         }
+    }
+
+    /// Advance the runtime clock by `step` to `t`, report media times so cues
+    /// up to each clip's end fire first, then deliver any untrimmed natural or
+    /// trailing-cut `MediaEnded` notifications.
+    fn advance_after_frame(
+        &mut self,
+        step: u32,
+        audio_ended: Vec<String>,
+        media: &dyn ExportMedia,
+        t: u64,
+    ) {
+        let effects = self.player.handle(&Input::Tick { ms: step });
+        self.apply(&effects, media, t);
+        if self.exit {
+            return;
+        }
+        self.report_media_times(media, t);
+        if self.exit {
+            return;
+        }
+        self.finish_ended_media(audio_ended, media, t);
+    }
+
+    fn finish_ended_media(&mut self, mut ended: Vec<String>, media: &dyn ExportMedia, t: u64) {
+        for object in self.video.take_ended_at(t) {
+            if !ended.contains(&object) {
+                ended.push(object);
+            }
+        }
+        for object in ended {
+            if !self.player.is_media_playing(&object) {
+                continue;
+            }
+            let effects = self.player.handle(&Input::MediaEnded {
+                object: object.clone(),
+            });
+            self.apply(&effects, media, t);
+            if !self.player.is_media_playing(&object) {
+                self.video.mark_ended(&object, t);
+            }
+            if self.exit {
+                break;
+            }
+            self.note_current_slide();
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn insert_test_audio(&mut self, src: &str, samples: Vec<i16>) {
+        self.mixer.insert_test_audio(src, samples);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn start_for_test(&mut self, media: &dyn ExportMedia) {
+        self.note_current_slide();
+        let start = self.player.handle(&Input::Start);
+        self.apply(&start, media, 0);
+        self.note_current_slide();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn step_for_test(&mut self, t: u64, next_t: u64, media: &dyn ExportMedia) {
+        self.video.update(t, &mut self.warnings);
+        let audio_ended = self.mixer.mix_step(t, next_t);
+        let step = u32::try_from(next_t.saturating_sub(t)).unwrap_or(u32::MAX);
+        self.advance_after_frame(step, audio_ended, media, next_t);
+        self.note_current_slide();
     }
 
     fn report_media_times(&mut self, media: &dyn ExportMedia, t: u64) {
@@ -485,7 +541,8 @@ impl<'a> Exporter<'a> {
             let position = self
                 .mixer
                 .position_ms(&object, t)
-                .or_else(|| self.video.position_ms(&object, t));
+                .or_else(|| self.video.position_ms(&object, t))
+                .or_else(|| self.mixer.ended_position_ms(&object));
             let Some(ms) = position else {
                 continue;
             };
@@ -634,6 +691,9 @@ struct VideoState {
     /// frame shown at `t` is the kept frame at that clip position and a
     /// removed part contributes no frame at all.
     map: ClipMap,
+    /// True when the clip has an explicit `trim.end_ms`, so the runtime's own
+    /// `ClipMap` governs ending via `Input::MediaTime`.
+    trim_end_managed: bool,
 }
 
 impl VideoState {
@@ -652,17 +712,47 @@ impl VideoState {
             self.paused_ms
         }
     }
+
+    fn reached_end_at(&self, t: u64) -> bool {
+        if !self.playing {
+            return false;
+        }
+        let Some(clip_len) = self.map.clip_length_ms() else {
+            return false;
+        };
+        let elapsed = t.saturating_sub(self.start_t);
+        let clip_start = self
+            .map
+            .file_to_clip_snapped_ms(self.offset_ms)
+            .unwrap_or(0);
+        clip_start.saturating_add(elapsed) >= clip_len
+    }
+
+    /// File timestamp to decode at `t`, or `None` once the clip reached its
+    /// effective end so removed frames at or after a trailing cut are never
+    /// decoded.
+    fn decode_time_ms(&self, t: u64) -> Option<u64> {
+        if !self.playing || self.reached_end_at(t) {
+            return None;
+        }
+        let ms = self.current_ms(t);
+        match self.map.effective_end_ms() {
+            Some(end) if end > 0 => Some(ms.min(end.saturating_sub(1))),
+            Some(_) => None,
+            None => Some(ms),
+        }
+    }
 }
 
 /// Video decoders for the objects currently playing, keyed by object id.
-struct VideoPlayback {
+pub(crate) struct VideoPlayback {
     width: u32,
     states: HashMap<String, VideoState>,
     frames: HashMap<String, Arc<VideoFrame>>,
 }
 
 impl VideoPlayback {
-    fn new(width: u32) -> Self {
+    pub(crate) fn new(width: u32) -> Self {
         Self {
             width,
             states: HashMap::new(),
@@ -670,15 +760,18 @@ impl VideoPlayback {
         }
     }
 
-    fn play(
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn play(
         &mut self,
         object: &str,
         src: &str,
         media: &dyn ExportMedia,
         t: u64,
         warnings: &mut Vec<String>,
-        map: ClipMap,
+        trim: Option<Trim>,
+        cuts: &[MediaCut],
     ) {
+        let trim_end_managed = trim.and_then(|tr| tr.end_ms).is_some();
         if let Some(state) = self.states.get_mut(object)
             && state.src == src
         {
@@ -690,7 +783,9 @@ impl VideoPlayback {
             }
             state.start_t = t;
             state.playing = true;
-            state.map = map;
+            let dur = state.file.duration_ms();
+            state.map = ClipMap::new(trim, cuts, (dur > 0).then_some(dur));
+            state.trim_end_managed = trim_end_managed;
             return;
         }
         self.stop(object);
@@ -716,6 +811,8 @@ impl VideoPlayback {
             return;
         };
         file.set_max_width(self.width);
+        let dur = file.duration_ms();
+        let map = ClipMap::new(trim, cuts, (dur > 0).then_some(dur));
         self.states.insert(
             object.to_owned(),
             VideoState {
@@ -729,6 +826,7 @@ impl VideoPlayback {
                 last: None,
                 warned: false,
                 map,
+                trim_end_managed,
             },
         );
     }
@@ -759,15 +857,46 @@ impl VideoPlayback {
         self.states.get(object).map(|state| state.current_ms(t))
     }
 
-    fn update(&mut self, t: u64, warnings: &mut Vec<String>) {
+    pub(crate) fn take_ended_at(&mut self, t: u64) -> Vec<String> {
+        let mut ended = Vec::new();
         for (object, state) in &mut self.states {
-            if state.warned || !state.playing {
+            if !state.trim_end_managed && state.reached_end_at(t) {
+                state.paused_ms = state.current_ms(t);
+                state.playing = false;
+                ended.push(object.clone());
+            }
+        }
+        ended
+    }
+
+    fn mark_ended(&mut self, object: &str, t: u64) {
+        if let Some(state) = self.states.get_mut(object) {
+            state.paused_ms = state.current_ms(t);
+            state.playing = false;
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn decode_time_ms_for_test(&self, object: &str, t: u64) -> Option<u64> {
+        self.states
+            .get(object)
+            .and_then(|state| state.decode_time_ms(t))
+    }
+
+    pub(crate) fn update(&mut self, t: u64, warnings: &mut Vec<String>) {
+        for (object, state) in &mut self.states {
+            if state.warned {
                 if let Some(last) = &state.last {
                     self.frames.insert(object.clone(), Arc::clone(last));
                 }
                 continue;
             }
-            let ms = state.current_ms(t);
+            let Some(ms) = state.decode_time_ms(t) else {
+                if let Some(last) = &state.last {
+                    self.frames.insert(object.clone(), Arc::clone(last));
+                }
+                continue;
+            };
             match state.file.frame_at(ms) {
                 Ok(Some(frame)) => {
                     let frame = match &state.last {
@@ -799,7 +928,7 @@ impl VideoPlayback {
         }
     }
 
-    fn frames(&self) -> &HashMap<String, Arc<VideoFrame>> {
+    pub(crate) fn frames(&self) -> &HashMap<String, Arc<VideoFrame>> {
         &self.frames
     }
 }

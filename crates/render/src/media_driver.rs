@@ -311,6 +311,9 @@ pub struct MediaDriver {
     wanted_positions: HashMap<String, u64>,
     /// Objects currently muted by the learner's per-video mute toggle.
     muted_videos: HashSet<String>,
+    /// Objects ended by the driver at a trailing cut's effective end (`< file_dur`)
+    /// so a stale skip-seek emitted from the final `MediaTime` report is ignored.
+    trailing_cut_ended: HashMap<String, u64>,
     volume: f32,
     rate: f32,
     laid_out: HashSet<String>,
@@ -352,6 +355,7 @@ impl MediaDriver {
             pending_seeks: HashMap::new(),
             wanted_positions: HashMap::new(),
             muted_videos: HashSet::new(),
+            trailing_cut_ended: HashMap::new(),
             volume: 1.0,
             rate: 1.0,
             laid_out: HashSet::new(),
@@ -469,6 +473,7 @@ impl MediaDriver {
         self.pending_seeks
             .retain(|id, _| self.pending.iter().any(|p| p.object == *id));
         self.muted_videos.clear();
+        self.trailing_cut_ended.clear();
         self.issues.clear();
         self.shown_video = None;
         self.shown_text = None;
@@ -497,6 +502,7 @@ impl MediaDriver {
         self.pending_seeks.clear();
         self.wanted_positions.clear();
         self.muted_videos.clear();
+        self.trailing_cut_ended.clear();
         self.present_captions(None, false);
         self.backend.stop_all();
     }
@@ -538,6 +544,7 @@ impl MediaDriver {
     fn begin_play(&mut self, object: &str) {
         self.next_token = self.next_token.wrapping_add(1);
         self.plays.insert(object.to_owned(), self.next_token);
+        self.trailing_cut_ended.remove(object);
     }
 
     /// Stamp position reports and compositor ends before dispatching any of them.
@@ -595,6 +602,7 @@ impl MediaDriver {
         self.live.remove(object);
         self.pending_seeks.remove(object);
         self.wanted_positions.remove(object);
+        self.trailing_cut_ended.remove(object);
         #[cfg(not(target_arch = "wasm32"))]
         self.simulated_videos.remove(object);
         #[cfg(not(target_arch = "wasm32"))]
@@ -723,6 +731,13 @@ impl MediaDriver {
                     MediaOp::Stop => self.stop_track(object),
                 },
                 Effect::MediaSeek { object, ms } => {
+                    if self
+                        .trailing_cut_ended
+                        .get(object)
+                        .is_some_and(|&eff_end| *ms >= eff_end)
+                    {
+                        continue;
+                    }
                     self.wanted_positions.insert(object.clone(), *ms);
                     #[cfg(not(target_arch = "wasm32"))]
                     if self.simulated_videos.contains_key(object)
@@ -772,6 +787,7 @@ impl MediaDriver {
                     }
                     self.base_positions.clear();
                     self.muted_videos.clear();
+                    self.trailing_cut_ended.clear();
                 }
                 Effect::LightboxOpened { .. } | Effect::LightboxClosed { .. } => {
                     if matches!(effect, Effect::LightboxOpened { .. }) {
@@ -1180,17 +1196,31 @@ impl MediaDriver {
             #[cfg(target_arch = "wasm32")]
             let (position, sim_ended) = (self.backend.position_ms(&object), false);
             if let Some(position) = position {
+                // On an untrimmed clip whose backend knows the file length,
+                // a trailing cut shortens the effective end below `file_dur`.
+                // End cleanly at `eff_end` instead of letting the runtime seek
+                // to `file_dur` (which would decode/show a removed frame).
+                let file_dur = self.backend.duration_ms(&object);
+                let trailing_end = if !sim_ended && opts.trim_end_ms.is_none() {
+                    file_dur.and_then(|dur| {
+                        let eff_end = opts.clip_map(Some(dur)).effective_end_ms()?;
+                        (eff_end < dur && position >= eff_end).then_some(eff_end)
+                    })
+                } else {
+                    None
+                };
+                let report_pos = trailing_end.unwrap_or(position);
                 if opts.fade_in_ms > 0 || opts.fade_out_ms > 0 {
-                    let gain = opts.fade_gain(position, self.backend.duration_ms(&object));
+                    let gain = opts.fade_gain(report_pos, file_dur);
                     self.backend.set_object_fade_gain(&object, gain);
                 }
                 if needs_time {
                     inputs.push(Input::MediaTime {
                         object: object.clone(),
-                        at_ms: position as f64,
+                        at_ms: report_pos as f64,
                     });
                 }
-                if sim_ended {
+                if sim_ended || trailing_end.is_some() {
                     #[cfg(not(target_arch = "wasm32"))]
                     {
                         self.simulated_videos.remove(&object);
@@ -1198,6 +1228,10 @@ impl MediaDriver {
                     }
                     self.live.remove(&object);
                     self.pending_seeks.remove(&object);
+                    if let Some(eff_end) = trailing_end {
+                        self.trailing_cut_ended.insert(object.clone(), eff_end);
+                        self.backend.stop(&object);
+                    }
                     inputs.push(Input::MediaEnded { object });
                 }
             }
@@ -2248,6 +2282,152 @@ mod tests {
         assert_eq!(
             frame.as_ref().map(|c| c.text.as_str()),
             Some("Before the cut")
+        );
+    }
+
+    #[test]
+    fn m109_s4_trailing_cut_untrimmed_real_video_ends_at_cut_start_without_seeking_past_end() {
+        struct DurationBackend {
+            inner: NullBackend,
+            duration: Option<u64>,
+        }
+        impl MediaBackend for DurationBackend {
+            fn play(
+                &mut self,
+                object: &str,
+                src: &str,
+                kind: coursecraft_playback::MediaKind,
+                bytes: Arc<[u8]>,
+            ) {
+                self.inner.play(object, src, kind, bytes);
+            }
+            fn pause(&mut self, object: &str) {
+                self.inner.pause(object);
+            }
+            fn stop(&mut self, object: &str) {
+                self.inner.stop(object);
+            }
+            fn stop_all(&mut self) {
+                self.inner.stop_all();
+            }
+            fn seek(&mut self, object: &str, ms: u64) {
+                self.inner.seek(object, ms);
+            }
+            fn set_volume(&mut self, volume: f32) {
+                self.inner.set_volume(volume);
+            }
+            fn take_ended(&mut self) -> Vec<String> {
+                self.inner.take_ended()
+            }
+            fn position_ms(&self, object: &str) -> Option<u64> {
+                self.inner.position_ms(object)
+            }
+            fn duration_ms(&self, _object: &str) -> Option<u64> {
+                self.duration
+            }
+            fn layout_video(&mut self, object: &str, rect: Option<[f32; 4]>) {
+                self.inner.layout_video(object, rect);
+            }
+            fn is_video_decoding(&self, _object: &str) -> bool {
+                true
+            }
+        }
+
+        let course = Course::from_json(
+            r#"{
+              "schema_version": 1,
+              "id": "m109-s4-trailing-real",
+              "title": "Trailing cut real backend",
+              "variables": [
+                { "name": "cue_fired", "value": 0 },
+                { "name": "ended", "value": 0 }
+              ],
+              "scenes": [{
+                "id": "sc1",
+                "title": "Scene",
+                "slides": [{
+                  "id": "s1",
+                  "title": "Slide",
+                  "duration_ms": 20000,
+                  "objects": [{
+                    "id": "vid",
+                    "kind": {
+                      "type": "video",
+                      "src": "media/clip.mp4",
+                      "autoplay": true,
+                      "cuts": [{ "start_ms": 8000, "end_ms": 10000 }],
+                      "cues": [{ "id": "near", "at_ms": 7990.0, "name": "Near" }]
+                    },
+                    "frame": { "x": 0.0, "y": 0.0, "w": 320.0, "h": 180.0 }
+                  }],
+                  "triggers": [
+                    {
+                      "when": { "event": "cue_reached", "object": "vid", "cue": "near" },
+                      "action": { "action": "set_variable", "variable": "cue_fired", "value": 1 }
+                    },
+                    {
+                      "when": { "event": "media_ends", "object": "vid" },
+                      "action": { "action": "set_variable", "variable": "ended", "value": 1 }
+                    }
+                  ]
+                }]
+              }]
+            }"#,
+        )
+        .expect("valid course");
+
+        struct Ready;
+        impl MediaSource for Ready {
+            fn get(&self, _src: &str) -> MediaFetch {
+                MediaFetch::Ready(Arc::from(&[1u8][..]))
+            }
+        }
+
+        let inner = NullBackend::new();
+        let backend = DurationBackend {
+            inner: inner.clone(),
+            duration: Some(10_000),
+        };
+        let mut player = Player::new(&course).expect("player");
+        let mut driver = MediaDriver::new().with_backend(Box::new(backend));
+        let start_fx = player.handle(&Input::Start);
+        driver.apply(&player, &start_fx, Some(&Ready));
+
+        inner.set_position_ms("vid", 8016);
+        let inputs = driver.media_time_inputs(&player, 16);
+        assert_eq!(
+            inputs,
+            vec![
+                Input::MediaTime {
+                    object: "vid".to_owned(),
+                    at_ms: 8000.0,
+                },
+                Input::MediaEnded {
+                    object: "vid".to_owned(),
+                },
+            ],
+            "expected MediaTime(8000) followed by MediaEnded(vid)"
+        );
+
+        for input in &inputs {
+            let fx = player.handle(input);
+            driver.apply(&player, &fx, Some(&Ready));
+        }
+
+        assert_eq!(
+            player.state().variables.get("cue_fired"),
+            Some(&coursecraft_course::Value::Number(1.0)),
+            "kept cue before trailing cut must fire"
+        );
+        assert_eq!(
+            player.state().variables.get("ended"),
+            Some(&coursecraft_course::Value::Number(1.0)),
+            "video must end cleanly at trailing cut"
+        );
+        assert!(
+            !inner.recorded_calls().iter().any(|c| c == "seek:vid:10000"),
+            "must never seek backend into/past trailing cut: {:?}",
+            inner.recorded_calls()
         );
     }
 }

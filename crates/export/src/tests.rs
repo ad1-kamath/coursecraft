@@ -1140,6 +1140,259 @@ fn m109_s4_tracked_media_ids_include_clips_with_cuts_only() {
 }
 
 #[test]
+fn m109_s4_exporter_fires_cues_at_trim_end_and_trailing_cut_before_media_ends() {
+    use coursecraft_course::Value;
+
+    // 1. Trimmed video [0, 5000) with 10 s audio and cues at 4990 ms and 5000 ms:
+    // stepping across 4980..5013 must fire both cues BEFORE MediaEnds.
+    let trimmed = Course::from_json(
+        r##"{
+            "schema_version": 1, "id": "trimmed-cues", "title": "Trimmed Cues",
+            "slide_size": {"w": 400, "h": 300},
+            "variables": [
+                {"name": "c_near", "value": 0},
+                {"name": "c_end", "value": 0},
+                {"name": "ended_after_cues", "value": 0},
+                {"name": "ended_count", "value": 0}
+            ],
+            "scenes": [{"id": "scene", "title": "Scene", "slides": [{
+                "id": "slide", "title": "Slide", "background": "#FFFFFF", "duration_ms": 10000,
+                "objects": [{
+                    "id": "vid",
+                    "kind": {
+                        "type": "video", "src": "clip.mp4", "autoplay": true,
+                        "trim": {"start_ms": 0, "end_ms": 5000},
+                        "cues": [
+                            {"id": "near", "at_ms": 4990.0, "name": "Near End"},
+                            {"id": "at_end", "at_ms": 5000.0, "name": "At End"}
+                        ]
+                    },
+                    "frame": {"x": 0, "y": 0, "w": 100, "h": 100}
+                }],
+                "triggers": [
+                    {
+                        "when": {"event": "cue_reached", "object": "vid", "cue": "near"},
+                        "action": {"action": "set_variable", "variable": "c_near", "value": 1}
+                    },
+                    {
+                        "when": {"event": "cue_reached", "object": "vid", "cue": "at_end"},
+                        "action": {"action": "set_variable", "variable": "c_end", "value": 1}
+                    },
+                    {
+                        "when": {"event": "media_ends", "object": "vid"},
+                        "condition": {
+                            "all": [
+                                {"compare": {"variable": "c_near", "op": "eq", "value": 1}},
+                                {"compare": {"variable": "c_end", "op": "eq", "value": 1}}
+                            ]
+                        },
+                        "action": {"action": "set_variable", "variable": "ended_after_cues", "value": 1}
+                    },
+                    {
+                        "when": {"event": "media_ends", "object": "vid"},
+                        "action": {"action": "set_variable", "variable": "ended_count", "value": 1}
+                    }
+                ]
+            }]}]
+        }"##,
+    )
+    .expect("trimmed course parses");
+
+    let mut exporter = crate::mp4::Exporter::new_with_provider(&trimmed, 400, None).expect("exp");
+    // 10 s of 48 kHz stereo PCM (longer than trim.end_ms = 5000).
+    exporter.insert_test_audio("clip.mp4", vec![100i16; 48 * 10_000 * 2]);
+    exporter.start_for_test(&NoMedia);
+    exporter.step_for_test(0, 4980, &NoMedia);
+    assert_eq!(
+        exporter.player.state().variables.get("c_near"),
+        Some(&Value::Number(0.0))
+    );
+    assert_eq!(
+        exporter.player.state().variables.get("c_end"),
+        Some(&Value::Number(0.0))
+    );
+    assert_eq!(
+        exporter.player.state().variables.get("ended_count"),
+        Some(&Value::Number(0.0))
+    );
+    // Frame straddling trim.end_ms (4980..5013): both cues fire before MediaEnds.
+    exporter.step_for_test(4980, 5013, &NoMedia);
+    assert_eq!(
+        exporter.player.state().variables.get("c_near"),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        exporter.player.state().variables.get("c_end"),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        exporter.player.state().variables.get("ended_count"),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        exporter.player.state().variables.get("ended_after_cues"),
+        Some(&Value::Number(1.0)),
+        "cues at trim.end_ms - 10 and trim.end_ms must fire before MediaEnds"
+    );
+
+    // 2. Untrimmed video with trailing cut [8000, 10000) on 10 s audio and cue at 7990 ms:
+    // stepping across 7980..8013 fires the 7990 ms cue before MediaEnds (and never fires a cue at 8000 ms).
+    let trailing = Course::from_json(
+        r##"{
+            "schema_version": 1, "id": "trailing-cues", "title": "Trailing Cues",
+            "slide_size": {"w": 400, "h": 300},
+            "variables": [
+                {"name": "c_near", "value": 0},
+                {"name": "c_cut", "value": 0},
+                {"name": "ended_after_cue", "value": 0},
+                {"name": "ended_count", "value": 0}
+            ],
+            "scenes": [{"id": "scene", "title": "Scene", "slides": [{
+                "id": "slide", "title": "Slide", "background": "#FFFFFF", "duration_ms": 12000,
+                "objects": [{
+                    "id": "vid",
+                    "kind": {
+                        "type": "video", "src": "clip.mp4", "autoplay": true,
+                        "cuts": [{"start_ms": 8000, "end_ms": 10000}],
+                        "cues": [
+                            {"id": "near", "at_ms": 7990.0, "name": "Near Cut"},
+                            {"id": "in_cut", "at_ms": 8000.0, "name": "In Cut"}
+                        ]
+                    },
+                    "frame": {"x": 0, "y": 0, "w": 100, "h": 100}
+                }],
+                "triggers": [
+                    {
+                        "when": {"event": "cue_reached", "object": "vid", "cue": "near"},
+                        "action": {"action": "set_variable", "variable": "c_near", "value": 1}
+                    },
+                    {
+                        "when": {"event": "cue_reached", "object": "vid", "cue": "in_cut"},
+                        "action": {"action": "set_variable", "variable": "c_cut", "value": 1}
+                    },
+                    {
+                        "when": {"event": "media_ends", "object": "vid"},
+                        "condition": {"compare": {"variable": "c_near", "op": "eq", "value": 1}},
+                        "action": {"action": "set_variable", "variable": "ended_after_cue", "value": 1}
+                    },
+                    {
+                        "when": {"event": "media_ends", "object": "vid"},
+                        "action": {"action": "set_variable", "variable": "ended_count", "value": 1}
+                    }
+                ]
+            }]}]
+        }"##,
+    )
+    .expect("trailing course parses");
+
+    let mut exporter = crate::mp4::Exporter::new_with_provider(&trailing, 400, None).expect("exp");
+    exporter.insert_test_audio("clip.mp4", vec![100i16; 48 * 10_000 * 2]);
+    exporter.start_for_test(&NoMedia);
+    exporter.step_for_test(0, 7980, &NoMedia);
+    exporter.step_for_test(7980, 8013, &NoMedia);
+    assert_eq!(
+        exporter.player.state().variables.get("c_near"),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        exporter.player.state().variables.get("c_cut"),
+        Some(&Value::Number(0.0))
+    );
+    assert_eq!(
+        exporter.player.state().variables.get("ended_count"),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        exporter.player.state().variables.get("ended_after_cue"),
+        Some(&Value::Number(1.0)),
+        "kept cue before trailing cut must fire before MediaEnds"
+    );
+}
+
+#[test]
+fn m109_s4_silent_trailing_cut_video_never_decodes_removed_frames_and_ends_at_cut_start() {
+    use coursecraft_course::MediaCut;
+    use coursecraft_video::mp4::{Mp4Settings, Mp4Writer};
+
+    // Build a tiny 10,000 ms silent MP4 (32x32, 2 fps = 20 frames).
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mp4_path = dir.path().join("silent_10s.mp4");
+    let settings = Mp4Settings {
+        width: 32,
+        height: 32,
+        fps: 2,
+        audio: None,
+        video_bitrate_bps: 0,
+    };
+    let mut writer = Mp4Writer::create(&mp4_path, settings).expect("create mp4");
+    let frame = vec![0x80u8; 32 * 32 * 4];
+    for i in 0u64..20 {
+        writer.write_frame(&frame, i * 500).expect("write frame");
+    }
+    writer.finish().expect("finish mp4");
+    let bytes: std::sync::Arc<[u8]> = std::fs::read(&mp4_path).expect("read mp4").into();
+
+    struct OneVideo(std::sync::Arc<[u8]>);
+    impl crate::mp4::ExportMedia for OneVideo {
+        fn bytes(&self, src: &str) -> Option<std::sync::Arc<[u8]>> {
+            (src == "silent.mp4").then(|| std::sync::Arc::clone(&self.0))
+        }
+    }
+    let media = OneVideo(bytes);
+    let mut playback = crate::mp4::VideoPlayback::new(32);
+    let mut warnings = Vec::new();
+    playback.play(
+        "vid",
+        "silent.mp4",
+        &media,
+        0,
+        &mut warnings,
+        None,
+        &[MediaCut {
+            start_ms: 8000,
+            end_ms: 10_000,
+        }],
+    );
+    assert!(warnings.is_empty(), "{warnings:?}");
+
+    // Before 8000 ms, decode timestamps stay strictly < 8000 ms and video has not ended.
+    for t in [0u64, 4000, 7500, 7999] {
+        let decode_ms = playback.decode_time_ms_for_test("vid", t);
+        assert!(
+            decode_ms.is_some_and(|ms| ms < 8000),
+            "at t={t}, expected decode time < 8000, got {decode_ms:?}"
+        );
+        playback.update(t, &mut warnings);
+        assert!(playback.take_ended_at(t).is_empty());
+    }
+    let held_pts = playback
+        .frames()
+        .get("vid")
+        .map(|f| f.pts_ms)
+        .expect("kept frame decoded before 8000 ms");
+    assert!(
+        held_pts < 8000,
+        "kept frame pts must be < 8000, got {held_pts}"
+    );
+
+    // At t = 8000 and beyond, decode_time_ms returns None (never requests >= 8000),
+    // update holds the last kept frame, and take_ended_at ends the silent video cleanly.
+    assert_eq!(playback.decode_time_ms_for_test("vid", 8000), None);
+    assert_eq!(playback.decode_time_ms_for_test("vid", 9500), None);
+    playback.update(8000, &mut warnings);
+    assert_eq!(
+        playback.frames().get("vid").map(|f| f.pts_ms),
+        Some(held_pts),
+        "update at t=8000 must hold the last kept frame, not a removed frame"
+    );
+    assert_eq!(playback.take_ended_at(8000), vec!["vid".to_owned()]);
+    assert!(
+        playback.take_ended_at(8500).is_empty(),
+        "ended video must not fire MediaEnded twice"
+    );
+}
+
+#[test]
 fn m53_b34_pages_extracts_rich_text_runs_and_marker_text() {
     let mut course = hello_course();
     course.scenes[0].slides.truncate(1);

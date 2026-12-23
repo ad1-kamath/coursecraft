@@ -1696,13 +1696,12 @@ fn check_media_cuts(
     }
 
     for (i, cue) in cues.iter().enumerate() {
-        let at_ms = cue.at_ms_u64();
-        if map.removed_at(at_ms).is_some() {
+        if map.removed_at_f64(cue.at_ms).is_some() {
             cx.warn_at(
                 &format!("kind/cues/{i}/at_ms"),
                 format!(
-                    "cue {:?} ({:?}) at {at_ms} ms is inside a removed part; it will not fire while that part is removed",
-                    cue.name, cue.id
+                    "cue {:?} ({:?}) at {} ms is inside a removed part; it will not fire while that part is removed",
+                    cue.name, cue.id, cue.at_ms
                 ),
             );
             if cx.should_stop() {

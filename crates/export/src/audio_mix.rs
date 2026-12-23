@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::sync::Arc;
 
-use coursecraft_course::ClipMap;
+use coursecraft_course::{ClipMap, MediaCut, Trim};
 use coursecraft_playback::sanitize_volume;
 use coursecraft_video::VideoFile;
 
@@ -35,6 +35,9 @@ struct Voice {
     /// part contributes no samples and the voice jumps over it exactly,
     /// sample for sample, in the frame where it starts.
     map: ClipMap,
+    /// True when the clip has an explicit `trim.end_ms`, so the runtime's own
+    /// `ClipMap` governs ending (and looping) via `Input::MediaTime`.
+    trim_end_managed: bool,
 }
 
 /// File-time position of `voice` at export time `t`, advancing in clip
@@ -70,6 +73,8 @@ pub(crate) struct AudioMixer {
     cache: HashMap<String, CachedAudio>,
     /// Mix buffer for the current frame, interleaved stereo.
     master: Vec<i16>,
+    /// Final file-time position of voices that ended in the last `mix_step`.
+    last_ended_ms: HashMap<String, u64>,
 }
 
 impl AudioMixer {
@@ -79,11 +84,13 @@ impl AudioMixer {
             voices: Vec::new(),
             cache: HashMap::new(),
             master: Vec::new(),
+            last_ended_ms: HashMap::new(),
         }
     }
 
     /// Start `object` from the beginning of `src`, or resume a paused voice
     /// for the same `(object, src)` from its paused offset.
+    #[cfg(test)]
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn play(
         &mut self,
@@ -104,6 +111,7 @@ impl AudioMixer {
             voice.start_t = t;
             voice.volume = sanitize_volume(volume);
             voice.map = map;
+            voice.trim_end_managed = false;
             return;
         }
         self.voices.retain(|voice| voice.object != object);
@@ -120,6 +128,56 @@ impl AudioMixer {
             paused: false,
             done: false,
             map,
+            trim_end_managed: false,
+        });
+    }
+
+    /// Start `object` from the beginning of `src` using `trim` and `cuts`,
+    /// building its [`ClipMap`] with the decoded PCM duration so trailing cuts
+    /// on untrimmed clips produce a finite effective end.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn play_clip(
+        &mut self,
+        object: &str,
+        src: &str,
+        volume: f32,
+        t: u64,
+        media: &dyn ExportMedia,
+        warnings: &mut Vec<String>,
+        trim: Option<Trim>,
+        cuts: &[MediaCut],
+    ) {
+        let trim_end_managed = trim.and_then(|tr| tr.end_ms).is_some();
+        if let Some(voice) = self
+            .voices
+            .iter_mut()
+            .find(|voice| voice.object == object && voice.src == src && voice.paused)
+        {
+            let pcm_ms = ((voice.samples.len() / 2) as u64).div_ceil(SAMPLES_PER_MS);
+            voice.paused = false;
+            voice.start_t = t;
+            voice.volume = sanitize_volume(volume);
+            voice.map = ClipMap::new(trim, cuts, (pcm_ms > 0).then_some(pcm_ms));
+            voice.trim_end_managed = trim_end_managed;
+            return;
+        }
+        self.voices.retain(|voice| voice.object != object);
+        let Some(samples) = self.decode(src, media, warnings) else {
+            return;
+        };
+        let pcm_ms = ((samples.len() / 2) as u64).div_ceil(SAMPLES_PER_MS);
+        let map = ClipMap::new(trim, cuts, (pcm_ms > 0).then_some(pcm_ms));
+        self.voices.push(Voice {
+            object: object.to_owned(),
+            src: src.to_owned(),
+            start_t: t,
+            offset_ms: 0,
+            volume: sanitize_volume(volume),
+            samples,
+            paused: false,
+            done: false,
+            map,
+            trim_end_managed,
         });
     }
 
@@ -156,6 +214,13 @@ impl AudioMixer {
             .map(|voice| voice_file_ms_at(voice, t))
     }
 
+    /// Final file-time position of a voice that ended in the most recent
+    /// [`Self::mix_step`], so callers can report cues up to that point before
+    /// sending `Input::MediaEnded`.
+    pub(crate) fn ended_position_ms(&self, object: &str) -> Option<u64> {
+        self.last_ended_ms.get(object).copied()
+    }
+
     /// Seed decoded 48 kHz stereo PCM for `src` in unit tests without invoking an OS decoder.
     #[cfg(test)]
     pub(crate) fn insert_test_audio(&mut self, src: &str, samples: Vec<i16>) {
@@ -168,6 +233,7 @@ impl AudioMixer {
     /// The mixed samples stay in [`Self::samples`] until the next call, which
     /// is exactly the one frame the encoder writes.
     pub(crate) fn mix_step(&mut self, t: u64, next_t: u64) -> Vec<String> {
+        self.last_ended_ms.clear();
         let frames =
             usize::try_from(next_t.saturating_sub(t).saturating_mul(SAMPLES_PER_MS)).unwrap_or(0);
         let Some(sample_len) = frames.checked_mul(2) else {
@@ -185,6 +251,7 @@ impl AudioMixer {
             let total = voice.samples.len() / 2;
             if total == 0 {
                 voice.done = true;
+                self.last_ended_ms.insert(voice.object.clone(), 0);
                 ended.push(voice.object.clone());
                 continue;
             }
@@ -251,11 +318,25 @@ impl AudioMixer {
                     exhausted = true;
                 }
             }
-            if exhausted
-                || usize::try_from(file_ms.saturating_mul(SAMPLES_PER_MS)).unwrap_or(usize::MAX)
-                    >= total
-            {
+            let reached_effective_end = voice
+                .map
+                .effective_end_ms()
+                .is_some_and(|end| file_ms >= end);
+            let pcm_exhausted = usize::try_from(file_ms.saturating_mul(SAMPLES_PER_MS))
+                .unwrap_or(usize::MAX)
+                >= total;
+            if reached_effective_end && voice.trim_end_managed {
+                // Trimmed end is governed by the runtime: leave the remainder
+                // of this frame silent and keep the voice alive so
+                // `report_media_times` fires cues up to `effective_end_ms`
+                // and lets the runtime stop or loop the clip.
+            } else if exhausted || pcm_exhausted {
+                let end_ms = voice
+                    .map
+                    .effective_end_ms()
+                    .map_or(file_ms, |end| file_ms.min(end));
                 voice.done = true;
+                self.last_ended_ms.insert(voice.object.clone(), end_ms);
                 ended.push(voice.object.clone());
             }
         }

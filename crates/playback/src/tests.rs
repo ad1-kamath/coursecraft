@@ -807,6 +807,32 @@ mod worker_tests {
     }
 
     #[test]
+    fn worker_playing_seek_at_or_past_duration_ends_without_publishing_trailing_frame() {
+        let frames: Vec<u64> = (0..10_000).step_by(100).collect();
+        let (tx, shared, handle) = spawn(&frames, 10_000);
+        tx.send(WorkerCmd::Play).unwrap();
+        // Wait for at least one early frame to publish, then seek straight to duration.
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        tx.send(WorkerCmd::Seek(10_000)).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(120));
+        {
+            let state = shared.lock().unwrap();
+            assert!(state.ended, "seeking past duration while playing must end");
+            assert!(!state.playing, "worker stops playing on EOF seek");
+            assert_eq!(state.position_ms, Some(10_000));
+            if let Some(frame) = &state.frame {
+                assert!(
+                    frame.pts_ms < 8_000,
+                    "must not publish a trailing frame near duration, got {} ms",
+                    frame.pts_ms
+                );
+            }
+        }
+        tx.send(WorkerCmd::Stop).unwrap();
+        handle.join().unwrap();
+    }
+
+    #[test]
     fn worker_pcm_goes_to_audio_path() {
         // A fake decoder whose track decodes to PCM: the worker must publish
         // that PCM on the shared state so the backend can play it through a
@@ -1801,4 +1827,66 @@ fn m109_s4_rodio_seek_rebuilds_at_the_target_and_tolerates_hostile_times() {
     backend.seek("a1", 0);
     backend.seek("missing", u64::MAX);
     backend.stop_all();
+}
+
+#[test]
+fn m109_s4_start_sound_volume_applies_fade_gain_only_when_pcm_fade_is_flat() {
+    use crate::sound::FadeConfig;
+
+    let mut backend = crate::RodioBackend::new_without_device();
+    backend.set_volume(0.8);
+    backend.set_object_volume("aud", 0.5);
+    backend.set_object_fade_gain("aud", 0.25);
+
+    // Flat PCM fade (cut audio clip): fade_gains applies immediately on start/seek.
+    let flat = FadeConfig {
+        trim_start_ms: 0,
+        trim_end_ms: None,
+        fade_in_ms: 0,
+        fade_out_ms: 0,
+    };
+    let vol_flat = backend.sound_start_volume("aud", flat);
+    assert!(
+        (vol_flat - 0.1).abs() < 1e-5,
+        "expected 0.8 * 0.5 * 0.25 = 0.1, got {vol_flat}"
+    );
+
+    // Non-zero PCM fade (plain clip with baked envelope): do not double-apply fade_gains.
+    let baked = FadeConfig {
+        trim_start_ms: 0,
+        trim_end_ms: Some(5000),
+        fade_in_ms: 500,
+        fade_out_ms: 0,
+    };
+    let vol_baked = backend.sound_start_volume("aud", baked);
+    assert!(
+        (vol_baked - 0.4).abs() < 1e-5,
+        "expected 0.8 * 0.5 = 0.4 without double fade, got {vol_baked}"
+    );
+}
+
+#[test]
+fn m109_s4_video_audio_slice_offsets_midstream_and_ends_at_or_past_duration() {
+    // 10 seconds of 1000 Hz stereo PCM = 20,000 interleaved i16 samples.
+    let samples: Vec<i16> = (0..20_000).map(|i| (i % 1000) as i16).collect();
+    let pcm = crate::AudioPcm {
+        sample_rate: 1_000,
+        channels: 2,
+        samples,
+    };
+
+    // Mid-stream seek slices directly from 5000 ms (sample 10,000) without 0 ms samples.
+    let (mid_slice, mid_ms) = crate::video_audio_slice(&pcm, 5_000);
+    assert_eq!(mid_ms, 5_000);
+    assert_eq!(mid_slice.len(), 10_000);
+    assert_eq!(mid_slice[0], pcm.samples[10_000]);
+
+    // Seeking at or past duration produces an empty slice and duration effective_ms (never 0).
+    let (at_end_slice, at_end_ms) = crate::video_audio_slice(&pcm, 10_000);
+    assert!(at_end_slice.is_empty());
+    assert_eq!(at_end_ms, 10_000);
+
+    let (past_end_slice, past_end_ms) = crate::video_audio_slice(&pcm, 15_000);
+    assert!(past_end_slice.is_empty());
+    assert_eq!(past_end_ms, 10_000);
 }

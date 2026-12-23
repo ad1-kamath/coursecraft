@@ -529,6 +529,63 @@ fn master_now<C: VideoClock>(
     anchor_master_ms.saturating_add(delta)
 }
 
+/// Apply one drained `WorkerCmd::Seek(ms)` to the video worker state.
+///
+/// While playing, seeking at or past `duration` ends playback immediately
+/// instead of clamping to `duration - 1` and decoding a trailing frame.
+/// While paused (timeline scrub), decodes and publishes one frame at the target.
+#[cfg(any(not(target_arch = "wasm32"), test))]
+#[allow(clippy::too_many_arguments)]
+fn apply_worker_seek<D: VideoDecoder, C: VideoClock>(
+    decoder: &mut D,
+    shared: &Arc<std::sync::Mutex<WorkerState>>,
+    clock: &C,
+    duration: u64,
+    ms: u64,
+    playing: &mut bool,
+    position_ms: &mut u64,
+    last_pts: &mut Option<u64>,
+    anchor_master_ms: &mut u64,
+    anchor_clock_ms: &mut u64,
+    paused_seek: &mut Option<u64>,
+) {
+    if *playing && duration > 0 && ms >= duration {
+        *playing = false;
+        *position_ms = duration;
+        *last_pts = None;
+        *paused_seek = None;
+        if let Ok(mut state) = shared.lock() {
+            state.ended = true;
+            state.playing = false;
+            state.position_ms = Some(duration);
+        }
+        return;
+    }
+    let target = seek_target(ms, duration);
+    let _ = decoder.seek(target);
+    *position_ms = target;
+    *last_pts = None;
+    if *playing {
+        *anchor_master_ms = target;
+        *anchor_clock_ms = clock.now_ms();
+    }
+    if let Ok(mut state) = shared.lock() {
+        state.position_ms = Some(*position_ms);
+    }
+    if !*playing {
+        match publish_one_frame(decoder, shared, duration, position_ms) {
+            FrameOutcome::Published => *paused_seek = None,
+            FrameOutcome::Done => {
+                // Past the last frame: show the last frame instead of
+                // nothing, and stop retrying.
+                publish_last_frame(decoder, shared, duration, position_ms);
+                *paused_seek = None;
+            }
+            FrameOutcome::Retry => *paused_seek = Some(ms),
+        }
+    }
+}
+
 #[cfg(any(not(target_arch = "wasm32"), test))]
 pub(crate) fn run_video_worker<D: VideoDecoder, C: VideoClock>(
     mut decoder: D,
@@ -639,31 +696,20 @@ pub(crate) fn run_video_worker<D: VideoDecoder, C: VideoClock>(
                 paused_seek = Some(position_ms);
             }
         }
-        let drained_seek = pending_seek;
         if let Some(ms) = pending_seek {
-            let ms = seek_target(ms, duration);
-            let _ = decoder.seek(ms);
-            position_ms = ms;
-            last_pts = None;
-            if playing {
-                anchor_master_ms = ms;
-                anchor_clock_ms = clock.now_ms();
-            }
-            if let Ok(mut state) = shared.lock() {
-                state.position_ms = Some(position_ms);
-            }
-        }
-        if !playing && drained_seek.is_some() {
-            match publish_one_frame(&mut decoder, &shared, duration, &mut position_ms) {
-                FrameOutcome::Published => paused_seek = None,
-                FrameOutcome::Done => {
-                    // Past the last frame: show the last frame instead of
-                    // nothing, and stop retrying.
-                    publish_last_frame(&mut decoder, &shared, duration, &mut position_ms);
-                    paused_seek = None;
-                }
-                FrameOutcome::Retry => paused_seek = drained_seek,
-            }
+            apply_worker_seek(
+                &mut decoder,
+                &shared,
+                &clock,
+                duration,
+                ms,
+                &mut playing,
+                &mut position_ms,
+                &mut last_pts,
+                &mut anchor_master_ms,
+                &mut anchor_clock_ms,
+                &mut paused_seek,
+            );
         }
         if playing {
             playing = play_one_frame(
@@ -2034,30 +2080,29 @@ impl RodioBackend {
         self.start_video_audio(object, pcm, start_ms, !playing);
     }
 
-    /// Build a video track's sink from its whole decoded PCM at `start_ms`,
-    /// replacing (and so stopping) any sink the object had. A seek rebuilds
-    /// the sink here at the new offset instead of seeking the old one, so
-    /// sound queued before the seek is never heard after it.
+    /// Build a video track's sink from its decoded PCM starting at `start_ms`,
+    /// stopping any sink the object had first. Slicing from the frame-aligned
+    /// sample offset prevents 0 ms samples from leaking before a seek or pause
+    /// and lets an EOF seek end immediately instead of restarting at 0 ms.
     fn start_video_audio(&mut self, object: &str, pcm: Arc<AudioPcm>, start_ms: u64, paused: bool) {
+        if let Some(old) = self.tracks.remove(object) {
+            old.sink.stop();
+        }
         let Some(stream) = self.ensure_stream() else {
-            self.tracks.remove(object);
             return;
         };
         let sink = rodio::Sink::connect_new(stream.mixer());
-        let f32_samples = pcm_to_f32(&pcm.samples);
-        let source = rodio::buffer::SamplesBuffer::new(pcm.channels, pcm.sample_rate, f32_samples);
         sink.set_volume(self.effective_volume(object));
         sink.set_speed(self.rate);
-        sink.append(source);
-        let mut effective_ms = 0u64;
-        if sink
-            .try_seek(rodio_seek_duration(start_ms, self.rate))
-            .is_ok()
-        {
-            effective_ms = start_ms;
-        }
         if paused {
             sink.pause();
+        }
+        let (slice, effective_ms) = video_audio_slice(&pcm, start_ms);
+        if !slice.is_empty() {
+            let f32_samples = pcm_to_f32(slice);
+            let source =
+                rodio::buffer::SamplesBuffer::new(pcm.channels, pcm.sample_rate, f32_samples);
+            sink.append(source);
         }
         let clock = MediaClock::new(std::time::Instant::now(), effective_ms, self.rate, !paused);
         self.tracks.insert(
@@ -2104,17 +2149,55 @@ impl RodioBackend {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+/// Return the tail of `pcm.samples` starting at `start_ms` (frame-aligned)
+/// and the effective start timestamp in milliseconds. When `start_ms` is at
+/// or past the last whole frame, returns an empty slice so the sink ends
+/// immediately instead of restarting from 0 ms.
+pub(crate) fn video_audio_slice(pcm: &AudioPcm, start_ms: u64) -> (&[i16], u64) {
+    let offset =
+        sound::pcm_offset_for_ms(pcm.sample_rate, pcm.channels, pcm.samples.len(), start_ms);
+    let channels = usize::from(pcm.channels.max(1));
+    let usable_end = pcm.samples.len() - pcm.samples.len() % channels;
+    let slice = pcm.samples.get(offset..usable_end).unwrap_or(&[]);
+    let effective_ms = if slice.is_empty() && pcm.sample_rate > 0 {
+        let total_frames = usable_end / channels;
+        let duration_ms = u128::try_from(total_frames)
+            .unwrap_or(0)
+            .saturating_mul(1000)
+            / u128::from(pcm.sample_rate);
+        u64::try_from(duration_ms).unwrap_or(u64::MAX).min(start_ms)
+    } else {
+        start_ms
+    };
+    (slice, effective_ms)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 impl RodioBackend {
+    /// Initial sink volume for a `PcmSource` track: applies `fade_gains` when
+    /// the PCM envelope is flat (e.g. cut clips whose fades are driven in clip
+    /// time), and leaves it at `1.0` when the PCM source bakes its own fade.
+    pub(crate) fn sound_start_volume(&self, object: &str, fade: sound::FadeConfig) -> f32 {
+        let object_volume = self.object_volumes.get(object).copied().unwrap_or(1.0);
+        let fade_gain = if fade.fade_in_ms == 0 && fade.fade_out_ms == 0 {
+            self.fade_gains.get(object).copied().unwrap_or(1.0)
+        } else {
+            1.0
+        };
+        sanitize_volume(self.volume) * sanitize_volume(object_volume) * sanitize_volume(fade_gain)
+    }
+
     /// Play decoded `pcm` for `object` from `start_ms`, replacing (and so
     /// stopping) any sink the object had. A seek rebuilds the sink here at
     /// the new sample offset instead of seeking the old one.
     fn start_sound(&mut self, object: &str, src: &str, pcm: SoundPcm, start_ms: u64, paused: bool) {
-        let object_volume = self.object_volumes.get(object).copied().unwrap_or(1.0);
-        let volume = sanitize_volume(self.volume) * sanitize_volume(object_volume);
-        let rate = track_rate(object, self.rate);
         let fade = self.fade_configs.get(object).copied().unwrap_or_default();
+        let volume = self.sound_start_volume(object, fade);
+        let rate = track_rate(object, self.rate);
+        if let Some(old) = self.tracks.remove(object) {
+            old.sink.stop();
+        }
         let Some(stream) = self.ensure_stream() else {
-            self.tracks.remove(object);
             self.ended.push(object.to_string());
             return;
         };

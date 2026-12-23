@@ -5969,9 +5969,11 @@ impl<'c> Player<'c> {
             let trim = media_trim(obj);
             let map = clip_map_of(obj, None);
             let media_ms = file_at_clip_ms(&map, offset);
-            // `start_autoplay` already emits the mapped seek for a trimmed
-            // or cut object; plain untrimmed objects keep their seek here.
-            let autoplay_seeks = trim.is_some() || !map.is_plain();
+            // `start_autoplay` already emits (or holds) the mapped seek whenever
+            // `media_start_position` returns `Some` (any trimmed clip, or any
+            // audio/video starting past file time 0); untrimmed clips starting
+            // at 0 and Lottie animations keep their seek here.
+            let autoplay_seeks = !is_lottie && (trim.is_some() || media_ms > 0);
             match state {
                 Some(_) => {
                     // The seek repositions the element, so a kept end (from

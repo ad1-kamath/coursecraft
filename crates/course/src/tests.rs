@@ -3437,6 +3437,46 @@ fn m109_s1_cue_in_removed_part_warns_by_name_and_outside_trim_cut_warns() {
         "a cue exactly at a cut end is kept: {warnings:?}"
     );
 
+    // Fractional cue boundaries match runtime half-open `[start, end)` semantics.
+    let fractional_course = course_with_media(crate::ObjectKind::Video {
+        src: "clip.mp4".into(),
+        autoplay: false,
+        captions: None,
+        volume: 1.0,
+        trim: None,
+        cuts: vec![crate::MediaCut {
+            start_ms: 2000,
+            end_ms: 5000,
+        }],
+        splits: Vec::new(),
+        cues: vec![
+            cue("before_cut", "Before Cut", 1999.7),
+            cue("inside_cut_end", "Inside Cut End", 4999.7),
+        ],
+        poster: None,
+        compression: None,
+        new_window: false,
+        fade_in_ms: 0,
+        fade_out_ms: 0,
+        controls: crate::VideoControls::None,
+    });
+    let frac_warnings: Vec<String> = fractional_course
+        .validate()
+        .into_iter()
+        .filter(|i| i.severity == crate::Severity::Warning)
+        .map(|i| format!("{}: {}", i.path, i.message))
+        .collect();
+    assert!(
+        frac_warnings.iter().any(|w| w.contains("Inside Cut End")
+            && w.contains("removed part")
+            && w.contains("4999.7 ms")),
+        "a fractional cue at 4999.7 ms inside [2000, 5000) must warn: {frac_warnings:?}"
+    );
+    assert!(
+        !frac_warnings.iter().any(|w| w.contains("Before Cut")),
+        "a fractional cue at 1999.7 ms outside [2000, 5000) must not warn: {frac_warnings:?}"
+    );
+
     let course = course_with_media(crate::ObjectKind::Audio {
         src: "sound.wav".into(),
         autoplay: false,
