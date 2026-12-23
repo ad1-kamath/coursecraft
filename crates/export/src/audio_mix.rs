@@ -35,9 +35,19 @@ struct Voice {
     /// part contributes no samples and the voice jumps over it exactly,
     /// sample for sample, in the frame where it starts.
     map: ClipMap,
-    /// True when the clip has an explicit `trim.end_ms`, so the runtime's own
-    /// `ClipMap` governs ending (and looping) via `Input::MediaTime`.
+    /// True when the clip has an explicit `trim.end_ms` the decoded media
+    /// reaches, so the runtime's own `ClipMap` governs ending (and
+    /// looping) via `Input::MediaTime`.
     trim_end_managed: bool,
+}
+
+/// Whether the runtime governs a clip's end through its own clock: only
+/// when the decoded media actually reaches `trim.end_ms`. A file (or its
+/// sound track) that ends first never reports that time, so the exporter
+/// must end the clip at the file's end instead.
+pub(crate) fn trim_end_is_managed(trim: Option<Trim>, decoded_ms: u64) -> bool {
+    trim.and_then(|tr| tr.end_ms)
+        .is_some_and(|end| decoded_ms >= end)
 }
 
 /// File-time position of `voice` at export time `t`, advancing in clip
@@ -147,7 +157,6 @@ impl AudioMixer {
         trim: Option<Trim>,
         cuts: &[MediaCut],
     ) {
-        let trim_end_managed = trim.and_then(|tr| tr.end_ms).is_some();
         if let Some(voice) = self
             .voices
             .iter_mut()
@@ -158,7 +167,7 @@ impl AudioMixer {
             voice.start_t = t;
             voice.volume = sanitize_volume(volume);
             voice.map = ClipMap::new(trim, cuts, (pcm_ms > 0).then_some(pcm_ms));
-            voice.trim_end_managed = trim_end_managed;
+            voice.trim_end_managed = trim_end_is_managed(trim, pcm_ms);
             return;
         }
         self.voices.retain(|voice| voice.object != object);
@@ -166,6 +175,7 @@ impl AudioMixer {
             return;
         };
         let pcm_ms = ((samples.len() / 2) as u64).div_ceil(SAMPLES_PER_MS);
+        let trim_end_managed = trim_end_is_managed(trim, pcm_ms);
         let map = ClipMap::new(trim, cuts, (pcm_ms > 0).then_some(pcm_ms));
         self.voices.push(Voice {
             object: object.to_owned(),

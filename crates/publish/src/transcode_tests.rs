@@ -784,11 +784,15 @@ fn m109_s5_larger_encoded_result_is_used_for_cuts_only() {
     )
     .expect("builds");
     assert_eq!(
-        file(&files, "media/voice.wav")
-            .expect("larger kept")
+        file(&files, "media/voice-cc.wav")
+            .expect("larger kept under its own unused name")
             .bytes
             .len(),
         wav.len() + 64
+    );
+    assert!(
+        file(&files, "media/voice.wav").is_none(),
+        "the original is not shipped"
     );
     // Without cuts: the original is kept.
     let mut plain = minimal_course("Bigger plain");
@@ -1072,6 +1076,733 @@ fn m109_s5_failed_cut_publish_leaves_the_previous_package_untouched() {
     let left: Vec<_> = std::fs::read_dir(&dir).expect("read").collect();
     assert_eq!(left.len(), 1, "no partial file is left: {left:?}");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A fake transcoder whose output names the kept parts it was asked for,
+/// so each rendered file can be told apart by its contents.
+struct KeptBytes;
+
+impl MediaTranscoder for KeptBytes {
+    fn transcode(&self, job: &TranscodeJob<'_>) -> Result<Option<Encoded>, PublishError> {
+        let ext = match transcode::kind_of(job.role) {
+            Some(transcode::Kind::Video) => "mp4",
+            _ => "wav",
+        };
+        Ok(Some(Encoded {
+            bytes: format!("{:?}", job.kept_parts).into_bytes(),
+            ext,
+        }))
+    }
+}
+
+fn packaged_audio(packaged: &Course, object_id: &str) -> (String, Option<String>, usize, usize) {
+    for slide in packaged.scenes[0].slides.iter() {
+        for object in slide
+            .objects
+            .iter()
+            .chain(slide.layers.iter().flat_map(|l| &l.objects))
+        {
+            if object.id == object_id
+                && let coursecraft_course::ObjectKind::Audio {
+                    src,
+                    captions,
+                    cuts,
+                    splits,
+                    ..
+                } = &object.kind
+            {
+                return (src.clone(), captions.clone(), cuts.len(), splits.len());
+            }
+        }
+    }
+    panic!("audio object {object_id} not found in the published course");
+}
+
+#[test]
+fn m109_s6_two_objects_sharing_a_file_with_different_cuts_get_separate_files_and_no_original() {
+    let mut course = minimal_course("Two cuts, one file");
+    let slide = &mut course.scenes[0].slides[0];
+    slide.objects.push(object(serde_json::json!({
+        "id": "a1",
+        "kind": { "type": "audio", "src": "voice.wav",
+            "trim": { "start_ms": 0 }, "splits": [700],
+            "cuts": [{ "start_ms": 1000, "end_ms": 2000 }] },
+        "frame": { "x": 0, "y": 0, "w": 10, "h": 10 },
+        "timing": { "start_ms": 250, "end_ms": 4000 }
+    })));
+    slide.objects.push(audio_with(
+        "a2",
+        "voice.wav",
+        serde_json::json!({ "cuts": [{ "start_ms": 0, "end_ms": 1000 }] }),
+    ));
+    // A third object with the same removed parts as the first shares its file.
+    slide.objects.push(audio_with(
+        "a3",
+        "voice.wav",
+        serde_json::json!({ "cuts": [{ "start_ms": 1000, "end_ms": 2000 }] }),
+    ));
+    with_output(&mut course, Some(OutputQuality::preset(Preset::Original)));
+    let media = media_of(&[("voice.wav", ladder_wav())]);
+    let files = build_with(&course, &media, Some(&KeptBytes)).expect("builds");
+
+    assert!(
+        file(&files, "media/voice.wav").is_none(),
+        "the original must not ship"
+    );
+    let first = file(&files, "media/voice-cc.wav").expect("first rendered clip");
+    let second = file(&files, "media/voice-cc2.wav").expect("second rendered clip");
+    assert_eq!(
+        first.bytes.as_ref(),
+        b"[(0, Some(1000)), (2000, Some(3000))]"
+    );
+    assert_eq!(second.bytes.as_ref(), b"[(1000, Some(3000))]");
+
+    let packaged = packaged_course(&files);
+    let (src1, _, cuts1, splits1) = packaged_audio(&packaged, "a1");
+    let (src2, _, cuts2, _) = packaged_audio(&packaged, "a2");
+    let (src3, _, _, _) = packaged_audio(&packaged, "a3");
+    assert_eq!(src1, "voice-cc.wav");
+    assert_eq!(src2, "voice-cc2.wav");
+    assert_eq!(
+        src3, src1,
+        "objects with the same kept parts share the file"
+    );
+    assert_eq!(
+        (cuts1, splits1, cuts2),
+        (0, 0, 0),
+        "trim, cuts and splits are gone"
+    );
+    let obj1 = &packaged.scenes[0].slides[0].objects[0];
+    assert!(
+        matches!(
+            obj1.kind,
+            coursecraft_course::ObjectKind::Audio { trim: None, .. }
+        ),
+        "trim is gone from the published object"
+    );
+    assert_eq!(
+        obj1.timing,
+        coursecraft_course::Timing {
+            start_ms: 250,
+            end_ms: Some(4000)
+        },
+        "timing stays"
+    );
+}
+
+#[test]
+fn m109_s6_original_ships_when_a_plain_clip_resource_and_background_audio_still_need_it() {
+    let mut course = minimal_course("Original still needed");
+    let slide = &mut course.scenes[0].slides[0];
+    slide.objects.push(audio_with(
+        "cut",
+        "voice.wav",
+        serde_json::json!({ "cuts": [{ "start_ms": 1000, "end_ms": 2000 }] }),
+    ));
+    slide.objects.push(audio("plain", "voice.wav"));
+    course.resources.push(resource("r1", "voice.wav"));
+    course.background_audio = Some(coursecraft_course::BackgroundAudio {
+        src: "voice.wav".into(),
+        volume: 1.0,
+        looping: false,
+    });
+    with_output(&mut course, high());
+    let wav = ladder_wav();
+    let media = media_of(&[("voice.wav", wav.clone())]);
+    let files = build_with(&course, &media, Some(&KeptBytes)).expect("builds");
+
+    // The plain copy (kept parts empty in the fake output) and the
+    // download and background audio keep the original file itself.
+    assert_eq!(
+        file(&files, "media/voice.wav")
+            .expect("original")
+            .bytes
+            .as_ref(),
+        wav.as_slice()
+    );
+    assert_eq!(
+        file(&files, "media/voice-cc.wav")
+            .expect("plain rendered copy")
+            .bytes
+            .as_ref(),
+        b"[]"
+    );
+    assert!(
+        file(&files, "media/voice-cc2.wav")
+            .expect("cut copy")
+            .bytes
+            .as_ref()
+            == b"[(0, Some(1000)), (2000, Some(3000))]"
+    );
+    let packaged = packaged_course(&files);
+    let (plain_src, ..) = packaged_audio(&packaged, "plain");
+    let (cut_src, ..) = packaged_audio(&packaged, "cut");
+    assert_eq!(plain_src, "voice-cc.wav");
+    assert_eq!(cut_src, "voice-cc2.wav");
+    assert!(matches!(
+        &packaged.resources[0].target,
+        coursecraft_course::ResourceTarget::File { src } if src == "voice.wav"
+    ));
+    assert_eq!(
+        packaged.background_audio.as_ref().map(|b| b.src.as_str()),
+        Some("voice-cc.wav"),
+        "background audio plays the plain whole-file copy, as a shared re-encode already did"
+    );
+}
+
+#[test]
+fn m109_s6_published_course_matches_original_in_the_runtime() {
+    use coursecraft_course::{Event, Value};
+    use coursecraft_logic::{Effect, Input, Player};
+
+    let mut course = minimal_course("Runtime match");
+    course.variables = vec![
+        coursecraft_course::VariableDef {
+            name: "hits".into(),
+            value: Value::Number(0.0),
+        },
+        coursecraft_course::VariableDef {
+            name: "ended".into(),
+            value: Value::Number(0.0),
+        },
+    ];
+    course.scenes[0].slides[0].duration_ms = 60_000;
+    course.scenes[0].slides[0].objects.push(video_with(
+        "vid",
+        "clip.mp4",
+        serde_json::json!({
+            "autoplay": true,
+            "trim": { "start_ms": 500, "end_ms": 3500 },
+            "cuts": [{ "start_ms": 1500, "end_ms": 2500 }],
+            "cues": [
+                { "id": "before", "at_ms": 1000.0, "name": "Before" },
+                { "id": "in_cut", "at_ms": 2000.0, "name": "In Cut" },
+                { "id": "at_end", "at_ms": 2500.0, "name": "At Cut End" },
+                { "id": "after", "at_ms": 3000.0, "name": "After" },
+                { "id": "at_trim_end", "at_ms": 3500.0, "name": "At Trim End" }
+            ]
+        }),
+    ));
+    for cue in ["before", "in_cut", "at_end", "after", "at_trim_end"] {
+        course.scenes[0].slides[0].triggers.push(
+            serde_json::from_value(serde_json::json!({
+                "when": { "event": "cue_reached", "object": "vid", "cue": cue },
+                "action": { "action": "set_variable", "variable": "hits", "op": "add", "value": 1 }
+            }))
+            .expect("trigger"),
+        );
+    }
+    course.scenes[0].slides[0].triggers.push(
+        serde_json::from_value(serde_json::json!({
+            "when": { "event": "media_ends", "object": "vid" },
+            "action": { "action": "set_variable", "variable": "ended", "op": "add", "value": 1 }
+        }))
+        .expect("trigger"),
+    );
+    with_output(&mut course, Some(OutputQuality::preset(Preset::Original)));
+    let media = media_of(&[("clip.mp4", b"not really a video".to_vec())]);
+    let files = build_with(&course, &media, Some(&KeptBytes)).expect("builds");
+    assert!(
+        file(&files, "media/clip.mp4").is_none(),
+        "the original must not ship"
+    );
+    assert!(
+        file(&files, "media/clip-cc.mp4").is_some(),
+        "the rendered clip ships"
+    );
+
+    let packaged = packaged_course(&files);
+    let video = packaged.scenes[0].slides[0]
+        .objects
+        .iter()
+        .find_map(|o| match &o.kind {
+            coursecraft_course::ObjectKind::Video {
+                src,
+                trim,
+                cuts,
+                cues,
+                ..
+            } => Some((src.clone(), *trim, cuts.clone(), cues.clone())),
+            _ => None,
+        })
+        .expect("published video");
+    assert_eq!(video.0, "clip-cc.mp4");
+    assert_eq!(video.1, None, "trim is gone");
+    assert!(video.2.is_empty(), "cuts are gone");
+    let cue_times: Vec<(&str, f64)> = video.3.iter().map(|c| (c.id.as_str(), c.at_ms)).collect();
+    assert_eq!(
+        cue_times,
+        [
+            ("before", 500.0),
+            ("at_end", 1000.0),
+            ("after", 1500.0),
+            ("at_trim_end", 2000.0)
+        ],
+        "cues in removed parts are left out, the rest move to clip time"
+    );
+    let trigger_cues: Vec<&str> = packaged.scenes[0].slides[0]
+        .triggers
+        .iter()
+        .filter_map(|t| match &t.when {
+            Event::CueReached { cue, .. } => Some(cue.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        trigger_cues,
+        ["before", "at_end", "after", "at_trim_end"],
+        "the trigger for the removed cue goes with it"
+    );
+    assert!(
+        !packaged
+            .validate()
+            .iter()
+            .any(|i| i.severity == coursecraft_course::Severity::Error),
+        "the published course validates: {:?}",
+        packaged.validate()
+    );
+
+    // The same inputs, next to each other in the runtime: file times for
+    // the original, clip times for the published course.
+    let cue_ids = |fx: &[Effect]| -> Vec<String> {
+        fx.iter()
+            .filter_map(|e| match e {
+                Effect::CueReached { cue, .. } => Some(cue.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    let mut original_player = Player::new(&course).expect("original player");
+    original_player.handle(&Input::Start);
+    let mut original_cues = Vec::new();
+    for at_ms in [600.0, 1600.0, 2600.0, 3100.0] {
+        original_cues.extend(cue_ids(&original_player.handle(&Input::MediaTime {
+            object: "vid".into(),
+            at_ms,
+        })));
+    }
+    let mut published_player = Player::new(&packaged).expect("published player");
+    published_player.handle(&Input::Start);
+    let mut published_cues = Vec::new();
+    for at_ms in [100.0, 1100.0, 1600.0] {
+        published_cues.extend(cue_ids(&published_player.handle(&Input::MediaTime {
+            object: "vid".into(),
+            at_ms,
+        })));
+    }
+    assert_eq!(original_cues, ["before", "at_end", "after"]);
+    assert_eq!(published_cues, original_cues, "the same cues fire in both");
+    assert_eq!(
+        published_player.state().variables.get("hits"),
+        original_player.state().variables.get("hits")
+    );
+    // The end of the clip: the original ends at its trim end, the
+    // published clip at its file end; each fires media-ends once.
+    original_player.handle(&Input::MediaTime {
+        object: "vid".into(),
+        at_ms: 3500.0,
+    });
+    published_player.handle(&Input::MediaEnded {
+        object: "vid".into(),
+    });
+    assert_eq!(
+        published_player.state().variables.get("ended"),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        published_player.state().variables.get("ended"),
+        original_player.state().variables.get("ended")
+    );
+}
+
+#[test]
+fn m109_s6_captions_are_converted_per_kept_parts_and_shortened_at_cuts() {
+    let vtt = "WEBVTT - lesson\n\nSTYLE\n::cue { color: lime }\n\ncue-1\n\
+               00:00.500 --> 00:01.500 align:center line:90%\nHello one\n\n\
+               00:01.200 --> 00:02.800\nSpans the cut\n\n\
+               00:01.500 --> 00:01.900\nWholly inside\n\n\
+               00:02.500 --> 00:03.000\nAfter\n";
+    let mut course = minimal_course("Captions with cuts");
+    let slide = &mut course.scenes[0].slides[0];
+    slide.objects.push(audio_with(
+        "a1",
+        "voice.wav",
+        serde_json::json!({
+            "captions": "cap.vtt",
+            "cuts": [{ "start_ms": 1000, "end_ms": 2000 }]
+        }),
+    ));
+    slide.objects.push(audio_with(
+        "a2",
+        "voice.wav",
+        serde_json::json!({
+            "captions": "cap.vtt",
+            "cuts": [{ "start_ms": 0, "end_ms": 1500 }]
+        }),
+    ));
+    with_output(&mut course, Some(OutputQuality::preset(Preset::Original)));
+    let media = media_of(&[
+        ("voice.wav", ladder_wav()),
+        ("cap.vtt", vtt.as_bytes().to_vec()),
+    ]);
+    let files = build_with(&course, &media, Some(&KeptBytes)).expect("builds");
+    assert!(
+        file(&files, "media/cap.vtt").is_none(),
+        "the original captions do not ship"
+    );
+
+    let packaged = packaged_course(&files);
+    let (_, cap1, ..) = packaged_audio(&packaged, "a1");
+    let (_, cap2, ..) = packaged_audio(&packaged, "a2");
+    let cap1 = cap1.expect("a1 captions");
+    let cap2 = cap2.expect("a2 captions");
+    assert_ne!(
+        cap1, cap2,
+        "different kept parts get different caption files"
+    );
+    let text1 = String::from_utf8(
+        file(&files, &format!("media/{cap1}"))
+            .expect("a1 caption file")
+            .bytes
+            .to_vec(),
+    )
+    .expect("utf8");
+    let text2 = String::from_utf8(
+        file(&files, &format!("media/{cap2}"))
+            .expect("a2 caption file")
+            .bytes
+            .to_vec(),
+    )
+    .expect("utf8");
+    // a1 removes [1000, 2000): the first cue shortens to the cut, the
+    // spanning cue joins across it, the wholly-inside cue is left out.
+    assert!(
+        text1.contains("cue-1\n00:00:00.500 --> 00:00:01.000 align:center line:90%"),
+        "{text1}"
+    );
+    assert!(
+        text1.contains("00:00:01.000 --> 00:00:01.800\nSpans the cut"),
+        "{text1}"
+    );
+    assert!(
+        text1.contains("00:00:01.500 --> 00:00:02.000\nAfter"),
+        "{text1}"
+    );
+    assert!(!text1.contains("Wholly inside"), "{text1}");
+    assert!(
+        text1.contains("::cue { color: lime }"),
+        "styles stay: {text1}"
+    );
+    assert!(text1.contains("Hello one"), "text stays: {text1}");
+    // a2 removes [0, 1500): the first two cues are gone or start at 0.
+    assert!(!text2.contains("Hello one"), "{text2}");
+    assert!(
+        text2.contains("00:00:00.000 --> 00:00:01.300\nSpans the cut"),
+        "{text2}"
+    );
+    assert!(
+        text2.contains("00:00:01.000 --> 00:00:01.500\nAfter"),
+        "{text2}"
+    );
+    // The cue inside the first clip's removed part is kept here: this
+    // clip removes the head of the file, not that span.
+    assert!(
+        text2.contains("00:00:00.000 --> 00:00:00.400\nWholly inside"),
+        "{text2}"
+    );
+}
+
+#[test]
+fn m109_s6_manifest_and_every_standard_carry_the_rendered_file_not_the_original() {
+    let mut course = minimal_course("Standards");
+    course.scenes[0].slides[0].objects.push(audio_with(
+        "a1",
+        "voice.wav",
+        serde_json::json!({ "cuts": [{ "start_ms": 1000, "end_ms": 2000 }] }),
+    ));
+    with_output(&mut course, Some(OutputQuality::preset(Preset::Original)));
+    let media = media_of(&[("voice.wav", ladder_wav())]);
+    let json = course.to_json().expect("json");
+    let resolve = |src: &str| media.get(src).cloned();
+    let player = fake_player();
+    let standards = [
+        PackageStandard::Web,
+        PackageStandard::Scorm(Standard::Scorm12),
+        PackageStandard::Scorm(Standard::Scorm2004),
+        PackageStandard::Xapi(coursecraft_xapi::Flavor::Xapi),
+        PackageStandard::Xapi(coursecraft_xapi::Flavor::Cmi5),
+        PackageStandard::Lti,
+    ];
+    for standard in standards {
+        let input = PackageInput {
+            course: &course,
+            course_json: &json,
+            player_files: &player,
+            media: &resolve,
+            transcoder: Some(&KeptBytes),
+            progress: None,
+            cancel: None,
+        };
+        let files = build_package_standard_with_folders(&input, standard, &|_| None)
+            .expect("package builds");
+        assert!(file(&files, "media/voice-cc.wav").is_some(), "{standard:?}");
+        assert!(file(&files, "media/voice.wav").is_none(), "{standard:?}");
+        if let Some(manifest) = file(&files, "imsmanifest.xml") {
+            let text = String::from_utf8_lossy(&manifest.bytes);
+            assert!(text.contains("media/voice-cc.wav"), "{standard:?}: {text}");
+            assert!(!text.contains("media/voice.wav"), "{standard:?}: {text}");
+        }
+        let packaged = packaged_course(&files);
+        let (src, ..) = packaged_audio(&packaged, "a1");
+        assert_eq!(src, "voice-cc.wav", "{standard:?}");
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn m109_s6_second_publish_reuses_the_cache_for_rendered_clips() {
+    let dir = std::env::temp_dir().join(format!("coursecraft-s6-cache-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut course = minimal_course("Cache reuse");
+    course.scenes[0].slides[0].objects.push(audio_with(
+        "a1",
+        "voice.wav",
+        serde_json::json!({ "cuts": [{ "start_ms": 1000, "end_ms": 2000 }] }),
+    ));
+    with_output(&mut course, Some(OutputQuality::preset(Preset::Original)));
+    let media = media_of(&[("voice.wav", ladder_wav())]);
+    let cached = CachedTranscoder::new(&dir);
+    let first = build_with(&course, &media, Some(&cached)).expect("first publish");
+    let (hits1, misses1) = (cached.hits(), cached.misses());
+    assert!(misses1 >= 1, "the cut clip was encoded");
+    let second = build_with(&course, &media, Some(&cached)).expect("second publish");
+    assert_eq!(cached.misses(), misses1, "nothing is re-encoded");
+    assert!(cached.hits() > hits1, "the second publish hits the cache");
+    assert_eq!(first, second, "both packages are identical");
+    assert!(file(&second, "media/voice.m4a").is_some());
+    assert!(file(&second, "media/voice.wav").is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn m109_s6_estimate_counts_cut_clips_at_original_quality() {
+    let wav = ladder_wav();
+    let media = media_of(&[("voice.wav", wav.clone())]);
+    let resolve = |src: &str| media.get(src).cloned();
+    let original_q = OutputQuality::preset(Preset::Original);
+
+    let mut one = minimal_course("Estimate one");
+    one.scenes[0].slides[0].objects.push(audio_with(
+        "a1",
+        "voice.wav",
+        serde_json::json!({ "cuts": [{ "start_ms": 1000, "end_ms": 2000 }] }),
+    ));
+    let (orig, est) = estimate_package(&one, &resolve, &original_q);
+    assert_eq!(orig, wav.len() as u64);
+    assert!(
+        est < orig / 2,
+        "a clip with a removed third estimates below the original even at Original: {est} of {orig}"
+    );
+
+    let mut two = minimal_course("Estimate two");
+    two.scenes[0].slides[0].objects.push(audio_with(
+        "a1",
+        "voice.wav",
+        serde_json::json!({ "cuts": [{ "start_ms": 1000, "end_ms": 2000 }] }),
+    ));
+    two.scenes[0].slides[0].objects.push(audio_with(
+        "a2",
+        "voice.wav",
+        serde_json::json!({ "cuts": [{ "start_ms": 0, "end_ms": 1500 }] }),
+    ));
+    let (_, est_two) = estimate_package(&two, &resolve, &original_q);
+    assert!(
+        est_two > est,
+        "each distinct rendered clip counts: {est_two} with two sets of cuts, {est} with one"
+    );
+}
+
+#[test]
+fn m109_s6_hostile_cuts_convert_safely_in_the_published_course() {
+    let recorded: std::sync::Mutex<Vec<Vec<(u64, Option<u64>)>>> =
+        std::sync::Mutex::new(Vec::new());
+    struct Recorder<'a>(&'a std::sync::Mutex<Vec<Vec<(u64, Option<u64>)>>>);
+    impl MediaTranscoder for Recorder<'_> {
+        fn transcode(&self, job: &TranscodeJob<'_>) -> Result<Option<Encoded>, PublishError> {
+            if let Ok(mut seen) = self.0.lock() {
+                seen.push(job.kept_parts.to_vec());
+            }
+            Ok(Some(Encoded {
+                bytes: vec![3u8; 8],
+                ext: match transcode::kind_of(job.role) {
+                    Some(transcode::Kind::Video) => "mp4",
+                    _ => "wav",
+                },
+            }))
+        }
+    }
+    let mut course = minimal_course("Hostile cuts");
+    course.scenes[0].slides[0].objects.push(audio_with(
+        "a1",
+        "voice.wav",
+        serde_json::json!({
+            "trim": { "start_ms": 500 },
+            "cuts": [
+                { "start_ms": 2500, "end_ms": 999_999 },
+                { "start_ms": 1000, "end_ms": 1500 },
+                { "start_ms": 1200, "end_ms": 2000 },
+                { "start_ms": 2000, "end_ms": 1000 },
+                { "start_ms": 0, "end_ms": 0 },
+                { "start_ms": 0, "end_ms": 18446744073709551615u64 }
+            ]
+        }),
+    ));
+    course.scenes[0].slides[0].objects.push(video_with(
+        "v1",
+        "clip.mp4",
+        serde_json::json!({
+            "trim": { "start_ms": 500, "end_ms": 3500 },
+            "cuts": [{ "start_ms": 1000, "end_ms": 2000 }],
+            "cues": [
+                { "id": "huge", "at_ms": 1e30, "name": "Huge" },
+                { "id": "gone", "at_ms": 1500.0, "name": "Gone" },
+                { "id": "ok", "at_ms": 2200.0, "name": "Ok" }
+            ]
+        }),
+    ));
+    for cue in ["huge", "gone", "ok"] {
+        course.scenes[0].slides[0].triggers.push(
+            serde_json::from_value(serde_json::json!({
+                "when": { "event": "cue_reached", "object": "v1", "cue": cue },
+                "action": { "action": "set_variable", "variable": "x", "value": 1 }
+            }))
+            .expect("trigger"),
+        );
+    }
+    course.variables.push(coursecraft_course::VariableDef {
+        name: "x".into(),
+        value: coursecraft_course::Value::Number(0.0),
+    });
+    with_output(&mut course, Some(OutputQuality::preset(Preset::Original)));
+    let media = media_of(&[("voice.wav", ladder_wav()), ("clip.mp4", b"junk".to_vec())]);
+    // The whole-file cut on the audio leaves nothing to keep after the
+    // earlier cuts are merged over the trim window... it covers the
+    // window, so publishing must stop naming the clip instead.
+    let recorder = Recorder(&recorded);
+    let err = build_with(&course, &media, Some(&recorder)).expect_err("nothing kept stops");
+    assert!(
+        matches!(&err, PublishError::CutEncode { src, .. } if src == "voice.wav"),
+        "{err:?}"
+    );
+
+    // Without the whole-file cut the hostile remainder converts cleanly.
+    course.scenes[0].slides[0].objects[0] = audio_with(
+        "a1",
+        "voice.wav",
+        serde_json::json!({
+            "trim": { "start_ms": 500 },
+            "cuts": [
+                { "start_ms": 2500, "end_ms": 999_999 },
+                { "start_ms": 1000, "end_ms": 1500 },
+                { "start_ms": 1200, "end_ms": 2000 },
+                { "start_ms": 2000, "end_ms": 1000 },
+                { "start_ms": 0, "end_ms": 0 }
+            ]
+        }),
+    );
+    let files = build_with(&course, &media, Some(&recorder)).expect("builds");
+    let seen = recorded.lock().expect("lock").clone();
+    assert!(
+        seen.iter()
+            .any(|kept| kept == &[(500, Some(1000)), (2000, Some(2500))]),
+        "unsorted, overlapping and past-the-end cuts merge and clamp: {seen:?}"
+    );
+    let packaged = packaged_course(&files);
+    assert!(
+        !packaged
+            .validate()
+            .iter()
+            .any(|i| i.severity == coursecraft_course::Severity::Error),
+        "the published course validates: {:?}",
+        packaged.validate()
+    );
+    let video = packaged.scenes[0].slides[0]
+        .objects
+        .iter()
+        .find_map(|o| match &o.kind {
+            coursecraft_course::ObjectKind::Video { cues, .. } => Some(cues.clone()),
+            _ => None,
+        })
+        .expect("published video");
+    assert_eq!(video.len(), 1, "hostile and removed cues are left out");
+    assert_eq!(video[0].id, "ok");
+    assert_eq!(video[0].at_ms, 700.0);
+}
+
+#[test]
+fn m109_s6_cuts_on_layers_masters_and_bank_slides_render_too() {
+    let audio = |id: &str, src: &str| -> serde_json::Value {
+        serde_json::json!({
+            "id": id,
+            "kind": { "type": "audio", "src": src,
+                "cuts": [{ "start_ms": 1000, "end_ms": 2000 }] },
+            "frame": { "x": 0, "y": 0, "w": 10, "h": 10 }
+        })
+    };
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1, "id": "containers", "title": "Containers",
+            "slide_size": { "w": 400, "h": 300 },
+            "scenes": [{ "id": "sc", "title": "Scene", "slides": [{
+                "id": "s1", "title": "Slide", "duration_ms": 5000,
+                "objects": [],
+                "layers": [{ "id": "l1", "name": "Layer", "objects": [audio("lay", "layer.wav")] }]
+            }]}],
+            "masters": [{
+                "id": "m1", "title": "Master", "duration_ms": 5000,
+                "objects": [audio("mast", "master.wav")]
+            }],
+            "banks": [{
+                "id": "b1", "title": "Bank",
+                "slides": [{
+                    "id": "bs1", "title": "Bank Slide", "duration_ms": 5000,
+                    "objects": [audio("bank", "bank.wav")]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("course parses");
+    let wav = ladder_wav();
+    let media = media_of(&[
+        ("layer.wav", wav.clone()),
+        ("master.wav", wav.clone()),
+        ("bank.wav", wav),
+    ]);
+    let files = build_with(&course, &media, Some(&KeptBytes)).expect("builds");
+    for stem in ["layer", "master", "bank"] {
+        assert!(
+            file(&files, &format!("media/{stem}-cc.wav")).is_some(),
+            "{stem} rendered"
+        );
+        assert!(
+            file(&files, &format!("media/{stem}.wav")).is_none(),
+            "{stem} original gone"
+        );
+    }
+    let packaged = packaged_course(&files);
+    let layer_src = &packaged.scenes[0].slides[0].layers[0].objects[0].kind;
+    assert!(
+        matches!(layer_src, coursecraft_course::ObjectKind::Audio { src, .. } if src == "layer-cc.wav")
+    );
+    let master_src = &packaged.masters[0].objects[0].kind;
+    assert!(
+        matches!(master_src, coursecraft_course::ObjectKind::Audio { src, .. } if src == "master-cc.wav")
+    );
+    let bank_src = &packaged.banks[0].slides[0].objects[0].kind;
+    assert!(
+        matches!(bank_src, coursecraft_course::ObjectKind::Audio { src, .. } if src == "bank-cc.wav")
+    );
 }
 
 #[test]

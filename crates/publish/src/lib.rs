@@ -721,53 +721,6 @@ fn font_licences(course: &Course, media: &dyn Fn(&str) -> Option<Arc<[u8]>>) -> 
         .collect()
 }
 
-/// The kept parts of a clip with removed parts, and where it is used.
-struct CutParts {
-    kept: Vec<(u64, Option<u64>)>,
-    has_cuts: bool,
-    label: String,
-}
-
-impl CutParts {
-    fn plain() -> Self {
-        Self {
-            kept: Vec::new(),
-            has_cuts: false,
-            label: String::new(),
-        }
-    }
-}
-
-/// Why a file with removed parts cannot be published as it is, when it
-/// cannot: used with different removed parts, or not encodable as the
-/// kind of media it is.
-fn cut_entry_error(
-    src: &str,
-    cuts: Option<&transcode::CutInfo>,
-    conflict: bool,
-    role_is_none: bool,
-    in_web: bool,
-) -> Option<PublishError> {
-    let label = || cuts.map_or_else(|| "the slide it is used on".to_owned(), |c| c.label.clone());
-    if conflict {
-        return Some(PublishError::CutEncode {
-            src: src.to_owned(),
-            slide: label(),
-            reason: "it is used with different removed parts on different slides, and each \
-                     set of removed parts needs its own file"
-                .to_owned(),
-        });
-    }
-    if role_is_none && cuts.is_some() && !in_web {
-        return Some(PublishError::CutEncode {
-            src: src.to_owned(),
-            slide: label(),
-            reason: "this publisher cannot encode it without the removed parts".to_owned(),
-        });
-    }
-    None
-}
-
 /// The encoded result for one file: a larger result is kept for a clip
 /// with cuts, another clip's original stays when it is not smaller, and
 /// a clip with cuts that produced no file is an error.
@@ -800,24 +753,9 @@ fn slide_or_default(label: &str) -> String {
     }
 }
 
-/// Why an encoded clip with cuts cannot ship when no file name is free.
-fn no_name_error(has_cuts: bool, src: &str, slide_label: &str) -> Option<PublishError> {
-    has_cuts.then(|| PublishError::CutEncode {
-        src: src.to_owned(),
-        slide: slide_or_default(slide_label),
-        reason: "no free file name was found for the encoded clip".to_owned(),
-    })
-}
-
-/// The kept parts of a clip with removed parts, from the course's one
-/// time map over the file's declared length.
-fn cut_kept_parts(
-    src: &str,
-    bytes: &Arc<[u8]>,
-    role: MediaRole,
-    info: &transcode::CutInfo,
-) -> Result<CutParts, PublishError> {
-    let file_ms = match transcode::kind_of(role) {
+/// The declared length of a media file in milliseconds, from its headers.
+fn probe_file_ms(src: &str, bytes: &Arc<[u8]>, kind: Option<transcode::Kind>) -> Option<u64> {
+    match kind {
         Some(transcode::Kind::Audio) => {
             coursecraft_codecs::header_duration_ms(bytes, transcode::extension(src).as_deref())
                 .ok()
@@ -828,26 +766,492 @@ fn cut_kept_parts(
             .filter(|s| s.is_finite() && *s > 0.0)
             .map(|s| (s * 1000.0).round() as u64),
         _ => None,
-    };
-    let map = coursecraft_course::ClipMap::new(info.trim, &info.cuts, file_ms);
-    let kept: Vec<(u64, Option<u64>)> = map
-        .kept_parts()
-        .iter()
-        .map(|p| (p.start_ms, p.end_ms))
-        .collect();
-    if !map.is_plain() && kept.is_empty() {
-        return Err(PublishError::CutEncode {
-            src: src.to_owned(),
-            slide: info.label.clone(),
-            reason: "the removed parts leave nothing of the clip to keep".to_owned(),
-        });
     }
-    let has = !map.is_plain();
-    Ok(CutParts {
-        kept: if has { kept } else { Vec::new() },
-        has_cuts: has,
-        label: info.label.clone(),
-    })
+}
+
+/// The kept parts of a clip in file time, as the time map reports them.
+type KeptParts = Vec<(u64, Option<u64>)>;
+
+/// Converted caption file names by `(caption file, kept parts)`.
+type CaptionNames = HashMap<(String, KeptParts), String>;
+
+/// Where one audio or video object sits, for matching it to the same
+/// object in the published course: its slide, its layer (`None` for the
+/// base layer) and its own id.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct ClipKey {
+    slide_id: String,
+    layer_id: Option<String>,
+    object_id: String,
+}
+
+/// One audio or video object that uses a media file, as collected before
+/// the file lengths (and so the kept parts) are known.
+struct ClipUseRaw<'c> {
+    key: ClipKey,
+    src: &'c str,
+    role: MediaRole,
+    owner: MediaOwner<'c>,
+    trim: Option<coursecraft_course::Trim>,
+    cuts: Vec<coursecraft_course::MediaCut>,
+    captions: Option<String>,
+    has_splits: bool,
+    label: String,
+}
+
+/// One audio or video object that uses a media file, with its kept parts
+/// and effective quality resolved.
+#[derive(Clone)]
+struct ClipUse {
+    key: ClipKey,
+    src: String,
+    role: MediaRole,
+    kept: KeptParts,
+    has_cuts: bool,
+    quality: OutputQuality,
+    map: coursecraft_course::ClipMap,
+    captions: Option<String>,
+    label: String,
+}
+
+/// One distinct rendered clip: a source file with one set of kept parts at
+/// one effective quality. Objects that agree on all three share the file.
+struct ClipVariant {
+    role: MediaRole,
+    kept: KeptParts,
+    quality: OutputQuality,
+    label: String,
+    keys: Vec<ClipKey>,
+}
+
+/// One distinct converted caption file: a caption file with one set of
+/// kept parts from the clip that uses it.
+struct CaptionVariant {
+    kept: KeptParts,
+    map: coursecraft_course::ClipMap,
+    label: String,
+}
+
+/// Convert one video cue time (file time) to clip time for the published
+/// course. A cue inside a removed part is left out (`None`); a cue before
+/// the trim start snaps to the start of the clip, as it fires there in the
+/// original; a cue past a finite clip end never fires.
+fn convert_cue_ms(map: &coursecraft_course::ClipMap, at_ms: f64) -> Option<f64> {
+    if !at_ms.is_finite() || at_ms < 0.0 {
+        return Some(0.0);
+    }
+    if map.removed_at_f64(at_ms).is_some() {
+        return None;
+    }
+    let whole = at_ms.floor();
+    let frac = at_ms - whole;
+    let whole_ms = whole as u64;
+    map.file_to_clip_ms(whole_ms)
+        .map(|clip_ms| clip_ms as f64 + frac)
+        .or_else(|| (at_ms < map.effective_start_ms() as f64).then_some(frac))
+}
+
+/// The clip-time interval of `[start_ms, end_ms)` in file time: the kept
+/// segments joined in clip time, so a span over a removed part shortens by
+/// the removed overlap and a span wholly removed leaves nothing.
+fn convert_span_ms(
+    map: &coursecraft_course::ClipMap,
+    start_ms: u64,
+    end_ms: u64,
+) -> Option<(u64, u64)> {
+    let mut first: Option<u64> = None;
+    let mut last: Option<u64> = None;
+    for part in map.kept_parts() {
+        let seg_start = start_ms.max(part.start_ms);
+        let seg_end = part.end_ms.map_or(end_ms, |end| end_ms.min(end));
+        if seg_start >= seg_end {
+            continue;
+        }
+        let clip_start = map
+            .file_to_clip_ms(seg_start)
+            .or_else(|| map.file_to_clip_snapped_ms(seg_start))?;
+        let clip_end = map.file_to_clip_snapped_ms(seg_end)?;
+        if first.is_none() {
+            first = Some(clip_start);
+        }
+        last = Some(clip_end);
+    }
+    match (first, last) {
+        (Some(start), Some(end)) if start < end => Some((start, end)),
+        _ => None,
+    }
+}
+
+/// One WebVTT timestamp (`mm:ss.mmm` or `hh:mm:ss.mmm`) in milliseconds.
+fn parse_vtt_timestamp(raw: &str) -> Option<u64> {
+    let (clock, millis) = raw.split_once('.')?;
+    if millis.len() != 3 || !millis.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let millis: u64 = millis.parse().ok()?;
+    let fields: Vec<&str> = clock.split(':').collect();
+    let (hours, minutes, seconds): (&str, &str, &str) = match fields.as_slice() {
+        [minutes, seconds] => ("0", minutes, seconds),
+        [hours, minutes, seconds] => (hours, minutes, seconds),
+        _ => return None,
+    };
+    let num = |f: &str| -> Option<u64> {
+        (!f.is_empty() && f.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| f.parse().ok())
+            .flatten()
+    };
+    let minutes = num(minutes)?;
+    let seconds = num(seconds)?;
+    if minutes > 59 || seconds > 59 {
+        return None;
+    }
+    num(hours)?
+        .checked_mul(3_600_000)?
+        .checked_add(minutes.checked_mul(60_000)?)?
+        .checked_add(seconds.checked_mul(1_000)?)?
+        .checked_add(millis)
+}
+
+/// A WebVTT timestamp for `ms`, always `hh:mm:ss.mmm`.
+fn format_vtt_timestamp(ms: u64) -> String {
+    format!(
+        "{:02}:{:02}:{:02}.{:03}",
+        ms / 3_600_000,
+        ms / 60_000 % 60,
+        ms / 1_000 % 60,
+        ms % 1_000
+    )
+}
+
+/// What publishing a clip does to one caption block.
+enum CaptionBlock {
+    /// The block with its timing line rewritten.
+    Kept(Vec<String>),
+    /// A readable cue whose span leaves nothing of the clip: left out.
+    Dropped,
+    /// No readable timing (a note, a style, a malformed cue): unchanged.
+    Unchanged,
+}
+
+/// Rewrite one caption block for the published clip: only the two
+/// timestamps on its timing line change, so identifiers, cue settings and
+/// every other line stay as they are.
+fn convert_caption_block(lines: &[&str], map: &coursecraft_course::ClipMap) -> CaptionBlock {
+    // Notes, styles and regions are not cues, even when their text holds
+    // an arrow: they stay exactly as they are.
+    if let Some(first) = lines.first().map(|l| l.trim_start())
+        && (first == "NOTE"
+            || first.starts_with("NOTE ")
+            || first.starts_with("NOTE\t")
+            || first == "STYLE"
+            || first == "REGION")
+    {
+        return CaptionBlock::Unchanged;
+    }
+    let Some(timing_at) = lines.iter().position(|line| line.contains("-->")) else {
+        return CaptionBlock::Unchanged;
+    };
+    let Some(line) = lines.get(timing_at).copied() else {
+        return CaptionBlock::Unchanged;
+    };
+    let Some(arrow) = line.find("-->") else {
+        return CaptionBlock::Unchanged;
+    };
+    // The start timestamp is the last token before `-->`, the end
+    // timestamp the first token after it; everything else on the line
+    // (spacing, the arrow, and any settings after the end time) is kept
+    // verbatim by rebuilding the line from its untouched slices.
+    let (before, after) = line.split_at(arrow);
+    let start_end = before.trim_end().len();
+    let start_begin = before[..start_end]
+        .char_indices()
+        .rev()
+        .find(|(_, c)| c.is_whitespace())
+        .map_or(0, |(i, c)| i + c.len_utf8());
+    let after_arrow = after.get(3..).unwrap_or_default();
+    let end_begin = arrow + 3 + (after_arrow.len() - after_arrow.trim_start().len());
+    let end_rest = line.get(end_begin..).unwrap_or_default();
+    let end_len = end_rest.find(char::is_whitespace).unwrap_or(end_rest.len());
+    let end_end = end_begin + end_len;
+    let (Some(start_raw), Some(end_raw)) = (
+        line.get(start_begin..start_end),
+        line.get(end_begin..end_end),
+    ) else {
+        return CaptionBlock::Unchanged;
+    };
+    let (Some(start_ms), Some(end_ms)) =
+        (parse_vtt_timestamp(start_raw), parse_vtt_timestamp(end_raw))
+    else {
+        return CaptionBlock::Unchanged;
+    };
+    let Some((clip_start, clip_end)) = convert_span_ms(map, start_ms, end_ms) else {
+        return CaptionBlock::Dropped;
+    };
+    let mut out: Vec<String> = lines.iter().map(|l| (*l).to_owned()).collect();
+    let new_line = format!(
+        "{}{}{}{}{}",
+        line.get(..start_begin).unwrap_or_default(),
+        format_vtt_timestamp(clip_start),
+        // Everything between the timestamps (the arrow and its spacing)
+        // stays as it was.
+        line.get(start_end..end_begin).unwrap_or(" --> "),
+        format_vtt_timestamp(clip_end),
+        line.get(end_end..).unwrap_or_default()
+    );
+    if let Some(slot) = out.get_mut(timing_at) {
+        *slot = new_line;
+    }
+    CaptionBlock::Kept(out)
+}
+
+/// Convert a caption file for a published clip: cue times move to clip
+/// time, a cue spanning a removed part is shortened, one wholly inside is
+/// left out, and identifiers, settings, styles, notes and text stay as
+/// they are. A file with no readable timing line ships unchanged.
+fn convert_captions(bytes: &[u8], map: &coursecraft_course::ClipMap) -> Vec<u8> {
+    let decoded = String::from_utf8_lossy(bytes).into_owned();
+    let (bom, text) = match decoded.strip_prefix('\u{feff}') {
+        Some(rest) => ("\u{feff}", rest),
+        None => ("", decoded.as_str()),
+    };
+    let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+    let mut out = String::from(bom);
+    let mut first_block = true;
+    for block in normalized.split("\n\n") {
+        if block.is_empty() {
+            continue;
+        }
+        let lines: Vec<&str> = block.lines().collect();
+        if first_block {
+            // The WEBVTT header block (with any metadata lines) is kept
+            // verbatim; it carries no cue timing of its own.
+            first_block = false;
+            out.push_str(block);
+            out.push_str("\n\n");
+            continue;
+        }
+        match convert_caption_block(&lines, map) {
+            CaptionBlock::Kept(kept) => {
+                out.push_str(&kept.join("\n"));
+                out.push_str("\n\n");
+            }
+            CaptionBlock::Dropped => {}
+            CaptionBlock::Unchanged => {
+                out.push_str(block);
+                out.push_str("\n\n");
+            }
+        }
+    }
+    out.into_bytes()
+}
+
+/// Rewrite the published course for the rendered clips, object by object:
+/// a clip with removed parts points at its rendered file with its trim,
+/// removed parts and split points gone and its cue times in clip time;
+/// split points are removed from every audio and video object; a plain
+/// clip keeps the name the plain re-encode gave it. Triggers that name a
+/// cue left out with a removed part are removed too, so the published
+/// course still validates (a trigger naming a missing cue is an error,
+/// and a disabled one is still checked).
+fn rewrite_published_clips(
+    course_json: &str,
+    uses: &HashMap<ClipKey, ClipUse>,
+    variant_names: &HashMap<ClipKey, String>,
+    caption_names: &CaptionNames,
+    renamed: &HashMap<String, String>,
+) -> Result<String, PublishError> {
+    let mut published =
+        Course::from_json(course_json).map_err(|e| PublishError::CourseJson(e.to_string()))?;
+    let mut removed_cues: HashMap<(String, String), std::collections::HashSet<String>> =
+        HashMap::new();
+    let slides: Vec<&mut coursecraft_course::Slide> = published
+        .scenes
+        .iter_mut()
+        .flat_map(|scene| scene.slides.iter_mut())
+        .chain(published.masters.iter_mut())
+        .chain(
+            published
+                .banks
+                .iter_mut()
+                .flat_map(|bank| bank.slides.iter_mut()),
+        )
+        .collect();
+    for slide in slides {
+        let slide_id = slide.id.clone();
+        for object in &mut slide.objects {
+            let key = ClipKey {
+                slide_id: slide_id.clone(),
+                layer_id: None,
+                object_id: object.id.clone(),
+            };
+            rewrite_clip_object(
+                object,
+                &key,
+                uses,
+                variant_names,
+                caption_names,
+                renamed,
+                &mut removed_cues,
+            );
+        }
+        for layer in &mut slide.layers {
+            let layer_id = layer.id.clone();
+            for object in &mut layer.objects {
+                let key = ClipKey {
+                    slide_id: slide_id.clone(),
+                    layer_id: Some(layer_id.clone()),
+                    object_id: object.id.clone(),
+                };
+                rewrite_clip_object(
+                    object,
+                    &key,
+                    uses,
+                    variant_names,
+                    caption_names,
+                    renamed,
+                    &mut removed_cues,
+                );
+            }
+        }
+        retain_live_cue_triggers(&mut slide.triggers, &slide_id, &removed_cues);
+        for layer in &mut slide.layers {
+            retain_live_cue_triggers(&mut layer.triggers, &slide_id, &removed_cues);
+        }
+    }
+    published
+        .to_json_compact()
+        .map_err(|e| PublishError::CourseJson(e.to_string()))
+}
+
+/// Drop triggers whose cue was left out with a removed part on this slide.
+fn retain_live_cue_triggers(
+    triggers: &mut Vec<coursecraft_course::Trigger>,
+    slide_id: &str,
+    removed_cues: &HashMap<(String, String), std::collections::HashSet<String>>,
+) {
+    triggers.retain(|trigger| {
+        !matches!(
+            &trigger.when,
+            coursecraft_course::Event::CueReached { object, cue }
+                if removed_cues
+                    .get(&(slide_id.to_owned(), object.clone()))
+                    .is_some_and(|gone| gone.contains(cue))
+        )
+    });
+}
+
+/// Rewrite one audio or video object in the published course; other
+/// objects are untouched.
+#[allow(clippy::too_many_arguments)]
+fn rewrite_clip_object(
+    object: &mut coursecraft_course::Object,
+    key: &ClipKey,
+    uses: &HashMap<ClipKey, ClipUse>,
+    variant_names: &HashMap<ClipKey, String>,
+    caption_names: &CaptionNames,
+    renamed: &HashMap<String, String>,
+    removed_cues: &mut HashMap<(String, String), std::collections::HashSet<String>>,
+) {
+    // Split points are authoring-only and leave every published object,
+    // placeholders included; a placeholder is in no clip use, so nothing
+    // else about it is rewritten.
+    match &mut object.kind {
+        coursecraft_course::ObjectKind::Audio {
+            src,
+            trim,
+            cuts,
+            splits,
+            captions,
+            ..
+        } => {
+            splits.clear();
+            rewrite_clip_fields(
+                src,
+                trim,
+                cuts,
+                captions,
+                key,
+                uses,
+                variant_names,
+                caption_names,
+                renamed,
+            );
+        }
+        coursecraft_course::ObjectKind::Video {
+            src,
+            trim,
+            cuts,
+            splits,
+            captions,
+            cues,
+            ..
+        } => {
+            splits.clear();
+            rewrite_clip_fields(
+                src,
+                trim,
+                cuts,
+                captions,
+                key,
+                uses,
+                variant_names,
+                caption_names,
+                renamed,
+            );
+            if let Some(u) = uses.get(key)
+                && u.has_cuts
+            {
+                let mut kept_cues = Vec::with_capacity(cues.len());
+                for cue in cues.drain(..) {
+                    match convert_cue_ms(&u.map, cue.at_ms) {
+                        Some(at_ms) => kept_cues.push(coursecraft_course::Cue { at_ms, ..cue }),
+                        None => {
+                            removed_cues
+                                .entry((key.slide_id.clone(), key.object_id.clone()))
+                                .or_default()
+                                .insert(cue.id);
+                        }
+                    }
+                }
+                *cues = kept_cues;
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The shared audio/video rewrite: a clip with removed parts points at its
+/// rendered file without trim or removed parts and with its converted
+/// captions; a plain clip takes the plain re-encode's name, if any.
+#[allow(clippy::too_many_arguments)]
+fn rewrite_clip_fields(
+    src: &mut String,
+    trim: &mut Option<coursecraft_course::Trim>,
+    cuts: &mut Vec<coursecraft_course::MediaCut>,
+    captions: &mut Option<String>,
+    key: &ClipKey,
+    uses: &HashMap<ClipKey, ClipUse>,
+    variant_names: &HashMap<ClipKey, String>,
+    caption_names: &CaptionNames,
+    renamed: &HashMap<String, String>,
+) {
+    let Some(u) = uses.get(key) else {
+        return;
+    };
+    if u.has_cuts {
+        if let Some(name) = variant_names.get(key) {
+            name.clone_into(src);
+        }
+        *trim = None;
+        cuts.clear();
+        if let Some(cap) = captions
+            && let Some(name) = caption_names.get(&(cap.clone(), u.kept.clone()))
+        {
+            cap.clone_from(name);
+        }
+    } else if let Some(name) = renamed.get(src.as_str()) {
+        name.clone_into(src);
+    }
 }
 
 /// The fraction of the reported publish progress that transcoding spans.
@@ -858,6 +1262,374 @@ fn transcode_share(work_bytes: f64, zip_bytes: f64) -> f32 {
     } else {
         0.0
     }
+}
+
+/// The clip uses resolved against the collected files: per-object uses,
+/// distinct rendered clips and caption conversions per source file, and
+/// whether each file's own path must still ship.
+struct ResolvedClips {
+    uses_by_key: HashMap<ClipKey, ClipUse>,
+    variants_by_src: HashMap<String, Vec<ClipVariant>>,
+    caption_variants_by_src: HashMap<String, Vec<CaptionVariant>>,
+    plain_needed_by_src: HashMap<String, bool>,
+    any_splits: bool,
+}
+
+/// Resolve every clip object's kept parts from the one time map over its
+/// file's declared length. A clip inside a web folder or with a remote
+/// source is not packaged as a file of its own and is left out (it ships
+/// as it is, as before).
+#[allow(clippy::too_many_arguments)]
+fn resolve_clip_uses(
+    raw_uses: &[ClipUseRaw<'_>],
+    bytes_by_src: &HashMap<&str, Arc<[u8]>>,
+    entry_srcs: &[&str],
+    ref_clips: &HashMap<&str, Vec<Option<ClipKey>>>,
+    quality: &OutputQuality,
+    in_web_folder: &dyn Fn(&str) -> bool,
+) -> Result<ResolvedClips, PublishError> {
+    let mut clip_uses: Vec<ClipUse> = Vec::new();
+    let mut any_splits = false;
+    for raw in raw_uses {
+        any_splits |= raw.has_splits;
+        let Some(bytes) = bytes_by_src.get(raw.src) else {
+            continue;
+        };
+        if in_web_folder(raw.src) {
+            continue;
+        }
+        let Some(kind) = transcode::kind_of(raw.role) else {
+            return Err(PublishError::CutEncode {
+                src: raw.src.to_owned(),
+                slide: raw.label.clone(),
+                reason: "this publisher cannot encode it without the removed parts".to_owned(),
+            });
+        };
+        let file_ms = probe_file_ms(raw.src, bytes, Some(kind));
+        let map = coursecraft_course::ClipMap::new(raw.trim, &raw.cuts, file_ms);
+        let has_cuts = !map.is_plain();
+        let kept: KeptParts = map
+            .kept_parts()
+            .iter()
+            .map(|p| (p.start_ms, p.end_ms))
+            .collect();
+        if has_cuts && kept.is_empty() {
+            return Err(PublishError::CutEncode {
+                src: raw.src.to_owned(),
+                slide: raw.label.clone(),
+                reason: "the removed parts leave nothing of the clip to keep".to_owned(),
+            });
+        }
+        let mut one = transcode::Usage::default();
+        one.add(raw.role, &raw.owner);
+        clip_uses.push(ClipUse {
+            key: raw.key.clone(),
+            src: raw.src.to_owned(),
+            role: raw.role,
+            kept: if has_cuts { kept } else { Vec::new() },
+            has_cuts,
+            quality: one.effective_quality(quality),
+            map,
+            captions: raw.captions.clone(),
+            label: raw.label.clone(),
+        });
+    }
+    let uses_by_key: HashMap<ClipKey, ClipUse> = clip_uses
+        .iter()
+        .map(|u| (u.key.clone(), u.clone()))
+        .collect();
+    // Distinct rendered clips per source file, in first-use order.
+    let mut variants_by_src: HashMap<String, Vec<ClipVariant>> = HashMap::new();
+    for u in &clip_uses {
+        if !u.has_cuts {
+            continue;
+        }
+        let list = variants_by_src.entry(u.src.clone()).or_default();
+        if let Some(variant) = list
+            .iter_mut()
+            .find(|v| v.role == u.role && v.kept == u.kept && v.quality == u.quality)
+        {
+            variant.keys.push(u.key.clone());
+        } else {
+            list.push(ClipVariant {
+                role: u.role,
+                kept: u.kept.clone(),
+                quality: u.quality,
+                label: u.label.clone(),
+                keys: vec![u.key.clone()],
+            });
+        }
+    }
+    // Distinct converted caption files per caption file, by kept parts.
+    let mut caption_variants_by_src: HashMap<String, Vec<CaptionVariant>> = HashMap::new();
+    for u in &clip_uses {
+        if !u.has_cuts {
+            continue;
+        }
+        if let Some(cap) = &u.captions {
+            let list = caption_variants_by_src.entry(cap.clone()).or_default();
+            if !list.iter().any(|v| v.kept == u.kept) {
+                list.push(CaptionVariant {
+                    kept: u.kept.clone(),
+                    map: u.map.clone(),
+                    label: u.label.clone(),
+                });
+            }
+        }
+    }
+    // Whether the file at its own path must still ship: something other
+    // than a clip with removed parts uses it (a plain clip, background
+    // audio, a Resource download, a poster, ...). Caption files use the
+    // same test against the clips that caption them.
+    let plain_needed_for = |src: &str| -> bool {
+        let cut_keys: HashSet<&ClipKey> = if caption_variants_by_src.contains_key(src) {
+            clip_uses
+                .iter()
+                .filter(|u| u.has_cuts && u.captions.as_deref() == Some(src))
+                .map(|u| &u.key)
+                .collect()
+        } else {
+            clip_uses
+                .iter()
+                .filter(|u| u.has_cuts && u.src == src)
+                .map(|u| &u.key)
+                .collect()
+        };
+        ref_clips.get(src).is_none_or(|refs| {
+            refs.iter()
+                .any(|k| k.as_ref().is_none_or(|key| !cut_keys.contains(key)))
+        })
+    };
+    let plain_needed_by_src: HashMap<String, bool> = entry_srcs
+        .iter()
+        .map(|src| ((*src).to_owned(), plain_needed_for(src)))
+        .collect();
+    Ok(ResolvedClips {
+        uses_by_key,
+        variants_by_src,
+        caption_variants_by_src,
+        plain_needed_by_src,
+        any_splits,
+    })
+}
+
+/// Package one media entry: its converted caption files when a clip with
+/// removed parts captions it, otherwise its plain copy when something
+/// still needs the file itself, plus one rendered file per distinct set
+/// of kept parts. Returns the transcoding work done after this entry.
+#[allow(clippy::too_many_arguments)]
+fn push_media_entry(
+    entry: MediaEntry<'_>,
+    index: usize,
+    total: usize,
+    role: Option<MediaRole>,
+    plain_needed: bool,
+    variants: &[ClipVariant],
+    caption_variants: Option<&[CaptionVariant]>,
+    transcoder: &dyn MediaTranscoder,
+    cancel: &dyn Fn() -> bool,
+    tracker: &Tracker<'_>,
+    work_bytes: f64,
+    done_bytes: f64,
+    slide_long_side: u32,
+    item_quality: OutputQuality,
+    resource: bool,
+    taken: &mut HashSet<String>,
+    web_prefixes: &[String],
+    files: &mut Vec<PackageFile>,
+    renamed: &mut HashMap<String, String>,
+    variant_name_by_key: &mut HashMap<ClipKey, String>,
+    caption_name_by_variant: &mut CaptionNames,
+) -> Result<f64, PublishError> {
+    let mut done_bytes = done_bytes;
+    // Captions of a clip with removed parts get a converted file per set
+    // of kept parts; the original caption file ships only when a plain
+    // clip (or another reference) still uses it.
+    if let Some(caption_variants) = caption_variants {
+        if plain_needed {
+            files.push(PackageFile {
+                path: format!("media/{}", entry.src),
+                bytes: Arc::clone(&entry.bytes),
+            });
+        }
+        for variant in caption_variants {
+            let converted = convert_captions(&entry.bytes, &variant.map);
+            let ext = transcode::extension(entry.src).unwrap_or_else(|| "vtt".to_owned());
+            let Some(name) = new_media_name(entry.src, &ext, taken, web_prefixes) else {
+                return Err(PublishError::CutEncode {
+                    src: entry.src.to_owned(),
+                    slide: variant.label.clone(),
+                    reason: "no free file name was found for the converted captions".to_owned(),
+                });
+            };
+            caption_name_by_variant
+                .insert((entry.src.to_owned(), variant.kept.clone()), name.clone());
+            files.push(PackageFile {
+                path: format!("media/{name}"),
+                bytes: Arc::from(converted),
+            });
+        }
+        return Ok(done_bytes);
+    }
+    // The plain copy: shipped only when something other than a clip with
+    // removed parts still needs this file at its own path, or when no
+    // clip with removed parts uses it at all.
+    if plain_needed || variants.is_empty() {
+        if let Some(role) = role {
+            let len = entry.bytes.len() as f64;
+            let start = done_bytes;
+            let local = |p: f64| {
+                if work_bytes > 0.0 {
+                    (start + p.clamp(0.0, 1.0) * len) / work_bytes
+                } else {
+                    1.0
+                }
+            };
+            let report = |p: f32| {
+                tracker.report(
+                    PublishPhase::Transcoding,
+                    index,
+                    total,
+                    Some(entry.src),
+                    local(f64::from(p)),
+                );
+            };
+            report(0.0);
+            let job = TranscodeJob {
+                src: entry.src,
+                role,
+                bytes: &entry.bytes,
+                quality: &item_quality,
+                slide_long_side,
+                progress: &report,
+                cancel,
+                kept_parts: &[],
+                slide_label: "",
+            };
+            let encoded = transcoder.transcode(&job)?;
+            done_bytes += len;
+            tracker.report(
+                PublishPhase::Transcoding,
+                index.saturating_add(1),
+                total,
+                Some(entry.src),
+                local(1.0),
+            );
+            match encoded.filter(|e| e.bytes.len() < entry.bytes.len()) {
+                Some(encoded) => {
+                    if transcode::same_extension(entry.src, encoded.ext) && !resource {
+                        files.push(PackageFile {
+                            path: format!("media/{}", entry.src),
+                            bytes: Arc::from(encoded.bytes),
+                        });
+                    } else if let Some(name) =
+                        new_media_name(entry.src, encoded.ext, taken, web_prefixes)
+                    {
+                        renamed.insert(entry.src.to_owned(), name.clone());
+                        if resource {
+                            files.push(PackageFile {
+                                path: format!("media/{}", entry.src),
+                                bytes: Arc::clone(&entry.bytes),
+                            });
+                        }
+                        files.push(PackageFile {
+                            path: format!("media/{name}"),
+                            bytes: Arc::from(encoded.bytes),
+                        });
+                    } else {
+                        // No free name: the original ships under its own path.
+                        files.push(PackageFile {
+                            path: format!("media/{}", entry.src),
+                            bytes: Arc::clone(&entry.bytes),
+                        });
+                    }
+                }
+                None => {
+                    files.push(PackageFile {
+                        path: format!("media/{}", entry.src),
+                        bytes: Arc::clone(&entry.bytes),
+                    });
+                }
+            }
+        } else {
+            files.push(PackageFile {
+                path: format!("media/{}", entry.src),
+                bytes: Arc::clone(&entry.bytes),
+            });
+        }
+    }
+    // One rendered file per distinct set of kept parts (and effective
+    // quality): encoded without the removed parts, trim included, or the
+    // publish stops naming the clip. A larger result is kept.
+    for variant in variants {
+        let len = entry.bytes.len() as f64;
+        let start = done_bytes;
+        let local = |p: f64| {
+            if work_bytes > 0.0 {
+                (start + p.clamp(0.0, 1.0) * len) / work_bytes
+            } else {
+                1.0
+            }
+        };
+        let report = |p: f32| {
+            tracker.report(
+                PublishPhase::Transcoding,
+                index,
+                total,
+                Some(entry.src),
+                local(f64::from(p)),
+            );
+        };
+        report(0.0);
+        let job = TranscodeJob {
+            src: entry.src,
+            role: variant.role,
+            bytes: &entry.bytes,
+            quality: &variant.quality,
+            slide_long_side,
+            progress: &report,
+            cancel,
+            kept_parts: &variant.kept,
+            slide_label: &variant.label,
+        };
+        let encoded = finish_encoded(
+            transcoder.transcode(&job)?,
+            true,
+            entry.bytes.len(),
+            entry.src,
+            &variant.label,
+        )?;
+        done_bytes += len;
+        tracker.report(
+            PublishPhase::Transcoding,
+            index.saturating_add(1),
+            total,
+            Some(entry.src),
+            local(1.0),
+        );
+        let Some(encoded) = encoded else {
+            return Err(PublishError::CutEncode {
+                src: entry.src.to_owned(),
+                slide: variant.label.clone(),
+                reason: "the encoder produced no file".to_owned(),
+            });
+        };
+        let Some(name) = new_media_name(entry.src, encoded.ext, taken, web_prefixes) else {
+            return Err(PublishError::CutEncode {
+                src: entry.src.to_owned(),
+                slide: variant.label.clone(),
+                reason: "no free file name was found for the encoded clip".to_owned(),
+            });
+        };
+        for key in &variant.keys {
+            variant_name_by_key.insert(key.clone(), name.clone());
+        }
+        files.push(PackageFile {
+            path: format!("media/{name}"),
+            bytes: Arc::from(encoded.bytes),
+        });
+    }
+    Ok(done_bytes)
 }
 
 fn build_package_entries(
@@ -937,6 +1709,11 @@ fn build_package_entries(
     let mut web_entries: HashMap<String, String> = HashMap::new();
     let mut non_fonts = HashSet::new();
     let mut usage: HashMap<&str, transcode::Usage> = HashMap::new();
+    // Every audio/video object and every reference to a media path, so the
+    // clips with removed parts can each be rendered into their own file
+    // while a path something else still needs keeps its original file.
+    let mut clip_uses_raw: Vec<ClipUseRaw<'_>> = Vec::new();
+    let mut ref_clips: HashMap<&str, Vec<Option<ClipKey>>> = HashMap::new();
 
     visit_course_media(course, MediaScope::Publishable, &mut |r| {
         if matches!(
@@ -970,6 +1747,73 @@ fn build_package_entries(
         }
         if !matches!(r.owner, MediaOwner::Font { .. }) {
             non_fonts.insert(r.src);
+        }
+        // Classify this reference: it belongs to a clip object when its
+        // owner is an audio or video object (its own file, poster and
+        // captions hold distinct roles, only the first is the clip).
+        let clip_key = match (&r.owner, r.role) {
+            (
+                MediaOwner::Object {
+                    slide: Some(slide),
+                    layer,
+                    object,
+                    ..
+                },
+                MediaRole::Audio | MediaRole::Video | MediaRole::Caption,
+            ) if matches!(
+                object.kind,
+                coursecraft_course::ObjectKind::Audio { .. }
+                    | coursecraft_course::ObjectKind::Video { .. }
+            ) && !object.is_placeholder() =>
+            {
+                Some(ClipKey {
+                    slide_id: slide.id.clone(),
+                    layer_id: layer.map(|l| l.id.clone()),
+                    object_id: object.id.clone(),
+                })
+            }
+            _ => None,
+        };
+        ref_clips.entry(r.src).or_default().push(clip_key.clone());
+        if matches!(r.role, MediaRole::Audio | MediaRole::Video)
+            && let (
+                Some(key),
+                MediaOwner::Object {
+                    container,
+                    slide,
+                    object,
+                    ..
+                },
+            ) = (&clip_key, &r.owner)
+        {
+            let (trim, cuts, captions, has_splits) = match &object.kind {
+                coursecraft_course::ObjectKind::Audio {
+                    trim,
+                    cuts,
+                    captions,
+                    splits,
+                    ..
+                }
+                | coursecraft_course::ObjectKind::Video {
+                    trim,
+                    cuts,
+                    captions,
+                    splits,
+                    ..
+                } => (*trim, cuts.clone(), captions.clone(), !splits.is_empty()),
+                _ => (None, Vec::new(), None, false),
+            };
+            clip_uses_raw.push(ClipUseRaw {
+                key: key.clone(),
+                src: r.src,
+                role: r.role,
+                owner: r.owner,
+                trim,
+                cuts,
+                captions,
+                has_splits,
+                label: transcode::slide_label_for(*container, *slide, object),
+            });
         }
         usage.entry(r.src).or_default().add(r.role, &r.owner);
         match r.owner {
@@ -1058,10 +1902,37 @@ fn build_package_entries(
         }
         usage.get(src).and_then(|u| u.transcode_role(&quality))
     };
+    // Resolve every clip object's kept parts from the one time map over
+    // its file's declared length. A clip inside a web folder or with a
+    // remote source is not packaged as a file of its own and keeps the
+    // behaviour it had: it ships as it is.
+    let bytes_by_src: HashMap<&str, Arc<[u8]>> = entries
+        .iter()
+        .map(|e| (e.src, Arc::clone(&e.bytes)))
+        .collect();
+    let entry_srcs: Vec<&str> = entries.iter().map(|e| e.src).collect();
+    let ResolvedClips {
+        uses_by_key,
+        variants_by_src,
+        caption_variants_by_src,
+        plain_needed_by_src,
+        any_splits,
+    } = resolve_clip_uses(
+        &clip_uses_raw,
+        &bytes_by_src,
+        &entry_srcs,
+        &ref_clips,
+        &quality,
+        &in_web_folder,
+    )?;
+    let plain_needed_for = |src: &str| plain_needed_by_src.get(src).copied().unwrap_or(true);
     let work_bytes: f64 = entries
         .iter()
-        .filter(|e| role_of(e.src).is_some())
-        .map(|e| e.bytes.len() as f64)
+        .map(|e| {
+            let plain_jobs = f64::from(plain_needed_for(e.src) && role_of(e.src).is_some());
+            let variant_jobs = variants_by_src.get(e.src).map_or(0.0, |v| v.len() as f64);
+            e.bytes.len() as f64 * (plain_jobs + variant_jobs)
+        })
         .sum();
     if zip_follows {
         let zip_bytes: f64 = entries
@@ -1109,121 +1980,59 @@ fn build_package_entries(
     let cancel: &dyn Fn() -> bool = tracker.cancel_fn().unwrap_or(&never);
     let total = entries.len();
     let mut done_bytes = 0.0f64;
+    let mut variant_name_by_key: HashMap<ClipKey, String> = HashMap::new();
+    let mut caption_name_by_variant: CaptionNames = HashMap::new();
     for (index, entry) in entries.into_iter().enumerate() {
         tracker.check()?;
-        // A clip with removed parts is encoded without them, or the
-        // publish stops: the original file is never shipped for it.
-        let cut_info = usage.get(entry.src).and_then(|u| u.cuts.clone());
-        let cut_conflict = usage.get(entry.src).is_some_and(|u| u.cut_conflict);
-        if let Some(err) = cut_entry_error(
-            entry.src,
-            cut_info.as_ref(),
-            cut_conflict,
-            role_of(entry.src).is_none(),
-            in_web_folder(entry.src),
-        ) {
-            return Err(err);
-        }
-        let Some(role) = role_of(entry.src) else {
-            files.push(PackageFile {
-                path: format!("media/{}", entry.src),
-                bytes: entry.bytes,
-            });
-            continue;
-        };
-        let CutParts {
-            kept: kept_parts,
-            has_cuts,
-            label: slide_label,
-        } = match &cut_info {
-            Some(info) => cut_kept_parts(entry.src, &entry.bytes, role, info)?,
-            None => CutParts::plain(),
-        };
-        let len = entry.bytes.len() as f64;
-        let start = done_bytes;
-        let local = |p: f64| {
-            if work_bytes > 0.0 {
-                (start + p.clamp(0.0, 1.0) * len) / work_bytes
-            } else {
-                1.0
-            }
-        };
-        let report = |p: f32| {
-            tracker.report(
-                PublishPhase::Transcoding,
-                index,
-                total,
-                Some(entry.src),
-                local(f64::from(p)),
-            );
-        };
-        report(0.0);
+        let variants: &[ClipVariant] = variants_by_src.get(entry.src).map_or(&[], Vec::as_slice);
+        let caption_variants = caption_variants_by_src.get(entry.src).map(|v| v.as_slice());
         let item_quality = usage
             .get(entry.src)
             .map_or(quality, |u| u.effective_quality(&quality));
-        let job = TranscodeJob {
-            src: entry.src,
-            role,
-            bytes: &entry.bytes,
-            quality: &item_quality,
-            slide_long_side,
-            progress: &report,
-            cancel,
-            kept_parts: &kept_parts,
-            slide_label: &slide_label,
-        };
-        let encoded = finish_encoded(
-            transcoder.transcode(&job)?,
-            has_cuts,
-            entry.bytes.len(),
-            entry.src,
-            &slide_label,
-        )?;
-        done_bytes += len;
-        tracker.report(
-            PublishPhase::Transcoding,
-            index.saturating_add(1),
-            total,
-            Some(entry.src),
-            local(1.0),
-        );
-        let Some(encoded) = encoded else {
-            files.push(PackageFile {
-                path: format!("media/{}", entry.src),
-                bytes: entry.bytes,
-            });
-            continue;
-        };
         let resource = usage.get(entry.src).is_some_and(|u| u.resource);
-        let new_src = if transcode::same_extension(entry.src, encoded.ext) && !resource {
-            entry.src.to_owned()
-        } else if let Some(name) = new_media_name(entry.src, encoded.ext, &mut taken, &web_prefixes)
-        {
-            renamed.insert(entry.src.to_owned(), name.clone());
-            name
-        } else if let Some(err) = no_name_error(has_cuts, entry.src, &slide_label) {
-            return Err(err);
-        } else {
-            // No free name: the original ships under its own path.
-            files.push(PackageFile {
-                path: format!("media/{}", entry.src),
-                bytes: entry.bytes,
-            });
-            continue;
-        };
-        if resource {
-            files.push(PackageFile {
-                path: format!("media/{}", entry.src),
-                bytes: entry.bytes,
-            });
-        }
-        files.push(PackageFile {
-            path: format!("media/{new_src}"),
-            bytes: Arc::from(encoded.bytes),
-        });
+        let role = role_of(entry.src);
+        let plain_needed = plain_needed_for(entry.src);
+        done_bytes = push_media_entry(
+            entry,
+            index,
+            total,
+            role,
+            plain_needed,
+            variants,
+            caption_variants,
+            transcoder,
+            cancel,
+            tracker,
+            work_bytes,
+            done_bytes,
+            slide_long_side,
+            item_quality,
+            resource,
+            &mut taken,
+            &web_prefixes,
+            &mut files,
+            &mut renamed,
+            &mut variant_name_by_key,
+            &mut caption_name_by_variant,
+        )?;
     }
 
-    let course_json = if renamed.is_empty() {
+    let needs_clip_rewrite =
+        !variant_name_by_key.is_empty() || !caption_name_by_variant.is_empty() || any_splits;
+    let course_json = if needs_clip_rewrite {
+        let rewritten = rewrite_published_clips(
+            &course_json,
+            &uses_by_key,
+            &variant_name_by_key,
+            &caption_name_by_variant,
+            &renamed,
+        )?;
+        if renamed.is_empty() {
+            rewritten
+        } else {
+            rewrite_media_srcs(&rewritten, &renamed)?
+        }
+    } else if renamed.is_empty() {
         course_json
     } else {
         rewrite_media_srcs(&course_json, &renamed)?

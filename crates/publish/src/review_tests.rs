@@ -159,6 +159,69 @@ fn file_text<'a>(build: &'a ReviewBuild, path: &str) -> &'a str {
 }
 
 #[test]
+fn m109_s6_review_copy_renders_cut_clip_and_streams_it_beside_the_page() {
+    struct CutFake;
+    impl crate::MediaTranscoder for CutFake {
+        fn transcode(
+            &self,
+            _job: &crate::TranscodeJob<'_>,
+        ) -> Result<Option<crate::Encoded>, crate::PublishError> {
+            Ok(Some(crate::Encoded {
+                bytes: vec![9u8; 32],
+                ext: "m4a",
+            }))
+        }
+    }
+
+    let mut course = minimal_course("Review cuts");
+    course.scenes[0].slides[0].objects.push(
+        serde_json::from_value(serde_json::json!({
+            "id": "a1",
+            "kind": { "type": "audio", "src": "voice.wav",
+                "cuts": [{ "start_ms": 1000, "end_ms": 2000 }] },
+            "frame": { "x": 0, "y": 0, "w": 10, "h": 10 }
+        }))
+        .expect("audio object"),
+    );
+    let player_files = review_player();
+    let course_json = course.to_json().expect("course json");
+    let media = |src: &str| -> Option<Arc<[u8]>> {
+        (src == "voice.wav").then(|| Arc::from(b"audio bytes".as_slice()))
+    };
+    let mut input = review_input(&course, &player_files, &course_json, &media);
+    let fake = CutFake;
+    input.transcoder = Some(&fake);
+    // Nothing fits inline, so the rendered clip streams from media/ beside
+    // review.html instead of inside it.
+    let build = build_review_files(
+        &input,
+        &|_| None,
+        &ReviewOptions {
+            inline_cap_bytes: 0,
+        },
+    )
+    .expect("review build");
+    assert_eq!(build.external_media, ["voice.m4a"]);
+    assert!(
+        build.files.iter().any(|f| f.path == "media/voice.m4a"),
+        "the rendered clip is streamed beside the page"
+    );
+    assert!(
+        !build.files.iter().any(|f| f.path == "media/voice.wav"),
+        "the original must not ship"
+    );
+    let html = file_text(&build, "review.html");
+    assert!(
+        html.contains("voice.m4a"),
+        "the embedded course names the rendered clip"
+    );
+    assert!(
+        !html.contains("\"cuts\""),
+        "the embedded course carries no removed parts"
+    );
+}
+
+#[test]
 fn m105_s4_review_html_is_self_contained_and_keeps_comments() {
     let course = course_with_comment_and_audio("Review me", "music.mp3");
     let player_files = review_player();

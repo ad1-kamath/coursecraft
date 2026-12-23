@@ -247,12 +247,17 @@ pub(crate) struct Usage {
     pub(crate) has_course_default: bool,
     /// The removed parts of the first clip using this file, if any.
     pub(crate) cuts: Option<CutInfo>,
-    /// Used by clips with different removed parts: publishing stops
-    /// until each set of cuts can be written as its own file.
-    pub(crate) cut_conflict: bool,
 }
 
 /// Where a clip sits, in plain words for an error message.
+pub(crate) fn slide_label_for(
+    container: SlideContainer<'_>,
+    slide: Option<&Slide>,
+    object: &Object,
+) -> String {
+    slide_label(container, slide, object)
+}
+
 fn slide_label(container: SlideContainer<'_>, slide: Option<&Slide>, object: &Object) -> String {
     let title = slide.map_or("", |s| s.title.trim());
     let mut label = match container {
@@ -429,14 +434,10 @@ impl Usage {
                                     }
                                     _ => None,
                                 };
-                                if let Some(info) = clip_cuts {
-                                    match &self.cuts {
-                                        None => self.cuts = Some(info),
-                                        Some(existing)
-                                            if existing.trim == info.trim
-                                                && existing.cuts == info.cuts => {}
-                                        Some(_) => self.cut_conflict = true,
-                                    }
+                                if let Some(info) = clip_cuts
+                                    && self.cuts.is_none()
+                                {
+                                    self.cuts = Some(info);
                                 }
                             }
                         } else if role == MediaRole::BackgroundAudio {
@@ -606,6 +607,19 @@ fn rewrite_value(value: &mut serde_json::Value, map: &HashMap<String, String>) {
     }
 }
 
+/// One clip object using a file, for the size estimate: its trim, its
+/// removed parts and where it sits.
+type CutUse<'a> = (Option<Trim>, Vec<MediaCut>, MediaOwner<'a>);
+
+/// One distinct rendered clip of the size estimate: its kept parts, the
+/// quality its encode runs at, its kind and its kept duration.
+struct EstimateVariant {
+    kept: crate::KeptParts,
+    quality: OutputQuality,
+    kind: Kind,
+    secs: Option<f64>,
+}
+
 /// `(original, estimated)` bytes of the media a publish of `course` writes at `q`, without
 /// encoding anything. Pictures are measured from their headers; sound and video durations come
 /// from container headers. Files `media` cannot find count as nothing.
@@ -616,6 +630,12 @@ pub fn estimate_package(
 ) -> (u64, u64) {
     let mut usage: HashMap<&str, Usage> = HashMap::new();
     let mut order: Vec<&str> = Vec::new();
+    // Every clip object using a file (trim, removed parts, owner) and
+    // every reference that is not a clip object, so a file with removed
+    // parts is estimated once per distinct rendered clip, at the quality
+    // its encode runs at even under "Original".
+    let mut cut_uses: HashMap<&str, Vec<CutUse<'_>>> = HashMap::new();
+    let mut plain_refs: HashMap<&str, usize> = HashMap::new();
     visit_course_media(course, MediaScope::Publishable, &mut |r| {
         if r.src.is_empty()
             || r.role == MediaRole::WebFolder
@@ -629,6 +649,28 @@ pub fn estimate_package(
             Usage::default()
         });
         entry.add(r.role, &r.owner);
+        let clip = match (&r.owner, r.role) {
+            (MediaOwner::Object { object, .. }, MediaRole::Audio | MediaRole::Video) => {
+                match &object.kind {
+                    ObjectKind::Audio { trim, cuts, .. } | ObjectKind::Video { trim, cuts, .. } => {
+                        Some((*trim, cuts.clone()))
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        match clip {
+            Some((trim, cuts)) => {
+                cut_uses
+                    .entry(r.src)
+                    .or_default()
+                    .push((trim, cuts, r.owner));
+            }
+            None => {
+                *plain_refs.entry(r.src).or_default() += 1;
+            }
+        }
     });
     let long = course.slide_size.w.max(course.slide_size.h);
     let mut orig_total = 0u64;
@@ -671,6 +713,74 @@ pub fn estimate_package(
                 pixels: None,
             },
         };
+        // A file with removed parts ships once per distinct set of kept
+        // parts (at its effective quality, even at "Original"), plus its
+        // plain copy when something else still needs the file itself.
+        let mut variants: Vec<EstimateVariant> = Vec::new();
+        let mut plain_needed = plain_refs.get(src).copied().unwrap_or(0) > 0;
+        if let (Some(kind), Some(uses)) = (role, cut_uses.get(src)) {
+            let file_ms = item
+                .duration_secs
+                .filter(|s| s.is_finite() && *s > 0.0)
+                .map(|s| (s * 1000.0).round() as u64);
+            for (trim, cuts, owner) in uses {
+                let map = coursecraft_course::ClipMap::new(*trim, cuts, file_ms);
+                if map.is_plain() {
+                    plain_needed = true;
+                    continue;
+                }
+                let kept: crate::KeptParts = map
+                    .kept_parts()
+                    .iter()
+                    .map(|p| (p.start_ms, p.end_ms))
+                    .collect();
+                let mut one = Usage::default();
+                one.add(
+                    match kind {
+                        Kind::Audio => MediaRole::Audio,
+                        Kind::Video => MediaRole::Video,
+                        Kind::Picture => MediaRole::Image,
+                    },
+                    owner,
+                );
+                let variant_q = quality_for_cuts(kind, &one.effective_quality(q));
+                let kept_secs = map
+                    .clip_length_ms()
+                    .map_or(item.duration_secs, |ms| Some(ms as f64 / 1000.0));
+                if !variants
+                    .iter()
+                    .any(|v| v.kept == kept && v.quality == variant_q)
+                {
+                    variants.push(EstimateVariant {
+                        kept,
+                        quality: variant_q,
+                        kind,
+                        secs: kept_secs,
+                    });
+                }
+            }
+        }
+        if !variants.is_empty() {
+            for variant in &variants {
+                let variant_item = EstimateItem {
+                    kind: match variant.kind {
+                        Kind::Audio => MediaKind::Audio,
+                        Kind::Video => MediaKind::Video,
+                        Kind::Picture => MediaKind::Picture,
+                    },
+                    bytes: len,
+                    duration_secs: variant.secs,
+                    pixels: item.pixels,
+                };
+                let (o, e) =
+                    coursecraft_codecs::estimate_one(&variant_item, &variant.quality, long);
+                orig_total = orig_total.saturating_add(o);
+                est_total = est_total.saturating_add(e);
+            }
+            if !plain_needed {
+                continue;
+            }
+        }
         // A file shared with a Resource ships twice: the download keeps its bytes.
         if u.resource && role.is_some() {
             let resource_item = EstimateItem {

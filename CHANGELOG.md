@@ -4,7 +4,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
-- Audio and video clips can now carry removed parts and split points in the course file, ready for cutting on the timeline, with engine commands to split, remove and restore parts and set the trim; playback now skips the removed parts, and cue points, seeks, loops and fades follow the kept clip. The editor preview, the desktop and web players, the timeline preview and MP4 export skip them too, and the video bar works in kept-clip time. At publish, a clip with removed parts is encoded into a new file holding only its kept parts (sound included, with a short ramp at each join); if that encode fails, publishing stops and names the clip instead of shipping the original.
+- Audio and video clips can now carry removed parts and split points in the course file, ready for cutting on the timeline, with engine commands to split, remove and restore parts and set the trim; playback now skips the removed parts, and cue points, seeks, loops and fades follow the kept clip. The editor preview, the desktop and web players, the timeline preview and MP4 export skip them too, and the video bar works in kept-clip time. At publish, a clip with removed parts is encoded into a new file holding only its kept parts (sound included, with a short ramp at each join); if that encode fails, publishing stops and names the clip instead of shipping the original. Clips that share one file with different removed parts each get their own rendered file, cue points and captions are retimed to the kept clip (ranges over a removed part shorten, ones inside it go), and the original file ships only when something else still needs it.
 
 ## 0.19.1
 

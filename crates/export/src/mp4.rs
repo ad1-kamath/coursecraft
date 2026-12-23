@@ -691,8 +691,9 @@ struct VideoState {
     /// frame shown at `t` is the kept frame at that clip position and a
     /// removed part contributes no frame at all.
     map: ClipMap,
-    /// True when the clip has an explicit `trim.end_ms`, so the runtime's own
-    /// `ClipMap` governs ending via `Input::MediaTime`.
+    /// True when the clip has an explicit `trim.end_ms` the decoded file
+    /// reaches, so the runtime's own `ClipMap` governs ending via
+    /// `Input::MediaTime`.
     trim_end_managed: bool,
 }
 
@@ -771,7 +772,6 @@ impl VideoPlayback {
         trim: Option<Trim>,
         cuts: &[MediaCut],
     ) {
-        let trim_end_managed = trim.and_then(|tr| tr.end_ms).is_some();
         if let Some(state) = self.states.get_mut(object)
             && state.src == src
         {
@@ -785,7 +785,7 @@ impl VideoPlayback {
             state.playing = true;
             let dur = state.file.duration_ms();
             state.map = ClipMap::new(trim, cuts, (dur > 0).then_some(dur));
-            state.trim_end_managed = trim_end_managed;
+            state.trim_end_managed = crate::audio_mix::trim_end_is_managed(trim, dur);
             return;
         }
         self.stop(object);
@@ -812,6 +812,7 @@ impl VideoPlayback {
         };
         file.set_max_width(self.width);
         let dur = file.duration_ms();
+        let trim_end_managed = crate::audio_mix::trim_end_is_managed(trim, dur);
         let map = ClipMap::new(trim, cuts, (dur > 0).then_some(dur));
         self.states.insert(
             object.to_owned(),

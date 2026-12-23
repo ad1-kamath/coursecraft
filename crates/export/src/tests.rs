@@ -1392,6 +1392,170 @@ fn m109_s4_silent_trailing_cut_video_never_decodes_removed_frames_and_ends_at_cu
     );
 }
 
+/// A video trimmed to end at 5000 ms, with a cue just before that and a
+/// media-ends counter: the cue must fire before the single end.
+fn m109_s6_trim_end_course(cue_ms: u64) -> Course {
+    Course::from_json(&format!(
+        r##"{{
+            "schema_version": 1, "id": "trim-end", "title": "Trim End",
+            "slide_size": {{"w": 400, "h": 300}},
+            "variables": [
+                {{"name": "c_near", "value": 0}},
+                {{"name": "ended_count", "value": 0}},
+                {{"name": "ended_after_cue", "value": 0}}
+            ],
+            "scenes": [{{"id": "scene", "title": "Scene", "slides": [{{
+                "id": "slide", "title": "Slide", "background": "#FFFFFF", "duration_ms": 12000,
+                "objects": [{{
+                    "id": "vid",
+                    "kind": {{
+                        "type": "video", "src": "clip.mp4", "autoplay": true,
+                        "trim": {{"start_ms": 0, "end_ms": 5000}},
+                        "cues": [{{"id": "near", "at_ms": {cue_ms}.0, "name": "Near End"}}]
+                    }},
+                    "frame": {{"x": 0, "y": 0, "w": 100, "h": 100}}
+                }}],
+                "triggers": [
+                    {{
+                        "when": {{"event": "cue_reached", "object": "vid", "cue": "near"}},
+                        "action": {{"action": "set_variable", "variable": "c_near", "op": "add", "value": 1}}
+                    }},
+                    {{
+                        "when": {{"event": "media_ends", "object": "vid"}},
+                        "condition": {{"compare": {{"variable": "c_near", "op": "eq", "value": 1}}}},
+                        "action": {{"action": "set_variable", "variable": "ended_after_cue", "op": "add", "value": 1}}
+                    }},
+                    {{
+                        "when": {{"event": "media_ends", "object": "vid"}},
+                        "action": {{"action": "set_variable", "variable": "ended_count", "op": "add", "value": 1}}
+                    }}
+                ]
+            }}]}}]
+        }}"##
+    ))
+    .expect("trim end course parses")
+}
+
+#[test]
+fn m109_s6_audio_shorter_than_trim_end_fires_cue_then_media_ends_once() {
+    use coursecraft_course::Value;
+
+    // 4980 ms of sound against a trim end of 5000 ms: the file ends first,
+    // so the clip must end at the file's end, after the 4970 ms cue.
+    let course = m109_s6_trim_end_course(4970);
+    let mut exporter = crate::mp4::Exporter::new_with_provider(&course, 400, None).expect("exp");
+    exporter.insert_test_audio("clip.mp4", vec![100i16; 48 * 4980 * 2]);
+    exporter.start_for_test(&NoMedia);
+    exporter.step_for_test(0, 4970, &NoMedia);
+    exporter.step_for_test(4970, 5003, &NoMedia);
+    assert_eq!(
+        exporter.player.state().variables.get("c_near"),
+        Some(&Value::Number(1.0)),
+        "cue at 4970 ms must fire before the clip ends at the file end"
+    );
+    assert_eq!(
+        exporter.player.state().variables.get("ended_after_cue"),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        exporter.player.state().variables.get("ended_count"),
+        Some(&Value::Number(1.0)),
+        "media ends exactly once at the file end, not waiting for 5000 ms"
+    );
+    exporter.step_for_test(5003, 6000, &NoMedia);
+    assert_eq!(
+        exporter.player.state().variables.get("ended_count"),
+        Some(&Value::Number(1.0)),
+        "media ends must not fire twice"
+    );
+}
+
+#[test]
+fn m109_s6_audio_longer_than_trim_end_still_ends_exactly_once() {
+    use coursecraft_course::Value;
+
+    // 10 s of sound against a trim end of 5000 ms: the runtime's own clock
+    // governs the end, and it must still fire exactly once.
+    let course = m109_s6_trim_end_course(4970);
+    let mut exporter = crate::mp4::Exporter::new_with_provider(&course, 400, None).expect("exp");
+    exporter.insert_test_audio("clip.mp4", vec![100i16; 48 * 10_000 * 2]);
+    exporter.start_for_test(&NoMedia);
+    exporter.step_for_test(0, 4970, &NoMedia);
+    exporter.step_for_test(4970, 5003, &NoMedia);
+    exporter.step_for_test(5003, 6000, &NoMedia);
+    assert_eq!(
+        exporter.player.state().variables.get("c_near"),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        exporter.player.state().variables.get("ended_after_cue"),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        exporter.player.state().variables.get("ended_count"),
+        Some(&Value::Number(1.0)),
+        "a clip longer than its trim end ends exactly once"
+    );
+}
+
+#[test]
+fn m109_s6_silent_video_shorter_than_trim_end_fires_cue_then_media_ends_once() {
+    use coursecraft_course::Value;
+    use coursecraft_video::mp4::{Mp4Settings, Mp4Writer};
+
+    // A silent 4000 ms MP4 (32x32, 2 fps = 8 frames) trimmed to end at
+    // 5000 ms: the file ends first, so the clip ends at the file's end.
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mp4_path = dir.path().join("silent_4s.mp4");
+    let settings = Mp4Settings {
+        width: 32,
+        height: 32,
+        fps: 2,
+        audio: None,
+        video_bitrate_bps: 0,
+    };
+    let mut writer = Mp4Writer::create(&mp4_path, settings).expect("create mp4");
+    let frame = vec![0x80u8; 32 * 32 * 4];
+    for i in 0u64..8 {
+        writer.write_frame(&frame, i * 500).expect("write frame");
+    }
+    writer.finish().expect("finish mp4");
+    let bytes: Arc<[u8]> = std::fs::read(&mp4_path).expect("read mp4").into();
+
+    struct OneVideo(Arc<[u8]>);
+    impl ExportMedia for OneVideo {
+        fn bytes(&self, src: &str) -> Option<Arc<[u8]>> {
+            (src == "clip.mp4").then(|| Arc::clone(&self.0))
+        }
+    }
+    let media = OneVideo(bytes);
+    let course = m109_s6_trim_end_course(3900);
+    let mut exporter = crate::mp4::Exporter::new_with_provider(&course, 400, None).expect("exp");
+    exporter.start_for_test(&media);
+    exporter.step_for_test(0, 3980, &media);
+    exporter.step_for_test(3980, 4100, &media);
+    assert_eq!(
+        exporter.player.state().variables.get("c_near"),
+        Some(&Value::Number(1.0)),
+        "cue at 3900 ms must fire before the clip ends at the file end"
+    );
+    assert_eq!(
+        exporter.player.state().variables.get("ended_after_cue"),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        exporter.player.state().variables.get("ended_count"),
+        Some(&Value::Number(1.0)),
+        "silent video shorter than its trim end ends at the file end, exactly once"
+    );
+    exporter.step_for_test(4100, 6100, &media);
+    assert_eq!(
+        exporter.player.state().variables.get("ended_count"),
+        Some(&Value::Number(1.0)),
+        "media ends must not fire twice"
+    );
+}
+
 #[test]
 fn m53_b34_pages_extracts_rich_text_runs_and_marker_text() {
     let mut course = hello_course();
