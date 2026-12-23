@@ -14,14 +14,14 @@ pub(crate) use questions::{seed_for, shuffled_ids};
 use std::collections::{BTreeMap, VecDeque};
 
 use coursecraft_course::{
-    Action, BACKGROUND_AUDIO_ID, CmpOp, CompletionStatus, Condition, Cue, Event, Layer, Link,
-    MAX_CONDITION_DEPTH, ObjectKind, SeekMode, Slide, SlideTarget, TimelineTarget, Trigger, Value,
-    ValueSource, VarOp, clamp_panel_offset, is_valid_link_url,
+    Action, BACKGROUND_AUDIO_ID, ClipMap, CmpOp, CompletionStatus, Condition, Cue, Event, Layer,
+    Link, MAX_CONDITION_DEPTH, ObjectKind, SeekMode, Slide, SlideTarget, TimelineTarget, Trigger,
+    Value, ValueSource, VarOp, clamp_panel_offset, is_valid_link_url,
 };
 
 use crate::{
-    Clock, CueProgress, Effect, Input, MAX_ACTIONS_PER_INPUT, MAX_EVENTS_PER_INPUT, MediaOp,
-    MediaPlaybackState, Player, SeekTarget, resting_pose,
+    Clock, CueProgress, CutSeekState, Effect, Input, MAX_ACTIONS_PER_INPUT, MAX_EVENTS_PER_INPUT,
+    MediaOp, MediaPlaybackState, Player, SeekTarget, resting_pose,
 };
 
 /// An event waiting to be matched against triggers, tagged with the slide
@@ -399,6 +399,37 @@ fn media_trim(obj: &coursecraft_course::Object) -> Option<coursecraft_course::Tr
     }
 }
 
+/// File time at `clip_ms` of clip time, or the clip's effective end when
+/// `clip_ms` is past a finite kept clip. Only for positions the slide
+/// clock has reached, so the fallback is the end the learner hears.
+fn file_at_clip_ms(map: &ClipMap, clip_ms: u64) -> u64 {
+    map.clip_to_file_ms(clip_ms)
+        .or_else(|| map.effective_end_ms())
+        .unwrap_or_else(|| map.effective_start_ms())
+}
+
+/// The time map of an audio or video object over a file of `file_ms`
+/// milliseconds (`None` when the length is unknown). Any other object
+/// gets a plain whole-file map, which converts clip time to itself.
+fn clip_map_of(obj: &coursecraft_course::Object, file_ms: Option<u64>) -> ClipMap {
+    obj.clip_map(file_ms)
+        .unwrap_or_else(|| ClipMap::new(None, &[], file_ms))
+}
+
+/// Where a fresh play of `obj` must seek in file time, if anywhere: the
+/// first kept position. A plain trimmed clip always seeks (its trim
+/// start), matching the pre-cut behaviour; a plain untrimmed clip and a
+/// cut clip whose first kept position is file time 0 need no seek.
+fn fresh_start_file_ms(obj: &coursecraft_course::Object) -> Option<u64> {
+    let map = clip_map_of(obj, None);
+    if map.is_plain() {
+        media_trim(obj).map(|trim| trim.start_ms)
+    } else {
+        let file_ms = map.effective_start_ms();
+        (file_ms > 0).then_some(file_ms)
+    }
+}
+
 /// Whether an object is a looping audio clip.
 fn audio_loops(obj: &coursecraft_course::Object) -> bool {
     matches!(
@@ -666,15 +697,16 @@ impl<'c> Player<'c> {
                 if let Some((obj, _)) = self.slide().and_then(|s| s.object(object))
                     && audio_loops(obj)
                 {
-                    let trim_start = media_trim(obj).map_or(0, |t| t.start_ms);
+                    let restart_ms = clip_map_of(obj, None).effective_start_ms();
+                    self.st.media_cut_seek.remove(object);
                     out.push(Effect::Media {
                         object: object.clone(),
                         op: MediaOp::Play,
                     });
-                    if trim_start > 0 {
+                    if restart_ms > 0 {
                         out.push(Effect::MediaSeek {
                             object: object.clone(),
-                            ms: trim_start,
+                            ms: restart_ms,
                         });
                     }
                     return;
@@ -2004,6 +2036,7 @@ impl<'c> Player<'c> {
     /// Mark `object` stopped and queue `MediaEnds`, the way a natural end does.
     fn finish_media(&mut self, object: &str, q: &mut Queue) {
         self.st.held_media_ends.remove(object);
+        self.st.media_cut_seek.remove(object);
         self.st.media_playback.remove(object);
         self.st.media_pending_seek.remove(object);
         self.st.video_ended_once.insert(object.to_owned());
@@ -2021,8 +2054,11 @@ impl<'c> Player<'c> {
     /// Process a host-reported media position. Returns whether events were
     /// queued (and so the caller should run the event queue).
     ///
-    /// Audio and video positions are in file time, so cue times and `trim`
-    /// bounds compare directly.
+    /// Audio and video positions are in file time, so cue times compare
+    /// directly. The clip's [`ClipMap`] decides what is removed, where a
+    /// removed part ends, and where the kept clip ends: a removed part at
+    /// the end finishes the clip at its effective end, and a report inside
+    /// any other removed part seeks to that part's end.
     fn media_time(
         &mut self,
         object: &str,
@@ -2030,7 +2066,7 @@ impl<'c> Player<'c> {
         q: &mut Queue,
         out: &mut Vec<Effect>,
     ) -> bool {
-        let (cues, trim_start, trim_end, loops): (&'c [Cue], u64, Option<u64>, bool) = {
+        let (cues, loops, map): (&'c [Cue], bool, ClipMap) = {
             let Some(slide) = self.slide() else {
                 return false;
             };
@@ -2039,22 +2075,10 @@ impl<'c> Player<'c> {
                 return false;
             };
             match &obj.kind {
-                ObjectKind::Video { cues, trim, .. } => (
-                    cues.as_slice(),
-                    trim.as_ref().map_or(0, |trim| trim.start_ms),
-                    trim.as_ref().and_then(|trim| trim.end_ms),
-                    false,
-                ),
-                ObjectKind::Audio {
-                    trim,
-                    loop_playback,
-                    ..
-                } => (
-                    &[],
-                    trim.as_ref().map_or(0, |trim| trim.start_ms),
-                    trim.as_ref().and_then(|trim| trim.end_ms),
-                    *loop_playback,
-                ),
+                ObjectKind::Video { cues, .. } => (cues.as_slice(), false, clip_map_of(obj, None)),
+                ObjectKind::Audio { loop_playback, .. } => {
+                    (&[], *loop_playback, clip_map_of(obj, None))
+                }
                 _ => {
                     warn(out, format!("object {object:?} is not audio or video"));
                     return false;
@@ -2071,23 +2095,27 @@ impl<'c> Player<'c> {
         if self.st.media_playback.get(object) != Some(&MediaPlaybackState::Playing) {
             return false;
         }
-        // A trim end ends the clip exactly like a natural end, but cues up to the
-        // trim end fire first, even when this one report steps over both.
-        let ended = trim_end.is_some_and(|end_ms| at_ms >= end_ms as f64);
-        let scan_at = match trim_end {
+        // The effective end ends the clip exactly like a natural end, but
+        // cues up to it fire first, even when this one report steps over
+        // both. A removed part touching that end moves it back, so a
+        // report inside the trailing part has already reached the end.
+        let effective_end_ms = map.effective_end_ms();
+        let ended = effective_end_ms.is_some_and(|end_ms| at_ms >= end_ms as f64);
+        let scan_at = match effective_end_ms {
             Some(end_ms) if ended => end_ms as f64,
             _ => at_ms,
         };
         let (queued, held) = if cues.is_empty() {
             (false, false)
         } else {
-            self.scan_cues(object, cues, scan_at, q, out)
+            self.scan_cues(object, cues, scan_at, &map, q, out)
         };
         if ended && !held {
             if loops {
+                self.st.media_cut_seek.remove(object);
                 out.push(Effect::MediaSeek {
                     object: object.to_owned(),
-                    ms: trim_start,
+                    ms: map.effective_start_ms(),
                 });
                 return true;
             }
@@ -2098,7 +2126,44 @@ impl<'c> Player<'c> {
             self.finish_media(object, q);
             return true;
         }
-        queued || held
+        // A report inside a removed part seeks to the end of that part,
+        // once. Late reports from before the seek landed keep arriving
+        // while the host is still inside the part; they send it again
+        // only once the reported position has advanced at least 250 ms
+        // past the position the last seek was sent for, so a lost seek
+        // cannot play removed content for long. A held pausing cue before
+        // the part has already stopped playback there, so nothing seeks.
+        let mut sent_cut_seek = false;
+        if held {
+            // Playback is paused at a cue before the removed part.
+        } else if let Some(cut) = map.removed_at_f64(at_ms) {
+            let resend = match self.st.media_cut_seek.get(object) {
+                Some(state)
+                    if state.cut_start_ms == cut.start_ms && state.cut_end_ms == cut.end_ms =>
+                {
+                    at_ms - state.sent_at_ms >= 250.0
+                }
+                _ => true,
+            };
+            if resend {
+                out.push(Effect::MediaSeek {
+                    object: object.to_owned(),
+                    ms: cut.end_ms,
+                });
+                self.st.media_cut_seek.insert(
+                    object.to_owned(),
+                    CutSeekState {
+                        cut_start_ms: cut.start_ms,
+                        cut_end_ms: cut.end_ms,
+                        sent_at_ms: at_ms,
+                    },
+                );
+                sent_cut_seek = true;
+            }
+        } else {
+            self.st.media_cut_seek.remove(object);
+        }
+        queued || held || sent_cut_seek
     }
 
     /// Fire the cues of `object` crossed on the way to `at_ms`. Returns whether
@@ -2108,6 +2173,7 @@ impl<'c> Player<'c> {
         object: &str,
         cues: &[Cue],
         at_ms: f64,
+        map: &ClipMap,
         q: &mut Queue,
         out: &mut Vec<Effect>,
     ) -> (bool, bool) {
@@ -2125,9 +2191,13 @@ impl<'c> Player<'c> {
                 return (false, false);
             }
             // A backward seek re-arms the cues at or after the new position.
-            progress
-                .fired
-                .retain(|id| cues.iter().any(|cue| cue.id == *id && cue.at_ms < at_ms));
+            // A cue inside a removed part is never in `fired`, so replay
+            // after restoring the part still fires it.
+            progress.fired.retain(|id| {
+                cues.iter().any(|cue| {
+                    cue.id == *id && cue.at_ms < at_ms && map.removed_at_f64(cue.at_ms).is_none()
+                })
+            });
             progress.last_ms = at_ms;
             self.st.cue_progress.insert(object.to_owned(), progress);
             self.st.cue_held.remove(object);
@@ -2142,6 +2212,13 @@ impl<'c> Player<'c> {
         let mut queued = false;
         for cue in cues {
             if progress.fired.contains(&cue.id) || cue.at_ms < old || cue.at_ms > at_ms {
+                continue;
+            }
+            // A cue inside a removed part never fires and is not marked
+            // fired, so it comes back untouched when the part is restored.
+            // One report jumping over the part fires the kept cues on
+            // both sides, in order, because the scan simply passes it.
+            if map.removed_at_f64(cue.at_ms).is_some() {
                 continue;
             }
             progress.fired.insert(cue.id.clone());
@@ -2209,6 +2286,17 @@ impl<'c> Player<'c> {
         let Some(cues) = self.video_cues(object) else {
             return;
         };
+        // A seek clears the removed-part seek record: the next report
+        // inside a removed part is a fresh position, not a late report.
+        self.st.media_cut_seek.remove(object);
+        let map = self
+            .slide()
+            .and_then(|slide| slide.object(object))
+            .map(|(obj, _)| clip_map_of(obj, None));
+        let in_removed = |cue: &Cue| {
+            map.as_ref()
+                .is_some_and(|map| map.removed_at_f64(cue.at_ms).is_some())
+        };
         let mut progress = self.st.cue_progress.remove(object).unwrap_or_default();
         let old = if progress.last_ms.is_finite() {
             progress.last_ms
@@ -2216,12 +2304,15 @@ impl<'c> Player<'c> {
             0.0
         };
         if at_ms < old {
-            progress
-                .fired
-                .retain(|id| cues.iter().any(|cue| cue.id == *id && cue.at_ms < at_ms));
+            progress.fired.retain(|id| {
+                cues.iter()
+                    .any(|cue| cue.id == *id && cue.at_ms < at_ms && !in_removed(cue))
+            });
         } else {
             for cue in cues {
-                if cue.at_ms <= at_ms {
+                // A cue inside a removed part is left unmarked, so seeking
+                // back and replaying cannot lose it when the part returns.
+                if cue.at_ms <= at_ms && !in_removed(cue) {
                     progress.fired.insert(cue.id.clone());
                 }
             }
@@ -2305,7 +2396,8 @@ impl<'c> Player<'c> {
         if let Some((obj, _)) = self.slide().and_then(|s| s.object(object))
             && audio_loops(obj)
         {
-            let trim_start = media_trim(obj).map_or(0, |t| t.start_ms);
+            let restart_ms = clip_map_of(obj, None).effective_start_ms();
+            self.st.media_cut_seek.remove(object);
             self.st.media_pending_seek.remove(object);
             self.st
                 .media_playback
@@ -2314,10 +2406,10 @@ impl<'c> Player<'c> {
                 object: object.to_owned(),
                 op: MediaOp::Play,
             });
-            if trim_start > 0 {
+            if restart_ms > 0 {
                 out.push(Effect::MediaSeek {
                     object: object.to_owned(),
-                    ms: trim_start,
+                    ms: restart_ms,
                 });
             }
             return true;
@@ -2376,6 +2468,9 @@ impl<'c> Player<'c> {
         if !self.st.player_paused && self.materialize_held_end(object, out) {
             return;
         }
+        // A play is a (re)start: a removed-part seek record from the last
+        // play no longer describes this one's position.
+        self.st.media_cut_seek.remove(object);
         let fresh = !self.st.media_playback.contains_key(object);
         self.st.video_ended_once.remove(object);
         // A video held at a pausing cue resumes from that cue, and the cue does
@@ -2429,8 +2524,8 @@ impl<'c> Player<'c> {
             object: object.to_owned(),
             op: MediaOp::Play,
         });
-        // Release any held start/seek position, or start a fresh trimmed clip at
-        // its trim start rather than file time 0.
+        // Release any held start/seek position, or start a fresh trimmed or
+        // cut clip at its first kept position rather than file time 0.
         if held_cue.is_none() {
             if let Some(ms) = pending_seek {
                 out.push(Effect::MediaSeek {
@@ -2438,14 +2533,14 @@ impl<'c> Player<'c> {
                     ms,
                 });
             } else if fresh
-                && let Some(trim) = self
+                && let Some(ms) = self
                     .slide()
                     .and_then(|slide| slide.object(object))
-                    .and_then(|(obj, _)| media_trim(obj))
+                    .and_then(|(obj, _)| fresh_start_file_ms(obj))
             {
                 out.push(Effect::MediaSeek {
                     object: object.to_owned(),
-                    ms: trim.start_ms,
+                    ms,
                 });
             }
         }
@@ -2503,21 +2598,32 @@ impl<'c> Player<'c> {
         q: &mut Queue,
         out: &mut Vec<Effect>,
     ) {
-        let Some(trim) = self.check_video_control_target(object, out) else {
+        let Some(_trim) = self.check_video_control_target(object, out) else {
             return;
         };
-        let clip_start = trim.map_or(0, |t| t.start_ms);
-        let clip_end = match (trim.and_then(|t| t.end_ms), duration_ms) {
-            (Some(te), Some(d)) => Some(te.min(d).max(clip_start)),
-            (Some(te), None) => Some(te.max(clip_start)),
-            (None, Some(d)) => Some(d.max(clip_start)),
-            (None, None) => None,
+        // `ms` stays in file time. The known file length (when the host
+        // sends one) completes the map; without it the trim window is
+        // the map's window.
+        let Some((obj, _)) = self.slide().and_then(|slide| slide.object(object)) else {
+            return;
         };
-        let clamped = match clip_end {
-            Some(end) => ms.clamp(clip_start, end),
-            None => ms.max(clip_start),
+        let map = clip_map_of(obj, duration_ms);
+        let window_start_ms = map.window_start_ms();
+        let clamped = match map.window_end_ms() {
+            Some(end) => ms.clamp(window_start_ms, end.max(window_start_ms)),
+            None => ms.max(window_start_ms),
         };
-        self.seek_cue_position(object, clamped as f64);
+        // A target inside a removed part snaps forward to the next kept
+        // position; with none after it, it snaps to the effective end
+        // and ends the clip below.
+        let snapped = match map.file_to_clip_snapped_ms(clamped) {
+            Some(clip_ms) => map
+                .clip_to_file_ms(clip_ms)
+                .unwrap_or_else(|| map.effective_end_ms().unwrap_or(clamped)),
+            None => clamped,
+        };
+        self.st.media_cut_seek.remove(object);
+        self.seek_cue_position(object, snapped as f64);
         if self.st.media_playback.get(object) == Some(&MediaPlaybackState::PausedAtCue) {
             self.st
                 .media_playback
@@ -2526,13 +2632,14 @@ impl<'c> Player<'c> {
         if self.st.media_pending_seek.contains_key(object) {
             self.st
                 .media_pending_seek
-                .insert(object.to_owned(), clamped);
+                .insert(object.to_owned(), snapped);
         }
         out.push(Effect::MediaSeek {
             object: object.to_owned(),
-            ms: clamped,
+            ms: snapped,
         });
-        if clip_end.is_some_and(|end| clamped >= end) {
+        let at_effective_end = map.effective_end_ms().is_some_and(|end| snapped >= end);
+        if at_effective_end {
             if self.st.video_ended_once.insert(object.to_owned()) {
                 if self.st.media_playback.get(object) == Some(&MediaPlaybackState::Playing) {
                     out.push(Effect::Media {
@@ -2745,6 +2852,7 @@ impl<'c> Player<'c> {
             return;
         }
         self.st.held_media_ends.remove(object);
+        self.st.media_cut_seek.remove(object);
         self.st.media_playback.remove(object);
         self.st.media_clocks.remove(object);
         self.st.media_pending_seek.remove(object);
@@ -2766,6 +2874,7 @@ impl<'c> Player<'c> {
                 continue;
             }
             self.st.held_media_ends.remove(&obj.id);
+            self.st.media_cut_seek.remove(&obj.id);
             if self.st.media_playback.remove(&obj.id).is_some() {
                 out.push(Effect::Media {
                     object: obj.id.clone(),
@@ -4028,6 +4137,7 @@ impl<'c> Player<'c> {
         }
         self.st.media_pending_seek.remove(id);
         self.st.held_media_ends.remove(id);
+        self.st.media_cut_seek.remove(id);
         self.st.video_ended_once.remove(id);
         self.st
             .media_playback
@@ -4036,15 +4146,16 @@ impl<'c> Player<'c> {
             object: id.to_owned(),
             op: MediaOp::Play,
         });
-        if let Some(trim) = self
+        // The window video starts at its first kept position.
+        if let Some(ms) = self
             .slide()
             .and_then(|slide| slide.object(id))
-            .and_then(|(obj, _)| media_trim(obj))
-            && trim.start_ms > 0
+            .and_then(|(obj, _)| fresh_start_file_ms(obj))
+            && ms > 0
         {
             out.push(Effect::MediaSeek {
                 object: id.to_owned(),
-                ms: trim.start_ms,
+                ms,
             });
         }
     }
@@ -4057,6 +4168,7 @@ impl<'c> Player<'c> {
             return;
         };
         self.st.held_media_ends.remove(&object);
+        self.st.media_cut_seek.remove(&object);
         self.st.media_playback.remove(&object);
         self.st.media_pending_seek.remove(&object);
         self.st.video_ended_once.remove(&object);
@@ -5155,6 +5267,7 @@ impl<'c> Player<'c> {
                 && self.st.media_playback.remove(&o.id).is_some()
             {
                 self.st.held_media_ends.remove(&o.id);
+                self.st.media_cut_seek.remove(&o.id);
                 self.st.media_clocks.remove(&o.id);
                 self.st.media_pending_seek.remove(&o.id);
                 self.st.video_ended_once.remove(&o.id);
@@ -5444,6 +5557,7 @@ impl<'c> Player<'c> {
         if self.st.media_playback.contains_key(object) {
             return;
         }
+        self.st.media_cut_seek.remove(object);
         self.st.video_ended_once.remove(object);
         if self.object_is_lottie(object) {
             self.st.media_clocks.insert(object.to_owned(), elapsed_ms);
@@ -5487,7 +5601,8 @@ impl<'c> Player<'c> {
             object: object.to_owned(),
             op: MediaOp::Play,
         });
-        // A trimmed clip starts at its trim start, not at file time 0; a long
+        // A trimmed or cut clip starts at its first kept position mapped
+        // from the clip time already elapsed, not at file time 0; a long
         // tick also moves untrimmed audio and video to the elapsed time.
         if let Some(ms) = self.media_start_position(object, elapsed_ms) {
             out.push(Effect::MediaSeek {
@@ -5497,10 +5612,13 @@ impl<'c> Player<'c> {
         }
     }
 
-    /// File time an audio or video object starts at when `elapsed_ms` of its
-    /// run is already behind: the trim start plus the elapsed time (kept inside
-    /// the trim end), or just the elapsed time for untrimmed media. `None`
-    /// when it starts at 0 or is not audio or video.
+    /// File time an audio or video object starts at when `elapsed_ms` of
+    /// its run (clip time: slide clock minus `timing.start_ms`) is already
+    /// behind. The position converts through the clip's map, so a long
+    /// tick, a forward seek and a resumed layer clock all land on the
+    /// same kept position a run of small ticks would reach. A plain
+    /// trimmed clip keeps its old mapping exactly. `None` when it starts
+    /// at file time 0 with no trim, or is not audio or video.
     fn media_start_position(&self, object: &str, elapsed_ms: u64) -> Option<u64> {
         let (obj, _) = self.slide()?.object(object)?;
         if !matches!(
@@ -5509,15 +5627,21 @@ impl<'c> Player<'c> {
         ) {
             return None;
         }
-        match media_trim(obj) {
-            Some(trim) => {
-                let mut ms = trim.start_ms.saturating_add(elapsed_ms);
-                if let Some(end_ms) = trim.end_ms {
-                    ms = ms.min(end_ms);
+        let map = clip_map_of(obj, None);
+        if map.is_plain() {
+            match media_trim(obj) {
+                Some(trim) => {
+                    let mut ms = trim.start_ms.saturating_add(elapsed_ms);
+                    if let Some(end_ms) = trim.end_ms {
+                        ms = ms.min(end_ms);
+                    }
+                    Some(ms)
                 }
-                Some(ms)
+                None => (elapsed_ms > 0).then_some(elapsed_ms),
             }
-            None => (elapsed_ms > 0).then_some(elapsed_ms),
+        } else {
+            let file_ms = file_at_clip_ms(&map, elapsed_ms);
+            (file_ms > 0 || media_trim(obj).is_some()).then_some(file_ms)
         }
     }
 
@@ -5782,14 +5906,12 @@ impl<'c> Player<'c> {
             if let ObjectKind::Video { cues, .. } = &obj.kind
                 && !cues.is_empty()
             {
-                let trim = media_trim(obj);
-                let mut media_at = f64::from(position.saturating_sub(obj.timing.start_ms));
-                if let Some(trim) = trim {
-                    media_at += trim.start_ms as f64;
-                    if let Some(end_ms) = trim.end_ms {
-                        media_at = media_at.min(end_ms as f64);
-                    }
-                }
+                // Slide clock to media position: clip time is the clock
+                // minus the object's start, then the map gives file time.
+                let map = clip_map_of(obj, None);
+                let clip_elapsed = u64::from(position.saturating_sub(obj.timing.start_ms));
+                let media_at = file_at_clip_ms(&map, clip_elapsed) as f64;
+                self.st.media_cut_seek.remove(&obj.id);
                 self.seek_cue_position(&obj.id, media_at);
                 if self.st.media_playback.get(&obj.id) == Some(&MediaPlaybackState::PausedAtCue) {
                     self.st
@@ -5842,12 +5964,14 @@ impl<'c> Player<'c> {
                 }
                 continue;
             }
+            self.st.media_cut_seek.remove(&obj.id);
             let offset = u64::from(position - start);
             let trim = media_trim(obj);
-            let mut media_ms = trim.map_or(0, |trim| trim.start_ms).saturating_add(offset);
-            if let Some(end_ms) = trim.and_then(|trim| trim.end_ms) {
-                media_ms = media_ms.min(end_ms);
-            }
+            let map = clip_map_of(obj, None);
+            let media_ms = file_at_clip_ms(&map, offset);
+            // `start_autoplay` already emits the mapped seek for a trimmed
+            // or cut object; plain untrimmed objects keep their seek here.
+            let autoplay_seeks = trim.is_some() || !map.is_plain();
             match state {
                 Some(_) => {
                     // The seek repositions the element, so a kept end (from
@@ -5869,8 +5993,6 @@ impl<'c> Player<'c> {
                     });
                 }
                 None => {
-                    // `start_autoplay` emits the mapped seek for a trimmed
-                    // object; untrimmed objects keep their explicit seek.
                     let before = out.len();
                     self.start_autoplay(&obj.id, offset, out);
                     // `start_autoplay` may already have sent the seek.
@@ -5879,7 +6001,7 @@ impl<'c> Player<'c> {
                             |e| matches!(e, Effect::MediaSeek { object, .. } if *object == obj.id),
                         )
                     });
-                    if trim.is_none() && !seeked {
+                    if !autoplay_seeks && !seeked {
                         out.push(Effect::MediaSeek {
                             object: obj.id.clone(),
                             ms: media_ms,

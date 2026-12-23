@@ -154,6 +154,64 @@ pub fn media_fade_gain(
     (in_gain.min(out_gain) as f32).clamp(0.0, 1.0)
 }
 
+/// [`media_fade_gain`] in clip time: `clip_ms` is measured from the start
+/// of the kept clip (trim start is 0, removed parts take no time) and
+/// `clip_length_ms` is the kept length. Fades ramp over the kept clip, so
+/// a cut shortens the fade-out window exactly as it shortens the clip.
+#[must_use]
+pub fn media_fade_gain_clip_ms(
+    clip_ms: u64,
+    clip_length_ms: Option<u64>,
+    fade_in_ms: u64,
+    fade_out_ms: u64,
+) -> f32 {
+    media_fade_gain(clip_ms, 0, clip_length_ms, fade_in_ms, fade_out_ms)
+}
+
+/// Fade gain at a file-time position of a clip described by `map`.
+/// The position is converted with the map (a position inside a removed
+/// part snaps forward to the next kept position) and the gain ramps over
+/// the kept length, never the whole file.
+#[must_use]
+pub fn media_fade_gain_with_map(
+    map: &coursecraft_course::ClipMap,
+    file_ms: u64,
+    fade_in_ms: u64,
+    fade_out_ms: u64,
+) -> f32 {
+    let clip_ms = map.file_to_clip_snapped_ms(file_ms).unwrap_or(0);
+    media_fade_gain_clip_ms(clip_ms, map.clip_length_ms(), fade_in_ms, fade_out_ms)
+}
+
+/// Fade gain at a file-time position of an audio or video object, using
+/// its trim and cuts over a file of `file_length_ms` (`None` when the
+/// file length is unknown). Non-media objects have no fade.
+#[must_use]
+pub fn media_fade_gain_for_object(
+    obj: &coursecraft_course::Object,
+    file_ms: u64,
+    file_length_ms: Option<u64>,
+) -> f32 {
+    use coursecraft_course::ObjectKind;
+    let (fade_in_ms, fade_out_ms) = match &obj.kind {
+        ObjectKind::Audio {
+            fade_in_ms,
+            fade_out_ms,
+            ..
+        }
+        | ObjectKind::Video {
+            fade_in_ms,
+            fade_out_ms,
+            ..
+        } => (*fade_in_ms, *fade_out_ms),
+        _ => return 1.0,
+    };
+    match obj.clip_map(file_length_ms) {
+        Some(map) => media_fade_gain_with_map(&map, file_ms, fade_in_ms, fade_out_ms),
+        None => 1.0,
+    }
+}
+
 /// [`sample_timed_animation`] for each of `parts` parts of the object's text (paragraphs or
 /// letters, counted by the renderer): an entrance or exit with a `sequence` gives each part its
 /// own window inside the animation's duration. Emphasis applies to every part alike. `None`
@@ -1174,6 +1232,20 @@ pub struct Lightbox {
     pub base_video_ended_once: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub base_held_media_ends: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub base_media_cut_seek: BTreeMap<String, CutSeekState>,
+}
+
+/// Runtime-only record of the last seek sent to skip a removed part of a
+/// clip: which part it was for, in file time, and the file position the
+/// host had reported when the seek was sent. Late reports from before
+/// that seek landed do not send it again until the position has advanced
+/// at least 250 ms inside the part. Never in `suspend_data`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct CutSeekState {
+    pub cut_start_ms: u64,
+    pub cut_end_ms: u64,
+    pub sent_at_ms: f64,
 }
 
 /// Runtime cue progress for one video object: which cues have fired and the
@@ -1340,6 +1412,11 @@ pub struct PlayerState {
     /// suspend data.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub held_media_ends: BTreeSet<String>,
+    /// Runtime-only: the last seek sent to skip a removed part of a clip,
+    /// per object. Cleared by stop, end, seek, slide change and replay;
+    /// never in `suspend_data`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub media_cut_seek: BTreeMap<String, CutSeekState>,
     /// Runtime-only: the learner's pause flag. Never in suspend data.
     #[serde(default, skip_serializing_if = "is_false")]
     pub player_paused: bool,
@@ -4167,6 +4244,8 @@ mod m100_52_visited_link_tests;
 mod m100_s17a_tests;
 #[cfg(test)]
 mod m108_b12_tests;
+#[cfg(test)]
+mod m109_s3_tests;
 #[cfg(test)]
 mod m41_swipe_tests;
 #[cfg(test)]

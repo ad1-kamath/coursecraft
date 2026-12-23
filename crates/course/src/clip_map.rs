@@ -313,6 +313,21 @@ impl ClipMap {
             .copied()
     }
 
+    /// The removed part containing a fractional file position, if any.
+    /// A non-finite or negative position is never inside a removed part.
+    /// Cut bounds are whole milliseconds, so comparing the position as
+    /// given keeps half-open membership exact at each bound.
+    #[must_use]
+    pub fn removed_at_f64(&self, file_ms: f64) -> Option<MediaCut> {
+        if !file_ms.is_finite() || file_ms < 0.0 {
+            return None;
+        }
+        self.removed
+            .iter()
+            .find(|cut| (cut.start_ms as f64) <= file_ms && file_ms < (cut.end_ms as f64))
+            .copied()
+    }
+
     /// The first removed part that has not ended by `file_ms`: the part
     /// containing `file_ms`, or the next one after it, if any.
     #[must_use]
@@ -604,5 +619,18 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn m109_s3_removed_at_f64_keeps_half_open_bounds_and_tolerates_hostile() {
+        let map = ClipMap::new(None, &[cut(3000, 5000)], Some(10_000));
+        assert_eq!(map.removed_at_f64(2999.9), None);
+        assert_eq!(map.removed_at_f64(3000.0), Some(cut(3000, 5000)));
+        assert_eq!(map.removed_at_f64(4999.9), Some(cut(3000, 5000)));
+        assert_eq!(map.removed_at_f64(5000.0), None);
+        for hostile in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0, -0.5] {
+            assert_eq!(map.removed_at_f64(hostile), None);
+        }
+        assert_eq!(map.removed_at_f64(1.0e30), None);
     }
 }
