@@ -817,6 +817,10 @@ pub(crate) fn run_command(editor: &mut Editor, id: &'static str) {
         // Every selected object, as Ctrl+D does (`N97`).
         editor.duplicate_selection();
     } else if id == "object.delete" {
+        // A selected part of a clip owns Delete first (M109 s7).
+        if crate::timeline::cuts::remove_selected_part(editor) {
+            return;
+        }
         // Always through `delete_selection`, single selection included: it
         // refuses locked objects (and handles state extras and path points)
         // where a bare `object.delete` would delete a locked object (BH-B4).

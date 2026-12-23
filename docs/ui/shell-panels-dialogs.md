@@ -151,6 +151,8 @@ Cut, Copy, Paste, Paste Special… ✅ · Rename ✅ · Show in Media Library…
 Send to Back ▸ ✅ · Create Cue Point at Playhead ✅ (empty track menu) · Fit Timeline to Longest
 Object ✅ (empty track menu) · Reset Timeline to Default ✅ (Reset Timing) · Alignment ▸ (to playhead,
 to cue point) ✅ · Show Until End / Show Always ✅ · Timing… ✅ (dialog, `timeline_timing.rs`) ·
+Split at playhead / Mark start / Mark end / Remove / Restore ✅ (audio/video rows, `timeline_cuts.rs`;
+Split at playhead and Remove are also in the timeline header, each disabled with its reason) ·
 Transcribe… / Re-transcribe… ✅ on audio and video rows (desktop only; disabled with a reason on
 the web editor or when the clip file is missing; opens the Transcribe dialog, `transcription.rs`) ·
 Accessibility… ✅.
@@ -163,6 +165,10 @@ Accessibility… ✅.
 | End here | Same menu. Ends the selection at the word's end in one undo step, growing the slide or layer first when needed; disabled with "Word ends before the selected object starts" when the word would make a bar shorter than the minimum. |
 | Start this bullet here | Same menu, when a by-paragraph bullet row is focused. Starts that bullet at the word in one undo step; disabled with "Focus a bullet row first" or "Word is before the object starts". |
 | Add cue here | Same menu. Adds a cue point at the word's start on the slide (or layer being edited) in one undo step. |
+| Split at playhead | Audio/video row menu and the timeline header. Splits the selected clip at the playhead (`media.split`); disabled with its reason when no single clip is selected, the playhead is not inside the clip, or it is too close to another mark. |
+| Mark start / Mark end | Audio/video row menu. Marks the playhead as the start/end of a range on the selected clip; with both marks on one clip the range is selected. Alt+dragging across the bar (listed in Help › Keyboard shortcuts) selects a range the same way, and the plain drag that moves a bar is unchanged. |
+| Remove | Audio/video row menu, the timeline header, or Delete while a part or range is selected (then Delete never deletes the object). Removes the selected part or range (`media.cut`). |
+| Restore | Audio/video row menu, offered when a removed part is selected by clicking its join on the bar. Restores the removed part (`media.restore`); its edges can also be dragged (only a marker and its time show while dragging; one undo step on release, Escape cancels). |
 
 ### Scenes panel / Course Map
 

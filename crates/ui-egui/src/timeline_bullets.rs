@@ -31,6 +31,16 @@ impl From<&Object> for CachedTimelineObject {
                 ObjectKind::Audio { trim, .. } | ObjectKind::Video { trim, .. } => *trim,
                 _ => None,
             },
+            media_cuts: match &object.kind {
+                ObjectKind::Audio { cuts, .. } | ObjectKind::Video { cuts, .. } => cuts.clone(),
+                _ => Vec::new(),
+            },
+            media_splits: match &object.kind {
+                ObjectKind::Audio { splits, .. } | ObjectKind::Video { splits, .. } => {
+                    splits.clone()
+                }
+                _ => Vec::new(),
+            },
             has_transcript: false,
             ..Self::default()
         };

@@ -14,6 +14,9 @@ use std::collections::{BTreeSet, HashMap};
 pub(crate) mod bullets;
 pub(crate) use bullets::handle_bullet_shortcuts;
 
+#[path = "timeline_cuts.rs"]
+pub(crate) mod cuts;
+
 /// Default height of the bottom panel (user-resizable by dragging its top edge).
 pub const TIMELINE_PANEL_HEIGHT: f32 = 260.0;
 /// Minimum height of the bottom panel.
@@ -166,6 +169,10 @@ pub struct CachedTimelineObject {
     pub media_src: Option<String>,
     /// Trim window for audio/video objects.
     pub media_trim: Option<coursecraft_course::Trim>,
+    /// Removed parts of audio/video objects, in file time.
+    pub media_cuts: Vec<coursecraft_course::MediaCut>,
+    /// Split points of audio/video objects, in file time.
+    pub media_splits: Vec<u64>,
     /// Whether a transcript sidecar exists for `media_src` (refreshed per frame).
     pub has_transcript: bool,
 }
@@ -393,6 +400,22 @@ pub struct TimelineState {
     pub base_hide_toggle_rects: HashMap<String, Rect>,
     /// Whether the "Base layer objects" section is collapsed while editing a layer.
     pub base_objects_collapsed: bool,
+    /// Selected part or range of a clip on its bar, in file time (M109 s7).
+    pub media_selection: Option<cuts::MediaPartSelection>,
+    /// Mark start / Mark end file times at the playhead, by object id.
+    pub media_mark_start: Option<(String, u64)>,
+    pub media_mark_end: Option<(String, u64)>,
+    /// Active Alt+drag of a range across a clip's bar.
+    pub media_range_drag: Option<cuts::MediaRangeDrag>,
+    /// Active drag of a removed part's edge.
+    pub media_edge_drag: Option<cuts::MediaEdgeDrag>,
+    /// Join hit rects from the last frame: (object id, removed part start_ms) -> rect.
+    pub media_join_rects: HashMap<(String, u64), Rect>,
+    /// Edge handle rects from the last frame: (object id, removed part start_ms, edge) -> rect.
+    pub media_edge_handle_rects: HashMap<(String, u64, cuts::MediaEdge), Rect>,
+    /// Split at Playhead and Remove button rects in the timeline header (for tests).
+    pub media_split_button_rect: Option<Rect>,
+    pub media_remove_button_rect: Option<Rect>,
 }
 
 impl Default for TimelineState {
@@ -462,6 +485,15 @@ impl Default for TimelineState {
             hscroll_thumb_rect: None,
             base_hide_toggle_rects: HashMap::new(),
             base_objects_collapsed: false,
+            media_selection: None,
+            media_mark_start: None,
+            media_mark_end: None,
+            media_range_drag: None,
+            media_edge_drag: None,
+            media_join_rects: HashMap::new(),
+            media_edge_handle_rects: HashMap::new(),
+            media_split_button_rect: None,
+            media_remove_button_rect: None,
         }
     }
 }
@@ -648,6 +680,18 @@ impl TimelineState {
         if self.last_synced_selection.slide != selection.slide
             || self.last_synced_selection.layer != selection.layer
         {
+            // A part selection belongs to the timeline it was made on.
+            self.media_selection = None;
+            self.media_mark_start = None;
+            self.media_mark_end = None;
+            self.media_range_drag = None;
+            self.media_edge_drag = None;
+            self.media_join_rects.clear();
+            self.media_edge_handle_rects.clear();
+        }
+        if self.last_synced_selection.slide != selection.slide
+            || self.last_synced_selection.layer != selection.layer
+        {
             self.group_drag = None;
             self.focused_bullet = None;
             self.bullet_focus_id = None;
@@ -736,6 +780,23 @@ pub(crate) fn hidden_and_locked_ids(
         .collect();
     let locked_ids = objs().filter(|o| o.locked).map(|o| o.id.clone()).collect();
     (hidden_ids, locked_ids)
+}
+
+/// A text button in the timeline header for a clip cut action, drawn
+/// disabled with its reason when the action cannot run.
+fn media_header_button(
+    ui: &mut Ui,
+    label: &str,
+    state: &Result<(), String>,
+    hover: &str,
+) -> egui::Response {
+    let btn = egui::Button::new(label).min_size(vec2(0.0, coursecraft_render::CONTROL_COMPACT));
+    match state {
+        Ok(()) => ui.add(btn).on_hover_text(hover),
+        Err(reason) => ui
+            .add_enabled(false, btn)
+            .on_disabled_hover_text(reason.clone()),
+    }
 }
 
 fn timeline_header_quick_button(
@@ -892,6 +953,37 @@ fn render_timeline_header(
         editor.ui.timeline.stop_button_rect = Some(stop_resp.rect);
         if stop_resp.clicked() {
             editor.stop_timeline_playback(owner_duration);
+        }
+        // Clip cutting (M109 s7): split the selected clip at the playhead,
+        // or remove its selected part. Each says why when it cannot run.
+        // Like the readout below, they give way in a narrow panel (the
+        // bar's context menu always offers both).
+        if ui.available_width() >= 620.0 {
+            let split_state = cuts::split_at_playhead(editor).map(|_| ());
+            let split_resp = media_header_button(
+                ui,
+                tl!("Split at playhead"),
+                &split_state,
+                tl!("Split the selected clip at the playhead"),
+            );
+            editor.ui.timeline.media_split_button_rect = Some(split_resp.rect);
+            if split_resp.clicked() {
+                cuts::split_selected_at_playhead(editor);
+            }
+            let remove_state = cuts::remove_state(editor);
+            let remove_resp = media_header_button(
+                ui,
+                tl!("Remove"),
+                &remove_state,
+                tl!("Remove the selected part of the clip"),
+            );
+            editor.ui.timeline.media_remove_button_rect = Some(remove_resp.rect);
+            if remove_resp.clicked() {
+                cuts::remove_selected_part(editor);
+            }
+        } else {
+            editor.ui.timeline.media_split_button_rect = None;
+            editor.ui.timeline.media_remove_button_rect = None;
         }
         let readout = format_timeline_readout(editor.ui.timeline.playhead_ms, owner_duration);
         // In a narrow panel (a docked timeline under the canvas) the readout
@@ -1151,7 +1243,7 @@ fn timeline_drag_cursor(op: TimelineDragOp) -> CursorIcon {
     }
 }
 
-struct ActiveDragContext<'a> {
+pub(crate) struct ActiveDragContext<'a> {
     duration_ms: u32,
     track_x: f32,
     track_width: f32,
@@ -1359,6 +1451,11 @@ fn handle_active_drag(
                     })
                     .collect();
                 editor.run_batch(&steps);
+                // A moved bar was a drag, not a click on a part.
+                cuts::clear_selection_for(editor, &drag.object_id);
+                for (id, _) in &drag.companions {
+                    cuts::clear_selection_for(editor, id);
+                }
             }
         } else if let Some(drag) = finished_drag {
             let new_timing = Timing {
@@ -1370,6 +1467,8 @@ fn handle_active_drag(
                 end_ms: drag.orig_end_ms,
             };
             if new_timing != orig_timing {
+                // A moved bar was a drag, not a click on a part.
+                cuts::clear_selection_for(editor, &drag.object_id);
                 actions.push((
                     "object.update",
                     serde_json::json!({
@@ -1466,11 +1565,11 @@ fn draw_bar_or_preview(
             // An audio bar shows its waveform; the icon alone keeps it readable.
             let show_text = waveform
                 .as_ref()
-                .is_none_or(|(peaks, _, _)| peaks.is_empty());
+                .is_none_or(|(peaks, _, _, _)| peaks.is_empty());
             crate::timeline_bars::paint_bar_label(painter, obj, bar_rect, is_selected, show_text);
         }
 
-        if let Some((peaks, file_dur_ms, trim)) = waveform
+        if let Some((peaks, file_dur_ms, trim, media_cuts)) = waveform
             && !peaks.is_empty()
             && bar_rect.width() >= 4.0
         {
@@ -1479,11 +1578,19 @@ fn draw_bar_or_preview(
                 .end_ms
                 .map_or(duration_ms, |end| shifted_ms(end, shift));
             let bar_len_ms = u64::from(eff_end.saturating_sub(eff_start));
-            let window = match file_dur_ms {
-                Some(dur) if dur > 0 => audio_waveform_window(dur, bar_len_ms, trim),
-                _ => Some((0.0, 1.0, 1.0)),
+            // One segment per kept part, at real time scale: removed
+            // parts draw no peaks and take no width.
+            let segments = match file_dur_ms {
+                Some(dur) if dur > 0 && media_cuts.is_empty() => {
+                    audio_waveform_window(dur, bar_len_ms, trim)
+                        .map_or_else(Vec::new, |(ps, pe, fill)| vec![(ps, pe, 0.0, fill)])
+                }
+                Some(dur) if dur > 0 => {
+                    cuts::audio_waveform_segments(dur, bar_len_ms, trim, media_cuts)
+                }
+                _ => vec![(0.0, 1.0, 0.0, 1.0)],
             };
-            if let Some((peak_start_frac, peak_end_frac, bar_fill_frac)) = window {
+            for (peak_start_frac, peak_end_frac, bar_start_frac, bar_fill_frac) in segments {
                 let wf_painter = painter.with_clip_rect(painter.clip_rect().intersect(bar_rect));
                 let center_y = bar_rect.center().y;
                 let max_half_h = (bar_rect.height() * 0.42).max(1.0);
@@ -1496,20 +1603,21 @@ fn draw_bar_or_preview(
                 };
                 let stroke = Stroke::new(1.0, wf_color);
                 let step = 2.0_f32;
+                let seg_x0 = bar_rect.min.x + bar_rect.width() * bar_start_frac;
                 let wf_width = (bar_rect.width() * bar_fill_frac).max(1.0);
-                let wf_max_x = (bar_rect.min.x + wf_width).min(bar_rect.max.x - 1.0);
+                let wf_max_x = (seg_x0 + wf_width).min(bar_rect.max.x - 1.0);
                 let peak_span = (peak_end_frac - peak_start_frac).max(0.0);
                 let n = peaks.len();
                 // Draw only what is visible: a zoomed-in bar can be far wider
                 // than the panel, and the clip would discard the rest.
                 let visible = wf_painter.clip_rect();
-                let first_x = bar_rect.min.x + 1.0;
+                let first_x = seg_x0 + 1.0;
                 let skipped = ((visible.min.x - first_x) / step).floor().max(0.0);
                 let mut x = first_x + skipped * step;
                 let wf_max_x = wf_max_x.min(visible.max.x + step);
                 while x < wf_max_x {
-                    let u0 = ((x - bar_rect.min.x) / wf_width).clamp(0.0, 1.0);
-                    let u1 = ((x + step - bar_rect.min.x) / wf_width).clamp(0.0, 1.0);
+                    let u0 = ((x - seg_x0) / wf_width).clamp(0.0, 1.0);
+                    let u1 = ((x + step - seg_x0) / wf_width).clamp(0.0, 1.0);
                     let t0 = (peak_start_frac + u0 * peak_span).clamp(0.0, 1.0);
                     let t1 = (peak_start_frac + u1 * peak_span).clamp(0.0, 1.0);
                     let i0 = ((t0 * n as f32).floor() as usize).min(n - 1);
@@ -1945,38 +2053,36 @@ pub(crate) fn audio_waveform_window(
     bar_len_ms: u64,
     trim: Option<coursecraft_course::Trim>,
 ) -> Option<(f32, f32, f32)> {
-    if file_duration_ms == 0 || bar_len_ms == 0 {
+    // The no-cuts case of `cuts::audio_waveform_segments`: one kept part
+    // starting at the bar's start. A clip with cuts draws one segment
+    // per kept part instead (see `draw_bar_or_preview`).
+    let segments = cuts::audio_waveform_segments(file_duration_ms, bar_len_ms, trim, &[]);
+    let (peak_start, peak_end, bar_start, bar_len) = segments.first().copied()?;
+    if bar_start != 0.0 || bar_len <= 0.0 {
         return None;
     }
-    let clip_start = trim.map_or(0, |t| t.start_ms).min(file_duration_ms);
-    let clip_end = trim
-        .and_then(|t| t.end_ms)
-        .map_or(file_duration_ms, |e| e.min(file_duration_ms))
-        .max(clip_start);
-    let shown_end = clip_start.saturating_add(bar_len_ms).min(clip_end);
-    let drawn_ms = shown_end.saturating_sub(clip_start);
-    if drawn_ms == 0 {
-        return None;
-    }
-    let peak_start = (clip_start as f64 / file_duration_ms as f64).clamp(0.0, 1.0) as f32;
-    let peak_end =
-        (shown_end as f64 / file_duration_ms as f64).clamp(peak_start as f64, 1.0) as f32;
-    let bar_fill = (drawn_ms as f64 / bar_len_ms as f64).clamp(0.0, 1.0) as f32;
-    Some((peak_start, peak_end, bar_fill))
+    Some((peak_start, peak_end, bar_len))
 }
 
-fn audio_waveform_for_object<'a>(
-    editor: &'a Editor,
-    oid: &str,
-) -> Option<(&'a [f32], Option<u64>, Option<coursecraft_course::Trim>)> {
+type AudioWaveform<'a> = (
+    &'a [f32],
+    Option<u64>,
+    Option<coursecraft_course::Trim>,
+    &'a [coursecraft_course::MediaCut],
+);
+
+fn audio_waveform_for_object<'a>(editor: &'a Editor, oid: &str) -> Option<AudioWaveform<'a>> {
     let slide = editor.session.course.slide(&editor.selection.slide)?;
     let (obj, _) = slide.object(oid)?;
-    let coursecraft_course::ObjectKind::Audio { src, trim, .. } = &obj.kind else {
+    let coursecraft_course::ObjectKind::Audio {
+        src, trim, cuts, ..
+    } = &obj.kind
+    else {
         return None;
     };
     let peaks = editor.audio_waveforms.get(src)?.as_deref()?;
     let dur = editor.audio_durations.get(src).copied().flatten();
-    Some((peaks, dur, *trim))
+    Some((peaks, dur, *trim, cuts))
 }
 
 /// Whether the media object `oid` on the current timeline has a trim window.
@@ -2667,7 +2773,14 @@ fn render_object_rows(
         let bar_x2 = ms_to_x(eff_end).max(bar_x1 + 6.0);
         let bar_rect = Rect::from_min_max(pos2(bar_x1, row_y + 4.0), pos2(bar_x2, row_y + 24.0));
 
-        let mut markers: Vec<(Cue, Rect)> = Vec::new();
+        // A clip with a trim or cuts places its cue markers in clip
+        // time, and a cue in a removed part is not drawn on the bar.
+        let cue_info = if object.media_trim.is_some() || !object.media_cuts.is_empty() {
+            cuts::clip_info(editor, oid)
+        } else {
+            None
+        };
+        let mut markers: Vec<(Cue, Rect, u32)> = Vec::new();
         for cue in &object.video_cues {
             let dragging_this = editor
                 .ui
@@ -2685,15 +2798,27 @@ fn render_object_rows(
             } else {
                 cue.at_ms
             };
-            let at = at_ms.round().clamp(0.0, f64::from(duration_ms)) as u32;
+            let at = if let Some(info) = &cue_info {
+                let file_ms = if at_ms.is_finite() && at_ms > 0.0 {
+                    at_ms.round().min(u64::MAX as f64) as u64
+                } else {
+                    0
+                };
+                let Some(slide_ms) = cuts::cue_slide_ms(info, file_ms) else {
+                    continue;
+                };
+                slide_ms.min(duration_ms)
+            } else {
+                at_ms.round().clamp(0.0, f64::from(duration_ms)) as u32
+            };
             let rect = Rect::from_center_size(
                 pos2(ms_to_x(at), row_y + OBJECT_ROW_HEIGHT * 0.5),
                 vec2(12.0, 12.0),
             );
-            markers.push((cue.clone(), rect));
+            markers.push((cue.clone(), rect, at));
         }
         let on_cue =
-            pointer_pos.is_some_and(|pos| markers.iter().any(|(_, rect)| rect.contains(pos)));
+            pointer_pos.is_some_and(|pos| markers.iter().any(|(_, rect, _)| rect.contains(pos)));
         if !on_cue && row_response.container_secondary_clicked() {
             editor.ui.timeline.clear_bullet_focus(ui.ctx());
             editor.ui.last_active_area = crate::ActiveArea::Canvas;
@@ -2771,6 +2896,8 @@ fn render_object_rows(
             && editor.ui.timeline.anim_drag.is_none()
             && editor.ui.timeline.hscroll_drag.is_none()
             && editor.ui.timeline.bullet_drag.is_none()
+            && editor.ui.timeline.media_edge_drag.is_none()
+            && editor.ui.timeline.media_range_drag.is_none()
             && let Some(pos) = pointer_pos
             && !on_cue
             && !on_icons
@@ -2836,11 +2963,82 @@ fn render_object_rows(
                         companions: Vec::new(),
                     });
                 }
+            } else if in_track
+                && modifiers.alt
+                && bar_rect.contains(pos)
+                && cuts::clip_info(editor, oid).is_some()
+            {
+                // Alt+drag selects a range of the clip; the plain drag
+                // that moves the bar (below) is unchanged.
+                ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
+                if primary_pressed {
+                    editor.ui.timeline.clear_bullet_focus(ui.ctx());
+                    select_timeline_row(editor, objects, oid, modifiers);
+                    cuts::begin_range_drag(
+                        editor,
+                        oid,
+                        pos,
+                        track_rect.min.x,
+                        track_width,
+                        duration_ms,
+                    );
+                }
+            } else if in_track && cuts::edge_handle_at(editor, oid, pos).is_some() {
+                ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
+                if primary_pressed {
+                    editor.ui.timeline.clear_bullet_focus(ui.ctx());
+                    select_timeline_row(editor, objects, oid, modifiers);
+                    if let Some(edge) = cuts::edge_handle_at(editor, oid, pos) {
+                        cuts::begin_edge_drag(
+                            editor,
+                            oid,
+                            edge,
+                            track_rect.min.x,
+                            track_width,
+                            duration_ms,
+                        );
+                    }
+                }
+            } else if in_track && cuts::join_at(editor, oid, pos).is_some() {
+                // Clicking a join selects its removed part; the drag
+                // still moves the bar, exactly as a plain bar drag does.
+                ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+                if primary_pressed {
+                    editor.ui.timeline.clear_bullet_focus(ui.ctx());
+                    select_timeline_row(editor, objects, oid, modifiers);
+                    if let Some(removed) = cuts::join_at(editor, oid, pos) {
+                        cuts::select_removed_part(editor, oid, removed);
+                    }
+                    let companions = move_companions(editor, objects, oid);
+                    editor.ui.timeline.active_drag = Some(TimelineDrag {
+                        op: TimelineDragOp::Move,
+                        object_id: oid.clone(),
+                        orig_start_ms: timing.start_ms,
+                        orig_end_ms: timing.end_ms,
+                        orig_duration_ms: duration_ms,
+                        start_pointer_x: pos.x,
+                        start_pointer_y: pos.y,
+                        current_start_ms: timing.start_ms,
+                        current_end_ms: timing.end_ms,
+                        companions,
+                    });
+                }
             } else if in_track && bar_rect.contains(pos) {
                 ui.ctx().set_cursor_icon(CursorIcon::Grab);
                 if primary_pressed {
                     editor.ui.timeline.clear_bullet_focus(ui.ctx());
                     select_timeline_row(editor, objects, oid, modifiers);
+                    // Clicking a part of a clip selects it too (the
+                    // object stays selected); a drag that actually
+                    // moves the bar clears it again in `handle_active_drag`.
+                    cuts::select_part_at_pointer(
+                        editor,
+                        oid,
+                        pos,
+                        track_rect.min.x,
+                        track_width,
+                        duration_ms,
+                    );
                     let companions = move_companions(editor, objects, oid);
                     editor.ui.timeline.active_drag = Some(TimelineDrag {
                         op: TimelineDragOp::Move,
@@ -2892,6 +3090,18 @@ fn render_object_rows(
             track_width,
             track_rect,
         );
+        // Split lines, join marks, the selected part's shading and its
+        // edge handles, drawn over the bar (never over its resize ends).
+        cuts::paint_marks(
+            editor,
+            ui,
+            &bar_painter,
+            object,
+            bar_rect,
+            duration_ms,
+            track_width,
+            track_rect,
+        );
         if !editor.ui.timeline.expanded_bullets.contains(oid) {
             let (start, end) = editor
                 .ui
@@ -2930,7 +3140,7 @@ fn render_object_rows(
             }
         }
 
-        for (cue, rect) in &markers {
+        for (cue, rect, at_slide) in &markers {
             let selected = editor
                 .ui
                 .timeline
@@ -2960,6 +3170,7 @@ fn render_object_rows(
                 .insert((oid.clone(), cue.id.clone()), *rect);
             if response.clicked() {
                 editor.ui.timeline.cue_selected = Some((oid.clone(), cue.id.clone()));
+                editor.ui.timeline.media_selection = None;
             }
             if response.double_clicked() {
                 editor.ui.timeline.cue_selected = Some((oid.clone(), cue.id.clone()));
@@ -2976,7 +3187,7 @@ fn render_object_rows(
             }
             response.context_menu(|ui| {
                 if ui.button(tl!("Jump to cue")).clicked() {
-                    let target_ms = cue.at_ms.round().clamp(0.0, f64::from(duration_ms)) as u32;
+                    let target_ms = *at_slide;
                     editor.ui.timeline.playhead_ms = target_ms;
                     editor.timeline_playback.seek_to(
                         target_ms,
@@ -3048,20 +3259,43 @@ fn render_object_rows(
                 && drag.object_id == *oid
                 && drag.cue_id == cue.id
             {
-                let (snapped, word_snap) = dragged_cue_time(
-                    drag.orig_at_ms,
-                    pos.x - drag.start_pointer_x,
-                    track_width,
-                    duration_ms,
-                    &word_snap_ms,
-                    ui.input(|i| i.modifiers.shift),
-                );
-                drag.current_at_ms = snapped;
-                // The guide only claims a snap the clamped drag actually reached.
-                if word_snap
-                    .is_some_and(|word_ms| (drag.current_at_ms - f64::from(word_ms)).abs() < 0.5)
-                {
-                    editor.ui.timeline.active_snap_ms = word_snap;
+                if let Some(info) = &cue_info {
+                    // Trimmed/cut clip: travel in clip time, store the
+                    // result back in file time for `video.set_cue`.
+                    let map = info.clip_map();
+                    let orig_file_ms = if drag.orig_at_ms.is_finite() && drag.orig_at_ms > 0.0 {
+                        drag.orig_at_ms.round().min(u64::MAX as f64) as u64
+                    } else {
+                        0
+                    };
+                    let orig_clip_ms = map.file_to_clip_ms(orig_file_ms).unwrap_or(0);
+                    let (new_clip_ms, _) = dragged_cue_time(
+                        orig_clip_ms as f64,
+                        pos.x - drag.start_pointer_x,
+                        track_width,
+                        duration_ms,
+                        &[],
+                        ui.input(|i| i.modifiers.shift),
+                    );
+                    let new_clip_u64 = new_clip_ms.round().clamp(0.0, u64::MAX as f64) as u64;
+                    drag.current_at_ms =
+                        map.clip_to_file_ms(new_clip_u64).unwrap_or(orig_file_ms) as f64;
+                } else {
+                    let (snapped, word_snap) = dragged_cue_time(
+                        drag.orig_at_ms,
+                        pos.x - drag.start_pointer_x,
+                        track_width,
+                        duration_ms,
+                        &word_snap_ms,
+                        ui.input(|i| i.modifiers.shift),
+                    );
+                    drag.current_at_ms = snapped;
+                    // The guide only claims a snap the clamped drag actually reached.
+                    if word_snap.is_some_and(|word_ms| {
+                        (drag.current_at_ms - f64::from(word_ms)).abs() < 0.5
+                    }) {
+                        editor.ui.timeline.active_snap_ms = word_snap;
+                    }
                 }
             }
             if response.drag_stopped()
@@ -4873,6 +5107,7 @@ pub(crate) fn show_timeline_content(
         &editor.selection,
         editor.session.revision,
     );
+    cuts::revalidate(editor);
     refresh_transcript_flags(editor);
     editor.ui.timeline.active_snap_ms = None;
     #[cfg(test)]
@@ -5115,6 +5350,8 @@ pub(crate) fn show_timeline_content(
         slide_id: &slide_id,
     };
     handle_active_drag(editor, ui, &drag_ctx, actions);
+    cuts::handle_range_drag(editor, ui, &drag_ctx);
+    cuts::handle_edge_drag(editor, ui);
     bullets::handle_drag(editor, ui, &objects, &drag_ctx, actions);
     crate::timeline_bars::handle_anim_drag(
         editor,

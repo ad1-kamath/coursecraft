@@ -240,6 +240,35 @@ fn effective_media_end_ms(track: &TimelineTrack) -> Option<u64> {
     track_clip_map(track).effective_end_ms()
 }
 
+/// The file time a paused video should hold at the end of its clip.
+///
+/// Ranges are half-open, so the frame at `effective_end_ms()` is already
+/// the first removed (or trimmed-away) frame when a cut or the trim ends
+/// the clip early: hold the last kept frame instead, one millisecond
+/// before the end and never below the effective start. When the end is
+/// the real end of the probed file there is no removed frame past it, so
+/// the end itself is held, exactly as before.
+fn held_end_file_ms(map: &ClipMap, file_ms: Option<u64>) -> Option<u64> {
+    let end_ms = map.effective_end_ms()?;
+    if file_ms.is_some_and(|file_end| file_end == end_ms) {
+        return Some(end_ms);
+    }
+    Some(end_ms.saturating_sub(1).max(map.effective_start_ms()))
+}
+
+/// `raw_file_ms` clamped for display: at or past the clip's effective end
+/// it becomes the held last-kept frame of [`held_end_file_ms`].
+fn clamped_track_offset_ms(track: &TimelineTrack, raw_file_ms: u64) -> u64 {
+    let map = track_clip_map(track);
+    match (
+        map.effective_end_ms(),
+        held_end_file_ms(&map, track.media_duration_ms),
+    ) {
+        (Some(end_ms), Some(held_ms)) if raw_file_ms >= end_ms => held_ms,
+        _ => raw_file_ms,
+    }
+}
+
 /// Clamp `ms` into the checked `u32` range for slide time.
 fn clamp_playhead(ms: u64, duration_ms: u32) -> u32 {
     let duration = u64::from(duration_ms);
@@ -561,8 +590,7 @@ impl TimelinePlayback {
                 {
                     let _ = ensure_media_duration(track);
                     let raw_offset = track_file_offset_ms(track, clamped_playhead);
-                    let offset =
-                        effective_media_end_ms(track).map_or(raw_offset, |end| raw_offset.min(end));
+                    let offset = clamped_track_offset_ms(track, raw_offset);
                     reseek_videos.push((index, track.object_id.clone(), offset));
                 }
             }
@@ -626,8 +654,7 @@ impl TimelinePlayback {
             }
             if let Some(frame) = self.backend.video_frame(&track.object_id) {
                 let raw_expected = track_file_offset_ms(track, playhead_ms);
-                let expected =
-                    effective_media_end_ms(track).map_or(raw_expected, |end| raw_expected.min(end));
+                let expected = clamped_track_offset_ms(track, raw_expected);
                 if frame.pts_ms.abs_diff(expected) <= 100 {
                     track.pending_since_mono = None;
                     continue;
@@ -673,8 +700,7 @@ impl TimelinePlayback {
                 continue;
             }
             let raw_offset = track_file_offset_ms(&track, playhead_ms);
-            let offset =
-                effective_media_end_ms(&track).map_or(raw_offset, |end| raw_offset.min(end));
+            let offset = clamped_track_offset_ms(&track, raw_offset);
             self.backend.play(
                 &track.object_id,
                 &track.src,
@@ -816,7 +842,7 @@ impl TimelinePlayback {
                 );
                 let raw_offset = track_file_offset_ms(&track, playhead_ms);
                 let eff_end = effective_media_end_ms(&track);
-                let offset = eff_end.map_or(raw_offset, |end| raw_offset.min(end));
+                let offset = clamped_track_offset_ms(&track, raw_offset);
                 let past_media_end = eff_end.is_some_and(|end| raw_offset >= end);
                 if let Some(track) = self.tracks.get_mut(index) {
                     track.ended = past_media_end;
@@ -1072,7 +1098,13 @@ impl TimelinePlayback {
                 };
                 self.backend.pause(&object_id);
                 if let Some(end) = snap_to_end {
-                    self.backend.seek(&object_id, end);
+                    // Hold the last kept frame, not the first removed one
+                    // at the half-open end (the end itself at the real
+                    // end of the file, see `held_end_file_ms`).
+                    let _ = end;
+                    let held = held_end_file_ms(&track_clip_map(track), track.media_duration_ms)
+                        .unwrap_or(end);
+                    self.backend.seek(&object_id, held);
                 }
                 if let Some(track) = self.tracks.get_mut(index) {
                     track.started = false;
@@ -1134,8 +1166,7 @@ impl TimelinePlayback {
                 None => true,
                 Some(frame) => {
                     let raw_expected = track_file_offset_ms(track, playhead_ms);
-                    let expected = effective_media_end_ms(track)
-                        .map_or(raw_expected, |end| raw_expected.min(end));
+                    let expected = clamped_track_offset_ms(track, raw_expected);
                     // One frame of tolerance (the decoder returns the
                     // frame at or just after the seek).
                     frame.pts_ms.abs_diff(expected) > 100
@@ -2044,8 +2075,12 @@ pub(crate) mod tests {
         playback.flush_seeks(6500);
         let calls = playback.backend_calls_for_test();
         assert!(
-            calls.contains(&"seek:vid:4000".to_owned()),
-            "must hold the last trimmed frame at 4000 ms, not seek past trim.end_ms: {calls:?}"
+            calls.contains(&"seek:vid:3999".to_owned()),
+            "must hold the last kept trimmed frame at 3999 ms (the half-open end 4000 is the first removed frame), not seek to trim.end_ms: {calls:?}"
+        );
+        assert!(
+            !calls.contains(&"seek:vid:4000".to_owned()),
+            "must not seek to the trim end itself: {calls:?}"
         );
         assert!(
             !calls.contains(&"seek:vid:5500".to_owned()),
@@ -2205,5 +2240,111 @@ pub(crate) mod tests {
             !playback.has_pending_frame(4000),
             "pending frame must clear once updated frame lands"
         );
+    }
+
+    /// One-slide course whose only video has a trailing cut: the kept
+    /// clip is file `[0, 5000)` of an 8000 ms file.
+    fn trailing_cut_course() -> Course {
+        let json = serde_json::json!({
+            "schema_version": 1,
+            "id": "trailing-cut-held-frame",
+            "title": "Trailing cut held frame",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "scene1",
+                "title": "Scene 1",
+                "slides": [{
+                    "id": "s1",
+                    "title": "One",
+                    "duration_ms": 10000,
+                    "objects": [{
+                        "id": "vid",
+                        "kind": {
+                            "type": "video",
+                            "src": "clip.mp4",
+                            "autoplay": false,
+                            "cuts": [{ "start_ms": 5000, "end_ms": 8000 }]
+                        },
+                        "frame": { "x": 0, "y": 0, "w": 320, "h": 180 },
+                        "timing": { "start_ms": 0, "end_ms": 10000 }
+                    }]
+                }]
+            }]
+        });
+        Course::from_json(&json.to_string()).expect("valid trailing-cut course")
+    }
+
+    #[test]
+    fn m109_s7_paused_scrub_past_cut_end_holds_last_kept_frame() {
+        let course = trailing_cut_course();
+        let mut playback = fake_playback();
+        let clip_media = vec![(
+            "clip.mp4".to_owned(),
+            Arc::from(vec![7u8; 32].into_boxed_slice()),
+        )];
+        playback.sync_slide(&course, "s1", 10000, &clip_media, 0);
+        playback.tracks[0].media_duration_ms = Some(8000);
+        // Scrub past the kept clip's end (clip length 5000) while its bar
+        // still runs to 10000: the half-open end 5000 is the first
+        // removed frame, so the paused video must hold 4999 instead.
+        playback.seek_to(9000, 10000, 0);
+        playback.flush_seeks(9000);
+        let calls = playback.backend_calls_for_test();
+        assert!(
+            calls.contains(&"seek:vid:4999".to_owned()),
+            "paused scrub holds the last kept frame: {calls:?}"
+        );
+        assert!(
+            !calls.contains(&"seek:vid:5000".to_owned()),
+            "no seek lands on the first removed frame: {calls:?}"
+        );
+        let frame = playback
+            .video_frame_for("vid", 9000)
+            .expect("held frame past the cut end");
+        assert_eq!(frame.pts_ms, 4999);
+        assert!(!playback.has_pending_frame(9000), "held frame arrived");
+    }
+
+    #[test]
+    fn m109_s7_arm_and_reseek_at_cut_end_hold_last_kept_but_real_file_end_stays() {
+        let mut course = trailing_cut_course();
+        let mut playback = fake_playback();
+        let clip_media = vec![(
+            "clip.mp4".to_owned(),
+            Arc::from(vec![7u8; 32].into_boxed_slice()),
+        )];
+        // Arm at the playhead 0, probe the file length, then scrub past
+        // the kept end: the paused seek holds 4999, not the removed 5000.
+        playback.sync_slide(&course, "s1", 10000, &clip_media, 0);
+        playback.tracks[0].media_duration_ms = Some(8000);
+        playback.seek_to(9000, 10000, 0);
+        playback.flush_seeks(9000);
+        let calls = playback.backend_calls_for_test();
+        assert!(
+            calls.contains(&"seek:vid:4999".to_owned()),
+            "seeking past the cut end holds the last kept frame: {calls:?}"
+        );
+        assert!(
+            !calls.contains(&"seek:vid:5000".to_owned()),
+            "no seek lands on the first removed frame: {calls:?}"
+        );
+        // Removing the cut while paused reseeks to the new offset; past
+        // the real end of the file that is the file end itself, held
+        // exactly as before the fix.
+        if let coursecraft_course::ObjectKind::Video { ref mut cuts, .. } =
+            course.scenes[0].slides[0].objects[0].kind
+        {
+            cuts.clear();
+        }
+        playback.sync_slide(&course, "s1", 10000, &clip_media, 9000);
+        let calls = playback.backend_calls_for_test();
+        assert!(
+            calls.contains(&"seek:vid:8000".to_owned()),
+            "reseek past the real file end holds the file end: {calls:?}"
+        );
+        let frame = playback
+            .video_frame_for("vid", 9000)
+            .expect("frame at the real file end");
+        assert_eq!(frame.pts_ms, 8000);
     }
 }

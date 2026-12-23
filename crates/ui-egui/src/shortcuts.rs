@@ -449,7 +449,7 @@ pub(crate) fn build_shortcut_groups() -> Vec<ShortcutGroup> {
             shortcut: Cow::Borrowed(shortcut_for_action(ShortcutAction::CommandSearch)),
         },
         ShortcutRow {
-            action: tl!("Delete selected objects"),
+            action: tl!("Delete selected objects or the selected part of a clip"),
             shortcut: Cow::Borrowed(shortcut_for_command("object.delete").unwrap_or("Delete")),
         },
         ShortcutRow {
@@ -469,8 +469,8 @@ pub(crate) fn build_shortcut_groups() -> Vec<ShortcutGroup> {
             shortcut: Cow::Borrowed("Shift+drag a handle"),
         },
         ShortcutRow {
-            action: tl!("Add to selection / marquee select"),
-            shortcut: Cow::Borrowed("Shift+click / Ctrl+click / drag"),
+            action: tl!("Add to selection / clip range"),
+            shortcut: Cow::Borrowed("Shift+click / Ctrl+click / Alt+drag a clip bar"),
         },
         ShortcutRow {
             action: tl!("Add cue point on focused timeline"),
@@ -1209,7 +1209,10 @@ impl Editor {
                 } else if cmd.id == "object.duplicate" && self.selection.is_multi() {
                     self.duplicate_selection();
                 } else if cmd.id == "object.delete" {
-                    if let Some((object, cue)) = self.ui.timeline.cue_selected.take() {
+                    // A selected part of a clip owns Delete first (M109 s7):
+                    // it removes the part, never the object.
+                    if crate::timeline::cuts::remove_selected_part(self) {
+                    } else if let Some((object, cue)) = self.ui.timeline.cue_selected.take() {
                         self.run(
                             "video.remove_cue",
                             serde_json::json!({
@@ -1262,7 +1265,9 @@ impl Editor {
                         || i.consume_key(Modifiers::NONE, Key::Backspace)
                 });
             if del_pressed {
-                if let Some((object, cue)) = self.ui.timeline.cue_selected.take() {
+                if crate::timeline::cuts::remove_selected_part(self) {
+                    // A selected part of a clip owns Delete (M109 s7).
+                } else if let Some((object, cue)) = self.ui.timeline.cue_selected.take() {
                     self.run(
                         "video.remove_cue",
                         serde_json::json!({

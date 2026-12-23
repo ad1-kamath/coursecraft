@@ -65,6 +65,59 @@ pub fn show_row_menu(editor: &mut Editor, ui: &mut Ui) {
     show_object_timing_menu(editor, ui, None);
 }
 
+/// Split, mark, remove and restore entries for one clip's bar menu
+/// (M109 s7). Each says why when it cannot run.
+fn show_media_cut_menu(editor: &mut Editor, ui: &mut Ui, _object_id: &str) {
+    let split_state = crate::timeline::cuts::split_at_playhead(editor).map(|_| ());
+    if ui
+        .add_enabled(
+            split_state.is_ok(),
+            egui::Button::new(tl!("Split at playhead")),
+        )
+        .on_disabled_hover_text(split_state.err().unwrap_or_default())
+        .clicked()
+    {
+        crate::timeline::cuts::split_selected_at_playhead(editor);
+        ui.close();
+    }
+    let mark_state = crate::timeline::cuts::mark_state(editor);
+    if ui
+        .add_enabled(mark_state.is_ok(), egui::Button::new(tl!("Mark start")))
+        .on_disabled_hover_text(mark_state.err().unwrap_or_default())
+        .clicked()
+    {
+        crate::timeline::cuts::mark_at_playhead(editor, true);
+        ui.close();
+    }
+    let mark_state = crate::timeline::cuts::mark_state(editor);
+    if ui
+        .add_enabled(mark_state.is_ok(), egui::Button::new(tl!("Mark end")))
+        .on_disabled_hover_text(mark_state.err().unwrap_or_default())
+        .clicked()
+    {
+        crate::timeline::cuts::mark_at_playhead(editor, false);
+        ui.close();
+    }
+    let remove_state = crate::timeline::cuts::remove_state(editor);
+    if ui
+        .add_enabled(remove_state.is_ok(), egui::Button::new(tl!("Remove")))
+        .on_disabled_hover_text(remove_state.err().unwrap_or_default())
+        .clicked()
+    {
+        crate::timeline::cuts::remove_selected_part(editor);
+        ui.close();
+    }
+    let restore_state = crate::timeline::cuts::restore_state(editor);
+    if ui
+        .add_enabled(restore_state.is_ok(), egui::Button::new(tl!("Restore")))
+        .on_disabled_hover_text(restore_state.err().unwrap_or_default())
+        .clicked()
+    {
+        crate::timeline::cuts::restore_selected_part(editor);
+        ui.close();
+    }
+}
+
 pub(crate) fn show_object_timing_menu(
     editor: &mut Editor,
     ui: &mut Ui,
@@ -178,6 +231,14 @@ pub(crate) fn show_object_timing_menu(
     {
         timing::set_mode(editor, EndMode::Always);
         ui.close();
+    }
+    // Clip cutting on this bar (M109 s7), for audio and video rows.
+    if let Some(media_object_id) = object
+        .map(|o| o.id.clone())
+        .or_else(|| editor.selection.object.clone())
+        .filter(|id| crate::timeline::cuts::clip_info(editor, id).is_some())
+    {
+        show_media_cut_menu(editor, ui, &media_object_id);
     }
     if let Some((object_id, media_src)) = object
         .map(|o| o.id.clone())
