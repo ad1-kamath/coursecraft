@@ -4,7 +4,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
-- Audio and video clips can now carry removed parts and split points in the course file, ready for cutting on the timeline.
+- Audio and video clips can now carry removed parts and split points in the course file, ready for cutting on the timeline, with engine commands to split, remove and restore parts and set the trim.
 
 ## 0.19.1
 

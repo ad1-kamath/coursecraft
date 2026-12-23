@@ -1198,6 +1198,8 @@ mod m105_s3_comments_tests;
 #[cfg(test)]
 mod m105_s9_comment_pins_tests;
 #[cfg(test)]
+mod m109_media_timeline_tests;
+#[cfg(test)]
 mod m27_all_commands_undo_tests;
 #[cfg(test)]
 mod m29_state_commands_tests;

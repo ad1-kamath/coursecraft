@@ -12575,7 +12575,7 @@ fn registry_labels_and_menu_leaves_use_sentence_case() {
     };
 
     let cmds = crate::registry();
-    assert_eq!(cmds.len(), 272, "unexpected registry command count");
+    assert_eq!(cmds.len(), 279, "unexpected registry command count");
 
     for cmd in cmds {
         check_phrase(cmd.label, &format!("label for {}", cmd.id));
@@ -14099,7 +14099,7 @@ fn r5_01_registry_golden_lock() {
     use crate::delta::UndoScope;
 
     let reg = registry();
-    assert_eq!(reg.len(), 272);
+    assert_eq!(reg.len(), 279);
 
     const EXPECTED: &[(&str, bool, UndoScope, bool)] = &[
         ("course.info", false, UndoScope::FullCourse, false),
@@ -14325,6 +14325,13 @@ fn r5_01_registry_golden_lock() {
         ("object.set_captions", true, UndoScope::SingleSlide, true),
         ("object.set_media", true, UndoScope::SingleSlide, true),
         ("media.apply_edits", true, UndoScope::SingleSlide, true),
+        ("media.split", true, UndoScope::SingleSlide, true),
+        ("media.join", true, UndoScope::SingleSlide, true),
+        ("media.cut", true, UndoScope::SingleSlide, true),
+        ("media.restore", true, UndoScope::SingleSlide, true),
+        ("media.set_cut", true, UndoScope::SingleSlide, true),
+        ("media.clear_cuts", true, UndoScope::SingleSlide, true),
+        ("media.set_trim", true, UndoScope::SingleSlide, true),
         ("video.add_cue", true, UndoScope::SingleSlide, true),
         ("video.set_cue", true, UndoScope::SingleSlide, true),
         ("video.remove_cue", true, UndoScope::SingleSlide, true),
@@ -14689,10 +14696,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 40_900, "registry golden table byte length");
+    assert_eq!(table.len(), 42_021, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        17_042_364_746_007_281_556,
+        10_666_091_631_134_381_752,
         "registry golden table FNV-1a hash"
     );
 }

@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use coursecraft_codecs::Pcm;
 use coursecraft_codecs::edit::{AudioEditOp, apply_audio_edits, encode_pcm_wav};
-use coursecraft_course::MediaEdit;
+use coursecraft_course::{MediaCut, MediaEdit};
 use coursecraft_playback::{MediaBackend, MediaKind};
 use coursecraft_render::palette;
 use egui::{
@@ -53,6 +53,9 @@ pub struct AudioEditorState {
     pub waveform_peaks: Vec<f32>,
     pub edits: Vec<MediaEdit>,
     pub redo_edits: Vec<MediaEdit>,
+    /// Removed parts of the clip when it was opened. They start the edit
+    /// stack, so saving renders them out instead of bringing them back.
+    pub cuts: Vec<MediaCut>,
     pub selection: Option<(u64, u64)>,
     pub playhead_ms: u64,
     pub zoom: f32,
@@ -81,6 +84,7 @@ impl Default for AudioEditorState {
             waveform_peaks: Vec::new(),
             edits: Vec::new(),
             redo_edits: Vec::new(),
+            cuts: Vec::new(),
             selection: None,
             playhead_ms: 0,
             zoom: MIN_ZOOM,
@@ -328,13 +332,15 @@ impl Editor {
     /// missing or fails to decode, opens with an error message and leaves the
     /// course unchanged.
     pub fn open_audio_editor(&mut self, slide_id: &str, object_id: &str) {
-        let Some(src) = self
+        let Some((src, cuts)) = self
             .session
             .course
             .slide(slide_id)
             .and_then(|s| s.object(object_id))
             .and_then(|(o, _)| match &o.kind {
-                coursecraft_course::ObjectKind::Audio { src, .. } => Some(src.clone()),
+                coursecraft_course::ObjectKind::Audio { src, cuts, .. } => {
+                    Some((src.clone(), cuts.clone()))
+                }
                 _ => None,
             })
         else {
@@ -347,6 +353,8 @@ impl Editor {
             slide_id: slide_id.to_owned(),
             object_id: object_id.to_owned(),
             original_src: src.clone(),
+            edits: cut_edits(&cuts),
+            cuts: cuts.clone(),
             ..AudioEditorState::default()
         };
 
@@ -358,9 +366,25 @@ impl Editor {
                 let ext_hint = src.rsplit_once('.').map(|(_, ext)| ext);
                 match coursecraft_codecs::decode_pcm(bytes, ext_hint) {
                     Ok(pcm) => {
-                        state.waveform_peaks = compute_peaks(&pcm, WAVEFORM_BINS);
-                        state.original_pcm = Some(pcm.clone());
-                        state.preview_pcm = Some(pcm);
+                        if state.edits.is_empty() {
+                            state.waveform_peaks = compute_peaks(&pcm, WAVEFORM_BINS);
+                            state.preview_pcm = Some(pcm.clone());
+                        } else {
+                            match apply_all_edits(&pcm, &state.edits) {
+                                Ok(preview) => {
+                                    state.waveform_peaks = compute_peaks(&preview, WAVEFORM_BINS);
+                                    state.preview_pcm = Some(preview);
+                                }
+                                Err(msg) => {
+                                    state.error = Some(msg);
+                                    state.edits.clear();
+                                    state.cuts.clear();
+                                    state.waveform_peaks = compute_peaks(&pcm, WAVEFORM_BINS);
+                                    state.preview_pcm = Some(pcm.clone());
+                                }
+                            }
+                        }
+                        state.original_pcm = Some(pcm);
                     }
                     Err(err) => {
                         state.error = Some(craft_i18n::fmt(
@@ -661,6 +685,34 @@ pub fn show_audio_editor_window(editor: &mut Editor, ctx: &egui::Context) {
     }
 }
 
+/// Destructive edits that remove `cuts` from the original file, last first
+/// so each range still addresses the running clip (see `MediaEdit` order).
+#[must_use]
+pub fn cut_edits(cuts: &[MediaCut]) -> Vec<MediaEdit> {
+    let mut sorted: Vec<MediaCut> = cuts
+        .iter()
+        .copied()
+        .filter(|cut| cut.end_ms > cut.start_ms)
+        .collect();
+    sorted.sort();
+    sorted.reverse();
+    sorted
+        .into_iter()
+        .map(|cut| MediaEdit::CutRange {
+            start_ms: cut.start_ms,
+            end_ms: cut.end_ms,
+        })
+        .collect()
+}
+
+/// Whether `edits` still starts with the removed parts of the clip, so a
+/// save renders them out (and may pass `include_cuts` to the engine).
+#[must_use]
+pub fn edits_include_cuts(edits: &[MediaEdit], cuts: &[MediaCut]) -> bool {
+    let prefix = cut_edits(cuts);
+    !prefix.is_empty() && edits.starts_with(&prefix)
+}
+
 /// Save the edited audio as a new media asset and apply it with one
 /// `media.apply_edits` engine command, preserving `original_src` for undo.
 pub fn save_audio_editor(editor: &mut Editor) -> bool {
@@ -701,13 +753,17 @@ pub fn save_audio_editor(editor: &mut Editor) -> bool {
     editor.audio_durations.remove(&new_src);
     editor.audio_analysis_jobs.remove(&new_src);
 
-    let params = serde_json::json!({
+    let include_cuts = edits_include_cuts(&edits, &editor.ui.audio_editor.cuts);
+    let mut params = serde_json::json!({
         "slide": slide_id,
         "object": object_id,
         "src": new_src,
         "edits": edits,
         "duration_ms": duration_ms,
     });
+    if include_cuts && let Some(map) = params.as_object_mut() {
+        map.insert("include_cuts".to_owned(), serde_json::json!(true));
+    }
     if editor.run("media.apply_edits", params).is_none() {
         editor.media.retain(|(name, _)| name != &new_src);
         let msg = editor

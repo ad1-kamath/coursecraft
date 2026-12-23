@@ -13,7 +13,7 @@ use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
-use coursecraft_course::{CropRect, MediaEdit, ObjectKind};
+use coursecraft_course::{CropRect, MediaCut, MediaEdit, ObjectKind};
 use egui::{
     Color32, CornerRadius, DragValue, Id, Key, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Ui,
     pos2, vec2,
@@ -346,6 +346,7 @@ pub struct VideoSaveJob {
     pub original_src: String,
     pub edits: Vec<MediaEdit>,
     pub duration_ms: u64,
+    pub include_cuts: bool,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -374,6 +375,7 @@ pub struct VideoEditorState {
     pub video_size: (u32, u32),
     pub original_duration_ms: u64,
     pub has_audio: bool,
+    pub cuts: Vec<MediaCut>,
     pub edits: Vec<MediaEdit>,
     pub redo_edits: Vec<MediaEdit>,
     pub selection: Option<(u64, u64)>,
@@ -418,6 +420,7 @@ impl Default for VideoEditorState {
             video_size: (0, 0),
             original_duration_ms: 0,
             has_audio: false,
+            cuts: Vec::new(),
             edits: Vec::new(),
             redo_edits: Vec::new(),
             selection: None,
@@ -714,13 +717,13 @@ impl Editor {
     /// asset is missing or fails to decode, opens with an error message and
     /// leaves the course and media library unchanged.
     pub fn open_video_editor(&mut self, slide_id: &str, object_id: &str) {
-        let Some(src) = self
+        let Some((src, cuts)) = self
             .session
             .course
             .slide(slide_id)
             .and_then(|s| s.object(object_id))
             .and_then(|(o, _)| match &o.kind {
-                ObjectKind::Video { src, .. } => Some(src.clone()),
+                ObjectKind::Video { src, cuts, .. } => Some((src.clone(), cuts.clone())),
                 _ => None,
             })
         else {
@@ -733,6 +736,10 @@ impl Editor {
             slide_id: slide_id.to_owned(),
             object_id: object_id.to_owned(),
             original_src: src.clone(),
+            // Removed parts start the edit stack, so saving renders them
+            // out instead of bringing them back.
+            edits: cut_edits(&cuts),
+            cuts,
             ..VideoEditorState::default()
         };
 
@@ -921,6 +928,20 @@ pub fn consume_escape(editor: &mut Editor, ctx: &egui::Context) {
     }
 }
 
+/// Destructive edits that remove `cuts` from the original file, last first
+/// so each range still addresses the running clip (see `MediaEdit` order).
+#[must_use]
+pub fn cut_edits(cuts: &[MediaCut]) -> Vec<MediaEdit> {
+    crate::audio_editor::cut_edits(cuts)
+}
+
+/// Whether `edits` still starts with the removed parts of the clip, so a
+/// save renders them out (and may pass `include_cuts` to the engine).
+#[must_use]
+pub fn edits_include_cuts(edits: &[MediaEdit], cuts: &[MediaCut]) -> bool {
+    crate::audio_editor::edits_include_cuts(edits, cuts)
+}
+
 /// Spawn the background video edit render thread for the current state.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn start_video_save(editor: &mut Editor) -> bool {
@@ -937,6 +958,7 @@ pub fn start_video_save(editor: &mut Editor) -> bool {
     let object_id = state.object_id.clone();
     let original_src = state.original_src.clone();
     let edits = state.edits.clone();
+    let include_cuts = edits_include_cuts(&edits, &state.cuts);
     let duration_ms = state.original_duration_ms;
 
     let Some(orig_bytes) = editor.media.get(&original_src).cloned() else {
@@ -978,6 +1000,7 @@ pub fn start_video_save(editor: &mut Editor) -> bool {
         original_src,
         edits,
         duration_ms,
+        include_cuts,
     });
     true
 }
@@ -1051,6 +1074,11 @@ fn finish_video_save(editor: &mut Editor, job: VideoSaveJob, mp4_bytes: Vec<u8>)
         && let Some(obj) = params.as_object_mut()
     {
         obj.insert("duration_ms".to_owned(), serde_json::json!(job.duration_ms));
+    }
+    if job.include_cuts
+        && let Some(obj) = params.as_object_mut()
+    {
+        obj.insert("include_cuts".to_owned(), serde_json::json!(true));
     }
 
     if editor.run("media.apply_edits", params).is_none() {

@@ -291,6 +291,26 @@ fn fixture_for(id: &str) -> Session {
             .expect("a layout to duplicate");
         s = Session::new(s.course.clone());
     }
+    if matches!(
+        id,
+        "media.join" | "media.restore" | "media.set_cut" | "media.clear_cuts"
+    ) {
+        // These commands need an existing split point or removed part.
+        let slide = &mut s.course.scenes[0].slides[0];
+        if let Some(obj) = slide.objects.iter_mut().find(|o| o.id == "obj_video")
+            && let ObjectKind::Video { cuts, splits, .. } = &mut obj.kind
+        {
+            if id == "media.join" {
+                splits.push(2000);
+            } else {
+                cuts.push(coursecraft_course::MediaCut {
+                    start_ms: 2000,
+                    end_ms: 4000,
+                });
+            }
+        }
+        s = Session::new(s.course.clone());
+    }
     if id == "question.convert_slide" {
         for (i, label) in ["First", "Second"].into_iter().enumerate() {
             s.execute(
@@ -1790,6 +1810,34 @@ fn command_cases() -> Vec<(&'static str, Json)> {
                 "src": "media/clip-edit-1.mp4",
                 "edits": [{ "op": "keep_range", "start_ms": 0, "end_ms": 1000 }]
             }),
+        ),
+        (
+            "media.split",
+            json!({ "slide": "slide1", "object": "obj_video", "at_ms": 2000, "file_duration_ms": 10000 }),
+        ),
+        (
+            "media.join",
+            json!({ "slide": "slide1", "object": "obj_video", "at_ms": 2000, "file_duration_ms": 10000 }),
+        ),
+        (
+            "media.cut",
+            json!({ "slide": "slide1", "object": "obj_video", "start_ms": 2000, "end_ms": 4000, "file_duration_ms": 10000 }),
+        ),
+        (
+            "media.restore",
+            json!({ "slide": "slide1", "object": "obj_video", "start_ms": 2500, "end_ms": 3500, "file_duration_ms": 10000 }),
+        ),
+        (
+            "media.set_cut",
+            json!({ "slide": "slide1", "object": "obj_video", "index": 0, "start_ms": 2200, "end_ms": 3800, "file_duration_ms": 10000 }),
+        ),
+        (
+            "media.clear_cuts",
+            json!({ "slide": "slide1", "object": "obj_video", "file_duration_ms": 10000 }),
+        ),
+        (
+            "media.set_trim",
+            json!({ "slide": "slide1", "object": "obj_video", "trim": { "start_ms": 500, "end_ms": 9000 }, "file_duration_ms": 10000 }),
         ),
         (
             "video.add_cue",

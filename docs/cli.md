@@ -407,8 +407,15 @@ object.set_effects   -                        -          {"slide": id, "object"?
 button.set_outline    -                        -          {"slide": id, "object"?: id, "objects"?: id[], "outline": Outline|null}
 object.set_button_set -                       -          {"slide": id, "object"?: id, "objects"?: id[], "button_set": string|null}
 object.set_captions  -                        -          {"slide": id, "object": id, "captions": string|null}
-object.set_media     -                        -          {"slide": id, "object": id, "volume"?: number, "trim"?: {"start_ms", "end_ms"?} | null, "compression"?: "course"|"original"|"high"|"standard"|"light"|null, "new_window"?: bool, "controls"?: "none"|"on_hover"|"always", "fade_in_ms"?: u64, "fade_out_ms"?: u64, "loop"?: bool, "autoplay"?: bool}
-media.apply_edits    -                        -          {"slide": id, "object": id, "src": string, "edits": MediaEdit[], "duration_ms"?: number}
+object.set_media     -                        -          {"slide": id, "object": id, "src"?: string, "volume"?: number, "trim"?: {"start_ms", "end_ms"?} | null, "compression"?: "course"|"original"|"high"|"standard"|"light"|null, "new_window"?: bool, "controls"?: "none"|"on_hover"|"always", "fade_in_ms"?: u64, "fade_out_ms"?: u64, "loop"?: bool, "autoplay"?: bool}
+media.apply_edits    -                        -          {"slide": id, "object": id, "src": string, "edits": MediaEdit[], "duration_ms"?: number, "include_cuts"?: bool}
+media.split          -                        -          {"slide": id, "object": id, "at_ms": u64 (file time), "file_duration_ms"?: u64}
+media.join           -                        -          {"slide": id, "object": id, "at_ms": u64 (file time), "file_duration_ms"?: u64}
+media.cut            -                        -          {"slide": id, "object": id, "start_ms": u64 (file time), "end_ms": u64 (file time), "file_duration_ms"?: u64}
+media.restore        -                        -          {"slide": id, "object": id, "start_ms": u64 (file time), "end_ms": u64 (file time), "file_duration_ms"?: u64}
+media.set_cut        -                        -          {"slide": id, "object": id, "index": u64, "start_ms": u64 (file time), "end_ms": u64 (file time), "file_duration_ms"?: u64}
+media.clear_cuts     -                        -          {"slide": id, "object": id, "file_duration_ms"?: u64}
+media.set_trim       -                        -          {"slide": id, "object": id, "trim": {"start_ms": u64 (file time), "end_ms"?: u64 (file time)} | null, "file_duration_ms"?: u64}
 video.add_cue        -                        -          {"slide": id, "object": id, "at_ms"?: number, "name"?: string, "pause"?: bool, "id"?: id}
 video.set_cue        -                        -          {"slide": id, "object": id, "cue": id, "patch": {"at_ms"?: number, "name"?: string, "pause"?: bool}}
 video.remove_cue     -                        -          {"slide": id, "object": id, "cue": id}
