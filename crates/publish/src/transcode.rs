@@ -221,16 +221,7 @@ pub(crate) fn wants_work(kind: Kind, q: &OutputQuality) -> bool {
     }
 }
 
-/// The removed parts of one clip, with where it is used.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct CutInfo {
-    pub(crate) trim: Option<Trim>,
-    pub(crate) cuts: Vec<MediaCut>,
-    /// The slide the clip is on, in plain words.
-    pub(crate) label: String,
-}
-
-/// How a media path is used across the course.
+/// How a media path is used across the course (for plain, non-cut copies).
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Usage {
     /// The first role that re-encodes it, with its kind.
@@ -245,8 +236,6 @@ pub(crate) struct Usage {
     pub(crate) compression: Option<MediaCompression>,
     /// Also referenced by a picture, clip, or background audio following the course setting.
     pub(crate) has_course_default: bool,
-    /// The removed parts of the first clip using this file, if any.
-    pub(crate) cuts: Option<CutInfo>,
 }
 
 /// Where a clip sits, in plain words for an error message.
@@ -399,45 +388,17 @@ impl Usage {
                 match kind {
                     Kind::Audio | Kind::Video => {
                         if matches!(role, MediaRole::Audio | MediaRole::Video) {
-                            if let MediaOwner::Object {
-                                container,
-                                slide,
-                                object,
-                                ..
-                            } = owner
-                            {
-                                let clip_cuts = match &object.kind {
-                                    ObjectKind::Audio {
-                                        compression,
-                                        trim,
-                                        cuts,
-                                        ..
-                                    }
-                                    | ObjectKind::Video {
-                                        compression,
-                                        trim,
-                                        cuts,
-                                        ..
-                                    } => {
-                                        match compression {
-                                            Some(c) => {
-                                                self.compression =
-                                                    Some(higher_compression(self.compression, *c));
-                                            }
-                                            None => self.has_course_default = true,
+                            if let MediaOwner::Object { object, .. } = owner {
+                                match &object.kind {
+                                    ObjectKind::Audio { compression, .. }
+                                    | ObjectKind::Video { compression, .. } => match compression {
+                                        Some(c) => {
+                                            self.compression =
+                                                Some(higher_compression(self.compression, *c));
                                         }
-                                        (!cuts.is_empty()).then(|| CutInfo {
-                                            trim: *trim,
-                                            cuts: cuts.clone(),
-                                            label: slide_label(*container, *slide, object),
-                                        })
-                                    }
-                                    _ => None,
-                                };
-                                if let Some(info) = clip_cuts
-                                    && self.cuts.is_none()
-                                {
-                                    self.cuts = Some(info);
+                                        None => self.has_course_default = true,
+                                    },
+                                    _ => {}
                                 }
                             }
                         } else if role == MediaRole::BackgroundAudio {
@@ -494,10 +455,7 @@ impl Usage {
     pub(crate) fn transcode_role(&self, course: &OutputQuality) -> Option<MediaRole> {
         let (role, kind) = self.role?;
         let effective = self.effective_quality(course);
-        // A clip with removed parts is encoded even at "Original"
-        // quality (see `quality_for_cuts`).
-        (!self.mixed && !self.pinned && (self.cuts.is_some() || wants_work(kind, &effective)))
-            .then_some(role)
+        (!self.mixed && !self.pinned && wants_work(kind, &effective)).then_some(role)
     }
 }
 
@@ -607,17 +565,21 @@ fn rewrite_value(value: &mut serde_json::Value, map: &HashMap<String, String>) {
     }
 }
 
-/// One clip object using a file, for the size estimate: its trim, its
-/// removed parts and where it sits.
-type CutUse<'a> = (Option<Trim>, Vec<MediaCut>, MediaOwner<'a>);
+/// Duration and pixel size read from a video container's headers.
+type VideoProbe = (Option<f64>, Option<(u32, u32)>);
+
+/// One clip object using a file, for the size estimate: its role, trim,
+/// removed parts and owner.
+type CutUse<'a> = (MediaRole, Option<Trim>, Vec<MediaCut>, MediaOwner<'a>);
 
 /// One distinct rendered clip of the size estimate: its kept parts, the
-/// quality its encode runs at, its kind and its kept duration.
+/// quality its encode runs at, its kind, its kept duration and dimensions.
 struct EstimateVariant {
     kept: crate::KeptParts,
     quality: OutputQuality,
     kind: Kind,
     secs: Option<f64>,
+    pixels: Option<(u32, u32)>,
 }
 
 /// `(original, estimated)` bytes of the media a publish of `course` writes at `q`, without
@@ -628,12 +590,12 @@ pub fn estimate_package(
     media: &dyn Fn(&str) -> Option<Arc<[u8]>>,
     q: &OutputQuality,
 ) -> (u64, u64) {
-    let mut usage: HashMap<&str, Usage> = HashMap::new();
+    let mut plain_usage: HashMap<&str, Usage> = HashMap::new();
     let mut order: Vec<&str> = Vec::new();
-    // Every clip object using a file (trim, removed parts, owner) and
-    // every reference that is not a clip object, so a file with removed
-    // parts is estimated once per distinct rendered clip, at the quality
-    // its encode runs at even under "Original".
+    // Every non-placeholder clip object using a file (role, trim,
+    // removed parts, owner) is classified after probing the file length
+    // so cut clips never pollute `plain_usage` (for plain clips or
+    // Resource downloads).
     let mut cut_uses: HashMap<&str, Vec<CutUse<'_>>> = HashMap::new();
     let mut plain_refs: HashMap<&str, usize> = HashMap::new();
     visit_course_media(course, MediaScope::Publishable, &mut |r| {
@@ -644,13 +606,14 @@ pub fn estimate_package(
         {
             return;
         }
-        let entry = usage.entry(r.src).or_insert_with(|| {
+        let entry = plain_usage.entry(r.src).or_insert_with(|| {
             order.push(r.src);
             Usage::default()
         });
-        entry.add(r.role, &r.owner);
         let clip = match (&r.owner, r.role) {
-            (MediaOwner::Object { object, .. }, MediaRole::Audio | MediaRole::Video) => {
+            (MediaOwner::Object { object, .. }, MediaRole::Audio | MediaRole::Video)
+                if !object.is_placeholder() =>
+            {
                 match &object.kind {
                     ObjectKind::Audio { trim, cuts, .. } | ObjectKind::Video { trim, cuts, .. } => {
                         Some((*trim, cuts.clone()))
@@ -665,9 +628,10 @@ pub fn estimate_package(
                 cut_uses
                     .entry(r.src)
                     .or_default()
-                    .push((trim, cuts, r.owner));
+                    .push((r.role, trim, cuts, r.owner));
             }
             None => {
+                entry.add(r.role, &r.owner);
                 *plain_refs.entry(r.src).or_default() += 1;
             }
         }
@@ -679,54 +643,41 @@ pub fn estimate_package(
         let Some(bytes) = media(src) else {
             continue;
         };
-        let Some(u) = usage.get(src) else {
+        let Some(mut u) = plain_usage.remove(src) else {
             continue;
         };
         let len = bytes.len() as u64;
-        let role = u.role.filter(|_| !u.mixed && !u.pinned).map(|(_, k)| k);
-        let item = match role {
-            Some(Kind::Picture) => EstimateItem {
-                kind: MediaKind::Picture,
-                bytes: len,
-                duration_secs: None,
-                pixels: craft_image_codecs::probe_size(&bytes).ok(),
-            },
-            Some(Kind::Audio) => EstimateItem {
-                kind: MediaKind::Audio,
-                bytes: len,
-                duration_secs: audio_secs(&bytes, extension(src).as_deref()),
-                pixels: None,
-            },
-            Some(Kind::Video) => {
-                let (secs, pixels) = video_probe(&bytes);
-                EstimateItem {
-                    kind: MediaKind::Video,
-                    bytes: len,
-                    duration_secs: secs,
-                    pixels,
-                }
-            }
-            None => EstimateItem {
-                kind: MediaKind::Other,
-                bytes: len,
-                duration_secs: None,
-                pixels: None,
-            },
+        let mut probed_audio: Option<Option<f64>> = None;
+        let mut probed_video: Option<VideoProbe> = None;
+        let mut audio_dur = || -> Option<f64> {
+            *probed_audio.get_or_insert_with(|| audio_secs(&bytes, extension(src).as_deref()))
         };
+        let mut video_info =
+            || -> VideoProbe { *probed_video.get_or_insert_with(|| video_probe(&bytes)) };
         // A file with removed parts ships once per distinct set of kept
         // parts (at its effective quality, even at "Original"), plus its
         // plain copy when something else still needs the file itself.
         let mut variants: Vec<EstimateVariant> = Vec::new();
         let mut plain_needed = plain_refs.get(src).copied().unwrap_or(0) > 0;
-        if let (Some(kind), Some(uses)) = (role, cut_uses.get(src)) {
-            let file_ms = item
-                .duration_secs
-                .filter(|s| s.is_finite() && *s > 0.0)
-                .map(|s| (s * 1000.0).round() as u64);
-            for (trim, cuts, owner) in uses {
+        if let Some(uses) = cut_uses.get(src) {
+            for (clip_role, trim, cuts, owner) in uses {
+                let Some(kind) = kind_of(*clip_role) else {
+                    plain_needed = true;
+                    u.add(*clip_role, owner);
+                    continue;
+                };
+                let (duration_secs, pixels) = match kind {
+                    Kind::Audio => (audio_dur(), None),
+                    Kind::Video => video_info(),
+                    Kind::Picture => (None, None),
+                };
+                let file_ms = duration_secs
+                    .filter(|s| s.is_finite() && *s > 0.0)
+                    .map(|s| (s * 1000.0).round() as u64);
                 let map = coursecraft_course::ClipMap::new(*trim, cuts, file_ms);
                 if map.is_plain() {
                     plain_needed = true;
+                    u.add(*clip_role, owner);
                     continue;
                 }
                 let kept: crate::KeptParts = map
@@ -735,27 +686,21 @@ pub fn estimate_package(
                     .map(|p| (p.start_ms, p.end_ms))
                     .collect();
                 let mut one = Usage::default();
-                one.add(
-                    match kind {
-                        Kind::Audio => MediaRole::Audio,
-                        Kind::Video => MediaRole::Video,
-                        Kind::Picture => MediaRole::Image,
-                    },
-                    owner,
-                );
+                one.add(*clip_role, owner);
                 let variant_q = quality_for_cuts(kind, &one.effective_quality(q));
                 let kept_secs = map
                     .clip_length_ms()
-                    .map_or(item.duration_secs, |ms| Some(ms as f64 / 1000.0));
+                    .map_or(duration_secs, |ms| Some(ms as f64 / 1000.0));
                 if !variants
                     .iter()
-                    .any(|v| v.kept == kept && v.quality == variant_q)
+                    .any(|v| v.kind == kind && v.kept == kept && v.quality == variant_q)
                 {
                     variants.push(EstimateVariant {
                         kept,
                         quality: variant_q,
                         kind,
                         secs: kept_secs,
+                        pixels,
                     });
                 }
             }
@@ -770,7 +715,7 @@ pub fn estimate_package(
                     },
                     bytes: len,
                     duration_secs: variant.secs,
-                    pixels: item.pixels,
+                    pixels: variant.pixels,
                 };
                 let (o, e) =
                     coursecraft_codecs::estimate_one(&variant_item, &variant.quality, long);
@@ -781,7 +726,39 @@ pub fn estimate_package(
                 continue;
             }
         }
-        // A file shared with a Resource ships twice: the download keeps its bytes.
+        let role = u.role.filter(|_| !u.mixed && !u.pinned).map(|(_, k)| k);
+        let item = match role {
+            Some(Kind::Picture) => EstimateItem {
+                kind: MediaKind::Picture,
+                bytes: len,
+                duration_secs: None,
+                pixels: craft_image_codecs::probe_size(&bytes).ok(),
+            },
+            Some(Kind::Audio) => EstimateItem {
+                kind: MediaKind::Audio,
+                bytes: len,
+                duration_secs: audio_dur(),
+                pixels: None,
+            },
+            Some(Kind::Video) => {
+                let (secs, pixels) = video_info();
+                EstimateItem {
+                    kind: MediaKind::Video,
+                    bytes: len,
+                    duration_secs: secs,
+                    pixels,
+                }
+            }
+            None => EstimateItem {
+                kind: MediaKind::Other,
+                bytes: len,
+                duration_secs: None,
+                pixels: None,
+            },
+        };
+        // A file shared with a Resource ships twice only when a plain player
+        // reference also uses it; when only a Resource (and cut clips) uses
+        // the plain path, `role` is `None` and `item` counts the download once.
         if u.resource && role.is_some() {
             let resource_item = EstimateItem {
                 kind: MediaKind::Other,
@@ -806,7 +783,7 @@ fn audio_secs(bytes: &[u8], ext: Option<&str>) -> Option<f64> {
 
 /// Duration and frame size of a video from its container headers.
 pub(crate) fn video_probe(bytes: &[u8]) -> (Option<f64>, Option<(u32, u32)>) {
-    use craft_audio::craft_media::isobmff;
+    use craft_audio::craft_media::{isobmff, matroska};
     if let Ok(file) = isobmff::open(bytes) {
         let secs = (file.timescale > 0).then(|| file.duration as f64 / f64::from(file.timescale));
         let pixels = file
@@ -816,6 +793,19 @@ pub(crate) fn video_probe(bytes: &[u8]) -> (Option<f64>, Option<(u32, u32)>) {
             .filter(|(w, h)| *w > 0 && *h > 0);
         return (secs.filter(|s| s.is_finite() && *s > 0.0), pixels);
     }
-    // WebM and MKV: the audio track's length is the video's.
+    if let Ok(file) = matroska::open(bytes) {
+        let secs = file
+            .duration_ns()
+            .filter(|&ns| ns > 0)
+            .map(|ns| ns as f64 / 1e9)
+            .filter(|s| s.is_finite() && *s > 0.0);
+        let pixels = file
+            .track_of_kind(matroska::TrackKind::Video)
+            .and_then(|i| file.tracks.get(i))
+            .and_then(|t| t.video.as_ref())
+            .map(|v| (v.pixel_width, v.pixel_height))
+            .filter(|(w, h)| *w > 0 && *h > 0);
+        return (secs.or_else(|| audio_secs(bytes, None)), pixels);
+    }
     (audio_secs(bytes, None), None)
 }

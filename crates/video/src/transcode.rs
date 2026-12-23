@@ -154,11 +154,7 @@ fn resolve_kept_parts(
         });
         clip_start_ms = clip_start_ms.saturating_add(end_ms.saturating_sub(start_ms));
     }
-    let covers_file = kept.len() == 1
-        && kept
-            .first()
-            .is_some_and(|p| p.start_ms == 0 && p.end_ms == file_ms);
-    Ok((kept, has_cuts && !covers_file))
+    Ok((kept, has_cuts))
 }
 
 /// The clip-time position of a file-time position: inside a kept part it
@@ -178,30 +174,89 @@ fn clip_position(parts: &[KeptPart], file_ms: u64, clip_length_ms: u64) -> u64 {
     clip_length_ms
 }
 
+/// Resolve caller-supplied kept parts against an audio stream of
+/// `total_frames` frames at `rate` Hz: clamp ends that reach or pass
+/// the stream end to `None`, drop empty or out-of-range parts, sort and
+/// merge touching or overlapping parts.
+fn merge_audio_parts(
+    raw: &[(u64, Option<u64>)],
+    total_frames: u64,
+    rate: u64,
+) -> Vec<(u64, Option<u64>)> {
+    if total_frames == 0 {
+        return Vec::new();
+    }
+    if raw.is_empty() {
+        return vec![(0, None)];
+    }
+    let frame_of = |ms: u64| -> u128 { u128::from(ms) * u128::from(rate) / 1000 };
+    let limit = u128::from(total_frames);
+    let mut parts: Vec<(u64, Option<u64>)> = raw
+        .iter()
+        .filter_map(|&(start_ms, end_ms)| {
+            if frame_of(start_ms) >= limit {
+                return None;
+            }
+            let end = match end_ms {
+                Some(end_ms) if end_ms <= start_ms => return None,
+                Some(end_ms) if frame_of(end_ms) >= limit => None,
+                Some(end_ms) => Some(end_ms),
+                None => None,
+            };
+            Some((start_ms, end))
+        })
+        .collect();
+    parts.sort_unstable_by_key(|&(start_ms, _)| start_ms);
+    let mut merged: Vec<(u64, Option<u64>)> = Vec::with_capacity(parts.len());
+    for (start_ms, end_ms) in parts {
+        match merged.last_mut() {
+            Some(last) if last.1.is_none_or(|prev_end| start_ms <= prev_end) => {
+                last.1 = match (last.1, end_ms) {
+                    (None, _) | (_, None) => None,
+                    (Some(a), Some(b)) => Some(a.max(b)),
+                };
+            }
+            _ => merged.push((start_ms, end_ms)),
+        }
+    }
+    merged
+}
+
 /// Cut decoded PCM to the kept parts and gain a short ramp on each side
-/// of every join, so the splice does not click. Sample positions are
-/// computed from the absolute file time of each boundary, never by
-/// adding up rounded part lengths, so sound cannot drift from picture
-/// over many joins.
-fn cut_pcm(pcm: &Pcm, parts: &[KeptPart]) -> Pcm {
+/// of every join, so the splice does not click. Target output sample
+/// counts come from cumulative clip time, so sound cannot drift from
+/// picture over many joins.
+fn cut_pcm(pcm: &Pcm, kept_parts: &[(u64, Option<u64>)]) -> Pcm {
     let channels = usize::from(pcm.channels.max(1));
     let rate = u64::from(pcm.sample_rate.max(1));
     let total_frames = (pcm.samples.len() / channels) as u64;
-    let frame_at = |file_ms: u64| -> u64 {
-        (u128::from(file_ms) * u128::from(rate) / 1000).min(u128::from(total_frames)) as u64
-    };
     let mut samples: Vec<i16> = Vec::new();
     let mut segments: Vec<(usize, usize)> = Vec::new();
-    for part in parts {
-        let from = frame_at(part.start_ms) as usize;
-        let to = frame_at(part.end_ms) as usize;
-        if to <= from {
+    let mut clip_end_ms: u64 = 0;
+    let mut out_frames: u64 = 0;
+    for (start_ms, end_ms) in merge_audio_parts(kept_parts, total_frames, rate) {
+        let from =
+            (u128::from(start_ms) * u128::from(rate) / 1000).min(u128::from(total_frames)) as u64;
+        let avail = total_frames.saturating_sub(from);
+        let count = match end_ms {
+            Some(end_ms) => {
+                clip_end_ms = clip_end_ms.saturating_add(end_ms.saturating_sub(start_ms));
+                let target = u64::try_from(u128::from(clip_end_ms) * u128::from(rate) / 1000)
+                    .unwrap_or(u64::MAX);
+                target.saturating_sub(out_frames).min(avail)
+            }
+            None => avail,
+        };
+        if count == 0 {
             continue;
         }
+        out_frames = out_frames.saturating_add(count);
         let out_from = samples.len() / channels;
+        let from_usize = from as usize;
+        let to_usize = from_usize.saturating_add(count as usize);
         let (lo, hi) = (
-            from.saturating_mul(channels),
-            to.saturating_mul(channels).min(pcm.samples.len()),
+            from_usize.saturating_mul(channels),
+            to_usize.saturating_mul(channels).min(pcm.samples.len()),
         );
         if let Some(chunk) = pcm.samples.get(lo..hi) {
             samples.extend_from_slice(chunk);
@@ -307,7 +362,11 @@ pub fn transcode(
     let audio = if file.has_audio() {
         match VideoFile::decode_audio(input)? {
             Some(pcm) if !pcm.samples.is_empty() => {
-                let pcm = if has_cuts { cut_pcm(&pcm, &parts) } else { pcm };
+                let pcm = if has_cuts {
+                    cut_pcm(&pcm, &opts.kept_parts)
+                } else {
+                    pcm
+                };
                 (!pcm.samples.is_empty())
                     .then(|| encode_audio(&pcm, opts, cancel))
                     .transpose()?
@@ -320,7 +379,16 @@ pub fn transcode(
 
     let kbps = video_kbps(opts.target, opts.quality, w, h);
     let mut encoder = VideoEncoder::new(opts.target, w, h, fps, kbps)?;
-    let mut mux = Muxing::new(opts.target, &encoder, w, h, fps, audio)?;
+    let mut mux = Muxing::new(
+        opts.target,
+        &encoder,
+        w,
+        h,
+        fps,
+        audio,
+        has_cuts,
+        clip_length_ms,
+    )?;
 
     let mut last_pts: Option<u64> = None;
     let mut part_started = vec![false; parts.len()];
@@ -788,6 +856,8 @@ enum Mux {
         /// The last video packet, held until the next one gives its duration.
         held: Option<VideoPacket>,
         frame_ms: u32,
+        has_cuts: bool,
+        clip_length_ms: u64,
     },
     Webm {
         muxer: Box<MkvWriter<Cursor<Vec<u8>>>>,
@@ -802,6 +872,7 @@ struct Muxing {
 }
 
 impl Muxing {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         target: VideoTarget,
         encoder: &VideoEncoder,
@@ -809,6 +880,8 @@ impl Muxing {
         h: u32,
         fps: f64,
         audio: Option<EncodedAudio>,
+        has_cuts: bool,
+        clip_length_ms: u64,
     ) -> Result<Muxing, VideoError> {
         let (audio_info, packets) = match audio {
             Some(a) => (Some((a.codec, a.channels)), a.packets),
@@ -878,6 +951,8 @@ impl Muxing {
                     audio_track,
                     held: None,
                     frame_ms: (1000.0 / fps).round().clamp(1.0, 1000.0) as u32,
+                    has_cuts,
+                    clip_length_ms,
                 }
             }
         };
@@ -969,10 +1044,20 @@ impl Muxing {
 
     /// Write what is left and return the file.
     fn finish(mut self) -> Result<Vec<u8>, VideoError> {
-        if let Mux::Mp4 { held, frame_ms, .. } = &mut self.mux
+        if let Mux::Mp4 {
+            held,
+            frame_ms,
+            has_cuts,
+            clip_length_ms,
+            ..
+        } = &mut self.mux
             && let Some(last) = held.take()
         {
-            let duration = *frame_ms;
+            let duration = if *has_cuts {
+                u32::try_from(clip_length_ms.saturating_sub(last.pts_ms).max(1)).unwrap_or(u32::MAX)
+            } else {
+                *frame_ms
+            };
             self.write_mp4_video(&last, duration)?;
         }
         self.audio_until(None)?;

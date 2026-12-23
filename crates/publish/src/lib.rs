@@ -795,7 +795,6 @@ struct ClipUseRaw<'c> {
     trim: Option<coursecraft_course::Trim>,
     cuts: Vec<coursecraft_course::MediaCut>,
     captions: Option<String>,
-    has_splits: bool,
     label: String,
 }
 
@@ -843,12 +842,17 @@ fn convert_cue_ms(map: &coursecraft_course::ClipMap, at_ms: f64) -> Option<f64> 
     if map.removed_at_f64(at_ms).is_some() {
         return None;
     }
+    if map.effective_end_ms().is_some_and(|end| at_ms > end as f64) {
+        return None;
+    }
+    if at_ms < map.effective_start_ms() as f64 {
+        return Some(0.0);
+    }
     let whole = at_ms.floor();
     let frac = at_ms - whole;
     let whole_ms = whole as u64;
     map.file_to_clip_ms(whole_ms)
         .map(|clip_ms| clip_ms as f64 + frac)
-        .or_else(|| (at_ms < map.effective_start_ms() as f64).then_some(frac))
 }
 
 /// The clip-time interval of `[start_ms, end_ms)` in file time: the kept
@@ -1004,6 +1008,26 @@ fn convert_caption_block(lines: &[&str], map: &coursecraft_course::ClipMap) -> C
     CaptionBlock::Kept(out)
 }
 
+/// Split normalized WebVTT text into blocks separated by blank lines
+/// (lines that are empty or contain only whitespace).
+fn split_vtt_blocks(text: &str) -> Vec<Vec<&str>> {
+    let mut blocks = Vec::new();
+    let mut current = Vec::new();
+    for line in text.split('\n') {
+        if line.trim().is_empty() {
+            if !current.is_empty() {
+                blocks.push(std::mem::take(&mut current));
+            }
+        } else {
+            current.push(line);
+        }
+    }
+    if !current.is_empty() {
+        blocks.push(current);
+    }
+    blocks
+}
+
 /// Convert a caption file for a published clip: cue times move to clip
 /// time, a cue spanning a removed part is shortened, one wholly inside is
 /// left out, and identifiers, settings, styles, notes and text stay as
@@ -1017,16 +1041,12 @@ fn convert_captions(bytes: &[u8], map: &coursecraft_course::ClipMap) -> Vec<u8> 
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
     let mut out = String::from(bom);
     let mut first_block = true;
-    for block in normalized.split("\n\n") {
-        if block.is_empty() {
-            continue;
-        }
-        let lines: Vec<&str> = block.lines().collect();
+    for lines in split_vtt_blocks(&normalized) {
         if first_block {
             // The WEBVTT header block (with any metadata lines) is kept
             // verbatim; it carries no cue timing of its own.
             first_block = false;
-            out.push_str(block);
+            out.push_str(&lines.join("\n"));
             out.push_str("\n\n");
             continue;
         }
@@ -1037,12 +1057,35 @@ fn convert_captions(bytes: &[u8], map: &coursecraft_course::ClipMap) -> Vec<u8> 
             }
             CaptionBlock::Dropped => {}
             CaptionBlock::Unchanged => {
-                out.push_str(block);
+                out.push_str(&lines.join("\n"));
                 out.push_str("\n\n");
             }
         }
     }
     out.into_bytes()
+}
+
+/// Whether any audio or video object on a publishable slide, master or
+/// bank slide (placeholders and layers included) carries authoring-only
+/// split points that must be stripped from the published `course.json`.
+fn course_has_splits(course: &Course) -> bool {
+    course
+        .scenes
+        .iter()
+        .flat_map(|scene| scene.slides.iter())
+        .chain(course.masters.iter())
+        .chain(course.banks.iter().flat_map(|bank| bank.slides.iter()))
+        .flat_map(|slide| {
+            slide
+                .objects
+                .iter()
+                .chain(slide.layers.iter().flat_map(|layer| layer.objects.iter()))
+        })
+        .any(|object| match &object.kind {
+            coursecraft_course::ObjectKind::Audio { splits, .. }
+            | coursecraft_course::ObjectKind::Video { splits, .. } => !splits.is_empty(),
+            _ => false,
+        })
 }
 
 /// Rewrite the published course for the rendered clips, object by object:
@@ -1272,7 +1315,6 @@ struct ResolvedClips {
     variants_by_src: HashMap<String, Vec<ClipVariant>>,
     caption_variants_by_src: HashMap<String, Vec<CaptionVariant>>,
     plain_needed_by_src: HashMap<String, bool>,
-    any_splits: bool,
 }
 
 /// Resolve every clip object's kept parts from the one time map over its
@@ -1289,9 +1331,7 @@ fn resolve_clip_uses(
     in_web_folder: &dyn Fn(&str) -> bool,
 ) -> Result<ResolvedClips, PublishError> {
     let mut clip_uses: Vec<ClipUse> = Vec::new();
-    let mut any_splits = false;
     for raw in raw_uses {
-        any_splits |= raw.has_splits;
         let Some(bytes) = bytes_by_src.get(raw.src) else {
             continue;
         };
@@ -1409,7 +1449,6 @@ fn resolve_clip_uses(
         variants_by_src,
         caption_variants_by_src,
         plain_needed_by_src,
-        any_splits,
     })
 }
 
@@ -1708,7 +1747,7 @@ fn build_package_entries(
     let mut web_folders: HashSet<String> = HashSet::new();
     let mut web_entries: HashMap<String, String> = HashMap::new();
     let mut non_fonts = HashSet::new();
-    let mut usage: HashMap<&str, transcode::Usage> = HashMap::new();
+    let mut plain_usage: HashMap<&str, transcode::Usage> = HashMap::new();
     // Every audio/video object and every reference to a media path, so the
     // clips with removed parts can each be rendered into their own file
     // while a path something else still needs keeps its original file.
@@ -1775,6 +1814,7 @@ fn build_package_entries(
             _ => None,
         };
         ref_clips.entry(r.src).or_default().push(clip_key.clone());
+        let mut is_clip_use = false;
         if matches!(r.role, MediaRole::Audio | MediaRole::Video)
             && let (
                 Some(key),
@@ -1786,22 +1826,20 @@ fn build_package_entries(
                 },
             ) = (&clip_key, &r.owner)
         {
-            let (trim, cuts, captions, has_splits) = match &object.kind {
+            let (trim, cuts, captions) = match &object.kind {
                 coursecraft_course::ObjectKind::Audio {
                     trim,
                     cuts,
                     captions,
-                    splits,
                     ..
                 }
                 | coursecraft_course::ObjectKind::Video {
                     trim,
                     cuts,
                     captions,
-                    splits,
                     ..
-                } => (*trim, cuts.clone(), captions.clone(), !splits.is_empty()),
-                _ => (None, Vec::new(), None, false),
+                } => (*trim, cuts.clone(), captions.clone()),
+                _ => (None, Vec::new(), None),
             };
             clip_uses_raw.push(ClipUseRaw {
                 key: key.clone(),
@@ -1811,11 +1849,13 @@ fn build_package_entries(
                 trim,
                 cuts,
                 captions,
-                has_splits,
                 label: transcode::slide_label_for(*container, *slide, object),
             });
+            is_clip_use = true;
         }
-        usage.entry(r.src).or_default().add(r.role, &r.owner);
+        if !is_clip_use {
+            plain_usage.entry(r.src).or_default().add(r.role, &r.owner);
+        }
         match r.owner {
             MediaOwner::Object { object, .. } => object_refs.push((object.id.as_str(), r.src)),
             MediaOwner::SlideBackground { slide, .. } => {
@@ -1896,12 +1936,6 @@ fn build_package_entries(
         let path = format!("media/{src}").to_ascii_lowercase();
         web_prefixes.iter().any(|w| path.starts_with(w.as_str()))
     };
-    let role_of = |src: &str| {
-        if in_web_folder(src) {
-            return None;
-        }
-        usage.get(src).and_then(|u| u.transcode_role(&quality))
-    };
     // Resolve every clip object's kept parts from the one time map over
     // its file's declared length. A clip inside a web folder or with a
     // remote source is not packaged as a file of its own and keeps the
@@ -1916,7 +1950,6 @@ fn build_package_entries(
         variants_by_src,
         caption_variants_by_src,
         plain_needed_by_src,
-        any_splits,
     } = resolve_clip_uses(
         &clip_uses_raw,
         &bytes_by_src,
@@ -1925,6 +1958,26 @@ fn build_package_entries(
         &quality,
         &in_web_folder,
     )?;
+    // Only non-cut clip references contribute player roles and per-object
+    // quality overrides to `plain_usage`, so a cut clip never forces a
+    // plain transcode for a shared Resource or pollutes a plain clip's quality.
+    for raw in &clip_uses_raw {
+        if !uses_by_key.get(&raw.key).is_some_and(|u| u.has_cuts) {
+            plain_usage
+                .entry(raw.src)
+                .or_default()
+                .add(raw.role, &raw.owner);
+        }
+    }
+    let role_of = |src: &str| {
+        if in_web_folder(src) {
+            return None;
+        }
+        plain_usage
+            .get(src)
+            .and_then(|u| u.transcode_role(&quality))
+    };
+    let any_splits = course_has_splits(course);
     let plain_needed_for = |src: &str| plain_needed_by_src.get(src).copied().unwrap_or(true);
     let work_bytes: f64 = entries
         .iter()
@@ -1986,10 +2039,10 @@ fn build_package_entries(
         tracker.check()?;
         let variants: &[ClipVariant] = variants_by_src.get(entry.src).map_or(&[], Vec::as_slice);
         let caption_variants = caption_variants_by_src.get(entry.src).map(|v| v.as_slice());
-        let item_quality = usage
+        let item_quality = plain_usage
             .get(entry.src)
             .map_or(quality, |u| u.effective_quality(&quality));
-        let resource = usage.get(entry.src).is_some_and(|u| u.resource);
+        let resource = plain_usage.get(entry.src).is_some_and(|u| u.resource);
         let role = role_of(entry.src);
         let plain_needed = plain_needed_for(entry.src);
         done_bytes = push_media_entry(

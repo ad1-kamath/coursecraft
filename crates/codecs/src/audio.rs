@@ -377,13 +377,134 @@ fn ramp_joins(channels: &mut [Vec<f32>], segments: &[(usize, usize)], rate: u32)
     }
 }
 
+/// Resolve caller-supplied kept parts against an audio stream of
+/// `total_frames` frames at `rate` Hz: clamp ends that reach or pass
+/// the stream end to `None`, drop empty or out-of-range parts, sort and
+/// merge touching or overlapping parts.
+fn merge_audio_parts(
+    raw: &[(u64, Option<u64>)],
+    total_frames: u64,
+    rate: u64,
+) -> Vec<(u64, Option<u64>)> {
+    if total_frames == 0 {
+        return Vec::new();
+    }
+    if raw.is_empty() {
+        return vec![(0, None)];
+    }
+    let frame_of = |ms: u64| -> u128 { u128::from(ms) * u128::from(rate) / 1000 };
+    let limit = u128::from(total_frames);
+    let mut parts: Vec<(u64, Option<u64>)> = raw
+        .iter()
+        .filter_map(|&(start_ms, end_ms)| {
+            if frame_of(start_ms) >= limit {
+                return None;
+            }
+            let end = match end_ms {
+                Some(end_ms) if end_ms <= start_ms => return None,
+                Some(end_ms) if frame_of(end_ms) >= limit => None,
+                Some(end_ms) => Some(end_ms),
+                None => None,
+            };
+            Some((start_ms, end))
+        })
+        .collect();
+    parts.sort_unstable_by_key(|&(start_ms, _)| start_ms);
+    let mut merged: Vec<(u64, Option<u64>)> = Vec::with_capacity(parts.len());
+    for (start_ms, end_ms) in parts {
+        match merged.last_mut() {
+            Some(last) if last.1.is_none_or(|prev_end| start_ms <= prev_end) => {
+                last.1 = match (last.1, end_ms) {
+                    (None, _) | (_, None) => None,
+                    (Some(a), Some(b)) => Some(a.max(b)),
+                };
+            }
+            _ => merged.push((start_ms, end_ms)),
+        }
+    }
+    merged
+}
+
+/// Cut planar `buf` to `kept_parts` (half-open file-time ranges
+/// `[start_ms, end_ms)`), computing each part's output sample count
+/// from cumulative clip time so total drift stays under one sample over
+/// any number of joins, and ramping 5 ms on each side of every join.
+pub(crate) fn cut_audio_buffer(
+    buf: &AudioBuffer,
+    kept_parts: &[(u64, Option<u64>)],
+    cancel: &dyn Fn() -> bool,
+) -> Result<AudioBuffer, CodecError> {
+    let rate = buf.sample_rate.max(1);
+    let total_frames = buf.frames() as u64;
+    let merged = merge_audio_parts(kept_parts, total_frames, u64::from(rate));
+    if merged.is_empty() {
+        return Err(CodecError::Empty(
+            "the removed parts leave nothing of the clip to keep",
+        ));
+    }
+    let mut channels: Vec<Vec<f32>> = vec![Vec::new(); buf.channels.len()];
+    let mut segments: Vec<(usize, usize)> = Vec::new();
+    let mut clip_end_ms: u64 = 0;
+    let mut out_frames: u64 = 0;
+    for (start_ms, end_ms) in merged {
+        if cancel() {
+            return Err(CodecError::Cancelled);
+        }
+        let from =
+            (u128::from(start_ms) * u128::from(rate) / 1000).min(u128::from(total_frames)) as u64;
+        let avail = total_frames.saturating_sub(from);
+        let count = match end_ms {
+            Some(end_ms) => {
+                clip_end_ms = clip_end_ms.saturating_add(end_ms.saturating_sub(start_ms));
+                let target = u64::try_from(u128::from(clip_end_ms) * u128::from(rate) / 1000)
+                    .unwrap_or(u64::MAX);
+                target.saturating_sub(out_frames).min(avail)
+            }
+            None => avail,
+        };
+        if count == 0 {
+            continue;
+        }
+        out_frames = out_frames.saturating_add(count);
+        let from_usize = from as usize;
+        let count_usize = count as usize;
+        let to_usize = from_usize.saturating_add(count_usize);
+        let out_from = channels.first().map_or(0, Vec::len);
+        for (out, source) in channels.iter_mut().zip(buf.channels.iter()) {
+            let lo = from_usize.min(source.len());
+            let hi = to_usize.min(source.len());
+            if lo < hi
+                && let Some(chunk) = source.get(lo..hi)
+            {
+                out.extend_from_slice(chunk);
+            }
+            // A channel shorter than the others keeps the join aligned
+            // with silence rather than shifting later parts.
+            while out.len() < out_from.saturating_add(count_usize) {
+                out.push(0.0);
+            }
+        }
+        segments.push((out_from, out_from.saturating_add(count_usize)));
+    }
+    if channels.iter().all(|c| c.is_empty()) {
+        return Err(CodecError::Empty(
+            "the removed parts leave nothing of the clip to keep",
+        ));
+    }
+    ramp_joins(&mut channels, &segments, rate);
+    Ok(AudioBuffer {
+        sample_rate: buf.sample_rate,
+        channels,
+    })
+}
+
 /// Re-encode a sound keeping only `kept_parts` (half-open file-time
 /// ranges `[start_ms, end_ms)`; `end_ms` may be `None` for the file end).
 /// Unlike [`reencode_audio`], the result is returned even when it is not
 /// smaller than the input, and a decode or encode failure is an error:
 /// a clip with removed parts must never ship as the original file.
-/// Sample positions come from the absolute file time of each boundary,
-/// never from adding rounded part lengths, so many joins cannot drift.
+/// Target output sample counts come from cumulative clip time, so many
+/// joins cannot drift.
 pub fn reencode_audio_with_cuts(
     bytes: &[u8],
     ext_hint: Option<&str>,
@@ -395,76 +516,7 @@ pub fn reencode_audio_with_cuts(
         return Err(CodecError::Cancelled);
     }
     let (info, buf) = decode_buffer(bytes, ext_hint)?;
-    let rate = buf.sample_rate.max(1);
-    let total_frames = buf.frames() as u64;
-    let frame_at = |file_ms: u64| -> u64 {
-        (u128::from(file_ms) * u128::from(rate) / 1000).min(u128::from(total_frames)) as u64
-    };
-    // Resolve the requested ranges in file time: clamp, sort, merge.
-    let mut ranges: Vec<(u64, u64)> = Vec::new();
-    if kept_parts.is_empty() {
-        ranges.push((0, total_frames));
-    } else {
-        for &(start_ms, end_ms) in kept_parts {
-            let start = frame_at(start_ms);
-            let end = end_ms.map_or(total_frames, frame_at);
-            if start < end {
-                ranges.push((start, end));
-            }
-        }
-        ranges.sort_unstable();
-        let mut merged: Vec<(u64, u64)> = Vec::with_capacity(ranges.len());
-        for range in ranges {
-            match merged.last_mut() {
-                Some(last) if range.0 <= last.1 => {
-                    if range.1 > last.1 {
-                        last.1 = range.1;
-                    }
-                }
-                _ => merged.push(range),
-            }
-        }
-        ranges = merged;
-    }
-    if ranges.is_empty() {
-        return Err(CodecError::Empty(
-            "the removed parts leave nothing of the clip to keep",
-        ));
-    }
-    let mut channels: Vec<Vec<f32>> = vec![Vec::new(); buf.channels.len()];
-    let mut segments: Vec<(usize, usize)> = Vec::new();
-    for &(from, to) in &ranges {
-        if cancel() {
-            return Err(CodecError::Cancelled);
-        }
-        let (from, to) = (from as usize, to as usize);
-        let out_from = channels.first().map_or(0, Vec::len);
-        for (out, source) in channels.iter_mut().zip(buf.channels.iter()) {
-            let lo = from.min(source.len());
-            let hi = to.min(source.len());
-            if lo < hi
-                && let Some(chunk) = source.get(lo..hi)
-            {
-                out.extend_from_slice(chunk);
-            }
-            // A channel shorter than the others keeps the join aligned
-            // with silence rather than shifting later parts.
-            while out.len() < out_from.saturating_add(to.saturating_sub(from)) {
-                out.push(0.0);
-            }
-        }
-        segments.push((out_from, out_from.saturating_add(to.saturating_sub(from))));
-    }
-    if channels.iter().all(|c| c.is_empty()) {
-        return Err(CodecError::Empty(
-            "the removed parts leave nothing of the clip to keep",
-        ));
-    }
-    ramp_joins(&mut channels, &segments, rate);
-    let buf = AudioBuffer {
-        sample_rate: buf.sample_rate,
-        channels,
-    };
+    let buf = cut_audio_buffer(&buf, kept_parts, cancel)?;
     let buf = shape_channels(buf, s);
     if cancel() {
         return Err(CodecError::Cancelled);

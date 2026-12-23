@@ -291,6 +291,13 @@ pub fn run_publish_job_with_fonts(
     run_publish_job_with_progress(job, font_index, &|_| {}, &|| false)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn native_transcoder(cache_dir: Option<PathBuf>) -> CachedTranscoder {
+    CachedTranscoder::new(
+        cache_dir.unwrap_or_else(|| std::env::temp_dir().join("coursecraft-transcode")),
+    )
+}
+
 /// [`run_publish_job_with_fonts`] reporting progress and polling `cancel`. Media is re-encoded
 /// at the course's output quality, video included, through the user cache
 /// (`<cache>/coursecraft/transcode`). The zip goes to a temporary file renamed into place, so a
@@ -331,8 +338,8 @@ pub fn run_publish_job_with_progress(
         }
     }
 
-    let cached = default_cache_dir().map(CachedTranscoder::new);
-    let transcoder = cached.as_ref().map(|c| c as &dyn MediaTranscoder);
+    let cached = native_transcoder(default_cache_dir());
+    let transcoder: Option<&dyn MediaTranscoder> = Some(&cached);
     let (_, bytes) = with_package_input(
         &job.course,
         &job.media,
@@ -498,9 +505,16 @@ fn readable_error(error: PublishError) -> String {
             "The path '{src}' used by object {object} can't be included in a published package."
         ),
         PublishError::Cancelled => CANCELLED_MESSAGE.to_string(),
-        PublishError::CutEncode { src, slide, reason } => format!(
-            "Couldn't remove the cut parts from '{src}' on {slide}: {reason}. Remove the cuts from that clip or replace its file, then publish again."
-        ),
+        PublishError::CutEncode { src, slide, reason } => {
+            coursecraft_ui_egui::i18n::translate_with(
+                "Couldn't remove the cut parts from '{src}' on {slide}: {reason}. Remove the cuts from that clip or replace its file, then publish again.",
+                &[
+                    ("src", &coursecraft_ui_egui::i18n::ltr(&src)),
+                    ("slide", &slide),
+                    ("reason", &reason),
+                ],
+            )
+        }
         other => format!("Couldn't build the package: {other}"),
     }
 }
@@ -528,6 +542,28 @@ mod tests {
             "{message}"
         );
         assert!(message.contains("publish again"), "{message}");
+
+        // With an RTL slide title, `translate_with` preserves the `ltr`
+        // isolate around `src`, proving the message routes through i18n.
+        let rtl_message = readable_error(PublishError::CutEncode {
+            src: "clip.mp4".to_owned(),
+            slide: "slide 2, 'مرحبا'".to_owned(),
+            reason: "the encoder could not decode it".to_owned(),
+        });
+        assert!(
+            rtl_message.contains(&coursecraft_ui_egui::i18n::ltr("clip.mp4")),
+            "expected ltr-isolated clip name through i18n: {rtl_message}"
+        );
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn m109_s5_native_transcoder_falls_back_to_temp_cache_when_default_is_none() {
+        let transcoder = native_transcoder(None);
+        assert_eq!(
+            transcoder.cache_dir(),
+            std::env::temp_dir().join("coursecraft-transcode")
+        );
     }
 
     #[test]

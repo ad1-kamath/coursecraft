@@ -5040,3 +5040,52 @@ fn m108_b1_sibling_temp_name_fits_name_max_for_long_names() {
         assert!(tmp_name.contains(".tmp-"), "temp name keeps its marker");
     }
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn m109_s5_native_transcoder_encodes_cut_video_when_default_cache_dir_is_none() {
+    let dir = scratch_dir("m109-s5-no-cache-dir");
+    // Export a tiny 2-second MP4 from a blank course.
+    let mut source_course = coursecraft_engine::Session::blank("Tiny").course;
+    source_course.slide_size = coursecraft_course::Size { w: 64, h: 48 };
+    source_course.scenes[0].slides[0].duration_ms = 2000;
+    let source_path = dir.join("tiny.json");
+    std::fs::write(
+        &source_path,
+        source_course.to_json().expect("serialize tiny course"),
+    )
+    .expect("write tiny course");
+    let mp4_path = dir.join("clip.mp4");
+    let (code, _) =
+        crate::run_export_mp4(source_path, mp4_path.clone(), 64, 10).expect("export tiny mp4");
+    assert_eq!(code, ExitCode::SUCCESS);
+    let mp4_bytes: std::sync::Arc<[u8]> =
+        std::sync::Arc::from(std::fs::read(&mp4_path).expect("read mp4"));
+
+    // Resolve the native transcoder with `None` (as when HOME/XDG_CACHE_HOME
+    // is unset) and encode a cut video job: it must use the temp fallback
+    // and produce an encoded MP4 instead of failing with "this publisher
+    // cannot encode video".
+    let transcoder = crate::native_transcoder(None);
+    assert_eq!(
+        transcoder.cache_dir(),
+        std::env::temp_dir().join("coursecraft-transcode")
+    );
+    let quality = coursecraft_course::PublishSettings::default().effective_output();
+    let job = coursecraft_publish::TranscodeJob {
+        src: "clip.mp4",
+        role: coursecraft_course::MediaRole::Video,
+        bytes: &mp4_bytes,
+        quality: &quality,
+        slide_long_side: 64,
+        progress: &|_| {},
+        cancel: &|| false,
+        kept_parts: &[(0, Some(1000))],
+        slide_label: "slide 1",
+    };
+    let encoded = coursecraft_publish::MediaTranscoder::transcode(&transcoder, &job)
+        .expect("cut video encodes without default cache dir")
+        .expect("cut render returns encoded bytes");
+    assert_eq!(encoded.ext, "mp4");
+    assert!(!encoded.bytes.is_empty());
+}

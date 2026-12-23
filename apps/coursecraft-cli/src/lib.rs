@@ -1777,15 +1777,16 @@ fn run_publish(
     };
 
     // Media is re-encoded at the course's output quality, video included, through the user
-    // cache, so publishing an unchanged course again re-encodes nothing.
-    let cached = default_cache_dir().map(CachedTranscoder::new);
+    // cache (falling back to the temp dir when no user cache env var is set), so publishing an
+    // unchanged course again re-encodes nothing and cut videos always encode.
+    let cached = native_transcoder(default_cache_dir());
     let progress = progress_printer();
     let pkg_input = PackageInput {
         course: &published_course,
         course_json: &published_course_text,
         player_files: &player_files,
         media: &media_resolver,
-        transcoder: cached.as_ref().map(|c| c as &dyn MediaTranscoder),
+        transcoder: Some(&cached as &dyn MediaTranscoder),
         progress: Some(&progress),
         cancel: None,
     };
@@ -1841,6 +1842,12 @@ fn run_publish(
         println!("published {} file(s) to {}", files.len(), dir.display());
     }
     Ok(ExitCode::SUCCESS)
+}
+
+pub(crate) fn native_transcoder(cache_dir: Option<PathBuf>) -> CachedTranscoder {
+    CachedTranscoder::new(
+        cache_dir.unwrap_or_else(|| std::env::temp_dir().join("coursecraft-transcode")),
+    )
 }
 
 type MediaMap = std::collections::HashMap<String, std::sync::Arc<[u8]>>;

@@ -398,3 +398,23 @@ fn header_duration_reads_the_length_without_decoding() {
     );
     assert!(header_duration_ms(b"not audio", Some("mp3")).is_err());
 }
+
+#[test]
+fn m109_s5_audio_cuts_fifty_fractional_joins_stay_within_one_sample() {
+    let rate = 44_100u32;
+    let buf = AudioBuffer {
+        sample_rate: rate,
+        channels: vec![vec![0.25f32; rate as usize * 51]],
+    };
+    let parts: Vec<(u64, Option<u64>)> = (0..50u64)
+        .map(|i| (1000 * i + 9, Some(1000 * i + 510)))
+        .collect();
+    let cut = crate::audio::cut_audio_buffer(&buf, &parts, &|| false).expect("cut succeeds");
+    let total_clip_ms = 50u64 * 501;
+    let expected_frames = total_clip_ms * u64::from(rate) / 1000;
+    assert!(
+        (cut.frames() as u64).abs_diff(expected_frames) <= 1,
+        "pre-encode sample count drifted: got {}, expected {expected_frames}",
+        cut.frames()
+    );
+}

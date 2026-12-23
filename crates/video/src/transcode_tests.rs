@@ -696,6 +696,168 @@ fn m109_s5_cut_result_is_returned_for_a_tiny_clip() {
     );
 }
 
+#[test]
+fn m109_s5_cut_at_video_end_still_cuts_longer_audio_and_returns_larger_output() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    // Build an MP4 with a 2 s video track (10 fps, low bitrate so High
+    // re-encoding is larger than input) and a 4 s audio track.
+    let (width, height, fps) = (64u32, 48u32, 10u32);
+    let pcm_4s = Pcm {
+        sample_rate: 48_000,
+        channels: 1,
+        samples: (0..48_000 * 4)
+            .map(|i| {
+                let t = i as f64 / 48_000.0;
+                ((std::f64::consts::TAU * 440.0 * t).sin() * 8000.0) as i16
+            })
+            .collect(),
+    };
+    let enc_opts = TranscodeOptions {
+        target: VideoTarget::H264Mp4,
+        quality: TranscodeQuality::Low,
+        max_height: None,
+        audio_bitrate_bps: 32_000,
+        audio_mono: true,
+        kept_parts: Vec::new(),
+    };
+    let audio = encode_audio(&pcm_4s, &enc_opts, &|| false).expect("encode 4s audio");
+    let mut v_enc = VideoEncoder::new(VideoTarget::H264Mp4, width, height, f64::from(fps), 50)
+        .expect("video encoder");
+    let mut mux = Muxing::new(
+        VideoTarget::H264Mp4,
+        &v_enc,
+        width,
+        height,
+        f64::from(fps),
+        Some(audio),
+        false,
+        2000,
+    )
+    .expect("mux");
+    let rgba = solid(width, height, SEC_COLOURS[0]);
+    let (y, u, v) = rgba_to_i420(&rgba, width as usize, height as usize);
+    for i in 0..(fps * 2) {
+        let pts_ms = u64::from(i) * 1000 / u64::from(fps);
+        for pkt in v_enc.encode(&y, &u, &v, pts_ms, i == 0).expect("encode") {
+            mux.video(pkt).expect("mux video");
+        }
+    }
+    for pkt in v_enc.flush() {
+        mux.video(pkt).expect("mux flush");
+    }
+    let input = dir.path().join("short_video_long_audio.mp4");
+    std::fs::write(&input, mux.finish().expect("finish")).expect("write");
+    assert_eq!(VideoFile::open(&input).expect("open").duration_ms(), 2000);
+    let in_pcm = VideoFile::decode_audio(&input)
+        .expect("decode")
+        .expect("audio");
+    let in_audio_ms = in_pcm.samples.len() as u64 * 1000
+        / u64::from(in_pcm.channels)
+        / u64::from(in_pcm.sample_rate);
+    assert!(
+        in_audio_ms.abs_diff(4000) <= 100,
+        "input audio {in_audio_ms} ms"
+    );
+
+    // Cut [2000, 4000) -> kept [(0, Some(2000))] at High quality:
+    // kept covers the entire video track (2000 ms), yet must still cut
+    // the 4 s audio to ~2000 ms and return Ok(Some(_)) even when larger.
+    let mut opts = options(VideoTarget::H264Mp4, TranscodeQuality::High, None);
+    opts.audio_bitrate_bps = 192_000;
+    opts.kept_parts = vec![(0, Some(2000))];
+    let out = transcode(&input, &opts, &|_| {}, &|| false)
+        .expect("transcode succeeds")
+        .expect("cut render must always return Some even when larger");
+    let out_path = save(dir.path(), &out);
+    let out_pcm = VideoFile::decode_audio(&out_path)
+        .expect("decode out")
+        .expect("out audio");
+    let out_audio_ms = out_pcm.samples.len() as u64 * 1000
+        / u64::from(out_pcm.channels)
+        / u64::from(out_pcm.sample_rate);
+    assert!(
+        out_audio_ms.abs_diff(2000) <= 100,
+        "removed tail audio leaked: got {out_audio_ms} ms, expected ~2000 ms"
+    );
+}
+
+#[test]
+fn m109_s5_mp4_last_frame_duration_matches_cut_clip_length_for_low_fps_and_vfr() {
+    let dir = tempfile::tempdir().expect("tempdir");
+
+    // 1. 1 fps 4 s MP4 cut to [(0, Some(1500))]: duration must be 1500 ms.
+    let low_fps = segment_fixture(dir.path(), "1fps.mp4", 64, 48, 1, 4, false, 500_000);
+    let mut opts = options(VideoTarget::H264Mp4, TranscodeQuality::Low, None);
+    opts.kept_parts = vec![(0, Some(1500))];
+    let out = run_cut(&low_fps, &opts);
+    let out_path = save(dir.path(), &out);
+    let file = VideoFile::open(&out_path).expect("open 1fps cut");
+    assert_eq!(file.duration_ms(), 1500, "1 fps cut duration");
+
+    // 2. VFR MP4 with frames at 0, 100, 200 ms held to 4000 ms, cut to [(0, Some(3000))].
+    let (width, height) = (64u32, 48u32);
+    let mut v_enc =
+        VideoEncoder::new(VideoTarget::H264Mp4, width, height, 30.0, 200).expect("vfr encoder");
+    let mut mux = Muxing::new(
+        VideoTarget::H264Mp4,
+        &v_enc,
+        width,
+        height,
+        30.0,
+        None,
+        true,
+        4000,
+    )
+    .expect("vfr mux");
+    for (idx, pts_ms) in [0u64, 100, 200].into_iter().enumerate() {
+        let rgba = solid(width, height, SEC_COLOURS[idx]);
+        let (y, u, v) = rgba_to_i420(&rgba, width as usize, height as usize);
+        for pkt in v_enc.encode(&y, &u, &v, pts_ms, idx == 0).expect("encode") {
+            mux.video(pkt).expect("mux");
+        }
+    }
+    for pkt in v_enc.flush() {
+        mux.video(pkt).expect("flush");
+    }
+    let vfr_path = dir.path().join("vfr_hold.mp4");
+    std::fs::write(&vfr_path, mux.finish().expect("finish vfr")).expect("write vfr");
+    assert_eq!(
+        VideoFile::open(&vfr_path).expect("open vfr").duration_ms(),
+        4000
+    );
+
+    let mut vfr_opts = options(VideoTarget::H264Mp4, TranscodeQuality::Low, None);
+    vfr_opts.kept_parts = vec![(0, Some(3000))];
+    let vfr_out = run_cut(&vfr_path, &vfr_opts);
+    let vfr_out_path = dir.path().join("vfr_cut.mp4");
+    std::fs::write(&vfr_out_path, &vfr_out.bytes).expect("write vfr cut");
+    assert_eq!(
+        VideoFile::open(&vfr_out_path)
+            .expect("open vfr cut")
+            .duration_ms(),
+        3000,
+        "VFR held-frame cut duration"
+    );
+
+    // 3. cut_pcm cumulative timing stays within 1 sample over 50 fractional-boundary parts.
+    let rate = 44_100u32;
+    let pcm = Pcm {
+        sample_rate: rate,
+        channels: 1,
+        samples: vec![1000i16; rate as usize * 51],
+    };
+    let parts: Vec<(u64, Option<u64>)> = (0..50u64)
+        .map(|i| (1000 * i + 9, Some(1000 * i + 510)))
+        .collect();
+    let cut = cut_pcm(&pcm, &parts);
+    let expected_frames = 50u64 * 501 * u64::from(rate) / 1000;
+    assert!(
+        (cut.samples.len() as u64).abs_diff(expected_frames) <= 1,
+        "cut_pcm drifted: got {} frames, expected {expected_frames}",
+        cut.samples.len()
+    );
+}
+
 /// Encoder speed at 720p and an ffmpeg decode of every target, when ffmpeg is installed:
 /// `cargo test -p coursecraft-video --release transcode_speed -- --ignored --nocapture`.
 #[test]

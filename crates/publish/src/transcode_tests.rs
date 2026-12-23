@@ -1866,3 +1866,322 @@ fn rename_inside_web_folder_terminates_and_ships_original() {
         json.as_bytes()
     );
 }
+
+#[test]
+fn m109_s6_cut_audio_shared_with_resource_ships_no_orphan_and_estimates_without_triple_count() {
+    let mut course = minimal_course("Cut plus resource");
+    course.scenes[0].slides[0].objects.push(audio_with(
+        "a1",
+        "voice.wav",
+        serde_json::json!({
+            "cuts": [{ "start_ms": 1000, "end_ms": 2000 }],
+            "compression": "standard"
+        }),
+    ));
+    course.resources.push(resource("r1", "voice.wav"));
+    let standard_q = OutputQuality::preset(Preset::Standard);
+    with_output(&mut course, Some(standard_q));
+
+    let wav = ladder_wav();
+    let media = media_of(&[("voice.wav", wav.clone())]);
+    let files = build_with(&course, &media, None).expect("builds");
+
+    let media_paths: Vec<&str> = files
+        .iter()
+        .filter(|f| f.path.starts_with("media/"))
+        .map(|f| f.path.as_str())
+        .collect();
+    // Exactly two media files: the original WAV for the Resource download
+    // and the single cut M4A for the audio object — no orphaned uncut M4A.
+    assert_eq!(media_paths.len(), 2, "media paths: {media_paths:?}");
+    assert!(media_paths.contains(&"media/voice.wav"), "{media_paths:?}");
+    let cut_path = media_paths
+        .iter()
+        .copied()
+        .find(|&p| p != "media/voice.wav")
+        .expect("cut m4a");
+    assert!(cut_path.ends_with(".m4a"), "{cut_path}");
+    assert_eq!(
+        file(&files, "media/voice.wav")
+            .expect("resource wav")
+            .bytes
+            .as_ref(),
+        wav.as_slice(),
+        "resource keeps original bytes"
+    );
+
+    // Every packaged media file is referenced by the published course, and
+    // imsmanifest.xml lists only those two media files.
+    let packaged = packaged_course(&files);
+    let mut referenced = std::collections::HashSet::new();
+    visit_course_media(&packaged, MediaScope::Publishable, &mut |r| {
+        referenced.insert(format!("media/{}", r.src));
+    });
+    for path in &media_paths {
+        assert!(
+            referenced.contains(*path),
+            "unreferenced media file {path} in package; referenced: {referenced:?}"
+        );
+    }
+    let manifest = std::str::from_utf8(&file(&files, "imsmanifest.xml").expect("manifest").bytes)
+        .expect("utf8");
+    assert!(manifest.contains("media/voice.wav"), "{manifest}");
+    assert!(manifest.contains(cut_path), "{manifest}");
+    assert_eq!(
+        manifest.matches(".m4a").count(),
+        1,
+        "manifest must list only one m4a: {manifest}"
+    );
+
+    // estimate_package equals cut_variant + resource (no triple-counting).
+    let mut cut_only = minimal_course("Cut only");
+    cut_only.scenes[0].slides[0].objects.push(audio_with(
+        "a1",
+        "voice.wav",
+        serde_json::json!({
+            "cuts": [{ "start_ms": 1000, "end_ms": 2000 }],
+            "compression": "standard"
+        }),
+    ));
+    with_output(&mut cut_only, Some(standard_q));
+    let resolve = |src: &str| media.get(src).cloned();
+    let (cut_orig, cut_est) = estimate_package(&cut_only, &resolve, &standard_q);
+    let (both_orig, both_est) = estimate_package(&course, &resolve, &standard_q);
+    assert_eq!(both_orig, cut_orig + wav.len() as u64);
+    assert_eq!(both_est, cut_est + wav.len() as u64);
+
+    // Also verify a cut clip does not pollute a shared plain clip's quality
+    // or force a plain transcode at Original.
+    let mut shared_plain = minimal_course("Cut plus plain");
+    shared_plain.scenes[0].slides[0].objects.push(audio_with(
+        "a_cut",
+        "voice.wav",
+        serde_json::json!({
+            "cuts": [{ "start_ms": 1000, "end_ms": 2000 }],
+            "compression": "high"
+        }),
+    ));
+    shared_plain.scenes[0].slides[0]
+        .objects
+        .push(audio("a_plain", "voice.wav"));
+    with_output(
+        &mut shared_plain,
+        Some(OutputQuality::preset(Preset::Original)),
+    );
+    let plain_jobs: std::sync::Mutex<Vec<Vec<(u64, Option<u64>)>>> =
+        std::sync::Mutex::new(Vec::new());
+    struct Spy<'a>(&'a std::sync::Mutex<Vec<Vec<(u64, Option<u64>)>>>);
+    impl MediaTranscoder for Spy<'_> {
+        fn transcode(&self, job: &TranscodeJob<'_>) -> Result<Option<Encoded>, PublishError> {
+            self.0.lock().expect("lock").push(job.kept_parts.to_vec());
+            DefaultTranscoder.transcode(job)
+        }
+    }
+    let spy = Spy(&plain_jobs);
+    let files = build_with(&shared_plain, &media, Some(&spy)).expect("builds");
+    let seen = plain_jobs.lock().expect("lock");
+    assert_eq!(
+        seen.len(),
+        1,
+        "plain copy at Original must not run transcoder: {seen:?}"
+    );
+    assert!(!seen[0].is_empty(), "only the cut variant transcoded");
+    let pkg = packaged_course(&files);
+    let plain_src = match &pkg.scenes[0].slides[0].objects[1].kind {
+        coursecraft_course::ObjectKind::Audio { src, .. } => src.clone(),
+        other => panic!("expected audio: {other:?}"),
+    };
+    assert_eq!(plain_src, "voice.wav");
+}
+
+#[test]
+fn m109_s6_fractional_cues_before_start_snap_to_zero_and_past_end_are_dropped() {
+    let mut course = minimal_course("Fractional cues");
+    course.scenes[0].slides[0].objects.push(video_with(
+        "v1",
+        "clip.mp4",
+        serde_json::json!({
+            "trim": { "start_ms": 1000, "end_ms": 3000 },
+            "cuts": [{ "start_ms": 1500, "end_ms": 2000 }],
+            "cues": [
+                { "id": "before", "at_ms": 500.5, "name": "Before" },
+                { "id": "start", "at_ms": 1000.0, "name": "Start" },
+                { "id": "end", "at_ms": 3000.0, "name": "End" },
+                { "id": "past", "at_ms": 3000.7, "name": "Past" }
+            ]
+        }),
+    ));
+    for cue in ["before", "start", "end", "past"] {
+        course.scenes[0].slides[0].triggers.push(
+            serde_json::from_value(serde_json::json!({
+                "when": { "event": "cue_reached", "object": "v1", "cue": cue },
+                "action": { "action": "set_variable", "variable": "x", "value": 1 }
+            }))
+            .expect("trigger"),
+        );
+    }
+    course.variables.push(coursecraft_course::VariableDef {
+        name: "x".into(),
+        value: coursecraft_course::Value::Number(0.0),
+    });
+    let media = media_of(&[("clip.mp4", b"video".to_vec())]);
+    let files = build_with(&course, &media, Some(&KeptBytes)).expect("builds");
+    let packaged = packaged_course(&files);
+    assert!(
+        !packaged
+            .validate()
+            .iter()
+            .any(|i| i.severity == coursecraft_course::Severity::Error),
+        "published course must validate: {:?}",
+        packaged.validate()
+    );
+    let cues = match &packaged.scenes[0].slides[0].objects[0].kind {
+        coursecraft_course::ObjectKind::Video { cues, .. } => cues.clone(),
+        other => panic!("expected video: {other:?}"),
+    };
+    let pairs: Vec<(&str, f64)> = cues.iter().map(|c| (c.id.as_str(), c.at_ms)).collect();
+    assert_eq!(
+        pairs,
+        vec![("before", 0.0), ("start", 0.0), ("end", 1500.0)],
+        "cue order and boundary conversion must match runtime"
+    );
+    let trigger_cues: Vec<&str> = packaged.scenes[0].slides[0]
+        .triggers
+        .iter()
+        .filter_map(|t| match &t.when {
+            coursecraft_course::Event::CueReached { cue, .. } => Some(cue.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(trigger_cues, vec!["before", "start", "end"]);
+}
+
+#[test]
+fn m109_s6_master_placeholder_splits_vtt_whitespace_lines_and_silent_webm_probe() {
+    // (a) A course whose only `splits` are on a master video placeholder
+    // must strip `splits` from published `course.json`.
+    let course = Course::from_json(
+        &serde_json::json!({
+            "schema_version": 1, "id": "ph-splits", "title": "Placeholder Splits",
+            "slide_size": { "w": 400, "h": 300 },
+            "scenes": [{ "id": "sc", "title": "Scene", "slides": [{
+                "id": "s1", "title": "Slide", "duration_ms": 5000,
+                "objects": []
+            }]}],
+            "masters": [{
+                "id": "m1", "title": "Master", "duration_ms": 5000,
+                "objects": [{
+                    "id": "ph1",
+                    "placeholder": "media",
+                    "kind": { "type": "video", "src": "clip.mp4", "splits": [1000, 2000] },
+                    "frame": { "x": 0, "y": 0, "w": 200, "h": 150 }
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("course parses");
+    let media = media_of(&[("clip.mp4", b"video".to_vec())]);
+    let files = build_with(&course, &media, None).expect("builds");
+    let packaged = packaged_course(&files);
+    match &packaged.masters[0].objects[0].kind {
+        coursecraft_course::ObjectKind::Video { splits, .. } => {
+            assert!(splits.is_empty(), "placeholder splits leaked: {splits:?}");
+        }
+        other => panic!("expected video placeholder: {other:?}"),
+    }
+
+    // (b) convert_captions retimes cues separated by a whitespace-only blank line.
+    let map = coursecraft_course::ClipMap::new(
+        None,
+        &[coursecraft_course::MediaCut {
+            start_ms: 1000,
+            end_ms: 2000,
+        }],
+        Some(4000),
+    );
+    let vtt = b"WEBVTT\n\n00:00:00.200 --> 00:00:00.800\nFirst\n   \n00:00:02.200 --> 00:00:02.800\nSecond\n";
+    let converted = String::from_utf8(convert_captions(vtt, &map)).expect("utf8");
+    assert!(
+        converted.contains("00:00:00.200 --> 00:00:00.800\nFirst"),
+        "{converted}"
+    );
+    assert!(
+        converted.contains("00:00:01.200 --> 00:00:01.800\nSecond"),
+        "second cue after whitespace-only line was not retimed: {converted}"
+    );
+
+    // (c) Silent WebM duration and dimensions probe from Matroska headers,
+    // so a trailing cut [2000, 4000) closes the ClipMap and drops captions
+    // and cues at/after the file end.
+    use craft_audio::craft_media::matroska::{MkvWriter, MuxOptions, TrackKind, TrackSpec};
+    let mut track = TrackSpec::new(TrackKind::Video, "V_VP9");
+    track.video_size = Some((320, 180));
+    track.default_duration_ns = Some(1_000_000_000);
+    let opts = MuxOptions {
+        doc_type: "webm".into(),
+        ..MuxOptions::default()
+    };
+    let mut writer =
+        MkvWriter::new(std::io::Cursor::new(Vec::new()), vec![track], opts).expect("mkv writer");
+    for sec in 0..4i64 {
+        writer
+            .write_frame(
+                0,
+                sec * 1_000_000_000,
+                true,
+                &[0x82, 0x49, 0x83, 0x42],
+                Some(1_000_000_000),
+            )
+            .expect("write frame");
+    }
+    let webm = writer.finish().expect("finish webm").into_inner();
+    let (secs, pixels) = transcode::video_probe(&webm);
+    assert_eq!(pixels, Some((320, 180)));
+    assert!(
+        secs.is_some_and(|s| (s - 4.0).abs() < 0.05),
+        "expected ~4.0 s from silent webm, got {secs:?}"
+    );
+
+    let mut webm_course = minimal_course("Silent WebM trailing cut");
+    webm_course.scenes[0].slides[0].objects.push(video_with(
+        "v1",
+        "silent.webm",
+        serde_json::json!({
+            "cuts": [{ "start_ms": 2000, "end_ms": 4000 }],
+            "captions": "caps.vtt",
+            "cues": [
+                { "id": "kept", "at_ms": 1000.0, "name": "Kept" },
+                { "id": "at_end", "at_ms": 4000.0, "name": "AtEnd" },
+                { "id": "after", "at_ms": 4500.0, "name": "After" }
+            ]
+        }),
+    ));
+    let webm_vtt = b"WEBVTT\n\n00:00:00.500 --> 00:00:01.000\nKept\n\n00:00:04.200 --> 00:00:04.800\nAfterEnd\n";
+    let webm_media = media_of(&[("silent.webm", webm), ("caps.vtt", webm_vtt.to_vec())]);
+    let webm_files = build_with(&webm_course, &webm_media, Some(&KeptBytes)).expect("builds");
+    let pkg = packaged_course(&webm_files);
+    let (cues, cap_src) = match &pkg.scenes[0].slides[0].objects[0].kind {
+        coursecraft_course::ObjectKind::Video { cues, captions, .. } => {
+            (cues.clone(), captions.clone().expect("captions"))
+        }
+        other => panic!("expected video: {other:?}"),
+    };
+    let cue_ids: Vec<&str> = cues.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(
+        cue_ids,
+        vec!["kept"],
+        "trailing cues must be dropped: {cues:?}"
+    );
+    let cap_text = std::str::from_utf8(
+        &file(&webm_files, &format!("media/{cap_src}"))
+            .expect("converted captions")
+            .bytes,
+    )
+    .expect("utf8");
+    assert!(cap_text.contains("Kept"), "{cap_text}");
+    assert!(
+        !cap_text.contains("AfterEnd"),
+        "caption past silent webm end must be dropped: {cap_text}"
+    );
+}
