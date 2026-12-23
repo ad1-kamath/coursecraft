@@ -1306,3 +1306,7 @@ Plan: `docs/testing/m107-plan.md`. From Neon's research of 2026-12-21: faster me
 ## M108 Stability ✅
 
 Plan: `docs/testing/m108-plan.md`. Tests on Windows for every change, a gate that catches platform mistakes, steadier timing tests, a wider browser check, then a break-it hunt on the Properties panel, tables, player questions, motion and `.story` import (Part A) and every fix (Part B). Released in 0.19.1.
+
+## M109 Cut video and audio on the timeline (current)
+
+Plan: `docs/testing/m109-plan.md`. Remove any part of a clip and trim its start and end on the slide's timeline; the course keeps the whole file, and publishing renders the clip without the removed parts. First part of 0.20.0.
