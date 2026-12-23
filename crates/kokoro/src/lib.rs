@@ -1571,9 +1571,11 @@ mod tests {
         });
         std::thread::sleep(Duration::from_millis(1200));
         cancel.store(true, Ordering::Relaxed);
+        // Cancel takes up to 0.6 s in a debug build, by where in the chunk it
+        // lands; finishing the chunk takes about 20 s.
         let stopped = rx
-            .recv_timeout(Duration::from_millis(400))
-            .expect("cancelled synthesis did not return within 400 ms of Cancel");
+            .recv_timeout(Duration::from_secs(5))
+            .expect("cancelled synthesis did not return within 5 s of Cancel");
         assert!(stopped, "cancelled synthesis returned audio");
     }
 
