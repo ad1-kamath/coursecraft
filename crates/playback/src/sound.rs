@@ -48,7 +48,18 @@ pub(crate) fn decode_sound(src: &str, bytes: &[u8]) -> Option<SoundPcm> {
 pub(crate) fn decode_sound_limited(src: &str, bytes: &[u8], max_samples: u64) -> Option<SoundPcm> {
     let ext = ext_hint(src);
     match coursecraft_codecs::decode_pcm_limited(bytes, ext.as_deref(), max_samples) {
-        Ok(pcm) if pcm.sample_rate > 0 && pcm.channels > 0 && !pcm.samples.is_empty() => {
+        Ok(mut pcm) if pcm.sample_rate > 0 && pcm.channels > 0 && !pcm.samples.is_empty() => {
+            // Sound that starts late in its file (an MP4 empty edit, a first
+            // Matroska timestamp past the codec delay) keeps its silence at
+            // the front, as `VideoFile::decode_audio` presents it, so
+            // playback, waveforms and durations agree. The silence stays
+            // inside the sample budget; the delay itself is bounded by the
+            // video crate.
+            prepend_delayed_silence(
+                &mut pcm,
+                coursecraft_video::audio_start_delay_ms(bytes),
+                max_samples,
+            );
             Some(Arc::new(pcm))
         }
         Ok(_) => {
@@ -59,6 +70,58 @@ pub(crate) fn decode_sound_limited(src: &str, bytes: &[u8], max_samples: u64) ->
             log::warn!("failed to decode audio {src}: {error}");
             None
         }
+    }
+}
+
+/// Put `delay_ms` of silence at the front of `pcm`, keeping the total sample count within
+/// `max_samples`. A zero delay, an empty sound or a full budget changes nothing; hostile
+/// delays are clamped by the budget, never trusted.
+fn prepend_delayed_silence(pcm: &mut Pcm, delay_ms: u64, max_samples: u64) {
+    if delay_ms == 0 || pcm.sample_rate == 0 || pcm.channels == 0 || pcm.samples.is_empty() {
+        return;
+    }
+    let channels = usize::from(pcm.channels);
+    let frames = u128::from(delay_ms) * u128::from(pcm.sample_rate) / 1000;
+    let room = max_samples.saturating_sub(u64::try_from(pcm.samples.len()).unwrap_or(u64::MAX));
+    let silence = frames
+        .saturating_mul(u128::try_from(channels).unwrap_or(u128::MAX))
+        .min(u128::from(room));
+    let Ok(silence) = usize::try_from(silence) else {
+        return;
+    };
+    if silence == 0 {
+        return;
+    }
+    let mut samples = vec![0.0f32; silence];
+    samples.extend_from_slice(&pcm.samples);
+    pcm.samples = samples;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn m109_b5v_prepend_delayed_silence_respects_the_budget() {
+        let mut pcm = Pcm {
+            sample_rate: 1000,
+            channels: 2,
+            samples: vec![0.5, -0.5, 0.25, -0.25],
+        };
+        // 10 ms at 1 kHz stereo is 20 silent samples ahead of the sound.
+        prepend_delayed_silence(&mut pcm, 10, 1000);
+        assert_eq!(pcm.samples.len(), 24);
+        assert!(pcm.samples[..20].iter().all(|s| *s == 0.0));
+        assert_eq!(pcm.samples[20..], [0.5, -0.5, 0.25, -0.25]);
+        // A hostile delay clamps to the remaining budget.
+        prepend_delayed_silence(&mut pcm, u64::MAX, 30);
+        assert_eq!(pcm.samples.len(), 30);
+        // No delay and an exhausted budget change nothing.
+        let before = pcm.samples.clone();
+        prepend_delayed_silence(&mut pcm, 0, 1000);
+        prepend_delayed_silence(&mut pcm, 10, 30);
+        prepend_delayed_silence(&mut pcm, 10, 0);
+        assert_eq!(pcm.samples, before);
     }
 }
 

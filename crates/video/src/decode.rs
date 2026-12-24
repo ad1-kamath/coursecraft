@@ -48,21 +48,51 @@ impl Pic {
         }
     }
 
-    /// Convert the decoded picture to RGBA8, optionally downscaling to fit `max_width`.
-    pub(crate) fn into_rgba(self, max_width: Option<u32>) -> (u32, u32, Vec<u8>) {
+    /// Convert to RGBA8 at exactly `dw`x`dh` in coded orientation (never larger than the
+    /// coded size; a larger request gives the coded size back).
+    pub(crate) fn into_rgba_sized(self, dw: u32, dh: u32) -> (u32, u32, Vec<u8>) {
         let (sw, sh) = (self.width(), self.height());
-        let (dw, dh) = match max_width {
-            Some(mw) => crate::scaled_size(sw, sh, mw).unwrap_or((sw, sh)),
-            None => (sw, sh),
-        };
         let rgba = match self {
             Pic::H264(p) => H264::to_rgba(&p, dw as usize, dh as usize),
             Pic::Hevc(p) => Hevc::to_rgba(&p, dw as usize, dh as usize),
             Pic::Vp9(p) => Vp9::to_rgba(&p, dw as usize, dh as usize),
             Pic::Av1(p) => Av1::to_rgba(&p, dw as usize, dh as usize),
         };
-        (dw, dh, rgba)
+        // The converters return the full coded size when the request is not
+        // smaller in both axes; report the size they actually produced.
+        let (w, h) = if dw <= sw && dh <= sh && rgba.len() == (dw as usize) * (dh as usize) * 4 {
+            (dw, dh)
+        } else {
+            (sw, sh)
+        };
+        (w, h, rgba)
     }
+}
+
+/// Turn an RGBA8 picture clockwise by `quarter_cw` quarter turns (0..=3), swapping width and
+/// height for odd turns. A buffer that is not exactly `w`x`h`x4 is returned unchanged.
+pub(crate) fn rotate_rgba(rgba: Vec<u8>, w: u32, h: u32, quarter_cw: u8) -> (u32, u32, Vec<u8>) {
+    let (w, h) = (w as usize, h as usize);
+    if quarter_cw.is_multiple_of(4) || rgba.len() != w.saturating_mul(h).saturating_mul(4) {
+        return (w as u32, h as u32, rgba);
+    }
+    let (ow, oh) = if quarter_cw % 2 == 1 { (h, w) } else { (w, h) };
+    let mut out = vec![0u8; rgba.len()];
+    for y in 0..h {
+        for x in 0..w {
+            let (dx, dy) = match quarter_cw % 4 {
+                1 => (h - 1 - y, x),
+                2 => (w - 1 - x, h - 1 - y),
+                _ => (y, w - 1 - x),
+            };
+            let src = (y * w + x) * 4;
+            let dst = (dy * ow + dx) * 4;
+            if let (Some(s), Some(d)) = (rgba.get(src..src + 4), out.get_mut(dst..dst + 4)) {
+                d.copy_from_slice(s);
+            }
+        }
+    }
+    (ow as u32, oh as u32, out)
 }
 
 /// One video decoder behind a common interface.
@@ -357,8 +387,12 @@ pub(crate) struct Track {
     pub samples: Vec<(i64, bool)>,
     /// Seconds per tick as (num, den).
     pub timebase: (i64, i64),
+    /// Display width and height in pixels: the coded size turned by `rotation`.
     pub width: u32,
     pub height: u32,
+    /// Clockwise quarter turns (0..=3) the container applies for display. Decoded frames are
+    /// turned by this much so readers see the picture upright, as a browser shows the file.
+    pub rotation: u8,
     pub duration_ms: u64,
     pub has_audio: bool,
 }
@@ -419,6 +453,100 @@ fn read_head(file: &File) -> Result<Vec<u8>, VideoError> {
     let mut head = Vec::with_capacity(16);
     f.take(16).read_to_end(&mut head).map_err(err)?;
     Ok(head)
+}
+
+/// Leading empty edits of an MP4 edit list, in milliseconds. Only empty edits that precede a
+/// media edit count: a lone media edit starting past the first sample is the encoder delay
+/// (AAC priming, Opus pre-skip) ordinary files record, and it is not a delay. The result is
+/// bounded by [`crate::MAX_AUDIO_MS`]: the delay comes from the file, so a hostile segment
+/// duration cannot demand unbounded silence.
+pub(crate) fn leading_empty_edit_ms(
+    edits: &[craft_media::isobmff::Edit],
+    movie_timescale: u64,
+) -> u64 {
+    let mut empty: u128 = 0;
+    let mut has_media = false;
+    for e in edits {
+        if e.media_time < 0 {
+            empty = empty.saturating_add(u128::from(e.segment_duration));
+        } else {
+            has_media = true;
+            break;
+        }
+    }
+    if !has_media || empty == 0 {
+        return 0;
+    }
+    let ms = empty.saturating_mul(1000) / u128::from(movie_timescale.max(1));
+    u64::try_from(ms)
+        .unwrap_or(u64::MAX)
+        .min(crate::MAX_AUDIO_MS)
+}
+
+/// Presentation start of a Matroska audio track in milliseconds: the first sample's timestamp
+/// plus the codec delay (priming and pre-skip are not presented, so they cancel ordinary
+/// negative starts). Bounded like [`leading_empty_edit_ms`].
+pub(crate) fn matroska_audio_delay_ms(
+    first_pts: i64,
+    codec_delay_ns: u64,
+    timebase: (u64, u64),
+) -> u64 {
+    let (num, den) = (u128::from(timebase.0.max(1)), u128::from(timebase.1.max(1)));
+    // Codec delay in ticks, truncated: rounding could invent a millisecond of silence on an
+    // ordinary file whose delay cancels its first timestamp exactly.
+    let delay_ticks =
+        u128::from(codec_delay_ns).saturating_mul(den) / (num.saturating_mul(1_000_000_000));
+    let start =
+        i128::from(first_pts).saturating_add(i128::try_from(delay_ticks).unwrap_or(i128::MAX));
+    if start <= 0 {
+        return 0;
+    }
+    let ms = u128::try_from(start)
+        .unwrap_or(u128::MAX)
+        .saturating_mul(num)
+        .saturating_mul(1000)
+        / den;
+    u64::try_from(ms)
+        .unwrap_or(u64::MAX)
+        .min(crate::MAX_AUDIO_MS)
+}
+
+/// How long a file's audio track stays silent before its first presented sample, in
+/// milliseconds: an MP4 leading empty edit, or a Matroska first timestamp past the codec
+/// delay. Zero for ordinary files (including AAC files whose edit list only records the
+/// encoder delay) and for containers this does not read. Callers put this much silence at the
+/// front of the decoded sound so every reader agrees where the sound starts.
+pub(crate) fn audio_start_delay_ms(bytes: &[u8]) -> u64 {
+    match sniff(bytes.get(..16).unwrap_or(bytes)) {
+        Container::Mp4 => {
+            let Ok(f) = craft_media::isobmff::open(bytes) else {
+                return 0;
+            };
+            let Some(t) = f
+                .tracks
+                .iter()
+                .find(|t| t.kind == Mp4Kind::Audio && !t.samples.is_empty())
+            else {
+                return 0;
+            };
+            leading_empty_edit_ms(&t.edits, u64::from(f.timescale.max(1)))
+        }
+        Container::Matroska => {
+            let Ok(f) = craft_media::matroska::open(bytes) else {
+                return 0;
+            };
+            let Some(t) = f
+                .tracks
+                .iter()
+                .find(|t| t.kind == MkvKind::Audio && !t.samples.is_empty())
+            else {
+                return 0;
+            };
+            let first_pts = t.samples.iter().map(|s| s.pts).min().unwrap_or(0);
+            matroska_audio_delay_ms(first_pts, t.codec_delay_ns, t.timebase)
+        }
+        Container::Other => 0,
+    }
 }
 
 /// Whether `file` holds an audio track. `None` when it is not a container we demux.
@@ -482,12 +610,20 @@ fn open_mp4(file: &File) -> Result<(Demux, Track, Box<dyn Codec>), VideoError> {
         CodecConfig::Av1(c) => Box::new(Av1::new(c.config_obus.clone())),
         other => return Err(unsupported(other.name())),
     };
-    let (width, height) = entry
+    // The sample entry carries the coded size; the `tkhd` size is the presentation size,
+    // already turned. Only the coded size is swapped for an odd quarter turn, so nothing is
+    // turned twice on files whose entry is missing.
+    let rotation = t.display_rotation().unwrap_or(0);
+    let coded = entry
         .video
         .as_ref()
         .map(|v| (u32::from(v.width), u32::from(v.height)))
-        .filter(|(w, h)| *w > 0 && *h > 0)
-        .unwrap_or((t.width, t.height));
+        .filter(|(w, h)| *w > 0 && *h > 0);
+    let (width, height) = match coded {
+        Some((w, h)) if rotation % 2 == 1 => (h, w),
+        Some((w, h)) => (w, h),
+        None => (t.width, t.height),
+    };
     let samples: Vec<(i64, bool)> = (0..t.samples.len())
         .map(|i| {
             let sync = t.samples.get(i).is_some_and(|s| s.is_sync);
@@ -503,6 +639,7 @@ fn open_mp4(file: &File) -> Result<(Demux, Track, Box<dyn Codec>), VideoError> {
         timebase: (1, i64::from(t.timescale.max(1))),
         width,
         height,
+        rotation,
         duration_ms: 0,
         has_audio,
     };
@@ -545,10 +682,22 @@ fn open_mkv(file: &File) -> Result<(Demux, Track, Box<dyn Codec>), VideoError> {
         )),
         _ => return Err(unsupported(&t.codec_id)),
     };
+    // Matroska pixel sizes are the coded size, so an odd quarter turn swaps them.
+    let rotation = t
+        .video
+        .as_ref()
+        .and_then(|v| v.display_rotation())
+        .unwrap_or(0);
     let (width, height) = t
         .video
         .as_ref()
-        .map(|v| (v.pixel_width, v.pixel_height))
+        .map(|v| {
+            if rotation % 2 == 1 {
+                (v.pixel_height, v.pixel_width)
+            } else {
+                (v.pixel_width, v.pixel_height)
+            }
+        })
         .unwrap_or((0, 0));
     let has_audio = f
         .tracks
@@ -563,6 +712,7 @@ fn open_mkv(file: &File) -> Result<(Demux, Track, Box<dyn Codec>), VideoError> {
         timebase,
         width,
         height,
+        rotation,
         duration_ms: 0,
         has_audio,
     };

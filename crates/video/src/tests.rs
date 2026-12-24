@@ -523,6 +523,91 @@ fn m90_t1_frame_at_backward_jump_repeat_and_keyframe_jump_match_fresh_seeks() {
 }
 
 #[test]
+fn m109_b5v_leading_empty_edit_ms_bounds_hostile_delays() {
+    use craft_media::isobmff::Edit;
+    let edit = |segment_duration, media_time| Edit {
+        segment_duration,
+        media_time,
+        media_rate: 0x1_0000,
+    };
+    // An empty edit before a media edit is a real delay, in movie timescale.
+    assert_eq!(
+        decode::leading_empty_edit_ms(&[edit(1500, -1), edit(4000, 1024)], 1000),
+        1500
+    );
+    // Several leading empty edits add up.
+    assert_eq!(
+        decode::leading_empty_edit_ms(&[edit(500, -1), edit(250, -1), edit(4000, 0)], 1000),
+        750
+    );
+    // The ordinary encoder-delay edit (media starting at the priming sample) is no delay.
+    assert_eq!(decode::leading_empty_edit_ms(&[edit(4000, 1024)], 1000), 0);
+    assert_eq!(decode::leading_empty_edit_ms(&[], 1000), 0);
+    // An empty edit with no media edit after it presents no media to delay.
+    assert_eq!(decode::leading_empty_edit_ms(&[edit(1500, -1)], 1000), 0);
+    // Hostile durations saturate and clamp to the audio cap instead of overflowing.
+    assert_eq!(
+        decode::leading_empty_edit_ms(&[edit(u64::MAX, -1), edit(4000, 0)], 1000),
+        MAX_AUDIO_MS
+    );
+    assert_eq!(
+        decode::leading_empty_edit_ms(&[edit(u64::MAX, -1), edit(u64::MAX, -1), edit(0, 0)], 1),
+        MAX_AUDIO_MS
+    );
+    // A zero movie timescale cannot divide by zero (it reads as 1 tick per second).
+    assert_eq!(
+        decode::leading_empty_edit_ms(&[edit(1500, -1), edit(4000, 0)], 0),
+        1_500_000
+    );
+}
+
+#[test]
+fn m109_b5v_matroska_audio_delay_ms_bounds_hostile_starts() {
+    // Timebase (1, 1000): one tick is one millisecond.
+    assert_eq!(decode::matroska_audio_delay_ms(1000, 0, (1, 1000)), 1000);
+    // The codec delay cancels a negative first timestamp (ordinary Opus/AAC).
+    assert_eq!(
+        decode::matroska_audio_delay_ms(-21, 21_000_000, (1, 1000)),
+        0
+    );
+    assert_eq!(decode::matroska_audio_delay_ms(0, 0, (1, 1_000_000)), 0);
+    assert_eq!(decode::matroska_audio_delay_ms(i64::MIN, 0, (1, 1000)), 0);
+    assert_eq!(
+        decode::matroska_audio_delay_ms(i64::MAX, u64::MAX, (u64::MAX, u64::MAX)),
+        MAX_AUDIO_MS
+    );
+    assert_eq!(
+        decode::matroska_audio_delay_ms(i64::MAX, 0, (1, 0)),
+        MAX_AUDIO_MS
+    );
+}
+
+#[test]
+fn m109_b5v_rotate_rgba_quarter_turns() {
+    // 2x3 picture, each pixel its own red value (index+1)*10.
+    let px: Vec<u8> = (1..=6u8).flat_map(|v| [v * 10, 0, 0, 255]).collect();
+    let (w, h, out) = decode::rotate_rgba(px.clone(), 2, 3, 1);
+    assert_eq!((w, h), (3, 2));
+    let reds: Vec<u8> = out.as_chunks::<4>().0.iter().map(|p| p[0]).collect();
+    assert_eq!(reds, vec![50, 30, 10, 60, 40, 20], "90 degrees clockwise");
+    let (w, h, out) = decode::rotate_rgba(px.clone(), 2, 3, 2);
+    assert_eq!((w, h), (2, 3));
+    let reds: Vec<u8> = out.as_chunks::<4>().0.iter().map(|p| p[0]).collect();
+    assert_eq!(reds, vec![60, 50, 40, 30, 20, 10], "180 degrees");
+    let (w, h, out) = decode::rotate_rgba(px.clone(), 2, 3, 3);
+    assert_eq!((w, h), (3, 2));
+    let reds: Vec<u8> = out.as_chunks::<4>().0.iter().map(|p| p[0]).collect();
+    assert_eq!(reds, vec![20, 40, 60, 10, 30, 50], "270 degrees clockwise");
+    let (w, h, out) = decode::rotate_rgba(px.clone(), 2, 3, 4);
+    assert_eq!((w, h), (2, 3));
+    assert_eq!(out, px, "four quarter turns is the identity");
+    // A wrong-sized buffer passes through instead of panicking.
+    let (w, h, out) = decode::rotate_rgba(vec![1, 2, 3], 2, 3, 1);
+    assert_eq!((w, h), (2, 3));
+    assert_eq!(out, vec![1, 2, 3]);
+}
+
+#[test]
 fn m90_t1_next_frame_clears_cached_frame_without_breaking_frame_at() {
     let path = intro_path();
     let mut file = VideoFile::open(&path).expect("open");

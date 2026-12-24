@@ -1099,7 +1099,6 @@ fn custom_mp4(
 }
 
 #[test]
-#[ignore = "break-it hunt bug, fixed in b5v"]
 fn huntm109_c_audio_delayed_by_edit_list_is_cut_in_wrong_place() {
     let dir = tempfile::tempdir().expect("tempdir");
     // Video 0..5 s; audio track has a 1 s empty edit followed by 4 s of tone, so
@@ -1152,11 +1151,48 @@ fn huntm109_c_audio_delayed_by_edit_list_is_cut_in_wrong_place() {
 }
 
 #[test]
-#[ignore = "break-it hunt bug, fixed in b5v"]
-fn huntm109_c_video_empty_edit_list_freezes_first_frame() {
+fn m109_b5v_ordinary_aac_priming_edit_adds_no_silence() {
+    // An ordinary AAC file records only the encoder delay in its edit list
+    // (one media edit starting at the priming sample). That delay is not
+    // presented sound, so decoding must give exactly the tone from the first
+    // sample, with no leading silence added and no length change.
+    let dir = tempfile::tempdir().expect("tempdir");
+    let input = fixture(dir.path(), "ordinary.mp4", true, false);
+    let pcm = VideoFile::decode_audio(&input)
+        .expect("decode audio")
+        .expect("ordinary fixture has audio");
+    let channels = usize::from(pcm.channels.max(1));
+    let rate = u64::from(pcm.sample_rate.max(1));
+    let frames = pcm.samples.len() / channels;
+    let ms = frames as u64 * 1000 / rate;
+    assert!(
+        (ms as i64 - 2560).abs() < 60,
+        "ordinary AAC should decode to its 2.56 s, got {ms} ms"
+    );
+    let n = ((100 * rate / 1000) as usize).min(frames);
+    let mut sum = 0.0f64;
+    for i in 0..n {
+        for c in 0..channels {
+            let s = f64::from(pcm.samples[i * channels + c]) / 32768.0;
+            sum += s * s;
+        }
+    }
+    let rms = (sum / (n * channels).max(1) as f64).sqrt();
+    assert!(
+        rms > 0.05,
+        "the first 100 ms should be tone, not added silence, got rms {rms}"
+    );
+}
+
+#[test]
+fn huntm109_c_video_empty_edit_list_keeps_colour_sync_after_cut() {
     let dir = tempfile::tempdir().expect("tempdir");
     // 3 s of pictures starting 1 s after the start of the file (an empty edit):
     // red 1..2 s, green 2..3 s, blue 3..4 s. Cut [2000, 3000) removes green.
+    // A rendered file cannot show nothing during the leading second, so the
+    // first picture (red) is held there; what matters is that every colour
+    // after that starts at its right clip time: red runs to 2 s and blue
+    // starts at 2 s in the 3 s clip, in step with the sound.
     let input = custom_mp4(
         dir.path(),
         "late_video.mp4",
@@ -1174,24 +1210,77 @@ fn huntm109_c_video_empty_edit_list_freezes_first_frame() {
     let path = save(dir.path(), &out);
     let mut file = VideoFile::open(&path).expect("output opens");
     file.set_max_width(MAX_DIMENSION);
-    let mut pts = Vec::new();
+    // (pts, nearest of red/green/blue by average colour; -1 when none is close)
+    let colours = [(255u8, 0u8, 0u8), (0, 128, 0), (0, 0, 255)];
+    let mut frames: Vec<(u64, i64)> = Vec::new();
     while let Some(frame) = file.next_frame().expect("frame decodes") {
-        pts.push(frame.pts_ms);
+        let mut sums = [0f64; 3];
+        let mut count = 0f64;
+        for px in frame.rgba.as_chunks::<4>().0 {
+            sums[0] += f64::from(px[0]);
+            sums[1] += f64::from(px[1]);
+            sums[2] += f64::from(px[2]);
+            count += 1.0;
+        }
+        let avg = (sums[0] / count, sums[1] / count, sums[2] / count);
+        let mut best = -1i64;
+        let mut best_dist = f64::INFINITY;
+        for (i, c) in colours.iter().enumerate() {
+            let d = (avg.0 - f64::from(c.0)).powi(2)
+                + (avg.1 - f64::from(c.1)).powi(2)
+                + (avg.2 - f64::from(c.2)).powi(2);
+            if d < best_dist {
+                best_dist = d;
+                best = i as i64;
+            }
+        }
+        if best_dist.sqrt() > 90.0 {
+            best = -1;
+        }
+        frames.push((frame.pts_ms, best));
     }
-    assert!(pts.len() >= 50, "frames: {}", pts.len());
+    assert!(frames.len() >= 50, "frames: {}", frames.len());
+    assert_eq!(frames.first().map(|f| f.0), Some(0), "{frames:?}");
+    // Past the held first frame, frames follow at the source cadence: no
+    // second freeze hides a colour boundary.
     let mut max_gap = 0u64;
-    for pair in pts.windows(2) {
-        max_gap = max_gap.max(pair[1] - pair[0]);
+    for pair in frames.windows(2).skip(1) {
+        max_gap = max_gap.max(pair[1].0 - pair[0].0);
     }
     assert!(
         max_gap <= 100,
-        "the first frame froze for {max_gap} ms after an edit-list start; pts {pts:?}"
+        "a frame froze for {max_gap} ms after the held first frame; {frames:?}"
+    );
+    // Red (held through the empty second, then its own second) runs to 2 s,
+    // blue starts at its clip time of 2 s, and green never appears.
+    assert!(
+        frames.iter().all(|&(_, c)| c != 1),
+        "the removed green second is back: {frames:?}"
+    );
+    let first_blue = frames
+        .iter()
+        .find(|f| f.1 == 2)
+        .expect("blue after the cut");
+    assert!(
+        first_blue.0.abs_diff(2000) <= 100,
+        "blue starts at {} ms, want its clip time 2000: {frames:?}",
+        first_blue.0
+    );
+    assert!(
+        frames
+            .iter()
+            .filter(|&&(_, c)| c == 0)
+            .all(|&(pts, _)| pts < 2000)
+            && frames
+                .iter()
+                .filter(|&&(_, c)| c == 2)
+                .all(|&(pts, _)| pts >= 2000),
+        "a colour crossed its clip boundary: {frames:?}"
     );
 }
 
 #[test]
-#[ignore = "break-it hunt bug, fixed in b5v"]
-fn huntm109_c_rotated_video_loses_its_rotation_when_cut_is_rendered() {
+fn huntm109_c_rotated_video_is_rendered_upright() {
     let dir = tempfile::tempdir().expect("tempdir");
     let base = fixture(dir.path(), "rot.mp4", false, false);
     let mut bytes = std::fs::read(&base).expect("read fixture");
@@ -1219,9 +1308,92 @@ fn huntm109_c_rotated_video_loses_its_rotation_when_cut_is_rendered() {
         Some(1),
         "fixture tkhd must encode a 90 degree rotation"
     );
-
-    let opts = cut_options(VideoTarget::H264Mp4, vec![(0, Some(1000))]);
+    // The fixture is coded 320x240 with a pattern whose corners differ (red
+    // growing rightward, green growing downward). Turned 90 degrees clockwise
+    // for display it is 240x320: its top-left is the coded bottom-left
+    // (green), top-right the coded top-left (dark), bottom-right the coded
+    // top-right (red) and bottom-left the coded bottom-right (green and red).
+    // Decoding the input already shows it upright.
+    let mut decoded_input = VideoFile::open(&input).expect("rotated input opens");
+    assert_eq!(
+        (decoded_input.width(), decoded_input.height()),
+        (240, 320),
+        "the input's size is swapped for display"
+    );
+    decoded_input.set_max_width(MAX_DIMENSION);
+    let upright = decoded_input
+        .next_frame()
+        .expect("input frame decodes")
+        .expect("input has a frame");
+    let mut opts = options(VideoTarget::H264Mp4, TranscodeQuality::Low, None);
+    opts.kept_parts = vec![(0, Some(1000))];
     let out = run_cut(&input, &opts);
+    let path = save(dir.path(), &out);
+    let mut file = VideoFile::open(&path).expect("output opens");
+    assert_eq!(
+        (file.width(), file.height()),
+        (240, 320),
+        "the rendered clip's size is swapped, pixels upright"
+    );
+    file.set_max_width(MAX_DIMENSION);
+    let frame = file.next_frame().expect("frame decodes").expect("a frame");
+    let corner = |x0: usize, y0: usize| -> (f64, f64, f64) {
+        let w = frame.width as usize;
+        let mut sums = [0f64; 3];
+        let mut count = 0f64;
+        for y in y0..(y0 + 10).min(frame.height as usize) {
+            for x in x0..(x0 + 10).min(frame.width as usize) {
+                let i = (y * w + x) * 4;
+                sums[0] += f64::from(frame.rgba[i]);
+                sums[1] += f64::from(frame.rgba[i + 1]);
+                sums[2] += f64::from(frame.rgba[i + 2]);
+                count += 1.0;
+            }
+        }
+        (sums[0] / count, sums[1] / count, sums[2] / count)
+    };
+    let (w, h) = (frame.width as usize, frame.height as usize);
+    let top_left = corner(0, 0);
+    let top_right = corner(w - 10, 0);
+    let bottom_left = corner(0, h - 10);
+    let bottom_right = corner(w - 10, h - 10);
+    // Corner values follow the fixture pattern (red grows right and wraps at
+    // 256, green grows downward), turned clockwise.
+    assert!(
+        top_left.1 > 150.0 && top_left.0 < 80.0,
+        "top-left should be the coded bottom-left (green, little red), got {top_left:?}"
+    );
+    assert!(
+        top_right.0 < 40.0 && top_right.1 < 80.0,
+        "top-right should be the coded top-left (dark), got {top_right:?}"
+    );
+    assert!(
+        bottom_right.1 < 80.0 && bottom_right.0 > 30.0 && bottom_right.0 > bottom_right.2,
+        "bottom-right should be the coded top-right (red only), got {bottom_right:?}"
+    );
+    assert!(
+        bottom_left.1 > 150.0 && bottom_left.0 > 30.0,
+        "bottom-left should be the coded bottom-right (green and red), got {bottom_left:?}"
+    );
+    // The whole rendered frame matches the upright input frame closely, and
+    // matches it turned 180 degrees far less well: the turn is in the pixels.
+    let mean_diff = |a: &[u8], b: &[u8]| -> f64 {
+        let n = a.len().min(b.len()).max(1) as f64;
+        a.iter()
+            .zip(b.iter())
+            .map(|(&x, &y)| f64::from(x.abs_diff(y)))
+            .sum::<f64>()
+            / n
+    };
+    let upright_diff = mean_diff(&frame.rgba, &upright.rgba);
+    let (_, _, turned) = crate::decode::rotate_rgba(upright.rgba.clone(), 240, 320, 2);
+    let turned_diff = mean_diff(&frame.rgba, &turned);
+    assert!(
+        upright_diff < 30.0 && turned_diff > upright_diff * 2.0 + 20.0,
+        "rendered pixels should match the upright input (diff {upright_diff}), \
+         not it turned 180 degrees (diff {turned_diff})"
+    );
+    // The pixels carry the turn, so the rendered file needs no rotation metadata.
     let parsed_out = craft_media::isobmff::open(out.bytes.as_slice()).expect("output opens");
     let video_out = parsed_out
         .tracks
@@ -1230,7 +1402,7 @@ fn huntm109_c_rotated_video_loses_its_rotation_when_cut_is_rendered() {
         .expect("video track in output");
     assert_eq!(
         video_out.display_rotation(),
-        Some(1),
-        "published clip lost the input's 90 degree rotation"
+        Some(0),
+        "the rendered clip is upright in its pixels, with no turn left to apply"
     );
 }

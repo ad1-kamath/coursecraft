@@ -267,9 +267,29 @@ impl VideoFile {
 
     fn frame(&self, pic: Pic) -> Result<VideoFrame, VideoError> {
         let pts_ms = self.track.ms(pic.pts());
-        let (w, h) = scaled_size(pic.width(), pic.height(), self.max_width)?;
-        let (rw, rh, rgba) = pic.into_rgba(Some(self.max_width));
-        if rw != w || rh != h || rgba.len() != (w as usize) * (h as usize) * 4 {
+        // The container's quarter turn is applied here, where every frame is decoded, so the
+        // size and pixels are upright for every reader. `max_width` caps the displayed width;
+        // the coded target is that size turned back.
+        let rotation = self.track.rotation % 4;
+        let (sw, sh) = (pic.width(), pic.height());
+        let (dw, dh) = if rotation % 2 == 1 {
+            (sh, sw)
+        } else {
+            (sw, sh)
+        };
+        let (w, h) = scaled_size(dw, dh, self.max_width)?;
+        let (cw, ch) = if rotation % 2 == 1 { (h, w) } else { (w, h) };
+        let (rw, rh, rgba) = pic.into_rgba_sized(cw, ch);
+        if rw != cw || rh != ch {
+            return Err(VideoError("decoded picture has the wrong size".to_string()));
+        }
+        let expected = if rotation % 2 == 1 {
+            (ch, cw)
+        } else {
+            (cw, ch)
+        };
+        let (w, h, rgba) = decode::rotate_rgba(rgba, cw, ch, rotation);
+        if (w, h) != expected || rgba.len() != (w as usize) * (h as usize) * 4 {
             return Err(VideoError("decoded picture has the wrong size".to_string()));
         }
         Ok(VideoFrame {
@@ -366,7 +386,11 @@ impl VideoFile {
     }
 
     /// Decode the whole audio track as 16-bit interleaved PCM, capped at 60
-    /// minutes. `None` when a video file has no audio track.
+    /// minutes. `None` when a video file has no audio track. Sound that starts
+    /// late in the file (an MP4 empty edit, a first Matroska timestamp past the
+    /// codec delay) keeps its silence at the front, so frame 0 of the PCM is
+    /// file time 0; the encoder delay ordinary AAC and Opus files record is
+    /// not presented and adds nothing.
     pub fn decode_audio(path: &Path) -> Result<Option<Pcm>, VideoError> {
         let file = File::open(path).map_err(|e| VideoError(format!("{}: {e}", path.display())))?;
         if decode::has_audio_track(&file) == Some(false) {
@@ -381,8 +405,41 @@ impl VideoFile {
         options.max_samples = MAX_AUDIO_MS * 48 * 2;
         let (_, buffer) = craft_audio::decode_with(&bytes, hint, &options)
             .map_err(|e| VideoError(format!("audio: {e}")))?;
-        Ok(Some(to_pcm(&buffer)))
+        let mut pcm = to_pcm(&buffer);
+        prepend_leading_silence(&mut pcm, decode::audio_start_delay_ms(&bytes));
+        Ok(Some(pcm))
     }
+}
+
+/// How long a file's sound stays silent before its first presented sample, in milliseconds
+/// (see [`VideoFile::decode_audio`]). Zero for ordinary files. Bounded by [`MAX_AUDIO_MS`].
+#[must_use]
+pub fn audio_start_delay_ms(bytes: &[u8]) -> u64 {
+    decode::audio_start_delay_ms(bytes)
+}
+
+/// Put `delay_ms` of silence at the front of `pcm`, keeping the whole track within
+/// [`MAX_AUDIO_MS`] at its own rate. Zero, empty and hostile inputs change nothing beyond
+/// the cap.
+fn prepend_leading_silence(pcm: &mut Pcm, delay_ms: u64) {
+    if delay_ms == 0 || pcm.sample_rate == 0 || pcm.channels == 0 {
+        return;
+    }
+    let channels = usize::from(pcm.channels);
+    let rate = u128::from(pcm.sample_rate);
+    let cap_frames = u128::from(MAX_AUDIO_MS).saturating_mul(rate) / 1000;
+    let have_frames = u128::try_from(pcm.samples.len() / channels).unwrap_or(u128::MAX);
+    let room = cap_frames.saturating_sub(have_frames);
+    let delay_frames =
+        (u128::from(delay_ms.min(MAX_AUDIO_MS)).saturating_mul(rate) / 1000).min(room);
+    let delay_frames = usize::try_from(delay_frames).unwrap_or(usize::MAX);
+    if delay_frames == 0 {
+        return;
+    }
+    let zeros = delay_frames.saturating_mul(channels);
+    let mut samples = vec![0i16; zeros];
+    samples.extend_from_slice(&pcm.samples);
+    pcm.samples = samples;
 }
 
 /// Planar `f32` to interleaved 16-bit, capped at [`MAX_AUDIO_MS`].
