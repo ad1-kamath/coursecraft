@@ -201,11 +201,12 @@ pub struct MediaCutSummary {
     /// outside the trim window) when the file length is known.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stale_parts: Vec<MediaCut>,
-    /// The removed parts cannot be published as they stand (nothing, or
-    /// less than the minimum, would be left of the real file).
+    /// The removed parts cannot be published as they stand (nothing would
+    /// be left of the real file).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
-    /// A stored removed part removes nothing in the real file.
+    /// A stored removed part removes nothing in the real file, or a sliver
+    /// shorter than the minimum is left between or after the removed parts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub warning: Option<String>,
 }
@@ -362,34 +363,38 @@ pub fn media_cut_summaries(
                     .is_some_and(|end| end > map.window_start_ms());
                 if map.kept_parts().is_empty() && window_non_empty {
                     error = Some("the removed parts leave nothing of the clip to keep".to_owned());
-                } else if let Some(part) = map
-                    .kept_parts()
-                    .iter()
-                    .find(|part| part.len_ms().is_some_and(|len| len < MIN_MEDIA_KEPT_MS))
-                {
-                    error = Some(format!(
-                        "a kept part starting at {} ms is only {} ms; a kept part must be at least {} ms",
-                        part.start_ms,
-                        part.len_ms().unwrap_or(0),
-                        MIN_MEDIA_KEPT_MS
-                    ));
                 }
             }
-            let warning = if file_ms.is_some() && !stale_parts.is_empty() {
+            let mut warnings: Vec<String> = Vec::new();
+            if file_ms.is_some() && !stale_parts.is_empty() {
                 let parts: Vec<String> = stale_parts
                     .iter()
                     .map(|cut| format!("[{}, {})", cut.start_ms, cut.end_ms))
                     .collect();
-                Some(format!(
+                warnings.push(format!(
                     "removed part{} {} remove{} nothing in the {} ms file",
                     if stale_parts.len() == 1 { "" } else { "s" },
                     parts.join(", "),
                     if stale_parts.len() == 1 { "s" } else { "" },
                     file_ms.unwrap_or(0)
-                ))
-            } else {
-                None
-            };
+                ));
+            }
+            // A removed part that stops just short of the real end leaves a
+            // sliver. It publishes, so it is something to check, not a
+            // reason publishing fails.
+            if file_ms.is_some()
+                && let Some((part, len)) = map.kept_parts().iter().find_map(|part| {
+                    part.len_ms()
+                        .filter(|len| *len < MIN_MEDIA_KEPT_MS)
+                        .map(|len| (part, len))
+                })
+            {
+                warnings.push(format!(
+                    "only {len} ms is kept from {} ms; extend the removed part if that was not meant to stay",
+                    part.start_ms
+                ));
+            }
+            let warning = (!warnings.is_empty()).then(|| warnings.join("; "));
             summaries.push(MediaCutSummary {
                 slide: slide_id.to_owned(),
                 slide_title: slide_title.to_owned(),

@@ -349,6 +349,16 @@ fn m109_b6_validate_uses_real_file_length_for_cuts() {
     assert!(text.contains("[9000, 10000)"), "{text}");
     assert!(text.contains("removes nothing"), "{text}");
 
+    // A cut that stops 10 ms short of the real end still publishes, so
+    // the leftover is a warning and nothing says publishing will fail.
+    let sliver = write_audio_project(&dir, "sliver", 2, r#"[{"start_ms":500,"end_ms":1990}]"#);
+    let mut out: Vec<u8> = Vec::new();
+    let code = run_validate(&sliver, &mut out).expect("validate sliver");
+    let text = String::from_utf8(out).expect("validate sliver output");
+    assert_eq!(code, ExitCode::SUCCESS, "{text}");
+    assert!(text.contains("only 10 ms is kept from 1990 ms"), "{text}");
+    assert!(!text.contains("Publishing will fail"), "{text}");
+
     // Report Markdown on whole-clip cut [0, 5000) on a 2 s WAV: shows the
     // error (and Fix before publishing >= 1) and never promises to render.
     let mut out: Vec<u8> = Vec::new();
