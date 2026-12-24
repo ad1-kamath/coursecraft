@@ -25,7 +25,7 @@ pub fn all_tools() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "command_run",
-            description: "Execute a single engine command by id with parameters.",
+            description: "Execute a single engine command by id with parameters. Media cuts work here as in the editor: media.cut and media.restore take file-time start_ms/end_ms (media.set_trim trims the ends), so cutting ten seconds and putting two back is media.cut 10000..20000 then media.restore 14000..16000.",
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -72,7 +72,7 @@ pub fn all_tools() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "validate",
-            description: "Validate the course for structure and trigger errors.",
+            description: "Validate the course for structure and trigger errors. On a clip with removed parts, a cue point inside a removed part is warned about by name.",
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {}
@@ -125,7 +125,7 @@ pub fn all_tools() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "simulate",
-            description: "Simulate player inputs on the course and return emitted effects.",
+            description: "Simulate player inputs on the course and return emitted effects. media_time inputs are in file time: a report inside a removed part seeks to that part's end and cues inside it do not fire.",
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {

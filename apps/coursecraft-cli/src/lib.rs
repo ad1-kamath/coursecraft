@@ -14,7 +14,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use coursecraft_course::{AuditReport, AuditSeverity, Course, Severity};
+use coursecraft_course::{
+    AuditReport, AuditSeverity, ClipMap, Course, MediaCut, ObjectKind, Severity,
+};
 use coursecraft_engine::{Session, registry};
 use coursecraft_logic::{Effect, Input, Player};
 use coursecraft_publish::{
@@ -36,6 +38,8 @@ mod bench_speech_tests;
 mod m104_s9_tests;
 #[cfg(test)]
 mod m105_s10_tests;
+#[cfg(test)]
+mod m109_s10_tests;
 #[cfg(test)]
 mod render_layer_tests;
 #[cfg(test)]
@@ -110,7 +114,8 @@ enum Cmd {
         #[arg(long, default_value = "Untitled course")]
         title: String,
     },
-    /// Check a course; exits 1 on errors.
+    /// Check a course; exits 1 on errors. Clips with removed parts are
+    /// noted with the parts they lose, in file time.
     Validate { course: PathBuf },
     /// Automatically test pass, fail, resume and LMS reporting for a course; exits 1 on failure.
     Prove {
@@ -124,7 +129,8 @@ enum Cmd {
     },
     /// Course report: every publish check and the Test course results, sorted
     /// into Fix before publishing, Check in Preview and Nothing to do; exits 1
-    /// when anything must be fixed before publishing.
+    /// when anything must be fixed before publishing. Clips with removed
+    /// parts get their own section.
     Report {
         /// Path to course.json, a project folder or a .ccraft archive.
         course: PathBuf,
@@ -184,6 +190,8 @@ enum Cmd {
         out: PathBuf,
     },
     /// Play a course headlessly: feed inputs (JSON array) and print effects as JSON lines.
+    /// `media_time` inputs are in file time: a report inside a removed part
+    /// seeks to that part's end and cues inside it do not fire.
     Simulate {
         course: PathBuf,
         inputs: PathBuf,
@@ -195,6 +203,17 @@ enum Cmd {
         strict: bool,
     },
     /// Apply a script of engine commands: JSON array of {"command": id, "params": {...}}.
+    ///
+    /// Cutting media works here as in the editor, in file time. To remove
+    /// ten seconds (10000..20000 ms) from the video `video1` on slide
+    /// `slide1` and put two seconds back (14000..16000 ms), leaving two
+    /// removed parts, the script is:
+    ///
+    /// [{"command": "media.cut", "params": {"slide": "slide1", "object": "video1", "start_ms": 10000, "end_ms": 20000}}, {"command": "media.restore", "params": {"slide": "slide1", "object": "video1", "start_ms": 14000, "end_ms": 16000}}]
+    ///
+    /// Then `coursecraft-cli publish <out> -o lesson.zip` renders a new
+    /// file holding only the kept parts. The same commands work through
+    /// `batch` and the MCP `command_run`/`command_batch` tools.
     Run {
         course: PathBuf,
         script: PathBuf,
@@ -986,6 +1005,99 @@ fn json_line<T: serde::Serialize>(v: &T) -> Res<()> {
     Ok(())
 }
 
+/// One audio or video clip that carries removed parts, for the notes
+/// `validate`, `report` and `simulate` print. Removed parts are in file
+/// time; `clip_length_ms` is in clip time and is known only when the
+/// trim fixes the clip's end.
+struct MediaCutSummary {
+    slide_id: String,
+    slide_title: String,
+    object_id: String,
+    kind: &'static str,
+    src: String,
+    removed: Vec<MediaCut>,
+    removed_ms: u64,
+    clip_length_ms: Option<u64>,
+}
+
+fn media_cut_summaries(course: &Course) -> Vec<MediaCutSummary> {
+    let mut summaries = Vec::new();
+    let slides = course
+        .slides()
+        .chain(course.banks.iter().flat_map(|bank| bank.slides.iter()));
+    for slide in slides {
+        let objects = slide
+            .objects
+            .iter()
+            .chain(slide.layers.iter().flat_map(|layer| layer.objects.iter()));
+        for object in objects {
+            let (kind, src, trim, cuts) = match &object.kind {
+                ObjectKind::Audio {
+                    src, trim, cuts, ..
+                } => ("audio", src, trim, cuts),
+                ObjectKind::Video {
+                    src, trim, cuts, ..
+                } => ("video", src, trim, cuts),
+                _ => continue,
+            };
+            if cuts.is_empty() {
+                continue;
+            }
+            // The one time map decides what is actually removed inside
+            // the trim window; a cut wholly outside it removes nothing
+            // (validation already warns about that cut itself).
+            let map = ClipMap::new(*trim, cuts, None);
+            if map.is_plain() {
+                continue;
+            }
+            let removed: Vec<MediaCut> = map.removed_parts().to_vec();
+            let removed_ms = removed.iter().fold(0u64, |total, cut| {
+                total.saturating_add(cut.end_ms.saturating_sub(cut.start_ms))
+            });
+            summaries.push(MediaCutSummary {
+                slide_id: slide.id.clone(),
+                slide_title: slide.title.clone(),
+                object_id: object.id.clone(),
+                kind,
+                src: src.clone(),
+                removed,
+                removed_ms,
+                clip_length_ms: map.clip_length_ms(),
+            });
+        }
+    }
+    summaries
+}
+
+fn media_cut_line(summary: &MediaCutSummary) -> String {
+    let parts: Vec<String> = summary
+        .removed
+        .iter()
+        .map(|cut| format!("[{}, {})", cut.start_ms, cut.end_ms))
+        .collect();
+    let kept = summary.clip_length_ms.map_or_else(
+        || "the kept length follows the file length".to_string(),
+        |ms| format!("the kept length is {ms} ms in clip time"),
+    );
+    let slide = if summary.slide_title.trim().is_empty() {
+        summary.slide_id.as_str()
+    } else {
+        summary.slide_title.trim()
+    };
+    format!(
+        "{} clip {} on slide \"{}\" ({}) has {} removed part{} totalling {} ms in file time: {}; {}. Publishing renders only the kept parts into a new file",
+        summary.kind,
+        summary.src,
+        slide,
+        summary.object_id,
+        summary.removed.len(),
+        if summary.removed.len() == 1 { "" } else { "s" },
+        summary.removed_ms,
+        parts.join(", "),
+        kept,
+    )
+}
+
 pub(crate) fn run_simulate(
     course: &Path,
     inputs: &Path,
@@ -997,6 +1109,16 @@ pub(crate) fn run_simulate(
     let c = load(course)?;
     let inputs: Vec<Input> =
         serde_json::from_str(&read(inputs)?).map_err(|e| format!("inputs: {e}"))?;
+    let summaries = media_cut_summaries(&c);
+    if !summaries.is_empty() {
+        for summary in &summaries {
+            let _ = writeln!(err, "simulate: {}", media_cut_line(summary));
+        }
+        let _ = writeln!(
+            err,
+            "simulate: `media_time` inputs are in file time; a report inside a removed part seeks to that part's end and cues inside it do not fire"
+        );
+    }
     let c = c.for_play();
     let mut p = Player::with_draw_seed(&c, seed).map_err(|errs| {
         errs.iter()
@@ -3671,16 +3793,56 @@ fn run_report(
         Some(Ok(run)) => course_report(&course, target, Some(run)),
         None => course_report(&course, target, None),
     };
+    let summaries = media_cut_summaries(&course);
     let text = if args.json {
-        let mut line = serde_json::to_string_pretty(&report).map_err(|e| format!("json: {e}"))?;
+        let mut value = serde_json::to_value(&report).map_err(|e| format!("json: {e}"))?;
+        if !summaries.is_empty()
+            && let Some(object) = value.as_object_mut()
+        {
+            object.insert(
+                "media_cuts".to_string(),
+                serde_json::Value::Array(
+                    summaries
+                        .iter()
+                        .map(|summary| {
+                            serde_json::json!({
+                                "slide": summary.slide_id,
+                                "slide_title": summary.slide_title,
+                                "object": summary.object_id,
+                                "kind": summary.kind,
+                                "src": summary.src,
+                                "removed_parts": summary
+                                    .removed
+                                    .iter()
+                                    .map(|cut| serde_json::json!({
+                                        "start_ms": cut.start_ms,
+                                        "end_ms": cut.end_ms,
+                                    }))
+                                    .collect::<Vec<_>>(),
+                                "removed_ms": summary.removed_ms,
+                                "clip_length_ms": summary.clip_length_ms,
+                            })
+                        })
+                        .collect(),
+                ),
+            );
+        }
+        let mut line = serde_json::to_string_pretty(&value).map_err(|e| format!("json: {e}"))?;
         line.push('\n');
         line
     } else {
-        report.to_markdown(if args.by_slide {
+        let mut text = report.to_markdown(if args.by_slide {
             ReportView::BySlide
         } else {
             ReportView::ByIssue
-        })
+        });
+        if !summaries.is_empty() {
+            text.push_str("\n## Clips with removed parts\n\n");
+            for summary in &summaries {
+                text.push_str(&format!("- {}\n", media_cut_line(summary)));
+            }
+        }
+        text
     };
     match &args.out {
         Some(path) => {
@@ -3820,6 +3982,17 @@ fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
             Severity::Note => "note",
         };
         let _ = writeln!(out, "{tag}: {} — {}", i.path, i.message);
+    }
+    // Notes, not warnings: a clip with removed parts is a fact to print,
+    // and validation above has already warned about anything it breaks.
+    for summary in media_cut_summaries(&c) {
+        let _ = writeln!(
+            out,
+            "note: /slides/{}/objects/{} — {}",
+            summary.slide_id,
+            summary.object_id,
+            media_cut_line(&summary),
+        );
     }
     let course_dir = course_path.parent().unwrap_or_else(|| Path::new("."));
     let course_dir = if course_dir.as_os_str().is_empty() {

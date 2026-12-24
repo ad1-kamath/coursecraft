@@ -286,8 +286,27 @@ impl CachedTranscoder {
     }
 }
 
+/// The highest AAC bitrate (bits per second) an encoder accepts for a
+/// mono or stereo track at `sample_rate`: AAC-LC allows 6144 bits per
+/// channel per 1024-sample frame, which is 6 bits per sample per
+/// channel. Rates outside the encoder's 8000..=48000 range are encoded
+/// at 48000. A preset bitrate above this ceiling (160 kbps for a
+/// 22050 Hz mono track, say) is refused by the encoder, so publish
+/// clamps down to the ceiling instead.
+pub(crate) fn aac_bitrate_ceiling(sample_rate: u32, channels: u32) -> u32 {
+    let rate = if (8000..=48_000).contains(&sample_rate) {
+        sample_rate
+    } else {
+        48_000
+    };
+    let ceiling = u64::from(rate)
+        .saturating_mul(6)
+        .saturating_mul(u64::from(channels.max(1)));
+    u32::try_from(ceiling).unwrap_or(u32::MAX)
+}
+
 /// The video transcode options for `q`; `None` keeps videos as they are.
-fn video_options(q: &OutputQuality, job: &TranscodeJob<'_>) -> Option<TranscodeOptions> {
+pub(crate) fn video_options(q: &OutputQuality, job: &TranscodeJob<'_>) -> Option<TranscodeOptions> {
     let target = match q.video.codec {
         VideoCodec::Original => return None,
         VideoCodec::H264 => VideoTarget::H264Mp4,
@@ -299,12 +318,31 @@ fn video_options(q: &OutputQuality, job: &TranscodeJob<'_>) -> Option<TranscodeO
         VideoQuality::Medium => TranscodeQuality::Medium,
         VideoQuality::High => TranscodeQuality::High,
     };
+    let audio_mono = q.audio.channels == Channels::Mono;
+    let mut audio_bitrate_bps = q.audio.bitrate_kbps.clamp(6, 512).saturating_mul(1000);
+    // AAC (the MP4 targets) refuses a bitrate above what its frame
+    // limit allows for the track's rate and channel count, which a
+    // low-rate mono clip hits at preset bitrates: clamp to what the
+    // encoder accepts, from the file's own audio track.
+    if target != VideoTarget::Vp9Webm
+        && let Ok(info) =
+            craft_audio::probe(job.bytes, crate::transcode::extension(job.src).as_deref())
+        && info.sample_rate > 0
+        && info.channels > 0
+    {
+        let channels: u32 = if audio_mono || info.channels == 1 {
+            1
+        } else {
+            2
+        };
+        audio_bitrate_bps = audio_bitrate_bps.min(aac_bitrate_ceiling(info.sample_rate, channels));
+    }
     Some(TranscodeOptions {
         target,
         quality,
         max_height: q.video.max_height,
-        audio_bitrate_bps: q.audio.bitrate_kbps.clamp(6, 512).saturating_mul(1000),
-        audio_mono: q.audio.channels == Channels::Mono,
+        audio_bitrate_bps,
+        audio_mono,
         kept_parts: job.kept_parts.to_vec(),
     })
 }

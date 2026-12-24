@@ -45,16 +45,16 @@ part of 0.20.0.
 
 | Step | What |
 |---|---|
-| s1 | Model, validation and the time map: limits (64 cuts, 100 ms minimum for a cut and for a kept part, no overlaps, at least one kept part), and warnings |
-| s2 | Engine commands, one undo step each: cut, restore, change an edge, clear; replacing or editing the file clears cuts that no longer fit, and says so |
-| s3 | Runtime and spec: play, resume, seek, loop, fades, end, cue points, layers, lightbox, video window, saved progress |
-| s4 | Preview, the desktop player and MP4 export skip cuts; every host reports media time for a clip with cuts |
-| s5 | Rendering at publish: cuts applied during the encode, sound included, cache key, progress and Cancel, clear failure |
-| s6 | Published times recalculated: trim, cue points, captions, and the slide clock's view of the clip; the same for the review copy, all LMS formats and Word and PDF |
-| s7 | Timeline: Split at playhead, select a range on the bar, Remove, marks on the bar, Restore, drag an edge, waveform and thumbnails that match |
-| s8 | Timeline trim handles for start and end; keyboard use and screen-reader text for all of s7 and s8 |
-| s9 | Properties shows the cuts with exact times; captions editor, transcript row and Sync to narration follow the kept parts |
-| s10 | CLI, MCP and docs; a clip with cuts in the browser check, on a server with and without byte ranges |
+| s1 ✓ | Model, validation and the time map: limits (64 cuts, 100 ms minimum for a cut and for a kept part, no overlaps, at least one kept part), and warnings |
+| s2 ✓ | Engine commands, one undo step each: cut, restore, change an edge, clear; replacing or editing the file clears cuts that no longer fit, and says so |
+| s3 ✓ | Runtime and spec: play, resume, seek, loop, fades, end, cue points, layers, lightbox, video window, saved progress |
+| s4 ✓ | Preview, the desktop player and MP4 export skip cuts; every host reports media time for a clip with cuts |
+| s5 ✓ | Rendering at publish: cuts applied during the encode, sound included, cache key, progress and Cancel, clear failure |
+| s6 ✓ | Published times recalculated: trim, cue points, captions, and the slide clock's view of the clip; the same for the review copy, all LMS formats and Word and PDF |
+| s7 ✓ | Timeline: Split at playhead, select a range on the bar, Remove, marks on the bar, Restore, drag an edge, waveform and thumbnails that match |
+| s8 ✓ | Timeline trim handles for start and end; keyboard use and screen-reader text for all of s7 and s8 |
+| s9 ✓ | Properties shows the cuts with exact times; captions editor, transcript row and Sync to narration follow the kept parts |
+| s10 ✓ | CLI, MCP and docs; a clip with cuts in the browser check, on a server with and without byte ranges |
 | s11 | Break-it hunt |
 
 ## Part B

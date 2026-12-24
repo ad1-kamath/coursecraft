@@ -711,6 +711,53 @@ fn m109_s5_audio_cuts_encode_at_original_quality_through_the_package() {
 }
 
 #[test]
+fn m109_s10_video_options_clamp_audio_bitrate_to_aac_ceiling() {
+    // The media-check clip: 22050 Hz mono AAC in MP4. The High preset's
+    // 160 kbps is above the AAC-LC frame limit for that track
+    // (22050 * 6 = 132300 bps), and the encoder refuses it, so a clip
+    // with cuts must be offered a bitrate it accepts.
+    let bytes: Arc<[u8]> =
+        Arc::from(include_bytes!("../../../examples/media-check/media/clip.mp4").as_slice());
+    let quality = OutputQuality::preset(Preset::High);
+    let kept = [(0u64, Some(19_000u64))];
+    let job = cut_job(
+        &bytes,
+        &quality,
+        MediaRole::Video,
+        "clip.mp4",
+        &kept,
+        &|_| {},
+        &|| false,
+    );
+    let opts = crate::cache::video_options(&quality, &job).expect("video options");
+    assert!(
+        opts.audio_bitrate_bps <= 132_300,
+        "bitrate {} must fit the mono 22050 Hz AAC ceiling",
+        opts.audio_bitrate_bps
+    );
+    // Hostile input: unprobeable bytes keep the preset bitrate, and the
+    // ceiling helper itself never overflows.
+    let junk: Arc<[u8]> = Arc::from(b"not a video".as_slice());
+    let job = cut_job(
+        &junk,
+        &quality,
+        MediaRole::Video,
+        "clip.mp4",
+        &kept,
+        &|_| {},
+        &|| false,
+    );
+    let opts = crate::cache::video_options(&quality, &job).expect("video options");
+    assert_eq!(opts.audio_bitrate_bps, 160_000);
+    assert_eq!(crate::cache::aac_bitrate_ceiling(0, 0), 288_000);
+    assert_eq!(
+        crate::cache::aac_bitrate_ceiling(u32::MAX, u32::MAX),
+        u32::MAX
+    );
+    assert_eq!(crate::cache::aac_bitrate_ceiling(48_000, 2), 576_000);
+}
+
+#[test]
 fn m109_s5_trim_only_audio_ships_unchanged_at_original_quality() {
     let mut course = minimal_course("Trim only");
     course.scenes[0].slides[0].objects.push(audio_with(

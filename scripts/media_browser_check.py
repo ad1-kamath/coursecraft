@@ -3,7 +3,11 @@
 
 Covers, in a review copy opened from file:// and in a web package served
 over HTTP: a video held at a pausing cue showing a pop-up layer and
-resuming after Close; a trimmed clip starting at its trim point; the
+resuming after Close; a trimmed clip starting at its trim point; a clip
+with two removed parts (published as one rendered file of the kept
+length, with a pausing cue after the second removed part) played and
+seeked through both joins, paused and played at a join, and its cue
+firing once, plus an audio clip with one removed part; the
 review comment box leaving a playing video visible and paused, playback
 continuing after Save, but not when the learner had already paused; the
 saved comment's pin; and a lone-PDF web object whose frame carries no
@@ -31,7 +35,20 @@ CUE_MS = 3000
 TRIM_START_MS = 8000
 REVIEWER = "Ada Reviewer"
 NEXT_TRIM_BUTTON = "Next: trimmed clip"
+NEXT_CUT_BUTTON = "Next: cut clip"
 NEXT_PDF_BUTTON = "Next: PDF"
+
+# The cut slide's video (30 s file): removed parts [5 s, 11 s) and
+# [18 s, 23 s), so the joins sit at 5 s and 12 s in clip time, the kept
+# length is 19 s, and the pausing cue at file time 26 s fires at clip
+# time 15 s. The audio clip loses [10 s, 16 s) of the same file, keeping
+# 24 s. Publishing renders these to new files, so the browser only ever
+# sees the kept clip; the joins are the clip times above.
+CUT_JOIN_1_S = 5.0
+CUT_JOIN_2_S = 12.0
+CUT_CUE_S = 15.0
+CUT_VIDEO_KEPT_S = 19.0
+CUT_AUDIO_KEPT_S = 24.0
 
 MIME_TYPES = {
     **SimpleHTTPRequestHandler.extensions_map,
@@ -169,11 +186,26 @@ def video_state(page):
         const rect = video.getBoundingClientRect();
         return {
             time: video.currentTime,
+            duration: video.duration,
             paused: video.paused,
             ready: video.readyState,
             error: video.error ? video.error.message : null,
             visible: style.display !== 'none' && style.visibility !== 'hidden'
                 && rect.width > 0 && rect.height > 0,
+        };
+    }""")
+
+
+def audio_state(page):
+    return page.evaluate("""() => {
+        const audio = [...document.querySelectorAll('audio')].pop();
+        if (!audio) return null;
+        return {
+            time: audio.currentTime,
+            duration: audio.duration,
+            paused: audio.paused,
+            ready: audio.readyState,
+            error: audio.error ? audio.error.message : null,
         };
     }""")
 
@@ -251,6 +283,47 @@ def wait_advances(page, by=1.0, min_time=None, timeout_ms=20000):
     assert outcome and outcome.get("ok"), (
         f"video restarted while advancing: time={outcome.get('time', -1):.2f}s"
         f" < min_time={min_time:.2f}s (target={base + by:.2f}s)"
+    )
+
+
+def seek_video(page, seconds):
+    """Seek the video element itself (the published clip is a plain
+    rendered file, so this is the jump a seek bar or a resume makes)."""
+    page.evaluate(
+        """(target) => {
+            const video = [...document.querySelectorAll('video')].pop();
+            video.currentTime = target;
+        }""",
+        seconds,
+    )
+
+
+def wait_plays_through(page, target, min_time, timeout_ms=30000):
+    """Poll until the video reaches `target` still playing: dropping
+    below `min_time` (a jump back) or pausing and staying paused (a
+    stall at a join) fails at once instead of passing on a late retry."""
+    handle = page.wait_for_function(
+        """({target, minTime}) => {
+            const video = [...document.querySelectorAll('video')].pop();
+            if (!video) return null;
+            if (video.currentTime < minTime) {
+                return {ok: false, why: 'jumped back', time: video.currentTime};
+            }
+            if (video.currentTime >= target) {
+                return {ok: !video.paused, why: video.paused ? 'paused at target' : null,
+                        time: video.currentTime};
+            }
+            if (video.paused && !video.seeking && video.readyState >= 2) {
+                return {ok: false, why: 'paused before target', time: video.currentTime};
+            }
+            return null;
+        }""",
+        arg={"target": target, "minTime": min_time},
+        timeout=timeout_ms,
+    )
+    outcome = handle.json_value()
+    assert outcome and outcome.get("ok"), (
+        f"video did not play through: {outcome} (target={target:.2f}s)"
     )
 
 
@@ -396,6 +469,99 @@ def check_trim(page):
     wait_advances(page, by=0.8, min_time=TRIM_START_MS / 1000 - 1.0)
 
 
+def check_cut_clip(page):
+    """The rendered cut clip: kept lengths, playing and seeking through
+    both joins, pause and play at the second join, and the cue after the
+    second removed part firing exactly once."""
+
+    def lengths_ready():
+        state = video_state(page)
+        return (
+            state is not None
+            and not state["paused"]
+            and not state["error"]
+            and state["ready"] >= 2
+            and CUT_VIDEO_KEPT_S - 1.5 <= (state["duration"] or 0) <= CUT_VIDEO_KEPT_S + 1.5
+        )
+
+    wait_until(page, lengths_ready, timeout=60000)
+    state = video_state(page)
+    assert abs(state["duration"] - CUT_VIDEO_KEPT_S) <= 1.5, (
+        f"cut video length is {state['duration']}s, expected about "
+        f"{CUT_VIDEO_KEPT_S}s kept (30s file minus 11s removed): {state}"
+    )
+
+    # The audio clip with one removed part, played by its button: its
+    # rendered file keeps 24 s of the same 30 s file.
+    click_button(page, "Play cut audio")
+
+    def audio_ready():
+        state = audio_state(page)
+        return (
+            state is not None
+            and not state["error"]
+            and CUT_AUDIO_KEPT_S - 1.5 <= (state["duration"] or 0) <= CUT_AUDIO_KEPT_S + 1.5
+        )
+
+    wait_until(page, audio_ready, timeout=60000)
+    state = audio_state(page)
+    assert abs(state["duration"] - CUT_AUDIO_KEPT_S) <= 1.5, (
+        f"cut audio length is {state['duration']}s, expected about "
+        f"{CUT_AUDIO_KEPT_S}s kept: {state}"
+    )
+    page.evaluate("""() => {
+        const audio = [...document.querySelectorAll('audio')].pop();
+        if (audio) audio.pause();
+    }""")
+
+    # Play through the first join without pausing or jumping back, then
+    # seek back before it and play through it again.
+    seek_video(page, CUT_JOIN_1_S - 2.0)
+    wait_plays_through(page, CUT_JOIN_1_S + 1.5, CUT_JOIN_1_S - 2.6)
+    seek_video(page, CUT_JOIN_1_S - 1.5)
+    wait_plays_through(page, CUT_JOIN_1_S + 1.0, CUT_JOIN_1_S - 2.1)
+
+    # Pause and play at the second join: it holds still while paused and
+    # continues from the join on Play.
+    seek_video(page, CUT_JOIN_2_S)
+    wait_until(
+        page,
+        lambda: (video_state(page) or {}).get("time", 0) >= CUT_JOIN_2_S - 1.0,
+        timeout=30000,
+    )
+    click_button(page, "Pause")
+    wait_until(page, lambda: (video_state(page) or {}).get("paused"), timeout=30000)
+    wait_still_paused(page, seconds=1.2)
+    click_button(page, "Play")
+    wait_plays_through(page, CUT_JOIN_2_S + 1.5, CUT_JOIN_2_S - 0.6)
+
+    # Back before the second join and forward again, up to the cue.
+    seek_video(page, CUT_JOIN_2_S - 1.0)
+    wait_plays_through(page, CUT_CUE_S - 1.0, CUT_JOIN_2_S - 1.6)
+
+    # The cue after the second removed part fires once: held with its
+    # pop-up, Close resumes it, and no second pop-up appears.
+    close = page.get_by_role("button", name="Close", exact=True).first
+    expect(close).to_be_attached(timeout=60000)
+
+    def at_cut_cue():
+        state = video_state(page)
+        return (
+            state is not None
+            and state["paused"]
+            and state["ready"] >= 2
+            and not state["error"]
+            and CUT_CUE_S - 0.6 <= state["time"] <= CUT_CUE_S + 1.2
+        )
+
+    wait_until(page, at_cut_cue, timeout=60000)
+    click_button(page, "Close")
+    wait_advances(page, by=1.5, min_time=CUT_CUE_S - 0.6)
+    expect(
+        page.get_by_role("button", name="Close", exact=True)
+    ).to_have_count(0, timeout=30000)
+
+
 def check_pdf(page):
     frame = page.locator("iframe").last
     expect(frame).to_be_attached(timeout=30000)
@@ -421,13 +587,18 @@ def review_flow(page, review_page, video_ok):
         at_cue(page)
         check_comments(page)
         click_button(page, NEXT_TRIM_BUTTON)
-        wait_for_button(page, NEXT_PDF_BUTTON)
+        wait_for_button(page, NEXT_CUT_BUTTON)
         check_trim(page)
+        click_button(page, NEXT_CUT_BUTTON)
+        wait_for_button(page, NEXT_PDF_BUTTON)
+        check_cut_clip(page)
         click_button(page, NEXT_PDF_BUTTON)
     else:
         print("  NOTE: this browser cannot play H.264; skipping the video"
               " parts and checking the PDF slide only", flush=True)
         click_button(page, NEXT_TRIM_BUTTON)
+        wait_for_button(page, NEXT_CUT_BUTTON)
+        click_button(page, NEXT_CUT_BUTTON)
         wait_for_button(page, NEXT_PDF_BUTTON)
         click_button(page, NEXT_PDF_BUTTON)
     check_pdf(page)
@@ -446,8 +617,11 @@ def web_flow(page, web_dir, support_ranges, video_ok, browser_name):
         click_button(page, "Play")
         check_cue_pop(page)
         click_button(page, NEXT_TRIM_BUTTON)
-        wait_for_button(page, NEXT_PDF_BUTTON)
+        wait_for_button(page, NEXT_CUT_BUTTON)
         check_trim(page)
+        click_button(page, NEXT_CUT_BUTTON)
+        wait_for_button(page, NEXT_PDF_BUTTON)
+        check_cut_clip(page)
     print(f"  web package ({mode}) ok", flush=True)
 
 

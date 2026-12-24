@@ -174,6 +174,23 @@ $ echo $?
 ]
 ```
 
+**Cutting media from a script.** The timeline's cut commands work through `run`, `batch` and the MCP `command_run`/`command_batch` tools, in file time (`file_duration_ms` may be given to check the times against the file). This example removes ten seconds (10000..20000 ms) from the video `video1` on slide `slide1`, puts two of those seconds back (14000..16000 ms), and publishes. It leaves two removed parts, [10000, 14000) and [16000, 20000):
+
+```json
+[
+  { "command": "media.cut", "params": { "slide": "slide1", "object": "video1", "start_ms": 10000, "end_ms": 20000 } },
+  { "command": "media.restore", "params": { "slide": "slide1", "object": "video1", "start_ms": 14000, "end_ms": 16000 } }
+]
+```
+
+```sh
+coursecraft-cli run lesson.ccraft cut.json -o cut-lesson.ccraft
+coursecraft-cli validate cut-lesson.ccraft   # notes each clip's removed parts
+coursecraft-cli publish cut-lesson.ccraft -o lesson.zip
+```
+
+Publishing renders a clip with removed parts into a new file holding only the kept parts (cue points and captions are retimed to that file, and if the encode fails the publish stops and names the clip rather than shipping the original); the first publish of changed cuts takes longer, later ones reuse the cache. `validate` prints a note per clip with removed parts, `report` has a "Clips with removed parts" section (and a `media_cuts` field with `--json`), and `simulate` prints the same notes to stderr: its `media_time` inputs stay in file time, so a report inside a removed part seeks to that part's end and cues inside it do not fire. The other commands are `media.split`/`media.join` (record or remove a split point), `media.set_cut` (move one removed part's edges), `media.clear_cuts` and `media.set_trim` (the timeline's Trim start/Trim end), each one undo step. See [Cutting video and audio](cutting-media.md).
+
 **A `simulate` input file** is also a JSON array:
 
 ```json

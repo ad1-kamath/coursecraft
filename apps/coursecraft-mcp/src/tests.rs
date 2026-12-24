@@ -1163,3 +1163,82 @@ fn m108_s2_mcp_main_with_args_runs_from_a_thread_with_a_windows_sized_stack() {
         format!("{:?}", std::process::ExitCode::FAILURE)
     );
 }
+
+/// M109 s10: the cut commands run through the MCP tools as in the editor.
+/// The media-check course's audio clip loses [10000, 16000); putting
+/// [12000, 14000) back leaves two removed parts.
+#[test]
+fn m109_s10_mcp_batch_restores_part_of_an_audio_cut() {
+    let course = Course::from_json(include_str!("../../../examples/media-check/course.json"))
+        .expect("media-check course");
+    let mut host = HeadlessHost::new(Session::new(course), None);
+
+    let messages = vec![json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+            "name": "command_batch",
+            "arguments": {
+                "steps": [
+                    { "id": "media.restore", "params": { "slide": "s-cut", "object": "acut", "start_ms": 12000, "end_ms": 14000 } },
+                    { "id": "media.set_trim", "params": { "slide": "s-cut", "object": "vcut", "trim": { "start_ms": 1000, "end_ms": 29000 } } }
+                ]
+            }
+        }
+    })];
+
+    let responses = run_mcp_exchange(&messages, &mut host);
+    assert_eq!(responses.len(), 1);
+    let res = &responses[0]["result"];
+    assert!(
+        res["isError"].is_null() || res["isError"] == false,
+        "unexpected MCP error: {responses:?}"
+    );
+
+    let slide = host.session.course.play_slide("s-cut").expect("cut slide");
+    let audio = slide.object("acut").expect("audio").0;
+    match &audio.kind {
+        coursecraft_course::ObjectKind::Audio { cuts, .. } => {
+            let got: Vec<(u64, u64)> = cuts.iter().map(|cut| (cut.start_ms, cut.end_ms)).collect();
+            assert_eq!(got, vec![(10_000, 12_000), (14_000, 16_000)]);
+        }
+        other => panic!("expected audio, got {other:?}"),
+    }
+    let video = slide.object("vcut").expect("video").0;
+    match &video.kind {
+        coursecraft_course::ObjectKind::Video { trim, .. } => {
+            assert_eq!(
+                trim.map(|t| (t.start_ms, t.end_ms)),
+                Some((1000, Some(29_000)))
+            );
+        }
+        other => panic!("expected video, got {other:?}"),
+    }
+}
+
+/// M109 s10: validate over MCP names a cue point inside a removed part.
+#[test]
+fn m109_s10_mcp_validate_names_a_cue_inside_a_removed_part() {
+    let text = r#"{"schema_version":1,"id":"cut-cue","title":"Cut cue","scenes":[{"id":"sc1","title":"Scene 1","slides":[{"id":"slide1","title":"Watch","objects":[{"id":"video1","kind":{"type":"video","src":"clip.mp4","trim":{"start_ms":0,"end_ms":30000},"cuts":[{"start_ms":10000,"end_ms":20000}],"cues":[{"id":"cue1","name":"Gone","at_ms":12000}]},"frame":{"x":80,"y":120,"w":640,"h":360}}]}]}]}"#;
+    let course = Course::from_json(text).expect("course");
+    let mut host = HeadlessHost::new(Session::new(course), None);
+
+    let messages = vec![json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": { "name": "validate", "arguments": {} }
+    })];
+
+    let responses = run_mcp_exchange(&messages, &mut host);
+    assert_eq!(responses.len(), 1);
+    let res = &responses[0]["result"];
+    assert!(
+        res["isError"].is_null() || res["isError"] == false,
+        "unexpected MCP error: {responses:?}"
+    );
+    let text = res["content"][0]["text"].as_str().expect("text content");
+    assert!(text.contains("removed part"), "{text}");
+    assert!(text.contains("cue1"), "{text}");
+}
