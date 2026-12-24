@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use coursecraft_codecs::{Channels, Encoded, OutputQuality, VideoCodec, VideoQuality};
+use coursecraft_codecs::{AudioCodec, Channels, Encoded, OutputQuality, VideoCodec, VideoQuality};
 use coursecraft_video::transcode::{TranscodeOptions, TranscodeQuality, VideoTarget};
 use sha2::{Digest, Sha256};
 
@@ -144,6 +144,14 @@ impl CachedTranscoder {
         None
     }
 
+    /// Remove every cached file for `key`, damaged ones included, so the
+    /// new encode that replaces them is the only entry left.
+    fn discard(&self, key: &str) {
+        for ext in CACHED_EXTENSIONS {
+            let _ = std::fs::remove_file(self.cache_dir.join(format!("{key}.{ext}")));
+        }
+    }
+
     fn store(&self, key: &str, result: Option<&Encoded>) {
         let ext = result.map_or("none", |e| e.ext);
         let bytes: &[u8] = result.map_or(&[], |e| e.bytes.as_slice());
@@ -174,9 +182,19 @@ impl MediaTranscoder for CachedTranscoder {
         }
         let key = self.key(job, kind);
         if let Some(hit) = self.lookup(&key) {
-            // A cached "ship the original" marker never satisfies a job
-            // with cuts: encode instead.
-            if !(has_cuts && hit.is_none()) {
+            // A cached result is used only when it is whole: it opens,
+            // has the expected tracks and its length matches the clip.
+            // A damaged entry (an empty or truncated write, garbage
+            // bytes) is discarded and replaced by a new encode, never
+            // served unchecked.
+            let whole = hit.as_ref().is_none_or(|e| encoded_whole(job, kind, e));
+            if !whole {
+                log::warn!(
+                    "transcode cache: discarding a damaged entry for {}",
+                    job.src
+                );
+                self.discard(&key);
+            } else if !(has_cuts && hit.is_none()) {
                 self.hits.fetch_add(1, Ordering::Relaxed);
                 (job.progress)(1.0);
                 return Ok(if has_cuts {
@@ -284,6 +302,201 @@ impl CachedTranscoder {
             }
         }
     }
+}
+
+/// Whether a cached result is whole enough to ship: non-empty, it opens
+/// as its kind of media, it carries the expected tracks, and (for sound
+/// and video) its length matches the clip it was encoded from within a
+/// small tolerance for encoder rounding and priming. Headers and track
+/// tables are read only; nothing is decoded.
+fn encoded_whole(job: &TranscodeJob<'_>, kind: Kind, hit: &Encoded) -> bool {
+    if hit.bytes.is_empty() {
+        return false;
+    }
+    match kind {
+        Kind::Picture => {
+            matches!(hit.ext, "jpg" | "png" | "webp")
+                && craft_image_codecs::probe_size(&hit.bytes).is_ok_and(|(w, h)| w > 0 && h > 0)
+        }
+        Kind::Audio => matches!(hit.ext, "m4a" | "mp3" | "opus") && audio_whole(job, hit),
+        Kind::Video => video_whole(job, hit),
+    }
+}
+
+/// The resolved quality a job encodes at (the cut quality for a clip with
+/// removed parts, the job's own otherwise).
+fn resolved_quality<'a>(
+    job: &'a TranscodeJob<'a>,
+    kind: Kind,
+    adjusted: &'a mut OutputQuality,
+) -> &'a OutputQuality {
+    if job.has_cuts() {
+        *adjusted = quality_for_cuts(kind, job.quality);
+        adjusted
+    } else {
+        job.quality
+    }
+}
+
+fn audio_whole(job: &TranscodeJob<'_>, hit: &Encoded) -> bool {
+    let Ok(info) = craft_audio::probe(&hit.bytes, Some(hit.ext)) else {
+        return false;
+    };
+    if info.sample_rate == 0 || info.channels == 0 || info.frames == 0 {
+        return false;
+    }
+    let mut adjusted = *job.quality;
+    let q = resolved_quality(job, Kind::Audio, &mut adjusted);
+    let expected_ext = match q.audio.codec {
+        AudioCodec::Aac => "m4a",
+        AudioCodec::Mp3 => "mp3",
+        AudioCodec::Opus => "opus",
+        AudioCodec::Original => "",
+    };
+    if !expected_ext.is_empty() && hit.ext != expected_ext {
+        return false;
+    }
+    if q.audio.channels == Channels::Mono && info.channels != 1 {
+        return false;
+    }
+    if let Some(expected_ms) = expected_clip_ms(job, Kind::Audio) {
+        let actual_ms = u128::from(info.frames).saturating_mul(1000) / u128::from(info.sample_rate);
+        let actual_ms = u64::try_from(actual_ms).unwrap_or(u64::MAX);
+        if !duration_matches(actual_ms, expected_ms) {
+            return false;
+        }
+    }
+    true
+}
+
+fn video_whole(job: &TranscodeJob<'_>, hit: &Encoded) -> bool {
+    let mut adjusted = *job.quality;
+    let q = resolved_quality(job, Kind::Video, &mut adjusted);
+    let expected_ext = match q.video.codec {
+        VideoCodec::Vp9 => "webm",
+        VideoCodec::H264 | VideoCodec::Av1 | VideoCodec::Original => "mp4",
+    };
+    if hit.ext != expected_ext {
+        return false;
+    }
+    let Some((has_video, has_audio, duration_ms)) = container_tracks(&hit.bytes) else {
+        return false;
+    };
+    if !has_video {
+        return false;
+    }
+    // A clip that carries sound must still carry it after encoding.
+    let source_has_audio = container_tracks(job.bytes).is_some_and(|(_, audio, _)| audio);
+    if source_has_audio && !has_audio {
+        return false;
+    }
+    if let (Some(actual_ms), Some(expected_ms)) = (duration_ms, expected_clip_ms(job, Kind::Video))
+        && !duration_matches(actual_ms, expected_ms)
+    {
+        return false;
+    }
+    true
+}
+
+/// Whether two lengths agree within encoder rounding: half a second plus
+/// one percent of the clip.
+fn duration_matches(actual_ms: u64, expected_ms: u64) -> bool {
+    actual_ms.abs_diff(expected_ms) <= 500 + expected_ms / 100
+}
+
+/// The length in milliseconds of the clip this job encodes: the kept
+/// parts' total for a clip with removed parts, the source file's length
+/// otherwise. `None` when neither can be measured from headers.
+fn expected_clip_ms(job: &TranscodeJob<'_>, kind: Kind) -> Option<u64> {
+    let source_ms = source_duration_ms(job, kind);
+    if !job.has_cuts() {
+        return source_ms;
+    }
+    let mut total: u64 = 0;
+    for &(start_ms, end_ms) in job.kept_parts {
+        let end_ms = match end_ms {
+            Some(end) => end,
+            None => source_ms?,
+        };
+        total = total.saturating_add(end_ms.saturating_sub(start_ms));
+    }
+    Some(total)
+}
+
+fn source_duration_ms(job: &TranscodeJob<'_>, kind: Kind) -> Option<u64> {
+    match kind {
+        Kind::Audio => coursecraft_codecs::header_duration_ms(
+            job.bytes,
+            crate::transcode::extension(job.src).as_deref(),
+        )
+        .ok()
+        .flatten()
+        .or_else(|| {
+            let info =
+                craft_audio::probe(job.bytes, crate::transcode::extension(job.src).as_deref())
+                    .ok()?;
+            (info.sample_rate > 0 && info.frames > 0).then(|| {
+                u64::try_from(u128::from(info.frames) * 1000 / u128::from(info.sample_rate))
+                    .unwrap_or(u64::MAX)
+            })
+        }),
+        Kind::Video => container_tracks(job.bytes)
+            .and_then(|(_, _, ms)| ms)
+            .or_else(|| {
+                let secs = crate::transcode::video_probe(job.bytes).0?;
+                (secs.is_finite() && secs > 0.0 && secs * 1000.0 < u64::MAX as f64)
+                    .then_some((secs * 1000.0).round() as u64)
+            }),
+        Kind::Picture => None,
+    }
+}
+
+/// Whether `bytes` open as a video container, which tracks carry samples,
+/// and the length its headers declare. MP4/MOV and Matroska headers only.
+fn container_tracks(bytes: &[u8]) -> Option<(bool, bool, Option<u64>)> {
+    use craft_audio::craft_media::{isobmff, matroska};
+    if let Ok(file) = isobmff::open(bytes) {
+        let has_video = file
+            .track_of_kind(isobmff::TrackKind::Video)
+            .is_some_and(|ti| {
+                file.tracks.get(ti).is_some_and(|t| {
+                    !t.samples.is_empty()
+                        && ((t.width > 0 && t.height > 0)
+                            || t.entries.first().is_some_and(|e| {
+                                e.video
+                                    .as_ref()
+                                    .is_some_and(|v| v.width > 0 && v.height > 0)
+                            }))
+                })
+            });
+        let has_audio = file
+            .tracks
+            .iter()
+            .any(|t| t.kind == isobmff::TrackKind::Audio && !t.samples.is_empty());
+        let duration_ms = (file.timescale > 0).then(|| {
+            u64::try_from(u128::from(file.duration) * 1000 / u128::from(file.timescale))
+                .unwrap_or(u64::MAX)
+        });
+        return Some((has_video, has_audio, duration_ms));
+    }
+    if let Ok(file) = matroska::open(bytes) {
+        let has_video = file.tracks.iter().any(|t| {
+            t.kind == matroska::TrackKind::Video
+                && !t.samples.is_empty()
+                && t.video
+                    .as_ref()
+                    .is_none_or(|v| v.pixel_width > 0 && v.pixel_height > 0)
+        });
+        let has_audio = file
+            .tracks
+            .iter()
+            .any(|t| t.kind == matroska::TrackKind::Audio && !t.samples.is_empty());
+        let duration_ms = file
+            .duration_ns()
+            .map(|ns| u64::try_from(u128::from(ns) / 1_000_000).unwrap_or(u64::MAX));
+        return Some((has_video, has_audio, duration_ms));
+    }
+    None
 }
 
 /// The highest AAC bitrate (bits per second) an encoder accepts for a

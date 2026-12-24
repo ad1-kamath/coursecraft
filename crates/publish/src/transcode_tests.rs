@@ -1374,7 +1374,14 @@ fn m109_s6_published_course_matches_original_in_the_runtime() {
         })
         .expect("published video");
     assert_eq!(video.0, "clip-cc.mp4");
-    assert_eq!(video.1, None, "trim is gone");
+    assert_eq!(
+        video.1,
+        Some(coursecraft_course::Trim {
+            start_ms: 0,
+            end_ms: Some(2000)
+        }),
+        "a rendered video with cues keeps a trim to its rendered length"
+    );
     assert!(video.2.is_empty(), "cuts are gone");
     let cue_times: Vec<(&str, f64)> = video.3.iter().map(|c| (c.id.as_str(), c.at_ms)).collect();
     assert_eq!(
@@ -2228,7 +2235,6 @@ fn m109_s6_master_placeholder_splits_vtt_whitespace_lines_and_silent_webm_probe(
 }
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
-#[ignore = "break-it hunt bug, fixed in b5"]
 fn huntm109_c_damaged_cache_entry_ships_broken_clip() {
     use coursecraft_video::mp4::{AudioSettings, Mp4Settings, Mp4Writer};
     let base =
@@ -2303,13 +2309,13 @@ fn huntm109_c_damaged_cache_entry_ships_broken_clip() {
 }
 
 /// A cue at a cut clip's trim end fires in the original (the runtime scans a
-/// report past the trim end up to it and fires it before media_ends), but the
-/// published course clears the trim and leaves the cue at the rendered file's
-/// end. A published host that reports positions up to the last frame and then
-/// ends (the web element reports no position once ended) never reports at the
-/// file's end, so the cue and its trigger are lost.
+/// report past the trim end up to it and fires it before media_ends). In the
+/// published course the cue sits at the rendered file's end, under a trim
+/// ending there. A published host that reports positions up to the last
+/// frame and then ends (the web element reports no position once ended)
+/// never reports at the file's end, so the end itself must fire the cue
+/// and its trigger.
 #[test]
-#[ignore = "break-it hunt bug, fixed in b5"]
 fn huntm109_d_published_cue_at_cut_clip_end_is_lost() {
     use coursecraft_course::{Event, Value};
     use coursecraft_logic::{Effect, Input, Player};
@@ -2390,7 +2396,14 @@ fn huntm109_d_published_cue_at_cut_clip_end_is_lost() {
             _ => None,
         })
         .expect("published video");
-    assert_eq!(published_video.0, None, "trim is cleared");
+    assert_eq!(
+        published_video.0,
+        Some(coursecraft_course::Trim {
+            start_ms: 0,
+            end_ms: Some(3000)
+        }),
+        "a rendered video with cues keeps a trim to its rendered length"
+    );
     assert!(published_video.1.is_empty(), "cuts are cleared");
     assert_eq!(
         published_video.2.first().map(|c| (c.id.as_str(), c.at_ms)),
@@ -2420,11 +2433,11 @@ fn huntm109_d_published_cue_at_cut_clip_end_is_lost() {
 /// A cut clip whose timing starts late: one slide tick past its kept end
 /// makes the runtime start it with a seek to its effective end. The original
 /// keeps trim, so the seek lands inside the original file and the next report
-/// fires every kept cue before the end. The published course clears trim, so
-/// the runtime seeks past the rendered file's duration; the host ends it at
-/// once and every cue in the clip is lost.
+/// fires every kept cue before the end. The published course's rendered
+/// trim ends at the rendered length, so the runtime seeks to that end;
+/// the host ends it at once with no position report, and the end must
+/// still fire every cue the original fires.
 #[test]
-#[ignore = "break-it hunt bug, fixed in b5"]
 fn huntm109_d_published_late_start_past_cut_clip_end_drops_every_cue() {
     use coursecraft_course::Value;
     use coursecraft_logic::{Effect, Input, Player};
@@ -2486,19 +2499,20 @@ fn huntm109_d_published_late_start_past_cut_clip_end_drops_every_cue() {
         at_ms: 5016.0,
     });
 
-    // Published: same tick, seek to 5000 ms is past the 3000 ms rendered file.
+    // Published: same tick, but the rendered trim ends at 3000 ms, so the
+    // start seek lands on the rendered clip's end.
     let mut published = Player::new(&packaged).expect("published");
     published.handle(&Input::Start);
     let fx = published.handle(&Input::Tick { ms: 10_000 });
     assert!(
         fx.iter().any(|e| matches!(
             e,
-            Effect::MediaSeek { object, ms: 5000 } if object == "vid"
+            Effect::MediaSeek { object, ms: 3000 } if object == "vid"
         )),
-        "published starts with the same seek: {fx:?}"
+        "published starts at its rendered end: {fx:?}"
     );
-    // The desktop/web host clamps that seek to the rendered file's 3000 ms
-    // duration and reports it ended without a position report.
+    // The desktop/web host reports it ended at once, with no position
+    // report.
     published.handle(&Input::MediaEnded {
         object: "vid".into(),
     });
@@ -2507,4 +2521,85 @@ fn huntm109_d_published_late_start_past_cut_clip_end_drops_every_cue() {
         original.state().variables.get("hits"),
         "published course must fire the same cues as the original"
     );
+}
+
+/// A rendered video with no cues keeps no trim, and neither does one
+/// whose cues all vanished with a removed part: only a rendered video
+/// that keeps cues gets the rendered-length trim.
+#[test]
+fn m109_b5_published_cut_video_without_kept_cues_keeps_no_trim() {
+    for (label, extra) in [
+        (
+            "no cues",
+            serde_json::json!({ "cuts": [{ "start_ms": 2000, "end_ms": 3000 }] }),
+        ),
+        (
+            "cue only in the removed part",
+            serde_json::json!({
+                "trim": { "start_ms": 1000, "end_ms": 5000 },
+                "cuts": [{ "start_ms": 2000, "end_ms": 3000 }],
+                "cues": [{ "id": "gone", "at_ms": 2500.0, "name": "Gone" }]
+            }),
+        ),
+    ] {
+        let mut course = minimal_course(label);
+        course.scenes[0].slides[0]
+            .objects
+            .push(video_with("vid", "clip.mp4", extra));
+        with_output(&mut course, Some(OutputQuality::preset(Preset::Original)));
+        let media = media_of(&[("clip.mp4", b"not really a video".to_vec())]);
+        let files = build_with(&course, &media, Some(&KeptBytes)).expect("builds");
+        let packaged = packaged_course(&files);
+        let (trim, cues_empty) = packaged.scenes[0].slides[0]
+            .objects
+            .iter()
+            .find_map(|o| match &o.kind {
+                coursecraft_course::ObjectKind::Video { trim, cues, .. } => {
+                    Some((*trim, cues.is_empty()))
+                }
+                _ => None,
+            })
+            .expect("published video");
+        assert_eq!(trim, None, "{label}: no trim without kept cues");
+        assert!(cues_empty, "{label}");
+    }
+}
+
+/// The damaged-cache rule applies to uncut transcodes too: garbage of a
+/// plausible length in an audio cache entry is re-encoded, not shipped.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn m109_b5_damaged_cache_entry_for_uncut_audio_is_reencoded() {
+    let base =
+        std::env::temp_dir().join(format!("coursecraft-b5-uncut-cache-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).expect("dir");
+    let mut course = minimal_course("Damaged uncut cache");
+    course.scenes[0].slides[0]
+        .objects
+        .push(audio("a1", "voice.wav"));
+    with_output(&mut course, high());
+    let media = media_of(&[("voice.wav", tone_wav())]);
+    let cache = base.join("cache");
+    let first =
+        build_with(&course, &media, Some(&CachedTranscoder::new(&cache))).expect("first publish");
+    let first_clip = file(&first, "media/voice.m4a").expect("encoded sound");
+    assert!(first_clip.bytes.len() > 1000, "first encode is real");
+
+    let mut damaged = 0usize;
+    for entry in std::fs::read_dir(&cache).expect("cache") {
+        let path = entry.expect("entry").path();
+        if path.extension().and_then(|e| e.to_str()) == Some("m4a") {
+            let len = std::fs::metadata(&path).expect("metadata").len() as usize;
+            std::fs::write(&path, vec![b'x'; len]).expect("replace with garbage");
+            damaged += 1;
+        }
+    }
+    assert_eq!(damaged, 1, "one cached encoded sound");
+
+    let second =
+        build_with(&course, &media, Some(&CachedTranscoder::new(&cache))).expect("second publish");
+    let clip = file(&second, "media/voice.m4a").expect("encoded sound in second package");
+    assert_eq!(clip.bytes, first_clip.bytes, "garbage entry was re-encoded");
+    let _ = std::fs::remove_dir_all(&base);
 }

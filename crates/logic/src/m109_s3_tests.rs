@@ -987,7 +987,7 @@ mod huntm109_d_tests {
 
     #![allow(clippy::cast_precision_loss)]
 
-    use coursecraft_course::Course;
+    use coursecraft_course::{Course, Value};
     use serde_json::{Value as Json, json};
 
     use crate::{Effect, Input, MediaOp, Player};
@@ -1100,6 +1100,19 @@ mod huntm109_d_tests {
             .collect()
     }
 
+    fn var(p: &Player<'_>, name: &str) -> f64 {
+        match p.variable(name) {
+            Some(Value::Number(n)) => *n,
+            other => panic!("{name} is {other:?}"),
+        }
+    }
+
+    fn media_ended(p: &mut Player<'_>, object: &str) -> Vec<Effect> {
+        p.handle(&Input::MediaEnded {
+            object: object.into(),
+        })
+    }
+
     /// A trigger-started cut video without cues: a timeline seek must clear the
     /// removed-part skip record like any other seek.
     #[test]
@@ -1173,5 +1186,237 @@ mod huntm109_d_tests {
             p.media_state("vid"),
             Some(crate::MediaPlaybackState::Playing)
         );
+    }
+
+    /// A cue at the very end of an uncut trimmed video: the host reports
+    /// up to 4500 and then ends without a position at 5000, so the end
+    /// fires the cues in the last 1000 ms before `media_ends`.
+    #[test]
+    fn m109_b5_media_ended_fires_cues_in_last_window_of_uncut_clip() {
+        let cues = [("near", 4800, false), ("at_end", 5000, false)];
+        let c = course(slide_with(
+            video_kind(true, Some((0, 5000)), &[], &cues),
+            "vid",
+            cue_triggers("vid", &["near", "at_end"]),
+        ));
+        let mut p = started(&c);
+        media_time(&mut p, "vid", 4500.0);
+        let fx = media_ended(&mut p, "vid");
+        assert_eq!(cue_ids(&fx), vec!["near", "at_end"], "{fx:?}");
+        assert_eq!(var(&p, "hits"), 2.0);
+        assert_eq!(var(&p, "ended"), 1.0);
+    }
+
+    /// Without a known effective end the window is still 1000 ms past
+    /// the last report: a cue 1100 ms past it does not fire.
+    #[test]
+    fn m109_b5_media_ended_window_is_1000ms_without_known_end() {
+        let cues = [("in", 2900, false), ("out", 3100, false)];
+        let c = course(slide_with(
+            video_kind(true, None, &[], &cues),
+            "vid",
+            cue_triggers("vid", &["in", "out"]),
+        ));
+        let mut p = started(&c);
+        media_time(&mut p, "vid", 2000.0);
+        let fx = media_ended(&mut p, "vid");
+        assert_eq!(cue_ids(&fx), vec!["in"], "{fx:?}");
+        assert_eq!(var(&p, "hits"), 1.0);
+    }
+
+    /// A missing file: the host reports the end for a clip that never
+    /// reported a position and never started late, so no cue fires even
+    /// one inside the first second.
+    #[test]
+    fn m109_b5_media_ended_without_report_or_late_start_fires_no_cues() {
+        let cues = [("early", 500, false), ("also", 900, false)];
+        let c = course(slide_with(
+            video_kind(true, Some((0, 5000)), &[], &cues),
+            "vid",
+            cue_triggers("vid", &["early", "also"]),
+        ));
+        let mut p = started(&c);
+        let fx = media_ended(&mut p, "vid");
+        assert!(cue_ids(&fx).is_empty(), "{fx:?}");
+        assert_eq!(var(&p, "hits"), 0.0);
+        assert_eq!(var(&p, "ended"), 1.0);
+    }
+
+    /// A late start before the effective end: the end fires only the
+    /// cues after the file position the runtime started the clip at,
+    /// within 1000 ms of it. Cues behind that position never played.
+    #[test]
+    fn m109_b5_media_ended_after_late_start_fires_only_after_start_window() {
+        let cues = [
+            ("a", 1500, false),
+            ("b", 2600, false),
+            ("e", 4100, false),
+            ("f", 5200, false),
+            ("g", 5600, false),
+        ];
+        let mut slides = slide_with(
+            video_kind(true, Some((1000, 9000)), &[(3000, 4000)], &cues),
+            "vid",
+            cue_triggers("vid", &["a", "b", "e", "f", "g"]),
+        );
+        slides[0]["objects"][0]["timing"] = json!({ "start_ms": 2000 });
+        let c = course(slides);
+        let mut p = started(&c);
+        let fx = p.handle(&Input::Tick { ms: 4500 });
+        assert_eq!(
+            seek_ms(&fx, "vid"),
+            vec![4500],
+            "late start lands at file 4500: {fx:?}"
+        );
+        let fx = media_ended(&mut p, "vid");
+        assert_eq!(cue_ids(&fx), vec!["f"], "{fx:?}");
+        assert_eq!(var(&p, "hits"), 1.0);
+        assert_eq!(var(&p, "ended"), 1.0);
+    }
+
+    /// A late start at the effective end: every cue an ordinary late
+    /// report would have fired fires, including those behind the start
+    /// position, before the end.
+    #[test]
+    fn m109_b5_media_ended_after_late_start_at_end_fires_every_kept_cue() {
+        let cues = [
+            ("a", 1500, false),
+            ("b", 3000, false),
+            ("c", 4000, false),
+            ("d", 5000, false),
+        ];
+        let mut slides = slide_with(
+            video_kind(true, Some((1000, 5000)), &[(2000, 3000)], &cues),
+            "vid",
+            cue_triggers("vid", &["a", "b", "c", "d"]),
+        );
+        slides[0]["objects"][0]["timing"] = json!({ "start_ms": 5000 });
+        let c = course(slides);
+        let mut p = started(&c);
+        let fx = p.handle(&Input::Tick { ms: 10_000 });
+        assert_eq!(seek_ms(&fx, "vid"), vec![5000], "{fx:?}");
+        let fx = media_ended(&mut p, "vid");
+        assert_eq!(cue_ids(&fx), vec!["a", "b", "c", "d"], "{fx:?}");
+        assert_eq!(var(&p, "hits"), 4.0);
+        assert_eq!(var(&p, "ended"), 1.0);
+    }
+
+    /// A learner seek marks the cues it passes as already fired, so the
+    /// end after it never fires them; a cue after the seek position in
+    /// the final window still fires.
+    #[test]
+    fn m109_b5_learner_seek_skipped_cues_do_not_fire_on_media_ended() {
+        let cues = [("a", 1500, false), ("b", 2500, false), ("c", 3000, false)];
+        let c = course(slide_with(
+            video_kind(true, Some((0, 6000)), &[], &cues),
+            "vid",
+            cue_triggers("vid", &["a", "b", "c"]),
+        ));
+        let mut p = started(&c);
+        media_time(&mut p, "vid", 1000.0);
+        p.handle(&Input::VideoSeek {
+            object: "vid".into(),
+            ms: 2600,
+            duration_ms: Some(6000),
+        });
+        let fx = media_ended(&mut p, "vid");
+        assert_eq!(cue_ids(&fx), vec!["c"], "{fx:?}");
+        assert_eq!(var(&p, "hits"), 1.0);
+    }
+
+    /// A pausing cue in the final window fires, later cues in the same
+    /// stretch do not, and the clip still ends.
+    #[test]
+    fn m109_b5_pausing_cue_in_final_window_fires_and_clip_still_ends() {
+        let cues = [("a", 4800, true), ("b", 4900, false), ("c", 5000, false)];
+        let c = course(slide_with(
+            video_kind(true, Some((0, 5000)), &[], &cues),
+            "vid",
+            cue_triggers("vid", &["a", "b", "c"]),
+        ));
+        let mut p = started(&c);
+        media_time(&mut p, "vid", 4500.0);
+        let fx = media_ended(&mut p, "vid");
+        assert_eq!(cue_ids(&fx), vec!["a"], "{fx:?}");
+        assert_eq!(var(&p, "hits"), 1.0);
+        assert_eq!(var(&p, "ended"), 1.0);
+        assert_eq!(p.media_state("vid"), None);
+    }
+
+    /// An end kept while the clip is held behaves as before: it applies
+    /// on the next play with no final-window cues.
+    #[test]
+    fn m109_b5_media_ended_kept_while_paused_fires_no_final_cues() {
+        let cues = [("at_end", 5000, false)];
+        let c = course(slide_with(
+            video_kind(true, Some((0, 5000)), &[], &cues),
+            "vid",
+            cue_triggers("vid", &["at_end"]),
+        ));
+        let mut p = started(&c);
+        media_time(&mut p, "vid", 4500.0);
+        p.handle(&Input::VideoPlayPause {
+            object: "vid".into(),
+        });
+        let fx = media_ended(&mut p, "vid");
+        assert!(cue_ids(&fx).is_empty(), "{fx:?}");
+        assert_eq!(var(&p, "ended"), 0.0);
+        p.handle(&Input::VideoPlayPause {
+            object: "vid".into(),
+        });
+        assert_eq!(var(&p, "hits"), 0.0);
+        assert_eq!(var(&p, "ended"), 1.0);
+    }
+
+    /// A stop before the end drops the known position with the cue
+    /// progress: a late end for the stopped clip fires nothing.
+    #[test]
+    fn m109_b5_stop_before_media_ended_fires_no_final_cues() {
+        let cues = [("at_end", 5000, false)];
+        let mut triggers = cue_triggers("vid", &["at_end"]);
+        triggers.push(json!({
+            "when": { "event": "click", "object": "vid" },
+            "action": { "action": "stop_media", "object": "vid" }
+        }));
+        let c = course(slide_with(
+            video_kind(true, Some((0, 5000)), &[], &cues),
+            "vid",
+            triggers,
+        ));
+        let mut p = started(&c);
+        media_time(&mut p, "vid", 4500.0);
+        p.handle(&Input::Click {
+            object: "vid".into(),
+        });
+        let fx = media_ended(&mut p, "vid");
+        assert!(cue_ids(&fx).is_empty(), "{fx:?}");
+        assert_eq!(var(&p, "hits"), 0.0);
+        assert_eq!(var(&p, "ended"), 0.0);
+    }
+
+    /// Leaving the slide stops the clip and drops its known position:
+    /// a late end on the next slide fires nothing.
+    #[test]
+    fn m109_b5_leaving_slide_before_media_ended_fires_no_final_cues() {
+        let cues = [("at_end", 5000, false)];
+        let mut slides = slide_with(
+            video_kind(true, Some((0, 5000)), &[], &cues),
+            "vid",
+            cue_triggers("vid", &["at_end"]),
+        );
+        if let Json::Array(ref mut slides) = slides {
+            slides.push(json!({
+                "id": "s2", "title": "S2", "duration_ms": 5000,
+                "objects": [], "triggers": []
+            }));
+        }
+        let c = course(slides);
+        let mut p = started(&c);
+        media_time(&mut p, "vid", 4500.0);
+        p.handle(&Input::GoTo { slide: "s2".into() });
+        let fx = media_ended(&mut p, "vid");
+        assert!(cue_ids(&fx).is_empty(), "{fx:?}");
+        assert_eq!(var(&p, "hits"), 0.0);
+        assert_eq!(var(&p, "ended"), 0.0);
     }
 }

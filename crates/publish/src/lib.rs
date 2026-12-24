@@ -731,6 +731,9 @@ fn finish_encoded(
     src: &str,
     slide_label: &str,
 ) -> Result<Option<Encoded>, PublishError> {
+    // An empty result is no result: a damaged cache entry must never be
+    // the rendered clip, and for a clip with cuts it stops the publish.
+    let encoded = encoded.filter(|e| !e.bytes.is_empty());
     if has_cuts && encoded.is_none() {
         return Err(PublishError::CutEncode {
             src: src.to_owned(),
@@ -883,17 +886,21 @@ fn course_has_splits(course: &Course) -> bool {
 }
 
 /// Rewrite the published course for the rendered clips, object by object:
-/// a clip with removed parts points at its rendered file with its trim,
-/// removed parts and split points gone and its cue times in clip time;
-/// split points are removed from every audio and video object; a plain
-/// clip keeps the name the plain re-encode gave it. Triggers that name a
-/// cue left out with a removed part are removed too, so the published
-/// course still validates (a trigger naming a missing cue is an error,
-/// and a disabled one is still checked).
+/// a clip with removed parts points at its rendered file with its removed
+/// parts and split points gone and its cue times in clip time; a rendered
+/// video that keeps cues also keeps a trim from 0 to its rendered length,
+/// so the runtime knows where it ends (a cue at that end could otherwise
+/// be lost when a host stops reporting positions); split points are
+/// removed from every audio and video object; a plain clip keeps the name
+/// the plain re-encode gave it. Triggers that name a cue left out with a
+/// removed part are removed too, so the published course still validates
+/// (a trigger naming a missing cue is an error, and a disabled one is
+/// still checked).
 fn rewrite_published_clips(
     course_json: &str,
     uses: &HashMap<ClipKey, ClipUse>,
     variant_names: &HashMap<ClipKey, String>,
+    variant_ends: &HashMap<ClipKey, u64>,
     caption_names: &CaptionNames,
     renamed: &HashMap<String, String>,
 ) -> Result<String, PublishError> {
@@ -926,6 +933,7 @@ fn rewrite_published_clips(
                 &key,
                 uses,
                 variant_names,
+                variant_ends,
                 caption_names,
                 renamed,
                 &mut removed_cues,
@@ -944,6 +952,7 @@ fn rewrite_published_clips(
                     &key,
                     uses,
                     variant_names,
+                    variant_ends,
                     caption_names,
                     renamed,
                     &mut removed_cues,
@@ -985,6 +994,7 @@ fn rewrite_clip_object(
     key: &ClipKey,
     uses: &HashMap<ClipKey, ClipUse>,
     variant_names: &HashMap<ClipKey, String>,
+    variant_ends: &HashMap<ClipKey, u64>,
     caption_names: &CaptionNames,
     renamed: &HashMap<String, String>,
     removed_cues: &mut HashMap<(String, String), std::collections::HashSet<String>>,
@@ -1051,6 +1061,36 @@ fn rewrite_clip_object(
                     }
                 }
                 *cues = kept_cues;
+                // A rendered video that keeps cues gets a trim from 0 to
+                // its rendered length, so the runtime knows its end even
+                // when the host reports no position there. The end is the
+                // longer of the kept length and the length probed from
+                // the encoded file, and never before a kept cue (rounding
+                // must not put it before a cue at the clip's end). Sounds
+                // and cue-less videos keep no trim.
+                if !cues.is_empty() {
+                    let known_end = [u.map.clip_length_ms(), variant_ends.get(key).copied()]
+                        .into_iter()
+                        .flatten()
+                        .max();
+                    if let Some(mut end_ms) = known_end {
+                        for cue in cues.iter() {
+                            if cue.at_ms.is_finite() && cue.at_ms > 0.0 {
+                                let ceil = cue.at_ms.ceil();
+                                let cue_end = if ceil >= u64::MAX as f64 {
+                                    u64::MAX
+                                } else {
+                                    ceil as u64
+                                };
+                                end_ms = end_ms.max(cue_end);
+                            }
+                        }
+                        *trim = Some(coursecraft_course::Trim {
+                            start_ms: 0,
+                            end_ms: Some(end_ms.min(coursecraft_course::MAX_TRIM_MS)),
+                        });
+                    }
+                }
             }
         }
         _ => {}
@@ -1058,8 +1098,10 @@ fn rewrite_clip_object(
 }
 
 /// The shared audio/video rewrite: a clip with removed parts points at its
-/// rendered file without trim or removed parts and with its converted
-/// captions; a plain clip takes the plain re-encode's name, if any.
+/// rendered file without removed parts and with its converted captions
+/// (its trim goes too; a rendered video with cues gets its rendered-length
+/// trim in the caller); a plain clip takes the plain re-encode's name, if
+/// any.
 #[allow(clippy::too_many_arguments)]
 fn rewrite_clip_fields(
     src: &mut String,
@@ -1272,6 +1314,7 @@ fn push_media_entry(
     files: &mut Vec<PackageFile>,
     renamed: &mut HashMap<String, String>,
     variant_name_by_key: &mut HashMap<ClipKey, String>,
+    variant_end_by_key: &mut HashMap<ClipKey, u64>,
     caption_name_by_variant: &mut CaptionNames,
 ) -> Result<f64, PublishError> {
     let mut done_bytes = done_bytes;
@@ -1348,7 +1391,7 @@ fn push_media_entry(
                 Some(entry.src),
                 local(1.0),
             );
-            match encoded.filter(|e| e.bytes.len() < entry.bytes.len()) {
+            match encoded.filter(|e| !e.bytes.is_empty() && e.bytes.len() < entry.bytes.len()) {
                 Some(encoded) => {
                     if transcode::same_extension(entry.src, encoded.ext) && !resource {
                         files.push(PackageFile {
@@ -1454,8 +1497,20 @@ fn push_media_entry(
                 reason: "no free file name was found for the encoded clip".to_owned(),
             });
         };
+        // The rendered length as its headers declare it, for the trim a
+        // rendered video with cues gets when its course is rewritten.
+        let rendered_ms = (variant.role == MediaRole::Video).then(|| {
+            probe_file_ms(
+                entry.src,
+                &Arc::from(encoded.bytes.as_slice()),
+                Some(transcode::Kind::Video),
+            )
+        });
         for key in &variant.keys {
             variant_name_by_key.insert(key.clone(), name.clone());
+            if let Some(Some(end_ms)) = rendered_ms {
+                variant_end_by_key.insert(key.clone(), end_ms);
+            }
         }
         files.push(PackageFile {
             path: format!("media/{name}"),
@@ -1828,6 +1883,7 @@ fn build_package_entries(
     let total = entries.len();
     let mut done_bytes = 0.0f64;
     let mut variant_name_by_key: HashMap<ClipKey, String> = HashMap::new();
+    let mut variant_end_by_key: HashMap<ClipKey, u64> = HashMap::new();
     let mut caption_name_by_variant: CaptionNames = HashMap::new();
     for (index, entry) in entries.into_iter().enumerate() {
         tracker.check()?;
@@ -1860,6 +1916,7 @@ fn build_package_entries(
             &mut files,
             &mut renamed,
             &mut variant_name_by_key,
+            &mut variant_end_by_key,
             &mut caption_name_by_variant,
         )?;
     }
@@ -1871,6 +1928,7 @@ fn build_package_entries(
             &course_json,
             &uses_by_key,
             &variant_name_by_key,
+            &variant_end_by_key,
             &caption_name_by_variant,
             &renamed,
         )?;

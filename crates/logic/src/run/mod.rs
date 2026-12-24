@@ -714,6 +714,7 @@ impl<'c> Player<'c> {
                     }
                     return;
                 }
+                self.fire_final_cues_on_media_ended(object, &mut q, out);
                 self.finish_media(object, &mut q);
             }
             Input::MediaTime { object, at_ms } => {
@@ -2054,6 +2055,104 @@ impl<'c> Player<'c> {
         );
     }
 
+    /// Fire the cues a natural end would otherwise lose, before the end
+    /// event: cues after the last position the runtime knows (the last
+    /// host report, or the file position it started the clip at when it
+    /// started part-way through) and at most 1000 ms past it, capped at
+    /// the clip's effective end when that is known. A host that ends a
+    /// clip often reports no position at its very end (a web element
+    /// reports none once ended, and a seek past a rendered file's length
+    /// ends it at once), so a cue in that last stretch would never cross
+    /// a report. When the runtime itself started the clip at or past its
+    /// effective end, every cue a late ordinary report would have fired
+    /// fires, exactly as that report scans from the seeded progress.
+    /// With no known position nothing fires, so an end reported for a
+    /// clip that never played (a missing file) stays cue-less. A pausing
+    /// cue in this stretch fires by the ordinary scan rules but does not
+    /// stop the end the caller is about to apply.
+    fn fire_final_cues_on_media_ended(
+        &mut self,
+        object: &str,
+        q: &mut Queue,
+        out: &mut Vec<Effect>,
+    ) {
+        const FINAL_CUE_WINDOW_MS: f64 = 1000.0;
+        let (cues, map): (&'c [Cue], ClipMap) = {
+            let Some(slide) = self.slide() else {
+                return;
+            };
+            let Some((obj, _)) = slide.object(object) else {
+                return;
+            };
+            match &obj.kind {
+                ObjectKind::Video { cues, .. } => (cues.as_slice(), clip_map_of(obj, None)),
+                _ => return,
+            }
+        };
+        if cues.is_empty() {
+            return;
+        }
+        let progress = self
+            .st
+            .cue_progress
+            .get(object)
+            .cloned()
+            .unwrap_or_default();
+        let effective_end_ms = map.effective_end_ms().map(|end| end as f64);
+        let reported_base = progress
+            .reported
+            .then_some(progress.last_ms)
+            .filter(|ms| ms.is_finite() && *ms >= 0.0);
+        let started_base = progress
+            .started_at_ms
+            .filter(|ms| ms.is_finite() && *ms >= 0.0);
+        let scan_at = match reported_base {
+            Some(base) => {
+                let mut scan_at = base + FINAL_CUE_WINDOW_MS;
+                if let Some(end_ms) = effective_end_ms {
+                    scan_at = scan_at.min(end_ms);
+                }
+                if scan_at < base {
+                    return;
+                }
+                scan_at
+            }
+            None => match started_base {
+                Some(start_ms) => match effective_end_ms {
+                    Some(end_ms) if start_ms >= end_ms => end_ms,
+                    _ => {
+                        let mut scan_at = start_ms + FINAL_CUE_WINDOW_MS;
+                        if let Some(end_ms) = effective_end_ms {
+                            scan_at = scan_at.min(end_ms);
+                        }
+                        if scan_at < start_ms {
+                            return;
+                        }
+                        // Scan from the start position itself: cues at or
+                        // before it are not fired by this end (the clip
+                        // never played them). Cues in removed parts stay
+                        // unmarked, as everywhere else.
+                        let Some(stored) = self.st.cue_progress.get_mut(object) else {
+                            return;
+                        };
+                        stored.last_ms = start_ms;
+                        stored.reported = true;
+                        for cue in cues {
+                            if cue.at_ms <= start_ms && map.removed_at_f64(cue.at_ms).is_none() {
+                                stored.fired.insert(cue.id.clone());
+                            }
+                        }
+                        scan_at
+                    }
+                },
+                None => return,
+            },
+        };
+        // A pausing cue's held result is ignored here: the caller still
+        // finishes the clip and fires its end after the cue.
+        let _ = self.scan_cues(object, cues, scan_at, &map, q, out).1;
+    }
+
     /// Process a host-reported media position. Returns whether events were
     /// queued (and so the caller should run the event queue).
     ///
@@ -2181,6 +2280,9 @@ impl<'c> Player<'c> {
         out: &mut Vec<Effect>,
     ) -> (bool, bool) {
         let mut progress = self.st.cue_progress.remove(object).unwrap_or_default();
+        // This scan came from a host report, so the position it leaves
+        // behind is one the runtime knows.
+        progress.reported = true;
         let old = if progress.last_ms.is_finite() {
             progress.last_ms
         } else {
@@ -2326,6 +2428,9 @@ impl<'c> Player<'c> {
             }
         }
         progress.last_ms = at_ms;
+        // The seek target is a position the runtime itself chose, so it
+        // counts as known when a natural end follows it.
+        progress.reported = true;
         self.st.cue_progress.insert(object.to_owned(), progress);
         self.st.cue_held.remove(object);
         self.st.cue_layers.remove(object);
@@ -2491,6 +2596,7 @@ impl<'c> Player<'c> {
         {
             let mut progress = self.st.cue_progress.remove(object).unwrap_or_default();
             progress.last_ms = cue.at_ms;
+            progress.reported = true;
             progress.fired.insert(cue.id.clone());
             self.st.cue_progress.insert(object.to_owned(), progress);
             out.push(Effect::MediaSeek {
@@ -5567,6 +5673,21 @@ impl<'c> Player<'c> {
         }
         self.st.media_cut_seek.remove(object);
         self.st.video_ended_once.remove(object);
+        // A start part-way through the clip (a long tick, a seek, or a
+        // resumed clock) is a position the runtime knows even before the
+        // host reports one; a natural end right after it uses it. A start
+        // at the clip's beginning records nothing, so an end for a clip
+        // that never started (a missing file) fires no cues.
+        if elapsed_ms > 0
+            && self.video_cues(object).is_some_and(|cues| !cues.is_empty())
+            && let Some(ms) = self.media_start_position(object, elapsed_ms)
+        {
+            self.st
+                .cue_progress
+                .entry(object.to_owned())
+                .or_default()
+                .started_at_ms = Some(ms as f64);
+        }
         if self.object_is_lottie(object) {
             self.st.media_clocks.insert(object.to_owned(), elapsed_ms);
         }

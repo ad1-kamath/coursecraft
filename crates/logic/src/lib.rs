@@ -1256,6 +1256,18 @@ pub struct CueProgress {
     pub fired: BTreeSet<String>,
     #[serde(default)]
     pub last_ms: f64,
+    /// Whether `last_ms` is a position the runtime actually knows (a host
+    /// report, a seek it sent, or a held cue it resumed from), as opposed
+    /// to the seeded default. A natural end with no known position fires
+    /// no cues. Runtime-only; never in `suspend_data`.
+    #[serde(default)]
+    pub reported: bool,
+    /// File time the runtime itself started this clip at when it started
+    /// part-way through (a long tick or a resumed clock landing past the
+    /// clip's start), when no host report has arrived yet. Runtime-only;
+    /// never in `suspend_data`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at_ms: Option<f64>,
 }
 
 /// Learner name and date supplied by the host for certificates.
