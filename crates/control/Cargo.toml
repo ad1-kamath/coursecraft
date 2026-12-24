@@ -11,6 +11,7 @@ coursecraft-course.workspace = true
 coursecraft-logic.workspace = true
 coursecraft-engine.workspace = true
 coursecraft-format.workspace = true
+coursecraft-publish.workspace = true
 coursecraft-render.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -1246,7 +1246,6 @@ fn m109_s10_mcp_validate_names_a_cue_inside_a_removed_part() {
 /// Hunt F: `course_report` over MCP is the same report the CLI prints, so a
 /// clip with removed parts must appear in `media_cuts` and in the Markdown.
 #[test]
-#[ignore = "break-it hunt bug, fixed in b6"]
 fn huntm109_f_mcp_course_report_missing_media_cuts() {
     let text = r#"{"schema_version":1,"id":"cut-report","title":"Cut report","scenes":[{"id":"sc1","title":"Scene 1","slides":[{"id":"slide1","title":"Watch","duration_ms":30000,"objects":[{"id":"video1","kind":{"type":"video","src":"clip.mp4","trim":{"start_ms":0,"end_ms":30000},"cuts":[{"start_ms":10000,"end_ms":20000}]},"frame":{"x":80,"y":120,"w":640,"h":360}}]}]}]}"#;
     let course = Course::from_json(text).expect("course");

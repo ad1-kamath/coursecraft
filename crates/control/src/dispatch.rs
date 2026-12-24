@@ -3,7 +3,7 @@
 use std::path::{Component, Path, PathBuf};
 
 use base64::Engine as _;
-use coursecraft_course::{Course, Severity, Theme};
+use coursecraft_course::{Course, ObjectKind, Severity, Theme};
 use serde_json::Value as Json;
 
 use crate::host::{ControlHost, HostError};
@@ -236,10 +236,15 @@ pub fn dispatch(host: &mut dyn ControlHost, request: &Json, expected_token: &str
             let Some(cmd_id) = p_map.get("id").and_then(Json::as_str) else {
                 return error(id, CODE_INVALID_PARAMS, "missing command id");
             };
-            let cmd_params = p_map
+            let mut cmd_params = p_map
                 .get("params")
                 .cloned()
                 .unwrap_or_else(|| serde_json::json!({}));
+            {
+                let mut cache = std::collections::HashMap::new();
+                let course = host.course().clone();
+                fill_media_params(host, &course, cmd_id, &mut cmd_params, &mut cache);
+            }
             match host.run(cmd_id, &cmd_params) {
                 Ok(res) => success(id, res),
                 Err(e) => match e {
@@ -278,10 +283,10 @@ pub fn dispatch(host: &mut dyn ControlHost, request: &Json, expected_token: &str
             }
         }
 
-        "course.validate" => dispatch_course_validate(id, host.course()),
+        "course.validate" => dispatch_course_validate(id, host),
 
         "course.prove" => dispatch_course_prove(id, host.course(), p_map),
-        "course.report" => dispatch_course_report(id, host.course(), p_map),
+        "course.report" => dispatch_course_report(id, host, p_map),
 
         "comments.list" => dispatch_comments_list(id, host.course(), p_map),
         "comments.export" => match host.run("comments.export_csv", &serde_json::json!({})) {
@@ -401,6 +406,123 @@ pub fn dispatch(host: &mut dyn ControlHost, request: &Json, expected_token: &str
     }
 }
 
+/// Real file lengths for the clips with removed parts, probed once per
+/// file through the publish helper; zero or unreadable is unknown.
+fn host_file_lengths(
+    host: &dyn ControlHost,
+    course: &Course,
+) -> std::collections::HashMap<String, Option<u64>> {
+    let mut srcs: std::collections::BTreeMap<String, bool> = std::collections::BTreeMap::new();
+    let slides = course
+        .slides()
+        .chain(course.masters.iter())
+        .chain(course.banks.iter().flat_map(|bank| bank.slides.iter()));
+    for slide in slides {
+        let objects = slide
+            .objects
+            .iter()
+            .chain(slide.layers.iter().flat_map(|layer| layer.objects.iter()));
+        for object in objects {
+            let (src, video, cuts) = match &object.kind {
+                ObjectKind::Audio { src, cuts, .. } => (src, false, cuts),
+                ObjectKind::Video { src, cuts, .. } => (src, true, cuts),
+                _ => continue,
+            };
+            if !cuts.is_empty() {
+                srcs.entry(src.clone()).or_insert(video);
+            }
+        }
+    }
+    srcs.into_iter()
+        .map(|(src, video)| (src.clone(), probe_host_src(host, &src, video)))
+        .collect()
+}
+
+fn probe_host_src(host: &dyn ControlHost, src: &str, video: bool) -> Option<u64> {
+    match host.media().get(src) {
+        coursecraft_render::MediaFetch::Ready(bytes) => {
+            coursecraft_publish::probe_media_ms(src, &bytes, video)
+                .or_else(|| coursecraft_publish::probe_media_ms_any(src, &bytes))
+        }
+        _ => None,
+    }
+}
+
+fn find_clip_src(course: &Course, slide_id: &str, object_id: &str) -> Option<(String, bool)> {
+    let slides = course
+        .slides()
+        .chain(course.masters.iter())
+        .chain(course.banks.iter().flat_map(|bank| bank.slides.iter()));
+    for slide in slides {
+        if slide.id != slide_id {
+            continue;
+        }
+        let objects = slide
+            .objects
+            .iter()
+            .chain(slide.layers.iter().flat_map(|layer| layer.objects.iter()));
+        for object in objects {
+            if object.id != object_id {
+                continue;
+            }
+            return match &object.kind {
+                ObjectKind::Audio { src, .. } => Some((src.clone(), false)),
+                ObjectKind::Video { src, .. } => Some((src.clone(), true)),
+                _ => None,
+            };
+        }
+    }
+    None
+}
+
+/// Fill `file_duration_ms` for a `media.*` command from the real file
+/// when the caller left it out; each file is probed once per call.
+fn fill_media_params(
+    host: &dyn ControlHost,
+    course: &Course,
+    command: &str,
+    params: &mut Json,
+    cache: &mut std::collections::HashMap<String, Option<u64>>,
+) {
+    if !command.starts_with("media.") {
+        return;
+    }
+    let Some(map) = params.as_object_mut() else {
+        return;
+    };
+    if map.get("file_duration_ms").is_some_and(|v| !v.is_null()) {
+        return;
+    }
+    let located = if command == "media.fit_to_file" {
+        map.get("src")
+            .and_then(Json::as_str)
+            .map(|src| (src.to_owned(), false))
+    } else {
+        let slide = map.get("slide").and_then(Json::as_str).map(str::to_owned);
+        let object = map.get("object").and_then(Json::as_str).map(str::to_owned);
+        match (slide, object) {
+            (Some(slide), Some(object)) => find_clip_src(course, &slide, &object),
+            _ => None,
+        }
+    };
+    let Some((src, video)) = located else {
+        return;
+    };
+    let length = match cache.get(&src) {
+        Some(cached) => *cached,
+        None => {
+            let probed = probe_host_src(host, &src, video);
+            cache.insert(src.clone(), probed);
+            probed
+        }
+    };
+    if let Some(file_ms) = length
+        && let Some(map) = params.as_object_mut()
+    {
+        map.insert("file_duration_ms".to_owned(), Json::Number(file_ms.into()));
+    }
+}
+
 fn handle_command_batch(
     host: &mut dyn ControlHost,
     p_map: &serde_json::Map<String, Json>,
@@ -434,6 +556,13 @@ fn handle_command_batch(
             .cloned()
             .unwrap_or_else(|| serde_json::json!({}));
         steps.push((cmd_id.to_string(), cmd_params));
+    }
+    {
+        let mut cache = std::collections::HashMap::new();
+        let course = host.course().clone();
+        for (cmd_id, params) in &mut steps {
+            fill_media_params(host, &course, cmd_id, params, &mut cache);
+        }
     }
 
     match host.batch(&steps) {
@@ -752,26 +881,51 @@ fn m104_s4_validation_uses_installed_faces() {
     let mut course =
         Course::from_json(include_str!("../../../examples/hello-course/course.json")).unwrap();
     course.title = "ƀƃ".into();
-    let output = validate_with_fonts(Json::Null, &course, Some(&Fake)).to_string();
+    let output = validate_with_fonts(
+        Json::Null,
+        &course,
+        Some(&Fake),
+        &std::collections::HashMap::new(),
+    )
+    .to_string();
     assert!(
         output.contains("U+0183") && !output.contains("U+0180"),
         "{output}"
     );
 }
 
-fn dispatch_course_validate(id: Json, course: &Course) -> Json {
+/// The cut notes as the CLI prints them: an error or warning line for a
+/// clip that needs one, then the clip's own line.
+fn summary_notes(summaries: &[coursecraft_engine::course_report::MediaCutSummary]) -> Vec<String> {
+    let mut notes = Vec::new();
+    for summary in summaries {
+        if let Some(error) = &summary.error {
+            notes.push(format!("error: {} — {}", summary.path, error));
+        }
+        if let Some(warning) = &summary.warning {
+            notes.push(format!("warning: {} — {}", summary.path, warning));
+        }
+        notes.push(summary.line());
+    }
+    notes
+}
+
+fn dispatch_course_validate(id: Json, host: &dyn ControlHost) -> Json {
     #[cfg(not(target_arch = "wasm32"))]
     let provider = Some(coursecraft_render::IndexFontProvider::desktop()
         as &dyn coursecraft_render::SystemFontProvider);
     #[cfg(target_arch = "wasm32")]
     let provider = None;
-    validate_with_fonts(id, course, provider)
+    let course = host.course();
+    let lengths = host_file_lengths(host, course);
+    validate_with_fonts(id, course, provider, &lengths)
 }
 
 fn validate_with_fonts(
     id: Json,
     course: &Course,
     provider: Option<&dyn coursecraft_render::SystemFontProvider>,
+    file_lengths: &std::collections::HashMap<String, Option<u64>>,
 ) -> Json {
     let issues = course.validate();
     let mut issues_json: Vec<Json> = issues
@@ -805,7 +959,23 @@ fn validate_with_fonts(
             ),
         }));
     }
-    success(id, Json::Array(issues_json))
+    // Clips with removed parts travel in a separate field, as the CLI
+    // prints them as notes beside the issues. A course without cuts
+    // keeps the plain issues array, unchanged.
+    let summaries = coursecraft_engine::course_report::media_cut_summaries(course, file_lengths);
+    if summaries.is_empty() {
+        return success(id, Json::Array(issues_json));
+    }
+    let notes = summary_notes(&summaries);
+    let media_cuts = serde_json::to_value(&summaries).unwrap_or(Json::Null);
+    success(
+        id,
+        serde_json::json!({
+            "issues": issues_json,
+            "media_cuts": media_cuts,
+            "notes": notes,
+        }),
+    )
 }
 
 fn dispatch_preview_run_inputs(
@@ -842,7 +1012,31 @@ fn dispatch_preview_run_inputs(
 
     match host.preview_inputs_with_seed(&inputs, start_slide, seed) {
         Ok(effects) => match serde_json::to_value(effects) {
-            Ok(effects_val) => success(id, serde_json::json!({ "effects": effects_val })),
+            Ok(effects_val) => {
+                let mut result = serde_json::json!({ "effects": effects_val });
+                let course = host.course();
+                let lengths = host_file_lengths(host, course);
+                let summaries =
+                    coursecraft_engine::course_report::media_cut_summaries(course, &lengths);
+                if !summaries.is_empty()
+                    && let Some(object) = result.as_object_mut()
+                {
+                    object.insert(
+                        "media_cuts".to_owned(),
+                        serde_json::to_value(&summaries).unwrap_or(Json::Null),
+                    );
+                    object.insert(
+                        "notes".to_owned(),
+                        Json::Array(
+                            summary_notes(&summaries)
+                                .into_iter()
+                                .map(Json::String)
+                                .collect(),
+                        ),
+                    );
+                }
+                success(id, result)
+            }
             Err(e) => error(id, CODE_ENGINE_ERROR, &e.to_string()),
         },
         Err(e) => error(id, CODE_ENGINE_ERROR, &e.to_string()),
@@ -878,11 +1072,14 @@ fn dispatch_course_prove(id: Json, course: &Course, p_map: &serde_json::Map<Stri
 /// Test course; `view` is `"issue"` (default) or `"slide"`.
 fn dispatch_course_report(
     id: Json,
-    course: &Course,
+    host: &dyn ControlHost,
     p_map: &serde_json::Map<String, Json>,
 ) -> Json {
     use coursecraft_engine::autopilot::prove_course;
-    use coursecraft_engine::course_report::{ReportView, course_report};
+    use coursecraft_engine::course_report::{ReportView, course_report_with_file_lengths};
+
+    let course = host.course();
+    let lengths = host_file_lengths(host, course);
 
     let opts = match prove_options(course, p_map) {
         Ok(opts) => opts,
@@ -906,11 +1103,12 @@ fn dispatch_course_report(
     };
     let report = if run_test {
         match prove_course(course, opts) {
-            Ok(run) => course_report(course, opts.standard, Some(&run)),
-            Err(reason) => course_report(course, opts.standard, None).with_test_error(reason),
+            Ok(run) => course_report_with_file_lengths(course, opts.standard, Some(&run), &lengths),
+            Err(reason) => course_report_with_file_lengths(course, opts.standard, None, &lengths)
+                .with_test_error(reason),
         }
     } else {
-        course_report(course, opts.standard, None)
+        course_report_with_file_lengths(course, opts.standard, None, &lengths)
     };
     match serde_json::to_value(&report) {
         Ok(mut val) => {

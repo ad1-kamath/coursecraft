@@ -166,6 +166,70 @@ fn replace_media_swaps_bytes_for_the_same_kind_only() {
     assert!(project.media[0].1.ends_with(b"new-picture-bytes"));
 }
 
+/// A WAV of `seconds` seconds (44.1 kHz stereo 16-bit), for probing.
+fn wav(seconds: u32) -> Vec<u8> {
+    let rate: u32 = 44_100;
+    let frames = rate as usize * seconds as usize;
+    let mut data = Vec::with_capacity(frames * 4);
+    for i in 0..frames {
+        let t = i as f32 / rate as f32;
+        let s = ((t * 440.0 * std::f32::consts::TAU).sin() * 12_000.0) as i16;
+        data.extend_from_slice(&s.to_le_bytes());
+        data.extend_from_slice(&s.to_le_bytes());
+    }
+    let mut out = Vec::with_capacity(44 + data.len());
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&2u16.to_le_bytes());
+    out.extend_from_slice(&rate.to_le_bytes());
+    out.extend_from_slice(&(rate * 4).to_le_bytes());
+    out.extend_from_slice(&4u16.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    out.extend_from_slice(&data);
+    out
+}
+
+/// B6/F2: `batch --replace-media` fits the clip to the replacement file:
+/// a cut wholly past the new 1 s file drops and the trim clamps to it,
+/// instead of the stale values riding along.
+#[test]
+fn m109_b6_batch_replace_media_fits_cuts_and_trim_to_the_new_file() {
+    let dir = scratch("m109-b6-replace");
+    let text = r#"{"schema_version":1,"id":"replace-course","title":"Replace course","scenes":[{"id":"sc1","title":"Scene 1","slides":[{"id":"slide1","title":"Listen","duration_ms":600000,"objects":[{"id":"audio1","kind":{"type":"audio","src":"voice.wav","trim":{"start_ms":0,"end_ms":3000},"cuts":[{"start_ms":1500,"end_ms":2500}]},"frame":{"x":80,"y":120,"w":640,"h":360}}]}]}]}"#;
+    let course = Course::from_json(text).unwrap();
+    let path = dir.join("a.ccraft");
+    std::fs::write(
+        &path,
+        save_project(&course, &[("voice.wav".to_owned(), wav(3))]).unwrap(),
+    )
+    .unwrap();
+    let shorter = dir.join("shorter.wav");
+    std::fs::write(&shorter, wav(1)).unwrap();
+    let mut job = args(script(&dir, "[]"), vec![path.clone()]);
+    job.in_place = true;
+    job.replace_media = vec![format!("voice.wav={}", shorter.display())];
+    assert!(!failed(run_batch(&job).unwrap()));
+    let project = open_project(&std::fs::read(&path).unwrap()).unwrap();
+    let slide = project.course.scenes[0].slides[0].clone();
+    let object = slide.object("audio1").unwrap().0.clone();
+    match &object.kind {
+        coursecraft_course::ObjectKind::Audio { trim, cuts, .. } => {
+            assert!(cuts.is_empty(), "past-end cut dropped: {cuts:?}");
+            assert_eq!(
+                trim.map(|t| t.end_ms),
+                Some(Some(1000)),
+                "trim clamped to the new file: {trim:?}"
+            );
+        }
+        other => panic!("expected audio, got {other:?}"),
+    }
+}
+
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }

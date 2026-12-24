@@ -233,6 +233,153 @@ fn m109_s10_summaries_tolerate_hostile_cuts() {
     assert!(text.contains("removed part"), "{text}");
 }
 
+/// A WAV of `seconds` seconds (44.1 kHz stereo 16-bit), for probing.
+fn wav_bytes(seconds: u32) -> Vec<u8> {
+    let rate: u32 = 44_100;
+    let frames = rate as usize * seconds as usize;
+    let mut data = Vec::with_capacity(frames * 4);
+    for i in 0..frames {
+        let t = i as f32 / rate as f32;
+        let s = ((t * 440.0 * std::f32::consts::TAU).sin() * 12_000.0) as i16;
+        data.extend_from_slice(&s.to_le_bytes());
+        data.extend_from_slice(&s.to_le_bytes());
+    }
+    let mut wav = Vec::with_capacity(44 + data.len());
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes());
+    wav.extend_from_slice(&rate.to_le_bytes());
+    wav.extend_from_slice(&(rate * 4).to_le_bytes());
+    wav.extend_from_slice(&4u16.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    wav.extend_from_slice(&data);
+    wav
+}
+
+/// One audio clip (`voice.wav`) in a project folder with a real media file.
+fn write_audio_project(dir: &Path, name: &str, seconds: u32, cuts_json: &str) -> PathBuf {
+    let folder = dir.join(name);
+    std::fs::create_dir_all(folder.join("media")).expect("media dir");
+    std::fs::write(folder.join("media").join("voice.wav"), wav_bytes(seconds)).expect("wav");
+    let text = format!(
+        r##"{{"schema_version":1,"id":"audio-course","title":"Audio course","scenes":[{{"id":"sc1","title":"Scene 1","slides":[{{"id":"slide1","title":"Listen","duration_ms":600000,"objects":[{{"id":"audio1","kind":{{"type":"audio","src":"voice.wav","cuts":{cuts_json}}},"frame":{{"x":80,"y":120,"w":640,"h":360}}}}]}}]}}]}}"##
+    );
+    std::fs::write(folder.join("course.json"), format!("{text}\n")).expect("course");
+    folder
+}
+
+/// B6: `run` fills in the real file length for `media.*` when the caller
+/// leaves `file_duration_ms` out, so a cut of the whole 2 s clip (or one
+/// leaving a 64 ms tail) is refused instead of stored.
+#[test]
+fn m109_b6_run_fills_file_duration_and_refuses_cut_of_whole_clip() {
+    let dir = scratch_dir("m109-b6-run-fill");
+    let folder = write_audio_project(&dir, "proj", 2, "[]");
+    for (label, params) in [
+        (
+            "whole",
+            r#"{"slide":"slide1","object":"audio1","start_ms":0,"end_ms":5000}"#,
+        ),
+        (
+            "tail",
+            r#"{"slide":"slide1","object":"audio1","start_ms":0,"end_ms":1936}"#,
+        ),
+    ] {
+        let script = dir.join(format!("{label}.json"));
+        std::fs::write(
+            &script,
+            format!(r#"[{{"command":"media.cut","params":{params}}}]"#),
+        )
+        .expect("script");
+        let out = dir.join(format!("{label}-out.json"));
+        let result = run(Cli {
+            cmd: Cmd::Run {
+                course: folder.clone(),
+                script,
+                out: out.clone(),
+            },
+        });
+        assert!(
+            result.is_err(),
+            "{label} must be refused once the real length is known"
+        );
+        assert!(!out.exists(), "{label} must not write a course");
+    }
+}
+
+/// B6/F1: `validate` probes the real file: a cut past the end warns that
+/// it removes nothing, and removing the whole clip is an error.
+#[test]
+fn m109_b6_validate_uses_real_file_length_for_cuts() {
+    let dir = scratch_dir("m109-b6-validate-length");
+    let past = write_audio_project(&dir, "past", 2, r#"[{"start_ms":9000,"end_ms":10000}]"#);
+    let mut out: Vec<u8> = Vec::new();
+    let code = run_validate(&past, &mut out).expect("validate past-end cut");
+    let text = String::from_utf8(out).expect("validate output");
+    assert_eq!(code, ExitCode::SUCCESS, "{text}");
+    assert!(text.contains("warning:"), "{text}");
+    assert!(text.contains("removes nothing"), "{text}");
+    assert!(!text.contains("Publishing renders only"), "{text}");
+
+    let whole = write_audio_project(&dir, "whole", 2, r#"[{"start_ms":0,"end_ms":5000}]"#);
+    let mut out: Vec<u8> = Vec::new();
+    let code = run_validate(&whole, &mut out).expect("validate whole-clip cut");
+    let text = String::from_utf8(out).expect("validate output");
+    assert_eq!(code, ExitCode::FAILURE, "{text}");
+    assert!(text.contains("error:"), "{text}");
+}
+
+/// B6/F4: cut notes for a master or question-bank clip carry the object's
+/// real path and say master / question bank, in validate and report JSON.
+#[test]
+fn m109_b6_master_and_bank_notes_use_real_paths() {
+    let dir = scratch_dir("m109-b6-real-paths");
+    let course_path = dir.join("course.json");
+    let text = r##"{"schema_version":1,"id":"paths-course","title":"Paths course","masters":[{"id":"m1","title":"Brand Master","duration_ms":30000,"objects":[{"id":"mvid","kind":{"type":"video","src":"master.mp4","trim":{"start_ms":0,"end_ms":20000},"cuts":[{"start_ms":4000,"end_ms":8000}]},"frame":{"x":0,"y":0,"w":640,"h":360}}]}],"banks":[{"id":"b1","title":"Questions","slides":[{"id":"q1","title":"Q1","objects":[{"id":"bvid","kind":{"type":"video","src":"bank.mp4","trim":{"start_ms":0,"end_ms":20000},"cuts":[{"start_ms":2000,"end_ms":5000}]},"frame":{"x":0,"y":0,"w":640,"h":360}}]}]}],"scenes":[{"id":"sc1","title":"Scene 1","slides":[{"id":"slide1","title":"Slide 1","duration_ms":10000,"master":"m1","objects":[]}]}]}"##;
+    std::fs::write(&course_path, format!("{text}\n")).expect("write course");
+
+    let mut out: Vec<u8> = Vec::new();
+    let _ = run_validate(&course_path, &mut out).expect("validate");
+    let text = String::from_utf8(out).expect("validate output");
+    assert!(text.contains("/masters/0/objects/0"), "{text}");
+    assert!(text.contains("/banks/0/slides/0/objects/0"), "{text}");
+    assert!(text.contains("on master"), "{text}");
+    assert!(text.contains("question bank"), "{text}");
+    assert!(!text.contains("/slides/m1/objects/mvid"), "{text}");
+
+    let mut out: Vec<u8> = Vec::new();
+    let args = ReportArgs {
+        standard: None,
+        seeds: 1,
+        no_test: true,
+        by_slide: false,
+        json: true,
+        out: None,
+    };
+    let _ = run_report(&course_path, &args, &mut out).expect("report json");
+    let text = String::from_utf8(out).expect("report json output");
+    let value: serde_json::Value = serde_json::from_str(&text).expect("json");
+    let media_cuts = value["media_cuts"].as_array().expect("media_cuts");
+    assert_eq!(media_cuts.len(), 2, "{media_cuts:?}");
+    assert!(
+        media_cuts
+            .iter()
+            .any(|c| c["path"] == "/masters/0/objects/0" && c["container"] == "master"),
+        "{media_cuts:?}"
+    );
+    assert!(
+        media_cuts
+            .iter()
+            .any(|c| c["path"] == "/banks/0/slides/0/objects/0" && c["container"] == "bank"),
+        "{media_cuts:?}"
+    );
+}
+
 #[test]
 fn m109_s10_run_help_shows_the_cut_example() {
     let cmd = Cli::command();

@@ -756,18 +756,38 @@ fn slide_or_default(label: &str) -> String {
     }
 }
 
+/// The declared length of a media file in milliseconds, from its headers:
+/// a video's container length, or an audio file's header length. A zero
+/// or unreadable length counts as unknown (`None`): headers that declare
+/// no samples say nothing about how long the clip is.
+#[must_use]
+pub fn probe_media_ms(src: &str, bytes: &[u8], video: bool) -> Option<u64> {
+    if video {
+        transcode::video_probe(bytes)
+            .0
+            .filter(|s| s.is_finite() && *s > 0.0)
+            .map(|s| (s * 1000.0).round() as u64)
+            .filter(|ms| *ms > 0)
+    } else {
+        coursecraft_codecs::header_duration_ms(bytes, transcode::extension(src).as_deref())
+            .ok()
+            .flatten()
+            .filter(|ms| *ms > 0)
+    }
+}
+
+/// [`probe_media_ms`] for a file whose kind is not known: the audio
+/// header first, then the video container length. Zero counts as unknown.
+#[must_use]
+pub fn probe_media_ms_any(src: &str, bytes: &[u8]) -> Option<u64> {
+    probe_media_ms(src, bytes, false).or_else(|| probe_media_ms(src, bytes, true))
+}
+
 /// The declared length of a media file in milliseconds, from its headers.
 fn probe_file_ms(src: &str, bytes: &Arc<[u8]>, kind: Option<transcode::Kind>) -> Option<u64> {
     match kind {
-        Some(transcode::Kind::Audio) => {
-            coursecraft_codecs::header_duration_ms(bytes, transcode::extension(src).as_deref())
-                .ok()
-                .flatten()
-        }
-        Some(transcode::Kind::Video) => transcode::video_probe(bytes)
-            .0
-            .filter(|s| s.is_finite() && *s > 0.0)
-            .map(|s| (s * 1000.0).round() as u64),
+        Some(transcode::Kind::Audio) => probe_media_ms(src, bytes, false),
+        Some(transcode::Kind::Video) => probe_media_ms(src, bytes, true),
         _ => None,
     }
 }
@@ -810,6 +830,10 @@ struct ClipUse {
     role: MediaRole,
     kept: KeptParts,
     has_cuts: bool,
+    /// Stored removed parts that remove nothing in the real file (past
+    /// its end, or outside the trim): publish strips them from the
+    /// published course and ships the clip as it is.
+    strip_cuts: bool,
     quality: OutputQuality,
     map: coursecraft_course::ClipMap,
     captions: Option<String>,
@@ -1128,8 +1152,13 @@ fn rewrite_clip_fields(
         {
             cap.clone_from(name);
         }
-    } else if let Some(name) = renamed.get(src.as_str()) {
-        name.clone_into(src);
+    } else {
+        if u.strip_cuts {
+            cuts.clear();
+        }
+        if let Some(name) = renamed.get(src.as_str()) {
+            name.clone_into(src);
+        }
     }
 }
 
@@ -1184,6 +1213,15 @@ fn resolve_clip_uses(
         let file_ms = probe_file_ms(raw.src, bytes, Some(kind));
         let map = coursecraft_course::ClipMap::new(raw.trim, &raw.cuts, file_ms);
         let has_cuts = !map.is_plain();
+        let strip_cuts = !raw.cuts.is_empty() && map.is_plain();
+        if strip_cuts {
+            #[cfg(not(target_arch = "wasm32"))]
+            log::warn!(
+                "removed part(s) on '{}' ({}) remove nothing in the file; publishing ships the clip as it is and drops them from the published course",
+                raw.src,
+                raw.label
+            );
+        }
         let kept: KeptParts = map
             .kept_parts()
             .iter()
@@ -1204,6 +1242,7 @@ fn resolve_clip_uses(
             role: raw.role,
             kept: if has_cuts { kept } else { Vec::new() },
             has_cuts,
+            strip_cuts,
             quality: one.effective_quality(quality),
             map,
             captions: raw.captions.clone(),
@@ -1370,7 +1409,7 @@ fn push_media_entry(
                     local(f64::from(p)),
                 );
             };
-            report(0.0);
+            let hits_before = transcoder.cache_hits();
             let job = TranscodeJob {
                 src: entry.src,
                 role,
@@ -1384,13 +1423,23 @@ fn push_media_entry(
             };
             let encoded = transcoder.transcode(&job)?;
             done_bytes += len;
-            tracker.report(
-                PublishPhase::Transcoding,
-                index.saturating_add(1),
-                total,
-                Some(entry.src),
-                local(1.0),
-            );
+            if transcoder.cache_hits() > hits_before {
+                tracker.report_cached(
+                    PublishPhase::Transcoding,
+                    index.saturating_add(1),
+                    total,
+                    Some(entry.src),
+                    local(1.0),
+                );
+            } else {
+                tracker.report(
+                    PublishPhase::Transcoding,
+                    index.saturating_add(1),
+                    total,
+                    Some(entry.src),
+                    local(1.0),
+                );
+            }
             match encoded.filter(|e| !e.bytes.is_empty() && e.bytes.len() < entry.bytes.len()) {
                 Some(encoded) => {
                     if transcode::same_extension(entry.src, encoded.ext) && !resource {
@@ -1456,7 +1505,7 @@ fn push_media_entry(
                 local(f64::from(p)),
             );
         };
-        report(0.0);
+        let hits_before = transcoder.cache_hits();
         let job = TranscodeJob {
             src: entry.src,
             role: variant.role,
@@ -1476,13 +1525,23 @@ fn push_media_entry(
             &variant.label,
         )?;
         done_bytes += len;
-        tracker.report(
-            PublishPhase::Transcoding,
-            index.saturating_add(1),
-            total,
-            Some(entry.src),
-            local(1.0),
-        );
+        if transcoder.cache_hits() > hits_before {
+            tracker.report_cached(
+                PublishPhase::Transcoding,
+                index.saturating_add(1),
+                total,
+                Some(entry.src),
+                local(1.0),
+            );
+        } else {
+            tracker.report(
+                PublishPhase::Transcoding,
+                index.saturating_add(1),
+                total,
+                Some(entry.src),
+                local(1.0),
+            );
+        }
         let Some(encoded) = encoded else {
             return Err(PublishError::CutEncode {
                 src: entry.src.to_owned(),
@@ -1921,8 +1980,10 @@ fn build_package_entries(
         )?;
     }
 
-    let needs_clip_rewrite =
-        !variant_name_by_key.is_empty() || !caption_name_by_variant.is_empty() || any_splits;
+    let needs_clip_rewrite = !variant_name_by_key.is_empty()
+        || !caption_name_by_variant.is_empty()
+        || any_splits
+        || uses_by_key.values().any(|u| u.strip_cuts);
     let course_json = if needs_clip_rewrite {
         let rewritten = rewrite_published_clips(
             &course_json,

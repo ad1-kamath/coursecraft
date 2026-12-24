@@ -19,7 +19,10 @@ use std::fmt::Write as _;
 
 use coursecraft_course::issue_path::{format_issue_path, issue_slide};
 use coursecraft_course::logic_guard::{LogicFix, check_logic_guard, suggest_logic_fix};
-use coursecraft_course::{AuditFinding, AuditSeverity, Course, Issue, Severity};
+use coursecraft_course::{
+    AuditFinding, AuditSeverity, ClipMap, Course, Issue, MIN_MEDIA_KEPT_MS, MediaCut, ObjectKind,
+    Severity,
+};
 use serde::Serialize;
 
 use crate::autopilot::{AutopilotReport, LearnerOutcome};
@@ -170,6 +173,262 @@ pub struct CourseReport {
     pub findings: Vec<ReportFinding>,
     /// Checks only a person can do.
     pub manual_checks: Vec<String>,
+    /// Clips with removed parts, when the course has any: omitted from
+    /// the JSON of a course without cuts, so its report is unchanged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub media_cuts: Vec<MediaCutSummary>,
+}
+
+/// One audio or video clip that carries removed parts. Removed parts are
+/// the parts that actually disappear inside the trim window over the
+/// real file length when it is known (file time); `clip_length_ms` is in
+/// clip time. `path` is the object's real pointer in the course JSON and
+/// `container` says where it sits: a slide, a master or a question bank.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MediaCutSummary {
+    pub slide: String,
+    pub slide_title: String,
+    pub container: String,
+    pub path: String,
+    pub object: String,
+    pub kind: String,
+    pub src: String,
+    pub removed_parts: Vec<MediaCut>,
+    pub removed_ms: u64,
+    pub clip_length_ms: Option<u64>,
+    pub file_length_ms: Option<u64>,
+    /// Stored removed parts that remove nothing (past the file end or
+    /// outside the trim window) when the file length is known.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stale_parts: Vec<MediaCut>,
+    /// The removed parts cannot be published as they stand (nothing, or
+    /// less than the minimum, would be left of the real file).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// A stored removed part removes nothing in the real file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
+}
+
+impl MediaCutSummary {
+    /// The one-line note `validate`, `report` and `simulate` print.
+    #[must_use]
+    pub fn line(&self) -> String {
+        let container = match self.container.as_str() {
+            "master" => "master",
+            "bank" => "question bank",
+            _ => "slide",
+        };
+        let title = self.slide_title.trim();
+        let place = if title.is_empty() {
+            self.slide.as_str()
+        } else {
+            title
+        };
+        let stored_ms = self.stale_parts.iter().fold(0u64, |total, cut| {
+            total.saturating_add(cut.end_ms.saturating_sub(cut.start_ms))
+        });
+        if self.removed_parts.is_empty() {
+            let parts: Vec<String> = self
+                .stale_parts
+                .iter()
+                .map(|cut| format!("[{}, {})", cut.start_ms, cut.end_ms))
+                .collect();
+            let in_file = self
+                .file_length_ms
+                .map_or_else(String::new, |file_ms| format!(" in the {file_ms} ms file"));
+            return format!(
+                "{} clip {} on {} \"{}\" ({}) has {} stored removed part{} totalling {} ms in file time: {}; they remove nothing{}. Publishing ships the clip as it is and drops the stale removed part{} from the published course",
+                self.kind,
+                self.src,
+                container,
+                place,
+                self.object,
+                self.stale_parts.len(),
+                if self.stale_parts.len() == 1 { "" } else { "s" },
+                stored_ms,
+                parts.join(", "),
+                in_file,
+                if self.stale_parts.len() == 1 { "" } else { "s" },
+            );
+        }
+        let parts: Vec<String> = self
+            .removed_parts
+            .iter()
+            .map(|cut| format!("[{}, {})", cut.start_ms, cut.end_ms))
+            .collect();
+        let kept = self.clip_length_ms.map_or_else(
+            || "the kept length follows the file length".to_string(),
+            |ms| format!("the kept length is {ms} ms in clip time"),
+        );
+        let ending = if self.file_length_ms.is_some() {
+            "Publishing renders only the kept parts into a new file"
+        } else {
+            "the file length is unknown here, so this note promises nothing about what publishing renders"
+        };
+        format!(
+            "{} clip {} on {} \"{}\" ({}) has {} removed part{} totalling {} ms in file time: {}; {}. {}",
+            self.kind,
+            self.src,
+            container,
+            place,
+            self.object,
+            self.removed_parts.len(),
+            if self.removed_parts.len() == 1 {
+                ""
+            } else {
+                "s"
+            },
+            self.removed_ms,
+            parts.join(", "),
+            kept,
+            ending,
+        )
+    }
+}
+
+/// Every clip with removed parts, in course order (slides, masters,
+/// question banks). `file_lengths` maps a media `src` to its real length
+/// in milliseconds (`None`, or absent, when unknown); each file is
+/// probed by the caller once, so every report agrees.
+#[must_use]
+pub fn media_cut_summaries(
+    course: &Course,
+    file_lengths: &HashMap<String, Option<u64>>,
+) -> Vec<MediaCutSummary> {
+    let mut summaries = Vec::new();
+    let mut visit = |container: &str,
+                     slide_id: &str,
+                     slide_title: &str,
+                     prefix: &str,
+                     slide: &coursecraft_course::Slide| {
+        let mut check = |object: &coursecraft_course::Object, path: String| {
+            let (kind, src, trim, cuts) = match &object.kind {
+                ObjectKind::Audio {
+                    src, trim, cuts, ..
+                } => ("audio", src, *trim, cuts),
+                ObjectKind::Video {
+                    src, trim, cuts, ..
+                } => ("video", src, *trim, cuts),
+                _ => return,
+            };
+            if cuts.is_empty() {
+                return;
+            }
+            let file_ms = file_lengths.get(src.as_str()).copied().flatten();
+            let map = ClipMap::new(trim, cuts, file_ms);
+            let removed: Vec<MediaCut> = map.removed_parts().to_vec();
+            // Stored parts that remove nothing: with a known file length
+            // they are stale (past its end, or outside the trim window);
+            // with an unknown length a plain map means the part lies
+            // outside the trim, which validation already warns about.
+            let stale_parts: Vec<MediaCut> = if removed.is_empty() && file_ms.is_some() {
+                cuts.clone()
+            } else {
+                Vec::new()
+            };
+            if removed.is_empty() && stale_parts.is_empty() {
+                return;
+            }
+            let removed_ms = removed.iter().fold(0u64, |total, cut| {
+                total.saturating_add(cut.end_ms.saturating_sub(cut.start_ms))
+            });
+            let mut error = None;
+            if file_ms.is_some() {
+                let window_non_empty = map
+                    .window_end_ms()
+                    .is_some_and(|end| end > map.window_start_ms());
+                if map.kept_parts().is_empty() && window_non_empty {
+                    error = Some("the removed parts leave nothing of the clip to keep".to_owned());
+                } else if let Some(part) = map
+                    .kept_parts()
+                    .iter()
+                    .find(|part| part.len_ms().is_some_and(|len| len < MIN_MEDIA_KEPT_MS))
+                {
+                    error = Some(format!(
+                        "a kept part starting at {} ms is only {} ms; a kept part must be at least {} ms",
+                        part.start_ms,
+                        part.len_ms().unwrap_or(0),
+                        MIN_MEDIA_KEPT_MS
+                    ));
+                }
+            }
+            let warning = if file_ms.is_some() && !stale_parts.is_empty() {
+                let parts: Vec<String> = stale_parts
+                    .iter()
+                    .map(|cut| format!("[{}, {})", cut.start_ms, cut.end_ms))
+                    .collect();
+                Some(format!(
+                    "removed part{} {} remove{} nothing in the {} ms file",
+                    if stale_parts.len() == 1 { "" } else { "s" },
+                    parts.join(", "),
+                    if stale_parts.len() == 1 { "s" } else { "" },
+                    file_ms.unwrap_or(0)
+                ))
+            } else {
+                None
+            };
+            summaries.push(MediaCutSummary {
+                slide: slide_id.to_owned(),
+                slide_title: slide_title.to_owned(),
+                container: container.to_owned(),
+                path,
+                object: object.id.clone(),
+                kind: kind.to_owned(),
+                src: src.clone(),
+                removed_parts: removed,
+                removed_ms,
+                clip_length_ms: map.clip_length_ms(),
+                file_length_ms: file_ms,
+                stale_parts,
+                error,
+                warning,
+            });
+        };
+        for (index, object) in slide.objects.iter().enumerate() {
+            check(object, format!("{prefix}/objects/{index}"));
+        }
+        for (layer_index, layer) in slide.layers.iter().enumerate() {
+            for (index, object) in layer.objects.iter().enumerate() {
+                check(
+                    object,
+                    format!("{prefix}/layers/{layer_index}/objects/{index}"),
+                );
+            }
+        }
+    };
+    for (scene_index, scene) in course.scenes.iter().enumerate() {
+        for (slide_index, slide) in scene.slides.iter().enumerate() {
+            visit(
+                "slide",
+                &slide.id,
+                &slide.title,
+                &format!("/scenes/{scene_index}/slides/{slide_index}"),
+                slide,
+            );
+        }
+    }
+    for (master_index, master) in course.masters.iter().enumerate() {
+        visit(
+            "master",
+            &master.id,
+            &master.title,
+            &format!("/masters/{master_index}"),
+            master,
+        );
+    }
+    for (bank_index, bank) in course.banks.iter().enumerate() {
+        for (slide_index, slide) in bank.slides.iter().enumerate() {
+            visit(
+                "bank",
+                &slide.id,
+                &slide.title,
+                &format!("/banks/{bank_index}/slides/{slide_index}"),
+                slide,
+            );
+        }
+    }
+    summaries
 }
 
 /// Build the course report. `test` is a Test course run against `target`,
@@ -238,7 +497,22 @@ pub fn course_report(
             .iter()
             .map(|s| (*s).to_owned())
             .collect(),
+        media_cuts: media_cut_summaries(course, &HashMap::new()),
     }
+}
+
+/// [`course_report`] with the clips-with-removed-parts section filled in
+/// from the caller's real file lengths (see [`media_cut_summaries`]).
+#[must_use]
+pub fn course_report_with_file_lengths(
+    course: &Course,
+    target: LmsTestStandard,
+    test: Option<&AutopilotReport>,
+    file_lengths: &HashMap<String, Option<u64>>,
+) -> CourseReport {
+    let mut report = course_report(course, target, test);
+    report.media_cuts = media_cut_summaries(course, file_lengths);
+    report
 }
 
 impl CourseReport {
@@ -312,6 +586,12 @@ impl CourseReport {
             let _ = writeln!(out, "\n## Checks only a person can do\n");
             for m in &self.manual_checks {
                 let _ = writeln!(out, "- {}", md_text(m));
+            }
+        }
+        if !self.media_cuts.is_empty() {
+            let _ = writeln!(out, "\n## Clips with removed parts\n");
+            for summary in &self.media_cuts {
+                let _ = writeln!(out, "- {}", summary.line());
             }
         }
         out

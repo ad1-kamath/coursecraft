@@ -1385,6 +1385,7 @@ dependencies = [
  "coursecraft-engine",
  "coursecraft-format",
  "coursecraft-logic",
+ "coursecraft-publish",
  "coursecraft-render",
  "getrandom 0.4.3",
  "serde",

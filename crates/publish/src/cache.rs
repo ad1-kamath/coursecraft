@@ -162,6 +162,10 @@ impl CachedTranscoder {
 }
 
 impl MediaTranscoder for CachedTranscoder {
+    fn cache_hits(&self) -> u64 {
+        self.hits.load(Ordering::Relaxed)
+    }
+
     fn transcode(&self, job: &TranscodeJob<'_>) -> Result<Option<Encoded>, PublishError> {
         if (job.cancel)() {
             return Err(PublishError::Cancelled);
@@ -196,7 +200,8 @@ impl MediaTranscoder for CachedTranscoder {
                 self.discard(&key);
             } else if !(has_cuts && hit.is_none()) {
                 self.hits.fetch_add(1, Ordering::Relaxed);
-                (job.progress)(1.0);
+                // No progress call: nothing was encoded, and publishing
+                // says the clip was reused instead.
                 return Ok(if has_cuts {
                     hit
                 } else {

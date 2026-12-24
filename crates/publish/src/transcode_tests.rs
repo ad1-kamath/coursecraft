@@ -2603,3 +2603,114 @@ fn m109_b5_damaged_cache_entry_for_uncut_audio_is_reencoded() {
     assert_eq!(clip.bytes, first_clip.bytes, "garbage entry was re-encoded");
     let _ = std::fs::remove_dir_all(&base);
 }
+
+/// B6/F1: a cut wholly past the real file end (3 s WAV, cut [9000, 10000))
+/// must not be silently shipped in the published course: the clip ships
+/// as it is and the stale cut is stripped. A zero-data WAV counts as an
+/// unknown length, so its cut is encoded for real and the empty file
+/// stops the publish naming the clip instead of shipping unchanged.
+#[test]
+fn m109_b6_publish_strips_a_cut_past_the_file_end_and_ships_the_clip() {
+    let mut course = minimal_course("Past-end cut");
+    course.scenes[0].slides[0].objects.push(audio_with(
+        "a1",
+        "voice.wav",
+        serde_json::json!({ "cuts": [{ "start_ms": 9000, "end_ms": 10000 }] }),
+    ));
+    let media = media_of(&[("voice.wav", ladder_wav())]);
+    let files = build_with(&course, &media, None).expect("builds");
+    let packaged = packaged_course(&files);
+    let (_, cuts) = packaged.scenes[0].slides[0]
+        .objects
+        .iter()
+        .find_map(|o| match &o.kind {
+            coursecraft_course::ObjectKind::Audio { src, cuts, .. } => {
+                Some((src.clone(), cuts.clone()))
+            }
+            _ => None,
+        })
+        .expect("published audio");
+    assert!(
+        cuts.is_empty(),
+        "stale cut stripped from published course: {cuts:?}"
+    );
+    assert!(
+        files.iter().any(|f| f.path.starts_with("media/voice")),
+        "clip ships as it is: {:?}",
+        files.iter().map(|f| f.path.clone()).collect::<Vec<_>>()
+    );
+
+    // Zero-data WAV: header only, no samples.
+    let mut empty_wav = tone_wav();
+    empty_wav.truncate(44);
+    empty_wav[40..44].copy_from_slice(&0u32.to_le_bytes());
+    empty_wav[4..8].copy_from_slice(&36u32.to_le_bytes());
+    let mut course = minimal_course("Empty wav");
+    course.scenes[0].slides[0].objects.push(audio_with(
+        "a1",
+        "voice.wav",
+        serde_json::json!({ "cuts": [{ "start_ms": 100, "end_ms": 200 }] }),
+    ));
+    let media = media_of(&[("voice.wav", empty_wav)]);
+    let err = build_with(&course, &media, None).expect_err("empty clip with a cut must stop");
+    assert!(
+        matches!(&err, PublishError::CutEncode { src, .. } if src == "voice.wav"),
+        "publish names the clip: {err:?}"
+    );
+}
+
+/// B6/F5: on a cache hit the second publish must not report an encoding
+/// start for the clip (no Transcoding event at 0 done for its file).
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn m109_b6_second_publish_cache_hit_reports_no_encoding_start() {
+    let base = std::env::temp_dir().join(format!("coursecraft-b6-cache-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).expect("dir");
+    let mut course = minimal_course("Cache hit");
+    course.scenes[0].slides[0]
+        .objects
+        .push(audio("a1", "voice.wav"));
+    with_output(&mut course, high());
+    let media = media_of(&[("voice.wav", tone_wav())]);
+    let cache = base.join("cache");
+    let transcoder = CachedTranscoder::new(&cache);
+    let build = |events: &RefCell<Vec<PublishProgress>>| {
+        let json = course.to_json().expect("json");
+        let resolve = |src: &str| media.get(src).cloned();
+        let player = fake_player();
+        let progress = |p: &PublishProgress| {
+            events.borrow_mut().push(p.clone());
+        };
+        let input = PackageInput {
+            course: &course,
+            course_json: &json,
+            player_files: &player,
+            media: &resolve,
+            transcoder: Some(&transcoder as &dyn MediaTranscoder),
+            progress: Some(&progress),
+            cancel: None,
+        };
+        build_package(&input).expect("builds")
+    };
+    let first_events = RefCell::new(Vec::new());
+    let _ = build(&first_events);
+    let second_events = RefCell::new(Vec::new());
+    let _ = build(&second_events);
+    let events = second_events.borrow();
+    assert!(
+        !events.iter().any(|e| {
+            e.phase == PublishPhase::Transcoding
+                && e.done_files == 0
+                && e.current.as_deref() == Some("voice.wav")
+        }),
+        "cache hit reported an encoding start: {events:?}"
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| e.cached && e.current.as_deref() == Some("voice.wav")),
+        "cache hit reported as reused: {events:?}"
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}

@@ -14,9 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use coursecraft_course::{
-    AuditReport, AuditSeverity, ClipMap, Course, MediaCut, ObjectKind, Severity,
-};
+use coursecraft_course::{AuditReport, AuditSeverity, Course, ObjectKind, Severity};
 use coursecraft_engine::{Session, registry};
 use coursecraft_logic::{Effect, Input, Player};
 use coursecraft_publish::{
@@ -1005,23 +1003,13 @@ fn json_line<T: serde::Serialize>(v: &T) -> Res<()> {
     Ok(())
 }
 
-/// One audio or video clip that carries removed parts, for the notes
-/// `validate`, `report` and `simulate` print. Removed parts are in file
-/// time; `clip_length_ms` is in clip time and is known only when the
-/// trim fixes the clip's end.
-struct MediaCutSummary {
-    slide_id: String,
-    slide_title: String,
-    object_id: String,
-    kind: &'static str,
-    src: String,
-    removed: Vec<MediaCut>,
-    removed_ms: u64,
-    clip_length_ms: Option<u64>,
-}
+/// Real file lengths (in file-time milliseconds) for every clip with
+/// removed parts, probed once per file per run through the publish
+/// helper; a zero or unreadable length counts as unknown.
+pub(crate) type FileLengths = std::collections::HashMap<String, Option<u64>>;
 
-fn media_cut_summaries(course: &Course) -> Vec<MediaCutSummary> {
-    let mut summaries = Vec::new();
+fn cut_srcs(course: &Course) -> std::collections::BTreeMap<String, bool> {
+    let mut srcs: std::collections::BTreeMap<String, bool> = std::collections::BTreeMap::new();
     let slides = course
         .slides()
         .chain(course.masters.iter())
@@ -1032,71 +1020,153 @@ fn media_cut_summaries(course: &Course) -> Vec<MediaCutSummary> {
             .iter()
             .chain(slide.layers.iter().flat_map(|layer| layer.objects.iter()));
         for object in objects {
-            let (kind, src, trim, cuts) = match &object.kind {
-                ObjectKind::Audio {
-                    src, trim, cuts, ..
-                } => ("audio", src, trim, cuts),
-                ObjectKind::Video {
-                    src, trim, cuts, ..
-                } => ("video", src, trim, cuts),
+            let (src, video, cuts) = match &object.kind {
+                ObjectKind::Audio { src, cuts, .. } => (src, false, cuts),
+                ObjectKind::Video { src, cuts, .. } => (src, true, cuts),
                 _ => continue,
             };
-            if cuts.is_empty() {
-                continue;
+            if !cuts.is_empty() {
+                srcs.entry(src.clone()).or_insert(video);
             }
-            // The one time map decides what is actually removed inside
-            // the trim window; a cut wholly outside it removes nothing
-            // (validation already warns about that cut itself).
-            let map = ClipMap::new(*trim, cuts, None);
-            if map.is_plain() {
-                continue;
-            }
-            let removed: Vec<MediaCut> = map.removed_parts().to_vec();
-            let removed_ms = removed.iter().fold(0u64, |total, cut| {
-                total.saturating_add(cut.end_ms.saturating_sub(cut.start_ms))
-            });
-            summaries.push(MediaCutSummary {
-                slide_id: slide.id.clone(),
-                slide_title: slide.title.clone(),
-                object_id: object.id.clone(),
-                kind,
-                src: src.clone(),
-                removed,
-                removed_ms,
-                clip_length_ms: map.clip_length_ms(),
-            });
         }
     }
-    summaries
+    srcs
 }
 
-fn media_cut_line(summary: &MediaCutSummary) -> String {
-    let parts: Vec<String> = summary
-        .removed
-        .iter()
-        .map(|cut| format!("[{}, {})", cut.start_ms, cut.end_ms))
-        .collect();
-    let kept = summary.clip_length_ms.map_or_else(
-        || "the kept length follows the file length".to_string(),
-        |ms| format!("the kept length is {ms} ms in clip time"),
-    );
-    let slide = if summary.slide_title.trim().is_empty() {
-        summary.slide_id.as_str()
+fn file_lengths(
+    course: &Course,
+    bytes: &dyn Fn(&str) -> Option<std::sync::Arc<[u8]>>,
+) -> FileLengths {
+    cut_srcs(course)
+        .into_iter()
+        .map(|(src, video)| {
+            let length =
+                bytes(&src).and_then(|b| coursecraft_publish::probe_media_ms(&src, &b, video));
+            (src, length)
+        })
+        .collect()
+}
+
+/// The media bytes of `src` for summaries: the archive's copy, else the
+/// file in the project's `media/` folder, else beside `course.json`.
+fn disk_media_bytes(
+    archive_media: Option<&MediaMap>,
+    course_dir: &Path,
+) -> impl Fn(&str) -> Option<std::sync::Arc<[u8]>> {
+    let media_dir = course_dir.join("media");
+    move |src: &str| match archive_media {
+        Some(map) => map.get(src).cloned(),
+        None => read_media_file(&media_dir, src)
+            .or_else(|| read_media_file(course_dir, src))
+            .map(std::sync::Arc::from),
+    }
+}
+
+fn file_lengths_for_path(course_path: &Path, course: &Course) -> FileLengths {
+    let course_file_path = course_file(course_path);
+    let course_dir = course_file_path.parent().unwrap_or_else(|| Path::new("."));
+    let course_dir = if course_dir.as_os_str().is_empty() {
+        Path::new(".")
     } else {
-        summary.slide_title.trim()
+        course_dir
     };
-    format!(
-        "{} clip {} on slide \"{}\" ({}) has {} removed part{} totalling {} ms in file time: {}; {}. Publishing renders only the kept parts into a new file",
-        summary.kind,
-        summary.src,
-        slide,
-        summary.object_id,
-        summary.removed.len(),
-        if summary.removed.len() == 1 { "" } else { "s" },
-        summary.removed_ms,
-        parts.join(", "),
-        kept,
-    )
+    if is_ccraft_path(&course_file_path)
+        && let Ok(project) = open_ccraft_file(&course_file_path)
+    {
+        let map: MediaMap = project
+            .media
+            .into_iter()
+            .map(|(name, bytes)| (name, std::sync::Arc::from(bytes)))
+            .collect();
+        return file_lengths(course, &disk_media_bytes(Some(&map), course_dir));
+    }
+    file_lengths(course, &disk_media_bytes(None, course_dir))
+}
+
+/// Find the audio/video object a `media.*` command names, with its src.
+fn find_clip_src(course: &Course, slide_id: &str, object_id: &str) -> Option<(String, bool)> {
+    let slides = course
+        .slides()
+        .chain(course.masters.iter())
+        .chain(course.banks.iter().flat_map(|bank| bank.slides.iter()));
+    for slide in slides {
+        if slide.id != slide_id {
+            continue;
+        }
+        let objects = slide
+            .objects
+            .iter()
+            .chain(slide.layers.iter().flat_map(|layer| layer.objects.iter()));
+        for object in objects {
+            if object.id != object_id {
+                continue;
+            }
+            return match &object.kind {
+                ObjectKind::Audio { src, .. } => Some((src.clone(), false)),
+                ObjectKind::Video { src, .. } => Some((src.clone(), true)),
+                _ => None,
+            };
+        }
+    }
+    None
+}
+
+/// Fill `file_duration_ms` for a `media.*` step from the real file when
+/// the caller left it out (each file probed once per run). A caller who
+/// gave a length keeps theirs.
+pub(crate) fn fill_file_duration_ms(
+    params: &mut serde_json::Value,
+    command: &str,
+    course: &Course,
+    bytes: &dyn Fn(&str) -> Option<std::sync::Arc<[u8]>>,
+    cache: &mut FileLengths,
+) {
+    if !command.starts_with("media.") {
+        return;
+    }
+    let Some(map) = params.as_object_mut() else {
+        return;
+    };
+    if map.get("file_duration_ms").is_some_and(|v| !v.is_null()) {
+        return;
+    }
+    let located = if command == "media.fit_to_file" {
+        map.get("src")
+            .and_then(serde_json::Value::as_str)
+            .map(|src| (src.to_owned(), false))
+    } else {
+        let slide = map.get("slide").and_then(serde_json::Value::as_str);
+        let object = map.get("object").and_then(serde_json::Value::as_str);
+        match (slide, object) {
+            (Some(slide), Some(object)) => find_clip_src(course, slide, object),
+            _ => None,
+        }
+    };
+    let Some((src, video)) = located else {
+        return;
+    };
+    let length = match cache.get(&src) {
+        Some(cached) => *cached,
+        None => {
+            let probed = bytes(&src).and_then(|b| {
+                coursecraft_publish::probe_media_ms_any(&src, &b).or_else(|| {
+                    // Probe by the object's kind too: a header the generic
+                    // probe misses may still read by kind.
+                    coursecraft_publish::probe_media_ms(&src, &b, video)
+                })
+            });
+            cache.insert(src.clone(), probed);
+            probed
+        }
+    };
+    if let Some(file_ms) = length
+        && let Some(map) = params.as_object_mut()
+    {
+        map.insert(
+            "file_duration_ms".to_owned(),
+            serde_json::Value::Number(file_ms.into()),
+        );
+    }
 }
 
 pub(crate) fn run_simulate(
@@ -1110,10 +1180,17 @@ pub(crate) fn run_simulate(
     let c = load(course)?;
     let inputs: Vec<Input> =
         serde_json::from_str(&read(inputs)?).map_err(|e| format!("inputs: {e}"))?;
-    let summaries = media_cut_summaries(&c);
+    let lengths = file_lengths_for_path(course, &c);
+    let summaries = coursecraft_engine::course_report::media_cut_summaries(&c, &lengths);
     if !summaries.is_empty() {
         for summary in &summaries {
-            let _ = writeln!(err, "simulate: {}", media_cut_line(summary));
+            if let Some(error) = &summary.error {
+                let _ = writeln!(err, "simulate: error: {} — {}", summary.path, error);
+            }
+            if let Some(warning) = &summary.warning {
+                let _ = writeln!(err, "simulate: warning: {} — {}", summary.path, warning);
+            }
+            let _ = writeln!(err, "simulate: {}", summary.line());
         }
         let _ = writeln!(
             err,
@@ -1845,6 +1922,18 @@ fn run_publish(
     } else {
         course_dir
     };
+    // A removed part that removes nothing in the real file does not stop
+    // the publish: publish strips it and ships the clip as it is, and
+    // the author hears about it here, naming the clip.
+    {
+        let lengths = file_lengths(&c, &disk_media_bytes(archive_media.as_ref(), course_dir));
+        for summary in coursecraft_engine::course_report::media_cut_summaries(&c, &lengths) {
+            if summary.warning.is_some() {
+                eprintln!("warning: {}", summary.line());
+            }
+        }
+    }
+
     // The shared font-scan media: SVGs, captions and the course's own
     // font files (the same collection validate scans, M106 s6).
     let publish_media = collect_font_scan_media(&c, archive_media.as_ref(), course_dir);
@@ -1979,12 +2068,18 @@ type MediaMap = std::collections::HashMap<String, std::sync::Arc<[u8]>>;
 fn progress_printer() -> impl Fn(&PublishProgress) {
     use std::io::{IsTerminal as _, Write as _};
     let tty = std::io::stderr().is_terminal();
-    let last: std::cell::RefCell<Option<(PublishPhase, Option<String>)>> =
+    let last: std::cell::RefCell<Option<(PublishPhase, Option<String>, bool)>> =
         std::cell::RefCell::new(None);
     move |p: &PublishProgress| {
         let phase = match p.phase {
             PublishPhase::Collecting => "reading",
-            PublishPhase::Transcoding => "encoding",
+            PublishPhase::Transcoding => {
+                if p.cached {
+                    "reused"
+                } else {
+                    "encoding"
+                }
+            }
             PublishPhase::Writing => "zipping",
             PublishPhase::Done => "done",
         };
@@ -2003,7 +2098,7 @@ fn progress_printer() -> impl Fn(&PublishProgress) {
             }
             let _ = err.flush();
         } else {
-            let key = (p.phase, p.current.clone());
+            let key = (p.phase, p.current.clone(), p.cached);
             let mut last = last.borrow_mut();
             if last.as_ref() == Some(&key) || (p.current.is_none() && p.phase != PublishPhase::Done)
             {
@@ -3772,7 +3867,7 @@ fn run_report(
     stdout: &mut impl std::io::Write,
 ) -> Res<ExitCode> {
     use coursecraft_engine::autopilot::{AutopilotOptions, prove_course};
-    use coursecraft_engine::course_report::{ReportView, course_report};
+    use coursecraft_engine::course_report::{ReportView, course_report_with_file_lengths};
 
     if let Some(out_path) = &args.out {
         refuse_input_as_output(course_path, out_path)?;
@@ -3789,61 +3884,23 @@ fn run_report(
         };
         Some(prove_course(&course, opts))
     };
+    let lengths = file_lengths_for_path(course_path, &course);
     let report = match &test {
-        Some(Err(reason)) => course_report(&course, target, None).with_test_error(reason.clone()),
-        Some(Ok(run)) => course_report(&course, target, Some(run)),
-        None => course_report(&course, target, None),
+        Some(Err(reason)) => course_report_with_file_lengths(&course, target, None, &lengths)
+            .with_test_error(reason.clone()),
+        Some(Ok(run)) => course_report_with_file_lengths(&course, target, Some(run), &lengths),
+        None => course_report_with_file_lengths(&course, target, None, &lengths),
     };
-    let summaries = media_cut_summaries(&course);
     let text = if args.json {
-        let mut value = serde_json::to_value(&report).map_err(|e| format!("json: {e}"))?;
-        if !summaries.is_empty()
-            && let Some(object) = value.as_object_mut()
-        {
-            object.insert(
-                "media_cuts".to_string(),
-                serde_json::Value::Array(
-                    summaries
-                        .iter()
-                        .map(|summary| {
-                            serde_json::json!({
-                                "slide": summary.slide_id,
-                                "slide_title": summary.slide_title,
-                                "object": summary.object_id,
-                                "kind": summary.kind,
-                                "src": summary.src,
-                                "removed_parts": summary
-                                    .removed
-                                    .iter()
-                                    .map(|cut| serde_json::json!({
-                                        "start_ms": cut.start_ms,
-                                        "end_ms": cut.end_ms,
-                                    }))
-                                    .collect::<Vec<_>>(),
-                                "removed_ms": summary.removed_ms,
-                                "clip_length_ms": summary.clip_length_ms,
-                            })
-                        })
-                        .collect(),
-                ),
-            );
-        }
-        let mut line = serde_json::to_string_pretty(&value).map_err(|e| format!("json: {e}"))?;
+        let mut line = serde_json::to_string_pretty(&report).map_err(|e| format!("json: {e}"))?;
         line.push('\n');
         line
     } else {
-        let mut text = report.to_markdown(if args.by_slide {
+        report.to_markdown(if args.by_slide {
             ReportView::BySlide
         } else {
             ReportView::ByIssue
-        });
-        if !summaries.is_empty() {
-            text.push_str("\n## Clips with removed parts\n\n");
-            for summary in &summaries {
-                text.push_str(&format!("- {}\n", media_cut_line(summary)));
-            }
-        }
-        text
+        })
     };
     match &args.out {
         Some(path) => {
@@ -3984,23 +4041,30 @@ fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
         };
         let _ = writeln!(out, "{tag}: {} — {}", i.path, i.message);
     }
-    // Notes, not warnings: a clip with removed parts is a fact to print,
-    // and validation above has already warned about anything it breaks.
-    for summary in media_cut_summaries(&c) {
-        let _ = writeln!(
-            out,
-            "note: /slides/{}/objects/{} — {}",
-            summary.slide_id,
-            summary.object_id,
-            media_cut_line(&summary),
-        );
-    }
     let course_dir = course_path.parent().unwrap_or_else(|| Path::new("."));
     let course_dir = if course_dir.as_os_str().is_empty() {
         Path::new(".")
     } else {
         course_dir
     };
+    // Against the real file lengths: removing the whole clip, or leaving
+    // less than the minimum, is an error; a cut wholly past the end
+    // warns that it removes nothing. The note itself is a fact to print.
+    let lengths = file_lengths(&c, &disk_media_bytes(archive_media.as_ref(), course_dir));
+    let summaries = coursecraft_engine::course_report::media_cut_summaries(&c, &lengths);
+    let mut cut_errors = 0usize;
+    let mut cut_warnings = 0usize;
+    for summary in &summaries {
+        if let Some(error) = &summary.error {
+            cut_errors += 1;
+            let _ = writeln!(out, "error: {} — {}", summary.path, error);
+        }
+        if let Some(warning) = &summary.warning {
+            cut_warnings += 1;
+            let _ = writeln!(out, "warning: {} — {}", summary.path, warning);
+        }
+        let _ = writeln!(out, "note: {} — {}", summary.path, summary.line());
+    }
     // The same shared media publish scans (M106 s6), so validate names
     // the same fallback font and reason publish would embed.
     let scan_media = collect_font_scan_media(&c, archive_media.as_ref(), course_dir);
@@ -4043,11 +4107,13 @@ fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
     let errors = issues
         .iter()
         .filter(|i| i.severity == Severity::Error)
-        .count();
+        .count()
+        + cut_errors;
     let warnings = issues
         .iter()
         .filter(|i| i.severity == Severity::Warning)
         .count()
+        + cut_warnings
         + font_warnings.len()
         + glyph_warnings;
     let _ = writeln!(out, "{errors} error(s), {warnings} warning(s)");
@@ -4685,9 +4751,27 @@ fn run(cli: Cli) -> Res<ExitCode> {
             let mut s = Session::new(loaded.course);
             let steps: Vec<Step> =
                 serde_json::from_str(&read(&script)?).map_err(|e| format!("script: {e}"))?;
+            let mut length_cache: FileLengths = std::collections::HashMap::new();
             for (i, step) in steps.iter().enumerate() {
+                let mut params = step.params.clone();
+                {
+                    let bytes = |src: &str| {
+                        loaded
+                            .media
+                            .iter()
+                            .find(|(name, _)| name == src)
+                            .map(|(_, b)| std::sync::Arc::from(b.as_slice()))
+                    };
+                    fill_file_duration_ms(
+                        &mut params,
+                        &step.command,
+                        &s.course,
+                        &bytes,
+                        &mut length_cache,
+                    );
+                }
                 let result = s
-                    .execute(&step.command, &step.params)
+                    .execute(&step.command, &params)
                     .map_err(|e| format!("step {i} ({}): {e}", step.command))?;
                 json_line(
                     &serde_json::json!({ "step": i, "command": step.command, "result": result }),

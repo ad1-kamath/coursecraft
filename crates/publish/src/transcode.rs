@@ -100,6 +100,13 @@ pub trait MediaTranscoder: Send + Sync {
     /// # Errors
     /// [`PublishError::Cancelled`] when `job.cancel` asked to stop.
     fn transcode(&self, job: &TranscodeJob<'_>) -> Result<Option<Encoded>, PublishError>;
+
+    /// Results served from a cache so far; transcoders without a cache
+    /// report 0. Publishing compares this across a job to say when a clip
+    /// was reused instead of encoded.
+    fn cache_hits(&self) -> u64 {
+        0
+    }
 }
 
 /// The transcoder every target has: pictures and audio, in memory. Video ships as it is.

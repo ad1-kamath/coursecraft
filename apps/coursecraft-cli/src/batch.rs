@@ -22,8 +22,8 @@ use coursecraft_publish::{
 use coursecraft_ui_egui::coursecraft_media::system_fonts::SystemFontIndex;
 
 use super::{
-    CliFontProvider, Res, StandardArg, Step, collect_player_files,
-    needs_system_font_scan_with_media, read, write_course_output,
+    CliFontProvider, FileLengths, Res, StandardArg, Step, collect_player_files,
+    fill_file_duration_ms, needs_system_font_scan_with_media, read, write_course_output,
 };
 
 /// Most courses one batch takes.
@@ -349,14 +349,83 @@ fn hashes(media: &[(String, Arc<[u8]>)]) -> MediaHashes {
 
 // -------------------------------------------------------------------- work
 
-fn run_script(course: &Course, steps: &[Step]) -> Res<Course> {
+fn run_script(course: &Course, steps: &[Step], media: &[(String, Arc<[u8]>)]) -> Res<Course> {
     let mut session = Session::new(course.clone());
+    let mut length_cache: FileLengths = HashMap::new();
     for (i, step) in steps.iter().enumerate() {
+        let mut params = step.params.clone();
+        {
+            let bytes = |src: &str| {
+                media
+                    .iter()
+                    .find(|(name, _)| name == src)
+                    .map(|(_, b)| Arc::clone(b))
+            };
+            fill_file_duration_ms(
+                &mut params,
+                &step.command,
+                &session.course,
+                &bytes,
+                &mut length_cache,
+            );
+        }
         session
-            .execute(&step.command, &step.params)
+            .execute(&step.command, &params)
             .map_err(|e| format!("step {i} ({}): {e}", step.command))?;
     }
     Ok(session.course)
+}
+
+/// What fitting a replaced file cleared, in words for the batch row.
+fn fit_note(path: &str, result: &serde_json::Value) -> Option<String> {
+    let count = |key: &str| {
+        result
+            .get(key)
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0)
+    };
+    let part = |n: u64, one: &str, many: &str| {
+        if n == 0 {
+            None
+        } else if n == 1 {
+            Some(format!("{n} {one}"))
+        } else {
+            Some(format!("{n} {many}"))
+        }
+    };
+    let mut bits: Vec<String> = Vec::new();
+    if let Some(s) = part(
+        count("dropped_cuts"),
+        "removed part dropped",
+        "removed parts dropped",
+    ) {
+        bits.push(s);
+    }
+    if let Some(s) = part(
+        count("shortened_cuts"),
+        "removed part shortened",
+        "removed parts shortened",
+    ) {
+        bits.push(s);
+    }
+    if let Some(s) = part(count("cleared_trims"), "trim cleared", "trims cleared") {
+        bits.push(s);
+    }
+    if let Some(s) = part(count("clamped_trims"), "trim clamped", "trims clamped") {
+        bits.push(s);
+    }
+    if let Some(s) = part(
+        count("dropped_splits"),
+        "split point dropped",
+        "split points dropped",
+    ) {
+        bits.push(s);
+    }
+    if bits.is_empty() {
+        None
+    } else {
+        Some(format!("{path}: {}", bits.join(", ")))
+    }
 }
 
 fn error_count(course: &Course) -> usize {
@@ -372,10 +441,12 @@ struct Edited {
     course: Course,
     media: Vec<(String, Arc<[u8]>)>,
     changed: bool,
+    /// What replacing media cleared or clamped, for the batch row.
+    notes: Vec<String>,
 }
 
 fn edit(job: &Job<'_>, loaded: &Loaded) -> Res<Edited> {
-    let course = run_script(&loaded.course, job.steps)?;
+    let mut course = run_script(&loaded.course, job.steps, &loaded.media)?;
     if error_count(&loaded.course) == 0 {
         let errors = error_count(&course);
         if errors > 0 {
@@ -384,14 +455,50 @@ fn edit(job: &Job<'_>, loaded: &Loaded) -> Res<Edited> {
     }
     let mut media = loaded.media.clone();
     let mut media_changed = false;
+    let mut replaced: Vec<String> = Vec::new();
     for item in job.replacements {
         media_changed |= replace_media(&mut media, item)?;
+        replaced.push(item.path.clone());
+    }
+    // A replaced file's clips fit the new length (the engine's
+    // `media.fit_to_file` rule), and the row says what that cleared.
+    let mut notes: Vec<String> = Vec::new();
+    for path in &replaced {
+        let Some(bytes) = media.iter().find(|(name, _)| name == path) else {
+            continue;
+        };
+        let Some(file_ms) = coursecraft_publish::probe_media_ms_any(path, &bytes.1) else {
+            notes.push(format!(
+                "{path}: replaced, but its length is unknown, so removed parts and trim were not checked against it"
+            ));
+            continue;
+        };
+        let mut session = Session::new(course.clone());
+        let result = session
+            .execute(
+                "media.fit_to_file",
+                &serde_json::json!({ "src": path, "file_duration_ms": file_ms }),
+            )
+            .map_err(|e| format!("fitting {path} to the replacement file: {e}"))?;
+        course = session.course;
+        if let Some(note) = fit_note(path, &result) {
+            notes.push(note);
+        }
+    }
+    if error_count(&loaded.course) == 0 {
+        let errors = error_count(&course);
+        if errors > 0 {
+            return Err(format!(
+                "{errors} validation error(s) after replacing media"
+            ));
+        }
     }
     let changed = course != loaded.course || media_changed;
     Ok(Edited {
         course,
         media,
         changed,
+        notes,
     })
 }
 
@@ -400,11 +507,12 @@ fn dry_run_text(old: &Loaded, edited: &Edited) -> String {
     let after = hashes(&edited.media);
     let changes =
         coursecraft_course::diff_with_media(&old.course, &edited.course, Some((&before, &after)));
-    changes
+    let mut lines: Vec<String> = changes
         .iter()
         .map(coursecraft_course::Change::sentence)
-        .collect::<Vec<_>>()
-        .join("\n")
+        .collect();
+    lines.extend(edited.notes.iter().cloned());
+    lines.join("\n")
 }
 
 // ----------------------------------------------------------------- writing
@@ -580,6 +688,7 @@ fn m104_s5_batch_retains_restricted_face_warning() {
         course,
         media: vec![],
         changed: false,
+        notes: Vec::new(),
     };
     let mut warnings = Vec::new();
     build_publish(&job, "test", &edited, &mut warnings).unwrap();
@@ -624,6 +733,7 @@ fn process(
 ) -> Res<Outcome> {
     let loaded = load(path)?;
     let edited = edit(job, &loaded)?;
+    warnings.extend(edited.notes.iter().cloned());
     let name = output_name(path);
     let outcome = if edited.changed {
         Outcome::Changed

@@ -36,6 +36,8 @@ pub struct PublishProgress {
     pub phase: PublishPhase,
     /// The whole publish, `0.0..=1.0`, weighted by bytes; never goes down.
     pub fraction: f32,
+    /// This file was taken from the cache instead of being encoded.
+    pub cached: bool,
 }
 
 /// Share of the zip in the whole publish, per byte, against one byte to re-encode. Zipping is
@@ -102,6 +104,30 @@ impl<'a> Tracker<'a> {
         current: Option<&str>,
         local: f64,
     ) {
+        self.report_inner(phase, done_files, total_files, current, local, false);
+    }
+
+    /// Report a file finished from the cache, with no encoding behind it.
+    pub(crate) fn report_cached(
+        &self,
+        phase: PublishPhase,
+        done_files: usize,
+        total_files: usize,
+        current: Option<&str>,
+        local: f64,
+    ) {
+        self.report_inner(phase, done_files, total_files, current, local, true);
+    }
+
+    fn report_inner(
+        &self,
+        phase: PublishPhase,
+        done_files: usize,
+        total_files: usize,
+        current: Option<&str>,
+        local: f64,
+        cached: bool,
+    ) {
         let Some(progress) = self.progress else {
             return;
         };
@@ -124,6 +150,7 @@ impl<'a> Tracker<'a> {
             current: current.map(str::to_owned),
             phase,
             fraction,
+            cached,
         });
     }
 }
