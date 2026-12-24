@@ -4,7 +4,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
-- Four built-in slide designs (cover, side title, two cards, picture edge), drawn from the course theme: scripts and agents can give a slide one, or start a new slide on one, with `builtin:<key>`, and `design.list` names them.
+- Twenty built-in slide designs (titles, sections, content, columns, pictures, quotes and numbers, steps and closing), drawn from the course theme, mirrored for right-to-left courses and redrawn when the theme changes unless you have edited them: scripts and agents can give a slide one, or start a new slide on one, with `builtin:<key>`, and `design.list` names them. A picture picked for a place that reaches the edges of the slide now fills it.
 - The accessibility check now measures text contrast against the shapes and pictures a slide master draws behind it, not only the slide colour.
 - Applying a slide layout now moves the slide's title, text, pictures and videos into the layout's places without losing anything: what has no place stays where it was (and the editor says how many), pictures are never stretched, and it undoes in one step; scripts and agents can use `slide.set_design` and `slide.design_fit`.
 - Picking a theme or a theme font pair now changes the whole course, not only the theme settings: everything drawn in the old theme's colours and fonts takes the new ones in one undo step, text that would become hard to read switches to the theme's text or background colour, and your own colours, fonts and pictures stay. The same is available as `theme.apply` from the command line and over MCP.

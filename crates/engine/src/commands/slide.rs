@@ -1863,6 +1863,19 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
     if let Some(ref mut kind) = supplied {
         super::object::normalize_slider_handle_size(kind);
     }
+    // The picture's own size, which the engine cannot read, to fill a full-bleed place.
+    let ratio = match opt::<[f32; 2]>(C, p, "size")? {
+        None => None,
+        Some([w, h]) if w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 => {
+            Some(w / h).filter(|r| r.is_finite() && *r > 0.0)
+        }
+        Some(_) => {
+            return Err(bad(
+                C,
+                "`size` must be a positive finite [width, height] pair",
+            ));
+        }
+    };
     let (master_id, slide_title) = {
         let slide = s
             .course
@@ -2093,6 +2106,22 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
             }
         },
     };
+    let mut kind = kind;
+    // A place that gives its text a spacing (a built-in design) passes it on.
+    if let (
+        ObjectKind::Text {
+            text, paragraphs, ..
+        },
+        ObjectKind::Text {
+            paragraphs: given, ..
+        },
+    ) = (&mut kind, &placeholder.kind)
+        && paragraphs.is_empty()
+        && let Some(first) = given.first()
+    {
+        *paragraphs = vec![first.clone(); text.split('\n').count()];
+    }
+    let slide_size = s.course.slide_size;
     let follow_before = TitleFollowBefore::capture(&s.course, &sid);
     let slide = slide_mut(s, &sid)?;
     slide.objects.push(Object {
@@ -2128,6 +2157,12 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
         editor_hidden: false,
         stretch: false,
     });
+    if ratio.is_some()
+        && let Some(object) = slide.objects.last_mut()
+    {
+        super::design::place_media(object, placeholder.frame, slide_size, ratio);
+    }
+    super::builtin_designs::order_by_places(&mut s.course, &sid);
     if let Some(follow) = follow_before {
         follow.apply(&mut s.course, &sid, &id);
     }

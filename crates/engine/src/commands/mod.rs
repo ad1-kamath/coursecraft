@@ -38,6 +38,7 @@ use question::{
 #[cfg(test)]
 pub(crate) use state_checks::validate_state_def;
 mod slide;
+pub use builtin_designs::apply_theme;
 pub(crate) use slide::{blank_master, build_standard_layouts, propagate_master_placeholder_edits};
 mod spotlight;
 use slide::{
@@ -792,7 +793,7 @@ static REGISTRY: &[Command] = &[
         label: "Fill master placeholder",
         menu: "",
         shortcut: None,
-        params: r#"{"slide": id, "placeholder": id, "kind"?: ObjectKind}"#,
+        params: r#"{"slide": id, "placeholder": id, "kind"?: ObjectKind, "size"?: [width, height]}"#,
         mutates: true,
         scope: UndoScope::SingleSlide,
         slide_validation: true,

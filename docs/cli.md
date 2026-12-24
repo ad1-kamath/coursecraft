@@ -348,7 +348,7 @@ slide.set_design     -                        -          {"slides": id[], "desig
 slide.design_fit     -                        -          {"slide": id, "design"?: id|"builtin:<key>"}
 design.list          -                        -          {}
 slide.reset_to_master -                        -          {"slide": id}
-slide.fill_placeholder -                        -          {"slide": id, "placeholder": id, "kind"?: ObjectKind}
+slide.fill_placeholder -                        -          {"slide": id, "placeholder": id, "kind"?: ObjectKind, "size"?: [width, height]}
 slide.hide_placeholder -                        -          {"slide": id, "placeholder": id}
 slide.restore_placeholders -                    -          {"slide": id, "placeholder"?: id}
 bank.create          -                        -          {"title"?: string}

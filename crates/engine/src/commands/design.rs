@@ -131,7 +131,12 @@ fn uncrop_full_bleed(object: &mut Object, old_place: Rect, slide: Size, natural:
 
 /// Move a picture or video into `place`. Returns whether it is a picture in a full-bleed
 /// place whose proportions are unknown, so it could only be fitted inside.
-fn place_media(object: &mut Object, place: Rect, slide: Size, natural: Option<f32>) -> bool {
+pub(super) fn place_media(
+    object: &mut Object,
+    place: Rect,
+    slide: Size,
+    natural: Option<f32>,
+) -> bool {
     let is_picture = matches!(object.kind, ObjectKind::Image { .. });
     if !is_picture || !is_full_bleed(place, slide) {
         let frame = fitted_frame(object, place);
@@ -362,6 +367,7 @@ fn apply_design(
         slide_mut(s, sid)?.title_from_slide = None;
     }
     apply_layout_to_question(&mut s.course, sid, false, false);
+    builtin_designs::order_by_places(&mut s.course, sid);
     super::spotlight::sync_frames(slide_mut(s, sid)?);
     Ok(Changed {
         stayed: fit.leftovers.clone(),

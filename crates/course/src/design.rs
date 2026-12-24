@@ -297,6 +297,50 @@ fn title_of<'a>(
         })
 }
 
+/// Whether layout `id` is a built-in slide design, whose places are declared in reading order.
+fn is_design_layout(id: &str) -> bool {
+    id.starts_with("design-")
+}
+
+/// Places of a built-in design that take other text only when nothing else is left.
+fn is_side_place(id: &str) -> bool {
+    matches!(id, "number" | "name" | "next")
+        || id.starts_with("heading")
+        || id.starts_with("caption")
+}
+
+/// Indices of `wanted` in the order they are read: by position, or as the slide's built-in
+/// design says.
+fn content_order(course: &Course, slide: &Slide, wanted: &[&Object], rtl: bool) -> Vec<usize> {
+    let mut order = reading_order(wanted, rtl);
+    if let Some(master) = slide.master.as_deref().filter(|m| is_design_layout(m)) {
+        let now = course.design_places(master);
+        order.sort_by_key(|&i| {
+            wanted
+                .get(i)
+                .and_then(|o| {
+                    now.iter().position(|p| {
+                        p.placeholder
+                            .and_then(|k| slide.place_filler(&p.id, k))
+                            .is_some_and(|f| f.id == o.id)
+                    })
+                })
+                .unwrap_or(usize::MAX)
+        });
+    }
+    order
+}
+
+/// Indices of `places` in the order content takes them.
+fn target_order(places: &[&Object], built_in: bool, rtl: bool) -> Vec<usize> {
+    if !built_in {
+        return reading_order(places, rtl);
+    }
+    let mut all: Vec<usize> = (0..places.len()).collect();
+    all.sort_by_key(|&i| places.get(i).is_some_and(|p| is_side_place(&p.id)));
+    all
+}
+
 /// What layout `design` would do with `slide`'s content. `None` when `design` is not a
 /// layout. Pure: changes nothing.
 #[must_use]
@@ -455,8 +499,9 @@ pub fn design_fit(course: &Course, slide: &Slide, design: &str) -> Option<Fit> {
             .language
             .as_deref()
             .is_some_and(language_is_right_to_left);
-        let order = reading_order(&wanted, rtl);
-        let place_order = reading_order(&places, rtl);
+        let order = content_order(course, slide, &wanted, rtl);
+        let built_in = is_design_layout(design);
+        let place_order = target_order(&places, built_in, rtl);
         for exact in [true, false] {
             for o in order.iter().filter_map(|&i| wanted.get(i).copied()) {
                 if done.contains(o.id.as_str()) {
@@ -474,8 +519,10 @@ pub fn design_fit(course: &Course, slide: &Slide, design: &str) -> Option<Fit> {
                     .iter()
                     .filter_map(|&i| places.get(i).copied())
                     .find(|p| {
-                        p.placeholder == Some(target)
-                            && target.matches_kind(&o.kind)
+                        let either = built_in && kind == ContentKind::Text;
+                        (p.placeholder == Some(target)
+                            || (either && p.placeholder == Some(PlaceholderKind::Content)))
+                            && p.placeholder.is_some_and(|k| k.matches_kind(&o.kind))
                             && !taken.contains(p.id.as_str())
                     });
                 if let Some(p) = place {

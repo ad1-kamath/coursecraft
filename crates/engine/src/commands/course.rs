@@ -7,8 +7,8 @@ use coursecraft_course::{
     Location, MAX_FONT_FACES, MAX_FONT_FAMILY_CHARS, MAX_PLAYER_PRESET_BYTES, Object, ObjectKind,
     PLAYER_PRESET_VERSION, Paragraph, PlayerPreset, QuizSettings, QuizTracking, Rect, Slide,
     SlidesViewedTracking, StateExtraKind, StringTarget, TextRun, TextStyle, Theme, Value,
-    VariableDef, apply_theme, course_string_locations, find_in_course, normalize_hex,
-    replace_in_target, string_mut,
+    VariableDef, course_string_locations, find_in_course, normalize_hex, replace_in_target,
+    string_mut,
 };
 use serde_json::{Value as Json, json};
 
@@ -950,8 +950,8 @@ pub(super) fn theme_apply(s: &mut Session, p: &Json) -> Result<Json> {
     obj(C, p)?;
     let was_valid = s.is_playable();
     let theme = theme_from_params(&s.course, p)?;
-    let (course, report) =
-        apply_theme(&s.course, &theme).map_err(|e| EngineError::Invalid(format!("{C}: {e}")))?;
+    let (course, report) = super::builtin_designs::apply_theme(&s.course, &theme)
+        .map_err(|e| EngineError::Invalid(format!("{C}: {e}")))?;
     s.course = course;
     keep_valid(s, was_valid)?;
     Ok(json!({

@@ -100,7 +100,7 @@ pub use named_styles::{
     clear_run_look, is_builtin_text_style, style_link, style_of_text_box, text_style_by_id,
 };
 pub use recolor::{RecolorError, count_color_uses, normalize_hex, recolor_course, same_rgb};
-pub use retheme::{ThemeReport, apply_theme};
+pub use retheme::{ThemeReport, apply_theme, apply_theme_with};
 pub use transcript::{
     MAX_TRANSCRIPT_BYTES, MAX_TRANSCRIPT_WORDS, MAX_WORD_CHARS, SentenceSpan,
     TRANSCRIPT_SCHEMA_VERSION, TRANSCRIPT_SIDECAR_SUFFIX, Transcript, TranscriptError,

@@ -39,7 +39,7 @@ use crate::delta::{
     CourseDelta, CourseHeaderPatch, CourseHeaderSnapshot, SlideDelta, SlideLoc, UndoScope,
     slide_at, slide_at_mut,
 };
-pub use commands::{apply_count as feedback_apply_count, registry};
+pub use commands::{apply_count as feedback_apply_count, apply_theme, registry};
 
 /// Undo steps kept per session.
 pub const MAX_HISTORY: usize = 200;
@@ -1209,6 +1209,8 @@ mod m110_s1_tests;
 mod m110_s2_tests;
 #[cfg(test)]
 mod m110_s3_tests;
+#[cfg(test)]
+mod m110_s4_tests;
 #[cfg(test)]
 mod m27_all_commands_undo_tests;
 #[cfg(test)]

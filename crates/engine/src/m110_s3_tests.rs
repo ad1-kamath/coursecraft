@@ -6,7 +6,28 @@ use serde_json::{Value, json};
 
 use crate::Session;
 
-const KEYS: [&str; 4] = ["cover-block", "margin-title", "two-cards", "picture-edge"];
+const KEYS: [&str; 20] = [
+    "cover-block",
+    "cover-band",
+    "cover-type",
+    "section-fill",
+    "section-number",
+    "margin-title",
+    "text-panel",
+    "two-cards",
+    "three-cards",
+    "two-columns",
+    "compare",
+    "picture-edge",
+    "picture-top",
+    "picture-full",
+    "picture-pair",
+    "quote",
+    "big-number",
+    "steps-three",
+    "steps-four",
+    "closing",
+];
 
 fn run(s: &mut Session, id: &str, params: Value) -> Value {
     s.execute(id, &params)
@@ -297,8 +318,13 @@ fn m110_s3_places_stay_on_the_slide_and_apart_at_every_size() {
             let places = places(l);
             for (i, a) in places.iter().enumerate() {
                 for b in places.iter().skip(i + 1) {
+                    // The full-picture design puts its title and text over the picture.
+                    let over_picture = id.ends_with("picture-full")
+                        && [a, b]
+                            .iter()
+                            .any(|p| p.placeholder == Some(PlaceholderKind::Picture));
                     assert!(
-                        !overlaps(a.frame, b.frame),
+                        over_picture || !overlaps(a.frame, b.frame),
                         "{w}x{h} {id} {} {}",
                         a.id,
                         b.id
@@ -383,15 +409,20 @@ fn m110_s3_a_theme_with_unset_slots_still_gives_readable_text() {
             let ObjectKind::Text { style, .. } = &place.kind else {
                 continue;
             };
-            let under: Option<&Color> = l
-                .objects
-                .iter()
-                .filter(|o| contains(o.frame, place.frame))
-                .filter_map(|o| match &o.kind {
-                    ObjectKind::Shape { fill, .. } => Some(fill),
-                    _ => None,
-                })
-                .next_back();
+            let own = match &place.kind {
+                ObjectKind::Text { fill, .. } => fill.as_ref(),
+                _ => None,
+            };
+            let under: Option<&Color> = own.or_else(|| {
+                l.objects
+                    .iter()
+                    .filter(|o| contains(o.frame, place.frame))
+                    .filter_map(|o| match &o.kind {
+                        ObjectKind::Shape { fill, .. } => Some(fill),
+                        _ => None,
+                    })
+                    .next_back()
+            });
             let under = under.unwrap_or_else(|| s.course.slide_background(l));
             let ratio = contrast_ratio(
                 parse_color(&style.color).expect("text"),
@@ -412,7 +443,8 @@ fn m110_s3_the_list_counts_each_designs_places_and_changes_nothing() {
     assert_eq!(keys, KEYS);
     assert_eq!(list[0]["group"], "Titles");
     assert_eq!(list[0]["places"]["picture"], 1);
-    assert_eq!(list[2]["places"]["content"], 2);
-    assert_eq!(list[2]["places"]["title"], 1);
+    assert_eq!(list[7]["key"], "two-cards");
+    assert_eq!(list[7]["places"]["content"], 2);
+    assert_eq!(list[7]["places"]["title"], 1);
     assert_eq!(json_of(&s), before);
 }

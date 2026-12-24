@@ -299,6 +299,19 @@ fn all_slides(course: &Course) -> impl Iterator<Item = &Slide> {
 /// # Errors
 /// [`RecolorError::Round`] when the course cannot be written out and read back.
 pub fn apply_theme(course: &Course, theme: &Theme) -> Result<(Course, ThemeReport), RecolorError> {
+    apply_theme_with(course, theme, |_, _| {})
+}
+
+/// [`apply_theme`], with `redraw` called on the old course and the recoloured one before text
+/// that became hard to read is fixed.
+///
+/// # Errors
+/// As [`apply_theme`].
+pub fn apply_theme_with(
+    course: &Course,
+    theme: &Theme,
+    redraw: impl FnOnce(&Course, &mut Course),
+) -> Result<(Course, ThemeReport), RecolorError> {
     let old = &course.theme;
     let mut out = course.clone();
     out.theme = theme.clone();
@@ -359,6 +372,7 @@ pub fn apply_theme(course: &Course, theme: &Theme) -> Result<(Course, ThemeRepor
 
     let mut mapped: Course = serde_json::from_value(value).map_err(round)?;
     mapped.theme = theme.clone();
+    redraw(course, &mut mapped);
     if colors {
         report.changed = report
             .changed

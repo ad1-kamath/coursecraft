@@ -314,7 +314,7 @@ impl HoverPreviewState {
             .is_some_and(|c| c.key == key && c.revision == revision && c.slide_id == slide_id);
         if !fresh {
             let theme = hovered_theme(&course.theme, target)?;
-            let themed = coursecraft_course::apply_theme(&only_slide(course, slide_id), &theme)
+            let themed = coursecraft_engine::apply_theme(&only_slide(course, slide_id), &theme)
                 .ok()
                 .map(|(course, _)| Arc::new(course));
             self.themed = Some(ThemedCache {

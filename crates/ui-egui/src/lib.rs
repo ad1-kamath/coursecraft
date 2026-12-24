@@ -465,6 +465,8 @@ mod m110_s2_tests;
 #[cfg(test)]
 mod m110_s3_tests;
 #[cfg(test)]
+mod m110_s4_tests;
+#[cfg(test)]
 mod m42_course_map_tests;
 #[cfg(test)]
 mod m42_path_options_tests;
@@ -2588,14 +2590,27 @@ impl Editor {
         placeholder: &str,
         kind: serde_json::Value,
     ) -> bool {
-        let Some(filled) = self.run(
-            "slide.fill_placeholder",
-            serde_json::json!({
-                "slide": slide_id,
-                "placeholder": placeholder,
-                "kind": kind,
-            }),
-        ) else {
+        let mut params = serde_json::json!({
+            "slide": slide_id,
+            "placeholder": placeholder,
+            "kind": kind,
+        });
+        // A picture's size lets a place that reaches the slide's edges be filled edge to edge.
+        if let Some(src) = kind
+            .get("type")
+            .and_then(Json::as_str)
+            .filter(|t| *t == "image")
+            .and_then(|_| kind.get("src"))
+            .and_then(Json::as_str)
+            && let Some((w, h)) = self.natural_image_size(src)
+            && w.is_finite()
+            && h.is_finite()
+            && w > 0.0
+            && h > 0.0
+        {
+            params["size"] = serde_json::json!([w, h]);
+        }
+        let Some(filled) = self.run("slide.fill_placeholder", params) else {
             return false;
         };
         self.ui.placeholder_choice = None;
