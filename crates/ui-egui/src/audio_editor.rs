@@ -629,7 +629,9 @@ pub fn show_audio_editor_window(editor: &mut Editor, ctx: &egui::Context) {
 
             dialog.footer(|ui| {
                 let state = &editor.ui.audio_editor;
-                let can_save = !state.edits.is_empty() && state.original_pcm.is_some();
+                let has_changes =
+                    !state.edits.is_empty() || state.trim.is_some() || !state.cuts.is_empty();
+                let can_save = has_changes && state.original_pcm.is_some();
                 let disabled_reason = if state.original_pcm.is_none() {
                     tl!("No audio loaded")
                 } else {
@@ -845,11 +847,93 @@ pub(crate) fn prepare_retimed_assets(
     (caption_asset, sidecar_asset)
 }
 
+/// Clear a clip's non-destructive trim and cuts in one undo step when
+/// the author undid every seeded edit inside the Audio or Video Editor
+/// and clicked Save, keeping the original file, cues and captions intact.
+pub(crate) fn clear_opened_trim_and_cuts(
+    editor: &mut Editor,
+    slide_id: &str,
+    object_id: &str,
+    opened_trim: Option<Trim>,
+    opened_cuts: &[MediaCut],
+    file_duration_ms: Option<u64>,
+) -> Result<(), String> {
+    if !editor_clip_unchanged(editor, slide_id, object_id, opened_trim, opened_cuts) {
+        return Err(
+            tl!(
+                "This clip changed since the editor opened. Your edits are kept here; close the editor and reopen it to save them."
+            )
+            .to_owned(),
+        );
+    }
+    let mut steps: Vec<(String, serde_json::Value)> = Vec::new();
+    if !opened_cuts.is_empty() {
+        let mut params = serde_json::json!({
+            "slide": slide_id,
+            "object": object_id,
+        });
+        if let Some(dur) = file_duration_ms.filter(|&d| d > 0)
+            && let Some(obj) = params.as_object_mut()
+        {
+            obj.insert("file_duration_ms".to_owned(), serde_json::json!(dur));
+        }
+        steps.push(("media.clear_cuts".to_owned(), params));
+    }
+    if opened_trim.is_some() {
+        let mut params = serde_json::json!({
+            "slide": slide_id,
+            "object": object_id,
+            "trim": serde_json::Value::Null,
+        });
+        if let Some(dur) = file_duration_ms.filter(|&d| d > 0)
+            && let Some(obj) = params.as_object_mut()
+        {
+            obj.insert("file_duration_ms".to_owned(), serde_json::json!(dur));
+        }
+        steps.push(("media.set_trim".to_owned(), params));
+    }
+    if steps.is_empty() {
+        return Ok(());
+    }
+    if editor.run_batch(&steps).is_none() {
+        let msg = editor
+            .ui
+            .last_error
+            .as_ref()
+            .map(|(m, _)| m.clone())
+            .unwrap_or_else(|| tl!("Could not save edits.").to_owned());
+        return Err(msg);
+    }
+    Ok(())
+}
+
 /// Save the edited audio as a new media asset and apply it with one
 /// `media.apply_edits` engine command, preserving `original_src` for undo.
 pub fn save_audio_editor(editor: &mut Editor) -> bool {
     if editor.ui.audio_editor.edits.is_empty() {
+        if editor.ui.audio_editor.trim.is_none() && editor.ui.audio_editor.cuts.is_empty() {
+            close_audio_editor(editor);
+            return true;
+        }
+        editor.ui.audio_editor.stop_playback();
+        let slide_id = editor.ui.audio_editor.slide_id.clone();
+        let object_id = editor.ui.audio_editor.object_id.clone();
+        let opened_trim = editor.ui.audio_editor.trim;
+        let opened_cuts = editor.ui.audio_editor.cuts.clone();
+        let duration_ms = original_duration_ms(editor.ui.audio_editor.original_pcm.as_ref());
+        if let Err(msg) = clear_opened_trim_and_cuts(
+            editor,
+            &slide_id,
+            &object_id,
+            opened_trim,
+            &opened_cuts,
+            duration_ms,
+        ) {
+            editor.ui.audio_editor.error = Some(msg);
+            return false;
+        }
         close_audio_editor(editor);
+        editor.set_status(tl!("Audio edits saved"));
         return true;
     }
 

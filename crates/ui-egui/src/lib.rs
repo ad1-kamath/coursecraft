@@ -1871,6 +1871,9 @@ impl Editor {
         self.audio_durations.remove(src);
         // A decode of the old bytes may still be running: drop it and start over.
         self.audio_analysis_jobs.remove(src);
+        if let Ok(mut map) = self.video_durations.lock() {
+            map.remove(src);
+        }
         self.ensure_audio_waveform(src);
         self.mark_media_changed();
         // Removed parts, trim and split points belonged to the old
@@ -1878,12 +1881,14 @@ impl Editor {
         // length, and say so.
         self.ui.last_fit_note = self.fit_replaced_file_to_length(src, bytes);
         if let Some(note) = self.ui.last_fit_note.as_deref() {
-            self.set_status(format!(
-                "Replaced “{src}”. {note} File operations are not undoable."
+            self.set_status(craft_i18n::fmt(
+                tl!("Replaced “{src}”. {note} File operations are not undoable."),
+                &[("src", &craft_i18n::ltr(src)), ("note", note)],
             ));
         } else {
-            self.set_status(format!(
-                "Replaced “{src}”. File operations are not undoable."
+            self.set_status(craft_i18n::fmt(
+                tl!("Replaced “{src}”. File operations are not undoable."),
+                &[("src", &craft_i18n::ltr(src))],
             ));
         }
         if let Some(shrunk) = shrunk.as_ref() {

@@ -329,6 +329,16 @@ fn huntm109_a_leading_cut_edge_right_restores_removed_media() {
             edge: MediaEdge::Start
         })
     );
+    h.press(Key::ArrowLeft, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(
+        vid_cuts(&h),
+        vec![MediaCut {
+            start_ms: 0,
+            end_ms: 2000
+        }],
+        "Left at window start stays at 0"
+    );
     h.press(Key::ArrowRight, Modifiers::NONE);
     h.idle_frame();
     assert_eq!(
@@ -338,6 +348,16 @@ fn huntm109_a_leading_cut_edge_right_restores_removed_media() {
             end_ms: 2000
         }],
         "Right on the start edge moves it right 100 ms"
+    );
+    h.press(Key::ArrowLeft, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(
+        vid_cuts(&h),
+        vec![MediaCut {
+            start_ms: 0,
+            end_ms: 2000
+        }],
+        "Left returns the leading cut start edge to 0"
     );
 }
 
@@ -391,6 +411,27 @@ fn huntm109_a_trailing_cut_edge_right_restores_removed_media() {
             end_ms: 10000
         }],
         "Right on the end edge at the file end cannot restore the removed tail"
+    );
+    assert_eq!(vid_trim(&h), None);
+    h.press(Key::ArrowLeft, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(
+        vid_cuts(&h),
+        vec![MediaCut {
+            start_ms: 5000,
+            end_ms: 9900
+        }],
+        "Left on the trailing end edge moves it left 100 ms"
+    );
+    h.press(Key::ArrowRight, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(
+        vid_cuts(&h),
+        vec![MediaCut {
+            start_ms: 5000,
+            end_ms: 10000
+        }],
+        "Right returns the trailing cut end edge to 10000"
     );
     assert_eq!(vid_trim(&h), None);
 }

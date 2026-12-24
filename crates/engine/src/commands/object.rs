@@ -5951,13 +5951,13 @@ pub(super) fn media_restore(s: &mut Session, p: &Json) -> Result<Json> {
                 continue;
             }
             if asked_start <= map.window_start_ms() && cut.start_ms < map.window_start_ms() {
-                restored.start_ms = cut.start_ms;
+                restored.start_ms = restored.start_ms.min(cut.start_ms);
             }
             if let Some(window_end_ms) = map.window_end_ms()
                 && asked_end >= window_end_ms
                 && cut.end_ms > window_end_ms
             {
-                restored.end_ms = cut.end_ms;
+                restored.end_ms = restored.end_ms.max(cut.end_ms);
             }
         }
         let mut cuts: Vec<MediaCut> = Vec::new();

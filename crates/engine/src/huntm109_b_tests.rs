@@ -629,3 +629,76 @@ fn huntm109_b_set_media_replacing_the_file_keeps_cues_and_reports_past_end() {
     assert_eq!(out["kept_cues"], json!(2));
     assert!(out.get("cues_past_end").is_none(), "{out}");
 }
+
+#[test]
+fn huntm109_b_restore_expands_across_multiple_cuts_outside_trim_window() {
+    // Left-edge case: trim [1000, 5000), stored cuts [[0, 400), [500, 2000)].
+    let mut s = Session::blank("Hunt B restore multi left");
+    s.execute(
+        "object.add",
+        &json!({
+            "slide": "slide1",
+            "id": "vid1",
+            "kind": {
+                "type": "video",
+                "src": "media/clip.mp4",
+                "trim": { "start_ms": 1000, "end_ms": 5000 },
+                "cuts": [
+                    { "start_ms": 0, "end_ms": 400 },
+                    { "start_ms": 500, "end_ms": 2000 }
+                ]
+            },
+            "frame": { "x": 0, "y": 0, "w": 320, "h": 180 }
+        }),
+    )
+    .expect("add video");
+    s.execute(
+        "media.restore",
+        &json!({
+            "slide": "slide1", "object": "vid1",
+            "start_ms": 0, "end_ms": 5000,
+            "file_duration_ms": 10000
+        }),
+    )
+    .expect("restore [0, 5000)");
+    assert!(
+        clip(&s, "slide1", "vid1").1.is_empty(),
+        "both pre-window cuts inside [0, 5000) must be restored: {:?}",
+        clip(&s, "slide1", "vid1").1
+    );
+
+    // Right-edge case: trim [1000, 5000), stored cuts [[4000, 6000), [7000, 8000)].
+    let mut s2 = Session::blank("Hunt B restore multi right");
+    s2.execute(
+        "object.add",
+        &json!({
+            "slide": "slide1",
+            "id": "vid1",
+            "kind": {
+                "type": "video",
+                "src": "media/clip.mp4",
+                "trim": { "start_ms": 1000, "end_ms": 5000 },
+                "cuts": [
+                    { "start_ms": 4000, "end_ms": 6000 },
+                    { "start_ms": 7000, "end_ms": 8000 }
+                ]
+            },
+            "frame": { "x": 0, "y": 0, "w": 320, "h": 180 }
+        }),
+    )
+    .expect("add video");
+    s2.execute(
+        "media.restore",
+        &json!({
+            "slide": "slide1", "object": "vid1",
+            "start_ms": 4000, "end_ms": 10000,
+            "file_duration_ms": 10000
+        }),
+    )
+    .expect("restore [4000, 10000)");
+    assert!(
+        clip(&s2, "slide1", "vid1").1.is_empty(),
+        "both post-window cuts inside [4000, 10000) must be restored: {:?}",
+        clip(&s2, "slide1", "vid1").1
+    );
+}

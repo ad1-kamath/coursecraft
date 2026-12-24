@@ -982,7 +982,28 @@ pub fn start_video_save(editor: &mut Editor) -> bool {
         return false;
     }
     if state.edits.is_empty() {
+        if state.trim.is_none() && state.cuts.is_empty() {
+            close_video_editor(editor);
+            return true;
+        }
+        let slide_id = state.slide_id.clone();
+        let object_id = state.object_id.clone();
+        let opened_trim = state.trim;
+        let opened_cuts = state.cuts.clone();
+        let duration_ms = (state.original_duration_ms > 0).then_some(state.original_duration_ms);
+        if let Err(msg) = crate::audio_editor::clear_opened_trim_and_cuts(
+            editor,
+            &slide_id,
+            &object_id,
+            opened_trim,
+            &opened_cuts,
+            duration_ms,
+        ) {
+            editor.ui.video_editor.error = Some(msg);
+            return false;
+        }
         close_video_editor(editor);
+        editor.set_status(tl!("Video edits saved"));
         return true;
     }
 
@@ -2075,7 +2096,8 @@ fn draw_footer(ui: &mut Ui, state: &VideoEditorState, actions: &mut WindowAction
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    let can_save = !state.edits.is_empty() && state.original_duration_ms > 0;
+    let can_save = (!state.edits.is_empty() || state.trim.is_some() || !state.cuts.is_empty())
+        && state.original_duration_ms > 0;
     #[cfg(target_arch = "wasm32")]
     let can_save = false;
     let disabled_reason = if cfg!(target_arch = "wasm32") {

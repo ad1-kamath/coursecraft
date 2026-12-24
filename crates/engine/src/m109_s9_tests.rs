@@ -622,3 +622,42 @@ fn m109_b3_fit_to_file_reaches_layers_masters_and_banks() {
     assert_eq!(count_cuts(&s, "slide1", "lay1"), 0);
     assert_eq!(count_cuts(&s, &master_id, "mst1"), 0);
 }
+
+#[test]
+fn m109_b3_apply_edits_trailing_silence_extends_matching_bar() {
+    let mut s = Session::blank("M109 B3 Trailing Silence");
+    s.execute(
+        "slide.set_duration",
+        &json!({ "slide": "slide1", "ms": 20000 }),
+    )
+    .expect("set duration");
+    s.execute(
+        "object.add",
+        &json!({
+            "slide": "slide1",
+            "id": "aud1",
+            "kind": { "type": "audio", "src": "media/note.wav" },
+            "frame": { "x": 0, "y": 0, "w": 48, "h": 48 },
+            "timing": { "start_ms": 0, "end_ms": 10000 }
+        }),
+    )
+    .expect("add audio");
+    s.execute(
+        "media.apply_edits",
+        &json!({
+            "slide": "slide1",
+            "object": "aud1",
+            "src": "media/note-edit-1.wav",
+            "duration_ms": 10000,
+            "edits": [{ "op": "insert_silence", "at_ms": 10000, "duration_ms": 2000 }]
+        }),
+    )
+    .expect("apply trailing silence");
+    let slide = s.course.slide("slide1").expect("slide");
+    let (obj, _) = slide.object("aud1").expect("audio");
+    assert_eq!(
+        obj.timing.end_ms,
+        Some(12_000),
+        "trailing silence must extend a matching bar from 10000 to 12000"
+    );
+}

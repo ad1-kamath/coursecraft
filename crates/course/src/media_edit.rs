@@ -254,6 +254,7 @@ impl EditSegment {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditTimeMap {
     segments: Vec<EditSegment>,
+    output_len: Option<u64>,
 }
 
 impl EditTimeMap {
@@ -261,15 +262,21 @@ impl EditTimeMap {
     /// milliseconds (`None` keeps the tail open-ended).
     #[must_use]
     pub fn new(edits: &[MediaEdit], duration_ms: Option<u64>) -> Self {
+        let clamped_dur = duration_ms.map(|d| d.min(MAX_MEDIA_EDIT_DURATION_MS));
         let mut segments = vec![EditSegment {
             src_start_ms: 0,
-            src_end_ms: duration_ms.map(|d| d.min(MAX_MEDIA_EDIT_DURATION_MS)),
+            src_end_ms: clamped_dur,
             dst_start_ms: 0,
         }];
+        let mut output_len = clamped_dur;
         for edit in edits {
             segments = apply_edit_to_segments(&segments, edit);
+            output_len = apply_edit_to_output_len(output_len, edit);
         }
-        Self { segments }
+        Self {
+            segments,
+            output_len,
+        }
     }
 
     /// The kept pieces, in file order.
@@ -281,10 +288,7 @@ impl EditTimeMap {
     /// Length of the rendered file, or `None` when it is open-ended.
     #[must_use]
     pub fn output_length_ms(&self) -> Option<u64> {
-        match self.segments.last() {
-            None => Some(0),
-            Some(last) => last.dst_end_ms(),
-        }
+        self.output_len
     }
 
     /// Whether the edits change any time (a kept, cut or inserted range).
@@ -511,6 +515,53 @@ fn apply_edit_to_segments(segments: &[EditSegment], edit: &MediaEdit) -> Vec<Edi
     }
 }
 
+/// Update the running rendered length across one structural edit so
+/// trailing `InsertSilence` and `KeepRange` inside inserted silence are
+/// accounted for even when no source segment spans them.
+fn apply_edit_to_output_len(output_len: Option<u64>, edit: &MediaEdit) -> Option<u64> {
+    match *edit {
+        MediaEdit::KeepRange { start_ms, end_ms } => {
+            if end_ms <= start_ms {
+                return output_len;
+            }
+            match output_len {
+                Some(cur) => {
+                    let eff_start = start_ms.min(cur);
+                    let eff_end = end_ms.min(cur);
+                    Some(eff_end.saturating_sub(eff_start))
+                }
+                None => Some(end_ms.saturating_sub(start_ms)),
+            }
+        }
+        MediaEdit::CutRange { start_ms, end_ms } => {
+            if end_ms <= start_ms {
+                return output_len;
+            }
+            output_len.map(|cur| {
+                let eff_start = start_ms.min(cur);
+                let eff_end = end_ms.min(cur);
+                cur.saturating_sub(eff_end.saturating_sub(eff_start))
+            })
+        }
+        MediaEdit::InsertSilence { at_ms, duration_ms } => {
+            if duration_ms == 0 {
+                return output_len;
+            }
+            output_len.map(|cur| {
+                if at_ms <= cur {
+                    cur.saturating_add(duration_ms)
+                } else {
+                    cur
+                }
+            })
+        }
+        MediaEdit::FadeIn { .. }
+        | MediaEdit::FadeOut { .. }
+        | MediaEdit::Volume { .. }
+        | MediaEdit::Crop { .. } => output_len,
+    }
+}
+
 fn check_crop(rect: CropRect, index: usize) -> Result<(), String> {
     let values = [rect.x, rect.y, rect.w, rect.h];
     if !values.iter().all(|v| v.is_finite()) {
@@ -657,5 +708,71 @@ mod tests {
         );
         let through_map = String::from_utf8_lossy(&crate::retime_webvtt(vtt, &map)).into_owned();
         assert_eq!(through_map, through_edits);
+    }
+
+    #[test]
+    fn m109_b3_caption_retime_promotes_to_hours_past_60_minutes() {
+        let vtt = b"WEBVTT\n\n59:30.000 --> 59:45.000\nLate cue\n";
+        let edits = vec![MediaEdit::InsertSilence {
+            at_ms: 0,
+            duration_ms: 60_000,
+        }];
+        let shifted = crate::retime_webvtt_through_edits(vtt, &edits, Some(3_600_000));
+        let shifted_text = String::from_utf8_lossy(&shifted);
+        assert!(
+            shifted_text.contains("01:00:30.000 --> 01:00:45.000"),
+            "{shifted_text}"
+        );
+        // Round-trips cleanly through WebVTT parsing & retiming.
+        let round_trip = crate::retime_webvtt_through_edits(&shifted, &[], None);
+        assert_eq!(
+            String::from_utf8_lossy(&round_trip),
+            shifted_text,
+            "promoted hours timestamp must parse and round-trip cleanly"
+        );
+    }
+
+    #[test]
+    fn m109_b3_edit_map_trailing_silence_updates_output_length_and_transcript() {
+        let edits = vec![MediaEdit::InsertSilence {
+            at_ms: 10_000,
+            duration_ms: 2_000,
+        }];
+        let map = EditTimeMap::new(&edits, Some(10_000));
+        assert_eq!(map.output_length_ms(), Some(12_000));
+
+        // Keeping a range inside trailing inserted silence still has that range's length.
+        let keep_in_silence = EditTimeMap::new(
+            &[
+                MediaEdit::InsertSilence {
+                    at_ms: 10_000,
+                    duration_ms: 2_000,
+                },
+                MediaEdit::KeepRange {
+                    start_ms: 10_500,
+                    end_ms: 11_500,
+                },
+            ],
+            Some(10_000),
+        );
+        assert_eq!(keep_in_silence.output_length_ms(), Some(1_000));
+
+        let transcript = crate::Transcript {
+            schema_version: 1,
+            model: "m".to_owned(),
+            aligner: None,
+            language: "en".to_owned(),
+            duration_ms: 10_000,
+            words: vec![crate::TranscriptWord {
+                text: "hello".to_owned(),
+                start_ms: 1_000,
+                end_ms: 1_500,
+                confidence: Some(1.0),
+            }],
+        };
+        let retimed = crate::retime_transcript(&transcript, &map);
+        assert_eq!(retimed.duration_ms, 12_000);
+        assert_eq!(retimed.words.len(), 1);
+        assert_eq!(retimed.words[0].start_ms, 1_000);
     }
 }

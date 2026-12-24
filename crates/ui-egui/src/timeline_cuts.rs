@@ -1373,7 +1373,7 @@ fn clamped_edge_file_ms(
     wanted: u64,
 ) -> u64 {
     let map = info.clip_map();
-    let lo = match edge {
+    match edge {
         MediaEdge::Start => {
             let prev_end = map
                 .removed_parts()
@@ -1381,18 +1381,43 @@ fn clamped_edge_file_ms(
                 .filter(|cut| cut.end_ms <= removed.start_ms)
                 .map(|cut| cut.end_ms)
                 .max();
-            prev_end
-                .unwrap_or_else(|| map.window_start_ms())
-                .saturating_add(MIN_MEDIA_CUT_MS)
-                .min(removed.end_ms.saturating_sub(MIN_MEDIA_CUT_MS))
+            let hi = removed.end_ms.saturating_sub(MIN_MEDIA_CUT_MS);
+            let window_start = map.window_start_ms();
+            let can_touch_window_start = prev_end.is_none()
+                && map
+                    .kept_parts()
+                    .iter()
+                    .any(|part| part.start_ms >= removed.end_ms);
+            if can_touch_window_start {
+                if window_start > hi {
+                    return removed.start_ms;
+                }
+                let min_kept_edge = window_start.saturating_add(MIN_MEDIA_KEPT_MS);
+                if wanted <= window_start {
+                    return window_start;
+                }
+                if wanted < min_kept_edge {
+                    return if min_kept_edge <= hi
+                        && wanted.saturating_sub(window_start) >= MIN_MEDIA_KEPT_MS / 2
+                    {
+                        min_kept_edge
+                    } else {
+                        window_start
+                    };
+                }
+                if min_kept_edge > hi {
+                    return window_start;
+                }
+                return wanted.clamp(min_kept_edge, hi);
+            }
+            let lo = prev_end
+                .unwrap_or(window_start)
+                .saturating_add(MIN_MEDIA_KEPT_MS);
+            if lo > hi {
+                return removed.start_ms;
+            }
+            wanted.clamp(lo, hi)
         }
-        MediaEdge::End => removed
-            .start_ms
-            .saturating_add(MIN_MEDIA_CUT_MS)
-            .max(map.window_start_ms().saturating_add(MIN_MEDIA_CUT_MS)),
-    };
-    let hi = match edge {
-        MediaEdge::Start => removed.end_ms.saturating_sub(MIN_MEDIA_CUT_MS),
         MediaEdge::End => {
             let next_start = map
                 .removed_parts()
@@ -1400,23 +1425,49 @@ fn clamped_edge_file_ms(
                 .filter(|cut| cut.start_ms >= removed.end_ms)
                 .map(|cut| cut.start_ms)
                 .min();
-            let window_hi = next_start
-                .or_else(|| map.window_end_ms())
-                .unwrap_or_else(|| wanted.max(removed.end_ms));
-            window_hi
-                .saturating_sub(MIN_MEDIA_CUT_MS)
-                .max(removed.start_ms.saturating_add(MIN_MEDIA_CUT_MS))
+            let lo = removed
+                .start_ms
+                .saturating_add(MIN_MEDIA_CUT_MS)
+                .max(map.window_start_ms().saturating_add(MIN_MEDIA_CUT_MS));
+            let can_touch_window_end = next_start.is_none()
+                && map
+                    .kept_parts()
+                    .iter()
+                    .any(|part| part.end_ms.is_some_and(|end| end <= removed.start_ms));
+            if let Some(window_end) = map.window_end_ms()
+                && can_touch_window_end
+            {
+                if lo > window_end {
+                    return removed.end_ms;
+                }
+                let max_kept_edge = window_end.saturating_sub(MIN_MEDIA_KEPT_MS);
+                if wanted >= window_end {
+                    return window_end;
+                }
+                if wanted > max_kept_edge {
+                    return if lo <= max_kept_edge
+                        && window_end.saturating_sub(wanted) >= MIN_MEDIA_KEPT_MS / 2
+                    {
+                        max_kept_edge
+                    } else {
+                        window_end
+                    };
+                }
+                if lo > max_kept_edge {
+                    return window_end;
+                }
+                return wanted.clamp(lo, max_kept_edge);
+            }
+            let hi = match next_start.or_else(|| map.window_end_ms()) {
+                Some(bound) => bound.saturating_sub(MIN_MEDIA_KEPT_MS),
+                None => wanted.max(removed.end_ms),
+            };
+            if lo > hi {
+                return removed.end_ms;
+            }
+            wanted.clamp(lo, hi)
         }
-    };
-    if lo > hi {
-        // A hostile part shorter than two minimum cuts has no valid
-        // new position for either edge: stay where the edge is.
-        return match edge {
-            MediaEdge::Start => removed.start_ms,
-            MediaEdge::End => removed.end_ms,
-        };
     }
-    wanted.clamp(lo, hi)
 }
 
 /// Feed an edge drag: move only the marker, apply on release as one
@@ -1459,6 +1510,11 @@ pub(crate) fn handle_edge_drag(editor: &mut Editor, ui: &Ui) {
                 (MediaEdge::Start, d) if d >= 0 => {
                     drag.orig_removed.start_ms.saturating_add(d.unsigned_abs())
                 }
+                // Dragging Start left from the trim window start stays there
+                // instead of snapping across the cut via ClipMap.
+                (MediaEdge::Start, _) if drag.orig_removed.start_ms <= map.window_start_ms() => {
+                    map.window_start_ms()
+                }
                 // Dragging Start left expands into the kept part before the join via ClipMap.
                 (MediaEdge::Start, d) => {
                     let target_clip = join_clip.saturating_sub(d.unsigned_abs());
@@ -1469,6 +1525,15 @@ pub(crate) fn handle_edge_drag(editor: &mut Editor, ui: &Ui) {
                 // Dragging End left shrinks the removed part linearly inside it.
                 (MediaEdge::End, d) if d <= 0 => {
                     drag.orig_removed.end_ms.saturating_sub(d.unsigned_abs())
+                }
+                // Dragging End right from the trim window end stays there
+                // instead of snapping across the cut via ClipMap.
+                (MediaEdge::End, _)
+                    if map
+                        .window_end_ms()
+                        .is_some_and(|end| drag.orig_removed.end_ms >= end) =>
+                {
+                    map.window_end_ms().unwrap_or(drag.orig_removed.end_ms)
                 }
                 // Dragging End right expands into the kept part after the join via ClipMap.
                 (MediaEdge::End, d) => {
@@ -1506,11 +1571,11 @@ pub(crate) fn handle_edge_drag(editor: &mut Editor, ui: &Ui) {
     apply_edge_change(editor, &drag.object_id, drag.orig_removed, new_removed);
 }
 
-/// Apply a removed part's new range. When the stored cuts hold the
-/// original part exactly, `media.set_cut` changes its edge in one
-/// step; a merged part (hand-edited overlapping cuts) is restored and
-/// re-cut in one batch, still one undo step and never dropped quietly:
-/// a failure stops both halves and reports the error.
+/// Apply a removed part's new range through `media.set_cut` using its
+/// visible index in `ClipMap::removed_parts()` (merged inside the trim
+/// window). When `orig_removed` is no longer in `removed_parts()` (e.g.
+/// an undo moved the course under this edit), returns `false` without
+/// applying stale edits.
 fn apply_edge_change(
     editor: &mut Editor,
     object_id: &str,
@@ -1524,50 +1589,18 @@ fn apply_edge_change(
         return false;
     };
     let slide_id = editor.selection.slide.clone();
-    let mut stored: Vec<MediaCut> = info
-        .cuts
-        .iter()
-        .copied()
-        .filter(|cut| cut.end_ms > cut.start_ms)
-        .collect();
-    stored.sort();
-    let exact = stored
-        .iter()
-        .position(|cut| cut.start_ms == orig_removed.start_ms && cut.end_ms == orig_removed.end_ms);
-    let applied = match exact {
-        Some(index) => {
-            let mut params = info.base_params(&slide_id);
-            params["index"] = json!(index);
-            params["start_ms"] = json!(new_removed.start_ms);
-            params["end_ms"] = json!(new_removed.end_ms);
-            editor.run("media.set_cut", params).is_some()
-        }
-        None => {
-            // No exact stored part: only a merged part (hand-edited
-            // overlapping cuts) may be restored and re-cut. When the
-            // current removed parts do not overlap the original at
-            // all, the course moved under this edit (an undo) and
-            // applying it would resurrect a part that is gone.
-            let overlaps = info.clip_map().removed_parts().iter().any(|cut| {
-                cut.start_ms < orig_removed.end_ms && orig_removed.start_ms < cut.end_ms
-            });
-            if !overlaps {
-                return false;
-            }
-            let mut restore = info.base_params(&slide_id);
-            restore["start_ms"] = json!(orig_removed.start_ms);
-            restore["end_ms"] = json!(orig_removed.end_ms);
-            let mut cut = info.base_params(&slide_id);
-            cut["start_ms"] = json!(new_removed.start_ms);
-            cut["end_ms"] = json!(new_removed.end_ms);
-            editor
-                .run_batch(&[
-                    ("media.restore".to_owned(), restore),
-                    ("media.cut".to_owned(), cut),
-                ])
-                .is_some()
-        }
+    let Some(index) =
+        info.clip_map().removed_parts().iter().position(|cut| {
+            cut.start_ms == orig_removed.start_ms && cut.end_ms == orig_removed.end_ms
+        })
+    else {
+        return false;
     };
+    let mut params = info.base_params(&slide_id);
+    params["index"] = json!(index);
+    params["start_ms"] = json!(new_removed.start_ms);
+    params["end_ms"] = json!(new_removed.end_ms);
+    let applied = editor.run("media.set_cut", params).is_some();
     if applied {
         set_selection(
             editor,

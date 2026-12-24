@@ -113,10 +113,10 @@ fn parse_vtt_timestamp(raw: &str) -> Option<u64> {
 }
 
 /// A WebVTT timestamp for `ms`, in the same width as the timestamp it
-/// replaces: `hh:mm:ss.mmm` when the original named hours, otherwise
-/// `mm:ss.mmm` (minutes may run past 59).
+/// replaces: `hh:mm:ss.mmm` when the original named hours or `ms` is at
+/// least one hour (`3_600_000` ms), otherwise `mm:ss.mmm`.
 fn format_vtt_timestamp(ms: u64, with_hours: bool) -> String {
-    if with_hours {
+    if with_hours || ms >= 3_600_000 {
         format!(
             "{:02}:{:02}:{:02}.{:03}",
             ms / 3_600_000,

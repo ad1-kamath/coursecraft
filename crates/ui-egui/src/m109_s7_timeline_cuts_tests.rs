@@ -1029,3 +1029,99 @@ fn m109_cut_marks_contrast_with_the_bar_of_a_selected_clip() {
         egui::Color32::WHITE
     );
 }
+
+#[test]
+fn m109_s7_edge_edit_uses_visible_index_with_pre_trim_hidden_cut() {
+    let course: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "m109-s7-hidden-cut-index",
+        "title": "Hidden cut before trim",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{
+            "id": "scene1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "s1",
+                "title": "One",
+                "duration_ms": 10000,
+                "objects": [{
+                    "id": "vid",
+                    "name": "Vid",
+                    "kind": {
+                        "type": "video",
+                        "src": "clip.mp4",
+                        "autoplay": false,
+                        "trim": { "start_ms": 2000, "end_ms": 10000 },
+                        "cuts": [
+                            { "start_ms": 500, "end_ms": 1500 },
+                            { "start_ms": 4000, "end_ms": 6000 }
+                        ]
+                    },
+                    "frame": { "x": 0, "y": 0, "w": 640, "h": 360 },
+                    "timing": { "start_ms": 0, "end_ms": 6000 }
+                }]
+            }]
+        }]
+    }))
+    .expect("valid course");
+    let mut h = TestHarness::new_with_size(course, (1600.0, 900.0));
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor.ui.bottom_tab = crate::BottomTab::Timeline;
+    if let Ok(mut durations) = h.editor.video_durations.lock() {
+        durations.insert("clip.mp4".to_owned(), Some(10_000));
+    }
+    h.idle_frame();
+    h.idle_frame();
+
+    let join = h
+        .editor
+        .ui
+        .timeline
+        .media_join_rects
+        .get(&("vid".to_owned(), 4000))
+        .copied()
+        .expect("visible join rect at 4000");
+    h.click_at(join.center());
+    h.idle_frame();
+
+    // Right moves focus from join to its Start edge grip; another Right moves it by +100 ms.
+    let undo_before = h.editor.session.undo_len();
+    h.press(Key::ArrowRight, Modifiers::NONE);
+    h.idle_frame();
+    h.press(Key::ArrowRight, Modifiers::NONE);
+    h.idle_frame();
+
+    let cuts = match &h
+        .editor
+        .session
+        .course
+        .slide("s1")
+        .expect("slide")
+        .object("vid")
+        .expect("vid")
+        .0
+        .kind
+    {
+        ObjectKind::Video { cuts, .. } => cuts.clone(),
+        other => panic!("expected video: {other:?}"),
+    };
+    assert_eq!(
+        cuts,
+        vec![
+            MediaCut {
+                start_ms: 500,
+                end_ms: 1500,
+            },
+            MediaCut {
+                start_ms: 4100,
+                end_ms: 6000,
+            },
+        ],
+        "visible cut [4000, 6000) moved to [4100, 6000) while preserving hidden [500, 1500)"
+    );
+    assert_eq!(
+        h.editor.session.undo_len(),
+        undo_before + 1,
+        "edge edit applies in one undo step"
+    );
+}

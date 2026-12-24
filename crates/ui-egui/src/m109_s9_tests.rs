@@ -1048,3 +1048,231 @@ fn huntm109_e_properties_removed_part_times_follow_the_trim_window() {
         "Removed-part row should show the 0:03.0 start actually removed inside the trim window"
     );
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+fn synthetic_mp4_bytes(secs: u32) -> Vec<u8> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use coursecraft_video::mp4::{AudioSettings, Mp4Settings, Mp4Writer};
+
+    struct Guard(std::path::PathBuf);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let pid = std::process::id();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!("coursecraft-m109-s9-{pid}-{nanos}-{seq}.mp4"));
+    let _guard = Guard(path.clone());
+
+    let (width, height, fps) = (64, 48, 10);
+    let settings = Mp4Settings {
+        width,
+        height,
+        fps,
+        audio: Some(AudioSettings {
+            sample_rate: 48_000,
+            channels: 1,
+        }),
+        video_bitrate_bps: 300_000,
+    };
+    let mut writer = Mp4Writer::create(&path, settings).expect("create Mp4Writer");
+    let total_frames = fps * secs;
+    let samples_per_frame = 48_000 / fps as usize;
+    let audio = vec![0i16; samples_per_frame];
+    let rgba = vec![128u8; (width * height * 4) as usize];
+    for i in 0..total_frames {
+        let pts_ms = u64::from(i) * 1000 / u64::from(fps);
+        writer.write_audio(&audio, pts_ms).expect("write audio");
+        writer.write_frame(&rgba, pts_ms).expect("write frame");
+    }
+    writer.finish().expect("finish mp4");
+    std::fs::read(&path).expect("read synthetic mp4")
+}
+
+#[test]
+fn m109_s9_audio_editor_undo_all_seeded_edits_saves_and_clears_cuts() {
+    use coursecraft_codecs::Pcm;
+    use coursecraft_codecs::edit::encode_pcm_wav;
+
+    let samples: Vec<f32> = (0..40_000).map(|i| ((i % 100) as f32) / 100.0).collect();
+    let wav = encode_pcm_wav(&Pcm {
+        sample_rate: 8_000,
+        channels: 1,
+        samples,
+    })
+    .expect("wav");
+    let course = media_course(json!([{
+        "id": "aud",
+        "name": "Narration",
+        "kind": {
+            "type": "audio", "src": "tone.wav",
+            "cuts": [{ "start_ms": 2000, "end_ms": 4000 }]
+        },
+        "frame": { "x": 40.0, "y": 40.0, "w": 48.0, "h": 48.0 }
+    }]));
+    let mut h = TestHarness::new_with_size(course, (1600.0, 900.0));
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor.media.push("tone.wav".to_owned(), Arc::from(wav));
+    h.editor.open_audio_editor("s1", "aud");
+    assert_eq!(h.editor.ui.audio_editor.edits.len(), 1);
+
+    assert!(h.editor.ui.audio_editor.undo_edit());
+    assert!(h.editor.ui.audio_editor.edits.is_empty());
+
+    // Render dialog and verify Save is enabled, then click Save.
+    h.idle_frame();
+    h.idle_frame();
+    let save_widget = h
+        .last_widgets
+        .iter()
+        .find(|w| w.label.as_deref() == Some("Save"))
+        .expect("Save button in Audio Editor");
+    assert!(
+        !save_widget.disabled,
+        "Save must stay enabled after undoing all seeded edits"
+    );
+    let undo_before = h.editor.session.undo_len();
+    h.click_at(save_widget.bounds.center());
+    h.idle_frame();
+
+    assert!(!h.editor.ui.audio_editor.open, "dialog closed on save");
+    let slide = h.editor.session.course.slide("s1").expect("slide");
+    let (obj, _) = slide.object("aud").expect("aud");
+    match &obj.kind {
+        ObjectKind::Audio {
+            src, trim, cuts, ..
+        } => {
+            assert_eq!(src, "tone.wav", "original file kept intact");
+            assert!(trim.is_none());
+            assert!(cuts.is_empty(), "cuts cleared on save: {cuts:?}");
+        }
+        other => panic!("expected audio: {other:?}"),
+    }
+    assert_eq!(
+        h.editor.session.undo_len(),
+        undo_before + 1,
+        "clearing seeded edits is one undo step"
+    );
+    assert!(h.editor.run("edit.undo", json!({})).is_some());
+    assert_eq!(
+        cuts_of(&h, "aud"),
+        vec![MediaCut {
+            start_ms: 2000,
+            end_ms: 4000,
+        }],
+        "one Undo restores the original cut"
+    );
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn m109_s9_video_editor_undo_all_seeded_edits_saves_and_clears_cuts() {
+    let mp4 = synthetic_mp4_bytes(5);
+    let course = media_course(json!([{
+        "id": "vid",
+        "name": "Clip",
+        "kind": {
+            "type": "video", "src": "clip.mp4",
+            "cuts": [{ "start_ms": 2000, "end_ms": 4000 }]
+        },
+        "frame": { "x": 40.0, "y": 40.0, "w": 320.0, "h": 180.0 }
+    }]));
+    let mut h = TestHarness::new_with_size(course, (1600.0, 900.0));
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor.media.push("clip.mp4".to_owned(), Arc::from(mp4));
+    h.editor.open_video_editor("s1", "vid");
+    assert!(h.editor.ui.video_editor.open);
+    assert_eq!(h.editor.ui.video_editor.edits.len(), 1);
+
+    assert!(h.editor.ui.video_editor.undo_edit());
+    assert!(h.editor.ui.video_editor.edits.is_empty());
+
+    h.idle_frame();
+    h.idle_frame();
+    let save_widget = h
+        .last_widgets
+        .iter()
+        .find(|w| w.label.as_deref() == Some("Save"))
+        .expect("Save button in Video Editor");
+    assert!(
+        !save_widget.disabled,
+        "Video Editor Save must stay enabled after undoing all seeded edits"
+    );
+    let undo_before = h.editor.session.undo_len();
+    assert!(crate::video_editor::start_video_save(&mut h.editor));
+    assert!(!h.editor.ui.video_editor.open, "dialog closed on save");
+
+    let slide = h.editor.session.course.slide("s1").expect("slide");
+    let (obj, _) = slide.object("vid").expect("vid");
+    match &obj.kind {
+        ObjectKind::Video {
+            src, trim, cuts, ..
+        } => {
+            assert_eq!(src, "clip.mp4", "original video file kept intact");
+            assert!(trim.is_none());
+            assert!(cuts.is_empty(), "cuts cleared on save: {cuts:?}");
+        }
+        other => panic!("expected video: {other:?}"),
+    }
+    assert_eq!(h.editor.session.undo_len(), undo_before + 1);
+    assert!(h.editor.run("edit.undo", json!({})).is_some());
+    assert_eq!(
+        cuts_of(&h, "vid"),
+        vec![MediaCut {
+            start_ms: 2000,
+            end_ms: 4000,
+        }],
+        "one Undo restores the original cut"
+    );
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn m109_s9_replace_media_bytes_invalidates_cached_video_duration() {
+    let short_mp4 = synthetic_mp4_bytes(2);
+    let course = media_course(json!([{
+        "id": "vid",
+        "name": "Clip",
+        "kind": {
+            "type": "video", "src": "clip.mp4",
+            "cuts": [{ "start_ms": 3000, "end_ms": 5000 }]
+        },
+        "frame": { "x": 40.0, "y": 40.0, "w": 320.0, "h": 180.0 }
+    }]));
+    let mut h = TestHarness::new_with_size(course, (1600.0, 900.0));
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor
+        .media
+        .push("clip.mp4".to_owned(), Arc::from(b"old-video".as_slice()));
+    if let Ok(mut durations) = h.editor.video_durations.lock() {
+        durations.insert("clip.mp4".to_owned(), Some(10_000));
+    }
+    assert_eq!(
+        crate::timeline::cuts::probed_file_ms(&h.editor, true, "clip.mp4"),
+        Some(10_000)
+    );
+
+    assert!(h.editor.replace_media_bytes("clip.mp4", &short_mp4));
+    let probed = crate::timeline::cuts::probed_file_ms(&h.editor, true, "clip.mp4");
+    assert_ne!(
+        probed,
+        Some(10_000),
+        "video_durations cache must not retain stale 10000 ms duration"
+    );
+    assert!(
+        probed.is_some_and(|ms| (1_500..=2_500).contains(&ms)),
+        "probed duration should reflect the new 2 s video, got {probed:?}"
+    );
+    assert!(
+        cuts_of(&h, "vid").is_empty(),
+        "cuts past the shorter replacement video were cleared"
+    );
+}
