@@ -19,6 +19,7 @@ pub mod audio;
 pub mod edit;
 pub mod estimate;
 pub mod settings;
+mod start_delay;
 
 pub use audio::{
     CodecError, MAX_MONO_RESAMPLE_SECS, Pcm, decode_mono_resampled, decode_pcm, decode_pcm_limited,
@@ -34,6 +35,8 @@ pub use settings::{
 
 #[cfg(test)]
 mod m101_t1b_tests;
+#[cfg(test)]
+mod m109_start_delay_tests;
 #[cfg(test)]
 mod m85_edit_tests;
 #[cfg(test)]

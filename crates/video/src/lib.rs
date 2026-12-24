@@ -411,13 +411,6 @@ impl VideoFile {
     }
 }
 
-/// How long a file's sound stays silent before its first presented sample, in milliseconds
-/// (see [`VideoFile::decode_audio`]). Zero for ordinary files. Bounded by [`MAX_AUDIO_MS`].
-#[must_use]
-pub fn audio_start_delay_ms(bytes: &[u8]) -> u64 {
-    decode::audio_start_delay_ms(bytes)
-}
-
 /// Put `delay_ms` of silence at the front of `pcm`, keeping the whole track within
 /// [`MAX_AUDIO_MS`] at its own rate. Zero, empty and hostile inputs change nothing beyond
 /// the cap.

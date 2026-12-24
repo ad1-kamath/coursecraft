@@ -9,6 +9,7 @@ use craft_media::ogg::{PageWriter, opus_tags};
 
 use crate::Encoded;
 use crate::settings::{AudioCodec, AudioSettings, Channels};
+use crate::start_delay::{prepend_silence, start_delay_ms};
 
 /// The longest audio [`decode_pcm`] decodes, in seconds: anything longer is refused.
 pub const MAX_DECODE_SECS: u64 = 60 * 60;
@@ -57,7 +58,8 @@ pub struct Pcm {
 }
 
 /// Decodes `bytes` (any format craft-audio reads; `ext_hint` is the file extension, if known)
-/// to interleaved PCM. Audio longer than [`MAX_DECODE_SECS`] is refused.
+/// to interleaved PCM. Audio longer than [`MAX_DECODE_SECS`] is refused. A sound that starts
+/// late in its file keeps the silence before it, so sample 0 is file time 0.
 pub fn decode_pcm(bytes: &[u8], ext_hint: Option<&str>) -> Result<Pcm, CodecError> {
     decode_pcm_limited(bytes, ext_hint, u64::MAX)
 }
@@ -79,6 +81,7 @@ pub fn decode_pcm_limited(
 }
 
 /// The length of the audio in milliseconds as its headers declare it, without decoding it.
+/// Silence before a sound that starts late in its file counts, as it does when decoding.
 /// `Ok(None)` when the container does not say (an MP3 without a Xing frame, for example).
 pub fn header_duration_ms(bytes: &[u8], ext_hint: Option<&str>) -> Result<Option<u64>, CodecError> {
     let decoder = craft_audio::Decoder::from_bytes(bytes, ext_hint, &DecodeOptions::default())?;
@@ -90,6 +93,7 @@ pub fn header_duration_ms(bytes: &[u8], ext_hint: Option<&str>) -> Result<Option
         return Ok(None);
     }
     let ms = u128::from(info.frames) * 1000 / u128::from(info.sample_rate);
+    let ms = ms.saturating_add(u128::from(start_delay_ms(bytes)));
     Ok(u64::try_from(ms).ok())
 }
 
@@ -114,12 +118,13 @@ fn decode_buffer_limited(
         .saturating_mul(rate)
         .saturating_mul(channels)
         .min(max_samples);
-    let (info, buf) = craft_audio::decode_with(
+    let (info, mut buf) = craft_audio::decode_with(
         bytes,
         ext_hint,
         &DecodeOptions::default().with_max_samples(limit),
     )?;
     check_shape(&buf)?;
+    prepend_silence(&mut buf, start_delay_ms(bytes), limit);
     Ok((info, buf))
 }
 
@@ -234,6 +239,16 @@ fn decode_mono_with_budget(
     }
     let mut frames = 0u64;
     let mut out = Vec::new();
+    // A sound that starts late keeps its silence, so times match the file's.
+    let silence = start_delay_ms(bytes).saturating_mul(u64::from(target_rate)) / 1000;
+    if silence >= cap {
+        return Err(too_long());
+    }
+    append_mono(
+        &mut out,
+        vec![0.0; usize::try_from(silence).unwrap_or(0)],
+        cap,
+    )?;
     loop {
         if cancelled() {
             return Err(CodecError::Cancelled);
@@ -285,7 +300,7 @@ fn decode_mono_with_budget(
     if cancelled() {
         return Err(CodecError::Cancelled);
     }
-    if out.is_empty() {
+    if frames == 0 || out.is_empty() {
         return Err(CodecError::Empty("no samples"));
     }
     Ok(out)

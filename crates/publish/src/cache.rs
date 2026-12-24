@@ -20,6 +20,10 @@ use crate::transcode::{
 
 /// Bumped when encoder output for the same settings changes, so old results are not reused.
 const CACHE_VERSION: u32 = 1;
+/// Version of the sound and video encodes, raised when they change for the
+/// same input: 2 turns rotated video upright and keeps the silence before
+/// late-starting sound, so results written before that are encoded again.
+const MEDIA_CACHE_VERSION: u32 = 2;
 /// Version of the encoding that removes cut parts from a clip; part of
 /// the cache key for a job with cuts, so improved cut encodes are not
 /// served from results written before them.
@@ -116,6 +120,14 @@ impl CachedTranscoder {
                 serde_json::json!(CUTS_CACHE_VERSION),
             );
             map.insert("kept_parts".to_owned(), serde_json::Value::Array(kept));
+        }
+        if kind != Kind::Picture
+            && let serde_json::Value::Object(map) = &mut settings
+        {
+            map.insert(
+                "media_version".to_owned(),
+                serde_json::json!(MEDIA_CACHE_VERSION),
+            );
         }
         let mut hash = Sha256::new();
         hash.update(job.bytes);
