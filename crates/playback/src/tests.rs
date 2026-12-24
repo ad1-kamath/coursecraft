@@ -1895,20 +1895,50 @@ fn m109_s4_video_audio_slice_offsets_midstream_and_ends_at_or_past_duration() {
 /// media element even when the part is short (the minimum cut is 100 ms).
 /// `apply_seek_to_element` treats any seek within 100 ms of `currentTime` as
 /// a no-op, so a skip from 3016 ms to 3100 ms is dropped and the removed part
-/// plays to its end.
+/// plays to its end. The clip's own map decides: leaving a removed part
+/// always moves, every other seek keeps the 0.1 s rule.
 #[test]
-#[ignore = "break-it hunt bug, fixed in b4"]
 fn huntm109_d_web_cut_skip_seek_is_not_a_noop() {
+    let removed_ms = [(3000, 3100)];
     assert!(
-        crate::seek_moves(3.016, 3.1),
+        !crate::seek_moves(3.016, 3.1),
+        "the plain 0.1 s no-op rule still applies to other seeks"
+    );
+    assert!(
+        crate::seek_moves_with_removed(3.016, 3.1, &removed_ms),
         "a skip seek over a valid 100 ms removed part must move the element"
+    );
+    assert!(
+        !crate::seek_moves_with_removed(3.016, 3.05, &removed_ms),
+        "a seek staying inside the removed part is not a cut-skip"
+    );
+    assert!(
+        !crate::seek_moves_with_removed(2.99, 3.0, &removed_ms),
+        "a short seek that does not leave a removed part keeps the threshold"
+    );
+    assert!(
+        crate::seek_leaves_removed_part(3.0, 3.1, &removed_ms),
+        "a position exactly at the cut start is inside the removed part"
+    );
+    assert!(
+        !crate::seek_leaves_removed_part(3.1, 3.12, &removed_ms),
+        "a position exactly at the cut end is kept, not removed"
+    );
+    assert!(
+        !crate::seek_leaves_removed_part(f64::NAN, 3.1, &removed_ms),
+        "hostile positions are never inside a removed part"
+    );
+    assert!(
+        !crate::seek_leaves_removed_part(3.016, f64::INFINITY, &removed_ms),
+        "hostile targets are never outside a removed part"
     );
 }
 
 /// A paused seek to the effective end of a trailing cut (the first removed
-/// frame) must not publish that removed frame.
+/// frame) must not publish that removed frame. The worker is configured
+/// with the clip's bounds (effective end 8000 ms in a 10000 ms file), as
+/// the driver configures it from the clip's map.
 #[test]
-#[ignore = "break-it hunt bug, fixed in b4"]
 fn huntm109_d_paused_seek_to_trailing_cut_end_shows_removed_frame() {
     struct Frames(Vec<u64>);
     impl crate::VideoDecoder for Frames {
@@ -1942,7 +1972,11 @@ fn huntm109_d_paused_seek_to_trailing_cut_end_shows_removed_frame() {
     }
     let frames: Vec<u64> = (0..10_000).step_by(16).collect();
     let mut decoder = Frames(frames);
-    let shared = Arc::new(std::sync::Mutex::new(crate::WorkerState::default()));
+    let shared = Arc::new(std::sync::Mutex::new(crate::WorkerState {
+        clip_effective_start_ms: 0,
+        clip_effective_end_ms: Some(8_000),
+        ..crate::WorkerState::default()
+    }));
     let clock = Clock;
     let mut playing = false;
     let mut position_ms = 0;

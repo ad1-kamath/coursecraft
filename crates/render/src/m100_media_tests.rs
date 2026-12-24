@@ -1266,7 +1266,6 @@ fn m100_s16e_stale_cued_sim_ends_does_not_hang_next_slide_and_preserves_seek() {
 /// leave a stale pending seek that makes the replay start at the end of the
 /// file and fire every cue at once.
 #[test]
-#[ignore = "break-it hunt bug, fixed in b4"]
 fn huntm109_d_simulated_trailing_cut_replay_does_not_start_at_end() {
     let mut data = json!({
         "schema_version": 1,

@@ -739,6 +739,14 @@ impl MediaDriver {
                         continue;
                     }
                     self.wanted_positions.insert(object.clone(), *ms);
+                    // Refresh the backend's clip bounds over the file
+                    // length it knows now (it may not have known it when
+                    // the play started), before the seek is applied.
+                    {
+                        let opts = find_media_options(player, object);
+                        let map = opts.clip_map(self.backend.duration_ms(object));
+                        self.configure_clip(object, &map);
+                    }
                     #[cfg(not(target_arch = "wasm32"))]
                     if self.simulated_videos.contains_key(object)
                         && !self.backend.is_video_decoding(object)
@@ -981,6 +989,24 @@ impl MediaDriver {
         self.finish_start(object);
     }
 
+    /// Tell the backend the clip's kept bounds and removed parts (file
+    /// time, through its map over the backend's known file length), so
+    /// cut-skip seeks are never swallowed as no-ops and a paused seek to
+    /// the effective end holds the last kept frame.
+    fn configure_clip(&mut self, object: &str, map: &ClipMap) {
+        let removed_ms: Vec<(u64, u64)> = map
+            .removed_parts()
+            .iter()
+            .map(|cut| (cut.start_ms, cut.end_ms))
+            .collect();
+        self.backend.configure_object_clip(
+            object,
+            map.effective_start_ms(),
+            map.effective_end_ms(),
+            &removed_ms,
+        );
+    }
+
     fn configure_fade_before_start(&mut self, object: &str, options: MediaOptions) {
         let map = options.clip_map(self.backend.duration_ms(object));
         // A plain clip's fade envelope is baked into the backend's sound
@@ -999,6 +1025,7 @@ impl MediaDriver {
             env_in_ms,
             env_out_ms,
         );
+        self.configure_clip(object, &map);
         let initial_pos = self
             .pending_seeks
             .get(object)
@@ -1231,6 +1258,17 @@ impl MediaDriver {
                     if let Some(eff_end) = trailing_end {
                         self.trailing_cut_ended.insert(object.clone(), eff_end);
                         self.backend.stop(&object);
+                    } else if sim_ended {
+                        // The simulated clock gets the same treatment as
+                        // the real backend above: remember the effective
+                        // end so the runtime's skip seek to the removed
+                        // part's end (sent for the report at the cut start,
+                        // which sits inside the part to a map built without
+                        // a file length) is ignored instead of landing in
+                        // `pending_seeks` and starting a replay at the end.
+                        if let Some(eff_end) = opts.clip_map(file_dur).effective_end_ms() {
+                            self.trailing_cut_ended.insert(object.clone(), eff_end);
+                        }
                     }
                     inputs.push(Input::MediaEnded { object });
                 }

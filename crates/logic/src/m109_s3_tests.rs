@@ -1103,7 +1103,6 @@ mod huntm109_d_tests {
     /// A trigger-started cut video without cues: a timeline seek must clear the
     /// removed-part skip record like any other seek.
     #[test]
-    #[ignore = "break-it hunt bug, fixed in b4"]
     fn huntm109_d_player_seek_clears_cut_record_for_trigger_video_without_cues() {
         let c = course(slide_with(
             video_kind(false, Some((1000, 11000)), &[(3000, 5000)], &[]),
@@ -1127,7 +1126,6 @@ mod huntm109_d_tests {
     /// A trimmed clip with cuts whose trim start is 0: fresh play still emits the
     /// trim-start seek like a plain trimmed clip does.
     #[test]
-    #[ignore = "break-it hunt bug, fixed in b4"]
     fn huntm109_d_trimmed_cut_clip_with_zero_trim_start_emits_start_seek() {
         let c = course(slide_with(
             video_kind(false, Some((0, 10_000)), &[(3000, 5000)], &[]),
@@ -1157,7 +1155,6 @@ mod huntm109_d_tests {
     /// so the first report inside the kept clip fires it and seeks the video back
     /// to the trimmed-out lead-in, playing content the author trimmed away.
     #[test]
-    #[ignore = "break-it hunt bug, fixed in b4"]
     fn huntm109_d_pausing_cue_before_trim_start_fires_and_plays_trimmed_lead_in() {
         let cues = [("early", 500, true)];
         let c = course(slide_with(

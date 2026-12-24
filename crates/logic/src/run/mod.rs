@@ -425,8 +425,11 @@ fn fresh_start_file_ms(obj: &coursecraft_course::Object) -> Option<u64> {
     if map.is_plain() {
         media_trim(obj).map(|trim| trim.start_ms)
     } else {
+        // A trimmed cut clip seeks like a plain trimmed one even when its
+        // trim start (and so its first kept position) is file time 0; an
+        // untrimmed cut clip needs no seek at 0.
         let file_ms = map.effective_start_ms();
-        (file_ms > 0).then_some(file_ms)
+        (file_ms > 0 || media_trim(obj).is_some()).then_some(file_ms)
     }
 }
 
@@ -2218,7 +2221,12 @@ impl<'c> Player<'c> {
             // fired, so it comes back untouched when the part is restored.
             // One report jumping over the part fires the kept cues on
             // both sides, in order, because the scan simply passes it.
-            if map.removed_at_f64(cue.at_ms).is_some() {
+            // A cue before the clip's effective start (trimmed away, with
+            // or without cuts) never fires either; one exactly at the
+            // effective start does.
+            if cue.at_ms < map.effective_start_ms() as f64
+                || map.removed_at_f64(cue.at_ms).is_some()
+            {
                 continue;
             }
             progress.fired.insert(cue.id.clone());
@@ -5902,6 +5910,12 @@ impl<'c> Player<'c> {
         out: &mut Vec<Effect>,
     ) {
         let player_paused = self.st.player_paused;
+        // Any timeline seek of an object clears its removed-part skip
+        // record, whatever started it playing (autoplay, a trigger, a
+        // learner tap) and whether or not it has cues.
+        for obj in objects {
+            self.st.media_cut_seek.remove(&obj.id);
+        }
         for obj in objects {
             if let ObjectKind::Video { cues, .. } = &obj.kind
                 && !cues.is_empty()

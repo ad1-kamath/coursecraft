@@ -851,6 +851,9 @@ impl TimelinePlayback {
                     if past_media_end {
                         if started {
                             self.backend.pause(&object_id);
+                            // Hold the last kept frame at the end, as a
+                            // track ending during Play does in `tick`.
+                            self.backend.seek(&object_id, offset);
                             if let Some(track) = self.tracks.get_mut(index) {
                                 track.started = false;
                             }

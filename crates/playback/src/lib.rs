@@ -212,6 +212,13 @@ pub struct WorkerState {
     /// to a [`VIDEO_WIDTH_STEP`]. The worker decodes frames no wider, so a
     /// 1080p file on a small slide costs a fraction of its full size.
     pub max_width: Option<u32>,
+    /// First kept position of the clip in file time (its trim start, moved
+    /// forward by a cut that touches it). `0` for a plain untrimmed clip.
+    pub clip_effective_start_ms: u64,
+    /// Last kept end of the clip in file time, or `None` when the clip runs
+    /// to the end of a file of unknown length. A paused seek to this end
+    /// when it falls short of the file duration holds the last kept frame.
+    pub clip_effective_end_ms: Option<u64>,
 }
 
 /// Step the requested decode width is rounded up to, so resizing a window
@@ -345,6 +352,86 @@ fn scan_last_frame<D: VideoDecoder>(decoder: &mut D, seek_ms: u64) -> Option<Vid
         }
     }
     last
+}
+
+/// The clip bounds a worker was configured with (see
+/// [`WorkerState::clip_effective_start_ms`]).
+#[cfg(any(not(target_arch = "wasm32"), test))]
+fn worker_clip_bounds(shared: &Arc<std::sync::Mutex<WorkerState>>) -> (u64, Option<u64>) {
+    shared.lock().map_or((0, None), |state| {
+        (state.clip_effective_start_ms, state.clip_effective_end_ms)
+    })
+}
+
+/// The held file time for a paused seek at or past the clip's effective
+/// end, when that end falls short of the file duration: one millisecond
+/// before the end (never below the effective start), because the frame at
+/// the end itself is already the first removed or trimmed-away frame.
+/// `None` for every other seek (the caller uses [`seek_target`]). Also
+/// used by the web backend, so it is compiled on every target.
+fn held_end_ms(
+    ms: u64,
+    duration: u64,
+    effective_start_ms: u64,
+    effective_end_ms: Option<u64>,
+) -> Option<u64> {
+    let end_ms = effective_end_ms?;
+    if ms < end_ms || end_ms >= duration || duration == 0 {
+        return None;
+    }
+    let held_ms = end_ms
+        .saturating_sub(1)
+        .max(effective_start_ms)
+        .min(duration.saturating_sub(1));
+    Some(held_ms)
+}
+
+/// Decode from `scan_from` keeping the last frame strictly before
+/// `end_ms`, stopping at the first frame at or after it.
+#[cfg(any(not(target_arch = "wasm32"), test))]
+fn last_kept_frame<D: VideoDecoder>(
+    decoder: &mut D,
+    scan_from_ms: u64,
+    end_ms: u64,
+) -> Option<VideoFrame> {
+    let _ = decoder.seek(scan_from_ms);
+    let mut last: Option<VideoFrame> = None;
+    while let Ok(Some(frame)) = decoder.next_frame() {
+        if frame.pts_ms >= end_ms {
+            break;
+        }
+        last = Some(frame);
+    }
+    last
+}
+
+/// Publish the last kept frame before `end_ms` (see [`held_end_ms`]).
+/// Scans from about 2 s before the end first, then from the clip's first
+/// kept position, so a frame before the effective start (trimmed away)
+/// is never shown. Returns whether a frame was published.
+#[cfg(any(not(target_arch = "wasm32"), test))]
+fn publish_last_kept_frame<D: VideoDecoder>(
+    decoder: &mut D,
+    shared: &Arc<std::sync::Mutex<WorkerState>>,
+    duration: u64,
+    position_ms: &mut u64,
+    effective_start_ms: u64,
+    end_ms: u64,
+) -> bool {
+    let near_end = end_ms.saturating_sub(2000).max(effective_start_ms);
+    let mut last = last_kept_frame(decoder, near_end, end_ms);
+    if last.is_none() && near_end > effective_start_ms {
+        last = last_kept_frame(decoder, effective_start_ms, end_ms);
+    }
+    let Some(frame) = last else {
+        return false;
+    };
+    *position_ms = frame.pts_ms.min(duration);
+    if let Ok(mut state) = shared.lock() {
+        state.frame = Some(Arc::new(frame));
+        state.position_ms = Some(*position_ms);
+    }
+    true
 }
 
 /// Clamp a seek target so it lands on a real frame: seeking to exactly
@@ -560,6 +647,31 @@ fn apply_worker_seek<D: VideoDecoder, C: VideoClock>(
             state.position_ms = Some(duration);
         }
         return;
+    }
+    if !*playing {
+        // A paused seek to the clip's effective end (a trailing cut or
+        // trim end short of the file's duration) holds the last kept
+        // frame, never the first removed one at the end itself.
+        let (clip_start_ms, clip_end_ms) = worker_clip_bounds(shared);
+        if let Some(end_ms) = clip_end_ms
+            && let Some(held_ms) = held_end_ms(ms, duration, clip_start_ms, Some(end_ms))
+        {
+            *position_ms = held_ms;
+            *last_pts = None;
+            if let Ok(mut state) = shared.lock() {
+                state.position_ms = Some(*position_ms);
+            }
+            let _ = publish_last_kept_frame(
+                decoder,
+                shared,
+                duration,
+                position_ms,
+                clip_start_ms,
+                end_ms,
+            );
+            *paused_seek = None;
+            return;
+        }
     }
     let target = seek_target(ms, duration);
     let _ = decoder.seek(target);
@@ -807,6 +919,28 @@ fn paused_command<D: VideoDecoder, C: VideoClock>(
             false
         }
         WorkerCmd::Seek(ms) => {
+            // Same held last kept frame as a drained paused seek (see
+            // `apply_worker_seek`).
+            let (clip_start_ms, clip_end_ms) = worker_clip_bounds(shared);
+            if !*playing
+                && let Some(end_ms) = clip_end_ms
+                && let Some(held_ms) = held_end_ms(ms, duration, clip_start_ms, Some(end_ms))
+            {
+                *position_ms = held_ms;
+                if let Ok(mut state) = shared.lock() {
+                    state.position_ms = Some(*position_ms);
+                }
+                let _ = publish_last_kept_frame(
+                    decoder,
+                    shared,
+                    duration,
+                    position_ms,
+                    clip_start_ms,
+                    end_ms,
+                );
+                *paused_seek = None;
+                return false;
+            }
             let ms = seek_target(ms, duration);
             let _ = decoder.seek(ms);
             *position_ms = ms;
@@ -1314,6 +1448,20 @@ pub trait MediaBackend {
         _trim_end_ms: Option<u64>,
         _fade_in_ms: u64,
         _fade_out_ms: u64,
+    ) {
+    }
+    /// Tell the backend where `object`'s kept clip starts and ends in file
+    /// time and which parts are removed, so a seek that leaves a removed
+    /// part is never treated as a no-op and a paused seek to the effective
+    /// end holds the last kept frame instead of the first removed one.
+    /// `removed_ms` holds half-open `[start_ms, end_ms)` ranges in file
+    /// time. Default is a no-op.
+    fn configure_object_clip(
+        &mut self,
+        _object: &str,
+        _effective_start_ms: u64,
+        _effective_end_ms: Option<u64>,
+        _removed_ms: &[(u64, u64)],
     ) {
     }
     /// Wasm video only: position/size/visibility of each video's element in CSS px; desktop no-op.
@@ -1854,6 +2002,10 @@ pub struct RodioBackend {
     fade_gains: std::collections::HashMap<String, f32>,
     /// Per-object fade envelope config for `PcmSource`.
     fade_configs: std::collections::HashMap<String, sound::FadeConfig>,
+    /// Per-object kept-clip bounds (effective start, effective end) in
+    /// file time, handed to each video worker so a paused seek to the
+    /// effective end holds the last kept frame.
+    clip_bounds: std::collections::HashMap<String, (u64, Option<u64>)>,
     /// Decoded sounds, so a replay or a seek does not decode again.
     sounds: SoundCache,
     /// Sound decodes running on their own threads, by file.
@@ -1889,6 +2041,7 @@ impl RodioBackend {
             object_volumes: std::collections::HashMap::new(),
             fade_gains: std::collections::HashMap::new(),
             fade_configs: std::collections::HashMap::new(),
+            clip_bounds: std::collections::HashMap::new(),
             sounds: SoundCache::default(),
             decoding: std::collections::HashMap::new(),
             pending: std::collections::HashMap::new(),
@@ -1913,6 +2066,7 @@ impl RodioBackend {
             object_volumes: std::collections::HashMap::new(),
             fade_gains: std::collections::HashMap::new(),
             fade_configs: std::collections::HashMap::new(),
+            clip_bounds: std::collections::HashMap::new(),
             sounds: SoundCache::default(),
             decoding: std::collections::HashMap::new(),
             pending: std::collections::HashMap::new(),
@@ -1960,8 +2114,12 @@ impl RodioBackend {
         // never here: writing up to 512 MiB and reading the file's tables
         // must not block the UI thread.
         let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<WorkerCmd>();
+        let (clip_start_ms, clip_end_ms) =
+            self.clip_bounds.get(object).copied().unwrap_or_default();
         let shared = Arc::new(std::sync::Mutex::new(WorkerState {
             decoding: true,
+            clip_effective_start_ms: clip_start_ms,
+            clip_effective_end_ms: clip_end_ms,
             ..WorkerState::default()
         }));
         let shared_thread = Arc::clone(&shared);
@@ -2374,6 +2532,7 @@ impl MediaBackend for RodioBackend {
 
     fn stop(&mut self, object: &str) {
         self.ended.retain(|id| id != object);
+        self.clip_bounds.remove(object);
         self.pending.remove(object);
         if let Some(track) = self.tracks.remove(object) {
             track.sink.stop();
@@ -2385,6 +2544,7 @@ impl MediaBackend for RodioBackend {
 
     fn stop_all(&mut self) {
         self.pending.clear();
+        self.clip_bounds.clear();
         for (_, track) in self.tracks.drain() {
             track.sink.stop();
         }
@@ -2488,6 +2648,25 @@ impl MediaBackend for RodioBackend {
                 fade_out_ms,
             },
         );
+    }
+
+    fn configure_object_clip(
+        &mut self,
+        object: &str,
+        effective_start_ms: u64,
+        effective_end_ms: Option<u64>,
+        _removed_ms: &[(u64, u64)],
+    ) {
+        self.clip_bounds
+            .insert(object.to_owned(), (effective_start_ms, effective_end_ms));
+        // A worker that is already running reads its bounds from the
+        // shared state, so refresh them there too.
+        if let Some(worker) = self.videos.get(object)
+            && let Ok(mut state) = worker.shared.lock()
+        {
+            state.clip_effective_start_ms = effective_start_ms;
+            state.clip_effective_end_ms = effective_end_ms;
+        }
     }
 
     fn set_rate(&mut self, rate: f32) {
@@ -2729,6 +2908,16 @@ struct CaptionDom {
     box_el: web_sys::HtmlElement,
 }
 
+/// Kept-clip bounds and removed parts of one object, in file time, as
+/// configured by the driver (see `MediaBackend::configure_object_clip`).
+#[cfg(target_arch = "wasm32")]
+#[derive(Clone)]
+struct ObjectClipSeek {
+    effective_start_ms: u64,
+    effective_end_ms: Option<u64>,
+    removed_ms: Vec<(u64, u64)>,
+}
+
 #[cfg(target_arch = "wasm32")]
 struct WebTrack {
     /// The file the track plays; see [`reuse_track`].
@@ -2899,6 +3088,9 @@ pub struct WebBackend {
     object_volumes: std::collections::HashMap<String, f32>,
     /// Per-object fade gain multiplier, applied on top of object and player volume. Missing is 1.0.
     fade_gains: std::collections::HashMap<String, f32>,
+    /// Per-object kept-clip bounds and removed parts (see
+    /// [`ObjectClipSeek`]).
+    clip_seeks: std::collections::HashMap<String, ObjectClipSeek>,
     /// Lazily created Web Audio context for `GainNode` fades.
     audio_ctx: Option<web_sys::AudioContext>,
     /// Playback rate applied to every element.
@@ -2933,6 +3125,7 @@ impl WebBackend {
             volume: 1.0,
             object_volumes: std::collections::HashMap::new(),
             fade_gains: std::collections::HashMap::new(),
+            clip_seeks: std::collections::HashMap::new(),
             audio_ctx: None,
             rate: 1.0,
             caption_look: CaptionLook::default(),
@@ -2955,7 +3148,13 @@ impl WebBackend {
 
     /// Seek `element` to `seconds`, clamping to `duration` when known.
     /// Returns `true` if `target >= duration` (the track should be treated as ended).
-    fn apply_seek_to_element(element: &web_sys::HtmlMediaElement, seconds: f64) -> bool {
+    /// `force_move` seeks even within the no-op threshold (a seek that
+    /// leaves a removed part, however short the part is).
+    fn apply_seek_to_element(
+        element: &web_sys::HtmlMediaElement,
+        seconds: f64,
+        force_move: bool,
+    ) -> bool {
         let duration = element.duration();
         let has_duration = duration.is_finite() && duration >= 0.0;
         let target = if has_duration {
@@ -2963,7 +3162,7 @@ impl WebBackend {
         } else {
             seconds
         };
-        if seek_moves(element.current_time(), target) {
+        if force_move || seek_moves(element.current_time(), target) {
             element.set_current_time(target);
         }
         if has_duration && target >= duration {
@@ -3396,7 +3595,7 @@ impl WebBackend {
                         }
                     }
                     if let Some(seconds) = pending_seek_cb.take()
-                        && Self::apply_seek_to_element(&elem_cb, seconds)
+                        && Self::apply_seek_to_element(&elem_cb, seconds, false)
                     {
                         if let Ok(mut q) = queue.lock() {
                             q.push((obj.clone(), generation));
@@ -3685,6 +3884,7 @@ impl MediaBackend for WebBackend {
     }
 
     fn stop(&mut self, object: &str) {
+        self.clip_seeks.remove(object);
         if let Some(track) = self.tracks.remove(object)
             && track.element.ready_state() > 0
         {
@@ -3697,6 +3897,7 @@ impl MediaBackend for WebBackend {
 
     fn stop_all(&mut self) {
         self.tracks.clear();
+        self.clip_seeks.clear();
         if let Ok(mut live) = self.live.lock() {
             live.clear();
         }
@@ -3708,12 +3909,56 @@ impl MediaBackend for WebBackend {
         }
     }
 
+    fn configure_object_clip(
+        &mut self,
+        object: &str,
+        effective_start_ms: u64,
+        effective_end_ms: Option<u64>,
+        removed_ms: &[(u64, u64)],
+    ) {
+        self.clip_seeks.insert(
+            object.to_owned(),
+            ObjectClipSeek {
+                effective_start_ms,
+                effective_end_ms,
+                removed_ms: removed_ms.to_vec(),
+            },
+        );
+    }
+
     fn seek(&mut self, object: &str, ms: u64) {
+        let clip = self.clip_seeks.get(object).cloned();
         let ended = {
             let Some(track) = self.tracks.get_mut(object) else {
                 return;
             };
-            let seconds = ms as f64 / 1000.0;
+            // A paused seek to the clip's effective end (a trailing cut
+            // or trim end short of the file's duration) holds the last
+            // kept frame, 1 ms before the end, never the first removed
+            // frame at the end itself.
+            let element_duration_ms = track.element.duration();
+            let duration_ms = if element_duration_ms.is_finite()
+                && element_duration_ms >= 0.0
+                && element_duration_ms * 1000.0 <= u64::MAX as f64
+            {
+                (element_duration_ms * 1000.0).round() as u64
+            } else {
+                u64::MAX
+            };
+            let seek_ms = if track.is_video && track.element.paused() {
+                clip.as_ref().and_then(|clip| {
+                    held_end_ms(
+                        ms,
+                        duration_ms,
+                        clip.effective_start_ms,
+                        clip.effective_end_ms,
+                    )
+                })
+            } else {
+                None
+            };
+            let effective_ms = seek_ms.unwrap_or(ms);
+            let seconds = effective_ms as f64 / 1000.0;
             if !seconds.is_finite() || seconds < 0.0 {
                 return;
             }
@@ -3725,6 +3970,12 @@ impl MediaBackend for WebBackend {
             // Clamp first: a seek past a clip's duration ends the clip, it
             // does not make an unreachable stream worth downloading whole.
             let target = clamped_seek_secs(seconds, Some(track.element.duration()));
+            // A seek that leaves a removed part always moves the element,
+            // however short the part is (the minimum cut is 100 ms, inside
+            // the no-op threshold); every other seek keeps that threshold.
+            let force_move = clip.as_ref().is_some_and(|clip| {
+                seek_leaves_removed_part(track.element.current_time(), target, &clip.removed_ms)
+            });
             let streamed_whole = track.blob_url.is_none()
                 && track.whole_file.url.borrow().is_none()
                 && !track.whole_file.failed.get()
@@ -3736,9 +3987,15 @@ impl MediaBackend for WebBackend {
                 track.pending_seek_secs.set(Some(target));
                 return;
             }
+            let moves = match &clip {
+                Some(clip) => {
+                    seek_moves_with_removed(track.element.current_time(), target, &clip.removed_ms)
+                }
+                None => seek_moves(track.element.current_time(), target),
+            };
             if streamed_whole
                 && !track.whole_file.started.get()
-                && seek_moves(track.element.current_time(), target)
+                && moves
                 && !seek_reachable_clamped(
                     &Self::seekable_ranges(&track.element),
                     seconds,
@@ -3754,7 +4011,7 @@ impl MediaBackend for WebBackend {
             }
             // Browsers differ on whether seeking to the end of a paused element
             // fires `ended`; finish it here so the runtime always hears about it.
-            if Self::apply_seek_to_element(&track.element, target) {
+            if Self::apply_seek_to_element(&track.element, target, force_move) {
                 Some((object.to_owned(), track.generation))
             } else {
                 None
@@ -4305,6 +4562,37 @@ pub(crate) fn seek_moves(current: f64, target: f64) -> bool {
     !current.is_finite()
         || (current == 0.0 && target > 0.0)
         || (current - target).abs() >= SEEK_NOOP_SECS
+}
+
+/// Whether a seek from `current` to `target` (seconds) leaves a removed
+/// part: the position is inside a removed part (`removed_ms`, half-open
+/// file-time ranges) and the target is outside that same part. Such a
+/// seek always moves the media, however short the part is.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn seek_leaves_removed_part(
+    current: f64,
+    target: f64,
+    removed_ms: &[(u64, u64)],
+) -> bool {
+    if !current.is_finite() || !target.is_finite() || current < 0.0 || target < 0.0 {
+        return false;
+    }
+    removed_ms.iter().any(|&(start_ms, end_ms)| {
+        let start_secs = start_ms as f64 / 1000.0;
+        let end_secs = end_ms as f64 / 1000.0;
+        start_secs <= current && current < end_secs && (target < start_secs || target >= end_secs)
+    })
+}
+
+/// [`seek_moves`] plus [`seek_leaves_removed_part`]: the no-op threshold
+/// still applies to every other seek.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn seek_moves_with_removed(
+    current: f64,
+    target: f64,
+    removed_ms: &[(u64, u64)],
+) -> bool {
+    seek_moves(current, target) || seek_leaves_removed_part(current, target, removed_ms)
 }
 
 /// Whether a stream whose browser-reported seekable ranges are `ranges` can
