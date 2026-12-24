@@ -26,12 +26,16 @@ use crate::{Editor, tl};
 /// The prefix a design's id carries in commands.
 pub(crate) const BUILTIN: &str = "builtin:";
 
-/// A tile's size: the thumbnail box with the name under it.
-pub(crate) const TILE_W: f32 = 176.0;
-const THUMB_H: f32 = 99.0;
-pub(crate) const TILE_H: f32 = THUMB_H + 22.0;
+/// A tile's default width in the panel: generous enough for crisp thumbnails and full names
+/// while keeping the slide beside the panel visible for hover preview.
+pub(crate) const TILE_W: f32 = 156.0;
+const MIN_TILE_W: f32 = 136.0;
+const LABEL_H: f32 = 22.0;
 const GAP: f32 = 10.0;
 const HEADING_H: f32 = 24.0;
+/// Space around the grid inside the scroll area so hover fills and focus rings on edge tiles
+/// never clip against the scroll viewport.
+const GRID_INSET: f32 = 4.0;
 /// Thumbnails composed in one frame at most; the rest follow on the next frames.
 const COMPOSE_PER_FRAME: usize = 6;
 /// Kept thumbnails at most (a course can have many layouts of its own).
@@ -45,7 +49,9 @@ pub(crate) struct DesignEntry {
     /// The layout that stands for it in the probe course.
     pub layout: String,
     pub name: String,
+    pub english_name: String,
     pub group: String,
+    pub english_group: &'static str,
     pub builtin: bool,
 }
 
@@ -61,7 +67,8 @@ struct Family {
 #[derive(Debug, PartialEq, Eq, Clone)]
 struct DataKey {
     revision: u64,
-    slides: Vec<String>,
+    slide: String,
+    also_slides: Vec<String>,
     lang: crate::i18n::Lang,
 }
 
@@ -89,9 +96,19 @@ struct Thumb {
 pub(crate) struct Thumbnails {
     revision: Option<(u64, crate::i18n::Lang)>,
     stamp: u64,
-    map: HashMap<(String, String), Thumb>,
+    use_tick: u64,
+    map: HashMap<(String, String), (Thumb, u64)>,
     /// Composed in the pass `.0`.
     budget: (u64, usize),
+}
+
+#[derive(Debug)]
+struct HoverParamsCache {
+    revision: u64,
+    media_fp: (usize, u64),
+    slide: String,
+    design: String,
+    params: serde_json::Value,
 }
 
 /// The state of the Slide designs panel.
@@ -104,7 +121,7 @@ pub struct DesignGalleryState {
     focus_cursor: bool,
     /// The ribbon button that opened the panel, for its place and for giving focus back.
     pub(crate) button: Option<(Id, Rect)>,
-    hover_params: Option<(u64, String, String, serde_json::Value)>,
+    hover_params: Option<HoverParamsCache>,
     data: Option<GalleryData>,
     pub(crate) thumbs: Thumbnails,
 }
@@ -125,7 +142,7 @@ impl DesignGalleryState {
     /// The colours each held thumbnail is drawn on.
     #[cfg(test)]
     pub(crate) fn thumbnail_backgrounds(&self) -> Vec<Color32> {
-        self.thumbs.map.values().map(|t| t.bg).collect()
+        self.thumbs.map.values().map(|(t, _)| t.bg).collect()
     }
 }
 
@@ -228,7 +245,9 @@ fn entries(course: &Course, family: &Family) -> Vec<DesignEntry> {
                 id: format!("{BUILTIN}{}", d.key),
                 layout: layout.clone(),
                 name: tl!(d.title).to_owned(),
+                english_name: d.title.to_owned(),
                 group: tl!(d.group).to_owned(),
+                english_group: d.group,
                 builtin: true,
             })
         })
@@ -236,17 +255,26 @@ fn entries(course: &Course, family: &Family) -> Vec<DesignEntry> {
     let taken: std::collections::HashSet<&str> =
         family.layouts.iter().map(|(_, id)| id.as_str()).collect();
     for m in &course.masters {
-        if course.is_layout(&m.id) && !taken.contains(m.id.as_str()) {
+        if course.is_layout(&m.id)
+            && !taken.contains(m.id.as_str())
+            && builtin_design_key(&m.id).is_none()
+        {
             out.push(DesignEntry {
                 id: m.id.clone(),
                 layout: m.id.clone(),
                 name: m.title.clone(),
+                english_name: m.title.clone(),
                 group: tl!("Designs in this course").to_owned(),
+                english_group: "Designs in this course",
                 builtin: false,
             });
         }
     }
     out
+}
+
+fn format_count(n: usize) -> String {
+    crate::i18n::format_integer(n)
 }
 
 /// Why content does not fit, one line for each kind of content.
@@ -272,39 +300,81 @@ pub(crate) fn shortfall_text(shortfalls: &[Shortfall]) -> String {
                 ),
             };
             let line = crate::i18n::trn_count(s.have, one, many);
-            craft_i18n::fmt(&line, &[("room", &s.room.to_string())])
+            let room = format_count(s.room);
+            craft_i18n::fmt(&line, &[("room", &room)])
         })
         .collect::<Vec<_>>()
         .join("\n")
 }
 
+struct SlideSummary<'a> {
+    slide: &'a Slide,
+    family_idx: usize,
+    texts: usize,
+    pics: usize,
+    vids: usize,
+    simple: bool,
+}
+
+#[derive(Clone, Copy, Default)]
+struct PlaceCaps {
+    text: usize,
+    pic: usize,
+    media: usize,
+}
+
+fn place_caps(probe: &Course, layout: &str) -> PlaceCaps {
+    let mut caps = PlaceCaps::default();
+    for p in probe.design_places(layout) {
+        match p.placeholder {
+            Some(PlaceholderKind::Text) => caps.text = caps.text.saturating_add(1),
+            Some(PlaceholderKind::Picture) => caps.pic = caps.pic.saturating_add(1),
+            Some(PlaceholderKind::Media) => caps.media = caps.media.saturating_add(1),
+            _ => {}
+        }
+    }
+    caps
+}
+
 /// Why `entry` cannot be given to every one of `slides`: fits only if all fit.
 fn blocked_reason(
     families: &[Family],
-    course: &Course,
     entry: &DesignEntry,
-    slides: &[String],
+    slides: &[SlideSummary<'_>],
 ) -> Option<String> {
+    let layouts: Vec<Option<(&str, PlaceCaps)>> = if entry.builtin {
+        let builtin = entry.id.strip_prefix(BUILTIN);
+        families
+            .iter()
+            .map(|f| {
+                f.layouts
+                    .iter()
+                    .find(|(k, _)| Some(*k) == builtin)
+                    .map(|(_, layout)| (layout.as_str(), place_caps(&f.probe, layout)))
+            })
+            .collect()
+    } else {
+        families
+            .iter()
+            .map(|f| Some((entry.layout.as_str(), place_caps(&f.probe, &entry.layout))))
+            .collect()
+    };
     let mut failing = 0usize;
     let mut first: Option<String> = None;
-    for id in slides {
-        let Some(slide) = course.play_slide(id) else {
+    for s in slides {
+        if s.texts == 0 && s.pics == 0 && s.vids == 0 {
+            continue;
+        }
+        let Some(family) = families.get(s.family_idx) else {
             continue;
         };
-        let key = family_key(course, slide.master.as_deref());
-        let Some(family) = families.iter().find(|f| f.key == key) else {
+        let Some((layout, caps)) = layouts.get(s.family_idx).copied().flatten() else {
             continue;
         };
-        let layout = if entry.builtin {
-            let builtin = entry.id.strip_prefix(BUILTIN);
-            match family.layouts.iter().find(|(k, _)| Some(*k) == builtin) {
-                Some((_, layout)) => layout.as_str(),
-                None => continue,
-            }
-        } else {
-            entry.layout.as_str()
-        };
-        let Some(fit) = coursecraft_course::design_fit(&family.probe, slide, layout) else {
+        if s.simple && s.texts <= caps.text && s.pics <= caps.pic && s.vids <= caps.media {
+            continue;
+        }
+        let Some(fit) = coursecraft_course::design_fit(&family.probe, s.slide, layout) else {
             continue;
         };
         if !fit.fits() {
@@ -321,21 +391,38 @@ fn blocked_reason(
         "{n} of {total} selected slides does not fit: {reason}",
         "{n} of {total} selected slides do not fit: {reason}",
     );
+    let total = format_count(slides.len());
     Some(craft_i18n::fmt(
         &line,
-        &[("total", &slides.len().to_string()), ("reason", &first)],
+        &[("total", &total), ("reason", &first)],
     ))
 }
 
-/// The selected play slides, the open one first.
-fn selected_slides(editor: &Editor) -> Vec<String> {
-    let mut slides: Vec<String> = editor
-        .selection
-        .slide_ids()
-        .into_iter()
-        .filter(|id| editor.session.course.play_slide(id).is_some())
+/// Resolve all selected play slides in a single pass over `course`, the open slide first.
+fn resolve_selected_slides<'a>(
+    course: &'a Course,
+    open_slide: &str,
+    also_slides: &[String],
+) -> Vec<&'a Slide> {
+    let mut wanted: std::collections::HashSet<&str> =
+        std::collections::HashSet::with_capacity(also_slides.len().saturating_add(1));
+    if !open_slide.is_empty() {
+        wanted.insert(open_slide);
+    }
+    for id in also_slides {
+        if !id.is_empty() {
+            wanted.insert(id.as_str());
+        }
+    }
+    if wanted.is_empty() {
+        return Vec::new();
+    }
+    let mut slides: Vec<&'a Slide> = course
+        .slides()
+        .chain(course.banks.iter().flat_map(|b| b.slides.iter()))
+        .filter(|s| wanted.contains(s.id.as_str()))
         .collect();
-    if let Some(at) = slides.iter().position(|id| *id == editor.selection.slide) {
+    if let Some(at) = slides.iter().position(|s| s.id == open_slide) {
         slides.swap(0, at);
     }
     slides
@@ -344,30 +431,77 @@ fn selected_slides(editor: &Editor) -> Vec<String> {
 /// The gallery's contents, worked out again only when the course, the selected slides or the
 /// language change.
 fn data(editor: &mut Editor) -> Option<&GalleryData> {
-    let slides = selected_slides(editor);
-    let key = DataKey {
-        revision: editor.session.revision,
-        slides,
-        lang: crate::i18n::current(),
-    };
-    if editor
-        .ui
-        .design_gallery
-        .data
-        .as_ref()
-        .is_none_or(|d| d.key != key)
-    {
+    let revision = editor.session.revision;
+    let lang = crate::i18n::current();
+    let hit = editor.ui.design_gallery.data.as_ref().is_some_and(|d| {
+        d.key.revision == revision
+            && d.key.lang == lang
+            && d.key.slide == editor.selection.slide
+            && d.key.also_slides == editor.selection.also_slides
+    });
+    if !hit {
+        let key = DataKey {
+            revision,
+            slide: editor.selection.slide.clone(),
+            also_slides: editor.selection.also_slides.clone(),
+            lang,
+        };
         let course = &editor.session.course;
-        let open = course
-            .play_slide(&editor.selection.slide)
+        let selected = resolve_selected_slides(course, &key.slide, &key.also_slides);
+        let open = selected
+            .first()
+            .filter(|s| s.id == key.slide)
             .and_then(|s| s.master.clone());
         let mut families = vec![family(course, open.as_deref())];
-        for id in &key.slides {
-            let master = course.play_slide(id).and_then(|s| s.master.as_deref());
-            let want = family_key(course, master);
-            if !families.iter().any(|f| f.key == want) {
-                families.push(family(course, master));
+        let mut key_to_idx: HashMap<String, usize> = HashMap::new();
+        if let Some(first) = families.first() {
+            key_to_idx.insert(first.key.clone(), 0);
+        }
+        let mut master_to_family: HashMap<Option<&str>, usize> = HashMap::new();
+        let mut resolved: Vec<SlideSummary<'_>> = Vec::with_capacity(selected.len());
+        for slide in selected {
+            let master = slide.master.as_deref();
+            let idx = if let Some(&idx) = master_to_family.get(&master) {
+                idx
+            } else {
+                let want = family_key(course, master);
+                let idx = if let Some(&existing) = key_to_idx.get(&want) {
+                    existing
+                } else {
+                    let next = families.len();
+                    families.push(family(course, master));
+                    key_to_idx.insert(want, next);
+                    next
+                };
+                master_to_family.insert(master, idx);
+                idx
+            };
+            let (mut texts, mut pics, mut vids) = (0usize, 0usize, 0usize);
+            let mut has_locked_or_grouped = false;
+            for o in &slide.objects {
+                if o.is_placeholder() {
+                    continue;
+                }
+                if o.locked || o.group.is_some() {
+                    has_locked_or_grouped = true;
+                }
+                match o.kind {
+                    ObjectKind::Text { .. } => texts = texts.saturating_add(1),
+                    ObjectKind::Image { .. } => pics = pics.saturating_add(1),
+                    ObjectKind::Video { .. } => vids = vids.saturating_add(1),
+                    _ => {}
+                }
             }
+            resolved.push(SlideSummary {
+                slide,
+                family_idx: idx,
+                texts,
+                pics,
+                vids,
+                simple: slide.question.is_none()
+                    && slide.layers.is_empty()
+                    && !has_locked_or_grouped,
+            });
         }
         let entries = families
             .first()
@@ -375,7 +509,7 @@ fn data(editor: &mut Editor) -> Option<&GalleryData> {
             .unwrap_or_default();
         let blocked = entries
             .iter()
-            .map(|e| blocked_reason(&families, course, e, &key.slides))
+            .map(|e| blocked_reason(&families, e, &resolved))
             .collect();
         let current = open
             .as_deref()
@@ -479,7 +613,9 @@ fn thumbnail(
         thumbs.revision = Some((revision, lang));
     }
     let key = (family.key.clone(), layout.to_owned());
-    if let Some(found) = thumbs.map.get(&key) {
+    if let Some((found, used)) = thumbs.map.get_mut(&key) {
+        thumbs.use_tick = thumbs.use_tick.saturating_add(1);
+        *used = thumbs.use_tick;
         return Some(found.clone());
     }
     let pass = ctx.cumulative_pass_nr();
@@ -501,10 +637,17 @@ fn thumbnail(
         items,
         pictures: pictures.into(),
     };
-    if thumbs.map.len() >= MAX_THUMBS {
-        thumbs.map.clear();
+    if thumbs.map.len() >= MAX_THUMBS
+        && let Some(oldest) = thumbs
+            .map
+            .iter()
+            .min_by_key(|(_, (_, used))| *used)
+            .map(|(k, _)| k.clone())
+    {
+        thumbs.map.remove(&oldest);
     }
-    thumbs.map.insert(key, thumb.clone());
+    thumbs.use_tick = thumbs.use_tick.saturating_add(1);
+    thumbs.map.insert(key, (thumb.clone(), thumbs.use_tick));
     Some(thumb)
 }
 
@@ -641,7 +784,8 @@ pub(crate) fn draw_tile(
         return response;
     }
     let p: Palette = palette(ui.ctx());
-    let thumb = Rect::from_min_size(rect.min, vec2(rect.width(), THUMB_H));
+    let thumb_h = (rect.height() - LABEL_H).max(1.0);
+    let thumb = Rect::from_min_size(rect.min, vec2(rect.width(), thumb_h));
     if look.selected || (enabled && response.hovered()) {
         ui.painter()
             .rect_filled(rect.expand(4.0), CornerRadius::same(6), p.hover_raised);
@@ -688,11 +832,13 @@ struct Grid {
     size: egui::Vec2,
 }
 
-/// Lay the entries out in `columns`: each group under its heading, short groups sharing a
-/// row. The course's own layouts always start a row of their own.
-fn grid(entries: &[DesignEntry], columns: usize) -> Grid {
+/// Lay the entries out in `columns` with tiles `tile_w` wide: each group under its heading,
+/// short groups sharing a row. The course's own layouts always start a row of their own.
+fn grid(entries: &[DesignEntry], columns: usize, tile_w: f32) -> Grid {
     let columns = columns.max(1);
-    let step = vec2(TILE_W + GAP, TILE_H + GAP);
+    let thumb_h = (tile_w * 9.0 / 16.0).round();
+    let tile_h = thumb_h + LABEL_H;
+    let step = vec2(tile_w + GAP, tile_h + GAP);
     let mut headings = Vec::new();
     let mut tiles = vec![Rect::NOTHING; entries.len()];
     let mut y = 0.0;
@@ -713,13 +859,19 @@ fn grid(entries: &[DesignEntry], columns: usize) -> Grid {
             col = 0;
             row_h = 0.0;
         }
-        headings.push((pos2(col as f32 * step.x, y), group));
+        headings.push((
+            pos2(GRID_INSET + col as f32 * step.x, GRID_INSET + y),
+            group,
+        ));
         for i in 0..count {
             let c = col + i % columns;
             let r = i / columns;
-            let pos = pos2(c as f32 * step.x, y + HEADING_H + r as f32 * step.y);
+            let pos = pos2(
+                GRID_INSET + c as f32 * step.x,
+                GRID_INSET + y + HEADING_H + r as f32 * step.y,
+            );
             if let Some(slot) = tiles.get_mut(at + i) {
-                *slot = Rect::from_min_size(pos, vec2(TILE_W, TILE_H));
+                *slot = Rect::from_min_size(pos, vec2(tile_w, tile_h));
             }
         }
         let rows = count.div_ceil(columns);
@@ -732,11 +884,11 @@ fn grid(entries: &[DesignEntry], columns: usize) -> Grid {
         }
         at += count;
     }
-    let width = columns as f32 * step.x - GAP;
+    let width = columns as f32 * step.x - GAP + GRID_INSET * 2.0;
     Grid {
         headings,
         tiles,
-        size: vec2(width, y + row_h),
+        size: vec2(width, y + row_h + GRID_INSET * 2.0),
     }
 }
 
@@ -780,15 +932,72 @@ fn take_key(ctx: &egui::Context, key: Key) -> bool {
     ctx.input_mut(|i| i.consume_key(Modifiers::NONE, key))
 }
 
-/// The panel's columns in a window this wide.
+/// The panel's columns in a window this wide (at most 3 below 1700px so the slide stays
+/// visible for hover preview).
 fn columns_for(width: f32) -> usize {
-    if width >= 1500.0 {
-        5
-    } else if width >= 1200.0 {
+    if width >= 1700.0 {
         4
-    } else {
+    } else if width >= 1050.0 {
         3
+    } else if width >= 680.0 {
+        2
+    } else {
+        1
     }
+}
+
+/// Choose `(columns, tile_w, panel_x)` so the panel fits inside `screen` and covers as little
+/// of `slide` as possible: it sits over the right edge (Properties panel) first, switching to
+/// the left edge only when that covers less of the slide, and narrows tiles gently (keeping
+/// their names) if the slide would otherwise be more than 40% covered.
+fn panel_placement(screen: Rect, slide: Option<Rect>, chrome: f32) -> (usize, f32, f32) {
+    let margin = 8.0;
+    let max_panel_w = (screen.width() - margin * 2.0).max(MIN_TILE_W + chrome);
+    let panel_w =
+        |cols: usize, tw: f32| cols as f32 * tw + (cols.saturating_sub(1) as f32) * GAP + chrome;
+
+    let mut cols = columns_for(screen.width());
+    while cols > 1 && panel_w(cols, MIN_TILE_W) > max_panel_w {
+        cols -= 1;
+    }
+    let fit_tile_w = ((max_panel_w - chrome - (cols.saturating_sub(1) as f32) * GAP) / cols as f32)
+        .floor()
+        .clamp(MIN_TILE_W, TILE_W);
+    let mut tile_w = fit_tile_w;
+
+    let edge_x = |w: f32| -> (f32, f32) {
+        let right = (screen.right() - w - margin).max(screen.left());
+        let left = screen.left() + margin;
+        (right, left)
+    };
+    let overlap_x = |x: f32, w: f32, s: Rect| -> f32 {
+        let l = x.max(s.left());
+        let r = (x + w).min(s.right());
+        (r - l).max(0.0)
+    };
+
+    if let Some(s) = slide.filter(|s| s.is_finite() && s.width() > 1.0) {
+        let w = panel_w(cols, tile_w);
+        let (rx, lx) = edge_x(w);
+        let best_overlap = overlap_x(rx, w, s).min(overlap_x(lx, w, s));
+        let limit = s.width() * 0.40;
+        if best_overlap > limit {
+            let excess = best_overlap - limit;
+            let shrunk = ((w - excess - chrome - (cols.saturating_sub(1) as f32) * GAP)
+                / cols as f32)
+                .floor()
+                .clamp(MIN_TILE_W, tile_w);
+            tile_w = shrunk;
+        }
+    }
+
+    let w = panel_w(cols, tile_w);
+    let (rx, lx) = edge_x(w);
+    let x = match slide.filter(|s| s.is_finite() && s.width() > 1.0) {
+        Some(s) if overlap_x(lx, w, s) + 1.0 < overlap_x(rx, w, s) => lx,
+        _ => rx,
+    };
+    (cols, tile_w, x)
 }
 
 /// Draw the panel when it is open. Call before the hover preview's end of pass.
@@ -809,16 +1018,35 @@ pub(crate) fn show(editor: &mut Editor, ctx: &egui::Context) {
         return;
     }
     let screen = ctx.content_rect();
-    let columns = columns_for(screen.width());
+    let pad = 12.0;
+    let title_room = 28.0;
+    let scroll_room = 14.0;
+    let (columns, tile_w, pos_x) = panel_placement(
+        screen,
+        editor.ui.last_slide_rect,
+        pad * 2.0 + scroll_room + GRID_INSET * 2.0,
+    );
     let Some(d) = editor.ui.design_gallery.data.as_ref() else {
         return;
     };
     let entries = d.entries.clone();
     let blocked = d.blocked.clone();
     let current = d.current;
-    let layout = grid(&entries, columns);
+    let layout = grid(&entries, columns, tile_w);
     if editor.ui.design_gallery.cursor >= entries.len() {
         editor.ui.design_gallery.cursor = 0;
+    }
+    if !entries.is_empty() {
+        let last = entries.len().saturating_sub(1);
+        if ctx.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::Tab)) {
+            let cur = editor.ui.design_gallery.cursor;
+            editor.ui.design_gallery.cursor = if cur == 0 { last } else { cur - 1 };
+            editor.ui.design_gallery.focus_cursor = true;
+        } else if take_key(ctx, Key::Tab) {
+            let cur = editor.ui.design_gallery.cursor;
+            editor.ui.design_gallery.cursor = if cur >= last { 0 } else { cur + 1 };
+            editor.ui.design_gallery.focus_cursor = true;
+        }
     }
     for key in [
         Key::ArrowLeft,
@@ -840,12 +1068,9 @@ pub(crate) fn show(editor: &mut Editor, ctx: &egui::Context) {
     } else {
         screen.top() + 40.0
     };
-    let pad = 12.0;
-    let title_room = 28.0;
-    let scroll_room = 14.0;
     let width = layout.size.x + pad * 2.0 + scroll_room;
     let height = (screen.bottom() - top - 8.0).max(160.0);
-    let pos = pos2((screen.right() - width - 8.0).max(screen.left()), top);
+    let pos = pos2(pos_x, top);
     let mut picked = None;
     let mut hovered = None;
     let area = egui::Area::new(Id::unique("slide_designs_panel"))
@@ -909,7 +1134,7 @@ pub(crate) fn show(editor: &mut Editor, ctx: &egui::Context) {
                                         m.set_focus_lock_filter(
                                             id,
                                             egui::EventFilter {
-                                                tab: false,
+                                                tab: true,
                                                 horizontal_arrows: true,
                                                 vertical_arrows: true,
                                                 escape: true,
@@ -965,20 +1190,23 @@ pub(crate) fn show(editor: &mut Editor, ctx: &egui::Context) {
 /// so a picture that is not loaded yet is not decoded again every frame.
 pub(crate) fn hover_params(editor: &mut Editor, slide: &str, design: &str) -> serde_json::Value {
     let revision = editor.session.revision;
-    if let Some((r, s, d, params)) = editor.ui.design_gallery.hover_params.as_ref()
-        && *r == revision
-        && s == slide
-        && d == design
+    let media_fp = crate::canvas::canvas_media_fingerprint(&editor.media);
+    if let Some(cache) = editor.ui.design_gallery.hover_params.as_ref()
+        && cache.revision == revision
+        && cache.media_fp == media_fp
+        && cache.slide == slide
+        && cache.design == design
     {
-        return params.clone();
+        return cache.params.clone();
     }
     let params = crate::slides::design_params(editor, &[slide.to_owned()], design);
-    editor.ui.design_gallery.hover_params = Some((
+    editor.ui.design_gallery.hover_params = Some(HoverParamsCache {
         revision,
-        slide.to_owned(),
-        design.to_owned(),
-        params.clone(),
-    ));
+        media_fp,
+        slide: slide.to_owned(),
+        design: design.to_owned(),
+        params: params.clone(),
+    });
     params
 }
 
@@ -1009,7 +1237,7 @@ fn new_slide_entries(editor: &mut Editor) -> Vec<DesignEntry> {
 /// A grid of the built-in designs for a new slide, `columns` wide; returns the one clicked.
 pub(crate) fn new_slide_grid(editor: &mut Editor, ui: &mut Ui, columns: usize) -> Option<String> {
     let entries = new_slide_entries(editor);
-    let layout = grid(&entries, columns);
+    let layout = grid(&entries, columns, TILE_W);
     let (all, _) = ui.allocate_exact_size(layout.size, Sense::hover());
     let p = palette(ui.ctx());
     for (at, text) in &layout.headings {

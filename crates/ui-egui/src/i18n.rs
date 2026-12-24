@@ -54,15 +54,52 @@ pub fn translate_with(template: &str, args: &[(&str, &str)]) -> String {
     craft_i18n::fmt(I18N.t(current(), template), args)
 }
 
+#[cfg(test)]
+thread_local! {
+    static TEST_I18N: std::cell::RefCell<Option<craft_i18n::I18n>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Override the number format on the current test thread without mutating global [`I18N`].
+#[cfg(test)]
+pub fn set_test_format(format: Option<craft_i18n::Format>) {
+    TEST_I18N.with(|cell| {
+        *cell.borrow_mut() = format.map(|f| {
+            let (i18n, _) = craft_i18n::I18n::new(CRAFT_I18N, OFFERED);
+            i18n.set_format(f);
+            i18n
+        });
+    });
+}
+
+/// Format an integer count in the active region's digits, with LTR isolation for RTL text.
+#[must_use]
+pub fn format_integer(count: usize) -> String {
+    let n = u64::try_from(count).unwrap_or(u64::MAX);
+    #[cfg(test)]
+    if let Some(formatted) = TEST_I18N.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .map(|i18n| craft_i18n::ltr(&i18n.format().integer(n)))
+    }) {
+        return formatted;
+    }
+    craft_i18n::ltr(&I18N.format().integer(n))
+}
+
 /// `one` or `other` (English, with `{n}` in `other`) by `count`, in the current language.
 #[must_use]
 pub fn trn_count(count: usize, one: &str, other: &str) -> String {
-    I18N.trn(
-        current(),
-        u64::try_from(count).unwrap_or(u64::MAX),
-        one,
-        other,
-    )
+    let n = u64::try_from(count).unwrap_or(u64::MAX);
+    #[cfg(test)]
+    if let Some(formatted) = TEST_I18N.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .map(|i18n| i18n.trn(current(), n, one, other))
+    }) {
+        return formatted;
+    }
+    I18N.trn(current(), n, one, other)
 }
 
 /// The language for a saved setting: [`AUTO`] (or empty) follows the system,

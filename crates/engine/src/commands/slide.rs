@@ -2412,6 +2412,19 @@ pub(crate) fn propagate_master_placeholder_edits(before: &Course, after: &mut Co
         else {
             continue;
         };
+        let ph_color = |obj: &Object| match &obj.kind {
+            ObjectKind::Text { style, .. } => Some(style.color.clone()),
+            _ => None,
+        };
+        let before_slide = before
+            .play_slide(id)
+            .or_else(|| before.templates.iter().find(|t| t.id == *id));
+        let before_title_color = before_slide
+            .and_then(|s| before.slide_title_placeholder(s))
+            .and_then(ph_color);
+        let before_body_color = before_slide
+            .and_then(|s| before.slide_body_placeholder(s))
+            .and_then(ph_color);
         after.fit_question_to_layout(&mut copy, false);
         let target_question = if let Some(s) = after.play_slide_mut(id) {
             s.question.as_mut()
@@ -2422,7 +2435,7 @@ pub(crate) fn propagate_master_placeholder_edits(before: &Course, after: &mut Co
                 .find(|t| t.id == *id)
                 .and_then(|s| s.question.as_mut())
         };
-        if let Some(updated) = copy.question
+        if let Some(mut updated) = copy.question
             && let Some(q) = target_question
         {
             if q.layout_prompt_frame.is_some() {
@@ -2431,10 +2444,24 @@ pub(crate) fn propagate_master_placeholder_edits(before: &Course, after: &mut Co
             if q.answers_frame.is_some() {
                 q.answers_frame = updated.answers_frame;
             }
-            if q.prompt_style.is_some() {
+            if let Some(existing) = q.prompt_style.as_ref() {
+                if let Some(next) = updated.prompt_style.as_mut()
+                    && before_title_color
+                        .as_ref()
+                        .is_some_and(|was| *was != existing.color)
+                {
+                    next.color = existing.color.clone();
+                }
                 q.prompt_style = updated.prompt_style;
             }
-            if q.answer_style.is_some() {
+            if let Some(existing) = q.answer_style.as_ref() {
+                if let Some(next) = updated.answer_style.as_mut()
+                    && before_body_color
+                        .as_ref()
+                        .is_some_and(|was| *was != existing.color)
+                {
+                    next.color = existing.color.clone();
+                }
                 q.answer_style = updated.answer_style;
             }
         }

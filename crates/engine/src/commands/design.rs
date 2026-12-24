@@ -4,7 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use coursecraft_course::{
-    Course, CropRect, Fit, Object, ObjectKind, PlaceholderKind, Rect, Size, TextRun, design_fit,
+    Course, CropRect, Fit, Object, ObjectKind, PlaceholderKind, Rect, Size, TextRun,
+    design_contrast_snapshot, design_fit, fix_design_contrast,
 };
 use serde_json::{Value as Json, json};
 
@@ -332,6 +333,7 @@ pub(super) fn apply_design(
     sizes: &BTreeMap<String, f32>,
 ) -> Result<Changed> {
     let slide_size = s.course.slide_size;
+    let contrast_before = design_contrast_snapshot(&s.course, sid);
     let places: Vec<Object> = s
         .course
         .design_places(design)
@@ -409,9 +411,11 @@ pub(super) fn apply_design(
     if lost_title_source {
         slide_mut(s, sid)?.title_from_slide = None;
     }
+    let placed_ids: BTreeSet<String> = fit.assignments.iter().map(|a| a.object.clone()).collect();
     apply_layout_to_question(&mut s.course, sid, false, false);
     builtin_designs::order_by_places(&mut s.course, sid);
     super::spotlight::sync_frames(slide_mut(s, sid)?);
+    fix_design_contrast(&mut s.course, sid, &placed_ids, &contrast_before);
     Ok(Changed {
         stayed: fit.leftovers.clone(),
         removed: fit.removed.clone(),

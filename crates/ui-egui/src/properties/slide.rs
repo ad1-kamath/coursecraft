@@ -482,18 +482,26 @@ fn show_master_picker_row(
     slide_id: &str,
     actions_to_run: &mut Vec<(&'static str, Json)>,
 ) {
+    let editing_state = editor.is_editing_custom_state();
     let masters = editor.session.course.masters.clone();
     if masters.is_empty() {
         inspector_row(ui, "Master", |ui| {
-            if crate::quiet_button(
-                ui,
-                crate::tl!("Create a master"),
-                crate::QuietTone::Accent,
-                true,
-            )
-            .clicked()
-            {
-                editor.enter_master_view();
+            let resp = ui
+                .add_enabled_ui(!editing_state, |ui| {
+                    if crate::quiet_button(
+                        ui,
+                        crate::tl!("Create a master"),
+                        crate::QuietTone::Accent,
+                        true,
+                    )
+                    .clicked()
+                    {
+                        editor.enter_master_view();
+                    }
+                })
+                .response;
+            if editing_state {
+                resp.on_disabled_hover_text(crate::tl!(crate::ribbon::STATE));
             }
         });
         return;
@@ -511,47 +519,59 @@ fn show_master_picker_row(
     let mut hovered_master: Option<Option<String>> = None;
     inspector_row(ui, "Master", |ui| {
         let rem_w = ui.available_width().max(30.0);
-        crate::widgets::styled_combo(ui, "prop_master", rem_w)
-            .selected_text(selected_label)
-            .show_ui(ui, |ui| {
-                let none_resp = ui.selectable_label(current.is_none(), crate::tl!("None"));
-                if none_resp.hovered() {
-                    hovered_master = Some(None);
-                }
-                if none_resp.clicked() {
-                    set_to = Some(None);
-                    ui.close();
-                }
-                for (master_idx, is_layout) in
-                    crate::slides::master_panel_rows(&editor.session.course)
-                {
-                    let Some(master) = masters.get(master_idx) else {
-                        continue;
-                    };
-                    // A layout reads indented under its master.
-                    let label = if is_layout {
-                        format!("    {}", master.title)
-                    } else {
-                        master.title.clone()
-                    };
-                    let resp =
-                        ui.selectable_label(current.as_deref() == Some(master.id.as_str()), label);
-                    if resp.hovered() {
-                        hovered_master = Some(Some(master.id.clone()));
-                    }
-                    if resp.clicked() {
-                        set_to = Some(Some(master.id.clone()));
-                        ui.close();
-                    }
-                }
-            });
+        let resp = ui
+            .add_enabled_ui(!editing_state, |ui| {
+                crate::widgets::styled_combo(ui, "prop_master", rem_w)
+                    .selected_text(selected_label)
+                    .show_ui(ui, |ui| {
+                        let none_resp = ui.selectable_label(current.is_none(), crate::tl!("None"));
+                        if none_resp.hovered() {
+                            hovered_master = Some(None);
+                        }
+                        if none_resp.clicked() {
+                            set_to = Some(None);
+                            ui.close();
+                        }
+                        for (master_idx, is_layout) in
+                            crate::slides::master_panel_rows(&editor.session.course)
+                        {
+                            let Some(master) = masters.get(master_idx) else {
+                                continue;
+                            };
+                            // A layout reads indented under its master.
+                            let label = if is_layout {
+                                format!("    {}", master.title)
+                            } else {
+                                master.title.clone()
+                            };
+                            let resp = ui.selectable_label(
+                                current.as_deref() == Some(master.id.as_str()),
+                                label,
+                            );
+                            if resp.hovered() {
+                                hovered_master = Some(Some(master.id.clone()));
+                            }
+                            if resp.clicked() {
+                                set_to = Some(Some(master.id.clone()));
+                                ui.close();
+                            }
+                        }
+                    });
+            })
+            .response;
+        if editing_state {
+            resp.on_disabled_hover_text(crate::tl!(crate::ribbon::STATE));
+        }
     });
+    if editing_state {
+        return;
+    }
     if let Some(master) = set_to {
         editor.ui.hover_preview.clear();
         match master {
-            // A layout is applied as Apply Layout and Slide designs apply it.
+            // A layout is applied to the focused slide only, using `slide.set_design`.
             Some(id) if editor.session.course.is_layout(&id) => {
-                crate::slides::apply_layout(editor, &id);
+                crate::slides::apply_layout_to(editor, &[slide_id.to_owned()], &id);
             }
             master => actions_to_run.push((
                 "slide.set_master",
@@ -563,6 +583,9 @@ fn show_master_picker_row(
         let slide_key = editor.selection.slide.clone();
         let target = match &master_id {
             Some(design) if editor.session.course.is_layout(design) => {
+                if cfg!(target_arch = "wasm32") {
+                    return;
+                }
                 let params = crate::design_gallery::hover_params(editor, &slide_key, design);
                 crate::hover_preview::HoverTarget::SlideDesign {
                     design: design.clone(),

@@ -2,13 +2,16 @@
 //! text that became hard to read takes the theme's text or background colour.
 //! Old and new courses have the same shape, so they are walked side by side.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use super::with_alpha_of;
 use crate::audit::{Background, Frame, composite_above, measure_background, opaque_cover};
+use crate::recolor::normalize_hex;
 use crate::table_style::{CellPlace, TableStyleOptions, cell_look};
 use crate::{
-    Color, Course, Object, ObjectKind, Rect, Rgba, Slide, StateDef, StateExtra, StateExtraKind,
-    TextRun, TextStyle, Theme, contrast_ratio, default_button_states, default_selected_state,
-    parse_color,
+    ALL_THEME_COLOR_SLOTS, Color, Course, Object, ObjectKind, Rect, Rgba, Slide, StateDef,
+    StateExtra, StateExtraKind, TextRun, TextStyle, Theme, contrast_ratio, default_button_states,
+    default_selected_state, parse_color,
 };
 
 /// The least contrast text must keep.
@@ -165,6 +168,49 @@ fn on_fill(fill: Option<&Color>, under: Option<Rgba>) -> Option<Rgba> {
     }
 }
 
+fn is_theme_color(theme: &Theme, color: &Color) -> bool {
+    let Some(normal) = normalize_hex(&color.0) else {
+        return false;
+    };
+    let Some(rgb) = normal.get(1..7) else {
+        return false;
+    };
+    ALL_THEME_COLOR_SLOTS
+        .into_iter()
+        .any(|slot| theme.effective_slot(slot).0.get(1..7) == Some(rgb))
+}
+
+/// Between `theme.text` and `theme.background` (preserving `color`'s alpha), the one
+/// with strictly higher worst-case contrast across `bgs`, when `color` is under `MINIMUM`.
+fn best_theme_ink_multi(theme: &Theme, color: &Color, bgs: &[Rgba]) -> Option<Color> {
+    if bgs.is_empty() {
+        return None;
+    }
+    let current_rgba = parse_color(color)?;
+    let min_ratio = |c: Rgba| {
+        bgs.iter()
+            .map(|&bg| contrast_ratio(c.over(bg), bg))
+            .fold(f64::INFINITY, f64::min)
+    };
+    let current = min_ratio(current_rgba);
+    if current >= MINIMUM {
+        return None;
+    }
+    let text = with_alpha_of(&theme.text, color)?;
+    let background = with_alpha_of(&theme.background, color)?;
+    let score = |c: &Color| parse_color(c).map_or(0.0, min_ratio);
+    let best = if score(&text) >= score(&background) {
+        text
+    } else {
+        background
+    };
+    (score(&best) > current).then_some(best)
+}
+
+fn best_theme_ink(theme: &Theme, color: &Color, bg: Rgba) -> Option<Color> {
+    best_theme_ink_multi(theme, color, &[bg])
+}
+
 struct Fix<'a> {
     theme: &'a Theme,
     count: usize,
@@ -179,20 +225,7 @@ impl Fix<'_> {
         if old_color == new_color && old_bg == bg {
             return None;
         }
-        let ratio = |c: Rgba| contrast_ratio(c.over(bg), bg);
-        let current = ratio(new_color);
-        if current >= MINIMUM {
-            return None;
-        }
-        let text = with_alpha_of(&self.theme.text, new.0)?;
-        let background = with_alpha_of(&self.theme.background, new.0)?;
-        let score = |c: &Color| parse_color(c).map_or(0.0, ratio);
-        let best = if score(&text) >= score(&background) {
-            text
-        } else {
-            background
-        };
-        (score(&best) > current).then_some(best)
+        best_theme_ink(self.theme, new.0, bg)
     }
 
     fn color(&mut self, color: &mut Color, old: (&Color, Rgba), bg: Rgba) {
@@ -932,42 +965,313 @@ pub(super) fn fix(old: &Course, new: &mut Course) -> usize {
                 new_stack.push(seen);
             }
         }
-        fix_question(&mut fix, old, &mapped, old_slide, mapped_slide, slide);
+        fix_question(
+            &mut fix,
+            (old, old_slide, &old_masters),
+            (&mapped, mapped_slide, &new_masters),
+            slide,
+        );
     }
     fix.count
 }
 
-/// The question's own prompt and answer styles, drawn on the slide background.
+fn question_prompt_backdrop(course: &Course, slide: &Slide, masters: &[&Object]) -> Option<Rgba> {
+    let q = slide.question.as_ref()?;
+    if q.prompt_object.is_some() {
+        return None;
+    }
+    let q_layout = crate::question_layout::question_layout(
+        slide,
+        course.slide_size.w as f32,
+        course.slide_size.h as f32,
+        &[],
+    );
+    if let Some(frame) = q_layout
+        .as_ref()
+        .and_then(|ql| Frame::from_rect(&ql.prompt))
+    {
+        behind(course, slide, frame, masters)
+    } else if course.slide_background_fill(slide).is_none() {
+        parse_color(course.slide_background(slide)).map(|c| c.over(WHITE))
+    } else {
+        None
+    }
+}
+
+fn question_answer_backdrops(
+    course: &Course,
+    slide: &Slide,
+    masters: &[&Object],
+) -> Option<Vec<Rgba>> {
+    let q = slide.question.as_ref()?;
+    const QUESTION_BOX: Rgba = Rgba {
+        r: 0xF7,
+        g: 0xF8,
+        b: 0xFA,
+        a: 255,
+    };
+    match q.kind {
+        crate::QuestionKind::MultipleChoice
+        | crate::QuestionKind::MultipleResponse
+        | crate::QuestionKind::TrueFalse
+        | crate::QuestionKind::Likert => {
+            let q_layout = crate::question_layout::question_layout(
+                slide,
+                course.slide_size.w as f32,
+                course.slide_size.h as f32,
+                &[],
+            );
+            let mut bgs = Vec::new();
+            if let Some(ql) = &q_layout {
+                for slot in &ql.choices {
+                    if slot.object.is_some() {
+                        continue;
+                    }
+                    let frame = Frame::from_rect(&slot.rect)?;
+                    bgs.push(behind(course, slide, frame, masters)?);
+                }
+            }
+            if bgs.is_empty() {
+                let fallback = q
+                    .answers_frame
+                    .as_ref()
+                    .and_then(Frame::from_rect)
+                    .map_or_else(
+                        || {
+                            if course.slide_background_fill(slide).is_none() {
+                                parse_color(course.slide_background(slide)).map(|c| c.over(WHITE))
+                            } else {
+                                None
+                            }
+                        },
+                        |frame| behind(course, slide, frame, masters),
+                    )?;
+                bgs.push(fallback);
+            }
+            Some(bgs)
+        }
+        crate::QuestionKind::Sequence
+        | crate::QuestionKind::FillIn
+        | crate::QuestionKind::Numeric
+        | crate::QuestionKind::ShortAnswer
+        | crate::QuestionKind::Essay
+        | crate::QuestionKind::WordBank => Some(vec![QUESTION_BOX]),
+        crate::QuestionKind::Matching => Some(vec![QUESTION_BOX, WHITE]),
+        crate::QuestionKind::DragDrop
+        | crate::QuestionKind::Hotspot
+        | crate::QuestionKind::Freeform => None,
+    }
+}
+
+/// The question's own prompt and answer styles, drawn over their resolved solid backdrops.
 fn fix_question(
     fix: &mut Fix<'_>,
-    old: &Course,
-    mapped: &Course,
-    old_slide: &Slide,
-    mapped_slide: &Slide,
+    old_ctx: SlideCtx<'_>,
+    new_ctx: SlideCtx<'_>,
     slide: &mut Slide,
 ) {
-    if old.slide_background_fill(old_slide).is_some()
-        || mapped.slide_background_fill(mapped_slide).is_some()
-    {
+    let (Some(before), Some(question)) = (old_ctx.1.question.as_ref(), slide.question.as_mut())
+    else {
         return;
+    };
+    if let (Some(was), Some(style), Some(old_bg), Some(bg)) = (
+        before.prompt_style.as_ref(),
+        question.prompt_style.as_mut(),
+        question_prompt_backdrop(old_ctx.0, old_ctx.1, old_ctx.2),
+        question_prompt_backdrop(new_ctx.0, new_ctx.1, new_ctx.2),
+    ) {
+        fix.color(&mut style.color, (&was.color, old_bg), bg);
     }
-    let background = |course: &Course, slide: &Slide| {
-        parse_color(course.slide_background(slide)).map(|c| c.over(WHITE))
-    };
-    let (Some(old_bg), Some(bg), Some(before), Some(question)) = (
-        background(old, old_slide),
-        background(mapped, mapped_slide),
-        old_slide.question.as_ref(),
-        slide.question.as_mut(),
-    ) else {
-        return;
-    };
-    for (was, style) in [
-        (&before.prompt_style, question.prompt_style.as_mut()),
-        (&before.answer_style, question.answer_style.as_mut()),
-    ] {
-        if let (Some(was), Some(style)) = (was, style) {
-            fix.color(&mut style.color, (&was.color, old_bg), bg);
+    if let (Some(was), Some(style), Some(old_bgs), Some(bgs)) = (
+        before.answer_style.as_ref(),
+        question.answer_style.as_mut(),
+        question_answer_backdrops(old_ctx.0, old_ctx.1, old_ctx.2),
+        question_answer_backdrops(new_ctx.0, new_ctx.1, new_ctx.2),
+    ) && (parse_color(&was.color) != parse_color(&style.color) || old_bgs != bgs)
+        && let Some(best) = best_theme_ink_multi(fix.theme, &style.color, &bgs)
+    {
+        style.color = best;
+        fix.count = fix.count.saturating_add(1);
+    }
+}
+
+fn text_backdrop(
+    course: &Course,
+    slide: &Slide,
+    object: &Object,
+    below: &[&Object],
+) -> Option<Rgba> {
+    if !object.opacity.is_finite() || object.opacity < 1.0 {
+        return None;
+    }
+    let frame = Frame::from_rect(&object.frame)?;
+    let fill = own_fill(object)?;
+    on_fill(fill, behind(course, slide, frame, below))
+}
+
+fn slide_text_backdrops(
+    course: &Course,
+    slide: &Slide,
+) -> BTreeMap<(Option<usize>, String), Option<Rgba>> {
+    let mut out = BTreeMap::new();
+    let masters = masters_below(course, slide);
+    let mut under = masters.clone();
+    for obj in &slide.objects {
+        if matches!(obj.kind, ObjectKind::Text { .. }) {
+            let bg = text_backdrop(course, slide, obj, &under);
+            out.insert((None, obj.id.clone()), bg);
+        }
+        under.push(obj);
+    }
+    for (li, layer) in slide.layers.iter().enumerate() {
+        let mut stack = if layer.hide_base_objects {
+            masters.clone()
+        } else {
+            let mut s = masters.clone();
+            s.extend(
+                slide
+                    .objects
+                    .iter()
+                    .filter(|o| !layer.hides_base_object(&o.id)),
+            );
+            s
+        };
+        for obj in &layer.objects {
+            if matches!(obj.kind, ObjectKind::Text { .. }) {
+                let bg = text_backdrop(course, slide, obj, &stack);
+                out.insert((Some(li), obj.id.clone()), bg);
+            }
+            stack.push(obj);
         }
     }
+    out
+}
+
+/// Resolved solid backdrops on one slide before `slide.set_design` mutates it.
+#[derive(Debug, Default)]
+pub struct DesignContrastSnapshot {
+    text_backdrops: BTreeMap<(Option<usize>, String), Option<Rgba>>,
+    prompt_bg: Option<Rgba>,
+    answer_bgs: Option<Vec<Rgba>>,
+}
+
+/// Capture the solid backdrops on `slide_id` before changing its design.
+#[must_use]
+pub fn design_contrast_snapshot(course: &Course, slide_id: &str) -> DesignContrastSnapshot {
+    let Some(slide) = course.play_slide(slide_id) else {
+        return DesignContrastSnapshot::default();
+    };
+    let masters = masters_below(course, slide);
+    DesignContrastSnapshot {
+        text_backdrops: slide_text_backdrops(course, slide),
+        prompt_bg: question_prompt_backdrop(course, slide, &masters),
+        answer_bgs: question_answer_backdrops(course, slide, &masters),
+    }
+}
+
+/// After `slide.set_design` places objects, fits any question and orders the slide, keep
+/// placed text, layout-styled question text, and unplaced theme-coloured text whose solid
+/// backdrop changed readable by choosing between `theme.text` and `theme.background`.
+/// Never touches partial `run.color`s or free text boxes whose colour is not a theme colour.
+pub fn fix_design_contrast(
+    course: &mut Course,
+    slide_id: &str,
+    placed: &BTreeSet<String>,
+    before: &DesignContrastSnapshot,
+) -> usize {
+    let (new_backdrops, prompt_bg, answer_bgs, prompt_copied, answer_copied) = {
+        let Some(slide) = course.play_slide(slide_id) else {
+            return 0;
+        };
+        let masters = masters_below(course, slide);
+        let prompt_copied = slide
+            .question
+            .as_ref()
+            .is_some_and(|q| q.prompt_object.is_none())
+            && course
+                .slide_title_placeholder(slide)
+                .is_some_and(|p| !slide.place_is_filled(&p.id));
+        let answer_copied = course
+            .slide_body_placeholder(slide)
+            .is_some_and(|p| !slide.place_is_filled(&p.id));
+        (
+            slide_text_backdrops(course, slide),
+            question_prompt_backdrop(course, slide, &masters),
+            question_answer_backdrops(course, slide, &masters),
+            prompt_copied,
+            answer_copied,
+        )
+    };
+    let theme = course.theme.clone();
+    let Some(slide) = course.play_slide_mut(slide_id) else {
+        return 0;
+    };
+    let mut count = 0usize;
+    let inherits_style_color = |runs: &[TextRun]| {
+        runs.is_empty() || runs.iter().any(|r| r.color.is_none() && r.link.is_none())
+    };
+    for obj in &mut slide.objects {
+        let ObjectKind::Text { style, runs, .. } = &mut obj.kind else {
+            continue;
+        };
+        if !inherits_style_color(runs) {
+            continue;
+        }
+        let key = (None, obj.id.clone());
+        let Some(bg) = new_backdrops.get(&key).copied().flatten() else {
+            continue;
+        };
+        let eligible = if placed.contains(&obj.id) {
+            true
+        } else {
+            let old_bg = before.text_backdrops.get(&key).copied().flatten();
+            old_bg != Some(bg) && is_theme_color(&theme, &style.color)
+        };
+        if eligible && let Some(best) = best_theme_ink(&theme, &style.color, bg) {
+            style.color = best;
+            count = count.saturating_add(1);
+        }
+    }
+    for (li, layer) in slide.layers.iter_mut().enumerate() {
+        for obj in &mut layer.objects {
+            let ObjectKind::Text { style, runs, .. } = &mut obj.kind else {
+                continue;
+            };
+            if !inherits_style_color(runs) {
+                continue;
+            }
+            let key = (Some(li), obj.id.clone());
+            let Some(bg) = new_backdrops.get(&key).copied().flatten() else {
+                continue;
+            };
+            let old_bg = before.text_backdrops.get(&key).copied().flatten();
+            if old_bg != Some(bg)
+                && is_theme_color(&theme, &style.color)
+                && let Some(best) = best_theme_ink(&theme, &style.color, bg)
+            {
+                style.color = best;
+                count = count.saturating_add(1);
+            }
+        }
+    }
+    if let Some(question) = slide.question.as_mut() {
+        if let (Some(style), Some(bg)) = (question.prompt_style.as_mut(), prompt_bg) {
+            let eligible = prompt_copied
+                || (before.prompt_bg != Some(bg) && is_theme_color(&theme, &style.color));
+            if eligible && let Some(best) = best_theme_ink(&theme, &style.color, bg) {
+                style.color = best;
+                count = count.saturating_add(1);
+            }
+        }
+        if let (Some(style), Some(bgs)) = (question.answer_style.as_mut(), answer_bgs.as_deref()) {
+            let eligible = answer_copied
+                || (before.answer_bgs.as_deref() != Some(bgs)
+                    && is_theme_color(&theme, &style.color));
+            if eligible && let Some(best) = best_theme_ink_multi(&theme, &style.color, bgs) {
+                style.color = best;
+                count = count.saturating_add(1);
+            }
+        }
+    }
+    count
 }

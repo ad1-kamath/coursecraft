@@ -14,6 +14,8 @@
 
 mod contrast;
 
+pub use contrast::{DesignContrastSnapshot, design_contrast_snapshot, fix_design_contrast};
+
 use std::collections::HashSet;
 
 use serde_json::{Map, Value};

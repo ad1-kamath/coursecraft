@@ -516,6 +516,11 @@ pub(crate) fn apply_layout(editor: &mut Editor, layout: &str) {
         .into_iter()
         .filter(|id| editor.session.course.play_slide(id).is_some())
         .collect();
+    apply_layout_to(editor, &slides, layout);
+}
+
+/// Apply `layout` (a layout id, built-in design, or top-level master) to `slides`.
+pub(crate) fn apply_layout_to(editor: &mut Editor, slides: &[String], layout: &str) {
     if slides.is_empty() {
         return;
     }
@@ -529,7 +534,7 @@ pub(crate) fn apply_layout(editor: &mut Editor, layout: &str) {
         );
         return;
     }
-    let params = design_params(editor, &slides, layout);
+    let params = design_params(editor, slides, layout);
     let Some(result) = editor.run("slide.set_design", params) else {
         return;
     };
@@ -850,40 +855,39 @@ pub(crate) fn plan_slide_moves(
     selected: &[String],
     up: bool,
 ) -> Vec<(String, String, usize)> {
+    let selected_set: std::collections::HashSet<&str> =
+        selected.iter().map(String::as_str).collect();
     let mut plan = Vec::new();
     for scene in &course.scenes {
         let mut order: Vec<&str> = scene.slides.iter().map(|s| s.id.as_str()).collect();
-        let mut walk: Vec<&str> = order
+        let mut walk: Vec<(usize, &str)> = order
             .iter()
-            .copied()
-            .filter(|id| selected.iter().any(|s| s == id))
+            .enumerate()
+            .filter(|(_, id)| selected_set.contains(**id))
+            .map(|(i, id)| (i, *id))
             .collect();
         if !up {
             walk.reverse();
         }
-        let mut stuck: Vec<&str> = Vec::new();
-        for id in walk {
-            let Some(pos) = order.iter().position(|other| *other == id) else {
-                continue;
-            };
+        let mut stuck: std::collections::HashSet<&str> = std::collections::HashSet::new();
+        for (pos, id) in walk {
             let neighbour = if up {
                 pos.checked_sub(1)
             } else {
                 Some(pos + 1).filter(|next| *next < order.len())
             };
             let Some(neighbour) = neighbour else {
-                stuck.push(id);
+                stuck.insert(id);
                 continue;
             };
             if order
                 .get(neighbour)
-                .is_some_and(|other| stuck.contains(other))
+                .is_some_and(|other| stuck.contains(*other))
             {
-                stuck.push(id);
+                stuck.insert(id);
                 continue;
             }
-            order.remove(pos);
-            order.insert(neighbour, id);
+            order.swap(pos, neighbour);
             plan.push((id.to_owned(), scene.id.clone(), neighbour));
         }
     }
@@ -952,10 +956,18 @@ impl Editor {
     /// Every selected slide, in the order of the slide list.
     #[must_use]
     pub(crate) fn selected_slides_in_order(&self) -> Vec<String> {
+        let mut wanted =
+            std::collections::HashSet::with_capacity(self.selection.also_slides.len() + 1);
+        if !self.selection.slide.is_empty() {
+            wanted.insert(self.selection.slide.as_str());
+        }
+        for id in &self.selection.also_slides {
+            wanted.insert(id.as_str());
+        }
         let ids: Vec<String> = self
             .navigator_slide_order()
             .into_iter()
-            .filter(|id| self.selection.is_slide_selected(id))
+            .filter(|id| wanted.contains(id.as_str()))
             .collect();
         if ids.is_empty() && !self.selection.slide.is_empty() {
             vec![self.selection.slide.clone()]
@@ -2227,8 +2239,8 @@ pub fn show_new_slide_popup(ui: &mut Ui, editor: &mut Editor) {
     let after = if editor
         .session
         .course
-        .play_slide(&editor.selection.slide)
-        .is_some()
+        .slides()
+        .any(|s| s.id == editor.selection.slide)
     {
         Some(editor.selection.slide.clone())
     } else {
@@ -2281,12 +2293,20 @@ pub fn show_new_slide_popup(ui: &mut Ui, editor: &mut Editor) {
     // A submenu, so the pictures do not push the rest of the menu off a small window.
     let mut picked_design = None;
     ui.menu_button(crate::tl!("Slide designs"), |ui| {
-        let height = (ui.ctx().content_rect().height() - 160.0).clamp(160.0, 460.0);
+        let content = ui.ctx().content_rect();
+        let height = (content.height() - 160.0).clamp(160.0, 460.0);
+        let columns = if content.width() >= 1050.0 {
+            3
+        } else if content.width() >= 700.0 {
+            2
+        } else {
+            1
+        };
         picked_design = egui::ScrollArea::vertical()
             .id_salt("layout_popup_designs")
             .max_height(height)
             .show(ui, |ui| {
-                crate::design_gallery::new_slide_grid(editor, ui, 3)
+                crate::design_gallery::new_slide_grid(editor, ui, columns)
             })
             .inner;
     });

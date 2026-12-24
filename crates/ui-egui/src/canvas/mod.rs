@@ -576,7 +576,7 @@ pub(crate) fn apply_canvas_state_preview(
     }
 }
 
-fn canvas_media_fingerprint(media: &[(String, std::sync::Arc<[u8]>)]) -> (usize, u64) {
+pub(crate) fn canvas_media_fingerprint(media: &[(String, std::sync::Arc<[u8]>)]) -> (usize, u64) {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for (name, bytes) in media {
         for &b in name.as_bytes() {
@@ -749,11 +749,12 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
     );
     // A previewed theme draws from a recoloured copy of the visible slide.
     let themed = active_hover.as_ref().and_then(|target| {
-        editor.ui.hover_preview.themed_course(
+        editor.ui.hover_preview.themed_course_with_media(
             &editor.session.course,
             target,
             editor.session.revision,
             &editor.selection.slide,
+            media_fp,
         )
     });
     let hover_preview_key = active_hover.as_ref().and_then(|target| match target {

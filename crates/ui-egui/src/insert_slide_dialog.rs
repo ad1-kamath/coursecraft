@@ -736,8 +736,8 @@ pub(crate) fn insert_selected(editor: &mut Editor, tiles: &[Tile]) {
     let after = if editor
         .session
         .course
-        .play_slide(&editor.selection.slide)
-        .is_some()
+        .slides()
+        .any(|s| s.id == editor.selection.slide)
     {
         Some(editor.selection.slide.clone())
     } else {

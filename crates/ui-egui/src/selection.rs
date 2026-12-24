@@ -52,12 +52,13 @@ impl Selection {
     /// Every selected slide id, primary first, without duplicates.
     #[must_use]
     pub fn slide_ids(&self) -> Vec<String> {
-        let mut out = Vec::new();
-        if !self.slide.is_empty() {
+        let mut seen = std::collections::HashSet::with_capacity(self.also_slides.len() + 1);
+        let mut out = Vec::with_capacity(self.also_slides.len() + 1);
+        if !self.slide.is_empty() && seen.insert(self.slide.as_str()) {
             out.push(self.slide.clone());
         }
         for id in &self.also_slides {
-            if !id.is_empty() && !out.contains(id) {
+            if !id.is_empty() && seen.insert(id.as_str()) {
                 out.push(id.clone());
             }
         }

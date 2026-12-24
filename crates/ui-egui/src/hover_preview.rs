@@ -114,6 +114,8 @@ struct ThemedCache {
     key: HoverPreviewKey,
     revision: u64,
     slide_id: String,
+    media_fp: (usize, u64),
+    params: Option<serde_json::Value>,
     course: Option<Arc<Course>>,
 }
 
@@ -255,12 +257,17 @@ impl HoverPreviewState {
             }
             ctx.request_repaint_after(Duration::from_millis(160));
         } else {
+            let payload_changed = self.candidate.as_ref() != Some(&target);
+            if payload_changed {
+                self.candidate = Some(target);
+            }
             let elapsed = now - self.candidate_since;
             if !elapsed.is_finite() || elapsed < SETTLE_DELAY_SECS {
                 let remaining = (SETTLE_DELAY_SECS - elapsed).clamp(0.0, SETTLE_DELAY_SECS);
                 let wait_ms = ((remaining * 1000.0) as u64).saturating_add(10);
                 ctx.request_repaint_after(Duration::from_millis(wait_ms));
-            } else if matches!(self.candidate, Some(HoverTarget::Transition(Some(_))))
+            } else if payload_changed
+                || matches!(self.candidate, Some(HoverTarget::Transition(Some(_))))
                 || (after_canvas && !self.shown_on_canvas)
             {
                 ctx.request_repaint();
@@ -308,6 +315,7 @@ impl HoverPreviewState {
     /// The course to draw while a theme, font pair or slide design is previewed: the visible
     /// slide exactly as picking it would leave it. `None` for other previews.
     /// Worked out once per hovered item, revision and slide.
+    #[cfg(test)]
     pub fn themed_course(
         &mut self,
         course: &Course,
@@ -315,11 +323,31 @@ impl HoverPreviewState {
         revision: u64,
         slide_id: &str,
     ) -> Option<Arc<Course>> {
+        self.themed_course_with_media(course, target, revision, slide_id, (0, 0))
+    }
+
+    /// As [`Self::themed_course`], also keyed on the editor media fingerprint so newly loaded
+    /// picture sizes refresh full-bleed design previews immediately.
+    pub fn themed_course_with_media(
+        &mut self,
+        course: &Course,
+        target: &HoverTarget,
+        revision: u64,
+        slide_id: &str,
+        media_fp: (usize, u64),
+    ) -> Option<Arc<Course>> {
         let key = target.key();
-        let fresh = self
-            .themed
-            .as_ref()
-            .is_some_and(|c| c.key == key && c.revision == revision && c.slide_id == slide_id);
+        let target_params = match target {
+            HoverTarget::SlideDesign { params, .. } => Some(params),
+            _ => None,
+        };
+        let fresh = self.themed.as_ref().is_some_and(|c| {
+            c.key == key
+                && c.revision == revision
+                && c.slide_id == slide_id
+                && c.media_fp == media_fp
+                && c.params.as_ref() == target_params
+        });
         if !fresh {
             let themed = if let HoverTarget::SlideDesign { params, .. } = target {
                 // The command a pick runs, on a copy of the open slide only.
@@ -338,6 +366,8 @@ impl HoverPreviewState {
                 key,
                 revision,
                 slide_id: slide_id.to_owned(),
+                media_fp,
+                params: target_params.cloned(),
                 course: themed,
             });
         }

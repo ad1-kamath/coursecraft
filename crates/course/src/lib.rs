@@ -104,7 +104,10 @@ pub use named_styles::{
     clear_run_look, is_builtin_text_style, style_link, style_of_text_box, text_style_by_id,
 };
 pub use recolor::{RecolorError, count_color_uses, normalize_hex, recolor_course, same_rgb};
-pub use retheme::{ThemeReport, apply_theme, apply_theme_with};
+pub use retheme::{
+    DesignContrastSnapshot, ThemeReport, apply_theme, apply_theme_with, design_contrast_snapshot,
+    fix_design_contrast,
+};
 pub use theme_pack::{
     MAX_PACK_MASTERS, MAX_PACK_TEMPLATES, MAX_PACK_VARIANTS, PACK_FORMAT_VERSION, PackColors,
     PackDescription, PackVariant, pack_variant_issues, theme_pack_course_issues,

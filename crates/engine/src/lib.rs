@@ -717,7 +717,11 @@ impl Session {
         match outcome {
             Ok(v) if unchanged => Ok(v),
             Ok(v) => {
-                commands::propagate_master_placeholder_edits(&snapshot, &mut self.course);
+                // `theme.apply` already runs `redraw_designs` + placeholder propagation before
+                // its contrast pass; running propagation again here would clobber those fixes.
+                if cmd.id != "theme.apply" {
+                    commands::propagate_master_placeholder_edits(&snapshot, &mut self.course);
+                }
                 reroute_connectors(&mut self.course);
                 self.course.assign_new_slide_uids(&identities);
                 if let Some(delta) = CourseDelta::diff(snapshot, &self.course) {
