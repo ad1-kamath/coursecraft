@@ -76,4 +76,22 @@ DeepSeek runs the hunt.
 
 ## Patent and clean-room guardrails
 
-To be filled in from the patent check before s2 starts.
+From Neon's check of 2026-12-24 (research, not legal advice). All five parts are buildable with these limits:
+
+- **Placing content:** fixed rules only, by kind and reading order. No analysis of the content to score, rank,
+  suggest or generate designs; no tags the author gives to content; never add a place to make content fit.
+- **Gallery:** every design stays visible in one flat grid under plain headings, unfitting ones disabled with the
+  reason. No nested galleries, no filtered subset.
+- **Recolouring:** only exact matches with the old theme's own colours change. Pictures and the author's own
+  colours are never sampled or remapped.
+- **Contrast:** choose between the theme's existing text and background colours against a solid colour behind the
+  text. Never compute a new colour, never sample a picture, no "fix this" prompt.
+- **Packs:** match by layout name and places, in one local command. No machine learning.
+- **Preview:** on pointer enter only, in the desktop editor. On the web, the tile's own picture is the preview.
+- **Words:** "Slide designs", "Themes", "Colour variants", "Theme pack", "Preview". Not Designer, Design Ideas,
+  Live Preview, Quick Styles, Brand Kit or Magic anything. No theme strip with a small box of variants beside it.
+
+**Open before the release:** the check worked from summaries of the claims. The first claim of these patents must
+be read in full before 0.20.0 is tagged: US12182912B2, US12412320B2, US12333635B2, US12614325B2, US12784303B2,
+US10423713B1, US9032300B2 and US9361280B2. US12412320B2 (recolouring) matters most, because objects here store
+plain colours and s1 replaces the ones that equal a theme colour, as **Recolour the course** already does.
