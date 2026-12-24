@@ -3,11 +3,12 @@
 //! Old and new courses have the same shape, so they are walked side by side.
 
 use super::with_alpha_of;
-use crate::audit::{Background, Frame, measure_background};
+use crate::audit::{Background, Frame, composite_above, measure_background, opaque_cover};
 use crate::table_style::{CellPlace, TableStyleOptions, cell_look};
 use crate::{
-    Color, Course, Object, ObjectKind, Rgba, Slide, StateDef, TextRun, TextStyle, Theme,
-    contrast_ratio, default_button_states, default_selected_state, parse_color,
+    Color, Course, Object, ObjectKind, Rect, Rgba, Slide, StateDef, StateExtra, StateExtraKind,
+    TextRun, TextStyle, Theme, contrast_ratio, default_button_states, default_selected_state,
+    parse_color,
 };
 
 /// The least contrast text must keep.
@@ -60,6 +61,7 @@ fn object_pairs<'a>(
 fn base_fill(object: &Object) -> Option<&Color> {
     match &object.kind {
         ObjectKind::Button { fill, .. } | ObjectKind::Shape { fill, .. } => Some(fill),
+        ObjectKind::Path { path } if path.closed => path.fill.as_ref(),
         _ => None,
     }
 }
@@ -118,10 +120,21 @@ pub(super) fn button_states(old: &Course, new: &mut Course) -> usize {
 /// The solid colour behind `frame` on `slide`, or `None` when a picture,
 /// gradient, pattern or anything else that cannot be measured is there.
 fn behind(course: &Course, slide: &Slide, frame: Frame, below: &[&Object]) -> Option<Rgba> {
-    if course.slide_background_fill(slide).is_some() {
-        return None;
-    }
-    let unmeasured = below.iter().any(|o| {
+    let cover = below
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(i, o)| opaque_cover(o, frame).map(|color| (i, color)));
+    let rest = match cover {
+        Some((i, _)) => below.get(i + 1..).unwrap_or(&[]),
+        None => {
+            if course.slide_background_fill(slide).is_some() {
+                return None;
+            }
+            below
+        }
+    };
+    let unmeasured = rest.iter().any(|o| {
         !matches!(
             o.kind,
             ObjectKind::Shape { .. } | ObjectKind::Text { .. } | ObjectKind::Spotlight { .. }
@@ -132,7 +145,11 @@ fn behind(course: &Course, slide: &Slide, frame: Frame, below: &[&Object]) -> Op
     if unmeasured {
         return None;
     }
-    match measure_background(course, slide, frame, below) {
+    let measured = match cover {
+        Some((_, color)) => composite_above(color, frame, rest),
+        None => measure_background(course, slide, frame, below),
+    };
+    match measured {
         Background::Known(color) => Some(color),
         Background::Unknown => None,
     }
@@ -214,6 +231,8 @@ fn shown_text(object: &Object) -> Option<(&TextStyle, &[TextRun])> {
     match &object.kind {
         ObjectKind::Text { style, runs, .. } => Some((style, runs)),
         ObjectKind::Shape { text: Some(t), .. } => Some((&t.style, &t.runs)),
+        ObjectKind::Path { path } => path.text.as_ref().map(|t| (&t.style, t.runs.as_slice())),
+        ObjectKind::Timer { style, .. } => Some((style, &[])),
         // A button without its own style picks its label colour by itself.
         ObjectKind::Button { style: Some(s), .. } => Some((s, &[])),
         _ => None,
@@ -225,17 +244,37 @@ fn shown_text(object: &Object) -> Option<(&TextStyle, &[TextRun])> {
 fn own_fill(object: &Object) -> Option<Option<&Color>> {
     match &object.kind {
         ObjectKind::Text { fill, .. } => Some(fill.as_ref()),
+        ObjectKind::Timer { .. } => Some(None),
         ObjectKind::Shape {
             fill, fill_style, ..
         }
         | ObjectKind::Button {
             fill, fill_style, ..
         } => fill_style.is_none().then_some(Some(fill)),
+        ObjectKind::Path { path } => {
+            if !path.closed {
+                Some(None)
+            } else if path.fill_style.is_some() {
+                None
+            } else {
+                Some(path.fill.as_ref())
+            }
+        }
         _ => None,
     }
 }
 
-fn fix_object(fix: &mut Fix<'_>, old: &Object, new: &mut Object, under: &Backdrop) {
+type SlideCtx<'a> = (&'a Course, &'a Slide, &'a [&'a Object]);
+
+fn fix_object(
+    fix: &mut Fix<'_>,
+    old_ctx: SlideCtx<'_>,
+    new_ctx: SlideCtx<'_>,
+    old: &Object,
+    seen: &Object,
+    new: &mut Object,
+    under: &Backdrop,
+) {
     if !new.opacity.is_finite() || new.opacity < 1.0 {
         return;
     }
@@ -252,68 +291,452 @@ fn fix_object(fix: &mut Fix<'_>, old: &Object, new: &mut Object, under: &Backdro
             ObjectKind::Shape { text: Some(t), .. } => {
                 fix.text((old_style, old_runs, old_bg), &mut t.style, &mut t.runs, bg);
             }
+            ObjectKind::Path { path } => {
+                if let Some(t) = path.text.as_mut() {
+                    fix.text((old_style, old_runs, old_bg), &mut t.style, &mut t.runs, bg);
+                }
+            }
+            ObjectKind::Timer { style, .. } => {
+                fix.text((old_style, old_runs, old_bg), style, &mut [], bg);
+            }
             ObjectKind::Button { style: Some(s), .. } => {
                 fix.text((old_style, old_runs, old_bg), s, &mut [], bg);
             }
             _ => {}
         }
     }
-    fix_states(fix, old, new, under);
+    fix_states(fix, old_ctx, new_ctx, old, seen, new, under);
 }
 
-/// The state's own fill, style and runs laid over the base ones.
-fn fix_states(fix: &mut Fix<'_>, old: &Object, new: &mut Object, under: &Backdrop) {
-    let Some((old_base_style, old_base_runs)) = shown_text(old) else {
-        return;
-    };
-    let Some((base_style, base_runs)) = shown_text(new).map(|(s, r)| (s.clone(), r.to_vec()))
+fn fix_button_state(
+    fix: &mut Fix<'_>,
+    old_button: &Object,
+    (label, new_style, base_new_fill): (&str, Option<&TextStyle>, Option<Option<&Color>>),
+    before: &StateDef,
+    state: &mut StateDef,
+    under: &Backdrop,
+) {
+    let ObjectKind::Button {
+        style: old_style, ..
+    } = &old_button.kind
     else {
         return;
     };
+    if state.fill_style.is_some() {
+        return;
+    }
+    let old_fill = match (&before.fill, own_fill(old_button)) {
+        (Some(f), _) => Some(f),
+        (None, Some(f)) => f,
+        (None, None) => return,
+    };
+    let new_fill = match (&state.fill, base_new_fill) {
+        (Some(f), _) => Some(f),
+        (None, Some(f)) => f,
+        (None, None) => return,
+    };
+    let (Some(old_bg), Some(bg)) = (on_fill(old_fill, under.old), on_fill(new_fill, under.new))
+    else {
+        return;
+    };
+    match (old_style.as_ref(), new_style) {
+        (Some(old_style), Some(new_style)) => {
+            if let Some(runs) = state.runs.as_mut().filter(|r| !r.is_empty()) {
+                let old_runs = before.runs.as_deref().unwrap_or(&[]);
+                for (i, run) in runs.iter_mut().enumerate() {
+                    if let Some(color) = run.color.as_mut() {
+                        if let Some(was) = old_runs.get(i).and_then(|r| r.color.as_ref()) {
+                            fix.color(color, (was, old_bg), bg);
+                        }
+                    } else if run.link.is_none()
+                        && let Some(best) =
+                            fix.pick((&old_style.color, old_bg), (&new_style.color, bg))
+                    {
+                        run.color = Some(best);
+                        fix.count = fix.count.saturating_add(1);
+                    }
+                }
+            } else if let Some(best) = fix.pick((&old_style.color, old_bg), (&new_style.color, bg))
+            {
+                // The renderer ignores `state.text_style` on buttons; `state.runs` applies.
+                let text = state.text.as_deref().unwrap_or(label).to_owned();
+                state.runs = Some(vec![TextRun {
+                    text,
+                    bold: None,
+                    weight: None,
+                    italic: None,
+                    underline: None,
+                    strikethrough: None,
+                    baseline: None,
+                    letter_spacing: None,
+                    size: None,
+                    color: Some(best),
+                    link: None,
+                    font: None,
+                    highlight: None,
+                    shadow: None,
+                    caps: None,
+                    underline_style: None,
+                    underline_color: None,
+                }]);
+                fix.count = fix.count.saturating_add(1);
+            }
+        }
+        (None, None) => {
+            if let (Some(old_runs), Some(runs)) = (before.runs.as_deref(), state.runs.as_mut()) {
+                for (old_run, run) in old_runs.iter().zip(runs.iter_mut()) {
+                    if let (Some(was), Some(color)) = (&old_run.color, run.color.as_mut()) {
+                        fix.color(color, (was, old_bg), bg);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Solid backdrop directly beneath `extra_rect` in slide coordinates: earlier `extras` in
+/// the state, then `parent` in `state`, then `ctx` beneath `parent`.
+fn extra_under(
+    ctx: SlideCtx<'_>,
+    parent: &Object,
+    state: &StateDef,
+    extras_before: &[StateExtra],
+    parent_rect: Rect,
+    extra_rect: Rect,
+) -> Option<Rgba> {
+    let target = Frame::from_rect(&extra_rect)?;
+    let extra_abs = |e: &StateExtra| {
+        Frame::from_rect(&Rect {
+            x: parent_rect.x + e.frame.x,
+            y: parent_rect.y + e.frame.y,
+            w: e.frame.w,
+            h: e.frame.h,
+        })
+    };
+    let mut translucent: Vec<Rgba> = Vec::new();
+    for prev in extras_before.iter().rev() {
+        if !prev.opacity.is_finite() || prev.opacity <= 0.0 {
+            continue;
+        }
+        let Some(candidate) = extra_abs(prev) else {
+            continue;
+        };
+        if !candidate.overlaps(target) {
+            continue;
+        }
+        match &prev.kind {
+            StateExtraKind::Shape {
+                fill,
+                fill_style: None,
+                ..
+            } => {
+                let Some(color) = parse_color(fill) else {
+                    continue;
+                };
+                if color.a == 0 {
+                    continue;
+                }
+                if prev.opacity < 1.0 || !candidate.contains(target) {
+                    return None;
+                }
+                if color.a == 255 {
+                    let mut bg = color;
+                    for layer in translucent.into_iter().rev() {
+                        bg = layer.over(bg);
+                    }
+                    return Some(bg);
+                }
+                translucent.push(color);
+            }
+            StateExtraKind::Text { .. } => {}
+            _ => return None,
+        }
+    }
+    let parent_frame = Frame::from_rect(&parent_rect)?;
+    let mut bg = if !parent_frame.overlaps(target) {
+        behind(ctx.0, ctx.1, target, ctx.2)?
+    } else {
+        match &parent.kind {
+            ObjectKind::Text { fill: None, .. }
+            | ObjectKind::Timer { .. }
+            | ObjectKind::Spotlight { .. } => behind(ctx.0, ctx.1, target, ctx.2)?,
+            ObjectKind::Shape { .. }
+            | ObjectKind::Button { .. }
+            | ObjectKind::Text { fill: Some(_), .. } => {
+                if state.fill_style.is_some() || !parent_frame.contains(target) {
+                    return None;
+                }
+                let fill = match (&state.fill, own_fill(parent)) {
+                    (Some(f), _) => Some(f),
+                    (None, Some(f)) => f,
+                    (None, None) => return None,
+                };
+                match fill.and_then(parse_color) {
+                    Some(f) if f.a == 255 => f,
+                    Some(f) if f.a > 0 => f.over(behind(ctx.0, ctx.1, target, ctx.2)?),
+                    _ => behind(ctx.0, ctx.1, target, ctx.2)?,
+                }
+            }
+            _ => return None,
+        }
+    };
+    for layer in translucent.into_iter().rev() {
+        bg = layer.over(bg);
+    }
+    Some(bg)
+}
+
+struct StateSnapshot<'a> {
+    ctx: SlideCtx<'a>,
+    parent: &'a Object,
+    state: &'a StateDef,
+}
+
+fn fix_state_extras(
+    fix: &mut Fix<'_>,
+    old: StateSnapshot<'_>,
+    seen: StateSnapshot<'_>,
+    state: &mut StateDef,
+) {
+    let old_parent_rect = old.state.frame.unwrap_or(old.parent.frame);
+    let new_parent_rect = seen.state.frame.unwrap_or(seen.parent.frame);
+    for (idx, (old_extra, extra)) in old
+        .state
+        .extras
+        .iter()
+        .zip(state.extras.iter_mut())
+        .enumerate()
+    {
+        if !extra.opacity.is_finite() || extra.opacity < 1.0 {
+            continue;
+        }
+        let old_rect = Rect {
+            x: old_parent_rect.x + old_extra.frame.x,
+            y: old_parent_rect.y + old_extra.frame.y,
+            w: old_extra.frame.w,
+            h: old_extra.frame.h,
+        };
+        let new_rect = Rect {
+            x: new_parent_rect.x + extra.frame.x,
+            y: new_parent_rect.y + extra.frame.y,
+            w: extra.frame.w,
+            h: extra.frame.h,
+        };
+        let old_prev = old.state.extras.get(..idx).unwrap_or(&[]);
+        let new_prev = seen.state.extras.get(..idx).unwrap_or(&[]);
+        let backdrop = |fill: Option<&Color>, is_old: bool| {
+            if let Some(f) = fill.and_then(parse_color)
+                && f.a == 255
+            {
+                return Some(f);
+            }
+            let under = if is_old {
+                extra_under(
+                    old.ctx,
+                    old.parent,
+                    old.state,
+                    old_prev,
+                    old_parent_rect,
+                    old_rect,
+                )
+            } else {
+                extra_under(
+                    seen.ctx,
+                    seen.parent,
+                    seen.state,
+                    new_prev,
+                    new_parent_rect,
+                    new_rect,
+                )
+            };
+            on_fill(fill, under)
+        };
+        match (&old_extra.kind, &mut extra.kind) {
+            (
+                StateExtraKind::Shape {
+                    fill: old_fill,
+                    fill_style: None,
+                    text: Some(old_t),
+                    ..
+                },
+                StateExtraKind::Shape {
+                    fill,
+                    fill_style: None,
+                    text: Some(t),
+                    ..
+                },
+            ) => {
+                if let (Some(old_bg), Some(bg)) =
+                    (backdrop(Some(old_fill), true), backdrop(Some(fill), false))
+                {
+                    fix.text(
+                        (&old_t.style, &old_t.runs, old_bg),
+                        &mut t.style,
+                        &mut t.runs,
+                        bg,
+                    );
+                }
+            }
+            (
+                StateExtraKind::Text {
+                    style: old_style,
+                    runs: old_runs,
+                    ..
+                },
+                StateExtraKind::Text { style, runs, .. },
+            ) => {
+                if let (Some(old_bg), Some(bg)) = (backdrop(None, true), backdrop(None, false)) {
+                    fix.text((old_style, old_runs, old_bg), style, runs, bg);
+                }
+            }
+            (StateExtraKind::Path { path: old_path }, StateExtraKind::Path { path }) => {
+                if let (Some(old_t), Some(t)) = (old_path.text.as_ref(), path.text.as_mut()) {
+                    let (old_fill, new_fill) = if path.closed {
+                        if old_path.fill_style.is_some() || path.fill_style.is_some() {
+                            continue;
+                        }
+                        (old_path.fill.as_ref(), path.fill.as_ref())
+                    } else {
+                        (None, None)
+                    };
+                    if let (Some(old_bg), Some(bg)) =
+                        (backdrop(old_fill, true), backdrop(new_fill, false))
+                    {
+                        fix.text(
+                            (&old_t.style, &old_t.runs, old_bg),
+                            &mut t.style,
+                            &mut t.runs,
+                            bg,
+                        );
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The state's own fill, style and runs laid over the base ones.
+fn fix_states(
+    fix: &mut Fix<'_>,
+    old_ctx: SlideCtx<'_>,
+    new_ctx: SlideCtx<'_>,
+    old: &Object,
+    seen: &Object,
+    new: &mut Object,
+    under: &Backdrop,
+) {
+    let base_text = shown_text(old).zip(shown_text(new).map(|(s, r)| (s.clone(), r.to_vec())));
     let base_old_fill = own_fill(old);
     let base_new_fill = own_fill(new).map(|f| f.cloned());
-    for (before, state) in old.states.iter().zip(new.states.iter_mut()) {
+    let button_info = match &new.kind {
+        ObjectKind::Button { label, style, .. } => Some((label.clone(), style.clone())),
+        _ => None,
+    };
+    let is_timer = matches!(new.kind, ObjectKind::Timer { .. });
+    let open_path = matches!(&new.kind, ObjectKind::Path { path } if !path.closed);
+    for ((before, seen_state), state) in old
+        .states
+        .iter()
+        .zip(&seen.states)
+        .zip(new.states.iter_mut())
+    {
         // Disabled text needs no contrast, and hidden text is not read.
         if matches!(state.name.as_str(), "disabled" | "hidden")
-            || state.fill_style.is_some()
-            || state.opacity.is_some_and(|o| o < 1.0)
+            || state.opacity.is_some_and(|o| !o.is_finite() || o < 1.0)
         {
             continue;
         }
-        let old_fill = match (&before.fill, base_old_fill) {
-            (Some(f), _) => Some(f),
-            (None, Some(f)) => f,
-            (None, None) => continue,
-        };
-        let new_fill = match (&state.fill, &base_new_fill) {
-            (Some(f), _) => Some(f),
-            (None, Some(f)) => f.as_ref(),
-            (None, None) => continue,
-        };
-        let (Some(old_bg), Some(bg)) = (on_fill(old_fill, under.old), on_fill(new_fill, under.new))
-        else {
-            continue;
-        };
-        let old_style = before.text_style.as_ref().unwrap_or(old_base_style);
-        let old_runs = before.runs.as_deref().unwrap_or(old_base_runs);
-        let mut style = state
-            .text_style
-            .clone()
-            .unwrap_or_else(|| base_style.clone());
-        let mut runs = state.runs.clone().unwrap_or_else(|| {
-            if state.text.is_some() {
-                Vec::new()
-            } else {
-                base_runs.clone()
+        if let Some((label, style)) = button_info.as_ref() {
+            let fill = base_new_fill.as_ref().map(|f| f.as_ref());
+            fix_button_state(
+                fix,
+                old,
+                (label, style.as_ref(), fill),
+                before,
+                state,
+                under,
+            );
+        } else if is_timer {
+            if let (Some((old_base_style, _)), Some(old_bg), Some(bg)) =
+                (shown_text(old), under.old, under.new)
+            {
+                if let Some(ts) = state.text_style.as_mut() {
+                    let old_color = before
+                        .text_style
+                        .as_ref()
+                        .map_or(&old_base_style.color, |s| &s.color);
+                    fix.color(&mut ts.color, (old_color, old_bg), bg);
+                } else if let Some(fill) = state.fill.as_mut() {
+                    let old_color = before.fill.as_ref().unwrap_or(&old_base_style.color);
+                    fix.color(fill, (old_color, old_bg), bg);
+                }
             }
-        });
-        let (style_was, runs_were) = (style.clone(), runs.clone());
-        fix.text((old_style, old_runs, old_bg), &mut style, &mut runs, bg);
-        if style != style_was {
-            state.text_style = Some(style);
+        } else if let Some(((old_base_style, old_base_runs), (base_style, base_runs))) =
+            base_text.as_ref()
+            && (open_path || state.fill_style.is_none())
+        {
+            let bg_pair = if open_path {
+                under.old.zip(under.new)
+            } else {
+                let old_fill = match (&before.fill, base_old_fill) {
+                    (Some(f), _) => Some(f),
+                    (None, Some(f)) => f,
+                    (None, None) => None,
+                };
+                let new_fill = match (&state.fill, &base_new_fill) {
+                    (Some(f), _) => Some(f),
+                    (None, Some(f)) => f.as_ref(),
+                    (None, None) => None,
+                };
+                let has_fill = before.fill.is_some() || base_old_fill.is_some();
+                let has_new_fill = state.fill.is_some() || base_new_fill.is_some();
+                if has_fill && has_new_fill {
+                    on_fill(old_fill, under.old).zip(on_fill(new_fill, under.new))
+                } else {
+                    None
+                }
+            };
+            if let Some((old_bg, bg)) = bg_pair {
+                let old_style = before.text_style.as_ref().unwrap_or(old_base_style);
+                let old_runs = before.runs.as_deref().unwrap_or(old_base_runs);
+                let mut style = state
+                    .text_style
+                    .clone()
+                    .unwrap_or_else(|| base_style.clone());
+                let mut runs = state.runs.clone().unwrap_or_else(|| {
+                    if state.text.is_some() {
+                        Vec::new()
+                    } else {
+                        base_runs.clone()
+                    }
+                });
+                let (style_was, runs_were) = (style.clone(), runs.clone());
+                fix.text((old_style, old_runs, old_bg), &mut style, &mut runs, bg);
+                if style != style_was {
+                    state.text_style = Some(style);
+                }
+                if runs != runs_were {
+                    state.runs = Some(runs);
+                }
+            }
         }
-        if runs != runs_were {
-            state.runs = Some(runs);
+        if !state.extras.is_empty() {
+            fix_state_extras(
+                fix,
+                StateSnapshot {
+                    ctx: old_ctx,
+                    parent: old,
+                    state: before,
+                },
+                StateSnapshot {
+                    ctx: new_ctx,
+                    parent: seen,
+                    state: seen_state,
+                },
+                state,
+            );
         }
     }
 }
@@ -366,10 +789,6 @@ fn fix_table(
             let old_look = old_table_style
                 .as_ref()
                 .map(|s| cell_look(s, place, texts.0));
-            // A style that names the text colour draws it instead of the cell's.
-            if look.as_ref().is_some_and(|l| l.text.is_some()) {
-                continue;
-            }
             let fill = cell
                 .fill
                 .as_ref()
@@ -382,12 +801,22 @@ fn fix_table(
             else {
                 continue;
             };
-            fix.text(
-                (&before.style, &before.runs, old_bg),
-                &mut cell.style,
-                &mut cell.runs,
-                bg,
-            );
+            // A style that names the text colour draws it instead of the cell's style
+            // colour, but explicit per-run colours still override it.
+            if look.as_ref().is_some_and(|l| l.text.is_some()) {
+                for (old_run, run) in before.runs.iter().zip(&mut cell.runs) {
+                    if let (Some(was), Some(color)) = (&old_run.color, run.color.as_mut()) {
+                        fix.color(color, (was, old_bg), bg);
+                    }
+                }
+            } else {
+                fix.text(
+                    (&before.style, &before.runs, old_bg),
+                    &mut cell.style,
+                    &mut cell.runs,
+                    bg,
+                );
+            }
         }
     }
 }
@@ -395,27 +824,31 @@ fn fix_table(
 /// Fix one object, with `below` naming what lies under it on each course.
 fn fix_one(
     fix: &mut Fix<'_>,
-    (old, old_slide, old_below): (&Course, &Slide, &[&Object]),
-    (mapped, mapped_slide, new_below): (&Course, &Slide, &[&Object]),
+    old_ctx: SlideCtx<'_>,
+    new_ctx: SlideCtx<'_>,
     before: &Object,
+    seen: &Object,
     after: &mut Object,
 ) {
     let is_table = matches!(before.kind, ObjectKind::Table { .. });
-    if shown_text(before).is_none() && !is_table {
+    let has_text = shown_text(before).is_some()
+        || matches!(before.kind, ObjectKind::Button { .. })
+        || before.states.iter().any(|s| !s.extras.is_empty());
+    if !has_text && !is_table {
         return;
     }
     let Some(frame) = Frame::from_rect(&before.frame) else {
         return;
     };
     let under = Backdrop {
-        old: behind(old, old_slide, frame, old_below),
-        new: behind(mapped, mapped_slide, frame, new_below),
+        old: behind(old_ctx.0, old_ctx.1, frame, old_ctx.2),
+        new: behind(new_ctx.0, new_ctx.1, frame, new_ctx.2),
     };
     if is_table {
-        let texts = (&old.theme.text, &mapped.theme.text);
+        let texts = (&old_ctx.0.theme.text, &new_ctx.0.theme.text);
         fix_table(fix, before, after, &under, texts);
     } else {
-        fix_object(fix, before, after, &under);
+        fix_object(fix, old_ctx, new_ctx, before, seen, after, &under);
     }
 }
 
@@ -423,7 +856,7 @@ fn masters_below<'a>(course: &'a Course, slide: &Slide) -> Vec<&'a Object> {
     course
         .slide_masters(slide)
         .into_iter()
-        .flat_map(|m| &m.objects)
+        .flat_map(|m| m.objects.iter().filter(|o| !o.is_placeholder()))
         .collect()
 }
 
@@ -463,6 +896,7 @@ pub(super) fn fix(old: &Course, new: &mut Course) -> usize {
                 (old, old_slide, &old_under),
                 (&mapped, mapped_slide, &new_under),
                 before,
+                seen,
                 after,
             );
             old_under.push(before);
@@ -491,6 +925,7 @@ pub(super) fn fix(old: &Course, new: &mut Course) -> usize {
                     (old, old_slide, &old_stack),
                     (&mapped, mapped_slide, &new_stack),
                     before,
+                    seen,
                     after,
                 );
                 old_stack.push(before);

@@ -521,12 +521,7 @@ pub(super) fn slide_update(s: &mut Session, p: &Json) -> Result<Json> {
             if title.is_none() {
                 let effective_hide = hide_master_graphics.unwrap_or(target.hide_master_graphics);
                 let ph_text = effective_title_placeholder(&s.course, target, effective_hide)
-                    .and_then(|ph| {
-                        target
-                            .objects
-                            .iter()
-                            .find(|o| o.id == ph.id && matches!(o.kind, ObjectKind::Text { .. }))
-                    })
+                    .and_then(|ph| target.place_filler(&ph.id, PlaceholderKind::Title))
                     .and_then(|o| coursecraft_course::object_text_plain(&o.kind))
                     .and_then(|raw| coursecraft_course::normalize_slide_title_from_text(&raw));
                 let question_text = target.question.as_ref().and_then(|q| {
@@ -549,9 +544,7 @@ pub(super) fn slide_update(s: &mut Session, p: &Json) -> Result<Json> {
             };
             if title.is_none() {
                 box_title = target
-                    .objects
-                    .iter()
-                    .find(|o| o.id == ph.id && matches!(o.kind, ObjectKind::Text { .. }))
+                    .place_filler(&ph.id, PlaceholderKind::Title)
                     .and_then(|o| coursecraft_course::object_text_plain(&o.kind))
                     .and_then(|raw| coursecraft_course::normalize_slide_title_from_text(&raw));
             }
@@ -2164,7 +2157,7 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
     }
     super::builtin_designs::order_by_places(&mut s.course, &sid);
     if let Some(follow) = follow_before {
-        follow.apply(&mut s.course, &sid, &id);
+        follow.apply(&mut s.course, &sid, &phid);
     }
     keep_valid(s, was_valid)?;
     Ok(json!({ "id": id }))

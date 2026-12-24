@@ -157,7 +157,13 @@ impl Walk<'_> {
     }
 
     /// Move the `font` and `weight` of a text style or run.
-    fn fonts(&mut self, map: &mut Map<String, Value>, inherited: Option<&str>, title: bool) {
+    fn fonts(
+        &mut self,
+        map: &mut Map<String, Value>,
+        inherited: Option<&str>,
+        title: bool,
+        in_text_style: bool,
+    ) {
         let own = map.get("font").and_then(Value::as_str).map(str::to_owned);
         let Some(family) = own.clone().or_else(|| inherited.map(str::to_owned)) else {
             return;
@@ -178,6 +184,7 @@ impl Walk<'_> {
             self.report.fonts = self.report.fonts.saturating_add(1);
         }
         let weight = map.get("weight").and_then(Value::as_u64);
+        let bold = map.get("bold").and_then(Value::as_bool).unwrap_or(false);
         if let Some(old_weight) = old_weight
             && weight == Some(u64::from(old_weight))
             && new_weight != Some(old_weight)
@@ -186,6 +193,16 @@ impl Walk<'_> {
                 Some(w) => map.insert("weight".to_owned(), Value::from(w)),
                 None => map.remove("weight"),
             };
+            self.report.fonts = self.report.fonts.saturating_add(1);
+        } else if role == Role::Heading
+            && old_weight.is_none()
+            && let Some(w) = new_weight
+            && in_text_style
+            && bold
+            && (weight.is_none() || weight == Some(700))
+            && weight != Some(u64::from(w))
+        {
+            map.insert("weight".to_owned(), Value::from(w));
             self.report.fonts = self.report.fonts.saturating_add(1);
         }
     }
@@ -248,14 +265,25 @@ impl Walk<'_> {
         let text_style = map.contains_key("font") && map.contains_key("size");
         here.in_text_style = text_style;
         if text_style || place.key == "runs" || place.key == "caption_style" {
-            self.fonts(map, place.family.as_deref(), here.title);
+            self.fonts(map, place.family.as_deref(), here.title, text_style);
         }
-        here.family = map
+        let own_family = map
             .get("style")
             .or_else(|| map.get("text_style"))
             .and_then(|s| s.get("font"))
             .and_then(Value::as_str)
+            .or_else(|| {
+                map.get("kind").and_then(|k| {
+                    k.get("style")
+                        .or_else(|| k.get("text").and_then(|t| t.get("style")))
+                        .and_then(|s| s.get("font"))
+                        .and_then(Value::as_str)
+                })
+            })
             .map(str::to_owned);
+        if own_family.is_some() {
+            here.family = own_family;
+        }
         // Runs sit beside their style, so the family is read before it moves.
         // Visit them first.
         let mut keys: Vec<String> = map.keys().cloned().collect();

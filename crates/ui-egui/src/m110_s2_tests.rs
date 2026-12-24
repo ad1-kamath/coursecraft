@@ -59,7 +59,7 @@ fn m110_s2_apply_layout_keeps_what_does_not_fit_and_says_so() {
     let head = slide.objects.iter().find(|o| o.id == "head");
     assert!(head.is_some_and(|o| o.place.is_some() && o.frame.y != 10.0));
     let photo = slide.objects.iter().find(|o| o.id == "photo");
-    assert!(photo.is_some_and(|o| o.place.is_none() && o.frame.y == 300.0));
+    assert!(photo.is_some_and(|o| o.place.as_deref() == Some("") && o.frame.y == 300.0));
     let status = h.editor.ui.status_message.as_ref().map(|(m, _)| m.as_str());
     assert_eq!(
         status,

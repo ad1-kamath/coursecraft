@@ -1592,7 +1592,14 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
 
         // Dashed master-placeholder hints (and the content choice menu) sit over
         // the painted slide, under the selection handles drawn below.
-        draw_placeholder_hints(editor, &painter, &t, ui, hovered_border.as_deref());
+        draw_placeholder_hints(
+            editor,
+            themed.as_deref().unwrap_or(&editor.session.course),
+            &painter,
+            &t,
+            ui,
+            hovered_border.as_deref(),
+        );
         draw_placeholder_choice(editor, ui);
 
         // 1 px border outline around the slide

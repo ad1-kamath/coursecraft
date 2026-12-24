@@ -373,3 +373,321 @@ fn m110_s1_hostile_colours_and_names_do_not_break_the_walk() {
         Some(ObjectKind::Shape { .. })
     ));
 }
+
+#[test]
+fn m110_s1_feedback_card_over_image_or_gradient_fixes_heading_contrast() {
+    // Question slide in light theme with a full-bleed base image and a submit button beneath
+    // Correct and Incorrect feedback cards.
+    let mut c = course(
+        json!([
+            { "id": "bg_img", "kind": { "type": "image", "src": "images/map.png" },
+              "frame": { "x": 0, "y": 0, "w": 1280, "h": 720 } },
+            { "id": "submit_btn", "kind": { "type": "button", "label": "Submit", "fill": "#2F6FEB" },
+              "frame": { "x": 540, "y": 320, "w": 200, "h": 56 } }
+        ]),
+        json!({ "theme": { "accent": "#2F6FEB", "background": "#FFFFFF", "text": "#1F1F1F" } }),
+    );
+    let slide_size = c.slide_size;
+    let theme_clone = c.theme.clone();
+    let _ = crate::scaffold::make_feedback_card_layer(
+        &mut c.scenes[0].slides[0],
+        &theme_clone,
+        slide_size,
+        crate::FeedbackKind::Correct,
+    );
+    let _ = crate::scaffold::make_feedback_card_layer(
+        &mut c.scenes[0].slides[0],
+        &theme_clone,
+        slide_size,
+        crate::FeedbackKind::Incorrect,
+    );
+
+    let night = Theme {
+        accent: Color("#F2B13A".into()),
+        background: Color("#1B1F27".into()),
+        text: Color("#F1F3F6".into()),
+        ..c.theme.clone()
+    };
+    let (out, report) = apply_theme(&c, &night).expect("apply");
+    let bg = parse_color(&Color("#1B1F27".into())).expect("bg");
+    assert!(report.contrast_fixes >= 2, "{report:?}");
+    for layer in &out.scenes[0].slides[0].layers {
+        let heading = layer
+            .objects
+            .iter()
+            .find(|o| o.id.starts_with("feedback_heading"))
+            .expect("heading");
+        let ObjectKind::Text { style, .. } = &heading.kind else {
+            panic!("text");
+        };
+        assert_eq!(style.color.0, "#F1F3F6");
+        let fg = parse_color(&style.color).expect("fg");
+        assert!(contrast_ratio(fg, bg) >= 4.5);
+    }
+
+    // Solid opaque card sitting over a gradient slide background.
+    let mut grad = course(
+        json!([
+            { "id": "card", "kind": { "type": "shape", "shape": "rectangle", "fill": "#FFFFFF" },
+              "frame": { "x": 100, "y": 100, "w": 400, "h": 200 } },
+            { "id": "lbl", "kind": { "type": "text", "text": "Notice",
+              "style": { "font": "Inter", "size": 20, "color": "#15803D" } },
+              "frame": { "x": 120, "y": 120, "w": 300, "h": 40 } }
+        ]),
+        json!({ "theme": { "accent": "#2F6FEB", "background": "#FFFFFF", "text": "#1F1F1F" } }),
+    );
+    grad.scenes[0].slides[0].background_fill = Some(crate::FillStyle::Linear {
+        angle: 0.0,
+        stops: vec![
+            crate::GradientStop {
+                color: Color("#112233".into()),
+                position: 0.0,
+            },
+            crate::GradientStop {
+                color: Color("#445566".into()),
+                position: 1.0,
+            },
+        ],
+    });
+    let (out, report) = apply_theme(&grad, &night).expect("apply");
+    let ObjectKind::Text { style, .. } = &out.scenes[0].slides[0].objects[1].kind else {
+        panic!("text");
+    };
+    assert_eq!(style.color.0, "#F1F3F6");
+    let ratio = contrast_ratio(parse_color(&style.color).expect("fg"), bg);
+    assert!(ratio >= 4.5, "{ratio}");
+    assert_eq!(report.contrast_fixes, 1);
+}
+
+#[test]
+fn m110_s1_button_state_contrast_uses_runs_and_covers_default_buttons() {
+    let c = course(
+        json!([
+            { "id": "b1", "kind": { "type": "button", "label": "Next", "fill": "#123456",
+              "style": { "font": "Inter", "size": 18, "color": "#FAFAFA" } },
+              "states": [{ "name": "selected", "fill": "#AA0000" }],
+              "frame": { "x": 10, "y": 10, "w": 120, "h": 40 } },
+            { "id": "b2", "kind": { "type": "button", "label": "Help", "fill": "#AA0000" },
+              "states": [{ "name": "hover", "fill": "#FFFFFF",
+                "runs": [{ "text": "Help", "color": "#222222" }] }],
+              "frame": { "x": 10, "y": 80, "w": 120, "h": 40 } }
+        ]),
+        json!({}),
+    );
+    let new_theme = Theme {
+        accent: Color("#FEF08A".into()),
+        background: Color("#101010".into()),
+        text: Color("#EEEEEE".into()),
+        ..c.theme.clone()
+    };
+    let (out, report) = apply_theme(&c, &new_theme).expect("apply");
+    let b1_sel = &out.scenes[0].slides[0].objects[0].states[0];
+    let b2_hov = &out.scenes[0].slides[0].objects[1].states[0];
+    assert!(b1_sel.text_style.is_none());
+    let b1_runs = b1_sel.runs.as_ref().expect("b1 runs");
+    assert_eq!(b1_runs.len(), 1);
+    assert_eq!(b1_runs[0].text, "Next");
+    assert_eq!(
+        b1_runs[0].color.as_ref().map(|c| c.0.as_str()),
+        Some("#101010")
+    );
+    assert_eq!(
+        b2_hov
+            .runs
+            .as_ref()
+            .and_then(|r| r.first())
+            .and_then(|r| r.color.as_ref())
+            .map(|c| c.0.as_str()),
+        Some("#EEEEEE")
+    );
+    assert_eq!(report.contrast_fixes, 2);
+}
+
+#[test]
+fn m110_s1_unfilled_layout_placeholder_does_not_block_contrast_fix() {
+    let mut c = course(
+        json!([
+            { "id": "lbl", "kind": { "type": "text", "text": "Hello",
+              "style": { "font": "Inter", "size": 20, "color": "#333333" } },
+              "frame": { "x": 100, "y": 100, "w": 200, "h": 40 } }
+        ]),
+        json!({
+            "theme": { "accent": "#2F6FEB", "background": "#FFFFFF", "text": "#1F1F1F" },
+            "masters": [
+                { "id": "m1", "title": "Base", "objects": [] },
+                { "id": "l1", "title": "Pic", "master": "m1", "objects": [
+                    { "id": "ph_pic", "placeholder": "picture",
+                      "kind": { "type": "image", "src": "" },
+                      "frame": { "x": 50, "y": 50, "w": 400, "h": 300 } }
+                ] }
+            ]
+        }),
+    );
+    c.scenes[0].slides[0].master = Some("l1".into());
+    let night = Theme {
+        accent: Color("#F2B13A".into()),
+        background: Color("#1B1F27".into()),
+        text: Color("#F1F3F6".into()),
+        ..c.theme.clone()
+    };
+    let (out, report) = apply_theme(&c, &night).expect("apply");
+    let ObjectKind::Text { style, .. } = &out.scenes[0].slides[0].objects[0].kind else {
+        panic!("text");
+    };
+    assert_eq!(style.color.0, "#F1F3F6");
+    assert_eq!(report.contrast_fixes, 1);
+}
+
+#[test]
+fn m110_s1_timer_path_text_and_styled_table_runs_keep_contrast() {
+    let c = course(
+        json!([
+            { "id": "tm", "kind": { "type": "timer",
+              "style": { "font": "Inter", "size": 24, "color": "#333333" } },
+              "frame": { "x": 10, "y": 10, "w": 120, "h": 40 } },
+            { "id": "pth", "kind": { "type": "path", "closed": true, "fill": "#AA0000",
+              "points": [{"x":0,"y":0},{"x":100,"y":0},{"x":100,"y":50},{"x":0,"y":50}],
+              "outline": { "color": "#111111", "width": 1 },
+              "text": { "text": "Hi", "style": { "font": "Inter", "size": 20, "color": "#FAFAFA" } } },
+              "frame": { "x": 10, "y": 100, "w": 100, "h": 50 } },
+            { "id": "tbl", "kind": { "type": "table", "columns": [1.0],
+              "header_row": true,
+              "style": { "preset": "dark1", "color": "#AA0000" },
+              "rows": [{ "height": 1.0, "cells": [{
+                  "text": "Warn",
+                  "style": { "font": "Inter", "size": 16, "color": "#111111" },
+                  "runs": [{ "text": "Warn", "color": "#222222" }]
+              }] }] },
+              "frame": { "x": 10, "y": 200, "w": 200, "h": 50 } },
+            { "id": "host", "kind": { "type": "shape", "shape": "rectangle", "fill": "#AA0000" },
+              "frame": { "x": 300, "y": 10, "w": 200, "h": 100 },
+              "states": [{ "name": "hover", "extras": [
+                  { "id": "ex_txt", "frame": { "x": 10, "y": 10, "w": 180, "h": 30 },
+                    "kind": { "type": "text", "text": "Badge",
+                      "style": { "font": "Inter", "size": 16, "color": "#FAFAFA" } } },
+                  { "id": "ex_sh", "frame": { "x": 10, "y": 50, "w": 180, "h": 40 },
+                    "kind": { "type": "shape", "shape": "rectangle", "fill": "#AA0000",
+                      "text": { "text": "Pill",
+                        "style": { "font": "Inter", "size": 16, "color": "#FAFAFA" } } } }
+              ] }] }
+        ]),
+        json!({}),
+    );
+    let new_theme = Theme {
+        accent: Color("#FEF08A".into()),
+        background: Color("#101010".into()),
+        text: Color("#EEEEEE".into()),
+        ..c.theme.clone()
+    };
+    let (out, report) = apply_theme(&c, &new_theme).expect("apply");
+    let ObjectKind::Timer { style: tm_s, .. } = &out.scenes[0].slides[0].objects[0].kind else {
+        panic!("timer");
+    };
+    assert_eq!(tm_s.color.0, "#EEEEEE");
+    let ObjectKind::Path { path } = &out.scenes[0].slides[0].objects[1].kind else {
+        panic!("path");
+    };
+    assert_eq!(path.text.as_ref().expect("t").style.color.0, "#101010");
+    let ObjectKind::Table { rows, .. } = &out.scenes[0].slides[0].objects[2].kind else {
+        panic!("table");
+    };
+    assert_eq!(
+        rows[0].cells[0].runs[0]
+            .color
+            .as_ref()
+            .map(|c| c.0.as_str()),
+        Some("#EEEEEE")
+    );
+    let extras = &out.scenes[0].slides[0].objects[3].states[0].extras;
+    let crate::StateExtraKind::Text { style: ex_ts, .. } = &extras[0].kind else {
+        panic!("extra text");
+    };
+    assert_eq!(ex_ts.color.0, "#101010");
+    let crate::StateExtraKind::Shape {
+        text: Some(ex_st), ..
+    } = &extras[1].kind
+    else {
+        panic!("extra shape");
+    };
+    assert_eq!(ex_st.style.color.0, "#101010");
+    assert_eq!(report.contrast_fixes, 5);
+}
+
+#[test]
+fn m110_s1_heading_weight_from_none_state_run_weights_and_closed_path_selected() {
+    // (a) Setting heading_font_weight from None applies to a bold title placeholder, and
+    // subsequent changes / clearing round-trip cleanly.
+    let mut title = text("title", "Inter", "#111111", 0);
+    title["placeholder"] = json!("title");
+    title["kind"]["style"]["bold"] = json!(true);
+    let c_title = course(json!([title]), json!({ "theme": { "font": "Inter" } }));
+    let t_light = Theme {
+        heading_font_weight: Some(300),
+        ..c_title.theme.clone()
+    };
+    let (out1, rep1) = apply_theme(&c_title, &t_light).expect("apply 300");
+    let ObjectKind::Text { style: s1, .. } = &out1.scenes[0].slides[0].objects[0].kind else {
+        panic!("text");
+    };
+    assert_eq!(s1.weight, Some(300));
+    assert_eq!(rep1.fonts, 1);
+
+    let t_heavy = Theme {
+        heading_font_weight: Some(800),
+        ..t_light
+    };
+    let (out2, _) = apply_theme(&out1, &t_heavy).expect("apply 800");
+    let ObjectKind::Text { style: s2, .. } = &out2.scenes[0].slides[0].objects[0].kind else {
+        panic!("text");
+    };
+    assert_eq!(s2.weight, Some(800));
+
+    let t_none = Theme {
+        heading_font_weight: None,
+        ..t_heavy
+    };
+    let (out3, _) = apply_theme(&out2, &t_none).expect("clear weight");
+    let ObjectKind::Text { style: s3, .. } = &out3.scenes[0].slides[0].objects[0].kind else {
+        panic!("text");
+    };
+    assert_eq!(s3.weight, None);
+
+    // (b) StateDef.runs without a sibling text_style still update weights matching old theme,
+    // and (c) closed Path derived selected state follows the new fill/accent.
+    let mut c = course(
+        json!([
+            { "id": "p", "kind": { "type": "path", "closed": true, "fill": "#AA0000",
+              "points": [{"x":0,"y":0},{"x":50,"y":0},{"x":50,"y":50}],
+              "outline": { "color": "#111111", "width": 1 } },
+              "frame": { "x": 0, "y": 0, "w": 50, "h": 50 } },
+            { "id": "t", "kind": { "type": "text", "text": "Hi",
+              "style": { "font": "Inter", "size": 20, "color": "#111111", "weight": 300 } },
+              "states": [{ "name": "hover", "runs": [{ "text": "Hover", "weight": 300 }] }],
+              "frame": { "x": 100, "y": 0, "w": 100, "h": 40 } }
+        ]),
+        json!({ "theme": { "accent": "#AA0000", "background": "#FFFFFF", "text": "#111111",
+                "font": "Inter", "font_weight": 300 } }),
+    );
+    let sel = crate::default_selected_state(&c.theme, &c.scenes[0].slides[0].objects[0].kind);
+    c.scenes[0].slides[0].objects[0].states.push(sel);
+    let new_theme = Theme {
+        accent: Color("#005500".into()),
+        font: "Lora".into(),
+        font_weight: Some(500),
+        ..c.theme.clone()
+    };
+    let (out, _) = apply_theme(&c, &new_theme).expect("apply");
+    let path_obj = &out.scenes[0].slides[0].objects[0];
+    let want_sel = crate::default_selected_state(&new_theme, &path_obj.kind);
+    assert_eq!(path_obj.states[0].fill, want_sel.fill);
+    assert_eq!(
+        path_obj.states[0].outline.as_ref().map(|o| &o.color),
+        want_sel.outline.as_ref().map(|o| &o.color)
+    );
+    let state_run_weight = out.scenes[0].slides[0].objects[1].states[0]
+        .runs
+        .as_ref()
+        .expect("runs")[0]
+        .weight;
+    assert_eq!(state_run_weight, Some(500));
+}

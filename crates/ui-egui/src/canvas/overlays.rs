@@ -1671,12 +1671,13 @@ pub(crate) fn placeholder_prompt_placement(
 /// (an object with the same id) draw nothing here — the filled object draws.
 pub(super) fn draw_placeholder_hints(
     editor: &Editor,
+    course: &coursecraft_course::Course,
     painter: &Painter,
     t: &SlideTransform,
     ui: &Ui,
     hovered_border: Option<&str>,
 ) {
-    let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
+    let Some(slide) = course.slide(&editor.selection.slide) else {
         return;
     };
     let p = coursecraft_render::palette(ui.ctx());
@@ -1792,11 +1793,8 @@ pub(super) fn draw_placeholder_hints(
     }
     // The slide's layout and its parent master (a layout's placeholder replaces the
     // parent's of the same id); nothing when the slide hides master graphics.
-    let claimed = editor
-        .session
-        .course
-        .question_claimed_placeholder_ids(slide);
-    for object in editor.session.course.slide_placeholders(slide) {
+    let claimed = course.question_claimed_placeholder_ids(slide);
+    for object in course.slide_placeholders(slide) {
         if claimed.contains(&object.id) {
             continue;
         }

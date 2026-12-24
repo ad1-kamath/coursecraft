@@ -262,3 +262,86 @@ fn m110_s1_a_preview_copies_only_the_visible_slide() {
         .unwrap_or_else(|| panic!("previewed"));
     assert_eq!(previewed.slides().count(), 1);
 }
+
+#[test]
+fn m110_s1_hover_preview_placeholder_hints_use_themed_course() {
+    fn prompt_color(shapes: &[egui::epaint::ClippedShape], label: &str) -> Option<egui::Color32> {
+        fn walk(shape: &egui::epaint::Shape, label: &str) -> Option<egui::Color32> {
+            match shape {
+                egui::epaint::Shape::Text(t) if t.galley.text() == label => t
+                    .galley
+                    .job
+                    .sections
+                    .first()
+                    .map(|s| s.format.color)
+                    .or(t.override_text_color),
+                egui::epaint::Shape::Vec(v) => v.iter().find_map(|s| walk(s, label)),
+                _ => None,
+            }
+        }
+        shapes.iter().find_map(|cs| walk(&cs.shape, label))
+    }
+
+    let mut s = coursecraft_engine::Session::blank("Course");
+    s.execute("master.add", &serde_json::json!({ "title": "Base" }))
+        .expect("master.add");
+    s.execute(
+        "master.add_layout",
+        &serde_json::json!({ "master": "master1", "id": "lay1" }),
+    )
+    .expect("master.add_layout");
+    s.execute(
+        "master.add_placeholder",
+        &serde_json::json!({
+            "master": "lay1",
+            "kind": "title",
+            "id": "ph_title",
+            "frame": { "x": 80, "y": 40, "w": 900, "h": 90 }
+        }),
+    )
+    .expect("master.add_placeholder");
+    s.execute(
+        "slide.set_master",
+        &serde_json::json!({ "slides": ["slide1"], "master": "lay1" }),
+    )
+    .expect("slide.set_master");
+    // Start on Night (dark background, light text) so hovering adjacent Slate switches hint ink to dark.
+    s.execute(
+        "theme.apply",
+        &serde_json::json!({
+            "accent": "#F2B13A",
+            "background": "#1B1F27",
+            "text": "#F1F3F6"
+        }),
+    )
+    .expect("theme.apply");
+
+    let mut h = TestHarness::new_with_size(s.course, (1600.0, 900.0));
+    h.editor.ui.ribbon.visible = true;
+    h.editor.selection.slide = "slide1".into();
+    h.idle_frame();
+
+    let design = widget(&h, "Design");
+    h.click_at(design);
+    h.idle_frame();
+    let before_shapes = h.frame_shapes(vec![]);
+    let dark_theme_color = prompt_color(&before_shapes, "Click to add title")
+        .unwrap_or_else(|| panic!("expected unfilled title placeholder hint"));
+
+    let slate = widget(&h, "Slate");
+    h.hover_at(slate);
+    h.advance_time(0.20);
+    let hover_shapes = h.frame_shapes(vec![egui::Event::PointerMoved(slate)]);
+    let hover_color = prompt_color(&hover_shapes, "Click to add title")
+        .unwrap_or_else(|| panic!("expected hovered title placeholder hint"));
+    assert_ne!(
+        hover_color, dark_theme_color,
+        "hover preview must not keep the old theme's hint colour"
+    );
+
+    h.click_at(slate);
+    let picked_shapes = h.frame_shapes(vec![]);
+    let picked_color = prompt_color(&picked_shapes, "Click to add title")
+        .unwrap_or_else(|| panic!("expected picked title placeholder hint"));
+    assert_eq!(hover_color, picked_color);
+}

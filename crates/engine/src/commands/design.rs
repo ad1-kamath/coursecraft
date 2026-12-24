@@ -195,7 +195,10 @@ fn restyle_runs(runs: &mut [TextRun], old_size: f32, new_size: f32) {
             && (scale - 1.0).abs() > f32::EPSILON
         {
             // Rounded so that changing back gives the same number.
-            run.size = Some(((value * scale * 1000.0).round() / 1000.0).clamp(1.0, 1000.0));
+            run.size = Some(
+                ((value * scale * 1000.0).round() / 1000.0)
+                    .clamp(1.0, coursecraft_course::MAX_TEXT_SIZE),
+            );
         }
         if color {
             run.color = None;
@@ -328,6 +331,7 @@ fn apply_design(
         .map(|a| (a.object.as_str(), a.place.as_str()))
         .collect();
     let given: BTreeSet<&str> = assigned.values().copied().collect();
+    let leftovers: BTreeSet<&str> = fit.leftovers.iter().map(String::as_str).collect();
     let removed: BTreeSet<&str> = fit.removed.iter().map(String::as_str).collect();
     let mut unsized_pictures = Vec::new();
 
@@ -335,8 +339,16 @@ fn apply_design(
     slide.objects.retain(|o| !removed.contains(o.id.as_str()));
     for object in &mut slide.objects {
         let Some(&place_id) = assigned.get(object.id.as_str()) else {
-            // It must not take a place that now belongs to something else.
-            if object.place.as_deref().is_some_and(|p| given.contains(p)) {
+            if leftovers.contains(object.id.as_str()) {
+                // Leftovers wait with `place: ""` so they do not claim a stale or
+                // colliding place, yet re-enter a later design with a fitting free place.
+                object.place = Some(String::new());
+            } else if object.place.as_deref().is_some_and(|p| {
+                given.contains(p)
+                    || !places.iter().any(|pl| {
+                        pl.id == p && pl.placeholder.is_some_and(|k| k.matches_kind(&object.kind))
+                    })
+            }) {
                 object.place = None;
             }
             continue;
@@ -574,10 +586,12 @@ pub(super) fn place_unavailable(
     taken: &BTreeSet<String>,
     object: &Object,
 ) -> bool {
-    object
-        .place
-        .as_ref()
-        .is_some_and(|p| !places.contains_key(p) || taken.contains(p))
+    object.place.as_ref().is_some_and(|p| {
+        !places
+            .get(p)
+            .is_some_and(|kind| kind.matches_kind(&object.kind))
+            || taken.contains(p)
+    })
 }
 
 /// The places of a slide, by id.

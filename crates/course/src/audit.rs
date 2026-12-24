@@ -1461,7 +1461,7 @@ impl Frame {
         })
     }
 
-    fn contains(self, other: Self) -> bool {
+    pub(crate) fn contains(self, other: Self) -> bool {
         self.x <= other.x
             && self.y <= other.y
             && self.x + self.w >= other.x + other.w
@@ -1515,17 +1515,42 @@ fn with_own_fill(own: Option<Rgba>, below: impl FnOnce() -> Background) -> Backg
     }
 }
 
-pub(crate) fn measure_background(
-    course: &Course,
-    slide: &Slide,
-    text: Frame,
-    below: &[&Object],
-) -> Background {
-    let mut background = parse_color(course.slide_background(slide))
-        .unwrap_or(WHITE)
-        .over(WHITE);
-    for object in below {
-        if object.start_state() == "hidden" || object.opacity <= 0.0 {
+/// If `object` is an opaque solid shape or filled text box that completely covers `text`,
+/// returns its solid colour; anything beneath it cannot affect `text`'s backdrop.
+pub(crate) fn opaque_cover(object: &Object, text: Frame) -> Option<Rgba> {
+    if object.is_placeholder()
+        || object.start_state() == "hidden"
+        || !object.opacity.is_finite()
+        || object.opacity < 1.0
+    {
+        return None;
+    }
+    let candidate = Frame::from_rect(&object.frame)?;
+    if !candidate.contains(text) {
+        return None;
+    }
+    let fill = match &object.kind {
+        ObjectKind::Shape {
+            fill,
+            fill_style: None,
+            ..
+        } => fill,
+        ObjectKind::Text {
+            fill: Some(fill), ..
+        } => fill,
+        _ => return None,
+    };
+    let fill = parse_color(fill)?;
+    (fill.a == 255).then_some(fill)
+}
+
+pub(crate) fn composite_above(mut background: Rgba, text: Frame, above: &[&Object]) -> Background {
+    for object in above {
+        if object.is_placeholder()
+            || object.start_state() == "hidden"
+            || !object.opacity.is_finite()
+            || object.opacity <= 0.0
+        {
             continue;
         }
         let Some(candidate) = Frame::from_rect(&object.frame) else {
@@ -1567,6 +1592,18 @@ pub(crate) fn measure_background(
         }
     }
     Background::Known(background)
+}
+
+pub(crate) fn measure_background(
+    course: &Course,
+    slide: &Slide,
+    text: Frame,
+    below: &[&Object],
+) -> Background {
+    let background = parse_color(course.slide_background(slide))
+        .unwrap_or(WHITE)
+        .over(WHITE);
+    composite_above(background, text, below)
 }
 
 fn is_interactive(slide: &Slide, object: &Object) -> bool {

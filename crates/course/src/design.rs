@@ -45,13 +45,17 @@ impl Course {
 impl Slide {
     /// The base-layer objects that claim place `place`, the winner first: those that name it
     /// in [`Object::place`] in z order, then the object with that id that names no place.
+    /// An empty `place` (`""`) is reserved for waiting leftovers and claims nothing.
     pub fn place_claimants<'a, 'p>(
         &'a self,
         place: &'p str,
     ) -> impl Iterator<Item = &'a Object> + use<'a, 'p> {
-        let named = move |o: &&Object| !o.is_placeholder() && o.place.as_deref() == Some(place);
-        let by_id =
-            move |o: &&Object| !o.is_placeholder() && o.place.is_none() && o.id.as_str() == place;
+        let valid = !place.is_empty();
+        let named =
+            move |o: &&Object| valid && !o.is_placeholder() && o.place.as_deref() == Some(place);
+        let by_id = move |o: &&Object| {
+            valid && !o.is_placeholder() && o.place.is_none() && o.id.as_str() == place
+        };
         self.objects
             .iter()
             .filter(named)
@@ -281,10 +285,7 @@ fn title_of<'a>(
                 else {
                     return false;
                 };
-                course
-                    .text_styles
-                    .iter()
-                    .find(|s| s.id == *id)
+                crate::text_style_by_id(course, id)
                     .is_some_and(|s| crate::retheme::is_heading_style(&s.id, &s.name))
             });
             heading.or_else(|| {
@@ -387,7 +388,8 @@ pub fn design_fit(course: &Course, slide: &Slide, design: &str) -> Option<Fit> {
                 .collect()
         })
         .unwrap_or_default();
-    let free = current.is_empty();
+    let waiting = |o: &Object| o.place.as_deref() == Some("");
+    let free = current.is_empty() && !base.iter().any(|o| movable(o) && waiting(o));
     let mut content: Vec<&Object> = base
         .iter()
         .copied()
@@ -397,6 +399,7 @@ pub fn design_fit(course: &Course, slide: &Slide, design: &str) -> Option<Fit> {
                     free_to_take(o)
                 } else {
                     current.contains(o.id.as_str())
+                        || waiting(o)
                         || (free_to_take(o) && (on_design(o, o.place_id()) || on_design(o, &o.id)))
                 }
         })

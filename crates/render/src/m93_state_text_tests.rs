@@ -392,3 +392,39 @@ fn m93_t1_explicit_state_runs_win_over_base_runs() {
         other => panic!("expected Visual::Text, got {other:?}"),
     }
 }
+
+#[test]
+fn m110_s1_button_state_contrast_renders_fixed_run_color() {
+    let mut course = single_object_course(serde_json::json!({
+        "id": "btn-1",
+        "name": "Next",
+        "frame": { "x": 10, "y": 10, "w": 120, "h": 40 },
+        "kind": {
+            "type": "button",
+            "label": "Next",
+            "fill": "#123456",
+            "style": { "font": "Inter", "size": 18, "color": "#FAFAFA" }
+        },
+        "states": [{ "name": "selected", "fill": "#2E6F9E" }]
+    }));
+    let new_theme = coursecraft_course::Theme {
+        accent: coursecraft_course::Color("#FEF08A".into()),
+        background: coursecraft_course::Color("#101010".into()),
+        text: coursecraft_course::Color("#EEEEEE".into()),
+        ..course.theme.clone()
+    };
+    let (out, report) = coursecraft_course::apply_theme(&course, &new_theme).expect("apply");
+    assert_eq!(report.contrast_fixes, 1);
+    course = out;
+    let obj = &course.scenes[0].slides[0].objects[0];
+    let composed =
+        compose_object_with_theme(obj, "selected", Some(&course.theme)).expect("selected");
+    match composed.visual {
+        Visual::Button { runs, .. } => {
+            assert_eq!(runs.len(), 1);
+            assert_eq!(runs[0].text, "Next");
+            assert_eq!(runs[0].color, Color32::from_rgb(0x10, 0x10, 0x10));
+        }
+        other => panic!("expected Visual::Button, got {other:?}"),
+    }
+}

@@ -208,7 +208,9 @@ fn m110_s2_keep_leaves_what_does_not_fit_where_it_was() {
     let mut s = filled();
     let pic = object(&s, "a-pic").clone();
     let out = set(&mut s, "small", "keep");
-    assert_eq!(object(&s, "a-pic"), &pic);
+    let mut waiting = pic.clone();
+    waiting.place = Some(String::new());
+    assert_eq!(object(&s, "a-pic"), &waiting);
     let stayed = out["slides"][0]["stayed"].as_array().expect("stayed");
     assert!(stayed.contains(&json!("a-pic")), "{out}");
     // And it takes its old place again on the way back.
@@ -980,4 +982,200 @@ fn m110_s2_the_assigned_title_wins_over_a_lower_box_with_the_places_id() {
         .slide_title_object(slide(&s))
         .map(|o| o.id.as_str());
     assert_eq!(filler, Some("real"));
+}
+
+#[test]
+fn m110_s2_leftovers_keep_clears_stale_place_and_stays_valid_on_next_switch() {
+    let mut s = filled();
+    set(&mut s, "b", "refuse");
+    assert_eq!(object(&s, "a-pic").place.as_deref(), Some("b-pic"));
+
+    // Switch b -> small (keep): small has no title or picture place.
+    set(&mut s, "small", "keep");
+    assert_eq!(object(&s, "a-title").place.as_deref(), Some(""));
+    assert_eq!(object(&s, "a-pic").place.as_deref(), Some(""));
+    let issues = s.course.validate();
+    assert!(
+        !issues.iter().any(|i| i.message.contains("unknown place")),
+        "unexpected unknown-place warning: {issues:?}"
+    );
+
+    // An extra picture added by hand on a slide with linked content must stay out.
+    let hand_frame = frame(900.0, 500.0, 120.0, 120.0);
+    add(&mut s, "hand_pic", picture(), hand_frame);
+    let hand_before = object(&s, "hand_pic").frame;
+
+    // Switch small -> bleed (keep): waiting leftovers enter the fitting free places;
+    // the hand-added picture is not pulled in.
+    set(&mut s, "bleed", "keep");
+    assert_eq!(object(&s, "a-title").place.as_deref(), Some("e-title"));
+    assert_eq!(object(&s, "a-text").place.as_deref(), Some("e-text"));
+    assert_eq!(object(&s, "a-pic").place.as_deref(), Some("e-pic"));
+    assert_eq!(object(&s, "hand_pic").place, None);
+    assert_eq!(object(&s, "hand_pic").frame, hand_before);
+    assert!(
+        !s.course
+            .validate()
+            .iter()
+            .any(|i| i.message.contains("unknown place"))
+    );
+
+    // Same when the leftover came from an id-matched layout (a -> small -> bleed).
+    let mut s2 = filled();
+    set(&mut s2, "small", "keep");
+    assert_eq!(object(&s2, "a-pic").place.as_deref(), Some(""));
+    set(&mut s2, "bleed", "keep");
+    assert_eq!(object(&s2, "a-pic").place.as_deref(), Some("e-pic"));
+}
+
+#[test]
+fn m110_s2_title_from_slide_and_fresh_id_title_fill_follow_place() {
+    // (a) Re-enabling title_from_slide after a design switch follows Object.place.
+    let mut s = filled();
+    set(&mut s, "b", "refuse");
+    run(
+        &mut s,
+        "slide.update",
+        json!({ "slide": "slide1", "title": "Manual Name" }),
+    );
+    assert_eq!(slide(&s).title, "Manual Name");
+    run(
+        &mut s,
+        "slide.update",
+        json!({ "slide": "slide1", "title_from_slide": true }),
+    );
+    assert_eq!(slide(&s).title, "Heading");
+
+    // (b) Filling a title placeholder whose id is already taken by another object
+    // creates a fresh id with `place` set and still syncs slide.title.
+    let mut s2 = two_designs();
+    add(
+        &mut s2,
+        "a-title",
+        text("Body words"),
+        frame(80.0, 180.0, 500.0, 400.0),
+    );
+    s2.course.scenes[0].slides[0].objects[0].place = Some("a-text".into());
+    s2.course.scenes[0].slides[0].master = Some("a".into());
+    s2.course.scenes[0].slides[0].title = "Slide 1".into();
+    let out = run(
+        &mut s2,
+        "slide.fill_placeholder",
+        json!({ "slide": "slide1", "placeholder": "a-title", "kind": text("Real Heading") }),
+    );
+    let new_id = out["id"].as_str().expect("id");
+    assert_ne!(new_id, "a-title");
+    assert_eq!(object(&s2, new_id).place.as_deref(), Some("a-title"));
+    assert_eq!(slide(&s2).title, "Real Heading");
+}
+
+#[test]
+fn m110_s2_partial_run_size_scaling_clamps_to_max_text_size() {
+    let mut s = filled();
+    for o in &mut s.course.scenes[0].slides[0].objects {
+        if o.id == "a-text"
+            && let ObjectKind::Text {
+                text, runs, style, ..
+            } = &mut o.kind
+        {
+            *text = "BIG small".into();
+            style.size = 20.0;
+            *runs = serde_json::from_value(json!([
+                { "text": "BIG ", "size": 250.0 },
+                { "text": "small" }
+            ]))
+            .expect("runs");
+        }
+    }
+    for m in &mut s.course.masters {
+        for o in &mut m.objects {
+            if o.id == "b-text"
+                && let ObjectKind::Text { style, .. } = &mut o.kind
+            {
+                style.size = 40.0;
+            }
+        }
+    }
+    set(&mut s, "b", "refuse");
+    let ObjectKind::Text { runs, .. } = &object(&s, "a-text").kind else {
+        panic!("text");
+    };
+    assert_eq!(runs[0].size, Some(coursecraft_course::MAX_TEXT_SIZE));
+    assert!(s.course.is_playable(), "{:?}", s.course.validate());
+}
+
+#[test]
+fn m110_s2_builtin_heading_style_wins_title_place() {
+    let mut s = two_designs();
+    add(
+        &mut s,
+        "eyebrow",
+        text("Module 1"),
+        frame(80.0, 40.0, 400.0, 40.0),
+    );
+    add(
+        &mut s,
+        "heading",
+        text("Welcome"),
+        frame(80.0, 160.0, 600.0, 80.0),
+    );
+    if let ObjectKind::Text { text_style, .. } = &mut s.course.scenes[0].slides[0].objects[1].kind {
+        *text_style = Some("h1".into());
+    }
+    assert!(s.course.text_styles.is_empty());
+    set(&mut s, "a", "refuse");
+    assert_eq!(object(&s, "heading").place.as_deref(), Some("a-title"));
+    assert_eq!(object(&s, "eyebrow").place.as_deref(), Some("a-text"));
+}
+
+#[test]
+fn m110_s2_validate_warns_when_named_place_duplicates_id_match() {
+    let mut s = filled();
+    add(
+        &mut s,
+        "second_title",
+        text("Other"),
+        frame(80.0, 40.0, 500.0, 80.0),
+    );
+    s.course.scenes[0].slides[0]
+        .objects
+        .last_mut()
+        .expect("o")
+        .place = Some("a-title".into());
+    let issues = s.course.validate();
+    assert!(
+        issues.iter().any(|i| i.message.contains("already fills")),
+        "expected duplicate-place warning: {issues:?}"
+    );
+}
+
+#[test]
+fn m110_s2_pasted_object_with_mismatched_place_kind_drops_place() {
+    let mut s = two_designs();
+    run(
+        &mut s,
+        "slide.set_master",
+        json!({ "slides": ["slide1"], "master": "a" }),
+    );
+    let pic: Object = serde_json::from_value(json!({
+        "id": "p1",
+        "kind": { "type": "image", "src": "media/p.png" },
+        "frame": { "x": 10, "y": 10, "w": 100, "h": 100 },
+        "place": "a-title"
+    }))
+    .expect("pic");
+    let out = run(
+        &mut s,
+        "object.paste",
+        json!({ "slide": "slide1", "objects": [pic] }),
+    );
+    let pasted_id = out["ids"][0].as_str().expect("id");
+    assert_eq!(object(&s, pasted_id).place, None);
+    assert!(!slide(&s).place_is_filled("a-title"));
+    run(
+        &mut s,
+        "slide.fill_placeholder",
+        json!({ "slide": "slide1", "placeholder": "a-title", "kind": text("Title") }),
+    );
+    assert!(slide(&s).place_is_filled("a-title"));
 }
