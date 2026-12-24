@@ -1631,6 +1631,8 @@ mod m104_s9_tests;
 #[cfg(test)]
 mod m110_s1_tests;
 #[cfg(test)]
+mod m110_s3_tests;
+#[cfg(test)]
 mod m29_state_validation_tests;
 #[cfg(test)]
 mod m39_t_tests;

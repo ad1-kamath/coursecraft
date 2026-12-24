@@ -13,7 +13,7 @@ use coursecraft_course::{
 use serde_json::{Value as Json, json};
 
 use super::{
-    MAX_DURATION_MS, add_feedback_layers, add_submit_button, bad, course,
+    MAX_DURATION_MS, add_feedback_layers, add_submit_button, bad, builtin_designs, course,
     default_multiple_choice_question, fresh_id, keep_valid, obj, opt, question_insert, req,
     slide_mut, text, validate_color, validate_id,
 };
@@ -1592,7 +1592,12 @@ fn placeholder_underlying_kind(course: &Course, kind: PlaceholderKind) -> Object
     }
 }
 
-fn placeholder_object(course: &Course, kind: PlaceholderKind, frame: Rect, id: String) -> Object {
+pub(super) fn placeholder_object(
+    course: &Course,
+    kind: PlaceholderKind,
+    frame: Rect,
+    id: String,
+) -> Object {
     Object {
         former_group: None,
         place: None,
@@ -3714,7 +3719,13 @@ pub(super) fn slide_add_from_layout(s: &mut Session, p: &Json) -> Result<Json> {
 pub(super) fn slide_add_with_layout(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "slide.add_with_layout";
     let was_valid = s.is_playable();
-    let layout: String = req(C, p, "layout")?;
+    let mut layout: String = req(C, p, "layout")?;
+    if let Some(design) = builtin_designs::requested(C, &layout)? {
+        // The new slide follows `after`'s master family, as `slide.add` does.
+        let anchor = opt::<String>(C, p, "after")?
+            .and_then(|after| s.course.play_slide(&after).and_then(|sl| sl.master.clone()));
+        layout = builtin_designs::ensure(&mut s.course, design, anchor.as_deref());
+    }
     if s.course.master(&layout).is_none() {
         return Err(EngineError::NotFound(format!(
             "master {layout:?} does not exist"

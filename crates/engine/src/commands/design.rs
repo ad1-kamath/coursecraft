@@ -9,7 +9,7 @@ use coursecraft_course::{
 use serde_json::{Value as Json, json};
 
 use super::slide::apply_layout_to_question;
-use super::{bad, keep_valid, opt, req, slide_mut};
+use super::{bad, builtin_designs, keep_valid, opt, req, slide_mut};
 use crate::{EngineError, Result, Session};
 
 /// The crop of a picture, when the renderer honours it.
@@ -390,32 +390,48 @@ pub(super) fn slide_set_design(s: &mut Session, p: &Json) -> Result<Json> {
     if slides.is_empty() {
         return Err(bad(C, "`slides` is empty"));
     }
-    layout_param(C, &s.course, &design)?;
+    let builtin = builtin_designs::requested(C, &design)?;
+    if builtin.is_none() {
+        layout_param(C, &s.course, &design)?;
+    }
     let mut seen = BTreeSet::new();
-    let mut fits: Vec<(String, Fit)> = Vec::new();
+    let mut fits: Vec<(String, String, Fit)> = Vec::new();
     for id in slides {
         if !seen.insert(id.clone()) {
             continue;
         }
+        let master = s
+            .course
+            .play_slide(&id)
+            .ok_or_else(|| EngineError::NotFound(format!("slide {id:?} does not exist")))?
+            .master
+            .clone();
+        // A built-in design is added under each slide's own master family; a refusal
+        // below rolls the whole command back.
+        let layout = match builtin {
+            Some(b) => builtin_designs::ensure(&mut s.course, b, master.as_deref()),
+            None => design.clone(),
+        };
         let slide = s
             .course
             .play_slide(&id)
             .ok_or_else(|| EngineError::NotFound(format!("slide {id:?} does not exist")))?;
-        let fit = design_fit(&s.course, slide, &design)
-            .ok_or_else(|| bad(C, format!("{design:?} is not a layout")))?;
+        let fit = design_fit(&s.course, slide, &layout)
+            .ok_or_else(|| bad(C, format!("{layout:?} is not a layout")))?;
         if !keep && !fit.fits() {
             return Err(EngineError::Invalid(format!(
                 "slide {id:?} does not fit this design: {}",
                 fit.reason.as_deref().unwrap_or("content has no place")
             )));
         }
-        fits.push((id, fit));
+        fits.push((id, layout, fit));
     }
     let mut out = Vec::with_capacity(fits.len());
-    for (id, fit) in fits {
-        let changed = apply_design(s, &id, &design, &fit, &sizes)?;
+    for (id, layout, fit) in fits {
+        let changed = apply_design(s, &id, &layout, &fit, &sizes)?;
         out.push(json!({
             "slide": id,
+            "design": layout,
             "stayed": changed.stayed,
             "removed": changed.removed,
             "fitted_inside": changed.unsized_pictures,
@@ -434,27 +450,41 @@ pub(super) fn slide_design_fit(s: &mut Session, p: &Json) -> Result<Json> {
         .course
         .play_slide(&sid)
         .ok_or_else(|| EngineError::NotFound(format!("slide {sid:?} does not exist")))?;
-    let designs: Vec<&str> = match &design {
-        Some(design) => {
-            layout_param(C, &s.course, design)?;
-            vec![design.as_str()]
+    // A built-in design the course does not have yet is judged on a copy of the course.
+    let mut preview: Option<Course> = None;
+    let mut asked: Option<(String, String)> = None;
+    if let Some(name) = &design {
+        match builtin_designs::requested(C, name)? {
+            Some(b) => {
+                let mut copy = s.course.clone();
+                let layout = builtin_designs::ensure(&mut copy, b, slide.master.as_deref());
+                preview = Some(copy);
+                asked = Some((name.clone(), layout));
+            }
+            None => {
+                layout_param(C, &s.course, name)?;
+                asked = Some((name.clone(), name.clone()));
+            }
         }
-        None => s
-            .course
+    }
+    let course = preview.as_ref().unwrap_or(&s.course);
+    let designs: Vec<(&str, &str)> = match &asked {
+        Some((name, layout)) => vec![(name.as_str(), layout.as_str())],
+        None => course
             .masters
             .iter()
-            .filter(|m| s.course.layout_parent(m).is_some())
-            .map(|m| m.id.as_str())
+            .filter(|m| course.layout_parent(m).is_some())
+            .map(|m| (m.id.as_str(), m.id.as_str()))
             .collect(),
     };
     let mut out = Vec::with_capacity(designs.len());
-    for design in designs {
-        let Some(fit) = design_fit(&s.course, slide, design) else {
+    for (name, layout) in designs {
+        let Some(fit) = design_fit(course, slide, layout) else {
             continue;
         };
-        let title = s.course.master(design).map(|m| m.title.clone());
+        let title = course.master(layout).map(|m| m.title.clone());
         out.push(json!({
-            "design": design,
+            "design": name,
             "title": title,
             "fits": fit.fits(),
             "reason": fit.reason,

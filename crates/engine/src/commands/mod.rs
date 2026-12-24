@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use crate::delta::UndoScope;
 use crate::{Command, EngineError, Result, Session};
 
+mod builtin_designs;
 mod comments;
 mod course;
 mod csv_import;
@@ -747,7 +748,7 @@ static REGISTRY: &[Command] = &[
         label: "Change slide design",
         menu: "",
         shortcut: None,
-        params: r#"{"slides": id[], "design": id, "leftovers"?: "refuse"|"keep", "sizes"?: {src: [width, height]}}"#,
+        params: r#"{"slides": id[], "design": id|"builtin:<key>", "leftovers"?: "refuse"|"keep", "sizes"?: {src: [width, height]}}"#,
         mutates: true,
         scope: UndoScope::FullCourse,
         slide_validation: false,
@@ -758,11 +759,22 @@ static REGISTRY: &[Command] = &[
         label: "Check which designs fit a slide",
         menu: "",
         shortcut: None,
-        params: r#"{"slide": id, "design"?: id}"#,
+        params: r#"{"slide": id, "design"?: id|"builtin:<key>"}"#,
         mutates: false,
         scope: UndoScope::FullCourse,
         slide_validation: false,
         run: design::slide_design_fit,
+    },
+    Command {
+        id: "design.list",
+        label: "List built-in slide designs",
+        menu: "",
+        shortcut: None,
+        params: r#"{}"#,
+        mutates: false,
+        scope: UndoScope::FullCourse,
+        slide_validation: false,
+        run: builtin_designs::design_list,
     },
     Command {
         id: "slide.reset_to_master",
@@ -923,7 +935,7 @@ static REGISTRY: &[Command] = &[
         label: "New slide with layout",
         menu: "",
         shortcut: None,
-        params: r#"{"layout": id, "after"?: slide id, "scene"?: id}"#,
+        params: r#"{"layout": id|"builtin:<key>", "after"?: slide id, "scene"?: id}"#,
         mutates: true,
         scope: UndoScope::FullCourse,
         slide_validation: false,

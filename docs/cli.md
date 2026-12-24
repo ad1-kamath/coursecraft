@@ -344,8 +344,9 @@ master.delete_unused -                        -          {}
 master.add_placeholder -                        -          {"master": id, "kind": "text"|"picture"|"media"|"content"|"title", "frame"?: Rect, "id"?: id}
 master.set_title_placeholder -                        -          {"master": id, "enabled": bool}
 slide.set_master     -                        -          {"slides": id[], "master": id|null}
-slide.set_design     -                        -          {"slides": id[], "design": id, "leftovers"?: "refuse"|"keep", "sizes"?: {src: [width, height]}}
-slide.design_fit     -                        -          {"slide": id, "design"?: id}
+slide.set_design     -                        -          {"slides": id[], "design": id|"builtin:<key>", "leftovers"?: "refuse"|"keep", "sizes"?: {src: [width, height]}}
+slide.design_fit     -                        -          {"slide": id, "design"?: id|"builtin:<key>"}
+design.list          -                        -          {}
 slide.reset_to_master -                        -          {"slide": id}
 slide.fill_placeholder -                        -          {"slide": id, "placeholder": id, "kind"?: ObjectKind}
 slide.hide_placeholder -                        -          {"slide": id, "placeholder": id}
@@ -360,7 +361,7 @@ bank.remove_slide    -                        -          {"slide": id}
 draw.insert          -                        -          {"bank": id, "count": u32, "scene"?: id, "index"?: usize}
 draw.update          -                        -          {"slide": id, "bank"?: id, "count"?: u32}
 slide.add_from_layout -                        -          {"layout": "blank"|"title"|"title_content"|"two_columns"|"picture_text"|"question", "after"?: slide id, "scene"?: id, "master"?: id}
-slide.add_with_layout -                        -          {"layout": id, "after"?: slide id, "scene"?: id}
+slide.add_with_layout -                        -          {"layout": id|"builtin:<key>", "after"?: slide id, "scene"?: id}
 course.import_outline File/Import/Slides from outline… -          {"outline": {"title"?: string|null, "scenes": [{"title": string, "slides": [{"title": string, "body"?: [string], "notes"?: string|null, "question"?: {"prompt": string, "choices": [{"text": string, "correct": bool}]}}]}]}, "after"?: slide id}
 template.save        -                        -          {"slide": id, "title"?: string}
 template.add_slide   -                        -          {"template": id, "after"?: slide id, "scene"?: id}

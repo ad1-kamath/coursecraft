@@ -292,13 +292,16 @@ impl Audit<'_> {
                 "Write a title that describes the slide.",
             );
         }
+        let masters = master_graphics(self.course, slide);
         for (index, object) in slide.objects.iter().enumerate() {
-            let below: Vec<&Object> = slide.objects.iter().take(index).collect();
+            let mut below = masters.clone();
+            below.extend(slide.objects.iter().take(index));
             self.check_object(slide, object, &below);
         }
         for layer in &slide.layers {
             for (index, object) in layer.objects.iter().enumerate() {
-                let mut below: Vec<&Object> = slide.objects.iter().collect();
+                let mut below = masters.clone();
+                below.extend(&slide.objects);
                 below.extend(layer.objects.iter().take(index));
                 self.check_object(slide, object, &below);
             }
@@ -1780,6 +1783,16 @@ fn evaluate_contrast_samples(samples: &[ContrastSample]) -> Option<ContrastCheck
     worst.map(|(check, _)| check)
 }
 
+/// What the slide's masters draw under it, bottom first.
+fn master_graphics<'a>(course: &'a Course, slide: &Slide) -> Vec<&'a Object> {
+    course
+        .slide_masters(slide)
+        .into_iter()
+        .flat_map(|m| &m.objects)
+        .filter(|o| !o.is_placeholder())
+        .collect()
+}
+
 fn find_object_with_below<'a>(
     slide: &'a Slide,
     object_id: &str,
@@ -2022,9 +2035,11 @@ fn check_table_contrast(
 /// Check WCAG AA text contrast for a single object on `slide`.
 #[must_use]
 pub fn check_selection_contrast(course: &Course, slide: &Slide, object_id: &str) -> ContrastCheck {
-    let Some((object, below)) = find_object_with_below(slide, object_id) else {
+    let Some((object, on_slide)) = find_object_with_below(slide, object_id) else {
         return unknown_contrast("Object not found on slide.");
     };
+    let mut below = master_graphics(course, slide);
+    below.extend(on_slide);
     let Some(frame) = Frame::from_rect(&object.frame) else {
         return unknown_contrast("Object has an invalid frame.");
     };
