@@ -82,12 +82,16 @@ struct Active {
 }
 
 thread_local! {
+    static MARKING: RefCell<Option<String>> = const { RefCell::new(None) };
     static ACTIVE: RefCell<Option<Active>> = const { RefCell::new(None) };
 }
 
 /// Called for every colour read while a recolour runs; returns it unchanged
 /// when none is running or the colour does not match.
 pub(crate) fn map_color(text: String) -> String {
+    if let Some(marked) = MARKING.with(|m| m.borrow().as_ref().map(|k| format!("{k}{text}"))) {
+        return marked;
+    }
     ACTIVE.with(|cell| {
         let Ok(mut guard) = cell.try_borrow_mut() else {
             return text;
@@ -104,6 +108,21 @@ pub(crate) fn map_color(text: String) -> String {
         active.changed = active.changed.saturating_add(1);
         format!("#{}{}", active.to, alpha_of(&normal))
     })
+}
+
+/// Run `read` while every [`crate::Color`] it deserialises comes out with `mark`
+/// in front, so a caller can tell colour fields from other text. `mark` must not
+/// occur in what is read.
+pub(crate) fn with_marked_colors<T>(mark: &str, read: impl FnOnce() -> T) -> T {
+    struct Unmark;
+    impl Drop for Unmark {
+        fn drop(&mut self) {
+            MARKING.with(|m| *m.borrow_mut() = None);
+        }
+    }
+    MARKING.with(|m| *m.borrow_mut() = Some(mark.to_owned()));
+    let _unmark = Unmark;
+    read()
 }
 
 /// Clears the running recolour when dropped, even on an early return.

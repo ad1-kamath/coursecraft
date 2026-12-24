@@ -741,6 +741,15 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
         .hover_preview
         .active(now, pass, editor.session.revision, &editor.selection.slide)
         .cloned();
+    // A previewed theme draws from a recoloured copy of the visible slide.
+    let themed = active_hover.as_ref().and_then(|target| {
+        editor.ui.hover_preview.themed_course(
+            &editor.session.course,
+            target,
+            editor.session.revision,
+            &editor.selection.slide,
+        )
+    });
     let hover_preview_key = active_hover.as_ref().and_then(|target| match target {
         crate::hover_preview::HoverTarget::Transition(_) => None,
         other => Some(other.key()),
@@ -795,17 +804,19 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             && base_slide_view == coursecraft_course::BaseSlideView::Dim;
         #[cfg(test)]
         crate::guard_counters::note_canvas_compose();
-        let mut local_theme = None;
         let mut local_style = None;
         let ov = build_hover_override(
             &editor.session.course,
             active_hover.as_ref(),
-            &mut local_theme,
             &mut local_style,
         );
+        let themed_slide = themed
+            .as_deref()
+            .and_then(|c| c.slide(&editor.selection.slide).map(|s| (c, s)));
+        let (drawn_course, drawn_slide) = themed_slide.unwrap_or((&editor.session.course, slide));
         let mut composed = coursecraft_render::compose_authoring_layers_with_override(
-            &editor.session.course,
-            slide,
+            drawn_course,
+            drawn_slide,
             editor.selection.layer.as_deref(),
             &extra_layers,
             dim_base,
@@ -839,18 +850,18 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
         coursecraft_render::adjust_question_prompt_layout(
             ui.ctx(),
             &mut composed,
-            slide,
-            Some(&editor.session.course.theme),
+            drawn_slide,
+            Some(&drawn_course.theme),
             editor.session.course.slide_size,
         );
         if let Some((sel_obj_id, preview_state_name)) = preview_state
-            && let Some((obj, _)) = slide.object(sel_obj_id)
+            && let Some((obj, _)) = drawn_slide.object(sel_obj_id)
         {
             apply_canvas_state_preview(
                 &mut composed,
                 obj,
                 preview_state_name,
-                ov.theme.or(Some(&editor.session.course.theme)),
+                Some(&drawn_course.theme),
                 crate::states::course_input_value(&editor.session.course, obj),
             );
         }
@@ -1419,26 +1430,27 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             playback: &editor.timeline_playback,
             playhead_ms,
         };
-        let mut local_paint_theme = None;
         let mut local_paint_style = None;
         let paint_ov = build_hover_override(
             &editor.session.course,
             active_hover.as_ref(),
-            &mut local_paint_theme,
             &mut local_paint_style,
         );
-        let theme = paint_ov.theme.or(Some(&editor.session.course.theme));
+        let theme = themed
+            .as_deref()
+            .map(|c| &c.theme)
+            .or(Some(&editor.session.course.theme));
         let slide_bg = editor
             .ui
             .drag_preview
             .slide_for(editor.session.revision, &editor.selection.slide)
             .or_else(|| editor.session.course.slide(&editor.selection.slide))
             .map(|s| {
-                coursecraft_render::slide_background_with_override(
-                    &editor.session.course,
-                    s,
-                    &paint_ov,
-                )
+                let (course, s) = themed
+                    .as_deref()
+                    .and_then(|c| c.slide(&editor.selection.slide).map(|s| (c, s)))
+                    .unwrap_or((&editor.session.course, s));
+                coursecraft_render::slide_background_with_override(course, s, &paint_ov)
             });
 
         // Slide drop shadow behind the slide canvas
@@ -2031,7 +2043,6 @@ pub(crate) fn timeline_animated_items(
 fn build_hover_override<'a>(
     course: &'a coursecraft_course::Course,
     target: Option<&'a crate::hover_preview::HoverTarget>,
-    local_theme: &'a mut Option<coursecraft_course::Theme>,
     local_style: &'a mut Option<coursecraft_course::NamedTextStyle>,
 ) -> coursecraft_render::AuthoringPreviewOverride<'a> {
     use crate::hover_preview::HoverTarget;
@@ -2040,18 +2051,8 @@ fn build_hover_override<'a>(
         return ov;
     };
     match target {
-        HoverTarget::Theme { theme, .. } => {
-            ov.theme = Some(theme.as_ref());
-        }
-        HoverTarget::ThemeFonts { heading, body } => {
-            let mut preview_theme = course.theme.clone();
-            preview_theme.heading_font = Some(heading.clone());
-            preview_theme.font = body.clone();
-            preview_theme.heading_font_weight = None;
-            preview_theme.font_weight = None;
-            *local_theme = Some(preview_theme);
-            ov.theme = local_theme.as_ref();
-        }
+        // Drawn from `HoverPreviewState::themed_course` instead.
+        HoverTarget::Theme { .. } | HoverTarget::ThemeFonts { .. } => {}
         HoverTarget::TextStyle { style_id, objects } => {
             *local_style = coursecraft_course::text_style_by_id(course, style_id);
             if let Some(style) = local_style.as_ref() {

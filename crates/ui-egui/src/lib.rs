@@ -459,6 +459,8 @@ mod m109_s8_timeline_trim_tests;
 #[cfg(test)]
 mod m109_s9_tests;
 #[cfg(test)]
+mod m110_s1_tests;
+#[cfg(test)]
 mod m42_course_map_tests;
 #[cfg(test)]
 mod m42_path_options_tests;
@@ -5123,6 +5125,26 @@ impl Editor {
         }
         if let Some(focus) = self.ui.table_cell_focus {
             self.ui.table_cell_focus = Some(clamp(focus));
+        }
+    }
+
+    /// Apply theme values to the whole course (`theme.apply`), and say how many
+    /// places changed.
+    pub fn apply_theme(&mut self, params: Json) {
+        self.ui.hover_preview.clear();
+        let Some(report) = self.run("theme.apply", params) else {
+            return;
+        };
+        let places: u64 = ["changed", "fonts", "contrast_fixes"]
+            .iter()
+            .filter_map(|key| report.get(*key).and_then(Json::as_u64))
+            .sum();
+        if places > 0 {
+            self.set_status(i18n::trn_count(
+                usize::try_from(places).unwrap_or(usize::MAX),
+                "Theme applied: 1 place changed",
+                "Theme applied: {n} places changed",
+            ));
         }
     }
 

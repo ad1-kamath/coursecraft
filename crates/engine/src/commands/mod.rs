@@ -357,6 +357,17 @@ static REGISTRY: &[Command] = &[
         run: course::course_set_theme,
     },
     Command {
+        id: "theme.apply",
+        label: "Apply theme",
+        menu: "",
+        shortcut: None,
+        params: r#"{"accent"?: color, "background"?: color, "text"?: color, "text_2"?: color|null, "background_2"?: color|null, "accent_2"?: color|null, "accent_3"?: color|null, "accent_4"?: color|null, "accent_5"?: color|null, "accent_6"?: color|null, "link"?: color|null, "visited_link"?: color|null, "font"?: string, "heading_font"?: string|null, "font_weight"?: number|null, "heading_font_weight"?: number|null, "bar"?: color, "bar_text"?: color, "player_mode"?: "dark"|"light"}"#,
+        mutates: true,
+        scope: UndoScope::FullCourse,
+        slide_validation: false,
+        run: course::theme_apply,
+    },
+    Command {
         id: "course.add_font",
         label: "Add font",
         menu: "",

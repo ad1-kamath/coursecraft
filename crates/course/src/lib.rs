@@ -38,6 +38,7 @@ pub mod outline;
 mod player_settings;
 pub mod question_layout;
 pub mod recolor;
+mod retheme;
 pub mod scaffold;
 pub use scaffold::feedback_body_object_id;
 mod shapes;
@@ -97,6 +98,7 @@ pub use named_styles::{
     clear_run_look, is_builtin_text_style, style_link, style_of_text_box, text_style_by_id,
 };
 pub use recolor::{RecolorError, count_color_uses, normalize_hex, recolor_course, same_rgb};
+pub use retheme::{ThemeReport, apply_theme};
 pub use transcript::{
     MAX_TRANSCRIPT_BYTES, MAX_TRANSCRIPT_WORDS, MAX_WORD_CHARS, SentenceSpan,
     TRANSCRIPT_SCHEMA_VERSION, TRANSCRIPT_SIDECAR_SUFFIX, Transcript, TranscriptError,
@@ -1627,6 +1629,8 @@ mod m101_t1a_tests;
 mod m104_s2_tests;
 #[cfg(test)]
 mod m104_s9_tests;
+#[cfg(test)]
+mod m110_s1_tests;
 #[cfg(test)]
 mod m29_state_validation_tests;
 #[cfg(test)]

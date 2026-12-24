@@ -9,7 +9,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use coursecraft_course::{Color, Course, Theme, TransitionEffect};
+use coursecraft_course::{Color, Course, QuestionBank, Scene, Slide, Theme, TransitionEffect};
 use coursecraft_render::{AuthoringPreviewOverride, DrawItem};
 
 /// Settle delay before a hovered item previews on the canvas.
@@ -97,6 +97,92 @@ pub struct HoverPreviewState {
     revision: u64,
     slide_id: String,
     prev_slide_cache: Option<PrevSlideCache>,
+    themed: Option<ThemedCache>,
+}
+
+/// The course as picking the hovered theme would leave the visible slide.
+#[derive(Debug)]
+struct ThemedCache {
+    key: HoverPreviewKey,
+    revision: u64,
+    slide_id: String,
+    course: Option<Arc<Course>>,
+}
+
+/// The theme a hovered theme or font pair would set.
+fn hovered_theme(current: &Theme, target: &HoverTarget) -> Option<Theme> {
+    match target {
+        HoverTarget::Theme { theme, .. } => Some(theme.as_ref().clone()),
+        HoverTarget::ThemeFonts { heading, body } => {
+            // The same values picking the pair sends.
+            let params = crate::theme_dialog::font_pair_params(heading, body);
+            let mut theme = current.clone();
+            theme.font = params["font"].as_str()?.to_owned();
+            theme.heading_font = params["heading_font"].as_str().map(str::to_owned);
+            theme.heading_font_weight = None;
+            theme.font_weight = None;
+            Some(theme)
+        }
+        _ => None,
+    }
+}
+
+/// `course` cut down to what drawing `slide_id` reads: no other slide is
+/// copied, so recolouring it is quick however many slides there are.
+fn only_slide(course: &Course, slide_id: &str) -> Course {
+    let wanted = |slides: &[Slide]| -> Vec<Slide> {
+        slides
+            .iter()
+            .filter(|s| s.id == slide_id)
+            .cloned()
+            .collect()
+    };
+    Course {
+        schema_version: course.schema_version,
+        id: course.id.clone(),
+        title: course.title.clone(),
+        slide_size: course.slide_size,
+        variables: course.variables.clone(),
+        scenes: course
+            .scenes
+            .iter()
+            .filter(|scene| scene.slides.iter().any(|s| s.id == slide_id))
+            .map(|scene| Scene {
+                id: scene.id.clone(),
+                title: scene.title.clone(),
+                start_slide: scene.start_slide.clone(),
+                slides: wanted(&scene.slides),
+            })
+            .collect(),
+        masters: course.masters.clone(),
+        templates: wanted(&course.templates),
+        feedback_layouts: course.feedback_layouts.clone(),
+        banks: course
+            .banks
+            .iter()
+            .filter(|bank| bank.slides.iter().any(|s| s.id == slide_id))
+            .map(|bank| QuestionBank {
+                id: bank.id.clone(),
+                title: bank.title.clone(),
+                slides: wanted(&bank.slides),
+            })
+            .collect(),
+        start_slide: course.start_slide.clone(),
+        quiz: course.quiz,
+        tracking: course.tracking.clone(),
+        player: course.player.clone(),
+        theme: course.theme.clone(),
+        language: course.language.clone(),
+        strings: course.strings.clone(),
+        fonts: course.fonts.clone(),
+        background_audio: course.background_audio.clone(),
+        text_styles: course.text_styles.clone(),
+        resources: Vec::new(),
+        glossary: course.glossary.clone(),
+        editor: course.editor.clone(),
+        build_id: None,
+        comments: Vec::new(),
+    }
 }
 
 impl Default for HoverPreviewState {
@@ -114,6 +200,7 @@ impl Default for HoverPreviewState {
             revision: 0,
             slide_id: String::new(),
             prev_slide_cache: None,
+            themed: None,
         }
     }
 }
@@ -210,6 +297,42 @@ impl HoverPreviewState {
         }
     }
 
+    /// The course to draw while a theme or font pair is previewed: the visible
+    /// slide exactly as picking it would leave it. `None` for other previews.
+    /// Worked out once per hovered item, revision and slide.
+    pub fn themed_course(
+        &mut self,
+        course: &Course,
+        target: &HoverTarget,
+        revision: u64,
+        slide_id: &str,
+    ) -> Option<Arc<Course>> {
+        let key = target.key();
+        let fresh = self
+            .themed
+            .as_ref()
+            .is_some_and(|c| c.key == key && c.revision == revision && c.slide_id == slide_id);
+        if !fresh {
+            let theme = hovered_theme(&course.theme, target)?;
+            let themed = coursecraft_course::apply_theme(&only_slide(course, slide_id), &theme)
+                .ok()
+                .map(|(course, _)| Arc::new(course));
+            self.themed = Some(ThemedCache {
+                key,
+                revision,
+                slide_id: slide_id.to_owned(),
+                course: themed,
+            });
+        }
+        self.themed.as_ref()?.course.clone()
+    }
+
+    /// The course the last theme preview drew from.
+    #[cfg(test)]
+    pub(crate) fn previewed_course(&self) -> Option<Arc<Course>> {
+        self.themed.as_ref()?.course.clone()
+    }
+
     /// Timestamp when the settled hover preview began playing.
     #[must_use]
     pub fn play_started_at(&self) -> Option<f64> {
@@ -294,5 +417,6 @@ impl HoverPreviewState {
         self.after_canvas = false;
         self.shown_on_canvas = false;
         self.prev_slide_cache = None;
+        self.themed = None;
     }
 }

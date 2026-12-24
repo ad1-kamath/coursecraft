@@ -250,9 +250,9 @@ Shown when the Course Map view tab is active.
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
 | Setup ↘ | Slide Size | L | `course.set_slide_size` | ✅ | `slide_size_dialog.rs`; ↘ opens Properties › Course › General |
-| Themes ↘ | theme gallery | G | `course.set_theme` | ✅ | Eight built-in sets fill all 12 slots. Each applies in one undo step. The gallery marks the current theme and previews the full set on hover. ↘ opens Properties › Course › Theme. |
+| Themes ↘ | theme gallery | G | `theme.apply` | ✅ | Eight built-in sets fill all 12 slots. Each applies to the whole course in one undo step (objects using the old colours follow) and says how many places changed. The gallery marks the current theme and previews the full set on hover. ↘ opens Properties › Course › Theme. |
 | Theme options ↘ | Colours | S | `theme.set_color_slot`, `theme.set_palette` | ✅ | Opens Properties › Course › Theme (↘ too). Its More… groups named slots above the free palette and offers optional recolouring with a use count. Colour pickers show named theme swatches before the free palette. |
-| | Fonts | SS | `UiAction::ThemeFonts` → `course.set_theme` `{font, heading_font, font_weight, heading_font_weight}` | ✅ | the main button opens the Create New Theme Fonts window for heading and body families and weights; ▾ lists font pairs with a live hover preview and Create New Theme Fonts… |
+| | Fonts | SS | `UiAction::ThemeFonts` → `theme.apply` `{font, heading_font, font_weight, heading_font_weight}` | ✅ | the main button opens the Create New Theme Fonts window for heading and body families and weights; ▾ lists font pairs with a live hover preview and Create New Theme Fonts… |
 | Background ↘ | Background Styles | SS | `slide.set_background` | ✅ | A colour replaces an imported gradient or picture background (`background_fill`); ↘ opens Properties › Slide › Background with More… open |
 | | Hide Background Graphics | K | `slide.update` `{hide_master_graphics}` | ✅ | checkbox, pressed while the slide hides its master's objects (the master's background still applies); disabled with "This slide has no master" when the slide has none (also in Properties › Slide › Background › More…) |
 | Publish | Preview | LS | | ✅ | |

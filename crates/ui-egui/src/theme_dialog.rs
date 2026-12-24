@@ -62,7 +62,7 @@ pub fn builtin_font_pairs(course_fonts: &[&str]) -> Vec<(String, String)> {
     pairs
 }
 
-/// The `course.set_theme` parameters that set one heading and body pair in a
+/// The `theme.apply` parameters that set one heading and body pair in a
 /// single command. A heading equal to the body clears `heading_font`.
 #[must_use]
 pub fn font_pair_params(heading: &str, body: &str) -> serde_json::Value {
@@ -120,11 +120,10 @@ pub fn theme_fonts_menu(editor: &mut crate::Editor, ui: &mut egui::Ui) {
         ui.close();
     }
     if let Some((h, b)) = chosen {
-        editor.ui.hover_preview.clear();
         let mut params = font_pair_params(&h, &b);
         params["font_weight"] = serde_json::Value::Null;
         params["heading_font_weight"] = serde_json::Value::Null;
-        editor.run("course.set_theme", params);
+        editor.apply_theme(params);
         ui.close();
     } else if let Some((heading, body)) = hovered {
         let rev = editor.session.revision;
@@ -139,7 +138,7 @@ pub fn theme_fonts_menu(editor: &mut crate::Editor, ui: &mut egui::Ui) {
 }
 
 /// The Create New Theme Fonts dialog: heading and body pickers, a live sample,
-/// and Save, which sets both fonts in one `course.set_theme`.
+/// and Save, which sets both fonts in one `theme.apply`.
 pub fn show_theme_fonts_window(editor: &mut crate::Editor, ctx: &egui::Context) {
     if !editor.ui.theme_dialog.fonts_open {
         return;
@@ -269,7 +268,7 @@ pub fn show_theme_fonts_window(editor: &mut crate::Editor, ctx: &egui::Context) 
         params["font_weight"] = serde_json::json!(editor.ui.theme_dialog.fonts_body_weight);
         params["heading_font_weight"] =
             serde_json::json!(editor.ui.theme_dialog.fonts_heading_weight);
-        editor.run("course.set_theme", params);
+        editor.apply_theme(params);
         close = true;
     }
     if close || !open {

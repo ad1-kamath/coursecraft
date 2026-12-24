@@ -1427,7 +1427,7 @@ fn resolve_theme_text(theme: &Theme) -> Rgba {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Frame {
+pub(crate) struct Frame {
     x: f32,
     y: f32,
     w: f32,
@@ -1435,7 +1435,7 @@ struct Frame {
 }
 
 impl Frame {
-    fn from_rect(rect: &Rect) -> Option<Self> {
+    pub(crate) fn from_rect(rect: &Rect) -> Option<Self> {
         if !rect.x.is_finite()
             || !rect.y.is_finite()
             || !rect.w.is_finite()
@@ -1465,7 +1465,7 @@ impl Frame {
             && self.y + self.h >= other.y + other.h
     }
 
-    fn overlaps(self, other: Self) -> bool {
+    pub(crate) fn overlaps(self, other: Self) -> bool {
         self.x < other.x + other.w
             && other.x < self.x + self.w
             && self.y < other.y + other.h
@@ -1473,7 +1473,7 @@ impl Frame {
     }
 }
 
-enum Background {
+pub(crate) enum Background {
     Known(Rgba),
     Unknown,
 }
@@ -1512,7 +1512,7 @@ fn with_own_fill(own: Option<Rgba>, below: impl FnOnce() -> Background) -> Backg
     }
 }
 
-fn measure_background(
+pub(crate) fn measure_background(
     course: &Course,
     slide: &Slide,
     text: Frame,

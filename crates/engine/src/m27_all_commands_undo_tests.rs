@@ -1401,6 +1401,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
             json!({ "accent": "#FF5500", "font": "Georgia", "font_weight": 300, "heading_font_weight": 800 }),
         ),
         (
+            "theme.apply",
+            json!({ "accent": "#005500", "font": "Georgia" }),
+        ),
+        (
             "course.add_font",
             json!({ "src": "fonts/bold.ttf", "family": "CustomFont", "style": "bold" }),
         ),

@@ -21,8 +21,9 @@ word, a picture or a trigger. Second part of 0.20.0, after M109. Approved by the
     background and accent colours first.
   - Text that used a theme colour and would end up hard to read takes the theme's text or background colour,
     whichever reads better.
-- **A slide design is a layout with decoration.** It uses the layouts the course already has, so there is no
-  new file format and no change to how courses play. Changing design removes the old decoration by itself.
+- **A slide design is a layout with decoration.** It uses the layouts the course already has, so there is
+  no change to how courses play. One optional field on an object (`place`) names the place it fills, so its id
+  never has to change. Changing design removes the old decoration by itself.
 - **Nothing is lost when a design changes.** Content moves by its role (title, text, picture, video) and
   reading order. Object ids, triggers, states and timing stay. Bold, italic, coloured words, links and lists stay.
 - **Only designs that fit.** A design with too few places for the slide's content is shown disabled with the
@@ -52,7 +53,7 @@ word, a picture or a trigger. Second part of 0.20.0, after M109. Approved by the
 
 | Step | What |
 |---|---|
-| s1 | Apply a theme to the whole course in one command: colours, fonts, weights, layers, states, tables, questions, banks, templates, feedback cards; contrast check; the Themes gallery and font pairs use it |
+| s1 ✓ | Apply a theme to the whole course in one command: colours, fonts, weights, layers, states, tables, questions, banks, templates, feedback cards; contrast check; the Themes gallery and font pairs use it |
 | s2 | Change a slide's design in the engine: matching by role, inline formatting kept, "does it fit" answer with a reason, several slides in one undo step |
 | s3 | Four designs drawn as pictures (title, content, two columns, picture) in a light and a dark theme, **for the owner to approve the look** |
 | s4 | The full set of 20 designs: titles, sections, content, columns, pictures, quote, big number, steps, closing; checked at 16:9, 4:3 and portrait, with long text and right-to-left text |
@@ -72,7 +73,7 @@ browser checks on `release-check/0.20.0` before anything is tagged.
 ## Who does what
 
 Sonnet sub-agents build, one at a time, one commit per step. Neon reviews after s2, s5, s8 and s10, and fixes.
-DeepSeek runs the hunt.
+Gemini Helium (high, through agy) runs the hunt, for this milestone.
 
 ## Patent and clean-room guardrails
 

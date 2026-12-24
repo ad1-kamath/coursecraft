@@ -3,11 +3,12 @@
 use std::collections::{BTreeMap, HashSet};
 
 use coursecraft_course::{
-    Autofit, BackgroundAudio, Color, Course, FontFace, FontStyle, Guide, Location, MAX_FONT_FACES,
-    MAX_FONT_FAMILY_CHARS, MAX_PLAYER_PRESET_BYTES, Object, ObjectKind, PLAYER_PRESET_VERSION,
-    Paragraph, PlayerPreset, QuizSettings, QuizTracking, Rect, Slide, SlidesViewedTracking,
-    StateExtraKind, StringTarget, TextRun, TextStyle, Value, VariableDef, course_string_locations,
-    find_in_course, replace_in_target, string_mut,
+    ALL_THEME_COLOR_SLOTS, Autofit, BackgroundAudio, Color, Course, FontFace, FontStyle, Guide,
+    Location, MAX_FONT_FACES, MAX_FONT_FAMILY_CHARS, MAX_PLAYER_PRESET_BYTES, Object, ObjectKind,
+    PLAYER_PRESET_VERSION, Paragraph, PlayerPreset, QuizSettings, QuizTracking, Rect, Slide,
+    SlidesViewedTracking, StateExtraKind, StringTarget, TextRun, TextStyle, Theme, Value,
+    VariableDef, apply_theme, course_string_locations, find_in_course, normalize_hex,
+    replace_in_target, string_mut,
 };
 use serde_json::{Value as Json, json};
 
@@ -819,14 +820,13 @@ pub(super) fn course_add_finish_button(s: &mut Session, _p: &Json) -> Result<Jso
     Ok(json!({ "button": button }))
 }
 
-pub(super) fn course_set_theme(s: &mut Session, p: &Json) -> Result<Json> {
-    const C: &str = "course.set_theme";
+/// Lay the theme values in `p` over `theme`, for `course.set_theme` and
+/// `theme.apply`.
+#[allow(non_snake_case)]
+fn read_theme(C: &'static str, p: &Json, theme: &mut Theme) -> Result<()> {
     for (key, target) in [
-        ("font_weight", &mut s.course.theme.font_weight),
-        (
-            "heading_font_weight",
-            &mut s.course.theme.heading_font_weight,
-        ),
+        ("font_weight", &mut theme.font_weight),
+        ("heading_font_weight", &mut theme.heading_font_weight),
     ] {
         if let Some(value) = p.get(key) {
             *target = if value.is_null() {
@@ -844,29 +844,28 @@ pub(super) fn course_set_theme(s: &mut Session, p: &Json) -> Result<Json> {
             };
         }
     }
-    let was_valid = s.is_playable();
     if let Some(accent) = opt::<String>(C, p, "accent")? {
         let col = Color(accent);
         validate_color(C, &col)?;
-        s.course.theme.accent = col;
+        theme.accent = col;
     }
     if let Some(bg) = opt::<String>(C, p, "background")? {
         let col = Color(bg);
         validate_color(C, &col)?;
-        s.course.theme.background = col;
+        theme.background = col;
     }
     if let Some(text_col) = opt::<String>(C, p, "text")? {
         let col = Color(text_col);
         validate_color(C, &col)?;
-        s.course.theme.text = col;
+        theme.text = col;
     }
     if let Some(font) = opt::<String>(C, p, "font")? {
         let f = text(C, font, "font")?;
-        s.course.theme.font = f;
+        theme.font = f;
     }
     // `heading_font` is a string, or null / empty to clear it (headings use `font`).
     if let Some(value) = p.get("heading_font") {
-        s.course.theme.heading_font = match value {
+        theme.heading_font = match value {
             Json::Null => None,
             Json::String(raw) if raw.trim().is_empty() => None,
             Json::String(raw) => Some(text(C, raw.clone(), "heading_font")?),
@@ -880,15 +879,15 @@ pub(super) fn course_set_theme(s: &mut Session, p: &Json) -> Result<Json> {
     if let Some(bar) = opt::<String>(C, p, "bar")? {
         let col = Color(bar);
         validate_color(C, &col)?;
-        s.course.theme.player.bar = col;
+        theme.player.bar = col;
     }
     if let Some(bar_text) = opt::<String>(C, p, "bar_text")? {
         let col = Color(bar_text);
         validate_color(C, &col)?;
-        s.course.theme.player.bar_text = col;
+        theme.player.bar_text = col;
     }
     if let Some(mode) = p.get("player_mode") {
-        s.course.theme.player.mode = serde_json::from_value(mode.clone()).map_err(|_| {
+        theme.player.mode = serde_json::from_value(mode.clone()).map_err(|_| {
             EngineError::Invalid(format!("{C}: player_mode must be \"dark\" or \"light\""))
         })?;
     }
@@ -912,11 +911,54 @@ pub(super) fn course_set_theme(s: &mut Session, p: &Json) -> Result<Json> {
                     )));
                 }
             };
-            s.course.theme.set_slot(slot, color);
+            theme.set_slot(slot, color);
         }
     }
+    Ok(())
+}
+
+pub(super) fn course_set_theme(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "course.set_theme";
+    let was_valid = s.is_playable();
+    // Written straight to the course: a failed value rolls the whole step back.
+    let mut theme = s.course.theme.clone();
+    read_theme(C, p, &mut theme)?;
+    s.course.theme = theme;
     keep_valid(s, was_valid)?;
     Ok(Json::Null)
+}
+
+/// The theme `theme.apply` would give `course` for the parameters `p`.
+pub(crate) fn theme_from_params(course: &Course, p: &Json) -> Result<Theme> {
+    let mut theme = course.theme.clone();
+    read_theme("theme.apply", p, &mut theme)?;
+    // The same colour written another way is not a change.
+    for slot in ALL_THEME_COLOR_SLOTS {
+        if let (Some(old), Some(new)) = (course.theme.slot(slot), theme.slot(slot))
+            && normalize_hex(&old.0).is_some_and(|o| normalize_hex(&new.0) == Some(o))
+        {
+            let old = old.clone();
+            theme.set_slot(slot, Some(old));
+        }
+    }
+    Ok(theme)
+}
+
+/// Set theme values and move every use of the old ones in the course.
+pub(super) fn theme_apply(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "theme.apply";
+    obj(C, p)?;
+    let was_valid = s.is_playable();
+    let theme = theme_from_params(&s.course, p)?;
+    let (course, report) =
+        apply_theme(&s.course, &theme).map_err(|e| EngineError::Invalid(format!("{C}: {e}")))?;
+    s.course = course;
+    keep_valid(s, was_valid)?;
+    Ok(json!({
+        "changed": report.changed,
+        "fonts": report.fonts,
+        "contrast_fixes": report.contrast_fixes,
+    }))
 }
 
 /// Trim and strip control characters from a font family name.

@@ -72,7 +72,7 @@ Counted from the tables below; recount when a row changes.
 | Hide slide from navigation (menu) | `slide.update` `{hide_from_menu}`: Properties › Slide checkbox; the player menu skips the slide; imported from `.story` | ✅ | — |
 | Swipe gestures (prev/next) | Properties › Slide › Player on this slide (Swipe Previous / Swipe Next, Course default / On / Off) through `slide.set_player_overrides`; Course settings › Player has "Swipe to navigate" (`course.set_player {swipe_to_navigate}`) | ✅ | — |
 | Focus order | Home › Slide › Focus Order window (`focus_order.rs`): the slide's Tab order from `coursecraft_render::focus_order_candidates`, Move Up/Down or drag inside a layer section (base first), Reset to default order; OK writes 1..n as one undo step. Text and pictures are not listed: the player reads them in drawing order, not `focus_order` (gap, not counted) | ✅ | — |
-| Themes: colours, fonts, gallery | Design › Themes applies eight complete colour sets. Properties › Course › Theme (and the Theme dialog, kept for `--window theme` snapshots) edits 12 grouped slots with swatches, hex fields, eyedroppers, automatic values for optional slots, and recolour counts (`theme.set_color_slot`). Contrast checks cover the secondary text and background pair and link colours. Design › Fonts ▾ offers font pairs and Create New Theme Fonts… | ✅ | M100 |
+| Themes: colours, fonts, gallery | Design › Themes applies eight complete colour sets to the whole course in one undo step (`theme.apply`: objects, text and states using the old theme follow, and hard-to-read text is corrected). Properties › Course › Theme (and the Theme dialog, kept for `--window theme` snapshots) edits 12 grouped slots with swatches, hex fields, eyedroppers, automatic values for optional slots, and recolour counts (`theme.set_color_slot`). Contrast checks cover the secondary text and background pair and link colours. Design › Fonts ▾ offers font pairs and Create New Theme Fonts… | ✅ | M100 |
 
 ## Text
 
@@ -91,7 +91,7 @@ Counted from the tables below; recount when a row changes.
 | Spelling | `spell_check.rs` (English dictionary; skips non-English course languages with a note) | ✅ | — |
 | Hyperlinks | `text.set_link`. Theme Link supplies the default link colour. Theme Visited link colours links opened in the current learner session. | ✅ | M100 |
 | Format painter | `format_painter.rs` | ✅ | — |
-| Theme fonts (heading + body) | `course.set_theme {font, heading_font, heading_font_weight, font_weight}`; layout titles use the heading settings; weight rows in Properties › Course › Theme, Create New Theme Fonts window and the Theme Fonts section of font lists; publishing embeds the configured weights | ✅ | M100 |
+| Theme fonts (heading + body) | `theme.apply {font, heading_font, heading_font_weight, font_weight}`; layout titles use the heading settings; weight rows in Properties › Course › Theme, Create New Theme Fonts window and the Theme Fonts section of font lists; publishing embeds the configured weights | ✅ | M100 |
 | Paste options (destination theme, keep source, text only) | Home › Paste ▾: Use Destination Theme (default), Keep Source Formatting, Keep Text Only, Paste Special… (`clipboard.rs`); the copy carries its source theme | ✅ | — |
 | Vertical text alignment | `text.set_paragraph` `{valign}`: Home › Paragraph › Align Text, Properties › Object | ✅ | — |
 | Clear formatting | `text.clear_formatting` (keeps links); Home › Font › Clear Formatting | ✅ | — |

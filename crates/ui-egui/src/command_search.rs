@@ -258,7 +258,7 @@ fn ribbon_covered_command_id(action: UiAction) -> Option<&'static str> {
         UiAction::FindReplace => Some("course.find"),
         UiAction::ImportOutline => Some("course.import_outline"),
         UiAction::Player => Some("course.set_player"),
-        UiAction::Themes => Some("course.set_theme"),
+        UiAction::Themes => Some("theme.apply"),
         _ => None,
     }
 }

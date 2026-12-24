@@ -634,7 +634,7 @@ pub fn apply(editor: &mut Editor, gallery: Gallery, index: usize) {
                     .into_iter()
                     .map(|(slot, hex)| (slot.key().to_owned(), json!(hex)))
                     .collect();
-                editor.run("course.set_theme", serde_json::Value::Object(params));
+                editor.apply_theme(serde_json::Value::Object(params));
             }
         }
         Gallery::Transitions => {
