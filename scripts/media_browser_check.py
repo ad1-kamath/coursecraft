@@ -322,14 +322,19 @@ def seek_video(page, seconds):
     )
 
 
-def wait_plays_through(page, target, min_time, timeout_ms=30000):
+def wait_plays_through(page, target, min_time, cue=None, timeout_ms=30000):
     """Poll until the video reaches `target` still playing: dropping
     below `min_time` (a jump back) or pausing and staying paused (a
-    stall at a join) fails at once instead of passing on a late retry."""
+    stall at a join) fails at once instead of passing on a late retry.
+    A slow machine can reach the pausing cue at `cue` between two polls;
+    being held there also proves the clip played through."""
     handle = page.wait_for_function(
-        """({target, minTime}) => {
+        """({target, minTime, cue}) => {
             const video = [...document.querySelectorAll('video')].pop();
             if (!video) return null;
+            if (cue !== null && video.paused && video.currentTime >= cue - 0.1) {
+                return {ok: true, why: null, time: video.currentTime};
+            }
             if (video.currentTime < minTime) {
                 return {ok: false, why: 'jumped back', time: video.currentTime};
             }
@@ -342,7 +347,7 @@ def wait_plays_through(page, target, min_time, timeout_ms=30000):
             }
             return null;
         }""",
-        arg={"target": target, "minTime": min_time},
+        arg={"target": target, "minTime": min_time, "cue": cue},
         timeout=timeout_ms,
     )
     outcome = handle.json_value()
@@ -560,31 +565,29 @@ def check_cut_clip(page):
         before = video_state(page)["time"]
         wait_plays_through(page, CUT_JOIN_1_S + 1.5, before - 0.1)
 
-    # Pause and play at the second join: it holds still while paused and
-    # continues from the join on Play.
-    if seekable:
-        seek_video(page, CUT_JOIN_2_S)
-    wait_until(
-        page,
-        lambda: (video_state(page) or {}).get("time", 0) >= CUT_JOIN_2_S - 0.3,
-        timeout=30000,
-    )
+    # Pause well before the second join, hold still exactly on it, then Play
+    # from before it, through it. Every move happens while paused: a slow
+    # machine can take seconds between two steps, and a playing clip would
+    # run into the pausing cue meanwhile.
     click_button(page, "Pause")
     wait_until(page, lambda: (video_state(page) or {}).get("paused"), timeout=30000)
     wait_still_paused(page, seconds=1.2)
+    assert video_state(page)["time"] < CUT_JOIN_2_S, (
+        f"paused too late to test the second join: {video_state(page)}"
+    )
+    if seekable:
+        seek_video(page, CUT_JOIN_2_S)
+        wait_still_paused(page, seconds=1.2)
+        seek_video(page, CUT_JOIN_2_S - 1.0)
+    held_at = CUT_JOIN_2_S - 1.0 if seekable else video_state(page)["time"]
     click_button(page, "Play")
     # The click reaches the video a frame or two later.
     wait_until(
         page,
-        lambda: (video_state(page) or {}).get("paused") is False,
-        timeout=10000,
+        lambda: (video_state(page) or {}).get("time", 0) > held_at + 0.2,
+        timeout=30000,
     )
-    wait_plays_through(page, CUT_JOIN_2_S + 1.5, CUT_JOIN_2_S - 0.6)
-
-    # Back before the second join and forward again, up to the cue.
-    if seekable:
-        seek_video(page, CUT_JOIN_2_S - 1.0)
-        wait_plays_through(page, CUT_CUE_S - 1.0, CUT_JOIN_2_S - 1.6)
+    wait_plays_through(page, CUT_JOIN_2_S + 1.5, held_at - 0.1, cue=CUT_CUE_S)
 
     # The cue after the second removed part fires once: held with its
     # pop-up, Close resumes it, and no second pop-up appears.
