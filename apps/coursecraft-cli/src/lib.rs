@@ -1024,6 +1024,7 @@ fn media_cut_summaries(course: &Course) -> Vec<MediaCutSummary> {
     let mut summaries = Vec::new();
     let slides = course
         .slides()
+        .chain(course.masters.iter())
         .chain(course.banks.iter().flat_map(|bank| bank.slides.iter()));
     for slide in slides {
         let objects = slide

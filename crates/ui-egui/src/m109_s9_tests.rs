@@ -540,7 +540,9 @@ fn m109_s9_audio_editor_explains_cuts_become_permanent() {
     // saved result) matches what the timeline showed: 2000 - 500.
     assert!(crate::audio_editor::edits_include_cuts(
         &state.edits,
-        &state.cuts
+        state.trim,
+        &state.cuts,
+        Some(2000),
     ));
     assert_eq!(state.duration_ms(), 1500);
     h.idle_frame();
@@ -572,7 +574,289 @@ fn m109_s9_video_editor_seeds_cuts_as_edits() {
     );
     assert!(crate::video_editor::edits_include_cuts(
         &state.edits,
-        &state.cuts
+        state.trim,
+        &state.cuts,
+        None,
+    ));
+}
+
+#[test]
+fn m109_s9_captions_playback_reanchors_after_cut_and_throttles_seek() {
+    use coursecraft_playback::{MediaBackend, MediaKind};
+    use std::sync::Mutex;
+
+    struct FakeCaptionsBackend {
+        pos: Arc<Mutex<Option<u64>>>,
+        seeks: Arc<Mutex<Vec<u64>>>,
+    }
+    impl MediaBackend for FakeCaptionsBackend {
+        fn play(&mut self, _: &str, _: &str, _: MediaKind, _: Arc<[u8]>) {}
+        fn pause(&mut self, _: &str) {}
+        fn stop(&mut self, _: &str) {}
+        fn stop_all(&mut self) {}
+        fn seek(&mut self, _: &str, ms: u64) {
+            self.seeks.lock().unwrap().push(ms);
+        }
+        fn set_volume(&mut self, _: f32) {}
+        fn take_ended(&mut self) -> Vec<String> {
+            Vec::new()
+        }
+        fn position_ms(&self, _: &str) -> Option<u64> {
+            *self.pos.lock().unwrap()
+        }
+        fn layout_video(&mut self, _: &str, _: Option<[f32; 4]>) {}
+    }
+
+    // (a) Wall-clock fallback (position_ms == None): entering [500, 1500)
+    // seeks once to 1500 and re-anchors so the next tick advances past 1500.
+    let (mut h, slide_id, obj_id) = captions_harness();
+    h.editor.open_captions_editor(&slide_id, &obj_id);
+    let pos = Arc::new(Mutex::new(None));
+    let seeks = Arc::new(Mutex::new(Vec::new()));
+    h.editor.ui.captions_editor.player = Some(Box::new(FakeCaptionsBackend {
+        pos: Arc::clone(&pos),
+        seeks: Arc::clone(&seeks),
+    }));
+    start_playback(&mut h.editor, 10.0);
+    tick_playback(&mut h.editor.ui.captions_editor, 11.0);
+    assert_eq!(h.editor.ui.captions_editor.playhead_ms, 1500);
+    tick_playback(&mut h.editor.ui.captions_editor, 11.2);
+    assert_eq!(h.editor.ui.captions_editor.playhead_ms, 1700);
+    assert_eq!(*seeks.lock().unwrap(), vec![1500]);
+
+    // (b) Async backend still reporting a lagging position inside the cut:
+    // resend is throttled for 250 ms so every repaint does not spam seek.
+    seeks.lock().unwrap().clear();
+    start_playback(&mut h.editor, 20.0);
+    *pos.lock().unwrap() = Some(600);
+    tick_playback(&mut h.editor.ui.captions_editor, 20.6);
+    assert_eq!(*seeks.lock().unwrap(), vec![1500]);
+    *pos.lock().unwrap() = Some(700);
+    tick_playback(&mut h.editor.ui.captions_editor, 20.7);
+    assert_eq!(
+        *seeks.lock().unwrap(),
+        vec![1500],
+        "must not re-send seek while lagging position moved < 250 ms"
+    );
+    *pos.lock().unwrap() = Some(900);
+    tick_playback(&mut h.editor.ui.captions_editor, 20.9);
+    assert_eq!(
+        *seeks.lock().unwrap(),
+        vec![1500, 1500],
+        "resends seek once lagging position advances >= 250 ms"
+    );
+}
+
+#[test]
+fn m109_s9_captions_playback_stops_at_effective_end_ms() {
+    let course = media_course(json!([{
+        "id": "aud",
+        "name": "Narration",
+        "kind": {
+            "type": "audio", "src": "voice.wav",
+            "trim": { "start_ms": 0, "end_ms": 4000 },
+            "cuts": [{ "start_ms": 3000, "end_ms": 4000 }]
+        },
+        "frame": { "x": 40.0, "y": 40.0, "w": 48.0, "h": 48.0 }
+    }]));
+    let mut h = TestHarness::new_with_size(course, (1600.0, 900.0));
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor
+        .media
+        .push("voice.wav".to_owned(), Arc::from(b"RIFFfakewav".as_slice()));
+    h.editor.open_captions_editor("s1", "aud");
+    let backend = NullBackend::new();
+    h.editor.ui.captions_editor.player = Some(Box::new(backend.clone()));
+    start_playback(&mut h.editor, 10.0);
+    assert!(h.editor.ui.captions_editor.playing);
+
+    // Effective end is 3000 ms (trailing cut [3000, 4000) touches trim.end_ms).
+    tick_playback(&mut h.editor.ui.captions_editor, 13.2);
+    assert!(
+        !h.editor.ui.captions_editor.playing,
+        "playback stopped at effective_end_ms"
+    );
+    assert_eq!(h.editor.ui.captions_editor.playhead_ms, 3000);
+    assert!(
+        !backend
+            .recorded_calls()
+            .iter()
+            .any(|c| c.contains("seek:captions-editor-preview:4000")),
+        "must not seek past effective_end_ms: {:?}",
+        backend.recorded_calls()
+    );
+
+    // Also stops on a trailing cut against probed file_duration_ms with no trim.end_ms.
+    let mut state = CaptionsEditorState::default();
+    let backend2 = NullBackend::new();
+    state.cuts = vec![MediaCut {
+        start_ms: 3000,
+        end_ms: 5000,
+    }];
+    state.file_duration_ms = Some(5000);
+    state.playing = true;
+    state.play_started_at = 0.0;
+    state.player = Some(Box::new(backend2.clone()));
+    tick_playback(&mut state, 3.1);
+    assert!(!state.playing);
+    assert_eq!(state.playhead_ms, 3000);
+    assert!(
+        !backend2
+            .recorded_calls()
+            .iter()
+            .any(|c| c.contains("seek:captions-editor-preview:5000")),
+        "must not seek to file end past trailing cut: {:?}",
+        backend2.recorded_calls()
+    );
+}
+
+#[test]
+fn m109_s9_captions_removed_row_remove_button_stays_inside_dialog() {
+    let (mut h, slide_id, obj_id) = captions_harness();
+    h.editor.open_captions_editor(&slide_id, &obj_id);
+    h.idle_frame();
+    h.idle_frame();
+    let save_top = h
+        .last_widgets
+        .iter()
+        .find(|w| w.label.as_deref() == Some("Save"))
+        .expect("Save button in dialog")
+        .bounds
+        .min
+        .y;
+    let dialog_min_x = (2400.0 - 700.0) * 0.5;
+    let dialog_max_x = (2400.0 + 700.0) * 0.5;
+    assert!(
+        h.find_text("Removed part").is_some(),
+        "removed row displays 'Removed part'"
+    );
+    let remove_buttons: Vec<egui::Rect> = h
+        .last_widgets
+        .iter()
+        .filter(|w| {
+            w.label.as_deref() == Some("Remove")
+                && w.bounds.min.x >= dialog_min_x - 1.0
+                && w.bounds.max.y <= save_top
+        })
+        .map(|w| w.bounds)
+        .collect();
+    assert_eq!(remove_buttons.len(), 2, "two cue rows have Remove buttons");
+    for rect in &remove_buttons {
+        assert!(
+            rect.max.x <= dialog_max_x + 1.0,
+            "Remove button overflowed dialog right edge ({dialog_max_x}): {rect:?}"
+        );
+    }
+    // Both rows' Remove buttons align cleanly inside the dialog (not pushed right).
+    assert!(
+        (remove_buttons[0].max.x - remove_buttons[1].max.x).abs() < 24.0,
+        "removed-row Remove button should align with kept-row Remove button: {remove_buttons:?}"
+    );
+}
+
+#[test]
+fn m109_s9_audio_and_video_editors_seed_trim_and_cuts_through_clip_map() {
+    use coursecraft_codecs::Pcm;
+    use coursecraft_codecs::edit::encode_pcm_wav;
+    use coursecraft_course::{ClipMap, Trim};
+
+    // 4 s WAV at 8 kHz (fast to encode/decode in tests).
+    let samples: Vec<f32> = (0..32_000).map(|i| ((i % 100) as f32) / 100.0).collect();
+    let wav = encode_pcm_wav(&Pcm {
+        sample_rate: 8_000,
+        channels: 1,
+        samples,
+    })
+    .expect("wav");
+
+    // Trim [800, 3200) + cut [1600, 2400) on 4000 ms file -> kept length 1600 ms.
+    let trim = Some(Trim {
+        start_ms: 800,
+        end_ms: Some(3200),
+    });
+    let cuts = vec![MediaCut {
+        start_ms: 1600,
+        end_ms: 2400,
+    }];
+    let expected_len = ClipMap::new(trim, &cuts, Some(4000))
+        .clip_length_ms()
+        .expect("finite clip length");
+    assert_eq!(expected_len, 1600);
+
+    let course = media_course(json!([{
+        "id": "aud",
+        "name": "Narration",
+        "kind": {
+            "type": "audio", "src": "tone.wav",
+            "trim": { "start_ms": 800, "end_ms": 3200 },
+            "cuts": [{ "start_ms": 1600, "end_ms": 2400 }]
+        },
+        "frame": { "x": 40.0, "y": 40.0, "w": 48.0, "h": 48.0 }
+    }]));
+    let mut h = TestHarness::new_with_size(course, (1600.0, 900.0));
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor
+        .media
+        .push("tone.wav".to_owned(), Arc::from(wav.clone()));
+    h.editor.open_audio_editor("s1", "aud");
+    let state = &h.editor.ui.audio_editor;
+    assert!(state.open);
+    assert_eq!(
+        state.duration_ms(),
+        expected_len,
+        "preview duration must equal ClipMap::clip_length_ms()"
+    );
+    assert!(crate::audio_editor::edits_include_cuts(
+        &state.edits,
+        state.trim,
+        &state.cuts,
+        Some(4000),
+    ));
+
+    // Overlapping cuts [500, 1500) + [1000, 2000) on 4000 ms file -> merged [500, 2000), kept 2500 ms.
+    let overlap_course = media_course(json!([{
+        "id": "aud",
+        "name": "Narration",
+        "kind": {
+            "type": "audio", "src": "tone.wav",
+            "cuts": [
+                { "start_ms": 500, "end_ms": 1500 },
+                { "start_ms": 1000, "end_ms": 2000 }
+            ]
+        },
+        "frame": { "x": 40.0, "y": 40.0, "w": 48.0, "h": 48.0 }
+    }]));
+    let mut h2 = TestHarness::new_with_size(overlap_course, (1600.0, 900.0));
+    h2.editor.selection.slide = "s1".to_owned();
+    h2.editor.media.push("tone.wav".to_owned(), Arc::from(wav));
+    h2.editor.open_audio_editor("s1", "aud");
+    assert_eq!(
+        h2.editor.ui.audio_editor.duration_ms(),
+        2500,
+        "overlapping cuts must merge through ClipMap and not over-cut kept audio"
+    );
+
+    // Video editor seeded edits for trim [2000, 8000) + cuts [4000, 6000) on 10 s file.
+    let v_trim = Some(Trim {
+        start_ms: 2000,
+        end_ms: Some(8000),
+    });
+    let v_cuts = vec![MediaCut {
+        start_ms: 4000,
+        end_ms: 6000,
+    }];
+    let v_edits = crate::video_editor::cut_edits(v_trim, &v_cuts, Some(10_000));
+    assert_eq!(
+        crate::video_editor::effective_duration_ms(10_000, &v_edits),
+        ClipMap::new(v_trim, &v_cuts, Some(10_000))
+            .clip_length_ms()
+            .expect("video clip length")
+    );
+    assert!(crate::video_editor::edits_include_cuts(
+        &v_edits,
+        v_trim,
+        &v_cuts,
+        Some(10_000),
     ));
 }
 

@@ -48,6 +48,9 @@ pub struct CaptionsEditorState {
     /// preview playback follows the cuts.
     pub trim: Option<Trim>,
     pub cuts: Vec<MediaCut>,
+    /// Probed file duration in milliseconds, when known, so `clip_map()`
+    /// knows trailing cuts and stops preview playback at `effective_end_ms()`.
+    pub file_duration_ms: Option<u64>,
     pub cues: Vec<CaptionRow>,
     pub playing: bool,
     pub play_started_at: f64,
@@ -56,6 +59,9 @@ pub struct CaptionsEditorState {
     pub note: Option<String>,
     pub player: Option<Box<dyn MediaBackend>>,
     play_start_ms: u64,
+    /// Last removed part a skip seek was sent for, as `(cut start_ms, pos_ms)`,
+    /// so async backends do not receive a seek every frame while catching up.
+    cut_skip_state: Option<(u64, u64)>,
 }
 
 impl Default for CaptionsEditorState {
@@ -69,6 +75,7 @@ impl Default for CaptionsEditorState {
             existing_captions_src: None,
             trim: None,
             cuts: Vec::new(),
+            file_duration_ms: None,
             cues: Vec::new(),
             playing: false,
             play_started_at: 0.0,
@@ -77,6 +84,7 @@ impl Default for CaptionsEditorState {
             note: None,
             player: None,
             play_start_ms: 0,
+            cut_skip_state: None,
         }
     }
 }
@@ -159,11 +167,11 @@ impl CaptionsEditorState {
         Ok(built)
     }
 
-    /// The clip's time map (trim and removed parts, file time; the
-    /// file length is not known here, so the last part is open-ended).
+    /// The clip's time map (trim, removed parts, and probed file length
+    /// when known, in file time).
     #[must_use]
     pub fn clip_map(&self) -> ClipMap {
-        ClipMap::new(self.trim, &self.cuts, None)
+        ClipMap::new(self.trim, &self.cuts, self.file_duration_ms)
     }
 
     /// Whether this row's times fall in a removed part, so it is marked
@@ -179,6 +187,7 @@ impl CaptionsEditorState {
             player.stop_all();
         }
         self.playing = false;
+        self.cut_skip_state = None;
     }
 
     /// Active caption text at `self.playhead_ms` from valid rows.
@@ -370,6 +379,19 @@ impl Editor {
         };
 
         close_captions_editor(self);
+        let file_duration_ms = match media_kind {
+            MediaKind::Video => crate::timeline::cuts::probed_file_ms(self, true, &media_src),
+            MediaKind::Audio => self
+                .audio_durations
+                .get(&media_src)
+                .copied()
+                .flatten()
+                .or_else(|| {
+                    self.media.get(&media_src).and_then(|bytes| {
+                        coursecraft_playback::media_duration_ms(MediaKind::Audio, &media_src, bytes)
+                    })
+                }),
+        };
         let mut state = CaptionsEditorState {
             open: true,
             slide_id: slide_id.to_owned(),
@@ -379,6 +401,7 @@ impl Editor {
             existing_captions_src: captions_src.clone(),
             trim,
             cuts,
+            file_duration_ms,
             ..CaptionsEditorState::default()
         };
 
@@ -507,13 +530,20 @@ pub(crate) fn start_playback(editor: &mut Editor, now: f64) {
     // Preview follows the cuts: start at the first kept position (the
     // trim start, moved past a cut touching it), and `tick_playback`
     // seeks over each removed part as it is reached.
-    let start_ms = state.clip_map().effective_start_ms();
+    let map = state.clip_map();
+    let start_ms = map.effective_start_ms();
+    if map.effective_end_ms().is_some_and(|end| start_ms >= end) {
+        state.stop_playback();
+        state.playhead_ms = start_ms;
+        return;
+    }
     let player = state
         .player
         .get_or_insert_with(coursecraft_playback::create_default_backend);
     player.stop_all();
     player.play(PREVIEW_OBJECT, &media_src, kind, bytes);
     state.playing = true;
+    state.cut_skip_state = None;
     if start_ms > 0 {
         player.seek(PREVIEW_OBJECT, start_ms);
     }
@@ -544,20 +574,54 @@ pub(crate) fn tick_playback(state: &mut CaptionsEditorState, now: f64) {
     };
     // A reported position is absolute file time; the wall-clock
     // fallback is relative to where playback started.
-    state.playhead_ms = state
+    let reported_pos = state
         .player
         .as_ref()
         .and_then(|p| p.position_ms(PREVIEW_OBJECT))
-        .filter(|&ms| ms > 0)
-        .unwrap_or_else(|| state.play_start_ms.saturating_add(wall_ms));
-    // Follow the cuts: a playhead inside a removed part seeks to that
-    // part's end, exactly as the timeline preview does.
+        .filter(|&ms| ms > 0);
+    let pos_ms = reported_pos.unwrap_or_else(|| state.play_start_ms.saturating_add(wall_ms));
+    state.playhead_ms = pos_ms;
+
     let map = state.clip_map();
-    if let Some(cut) = map.removed_at(state.playhead_ms) {
-        if let Some(player) = state.player.as_mut() {
-            player.seek(PREVIEW_OBJECT, cut.end_ms);
+    if let Some(end) = map.effective_end_ms()
+        && state.playhead_ms >= end
+    {
+        state.playhead_ms = end;
+        state.stop_playback();
+        return;
+    }
+
+    // Follow the cuts: a playhead inside a removed part seeks to that
+    // part's end, with a 250 ms resend guard so an async seek in flight
+    // is not re-sent every frame.
+    match map.removed_at(state.playhead_ms) {
+        Some(cut) => {
+            if let Some(end) = map.effective_end_ms()
+                && cut.end_ms >= end
+            {
+                state.playhead_ms = end;
+                state.stop_playback();
+                return;
+            }
+            let resend = match state.cut_skip_state {
+                Some((start_ms, sent_at)) if start_ms == cut.start_ms => {
+                    pos_ms.saturating_sub(sent_at) >= 250
+                }
+                _ => true,
+            };
+            if resend {
+                state.cut_skip_state = Some((cut.start_ms, pos_ms));
+                if let Some(player) = state.player.as_mut() {
+                    player.seek(PREVIEW_OBJECT, cut.end_ms);
+                }
+            }
+            state.play_start_ms = cut.end_ms;
+            state.play_started_at = now;
+            state.playhead_ms = cut.end_ms;
         }
-        state.playhead_ms = cut.end_ms;
+        None => {
+            state.cut_skip_state = None;
+        }
     }
 }
 
@@ -912,7 +976,34 @@ fn draw_cues_table(
                                     .desired_width(84.0)
                                     .id_salt(("caption_cue_end", idx)),
                             );
-                            let text_w = (ui.available_width() - 78.0).max(120.0);
+                            let removed_badge_w = if removed {
+                                ui.painter()
+                                    .layout_no_wrap(
+                                        tl!("Removed part").to_owned(),
+                                        egui::TextStyle::Body.resolve(ui.style()),
+                                        p.text_secondary,
+                                    )
+                                    .size()
+                                    .x
+                                    + ui.spacing().item_spacing.x
+                                    + 4.0
+                            } else {
+                                0.0
+                            };
+                            let remove_btn_w = ui
+                                .painter()
+                                .layout_no_wrap(
+                                    tl!("Remove").to_owned(),
+                                    egui::TextStyle::Button.resolve(ui.style()),
+                                    p.text,
+                                )
+                                .size()
+                                .x
+                                + ui.spacing().button_padding.x * 2.0
+                                + ui.spacing().item_spacing.x
+                                + 8.0;
+                            let reserved_w = remove_btn_w.max(78.0) + removed_badge_w;
+                            let text_w = (ui.available_width() - reserved_w).max(120.0);
                             ui.add(
                                 TextEdit::multiline(&mut row.text)
                                     .desired_rows(2)

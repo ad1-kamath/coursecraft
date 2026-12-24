@@ -246,3 +246,65 @@ fn m109_s10_run_help_shows_the_cut_example() {
     assert!(help.contains("14000"), "{help}");
     assert!(help.contains("publish"), "{help}");
 }
+
+#[test]
+fn m109_s10_master_cut_clips_reported_by_validate_report_and_simulate() {
+    let dir = scratch_dir("m109-s10-master-notes");
+    let course_path = dir.join("course.json");
+    let text = r##"{"schema_version":1,"id":"master-cut-course","title":"Master cut course","masters":[{"id":"m1","title":"Brand Master","duration_ms":30000,"objects":[{"id":"mvid","kind":{"type":"video","src":"master.mp4","autoplay":false,"trim":{"start_ms":0,"end_ms":20000},"cuts":[{"start_ms":4000,"end_ms":8000}]},"frame":{"x":0,"y":0,"w":640,"h":360}},{"id":"maud","kind":{"type":"audio","src":"master.wav","trim":{"start_ms":0,"end_ms":10000},"cuts":[{"start_ms":2000,"end_ms":5000}]},"frame":{"x":0,"y":0,"w":48,"h":48}}]}],"scenes":[{"id":"sc1","title":"Scene 1","slides":[{"id":"slide1","title":"Slide 1","duration_ms":10000,"master":"m1","objects":[]}]}]}"##;
+    std::fs::write(&course_path, format!("{text}\n")).expect("write master course");
+
+    // validate reports both cut clips on the master.
+    let mut out: Vec<u8> = Vec::new();
+    let _ = run_validate(&course_path, &mut out).expect("validate");
+    let text = String::from_utf8(out).expect("validate output");
+    assert!(text.contains("master.mp4"), "{text}");
+    assert!(text.contains("[4000, 8000)"), "{text}");
+    assert!(text.contains("master.wav"), "{text}");
+    assert!(text.contains("[2000, 5000)"), "{text}");
+
+    // report (Markdown) lists both master clips.
+    let mut out: Vec<u8> = Vec::new();
+    let args = ReportArgs {
+        standard: None,
+        seeds: 1,
+        no_test: true,
+        by_slide: false,
+        json: false,
+        out: None,
+    };
+    let _ = run_report(&course_path, &args, &mut out).expect("report md");
+    let text = String::from_utf8(out).expect("report md output");
+    assert!(text.contains("Clips with removed parts"), "{text}");
+    assert!(text.contains("mvid"), "{text}");
+    assert!(text.contains("maud"), "{text}");
+
+    // report (JSON) includes both master clips in media_cuts.
+    let mut out: Vec<u8> = Vec::new();
+    let args = ReportArgs {
+        standard: None,
+        seeds: 1,
+        no_test: true,
+        by_slide: false,
+        json: true,
+        out: None,
+    };
+    let _ = run_report(&course_path, &args, &mut out).expect("report json");
+    let text = String::from_utf8(out).expect("report json output");
+    let value: serde_json::Value = serde_json::from_str(&text).expect("json");
+    let media_cuts = value["media_cuts"].as_array().expect("media_cuts");
+    assert_eq!(media_cuts.len(), 2, "{media_cuts:?}");
+    assert!(media_cuts.iter().any(|c| c["object"] == "mvid"));
+    assert!(media_cuts.iter().any(|c| c["object"] == "maud"));
+
+    // simulate notes both master clips on stderr.
+    let inputs = dir.join("inputs.json");
+    std::fs::write(&inputs, r#"[{"input":"start"}]"#).expect("write inputs");
+    let mut out: Vec<u8> = Vec::new();
+    let mut err: Vec<u8> = Vec::new();
+    let code = run_simulate(&course_path, &inputs, 0, false, &mut out, &mut err).expect("simulate");
+    assert_eq!(code, ExitCode::SUCCESS);
+    let err = String::from_utf8(err).expect("simulate stderr");
+    assert!(err.contains("master.mp4"), "{err}");
+    assert!(err.contains("master.wav"), "{err}");
+}

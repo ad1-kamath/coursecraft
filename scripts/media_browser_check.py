@@ -54,6 +54,7 @@ MIME_TYPES = {
     **SimpleHTTPRequestHandler.extensions_map,
     ".wasm": "application/wasm",
     ".mp4": "video/mp4",
+    ".m4a": "audio/mp4",
     ".vtt": "text/vtt; charset=utf-8",
     ".pdf": "application/pdf",
 }

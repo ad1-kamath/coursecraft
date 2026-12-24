@@ -20,8 +20,8 @@
 use super::{ActiveDragContext, CachedTimelineObject, format_timeline_ms};
 use crate::Editor;
 use coursecraft_course::{
-    ClipMap, MAX_MEDIA_SPLITS, MAX_TRIM_MS, MIN_MEDIA_CUT_MS, MIN_MEDIA_KEPT_MS, MediaCut, Timing,
-    Trim,
+    ClipMap, MAX_MEDIA_SPLITS, MAX_TRIM_MS, MIN_MEDIA_CUT_MS, MIN_MEDIA_KEPT_MS, MediaCut,
+    MediaRange, Timing, Trim,
 };
 use egui::{CornerRadius, CursorIcon, FontId, Key, Rect, Sense, Stroke, Ui, pos2, vec2};
 use serde_json::{Value as Json, json};
@@ -92,6 +92,9 @@ pub struct MediaEdgeDrag {
     /// The removed part as it was when the drag began.
     pub orig_removed: MediaCut,
     pub edge: MediaEdge,
+    /// Pointer x at the press, for computing the signed delta and placing
+    /// the marker while dragging.
+    pub press_pointer_x: f32,
     /// Current edge position, in file time.
     pub current_file_ms: u64,
     /// Track geometry at the press, kept so the drag reads the same
@@ -281,18 +284,67 @@ fn file_ms_at_clip_ms(map: &ClipMap, clip_ms: u64) -> Option<u64> {
     map.clip_to_file_ms(clip_ms)
 }
 
+/// Kept parts of `map` further subdivided at every split strictly inside a
+/// kept part (sorted and deduplicated). Used for part selection, keyboard
+/// navigation, and accessibility so splitting a clip makes each resulting
+/// piece independently selectable and removable.
+pub(crate) fn kept_parts_with_splits(map: &ClipMap, splits: &[u64]) -> Vec<MediaRange> {
+    let mut sorted_splits: Vec<u64> = splits.to_vec();
+    sorted_splits.sort_unstable();
+    sorted_splits.dedup();
+    let mut out = Vec::with_capacity(map.kept_parts().len().saturating_add(sorted_splits.len()));
+    for &part in map.kept_parts() {
+        let mut cursor = part.start_ms;
+        for &split in &sorted_splits {
+            if split > cursor && part.end_ms.is_none_or(|end| split < end) {
+                out.push(MediaRange {
+                    start_ms: cursor,
+                    end_ms: Some(split),
+                });
+                cursor = split;
+            }
+        }
+        out.push(MediaRange {
+            start_ms: cursor,
+            end_ms: part.end_ms,
+        });
+    }
+    out
+}
+
+/// Signed millisecond delta from a pointer drag along the track, unclamped
+/// and snapped to the timeline's 100 ms grid.
+fn pointer_delta_ms(
+    pointer_x: f32,
+    press_pointer_x: f32,
+    track_width: f32,
+    duration_ms: u32,
+) -> i64 {
+    if !pointer_x.is_finite()
+        || !press_pointer_x.is_finite()
+        || !track_width.is_finite()
+        || track_width <= 0.0
+        || duration_ms == 0
+    {
+        return 0;
+    }
+    let raw =
+        (f64::from(pointer_x - press_pointer_x) / f64::from(track_width)) * f64::from(duration_ms);
+    if !raw.is_finite() {
+        return 0;
+    }
+    let snapped = (raw / 100.0).round() * 100.0;
+    if !snapped.is_finite() {
+        return 0;
+    }
+    let bound = (i64::MAX / 2) as f64;
+    snapped.clamp(-bound, bound) as i64
+}
+
 /// File time at a slide-time position on `info`'s bar.
 fn file_ms_at_slide_ms(info: &MediaClipInfo, slide_ms: u32) -> Option<u64> {
     let clip_ms = slide_ms_to_clip_ms(info, slide_ms)?;
     file_ms_at_clip_ms(&info.clip_map(), clip_ms)
-}
-
-/// Slide time at a file-time position, or `None` when the position is
-/// not kept (before the clip or inside a removed part).
-fn slide_ms_at_file_ms(map: &ClipMap, timing_start_ms: u32, file_ms: u64) -> Option<u32> {
-    let clip_ms = map.file_to_clip_ms(file_ms)?;
-    let slide_ms = u64::from(timing_start_ms).saturating_add(clip_ms);
-    Some(u32::try_from(slide_ms.min(u64::from(u32::MAX))).unwrap_or(u32::MAX))
 }
 
 /// Format a millisecond value (either clock) for display, clamped so a
@@ -570,6 +622,7 @@ pub(crate) fn handle_trim_drag(editor: &mut Editor, ui: &Ui) {
     }
     if ui.input(|i| i.key_pressed(Key::Escape)) {
         editor.ui.timeline.media_trim_drag = None;
+        editor.ui.timeline.media_drag_just_finished = true;
         return;
     }
     let pointer = ui.input(|i| (i.pointer.interact_pos(), i.pointer.primary_down()));
@@ -580,16 +633,12 @@ pub(crate) fn handle_trim_drag(editor: &mut Editor, ui: &Ui) {
         if let Some(pos) = pointer.0
             && let Some(info) = clip_info(editor, &drag.object_id)
         {
-            let clip_now = clip_ms_at_pointer_x(
+            let delta = pointer_delta_ms(
                 pos.x,
-                drag.track_x,
+                drag.press_pointer_x,
                 drag.track_width,
                 drag.duration_ms,
-                drag.timing_start_ms,
             );
-            let delta = i64::try_from(clip_now)
-                .unwrap_or(i64::MAX)
-                .saturating_sub(i64::try_from(drag.press_clip_ms).unwrap_or(i64::MAX));
             let wanted = trim_file_after_delta_ms(&info, drag.edge, delta, drag.duration_ms);
             if let Some(live) = editor.ui.timeline.media_trim_drag.as_mut() {
                 live.current_file_ms = wanted;
@@ -599,6 +648,7 @@ pub(crate) fn handle_trim_drag(editor: &mut Editor, ui: &Ui) {
         return;
     }
     editor.ui.timeline.media_trim_drag = None;
+    editor.ui.timeline.media_drag_just_finished = true;
     apply_trim_change(editor, &drag.object_id, drag.edge, drag.current_file_ms);
 }
 
@@ -936,10 +986,16 @@ pub(crate) fn mark_state(editor: &Editor) -> Result<(), String> {
     Ok(())
 }
 
-/// The clip facts of a video cue's object, for placing its marker in
-/// clip time (see `slide_ms_at_file_ms`).
-pub(crate) fn cue_slide_ms(info: &MediaClipInfo, cue_file_ms: u64) -> Option<u32> {
-    slide_ms_at_file_ms(&info.clip_map(), info.timing.start_ms, cue_file_ms)
+/// The slide-time position of a video cue at fractional file time
+/// `cue_file_ms`, or `None` when the cue falls outside the kept clip
+/// (before the clip, inside a removed part, or past its end).
+pub(crate) fn cue_slide_ms(info: &MediaClipInfo, cue_file_ms: f64) -> Option<u32> {
+    let clip_ms = info.clip_map().file_to_clip_f64(cue_file_ms)?;
+    let slide_ms = f64::from(info.timing.start_ms) + clip_ms;
+    if !slide_ms.is_finite() || slide_ms < 0.0 {
+        return None;
+    }
+    Some(slide_ms.round().clamp(0.0, f64::from(u32::MAX)) as u32)
 }
 
 /// Select the kept part of `object_id` under the pointer at `pos`.
@@ -967,8 +1023,8 @@ pub(crate) fn select_part_at_pointer(
     let Some(file_ms) = file_ms_at_clip_ms(&map, clip_ms) else {
         return false;
     };
-    let Some(part) = map
-        .kept_parts()
+    let parts = kept_parts_with_splits(&map, &info.splits);
+    let Some(part) = parts
         .iter()
         .find(|part| part.start_ms <= file_ms && part.end_ms.is_none_or(|end| file_ms < end))
         .copied()
@@ -1101,6 +1157,7 @@ pub(crate) fn handle_range_drag(editor: &mut Editor, ui: &Ui, ctx: &ActiveDragCo
     if ui.input(|i| i.key_pressed(Key::Escape)) {
         editor.ui.timeline.media_range_drag = None;
         editor.ui.timeline.media_selection = None;
+        editor.ui.timeline.media_drag_just_finished = true;
         return;
     }
     let pointer = ui.input(|i| (i.pointer.interact_pos(), i.pointer.primary_down()));
@@ -1144,6 +1201,7 @@ pub(crate) fn handle_range_drag(editor: &mut Editor, ui: &Ui, ctx: &ActiveDragCo
         ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
     } else {
         editor.ui.timeline.media_range_drag = None;
+        editor.ui.timeline.media_drag_just_finished = true;
     }
 }
 
@@ -1153,6 +1211,7 @@ pub(crate) fn begin_edge_drag(
     editor: &mut Editor,
     object_id: &str,
     edge: MediaEdge,
+    pos: egui::Pos2,
     track_x: f32,
     track_width: f32,
     duration_ms: u32,
@@ -1173,6 +1232,7 @@ pub(crate) fn begin_edge_drag(
         object_id: object_id.to_owned(),
         orig_removed: removed,
         edge,
+        press_pointer_x: pos.x,
         current_file_ms: match edge {
             MediaEdge::Start => removed.start_ms,
             MediaEdge::End => removed.end_ms,
@@ -1242,6 +1302,7 @@ pub(crate) fn handle_edge_drag(editor: &mut Editor, ui: &Ui) {
     }
     if ui.input(|i| i.key_pressed(Key::Escape)) {
         editor.ui.timeline.media_edge_drag = None;
+        editor.ui.timeline.media_drag_just_finished = true;
         return;
     }
     let pointer = ui.input(|i| (i.pointer.interact_pos(), i.pointer.primary_down()));
@@ -1253,18 +1314,43 @@ pub(crate) fn handle_edge_drag(editor: &mut Editor, ui: &Ui) {
             && let Some(info) = clip_info(editor, &drag.object_id)
         {
             let map = info.clip_map();
-            let clip_ms = clip_ms_at_pointer_x(
+            let delta = pointer_delta_ms(
                 pos.x,
-                drag.track_x,
+                drag.press_pointer_x,
                 drag.track_width,
                 drag.duration_ms,
-                drag.timing_start_ms,
             );
-            if let Some(wanted) = file_ms_at_clip_ms(&map, clip_ms) {
-                let clamped = clamped_edge_file_ms(&info, drag.orig_removed, drag.edge, wanted);
-                if let Some(live) = editor.ui.timeline.media_edge_drag.as_mut() {
-                    live.current_file_ms = clamped;
+            let join_clip = map
+                .file_to_clip_ms(drag.orig_removed.end_ms)
+                .or_else(|| map.file_to_clip_snapped_ms(drag.orig_removed.start_ms))
+                .unwrap_or(0);
+            let wanted = match (drag.edge, delta) {
+                // Dragging Start right shrinks the removed part linearly inside it.
+                (MediaEdge::Start, d) if d >= 0 => {
+                    drag.orig_removed.start_ms.saturating_add(d.unsigned_abs())
                 }
+                // Dragging Start left expands into the kept part before the join via ClipMap.
+                (MediaEdge::Start, d) => {
+                    let target_clip = join_clip.saturating_sub(d.unsigned_abs());
+                    file_ms_at_clip_ms(&map, target_clip).unwrap_or_else(|| {
+                        drag.orig_removed.start_ms.saturating_sub(d.unsigned_abs())
+                    })
+                }
+                // Dragging End left shrinks the removed part linearly inside it.
+                (MediaEdge::End, d) if d <= 0 => {
+                    drag.orig_removed.end_ms.saturating_sub(d.unsigned_abs())
+                }
+                // Dragging End right expands into the kept part after the join via ClipMap.
+                (MediaEdge::End, d) => {
+                    let target_clip = join_clip.saturating_add(d.unsigned_abs());
+                    file_ms_at_clip_ms(&map, target_clip).unwrap_or_else(|| {
+                        drag.orig_removed.end_ms.saturating_add(d.unsigned_abs())
+                    })
+                }
+            };
+            let clamped = clamped_edge_file_ms(&info, drag.orig_removed, drag.edge, wanted);
+            if let Some(live) = editor.ui.timeline.media_edge_drag.as_mut() {
+                live.current_file_ms = clamped;
             }
         }
         ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
@@ -1272,6 +1358,7 @@ pub(crate) fn handle_edge_drag(editor: &mut Editor, ui: &Ui) {
     }
     // Released: apply the new edge as one undo step.
     editor.ui.timeline.media_edge_drag = None;
+    editor.ui.timeline.media_drag_just_finished = true;
     let new_removed = match drag.edge {
         MediaEdge::Start => MediaCut {
             start_ms: drag.current_file_ms,
@@ -1362,7 +1449,7 @@ fn media_focus_sequence(editor: &Editor, object_id: &str) -> Vec<MediaFocusTarge
     let selection = editor.ui.timeline.media_selection.clone();
     let mut entries: Vec<(u64, usize, MediaFocusTarget)> = Vec::new();
     let mut order = 0usize;
-    for part in map.kept_parts() {
+    for part in kept_parts_with_splits(&map, &info.splits) {
         entries.push((
             part.start_ms,
             order,
@@ -1451,12 +1538,9 @@ fn move_media_focus_to(editor: &mut Editor, target: &MediaFocusTarget) {
     match &target.kind {
         MediaFocusKind::Part { start_file_ms } => {
             if let Some(info) = clip_info(editor, &object_id)
-                && let Some(part) = info
-                    .clip_map()
-                    .kept_parts()
-                    .iter()
+                && let Some(part) = kept_parts_with_splits(&info.clip_map(), &info.splits)
+                    .into_iter()
                     .find(|part| part.start_ms == *start_file_ms)
-                    .copied()
             {
                 let end_file_ms = part
                     .end_ms
@@ -1796,6 +1880,8 @@ pub(crate) fn handle_media_keyboard(editor: &mut Editor, ui: &Ui) {
 /// in clip time, keyboard focus, and a click that selects the part
 /// exactly like clicking the bar does), plus the selected range as its
 /// own element so the arrow keys can move its end from the keyboard.
+/// Returns `true` when any part or range widget was double-clicked so the
+/// bar's Timing… shortcut stays intact.
 #[allow(clippy::too_many_arguments)]
 fn paint_part_widgets(
     editor: &mut Editor,
@@ -1804,21 +1890,38 @@ fn paint_part_widgets(
     info: &MediaClipInfo,
     oid: &str,
     bar_rect: Rect,
+    interior: Rect,
+    timing_label: &str,
     duration_ms: u32,
     map: &ClipMap,
     selection: &Option<MediaPartSelection>,
     x_at_clip_ms: &dyn Fn(u64) -> f32,
-) {
-    let total_parts = map.kept_parts().len();
+) -> bool {
+    let parts = kept_parts_with_splits(map, &info.splits);
+    let total_parts = parts.len();
     let displayed_len = displayed_clip_len_ms(info, duration_ms);
-    for (index, part) in map.kept_parts().iter().enumerate() {
+    let modifiers = ui.input(|i| i.modifiers);
+    let no_media_drag = editor.ui.timeline.media_range_drag.is_none()
+        && editor.ui.timeline.media_edge_drag.is_none()
+        && editor.ui.timeline.media_trim_drag.is_none()
+        && editor.ui.timeline.active_drag.is_none()
+        && !editor.ui.timeline.media_drag_just_finished;
+    let plain_single = !modifiers.alt
+        && !modifiers.shift
+        && !modifiers.command
+        && !modifiers.ctrl
+        && editor.selection.object.as_deref() == Some(oid)
+        && !editor.selection.is_multi();
+    let mut double_clicked = false;
+    for (index, part) in parts.iter().enumerate() {
         let start_clip = map.file_to_clip_ms(part.start_ms).unwrap_or(0);
         let end_clip = part
             .len_ms()
             .map_or(displayed_len, |len| start_clip.saturating_add(len));
         let x0 = x_at_clip_ms(start_clip).clamp(bar_rect.min.x, bar_rect.max.x);
         let x1 = x_at_clip_ms(end_clip).clamp(x0, bar_rect.max.x);
-        let rect = Rect::from_min_max(pos2(x0, bar_rect.min.y), pos2(x1, bar_rect.max.y));
+        let rect = Rect::from_min_max(pos2(x0, bar_rect.min.y), pos2(x1, bar_rect.max.y))
+            .intersect(interior);
         if rect.width() < 4.0 {
             continue;
         }
@@ -1845,14 +1948,16 @@ fn paint_part_widgets(
         let is_selected_part = selection.as_ref().is_some_and(|sel| {
             sel.kind == MediaSelectionKind::KeptPart && sel.start_file_ms == part.start_ms
         });
-        let response = ui.interact(
-            rect,
-            ui.scope_id()
-                .with("media_part")
-                .with(oid)
-                .with(part.start_ms),
-            Sense::click_and_drag(),
-        );
+        let response = ui
+            .interact(
+                rect,
+                ui.scope_id()
+                    .with("media_part")
+                    .with(oid)
+                    .with(part.start_ms),
+                Sense::click(),
+            )
+            .on_hover_text(timing_label);
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
         ui.ctx()
             .accesskit_node_builder(response.id, |node| node.set_selected(is_selected_part));
@@ -1860,7 +1965,9 @@ fn paint_part_widgets(
             note_media_focus(editor, ui, &response, &target);
         }
         paint_media_focus_ring(editor, ui, painter, rect, &response, &target);
-        if response.clicked() || response.drag_started() {
+        if response.double_clicked() && no_media_drag {
+            double_clicked = true;
+        } else if response.clicked() && no_media_drag && plain_single {
             editor.ui.timeline.focused = true;
             let end_file_ms = part
                 .end_ms
@@ -1886,7 +1993,8 @@ fn paint_part_widgets(
             .unwrap_or(start_clip);
         let x0 = x_at_clip_ms(start_clip).clamp(bar_rect.min.x, bar_rect.max.x);
         let x1 = x_at_clip_ms(end_clip).clamp(x0, bar_rect.max.x);
-        let rect = Rect::from_min_max(pos2(x0, bar_rect.min.y), pos2(x1, bar_rect.max.y));
+        let rect = Rect::from_min_max(pos2(x0, bar_rect.min.y), pos2(x1, bar_rect.max.y))
+            .intersect(interior);
         if rect.width() >= 4.0 {
             let label = craft_i18n::fmt(
                 tl!("Range, {start} to {end}"),
@@ -1896,11 +2004,13 @@ fn paint_part_widgets(
                 object_id: oid.to_owned(),
                 kind: MediaFocusKind::Range,
             };
-            let response = ui.interact(
-                rect,
-                ui.scope_id().with("media_range").with(oid),
-                Sense::click_and_drag(),
-            );
+            let response = ui
+                .interact(
+                    rect,
+                    ui.scope_id().with("media_range").with(oid),
+                    Sense::click(),
+                )
+                .on_hover_text(timing_label);
             response
                 .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
             ui.ctx()
@@ -1909,12 +2019,15 @@ fn paint_part_widgets(
                 note_media_focus(editor, ui, &response, &target);
             }
             paint_media_focus_ring(editor, ui, painter, rect, &response, &target);
-            if response.clicked() || response.drag_started() {
+            if response.double_clicked() && no_media_drag {
+                double_clicked = true;
+            } else if response.clicked() && no_media_drag && plain_single {
                 editor.ui.timeline.focused = true;
                 editor.ui.timeline.media_focus = Some(target);
             }
         }
     }
+    double_clicked
 }
 
 /// Trim grips for the one selected clip: small pills inside the bar's
@@ -2144,7 +2257,15 @@ fn paint_joins_and_edges(
                 note_media_focus(editor, ui, &response, &target);
             }
             paint_media_focus_ring(editor, ui, painter, hit, &response, &target);
-            if response.clicked() {
+            let modifiers = ui.input(|i| i.modifiers);
+            let plain_single = !modifiers.alt
+                && !modifiers.shift
+                && !modifiers.command
+                && !modifiers.ctrl
+                && editor.selection.object.as_deref() == Some(oid)
+                && !editor.selection.is_multi()
+                && !editor.ui.timeline.media_drag_just_finished;
+            if response.clicked() && plain_single {
                 select_removed_part(editor, oid, removed);
             }
             if response.hovered() {
@@ -2244,6 +2365,7 @@ fn paint_joins_and_edges(
 }
 
 /// Everything needed to draw and hit-test a clip's marks on its bar.
+/// Returns `true` if a part or range widget on the bar was double-clicked.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn paint_marks(
     editor: &mut Editor,
@@ -2251,13 +2373,14 @@ pub(crate) fn paint_marks(
     painter: &egui::Painter,
     object: &CachedTimelineObject,
     bar_rect: Rect,
+    timing_label: &str,
     duration_ms: u32,
     track_width: f32,
     track_rect: Rect,
-) {
+) -> bool {
     let oid = &object.id;
     let Some(info) = clip_info(editor, oid) else {
-        return;
+        return false;
     };
     // Drop this object's last frame's marks before laying out new ones.
     editor
@@ -2286,7 +2409,7 @@ pub(crate) fn paint_marks(
         .media_part_rects
         .retain(|(id, _), _| id != oid);
     if bar_rect.width() < MARK_EDGE_MARGIN_PX * 3.0 || duration_ms == 0 || track_width <= 0.0 {
-        return;
+        return false;
     }
     let p = coursecraft_render::palette(ui.ctx());
     let map = info.clip_map();
@@ -2299,7 +2422,7 @@ pub(crate) fn paint_marks(
         pos2(bar_rect.max.x - MARK_EDGE_MARGIN_PX, bar_rect.max.y),
     );
     if interior.width() < 4.0 {
-        return;
+        return false;
     }
     let edge_drag = editor
         .ui
@@ -2344,13 +2467,15 @@ pub(crate) fn paint_marks(
         }
     }
 
-    paint_part_widgets(
+    let double_clicked = paint_part_widgets(
         editor,
         ui,
         painter,
         &info,
         oid,
         bar_rect,
+        interior,
+        timing_label,
         duration_ms,
         &map,
         &selection,
@@ -2409,12 +2534,13 @@ pub(crate) fn paint_marks(
 
     // While an edge is dragged: only its marker and its time.
     if let Some(drag) = &edge_drag {
-        let clip_ms = map
-            .file_to_clip_snapped_ms(drag.current_file_ms)
-            .unwrap_or(0);
-        let x = x_at_clip_ms(clip_ms).clamp(bar_rect.min.x, bar_rect.max.x);
+        let pointer_x = ui
+            .input(|i| i.pointer.interact_pos())
+            .map_or(drag.press_pointer_x, |pos| pos.x);
+        let x = pointer_x.clamp(bar_rect.min.x, bar_rect.max.x);
         paint_drag_marker(painter, bar_rect, &p, x, drag.current_file_ms);
     }
+    double_clicked
 }
 
 /// One drag marker and its time above the bar: the only thing drawn
@@ -2509,7 +2635,21 @@ pub(crate) fn selection_still_valid(editor: &Editor) -> bool {
         MediaSelectionKind::RemovedPart => map.removed_parts().iter().any(|cut| {
             cut.start_ms == selection.start_file_ms && cut.end_ms == selection.end_file_ms
         }),
-        MediaSelectionKind::KeptPart | MediaSelectionKind::Range => {
+        MediaSelectionKind::KeptPart => {
+            kept_parts_with_splits(&map, &info.splits)
+                .iter()
+                .any(|part| {
+                    part.start_ms == selection.start_file_ms
+                        && match part.end_ms {
+                            Some(end) => end == selection.end_file_ms,
+                            None => {
+                                selection.end_file_ms >= part.start_ms
+                                    && map.file_to_clip_snapped_ms(selection.end_file_ms).is_some()
+                            }
+                        }
+                })
+        }
+        MediaSelectionKind::Range => {
             map.file_to_clip_ms(selection.start_file_ms).is_some()
                 && (selection.end_file_ms == selection.start_file_ms
                     || map.file_to_clip_snapped_ms(selection.end_file_ms).is_some())

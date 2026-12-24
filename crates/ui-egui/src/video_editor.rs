@@ -13,7 +13,7 @@ use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
-use coursecraft_course::{CropRect, MediaCut, MediaEdit, ObjectKind};
+use coursecraft_course::{CropRect, MediaCut, MediaEdit, ObjectKind, Trim};
 use egui::{
     Color32, CornerRadius, DragValue, Id, Key, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Ui,
     pos2, vec2,
@@ -375,6 +375,7 @@ pub struct VideoEditorState {
     pub video_size: (u32, u32),
     pub original_duration_ms: u64,
     pub has_audio: bool,
+    pub trim: Option<Trim>,
     pub cuts: Vec<MediaCut>,
     pub edits: Vec<MediaEdit>,
     pub redo_edits: Vec<MediaEdit>,
@@ -420,6 +421,7 @@ impl Default for VideoEditorState {
             video_size: (0, 0),
             original_duration_ms: 0,
             has_audio: false,
+            trim: None,
             cuts: Vec::new(),
             edits: Vec::new(),
             redo_edits: Vec::new(),
@@ -717,13 +719,15 @@ impl Editor {
     /// asset is missing or fails to decode, opens with an error message and
     /// leaves the course and media library unchanged.
     pub fn open_video_editor(&mut self, slide_id: &str, object_id: &str) {
-        let Some((src, cuts)) = self
+        let Some((src, trim, cuts)) = self
             .session
             .course
             .slide(slide_id)
             .and_then(|s| s.object(object_id))
             .and_then(|(o, _)| match &o.kind {
-                ObjectKind::Video { src, cuts, .. } => Some((src.clone(), cuts.clone())),
+                ObjectKind::Video {
+                    src, trim, cuts, ..
+                } => Some((src.clone(), *trim, cuts.clone())),
                 _ => None,
             })
         else {
@@ -736,9 +740,10 @@ impl Editor {
             slide_id: slide_id.to_owned(),
             object_id: object_id.to_owned(),
             original_src: src.clone(),
-            // Removed parts start the edit stack, so saving renders them
-            // out instead of bringing them back.
-            edits: cut_edits(&cuts),
+            // Trim and removed parts start the edit stack, so saving
+            // renders them out instead of bringing them back.
+            edits: cut_edits(trim, &cuts, None),
+            trim,
             cuts,
             ..VideoEditorState::default()
         };
@@ -801,6 +806,18 @@ fn init_native_video_state(state: &mut VideoEditorState, src: &str, bytes: &[u8]
     state.video_size = (file.width(), file.height());
     state.original_duration_ms = dur;
     state.has_audio = file.has_audio();
+    state.edits = cut_edits(state.trim, &state.cuts, Some(dur));
+    if !state.edits.is_empty()
+        && let Err(reason) = coursecraft_course::validate_media_edits(&state.edits, Some(dur), true)
+    {
+        state.error = Some(craft_i18n::fmt(
+            tl!("Could not apply edit: {reason}"),
+            &[("reason", &reason)],
+        ));
+        state.edits.clear();
+        state.trim = None;
+        state.cuts.clear();
+    }
     file.set_max_width(PREVIEW_MAX_WIDTH);
     state.preview_decoder = Some(file);
     state.temp_video = Some(Arc::clone(&temp));
@@ -928,18 +945,28 @@ pub fn consume_escape(editor: &mut Editor, ctx: &egui::Context) {
     }
 }
 
-/// Destructive edits that remove `cuts` from the original file, last first
-/// so each range still addresses the running clip (see `MediaEdit` order).
+/// Destructive edits that render `trim` and `cuts` out of a clip of
+/// `file_duration_ms` (or open-ended when `None`), in reverse file-time
+/// order so each range still addresses the running clip (see `MediaEdit` order).
 #[must_use]
-pub fn cut_edits(cuts: &[MediaCut]) -> Vec<MediaEdit> {
-    crate::audio_editor::cut_edits(cuts)
+pub fn cut_edits(
+    trim: Option<Trim>,
+    cuts: &[MediaCut],
+    file_duration_ms: Option<u64>,
+) -> Vec<MediaEdit> {
+    crate::audio_editor::cut_edits(trim, cuts, file_duration_ms)
 }
 
-/// Whether `edits` still starts with the removed parts of the clip, so a
-/// save renders them out (and may pass `include_cuts` to the engine).
+/// Whether `edits` still starts with the clip's trim and removed parts, so
+/// a save renders them out (and may pass `include_cuts` to the engine).
 #[must_use]
-pub fn edits_include_cuts(edits: &[MediaEdit], cuts: &[MediaCut]) -> bool {
-    crate::audio_editor::edits_include_cuts(edits, cuts)
+pub fn edits_include_cuts(
+    edits: &[MediaEdit],
+    trim: Option<Trim>,
+    cuts: &[MediaCut],
+    file_duration_ms: Option<u64>,
+) -> bool {
+    crate::audio_editor::edits_include_cuts(edits, trim, cuts, file_duration_ms)
 }
 
 /// Spawn the background video edit render thread for the current state.
@@ -958,8 +985,13 @@ pub fn start_video_save(editor: &mut Editor) -> bool {
     let object_id = state.object_id.clone();
     let original_src = state.original_src.clone();
     let edits = state.edits.clone();
-    let include_cuts = edits_include_cuts(&edits, &state.cuts);
     let duration_ms = state.original_duration_ms;
+    let include_cuts = edits_include_cuts(
+        &edits,
+        state.trim,
+        &state.cuts,
+        (duration_ms > 0).then_some(duration_ms),
+    );
 
     let Some(orig_bytes) = editor.media.get(&original_src).cloned() else {
         editor.ui.video_editor.error = Some(tl!("Original video file is missing.").to_owned());

@@ -1087,23 +1087,22 @@ impl TimelinePlayback {
             if !in_window || past_media_end {
                 let reached_end = new_playhead >= track.end_ms || past_media_end;
                 let object_id = track.object_id.clone();
-                let snap_to_end = if past_media_end && track.kind == MediaKind::Video {
-                    eff_end.filter(|&end| {
-                        self.backend
-                            .position_ms(&object_id)
-                            .is_some_and(|pos| pos > end)
-                    })
+                let snap_to_held = if past_media_end && track.kind == MediaKind::Video {
+                    held_end_file_ms(&track_clip_map(track), track.media_duration_ms).filter(
+                        |&held| {
+                            self.backend
+                                .position_ms(&object_id)
+                                .is_some_and(|pos| pos > held)
+                        },
+                    )
                 } else {
                     None
                 };
                 self.backend.pause(&object_id);
-                if let Some(end) = snap_to_end {
+                if let Some(held) = snap_to_held {
                     // Hold the last kept frame, not the first removed one
                     // at the half-open end (the end itself at the real
                     // end of the file, see `held_end_file_ms`).
-                    let _ = end;
-                    let held = held_end_file_ms(&track_clip_map(track), track.media_duration_ms)
-                        .unwrap_or(end);
                     self.backend.seek(&object_id, held);
                 }
                 if let Some(track) = self.tracks.get_mut(index) {
@@ -2346,5 +2345,41 @@ pub(crate) mod tests {
             .video_frame_for("vid", 9000)
             .expect("frame at the real file end");
         assert_eq!(frame.pts_ms, 8000);
+    }
+
+    #[test]
+    fn m109_s7_playing_trailing_cut_video_pausing_at_exact_end_seeks_to_held_frame() {
+        let course = trailing_cut_course();
+        let mut playback = fake_playback();
+        let clip_media = vec![(
+            "clip.mp4".to_owned(),
+            Arc::from(vec![7u8; 32].into_boxed_slice()),
+        )];
+        playback.sync_slide(&course, "s1", 10000, &clip_media, 0);
+        playback.tracks[0].media_duration_ms = Some(8000);
+
+        let at = playback.start_play(0, 0, 10000);
+        assert_eq!(at, 0);
+        // Report position_ms == Some(5000), the exact half-open start of
+        // the trailing cut [5000, 8000): tick must pause and seek back to
+        // the last kept frame (4999) instead of holding the removed frame.
+        playback.set_position_for_test("vid", 5000);
+        let at = playback.tick(at, 5000, 10000);
+        assert_eq!(at, 5000);
+        assert!(!playback.tracks()[0].started);
+        assert!(playback.tracks()[0].ended);
+        let calls = playback.backend_calls_for_test();
+        assert!(
+            calls.contains(&"pause:vid".to_owned()),
+            "must pause video at trailing cut end: {calls:?}"
+        );
+        assert!(
+            calls.contains(&"seek:vid:4999".to_owned()),
+            "must seek back to last kept frame 4999 when stopping at exact end 5000: {calls:?}"
+        );
+        let frame = playback
+            .video_frame_for("vid", at)
+            .expect("held frame after pausing at exact end");
+        assert_eq!(frame.pts_ms, 4999);
     }
 }

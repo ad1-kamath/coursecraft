@@ -451,7 +451,16 @@ fn m109_s8_keyboard_arrows_move_focus_and_trim_with_burst_undo() {
         })
     );
 
-    // Right moves focus along the clip: part -> join -> part -> trim start.
+    // Right moves focus along the clip: split part 1 -> split part 2 -> join -> ...
+    h.press(Key::ArrowRight, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(
+        h.editor.ui.timeline.media_focus.clone().map(|f| f.kind),
+        Some(MediaFocusKind::Part {
+            start_file_ms: 2500
+        }),
+        "Right moved focus to the second split part"
+    );
     h.press(Key::ArrowRight, Modifiers::NONE);
     h.idle_frame();
     assert_eq!(
@@ -461,7 +470,7 @@ fn m109_s8_keyboard_arrows_move_focus_and_trim_with_burst_undo() {
         }),
         "Right moved focus to the join"
     );
-    // Down walks the join's edge grips, then the next part, then the grips.
+    // Down walks the join's edge grips, then the next split parts, then the grips.
     h.press(Key::ArrowDown, Modifiers::NONE);
     h.idle_frame();
     assert_eq!(
@@ -489,6 +498,15 @@ fn m109_s8_keyboard_arrows_move_focus_and_trim_with_burst_undo() {
             start_file_ms: 6000
         }),
         "Down moved focus to the next part"
+    );
+    h.press(Key::ArrowDown, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(
+        h.editor.ui.timeline.media_focus.clone().map(|f| f.kind),
+        Some(MediaFocusKind::Part {
+            start_file_ms: 8000
+        }),
+        "Down moved focus to the last split part"
     );
     h.press(Key::ArrowDown, Modifiers::NONE);
     h.idle_frame();
@@ -718,10 +736,14 @@ fn m109_s8_accessibility_tree_names_roles_and_values() {
             })
             .clone()
     };
-    let part1 = widget(&h, "Part 1 of 2, 0:00.0 to 0:03.0");
+    let part1 = widget(&h, "Part 1 of 4, 0:00.0 to 0:01.5");
     assert_eq!(part1.role, egui::accesskit::Role::Button);
-    let part2 = widget(&h, "Part 2 of 2, 0:03.0 to 0:07.0");
+    let part2 = widget(&h, "Part 2 of 4, 0:01.5 to 0:03.0");
     assert_eq!(part2.role, egui::accesskit::Role::Button);
+    let part3 = widget(&h, "Part 3 of 4, 0:03.0 to 0:05.0");
+    assert_eq!(part3.role, egui::accesskit::Role::Button);
+    let part4 = widget(&h, "Part 4 of 4, 0:05.0 to 0:07.0");
+    assert_eq!(part4.role, egui::accesskit::Role::Button);
     let join = widget(&h, "Removed part, 0:02.0");
     assert_eq!(join.role, egui::accesskit::Role::Button);
     let trim_start = widget(&h, "Trim start, 0:01.0");
@@ -802,7 +824,7 @@ fn m109_s8_announcements_after_split_remove_and_restore() {
     h.idle_frame();
     let message = status(&h);
     assert!(
-        message.contains("Part removed") && message.contains("clip length 0:04.0"),
+        message.contains("Part removed") && message.contains("clip length 0:05.5"),
         "remove announcement names the new length, got {message:?}"
     );
 
@@ -967,4 +989,175 @@ fn m109_s8_trim_clamp_tolerates_hostile_input() {
         let got = trim_file_after_delta_ms(&zero_file, edge, 100, 10_000);
         assert!(got <= coursecraft_course::MAX_TRIM_MS, "got {got}");
     }
+}
+
+#[test]
+fn m109_s8_split_parts_keyboard_navigation_and_accessibility() {
+    let course: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "m109-s8-split-nav",
+        "title": "Split nav",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{
+            "id": "scene1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "s1",
+                "title": "One",
+                "duration_ms": 10000,
+                "objects": [{
+                    "id": "vid",
+                    "name": "Vid",
+                    "kind": {
+                        "type": "video",
+                        "src": "clip.mp4",
+                        "autoplay": false,
+                        "splits": [3000, 6000]
+                    },
+                    "frame": { "x": 0, "y": 0, "w": 640, "h": 360 },
+                    "timing": { "start_ms": 0, "end_ms": 10000 }
+                }]
+            }]
+        }]
+    }))
+    .expect("split nav course");
+    let mut h = harness_with(course, (1600.0, 900.0));
+    let bar = vid_bar(&h);
+    h.click_at(pos2(bar.min.x + bar.width() * 0.15, bar.center().y));
+    h.idle_frame();
+
+    for expected in [
+        "Part 1 of 3, 0:00.0 to 0:03.0",
+        "Part 2 of 3, 0:03.0 to 0:06.0",
+        "Part 3 of 3, 0:06.0 to 0:10.0",
+    ] {
+        assert!(
+            h.last_widgets
+                .iter()
+                .any(|node| node.label.as_deref() == Some(expected)),
+            "missing a11y label {expected:?}"
+        );
+    }
+
+    assert_eq!(
+        h.editor.ui.timeline.media_focus.clone().map(|f| f.kind),
+        Some(MediaFocusKind::Part { start_file_ms: 0 })
+    );
+    h.press(Key::ArrowRight, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(
+        h.editor.ui.timeline.media_focus.clone().map(|f| f.kind),
+        Some(MediaFocusKind::Part {
+            start_file_ms: 3000
+        })
+    );
+    h.press(Key::ArrowRight, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(
+        h.editor.ui.timeline.media_focus.clone().map(|f| f.kind),
+        Some(MediaFocusKind::Part {
+            start_file_ms: 6000
+        })
+    );
+    h.press(Key::ArrowLeft, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(
+        h.editor.ui.timeline.media_focus.clone().map(|f| f.kind),
+        Some(MediaFocusKind::Part {
+            start_file_ms: 3000
+        })
+    );
+}
+
+#[test]
+fn m109_s8_trim_grip_mouse_drag_past_bar_ends() {
+    // (a) On backed_out_course(), drag Trim start left across [4000, 6000)
+    // so trim.start_ms moves from 6500 back to 3500.
+    let mut h = harness_with(backed_out_course(), (1600.0, 900.0));
+    let bar = vid_bar(&h);
+    h.click_at(pos2(bar.min.x + bar.width() * 0.4, bar.center().y));
+    h.idle_frame();
+    let grip = h.editor.ui.timeline.media_trim_grip_rects[&("vid".to_owned(), MediaEdge::Start)];
+    // Bar is 3500 ms wide on a 10000 ms slide, so 1000 ms = bar.width() * (1000 / 3500).
+    let dx_1000 = bar.width() * (1000.0 / 3500.0);
+    h.drag_by(grip.center(), vec2(-dx_1000, 0.0), 5, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(
+        vid_trim(&h),
+        Some(Trim {
+            start_ms: 3500,
+            end_ms: None
+        }),
+        "mouse drag of Trim start left backed out over [4000, 6000)"
+    );
+
+    // (b) Same on a clip starting at timing.start_ms == 0 (dragging past track_x).
+    let mut at_zero = backed_out_course();
+    at_zero.scenes[0].slides[0].objects[0].timing = coursecraft_course::Timing {
+        start_ms: 0,
+        end_ms: Some(3500),
+    };
+    let mut h = harness_with(at_zero, (1600.0, 900.0));
+    let bar = vid_bar(&h);
+    h.click_at(pos2(bar.min.x + bar.width() * 0.4, bar.center().y));
+    h.idle_frame();
+    let grip = h.editor.ui.timeline.media_trim_grip_rects[&("vid".to_owned(), MediaEdge::Start)];
+    let dx_1000 = bar.width() * (1000.0 / 3500.0);
+    h.drag_by(grip.center(), vec2(-dx_1000, 0.0), 5, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(
+        vid_trim(&h),
+        Some(Trim {
+            start_ms: 3500,
+            end_ms: None
+        }),
+        "mouse drag of Trim start left works even when timing.start_ms == 0"
+    );
+
+    // (c) Dragging Trim end right on a clip whose bar ends at duration_ms (10000 ms).
+    let at_end: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "m109-s8-at-end",
+        "title": "At end",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{
+            "id": "scene1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "s1",
+                "title": "One",
+                "duration_ms": 10000,
+                "objects": [{
+                    "id": "vid",
+                    "name": "Vid",
+                    "kind": {
+                        "type": "video",
+                        "src": "clip.mp4",
+                        "autoplay": false,
+                        "trim": { "start_ms": 0, "end_ms": 7000 }
+                    },
+                    "frame": { "x": 0, "y": 0, "w": 640, "h": 360 },
+                    "timing": { "start_ms": 3000, "end_ms": 10000 }
+                }]
+            }]
+        }]
+    }))
+    .expect("at-end course");
+    let mut h = harness_with(at_end, (1600.0, 900.0));
+    let bar = vid_bar(&h);
+    h.click_at(pos2(bar.min.x + bar.width() * 0.4, bar.center().y));
+    h.idle_frame();
+    let grip = h.editor.ui.timeline.media_trim_grip_rects[&("vid".to_owned(), MediaEdge::End)];
+    // Bar is 7000 ms wide; drag right by 1500 ms past duration_ms.
+    let dx_1500 = bar.width() * (1500.0 / 7000.0);
+    h.drag_by(grip.center(), vec2(dx_1500, 0.0), 5, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(
+        vid_trim(&h),
+        Some(Trim {
+            start_ms: 0,
+            end_ms: Some(8500)
+        }),
+        "mouse drag of Trim end right extends past slide end"
+    );
 }

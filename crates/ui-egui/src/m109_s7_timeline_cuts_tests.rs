@@ -213,7 +213,8 @@ fn m109_s7_click_part_selects_it_and_delete_removes_the_part_not_the_object() {
     assert_eq!(selection.kind, MediaSelectionKind::KeptPart);
     assert_eq!(
         (selection.start_file_ms, selection.end_file_ms),
-        (1000, 4000)
+        (1000, 2500),
+        "split at 2500 subdivides the first kept part"
     );
     assert!(
         h.editor.selection.contains("vid"),
@@ -234,11 +235,17 @@ fn m109_s7_click_part_selects_it_and_delete_removes_the_part_not_the_object() {
     );
     assert_eq!(
         vid_cuts(&h),
-        vec![MediaCut {
-            start_ms: 1000,
-            end_ms: 6000
-        }],
-        "the clicked part joined the neighbouring removed part"
+        vec![
+            MediaCut {
+                start_ms: 1000,
+                end_ms: 2500
+            },
+            MediaCut {
+                start_ms: 4000,
+                end_ms: 6000
+            }
+        ],
+        "only the clicked split part was removed"
     );
     undo(&mut h);
     assert_eq!(
@@ -442,6 +449,7 @@ fn m109_s7_edge_drag_applies_on_release_as_one_undo_step_and_escape_cancels() {
             end_ms: 6000,
         },
         edge: MediaEdge::End,
+        press_pointer_x: end_handle.center().x,
         current_file_ms: 6500,
         track_x: bar.min.x,
         track_width: bar.width(),
@@ -705,4 +713,275 @@ fn m109_s7_waveform_segments_show_only_kept_parts_at_real_scale() {
     assert!(approx(hostile[0].0, 0.0) && approx(hostile[0].1, 0.2));
     assert!(approx(hostile[1].0, 0.35) && approx(hostile[1].1, 0.8));
     assert!(approx(hostile[1].2, 0.2) && approx(hostile[1].3, 0.45));
+}
+
+#[test]
+fn m109_s7_split_plain_clip_selects_middle_part_and_deletes_in_one_undo() {
+    let course: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "m109-s7-plain-split",
+        "title": "Plain split",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{
+            "id": "scene1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "s1",
+                "title": "One",
+                "duration_ms": 10000,
+                "objects": [{
+                    "id": "vid",
+                    "name": "Vid",
+                    "kind": {
+                        "type": "video",
+                        "src": "clip.mp4",
+                        "autoplay": false
+                    },
+                    "frame": { "x": 0, "y": 0, "w": 640, "h": 360 },
+                    "timing": { "start_ms": 0, "end_ms": 10000 }
+                }]
+            }]
+        }]
+    }))
+    .expect("plain course");
+    let mut h = TestHarness::new_with_size(course, (1600.0, 900.0));
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor.ui.bottom_tab = crate::BottomTab::Timeline;
+    if let Ok(mut durations) = h.editor.video_durations.lock() {
+        durations.insert("clip.mp4".to_owned(), Some(10_000));
+    }
+    h.idle_frame();
+    h.idle_frame();
+
+    // Select the clip and split at 3 s and 6 s.
+    let bar = h.editor.ui.timeline.object_bar_rects["vid"];
+    h.click_at(pos2(bar.min.x + bar.width() * 0.15, bar.center().y));
+    h.editor.ui.timeline.playhead_ms = 3000;
+    h.idle_frame();
+    let split_btn = h
+        .editor
+        .ui
+        .timeline
+        .media_split_button_rect
+        .expect("split button");
+    h.click_at(split_btn.center());
+    h.editor.ui.timeline.playhead_ms = 6000;
+    h.idle_frame();
+    let split_btn = h
+        .editor
+        .ui
+        .timeline
+        .media_split_button_rect
+        .expect("split button");
+    h.click_at(split_btn.center());
+    h.idle_frame();
+    assert_eq!(vid_splits(&h), vec![3000, 6000]);
+
+    // Accessibility tree exposes all 3 split parts.
+    for expected in [
+        "Part 1 of 3, 0:00.0 to 0:03.0",
+        "Part 2 of 3, 0:03.0 to 0:06.0",
+        "Part 3 of 3, 0:06.0 to 0:10.0",
+    ] {
+        assert!(
+            h.last_widgets
+                .iter()
+                .any(|node| node.label.as_deref() == Some(expected)),
+            "missing a11y label {expected:?}"
+        );
+    }
+
+    // Click the middle part (4.5 s) -> selects (3000, 6000), Delete removes it.
+    let bar = h.editor.ui.timeline.object_bar_rects["vid"];
+    h.click_at(pos2(bar.min.x + bar.width() * 0.45, bar.center().y));
+    let sel = h
+        .editor
+        .ui
+        .timeline
+        .media_selection
+        .clone()
+        .expect("middle split part selected");
+    assert_eq!(sel.kind, MediaSelectionKind::KeptPart);
+    assert_eq!((sel.start_file_ms, sel.end_file_ms), (3000, 6000));
+
+    h.press(Key::Delete, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(
+        vid_cuts(&h),
+        vec![MediaCut {
+            start_ms: 3000,
+            end_ms: 6000
+        }],
+        "Delete removed only the middle split part"
+    );
+    undo(&mut h);
+    assert!(vid_cuts(&h).is_empty(), "one undo restores the middle part");
+}
+
+#[test]
+fn m109_s7_edge_drag_shrinks_removed_part_from_start_and_end_in_one_undo() {
+    let mut h = harness();
+    let join = h.editor.ui.timeline.media_join_rects[&("vid".to_owned(), 4000)];
+    h.click_at(join.center());
+    h.idle_frame();
+
+    // Drag Start right by 500 ms: [4000, 6000) -> [4500, 6000).
+    let bar = h.editor.ui.timeline.object_bar_rects["vid"];
+    let start_handle =
+        h.editor.ui.timeline.media_edge_handle_rects[&("vid".to_owned(), 4000, MediaEdge::Start)];
+    let dx_500 = bar.width() * (500.0 / 7000.0);
+    h.drag_by(start_handle.center(), vec2(dx_500, 0.0), 5, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(
+        vid_cuts(&h),
+        vec![MediaCut {
+            start_ms: 4500,
+            end_ms: 6000
+        }],
+        "dragging Start right shrank the removed part by 500 ms"
+    );
+    undo(&mut h);
+    assert_eq!(
+        vid_cuts(&h),
+        vec![MediaCut {
+            start_ms: 4000,
+            end_ms: 6000
+        }],
+        "one undo reverted Start shrink"
+    );
+
+    // Re-select the join and drag End left by 500 ms: [4000, 6000) -> [4000, 5500).
+    let join = h.editor.ui.timeline.media_join_rects[&("vid".to_owned(), 4000)];
+    h.click_at(join.center());
+    h.idle_frame();
+    let end_handle =
+        h.editor.ui.timeline.media_edge_handle_rects[&("vid".to_owned(), 4000, MediaEdge::End)];
+    h.drag_by(end_handle.center(), vec2(-dx_500, 0.0), 5, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(
+        vid_cuts(&h),
+        vec![MediaCut {
+            start_ms: 4000,
+            end_ms: 5500
+        }],
+        "dragging End left shrank the removed part by 500 ms"
+    );
+    undo(&mut h);
+    assert_eq!(
+        vid_cuts(&h),
+        vec![MediaCut {
+            start_ms: 4000,
+            end_ms: 6000
+        }],
+        "one undo reverted End shrink"
+    );
+}
+
+#[test]
+fn m109_s7_cmd_deselect_shift_multiselect_double_click_and_fractional_cues() {
+    // (a) Cmd/Ctrl+click deselecting a clip clears media_selection and Delete does not cut it.
+    let mut h = harness();
+    h.click_at(bar_pos_at_slide_ms(&h, 2300.0));
+    h.idle_frame();
+    assert!(h.editor.ui.timeline.media_selection.is_some());
+    h.click_at_with(bar_pos_at_slide_ms(&h, 2300.0), Modifiers::COMMAND);
+    h.idle_frame();
+    assert!(!h.editor.selection.contains("vid"), "clip deselected");
+    assert!(
+        h.editor.ui.timeline.media_selection.is_none(),
+        "deselecting clears media_selection"
+    );
+    h.press(Key::Delete, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(
+        vid_cuts(&h),
+        vec![MediaCut {
+            start_ms: 4000,
+            end_ms: 6000
+        }],
+        "Delete did not cut the deselected clip"
+    );
+
+    // (b) Shift+click multi-selecting clears media_selection so Delete deletes the objects.
+    let mut h = harness();
+    h.click_at(bar_pos_at_slide_ms(&h, 2300.0));
+    h.idle_frame();
+    assert!(h.editor.ui.timeline.media_selection.is_some());
+    let tiny_row = h.editor.ui.timeline.object_row_rects["tiny"];
+    h.click_at_with(
+        pos2(tiny_row.min.x + 8.0, tiny_row.center().y),
+        Modifiers::SHIFT,
+    );
+    h.idle_frame();
+    assert!(h.editor.selection.is_multi());
+    assert!(
+        h.editor.ui.timeline.media_selection.is_none(),
+        "multi-select clears media_selection"
+    );
+    h.press(Key::Delete, Modifiers::NONE);
+    h.idle_frame();
+    let slide = h.editor.session.course.slide("s1").expect("slide");
+    assert!(slide.object("vid").is_none(), "vid deleted");
+    assert!(slide.object("tiny").is_none(), "tiny deleted");
+
+    // (c) Double-clicking a clip bar still opens Timing...
+    let mut h = harness();
+    assert!(h.editor.ui.timeline.timing_dialog.is_none());
+    h.double_click_at(bar_pos_at_slide_ms(&h, 2300.0));
+    h.idle_frame();
+    assert!(
+        h.editor.ui.timeline.timing_dialog.is_some(),
+        "double-clicking a clip bar opens Timing dialog"
+    );
+
+    // (d) Fractional cues at 3999.7 (kept) and 5999.7 (removed) respect [4000, 6000).
+    let course: Course = serde_json::from_value(serde_json::json!({
+        "schema_version": 1,
+        "id": "m109-s7-frac-cues",
+        "title": "Fractional cues",
+        "slide_size": { "w": 1280, "h": 720 },
+        "scenes": [{
+            "id": "scene1",
+            "title": "Scene 1",
+            "slides": [{
+                "id": "s1",
+                "title": "One",
+                "duration_ms": 10000,
+                "objects": [{
+                    "id": "vid",
+                    "name": "Vid",
+                    "kind": {
+                        "type": "video",
+                        "src": "clip.mp4",
+                        "autoplay": false,
+                        "cuts": [{ "start_ms": 4000, "end_ms": 6000 }],
+                        "cues": [
+                            { "id": "cue-before", "at_ms": 3999.7, "name": "Before" },
+                            { "id": "cue-inside", "at_ms": 5999.7, "name": "Inside" }
+                        ]
+                    },
+                    "frame": { "x": 0, "y": 0, "w": 640, "h": 360 },
+                    "timing": { "start_ms": 0, "end_ms": 8000 }
+                }]
+            }]
+        }]
+    }))
+    .expect("fractional cue course");
+    let mut h = TestHarness::new_with_size(course, (1600.0, 900.0));
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor.ui.bottom_tab = crate::BottomTab::Timeline;
+    if let Ok(mut durations) = h.editor.video_durations.lock() {
+        durations.insert("clip.mp4".to_owned(), Some(10_000));
+    }
+    h.idle_frame();
+    h.idle_frame();
+    let rects = &h.editor.ui.timeline.cue_marker_rects;
+    assert!(
+        rects.contains_key(&("vid".to_owned(), "cue-before".to_owned())),
+        "kept fractional cue at 3999.7 is drawn"
+    );
+    assert!(
+        !rects.contains_key(&("vid".to_owned(), "cue-inside".to_owned())),
+        "removed fractional cue at 5999.7 is hidden"
+    );
 }

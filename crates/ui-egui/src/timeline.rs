@@ -415,6 +415,10 @@ pub struct TimelineState {
     pub media_edge_handle_rects: HashMap<(String, u64, cuts::MediaEdge), Rect>,
     /// Active drag of a trim grip (M109 s8).
     pub media_trim_drag: Option<cuts::MediaTrimDrag>,
+    /// True for the rest of the frame when a bar, range, edge or trim drag
+    /// just finished on release/Escape, so part click widgets do not treat
+    /// that release as a plain part click.
+    pub(crate) media_drag_just_finished: bool,
     /// Trim grip rects from the last frame: (object id, edge) -> rect.
     pub media_trim_grip_rects: HashMap<(String, cuts::MediaEdge), Rect>,
     /// Trim grip widget ids from the last frame: (object id, edge) -> id.
@@ -507,6 +511,7 @@ impl Default for TimelineState {
             media_join_rects: HashMap::new(),
             media_edge_handle_rects: HashMap::new(),
             media_trim_drag: None,
+            media_drag_just_finished: false,
             media_trim_grip_rects: HashMap::new(),
             media_trim_grip_ids: HashMap::new(),
             media_part_rects: HashMap::new(),
@@ -716,6 +721,37 @@ impl TimelineState {
             self.media_focus = None;
             self.media_focus_id = None;
             self.media_key_burst = None;
+        } else if let Some(sel_oid) = self
+            .media_selection
+            .as_ref()
+            .map(|sel| sel.object_id.clone())
+            && (selection.is_multi() || selection.object.as_deref() != Some(sel_oid.as_str()))
+        {
+            // Deselecting a clip or extending into a multi-selection clears
+            // its part selection so Delete acts on the object selection.
+            self.media_selection = None;
+            if self
+                .media_mark_start
+                .as_ref()
+                .is_some_and(|(id, _)| id == &sel_oid)
+            {
+                self.media_mark_start = None;
+            }
+            if self
+                .media_mark_end
+                .as_ref()
+                .is_some_and(|(id, _)| id == &sel_oid)
+            {
+                self.media_mark_end = None;
+            }
+            if self
+                .media_focus
+                .as_ref()
+                .is_some_and(|focus| focus.object_id == sel_oid)
+            {
+                self.media_focus = None;
+                self.media_focus_id = None;
+            }
         }
         if self.last_synced_selection.slide != selection.slide
             || self.last_synced_selection.layer != selection.layer
@@ -1480,6 +1516,7 @@ fn handle_active_drag(
                     .collect();
                 editor.run_batch(&steps);
                 // A moved bar was a drag, not a click on a part.
+                editor.ui.timeline.media_drag_just_finished = true;
                 cuts::clear_selection_for(editor, &drag.object_id);
                 for (id, _) in &drag.companions {
                     cuts::clear_selection_for(editor, id);
@@ -1496,6 +1533,7 @@ fn handle_active_drag(
             };
             if new_timing != orig_timing {
                 // A moved bar was a drag, not a click on a part.
+                editor.ui.timeline.media_drag_just_finished = true;
                 cuts::clear_selection_for(editor, &drag.object_id);
                 actions.push((
                     "object.update",
@@ -1815,6 +1853,17 @@ fn select_timeline_row(
         editor.toggle_object_group(oid);
     } else if !editor.selection.contains(oid) {
         editor.select_object_group(oid);
+    }
+    if let Some(sel_oid) = editor
+        .ui
+        .timeline
+        .media_selection
+        .as_ref()
+        .map(|sel| sel.object_id.clone())
+        && (editor.selection.is_multi()
+            || editor.selection.object.as_deref() != Some(sel_oid.as_str()))
+    {
+        cuts::clear_selection_for(editor, &sel_oid);
     }
 }
 
@@ -2827,12 +2876,7 @@ fn render_object_rows(
                 cue.at_ms
             };
             let at = if let Some(info) = &cue_info {
-                let file_ms = if at_ms.is_finite() && at_ms > 0.0 {
-                    at_ms.round().min(u64::MAX as f64) as u64
-                } else {
-                    0
-                };
-                let Some(slide_ms) = cuts::cue_slide_ms(info, file_ms) else {
+                let Some(slide_ms) = cuts::cue_slide_ms(info, at_ms) else {
                     continue;
                 };
                 slide_ms.min(duration_ms)
@@ -2881,7 +2925,8 @@ fn render_object_rows(
             ui.scope_id().with(oid),
             Sense::hover(),
         )
-        .on_hover_text(timing_label);
+        .on_hover_text(timing_label.clone());
+        let mut opened_timing_dialog = false;
         if row_response.double_clicked()
             && !on_cue
             && !on_icons
@@ -2890,6 +2935,7 @@ fn render_object_rows(
             })
         {
             crate::timeline_timing::open_timing_dialog(editor);
+            opened_timing_dialog = true;
         }
 
         let left_h_rect = Rect::from_min_max(
@@ -3042,6 +3088,7 @@ fn render_object_rows(
                             editor,
                             oid,
                             edge,
+                            pos,
                             track_rect.min.x,
                             track_width,
                             duration_ms,
@@ -3055,7 +3102,12 @@ fn render_object_rows(
                 if primary_pressed {
                     editor.ui.timeline.clear_bullet_focus(ui.ctx());
                     select_timeline_row(editor, objects, oid, modifiers);
-                    if let Some(removed) = cuts::join_at(editor, oid, pos) {
+                    let plain_single = !modifiers.shift
+                        && !modifiers.command
+                        && !modifiers.ctrl
+                        && editor.selection.object.as_deref() == Some(oid.as_str())
+                        && !editor.selection.is_multi();
+                    if plain_single && let Some(removed) = cuts::join_at(editor, oid, pos) {
                         cuts::select_removed_part(editor, oid, removed);
                     }
                     let companions = move_companions(editor, objects, oid);
@@ -3077,17 +3129,24 @@ fn render_object_rows(
                 if primary_pressed {
                     editor.ui.timeline.clear_bullet_focus(ui.ctx());
                     select_timeline_row(editor, objects, oid, modifiers);
-                    // Clicking a part of a clip selects it too (the
-                    // object stays selected); a drag that actually
+                    // Clicking a part of a clip selects it too (only on a
+                    // plain single-clip selection); a drag that actually
                     // moves the bar clears it again in `handle_active_drag`.
-                    cuts::select_part_at_pointer(
-                        editor,
-                        oid,
-                        pos,
-                        track_rect.min.x,
-                        track_width,
-                        duration_ms,
-                    );
+                    let plain_single = !modifiers.shift
+                        && !modifiers.command
+                        && !modifiers.ctrl
+                        && editor.selection.object.as_deref() == Some(oid.as_str())
+                        && !editor.selection.is_multi();
+                    if plain_single {
+                        cuts::select_part_at_pointer(
+                            editor,
+                            oid,
+                            pos,
+                            track_rect.min.x,
+                            track_width,
+                            duration_ms,
+                        );
+                    }
                     let companions = move_companions(editor, objects, oid);
                     editor.ui.timeline.active_drag = Some(TimelineDrag {
                         op: TimelineDragOp::Move,
@@ -3141,16 +3200,20 @@ fn render_object_rows(
         );
         // Split lines, join marks, the selected part's shading and its
         // edge handles, drawn over the bar (never over its resize ends).
-        cuts::paint_marks(
+        let part_double_clicked = cuts::paint_marks(
             editor,
             ui,
             &bar_painter,
             object,
             bar_rect,
+            &timing_label,
             duration_ms,
             track_width,
             track_rect,
         );
+        if !opened_timing_dialog && part_double_clicked && !on_cue && !on_icons {
+            crate::timeline_timing::open_timing_dialog(editor);
+        }
         if !editor.ui.timeline.expanded_bullets.contains(oid) {
             let (start, end) = editor
                 .ui
@@ -5398,6 +5461,7 @@ pub(crate) fn show_timeline_content(
         word_snap_ms: &word_snap_ms,
         slide_id: &slide_id,
     };
+    editor.ui.timeline.media_drag_just_finished = false;
     handle_active_drag(editor, ui, &drag_ctx, actions);
     cuts::handle_range_drag(editor, ui, &drag_ctx);
     cuts::handle_edge_drag(editor, ui);
