@@ -1768,6 +1768,13 @@ pub(crate) fn check_nested_scrolls(
         }
         let mut seen_clips: Vec<Rect> = Vec::new();
         for clip in &text_clips {
+            // A slide picture's own clip holds slide words, not scrolled interface.
+            if scrolls
+                .iter()
+                .any(|p| p.picture && rect_contains_with_tol(p.rect, *clip, 0.5))
+            {
+                continue;
+            }
             if seen_clips.iter().any(|p| {
                 (p.min.x - clip.min.x).abs() < 0.5
                     && (p.min.y - clip.min.y).abs() < 0.5

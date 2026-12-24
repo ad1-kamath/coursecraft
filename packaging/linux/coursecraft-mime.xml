@@ -4,4 +4,8 @@
     <comment>CourseCraft project</comment>
     <glob pattern="*.ccraft"/>
   </mime-type>
+  <mime-type type="application/x-coursecraft-theme-pack">
+    <comment>CourseCraft theme pack</comment>
+    <glob pattern="*.cctheme"/>
+  </mime-type>
 </mime-info>

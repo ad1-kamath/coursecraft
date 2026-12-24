@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use coursecraft_course::Course;
-use coursecraft_ui_egui::{AiPurpose, Editor, EditorRequest};
+use coursecraft_ui_egui::{AiPurpose, Editor, EditorRequest, PackTarget};
 
 use crate::autosave::Autosaver;
 use crate::control_adapter::has_extension_ignore_ascii_case;
@@ -11,7 +11,7 @@ use crate::files::Project;
 use crate::{
     EditorApp, agents, ai, autosave, crash, export, files, initial_course_and_media,
     into_arc_media, player_bundle, prefs, preview_server, publish, recent_previews,
-    template_library, updates, versions,
+    template_library, theme_library, updates, versions,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -218,6 +218,7 @@ impl EditorApp {
                     .collect(),
             );
         }
+        editor.set_theme_pack_support(config_dir.is_some());
         editor.set_publish_available(player_bundle::has_player());
         editor.set_automation_available(true);
         editor.set_updates_available(true);
@@ -355,6 +356,7 @@ impl EditorApp {
             test_picked_media_file: None,
             #[cfg(test)]
             test_export_media_path: None,
+            theme_packs: theme_library::Jobs::default(),
             #[cfg(test)]
             test_save_as_path: None,
             #[cfg(test)]
@@ -698,6 +700,7 @@ impl EditorApp {
     /// Startup flow: open the file given on the command line (through the normal
     /// open path), or offer to recover a leftover untitled autosave, or stay on welcome screen.
     pub(crate) fn startup(&mut self, initial_path: Option<PathBuf>, blank: bool) {
+        self.scan_theme_packs();
         if let Some(note) = self.config_dir.as_deref().and_then(crash::read_crash_note) {
             self.editor.set_crash_note(Some(note));
         }
@@ -708,6 +711,14 @@ impl EditorApp {
             self.editor.ui.show_welcome = false;
             self.editor.ui.has_loaded_course = true;
             return;
+        }
+        // A theme pack given at launch is shown over the start page.
+        let (pack, initial_path) = match initial_path {
+            Some(path) if theme_library::is_pack_file(&path) => (Some(path), None),
+            other => (None, other),
+        };
+        if let Some(path) = pack {
+            self.initiate_open(path);
         }
         match initial_path {
             Some(path) => {
@@ -932,6 +943,11 @@ impl EditorApp {
     }
 
     pub(crate) fn initiate_open(&mut self, path: PathBuf) {
+        // A theme pack holds a look and no course: show it, leave the project alone.
+        if theme_library::is_pack_file(&path) {
+            self.open_theme_pack_file(path, true);
+            return;
+        }
         if has_extension_ignore_ascii_case(&path, "story") {
             if coursecraft_story::IMPORT_ENABLED {
                 self.import_story_file(&path);
@@ -1378,7 +1394,20 @@ impl EditorApp {
         if self.is_saving() || self.is_blocked_file_request(&req) {
             return;
         }
+        let Some(req) = self.handle_theme_request(req, ctx) else {
+            return;
+        };
         match req {
+            // Handled by `handle_theme_request` above.
+            EditorRequest::PickThemePack
+            | EditorRequest::LoadThemePack { .. }
+            | EditorRequest::SaveThemePack { .. }
+            | EditorRequest::ExportThemePack { .. }
+            | EditorRequest::RenameThemePack { .. }
+            | EditorRequest::DeleteThemePack { .. }
+            | EditorRequest::ShowThemePack { .. }
+            | EditorRequest::RefreshThemePacks
+            | EditorRequest::NewCourseWithThemePack => {}
             EditorRequest::New => self.guard_unsaved(PendingAction::New, ctx),
             EditorRequest::Close => self.guard_unsaved(PendingAction::Close, ctx),
             EditorRequest::Open => self.guard_unsaved(PendingAction::Open, ctx),
@@ -1387,7 +1416,16 @@ impl EditorApp {
                 self.begin_save_as_folder(None);
             }
             EditorRequest::OpenRecent(idx) => {
-                self.guard_unsaved(PendingAction::OpenRecent(idx), ctx);
+                let pack = self
+                    .prefs
+                    .recent
+                    .get(idx)
+                    .is_some_and(|p| theme_library::is_pack_file(Path::new(p)));
+                if pack {
+                    self.perform_open_recent(idx);
+                } else {
+                    self.guard_unsaved(PendingAction::OpenRecent(idx), ctx);
+                }
             }
             EditorRequest::OpenExample(id) => {
                 self.guard_unsaved(PendingAction::OpenExample(id), ctx);
@@ -2001,6 +2039,10 @@ impl EditorApp {
             let path = file.path();
             if coursecraft_format::is_project_folder(path) {
                 self.guard_unsaved(PendingAction::OpenPath(path.to_path_buf()), ctx);
+                continue;
+            }
+            if theme_library::is_pack_file(path) {
+                self.open_theme_pack_file(path.to_path_buf(), true);
                 continue;
             }
             let name = path
@@ -3222,6 +3264,171 @@ impl EditorApp {
         self.prefs.preview_choices_on_hover = enabled;
         self.editor.set_preview_choices_on_hover(enabled);
         self.save_prefs();
+    }
+}
+
+impl EditorApp {
+    /// The theme pack requests; others are handed back.
+    fn handle_theme_request(
+        &mut self,
+        req: EditorRequest,
+        ctx: &egui::Context,
+    ) -> Option<EditorRequest> {
+        match req {
+            EditorRequest::PickThemePack => {
+                if let Some(path) = self.pick_theme_pack_path() {
+                    self.open_theme_pack_file(path, true);
+                }
+            }
+            EditorRequest::LoadThemePack { key } => {
+                if let Some(path) = self.theme_pack_path(&key) {
+                    self.open_theme_pack_file(path, false);
+                }
+            }
+            EditorRequest::SaveThemePack {
+                file_name,
+                bytes,
+                target,
+            } => self.save_theme_pack(&file_name, &bytes, target),
+            EditorRequest::ExportThemePack { key } => self.export_theme_pack(&key),
+            EditorRequest::RenameThemePack { key, name } => {
+                self.change_theme_library(|library| library.rename(&key, &name));
+            }
+            EditorRequest::DeleteThemePack { key } => {
+                self.change_theme_library(|library| library.delete(&key));
+            }
+            EditorRequest::ShowThemePack { key } => {
+                if let Some(path) = self.theme_pack_path(&key)
+                    && let Err(e) = reveal_in_folder(&path)
+                {
+                    self.editor.set_status(e);
+                }
+            }
+            EditorRequest::RefreshThemePacks => self.scan_theme_packs(),
+            EditorRequest::NewCourseWithThemePack => {
+                // Offered on the start page only, where no course is open yet.
+                if !self.editor.has_loaded_course() {
+                    self.execute_pending_action(PendingAction::New, ctx);
+                    self.editor.apply_open_theme_pack();
+                }
+            }
+            other => return Some(other),
+        }
+        None
+    }
+
+    fn pick_theme_pack_path(&mut self) -> Option<PathBuf> {
+        #[cfg(test)]
+        if let Some(path) = self.test_open_path.take() {
+            return Some(path);
+        }
+        files::pick_theme_pack_file()
+    }
+
+    fn pick_theme_pack_save_path(&mut self, file_name: &str) -> Option<PathBuf> {
+        #[cfg(test)]
+        if let Some(path) = self.test_save_as_path.take() {
+            return Some(path);
+        }
+        files::pick_theme_pack_save_file(file_name)
+    }
+
+    /// Read and check a pack away from the interface, then show it.
+    fn open_theme_pack_file(&mut self, path: PathBuf, from_file: bool) {
+        self.theme_packs.open(path, from_file);
+    }
+
+    fn theme_pack_path(&mut self, key: &str) -> Option<PathBuf> {
+        let path = self
+            .config_dir
+            .as_deref()
+            .and_then(|dir| theme_library::pack_path(dir, key));
+        if path.is_none() {
+            self.editor.set_status(coursecraft_ui_egui::tl!(
+                "That theme pack is not in the folder any more."
+            ));
+        }
+        path
+    }
+
+    pub(crate) fn scan_theme_packs(&mut self) {
+        if let Some(dir) = self.config_dir.as_deref() {
+            self.theme_packs.scan(dir);
+        }
+    }
+
+    /// Rename or delete a library file, then look at the folder again.
+    fn change_theme_library(
+        &mut self,
+        change: impl FnOnce(&theme_library::Library<'_>) -> Result<(), String>,
+    ) {
+        let Some(dir) = self.config_dir.as_deref() else {
+            return;
+        };
+        if let Err(e) = change(&self.theme_packs.library(dir)) {
+            self.editor.set_status(e);
+        }
+        self.scan_theme_packs();
+    }
+
+    fn save_theme_pack(&mut self, file_name: &str, bytes: &[u8], target: PackTarget) {
+        let result = match target {
+            PackTarget::Library { replace } => {
+                let Some(dir) = self.config_dir.as_deref() else {
+                    return;
+                };
+                self.theme_packs
+                    .library(dir)
+                    .save(file_name, bytes, replace.as_deref())
+                    .map(|_| ())
+            }
+            PackTarget::File => {
+                let Some(path) = self.pick_theme_pack_save_path(file_name) else {
+                    return;
+                };
+                files::write_atomic(&path, bytes).map_err(|e| e.to_string())
+            }
+        };
+        self.editor.theme_pack_saved(result);
+        self.scan_theme_packs();
+    }
+
+    fn export_theme_pack(&mut self, key: &str) {
+        let Some(from) = self.theme_pack_path(key) else {
+            return;
+        };
+        let Some(to) = self.pick_theme_pack_save_path(key) else {
+            return;
+        };
+        let copied = theme_library::read_bytes(&from)
+            .and_then(|bytes| files::write_atomic(&to, &bytes).map_err(|e| e.to_string()));
+        match copied {
+            Ok(()) => self
+                .editor
+                .set_status(coursecraft_ui_egui::tl!("Theme pack exported")),
+            Err(e) => self.editor.set_status(e),
+        }
+    }
+
+    /// Hand over what the reading and scanning jobs finished, and keep watching the
+    /// folder while "Manage theme packs" is open.
+    pub(crate) fn poll_theme_packs(&mut self, ctx: &egui::Context) {
+        while let Some((read, from_file)) = self.theme_packs.opened() {
+            self.editor.open_theme_pack(read, from_file);
+        }
+        if let Some(entries) = self.theme_packs.scanned() {
+            self.editor.set_theme_pack_library(entries);
+        }
+        if self.editor.theme_pack_manager_open() {
+            let now = ctx.input(|i| i.time);
+            if self.theme_packs.due(now) {
+                self.scan_theme_packs();
+            }
+            ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        }
+        if self.theme_packs.busy() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(30));
+        }
     }
 }
 

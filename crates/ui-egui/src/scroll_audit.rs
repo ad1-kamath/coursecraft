@@ -10,6 +10,8 @@ pub(crate) struct ScrollRecord {
     pub rect: Rect,
     pub vertical: bool,
     pub from_dialog_body: bool,
+    /// Not a scroll viewport: the clip of a slide picture, whose words are slide content.
+    pub picture: bool,
 }
 
 #[cfg(test)]
@@ -39,7 +41,22 @@ pub(crate) fn record_scroll(
             rect,
             vertical,
             from_dialog_body,
+            picture: false,
         });
+    });
+}
+
+/// Record that `rect` on `layer` clips a slide picture in this pass, so the clip is not
+/// read as a scroll viewport.
+#[cfg(test)]
+pub(crate) fn record_picture(ctx: &Context, layer: LayerId, rect: Rect) {
+    record_scroll(ctx, layer, rect, false, false);
+    let id = scrolls_id();
+    ctx.data_mut(|d| {
+        let slot = d.get_temp_mut_or_insert_with(id, || (0_u64, Vec::<ScrollRecord>::new()));
+        if let Some(last) = slot.1.last_mut() {
+            last.picture = true;
+        }
     });
 }
 

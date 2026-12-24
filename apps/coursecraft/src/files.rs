@@ -579,6 +579,12 @@ pub fn open_from(path: &Path) -> Result<LoadedCourse, String> {
     } else {
         let proj = coursecraft_format::open_ccraft_file_io(path).map_err(|e| match e {
             coursecraft_format::OpenCcraftError::Io(io) => format!("Failed to read file: {io}"),
+            coursecraft_format::OpenCcraftError::Format(
+                coursecraft_format::FormatError::ThemePack,
+            ) => coursecraft_ui_egui::tl!(
+                "This is a theme pack, not a course. Open it from Design, Themes, Open theme pack."
+            )
+            .to_owned(),
             coursecraft_format::OpenCcraftError::Format(fe) => damaged(fe.to_string()),
         })?;
         Ok((proj.course, proj.media))
@@ -1562,7 +1568,7 @@ pub fn pick_open_file() -> Option<PathBuf> {
         dialog
             .add_filter(
                 "Projects (*.ccraft, *.json, *.story)",
-                &["ccraft", "json", "story"],
+                &["ccraft", "json", "story", "cctheme"],
             )
             .add_filter(
                 "CourseCraft Project (*.ccraft, *.json)",
@@ -1570,13 +1576,41 @@ pub fn pick_open_file() -> Option<PathBuf> {
             )
             .add_filter("Storyline Project, experimental (*.story)", &["story"])
             .add_filter("SCORM package (*.zip)", &["zip"])
+            .add_filter("Theme pack (*.cctheme)", &["cctheme"])
     } else {
-        dialog.add_filter(
-            "CourseCraft Project (*.ccraft, *.json)",
-            &["ccraft", "json"],
-        )
+        dialog
+            .add_filter(
+                "CourseCraft Project (*.ccraft, *.json)",
+                &["ccraft", "json", "cctheme"],
+            )
+            .add_filter("Theme pack (*.cctheme)", &["cctheme"])
     };
     dialog.pick_file()
+}
+
+/// Open a native file dialog for a theme pack.
+#[cfg(not(target_arch = "wasm32"))]
+#[must_use]
+pub fn pick_theme_pack_file() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .add_filter("Theme pack (*.cctheme)", &["cctheme"])
+        .pick_file()
+}
+
+/// Open a native save dialog for a theme pack, proposing `file_name`.
+#[cfg(not(target_arch = "wasm32"))]
+#[must_use]
+pub fn pick_theme_pack_save_file(file_name: &str) -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .add_filter("Theme pack (*.cctheme)", &["cctheme"])
+        .set_file_name(file_name)
+        .save_file()
+        .map(|mut path| {
+            if !coursecraft_format::is_theme_pack_path(&path) {
+                path.set_extension(coursecraft_format::PACK_EXTENSION);
+            }
+            path
+        })
 }
 
 /// Open a native folder picker to choose a project folder to open.

@@ -4,6 +4,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
+- Theme packs in the editor: Design › Themes opens, saves and manages `.cctheme` files. A pack shows its designs and colour variants and says what will happen before you apply it; saving keeps your course as it is and lists what a pack cannot hold. The desktop keeps your own packs in a library, and the browser editor opens and downloads them.
 - Slide templates from your library, and slides pasted into another course, now bring their layout with them instead of losing it.
 - Engine and command line: a theme pack can now be applied to a course, or previewed first, moving slides to the pack's designs without losing content (`theme.apply_pack`, `theme.pack_preview`).
 - Published courses are smaller: slide masters and designs that no slide uses are left out, with their pictures, video and fonts. Your course file is not changed.

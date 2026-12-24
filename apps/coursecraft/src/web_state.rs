@@ -17,6 +17,16 @@ pub enum WebImportMsg {
     Cancelled,
 }
 
+/// Whether an opened or dropped file is a theme pack: a `.cctheme` name, or a pack
+/// that was given a project's extension.
+#[must_use]
+pub fn is_theme_pack_upload(name: &str, bytes: &[u8]) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".cctheme")
+        || ((lower.ends_with(".ccraft") || lower.ends_with(".zip"))
+            && coursecraft_format::holds_theme_pack(std::io::Cursor::new(bytes)))
+}
+
 /// Whether the browser `beforeunload` guard should warn about unsaved changes.
 #[must_use]
 pub fn should_warn_before_unload(dirty: bool, showing_welcome_without_course: bool) -> bool {

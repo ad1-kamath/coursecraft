@@ -420,7 +420,7 @@ pub fn apply_theme(
     theme: &Theme,
 ) -> std::result::Result<(Course, ThemeReport), RecolorError> {
     let (mut out, report) = coursecraft_course::apply_theme_with(course, theme, redraw_designs)?;
-    super::pack::restamp_clean(&course.masters, &mut out);
+    super::pack::restamp_clean(&super::pack::pack_masters(course), &mut out);
     Ok((out, report))
 }
 

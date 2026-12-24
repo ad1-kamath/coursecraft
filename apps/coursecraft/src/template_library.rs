@@ -111,6 +111,9 @@ pub fn save_template_with_layouts(
         slide.title.clone()
     };
 
+    // The library template is the author's own, not a copy a theme pack may replace.
+    let mut slide = slide.clone();
+    slide.pack.clear();
     let course = Course {
         schema_version: SCHEMA_VERSION,
         build_id: None,
@@ -120,7 +123,7 @@ pub fn save_template_with_layouts(
         variables: Vec::new(),
         scenes: Vec::new(),
         masters: layouts.to_vec(),
-        templates: vec![slide.clone()],
+        templates: vec![slide],
         feedback_layouts: None,
         banks: Vec::new(),
         start_slide: None,

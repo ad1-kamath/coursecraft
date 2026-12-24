@@ -1454,6 +1454,9 @@ pub fn show(
         };
         let more = more.on_hover_text(&more_tip);
         more.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &name));
+        if gallery == Gallery::Themes && std::mem::take(&mut editor.ui.theme_packs.open_list) {
+            egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&more));
+        }
         egui::Popup::menu(&more).show(|ui| {
             let columns = if gallery == Gallery::TableStyles {
                 table_colors(editor).len().max(1)
@@ -1462,6 +1465,17 @@ pub fn show(
             };
             #[allow(clippy::cast_precision_loss)]
             ui.set_max_width(TILE.x * columns as f32 + 2.0 * columns as f32 + 12.0);
+            if gallery == Gallery::Themes {
+                ui.set_min_width(TILE.x * 4.0 + 6.0);
+                ui.set_max_width(TILE.x * 4.0 + 6.0);
+                let p = coursecraft_render::palette(ui.ctx());
+                ui.label(
+                    egui::RichText::new(tl!("Themes"))
+                        .small()
+                        .strong()
+                        .color(p.text_secondary),
+                );
+            }
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = egui::vec2(2.0, 2.0);
                 for (i, t) in tiles.iter().enumerate() {
@@ -1475,6 +1489,9 @@ pub fn show(
                     }
                 }
             });
+            if gallery == Gallery::Themes {
+                crate::theme_packs::list_section(editor, ui);
+            }
         });
     });
     let hovered_index = hovered;

@@ -14,7 +14,7 @@
 | Area | ✅ | 🟡 | ⛔ | 🚫 / — |
 |---|---|---|---|---|
 | Project and file | 12 | 2 | 0 | 2 |
-| Structure: scenes, slides, masters | 20 | 0 | 0 | 0 |
+| Structure: scenes, slides, masters | 21 | 0 | 0 | 0 |
 | Text | 25 | 2 | 0 | 0 |
 | Shapes, pictures and buttons | 35 | 0 | 0 | 0 |
 | Media | 20 | 0 | 1 | 1 |
@@ -25,7 +25,7 @@
 | Editor shell and panels | 30 | 1 | 0 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **253** | **7** | **3** | **11** |
+| **Total** | **254** | **7** | **3** | **11** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -74,6 +74,7 @@ Counted from the tables below; recount when a row changes.
 | Swipe gestures (prev/next) | Properties › Slide › Player on this slide (Swipe Previous / Swipe Next, Course default / On / Off) through `slide.set_player_overrides`; Course settings › Player has "Swipe to navigate" (`course.set_player {swipe_to_navigate}`) | ✅ | — |
 | Focus order | Home › Slide › Focus Order window (`focus_order.rs`): the slide's Tab order from `coursecraft_render::focus_order_candidates`, Move Up/Down or drag inside a layer section (base first), Reset to default order; OK writes 1..n as one undo step. Text and pictures are not listed: the player reads them in drawing order, not `focus_order` (gap, not counted) | ✅ | — |
 | Themes: colours, fonts, gallery | Design › Themes applies eight complete colour sets to the whole course in one undo step (`theme.apply`: objects, text and states using the old theme follow, and hard-to-read text is corrected). Properties › Course › Theme (and the Theme dialog, kept for `--window theme` snapshots) edits 12 grouped slots with swatches, hex fields, eyedroppers, automatic values for optional slots, and recolour counts (`theme.set_color_slot`). Contrast checks cover the secondary text and background pair and link colours. Design › Fonts ▾ offers font pairs and Create New Theme Fonts… | ✅ | M100 |
+| Theme packs (a look in one `.cctheme` file) | Design › Themes, opened list: **Theme packs** and Open theme pack…, Save theme as pack…, Manage theme packs… (`theme_packs.rs`). The pack dialog shows designs, colour variants and what will happen before Apply (`theme.apply_pack`, one undo step); File › Open, drop, launch and recent show the same dialog. The desktop keeps a library folder; the browser opens and downloads files | ✅ | M110 |
 
 ## Text
 

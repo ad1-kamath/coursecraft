@@ -79,6 +79,7 @@ enum EntryTarget {
     Design {
         design: String,
     },
+    ThemePack(crate::theme_packs::Action),
 }
 
 #[derive(Clone, Copy)]
@@ -937,10 +938,73 @@ fn push_design_entries(
     }
 }
 
+/// The theme pack actions, and one entry for each installed pack.
+fn push_theme_pack_entries(editor: &Editor, entries: &mut Vec<SearchEntry>) {
+    use crate::theme_packs::Action;
+    let state = &editor.ui.theme_packs;
+    if !state.files_available {
+        return;
+    }
+    let mut actions = vec![
+        (
+            "theme_pack:open".to_owned(),
+            tl!("Open theme pack…").to_owned(),
+            "Open theme pack…".to_owned(),
+            Action::Open,
+        ),
+        (
+            "theme_pack:save".to_owned(),
+            tl!("Save theme as pack…").to_owned(),
+            "Save theme as pack…".to_owned(),
+            Action::Save,
+        ),
+    ];
+    if state.library_available {
+        actions.push((
+            "theme_pack:manage".to_owned(),
+            tl!("Manage theme packs…").to_owned(),
+            "Manage theme packs…".to_owned(),
+            Action::Manage,
+        ));
+    }
+    for entry in state.library.iter().filter(|e| e.damaged.is_none()) {
+        let english = format!("Apply theme pack: {}", entry.name);
+        let label = crate::i18n::translate_with(
+            "Apply theme pack: {name}",
+            &[("name", &crate::i18n::ltr(&entry.name))],
+        );
+        actions.push((
+            format!("theme_pack:apply:{}", entry.key),
+            label,
+            english,
+            Action::Apply(entry.key.clone()),
+        ));
+    }
+    for (id, label, english_label, action) in actions {
+        let recent_rank = editor.recent_commands().iter().position(|r| r == &id);
+        entries.push(SearchEntry {
+            synonyms: String::new(),
+            id,
+            label,
+            english_label,
+            category: format!("{} › {}", tl!("Design"), tl!("Themes")),
+            english_category: "Design › Themes".to_owned(),
+            help: String::new(),
+            english_help: "",
+            shortcut: None,
+            target: EntryTarget::ThemePack(action),
+            disabled_reason: None,
+            recent_rank,
+            is_common: false,
+        });
+    }
+}
+
 fn build_results(editor: &mut Editor, query: &str) -> Vec<ScoredEntry> {
     let designs = crate::design_gallery::choices(editor);
     let mut entries = collect_entries(editor);
     push_design_entries(editor, designs, &mut entries);
+    push_theme_pack_entries(editor, &mut entries);
     let query_lc = query.trim().to_lowercase();
     let mut scored: Vec<ScoredEntry> = entries
         .into_iter()
@@ -1040,6 +1104,9 @@ fn execute_entry(
             editor.ui.scroll_to_object = Some(object_id.clone());
             ctx.request_repaint();
             record = false;
+        }
+        EntryTarget::ThemePack(action) => {
+            crate::theme_packs::run_action(editor, action, requests);
         }
         EntryTarget::Design { design } => {
             crate::slides::apply_layout(editor, design);

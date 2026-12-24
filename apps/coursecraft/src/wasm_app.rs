@@ -205,6 +205,8 @@ pub(crate) fn run_main() {
         editor.set_low_memory_device(low_memory);
         editor.set_media(media);
         editor.set_publish_available(player_bundle::has_player());
+        // Pack files can be opened and downloaded; there is no library folder.
+        editor.set_theme_pack_support(false);
         editor.set_preview_device(web_preview_device());
         editor.ui.prefs.show_off_slide_objects = web_sys::window()
             .and_then(|window| window.local_storage().ok().flatten())
@@ -391,7 +393,7 @@ impl EditorApp {
                     let file = rfd::AsyncFileDialog::new()
                         .add_filter(
                             "CourseCraft Project (*.ccraft, *.json)",
-                            &["ccraft", "json"],
+                            &["ccraft", "json", "cctheme"],
                         )
                         .pick_file()
                         .await;
@@ -501,6 +503,12 @@ impl EditorApp {
     }
 
     pub(crate) fn open_web_project_bytes(&mut self, name: &str, bytes: &[u8]) {
+        // A theme pack holds a look and no course: show it, leave the course alone.
+        if web_state::is_theme_pack_upload(name, bytes) {
+            self.editor
+                .open_theme_pack(coursecraft_ui_egui::load_pack(bytes), true);
+            return;
+        }
         let lower = name.to_ascii_lowercase();
         if lower.ends_with(".ccraft") {
             match coursecraft_format::open_project(bytes) {

@@ -39,11 +39,13 @@ use crate::delta::{
     CourseDelta, CourseHeaderPatch, CourseHeaderSnapshot, SlideDelta, SlideLoc, UndoScope,
     slide_at, slide_at_mut,
 };
+mod pack_build;
 pub use commands::{
     BuiltinDesignInfo, apply_count as feedback_apply_count, apply_theme, builtin_design_list,
     builtin_design_probe, prepare_pack_media, registry,
 };
 pub(crate) use commands::{pack_masters, restamp_clean};
+pub use pack_build::{BuiltPack, LeftOut, PackChoice, build_theme_pack, pack_colors};
 
 /// Undo steps kept per session.
 pub const MAX_HISTORY: usize = 200;
@@ -1222,6 +1224,8 @@ mod m110_s3_tests;
 mod m110_s4_tests;
 #[cfg(test)]
 mod m110_s7_tests;
+#[cfg(test)]
+mod m110_s8_tests;
 #[cfg(test)]
 mod m27_all_commands_undo_tests;
 #[cfg(test)]

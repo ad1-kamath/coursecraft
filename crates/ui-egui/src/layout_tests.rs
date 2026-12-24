@@ -347,6 +347,8 @@ fn layout_sweep_sees_dialogs_as_windows() {
                 | "command-search"
                 // A panel under the ribbon, not a dialog window.
                 | "slide-designs"
+                // The opened Themes list is a popup, not a dialog window.
+                | "themes-list"
                 | "coach-1"
                 | "coach-2"
                 | "coach-3"

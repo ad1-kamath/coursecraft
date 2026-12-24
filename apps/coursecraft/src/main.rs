@@ -61,6 +61,8 @@ pub mod system_info;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod template_library;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod theme_library;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod updates;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod versions;
@@ -97,6 +99,8 @@ mod bughunt_m25_versions;
 mod files_tests;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod issue44_window_tests;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod m110_s8_tests;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod m27_files_ui_tests;
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -270,6 +274,9 @@ pub(crate) struct EditorApp {
     /// Where Export Media saves in tests instead of opening a native dialog.
     #[cfg(all(test, not(target_arch = "wasm32")))]
     pub(crate) test_export_media_path: Option<PathBuf>,
+    /// Theme pack files being read and the library folder being listed.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) theme_packs: theme_library::Jobs,
     /// A file returned by Save As in tests instead of opening a native dialog.
     #[cfg(all(test, not(target_arch = "wasm32")))]
     pub(crate) test_save_as_path: Option<PathBuf>,
@@ -914,6 +921,8 @@ impl EditorApp {
             self.poll_export(ui.ctx());
             self.poll_export_review(ui.ctx());
             self.poll_scorm_import(ui.ctx());
+            #[cfg(not(target_arch = "wasm32"))]
+            self.poll_theme_packs(ui.ctx());
             self.poll_system_fonts(ui.ctx());
             self.poll_system_voices();
             #[cfg(not(target_arch = "wasm32"))]
@@ -1268,6 +1277,9 @@ impl EditorApp {
             }
 
             for req in _requests {
+                let Some(req) = self.handle_web_theme_request(req, ui.ctx()) else {
+                    continue;
+                };
                 if self.web_unsaved.pending.is_some()
                     && matches!(
                         req,
@@ -1761,6 +1773,57 @@ pub(crate) fn into_arc_media(media: Vec<(String, Vec<u8>)>) -> Vec<(String, std:
 
 #[cfg(target_arch = "wasm32")]
 impl EditorApp {
+    /// The theme pack requests of the browser editor; others are handed back.
+    fn handle_web_theme_request(
+        &mut self,
+        req: EditorRequest,
+        ctx: &egui::Context,
+    ) -> Option<EditorRequest> {
+        match req {
+            EditorRequest::PickThemePack => {
+                let tx = self.project_open_tx.clone();
+                let ctx = ctx.clone();
+                wasm_bindgen_futures::spawn_local(async move {
+                    let file = rfd::AsyncFileDialog::new()
+                        .add_filter("Theme pack (*.cctheme)", &["cctheme"])
+                        .pick_file()
+                        .await;
+                    if let Some(file) = file {
+                        let name = file.file_name();
+                        let bytes = file.read().await;
+                        let _ = tx.send((name, bytes));
+                        ctx.request_repaint();
+                    }
+                });
+                None
+            }
+            EditorRequest::SaveThemePack {
+                file_name, bytes, ..
+            } => {
+                let result =
+                    wasm_app::web_download_bytes(&file_name, &bytes, "application/octet-stream");
+                self.editor.theme_pack_saved(result);
+                None
+            }
+            EditorRequest::NewCourseWithThemePack => {
+                // Offered on the start page only, where no course is open yet.
+                if !self.editor.has_loaded_course() {
+                    self.execute_web_pending_action(web_state::WebPendingAction::New, ctx);
+                    self.editor.apply_open_theme_pack();
+                }
+                None
+            }
+            // There is no library folder in the browser.
+            EditorRequest::LoadThemePack { .. }
+            | EditorRequest::ExportThemePack { .. }
+            | EditorRequest::RenameThemePack { .. }
+            | EditorRequest::DeleteThemePack { .. }
+            | EditorRequest::ShowThemePack { .. }
+            | EditorRequest::RefreshThemePacks => None,
+            other => Some(other),
+        }
+    }
+
     /// Drain completed browser file-picker and drag-and-drop channels.
     fn drain_web_channels(&mut self) {
         while let Ok((name, bytes)) = self.project_open_rx.try_recv() {
@@ -1800,6 +1863,11 @@ impl EditorApp {
             else {
                 continue;
             };
+            // A theme pack replaces nothing, so it needs no unsaved-changes prompt.
+            if web_state::is_theme_pack_upload(&name, &bytes) {
+                self.open_web_project_bytes(&name, &bytes);
+                continue;
+            }
             let lower = name.to_ascii_lowercase();
             if lower.ends_with(".ccraft") {
                 if let Some((name, bytes)) = self.web_unsaved.request_dropped_or_run(

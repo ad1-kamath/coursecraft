@@ -2,7 +2,7 @@
 //! `theme.json`. A pack is read as hostile, with tighter limits than a course.
 
 use std::collections::HashSet;
-use std::io::{Cursor, Write as _};
+use std::io::{Cursor, Read, Seek, Write as _};
 use std::path::Path;
 
 use coursecraft_course::{
@@ -75,6 +75,14 @@ pub fn is_theme_pack_path(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case(PACK_EXTENSION))
+}
+
+/// Whether the archive `reader` holds a theme pack, whatever its file is called. Only
+/// the list of entries is read.
+#[must_use]
+pub fn holds_theme_pack(reader: impl Read + Seek) -> bool {
+    zip::ZipArchive::new(reader)
+        .is_ok_and(|zip| zip.index_for_name(PACK_DESCRIPTION_FILE).is_some())
 }
 
 /// A new stable pack id: letters, digits and `-`.

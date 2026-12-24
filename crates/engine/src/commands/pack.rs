@@ -49,25 +49,26 @@ fn is_clean(master: &Slide) -> bool {
     origin(master).is_some_and(|(_, _, print)| print == print_of(master))
 }
 
-/// The masters to hand to [`restamp_clean`], taken before a course-wide change: none
-/// when the course holds nothing from a theme pack.
+/// The masters and templates to hand to [`restamp_clean`], taken before a course-wide
+/// change: none when the course holds nothing from a theme pack.
 pub(crate) fn pack_masters(course: &Course) -> Vec<Slide> {
-    if course.masters.iter().all(|m| m.pack.is_empty()) {
+    let stamped = || course.masters.iter().chain(&course.templates);
+    if stamped().all(|m| m.pack.is_empty()) {
         Vec::new()
     } else {
-        course.masters.clone()
+        stamped().filter(|m| !m.pack.is_empty()).cloned().collect()
     }
 }
 
-/// After a change that recolours or rescales the whole course, keep the pack masters the
-/// author had not edited counting as not edited.
+/// After a change that recolours or rescales the whole course, keep the pack masters and
+/// templates the author had not edited counting as not edited.
 pub(crate) fn restamp_clean(before: &[Slide], after: &mut Course) {
     let clean: HashSet<&str> = before
         .iter()
         .filter(|m| !m.pack.is_empty() && is_clean(m))
         .map(|m| m.id.as_str())
         .collect();
-    for master in &mut after.masters {
+    for master in after.masters.iter_mut().chain(&mut after.templates) {
         if clean.contains(master.id.as_str())
             && let Some((pack, source, _)) = origin(master)
         {
@@ -87,6 +88,9 @@ struct Report {
     updated: Vec<String>,
     edited: Vec<String>,
     removed: Vec<String>,
+    templates_added: Vec<String>,
+    templates_updated: Vec<String>,
+    templates_edited: Vec<String>,
     fonts_added: Vec<String>,
     fonts_missing: Vec<String>,
     fitted_inside: Vec<String>,
@@ -109,6 +113,9 @@ impl Report {
             "designs_updated": self.updated,
             "designs_kept_edited": self.edited,
             "designs_removed": self.removed,
+            "templates_added": self.templates_added,
+            "templates_updated": self.templates_updated,
+            "templates_kept_edited": self.templates_edited,
             "fonts_added": self.fonts_added,
             "fonts_missing": self.fonts_missing,
             "fitted_inside": self.fitted_inside,
@@ -160,6 +167,7 @@ struct Request {
     pack: Course,
     variant: Option<String>,
     designs: bool,
+    templates: bool,
     sizes: BTreeMap<String, f32>,
 }
 
@@ -187,6 +195,7 @@ fn read_request(cmd: &str, p: &Json) -> Result<Request> {
         pack,
         variant: opt(cmd, p, "variant")?,
         designs: opt(cmd, p, "designs")?.unwrap_or(true),
+        templates: opt(cmd, p, "templates")?.unwrap_or(true),
         sizes: natural_sizes(cmd, p)?,
     })
 }
@@ -460,6 +469,8 @@ struct Brought {
     all: HashSet<String>,
     /// The pack's first slide master.
     main: Option<String>,
+    /// The course id of each of the pack's masters, by its id in the pack.
+    ids: HashMap<String, String>,
 }
 
 /// Add the pack's slide masters and designs, or update the ones this pack brought before.
@@ -500,6 +511,7 @@ fn bring_masters(
         layouts: Vec::new(),
         all: HashSet::new(),
         main: None,
+        ids: HashMap::new(),
     };
     let mut new_families: Vec<Slide> = Vec::new();
     let mut new_layouts: Vec<Slide> = Vec::new();
@@ -565,7 +577,97 @@ fn bring_masters(
     }
     // In front, so that the pack's slide master is the one new slides and designs use.
     course.masters.splice(0..0, new_families);
+    brought.ids = ids
+        .into_iter()
+        .map(|(source, id)| (source.to_owned(), id))
+        .collect();
     Ok(brought)
+}
+
+// ---------------------------------------------------------------- bringing templates in
+
+/// Point a template's references to its own slide id at its new one.
+fn rename_self(value: &mut Json, old: &str, new: &str) {
+    match value {
+        Json::Array(items) => items.iter_mut().for_each(|v| rename_self(v, old, new)),
+        Json::Object(map) => {
+            for (key, child) in map {
+                if key == "slide" && child.as_str() == Some(old) {
+                    *child = json!(new);
+                } else if key == "target" && child.get("id").and_then(Json::as_str) == Some(old) {
+                    *child = json!({ "id": new });
+                } else {
+                    rename_self(child, old, new);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Add the pack's slide templates on the designs it brought, or update the ones this pack
+/// brought before. `clean` holds the templates the author had not changed.
+fn bring_templates(
+    course: &mut Course,
+    pack: &Course,
+    pack_id: &str,
+    brought: &Brought,
+    clean: &HashSet<String>,
+    report: &mut Report,
+) -> Result<()> {
+    if pack.templates.is_empty() {
+        return Ok(());
+    }
+    let mut sources = pack.templates.clone();
+    let source_ids: Vec<String> = sources.iter().map(|t| t.id.clone()).collect();
+    bring_text_styles(course, pack, &mut sources)?;
+    let existing: HashMap<String, usize> = course
+        .templates
+        .iter()
+        .enumerate()
+        .filter_map(|(i, t)| {
+            let (pack, source, _) = origin(t)?;
+            (pack == pack_id).then(|| (source.to_owned(), i))
+        })
+        .collect();
+    let mut taken: BTreeSet<String> = course.taken_slide_ids().map(str::to_owned).collect();
+    for (mut template, source) in sources.into_iter().zip(&source_ids) {
+        let found = existing.get(source).copied();
+        let id = match found.and_then(|i| course.templates.get(i)) {
+            Some(t) => t.id.clone(),
+            None => free_id(source, &mut taken),
+        };
+        template.uid.clear();
+        template.pack.clear();
+        template.master = template
+            .master
+            .take()
+            .and_then(|m| brought.ids.get(&m).cloned());
+        if id != *source {
+            let failed =
+                |e: serde_json::Error| EngineError::Invalid(format!("theme pack template: {e}"));
+            let mut value = serde_json::to_value(&template).map_err(failed)?;
+            rename_self(&mut value, source, &id);
+            template = serde_json::from_value(value).map_err(failed)?;
+        }
+        template.id.clone_from(&id);
+        stamp(&mut template, pack_id, source);
+        let Some(current) = found.and_then(|i| course.templates.get_mut(i)) else {
+            report.templates_added.push(id);
+            course.templates.push(template);
+            continue;
+        };
+        if print_of(current) == print_of(&template) && current.master == template.master {
+            current.pack = template.pack;
+        } else if clean.contains(&current.id) {
+            template.uid.clone_from(&current.uid);
+            *current = template;
+            report.templates_updated.push(id);
+        } else {
+            report.templates_edited.push(id);
+        }
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------- moving slides
@@ -809,6 +911,7 @@ fn plan(course: &Course, was_valid: bool, cmd: &str, p: &Json) -> Result<(Course
     let clean: HashSet<String> = course
         .masters
         .iter()
+        .chain(&course.templates)
         .filter(|m| !m.pack.is_empty() && is_clean(m))
         .map(|m| m.id.clone())
         .collect();
@@ -846,6 +949,18 @@ fn plan(course: &Course, was_valid: bool, cmd: &str, p: &Json) -> Result<(Course
             &mut report,
         )?;
         out = work.course;
+        // Moving its own templates is not the author editing them.
+        for template in &mut out.templates {
+            if clean.contains(&template.id)
+                && let Some((from, source, _)) = origin(template)
+            {
+                let (from, source) = (from.to_owned(), source.to_owned());
+                stamp(template, &from, &source);
+            }
+        }
+        if request.templates {
+            bring_templates(&mut out, &pack, &pack_id, &brought, &clean, &mut report)?;
+        }
         remove_unused(&mut out, &brought, &removable, &mut report);
     }
     if was_valid && let Some(issue) = out.first_error() {

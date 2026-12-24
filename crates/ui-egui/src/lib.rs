@@ -127,6 +127,9 @@ mod m96_states_ui_tests;
 pub mod media_library;
 mod media_store;
 pub use media_store::MediaStore;
+pub use theme_packs::{
+    LoadedPack, PackTarget, ThemePackEntry, load_pack, pack_error_words, pack_file_name,
+};
 pub mod audio_editor;
 pub mod captions_editor;
 pub mod focus_order;
@@ -172,6 +175,7 @@ pub mod text_format;
 pub mod text_styles_ui;
 pub mod text_units;
 pub mod theme_dialog;
+pub mod theme_packs;
 pub mod timeline;
 pub mod timeline_bars;
 pub mod timeline_menu;
@@ -471,6 +475,8 @@ mod m110_s4_tests;
 mod m110_s5_tests;
 #[cfg(test)]
 mod m110_s7_tests;
+#[cfg(test)]
+mod m110_s8_tests;
 #[cfg(test)]
 mod m42_course_map_tests;
 #[cfg(test)]
@@ -1532,6 +1538,7 @@ impl Editor {
             .is_running()
             .then(|| std::mem::take(&mut self.ui.course.document));
         self.ui.course = CourseUiState::default();
+        self.ui.theme_packs.course_replaced();
         if let Some(doc) = running_doc {
             self.ui.course.document = doc;
         }
@@ -1614,6 +1621,20 @@ impl Editor {
     /// Configure whether the welcome screen mode is active.
     pub fn set_welcome(&mut self, welcome: bool) {
         self.ui.show_welcome = welcome;
+    }
+
+    /// Whether a course is open, rather than only the blank one behind the start page.
+    #[must_use]
+    pub fn has_loaded_course(&self) -> bool {
+        self.ui.has_loaded_course
+    }
+
+    /// Something that differs between runs, for a new pack's id.
+    fn theme_pack_seed(&self) -> u64 {
+        use std::hash::{BuildHasher, Hasher};
+        std::collections::hash_map::RandomState::new()
+            .build_hasher()
+            .finish()
     }
 
     /// True when the welcome screen mode is active.
@@ -5893,6 +5914,7 @@ impl Editor {
                 });
         }
         if self.ui.show_welcome {
+            theme_packs::show(self, ui.ctx(), &mut requests);
             shortcuts::show_shortcuts_dialog(self, ui.ctx());
             report::show_report_windows(self, ui.ctx(), &mut requests);
             translation::show_translation_windows(self, ui.ctx(), &mut requests);
@@ -6192,6 +6214,7 @@ impl Editor {
         }
         // Before the hover preview's end of pass, so a hovered design stays.
         design_gallery::show(self, ui.ctx());
+        theme_packs::show(self, ui.ctx(), &mut requests);
         self.ui.hover_preview.end_pass(ui.ctx());
         self.ui.states.clear_stale_hovered_state_preview(ui.ctx());
         self.sync_drag_preview(ui.ctx());

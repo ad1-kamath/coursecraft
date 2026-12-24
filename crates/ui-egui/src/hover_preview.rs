@@ -22,6 +22,11 @@ pub enum HoverTarget {
         index: usize,
         theme: Box<Theme>,
     },
+    /// An installed theme pack's colours and fonts.
+    PackTheme {
+        key: String,
+        theme: Box<Theme>,
+    },
     ThemeFonts {
         heading: String,
         body: String,
@@ -44,6 +49,7 @@ pub enum HoverTarget {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum HoverPreviewKey {
     Theme(usize),
+    PackTheme(String),
     ThemeFonts {
         heading: String,
         body: String,
@@ -62,6 +68,7 @@ impl HoverTarget {
     pub fn key(&self) -> HoverPreviewKey {
         match self {
             Self::Theme { index, .. } => HoverPreviewKey::Theme(*index),
+            Self::PackTheme { key, .. } => HoverPreviewKey::PackTheme(key.clone()),
             Self::ThemeFonts { heading, body } => HoverPreviewKey::ThemeFonts {
                 heading: heading.clone(),
                 body: body.clone(),
@@ -122,7 +129,9 @@ struct ThemedCache {
 /// The theme a hovered theme or font pair would set.
 fn hovered_theme(current: &Theme, target: &HoverTarget) -> Option<Theme> {
     match target {
-        HoverTarget::Theme { theme, .. } => Some(theme.as_ref().clone()),
+        HoverTarget::Theme { theme, .. } | HoverTarget::PackTheme { theme, .. } => {
+            Some(theme.as_ref().clone())
+        }
         HoverTarget::ThemeFonts { heading, body } => {
             // The same values picking the pair sends.
             let params = crate::theme_dialog::font_pair_params(heading, body);

@@ -289,6 +289,30 @@ pub const WINDOWS: &[WindowSpec] = &[
     window!("slide-designs", "Slide designs", |e| {
         crate::design_gallery::open(e, None);
     }),
+    window!("themes-list", "Theme packs", |e| {
+        crate::theme_packs::open_sample(e, crate::theme_packs::Sample::List);
+    }),
+    window!("theme-pack", "Theme pack", |e| {
+        crate::theme_packs::open_sample(e, crate::theme_packs::Sample::Pack);
+    }),
+    window!("theme-pack-long", "What will happen", |e| {
+        crate::theme_packs::open_sample(e, crate::theme_packs::Sample::Long);
+    }),
+    window!("theme-pack-missing-font", "Theme pack", |e| {
+        crate::theme_packs::open_sample(e, crate::theme_packs::Sample::MissingFont);
+    }),
+    window!("theme-pack-error", "Theme pack problem", |e| {
+        crate::theme_packs::open_sample(e, crate::theme_packs::Sample::Error);
+    }),
+    window!("theme-pack-save", "Save theme as pack", |e| {
+        crate::theme_packs::open_sample(e, crate::theme_packs::Sample::Save);
+    }),
+    window!("theme-pack-manager", "Manage theme packs", |e| {
+        crate::theme_packs::open_sample(e, crate::theme_packs::Sample::Manager);
+    }),
+    window!("theme-pack-delete", "Delete theme pack", |e| {
+        crate::theme_packs::open_sample(e, crate::theme_packs::Sample::Delete);
+    }),
     window!("web", "Insert web object", |e| e.ui.show_web_window = true),
     window!("outline", "Slides from outline", |e| e
         .open_outline_dialog()),

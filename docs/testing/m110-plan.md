@@ -60,7 +60,7 @@ word, a picture or a trigger. Second part of 0.20.0, after M109. Approved by the
 | s5 ✓ | Slide designs gallery in Design and in New Slide: preview on the slide, several slides at once, disabled ones with their reason, keyboard and screen reader |
 | s6 ✓ | Pack file: description, reading, writing, checker with limits; unused designs left out when publishing |
 | s7 ✓ | Apply a pack to a course: matching designs, no duplicates, ids, media and fonts; templates bring their design with them |
-| s8 | Save a course's look as a pack, a pack library on desktop, import, export and delete; on the web, open and save a pack file |
+| s8 ✓ | Save a course's look as a pack, a pack library on desktop, import, export and delete; on the web, open and save a pack file |
 | s9 | Six built-in packs, each with colour variants, a font pair and its own background and decoration |
 | s10 | Command line and MCP commands, docs, a sample course, browser check of a designed course |
 | s11 | Break-it hunt |

@@ -63,6 +63,11 @@ Root: HKA; Subkey: "Software\Classes\.ccraft\OpenWithProgids"; ValueType: string
 Root: HKA; Subkey: "Software\Classes\CourseCraft.Project"; ValueType: string; ValueName: ""; ValueData: "CourseCraft project"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\CourseCraft.Project\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\coursecraft.exe,0"
 Root: HKA; Subkey: "Software\Classes\CourseCraft.Project\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\coursecraft.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\.cctheme"; ValueType: string; ValueName: ""; ValueData: "CourseCraft.ThemePack"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\.cctheme\OpenWithProgids"; ValueType: string; ValueName: "CourseCraft.ThemePack"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\CourseCraft.ThemePack"; ValueType: string; ValueName: ""; ValueData: "CourseCraft theme pack"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\CourseCraft.ThemePack\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\coursecraft.exe,0"
+Root: HKA; Subkey: "Software\Classes\CourseCraft.ThemePack\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\coursecraft.exe"" ""%1"""
 
 [Run]
 Filename: "{app}\coursecraft.exe"; Description: "{cm:LaunchProgram,CourseCraft}"; Flags: nowait postinstall skipifsilent

@@ -957,6 +957,8 @@ impl Default for CourseUiState {
 /// live in `course: CourseUiState` (exposed via [`std::ops::Deref`] and
 /// [`std::ops::DerefMut`]).
 pub struct UiState {
+    /// Theme pack windows and the library list; kept when another course opens.
+    pub theme_packs: crate::theme_packs::ThemePacksState,
     /// Per-project UI state, reset on [`crate::Editor::replace_course`].
     pub course: CourseUiState,
 
@@ -1092,6 +1094,7 @@ pub struct UiState {
 impl Default for UiState {
     fn default() -> Self {
         Self {
+            theme_packs: Default::default(),
             course: CourseUiState::default(),
             prefs: preferences::PrefsState::default(),
             ai: AiSettingsState::default(),

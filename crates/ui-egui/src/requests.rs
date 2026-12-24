@@ -268,6 +268,40 @@ pub enum EditorRequest {
     DeleteLibraryTemplate {
         id: String,
     },
+    /// Choose a theme pack file; answer with [`crate::Editor::open_theme_pack`].
+    PickThemePack,
+    /// Read the library pack `key`; answer with [`crate::Editor::open_theme_pack`].
+    LoadThemePack {
+        key: String,
+    },
+    /// Write a theme pack into the library folder or to a file.
+    SaveThemePack {
+        file_name: String,
+        bytes: Vec<u8>,
+        target: crate::theme_packs::PackTarget,
+    },
+    /// Copy the library pack `key` to a file the author chooses.
+    ExportThemePack {
+        key: String,
+    },
+    /// Change the name inside the library pack `key`.
+    RenameThemePack {
+        key: String,
+        name: String,
+    },
+    /// Remove the library pack `key`.
+    DeleteThemePack {
+        key: String,
+    },
+    /// Show the library pack `key` in the system's file browser.
+    ShowThemePack {
+        key: String,
+    },
+    /// Look at the library folder again.
+    RefreshThemePacks,
+    /// Start a new course and apply the open theme pack to it
+    /// ([`crate::Editor::apply_open_theme_pack`]).
+    NewCourseWithThemePack,
     OpenExample(ExampleId),
     OpenTemplate(TemplateId),
     /// Send a chat request with the values in the AI Settings dialog.

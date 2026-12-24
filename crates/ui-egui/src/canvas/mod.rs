@@ -2068,6 +2068,7 @@ fn build_hover_override<'a>(
     match target {
         // Drawn from `HoverPreviewState::themed_course` instead.
         HoverTarget::Theme { .. }
+        | HoverTarget::PackTheme { .. }
         | HoverTarget::ThemeFonts { .. }
         | HoverTarget::SlideDesign { .. } => {}
         HoverTarget::TextStyle { style_id, objects } => {

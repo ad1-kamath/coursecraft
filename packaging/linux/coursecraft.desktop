@@ -6,5 +6,5 @@ Exec=coursecraft %F
 Icon=coursecraft
 Terminal=false
 Categories=Education;Office;
-MimeType=application/x-coursecraft-project;
+MimeType=application/x-coursecraft-project;application/x-coursecraft-theme-pack;
 StartupWMClass=coursecraft

@@ -538,7 +538,10 @@ pub(crate) fn choices(editor: &mut Editor) -> Vec<(DesignEntry, Option<String>)>
 }
 
 /// The sample slide of `layout`: its text places filled with short words.
-fn sample(probe: &Course, layout: &str) -> Option<(Slide, Vec<coursecraft_course::Rect>)> {
+pub(crate) fn sample(
+    probe: &Course,
+    layout: &str,
+) -> Option<(Slide, Vec<coursecraft_course::Rect>)> {
     let mut slide = probe.master(layout)?.clone();
     let mut pictures = Vec::new();
     let mut objects: Vec<Object> = Vec::new();
@@ -652,7 +655,7 @@ fn thumbnail(
 }
 
 /// The slide-shaped box inside `area`.
-fn slide_box(area: Rect, size: coursecraft_course::Size) -> Rect {
+pub(crate) fn slide_box(area: Rect, size: coursecraft_course::Size) -> Rect {
     let ratio = size.w.max(1) as f32 / size.h.max(1) as f32;
     let mut w = area.width();
     let mut h = w / ratio;
@@ -663,7 +666,7 @@ fn slide_box(area: Rect, size: coursecraft_course::Size) -> Rect {
     Rect::from_center_size(area.center(), vec2(w.max(1.0), h.max(1.0)))
 }
 
-fn picture_mark(painter: &egui::Painter, rect: Rect, color: Color32) {
+pub(crate) fn picture_mark(painter: &egui::Painter, rect: Rect, color: Color32) {
     let s = (rect.width().min(rect.height()) * 0.5).clamp(6.0, 22.0);
     let r = Rect::from_center_size(rect.center(), vec2(s, s * 0.8));
     let line = Stroke::new(1.2, color);

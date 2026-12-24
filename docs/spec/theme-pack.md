@@ -64,7 +64,7 @@ Writing is deterministic (the same pack gives the same bytes), writes only media
 
 ## Applying a pack
 
-`theme.apply_pack {description, course, variant?, designs?, sizes?}` applies a pack to the open course in one undo step. The caller reads and checks the file; `description` is `theme.json` and `course` is the pack's course part. `theme.pack_preview` takes the same and returns the same report without changing anything. The engine checks the pack again and refuses one with errors. If the course was valid and the result would not be, the command is refused and nothing changes.
+`theme.apply_pack {description, course, variant?, designs?, templates?, sizes?}` applies a pack to the open course in one undo step. The caller reads and checks the file; `description` is `theme.json` and `course` is the pack's course part. `theme.pack_preview` takes the same and returns the same report without changing anything. The engine checks the pack again and refuses one with errors. If the course was valid and the result would not be, the command is refused and nothing changes.
 
 **Files.** The engine never touches files. Before the command the caller passes the course's files, the pack's course and the pack's files to `prepare_pack_media`, which returns the files to add: identical content is the same file, other content under a taken name (case ignored) gets `name-2` and the pack's references follow it. Transcripts and font licences stay beside their files.
 
@@ -82,6 +82,14 @@ Writing is deterministic (the same pack gives the same bytes), writes only media
 
 **Removal.** After the move, unused masters go if they came from another pack and were not edited, or are unedited built-in designs that slides used until then. Preserved masters and the author's own stay.
 
-The pack's templates are not added to the course's templates.
+**Templates.** Unless `templates` or `designs` is `false`, the pack's slide templates join the course's templates, on the designs brought, with ids the course has not used (a template's references to itself follow). Each records its pack like a master does, so applying again updates an unedited one, keeps one the author edited and lists it, and adds no copies. A slide made from a template, and a template saved to a library, carry no record.
 
-**Report.** `{changed, slides_moved: [{slide, design}], slides_kept: [{slide, reason}], designs_added, designs_updated, designs_kept_edited, designs_removed, fonts_added, fonts_missing, fitted_inside, colors_changed, contrast_fixes}`.
+**Report.** `{changed, slides_moved: [{slide, design}], slides_kept: [{slide, reason}], designs_added, designs_updated, designs_kept_edited, designs_removed, templates_added, templates_updated, templates_kept_edited, fonts_added, fonts_missing, fitted_inside, colors_changed, contrast_fixes}`.
+
+## In the editor
+
+Design › Themes, opened, lists the installed packs under **Theme packs** and offers **Open theme pack…**, **Save theme as pack…** and **Manage theme packs…**. A `.cctheme` opened with File › Open, double-clicked (Windows and Linux), dropped on the window or given at launch shows the pack first; nothing is added before Apply or **Add to my theme packs**. A pack renamed to `.ccraft` is recognised too.
+
+The desktop library is the folder `theme-packs` in the app's configuration folder, one `.cctheme` per pack. Two packs with one name get two files. A file that cannot be read is listed as damaged and is never changed or removed by the app on its own. A file that changed on disk since it was listed is not renamed, replaced or deleted.
+
+Saving a pack leaves out what a pack may not hold (triggers on masters, web objects, outside addresses, unused media) and lists it first. The course is not changed. Replacing an installed pack of the same name keeps its id; otherwise the new file gets a new one. The browser editor opens and downloads pack files and has no library.
