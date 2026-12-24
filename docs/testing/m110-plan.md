@@ -1,7 +1,7 @@
 # M110 plan: slide designs and theme packs
 
 An author picks a finished look for a slide or for the whole course, and changes it later without losing a
-word, a picture or a trigger. Second part of 0.20.0, after M109. Status: waiting for the owner's yes.
+word, a picture or a trigger. Second part of 0.20.0, after M109. Approved by the owner on 2026-12-24.
 
 ## Where we are
 
@@ -91,7 +91,8 @@ From Neon's check of 2026-12-24 (research, not legal advice). All five parts are
 - **Words:** "Slide designs", "Themes", "Colour variants", "Theme pack", "Preview". Not Designer, Design Ideas,
   Live Preview, Quick Styles, Brand Kit or Magic anything. No theme strip with a small box of variants beside it.
 
-**Open before the release:** the check worked from summaries of the claims. The first claim of these patents must
-be read in full before 0.20.0 is tagged: US12182912B2, US12412320B2, US12333635B2, US12614325B2, US12784303B2,
+**Still unread:** the check worked from summaries of the claims. The owner chose to go ahead on 2026-12-24 because
+DeckCraft, a sister open-source app, ships comparable themes, variants, layouts and theme files. That is not a
+patent clearance; these first claims are still worth reading in full before 0.20.0 is tagged: US12182912B2, US12412320B2, US12333635B2, US12614325B2, US12784303B2,
 US10423713B1, US9032300B2 and US9361280B2. US12412320B2 (recolouring) matters most, because objects here store
 plain colours and s1 replaces the ones that equal a theme colour, as **Recolour the course** already does.
