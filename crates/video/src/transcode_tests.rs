@@ -917,3 +917,320 @@ fn transcode_speed_720p() {
         }
     }
 }
+
+// ---- huntm109 area C: custom MP4 with edit lists, rotation metadata ----
+
+use craft_audio::aac;
+use craft_media::isobmff::{
+    AvcConfig, Brand, Edit, Mp4Writer as Mux, SampleEntry, TrackConfig, WriteSample, WriterOptions,
+};
+use craft_video::h264;
+
+/// Write an MP4 of solid-colour seconds with optional leading empty edits on the
+/// video and/or audio tracks, for edit-list and rotation checks.
+fn custom_mp4(
+    dir: &Path,
+    name: &str,
+    frames: u32,
+    fps: u32,
+    colours: &[(u8, u8, u8)],
+    video_empty_edit_ms: u64,
+    audio: Option<(f64, u32, u64)>,
+) -> PathBuf {
+    let path = dir.join(name);
+    let (w, h) = (160u32, 90u32);
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .expect("create custom mp4");
+    let mut muxer = Mux::new(file, WriterOptions::new(Brand::Mp4)).expect("muxer");
+    let mut config = h264::EncoderConfig::new(w, h, fps * 1000, 1000);
+    config.profile = h264::Profile::High;
+    config.preset = h264::Preset::Balanced;
+    config.rate = h264::RateControl::Vbr {
+        target_kbps: 300,
+        max_kbps: 600,
+    };
+    config.bframes = 0;
+    config.keyint = fps * 2;
+    config.format = h264::PacketFormat::LengthPrefixed;
+    config.color = h264::ColorConfig {
+        primaries: 1,
+        transfer: 1,
+        matrix: 1,
+        full_range: false,
+    };
+    config.writer = "hunt".to_string();
+    let mut encoder = h264::Encoder::new(config).expect("h264 encoder");
+    let mut vcfg = TrackConfig::new(
+        SampleEntry::avc(
+            AvcConfig::parse(&encoder.avcc()).expect("avcc"),
+            w as u16,
+            h as u16,
+        ),
+        1000,
+    );
+    if video_empty_edit_ms > 0 {
+        let content_ms = u64::from(frames) * 1000 / u64::from(fps);
+        vcfg.edits = vec![
+            Edit {
+                segment_duration: video_empty_edit_ms,
+                media_time: -1,
+                media_rate: 0x10000,
+            },
+            Edit {
+                segment_duration: content_ms,
+                media_time: 0,
+                media_rate: 0x10000,
+            },
+        ];
+    }
+    let video_track = muxer.add_track(vcfg).expect("video track");
+
+    let mut audio_state = audio.map(|(tone_hz, secs, delay_ms)| {
+        let rate = 48_000u32;
+        let cfg = aac::EncoderConfig::cbr(rate, 1, 64_000);
+        let enc = aac::Encoder::new(cfg).expect("aac encoder");
+        let priming = enc.priming_samples();
+        let asc = enc.audio_specific_config();
+        let mut acfg = TrackConfig::new(SampleEntry::aac(asc, 1, rate), rate);
+        if delay_ms > 0 {
+            acfg.edits = vec![
+                Edit {
+                    segment_duration: delay_ms,
+                    media_time: -1,
+                    media_rate: 0x10000,
+                },
+                Edit {
+                    segment_duration: u64::from(secs) * 1000,
+                    media_time: i64::from(priming),
+                    media_rate: 0x10000,
+                },
+            ];
+        } else {
+            acfg.media_start = Some(i64::from(priming));
+        }
+        let track = muxer.add_track(acfg).expect("audio track");
+        (enc, priming, rate, u64::from(secs), track, tone_hz)
+    });
+
+    let mut packets: Vec<(Vec<u8>, i64, bool)> = Vec::new();
+    for i in 0..frames {
+        let sec = (i / fps) as usize;
+        let rgb = colours[sec % colours.len()];
+        let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+        for _ in 0..w * h {
+            rgba.extend_from_slice(&[rgb.0, rgb.1, rgb.2, 255]);
+        }
+        let (y, u, v) = rgba_to_i420(&rgba, w as usize, h as usize);
+        let pts = i64::from(i) * 1000 / i64::from(fps);
+        let frame = h264::YuvFrame {
+            y: &y,
+            u: &u,
+            v: &v,
+            y_stride: w as usize,
+            uv_stride: w as usize / 2,
+        };
+        for p in encoder.encode(&frame, pts).expect("encode") {
+            packets.push((p.data, p.pts, p.keyframe));
+        }
+    }
+    for p in encoder.flush() {
+        packets.push((p.data, p.pts, p.keyframe));
+    }
+    packets.sort_by_key(|p| p.1);
+    let frame_ms = 1000 / i64::from(fps);
+    for i in 0..packets.len() {
+        let next = packets.get(i + 1).map_or(packets[i].1 + frame_ms, |p| p.1);
+        let duration = u32::try_from((next - packets[i].1).max(1)).unwrap_or(1);
+        muxer
+            .write_sample(
+                video_track,
+                WriteSample {
+                    data: &packets[i].0,
+                    duration,
+                    composition_offset: 0,
+                    is_sync: packets[i].2,
+                },
+            )
+            .expect("video sample");
+    }
+
+    if let Some((enc, priming, rate, secs, track, tone_hz)) = audio_state.as_mut() {
+        let total = (*secs) * u64::from(*rate);
+        let tone = |tone_hz: f64| -> Vec<f32> {
+            (0..total)
+                .map(|k| {
+                    let t = k as f64 / f64::from(*rate);
+                    (std::f64::consts::TAU * tone_hz * t).sin() as f32 * 0.4
+                })
+                .collect()
+        };
+        let samples = tone(*tone_hz);
+        let mut units = enc.encode(&[samples.as_slice()]);
+        units.extend(enc.flush());
+        let count = units.len();
+        let mut frames_out = 0u64;
+        for (i, unit) in units.iter().enumerate() {
+            let mut duration = 1024u64;
+            if i + 1 == count {
+                duration = (u64::from(*priming) + total)
+                    .saturating_sub(frames_out)
+                    .clamp(1, 1024);
+            }
+            frames_out += duration;
+            muxer
+                .write_sample(
+                    *track,
+                    WriteSample {
+                        data: unit,
+                        duration: duration as u32,
+                        composition_offset: 0,
+                        is_sync: true,
+                    },
+                )
+                .expect("audio sample");
+        }
+    }
+    muxer.finish_faststart().expect("finish custom mp4");
+    path
+}
+
+#[test]
+#[ignore = "break-it hunt bug, fixed in b5"]
+fn huntm109_c_audio_delayed_by_edit_list_is_cut_in_wrong_place() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    // Video 0..5 s; audio track has a 1 s empty edit followed by 4 s of tone, so
+    // the presentation is 1 s silence + 4 s tone.
+    let input = custom_mp4(
+        dir.path(),
+        "late_audio.mp4",
+        150,
+        30,
+        &[
+            (255, 0, 0),
+            (0, 128, 0),
+            (0, 0, 255),
+            (255, 255, 0),
+            (255, 0, 255),
+        ],
+        0,
+        Some((440.0, 4, 1000)),
+    );
+    let opts = cut_options(
+        VideoTarget::H264Mp4,
+        vec![(0, Some(1500)), (2500, Some(5000))],
+    );
+    let out = run_cut(&input, &opts);
+    let path = save(dir.path(), &out);
+    let pcm = VideoFile::decode_audio(&path)
+        .expect("decode output audio")
+        .expect("output has audio");
+    let channels = usize::from(pcm.channels.max(1));
+    let rate = u64::from(pcm.sample_rate.max(1));
+    let frames = pcm.samples.len() / channels;
+    let ms = frames as u64 * 1000 / rate;
+    assert!(
+        (ms as i64 - 4000).abs() < 150,
+        "cut audio should last 4 s (1 s silence + 3 s tone), got {ms} ms"
+    );
+    let n = ((800 * rate / 1000) as usize).min(frames);
+    let mut sum = 0.0f64;
+    for i in 0..n {
+        for c in 0..channels {
+            let s = f64::from(pcm.samples[i * channels + c]) / 32768.0;
+            sum += s * s;
+        }
+    }
+    let rms = (sum / (n * channels).max(1) as f64).sqrt();
+    assert!(
+        rms < 0.05,
+        "the first 800 ms should be the edit list's silence, got rms {rms}"
+    );
+}
+
+#[test]
+#[ignore = "break-it hunt bug, fixed in b5"]
+fn huntm109_c_video_empty_edit_list_freezes_first_frame() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    // 3 s of pictures starting 1 s after the start of the file (an empty edit):
+    // red 1..2 s, green 2..3 s, blue 3..4 s. Cut [2000, 3000) removes green.
+    let input = custom_mp4(
+        dir.path(),
+        "late_video.mp4",
+        90,
+        30,
+        &[(255, 0, 0), (0, 128, 0), (0, 0, 255)],
+        1000,
+        None,
+    );
+    let opts = cut_options(
+        VideoTarget::H264Mp4,
+        vec![(0, Some(2000)), (3000, Some(4000))],
+    );
+    let out = run_cut(&input, &opts);
+    let path = save(dir.path(), &out);
+    let mut file = VideoFile::open(&path).expect("output opens");
+    file.set_max_width(MAX_DIMENSION);
+    let mut pts = Vec::new();
+    while let Some(frame) = file.next_frame().expect("frame decodes") {
+        pts.push(frame.pts_ms);
+    }
+    assert!(pts.len() >= 50, "frames: {}", pts.len());
+    let mut max_gap = 0u64;
+    for pair in pts.windows(2) {
+        max_gap = max_gap.max(pair[1] - pair[0]);
+    }
+    assert!(
+        max_gap <= 100,
+        "the first frame froze for {max_gap} ms after an edit-list start; pts {pts:?}"
+    );
+}
+
+#[test]
+#[ignore = "break-it hunt bug, fixed in b5"]
+fn huntm109_c_rotated_video_loses_its_rotation_when_cut_is_rendered() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let base = fixture(dir.path(), "rot.mp4", false, false);
+    let mut bytes = std::fs::read(&base).expect("read fixture");
+    let pos = bytes
+        .windows(4)
+        .position(|w| w == b"tkhd")
+        .expect("tkhd box");
+    let start = pos - 4;
+    let version = bytes[start + 8];
+    let matrix_at = start + if version == 1 { 60 } else { 48 };
+    let matrix: [i32; 9] = [0, 0x1_0000, 0, -0x1_0000, 0, 0, 0, 0, 0x4000_0000];
+    for (i, v) in matrix.iter().enumerate() {
+        bytes[matrix_at + i * 4..matrix_at + i * 4 + 4].copy_from_slice(&v.to_be_bytes());
+    }
+    let input = dir.path().join("rot_input.mp4");
+    std::fs::write(&input, &bytes).expect("write rotated input");
+    let parsed = craft_media::isobmff::open(bytes.as_slice()).expect("patched input opens");
+    let video = parsed
+        .tracks
+        .iter()
+        .find(|t| t.kind == craft_media::isobmff::TrackKind::Video)
+        .expect("video track");
+    assert_eq!(
+        video.display_rotation(),
+        Some(1),
+        "fixture tkhd must encode a 90 degree rotation"
+    );
+
+    let opts = cut_options(VideoTarget::H264Mp4, vec![(0, Some(1000))]);
+    let out = run_cut(&input, &opts);
+    let parsed_out = craft_media::isobmff::open(out.bytes.as_slice()).expect("output opens");
+    let video_out = parsed_out
+        .tracks
+        .iter()
+        .find(|t| t.kind == craft_media::isobmff::TrackKind::Video)
+        .expect("video track in output");
+    assert_eq!(
+        video_out.display_rotation(),
+        Some(1),
+        "published clip lost the input's 90 degree rotation"
+    );
+}

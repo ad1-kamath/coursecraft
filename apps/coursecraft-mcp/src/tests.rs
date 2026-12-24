@@ -1242,3 +1242,40 @@ fn m109_s10_mcp_validate_names_a_cue_inside_a_removed_part() {
     assert!(text.contains("removed part"), "{text}");
     assert!(text.contains("cue1"), "{text}");
 }
+
+/// Hunt F: `course_report` over MCP is the same report the CLI prints, so a
+/// clip with removed parts must appear in `media_cuts` and in the Markdown.
+#[test]
+#[ignore = "break-it hunt bug, fixed in b6"]
+fn huntm109_f_mcp_course_report_missing_media_cuts() {
+    let text = r#"{"schema_version":1,"id":"cut-report","title":"Cut report","scenes":[{"id":"sc1","title":"Scene 1","slides":[{"id":"slide1","title":"Watch","duration_ms":30000,"objects":[{"id":"video1","kind":{"type":"video","src":"clip.mp4","trim":{"start_ms":0,"end_ms":30000},"cuts":[{"start_ms":10000,"end_ms":20000}]},"frame":{"x":80,"y":120,"w":640,"h":360}}]}]}]}"#;
+    let course = Course::from_json(text).expect("course");
+    let mut host = HeadlessHost::new(Session::new(course), None);
+
+    let messages = vec![json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": { "name": "course_report", "arguments": { "test": false } }
+    })];
+    let responses = run_mcp_exchange(&messages, &mut host);
+    assert_eq!(responses.len(), 1);
+    let res = &responses[0]["result"];
+    assert!(
+        res["isError"].is_null() || res["isError"] == false,
+        "unexpected MCP error: {responses:?}"
+    );
+    let content = res["content"][0]["text"].as_str().expect("text content");
+    let report: Json = serde_json::from_str(content).expect("report JSON");
+    assert!(
+        report["media_cuts"]
+            .as_array()
+            .is_some_and(|cuts| cuts.len() == 1 && cuts[0]["removed_ms"] == 10000),
+        "course_report JSON has no media_cuts: {report}"
+    );
+    let markdown = report["markdown"].as_str().expect("markdown");
+    assert!(
+        markdown.contains("Clips with removed parts"),
+        "course_report Markdown omits the cuts section: {markdown}"
+    );
+}

@@ -881,3 +881,174 @@ fn m109_s9_replacing_the_file_tells_the_author_its_removed_parts_were_cleared() 
         .unwrap_or_default();
     assert!(status.contains("removed parts were cleared"), "{status:?}");
 }
+
+#[test]
+#[ignore = "break-it hunt bug, fixed in b3"]
+fn huntm109_e_audio_editor_save_retimes_captions_to_clip_time() {
+    use coursecraft_codecs::Pcm;
+    use coursecraft_codecs::edit::encode_pcm_wav;
+    // 10 s mono WAV at 8 kHz.
+    let samples: Vec<f32> = (0..80_000).map(|i| ((i % 100) as f32) / 100.0).collect();
+    let wav = encode_pcm_wav(&Pcm {
+        sample_rate: 8_000,
+        channels: 1,
+        samples,
+    })
+    .expect("wav");
+    let course = media_course(json!([{
+        "id": "aud",
+        "name": "Narration",
+        "kind": {
+            "type": "audio", "src": "tone.wav",
+            "captions": "tone.vtt",
+            "trim": { "start_ms": 1000, "end_ms": 8000 },
+            "cuts": [{ "start_ms": 2000, "end_ms": 4000 }]
+        },
+        "frame": { "x": 40.0, "y": 40.0, "w": 48.0, "h": 48.0 }
+    }]));
+    let mut h = TestHarness::new_with_size(course, (2400.0, 1400.0));
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor.media.push("tone.wav".to_owned(), Arc::from(wav));
+    h.editor.media.push(
+        "tone.vtt".to_owned(),
+        Arc::from(b"WEBVTT\n\n00:05.000 --> 00:06.000\nKept caption\n".as_slice()),
+    );
+    h.editor.open_audio_editor("s1", "aud");
+    assert!(
+        crate::audio_editor::save_audio_editor(&mut h.editor),
+        "save with seeded trim and cut edits succeeds"
+    );
+    let slide = h.editor.session.course.slide("s1").unwrap();
+    let (obj, _) = slide.object("aud").unwrap();
+    let (src, trim, cuts, captions) = match &obj.kind {
+        ObjectKind::Audio {
+            src,
+            trim,
+            cuts,
+            captions,
+            ..
+        } => (src.clone(), *trim, cuts.clone(), captions.clone()),
+        _ => panic!("audio"),
+    };
+    assert!(trim.is_none() && cuts.is_empty());
+    assert_ne!(src, "tone.wav");
+    // The new file is clip time: file 5000 in the original is clip
+    // 5000 - 1000 (trim start) - 2000 (removed part) = 2000. The
+    // caption file attached to the clip must be retimed to match.
+    let cap_src = captions.expect("captions remain attached");
+    let bytes = h.editor.media_get(&cap_src).expect("caption asset");
+    let vtt = String::from_utf8_lossy(bytes);
+    assert!(
+        vtt.contains("00:02.000 --> 00:03.000"),
+        "captions must be retimed to clip time after the editor renders trim and cuts out; got {vtt:?}"
+    );
+}
+
+#[test]
+#[ignore = "break-it hunt bug, fixed in b3"]
+fn huntm109_e_editor_undo_seed_then_save_does_not_fail_with_internal_error() {
+    use coursecraft_codecs::Pcm;
+    use coursecraft_codecs::edit::encode_pcm_wav;
+    let samples: Vec<f32> = (0..32_000).map(|i| ((i % 100) as f32) / 100.0).collect();
+    let wav = encode_pcm_wav(&Pcm {
+        sample_rate: 8_000,
+        channels: 1,
+        samples,
+    })
+    .expect("wav");
+    let course = media_course(json!([{
+        "id": "aud",
+        "name": "Narration",
+        "kind": {
+            "type": "audio", "src": "tone.wav",
+            "cuts": [
+                { "start_ms": 1000, "end_ms": 2000 },
+                { "start_ms": 3000, "end_ms": 4000 }
+            ]
+        },
+        "frame": { "x": 40.0, "y": 40.0, "w": 48.0, "h": 48.0 }
+    }]));
+    let mut h = TestHarness::new_with_size(course, (2400.0, 1400.0));
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor.media.push("tone.wav".to_owned(), Arc::from(wav));
+    h.editor.open_audio_editor("s1", "aud");
+    // Undo one seeded cut edit and apply a fade on the remaining clip.
+    assert!(h.editor.ui.audio_editor.undo_edit());
+    assert!(h.editor.ui.audio_editor.fade_in().is_ok());
+    assert!(
+        crate::audio_editor::save_audio_editor(&mut h.editor),
+        "save after an undo inside the editor must not fail with an internal command message: {:?}",
+        h.editor.ui.audio_editor.error
+    );
+}
+
+#[test]
+#[ignore = "break-it hunt bug, fixed in b3"]
+fn huntm109_e_replace_file_shorter_clears_cuts_that_no_longer_fit() {
+    use coursecraft_codecs::Pcm;
+    use coursecraft_codecs::edit::encode_pcm_wav;
+    let long: Vec<f32> = (0..32_000).map(|i| ((i % 100) as f32) / 100.0).collect();
+    let long_wav = encode_pcm_wav(&Pcm {
+        sample_rate: 8_000,
+        channels: 1,
+        samples: long,
+    })
+    .expect("long wav");
+    let short: Vec<f32> = (0..12_000).map(|i| ((i % 100) as f32) / 100.0).collect();
+    let short_wav = encode_pcm_wav(&Pcm {
+        sample_rate: 8_000,
+        channels: 1,
+        samples: short,
+    })
+    .expect("short wav");
+    let course = media_course(json!([audio_with_cuts()]));
+    let mut h = TestHarness::new_with_size(course, (2400.0, 1400.0));
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor
+        .media
+        .push("note.wav".to_owned(), Arc::from(long_wav));
+    assert!(
+        h.editor.replace_media_bytes("note.wav", &short_wav),
+        "media library Replace file replaces the bytes"
+    );
+    // Replacing the file with a 1500 ms one should clear the cut
+    // [2000, 4000) that no longer fits and say so (as the Replace
+    // media picker and media.set_media do).
+    assert!(
+        cuts_of(&h, "aud").is_empty(),
+        "cuts past the new shorter file must be cleared, got {:?}",
+        cuts_of(&h, "aud")
+    );
+}
+
+#[test]
+#[ignore = "break-it hunt bug, fixed in b2"]
+fn huntm109_e_properties_removed_part_times_follow_the_trim_window() {
+    let course = media_course(json!([{
+        "id": "aud",
+        "name": "Narration",
+        "kind": {
+            "type": "audio", "src": "note.wav",
+            "trim": { "start_ms": 3000, "end_ms": 9000 },
+            "cuts": [{ "start_ms": 2000, "end_ms": 4000 }]
+        },
+        "frame": { "x": 40.0, "y": 40.0, "w": 48.0, "h": 48.0 }
+    }]));
+    let mut h = TestHarness::new_with_size(course, (2400.0, 1400.0));
+    select(&mut h, "aud");
+    h.scroll_right_panel_to("Removed parts");
+    let row_rect = h
+        .editor
+        .ui
+        .properties
+        .media_cut_row_rects
+        .first()
+        .map(|(_, rect)| *rect)
+        .expect("cut row laid out");
+    // Trim starts at 3 s, so the removed part that matters is
+    // [3000, 4000), not the stored [2000, 4000) that the row shows.
+    assert!(
+        h.find_text_in("0:03.0", row_rect).is_some(),
+        "Removed-part row should show the 0:03.0 start actually removed inside the trim window"
+    );
+}

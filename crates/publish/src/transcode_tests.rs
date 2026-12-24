@@ -2232,3 +2232,285 @@ fn m109_s6_master_placeholder_splits_vtt_whitespace_lines_and_silent_webm_probe(
         "caption past silent webm end must be dropped: {cap_text}"
     );
 }
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+#[ignore = "break-it hunt bug, fixed in b5"]
+fn huntm109_c_damaged_cache_entry_ships_broken_clip() {
+    use coursecraft_video::mp4::{AudioSettings, Mp4Settings, Mp4Writer};
+    let base =
+        std::env::temp_dir().join(format!("coursecraft-hunt-c-cache-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).expect("dir");
+    let source = base.join("in.mp4");
+    let mut writer = Mp4Writer::create(
+        &source,
+        Mp4Settings {
+            width: 64,
+            height: 48,
+            fps: 10,
+            audio: Some(AudioSettings {
+                sample_rate: 48_000,
+                channels: 2,
+            }),
+            video_bitrate_bps: 500_000,
+        },
+    )
+    .expect("writer");
+    for i in 0..20u64 {
+        let mut rgba = Vec::with_capacity(64 * 48 * 4);
+        for _ in 0..64 * 48 {
+            rgba.extend_from_slice(&[200, 30, 30, 255]);
+        }
+        writer.write_audio(&[0i16; 9600], i * 100).expect("audio");
+        writer.write_frame(&rgba, i * 100).expect("frame");
+    }
+    writer.finish().expect("finish");
+    let bytes: Arc<[u8]> = Arc::from(std::fs::read(&source).expect("read").as_slice());
+
+    let mut course = minimal_course("Damaged cache");
+    course.scenes[0].slides[0].objects.push(video_with(
+        "v1",
+        "clip.mp4",
+        serde_json::json!({ "cuts": [{ "start_ms": 1000, "end_ms": 2000 }] }),
+    ));
+    with_output(&mut course, Some(OutputQuality::preset(Preset::Original)));
+    let media = media_of(&[("clip.mp4", bytes.to_vec())]);
+    let cache = base.join("cache");
+
+    let first =
+        build_with(&course, &media, Some(&CachedTranscoder::new(&cache))).expect("first publish");
+    let first_clip = file(&first, "media/clip-cc.mp4").expect("rendered clip");
+    assert!(first_clip.bytes.len() > 1000, "first render is real");
+
+    // Damage the cache entry (zero bytes, as from a failed disk write or cleanup).
+    let mut damaged = 0usize;
+    for entry in std::fs::read_dir(&cache).expect("cache") {
+        let path = entry.expect("entry").path();
+        if path.extension().and_then(|e| e.to_str()) == Some("mp4") {
+            std::fs::write(&path, b"").expect("truncate cache entry");
+            damaged += 1;
+        }
+    }
+    assert_eq!(damaged, 1, "one cached rendered clip");
+
+    // Publishing again must not silently ship the damaged (empty) cache entry.
+    match build_with(&course, &media, Some(&CachedTranscoder::new(&cache))) {
+        Err(_) => {}
+        Ok(second) => {
+            let clip = file(&second, "media/clip-cc.mp4").expect("rendered clip in second package");
+            assert!(
+                clip.bytes.len() > 1000,
+                "damaged cache entry shipped as the rendered clip ({} bytes)",
+                clip.bytes.len()
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// A cue at a cut clip's trim end fires in the original (the runtime scans a
+/// report past the trim end up to it and fires it before media_ends), but the
+/// published course clears the trim and leaves the cue at the rendered file's
+/// end. A published host that reports positions up to the last frame and then
+/// ends (the web element reports no position once ended) never reports at the
+/// file's end, so the cue and its trigger are lost.
+#[test]
+#[ignore = "break-it hunt bug, fixed in b5"]
+fn huntm109_d_published_cue_at_cut_clip_end_is_lost() {
+    use coursecraft_course::{Event, Value};
+    use coursecraft_logic::{Effect, Input, Player};
+
+    let mut course = minimal_course("Cut clip end cue");
+    course.variables = vec![
+        coursecraft_course::VariableDef {
+            name: "end_cue".into(),
+            value: Value::Number(0.0),
+        },
+        coursecraft_course::VariableDef {
+            name: "ended".into(),
+            value: Value::Number(0.0),
+        },
+    ];
+    course.scenes[0].slides[0].duration_ms = 60_000;
+    course.scenes[0].slides[0].objects.push(video_with(
+        "vid",
+        "clip.mp4",
+        serde_json::json!({
+            "autoplay": true,
+            "trim": { "start_ms": 1000, "end_ms": 5000 },
+            "cuts": [{ "start_ms": 2000, "end_ms": 3000 }],
+            "cues": [{ "id": "last", "at_ms": 5000.0, "name": "Last" }]
+        }),
+    ));
+    course.scenes[0].slides[0].triggers.push(
+        serde_json::from_value(serde_json::json!({
+            "when": { "event": "cue_reached", "object": "vid", "cue": "last" },
+            "action": { "action": "set_variable", "variable": "end_cue", "op": "add", "value": 1 }
+        }))
+        .expect("cue trigger"),
+    );
+    course.scenes[0].slides[0].triggers.push(
+        serde_json::from_value(serde_json::json!({
+            "when": { "event": "media_ends", "object": "vid" },
+            "action": { "action": "set_variable", "variable": "ended", "op": "add", "value": 1 }
+        }))
+        .expect("end trigger"),
+    );
+    with_output(&mut course, Some(OutputQuality::preset(Preset::Original)));
+    let media = media_of(&[("clip.mp4", b"not really a video".to_vec())]);
+    let files = build_with(&course, &media, Some(&KeptBytes)).expect("builds");
+    let packaged = packaged_course(&files);
+
+    let cue_ids = |fx: &[Effect]| -> Vec<String> {
+        fx.iter()
+            .filter_map(|e| match e {
+                Effect::CueReached { cue, .. } => Some(cue.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+
+    // Original: a report past the trim end (the original file is longer)
+    // fires the cue at trim end, then ends the clip.
+    let mut original = Player::new(&course).expect("original");
+    original.handle(&Input::Start);
+    let fx = original.handle(&Input::MediaTime {
+        object: "vid".into(),
+        at_ms: 5016.0,
+    });
+    assert_eq!(cue_ids(&fx), vec!["last".to_owned()], "{fx:?}");
+    assert_eq!(
+        original.state().variables.get("end_cue"),
+        Some(&Value::Number(1.0))
+    );
+
+    // Published: the rendered clip is 3000 ms long with the cue at 3000.
+    // A host reports the last frame just before the end, then the end.
+    let published_video = packaged.scenes[0].slides[0]
+        .objects
+        .iter()
+        .find_map(|o| match &o.kind {
+            coursecraft_course::ObjectKind::Video {
+                trim, cuts, cues, ..
+            } => Some((*trim, cuts.clone(), cues.clone())),
+            _ => None,
+        })
+        .expect("published video");
+    assert_eq!(published_video.0, None, "trim is cleared");
+    assert!(published_video.1.is_empty(), "cuts are cleared");
+    assert_eq!(
+        published_video.2.first().map(|c| (c.id.as_str(), c.at_ms)),
+        Some(("last", 3000.0)),
+        "cue sits at the rendered clip end"
+    );
+    let mut published = Player::new(&packaged).expect("published");
+    published.handle(&Input::Start);
+    published.handle(&Input::MediaTime {
+        object: "vid".into(),
+        at_ms: 2990.0,
+    });
+    published.handle(&Input::MediaEnded {
+        object: "vid".into(),
+    });
+    assert_eq!(
+        published.state().variables.get("end_cue"),
+        Some(&Value::Number(1.0)),
+        "the published course must fire the cue the original fires"
+    );
+    let _ = published.state().variables.get("ended");
+    let _ = Event::MediaEnds {
+        object: "vid".into(),
+    };
+}
+
+/// A cut clip whose timing starts late: one slide tick past its kept end
+/// makes the runtime start it with a seek to its effective end. The original
+/// keeps trim, so the seek lands inside the original file and the next report
+/// fires every kept cue before the end. The published course clears trim, so
+/// the runtime seeks past the rendered file's duration; the host ends it at
+/// once and every cue in the clip is lost.
+#[test]
+#[ignore = "break-it hunt bug, fixed in b5"]
+fn huntm109_d_published_late_start_past_cut_clip_end_drops_every_cue() {
+    use coursecraft_course::Value;
+    use coursecraft_logic::{Effect, Input, Player};
+
+    let mut course = minimal_course("Late cut clip");
+    course.variables = vec![coursecraft_course::VariableDef {
+        name: "hits".into(),
+        value: Value::Number(0.0),
+    }];
+    course.scenes[0].slides[0].duration_ms = 60_000;
+    let mut obj = video_with(
+        "vid",
+        "clip.mp4",
+        serde_json::json!({
+            "autoplay": true,
+            "trim": { "start_ms": 1000, "end_ms": 5000 },
+            "cuts": [{ "start_ms": 2000, "end_ms": 3000 }],
+            "cues": [
+                { "id": "a", "at_ms": 1500.0, "name": "A" },
+                { "id": "b", "at_ms": 3000.0, "name": "B" },
+                { "id": "c", "at_ms": 4000.0, "name": "C" },
+                { "id": "d", "at_ms": 5000.0, "name": "D" }
+            ]
+        }),
+    );
+    obj.timing = coursecraft_course::Timing {
+        start_ms: 5000,
+        end_ms: None,
+    };
+    course.scenes[0].slides[0].objects.push(obj);
+    for cue in ["a", "b", "c", "d"] {
+        course.scenes[0].slides[0].triggers.push(
+            serde_json::from_value(serde_json::json!({
+                "when": { "event": "cue_reached", "object": "vid", "cue": cue },
+                "action": { "action": "set_variable", "variable": "hits", "op": "add", "value": 1 }
+            }))
+            .expect("trigger"),
+        );
+    }
+    with_output(&mut course, Some(OutputQuality::preset(Preset::Original)));
+    let media = media_of(&[("clip.mp4", b"not really a video".to_vec())]);
+    let files = build_with(&course, &media, Some(&KeptBytes)).expect("builds");
+    let packaged = packaged_course(&files);
+
+    // Original: a long tick starts the clip at elapsed 5000 ms -> file 5000.
+    let mut original = Player::new(&course).expect("original");
+    original.handle(&Input::Start);
+    let fx = original.handle(&Input::Tick { ms: 10_000 });
+    assert!(
+        fx.iter().any(|e| matches!(
+            e,
+            Effect::MediaSeek { object, ms: 5000 } if object == "vid"
+        )),
+        "original starts at its effective end: {fx:?}"
+    );
+    // The host reports a position just past the original clip end.
+    original.handle(&Input::MediaTime {
+        object: "vid".into(),
+        at_ms: 5016.0,
+    });
+
+    // Published: same tick, seek to 5000 ms is past the 3000 ms rendered file.
+    let mut published = Player::new(&packaged).expect("published");
+    published.handle(&Input::Start);
+    let fx = published.handle(&Input::Tick { ms: 10_000 });
+    assert!(
+        fx.iter().any(|e| matches!(
+            e,
+            Effect::MediaSeek { object, ms: 5000 } if object == "vid"
+        )),
+        "published starts with the same seek: {fx:?}"
+    );
+    // The desktop/web host clamps that seek to the rendered file's 3000 ms
+    // duration and reports it ended without a position report.
+    published.handle(&Input::MediaEnded {
+        object: "vid".into(),
+    });
+    assert_eq!(
+        published.state().variables.get("hits"),
+        original.state().variables.get("hits"),
+        "published course must fire the same cues as the original"
+    );
+}

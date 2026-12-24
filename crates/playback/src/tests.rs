@@ -1890,3 +1890,88 @@ fn m109_s4_video_audio_slice_offsets_midstream_and_ends_at_or_past_duration() {
     assert!(past_end_slice.is_empty());
     assert_eq!(past_end_ms, 10_000);
 }
+
+/// A cut skip seek to the end of a removed part must actually move the web
+/// media element even when the part is short (the minimum cut is 100 ms).
+/// `apply_seek_to_element` treats any seek within 100 ms of `currentTime` as
+/// a no-op, so a skip from 3016 ms to 3100 ms is dropped and the removed part
+/// plays to its end.
+#[test]
+#[ignore = "break-it hunt bug, fixed in b4"]
+fn huntm109_d_web_cut_skip_seek_is_not_a_noop() {
+    assert!(
+        crate::seek_moves(3.016, 3.1),
+        "a skip seek over a valid 100 ms removed part must move the element"
+    );
+}
+
+/// A paused seek to the effective end of a trailing cut (the first removed
+/// frame) must not publish that removed frame.
+#[test]
+#[ignore = "break-it hunt bug, fixed in b4"]
+fn huntm109_d_paused_seek_to_trailing_cut_end_shows_removed_frame() {
+    struct Frames(Vec<u64>);
+    impl crate::VideoDecoder for Frames {
+        fn duration_ms(&self) -> u64 {
+            10_000
+        }
+        fn seek(&mut self, ms: u64) -> Result<(), String> {
+            self.0.retain(|&pts| pts >= ms);
+            Ok(())
+        }
+        fn next_frame(&mut self) -> Result<Option<crate::VideoFrame>, String> {
+            if self.0.is_empty() {
+                return Ok(None);
+            }
+            let pts_ms = self.0.remove(0);
+            Ok(Some(crate::VideoFrame {
+                pts_ms,
+                width: 2,
+                height: 2,
+                rgba: vec![0; 16],
+            }))
+        }
+    }
+    struct Clock;
+    impl crate::VideoClock for Clock {
+        fn now_ms(&self) -> u64 {
+            0
+        }
+        fn sleep_ms(&self, _ms: u64) {}
+        fn on_publish(&self, _pts_ms: u64) {}
+    }
+    let frames: Vec<u64> = (0..10_000).step_by(16).collect();
+    let mut decoder = Frames(frames);
+    let shared = Arc::new(std::sync::Mutex::new(crate::WorkerState::default()));
+    let clock = Clock;
+    let mut playing = false;
+    let mut position_ms = 0;
+    let mut last_pts = None;
+    let mut anchor_master_ms = 0;
+    let mut anchor_clock_ms = 0;
+    let mut paused_seek = None;
+    crate::apply_worker_seek(
+        &mut decoder,
+        &shared,
+        &clock,
+        10_000,
+        8_000,
+        &mut playing,
+        &mut position_ms,
+        &mut last_pts,
+        &mut anchor_master_ms,
+        &mut anchor_clock_ms,
+        &mut paused_seek,
+    );
+    let pts = shared
+        .lock()
+        .unwrap()
+        .frame
+        .as_ref()
+        .map(|f| f.pts_ms)
+        .expect("frame published");
+    assert!(
+        pts < 8_000,
+        "paused seek to a trailing cut's effective end published removed frame at {pts} ms"
+    );
+}

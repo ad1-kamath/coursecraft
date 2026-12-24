@@ -59,5 +59,17 @@ part of 0.20.0.
 
 ## Part B
 
+The hunt confirmed 33 reports (one bug was reported twice). Their tests are named `huntm109_*` and stay
+ignored until the step named in the ignore reason fixes them.
+
+| Step | What it fixes |
+|---|---|
+| b1 | Timeline editing: locks, edges, undo, cues, marks |
+| b2 | Cut commands: trim edges, touching cuts, replaced files |
+| b3 | Audio and video editors: cues, captions, undo; replacing a file |
+| b4 | Playback of cut clips |
+| b5 | Published files: cache, delayed tracks, rotation, last cues |
+| b6 | Command line, agents and reports |
+
 Every hunt bug is fixed, then a review with fixes, the full gate, and the Linux, Windows and browser checks
 on a `release-check/` branch before anything is tagged.

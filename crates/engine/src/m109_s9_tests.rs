@@ -227,3 +227,68 @@ fn m109_s9_plan_sync_with_explicit_cuts_and_bad_clip_refuses() {
         .expect_err("text object is not a clip");
     assert!(err.to_string().contains("not audio or video"), "{err}");
 }
+
+#[test]
+#[ignore = "break-it hunt bug, fixed in b3"]
+fn huntm109_e_apply_edits_retimes_cues_to_clip_time() {
+    let mut s = Session::blank("M109 E Cues");
+    s.execute(
+        "slide.set_duration",
+        &json!({ "slide": "slide1", "ms": 40000 }),
+    )
+    .expect("set duration");
+    s.execute(
+        "object.add",
+        &json!({
+            "slide": "slide1",
+            "id": "vid1",
+            "kind": {
+                "type": "video", "src": "media/clip.mp4",
+                "trim": { "start_ms": 1000, "end_ms": 8000 },
+                "cuts": [{ "start_ms": 2000, "end_ms": 4000 }],
+                "cues": [
+                    { "id": "before", "at_ms": 1500, "name": "Before" },
+                    { "id": "after", "at_ms": 5000, "name": "After" }
+                ]
+            },
+            "frame": { "x": 100, "y": 20, "w": 320, "h": 180 }
+        }),
+    )
+    .expect("add video");
+    // The destructive Video Editor seeds this exact edit stack from
+    // trim [1000, 8000) and cut [2000, 4000) on a 10 s file and calls
+    // media.apply_edits with include_cuts: true.
+    s.execute(
+        "media.apply_edits",
+        &json!({
+            "slide": "slide1",
+            "object": "vid1",
+            "src": "media/clip-edit-1.mp4",
+            "include_cuts": true,
+            "duration_ms": 10000,
+            "edits": [
+                { "op": "cut_range", "start_ms": 8000, "end_ms": 10000 },
+                { "op": "cut_range", "start_ms": 2000, "end_ms": 4000 },
+                { "op": "cut_range", "start_ms": 0, "end_ms": 1000 }
+            ]
+        }),
+    )
+    .expect("apply edits");
+    let (obj, _) = s
+        .course
+        .slide("slide1")
+        .and_then(|sl| sl.object("vid1"))
+        .expect("video remains");
+    let cues = match &obj.kind {
+        coursecraft_course::ObjectKind::Video { cues, .. } => cues.clone(),
+        _ => panic!("video"),
+    };
+    // The new file starts at file 1000 and has [2000, 4000) removed:
+    // file 1500 is clip 500, file 5000 is clip 2000.
+    let times: Vec<(String, f64)> = cues.iter().map(|c| (c.id.clone(), c.at_ms)).collect();
+    assert_eq!(
+        times,
+        vec![("before".to_owned(), 500.0), ("after".to_owned(), 2000.0)],
+        "cues must be rewritten from file time into the rendered file's clip time"
+    );
+}

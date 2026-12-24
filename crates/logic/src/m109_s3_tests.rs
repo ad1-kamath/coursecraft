@@ -981,3 +981,200 @@ fn m109_s3_player_seek_to_start_restarts_stopped_untrimmed_cut_clip_with_seek() 
         "expected Media(Play) then MediaSeek(0) for stopped untrimmed cut clip, got {fx:?}"
     );
 }
+
+mod huntm109_d_tests {
+    // Area D break-it hunt (M109): playing cut clips.
+
+    #![allow(clippy::cast_precision_loss)]
+
+    use coursecraft_course::Course;
+    use serde_json::{Value as Json, json};
+
+    use crate::{Effect, Input, MediaOp, Player};
+
+    fn course(slides: Json) -> Course {
+        let raw = json!({
+            "schema_version": 1,
+            "id": "hunt-d",
+            "title": "Hunt D",
+            "variables": [
+                { "name": "hits", "value": 0 },
+                { "name": "ended", "value": 0 }
+            ],
+            "scenes": [{ "id": "sc", "title": "Scene", "slides": slides }]
+        });
+        Course::from_json(&raw.to_string()).expect("valid course")
+    }
+
+    fn video_kind(
+        autoplay: bool,
+        trim: Option<(u64, u64)>,
+        cuts: &[(u64, u64)],
+        cues: &[(&str, u64, bool)],
+    ) -> Json {
+        let mut kind = json!({
+            "type": "video",
+            "src": "clip.mp4",
+            "autoplay": autoplay,
+            "controls": "always"
+        });
+        if let Some((start_ms, end_ms)) = trim {
+            kind["trim"] = json!({ "start_ms": start_ms, "end_ms": end_ms });
+        }
+        if !cuts.is_empty() {
+            kind["cuts"] = json!(
+                cuts.iter()
+                    .map(|(start_ms, end_ms)| json!({ "start_ms": start_ms, "end_ms": end_ms }))
+                    .collect::<Vec<_>>()
+            );
+        }
+        if !cues.is_empty() {
+            kind["cues"] = json!(
+                cues.iter()
+                    .map(|(id, at_ms, pause)| {
+                        json!({ "id": id, "at_ms": *at_ms as f64, "name": id, "pause": pause })
+                    })
+                    .collect::<Vec<_>>()
+            );
+        }
+        kind
+    }
+
+    fn slide_with(kind: Json, object_id: &str, mut triggers: Vec<Json>) -> Json {
+        triggers.push(json!({
+            "when": { "event": "media_ends", "object": object_id },
+            "action": { "action": "set_variable", "variable": "ended", "op": "add", "value": 1 }
+        }));
+        json!([{
+            "id": "s1",
+            "title": "S1",
+            "duration_ms": 60000,
+            "objects": [{
+                "id": object_id,
+                "kind": kind,
+                "frame": { "x": 10, "y": 10, "w": 320, "h": 180 }
+            }],
+            "triggers": triggers
+        }])
+    }
+
+    fn cue_triggers(object_id: &str, ids: &[&str]) -> Vec<Json> {
+        ids.iter()
+            .map(|id| {
+                json!({
+                    "when": { "event": "cue_reached", "object": object_id, "cue": id },
+                    "action": { "action": "set_variable", "variable": "hits", "op": "add", "value": 1 }
+                })
+            })
+            .collect()
+    }
+
+    fn started(c: &Course) -> Player<'_> {
+        let mut p = Player::new(c).expect("player");
+        p.handle(&Input::Start);
+        p
+    }
+
+    fn media_time(p: &mut Player<'_>, object: &str, at_ms: f64) -> Vec<Effect> {
+        p.handle(&Input::MediaTime {
+            object: object.into(),
+            at_ms,
+        })
+    }
+
+    fn seek_ms(fx: &[Effect], object: &str) -> Vec<u64> {
+        fx.iter()
+            .filter_map(|e| match e {
+                Effect::MediaSeek { object: o, ms } if o == object => Some(*ms),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn cue_ids(fx: &[Effect]) -> Vec<String> {
+        fx.iter()
+            .filter_map(|e| match e {
+                Effect::CueReached { cue, .. } => Some(cue.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A trigger-started cut video without cues: a timeline seek must clear the
+    /// removed-part skip record like any other seek.
+    #[test]
+    #[ignore = "break-it hunt bug, fixed in b4"]
+    fn huntm109_d_player_seek_clears_cut_record_for_trigger_video_without_cues() {
+        let c = course(slide_with(
+            video_kind(false, Some((1000, 11000)), &[(3000, 5000)], &[]),
+            "vid",
+            vec![],
+        ));
+        let mut p = started(&c);
+        p.handle(&Input::VideoPlayPause {
+            object: "vid".into(),
+        });
+        let fx = media_time(&mut p, "vid", 3100.0);
+        assert_eq!(seek_ms(&fx, "vid"), vec![5000], "{fx:?}");
+        // A slide timeline seek happens while the video is still in its cut.
+        p.handle(&Input::PlayerSeek { ms: 1000 });
+        // A fresh report inside the cut must seek again: the seek cleared the
+        // record.
+        let fx = media_time(&mut p, "vid", 3120.0);
+        assert_eq!(seek_ms(&fx, "vid"), vec![5000], "{fx:?}");
+    }
+
+    /// A trimmed clip with cuts whose trim start is 0: fresh play still emits the
+    /// trim-start seek like a plain trimmed clip does.
+    #[test]
+    #[ignore = "break-it hunt bug, fixed in b4"]
+    fn huntm109_d_trimmed_cut_clip_with_zero_trim_start_emits_start_seek() {
+        let c = course(slide_with(
+            video_kind(false, Some((0, 10_000)), &[(3000, 5000)], &[]),
+            "vid",
+            vec![],
+        ));
+        let mut p = started(&c);
+        let fx = p.handle(&Input::VideoPlayPause {
+            object: "vid".into(),
+        });
+        assert!(
+            fx.contains(&Effect::Media {
+                object: "vid".into(),
+                op: MediaOp::Play
+            }),
+            "{fx:?}"
+        );
+        assert_eq!(
+            seek_ms(&fx, "vid"),
+            vec![0],
+            "trimmed clip emits trim start: {fx:?}"
+        );
+    }
+
+    /// A pausing cue before the trim start is outside the clip (validation warns
+    /// it can never fire), but the runtime's cue scan starts from file time 0,
+    /// so the first report inside the kept clip fires it and seeks the video back
+    /// to the trimmed-out lead-in, playing content the author trimmed away.
+    #[test]
+    #[ignore = "break-it hunt bug, fixed in b4"]
+    fn huntm109_d_pausing_cue_before_trim_start_fires_and_plays_trimmed_lead_in() {
+        let cues = [("early", 500, true)];
+        let c = course(slide_with(
+            video_kind(true, Some((1000, 5000)), &[(3000, 4000)], &cues),
+            "vid",
+            cue_triggers("vid", &["early"]),
+        ));
+        let mut p = started(&c);
+        let fx = media_time(&mut p, "vid", 1100.0);
+        assert!(
+            cue_ids(&fx).is_empty(),
+            "a cue before trim start must not fire: {fx:?}"
+        );
+        assert_eq!(seek_ms(&fx, "vid"), Vec::<u64>::new(), "{fx:?}");
+        assert_eq!(
+            p.media_state("vid"),
+            Some(crate::MediaPlaybackState::Playing)
+        );
+    }
+}

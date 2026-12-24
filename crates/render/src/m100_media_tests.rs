@@ -1260,3 +1260,83 @@ fn m100_s16e_stale_cued_sim_ends_does_not_hang_next_slide_and_preserves_seek() {
         }]
     );
 }
+
+/// A cue-bearing cut clip that falls back to the simulated clock: after it
+/// ends at a trailing cut, the runtime's skip seek to the cut's end must not
+/// leave a stale pending seek that makes the replay start at the end of the
+/// file and fire every cue at once.
+#[test]
+#[ignore = "break-it hunt bug, fixed in b4"]
+fn huntm109_d_simulated_trailing_cut_replay_does_not_start_at_end() {
+    let mut data = json!({
+        "schema_version": 1,
+        "id": "hunt-d-sim",
+        "title": "Hunt D sim",
+        "variables": [
+            { "name": "hit", "value": 0 }
+        ],
+        "scenes": [{
+            "id": "sc",
+            "title": "Scene",
+            "slides": [{
+                "id": "s1",
+                "title": "S1",
+                "duration_ms": 20000,
+                "objects": [{
+                    "id": "v",
+                    "frame": { "x": 0.0, "y": 0.0, "w": 640.0, "h": 360.0 },
+                    "kind": {
+                        "type": "video",
+                        "src": "v.mp4",
+                        "autoplay": true,
+                        "cuts": [{ "start_ms": 2000, "end_ms": 4000 }],
+                        "cues": [{ "id": "q", "at_ms": 1000.0, "name": "Q" }]
+                    }
+                }],
+                "triggers": [{
+                    "when": { "event": "cue_reached", "object": "v", "cue": "q" },
+                    "action": { "action": "set_variable", "variable": "hit", "op": "add", "value": 1 }
+                }]
+            }]
+        }]
+    });
+    data["scenes"][0]["slides"][0]["objects"][0]["frame"] =
+        json!({"x":0.0,"y":0.0,"w":640.0,"h":360.0});
+    let course: Course = serde_json::from_value(data).unwrap();
+    let mut player = Player::new(&course).unwrap();
+    let backend = NullBackend::new();
+    let mut driver = MediaDriver::new().with_backend(Box::new(DurationBackend {
+        inner: backend,
+        duration: Some(4000),
+    }));
+    let start = player.handle(&Input::Start);
+    let followups = driver.apply(&player, &start, Some(&Ready));
+    assert!(followups.is_empty(), "simulated start: {followups:?}");
+    // Advance simulated time past the trailing cut's effective end (2000).
+    let reports = driver.media_time_inputs(&player, 5000);
+    let signals = driver.signals(reports);
+    assert_eq!(dispatch(&mut player, &mut driver, signals), 2);
+    assert!(!player.is_media_playing("v"));
+    // Replay the video from stopped.
+    send(
+        &mut player,
+        &mut driver,
+        Input::VideoPlayPause { object: "v".into() },
+    );
+    assert!(player.is_media_playing("v"));
+    let reports = driver.media_time_inputs(&player, 16);
+    assert!(
+        !reports
+            .iter()
+            .any(|i| matches!(i, Input::MediaEnded { object } if object == "v")),
+        "replay started at the end of the clip: {reports:?}"
+    );
+    let at = reports.iter().find_map(|i| match i {
+        Input::MediaTime { object, at_ms } if object == "v" => Some(*at_ms),
+        _ => None,
+    });
+    assert!(
+        at.is_some_and(|ms| ms < 1000.0),
+        "replay clock must start at the first kept position, got {reports:?}"
+    );
+}

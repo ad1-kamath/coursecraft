@@ -1612,6 +1612,8 @@ mod bughunt_m25_strings;
 #[cfg(test)]
 mod hunt0191_d_tests;
 #[cfg(test)]
+mod huntm109_b_tests;
+#[cfg(test)]
 mod icon_tests;
 #[cfg(test)]
 mod m100_52_tests;
