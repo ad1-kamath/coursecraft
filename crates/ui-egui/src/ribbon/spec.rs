@@ -371,6 +371,8 @@ pub enum UiAction {
     // Design, Transitions, Animations
     SlideSize,
     Themes,
+    /// Design › Slide designs: the panel of slide designs.
+    SlideDesigns,
     /// Design › Fonts (the main part): the Create New Theme Fonts window.
     ThemeFonts,
     /// Design (and Slide Master) › Background › Hide Background Graphics: toggle
@@ -2309,6 +2311,21 @@ const DESIGN: &[Group] = &[
                 Ui(UiAction::Gallery(Gallery::Themes)),
             ),
             "Pick a theme: colours for the whole course.",
+        )],
+    },
+    Group {
+        id: "design.designs",
+        label: "Slide designs",
+        launcher: None,
+        items: &[helped(
+            item(
+                "design.slide_designs",
+                "Slide designs",
+                Icon::Layout,
+                Large,
+                Ui(UiAction::SlideDesigns),
+            ),
+            "Give the selected slides a design, keeping their content.",
         )],
     },
     Group {

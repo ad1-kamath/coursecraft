@@ -592,6 +592,8 @@ pub struct CourseUiState {
     pub show_interaction_gallery: bool,
     /// Unified Insert Slide / Insert Question dialog.
     pub insert_slide_dialog: crate::insert_slide_dialog::InsertSlideDialogState,
+    /// The Slide designs panel.
+    pub design_gallery: crate::design_gallery::DesignGalleryState,
     /// Card rects painted by the last open interaction gallery (test hook).
     pub interaction_gallery_rects: Vec<(&'static str, egui::Rect)>,
     /// Insert ▸ Web object window and its URL field.
@@ -845,6 +847,7 @@ impl Default for CourseUiState {
             shape_gallery_spotlight: false,
             show_interaction_gallery: false,
             insert_slide_dialog: crate::insert_slide_dialog::InsertSlideDialogState::default(),
+            design_gallery: Default::default(),
             interaction_gallery_rects: Vec::new(),
             show_web_window: false,
             show_cursor_window: false,

@@ -75,6 +75,10 @@ enum EntryTarget {
     },
     Panel(Panel),
     ViewToggle(ViewToggleKind),
+    /// A slide design, given to the selected slides.
+    Design {
+        design: String,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -903,8 +907,40 @@ fn score_entry(entry: &SearchEntry, query_lc: &str) -> Option<i32> {
     })
 }
 
-fn build_results(editor: &Editor, query: &str) -> Vec<ScoredEntry> {
-    let entries = collect_entries(editor);
+/// Each slide design by name (Design › Slide designs).
+fn push_design_entries(
+    editor: &Editor,
+    designs: Vec<(crate::design_gallery::DesignEntry, Option<String>)>,
+    entries: &mut Vec<SearchEntry>,
+) {
+    let unavailable = crate::design_gallery::available(editor)
+        .err()
+        .map(|reason| tl!(reason).to_owned());
+    for (design, blocked) in designs {
+        let id = format!("design:{}", design.id);
+        let recent_rank = editor.recent_commands().iter().position(|r| r == &id);
+        entries.push(SearchEntry {
+            synonyms: String::new(),
+            id,
+            label: design.name.clone(),
+            english_label: design.name,
+            category: format!("{} › {}", tl!("Design"), tl!("Slide designs")),
+            english_category: "Design › Slide designs".to_owned(),
+            help: design.group,
+            english_help: "",
+            shortcut: None,
+            target: EntryTarget::Design { design: design.id },
+            disabled_reason: unavailable.clone().or(blocked),
+            recent_rank,
+            is_common: false,
+        });
+    }
+}
+
+fn build_results(editor: &mut Editor, query: &str) -> Vec<ScoredEntry> {
+    let designs = crate::design_gallery::choices(editor);
+    let mut entries = collect_entries(editor);
+    push_design_entries(editor, designs, &mut entries);
     let query_lc = query.trim().to_lowercase();
     let mut scored: Vec<ScoredEntry> = entries
         .into_iter()
@@ -1004,6 +1040,9 @@ fn execute_entry(
             editor.ui.scroll_to_object = Some(object_id.clone());
             ctx.request_repaint();
             record = false;
+        }
+        EntryTarget::Design { design } => {
+            crate::slides::apply_layout(editor, design);
         }
         EntryTarget::Panel(panel) => {
             crate::panels::open_at(editor, *panel, None);
@@ -1143,7 +1182,8 @@ pub fn show_command_search(
                     editor.ui.command_search.scroll_to_selected = true;
                 }
 
-                let mut results = build_results(editor, &editor.ui.command_search.query);
+                let query = editor.ui.command_search.query.clone();
+                let mut results = build_results(editor, &query);
                 if results.is_empty() {
                     editor.ui.command_search.selected_index = 0;
                 } else {

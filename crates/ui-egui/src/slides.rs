@@ -473,28 +473,10 @@ pub(crate) fn show_apply_layout_menu(ui: &mut Ui, editor: &mut Editor) {
     }
 }
 
-/// Give the selected slides master or layout `layout`. A layout moves each slide's content into
-/// its places (`slide.set_design`, keeping what does not fit where it was); a top-level master,
-/// which is not a design, is applied with `slide.set_master`.
-pub(crate) fn apply_layout(editor: &mut Editor, layout: &str) {
-    let slides: Vec<String> = editor
-        .selection
-        .slide_ids()
-        .into_iter()
-        .filter(|id| editor.session.course.play_slide(id).is_some())
-        .collect();
-    if slides.is_empty() {
-        return;
-    }
-    editor.ui.hover_preview.clear();
-    if !editor.session.course.is_layout(layout) {
-        editor.run(
-            "slide.set_master",
-            serde_json::json!({ "slides": slides, "master": layout }),
-        );
-        return;
-    }
-    // Picture proportions, which the engine cannot read, for places that reach the edges.
+/// What `slide.set_design` is given to put `slides` on `design` (a layout id or
+/// `builtin:<key>`), keeping what has no place. Includes the proportions of pictures, which
+/// the engine cannot read, for places that reach the slide edges.
+pub(crate) fn design_params(editor: &mut Editor, slides: &[String], design: &str) -> Json {
     let sources: std::collections::BTreeSet<String> = slides
         .iter()
         .filter_map(|id| editor.session.course.play_slide(id))
@@ -515,15 +497,40 @@ pub(crate) fn apply_layout(editor: &mut Editor, layout: &str) {
             sizes.insert(src, serde_json::json!([w, h]));
         }
     }
-    let Some(result) = editor.run(
-        "slide.set_design",
-        serde_json::json!({
-            "slides": slides,
-            "design": layout,
-            "leftovers": "keep",
-            "sizes": sizes,
-        }),
-    ) else {
+    serde_json::json!({
+        "slides": slides,
+        "design": design,
+        "leftovers": "keep",
+        "sizes": sizes,
+    })
+}
+
+/// Give the selected slides master, layout or built-in design `layout`. A layout or design
+/// moves each slide's content into its places (`slide.set_design`, keeping what does not fit
+/// where it was); a top-level master, which is not a design, is applied with
+/// `slide.set_master`.
+pub(crate) fn apply_layout(editor: &mut Editor, layout: &str) {
+    let slides: Vec<String> = editor
+        .selection
+        .slide_ids()
+        .into_iter()
+        .filter(|id| editor.session.course.play_slide(id).is_some())
+        .collect();
+    if slides.is_empty() {
+        return;
+    }
+    editor.ui.hover_preview.clear();
+    if !layout.starts_with(crate::design_gallery::BUILTIN)
+        && !editor.session.course.is_layout(layout)
+    {
+        editor.run(
+            "slide.set_master",
+            serde_json::json!({ "slides": slides, "master": layout }),
+        );
+        return;
+    }
+    let params = design_params(editor, &slides, layout);
+    let Some(result) = editor.run("slide.set_design", params) else {
         return;
     };
     let stayed: usize = result
@@ -2268,6 +2275,31 @@ pub fn show_new_slide_popup(ui: &mut Ui, editor: &mut Editor) {
             add = Some(("slide.add_from_layout", params));
             ui.close();
         }
+    }
+
+    ui.separator();
+    // A submenu, so the pictures do not push the rest of the menu off a small window.
+    let mut picked_design = None;
+    ui.menu_button(crate::tl!("Slide designs"), |ui| {
+        let height = (ui.ctx().content_rect().height() - 160.0).clamp(160.0, 460.0);
+        picked_design = egui::ScrollArea::vertical()
+            .id_salt("layout_popup_designs")
+            .max_height(height)
+            .show(ui, |ui| {
+                crate::design_gallery::new_slide_grid(editor, ui, 3)
+            })
+            .inner;
+    });
+    if let Some(design) = picked_design {
+        let mut params = serde_json::json!({ "layout": design });
+        if let Some(ref after) = after {
+            params["after"] = serde_json::json!(after);
+        }
+        if let Some(ref scene) = scene {
+            params["scene"] = serde_json::json!(scene);
+        }
+        add = Some(("slide.add_with_layout", params));
+        ui.close();
     }
 
     let groups = layout_groups(&editor.session.course);

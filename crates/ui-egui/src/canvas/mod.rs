@@ -741,6 +741,12 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
         .hover_preview
         .active(now, pass, editor.session.revision, &editor.selection.slide)
         .cloned();
+    // A previewed slide design moves objects, so what is drawn over them from the course
+    // (handles, hotspots, timeline motion) waits until the preview ends.
+    let design_preview = matches!(
+        active_hover,
+        Some(crate::hover_preview::HoverTarget::SlideDesign { .. })
+    );
     // A previewed theme draws from a recoloured copy of the visible slide.
     let themed = active_hover.as_ref().and_then(|target| {
         editor.ui.hover_preview.themed_course(
@@ -1463,7 +1469,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
         // While playing or scrubbed past 0, show objects at `playhead_ms`
         // (hidden outside their start/end, with entrance/exit progress). At
         // playhead 0 when paused, every object stays at rest for editing.
-        let animated = if time_view {
+        let animated = if time_view && !design_preview {
             editor
                 .ui
                 .drag_preview
@@ -1632,7 +1638,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
         draw_draw_preview(editor, &painter, &t, ui);
         if editor.ui.crop_edit.is_some() {
             draw_crop_overlay(editor, &painter, &t, ui);
-        } else {
+        } else if !design_preview {
             draw_spotlight_outlines(editor, &painter, &t, ui);
             draw_handles_and_outline(editor, &painter, &t, view_items, current_pointer, ui);
             overlays::draw_table_cell_range(editor, &painter, &t, ui);
@@ -1650,12 +1656,13 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                 && editor.session.course.editor.base_slide_view
                     == coursecraft_course::BaseSlideView::Hide;
             if !base_hidden
+                && !design_preview
                 && let Some(ref q) = slide.question
                 && q.kind == QuestionKind::Hotspot
             {
                 draw_hotspot_regions(editor, &painter, &t, q, ui, current_pointer);
             }
-            if !base_hidden {
+            if !base_hidden && !design_preview {
                 question_items::draw(editor, view_items, &painter, &t, ui, current_pointer);
             }
 
@@ -2059,7 +2066,9 @@ fn build_hover_override<'a>(
     };
     match target {
         // Drawn from `HoverPreviewState::themed_course` instead.
-        HoverTarget::Theme { .. } | HoverTarget::ThemeFonts { .. } => {}
+        HoverTarget::Theme { .. }
+        | HoverTarget::ThemeFonts { .. }
+        | HoverTarget::SlideDesign { .. } => {}
         HoverTarget::TextStyle { style_id, objects } => {
             *local_style = coursecraft_course::text_style_by_id(course, style_id);
             if let Some(style) = local_style.as_ref() {

@@ -345,6 +345,8 @@ fn layout_sweep_sees_dialogs_as_windows() {
                 | "why"
                 | "lms"
                 | "command-search"
+                // A panel under the ribbon, not a dialog window.
+                | "slide-designs"
                 | "coach-1"
                 | "coach-2"
                 | "coach-3"

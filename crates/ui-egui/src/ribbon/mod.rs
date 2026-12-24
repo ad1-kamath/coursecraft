@@ -796,6 +796,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         }
         UiAction::DuplicateLayout => layout_edit_available(editor),
         UiAction::ApplyLayout => apply_layout_available(editor),
+        UiAction::SlideDesigns => crate::design_gallery::available(editor),
         UiAction::Effect(op) => gallery::effect_available(editor, op),
         // The Comments panel also floats when docking is off, like a Tools panel.
         UiAction::Panel(crate::dock::Panel::Comments) => Ok(()),
@@ -1239,6 +1240,9 @@ fn run_ui(
         }
         // The control only opens its menu.
         UiAction::ApplyLayout => {}
+        UiAction::SlideDesigns => {
+            crate::design_gallery::toggle(editor, resp.map(|r| (r.id, r.rect)));
+        }
         UiAction::DeleteMaster => {
             let id = editor.selection.slide.clone();
             crate::slides::request_master_delete(editor, &id);

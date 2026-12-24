@@ -31,6 +31,12 @@ pub enum HoverTarget {
         objects: Vec<String>,
     },
     SlideLayout(Option<String>),
+    /// A slide design: `design` is `builtin:<key>` or a layout id, `params` what
+    /// `slide.set_design` is given for the open slide.
+    SlideDesign {
+        design: String,
+        params: serde_json::Value,
+    },
     Transition(Option<TransitionEffect>),
 }
 
@@ -47,6 +53,7 @@ pub enum HoverPreviewKey {
         objects: Vec<String>,
     },
     SlideLayout(Option<String>),
+    SlideDesign(String),
     Transition(Option<String>),
 }
 
@@ -64,6 +71,7 @@ impl HoverTarget {
                 objects: objects.clone(),
             },
             Self::SlideLayout(master) => HoverPreviewKey::SlideLayout(master.clone()),
+            Self::SlideDesign { design, .. } => HoverPreviewKey::SlideDesign(design.clone()),
             Self::Transition(effect) => {
                 HoverPreviewKey::Transition(effect.as_ref().map(|e| format!("{e:?}")))
             }
@@ -297,7 +305,7 @@ impl HoverPreviewState {
         }
     }
 
-    /// The course to draw while a theme or font pair is previewed: the visible
+    /// The course to draw while a theme, font pair or slide design is previewed: the visible
     /// slide exactly as picking it would leave it. `None` for other previews.
     /// Worked out once per hovered item, revision and slide.
     pub fn themed_course(
@@ -313,10 +321,19 @@ impl HoverPreviewState {
             .as_ref()
             .is_some_and(|c| c.key == key && c.revision == revision && c.slide_id == slide_id);
         if !fresh {
-            let theme = hovered_theme(&course.theme, target)?;
-            let themed = coursecraft_engine::apply_theme(&only_slide(course, slide_id), &theme)
-                .ok()
-                .map(|(course, _)| Arc::new(course));
+            let themed = if let HoverTarget::SlideDesign { params, .. } = target {
+                // The command a pick runs, on a copy of the open slide only.
+                let mut session = coursecraft_engine::Session::new(only_slide(course, slide_id));
+                session
+                    .execute("slide.set_design", params)
+                    .ok()
+                    .map(|_| Arc::new(session.course))
+            } else {
+                let theme = hovered_theme(&course.theme, target)?;
+                coursecraft_engine::apply_theme(&only_slide(course, slide_id), &theme)
+                    .ok()
+                    .map(|(course, _)| Arc::new(course))
+            };
             self.themed = Some(ThemedCache {
                 key,
                 revision,

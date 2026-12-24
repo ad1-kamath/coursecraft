@@ -132,6 +132,7 @@ Shown when the Course Map view tab is active.
 | Item | Action | Status |
 |---|---|---|
 | Library… | — | 🚫 Not planned: stock asset library |
+| Slide designs ▸ (submenu: the twenty built-in ones as pictures; the course's own layouts are under Master layouts) | `slide.add_with_layout` `{layout: "builtin:<key>"}` | ✅ |
 | My Templates… | `template.add_slide` | ✅ (`slides::show_new_slide_popup`) |
 | Team Slides… | — | — not drawn |
 | Basic Layouts ▸ (gallery of the course's slide layouts, headed by the theme name) | `slide.add_from_layout` | ✅ |
@@ -251,6 +252,7 @@ Shown when the Course Map view tab is active.
 |---|---|---|---|---|---|
 | Setup ↘ | Slide Size | L | `course.set_slide_size` | ✅ | `slide_size_dialog.rs`; ↘ opens Properties › Course › General |
 | Themes ↘ | theme gallery | G | `theme.apply` | ✅ | Eight built-in sets fill all 12 slots. Each applies to the whole course in one undo step (objects using the old colours follow) and says how many places changed. The gallery marks the current theme and previews the full set on hover. ↘ opens Properties › Course › Theme. |
+| Slide designs | Slide designs | L | `slide.set_design` | ✅ | opens one panel under the ribbon with all twenty built-in designs in a flat grid under plain headings (Titles, Sections, Content, Columns, Pictures, Quotes and numbers, Steps, Closing), each a thumbnail drawn by the shared renderer in the current theme, then **Designs in this course** (the course's own layouts that are not one of them). The design in use is marked. A design with no place for the selected slides' content stays in the grid, disabled, and says why (with several slides, how many do not fit). Hovering shows the open slide in that design (desktop only); a click applies it to every selected slide in one undo step. Arrows, Home and End move, Enter picks, Escape closes and returns focus to the button. Disabled in Master View, Feedback Layouts, state editing and with no slide. Command search lists the panel and each design (`design_gallery.rs`) |
 | Theme options ↘ | Colours | S | `theme.set_color_slot`, `theme.set_palette` | ✅ | Opens Properties › Course › Theme (↘ too). Its More… groups named slots above the free palette and offers optional recolouring with a use count. Colour pickers show named theme swatches before the free palette. |
 | | Fonts | SS | `UiAction::ThemeFonts` → `theme.apply` `{font, heading_font, font_weight, heading_font_weight}` | ✅ | the main button opens the Create New Theme Fonts window for heading and body families and weights; ▾ lists font pairs with a live hover preview and Create New Theme Fonts… |
 | Background ↘ | Background Styles | SS | `slide.set_background` | ✅ | A colour replaces an imported gradient or picture background (`background_fill`); ↘ opens Properties › Slide › Background with More… open |

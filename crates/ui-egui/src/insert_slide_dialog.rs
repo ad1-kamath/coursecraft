@@ -33,6 +33,7 @@ pub enum InsertSlideFilter {
     #[default]
     All,
     Layouts,
+    Designs,
     Graded,
     Survey,
     Custom,
@@ -44,6 +45,7 @@ impl InsertSlideFilter {
     pub const ALL: &'static [Self] = &[
         Self::All,
         Self::Layouts,
+        Self::Designs,
         Self::Graded,
         Self::Survey,
         Self::Custom,
@@ -56,6 +58,7 @@ impl InsertSlideFilter {
         match self {
             Self::All => "All",
             Self::Layouts => "Layouts",
+            Self::Designs => "Designs",
             Self::Graded => "Graded",
             Self::Survey => "Survey",
             Self::Custom => "Custom",
@@ -117,6 +120,8 @@ pub fn open(editor: &mut Editor, initial_filter: InsertSlideFilter) {
 pub(crate) enum TileAction {
     BuiltinLayout(&'static str),
     MasterLayout(String),
+    /// `builtin:<key>`.
+    Design(String),
     Question(QuestionKind),
     ResultsSlide,
     CertificateSlide,
@@ -128,6 +133,7 @@ pub(crate) enum TileAction {
 #[derive(Debug, Clone)]
 pub(crate) enum TilePreview {
     BuiltinLayout(&'static str),
+    Design(String),
     CourseSlide { slide_id: String, is_template: bool },
     Question(QuestionKind),
     ResultsSlide,
@@ -251,6 +257,23 @@ pub(crate) fn build_catalog(editor: &Editor) -> Vec<Tile> {
         });
     }
 
+    // The layout a design tile below already stands for is not listed twice.
+    let family = course
+        .play_slide(&editor.selection.slide)
+        .and_then(|s| s.master.as_deref())
+        .and_then(|id| course.master(id))
+        .map(|m| {
+            course
+                .layout_parent(m)
+                .map_or(m.id.clone(), |p| p.id.clone())
+        })
+        .or_else(|| {
+            course
+                .masters
+                .iter()
+                .find(|m| m.master.is_none())
+                .map(|m| m.id.clone())
+        });
     for group in crate::slides::layout_groups(course) {
         let (master_id, master_title) = group.master;
         let master_uses = course
@@ -267,11 +290,18 @@ pub(crate) fn build_catalog(editor: &Editor) -> Vec<Tile> {
             disabled_reason: None,
             action: TileAction::MasterLayout(master_id.clone()),
             preview: TilePreview::CourseSlide {
-                slide_id: master_id,
+                slide_id: master_id.clone(),
                 is_template: false,
             },
         });
+        let mut listed = BTreeSet::new();
         for (layout_id, layout_title) in group.layouts {
+            if family.as_deref() == Some(master_id.as_str())
+                && coursecraft_engine::builtin_design_key(&layout_id)
+                    .is_some_and(|key| listed.insert(key))
+            {
+                continue;
+            }
             let layout_uses = course
                 .slides()
                 .filter(|s| s.master.as_deref() == Some(layout_id.as_str()))
@@ -294,6 +324,22 @@ pub(crate) fn build_catalog(editor: &Editor) -> Vec<Tile> {
                 },
             });
         }
+    }
+
+    for design in coursecraft_engine::builtin_design_list() {
+        let id = format!("{}{}", crate::design_gallery::BUILTIN, design.key);
+        let group = tl!(design.group);
+        tiles.push(Tile {
+            id: format!("design:{}", design.key),
+            title: tl!(design.title).to_owned(),
+            category: InsertSlideFilter::Designs,
+            category_tag: group.to_owned(),
+            description: craft_i18n::fmt(tl!("Slide design: {group}."), &[("group", group)]),
+            use_count: crate::design_gallery::uses(course, design.key),
+            disabled_reason: None,
+            action: TileAction::Design(id.clone()),
+            preview: TilePreview::Design(id),
+        });
     }
 
     for kind in GRADED_KINDS {
@@ -742,6 +788,12 @@ pub(crate) fn insert_selected(editor: &mut Editor, tiles: &[Tile]) {
                 slide_producing_step_indices.push(steps.len());
                 steps.push(("slide.add_with_layout".to_owned(), params));
             }
+            TileAction::Design(design) => {
+                let mut params = serde_json::json!({ "layout": design });
+                add_placement(&mut params, after.as_deref(), scene.as_deref());
+                slide_producing_step_indices.push(steps.len());
+                steps.push(("slide.add_with_layout".to_owned(), params));
+            }
             TileAction::CourseTemplate(template_id) => {
                 let mut params = serde_json::json!({ "template": template_id });
                 add_placement(&mut params, after.as_deref(), scene.as_deref());
@@ -1111,6 +1163,7 @@ fn draw_tile_preview(editor: &mut Editor, ui: &Ui, area: Rect, preview: &TilePre
         TilePreview::BuiltinLayout(slug) => {
             draw_builtin_layout_preview(ui.painter(), area, slug, p)
         }
+        TilePreview::Design(id) => crate::design_gallery::paint_design(editor, ui, area, id),
         TilePreview::Question(kind) => draw_question_preview(ui.painter(), area, *kind, p),
         TilePreview::ResultsSlide => draw_special_preview(ui.painter(), area, true, p),
         TilePreview::CertificateSlide => draw_special_preview(ui.painter(), area, false, p),

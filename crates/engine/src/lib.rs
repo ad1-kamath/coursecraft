@@ -39,7 +39,10 @@ use crate::delta::{
     CourseDelta, CourseHeaderPatch, CourseHeaderSnapshot, SlideDelta, SlideLoc, UndoScope,
     slide_at, slide_at_mut,
 };
-pub use commands::{apply_count as feedback_apply_count, apply_theme, registry};
+pub use commands::{
+    BuiltinDesignInfo, apply_count as feedback_apply_count, apply_theme, builtin_design_key,
+    builtin_design_list, builtin_design_probe, registry,
+};
 
 /// Undo steps kept per session.
 pub const MAX_HISTORY: usize = 200;

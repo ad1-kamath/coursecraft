@@ -45,6 +45,7 @@ pub mod course_report_ui;
 pub mod course_settings;
 pub mod crop;
 pub mod cursor_dialog;
+mod design_gallery;
 pub mod dialog;
 pub mod document;
 pub mod elevenlabs;
@@ -466,6 +467,8 @@ mod m110_s2_tests;
 mod m110_s3_tests;
 #[cfg(test)]
 mod m110_s4_tests;
+#[cfg(test)]
+mod m110_s5_tests;
 #[cfg(test)]
 mod m42_course_map_tests;
 #[cfg(test)]
@@ -1008,6 +1011,7 @@ impl Editor {
     /// Create a new editor for the given course.
     #[must_use]
     pub fn new(course: Course) -> Self {
+        design_gallery::warm_counts();
         let first_slide = course
             .slides()
             .next()
@@ -6143,6 +6147,8 @@ impl Editor {
                 .frame(egui::Frame::NONE.fill(p.canvas))
                 .show(ui, |ui| self.canvas_body(ui));
         }
+        // Before the hover preview's end of pass, so a hovered design stays.
+        design_gallery::show(self, ui.ctx());
         self.ui.hover_preview.end_pass(ui.ctx());
         self.ui.states.clear_stale_hovered_state_preview(ui.ctx());
         self.sync_drag_preview(ui.ctx());

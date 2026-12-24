@@ -586,6 +586,7 @@ impl Editor {
             || ui.theme_dialog.confirm_reset
             || ui.show_shortcuts_dialog
             || ui.command_search.open
+            || ui.design_gallery.open
             || ui.show_outline_dialog
             || ui.show_export_video
             || ui.show_export_review

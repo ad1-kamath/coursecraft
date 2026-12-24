@@ -548,19 +548,33 @@ fn show_master_picker_row(
     });
     if let Some(master) = set_to {
         editor.ui.hover_preview.clear();
-        actions_to_run.push((
-            "slide.set_master",
-            serde_json::json!({ "slides": [slide_id], "master": master }),
-        ));
+        match master {
+            // A layout is applied as Apply Layout and Slide designs apply it.
+            Some(id) if editor.session.course.is_layout(&id) => {
+                crate::slides::apply_layout(editor, &id);
+            }
+            master => actions_to_run.push((
+                "slide.set_master",
+                serde_json::json!({ "slides": [slide_id], "master": master }),
+            )),
+        }
     } else if let Some(master_id) = hovered_master {
         let rev = editor.session.revision;
         let slide_key = editor.selection.slide.clone();
-        editor.ui.hover_preview.hover(
-            ui.ctx(),
-            crate::hover_preview::HoverTarget::SlideLayout(master_id),
-            rev,
-            &slide_key,
-        );
+        let target = match &master_id {
+            Some(design) if editor.session.course.is_layout(design) => {
+                let params = crate::design_gallery::hover_params(editor, &slide_key, design);
+                crate::hover_preview::HoverTarget::SlideDesign {
+                    design: design.clone(),
+                    params,
+                }
+            }
+            _ => crate::hover_preview::HoverTarget::SlideLayout(master_id),
+        };
+        editor
+            .ui
+            .hover_preview
+            .hover(ui.ctx(), target, rev, &slide_key);
     }
 }
 

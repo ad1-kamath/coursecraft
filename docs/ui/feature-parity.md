@@ -14,7 +14,7 @@
 | Area | ✅ | 🟡 | ⛔ | 🚫 / — |
 |---|---|---|---|---|
 | Project and file | 12 | 2 | 0 | 2 |
-| Structure: scenes, slides, masters | 19 | 0 | 0 | 0 |
+| Structure: scenes, slides, masters | 20 | 0 | 0 | 0 |
 | Text | 25 | 2 | 0 | 0 |
 | Shapes, pictures and buttons | 35 | 0 | 0 | 0 |
 | Media | 20 | 0 | 1 | 1 |
@@ -25,7 +25,7 @@
 | Editor shell and panels | 30 | 1 | 0 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **252** | **7** | **3** | **11** |
+| **Total** | **253** | **7** | **3** | **11** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -62,6 +62,7 @@ Counted from the tables below; recount when a row changes.
 | My Templates | `template.*` | ✅ | — |
 | Duplicate, delete, move slides | `slide.*` | ✅ | — |
 | Apply layout; reset slide to layout | `slide.set_design` (moves content into the layout's places; `slide.design_fit` checks first); `slide.set_master`; `slide.reset_to_master` (Reset in the Course Map ribbon and Reset slide in the navigator menu: restores removed placeholders, clears the slide background override and restores frame and formatting for base objects sharing a master object's id or filling one of its places — filled placeholders included — keeping their content; disabled with no master). Apply Layout ▾ (Home and Course Map ribbons, **Apply layout** in the navigator right-click menu) lists every master and its layouts (and offers **Add standard layouts** via `master.add_standard_layouts` for any master without layouts; new courses start with 9 standard layouts) and applies to all selected slides; **New Slide ▾** lists them too and `slide.add_with_layout` makes a slide on the chosen one with its title placeholder filled; Reset follows the layout, then the parent | ✅ | M41, M64, M88, M110 |
+| Built-in slide designs: gallery, hover preview, new slide with a design | Design › Slide designs, New Slide ▾, Insert Slide › Designs, command search and Properties › Slide › Master (`design_gallery.rs`, `slide.set_design`, `design.list`): twenty designs drawn from the course theme, unfitting ones disabled with the reason, one undo step for all selected slides | ✅ | M110 |
 | Slide masters and layouts (insert, rename, delete) | `master.*`; layouts are masters whose `master` names a top-level parent (`master.add_layout`, `master.duplicate_layout`, `master.update {hide_master_graphics}`; model, play, drawing and publishing done in M88 T1); the masters panel shows each layout indented under its master (thumbnail drawn over the parent's); Slide Master ribbon **Insert Layout**, **Duplicate Layout**, Rename, Delete, Preserve and Hide Background Graphics (the layout's own flag) act on the selected master or layout; canvas placeholder hints and clicks read the layout and then its parent; PowerPoint import makes one master per used slide master and one layout per used slide layout (M88 T3) | ✅ | M41, M88 |
 | Master triggers, states and interactive objects (Triggers and States panels in Master View; every slide using the master plays them; preview "Why?" links map back to the master or slide that owns the trigger) | `trigger.*`, `object.add_state` and friends with the master id as `slide`; `triggers.rs`, `states.rs`, `preview_why.rs` | ✅ | — |
 | Master: Preserve, Title checkbox, Insert Placeholder | `master.update` `{preserve}` (Slide Master ribbon toggle, lock mark in the masters panel, **Delete unused masters** asking first with the count); `master.set_title_placeholder` (Title checkbox); `master.add_placeholder` (Insert Placeholder ▾ Text, Picture, Media, Content); Delete removes a selected placeholder on one slide. Restore placeholders brings it back. Removal is optional because learners never see unfilled placeholders. `slide.fill_placeholder` (clicking inside a dashed hint on a slide fills it with a same-id object at the placeholder's frame — a text or title placeholder fills empty with its formatting and starts typing, and goes back to its prompt, leaving no undo step, if you click away without typing (GitHub #34); content offers text or picture; placeholders never draw or play on a slide) | ✅ | M41 |
@@ -358,7 +359,7 @@ All question types with answer rows have built-in, theme-derived states for hove
 | Icon set | Insert › Icons: Material Design icons by Google (Apache-2.0, `coursecraft-icons`, 2,171 icons, filled, outlined, round and sharp), searchable by name and category (`icon_ui.rs`); `icon.insert`, `icon.set`, `icon.search`; Icon Tools › Format tab and Properties › Object section (style, fill, outline, background shape, padding); drawn as vectors by the shared renderer | ✅ | M40 |
 | Characters | — | 🚫 | — |
 | Stock photos, illustrations, videos | — | 🚫 | — |
-| Stock slide template library | — | 🚫 | — |
+| Stock slide template library | — (the built-in slide designs are layouts, under Structure; there is no library of ready-made slides) | 🚫 | — |
 | 360° images and editor | — | 🚫 | — |
 | Screen recording, software simulation | — | 🚫 patent watch list | — |
 | Hosted review / comments | — | 🚫 | — |

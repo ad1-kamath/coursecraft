@@ -283,6 +283,12 @@ pub const WINDOWS: &[WindowSpec] = &[
     window!("insert-slide", "Insert slide", |e| {
         crate::insert_slide_dialog::open(e, crate::insert_slide_dialog::InsertSlideFilter::All);
     }),
+    window!("insert-slide-designs", "Insert slide", |e| {
+        crate::insert_slide_dialog::open(e, crate::insert_slide_dialog::InsertSlideFilter::Designs);
+    }),
+    window!("slide-designs", "Slide designs", |e| {
+        crate::design_gallery::open(e, None);
+    }),
     window!("web", "Insert web object", |e| e.ui.show_web_window = true),
     window!("outline", "Slides from outline", |e| e
         .open_outline_dialog()),

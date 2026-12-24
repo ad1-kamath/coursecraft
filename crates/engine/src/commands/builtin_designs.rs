@@ -404,6 +404,76 @@ pub(super) fn order_by_places(course: &mut Course, slide_id: &str) {
     }
 }
 
+/// A built-in design as a chooser shows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BuiltinDesignInfo {
+    /// Stable: `builtin:<key>` names it in commands.
+    pub key: &'static str,
+    /// English; the editor passes it through `tl!`.
+    pub title: &'static str,
+    /// The English heading it is listed under.
+    pub group: &'static str,
+}
+
+/// Every built-in design, in the order choosers list them (designs of one group together).
+#[must_use]
+pub fn builtin_design_list() -> [BuiltinDesignInfo; 20] {
+    DESIGNS.each_ref().map(|d| BuiltinDesignInfo {
+        key: d.key,
+        title: d.title,
+        group: d.group.label(),
+    })
+}
+
+/// A copy of `course` without its slides that holds every built-in design under the master
+/// family of `master` (as picking one would add it, edited ones untouched), with the layout
+/// id of each design. For pictures of the designs and for asking what fits; never saved.
+#[must_use]
+pub fn builtin_design_probe(
+    course: &Course,
+    master: Option<&str>,
+) -> (Course, Vec<(&'static str, String)>) {
+    // Field by field, so that no slide is copied.
+    let mut probe = Course {
+        schema_version: course.schema_version,
+        id: course.id.clone(),
+        title: course.title.clone(),
+        slide_size: course.slide_size,
+        variables: course.variables.clone(),
+        scenes: Vec::new(),
+        masters: course.masters.clone(),
+        templates: Vec::new(),
+        feedback_layouts: course.feedback_layouts.clone(),
+        banks: Vec::new(),
+        start_slide: course.start_slide.clone(),
+        quiz: course.quiz,
+        tracking: course.tracking.clone(),
+        player: course.player.clone(),
+        theme: course.theme.clone(),
+        language: course.language.clone(),
+        strings: course.strings.clone(),
+        fonts: course.fonts.clone(),
+        background_audio: course.background_audio.clone(),
+        text_styles: course.text_styles.clone(),
+        resources: Vec::new(),
+        glossary: course.glossary.clone(),
+        editor: course.editor.clone(),
+        build_id: None,
+        comments: Vec::new(),
+    };
+    let ids = DESIGNS
+        .iter()
+        .map(|design| (design.key, ensure(&mut probe, design, master)))
+        .collect();
+    (probe, ids)
+}
+
+/// The key of the built-in design whose layout `id` is, however numbered.
+#[must_use]
+pub fn builtin_design_key(id: &str) -> Option<&'static str> {
+    design_of(id).map(|d| d.key)
+}
+
 /// `design.list`: every built-in design, with how many places of each kind it has.
 pub(super) fn design_list(s: &mut Session, _p: &Json) -> Result<Json> {
     let out: Vec<Json> = DESIGNS
