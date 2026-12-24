@@ -192,8 +192,8 @@ pub fn check_theme_pack(pack: &ThemePack) -> Vec<Issue> {
         &is_bundled_font,
     ));
     let mut seen = HashSet::new();
-    for name in names {
-        if !is_safe_relative_path(name) || !seen.insert(name) {
+    for name in &names {
+        if !is_safe_relative_path(name) || !seen.insert(name.to_ascii_lowercase()) {
             out.push(Issue {
                 severity: Severity::Error,
                 path: "/media".to_owned(),
@@ -203,6 +203,7 @@ pub fn check_theme_pack(pack: &ThemePack) -> Vec<Issue> {
             });
         }
     }
+    crate::pack_svg::check_pack_svg_media(&pack.media, &mut out);
     out
 }
 

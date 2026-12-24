@@ -2499,7 +2499,11 @@ pub(crate) fn propagate_master_placeholder_edits(before: &Course, after: &mut Co
     }
 }
 
-fn sync_filled_placeholder_from_master(obj: &mut Object, before: &Object, after: &Object) {
+pub(super) fn sync_filled_placeholder_from_master(
+    obj: &mut Object,
+    before: &Object,
+    after: &Object,
+) {
     let refit = super::design::refit_after_place_edit(obj, before.frame, after.frame);
     sync_shared_from_master(obj, before, after);
     if let Some(frame) = refit {

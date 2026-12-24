@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use crate::commands::{pack_work, reset_pack_work};
+use crate::commands::{pack_preview_plan, pack_work, reset_pack_work};
 use crate::{Session, prepare_pack_media};
 use coursecraft_course::{Course, ObjectKind, Slide};
 
@@ -514,6 +514,7 @@ fn m110_s7_hostile_packs_are_refused_and_change_nothing() {
 #[test]
 fn m110_s7_masters_that_name_each_other_are_left_out() {
     let (mut s, _) = course();
+    let before = s.course.clone();
     let mut asked = plain_pack();
     asked["course"]["masters"]
         .as_array_mut()
@@ -522,9 +523,8 @@ fn m110_s7_masters_that_name_each_other_are_left_out() {
             layout("loop-a", "loop-b", "A", Vec::new()),
             layout("loop-b", "loop-a", "B", Vec::new()),
         ]);
-    let report = apply(&mut s, &asked);
-    assert_eq!(list(&report, "designs_added").len(), 2);
-    assert_eq!(s.course.first_error(), None);
+    assert!(s.execute("theme.apply_pack", &asked).is_err());
+    assert_eq!(s.course, before);
 }
 
 #[test]
@@ -955,4 +955,497 @@ fn m110_s7_hostile_layout_lists_leave_the_paste_as_before() {
         s.execute("slide.paste", &json!({ "slide": copy, "layouts": 3 }))
             .is_err()
     );
+}
+
+fn assert_preview_matches_apply(s: &mut Session, params: &Value, label: &str) -> Value {
+    let before = s.course.clone();
+    let preview_report = run(s, "theme.pack_preview", params.clone());
+    assert_eq!(s.course, before, "{label}: pack_preview mutated course");
+    let (planned_course, planned_report) =
+        pack_preview_plan(s, params).unwrap_or_else(|e| panic!("{label} preview plan: {e}"));
+    assert_eq!(
+        preview_report, planned_report,
+        "{label}: preview report mismatch"
+    );
+    let applied_report = apply(s, params);
+    assert_eq!(
+        preview_report, applied_report,
+        "{label}: preview vs apply report diverged"
+    );
+    assert_eq!(
+        planned_course, s.course,
+        "{label}: preview vs apply whole course diverged"
+    );
+    applied_report
+}
+
+fn text_color_of(slide: &Slide, obj_id: &str) -> String {
+    let obj = slide.objects.iter().find(|o| o.id == obj_id).expect("obj");
+    let ObjectKind::Text { style, .. } = &obj.kind else {
+        panic!("expected text object {obj_id}")
+    };
+    style.color.0.clone()
+}
+
+#[test]
+fn m110_s7_apply_pack_does_not_clobber_contrast_fixes_on_kept_layouts() {
+    // Dark course whose slide s1 has an author dark background (#1A1A2E) and white title text.
+    let dark_course = json!({
+        "schema_version": 1, "id": "p1", "title": "Dark",
+        "theme": { "accent": "#4488FF", "background": "#111111", "text": "#FFFFFF" },
+        "masters": [
+            { "id": "m1", "title": "Master" },
+            { "id": "l1", "title": "CustomOnly", "master": "m1", "objects": [
+                { "id": "title", "placeholder": "title",
+                  "kind": { "type": "text", "text": "", "style": { "color": "#FFFFFF", "size": 32 } },
+                  "frame": frame(60.0, 40.0, 800.0, 60.0) }
+            ] }
+        ],
+        "scenes": [{ "id": "sc1", "title": "Scene", "slides": [
+            { "id": "s1", "title": "Dark Slide", "master": "l1", "background": "#1A1A2E",
+              "objects": [
+                { "id": "t1", "place": "title",
+                  "kind": { "type": "text", "text": "Hello",
+                            "style": { "color": "#FFFFFF", "size": 32 } },
+                  "frame": frame(60.0, 40.0, 800.0, 60.0) }
+              ] }
+        ] }]
+    });
+    let light_pack = json!({
+        "description": {
+            "format_version": 1, "id": "pack-light", "name": "Light Pack",
+            "variants": [{ "name": "Night", "colors": {
+                "accent": "#4488FF", "background": "#111111", "text": "#FFFFFF" } }]
+        },
+        "course": {
+            "schema_version": 1, "id": "pack-light", "title": "Light Pack",
+            "theme": { "accent": "#0055AA", "background": "#FFFFFF", "text": "#111111" },
+            "scenes": [],
+            "masters": [
+                { "id": "pm1", "title": "Pack Master" },
+                { "id": "pl1", "title": "Other Layout", "master": "pm1", "objects": [
+                    { "id": "title", "placeholder": "title",
+                      "kind": { "type": "text", "text": "", "style": { "color": "#111111", "size": 32 } },
+                      "frame": frame(60.0, 40.0, 800.0, 60.0) },
+                    { "id": "body", "placeholder": "text",
+                      "kind": { "type": "text", "text": "", "style": { "color": "#111111", "size": 18 } },
+                      "frame": frame(60.0, 120.0, 800.0, 300.0) }
+                ] }
+            ]
+        }
+    });
+
+    // Case 1: designs: false keeps layout l1 and preserves apply_theme's contrast fix (#FFFFFF).
+    let mut s = Session::new(Course::from_json(&dark_course.to_string()).expect("course"));
+    let mut no_designs = light_pack.clone();
+    no_designs["designs"] = json!(false);
+    let report = assert_preview_matches_apply(&mut s, &no_designs, "designs:false dark slide");
+    assert_eq!(report["contrast_fixes"], json!(1), "{report}");
+    assert_eq!(text_color_of(slide(&s, "s1"), "t1"), "#FFFFFF");
+
+    // Case 2: designs: true with unmatched layout also keeps contrast fix & matches preview.
+    let mut s = Session::new(Course::from_json(&dark_course.to_string()).expect("course"));
+    let report = assert_preview_matches_apply(&mut s, &light_pack, "designs:true unmatched layout");
+    assert_eq!(report["contrast_fixes"], json!(1), "{report}");
+    assert_eq!(text_color_of(slide(&s, "s1"), "t1"), "#FFFFFF");
+
+    // Case 3: switching Night variant -> default Light variant on a dark-bg slide.
+    let mut night = light_pack.clone();
+    night["variant"] = json!("Night");
+    let _ = assert_preview_matches_apply(&mut s, &night, "night variant");
+    let report = assert_preview_matches_apply(&mut s, &light_pack, "night -> light variant");
+    assert_eq!(report["contrast_fixes"], json!(1), "{report}");
+    assert_eq!(text_color_of(slide(&s, "s1"), "t1"), "#FFFFFF");
+
+    // Case 4: preview == apply across variants, designs on/off, updated pack, and edited design.
+    let (mut s, _) = course();
+    let _ = assert_preview_matches_apply(&mut s, &plain_pack(), "initial apply");
+    let mut night_plain = plain_pack();
+    night_plain["variant"] = json!("Night");
+    let _ = assert_preview_matches_apply(&mut s, &night_plain, "plain night variant");
+    let mut no_designs_plain = plain_pack();
+    no_designs_plain["designs"] = json!(false);
+    let _ = assert_preview_matches_apply(&mut s, &no_designs_plain, "plain designs:false");
+
+    // Updated pack v2 moving a placeholder and darkening layout background.
+    let mut v2 = plain_pack();
+    v2["course"]["masters"][1]["background"] = json!("#111111");
+    v2["course"]["masters"][1]["objects"][0]["frame"] = frame(80.0, 220.0, 760.0, 90.0);
+    let _ = assert_preview_matches_apply(&mut s, &v2, "updated pack v2");
+
+    // Edited design kept as-is in v3.
+    let design_id = master_of(&s, "slide1").id.clone();
+    edit_design(&mut s, &design_id);
+    let mut v3 = v2;
+    v3["course"]["masters"][1]["objects"][0]["frame"] = frame(120.0, 300.0, 700.0, 90.0);
+    let report = assert_preview_matches_apply(&mut s, &v3, "edited design v3");
+    assert_eq!(list(&report, "designs_kept_edited"), [json!(design_id)]);
+}
+
+#[test]
+fn m110_s7_top_level_master_move_fixes_contrast_and_title_from_slide() {
+    let c = json!({
+        "schema_version": 1, "id": "p2", "title": "Probe 2",
+        "theme": { "accent": "#0055AA", "background": "#FFFFFF", "text": "#111111" },
+        "masters": [
+            { "id": "m1", "title": "Main Master", "objects": [
+                { "id": "title", "placeholder": "title",
+                  "kind": { "type": "text", "text": "", "style": { "color": "#111111", "size": 32 } },
+                  "frame": frame(60.0, 40.0, 800.0, 60.0) }
+            ] }
+        ],
+        "scenes": [{ "id": "sc1", "title": "Scene", "slides": [
+            { "id": "s1", "title": "Intro", "master": "m1", "title_from_slide": true, "objects": [
+                { "id": "t1", "place": "title",
+                  "kind": { "type": "text", "text": "Intro",
+                            "style": { "color": "#111111", "size": 32 } },
+                  "frame": frame(60.0, 40.0, 800.0, 60.0) }
+            ] }
+        ] }]
+    });
+    let dark_master_pack = json!({
+        "description": { "format_version": 1, "id": "pack-dark-master", "name": "Dark Master Pack" },
+        "course": {
+            "schema_version": 1, "id": "pack-dark-master", "title": "Dark Master Pack",
+            "theme": { "accent": "#0055AA", "background": "#FFFFFF", "text": "#111111" },
+            "scenes": [],
+            "masters": [
+                { "id": "pm1", "title": "Pack Master", "background": "#111111" }
+            ]
+        }
+    });
+    let mut s = Session::new(Course::from_json(&c.to_string()).expect("course"));
+    let report = assert_preview_matches_apply(&mut s, &dark_master_pack, "top-level dark master");
+    let moved = slide(&s, "s1");
+    assert_eq!(moved.master.as_deref(), Some("pm1"));
+    assert_eq!(moved.title_from_slide, None);
+    assert_eq!(moved.objects[0].place, None);
+    assert_eq!(text_color_of(moved, "t1"), "#FFFFFF");
+    assert_eq!(report["contrast_fixes"], json!(1), "{report}");
+    assert_eq!(s.course.first_error(), None);
+}
+
+#[test]
+fn m110_s7_paste_and_template_strip_dangling_master_triggers_and_links() {
+    // Destination course has slide "s1", Number variable "flag" (same name, DIFFERENT type
+    // than source master's Bool toggle), and Bool variable "shared" (same name, SAME type
+    // by accident).
+    let dest = json!({
+        "schema_version": 1, "id": "dest", "title": "Dest",
+        "variables": [
+            { "name": "flag", "value": 42 },
+            { "name": "shared", "value": false }
+        ],
+        "scenes": [{ "id": "sc1", "title": "Scene", "slides": [
+            { "id": "s1", "title": "Dest Intro" }
+        ] }]
+    });
+    let source_layouts = json!([
+        {
+            "id": "m1", "title": "Source Master",
+            "objects": [
+                { "id": "help_btn", "kind": { "type": "button", "label": "Help" },
+                  "frame": frame(10.0, 10.0, 80.0, 36.0) },
+                { "id": "local_btn", "kind": { "type": "button", "label": "Next" },
+                  "frame": frame(100.0, 10.0, 80.0, 36.0) },
+                { "id": "nav", "kind": { "type": "text", "text": "Menu / Home", "runs": [
+                    { "text": "Menu", "link": { "type": "slide", "slide": "source_menu" } },
+                    { "text": " / " },
+                    { "text": "Home", "link": { "type": "slide", "slide": "s1" } }
+                ] }, "frame": frame(200.0, 10.0, 140.0, 36.0) }
+            ],
+            "triggers": [
+                // Missing slide lightbox
+                { "when": { "event": "click", "object": "help_btn" },
+                  "action": { "action": "lightbox_slide", "slide": "source_help_slide" } },
+                // Accidental slide-id collision with dest's "s1"
+                { "when": { "event": "click", "object": "help_btn" },
+                  "action": { "action": "lightbox_slide", "slide": "s1" } },
+                // Missing variable
+                { "when": { "event": "click", "object": "help_btn" },
+                  "action": { "action": "set_variable", "variable": "src_var", "op": "toggle" } },
+                // Same variable id with ANOTHER type (dest "flag" is Number, toggle needs Bool)
+                { "when": { "event": "click", "object": "help_btn" },
+                  "action": { "action": "set_variable", "variable": "flag", "op": "toggle" } },
+                // Same variable id with SAME type by accident (must not silently retarget)
+                { "when": { "event": "click", "object": "help_btn" },
+                  "action": { "action": "set_variable", "variable": "shared", "op": "toggle" } },
+                // Condition comparing wrong-type variable on an otherwise valid action
+                { "when": { "event": "click", "object": "local_btn" },
+                  "action": { "action": "jump_to_slide", "target": "next" },
+                  "condition": { "compare": { "variable": "flag", "op": "eq", "value": true } } },
+                // Self-contained master trigger: must be kept!
+                { "when": { "event": "click", "object": "local_btn" },
+                  "action": { "action": "jump_to_slide", "target": "next" } }
+            ]
+        },
+        { "id": "l1", "title": "Source Layout", "master": "m1" }
+    ]);
+    // Pasted slide itself keeps its present rules (its own trigger targeting dest's "shared" stays).
+    let source_slide = json!({
+        "id": "src_s1", "title": "Template Slide", "master": "l1",
+        "objects": [
+            { "id": "own_btn", "kind": { "type": "button", "label": "Go" },
+              "frame": frame(40.0, 120.0, 100.0, 40.0) }
+        ],
+        "triggers": [
+            { "when": { "event": "click", "object": "own_btn" },
+              "action": { "action": "set_variable", "variable": "shared", "op": "toggle" } }
+        ]
+    });
+
+    let mut s = Session::new(Course::from_json(&dest.to_string()).expect("course"));
+    let first = paste(&mut s, &source_slide, &source_layouts);
+    assert_eq!(s.course.first_error(), None);
+    let brought_layout = master_of(&s, &first);
+    let brought_parent = s
+        .course
+        .master(brought_layout.master.as_deref().expect("parent"))
+        .expect("parent");
+    // Only the self-contained master trigger survived.
+    assert_eq!(
+        brought_parent.triggers.len(),
+        1,
+        "{:?}",
+        brought_parent.triggers
+    );
+    // Both Slide links on the master (missing and accidental-id) were cleared.
+    let ObjectKind::Text { runs, .. } = &brought_parent.objects[2].kind else {
+        panic!("nav text");
+    };
+    assert!(runs.iter().all(|r| r.link.is_none()), "{runs:?}");
+    // Pasted slide itself kept its own valid trigger.
+    assert_eq!(slide(&s, &first).triggers.len(), 1);
+
+    // Pasting a second time reuses the sanitized layout without duplicating masters.
+    let masters_after_first = s.course.masters.len();
+    let second = paste(&mut s, &source_slide, &source_layouts);
+    assert_eq!(s.course.masters.len(), masters_after_first);
+    assert_eq!(slide(&s, &first).master, slide(&s, &second).master);
+    assert_eq!(s.course.first_error(), None);
+}
+
+#[test]
+fn m110_s7_updating_a_pack_refits_and_contrast_fixes_existing_slides() {
+    let base_course = json!({
+        "schema_version": 1, "id": "p5", "title": "Probe 5",
+        "theme": { "accent": "#0055AA", "background": "#FFFFFF", "text": "#111111" },
+        "masters": [
+            { "id": "m1", "title": "M" },
+            { "id": "l1", "title": "Title", "master": "m1", "objects": [
+                { "id": "title", "placeholder": "title",
+                  "kind": { "type": "text", "text": "", "style": { "color": "#111111", "size": 32 } },
+                  "frame": frame(60.0, 40.0, 800.0, 60.0) }
+            ] }
+        ],
+        "scenes": [{ "id": "sc1", "title": "Scene", "slides": [
+            { "id": "s1", "title": "Follower", "master": "l1", "objects": [
+                { "id": "t1", "place": "title",
+                  "kind": { "type": "text", "text": "Follows layout",
+                            "style": { "color": "#111111", "size": 32 } },
+                  "frame": frame(60.0, 40.0, 800.0, 60.0) }
+            ] },
+            { "id": "s2", "title": "Author Edited", "master": "l1", "objects": [
+                { "id": "t2", "place": "title",
+                  "kind": { "type": "text", "text": "Moved by hand",
+                            "style": { "color": "#111111", "size": 32 } },
+                  "frame": frame(60.0, 40.0, 800.0, 60.0) },
+                { "id": "note",
+                  "kind": { "type": "text", "text": "Unplaced theme note",
+                            "style": { "color": "#111111", "size": 18 } },
+                  "frame": frame(60.0, 320.0, 500.0, 40.0) }
+            ] },
+            { "id": "s3", "title": "On Main Master", "master": "m1", "title_from_slide": true,
+              "objects": [
+                { "id": "t3",
+                  "kind": { "type": "text", "text": "Main text",
+                            "style": { "color": "#111111", "size": 24 } },
+                  "frame": frame(60.0, 40.0, 500.0, 50.0) }
+              ] }
+        ] }]
+    });
+    let v1 = json!({
+        "description": { "format_version": 1, "id": "pack-upd", "name": "Updatable" },
+        "course": {
+            "schema_version": 1, "id": "pack-upd", "title": "Updatable",
+            "theme": { "accent": "#0055AA", "background": "#FFFFFF", "text": "#111111" },
+            "scenes": [],
+            "masters": [
+                { "id": "pm1", "title": "Master", "objects": [
+                    { "id": "m_title", "placeholder": "title",
+                      "kind": { "type": "text", "text": "", "style": { "color": "#111111", "size": 28 } },
+                      "frame": frame(60.0, 40.0, 800.0, 60.0) }
+                ] },
+                { "id": "pl1", "title": "Title", "master": "pm1", "objects": [
+                    { "id": "ph_a", "placeholder": "title",
+                      "kind": { "type": "text", "text": "", "style": { "color": "#111111", "size": 32 } },
+                      "frame": frame(60.0, 40.0, 800.0, 60.0) }
+                ] }
+            ]
+        }
+    });
+    let v2 = json!({
+        "description": { "format_version": 1, "id": "pack-upd", "name": "Updatable" },
+        "course": {
+            "schema_version": 1, "id": "pack-upd", "title": "Updatable",
+            "theme": { "accent": "#0055AA", "background": "#FFFFFF", "text": "#111111" },
+            "scenes": [],
+            "masters": [
+                { "id": "pm1", "title": "Master", "background": "#111111" },
+                { "id": "pl1", "title": "Title", "master": "pm1", "background": "#111111",
+                  "objects": [
+                    { "id": "ph_b", "placeholder": "title",
+                      "kind": { "type": "text", "text": "", "style": { "color": "#FFFFFF", "size": 36 } },
+                      "frame": frame(100.0, 200.0, 700.0, 80.0) }
+                  ] }
+            ]
+        }
+    });
+
+    let mut s = Session::new(Course::from_json(&base_course.to_string()).expect("course"));
+    apply(&mut s, &v1);
+    // Author moves and restyles t2 on s2 by hand before v2 arrives.
+    run(
+        &mut s,
+        "object.set_frame",
+        json!({ "slide": "s2", "object": "t2", "frame": frame(20.0, 15.0, 500.0, 50.0) }),
+    );
+    if let Some(sl) = s.course.play_slide_mut("s2")
+        && let ObjectKind::Text { style, .. } = &mut sl.objects[0].kind
+    {
+        style.size = 48.0;
+        style.color = coursecraft_course::Color("#FFAA00".to_owned());
+    }
+    // Also mark s3's place/hidden_placeholders stale for top-level master update test.
+    if let Some(sl) = s.course.play_slide_mut("s3") {
+        sl.hidden_placeholders.push("m_title".to_owned());
+        sl.title_from_slide = Some(true);
+    }
+
+    let report = assert_preview_matches_apply(&mut s, &v2, "update pack v1 -> v2");
+    assert_eq!(
+        list(&report, "designs_updated"),
+        [json!("pm1"), json!("pl1")]
+    );
+
+    // s1 followed ph_a -> moves to ph_b's frame, style, and new place id.
+    assert_text_box(
+        slide(&s, "s1"),
+        0,
+        Some("ph_b"),
+        (100.0, 200.0, 700.0, 80.0),
+        ("#FFFFFF", 36.0),
+    );
+
+    // s2's t2 was moved & restyled by hand -> keeps its custom frame, size, and color,
+    // while re-linking place from stale ph_a to ph_b; unplaced theme text "note" is fixed.
+    assert_text_box(
+        slide(&s, "s2"),
+        0,
+        Some("ph_b"),
+        (20.0, 15.0, 500.0, 50.0),
+        ("#FFAA00", 48.0),
+    );
+    assert_eq!(text_color_of(slide(&s, "s2"), "note"), "#FFFFFF");
+
+    // s3 on updated top-level master pm1 gets contrast-fixed and clears stale hidden/title.
+    let s3 = slide(&s, "s3");
+    assert_eq!(text_color_of(s3, "t3"), "#FFFFFF");
+    assert!(s3.hidden_placeholders.is_empty());
+    assert_eq!(s3.title_from_slide, None);
+
+    // v3 moves ph_b keeping the SAME id: s1 moves, s2 keeps its author-moved frame.
+    let mut v3 = v2;
+    v3["course"]["masters"][1]["objects"][0]["frame"] = frame(140.0, 260.0, 640.0, 90.0);
+    assert_preview_matches_apply(&mut s, &v3, "update pack v2 -> v3 same ph id");
+    assert_eq!(slide(&s, "s1").objects[0].frame.x, 140.0);
+    assert_eq!(slide(&s, "s1").objects[0].frame.y, 260.0);
+    assert_eq!(slide(&s, "s2").objects[0].frame.x, 20.0);
+    assert_eq!(slide(&s, "s2").objects[0].frame.y, 15.0);
+    assert_eq!(s.course.first_error(), None);
+}
+
+fn assert_text_box(
+    slide: &Slide,
+    idx: usize,
+    place: Option<&str>,
+    rect: (f32, f32, f32, f32),
+    look: (&str, f32),
+) {
+    let obj = &slide.objects[idx];
+    assert_eq!(obj.place.as_deref(), place);
+    assert_eq!((obj.frame.x, obj.frame.y, obj.frame.w, obj.frame.h), rect);
+    let ObjectKind::Text { style, .. } = &obj.kind else {
+        panic!("text")
+    };
+    assert_eq!((style.color.0.as_str(), style.size), look);
+}
+
+#[test]
+fn m110_s7_prefix_objects_prefixes_groups_and_avoids_id_collisions() {
+    let base_course = json!({
+        "schema_version": 1, "id": "p6", "title": "Probe 6",
+        "masters": [
+            { "id": "m1", "title": "M" },
+            { "id": "l1", "title": "Title", "master": "m1", "objects": [
+                { "id": "title", "placeholder": "title",
+                  "kind": { "type": "text", "text": "" },
+                  "frame": frame(60.0, 40.0, 800.0, 60.0) }
+            ] }
+        ],
+        "scenes": [{ "id": "sc1", "title": "Scene", "slides": [
+            { "id": "s1", "title": "Slide 1", "master": "l1", "objects": [
+                { "id": "set", "kind": { "type": "shape", "shape": "rectangle", "fill": "#FF0000" },
+                  "frame": frame(10.0, 10.0, 50.0, 50.0) }
+            ] }
+        ] }]
+    });
+    let tag: String = coursecraft_course::stable_uid(&[b"pack", b"pack-grp"])
+        .chars()
+        .take(8)
+        .collect();
+    let colliding_placeholder = format!("p{tag}-b1");
+    let grp_pack = json!({
+        "description": { "format_version": 1, "id": "pack-grp", "name": "Group Pack" },
+        "course": {
+            "schema_version": 1, "id": "pack-grp", "title": "Group Pack", "scenes": [],
+            "masters": [
+                { "id": "pm1", "title": "M" },
+                { "id": "pl1", "title": "Title", "master": "pm1",
+                  "groups": [{ "id": "set", "name": "Badge", "interactive": true }],
+                  "objects": [
+                    { "id": colliding_placeholder, "placeholder": "title",
+                      "kind": { "type": "text", "text": "" },
+                      "frame": frame(60.0, 40.0, 800.0, 60.0) },
+                    { "id": "b1", "group": "set",
+                      "kind": { "type": "shape", "shape": "rectangle", "fill": "#123456" },
+                      "frame": frame(0.0, 0.0, 20.0, 20.0) },
+                    { "id": "b2", "group": "set",
+                      "kind": { "type": "shape", "shape": "rectangle", "fill": "#654321" },
+                      "frame": frame(20.0, 0.0, 20.0, 20.0) }
+                  ] }
+            ]
+        }
+    });
+
+    let mut s = Session::new(Course::from_json(&base_course.to_string()).expect("course"));
+    assert_preview_matches_apply(&mut s, &grp_pack, "prefix groups and collision avoidance");
+    assert_eq!(s.course.first_error(), None);
+    let design = master_of(&s, "s1");
+    // Group id was prefixed and no longer collides with slide object "set".
+    assert_eq!(design.groups.len(), 1);
+    let group_id = &design.groups[0].id;
+    assert_ne!(group_id, "set");
+    assert!(group_id.starts_with(&format!("p{tag}-set")), "{group_id}");
+    // Group members point at the prefixed group id.
+    let members: Vec<&str> = design
+        .objects
+        .iter()
+        .filter(|o| o.group.as_deref() == Some(group_id.as_str()))
+        .map(|o| o.id.as_str())
+        .collect();
+    assert_eq!(members.len(), 2);
+    // Placeholder kept its id, and decoration "b1" suffixed around the collision.
+    assert_eq!(design.objects[0].id, colliding_placeholder);
+    assert_eq!(design.objects[1].id, format!("{colliding_placeholder}-2"));
 }

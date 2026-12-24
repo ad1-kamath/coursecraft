@@ -35,7 +35,7 @@ use object_states::remove_dangling_triggers;
 pub use pack::prepare_pack_media;
 pub(crate) use pack::{pack_masters, restamp_clean};
 #[cfg(test)]
-pub(crate) use pack::{pack_work, reset_pack_work};
+pub(crate) use pack::{pack_preview_plan, pack_work, reset_pack_work};
 mod question;
 mod question_convert;
 mod state_checks;

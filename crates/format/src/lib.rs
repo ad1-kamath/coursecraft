@@ -20,6 +20,7 @@ use std::io::{Read as _, Write as _};
 use coursecraft_course::Course;
 
 mod pack;
+mod pack_svg;
 pub use pack::{
     MAX_PACK_COURSE_BYTES, MAX_PACK_DESCRIPTION_BYTES, PACK_DESCRIPTION_FILE, PACK_EXTENSION,
     PACK_LIMITS, PackError, ThemePack, check_theme_pack, holds_theme_pack, is_bundled_font,

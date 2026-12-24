@@ -9,8 +9,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
 use crate::{
-    Color, Course, Issue, PlaceholderKind, PlayerSettings, Severity, Slide, contrast_ratio,
-    parse_color,
+    Action, Color, Course, Issue, Link, NextRequirement, Object, ObjectKind, PlaceholderKind,
+    PlayerSettings, Severity, Slide, SlideTarget, StateExtraKind, TextRun, Trigger,
+    builtin_variable_kind, contrast_ratio, parse_color,
 };
 
 /// The pack description version this build reads and writes.
@@ -275,12 +276,26 @@ pub fn theme_pack_course_issues(
         return out;
     }
     check_extra_content(course, &mut out);
-    if course.masters.is_empty() {
+    if !course.masters.iter().any(|m| m.master.is_none()) {
         out.push(problem(
             Severity::Error,
             "/masters",
             "a pack needs a slide master",
         ));
+    }
+    for (i, master) in course.masters.iter().enumerate() {
+        if let Some(parent_id) = master.master.as_deref()
+            && course.layout_parent(master).is_none()
+        {
+            out.push(problem(
+                Severity::Error,
+                format!("/masters/{i}/master"),
+                format!(
+                    "master {:?} has a cyclic or broken parent link {parent_id:?}",
+                    master.id
+                ),
+            ));
+        }
     }
 
     let mut fonts: BTreeSet<String> = BTreeSet::new();
@@ -411,6 +426,9 @@ fn check_look_only(course: &Course, out: &mut Vec<Issue>) {
             }
         }
     }
+    for (i, template) in course.templates.iter().enumerate() {
+        check_template_content(course, i, template, out);
+    }
     // Every media reference of any kind, whatever key it is stored under.
     let mut remote = BTreeSet::new();
     crate::visit_course_media(course, crate::MediaScope::AllIncludingTemplates, &mut |r| {
@@ -425,6 +443,204 @@ fn check_look_only(course: &Course, out: &mut Vec<Issue>) {
             format!("a pack cannot use an outside address: {src:?}"),
         )
     }));
+}
+
+/// Check one template's triggers, slide links, and player rules: in-slide actions and
+/// plain next/previous/last-visited navigation are allowed; course-ending, quiz-wide, and
+/// dangling targets are errors.
+fn check_template_content(course: &Course, index: usize, template: &Slide, out: &mut Vec<Issue>) {
+    let base = format!("/templates/{index}");
+    if let Some(overrides) = &template.player
+        && let Some(NextRequirement::Variable { name }) = &overrides.next_requires
+        && builtin_variable_kind(name).is_none()
+    {
+        out.push(problem(
+            Severity::Error,
+            format!("{base}/player/next_requires"),
+            format!(
+                "template next_requires names variable {name:?}, which does not exist in a pack"
+            ),
+        ));
+    }
+    for (oi, obj) in template.objects.iter().enumerate() {
+        check_template_object_links(obj, &format!("{base}/objects/{oi}"), out);
+    }
+    for (li, layer) in template.layers.iter().enumerate() {
+        for (oi, obj) in layer.objects.iter().enumerate() {
+            check_template_object_links(obj, &format!("{base}/layers/{li}/objects/{oi}"), out);
+        }
+    }
+    for (ti, trigger) in template.triggers.iter().enumerate() {
+        check_template_trigger(
+            course,
+            template,
+            None,
+            trigger,
+            &format!("{base}/triggers/{ti}"),
+            out,
+        );
+    }
+    for (li, layer) in template.layers.iter().enumerate() {
+        for (ti, trigger) in layer.triggers.iter().enumerate() {
+            check_template_trigger(
+                course,
+                template,
+                Some(layer.id.as_str()),
+                trigger,
+                &format!("{base}/layers/{li}/triggers/{ti}"),
+                out,
+            );
+        }
+    }
+}
+
+fn check_template_runs_links(runs: &[TextRun], path: &str, out: &mut Vec<Issue>) {
+    for run in runs {
+        if let Some(Link::Slide { slide }) = &run.link {
+            out.push(problem(
+                Severity::Error,
+                path,
+                format!("template links to slide {slide:?}, which does not exist in a pack"),
+            ));
+        }
+    }
+}
+
+fn check_template_object_links(obj: &Object, path: &str, out: &mut Vec<Issue>) {
+    match &obj.kind {
+        ObjectKind::Text { runs, .. } | ObjectKind::Marker { runs, .. } => {
+            check_template_runs_links(runs, path, out);
+        }
+        ObjectKind::Shape {
+            text: Some(shape_text),
+            ..
+        } => check_template_runs_links(&shape_text.runs, path, out),
+        ObjectKind::Path { path: p } => {
+            if let Some(shape_text) = &p.text {
+                check_template_runs_links(&shape_text.runs, path, out);
+            }
+        }
+        ObjectKind::Table { rows, .. } => {
+            for row in rows {
+                for cell in &row.cells {
+                    check_template_runs_links(&cell.runs, path, out);
+                }
+            }
+        }
+        _ => {}
+    }
+    for state in &obj.states {
+        if let Some(runs) = &state.runs {
+            check_template_runs_links(runs, path, out);
+        }
+        for extra in &state.extras {
+            match &extra.kind {
+                StateExtraKind::Text { runs, .. } => check_template_runs_links(runs, path, out),
+                StateExtraKind::Shape {
+                    text: Some(shape_text),
+                    ..
+                } => check_template_runs_links(&shape_text.runs, path, out),
+                StateExtraKind::Path { path: p } => {
+                    if let Some(shape_text) = &p.text {
+                        check_template_runs_links(&shape_text.runs, path, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+fn check_template_trigger(
+    course: &Course,
+    template: &Slide,
+    owner_layer: Option<&str>,
+    trigger: &Trigger,
+    path: &str,
+    out: &mut Vec<Issue>,
+) {
+    match &trigger.action {
+        // Already reported by `walk` with their specific messages.
+        Action::RunJavaScript { .. } | Action::OpenUrl { .. } => return,
+        Action::CompleteCourse { .. }
+        | Action::ExitCourse
+        | Action::RestartCourse
+        | Action::SubmitResults
+        | Action::RetryQuiz
+        | Action::ReviewQuiz
+        | Action::ExitReview => {
+            out.push(problem(
+                Severity::Error,
+                path,
+                "a template in a pack cannot end or reset the course or submit quiz results",
+            ));
+            return;
+        }
+        Action::JumpToSlide {
+            target: SlideTarget::Id(id),
+        } => {
+            out.push(problem(
+                Severity::Error,
+                path,
+                format!("template trigger jumps to slide {id:?}, which does not exist in a pack"),
+            ));
+            return;
+        }
+        Action::JumpToSlide {
+            target: SlideTarget::Scene(id),
+        } => {
+            out.push(problem(
+                Severity::Error,
+                path,
+                format!("template trigger jumps to scene {id:?}, which does not exist in a pack"),
+            ));
+            return;
+        }
+        Action::LightboxSlide { slide } => {
+            out.push(problem(
+                Severity::Error,
+                path,
+                format!(
+                    "template trigger opens slide {slide:?} in a lightbox, which does not exist in a pack"
+                ),
+            ));
+            return;
+        }
+        Action::SetVariable { variable, .. } => {
+            out.push(problem(
+                Severity::Error,
+                path,
+                format!(
+                    "template trigger sets variable {variable:?}, which does not exist in a pack"
+                ),
+            ));
+            return;
+        }
+        Action::JumpToSlide {
+            target: SlideTarget::Next | SlideTarget::Previous | SlideTarget::LastVisited,
+        }
+        | Action::ShowLayer { .. }
+        | Action::HideLayer { .. }
+        | Action::ChangeState { .. }
+        | Action::PlayMedia { .. }
+        | Action::PauseMedia { .. }
+        | Action::ToggleMedia { .. }
+        | Action::StopMedia { .. }
+        | Action::MoveOnPath { .. }
+        | Action::MoveToStart { .. }
+        | Action::Emphasize { .. }
+        | Action::PauseTimeline { .. }
+        | Action::ResumeTimeline { .. }
+        | Action::SubmitQuestion
+        | Action::PrintSlide
+        | Action::CloseLightbox
+        | Action::StartTimer { .. }
+        | Action::PauseTimer { .. }
+        | Action::ResetTimer { .. } => {}
+    }
+    if let Some(issue) = course.validate_trigger_errors(template, owner_layer, trigger, false) {
+        out.push(problem(Severity::Error, path, issue.message));
+    }
 }
 
 /// A media path cannot hold `:`, so anything with a scheme is outside the pack.

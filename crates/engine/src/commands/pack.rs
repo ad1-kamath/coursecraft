@@ -6,9 +6,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use coursecraft_course::{
     ALL_THEME_COLOR_SLOTS, Course, FontStyle, Object, PackDescription, PlaceholderKind,
-    PlayerTheme, Scene, Severity, Slide, Theme, builtin_design_key, design_fit,
-    is_builtin_text_style, normalize_hex, stable_uid, theme_pack_course_issues,
-    theme_pack_media_keys, transcript_sidecar_src, used_font_weights,
+    PlayerTheme, Scene, Severity, Slide, Theme, builtin_design_key, design_contrast_snapshot,
+    design_fit, fix_design_contrast, is_builtin_text_style, normalize_hex, stable_uid,
+    theme_pack_course_issues, theme_pack_media_keys, transcript_sidecar_src, used_font_weights,
 };
 use serde_json::{Value as Json, json};
 
@@ -328,9 +328,9 @@ fn free_id(base: &str, taken: &mut BTreeSet<String>) -> String {
     id
 }
 
-/// Rename the decorations and other fixed objects of the pack's own designs, so that they
-/// cannot share an id with an object on a slide. Places keep their ids, which is how
-/// content finds them; built-in designs stay as their builder draws them.
+/// Rename the decorations, groups and other fixed objects of the pack's own designs, so
+/// that they cannot share an id with an object or group on a slide. Places and layers
+/// keep their ids; built-in designs stay as their builder draws them.
 fn prefix_objects(master: &mut Slide, pack_id: &str) {
     if builtin_design_key(&master.id).is_some() {
         return;
@@ -339,7 +339,7 @@ fn prefix_objects(master: &mut Slide, pack_id: &str) {
         .chars()
         .take(8)
         .collect();
-    let renamed = |id: &str| {
+    let base_for = |id: &str| {
         let new = format!("p{tag}-{id}");
         if new.len() <= MAX_PREFIXED_ID {
             new
@@ -347,32 +347,78 @@ fn prefix_objects(master: &mut Slide, pack_id: &str) {
             format!("p{tag}-{}", stable_uid(&[id.as_bytes()]))
         }
     };
-    // Places map to themselves: a reference to one would otherwise be dropped.
-    let map: BTreeMap<String, String> = master
+    // Seed with every id that stays as it is (places and layers) so renamed objects and
+    // groups never collide with them or with one another.
+    let mut taken: BTreeSet<String> = master
         .objects
         .iter()
         .chain(master.layers.iter().flat_map(|l| &l.objects))
-        .map(|o| {
-            let new = if o.is_placeholder() {
-                o.id.clone()
-            } else {
-                renamed(&o.id)
-            };
-            (o.id.clone(), new)
-        })
+        .filter(|o| o.is_placeholder())
+        .map(|o| o.id.clone())
+        .chain(master.layers.iter().map(|l| l.id.clone()))
         .collect();
-    let apply = |objects: &mut Vec<Object>| {
+    // Places map to themselves: a reference to one would otherwise be dropped.
+    let mut map: BTreeMap<String, String> = BTreeMap::new();
+    for o in master
+        .objects
+        .iter()
+        .chain(master.layers.iter().flat_map(|l| &l.objects))
+    {
+        let new = if o.is_placeholder() {
+            o.id.clone()
+        } else {
+            free_id(&base_for(&o.id), &mut taken)
+        };
+        map.insert(o.id.clone(), new);
+    }
+    let mut group_map: BTreeMap<String, String> = BTreeMap::new();
+    for gid in master
+        .groups
+        .iter()
+        .map(|g| &g.id)
+        .chain(
+            master
+                .layers
+                .iter()
+                .flat_map(|l| l.groups.iter().map(|g| &g.id)),
+        )
+        .chain(master.objects.iter().filter_map(|o| o.group.as_ref()))
+        .chain(
+            master
+                .layers
+                .iter()
+                .flat_map(|l| l.objects.iter().filter_map(|o| o.group.as_ref())),
+        )
+    {
+        if !group_map.contains_key(gid) {
+            let new = free_id(&base_for(gid), &mut taken);
+            group_map.insert(gid.clone(), new);
+        }
+    }
+    let apply = |objects: &mut Vec<Object>, groups: &mut [coursecraft_course::Group]| {
         remap_object_glues(objects, &map);
+        for group in groups {
+            if let Some(new) = group_map.get(&group.id) {
+                group.id.clone_from(new);
+            }
+        }
         for object in objects {
             if let Some(new) = map.get(&object.id) {
                 object.id.clone_from(new);
             }
-            spotlight::remap_copied_targets(&mut object.kind, &|id| map.get(id).cloned());
+            if let Some(gid) = &mut object.group
+                && let Some(new) = group_map.get(gid)
+            {
+                gid.clone_from(new);
+            }
+            spotlight::remap_copied_targets(&mut object.kind, &|id| {
+                map.get(id).or_else(|| group_map.get(id)).cloned()
+            });
         }
     };
-    apply(&mut master.objects);
+    apply(&mut master.objects, &mut master.groups);
     for layer in &mut master.layers {
-        apply(&mut layer.objects);
+        apply(&mut layer.objects, &mut layer.groups);
         for id in layer
             .dialog_label
             .iter_mut()
@@ -467,6 +513,8 @@ struct Brought {
     layouts: Vec<String>,
     /// The course ids of all of the pack's masters.
     all: HashSet<String>,
+    /// The course ids of pack masters updated in place during this apply.
+    updated: HashSet<String>,
     /// The pack's first slide master.
     main: Option<String>,
     /// The course id of each of the pack's masters, by its id in the pack.
@@ -510,6 +558,7 @@ fn bring_masters(
     let mut brought = Brought {
         layouts: Vec::new(),
         all: HashSet::new(),
+        updated: HashSet::new(),
         main: None,
         ids: HashMap::new(),
     };
@@ -560,6 +609,7 @@ fn bring_masters(
             master.uid.clone_from(&current.uid);
             master.preserve = current.preserve;
             *current = master;
+            brought.updated.insert(id.clone());
             report.updated.push(id);
         } else {
             report.edited.push(id);
@@ -718,10 +768,150 @@ fn candidates(course: &Course, brought: &Brought, layout: &str) -> Vec<String> {
     out
 }
 
+/// Re-link and propagate placeholders on `sid` whose id changed or disappeared when
+/// `master` was updated in place, preserving any frame or style the author changed by hand.
+fn relink_updated_placeholders(s: &mut Session, before: &Course, sid: &str, master: &str) {
+    let old_places: Vec<Object> = before.design_places(master).into_iter().cloned().collect();
+    let new_places: Vec<Object> = s
+        .course
+        .design_places(master)
+        .into_iter()
+        .cloned()
+        .collect();
+    let new_by_id: HashMap<&str, &Object> = new_places.iter().map(|p| (p.id.as_str(), p)).collect();
+    let mut claimed: HashSet<String> = HashSet::new();
+    let mut orphans: Vec<(String, Object)> = Vec::new();
+    if let Some(before_slide) = before.play_slide(sid) {
+        for old_ph in old_places {
+            let Some(kind) = old_ph.placeholder else {
+                continue;
+            };
+            let Some(filler) = before_slide.place_filler(&old_ph.id, kind) else {
+                continue;
+            };
+            let still_same = new_by_id
+                .get(old_ph.id.as_str())
+                .is_some_and(|p| p.placeholder.is_some_and(|k| k.matches_kind(&filler.kind)));
+            if still_same {
+                claimed.insert(old_ph.id);
+            } else {
+                orphans.push((filler.id.clone(), old_ph));
+            }
+        }
+    }
+    let Some(slide) = s.course.play_slide_mut(sid) else {
+        return;
+    };
+    for obj in &slide.objects {
+        let pid = obj.place_id();
+        if new_by_id
+            .get(pid)
+            .is_some_and(|p| p.placeholder.is_some_and(|k| k.matches_kind(&obj.kind)))
+        {
+            claimed.insert(pid.to_owned());
+        }
+    }
+    let visible_new: Vec<&Object> = new_places.iter().filter(|p| !p.editor_hidden).collect();
+    for (obj_id, old_ph) in orphans {
+        let Some(obj) = slide.objects.iter_mut().find(|o| o.id == obj_id) else {
+            continue;
+        };
+        let target = visible_new
+            .iter()
+            .copied()
+            .find(|p| !claimed.contains(&p.id) && p.placeholder == old_ph.placeholder)
+            .or_else(|| {
+                visible_new.iter().copied().find(|p| {
+                    !claimed.contains(&p.id)
+                        && p.placeholder.is_some_and(|k| k.matches_kind(&obj.kind))
+                })
+            });
+        if let Some(new_ph) = target {
+            claimed.insert(new_ph.id.clone());
+            obj.place = (obj.id != new_ph.id).then(|| new_ph.id.clone());
+            super::slide::sync_filled_placeholder_from_master(obj, &old_ph, new_ph);
+        } else {
+            obj.place = None;
+        }
+    }
+    slide
+        .hidden_placeholders
+        .retain(|p| new_by_id.contains_key(p.as_str()));
+    for obj in &mut slide.objects {
+        if let Some(p) = obj.place.as_deref()
+            && !p.is_empty()
+            && !new_by_id
+                .get(p)
+                .is_some_and(|pl| pl.placeholder.is_some_and(|k| k.matches_kind(&obj.kind)))
+        {
+            obj.place = None;
+        }
+    }
+}
+
+/// Propagate placeholder edits and contrast fixes onto slides already using a pack master
+/// or layout that `bring_masters` updated in place.
+fn update_slides_on_updated_masters(
+    s: &mut Session,
+    before_bring: &Course,
+    updated: &HashSet<String>,
+    report: &mut Report,
+) {
+    if updated.is_empty() {
+        return;
+    }
+    let mut before = before_bring.clone();
+    let before_templates = std::mem::take(&mut before.templates);
+    before.scenes.push(Scene {
+        id: String::new(),
+        title: String::new(),
+        start_slide: None,
+        slides: before_templates,
+    });
+    // Propagate edits for placeholders that kept the same id (preserving author overrides).
+    super::propagate_master_placeholder_edits(&before, &mut s.course);
+    let affected: Vec<(String, String)> = s
+        .course
+        .scenes
+        .iter()
+        .flat_map(|scene| &scene.slides)
+        .chain(s.course.banks.iter().flat_map(|b| &b.slides))
+        .filter_map(|slide| {
+            let master = slide.master.as_ref()?;
+            let parent_updated = s
+                .course
+                .master(master)
+                .and_then(|m| m.master.as_ref())
+                .is_some_and(|p| updated.contains(p));
+            (updated.contains(master) || parent_updated).then(|| (slide.id.clone(), master.clone()))
+        })
+        .collect();
+    for (id, master) in affected {
+        let contrast_before = design_contrast_snapshot(&before, &id);
+        relink_updated_placeholders(s, &before, &id, &master);
+        let lost_title = s.course.play_slide(&id).is_some_and(|slide| {
+            slide.title_from_slide == Some(true) && !s.course.slide_has_title_source(slide)
+        });
+        if lost_title && let Some(slide) = s.course.play_slide_mut(&id) {
+            slide.title_from_slide = None;
+        }
+        if let Some(slide) = s.course.play_slide_mut(&id) {
+            super::spotlight::sync_frames(slide);
+        }
+        report.contrast_fixes = report.contrast_fixes.saturating_add(fix_design_contrast(
+            &mut s.course,
+            &id,
+            &BTreeSet::new(),
+            &contrast_before,
+        ));
+    }
+}
+
 /// Move every slide, bank slide and course template to the pack's matching design.
 fn move_slides(
     s: &mut Session,
     brought: &Brought,
+    before_bring: Option<&Course>,
     old_main: Option<&str>,
     sizes: &BTreeMap<String, f32>,
     report: &mut Report,
@@ -735,6 +925,9 @@ fn move_slides(
         start_slide: None,
         slides: templates,
     });
+    if let Some(before) = before_bring {
+        update_slides_on_updated_masters(s, before, &brought.updated, report);
+    }
     let slides: Vec<(String, String)> = s
         .course
         .scenes
@@ -744,14 +937,14 @@ fn move_slides(
         .filter_map(|slide| Some((slide.id.clone(), slide.master.clone()?)))
         .collect();
     let mut matched: HashMap<String, Vec<String>> = HashMap::new();
-    let mut top: HashSet<String> = HashSet::new();
+    let mut top: Vec<String> = Vec::new();
     for (id, master) in slides {
         if brought.all.contains(&master) {
             continue;
         }
         if !s.course.is_layout(&master) {
             if brought.main.is_some() && old_main == Some(master.as_str()) {
-                top.insert(id);
+                top.push(id);
             } else if s.course.master(&master).is_some() {
                 report.keep(&id, "it uses a slide master of its own");
             }
@@ -798,26 +991,30 @@ fn move_slides(
             .iter()
             .map(|p| p.id.clone())
             .collect();
-        for slide in s
-            .course
-            .scenes
-            .iter_mut()
-            .flat_map(|scene| scene.slides.iter_mut())
-            .chain(s.course.banks.iter_mut().flat_map(|b| b.slides.iter_mut()))
-        {
-            if !top.contains(&slide.id) {
-                continue;
-            }
-            slide.master = Some(main.clone());
-            slide.hidden_placeholders.retain(|id| places.contains(id));
-            for object in &mut slide.objects {
-                if object.place.as_ref().is_some_and(|p| !places.contains(p)) {
-                    object.place = None;
+        for id in &top {
+            let contrast_before = design_contrast_snapshot(&s.course, id);
+            if let Some(slide) = s.course.play_slide_mut(id) {
+                slide.master = Some(main.clone());
+                slide.hidden_placeholders.retain(|p| places.contains(p));
+                for object in &mut slide.objects {
+                    if object.place.as_ref().is_some_and(|p| !places.contains(p)) {
+                        object.place = None;
+                    }
                 }
             }
-            report
-                .moved
-                .push(json!({ "slide": slide.id, "design": main }));
+            let lost_title = s.course.play_slide(id).is_some_and(|slide| {
+                slide.title_from_slide == Some(true) && !s.course.slide_has_title_source(slide)
+            });
+            if lost_title && let Some(slide) = s.course.play_slide_mut(id) {
+                slide.title_from_slide = None;
+            }
+            report.contrast_fixes = report.contrast_fixes.saturating_add(fix_design_contrast(
+                &mut s.course,
+                id,
+                &BTreeSet::new(),
+                &contrast_before,
+            ));
+            report.moved.push(json!({ "slide": id, "design": main }));
         }
     }
     if let Some(scene) = s.course.scenes.pop() {
@@ -939,11 +1136,13 @@ fn plan(course: &Course, was_valid: bool, cmd: &str, p: &Json) -> Result<(Course
     add_fonts(&mut out, &pack, &mut report);
 
     if request.designs {
+        let before_bring = (!clean.is_empty()).then(|| out.clone());
         let brought = bring_masters(&mut out, &pack, &pack_id, &clean, &mut report)?;
         let mut work = Session::new(out);
         move_slides(
             &mut work,
             &brought,
+            before_bring.as_ref(),
             old_main.as_deref(),
             &request.sizes,
             &mut report,
@@ -963,6 +1162,7 @@ fn plan(course: &Course, was_valid: bool, cmd: &str, p: &Json) -> Result<(Course
         }
         remove_unused(&mut out, &brought, &removable, &mut report);
     }
+    crate::connectors::reroute_connectors(&mut out);
     if was_valid && let Some(issue) = out.first_error() {
         return Err(EngineError::Invalid(format!(
             "{} ({})",
@@ -970,6 +1170,14 @@ fn plan(course: &Course, was_valid: bool, cmd: &str, p: &Json) -> Result<(Course
         )));
     }
     Ok((out, report))
+}
+
+#[cfg(test)]
+pub(crate) fn pack_preview_plan(s: &mut Session, p: &Json) -> Result<(Course, Json)> {
+    let was_valid = s.is_playable();
+    let (course, report) = plan(&s.course, was_valid, "theme.pack_preview", p)?;
+    let changed = course != s.course;
+    Ok((course, report.into_json(changed)))
 }
 
 pub(super) fn theme_apply_pack(s: &mut Session, p: &Json) -> Result<Json> {

@@ -35,8 +35,9 @@ Allowed: `schema_version`, `id`, `title`, `slide_size`, `language`, `theme`, `ma
 A pack is look only:
 
 - a slide master or design has no triggers;
-- a template may have triggers that act inside its slide, but no scripts and no web addresses;
-- no web objects, links to web addresses or media outside the pack, anywhere.
+- a template may have triggers that act inside its slide or move to the next, previous or last-visited slide, with no dangling targets, no course-ending or quiz-wide actions, no scripts and no web addresses;
+- no web objects, links to web addresses or media outside the pack, anywhere;
+- SVG and compressed SVG (`.svgz`) media hold no scripts, event handlers, `<foreignObject>`, custom XML entities, or external URLs.
 
 ## Limits
 

@@ -719,9 +719,10 @@ impl Session {
         match outcome {
             Ok(v) if unchanged => Ok(v),
             Ok(v) => {
-                // `theme.apply` already runs `redraw_designs` + placeholder propagation before
-                // its contrast pass; running propagation again here would clobber those fixes.
-                if cmd.id != "theme.apply" {
+                // `theme.apply` and `theme.apply_pack` already handle placeholder propagation
+                // before their contrast passes; running propagation again here would clobber
+                // those fixes and diverge from `theme.pack_preview`.
+                if !matches!(cmd.id, "theme.apply" | "theme.apply_pack") {
                     commands::propagate_master_placeholder_edits(&snapshot, &mut self.course);
                 }
                 reroute_connectors(&mut self.course);
