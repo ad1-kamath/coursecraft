@@ -610,7 +610,14 @@ impl EditorApp {
         match std::fs::read(&path) {
             Ok(bytes) => {
                 if self.editor.replace_media_bytes(src, &bytes) {
-                    if let Some(note) = self.editor.take_shrunk_note() {
+                    let fit_note = self.editor.take_media_fit_note();
+                    let shrunk_note = self.editor.take_shrunk_note();
+                    let note = match (shrunk_note, fit_note) {
+                        (Some(shrunk), Some(fit)) => Some(format!("{shrunk} {fit}")),
+                        (Some(shrunk), None) => Some(shrunk),
+                        (None, fit) => fit,
+                    };
+                    if let Some(note) = note {
                         self.editor.set_status(coursecraft_ui_egui::i18n::translate_with(
                             "Replaced {src} with {name}. {note} File operations are not undoable.",
                             &[

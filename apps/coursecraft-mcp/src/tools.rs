@@ -25,7 +25,7 @@ pub fn all_tools() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "command_run",
-            description: "Execute a single engine command by id with parameters. Media cuts work here as in the editor: media.cut and media.restore take file-time start_ms/end_ms (media.set_trim trims the ends), so cutting ten seconds and putting two back is media.cut 10000..20000 then media.restore 14000..16000.",
+            description: "Execute a single engine command by id with parameters. Media cuts work here as in the editor: media.cut and media.restore take file-time start_ms/end_ms (media.set_trim trims the ends), so cutting ten seconds and putting two back is media.cut 10000..20000 then media.restore 14000..16000. After replacing a media file's bytes, media.fit_to_file {src, file_duration_ms} fits every clip using it to the new length.",
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {

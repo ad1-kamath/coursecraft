@@ -293,7 +293,7 @@ fn fixture_for(id: &str) -> Session {
     }
     if matches!(
         id,
-        "media.join" | "media.restore" | "media.set_cut" | "media.clear_cuts"
+        "media.join" | "media.restore" | "media.set_cut" | "media.clear_cuts" | "media.fit_to_file"
     ) {
         // These commands need an existing split point or removed part.
         let slide = &mut s.course.scenes[0].slides[0];
@@ -1810,6 +1810,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
                 "src": "media/clip-edit-1.mp4",
                 "edits": [{ "op": "keep_range", "start_ms": 0, "end_ms": 1000 }]
             }),
+        ),
+        (
+            "media.fit_to_file",
+            json!({ "src": "media/clip.mp4", "file_duration_ms": 3000 }),
         ),
         (
             "media.split",

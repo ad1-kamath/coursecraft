@@ -883,7 +883,6 @@ fn m109_s9_replacing_the_file_tells_the_author_its_removed_parts_were_cleared() 
 }
 
 #[test]
-#[ignore = "break-it hunt bug, fixed in b3"]
 fn huntm109_e_audio_editor_save_retimes_captions_to_clip_time() {
     use coursecraft_codecs::Pcm;
     use coursecraft_codecs::edit::encode_pcm_wav;
@@ -945,7 +944,6 @@ fn huntm109_e_audio_editor_save_retimes_captions_to_clip_time() {
 }
 
 #[test]
-#[ignore = "break-it hunt bug, fixed in b3"]
 fn huntm109_e_editor_undo_seed_then_save_does_not_fail_with_internal_error() {
     use coursecraft_codecs::Pcm;
     use coursecraft_codecs::edit::encode_pcm_wav;
@@ -983,7 +981,6 @@ fn huntm109_e_editor_undo_seed_then_save_does_not_fail_with_internal_error() {
 }
 
 #[test]
-#[ignore = "break-it hunt bug, fixed in b3"]
 fn huntm109_e_replace_file_shorter_clears_cuts_that_no_longer_fit() {
     use coursecraft_codecs::Pcm;
     use coursecraft_codecs::edit::encode_pcm_wav;

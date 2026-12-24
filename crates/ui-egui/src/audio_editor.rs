@@ -757,6 +757,94 @@ pub fn edits_include_cuts(
     !prefix.is_empty() && edits.starts_with(&prefix)
 }
 
+/// The trim, removed parts and captions of the clip the editors opened
+/// with, read back from the course at save time.
+pub(crate) fn current_editor_clip(
+    editor: &Editor,
+    slide_id: &str,
+    object_id: &str,
+) -> Option<(Option<Trim>, Vec<MediaCut>, Option<String>)> {
+    editor
+        .session
+        .course
+        .slide(slide_id)
+        .and_then(|slide| slide.object(object_id))
+        .and_then(|(object, _)| match &object.kind {
+            coursecraft_course::ObjectKind::Audio {
+                trim,
+                cuts,
+                captions,
+                ..
+            }
+            | coursecraft_course::ObjectKind::Video {
+                trim,
+                cuts,
+                captions,
+                ..
+            } => Some((*trim, cuts.clone(), captions.clone())),
+            _ => None,
+        })
+}
+
+/// Whether the clip's trim and removed parts are still the ones the
+/// editor opened with. When they changed elsewhere meanwhile, a save
+/// would render against the wrong clip, so the editor stops with a
+/// plain message and keeps its edits.
+pub(crate) fn editor_clip_unchanged(
+    editor: &Editor,
+    slide_id: &str,
+    object_id: &str,
+    opened_trim: Option<Trim>,
+    opened_cuts: &[MediaCut],
+) -> bool {
+    current_editor_clip(editor, slide_id, object_id)
+        .is_some_and(|(trim, cuts, _)| trim == opened_trim && cuts == opened_cuts)
+}
+
+/// One retimed sidecar asset: its new media-library name and bytes.
+type RetimedAsset = (String, Arc<[u8]>);
+
+/// New caption and transcript-sidecar assets retimed through `edits`
+/// for a rendered file saved as `new_src`: the caption file beside
+/// the original clip, and the word-timed transcript beside it when
+/// one parses. Retiming goes through the shared maps in
+/// `coursecraft-course`; the originals stay untouched for undo and
+/// for any other clip still using them.
+pub(crate) fn prepare_retimed_assets(
+    editor: &Editor,
+    original_src: &str,
+    new_src: &str,
+    captions_src: Option<&str>,
+    edits: &[MediaEdit],
+    duration_ms: Option<u64>,
+) -> (Option<RetimedAsset>, Option<RetimedAsset>) {
+    let caption_asset = captions_src.and_then(|cap_src| {
+        let bytes = editor.media.get(cap_src)?;
+        let retimed = coursecraft_course::retime_webvtt_through_edits(bytes, edits, duration_ms);
+        let ext = cap_src.rsplit_once('.').map_or("vtt", |(_, ext)| ext);
+        let name = coursecraft_engine::media_edit::edited_asset_name(cap_src, ext, |candidate| {
+            editor.media_contains(candidate)
+        });
+        Some((name, Arc::from(retimed)))
+    });
+    let sidecar_asset = coursecraft_course::transcript_sidecar_src(original_src)
+        .and_then(|sidecar_src| {
+            editor
+                .media_get(&sidecar_src)
+                .map(|bytes| (sidecar_src, bytes))
+        })
+        .and_then(|(sidecar_src, bytes)| {
+            let transcript = coursecraft_course::parse_transcript(bytes).ok()?;
+            let map = coursecraft_course::EditTimeMap::new(edits, duration_ms);
+            let retimed = coursecraft_course::retime_transcript(&transcript, &map);
+            let json = coursecraft_course::to_transcript_json(&retimed).ok()?;
+            let _ = sidecar_src;
+            let new_key = coursecraft_course::transcript_sidecar_src(new_src)?;
+            Some((new_key, Arc::from(json)))
+        });
+    (caption_asset, sidecar_asset)
+}
+
 /// Save the edited audio as a new media asset and apply it with one
 /// `media.apply_edits` engine command, preserving `original_src` for undo.
 pub fn save_audio_editor(editor: &mut Editor) -> bool {
@@ -771,6 +859,30 @@ pub fn save_audio_editor(editor: &mut Editor) -> bool {
     let original_src = editor.ui.audio_editor.original_src.clone();
     let edits = editor.ui.audio_editor.edits.clone();
     let duration_ms = original_duration_ms(editor.ui.audio_editor.original_pcm.as_ref());
+    // The clip must still carry the trim and removed parts this editor
+    // opened with; otherwise the saved edits would render against a
+    // different clip than the preview showed. Stop before rendering
+    // and keep the edits.
+    let opened_trim = editor.ui.audio_editor.trim;
+    let opened_cuts = editor.ui.audio_editor.cuts.clone();
+    let Some((_, _, captions_src)) = current_editor_clip(editor, &slide_id, &object_id)
+        .filter(|(trim, cuts, _)| *trim == opened_trim && *cuts == opened_cuts)
+    else {
+        editor.ui.audio_editor.error = Some(
+            tl!(
+                "This clip changed since the editor opened. Your edits are kept here; close the editor and reopen it to save them."
+            )
+            .to_owned(),
+        );
+        return false;
+    };
+    if let Some(cap_src) = &captions_src
+        && !editor.media_contains(cap_src)
+    {
+        editor.ui.audio_editor.error =
+            Some(tl!("The caption file for this clip is missing.").to_owned());
+        return false;
+    }
 
     let Some(orig_bytes) = editor.media.get(&original_src).cloned() else {
         editor.ui.audio_editor.error = Some(tl!("Original audio file is missing.").to_owned());
@@ -797,24 +909,43 @@ pub fn save_audio_editor(editor: &mut Editor) -> bool {
     editor.audio_durations.remove(&new_src);
     editor.audio_analysis_jobs.remove(&new_src);
 
-    let include_cuts = edits_include_cuts(
+    // Captions (and the transcript sidecar) move into the new file's
+    // times as new assets, attached in the same undo step, so undo
+    // brings back the old file, times and captions together.
+    let (caption_asset, sidecar_asset) = prepare_retimed_assets(
+        editor,
+        &original_src,
+        &new_src,
+        captions_src.as_deref(),
         &edits,
-        editor.ui.audio_editor.trim,
-        &editor.ui.audio_editor.cuts,
         duration_ms,
     );
+    let pushed: Vec<String> = [&caption_asset, &sidecar_asset]
+        .into_iter()
+        .flatten()
+        .map(|(name, bytes)| {
+            editor.media.push(name.clone(), Arc::clone(bytes));
+            name.clone()
+        })
+        .collect();
+
     let mut params = serde_json::json!({
         "slide": slide_id,
         "object": object_id,
         "src": new_src,
         "edits": edits,
         "duration_ms": duration_ms,
+        "include_cuts": true,
     });
-    if include_cuts && let Some(map) = params.as_object_mut() {
-        map.insert("include_cuts".to_owned(), serde_json::json!(true));
+    if let Some((cap_name, _)) = &caption_asset
+        && let Some(map) = params.as_object_mut()
+    {
+        map.insert("captions".to_owned(), serde_json::json!(cap_name));
     }
     if editor.run("media.apply_edits", params).is_none() {
-        editor.media.retain(|(name, _)| name != &new_src);
+        editor
+            .media
+            .retain(|(name, _)| name != &new_src && !pushed.iter().any(|pushed| pushed == name));
         let msg = editor
             .ui
             .last_error

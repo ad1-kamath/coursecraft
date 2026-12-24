@@ -145,6 +145,35 @@ pub fn to_transcript_json(t: &Transcript) -> Result<Vec<u8>, TranscriptError> {
     Ok(output.0)
 }
 
+/// Retiming a transcript through a destructive edit's time map: words
+/// inside a removed part go, a word over one shortens to its kept
+/// span, and the rest move to the rendered file's times. The result
+/// belongs beside the rendered file, never beside the original.
+#[must_use]
+pub fn retime_transcript(t: &Transcript, map: &crate::media_edit::EditTimeMap) -> Transcript {
+    let mut words: Vec<TranscriptWord> = Vec::with_capacity(t.words.len());
+    for word in &t.words {
+        let span = if word.end_ms > word.start_ms {
+            map.span_to_output_ms(word.start_ms, word.end_ms)
+        } else {
+            map.file_to_output_ms(word.start_ms)
+                .map(|at_ms| (at_ms, at_ms))
+        };
+        if let Some((start_ms, end_ms)) = span {
+            words.push(TranscriptWord {
+                start_ms,
+                end_ms,
+                ..word.clone()
+            });
+        }
+    }
+    Transcript {
+        duration_ms: map.output_length_ms().unwrap_or(t.duration_ms),
+        words,
+        ..t.clone()
+    }
+}
+
 fn is_terminal(text: &str) -> bool {
     let t = text.trim_end_matches(['"', '\'', ')', ']']);
     t.ends_with(['.', '!', '?', '…'])

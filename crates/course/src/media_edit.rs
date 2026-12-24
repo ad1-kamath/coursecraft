@@ -210,6 +210,307 @@ fn check_range(
     Ok(())
 }
 
+/// One kept piece of a [`MediaEdit`] list, in the two clocks of a
+/// destructive edit: `[src_start_ms, src_end_ms)` is a position range in
+/// the original file (file time), and `dst_start_ms` is where that piece
+/// starts in the rendered file. Pieces are in file order and never
+/// overlap; inserted silence appears as a gap between one piece's end in
+/// the rendered file and the next piece's start there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EditSegment {
+    pub src_start_ms: u64,
+    pub src_end_ms: Option<u64>,
+    pub dst_start_ms: u64,
+}
+
+impl EditSegment {
+    /// Length of this piece, or `None` when it runs to the end of a file
+    /// of unknown length.
+    #[must_use]
+    pub fn len_ms(self) -> Option<u64> {
+        self.src_end_ms
+            .map(|end| end.saturating_sub(self.src_start_ms))
+    }
+
+    /// Rendered-file end of this piece, or `None` when open-ended.
+    #[must_use]
+    pub fn dst_end_ms(self) -> Option<u64> {
+        self.len_ms()
+            .map(|len| self.dst_start_ms.saturating_add(len))
+    }
+}
+
+/// The time map of a whole [`MediaEdit`] list: every `KeepRange`,
+/// `CutRange` and `InsertSilence` applied in order, each edit's times in
+/// the running clip exactly as [`validate_media_edits`] defines them.
+/// This is the one place that arithmetic lives, so cue points, captions
+/// and transcripts rendered into a new file all move by the same map the
+/// renderer used. Construction tolerates hostile input: ranges are
+/// clamped to the pieces that exist, reversed ranges remove nothing,
+/// and an edit list that removes everything maps nothing.
+///
+/// The map's input clock is the original file's time. Its output clock
+/// is the rendered file's time (the new file starts at 0).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditTimeMap {
+    segments: Vec<EditSegment>,
+}
+
+impl EditTimeMap {
+    /// Build the map for `edits` over a file of `duration_ms`
+    /// milliseconds (`None` keeps the tail open-ended).
+    #[must_use]
+    pub fn new(edits: &[MediaEdit], duration_ms: Option<u64>) -> Self {
+        let mut segments = vec![EditSegment {
+            src_start_ms: 0,
+            src_end_ms: duration_ms.map(|d| d.min(MAX_MEDIA_EDIT_DURATION_MS)),
+            dst_start_ms: 0,
+        }];
+        for edit in edits {
+            segments = apply_edit_to_segments(&segments, edit);
+        }
+        Self { segments }
+    }
+
+    /// The kept pieces, in file order.
+    #[must_use]
+    pub fn segments(&self) -> &[EditSegment] {
+        &self.segments
+    }
+
+    /// Length of the rendered file, or `None` when it is open-ended.
+    #[must_use]
+    pub fn output_length_ms(&self) -> Option<u64> {
+        match self.segments.last() {
+            None => Some(0),
+            Some(last) => last.dst_end_ms(),
+        }
+    }
+
+    /// Whether the edits change any time (a kept, cut or inserted range).
+    #[must_use]
+    pub fn has_structural_edits(edits: &[MediaEdit]) -> bool {
+        edits.iter().any(|edit| {
+            matches!(
+                edit,
+                MediaEdit::KeepRange { .. }
+                    | MediaEdit::CutRange { .. }
+                    | MediaEdit::InsertSilence { .. }
+            )
+        })
+    }
+
+    /// Convert a file-time position to rendered-file time. `None` when
+    /// the position is inside a removed part or past the end of a finite
+    /// rendered file. The end of the last kept piece maps to the output
+    /// length, so a position exactly at the rendered end is valid.
+    #[must_use]
+    pub fn file_to_output_ms(&self, file_ms: u64) -> Option<u64> {
+        for seg in &self.segments {
+            if file_ms < seg.src_start_ms {
+                return None;
+            }
+            match seg.src_end_ms {
+                Some(end) if file_ms >= end => {
+                    if file_ms == end && std::ptr::eq(seg, self.segments.last().unwrap_or(seg)) {
+                        return seg.dst_end_ms();
+                    }
+                }
+                _ => {
+                    return Some(
+                        seg.dst_start_ms
+                            .saturating_add(file_ms.saturating_sub(seg.src_start_ms)),
+                    );
+                }
+            }
+        }
+        None
+    }
+
+    /// Convert a fractional file-time position, keeping the fraction.
+    /// Membership is judged on the position as given: a fraction inside
+    /// a removed part is removed, one exactly at a removed part's end is
+    /// kept, and the rendered end itself maps to the output length.
+    #[must_use]
+    pub fn file_to_output_f64(&self, file_ms: f64) -> Option<f64> {
+        if !file_ms.is_finite() || file_ms < 0.0 {
+            return None;
+        }
+        for seg in &self.segments {
+            let src_start = seg.src_start_ms as f64;
+            if file_ms < src_start {
+                return None;
+            }
+            match seg.src_end_ms {
+                Some(end) => {
+                    let end_f = end as f64;
+                    if file_ms < end_f {
+                        return Some(seg.dst_start_ms as f64 + (file_ms - src_start));
+                    }
+                    if file_ms == end_f && std::ptr::eq(seg, self.segments.last().unwrap_or(seg)) {
+                        return seg.dst_end_ms().map(|end_ms| end_ms as f64);
+                    }
+                }
+                None => {
+                    return Some(seg.dst_start_ms as f64 + (file_ms - src_start));
+                }
+            }
+        }
+        None
+    }
+
+    /// The rendered-file interval of `[start_ms, end_ms)` in file time:
+    /// the kept pieces joined, so a span over a removed part shortens by
+    /// the removed overlap and a span wholly removed leaves nothing.
+    /// `None` when nothing of the span survives or it is empty.
+    #[must_use]
+    pub fn span_to_output_ms(&self, start_ms: u64, end_ms: u64) -> Option<(u64, u64)> {
+        if end_ms <= start_ms {
+            return None;
+        }
+        let mut first: Option<u64> = None;
+        let mut last: Option<u64> = None;
+        for seg in &self.segments {
+            let seg_start = start_ms.max(seg.src_start_ms);
+            let seg_end = seg.src_end_ms.map_or(end_ms, |end| end_ms.min(end));
+            if seg_start >= seg_end {
+                continue;
+            }
+            let clip_start = seg
+                .dst_start_ms
+                .saturating_add(seg_start.saturating_sub(seg.src_start_ms));
+            let clip_end = seg
+                .dst_start_ms
+                .saturating_add(seg_end.saturating_sub(seg.src_start_ms));
+            if first.is_none() {
+                first = Some(clip_start);
+            }
+            last = Some(clip_end);
+        }
+        match (first, last) {
+            (Some(start), Some(end)) if start < end => Some((start, end)),
+            _ => None,
+        }
+    }
+}
+
+/// Map one file-time position through a whole [`MediaEdit`] list (see
+/// [`EditTimeMap`]). The pure function behind every cue retime.
+#[must_use]
+pub fn map_file_ms_through_edits(
+    edits: &[MediaEdit],
+    duration_ms: Option<u64>,
+    file_ms: u64,
+) -> Option<u64> {
+    EditTimeMap::new(edits, duration_ms).file_to_output_ms(file_ms)
+}
+
+/// Apply one structural edit to the running pieces. Each edit's times
+/// are in the running clip (rendered-file coordinates so far), exactly
+/// as `validate_media_edits` checks them.
+fn apply_edit_to_segments(segments: &[EditSegment], edit: &MediaEdit) -> Vec<EditSegment> {
+    match *edit {
+        MediaEdit::KeepRange { start_ms, end_ms } => {
+            if end_ms <= start_ms {
+                return segments.to_vec();
+            }
+            let mut out = Vec::new();
+            for seg in segments {
+                let seg_dst_end = seg.dst_end_ms();
+                let overlap_start = start_ms.max(seg.dst_start_ms);
+                let overlap_end = seg_dst_end.map_or(end_ms, |end| end.min(end_ms));
+                if overlap_start < overlap_end {
+                    let src_offset = overlap_start.saturating_sub(seg.dst_start_ms);
+                    out.push(EditSegment {
+                        src_start_ms: seg.src_start_ms.saturating_add(src_offset),
+                        src_end_ms: Some(
+                            seg.src_start_ms
+                                .saturating_add(overlap_end.saturating_sub(seg.dst_start_ms)),
+                        ),
+                        dst_start_ms: overlap_start.saturating_sub(start_ms),
+                    });
+                }
+            }
+            out
+        }
+        MediaEdit::CutRange { start_ms, end_ms } => {
+            if end_ms <= start_ms {
+                return segments.to_vec();
+            }
+            let removed_len = end_ms.saturating_sub(start_ms);
+            let mut out = Vec::new();
+            for seg in segments {
+                let seg_dst_end = seg.dst_end_ms();
+                // Piece before the cut, unchanged.
+                let left_end = seg_dst_end.map_or(Some(start_ms), |end| Some(end.min(start_ms)));
+                if seg.dst_start_ms < start_ms
+                    && let Some(left_end) = left_end
+                    && seg.dst_start_ms < left_end
+                {
+                    out.push(EditSegment {
+                        src_start_ms: seg.src_start_ms,
+                        src_end_ms: Some(
+                            seg.src_start_ms
+                                .saturating_add(left_end.saturating_sub(seg.dst_start_ms)),
+                        ),
+                        dst_start_ms: seg.dst_start_ms,
+                    });
+                }
+                // Piece after the cut, shifted back by the removed span.
+                let right_start = end_ms.max(seg.dst_start_ms);
+                let survives_after = match seg_dst_end {
+                    Some(end) => right_start < end,
+                    None => true,
+                };
+                if survives_after && seg_dst_end.is_none_or(|end| right_start < end) {
+                    let src_offset = right_start.saturating_sub(seg.dst_start_ms);
+                    out.push(EditSegment {
+                        src_start_ms: seg.src_start_ms.saturating_add(src_offset),
+                        src_end_ms: seg.src_end_ms,
+                        dst_start_ms: right_start.saturating_sub(removed_len),
+                    });
+                }
+            }
+            out
+        }
+        MediaEdit::InsertSilence { at_ms, duration_ms } => {
+            if duration_ms == 0 {
+                return segments.to_vec();
+            }
+            let mut out = Vec::new();
+            for seg in segments {
+                let seg_dst_end = seg.dst_end_ms();
+                let crosses = seg.dst_start_ms < at_ms && seg_dst_end.is_none_or(|end| at_ms < end);
+                if crosses {
+                    let offset = at_ms.saturating_sub(seg.dst_start_ms);
+                    out.push(EditSegment {
+                        src_start_ms: seg.src_start_ms,
+                        src_end_ms: Some(seg.src_start_ms.saturating_add(offset)),
+                        dst_start_ms: seg.dst_start_ms,
+                    });
+                    out.push(EditSegment {
+                        src_start_ms: seg.src_start_ms.saturating_add(offset),
+                        src_end_ms: seg.src_end_ms,
+                        dst_start_ms: at_ms.saturating_add(duration_ms),
+                    });
+                } else if seg.dst_start_ms >= at_ms {
+                    out.push(EditSegment {
+                        dst_start_ms: seg.dst_start_ms.saturating_add(duration_ms),
+                        ..*seg
+                    });
+                } else {
+                    out.push(*seg);
+                }
+            }
+            out
+        }
+        MediaEdit::FadeIn { .. }
+        | MediaEdit::FadeOut { .. }
+        | MediaEdit::Volume { .. }
+        | MediaEdit::Crop { .. } => segments.to_vec(),
+    }
+}
+
 fn check_crop(rect: CropRect, index: usize) -> Result<(), String> {
     let values = [rect.x, rect.y, rect.w, rect.h];
     if !values.iter().all(|v| v.is_finite()) {
@@ -233,4 +534,128 @@ fn check_crop(rect: CropRect, index: usize) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cut(start_ms: u64, end_ms: u64) -> MediaEdit {
+        MediaEdit::CutRange { start_ms, end_ms }
+    }
+
+    #[test]
+    fn m109_b3_edit_map_seeded_trim_and_cuts_stack() {
+        // Reverse file-time order, as the editors seed trim and cuts.
+        let edits = vec![cut(8000, 10_000), cut(2000, 4000), cut(0, 1000)];
+        let map = EditTimeMap::new(&edits, Some(10_000));
+        assert_eq!(map.output_length_ms(), Some(5000));
+        assert_eq!(map.file_to_output_ms(1500), Some(500));
+        assert_eq!(map.file_to_output_ms(2000), None);
+        assert_eq!(map.file_to_output_ms(3999), None);
+        assert_eq!(map.file_to_output_ms(4000), Some(1000));
+        assert_eq!(map.file_to_output_ms(5000), Some(2000));
+        assert_eq!(map.file_to_output_ms(8000), Some(5000));
+        assert_eq!(map.file_to_output_ms(8001), None);
+        assert_eq!(
+            map_file_ms_through_edits(&edits, Some(10_000), 5000),
+            Some(2000)
+        );
+        assert_eq!(map.span_to_output_ms(1500, 5500), Some((500, 2500)));
+        assert_eq!(map.span_to_output_ms(2500, 3500), None);
+    }
+
+    #[test]
+    fn m109_b3_edit_map_keep_range_and_insert_silence() {
+        let edits = vec![
+            MediaEdit::KeepRange {
+                start_ms: 1000,
+                end_ms: 8000,
+            },
+            MediaEdit::InsertSilence {
+                at_ms: 2000,
+                duration_ms: 500,
+            },
+            cut(4000, 5000),
+        ];
+        let map = EditTimeMap::new(&edits, Some(10_000));
+        assert_eq!(map.output_length_ms(), Some(6500));
+        assert_eq!(map.file_to_output_ms(1000), Some(0));
+        // A position exactly at the insertion point moves after it.
+        assert_eq!(map.file_to_output_ms(3000), Some(2500));
+        assert_eq!(map.file_to_output_ms(4500), None);
+        assert_eq!(map.file_to_output_ms(6000), Some(4500));
+        assert_eq!(map.file_to_output_f64(5999.5), Some(4499.5));
+    }
+
+    #[test]
+    fn m109_b3_edit_map_tolerates_hostile_edits() {
+        let hostile = vec![
+            cut(u64::MAX, 0),
+            MediaEdit::KeepRange {
+                start_ms: 0,
+                end_ms: u64::MAX,
+            },
+            MediaEdit::InsertSilence {
+                at_ms: u64::MAX,
+                duration_ms: u64::MAX,
+            },
+            cut(0, u64::MAX),
+        ];
+        for duration_ms in [None, Some(0), Some(10_000), Some(u64::MAX)] {
+            let map = EditTimeMap::new(&hostile, duration_ms);
+            for probe in [0u64, 1, 5000, u64::MAX] {
+                let _ = map.file_to_output_ms(probe);
+                let _ = map.span_to_output_ms(0, probe);
+            }
+            for probe in [f64::NAN, f64::INFINITY, -1.0, 1.0e30] {
+                assert_eq!(map.file_to_output_f64(probe), None, "{probe}");
+            }
+        }
+        // Nothing kept: every position is gone, output length is 0.
+        let empty = EditTimeMap::new(&[cut(0, 10_000)], Some(10_000));
+        assert_eq!(empty.output_length_ms(), Some(0));
+        assert_eq!(empty.file_to_output_ms(0), None);
+        // No structural edits: identity over the known file.
+        let plain = EditTimeMap::new(
+            &[MediaEdit::FadeIn {
+                start_ms: 0,
+                end_ms: 1000,
+            }],
+            Some(10_000),
+        );
+        assert_eq!(plain.file_to_output_ms(5000), Some(5000));
+        assert_eq!(plain.file_to_output_ms(10_000), Some(10_000));
+        assert_eq!(plain.file_to_output_ms(10_001), None);
+    }
+
+    #[test]
+    fn m109_b3_caption_retime_through_edits_and_map() {
+        let vtt = b"WEBVTT\n\n00:05.000 --> 00:06.000\nKept\n\n00:02.500 --> 00:03.500\nGone\n";
+        let edits = vec![cut(8000, 10_000), cut(2000, 4000), cut(0, 1000)];
+        let through_edits = String::from_utf8_lossy(&crate::retime_webvtt_through_edits(
+            vtt,
+            &edits,
+            Some(10_000),
+        ))
+        .into_owned();
+        assert!(
+            through_edits.contains("00:02.000 --> 00:03.000"),
+            "{through_edits}"
+        );
+        assert!(!through_edits.contains("Gone"), "{through_edits}");
+        let map = crate::ClipMap::new(
+            Some(crate::Trim {
+                start_ms: 1000,
+                end_ms: Some(8000),
+            }),
+            &[crate::MediaCut {
+                start_ms: 2000,
+                end_ms: 4000,
+            }],
+            Some(10_000),
+        );
+        let through_map = String::from_utf8_lossy(&crate::retime_webvtt(vtt, &map)).into_owned();
+        assert_eq!(through_map, through_edits);
+    }
 }

@@ -498,7 +498,6 @@ fn huntm109_b_validation_uses_clip_time_and_object_paths_for_cuts() {
 }
 
 #[test]
-#[ignore = "break-it hunt bug, fixed in b3"]
 fn huntm109_b_apply_edits_retimes_cues_into_the_new_file() {
     let mut s = Session::blank("Hunt B apply cues");
     s.execute(

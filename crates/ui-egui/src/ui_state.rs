@@ -1081,6 +1081,9 @@ pub struct UiState {
     pub replace_crop: Option<crate::replace_crop::ReplaceCrop>,
     /// Notice from the most recent picture shrink on import/replace.
     pub last_shrunk_note: Option<String>,
+    /// Notice from the most recent Media Library file replacement
+    /// whose new length no longer fit some clips' removed parts.
+    pub last_fit_note: Option<String>,
 }
 
 impl Default for UiState {
@@ -1154,6 +1157,7 @@ impl Default for UiState {
             trigger_form: None,
             replace_crop: None,
             last_shrunk_note: None,
+            last_fit_note: None,
         }
     }
 }
@@ -1284,6 +1288,7 @@ impl UiState {
         self.ribbon.last_media_volume.clear();
         self.replace_crop = None;
         self.last_shrunk_note = None;
+        self.last_fit_note = None;
         self.show_course_settings_window = false;
         self.show_theme_window = false;
         self.table_cell = None;

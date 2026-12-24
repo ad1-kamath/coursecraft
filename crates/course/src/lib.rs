@@ -19,6 +19,7 @@ mod audit;
 mod builtins;
 pub mod button_states;
 pub mod caption_style;
+pub mod caption_time;
 pub mod clip_map;
 mod connector_route;
 mod course_map;
@@ -78,6 +79,7 @@ pub use course_map::{
     CourseMap, MapEdge, MapEdgeKind, MapScene, MapSlide, course_map, describe_condition,
 };
 
+pub use caption_time::{retime_webvtt, retime_webvtt_through_edits};
 pub use diff::{Change, ChangeKind, MediaHashes, diff, diff_with_media};
 pub use feedback_layouts::{FEEDBACK_LAYOUTS_ID, FeedbackKind};
 pub use fonts_used::used_font_weights;
@@ -87,8 +89,8 @@ pub use media::{
     visit_object_media, visit_slide_media,
 };
 pub use media_edit::{
-    MAX_GAIN, MAX_MEDIA_EDIT_DURATION_MS, MAX_MEDIA_EDITS, MAX_SILENCE_MS, MediaEdit,
-    validate_media_edits,
+    EditSegment, EditTimeMap, MAX_GAIN, MAX_MEDIA_EDIT_DURATION_MS, MAX_MEDIA_EDITS,
+    MAX_SILENCE_MS, MediaEdit, map_file_ms_through_edits, validate_media_edits,
 };
 pub use named_styles::{
     BUILTIN_TEXT_STYLES, StyleLink, all_text_styles, apply_named_style, builtin_text_style,
@@ -98,8 +100,8 @@ pub use recolor::{RecolorError, count_color_uses, normalize_hex, recolor_course,
 pub use transcript::{
     MAX_TRANSCRIPT_BYTES, MAX_TRANSCRIPT_WORDS, MAX_WORD_CHARS, SentenceSpan,
     TRANSCRIPT_SCHEMA_VERSION, TRANSCRIPT_SIDECAR_SUFFIX, Transcript, TranscriptError,
-    TranscriptWord, parse_transcript, sentence_spans, to_transcript_json, transcript_sidecar_src,
-    words_to_webvtt_cues,
+    TranscriptWord, parse_transcript, retime_transcript, sentence_spans, to_transcript_json,
+    transcript_sidecar_src, words_to_webvtt_cues,
 };
 pub use transcript_sync::{
     SyncProposal, SyncTarget, clip_transcript_segments, plan_sync, plan_sync_segmented,

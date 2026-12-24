@@ -347,6 +347,11 @@ pub struct VideoSaveJob {
     pub edits: Vec<MediaEdit>,
     pub duration_ms: u64,
     pub include_cuts: bool,
+    /// Trim and removed parts the editor opened with, checked again
+    /// when the render finishes.
+    pub opened_trim: Option<Trim>,
+    pub opened_cuts: Vec<MediaCut>,
+    pub captions_src: Option<String>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -986,12 +991,32 @@ pub fn start_video_save(editor: &mut Editor) -> bool {
     let original_src = state.original_src.clone();
     let edits = state.edits.clone();
     let duration_ms = state.original_duration_ms;
-    let include_cuts = edits_include_cuts(
-        &edits,
-        state.trim,
-        &state.cuts,
-        (duration_ms > 0).then_some(duration_ms),
-    );
+    // The clip must still carry the trim and removed parts this editor
+    // opened with; otherwise the render would save against a different
+    // clip than the preview showed. Stop before rendering and keep
+    // the edits.
+    let opened_trim = state.trim;
+    let opened_cuts = state.cuts.clone();
+    let Some((_, _, captions_src)) =
+        crate::audio_editor::current_editor_clip(editor, &slide_id, &object_id)
+            .filter(|(trim, cuts, _)| *trim == opened_trim && *cuts == opened_cuts)
+    else {
+        editor.ui.video_editor.error = Some(
+            tl!(
+                "This clip changed since the editor opened. Your edits are kept here; close the editor and reopen it to save them."
+            )
+            .to_owned(),
+        );
+        return false;
+    };
+    if let Some(cap_src) = &captions_src
+        && !editor.media_contains(cap_src)
+    {
+        editor.ui.video_editor.error =
+            Some(tl!("The caption file for this clip is missing.").to_owned());
+        return false;
+    }
+    let include_cuts = true;
 
     let Some(orig_bytes) = editor.media.get(&original_src).cloned() else {
         editor.ui.video_editor.error = Some(tl!("Original video file is missing.").to_owned());
@@ -1033,6 +1058,9 @@ pub fn start_video_save(editor: &mut Editor) -> bool {
         edits,
         duration_ms,
         include_cuts,
+        opened_trim,
+        opened_cuts,
+        captions_src,
     });
     true
 }
@@ -1087,6 +1115,23 @@ pub fn poll_video_save(editor: &mut Editor) -> Option<bool> {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn finish_video_save(editor: &mut Editor, job: VideoSaveJob, mp4_bytes: Vec<u8>) -> Option<bool> {
+    // The clip may have changed while rendering; save only against the
+    // trim and removed parts the editor opened with.
+    if !crate::audio_editor::editor_clip_unchanged(
+        editor,
+        &job.target_slide,
+        &job.target_object,
+        job.opened_trim,
+        &job.opened_cuts,
+    ) {
+        editor.ui.video_editor.error = Some(
+            tl!(
+                "This clip changed since the editor opened. Your edits are kept here; close the editor and reopen it to save them."
+            )
+            .to_owned(),
+        );
+        return Some(false);
+    }
     let new_src =
         coursecraft_engine::media_edit::edited_asset_name(&job.original_src, "mp4", |candidate| {
             editor.media_contains(candidate)
@@ -1095,6 +1140,26 @@ fn finish_video_save(editor: &mut Editor, job: VideoSaveJob, mp4_bytes: Vec<u8>)
     if let Ok(mut map) = editor.video_durations.lock() {
         map.remove(&new_src);
     }
+
+    // Captions (and the transcript sidecar) move into the new file's
+    // times as new assets, attached in the same undo step.
+    let duration_ms = (job.duration_ms > 0).then_some(job.duration_ms);
+    let (caption_asset, sidecar_asset) = crate::audio_editor::prepare_retimed_assets(
+        editor,
+        &job.original_src,
+        &new_src,
+        job.captions_src.as_deref(),
+        &job.edits,
+        duration_ms,
+    );
+    let pushed: Vec<String> = [&caption_asset, &sidecar_asset]
+        .into_iter()
+        .flatten()
+        .map(|(name, bytes)| {
+            editor.media.push(name.clone(), Arc::clone(bytes));
+            name.clone()
+        })
+        .collect();
 
     let mut params = serde_json::json!({
         "slide": job.target_slide,
@@ -1112,9 +1177,22 @@ fn finish_video_save(editor: &mut Editor, job: VideoSaveJob, mp4_bytes: Vec<u8>)
     {
         obj.insert("include_cuts".to_owned(), serde_json::json!(true));
     }
+    if let Some((cap_name, _)) = &caption_asset
+        && let Some(obj) = params.as_object_mut()
+    {
+        obj.insert("captions".to_owned(), serde_json::json!(cap_name));
+    }
 
-    if editor.run("media.apply_edits", params).is_none() {
-        editor.media.retain(|(name, _)| name != &new_src);
+    let result = editor.run("media.apply_edits", params);
+    let removed_cues = result
+        .as_ref()
+        .and_then(|value| value.get("removed_cues"))
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
+    if result.is_none() {
+        editor
+            .media
+            .retain(|(name, _)| name != &new_src && !pushed.iter().any(|pushed| pushed == name));
         let msg = editor
             .ui
             .last_error
@@ -1126,7 +1204,18 @@ fn finish_video_save(editor: &mut Editor, job: VideoSaveJob, mp4_bytes: Vec<u8>)
     }
 
     close_video_editor(editor);
-    editor.set_status(tl!("Video edits saved"));
+    if removed_cues == 1 {
+        editor.set_status(tl!(
+            "Video edits saved. 1 cue point was in a removed part and was deleted."
+        ));
+    } else if removed_cues > 1 {
+        editor.set_status(craft_i18n::fmt(
+            tl!("Video edits saved. {n} cue points were in removed parts and were deleted."),
+            &[("n", &removed_cues.to_string())],
+        ));
+    } else {
+        editor.set_status(tl!("Video edits saved"));
+    }
     Some(true)
 }
 

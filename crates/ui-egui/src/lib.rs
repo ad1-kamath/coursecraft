@@ -1766,12 +1766,63 @@ impl Editor {
         self.ui.last_shrunk_note.take()
     }
 
+    /// Take and clear the most recent fitted-removed-parts notice, if any.
+    pub fn take_media_fit_note(&mut self) -> Option<String> {
+        self.ui.last_fit_note.take()
+    }
+
+    /// Fit every clip using `src` to the length of the bytes just
+    /// stored under that name, when the length can be probed. Returns
+    /// the plain-words note for the status line when anything changed.
+    fn fit_replaced_file_to_length(&mut self, src: &str, bytes: &[u8]) -> Option<String> {
+        let mut media_kind: Option<coursecraft_playback::MediaKind> = None;
+        coursecraft_course::visit_course_media(
+            &self.session.course,
+            coursecraft_course::MediaScope::AllIncludingTemplates,
+            &mut |reference| {
+                if media_kind.is_none() && reference.src == src {
+                    media_kind = match reference.role {
+                        coursecraft_course::MediaRole::Audio => {
+                            Some(coursecraft_playback::MediaKind::Audio)
+                        }
+                        coursecraft_course::MediaRole::Video => {
+                            Some(coursecraft_playback::MediaKind::Video)
+                        }
+                        _ => None,
+                    };
+                }
+            },
+        );
+        let kind = media_kind?;
+        let file_ms = coursecraft_playback::media_duration_ms(kind, src, bytes)
+            .filter(|ms| *ms <= coursecraft_course::MAX_TRIM_MS)?;
+        let result = self.run(
+            "media.fit_to_file",
+            serde_json::json!({ "src": src, "file_duration_ms": file_ms }),
+        )?;
+        let adjusted = result
+            .get("adjusted_clips")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0);
+        if adjusted == 0 {
+            return None;
+        }
+        Some(
+            tl!("Removed parts, trim and split points that no longer fit the new file were cleared or shortened.")
+                .to_owned(),
+        )
+    }
+
     /// Replace the bytes of an existing media entry, keeping its name.
     ///
-    /// The course is untouched. Images get a fresh media cache so the new
-    /// picture is decoded and drawn.
+    /// When the new file's length is known and clips using it carry
+    /// removed parts, trim or split points that no longer fit, they
+    /// are fitted to the new length in one undo step
+    /// (`media.fit_to_file`) and the status line says so. Images get
+    /// a fresh media cache so the new picture is decoded and drawn.
     pub fn replace_media_bytes(&mut self, src: &str, bytes: &[u8]) -> bool {
         self.ui.last_shrunk_note = None;
+        self.ui.last_fit_note = None;
         if bytes.len() > Self::MAX_MEDIA_IMPORT_BYTES {
             let msg = format!(
                 "Failed to replace '{src}': file exceeds maximum allowed size of {}",
@@ -1822,9 +1873,19 @@ impl Editor {
         self.audio_analysis_jobs.remove(src);
         self.ensure_audio_waveform(src);
         self.mark_media_changed();
-        self.set_status(format!(
-            "Replaced “{src}”. File operations are not undoable."
-        ));
+        // Removed parts, trim and split points belonged to the old
+        // file's length: fit every clip using this file to the new
+        // length, and say so.
+        self.ui.last_fit_note = self.fit_replaced_file_to_length(src, bytes);
+        if let Some(note) = self.ui.last_fit_note.as_deref() {
+            self.set_status(format!(
+                "Replaced “{src}”. {note} File operations are not undoable."
+            ));
+        } else {
+            self.set_status(format!(
+                "Replaced “{src}”. File operations are not undoable."
+            ));
+        }
         if let Some(shrunk) = shrunk.as_ref() {
             self.note_shrunk_picture(src, shrunk);
         }

@@ -1524,17 +1524,14 @@ fn m109_s6_captions_are_converted_per_kept_parts_and_shortened_at_cuts() {
     // a1 removes [1000, 2000): the first cue shortens to the cut, the
     // spanning cue joins across it, the wholly-inside cue is left out.
     assert!(
-        text1.contains("cue-1\n00:00:00.500 --> 00:00:01.000 align:center line:90%"),
+        text1.contains("cue-1\n00:00.500 --> 00:01.000 align:center line:90%"),
         "{text1}"
     );
     assert!(
-        text1.contains("00:00:01.000 --> 00:00:01.800\nSpans the cut"),
+        text1.contains("00:01.000 --> 00:01.800\nSpans the cut"),
         "{text1}"
     );
-    assert!(
-        text1.contains("00:00:01.500 --> 00:00:02.000\nAfter"),
-        "{text1}"
-    );
+    assert!(text1.contains("00:01.500 --> 00:02.000\nAfter"), "{text1}");
     assert!(!text1.contains("Wholly inside"), "{text1}");
     assert!(
         text1.contains("::cue { color: lime }"),
@@ -1544,17 +1541,14 @@ fn m109_s6_captions_are_converted_per_kept_parts_and_shortened_at_cuts() {
     // a2 removes [0, 1500): the first two cues are gone or start at 0.
     assert!(!text2.contains("Hello one"), "{text2}");
     assert!(
-        text2.contains("00:00:00.000 --> 00:00:01.300\nSpans the cut"),
+        text2.contains("00:00.000 --> 00:01.300\nSpans the cut"),
         "{text2}"
     );
-    assert!(
-        text2.contains("00:00:01.000 --> 00:00:01.500\nAfter"),
-        "{text2}"
-    );
+    assert!(text2.contains("00:01.000 --> 00:01.500\nAfter"), "{text2}");
     // The cue inside the first clip's removed part is kept here: this
     // clip removes the head of the file, not that span.
     assert!(
-        text2.contains("00:00:00.000 --> 00:00:00.400\nWholly inside"),
+        text2.contains("00:00.000 --> 00:00.400\nWholly inside"),
         "{text2}"
     );
 }
@@ -2138,7 +2132,7 @@ fn m109_s6_master_placeholder_splits_vtt_whitespace_lines_and_silent_webm_probe(
         other => panic!("expected video placeholder: {other:?}"),
     }
 
-    // (b) convert_captions retimes cues separated by a whitespace-only blank line.
+    // (b) the shared caption retiming moves cues separated by a whitespace-only blank line.
     let map = coursecraft_course::ClipMap::new(
         None,
         &[coursecraft_course::MediaCut {
@@ -2148,7 +2142,7 @@ fn m109_s6_master_placeholder_splits_vtt_whitespace_lines_and_silent_webm_probe(
         Some(4000),
     );
     let vtt = b"WEBVTT\n\n00:00:00.200 --> 00:00:00.800\nFirst\n   \n00:00:02.200 --> 00:00:02.800\nSecond\n";
-    let converted = String::from_utf8(convert_captions(vtt, &map)).expect("utf8");
+    let converted = String::from_utf8(coursecraft_course::retime_webvtt(vtt, &map)).expect("utf8");
     assert!(
         converted.contains("00:00:00.200 --> 00:00:00.800\nFirst"),
         "{converted}"

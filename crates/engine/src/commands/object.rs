@@ -4,12 +4,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use coursecraft_course::{
-    Action, Autofit, ClipMap, Color, Condition, CropRect, Effect3d, Event, FillStyle, Glow, Glue,
-    Group, HotspotObjectShape, MAX_MEDIA_CUTS, MAX_MEDIA_SPLITS, MAX_TRIM_MS, MIN_MEDIA_CUT_MS,
-    MIN_MEDIA_KEPT_MS, MediaCompression, MediaCut, MediaEdit, Object, ObjectKind, Outline,
-    PATH_MAX_POINTS, PathPoint, PictureAdjust, PictureFrame, PlaceholderKind, RadioOption, Rect,
-    Reflection, Shadow, ShapeKind, Slide, StateDef, TextRun, TextStyle, Timing, Trigger, Trim,
-    VideoControls, WebSource, is_safe_media_path, shape_allows_text, validate_media_edits,
+    Action, Autofit, ClipMap, Color, Condition, CropRect, Cue, EditTimeMap, Effect3d, Event,
+    FillStyle, Glow, Glue, Group, HotspotObjectShape, MAX_MEDIA_CUTS, MAX_MEDIA_SPLITS,
+    MAX_TRIM_MS, MIN_MEDIA_CUT_MS, MIN_MEDIA_KEPT_MS, MediaCompression, MediaCut, MediaEdit,
+    Object, ObjectKind, Outline, PATH_MAX_POINTS, PathPoint, PictureAdjust, PictureFrame,
+    PlaceholderKind, RadioOption, Rect, Reflection, Shadow, ShapeKind, Slide, StateDef, TextRun,
+    TextStyle, Timing, Trigger, Trim, VideoControls, WebSource, is_safe_media_path,
+    shape_allows_text, validate_media_edits,
 };
 use serde_json::{Value as Json, json};
 
@@ -5002,31 +5003,60 @@ pub(super) fn media_apply_edits(s: &mut Session, p: &Json) -> Result<Json> {
     let edits: Vec<MediaEdit> = req(C, p, "edits")?;
     let duration_ms: Option<u64> = opt(C, p, "duration_ms")?;
     let include_cuts: bool = opt(C, p, "include_cuts")?.unwrap_or(false);
+    // `captions` names the retimed caption asset for the rendered file
+    // (a new file, written by the caller); `null` detaches captions.
+    // Absent leaves the clip's captions untouched, which the result
+    // warns about when the edits move times.
+    let captions_param: Option<Option<String>> = match p.get("captions") {
+        None => None,
+        Some(Json::Null) => Some(None),
+        Some(Json::String(path)) => {
+            let path = text(C, path.clone(), "captions")?;
+            if path.trim().is_empty() {
+                Some(None)
+            } else if !is_safe_media_path(&path) {
+                return Err(bad(
+                    C,
+                    "`captions` must be a non-empty safe relative media path",
+                ));
+            } else {
+                Some(Some(path))
+            }
+        }
+        Some(_) => {
+            return Err(bad(C, "`captions`: expected string or null"));
+        }
+    };
 
-    let (old_src, cleared_cuts, cleared_splits) = {
+    let (old_src, cleared_cuts, cleared_splits, removed_cues, had_captions) = {
         let slide = slide_mut(s, &sid)?;
         let object = find_object_mut(slide, &oid)?;
-        let (is_video, cur_src, cur_trim, cur_cuts, cur_splits) = match &mut object.kind {
-            ObjectKind::Audio {
-                src,
-                trim,
-                cuts,
-                splits,
-                ..
-            } => (false, src, trim, cuts, splits),
-            ObjectKind::Video {
-                src,
-                trim,
-                cuts,
-                splits,
-                ..
-            } => (true, src, trim, cuts, splits),
-            _ => {
-                return Err(EngineError::Invalid(format!(
-                    "object {oid:?} is not audio or video"
-                )));
-            }
-        };
+        let timing = object.timing;
+        let (is_video, cur_src, cur_trim, cur_cuts, cur_splits, cur_captions, cur_cues) =
+            match &mut object.kind {
+                ObjectKind::Audio {
+                    src,
+                    trim,
+                    cuts,
+                    splits,
+                    captions,
+                    ..
+                } => (false, src, trim, cuts, splits, captions, None),
+                ObjectKind::Video {
+                    src,
+                    trim,
+                    cuts,
+                    splits,
+                    captions,
+                    cues,
+                    ..
+                } => (true, src, trim, cuts, splits, captions, Some(cues)),
+                _ => {
+                    return Err(EngineError::Invalid(format!(
+                        "object {oid:?} is not audio or video"
+                    )));
+                }
+            };
         // The rendered edits replace the file, so removed parts would come
         // back unless the caller has already applied them to the render.
         if !cur_cuts.is_empty() && !include_cuts {
@@ -5038,13 +5068,60 @@ pub(super) fn media_apply_edits(s: &mut Session, p: &Json) -> Result<Json> {
             ));
         }
         validate_media_edits(&edits, duration_ms, is_video).map_err(EngineError::Invalid)?;
+        // The edit list is the truth about the new file: its times are
+        // in the running clip over the original file, so cue points
+        // move through the same map the renderer used, whatever the old
+        // trim and removed parts were. A cue inside a part the edits
+        // remove (or past the rendered end) is deleted, and triggers
+        // naming it go with it in this same undo step, exactly as
+        // when an author deletes that cue.
+        let map = EditTimeMap::new(&edits, duration_ms);
+        let before_len = ClipMap::new(*cur_trim, cur_cuts, duration_ms).clip_length_ms();
+        let after_len = map.output_length_ms();
+        let structural = EditTimeMap::has_structural_edits(&edits);
+        let mut removed_cue_ids: Vec<String> = Vec::new();
+        if structural && let Some(cues) = cur_cues {
+            let mut kept_cues: Vec<Cue> = Vec::with_capacity(cues.len());
+            for cue in cues.drain(..) {
+                match map.file_to_output_f64(cue.at_ms) {
+                    Some(at_ms) => kept_cues.push(Cue { at_ms, ..cue }),
+                    None => removed_cue_ids.push(cue.id),
+                }
+            }
+            *cues = kept_cues;
+        }
+        let removed_cues = removed_cue_ids.len();
+        let had_captions = cur_captions.is_some();
         let cleared_cuts = cur_cuts.len();
         let cleared_splits = cur_splits.len();
         let old = std::mem::replace(cur_src, new_src.clone());
         *cur_trim = None;
         cur_cuts.clear();
         cur_splits.clear();
-        (old, cleared_cuts, cleared_splits)
+        if let Some(new_captions) = &captions_param {
+            *cur_captions = new_captions.clone();
+        }
+        object.timing.end_ms = followed_bar_end(timing, before_len, after_len);
+        if !removed_cue_ids.is_empty() {
+            let gone = |trigger: &Trigger| {
+                matches!(
+                    &trigger.when,
+                    Event::CueReached { object, cue }
+                        if object == &oid && removed_cue_ids.contains(cue)
+                )
+            };
+            slide.triggers.retain(|trigger| !gone(trigger));
+            for layer in &mut slide.layers {
+                layer.triggers.retain(|trigger| !gone(trigger));
+            }
+        }
+        (
+            old,
+            cleared_cuts,
+            cleared_splits,
+            removed_cues,
+            had_captions,
+        )
     };
 
     keep_valid(s, was_valid)?;
@@ -5059,7 +5136,283 @@ pub(super) fn media_apply_edits(s: &mut Session, p: &Json) -> Result<Json> {
     {
         map.insert("cleared_splits".to_owned(), json!(cleared_splits));
     }
+    if removed_cues > 0
+        && let Some(map) = result.as_object_mut()
+    {
+        map.insert("removed_cues".to_owned(), json!(removed_cues));
+    }
+    if had_captions
+        && captions_param.is_none()
+        && EditTimeMap::has_structural_edits(&edits)
+        && let Some(map) = result.as_object_mut()
+    {
+        map.insert(
+            "warning".to_owned(),
+            json!(
+                "This clip has captions. They still have the old times, because no new caption file was passed; retime or replace the captions for the rendered file."
+            ),
+        );
+    }
     Ok(result)
+}
+
+/// What fitting one clip to a shorter file changed.
+#[derive(Debug, Default)]
+struct FitToFileOutcome {
+    dropped_cuts: usize,
+    shortened_cuts: usize,
+    cleared_trims: usize,
+    clamped_trims: usize,
+    dropped_splits: usize,
+}
+
+/// Fit one clip's trim, removed parts and split points to a file of
+/// `file_ms` milliseconds: a removed part wholly past the end is
+/// dropped, one crossing it is shortened to the end, a trim reaching
+/// past it is clamped, and when fitting would leave nothing to play
+/// (or only a sliver under the kept minimum) the trim and removed
+/// parts are cleared. Split points past the end, or inside a removed
+/// part that stays, go too. The result always validates against the
+/// new length.
+fn fit_clip_to_file(
+    trim: Option<Trim>,
+    cuts: &[MediaCut],
+    splits: &[u64],
+    file_ms: u64,
+) -> (Option<Trim>, Vec<MediaCut>, Vec<u64>, FitToFileOutcome) {
+    let mut outcome = FitToFileOutcome::default();
+    let mut new_cuts: Vec<MediaCut> = Vec::new();
+    for cut in normalized_cuts(cuts) {
+        if cut.start_ms >= file_ms {
+            outcome.dropped_cuts += 1;
+        } else if cut.end_ms > file_ms {
+            if file_ms.saturating_sub(cut.start_ms) < MIN_MEDIA_CUT_MS {
+                outcome.dropped_cuts += 1;
+            } else {
+                new_cuts.push(MediaCut {
+                    start_ms: cut.start_ms,
+                    end_ms: file_ms,
+                });
+                outcome.shortened_cuts += 1;
+            }
+        } else {
+            new_cuts.push(cut);
+        }
+    }
+    let mut new_trim = trim;
+    if let Some(current) = trim {
+        if current.start_ms >= file_ms {
+            // Nothing of the trimmed clip is left in the new file.
+            outcome.dropped_cuts += new_cuts.len();
+            new_cuts.clear();
+            new_trim = None;
+            outcome.cleared_trims += 1;
+        } else if current.end_ms.is_some_and(|end| end > file_ms) {
+            new_trim = Some(Trim {
+                start_ms: current.start_ms,
+                end_ms: Some(file_ms),
+            });
+            outcome.clamped_trims += 1;
+        }
+    }
+    // Repair what fitting left behind: an empty kept set clears the
+    // trim and removed parts, and a kept sliver under the minimum is
+    // taken into the neighbouring removed part (or, when it is the
+    // only kept part, the trim and removed parts are cleared).
+    for _ in 0..=new_cuts.len().saturating_add(2) {
+        let map = ClipMap::new(new_trim, &new_cuts, Some(file_ms));
+        if map.kept_parts().is_empty() {
+            if new_trim.is_some() {
+                outcome.cleared_trims += 1;
+            }
+            outcome.dropped_cuts += new_cuts.len();
+            new_trim = None;
+            new_cuts.clear();
+            break;
+        }
+        let Some(sliver) = map
+            .kept_parts()
+            .iter()
+            .copied()
+            .find(|part| part.len_ms().is_some_and(|len| len < MIN_MEDIA_KEPT_MS))
+        else {
+            break;
+        };
+        if new_cuts.is_empty() || map.kept_parts().len() < 2 {
+            if new_trim.is_some() {
+                outcome.cleared_trims += 1;
+            }
+            outcome.dropped_cuts += new_cuts.len();
+            new_trim = None;
+            new_cuts.clear();
+            break;
+        }
+        let Some(sliver_end) = sliver.end_ms else {
+            break;
+        };
+        if let Some(prev) = new_cuts
+            .iter_mut()
+            .find(|cut| cut.end_ms == sliver.start_ms)
+        {
+            prev.end_ms = sliver_end;
+        } else if let Some(next) = new_cuts.iter_mut().find(|cut| cut.start_ms == sliver_end) {
+            next.start_ms = sliver.start_ms;
+        } else {
+            break;
+        }
+    }
+    new_cuts = normalized_cuts(&new_cuts);
+    let mut new_splits: Vec<u64> = splits
+        .iter()
+        .copied()
+        .filter(|split| {
+            *split < file_ms
+                && !new_cuts
+                    .iter()
+                    .any(|cut| cut.start_ms <= *split && *split < cut.end_ms)
+        })
+        .collect();
+    new_splits.sort_unstable();
+    new_splits.dedup();
+    outcome.dropped_splits = splits.len().saturating_sub(new_splits.len());
+    (new_trim, new_cuts, new_splits, outcome)
+}
+
+/// Fit every clip using `src` on one slide (base objects and layer
+/// objects), adding up what changed.
+#[allow(clippy::too_many_arguments)]
+fn fit_slide_to_file(
+    slide: &mut Slide,
+    src: &str,
+    file_ms: u64,
+    totals: &mut FitToFileOutcome,
+    clips: &mut Vec<Json>,
+    adjusted_clips: &mut usize,
+) {
+    let slide_id = slide.id.clone();
+    let mut visit_object = |object: &mut Object| {
+        let (trim, cuts, splits) = match &object.kind {
+            ObjectKind::Audio {
+                src: current,
+                trim,
+                cuts,
+                splits,
+                ..
+            }
+            | ObjectKind::Video {
+                src: current,
+                trim,
+                cuts,
+                splits,
+                ..
+            } if *current == src => (*trim, cuts.clone(), splits.clone()),
+            _ => return,
+        };
+        let (new_trim, new_cuts, new_splits, outcome) =
+            fit_clip_to_file(trim, &cuts, &splits, file_ms);
+        if new_trim == trim && new_cuts == cuts && new_splits == splits {
+            return;
+        }
+        totals.dropped_cuts += outcome.dropped_cuts;
+        totals.shortened_cuts += outcome.shortened_cuts;
+        totals.cleared_trims += outcome.cleared_trims;
+        totals.clamped_trims += outcome.clamped_trims;
+        totals.dropped_splits += outcome.dropped_splits;
+        *adjusted_clips += 1;
+        clips.push(json!({ "slide": slide_id, "object": object.id }));
+        match &mut object.kind {
+            ObjectKind::Audio {
+                trim, cuts, splits, ..
+            }
+            | ObjectKind::Video {
+                trim, cuts, splits, ..
+            } => {
+                *trim = new_trim;
+                *cuts = new_cuts;
+                *splits = new_splits;
+            }
+            _ => {}
+        }
+    };
+    for object in &mut slide.objects {
+        visit_object(object);
+    }
+    for layer in &mut slide.layers {
+        for object in &mut layer.objects {
+            visit_object(object);
+        }
+    }
+}
+
+pub(super) fn media_fit_to_file(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "media.fit_to_file";
+    let was_valid = s.is_playable();
+    let src: String = req(C, p, "src")?;
+    let src = text(C, src, "src")?;
+    if src.trim().is_empty() || !is_safe_media_path(&src) {
+        return Err(bad(C, "`src` must be a non-empty safe relative media path"));
+    }
+    let file_ms: u64 = req(C, p, "file_duration_ms")?;
+    if file_ms > MAX_TRIM_MS {
+        return Err(bad(
+            C,
+            format!("`file_duration_ms` must be at most {MAX_TRIM_MS}"),
+        ));
+    }
+
+    let mut adjusted_clips = 0usize;
+    let mut totals = FitToFileOutcome::default();
+    let mut clips: Vec<Json> = Vec::new();
+    for scene in &mut s.course.scenes {
+        for slide in &mut scene.slides {
+            fit_slide_to_file(
+                slide,
+                &src,
+                file_ms,
+                &mut totals,
+                &mut clips,
+                &mut adjusted_clips,
+            );
+        }
+    }
+    for slide in &mut s.course.masters {
+        fit_slide_to_file(
+            slide,
+            &src,
+            file_ms,
+            &mut totals,
+            &mut clips,
+            &mut adjusted_clips,
+        );
+    }
+    for bank in &mut s.course.banks {
+        for slide in &mut bank.slides {
+            fit_slide_to_file(
+                slide,
+                &src,
+                file_ms,
+                &mut totals,
+                &mut clips,
+                &mut adjusted_clips,
+            );
+        }
+    }
+    if adjusted_clips == 0 {
+        s.skip_undo = true;
+    }
+    keep_valid(s, was_valid)?;
+    Ok(json!({
+        "src": src,
+        "file_duration_ms": file_ms,
+        "changed": adjusted_clips > 0,
+        "adjusted_clips": adjusted_clips,
+        "dropped_cuts": totals.dropped_cuts,
+        "shortened_cuts": totals.shortened_cuts,
+        "cleared_trims": totals.cleared_trims,
+        "clamped_trims": totals.clamped_trims,
+        "dropped_splits": totals.dropped_splits,
+        "clips": clips,
+    }))
 }
 
 // ---------------------------------------------------------------------------

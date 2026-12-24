@@ -229,7 +229,6 @@ fn m109_s9_plan_sync_with_explicit_cuts_and_bad_clip_refuses() {
 }
 
 #[test]
-#[ignore = "break-it hunt bug, fixed in b3"]
 fn huntm109_e_apply_edits_retimes_cues_to_clip_time() {
     let mut s = Session::blank("M109 E Cues");
     s.execute(
@@ -291,4 +290,335 @@ fn huntm109_e_apply_edits_retimes_cues_to_clip_time() {
         vec![("before".to_owned(), 500.0), ("after".to_owned(), 2000.0)],
         "cues must be rewritten from file time into the rendered file's clip time"
     );
+}
+
+#[test]
+fn m109_b3_apply_edits_deletes_removed_cues_and_their_triggers() {
+    let mut s = Session::blank("M109 B3 Removed Cues");
+    s.execute(
+        "slide.set_duration",
+        &json!({ "slide": "slide1", "ms": 40000 }),
+    )
+    .expect("set duration");
+    s.execute(
+        "object.add",
+        &json!({
+            "slide": "slide1", "id": "vid1",
+            "kind": {
+                "type": "video", "src": "media/clip.mp4",
+                "captions": "media/clip.vtt",
+                "cues": [
+                    { "id": "gone", "at_ms": 2500, "name": "Gone" },
+                    { "id": "kept", "at_ms": 5000, "name": "Kept" }
+                ]
+            },
+            "frame": { "x": 0, "y": 0, "w": 320, "h": 180 }
+        }),
+    )
+    .expect("add video");
+    s.execute(
+        "trigger.add",
+        &json!({
+            "slide": "slide1",
+            "trigger": {
+                "action": { "action": "play_media", "object": "vid1" },
+                "when": { "event": "cue_reached", "object": "vid1", "cue": "gone" }
+            }
+        }),
+    )
+    .expect("trigger for the removed cue");
+    let res = s
+        .execute(
+            "media.apply_edits",
+            &json!({
+                "slide": "slide1", "object": "vid1",
+                "src": "media/clip-edit-1.mp4",
+                "duration_ms": 10000,
+                "edits": [{ "op": "cut_range", "start_ms": 2000, "end_ms": 4000 }]
+            }),
+        )
+        .expect("apply edits");
+    assert_eq!(res["removed_cues"], json!(1));
+    // No new captions were passed: the stale-times warning is reported.
+    let warning = res["warning"].as_str().expect("captions warning");
+    assert!(warning.contains("captions"), "{warning}");
+    assert!(warning.contains("old times"), "{warning}");
+    let slide = s.course.slide("slide1").expect("slide");
+    let (obj, _) = slide.object("vid1").expect("video");
+    let cues = match &obj.kind {
+        coursecraft_course::ObjectKind::Video { cues, .. } => cues.clone(),
+        _ => panic!("video"),
+    };
+    assert_eq!(cues.len(), 1);
+    assert_eq!(cues[0].id, "kept");
+    assert_eq!(cues[0].at_ms, 3000.0);
+    assert!(
+        slide.triggers.is_empty(),
+        "the trigger naming the deleted cue goes with it: {:?}",
+        slide.triggers
+    );
+    // One undo restores the cue and its trigger together.
+    s.execute("edit.undo", &json!({})).expect("undo");
+    let slide = s.course.slide("slide1").expect("slide");
+    assert_eq!(slide.triggers.len(), 1);
+}
+
+#[test]
+fn m109_b3_apply_edits_accepts_retimed_captions_and_silence() {
+    let mut s = Session::blank("M109 B3 Captions");
+    s.execute(
+        "object.add",
+        &json!({
+            "slide": "slide1", "id": "aud1",
+            "kind": {
+                "type": "audio", "src": "media/note.wav",
+                "captions": "media/note.vtt"
+            },
+            "frame": { "x": 0, "y": 0, "w": 48, "h": 48 }
+        }),
+    )
+    .expect("add audio");
+    let res = s
+        .execute(
+            "media.apply_edits",
+            &json!({
+                "slide": "slide1", "object": "aud1",
+                "src": "media/note-edit-1.m4a",
+                "captions": "media/note-edit-1.vtt",
+                "duration_ms": 10000,
+                "edits": [
+                    { "op": "insert_silence", "at_ms": 2000, "duration_ms": 1000 },
+                    { "op": "fade_in", "start_ms": 0, "end_ms": 1000 }
+                ]
+            }),
+        )
+        .expect("apply edits with new captions");
+    assert!(
+        res.get("warning").is_none(),
+        "new captions were passed: {res}"
+    );
+    let slide = s.course.slide("slide1").expect("slide");
+    let (obj, _) = slide.object("aud1").expect("audio");
+    match &obj.kind {
+        coursecraft_course::ObjectKind::Audio { captions, .. } => {
+            assert_eq!(captions.as_deref(), Some("media/note-edit-1.vtt"));
+        }
+        _ => panic!("audio"),
+    }
+    // A fade-only save on a captioned clip moves no times: no warning.
+    let res = s
+        .execute(
+            "media.apply_edits",
+            &json!({
+                "slide": "slide1", "object": "aud1",
+                "src": "media/note-edit-2.m4a",
+                "edits": [{ "op": "fade_in", "start_ms": 0, "end_ms": 500 }]
+            }),
+        )
+        .expect("fade only");
+    assert!(res.get("warning").is_none(), "fade only: {res}");
+}
+
+#[test]
+fn m109_b3_fit_to_file_shortens_drops_and_clears() {
+    let mut s = Session::blank("M109 B3 Fit");
+    s.execute(
+        "object.add",
+        &json!({
+            "slide": "slide1", "id": "vid1",
+            "kind": {
+                "type": "video", "src": "media/clip.mp4",
+                "trim": { "start_ms": 1000, "end_ms": 9000 },
+                "cuts": [
+                    { "start_ms": 2000, "end_ms": 4000 },
+                    { "start_ms": 5000, "end_ms": 7000 }
+                ],
+                "splits": [1500, 6500, 8500]
+            },
+            "frame": { "x": 0, "y": 0, "w": 320, "h": 180 }
+        }),
+    )
+    .expect("add video");
+    // The new file is 6000 ms: the second cut crosses the end and is
+    // shortened, the trim clamps, and the split inside the shortened
+    // cut (6500) and past the end (8500) go.
+    let res = s
+        .execute(
+            "media.fit_to_file",
+            &json!({ "src": "media/clip.mp4", "file_duration_ms": 6000 }),
+        )
+        .expect("fit to 6000");
+    assert_eq!(res["changed"], json!(true));
+    assert_eq!(res["shortened_cuts"], json!(1));
+    assert_eq!(res["clamped_trims"], json!(1));
+    let slide = s.course.slide("slide1").expect("slide");
+    let (obj, _) = slide.object("vid1").expect("video");
+    match &obj.kind {
+        coursecraft_course::ObjectKind::Video {
+            trim, cuts, splits, ..
+        } => {
+            assert_eq!(
+                *trim,
+                Some(coursecraft_course::Trim {
+                    start_ms: 1000,
+                    end_ms: Some(6000)
+                })
+            );
+            assert_eq!(
+                *cuts,
+                vec![
+                    coursecraft_course::MediaCut {
+                        start_ms: 2000,
+                        end_ms: 4000
+                    },
+                    coursecraft_course::MediaCut {
+                        start_ms: 5000,
+                        end_ms: 6000
+                    }
+                ]
+            );
+            assert_eq!(*splits, vec![1500]);
+        }
+        _ => panic!("video"),
+    }
+    // Fitting again changes nothing and records no undo step.
+    let revision = s.revision;
+    let res = s
+        .execute(
+            "media.fit_to_file",
+            &json!({ "src": "media/clip.mp4", "file_duration_ms": 6000 }),
+        )
+        .expect("fit again");
+    assert_eq!(res["changed"], json!(false));
+    assert_eq!(s.revision, revision);
+    // A 1500 ms file: both cuts are wholly past the end and drop, the
+    // trim clamps to the file, and the split at the new end goes too.
+    let res = s
+        .execute(
+            "media.fit_to_file",
+            &json!({ "src": "media/clip.mp4", "file_duration_ms": 1500 }),
+        )
+        .expect("fit to 1500");
+    assert_eq!(res["dropped_cuts"], json!(2));
+    assert_eq!(res["clamped_trims"], json!(1));
+    let slide = s.course.slide("slide1").expect("slide");
+    let (obj, _) = slide.object("vid1").expect("video");
+    match &obj.kind {
+        coursecraft_course::ObjectKind::Video {
+            trim, cuts, splits, ..
+        } => {
+            assert_eq!(
+                *trim,
+                Some(coursecraft_course::Trim {
+                    start_ms: 1000,
+                    end_ms: Some(1500)
+                })
+            );
+            assert!(cuts.is_empty());
+            assert!(
+                splits.is_empty(),
+                "the split at the new end goes too: {splits:?}"
+            );
+        }
+        _ => panic!("video"),
+    }
+    // A file shorter than the trim start leaves nothing of the trimmed
+    // clip: the trim is cleared outright.
+    let res = s
+        .execute(
+            "media.fit_to_file",
+            &json!({ "src": "media/clip.mp4", "file_duration_ms": 500 }),
+        )
+        .expect("fit to 500");
+    assert_eq!(res["cleared_trims"], json!(1));
+    // Hostile lengths are refused before anything changes.
+    let baseline = s.course.clone();
+    for hostile in [json!(u64::MAX), json!(-1)] {
+        assert!(
+            s.execute(
+                "media.fit_to_file",
+                &json!({ "src": "media/clip.mp4", "file_duration_ms": hostile })
+            )
+            .is_err(),
+            "{hostile}"
+        );
+        assert_eq!(s.course, baseline);
+    }
+    // One undo step per fit: undoing brings back the 1500 ms fit.
+    s.execute("edit.undo", &json!({})).expect("undo fit");
+    let slide = s.course.slide("slide1").expect("slide");
+    let (obj, _) = slide.object("vid1").expect("video");
+    match &obj.kind {
+        coursecraft_course::ObjectKind::Video { trim, .. } => {
+            assert_eq!(
+                *trim,
+                Some(coursecraft_course::Trim {
+                    start_ms: 1000,
+                    end_ms: Some(1500)
+                })
+            );
+        }
+        _ => panic!("video"),
+    }
+}
+
+#[test]
+fn m109_b3_fit_to_file_reaches_layers_masters_and_banks() {
+    let mut s = Session::blank("M109 B3 Fit Everywhere");
+    let clip = |id: &str| {
+        json!({
+            "id": id,
+            "kind": {
+                "type": "audio", "src": "media/shared.wav",
+                "cuts": [{ "start_ms": 2000, "end_ms": 4000 }]
+            },
+            "frame": { "x": 0, "y": 0, "w": 48, "h": 48 }
+        })
+    };
+    let kind = clip("x")["kind"].clone();
+    s.execute(
+        "object.add",
+        &json!({ "slide": "slide1", "id": "base1", "kind": kind, "frame": { "x": 0, "y": 0, "w": 48, "h": 48 } }),
+    )
+    .expect("base clip");
+    s.execute(
+        "layer.add",
+        &json!({ "slide": "slide1", "id": "layer1", "name": "Layer" }),
+    )
+    .expect("layer");
+    s.execute(
+        "object.add",
+        &json!({ "slide": "slide1", "layer": "layer1", "id": "lay1", "kind": clip("x")["kind"].clone(), "frame": { "x": 0, "y": 0, "w": 48, "h": 48 } }),
+    )
+    .expect("layer clip");
+    s.execute("master.add", &json!({ "title": "M", "id": "master9" }))
+        .expect("master");
+    let master_id = s.course.masters[0].id.clone();
+    s.execute(
+        "object.add",
+        &json!({ "slide": master_id.clone(), "id": "mst1", "kind": clip("x")["kind"].clone(), "frame": { "x": 0, "y": 0, "w": 48, "h": 48 } }),
+    )
+    .expect("master clip");
+    let res = s
+        .execute(
+            "media.fit_to_file",
+            &json!({ "src": "media/shared.wav", "file_duration_ms": 1500 }),
+        )
+        .expect("fit everywhere");
+    assert_eq!(res["adjusted_clips"], json!(3));
+    let count_cuts = |s: &Session, slide_id: &str, object_id: &str| {
+        let slide = s
+            .course
+            .slide(slide_id)
+            .or_else(|| s.course.master(slide_id))
+            .expect("slide");
+        let (obj, _) = slide.object(object_id).expect("object");
+        match &obj.kind {
+            coursecraft_course::ObjectKind::Audio { cuts, .. } => cuts.len(),
+            _ => panic!("audio"),
+        }
+    };
+    assert_eq!(count_cuts(&s, "slide1", "base1"), 0);
+    assert_eq!(count_cuts(&s, "slide1", "lay1"), 0);
+    assert_eq!(count_cuts(&s, &master_id, "mst1"), 0);
 }
