@@ -1,0 +1,79 @@
+# M110 plan: slide designs and theme packs
+
+An author picks a finished look for a slide or for the whole course, and changes it later without losing a
+word, a picture or a trigger. Second part of 0.20.0, after M109. Status: waiting for the owner's yes.
+
+## Where we are
+
+- A theme in Design › Themes changes the course's colour list only. Objects keep the colours they were drawn
+  with, so a dark theme can leave dark text on a dark slide.
+- The nine standard layouts are plain boxes without decoration.
+- Changing a layout moves only content whose id matches a place on the new layout. Content in a place the new
+  layout lacks stays where it was, and bold or coloured words lose their formatting.
+- A saved slide template loses its layout when it is added to another course.
+
+## Decisions
+
+- **A theme changes the course.** Applying one recolours everything that used the old theme's colours and
+  fonts, everywhere in the course, in one undo step. Colours and fonts the author chose stay.
+  - All colours are mapped at once, never one after the other.
+  - When two theme colours are the same, the object's use decides: text takes text colours first, a fill takes
+    background and accent colours first.
+  - Text that used a theme colour and would end up hard to read takes the theme's text or background colour,
+    whichever reads better.
+- **A slide design is a layout with decoration.** It uses the layouts the course already has, so there is no
+  new file format and no change to how courses play. Changing design removes the old decoration by itself.
+- **Nothing is lost when a design changes.** Content moves by its role (title, text, picture, video) and
+  reading order. Object ids, triggers, states and timing stay. Bold, italic, coloured words, links and lists stay.
+- **Only designs that fit.** A design with too few places for the slide's content is shown disabled with the
+  reason. Shapes, buttons and other free objects stay where the author put them. Question slides keep their
+  own question placement.
+- **The author picks.** CourseCraft does not suggest or generate designs.
+- **Designs are drawn from the theme's colours** and in proportion to the slide, so every design works with
+  every theme and slide size. All artwork is our own vector shapes.
+- **A theme pack is one file** (`.cctheme`): colours, up to six colour variants, fonts, a slide master with its
+  designs, and slide templates. It is a course file with a small description added, so the checks for damaged
+  or hostile files that protect courses protect packs too.
+- **Applying a pack** moves each slide to the design with the same role and places. A slide with no match keeps
+  its layout and is listed. Applying the same pack again adds nothing twice.
+- **Fonts:** a pack carries only font files the course already embeds. Built-in packs use Inter and the bundled
+  open fonts. A missing font is reported, never replaced by a look-alike.
+- **Published size:** designs no slide uses are left out of the published course.
+- **No change without a choice.** Existing courses save byte-identical until a theme, design or pack is applied.
+  The eight themes and all shortcuts stay.
+
+## Not in this milestone
+
+- Slides that rearrange themselves on a phone. That needs a new layout system and a milestone of its own.
+- Reusable components inside packs (components do not exist yet).
+- An online pack store.
+
+## Part A
+
+| Step | What |
+|---|---|
+| s1 | Apply a theme to the whole course in one command: colours, fonts, weights, layers, states, tables, questions, banks, templates, feedback cards; contrast check; the Themes gallery and font pairs use it |
+| s2 | Change a slide's design in the engine: matching by role, inline formatting kept, "does it fit" answer with a reason, several slides in one undo step |
+| s3 | Four designs drawn as pictures (title, content, two columns, picture) in a light and a dark theme, **for the owner to approve the look** |
+| s4 | The full set of 20 designs: titles, sections, content, columns, pictures, quote, big number, steps, closing; checked at 16:9, 4:3 and portrait, with long text and right-to-left text |
+| s5 | Slide designs gallery in Design and in New Slide: preview on the slide, several slides at once, disabled ones with their reason, keyboard and screen reader |
+| s6 | Pack file: description, reading, writing, checker with limits; unused designs left out when publishing |
+| s7 | Apply a pack to a course: matching designs, no duplicates, ids, media and fonts; templates bring their design with them |
+| s8 | Save a course's look as a pack, a pack library on desktop, import, export and delete; on the web, open and save a pack file |
+| s9 | Six built-in packs, each with colour variants, a font pair and its own background and decoration |
+| s10 | Command line and MCP commands, docs, a sample course, browser check of a designed course |
+| s11 | Break-it hunt |
+
+## Part B
+
+Every bug the hunt confirms is fixed. Then a review with fixes, the full gate, and the Linux, Windows and
+browser checks on `release-check/0.20.0` before anything is tagged.
+
+## Who does what
+
+Sonnet sub-agents build, one at a time, one commit per step. Neon reviews after s2, s5, s8 and s10, and fixes.
+DeepSeek runs the hunt.
+
+## Patent and clean-room guardrails
+
+To be filled in from the patent check before s2 starts.
