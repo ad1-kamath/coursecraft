@@ -273,6 +273,72 @@ fn slide_ms_to_clip_ms(info: &MediaClipInfo, slide_ms: u32) -> Option<u64> {
     slide_ms.checked_sub(info.timing.start_ms).map(u64::from)
 }
 
+/// The one lock check every timeline media edit goes through: a locked
+/// clip refuses Delete, edge and trim edits, Split, marks, Restore and
+/// Remove alike. Selecting a part to look at it is not an edit and
+/// stays allowed. Refusing a keyboard or drag edit names the lock in
+/// the status line, with the header buttons' wording.
+fn media_edit_locked(editor: &mut Editor, object_id: &str, restore: bool) -> bool {
+    let locked = clip_info(editor, object_id).is_some_and(|info| info.locked);
+    if locked {
+        editor.set_status(if restore {
+            tl!("Unlock the clip to restore it").to_owned()
+        } else {
+            tl!("Unlock the clip to cut it").to_owned()
+        });
+    }
+    locked
+}
+
+/// Forget the media focus and part selection: selecting a cue or any
+/// other timeline item takes the keyboard and Delete away from the
+/// clip part that was focused before it.
+pub(crate) fn clear_media_focus_and_selection(editor: &mut Editor) {
+    let tl = &mut editor.ui.timeline;
+    tl.media_selection = None;
+    tl.media_focus = None;
+    tl.media_focus_id = None;
+    tl.media_key_burst = None;
+}
+
+/// Clip time for a slide-time position on `info`'s visible bar, or
+/// `None` past the bar's end (or past the clip's own end, when that is
+/// earlier): marks and Split may only act on what the bar shows, never
+/// on the clip's hidden tail.
+fn clip_ms_on_visible_bar(info: &MediaClipInfo, slide_ms: u32) -> Option<u64> {
+    let clip_ms = slide_ms_to_clip_ms(info, slide_ms)?;
+    if let Some(end_ms) = info.timing.end_ms
+        && slide_ms > end_ms
+    {
+        return None;
+    }
+    if let Some(length_ms) = info.clip_map().clip_length_ms()
+        && clip_ms > length_ms
+    {
+        return None;
+    }
+    Some(clip_ms)
+}
+
+/// Whether a stored mark (file time) still stands on `info`'s visible
+/// bar: a mark placed before the bar shrank past it must not pair
+/// with a fresh mark to select a range in the hidden tail.
+fn file_ms_on_visible_bar(info: &MediaClipInfo, file_ms: u64) -> bool {
+    let map = info.clip_map();
+    let Some(clip_ms) = map
+        .file_to_clip_ms(file_ms)
+        .or_else(|| map.file_to_clip_snapped_ms(file_ms))
+    else {
+        return false;
+    };
+    match info.timing.end_ms {
+        Some(end_ms) => {
+            u64::from(info.timing.start_ms).saturating_add(clip_ms) <= u64::from(end_ms)
+        }
+        None => true,
+    }
+}
+
 /// File time for a clip-time position, through the clip's map. Past the
 /// end of a finite clip this gives the effective end.
 fn file_ms_at_clip_ms(map: &ClipMap, clip_ms: u64) -> Option<u64> {
@@ -533,12 +599,12 @@ fn apply_trim_change(
     edge: MediaEdge,
     new_file_ms: u64,
 ) -> bool {
+    if media_edit_locked(editor, object_id, false) {
+        return false;
+    }
     let Some(info) = clip_info(editor, object_id) else {
         return false;
     };
-    if info.locked {
-        return false;
-    }
     let mut trim = info.trim.unwrap_or(Trim {
         start_ms: 0,
         end_ms: None,
@@ -587,12 +653,13 @@ pub(crate) fn begin_trim_drag(
     track_width: f32,
     duration_ms: u32,
 ) -> bool {
+    if media_edit_locked(editor, object_id, false) {
+        return false;
+    }
     let Some(info) = clip_info(editor, object_id) else {
         return false;
     };
-    if info.locked {
-        return false;
-    }
+    editor.ui.timeline.media_drag_revision = Some(editor.session.revision);
     editor.ui.timeline.media_trim_drag = Some(MediaTrimDrag {
         object_id: object_id.to_owned(),
         edge,
@@ -614,14 +681,42 @@ pub(crate) fn begin_trim_drag(
     true
 }
 
+/// Whether a running edge or trim drag has been overtaken by a course
+/// change that did not come from the drag itself (undo, redo, another
+/// command, a slide change): the drag captured the clip as it was, so
+/// it must cancel and apply nothing on release. A drag begun with no
+/// recorded revision (built directly in a test) adopts the current one.
+fn media_drag_stale(editor: &mut Editor) -> bool {
+    match editor.ui.timeline.media_drag_revision {
+        Some(revision) => revision != editor.session.revision,
+        None => {
+            editor.ui.timeline.media_drag_revision = Some(editor.session.revision);
+            false
+        }
+    }
+}
+
+/// Cancel a running edge or trim drag without applying anything.
+fn cancel_media_drags(editor: &mut Editor) {
+    editor.ui.timeline.media_edge_drag = None;
+    editor.ui.timeline.media_trim_drag = None;
+    editor.ui.timeline.media_drag_revision = None;
+    editor.ui.timeline.media_drag_just_finished = true;
+}
+
 /// Feed a trim-grip drag: move only the marker, dispatch
 /// `media.set_trim` once on release, and let Escape cancel.
 pub(crate) fn handle_trim_drag(editor: &mut Editor, ui: &Ui) {
     if editor.ui.timeline.media_trim_drag.is_none() {
         return;
     }
+    if media_drag_stale(editor) {
+        cancel_media_drags(editor);
+        return;
+    }
     if ui.input(|i| i.key_pressed(Key::Escape)) {
         editor.ui.timeline.media_trim_drag = None;
+        editor.ui.timeline.media_drag_revision = None;
         editor.ui.timeline.media_drag_just_finished = true;
         return;
     }
@@ -648,6 +743,7 @@ pub(crate) fn handle_trim_drag(editor: &mut Editor, ui: &Ui) {
         return;
     }
     editor.ui.timeline.media_trim_drag = None;
+    editor.ui.timeline.media_drag_revision = None;
     editor.ui.timeline.media_drag_just_finished = true;
     apply_trim_change(editor, &drag.object_id, drag.edge, drag.current_file_ms);
 }
@@ -767,7 +863,7 @@ pub(crate) fn split_at_playhead(editor: &Editor) -> Result<u64, String> {
     let info = selected_clip_info(editor)?;
     let map = info.clip_map();
     let playhead_ms = editor.ui.timeline.playhead_ms;
-    let Some(clip_ms) = slide_ms_to_clip_ms(&info, playhead_ms) else {
+    let Some(clip_ms) = clip_ms_on_visible_bar(&info, playhead_ms) else {
         return Err(tl!("Move the playhead over the selected clip first").to_owned());
     };
     if clip_ms == 0 {
@@ -823,6 +919,9 @@ pub(crate) fn split_selected_at_playhead(editor: &mut Editor) -> bool {
     else {
         return false;
     };
+    if media_edit_locked(editor, &info.object_id, false) {
+        return false;
+    }
     let mut params = info.base_params(&editor.selection.slide.clone());
     params["at_ms"] = json!(file_ms);
     let applied = editor.run("media.split", params).is_some();
@@ -867,6 +966,9 @@ pub(crate) fn restore_state(editor: &Editor) -> Result<(), String> {
 }
 
 fn run_cut(editor: &mut Editor, object_id: &str, start_file_ms: u64, end_file_ms: u64) -> bool {
+    if media_edit_locked(editor, object_id, false) {
+        return false;
+    }
     let Some(info) = clip_info(editor, object_id) else {
         return false;
     };
@@ -878,6 +980,9 @@ fn run_cut(editor: &mut Editor, object_id: &str, start_file_ms: u64, end_file_ms
 }
 
 fn run_restore(editor: &mut Editor, object_id: &str, start_file_ms: u64, end_file_ms: u64) -> bool {
+    if media_edit_locked(editor, object_id, true) {
+        return false;
+    }
     let Some(info) = clip_info(editor, object_id) else {
         return false;
     };
@@ -942,7 +1047,10 @@ pub(crate) fn mark_at_playhead(editor: &mut Editor, start: bool) -> bool {
     let Ok(info) = selected_clip_info(editor) else {
         return false;
     };
-    let Some(file_ms) = file_ms_at_slide_ms(&info, editor.ui.timeline.playhead_ms) else {
+    let Some(clip_ms) = clip_ms_on_visible_bar(&info, editor.ui.timeline.playhead_ms) else {
+        return false;
+    };
+    let Some(file_ms) = file_ms_at_clip_ms(&info.clip_map(), clip_ms) else {
         return false;
     };
     let object_id = info.object_id.clone();
@@ -962,6 +1070,8 @@ pub(crate) fn mark_at_playhead(editor: &mut Editor, start: bool) -> bool {
         && start_id == object_id
         && end_id == object_id
         && start_file_ms < end_file_ms
+        && file_ms_on_visible_bar(&info, start_file_ms)
+        && file_ms_on_visible_bar(&info, end_file_ms)
     {
         set_selection(
             editor,
@@ -980,7 +1090,7 @@ pub(crate) fn mark_at_playhead(editor: &mut Editor, start: bool) -> bool {
 /// one clip selected on this timeline, playhead over it.
 pub(crate) fn mark_state(editor: &Editor) -> Result<(), String> {
     let info = selected_clip_info(editor)?;
-    if file_ms_at_slide_ms(&info, editor.ui.timeline.playhead_ms).is_none() {
+    if clip_ms_on_visible_bar(&info, editor.ui.timeline.playhead_ms).is_none() {
         return Err(tl!("Move the playhead over the selected clip first").to_owned());
     }
     Ok(())
@@ -1222,12 +1332,16 @@ pub(crate) fn begin_edge_drag(
     if selection.object_id != object_id || !selection.is_removed() {
         return false;
     }
+    if media_edit_locked(editor, object_id, false) {
+        return false;
+    }
     let Some(info) = clip_info(editor, object_id) else {
         return false;
     };
     let Some(removed) = removed_part_at(&info, selection.start_file_ms) else {
         return false;
     };
+    editor.ui.timeline.media_drag_revision = Some(editor.session.revision);
     editor.ui.timeline.media_edge_drag = Some(MediaEdgeDrag {
         object_id: object_id.to_owned(),
         orig_removed: removed,
@@ -1246,9 +1360,12 @@ pub(crate) fn begin_edge_drag(
 }
 
 /// Clamp an edge's new file position between its neighbours: the
-/// previous removed part's end (or the effective start) and one
+/// previous removed part's end (or the trim window's start) and one
 /// minimum cut from the other edge (or the next removed part's start,
-/// or the effective end).
+/// or the trim window's end). The window bounds the edges that are
+/// also the clip's start or end, never the effective start or end:
+/// those move with the cut itself, so bounding by them would restore
+/// the removed media on the far side of the cut.
 fn clamped_edge_file_ms(
     info: &MediaClipInfo,
     removed: MediaCut,
@@ -1265,14 +1382,14 @@ fn clamped_edge_file_ms(
                 .map(|cut| cut.end_ms)
                 .max();
             prev_end
-                .unwrap_or_else(|| map.effective_start_ms())
+                .unwrap_or_else(|| map.window_start_ms())
                 .saturating_add(MIN_MEDIA_CUT_MS)
                 .min(removed.end_ms.saturating_sub(MIN_MEDIA_CUT_MS))
         }
         MediaEdge::End => removed
             .start_ms
             .saturating_add(MIN_MEDIA_CUT_MS)
-            .max(map.effective_start_ms()),
+            .max(map.window_start_ms().saturating_add(MIN_MEDIA_CUT_MS)),
     };
     let hi = match edge {
         MediaEdge::Start => removed.end_ms.saturating_sub(MIN_MEDIA_CUT_MS),
@@ -1284,14 +1401,22 @@ fn clamped_edge_file_ms(
                 .map(|cut| cut.start_ms)
                 .min();
             let window_hi = next_start
-                .or_else(|| map.effective_end_ms())
+                .or_else(|| map.window_end_ms())
                 .unwrap_or_else(|| wanted.max(removed.end_ms));
             window_hi
                 .saturating_sub(MIN_MEDIA_CUT_MS)
                 .max(removed.start_ms.saturating_add(MIN_MEDIA_CUT_MS))
         }
     };
-    wanted.clamp(lo.min(hi), hi.max(lo))
+    if lo > hi {
+        // A hostile part shorter than two minimum cuts has no valid
+        // new position for either edge: stay where the edge is.
+        return match edge {
+            MediaEdge::Start => removed.start_ms,
+            MediaEdge::End => removed.end_ms,
+        };
+    }
+    wanted.clamp(lo, hi)
 }
 
 /// Feed an edge drag: move only the marker, apply on release as one
@@ -1300,8 +1425,13 @@ pub(crate) fn handle_edge_drag(editor: &mut Editor, ui: &Ui) {
     if editor.ui.timeline.media_edge_drag.is_none() {
         return;
     }
+    if media_drag_stale(editor) {
+        cancel_media_drags(editor);
+        return;
+    }
     if ui.input(|i| i.key_pressed(Key::Escape)) {
         editor.ui.timeline.media_edge_drag = None;
+        editor.ui.timeline.media_drag_revision = None;
         editor.ui.timeline.media_drag_just_finished = true;
         return;
     }
@@ -1358,6 +1488,7 @@ pub(crate) fn handle_edge_drag(editor: &mut Editor, ui: &Ui) {
     }
     // Released: apply the new edge as one undo step.
     editor.ui.timeline.media_edge_drag = None;
+    editor.ui.timeline.media_drag_revision = None;
     editor.ui.timeline.media_drag_just_finished = true;
     let new_removed = match drag.edge {
         MediaEdge::Start => MediaCut {
@@ -1386,6 +1517,9 @@ fn apply_edge_change(
     orig_removed: MediaCut,
     new_removed: MediaCut,
 ) -> bool {
+    if media_edit_locked(editor, object_id, false) {
+        return false;
+    }
     let Some(info) = clip_info(editor, object_id) else {
         return false;
     };
@@ -1409,6 +1543,17 @@ fn apply_edge_change(
             editor.run("media.set_cut", params).is_some()
         }
         None => {
+            // No exact stored part: only a merged part (hand-edited
+            // overlapping cuts) may be restored and re-cut. When the
+            // current removed parts do not overlap the original at
+            // all, the course moved under this edit (an undo) and
+            // applying it would resurrect a part that is gone.
+            let overlaps = info.clip_map().removed_parts().iter().any(|cut| {
+                cut.start_ms < orig_removed.end_ms && orig_removed.start_ms < cut.end_ms
+            });
+            if !overlaps {
+                return false;
+            }
             let mut restore = info.base_params(&slide_id);
             restore["start_ms"] = json!(orig_removed.start_ms);
             restore["end_ms"] = json!(orig_removed.end_ms);
@@ -1477,7 +1622,7 @@ fn media_focus_sequence(editor: &Editor, object_id: &str) -> Vec<MediaFocusTarge
         let is_selected = selection.as_ref().is_some_and(|sel| {
             sel.is_removed() && sel.start_file_ms == cut.start_ms && sel.end_file_ms == cut.end_ms
         });
-        if is_selected {
+        if is_selected && !info.locked {
             for edge in [MediaEdge::Start, MediaEdge::End] {
                 entries.push((
                     cut.start_ms,
@@ -1708,6 +1853,13 @@ pub(crate) fn handle_media_keyboard(editor: &mut Editor, ui: &Ui) {
     if !editor.ui.timeline.focused && !focused_is_media {
         return;
     }
+    // A selected cue owns the keyboard and Delete: stale media focus
+    // must not resurrect a part selection under it.
+    if editor.ui.timeline.cue_selected.is_some() || editor.ui.timeline.slide_cue_selected.is_some()
+    {
+        clear_media_focus_and_selection(editor);
+        return;
+    }
     let Some(focus) = editor.ui.timeline.media_focus.clone() else {
         return;
     };
@@ -1802,7 +1954,7 @@ pub(crate) fn handle_media_keyboard(editor: &mut Editor, ui: &Ui) {
             let Some(info) = clip_info(editor, &object_id) else {
                 return;
             };
-            if info.locked {
+            if media_edit_locked(editor, &object_id, false) {
                 return;
             }
             let Some(removed) = removed_part_at(&info, *removed_start_file_ms) else {
@@ -1818,6 +1970,12 @@ pub(crate) fn handle_media_keyboard(editor: &mut Editor, ui: &Ui) {
                 orig_edge.saturating_add(step)
             };
             let clamped = clamped_edge_file_ms(&info, removed, *edge, wanted);
+            // A key press moves an edge by exactly its step or not at
+            // all: a clamped partial step would jump the edge to a
+            // bound the author never asked for.
+            if clamped != wanted {
+                return;
+            }
             let new_removed = match edge {
                 MediaEdge::Start => MediaCut {
                     start_ms: clamped,
@@ -1857,7 +2015,7 @@ pub(crate) fn handle_media_keyboard(editor: &mut Editor, ui: &Ui) {
             let Some(info) = clip_info(editor, &object_id) else {
                 return;
             };
-            if info.locked {
+            if media_edit_locked(editor, &object_id, false) {
                 return;
             }
             let step_i64 = i64::try_from(step).unwrap_or(i64::MAX);
@@ -2287,8 +2445,9 @@ fn paint_joins_and_edges(
         }
         // Handles for either edge of the selected removed part: one
         // just left of the join (its start), one just right (its end).
-        // While that edge is being dragged, only the marker shows.
-        if is_selected && edge_drag.is_none() {
+        // While that edge is being dragged, only the marker shows, and
+        // a locked clip draws no edit handles at all.
+        if is_selected && edge_drag.is_none() && !info.locked {
             for (edge, center_x, label) in [
                 (MediaEdge::Start, x - 5.0, tl!("Trim start")),
                 (MediaEdge::End, x + 5.0, tl!("Trim end")),
@@ -2675,6 +2834,15 @@ pub(crate) fn selection_still_valid(editor: &Editor) -> bool {
 /// (after an undo or an edit elsewhere), so Delete cannot act on a
 /// range that is no longer there.
 pub(crate) fn revalidate(editor: &mut Editor) {
+    // A course change that did not come from a running drag (undo,
+    // redo, another command) cancels the drag: it captured the clip
+    // as it was, and applying it on release would resurrect edits.
+    if (editor.ui.timeline.media_edge_drag.is_some()
+        || editor.ui.timeline.media_trim_drag.is_some())
+        && media_drag_stale(editor)
+    {
+        cancel_media_drags(editor);
+    }
     if editor.ui.timeline.media_selection.is_some() && !selection_still_valid(editor) {
         let dropped_object = editor
             .ui

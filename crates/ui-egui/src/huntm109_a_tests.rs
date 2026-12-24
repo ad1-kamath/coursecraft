@@ -120,7 +120,6 @@ fn vid_cues(h: &TestHarness) -> Vec<coursecraft_course::Cue> {
 
 /// Hunt A1: Delete must not cut a clip that has been locked.
 #[test]
-#[ignore = "break-it hunt bug, fixed in b1"]
 fn huntm109_a_delete_cuts_locked_clip() {
     let mut h = harness();
     h.click_at(bar_pos_at_slide_ms(&h, 2300.0));
@@ -191,7 +190,6 @@ fn plain_course() -> Course {
 /// Hunt A3: undoing the cut that created a removed part while its edge
 /// handle is being dragged must not resurrect a cut on release.
 #[test]
-#[ignore = "break-it hunt bug, fixed in b1"]
 fn huntm109_a_undo_during_edge_drag_resurrects_cut() {
     let mut h = harness_with(plain_course());
     let from = bar_pos_at_slide_ms(&h, 2300.0);
@@ -303,7 +301,6 @@ fn edge_cut_course(cut: MediaCut, timing_end: u32) -> Course {
 /// Hunt A2: moving the start edge of a leading removed part right one
 /// step must move it right by 100 ms, never restore the removed start.
 #[test]
-#[ignore = "break-it hunt bug, fixed in b1"]
 fn huntm109_a_leading_cut_edge_right_restores_removed_media() {
     let mut h = harness_with(edge_cut_course(
         MediaCut {
@@ -347,7 +344,6 @@ fn huntm109_a_leading_cut_edge_right_restores_removed_media() {
 /// Hunt A2b: moving the end edge of a trailing removed part right one
 /// step must never shrink it to 100 ms and restore the removed tail.
 #[test]
-#[ignore = "break-it hunt bug, fixed in b1"]
 fn huntm109_a_trailing_cut_edge_right_restores_removed_media() {
     let mut h = harness_with(edge_cut_course(
         MediaCut {
@@ -402,7 +398,6 @@ fn huntm109_a_trailing_cut_edge_right_restores_removed_media() {
 /// Hunt A1b: a removed part selected before locking can still be dragged
 /// by its edge handle on the locked clip.
 #[test]
-#[ignore = "break-it hunt bug, fixed in b1"]
 fn huntm109_a_edge_drag_cuts_locked_clip() {
     let mut h = harness();
     let join = h
@@ -485,7 +480,6 @@ fn short_bar_course() -> Course {
 /// Hunt A5: Mark start / Mark end at playheads past the clip's bar must
 /// not select a range that Delete then cuts in the clip's hidden tail.
 #[test]
-#[ignore = "break-it hunt bug, fixed in b1"]
 fn huntm109_a_marks_past_bar_end_cut_hidden_clip_tail() {
     let mut h = harness_with(short_bar_course());
     let bar = h.editor.ui.timeline.object_bar_rects["vid"];
@@ -519,7 +513,6 @@ fn huntm109_a_marks_past_bar_end_cut_hidden_clip_tail() {
 /// clip, arrow keys must not resurrect the part selection, and Delete
 /// must remove the selected cue rather than cutting the clip.
 #[test]
-#[ignore = "break-it hunt bug, fixed in b1"]
 fn huntm109_a_cue_selected_arrow_delete_removes_cue_not_part() {
     let mut h = harness();
     h.click_at(bar_pos_at_slide_ms(&h, 2300.0));

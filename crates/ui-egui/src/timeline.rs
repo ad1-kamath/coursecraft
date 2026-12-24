@@ -415,6 +415,9 @@ pub struct TimelineState {
     pub media_edge_handle_rects: HashMap<(String, u64, cuts::MediaEdge), Rect>,
     /// Active drag of a trim grip (M109 s8).
     pub media_trim_drag: Option<cuts::MediaTrimDrag>,
+    /// Course revision at which the running edge or trim drag began:
+    /// any later change cancels the drag instead of applying it.
+    pub media_drag_revision: Option<u64>,
     /// True for the rest of the frame when a bar, range, edge or trim drag
     /// just finished on release/Escape, so part click widgets do not treat
     /// that release as a plain part click.
@@ -511,6 +514,7 @@ impl Default for TimelineState {
             media_join_rects: HashMap::new(),
             media_edge_handle_rects: HashMap::new(),
             media_trim_drag: None,
+            media_drag_revision: None,
             media_drag_just_finished: false,
             media_trim_grip_rects: HashMap::new(),
             media_trim_grip_ids: HashMap::new(),
@@ -715,6 +719,7 @@ impl TimelineState {
             self.media_join_rects.clear();
             self.media_edge_handle_rects.clear();
             self.media_trim_drag = None;
+            self.media_drag_revision = None;
             self.media_trim_grip_rects.clear();
             self.media_trim_grip_ids.clear();
             self.media_part_rects.clear();
@@ -3319,10 +3324,11 @@ fn render_object_rows(
                 .insert((oid.clone(), cue.id.clone()), *rect);
             if response.clicked() {
                 editor.ui.timeline.cue_selected = Some((oid.clone(), cue.id.clone()));
-                editor.ui.timeline.media_selection = None;
+                cuts::clear_media_focus_and_selection(editor);
             }
             if response.double_clicked() {
                 editor.ui.timeline.cue_selected = Some((oid.clone(), cue.id.clone()));
+                cuts::clear_media_focus_and_selection(editor);
                 editor.ui.timeline.cue_rename = Some(CueRename {
                     slide: slide_id.to_owned(),
                     object: oid.clone(),
@@ -3333,6 +3339,7 @@ fn render_object_rows(
             }
             if response.secondary_clicked() {
                 editor.ui.timeline.cue_selected = Some((oid.clone(), cue.id.clone()));
+                cuts::clear_media_focus_and_selection(editor);
             }
             response.context_menu(|ui| {
                 if ui.button(tl!("Jump to cue")).clicked() {
@@ -3348,6 +3355,7 @@ fn render_object_rows(
                 }
                 if ui.button(tl!("Rename")).clicked() {
                     editor.ui.timeline.cue_selected = Some((oid.clone(), cue.id.clone()));
+                    cuts::clear_media_focus_and_selection(editor);
                     editor.ui.timeline.cue_rename = Some(CueRename {
                         slide: slide_id.to_owned(),
                         object: oid.clone(),
@@ -5083,11 +5091,13 @@ fn render_slide_cue_markers(
             editor.ui.timeline.cue_selected = None;
             editor.ui.timeline.slide_cue_selected =
                 Some(((*selected_layer_id).clone(), cue.id.clone()));
+            cuts::clear_media_focus_and_selection(editor);
         }
         if response.double_clicked() {
             editor.ui.timeline.cue_selected = None;
             editor.ui.timeline.slide_cue_selected =
                 Some(((*selected_layer_id).clone(), cue.id.clone()));
+            cuts::clear_media_focus_and_selection(editor);
             editor.ui.timeline.slide_cue_rename = Some(SlideCueRename {
                 slide: (*slide_id).to_owned(),
                 layer: (*selected_layer_id).clone(),
@@ -5100,6 +5110,7 @@ fn render_slide_cue_markers(
             editor.ui.timeline.cue_selected = None;
             editor.ui.timeline.slide_cue_selected =
                 Some(((*selected_layer_id).clone(), cue.id.clone()));
+            cuts::clear_media_focus_and_selection(editor);
         }
         response.context_menu(|ui| {
             if ui.button(tl!("Jump to cue")).clicked() {
@@ -5115,6 +5126,7 @@ fn render_slide_cue_markers(
                 editor.ui.timeline.cue_selected = None;
                 editor.ui.timeline.slide_cue_selected =
                     Some(((*selected_layer_id).clone(), cue.id.clone()));
+                cuts::clear_media_focus_and_selection(editor);
                 editor.ui.timeline.slide_cue_rename = Some(SlideCueRename {
                     slide: (*slide_id).to_owned(),
                     layer: (*selected_layer_id).clone(),

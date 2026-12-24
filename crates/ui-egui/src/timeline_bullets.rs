@@ -483,10 +483,18 @@ pub(super) fn render_row(
         }
         tl.focused = true;
         tl.focused_bullet = Some(key.clone());
+        tl.media_selection = None;
+        tl.media_focus = None;
+        tl.media_focus_id = None;
+        tl.media_key_burst = None;
     }
     if bar_response.has_focus() && !pointer_activated {
         tl.focused = true;
         tl.focused_bullet = Some(key.clone());
+        tl.media_selection = None;
+        tl.media_focus = None;
+        tl.media_focus_id = None;
+        tl.media_key_burst = None;
         tl.bullet_focus_id = Some(bar_response.id);
         ui.memory_mut(|memory| {
             memory.set_focus_lock_filter(
