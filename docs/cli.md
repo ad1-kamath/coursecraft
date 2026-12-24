@@ -98,7 +98,7 @@ Run `coursecraft-cli <command> --help` for every option. A `<course>` is a `cour
 | Command | What it does |
 |---|---|
 | `new <out> [--title T]` | Create a blank course. A path ending in `.ccraft` gives a real archive; any other path gives a `course.json` |
-| `validate <course>` | Check a course; exits 1 on errors |
+| `validate <course> [--json]` | Check a course, or a `.cctheme` theme pack ([spec](spec/theme-pack.md)); exits 1 on errors. `--json` prints `{"issues": [...], "errors": n, "warnings": n}` |
 | `prove <course> [--standard <std>] [--seeds <n>] [--json]` | Run Course Autopilot to test pass, fail, resume and LMS reporting; exits 1 on failure |
 | `report <course> [--standard <std>] [--seeds <n>] [--no-test] [--by-slide] [--json] [-o <file>]` | Course report: validation, Logic Guard, accessibility and Test course (Course Autopilot) in three buckets, Fix before publishing, Check in Preview and Nothing to do. Markdown by default, by issue or `--by-slide`; `--json` for JSON; `-o` writes a file and prints the counts. Exits 1 when anything must be fixed before publishing |
 | `a11y-check <course> [--json]` | Check accessibility; exits 1 on errors |

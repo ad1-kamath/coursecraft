@@ -10,6 +10,7 @@ It is built to the conventions of the ArtCraft Crafting Apps (storytold) so it c
 |---|---|
 | `docs/architecture.md` | Layers, principles, data flow |
 | `docs/spec/course-model.md` | `course.json` schema |
+| `docs/spec/theme-pack.md` | The `.cctheme` theme pack file: entries, fields, limits, what is refused |
 | `docs/spec/triggers.md` | Exact runtime semantics (the contract) |
 | `docs/roadmap.md` | Milestones and current focus |
 | `docs/ui/README.md` | Editor UI contract: ribbon tabs, groups and buttons (built or drawn disabled), panels, dialogs |

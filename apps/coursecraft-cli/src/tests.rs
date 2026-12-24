@@ -495,6 +495,7 @@ fn test_cli_showcase_validates_clean() {
     let code = run(Cli {
         cmd: Cmd::Validate {
             course: course_path.clone(),
+            json: false,
         },
     })
     .expect("run validate cmd");
@@ -2420,7 +2421,8 @@ fn every_command_accepts_a_project_folder() {
     assert_eq!(
         run(Cli {
             cmd: Cmd::Validate {
-                course: folder.clone()
+                course: folder.clone(),
+                json: false,
             }
         }),
         Ok(ExitCode::SUCCESS)
@@ -2562,6 +2564,7 @@ fn test_cli_validate_explains_non_course_files() {
     let script_err = run(Cli {
         cmd: Cmd::Validate {
             course: script_path,
+            json: false,
         },
     })
     .expect_err("build script should fail validate");
@@ -2575,6 +2578,7 @@ fn test_cli_validate_explains_non_course_files() {
     let inputs_err = run(Cli {
         cmd: Cmd::Validate {
             course: inputs_path,
+            json: false,
         },
     })
     .expect_err("inputs json should fail validate");
@@ -2586,7 +2590,10 @@ fn test_cli_validate_explains_non_course_files() {
     let csv_path = scratch.join("questions.csv");
     std::fs::write(&csv_path, "question,a,b\n1+1?,2,3\n").expect("write csv");
     let csv_err = run(Cli {
-        cmd: Cmd::Validate { course: csv_path },
+        cmd: Cmd::Validate {
+            course: csv_path,
+            json: false,
+        },
     })
     .expect_err("csv should fail validate");
     assert_eq!(

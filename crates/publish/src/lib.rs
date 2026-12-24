@@ -13,6 +13,7 @@
     clippy::unreachable
 )]
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::io::Write as _;
 use std::sync::Arc;
@@ -43,6 +44,8 @@ pub use transcode::{
 
 use progress::{Tracker, ZIP_WEIGHT};
 
+#[cfg(test)]
+mod m110_s6_tests;
 #[cfg(test)]
 mod m85_compression_tests;
 #[cfg(test)]
@@ -1597,10 +1600,13 @@ fn build_package_entries(
         )?
         .files);
     }
-    let course = input.course;
     let input_course_json = input.course_json;
     let player_files = input.player_files;
     let media = input.media;
+    // Everything below (course.json, media, fonts, subsets, video work) comes from
+    // the course as it is played: without the masters and layouts nothing uses.
+    let view = published_view(input.course, for_review, media);
+    let course: &Course = &view;
     tracker.check()?;
     tracker.report(PublishPhase::Collecting, 0, 0, None, 0.0);
 
@@ -1641,8 +1647,13 @@ fn build_package_entries(
     // SCORM 2004, and Web when enabled and valid (with activity_id_base filled in if empty),
     // and stripped otherwise (a review copy goes to reviewers, so it never
     // carries an LRS endpoint or key either).
-    let course_json =
-        prepare_published_course_json(course, input_course_json, standard, for_review);
+    let course_json = prepare_published_course_json(
+        input.course,
+        course,
+        input_course_json,
+        standard,
+        for_review,
+    );
 
     // 3. Collect media references from base objects and layer objects, and from
     // masters, which draw under every slide that names them. Template media is
@@ -2124,6 +2135,67 @@ fn build_package_entries(
     Ok(files)
 }
 
+/// `course` as a package plays it: without unused masters and layouts
+/// ([`Course::without_unused_masters`]), and without the font faces only they
+/// needed. Borrowed, and so published byte for byte as before, when every master
+/// is used.
+fn published_view<'c>(
+    course: &'c Course,
+    for_review: bool,
+    media: &dyn Fn(&str) -> Option<Arc<[u8]>>,
+) -> Cow<'c, Course> {
+    // A review copy also keeps a master that a comment is pinned on.
+    let commented: Vec<&str> = course
+        .comments
+        .iter()
+        .filter(|_| for_review)
+        .map(|c| c.slide_id.as_str())
+        .collect();
+    let Cow::Owned(mut view) = course.without_unused_masters(&commented) else {
+        return Cow::Borrowed(course);
+    };
+    if !view.fonts.is_empty() {
+        let before = used_families(course, media);
+        let after = used_families(&view, media);
+        // A second check, in case a use is not one the font walk knows: a family
+        // the published course still names anywhere keeps its faces.
+        let mut rest = view.clone();
+        rest.fonts.clear();
+        rest.templates.clear();
+        rest.feedback_layouts = None;
+        rest.comments.clear();
+        if let Ok(json) = rest.to_json_compact() {
+            let json = json.to_lowercase();
+            view.fonts.retain(|face| {
+                let family = face.family.trim().to_lowercase();
+                face.fallback
+                    || !before.contains(&family)
+                    || after.contains(&family)
+                    || json.contains(&family)
+            });
+        }
+    }
+    Cow::Owned(view)
+}
+
+/// The font families, lower case, that text and SVG pictures in `course` use.
+fn used_families(course: &Course, media: &dyn Fn(&str) -> Option<Arc<[u8]>>) -> HashSet<String> {
+    let mut svg: Vec<(String, Arc<[u8]>)> = Vec::new();
+    visit_course_media(course, MediaScope::Publishable, &mut |r| {
+        let src = r.src.trim();
+        if is_svg_path(src)
+            && is_safe_relative_path(src)
+            && let Some(bytes) = media(src)
+        {
+            svg.push((src.to_owned(), bytes));
+        }
+    });
+    collect_used_font_weights_with_media(course, &svg)
+        .into_iter()
+        .map(|(family, _, _)| family.trim().to_lowercase())
+        .collect()
+}
+
 fn supports_external_lrs(standard: PackageStandard) -> bool {
     matches!(
         standard,
@@ -2153,11 +2225,14 @@ pub fn publish_lrs_warning(course: &Course, standard: PackageStandard) -> Option
 }
 
 fn prepare_published_course_json(
+    authored: &Course,
     course: &Course,
     input_course_json: &str,
     standard: PackageStandard,
     for_review: bool,
 ) -> String {
+    // Unused masters were left out, so the course as written is stale.
+    let pruned = course.masters.len() < authored.masters.len();
     // A review copy keeps its comments (earlier rounds show) but still loses
     // any external LRS settings: reviewers must never receive an endpoint key.
     let keep_lrs = !for_review && supports_external_lrs(standard);
@@ -2174,7 +2249,8 @@ fn prepare_published_course_json(
                 || lrs.activity_id_base.trim() != lrs.activity_id_base
                 || lrs.activity_id_base.trim().is_empty()
         });
-    if course.templates.is_empty()
+    if !pruned
+        && course.templates.is_empty()
         && course.feedback_layouts.is_none()
         && (for_review || course.comments.is_empty())
         && !needs_lrs_change
@@ -2905,7 +2981,11 @@ impl EmbedState {
         media: &[(String, Arc<[u8]>)],
         provider: Option<&dyn PublishFontProvider>,
     ) {
-        let needed = fallback_groups_needed(&self.course, media, &self.embedded_files);
+        let needed = fallback_groups_needed(
+            &self.course.without_unused_masters(&[]),
+            media,
+            &self.embedded_files,
+        );
         let Some(provider) = provider else {
             let mut seen: HashSet<char> = HashSet::new();
             for group in &needed {
@@ -3840,10 +3920,13 @@ pub fn auto_embed_fonts_with_media(
     media: &[(String, Arc<[u8]>)],
     provider: Option<&dyn PublishFontProvider>,
 ) -> AutoEmbedResult {
-    let svg_fonts = collect_svg_font_lists_with_media(course, media);
+    // Only what a package plays needs a font: not masters and layouts nothing uses.
+    // The result still holds the whole course.
+    let played = course.without_unused_masters(&[]);
+    let svg_fonts = collect_svg_font_lists_with_media(&played, media);
     let mut state = EmbedState::new(course);
 
-    for (family, weight, italic) in collect_used_font_weights(course) {
+    for (family, weight, italic) in collect_used_font_weights(&played) {
         let family_in_course = state.has_family(&family);
         match state.try_embed_face(provider, &family, weight, italic, &svg_fonts) {
             EmbedAttempt::AlreadyPresent | EmbedAttempt::Embedded => {}

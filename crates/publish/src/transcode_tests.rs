@@ -1803,6 +1803,7 @@ fn m109_s6_cuts_on_layers_masters_and_bank_slides_render_too() {
             "slide_size": { "w": 400, "h": 300 },
             "scenes": [{ "id": "sc", "title": "Scene", "slides": [{
                 "id": "s1", "title": "Slide", "duration_ms": 5000,
+                "master": "m1",
                 "objects": [],
                 "layers": [{ "id": "l1", "name": "Layer", "objects": [audio("lay", "layer.wav")] }]
             }]}],
@@ -2113,7 +2114,7 @@ fn m109_s6_master_placeholder_splits_vtt_whitespace_lines_and_silent_webm_probe(
             "schema_version": 1, "id": "ph-splits", "title": "Placeholder Splits",
             "slide_size": { "w": 400, "h": 300 },
             "scenes": [{ "id": "sc", "title": "Scene", "slides": [{
-                "id": "s1", "title": "Slide", "duration_ms": 5000,
+                "id": "s1", "title": "Slide", "duration_ms": 5000, "master": "m1",
                 "objects": []
             }]}],
             "masters": [{

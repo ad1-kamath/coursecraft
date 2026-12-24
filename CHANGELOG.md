@@ -4,6 +4,8 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
+- Published courses are smaller: slide masters and designs that no slide uses are left out, with their pictures, video and fonts. Your course file is not changed.
+- `coursecraft-cli validate` now checks theme pack files (`.cctheme`) and can print its result as JSON (`--json`).
 - Twenty built-in slide designs (titles, sections, content, columns, pictures, quotes and numbers, steps and closing), drawn from the course theme, mirrored for right-to-left courses and redrawn when the theme changes unless you have edited them: scripts and agents can give a slide one, or start a new slide on one, with `builtin:<key>`, and `design.list` names them. In the editor, Design › Slide designs shows all of them as pictures in your theme, previews one on the slide as you point at it and applies it to the selected slides in one undo step, saying why when a design has no room for a slide's content; New Slide, the Insert Slide dialog (under Designs) and command search have them too, and Properties › Slide now moves content into a picked layout the way Apply Layout does. A picture picked for a place that reaches the edges of the slide now fills it.
 - The accessibility check now measures text contrast against the shapes and pictures a slide master draws behind it, not only the slide colour.
 - Applying a slide layout now moves the slide's title, text, pictures and videos into the layout's places without losing anything: what has no place stays where it was (and the editor says how many), pictures are never stretched, and it undoes in one step; scripts and agents can use `slide.set_design` and `slide.design_fit`.

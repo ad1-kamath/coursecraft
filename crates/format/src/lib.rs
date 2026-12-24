@@ -19,6 +19,12 @@ use std::io::{Read as _, Write as _};
 
 use coursecraft_course::Course;
 
+mod pack;
+pub use pack::{
+    MAX_PACK_COURSE_BYTES, MAX_PACK_DESCRIPTION_BYTES, PACK_DESCRIPTION_FILE, PACK_EXTENSION,
+    PACK_LIMITS, PackError, ThemePack, check_theme_pack, is_theme_pack_path, new_pack_id,
+    read_theme_pack, write_theme_pack,
+};
 pub mod review_csv;
 pub mod xliff;
 
@@ -43,6 +49,8 @@ pub use io::{
 
 #[cfg(test)]
 mod folder_tests;
+#[cfg(test)]
+mod m110_s6_tests;
 #[cfg(test)]
 mod tests;
 
@@ -131,6 +139,9 @@ pub struct Project {
 /// Project format errors. Every hostile or invalid input produces an error, never a panic.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum FormatError {
+    /// The file is a theme pack, which holds a look and no course.
+    #[error("this is a theme pack, not a course")]
+    ThemePack,
     /// Archive is missing the required `course.json` file.
     #[error("missing course.json")]
     MissingCourseJson,
@@ -256,6 +267,9 @@ pub fn save_project_to<W: std::io::Write + std::io::Seek, B: AsRef<[u8]>>(
 /// missing or invalid.
 pub fn read_course<R: std::io::Read + std::io::Seek>(reader: R) -> Result<Course, FormatError> {
     let mut archive = zip::ZipArchive::new(reader)?;
+    if archive.index_for_name(PACK_DESCRIPTION_FILE).is_some() {
+        return Err(FormatError::ThemePack);
+    }
     let file = archive
         .by_name("course.json")
         .map_err(|_| FormatError::MissingCourseJson)?;
@@ -376,6 +390,9 @@ pub fn verify_project_report_with_limits<R: std::io::Read + std::io::Seek>(
         }
         sizes.add(size, stored, limits)?;
     }
+    if seen_entries.contains(PACK_DESCRIPTION_FILE) {
+        return Err(FormatError::ThemePack);
+    }
     let course = course.ok_or(FormatError::MissingCourseJson)?;
     Ok(VerifyReport {
         missing_media: missing_media(&course, &seen_entries),
@@ -482,6 +499,34 @@ pub fn open_project_from_with_limits<R: std::io::Read + std::io::Seek>(
     reader: R,
     limits: Limits,
 ) -> Result<Project, FormatError> {
+    let entries = read_entries(reader, limits)?;
+    if entries.theme_json.is_some() {
+        return Err(FormatError::ThemePack);
+    }
+    let course = parse_course(entries.course_json.as_deref())?;
+    Ok(Project {
+        course,
+        media: entries.media,
+    })
+}
+
+fn parse_course(bytes: Option<&[u8]>) -> Result<Course, FormatError> {
+    let bytes = bytes.ok_or(FormatError::MissingCourseJson)?;
+    let text = std::str::from_utf8(bytes).map_err(|e| FormatError::CourseJson(e.to_string()))?;
+    Ok(Course::from_json(text)?)
+}
+
+/// What an archive holds, read under `limits` with every path checked.
+struct Entries {
+    course_json: Option<Vec<u8>>,
+    theme_json: Option<Vec<u8>>,
+    media: Vec<(String, Vec<u8>)>,
+}
+
+fn read_entries<R: std::io::Read + std::io::Seek>(
+    reader: R,
+    limits: Limits,
+) -> Result<Entries, FormatError> {
     let mut archive = zip::ZipArchive::new(reader)?;
 
     if archive.len() > limits.max_entries {
@@ -496,6 +541,7 @@ pub fn open_project_from_with_limits<R: std::io::Read + std::io::Seek>(
 
     let mut seen_entries = HashSet::new();
     let mut course_json_bytes = None;
+    let mut theme_json_bytes = None;
     let mut media = Vec::new();
     let mut sizes = EntrySizes::default();
 
@@ -549,15 +595,16 @@ pub fn open_project_from_with_limits<R: std::io::Read + std::io::Seek>(
 
         if name == "course.json" {
             course_json_bytes = Some(entry_bytes);
+        } else if name == PACK_DESCRIPTION_FILE {
+            theme_json_bytes = Some(entry_bytes);
         } else if let Some(media_rel) = name.strip_prefix("media/") {
             media.push((media_rel.to_string(), entry_bytes));
         }
     }
 
-    let course_bytes = course_json_bytes.ok_or(FormatError::MissingCourseJson)?;
-    let course_str =
-        std::str::from_utf8(&course_bytes).map_err(|e| FormatError::CourseJson(e.to_string()))?;
-    let course = Course::from_json(course_str)?;
-
-    Ok(Project { course, media })
+    Ok(Entries {
+        course_json: course_json_bytes,
+        theme_json: theme_json_bytes,
+        media,
+    })
 }

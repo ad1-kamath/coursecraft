@@ -367,6 +367,9 @@ pub struct OpenedProject {
 /// # Errors
 /// Returns [`FormatError`] if reading or parsing the project fails.
 pub fn open_any_project(path: &Path) -> Result<OpenedProject, FormatError> {
+    if crate::is_theme_pack_path(path) {
+        return Err(FormatError::ThemePack);
+    }
     if is_ccraft_path(path) {
         let project = open_ccraft_file(path)?;
         return Ok(OpenedProject {

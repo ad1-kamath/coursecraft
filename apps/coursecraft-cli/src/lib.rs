@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use coursecraft_course::{AuditReport, AuditSeverity, Course, ObjectKind, Severity};
+use coursecraft_course::{AuditReport, AuditSeverity, Course, Issue, ObjectKind, Severity};
 use coursecraft_engine::{Session, registry};
 use coursecraft_logic::{Effect, Input, Player};
 use coursecraft_publish::{
@@ -38,6 +38,8 @@ mod m104_s9_tests;
 mod m105_s10_tests;
 #[cfg(test)]
 mod m109_s10_tests;
+#[cfg(test)]
+mod m110_s6_tests;
 #[cfg(test)]
 mod render_layer_tests;
 #[cfg(test)]
@@ -113,8 +115,14 @@ enum Cmd {
         title: String,
     },
     /// Check a course; exits 1 on errors. Clips with removed parts are
-    /// noted with the parts they lose, in file time.
-    Validate { course: PathBuf },
+    /// noted with the parts they lose, in file time. A `.cctheme` theme pack is
+    /// checked as a pack.
+    Validate {
+        course: PathBuf,
+        /// Print the problems as one JSON object.
+        #[arg(long)]
+        json: bool,
+    },
     /// Automatically test pass, fail, resume and LMS reporting for a course; exits 1 on failure.
     Prove {
         course: PathBuf,
@@ -741,6 +749,13 @@ pub(crate) fn open_ccraft_file(p: &Path) -> Res<coursecraft_format::Project> {
 
 /// Load `course.json`, a folder that contains it, or a `.ccraft` archive.
 fn load_course_any(p: &Path) -> Res<Course> {
+    if coursecraft_format::is_theme_pack_path(p) {
+        return Err(format!(
+            "{}: {}",
+            p.display(),
+            coursecraft_format::FormatError::ThemePack
+        ));
+    }
     if is_ccraft_path(p) {
         return Ok(open_ccraft_file(p)?.course);
     }
@@ -3982,27 +3997,118 @@ fn located_glyph_warnings(
     warnings
 }
 
+fn glyph_issues(glyph_warnings: &[coursecraft_render::UndrawableChar]) -> Vec<Issue> {
+    glyph_warnings
+        .iter()
+        .map(|u| {
+            let place = match (&u.slide, &u.object) {
+                (Some(s), Some(o)) => format!("/slides/{s}/objects/{o}"),
+                (Some(s), None) => format!("/slides/{s}"),
+                (None, Some(o)) if o.starts_with("strings/") => format!("/{o}"),
+                _ => "/title".to_owned(),
+            };
+            issue(
+                Severity::Warning,
+                place,
+                format!(
+                    "no bundled font can draw U+{:04X} ({}); it shows as an empty box unless the font is embedded",
+                    u.ch as u32, u.ch
+                ),
+            )
+        })
+        .collect()
+}
+
+#[cfg(test)]
 fn write_glyph_warnings(
     glyph_warnings: &[coursecraft_render::UndrawableChar],
     out: &mut impl std::io::Write,
 ) -> usize {
-    for u in glyph_warnings {
-        let place = match (&u.slide, &u.object) {
-            (Some(s), Some(o)) => format!("/slides/{s}/objects/{o}"),
-            (Some(s), None) => format!("/slides/{s}"),
-            (None, Some(o)) if o.starts_with("strings/") => format!("/{o}"),
-            _ => "/title".to_owned(),
-        };
-        let _ = writeln!(
-            out,
-            "warning: {place} — no bundled font can draw U+{:04X} ({}); it shows as an empty box unless the font is embedded",
-            u.ch as u32, u.ch
-        );
+    let issues = glyph_issues(glyph_warnings);
+    for i in &issues {
+        let _ = writeln!(out, "warning: {} — {}", i.path, i.message);
     }
-    glyph_warnings.len()
+    issues.len()
+}
+
+fn issue(severity: Severity, path: impl Into<String>, message: impl Into<String>) -> Issue {
+    Issue {
+        severity,
+        path: path.into(),
+        message: message.into(),
+        font: None,
+        objects: Vec::new(),
+    }
+}
+
+/// Print `issues` one per line with a count; fails when one is an error.
+fn print_issues(issues: &[Issue], out: &mut impl std::io::Write) -> ExitCode {
+    for i in issues {
+        let tag = match i.severity {
+            Severity::Error => "error",
+            Severity::Warning => "warning",
+            Severity::Note => "note",
+        };
+        let _ = writeln!(out, "{tag}: {} — {}", i.path, i.message);
+    }
+    let count = |severity| issues.iter().filter(|i| i.severity == severity).count();
+    let errors = count(Severity::Error);
+    let _ = writeln!(
+        out,
+        "{errors} error(s), {} warning(s)",
+        count(Severity::Warning)
+    );
+    exit_for(issues)
+}
+
+fn exit_for(issues: &[Issue]) -> ExitCode {
+    if issues.iter().any(|i| i.severity == Severity::Error) {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
 }
 
 fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
+    Ok(print_issues(&validate_issues(course)?, out))
+}
+
+fn run_validate_json(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
+    let issues = validate_issues(course)?;
+    let count = |severity| issues.iter().filter(|i| i.severity == severity).count();
+    let report = serde_json::json!({
+        "issues": issues,
+        "errors": count(Severity::Error),
+        "warnings": count(Severity::Warning),
+    });
+    let _ = writeln!(out, "{report}");
+    Ok(exit_for(&issues))
+}
+
+/// The problems of a theme pack.
+fn theme_pack_issues(path: &Path) -> Res<Vec<Issue>> {
+    let limit = coursecraft_format::PACK_LIMITS.max_total_bytes;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|file| {
+            std::io::Read::read_to_end(
+                &mut std::io::Read::take(file, limit.saturating_add(1)),
+                &mut bytes,
+            )
+        })
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    if bytes.len() as u64 > limit {
+        return Err(format!("{}: the theme pack is too big", path.display()));
+    }
+    let pack = coursecraft_format::read_theme_pack(&bytes)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(coursecraft_format::check_theme_pack(&pack))
+}
+
+fn validate_issues(course: &Path) -> Res<Vec<Issue>> {
+    if coursecraft_format::is_theme_pack_path(course) {
+        return theme_pack_issues(course);
+    }
     let course_path = course_file(course);
     let (c, archive_media): (Course, Option<MediaMap>) = if is_ccraft_path(&course_path) {
         match open_ccraft_file(&course_path) {
@@ -4032,15 +4138,7 @@ fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
             }
         }
     };
-    let issues = c.validate();
-    for i in &issues {
-        let tag = match i.severity {
-            Severity::Error => "error",
-            Severity::Warning => "warning",
-            Severity::Note => "note",
-        };
-        let _ = writeln!(out, "{tag}: {} — {}", i.path, i.message);
-    }
+    let mut issues = c.validate();
     let course_dir = course_path.parent().unwrap_or_else(|| Path::new("."));
     let course_dir = if course_dir.as_os_str().is_empty() {
         Path::new(".")
@@ -4052,18 +4150,14 @@ fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
     // warns that it removes nothing. The note itself is a fact to print.
     let lengths = file_lengths(&c, &disk_media_bytes(archive_media.as_ref(), course_dir));
     let summaries = coursecraft_engine::course_report::media_cut_summaries(&c, &lengths);
-    let mut cut_errors = 0usize;
-    let mut cut_warnings = 0usize;
     for summary in &summaries {
         if let Some(error) = &summary.error {
-            cut_errors += 1;
-            let _ = writeln!(out, "error: {} — {}", summary.path, error);
+            issues.push(issue(Severity::Error, &summary.path, error));
         }
         if let Some(warning) = &summary.warning {
-            cut_warnings += 1;
-            let _ = writeln!(out, "warning: {} — {}", summary.path, warning);
+            issues.push(issue(Severity::Warning, &summary.path, warning));
         }
-        let _ = writeln!(out, "note: {} — {}", summary.path, summary.line());
+        issues.push(issue(Severity::Note, &summary.path, summary.line()));
     }
     // The same shared media publish scans (M106 s6), so validate names
     // the same fallback font and reason publish would embed.
@@ -4100,28 +4194,13 @@ fn run_validate(course: &Path, out: &mut impl std::io::Write) -> Res<ExitCode> {
     } else {
         Vec::new()
     };
-    for w in &font_warnings {
-        let _ = writeln!(out, "warning: /fonts — {w}");
-    }
-    let glyph_warnings = write_glyph_warnings(&located, out);
-    let errors = issues
-        .iter()
-        .filter(|i| i.severity == Severity::Error)
-        .count()
-        + cut_errors;
-    let warnings = issues
-        .iter()
-        .filter(|i| i.severity == Severity::Warning)
-        .count()
-        + cut_warnings
-        + font_warnings.len()
-        + glyph_warnings;
-    let _ = writeln!(out, "{errors} error(s), {warnings} warning(s)");
-    Ok(if errors == 0 {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    })
+    issues.extend(
+        font_warnings
+            .into_iter()
+            .map(|w| issue(Severity::Warning, "/fonts", w)),
+    );
+    issues.extend(glyph_issues(&located));
+    Ok(issues)
 }
 
 type TranscribeArchive = (Course, Vec<(String, Vec<u8>)>, String);
@@ -4692,9 +4771,13 @@ fn run(cli: Cli) -> Res<ExitCode> {
             }
             Ok(ExitCode::SUCCESS)
         }
-        Cmd::Validate { course } => {
+        Cmd::Validate { course, json } => {
             let mut out = std::io::stdout().lock();
-            run_validate(&course, &mut out)
+            if json {
+                run_validate_json(&course, &mut out)
+            } else {
+                run_validate(&course, &mut out)
+            }
         }
         Cmd::Prove {
             course,

@@ -3626,6 +3626,7 @@ fn r1_02_publish_media_walker_golden_and_errors() {
                 "id": "s1",
                 "title": "Slide 1",
                 "duration_ms": 5000,
+                "master": "m1",
                 "objects": [
                     {
                         "id": "obj-img",

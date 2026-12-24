@@ -1444,6 +1444,7 @@ name = "coursecraft-format"
 version = "0.19.1"
 dependencies = [
  "coursecraft-course",
+ "coursecraft-open-fonts",
  "getrandom 0.2.17",
  "quick-xml 0.41.0",
  "serde_json",

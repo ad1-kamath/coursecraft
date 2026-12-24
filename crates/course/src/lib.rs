@@ -48,6 +48,7 @@ mod symbol_table;
 pub mod symbols;
 pub mod table_style;
 pub mod text;
+mod theme_pack;
 pub mod transcript;
 pub mod transcript_sync;
 mod uid;
@@ -104,6 +105,11 @@ pub use named_styles::{
 };
 pub use recolor::{RecolorError, count_color_uses, normalize_hex, recolor_course, same_rgb};
 pub use retheme::{ThemeReport, apply_theme, apply_theme_with};
+pub use theme_pack::{
+    MAX_PACK_MASTERS, MAX_PACK_TEMPLATES, MAX_PACK_VARIANTS, PACK_FORMAT_VERSION, PackColors,
+    PackDescription, PackVariant, pack_variant_issues, theme_pack_course_issues,
+    theme_pack_media_keys,
+};
 pub use transcript::{
     MAX_TRANSCRIPT_BYTES, MAX_TRANSCRIPT_WORDS, MAX_WORD_CHARS, SentenceSpan,
     TRANSCRIPT_SCHEMA_VERSION, TRANSCRIPT_SIDECAR_SUFFIX, Transcript, TranscriptError,
@@ -912,6 +918,47 @@ impl Course {
             .collect()
     }
 
+    /// The course without the masters and layouts no played surface uses, as
+    /// publishing ships it. Used: named by a scene slide or a bank slide (drawn or
+    /// not), or by `extra_roots` (ids), and every master those name in turn (a
+    /// layout keeps its parent). Templates and feedback layouts are not played, and
+    /// `preserve` is an authoring choice, so neither keeps a master. Borrowed when
+    /// every master is used.
+    #[must_use]
+    pub fn without_unused_masters(&self, extra_roots: &[&str]) -> std::borrow::Cow<'_, Course> {
+        use std::borrow::Cow;
+        use std::collections::{HashMap, HashSet};
+        if self.masters.is_empty() {
+            return Cow::Borrowed(self);
+        }
+        // Duplicate ids keep every record that has a used id.
+        let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
+        for master in &self.masters {
+            let named = parents.entry(master.id.as_str()).or_default();
+            named.extend(master.master.as_deref());
+        }
+        let mut pending: Vec<&str> = self
+            .slides()
+            .chain(self.banks.iter().flat_map(|bank| bank.slides.iter()))
+            .filter_map(|slide| slide.master.as_deref())
+            .chain(extra_roots.iter().copied())
+            .collect();
+        let mut used: HashSet<&str> = HashSet::new();
+        while let Some(id) = pending.pop() {
+            if used.insert(id)
+                && let Some(named) = parents.get(id)
+            {
+                pending.extend(named.iter().copied());
+            }
+        }
+        if self.masters.iter().all(|m| used.contains(m.id.as_str())) {
+            return Cow::Borrowed(self);
+        }
+        let mut out = self.clone();
+        out.masters.retain(|m| used.contains(m.id.as_str()));
+        Cow::Owned(out)
+    }
+
     /// A reusable template by id.
     #[must_use]
     pub fn template(&self, id: &str) -> Option<&Slide> {
@@ -1635,6 +1682,8 @@ mod m104_s9_tests;
 mod m110_s1_tests;
 #[cfg(test)]
 mod m110_s3_tests;
+#[cfg(test)]
+mod m110_s6_tests;
 #[cfg(test)]
 mod m29_state_validation_tests;
 #[cfg(test)]
