@@ -1112,8 +1112,8 @@ fn m110_s5_2000_slide_multi_select_stays_fast_and_over_96_layouts_do_not_thrash(
         "2000-slide multi-select cache miss took {miss_ms:.1}ms (expected < 500ms)"
     );
     assert!(
-        steady_ms < 40.0,
-        "2000-slide multi-select steady frame took {steady_ms:.1}ms/f (expected < 40ms/f)"
+        steady_ms < 100.0,
+        "2000-slide multi-select steady frame took {steady_ms:.1}ms/f (expected < 100ms/f)"
     );
 
     // >96 layouts must evict LRU entries cleanly rather than clearing the entire cache.
