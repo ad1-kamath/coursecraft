@@ -3632,22 +3632,47 @@ impl Editor {
                     })
                 });
 
-            let replaced = self.run(
-                "object.update",
-                serde_json::json!({
-                    "slide": self.selection.slide,
-                    "object": object_id,
-                    "kind": kind_json,
-                }),
-            );
+            // Cue points stay with the replaced file; pass the new
+            // file's length when it is known so the engine can say how
+            // many of them fall past its end.
+            let mut replace_params = serde_json::json!({
+                "slide": self.selection.slide,
+                "object": object_id,
+                "kind": kind_json,
+            });
+            if let Some(file_ms) =
+                crate::timeline::cuts::probed_file_ms(self, kind == MediaKind::Video, &src)
+                    .filter(|ms| *ms <= coursecraft_course::MAX_TRIM_MS)
+                && let Some(map) = replace_params.as_object_mut()
+            {
+                map.insert("file_duration_ms".to_owned(), serde_json::json!(file_ms));
+            }
+            let replaced = self.run("object.update", replace_params);
             // A new file cannot keep the cuts that belonged to the old
-            // one: the engine cleared them, so say so.
+            // one: the engine cleared them, so say so. Cue points past
+            // the end of the new file are said first, in plain words.
             let cleared_cuts = replaced
                 .as_ref()
                 .and_then(|value| value.get("cleared_cuts"))
                 .and_then(serde_json::Value::as_u64)
                 .unwrap_or(0);
-            if cleared_cuts > 0 {
+            let cues_past_end = replaced
+                .as_ref()
+                .and_then(|value| value.get("cues_past_end"))
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0);
+            if cues_past_end == 1 {
+                self.set_status(tl!(
+                    "File replaced. 1 cue point is past the end of the new file; it will not play."
+                ));
+            } else if cues_past_end > 1 {
+                self.set_status(craft_i18n::fmt(
+                    crate::tl!(
+                        "File replaced. {n} cue points are past the end of the new file; they will not play."
+                    ),
+                    &[("n", &cues_past_end.to_string())],
+                ));
+            } else if cleared_cuts > 0 {
                 self.set_status(tl!(
                     "File replaced. Its removed parts were cleared, because they belonged to the old file."
                 ));

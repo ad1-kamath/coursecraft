@@ -365,13 +365,15 @@ fn m109_s2_set_cut_moves_edges_and_refuses_crossing() {
         assert_eq!(s.course, baseline, "{params}");
     }
 
-    // Touching the neighbour at its edge is allowed.
+    // Touching the neighbour at its edge is allowed and merges into it:
+    // stored cuts stay merged when they touch, as the one visible
+    // removed part the author sees.
     s.execute(
         "media.set_cut",
         &json!({ "slide": "slide1", "object": "vid1", "index": 0, "start_ms": 2500, "end_ms": 6000, "file_duration_ms": 10000 }),
     )
     .expect("touch next cut");
-    assert_eq!(clip(&s, "vid1").2, vec![cut(2500, 6000), cut(6000, 8000)]);
+    assert_eq!(clip(&s, "vid1").2, vec![cut(2500, 8000)]);
 }
 
 #[test]

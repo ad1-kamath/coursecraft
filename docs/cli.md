@@ -370,7 +370,7 @@ layer.duplicate      -                        -          {"slide": id, "layer": 
 layer.paste          -                        -          {"slide": id, "layer": Layer, "source_slide"?: id}
 object.add           -                        -          {"id"?: id, "slide": id, "layer"?: id, "kind": ObjectKind, "frame": Rect (optional for a spotlight with targets: the union of the targets), "name"?: string, "timing"?: Timing, "placeholder"?: PlaceholderKind, "states"?: StateDef[], "opacity"?: f32, "shadow"?: Shadow, "glow"?: Glow}
 object.replace_with_picture -                 -          {"slide": id, "object": id, "src": str, "natural_w"?: f32, "natural_h"?: f32, "alt"?: str}
-object.update        -                        -          {"slide": id, "object": id, "name"?: string, "kind"?: ObjectKind, "timing"?: Timing, "initial_state"?: string, "focus_order"?: u32|null, "decorative"?: bool, "description"?: string|null, "button_set"?: string|null, "placeholder"?: PlaceholderKind|null}
+object.update        -                        -          {"slide": id, "object": id, "name"?: string, "kind"?: ObjectKind, "timing"?: Timing, "initial_state"?: string, "focus_order"?: u32|null, "decorative"?: bool, "description"?: string|null, "button_set"?: string|null, "placeholder"?: PlaceholderKind|null, "file_duration_ms"?: u64}
 object.reorder       Arrange/Bring forward    -          {"slide": id, "object": id, "index": usize}
 object.align         -                        -          {"slide": id, "objects": id[], "edge": "left"|"center"|"right"|"top"|"middle"|"bottom", "to"?: "selection"|"slide"}
 object.distribute    -                        -          {"slide": id, "objects": id[], "axis": "horizontal"|"vertical"}
@@ -424,7 +424,7 @@ object.set_effects   -                        -          {"slide": id, "object"?
 button.set_outline    -                        -          {"slide": id, "object"?: id, "objects"?: id[], "outline": Outline|null}
 object.set_button_set -                       -          {"slide": id, "object"?: id, "objects"?: id[], "button_set": string|null}
 object.set_captions  -                        -          {"slide": id, "object": id, "captions": string|null}
-object.set_media     -                        -          {"slide": id, "object": id, "src"?: string, "volume"?: number, "trim"?: {"start_ms", "end_ms"?} | null, "compression"?: "course"|"original"|"high"|"standard"|"light"|null, "new_window"?: bool, "controls"?: "none"|"on_hover"|"always", "fade_in_ms"?: u64, "fade_out_ms"?: u64, "loop"?: bool, "autoplay"?: bool}
+object.set_media     -                        -          {"slide": id, "object": id, "src"?: string, "file_duration_ms"?: u64, "volume"?: number, "trim"?: {"start_ms", "end_ms"?} | null, "compression"?: "course"|"original"|"high"|"standard"|"light"|null, "new_window"?: bool, "controls"?: "none"|"on_hover"|"always", "fade_in_ms"?: u64, "fade_out_ms"?: u64, "loop"?: bool, "autoplay"?: bool}
 media.apply_edits    -                        -          {"slide": id, "object": id, "src": string, "edits": MediaEdit[], "duration_ms"?: number, "include_cuts"?: bool}
 media.split          -                        -          {"slide": id, "object": id, "at_ms": u64 (file time), "file_duration_ms"?: u64}
 media.join           -                        -          {"slide": id, "object": id, "at_ms": u64 (file time), "file_duration_ms"?: u64}

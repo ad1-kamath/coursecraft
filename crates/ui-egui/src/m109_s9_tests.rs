@@ -1022,7 +1022,6 @@ fn huntm109_e_replace_file_shorter_clears_cuts_that_no_longer_fit() {
 }
 
 #[test]
-#[ignore = "break-it hunt bug, fixed in b2"]
 fn huntm109_e_properties_removed_part_times_follow_the_trim_window() {
     let course = media_course(json!([{
         "id": "aud",

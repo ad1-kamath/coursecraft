@@ -624,10 +624,15 @@ pub(crate) fn show_media_trim_row(
 }
 
 /// The inspector's Removed parts rows, under the Trim rows: one row per
-/// cut with exact start/end fields (same `m:ss.t` format and commit
-/// rules as Trim: nothing typed is ever lost), Restore per row, Restore
-/// all, and the clip's new length through [`ClipMap`]. With no cuts the
-/// list is hidden and a short hint says how to cut on the timeline.
+/// removed part as it takes effect inside the trim window (the map's
+/// removed parts, so a stored cut reaching outside the window shows
+/// only its inside part and the rows add up to the new length), with
+/// exact start/end fields (same `m:ss.t` format and commit rules as
+/// Trim: nothing typed is ever lost), Restore per row, Restore all,
+/// and the clip's new length through [`ClipMap`]. The row index is the
+/// visible part's index, which `media.set_cut` resolves the same way.
+/// With none the list is hidden and a short hint says how to cut on
+/// the timeline.
 /// What the Removed parts rows need from the caller.
 pub(crate) struct MediaCutsRow<'a> {
     pub(crate) slide_id: &'a str,
@@ -652,9 +657,9 @@ pub(crate) fn show_media_cuts_row(
         file_ms,
     } = target;
     let p = coursecraft_render::palette(ui.ctx());
-    let mut sorted: Vec<MediaCut> = cuts.to_vec();
-    sorted.sort();
-    if sorted.is_empty() {
+    let map = ClipMap::new(trim, cuts, file_ms);
+    let visible: Vec<MediaCut> = map.removed_parts().to_vec();
+    if visible.is_empty() {
         ui.label(
             RichText::new(tl!(
                 "No removed parts. Use Split at playhead on the timeline, then Remove, to cut this clip."
@@ -664,13 +669,15 @@ pub(crate) fn show_media_cuts_row(
         return;
     }
     ui.label(RichText::new(tl!("Removed parts")).color(p.text_secondary));
-    props.media_cut_row_rects.retain(|(i, _)| *i < sorted.len());
+    props
+        .media_cut_row_rects
+        .retain(|(i, _)| *i < visible.len());
     let file_param = |params: &mut serde_json::Map<String, Json>| {
         if let Some(file_ms) = file_ms.filter(|ms| *ms <= MAX_TRIM_MS) {
             params.insert("file_duration_ms".to_owned(), serde_json::json!(file_ms));
         }
     };
-    for (i, cut) in sorted.iter().enumerate() {
+    for (i, cut) in visible.iter().enumerate() {
         let edit = props
             .media_cut_edits
             .entry(i)
@@ -738,7 +745,6 @@ pub(crate) fn show_media_cuts_row(
             actions_to_run.push(("media.clear_cuts", Json::Object(params)));
         }
     });
-    let map = ClipMap::new(trim, &sorted, file_ms);
     match map.clip_length_ms() {
         Some(len) => {
             let time = format_clip_time(len);

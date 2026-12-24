@@ -795,12 +795,18 @@ impl Default for PropertiesState {
 }
 
 impl PropertiesState {
-    /// Load the removed-part rows from the object's cuts (sorted, the
-    /// order `media.set_cut` indexes).
-    fn sync_media_cut_edits(&mut self, cuts: &[coursecraft_course::MediaCut]) {
-        let mut sorted: Vec<coursecraft_course::MediaCut> = cuts.to_vec();
-        sorted.sort();
-        self.media_cut_edits = sorted
+    /// Load the removed-part rows from the object's removed parts as
+    /// they take effect inside the trim window (the order
+    /// `media.set_cut` indexes). The file length is not known here, so
+    /// the map is built without it; cuts inside the file agree either
+    /// way.
+    fn sync_media_cut_edits(
+        &mut self,
+        cuts: &[coursecraft_course::MediaCut],
+        trim: Option<coursecraft_course::Trim>,
+    ) {
+        let visible = ClipMap::new(trim, cuts, None).removed_parts().to_vec();
+        self.media_cut_edits = visible
             .iter()
             .enumerate()
             .map(|(i, cut)| {
@@ -1206,7 +1212,7 @@ impl PropertiesState {
                         .and_then(|trim| trim.end_ms)
                         .map(format_clip_time)
                         .unwrap_or_default();
-                    self.sync_media_cut_edits(cuts);
+                    self.sync_media_cut_edits(cuts, *trim);
                 }
                 ObjectKind::Video {
                     src,
@@ -1229,7 +1235,7 @@ impl PropertiesState {
                         .and_then(|trim| trim.end_ms)
                         .map(format_clip_time)
                         .unwrap_or_default();
-                    self.sync_media_cut_edits(cuts);
+                    self.sync_media_cut_edits(cuts, *trim);
                     for cue in cues {
                         self.cue_edits.insert(
                             cue.id.clone(),
@@ -3416,7 +3422,7 @@ fn collect_media_kind_edits(
                     ));
                 }
                 flush_media_trim(props, &slide.id, &obj.id, *trim, actions);
-                flush_media_cuts(props, &slide.id, &obj.id, cuts, actions);
+                flush_media_cuts(props, &slide.id, &obj.id, cuts, *trim, actions);
             }
         }
         ObjectKind::Video {
@@ -3444,7 +3450,7 @@ fn collect_media_kind_edits(
                     ));
                 }
                 flush_media_trim(props, &slide.id, &obj.id, *trim, actions);
-                flush_media_cuts(props, &slide.id, &obj.id, cuts, actions);
+                flush_media_cuts(props, &slide.id, &obj.id, cuts, *trim, actions);
                 for cue in cues {
                     if let Some(edit) = props.cue_edits.get(&cue.id)
                         && (edit.name != cue.name
@@ -3704,17 +3710,20 @@ fn flush_media_trim(
 /// Flush typed removed-part edges through `media.set_cut`, exactly like
 /// the Trim rows flush through `object.set_media`: text that does not
 /// parse (or would empty/reverse the part) pushes nothing and stays in
-/// its buffer, so nothing typed is ever lost.
+/// its buffer, so nothing typed is ever lost. Rows are the removed
+/// parts inside the trim window, the same list `media.set_cut`
+/// indexes; the file length is not known here, so the map is built
+/// without it (cuts inside the file agree either way).
 fn flush_media_cuts(
     props: &PropertiesState,
     slide_id: &str,
     object_id: &str,
     cuts: &[coursecraft_course::MediaCut],
+    trim: Option<coursecraft_course::Trim>,
     actions: &mut Vec<(&'static str, Json)>,
 ) {
-    let mut sorted: Vec<coursecraft_course::MediaCut> = cuts.to_vec();
-    sorted.sort();
-    for (i, cut) in sorted.iter().enumerate() {
+    let visible = ClipMap::new(trim, cuts, None).removed_parts().to_vec();
+    for (i, cut) in visible.iter().enumerate() {
         let Some((start_text, end_text)) = props.media_cut_edits.get(&i) else {
             continue;
         };

@@ -581,6 +581,9 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
     let timing: Option<Timing> = opt(C, p, "timing")?;
     let initial_state: Option<String> = opt(C, p, "initial_state")?;
     let decorative: Option<bool> = opt(C, p, "decorative")?;
+    // Length of the file a changed `kind.src` points at, when known: used
+    // only to report cue points past its end, as `object.set_media` does.
+    let file_duration_ms = parse_file_ms(C, p)?;
     let map = obj(C, p)?;
     if let Some(k) = &kind {
         validate_kind_text(C, k)?;
@@ -610,6 +613,8 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
     };
     let mut cleared_cuts = 0usize;
     let mut cleared_splits = 0usize;
+    let mut kept_cues: Option<usize> = None;
+    let mut cues_past_end: Option<usize> = None;
     let obj = find_object_mut(slide, &oid)?;
     if let Some(n) = name {
         obj.name = text(C, n, "name")?;
@@ -637,6 +642,16 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
             };
             cleared_cuts = cuts;
             cleared_splits = splits;
+            // Cue points stay with the replaced file (see
+            // `object.set_media`); report how many were kept and, when
+            // the new length is known, how many sit past its end.
+            let replacement_cues: &[coursecraft_course::Cue] = match &k {
+                ObjectKind::Video { cues, .. } => cues,
+                _ => &[],
+            };
+            let (kept, past_end) = cue_replacement_counts(replacement_cues, file_duration_ms);
+            kept_cues = Some(kept);
+            cues_past_end = past_end;
             match &mut k {
                 ObjectKind::Audio { cuts, splits, .. } | ObjectKind::Video { cuts, splits, .. } => {
                     cuts.clear();
@@ -716,11 +731,10 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
         follow.apply(&mut s.course, &sid, &oid);
     }
     keep_valid(s, was_valid)?;
-    if cleared_cuts > 0 || cleared_splits > 0 {
-        return Ok(json!({
-            "cleared_cuts": cleared_cuts,
-            "cleared_splits": cleared_splits,
-        }));
+    if let Some(report) =
+        media_replacement_report(cleared_cuts, cleared_splits, kept_cues, cues_past_end)
+    {
+        return Ok(report);
     }
     Ok(Json::Null)
 }
@@ -4643,6 +4657,46 @@ fn parse_video_controls_opt(cmd: &str, p: &Json) -> Result<Option<VideoControls>
     }
 }
 
+/// Cue counts for a replaced media file: how many cue points are kept
+/// with it and, when the new file's length is known, how many of them
+/// sit past its end (a cue exactly at the end is not past it).
+fn cue_replacement_counts(
+    cues: &[coursecraft_course::Cue],
+    new_file_ms: Option<u64>,
+) -> (usize, Option<usize>) {
+    let past_end = new_file_ms.map(|file_ms| {
+        #[allow(clippy::cast_precision_loss)]
+        let new_file = file_ms as f64;
+        cues.iter().filter(|cue| cue.at_ms > new_file).count()
+    });
+    (cues.len(), past_end)
+}
+
+/// The replacement report `object.update` returns when a media file was
+/// replaced: what was cleared with the old file and, for cue points
+/// kept with the new one, how many were kept and how many sit past its
+/// end. `None` when nothing was replaced.
+fn media_replacement_report(
+    cleared_cuts: usize,
+    cleared_splits: usize,
+    kept_cues: Option<usize>,
+    cues_past_end: Option<usize>,
+) -> Option<Json> {
+    if cleared_cuts == 0 && cleared_splits == 0 && kept_cues.is_none() {
+        return None;
+    }
+    let mut result = serde_json::Map::new();
+    result.insert("cleared_cuts".to_owned(), json!(cleared_cuts));
+    result.insert("cleared_splits".to_owned(), json!(cleared_splits));
+    if let Some(kept) = kept_cues {
+        result.insert("kept_cues".to_owned(), json!(kept));
+    }
+    if let Some(past_end) = cues_past_end {
+        result.insert("cues_past_end".to_owned(), json!(past_end));
+    }
+    Some(Json::Object(result))
+}
+
 pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "object.set_media";
     let was_valid = s.is_playable();
@@ -4655,6 +4709,9 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
         return Err(bad(C, "`volume` must be finite and within 0..=1"));
     }
     let trim = parse_trim_opt(C, p)?;
+    // Length of the file `src` points at, when the caller knows it: used
+    // only to report cue points past its end when the file is replaced.
+    let file_duration_ms = parse_file_ms(C, p)?;
     let compression = parse_compression_opt(C, p)?;
     let new_window: Option<bool> = opt(C, p, "new_window")?;
     let has_new_window = obj(C, p)?.contains_key("new_window");
@@ -4685,6 +4742,8 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
     let mut changed = 0;
     let mut cleared_cuts = 0usize;
     let mut cleared_splits = 0usize;
+    let mut kept_cues: Option<usize> = None;
+    let mut cues_past_end: Option<usize> = None;
     {
         let slide = slide_mut(s, &sid)?;
         let object = find_object_mut(slide, &oid)?;
@@ -4740,6 +4799,7 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
                 current_src,
                 current_cuts,
                 current_splits,
+                current_cues,
             ) = match &mut object.kind {
                 ObjectKind::Audio {
                     src,
@@ -4773,6 +4833,7 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
                         src,
                         cuts,
                         splits,
+                        None,
                     )
                 }
                 ObjectKind::Video {
@@ -4781,6 +4842,7 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
                     trim,
                     cuts,
                     splits,
+                    cues,
                     compression,
                     new_window,
                     controls,
@@ -4805,6 +4867,7 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
                         src,
                         cuts,
                         splits,
+                        Some(cues),
                     )
                 }
                 _ => {
@@ -4815,7 +4878,11 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
             };
             // A new media file cannot keep the cuts, split points or trim
             // that belong to the old one. A `trim` passed in the same call
-            // is applied below, after this clearing.
+            // is applied below, after this clearing. Cue points, captions
+            // and the poster stay: authors usually replace a clip with a
+            // corrected version of it, so the counts are reported instead
+            // (`cues_past_end` when the new length is known) for the
+            // caller to surface.
             if let Some(next_src) = &new_src
                 && *current_src != *next_src
             {
@@ -4825,6 +4892,11 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
                 cleared_splits = current_splits.len();
                 current_cuts.clear();
                 current_splits.clear();
+                let current_slice: &[coursecraft_course::Cue] =
+                    current_cues.map_or(&[][..], |cues| cues.as_slice());
+                let (kept, past_end) = cue_replacement_counts(current_slice, file_duration_ms);
+                kept_cues = Some(kept);
+                cues_past_end = past_end;
                 if current_trim.is_some() {
                     *current_trim = None;
                     changed += 1;
@@ -4903,6 +4975,16 @@ pub(super) fn object_set_media(s: &mut Session, p: &Json) -> Result<Json> {
         && let Some(map) = result.as_object_mut()
     {
         map.insert("cleared_splits".to_owned(), json!(cleared_splits));
+    }
+    if let Some(kept) = kept_cues
+        && let Some(map) = result.as_object_mut()
+    {
+        map.insert("kept_cues".to_owned(), json!(kept));
+    }
+    if let Some(past_end) = cues_past_end
+        && let Some(map) = result.as_object_mut()
+    {
+        map.insert("cues_past_end".to_owned(), json!(past_end));
     }
     Ok(result)
 }
@@ -5096,6 +5178,39 @@ fn normalized_cuts(cuts: &[MediaCut]) -> Vec<MediaCut> {
         }
     }
     merged
+}
+
+/// The part of `range` that lies inside the trim window, through the map:
+/// the effective removed part an author sees. `None` when the range removes
+/// nothing inside the window.
+fn clamped_to_window(range: MediaCut, map: &ClipMap) -> Option<MediaCut> {
+    let start_ms = range.start_ms.max(map.window_start_ms());
+    let end_ms = match map.window_end_ms() {
+        Some(window_end_ms) => range.end_ms.min(window_end_ms),
+        None => range.end_ms,
+    };
+    if start_ms < end_ms {
+        Some(MediaCut { start_ms, end_ms })
+    } else {
+        None
+    }
+}
+
+/// Refuse a cut (or changed cut) whose effective part inside the trim
+/// window is shorter than the minimum. `media.set_trim` never calls this:
+/// moving the trim may leave a short remainder of a stored cut at the
+/// window edge, which stays stored unchanged and simply takes effect.
+fn check_effective_cut_len(cmd: &str, clamped: MediaCut) -> Result<()> {
+    if clamped.end_ms.saturating_sub(clamped.start_ms) < MIN_MEDIA_CUT_MS {
+        return Err(bad(
+            cmd,
+            format!(
+                "removed part [{} ms, {} ms) inside the trimmed clip is shorter than {MIN_MEDIA_CUT_MS} ms",
+                clamped.start_ms, clamped.end_ms
+            ),
+        ));
+    }
+    Ok(())
 }
 
 /// Refuse an edit that would leave nothing to play, or a kept part shorter
@@ -5343,11 +5458,10 @@ pub(super) fn media_cut(s: &mut Session, p: &Json) -> Result<Json> {
     }
     run_media_timeline(s, p, C, file_ms, |state| {
         let before = ClipMap::new(state.trim, &state.cuts, file_ms);
-        if range.end_ms <= before.window_start_ms()
-            || before
-                .window_end_ms()
-                .is_some_and(|end| range.start_ms >= end)
-        {
+        // Store only the part inside the trim window, and refuse it when
+        // that effective part is below the minimum, however long the
+        // requested range was outside the window.
+        let Some(clamped) = clamped_to_window(range, &before) else {
             return Err(bad(
                 C,
                 format!(
@@ -5355,17 +5469,20 @@ pub(super) fn media_cut(s: &mut Session, p: &Json) -> Result<Json> {
                     range.start_ms, range.end_ms
                 ),
             ));
-        }
-        // Merge with every cut the new range touches or overlaps.
-        let mut start_ms = range.start_ms;
-        let mut end_ms = range.end_ms;
+        };
+        check_effective_cut_len(C, clamped)?;
+        // Merge with every cut whose effective part the new range touches
+        // or overlaps; the merged cut is stored inside the window.
+        let mut start_ms = clamped.start_ms;
+        let mut end_ms = clamped.end_ms;
         let mut cuts: Vec<MediaCut> = Vec::new();
         for cut in normalized_cuts(&state.cuts) {
-            if cut.start_ms <= end_ms && start_ms <= cut.end_ms {
-                start_ms = start_ms.min(cut.start_ms);
-                end_ms = end_ms.max(cut.end_ms);
-            } else {
-                cuts.push(cut);
+            match clamped_to_window(cut, &before) {
+                Some(effective) if effective.start_ms <= end_ms && start_ms <= effective.end_ms => {
+                    start_ms = start_ms.min(effective.start_ms);
+                    end_ms = end_ms.max(effective.end_ms);
+                }
+                _ => cuts.push(cut),
             }
         }
         if cuts.len() >= MAX_MEDIA_CUTS {
@@ -5469,6 +5586,27 @@ pub(super) fn media_restore(s: &mut Session, p: &Json) -> Result<Json> {
     let range = parse_file_range(C, p, file_ms)?;
     run_media_timeline(s, p, C, file_ms, |state| {
         let mut restored = range;
+        // A stored cut can reach outside the trim window (a course file
+        // may hold one, and `media.set_trim` never rewrites stored cuts).
+        // Restoring the visible part up to a window edge restores the
+        // hidden rest of that stored cut too, instead of leaving it to
+        // remove content again when the trim moves back out.
+        let map = ClipMap::new(state.trim, &state.cuts, file_ms);
+        let (asked_start, asked_end) = (range.start_ms, range.end_ms);
+        for cut in normalized_cuts(&state.cuts) {
+            if cut.end_ms <= asked_start || cut.start_ms >= asked_end {
+                continue;
+            }
+            if asked_start <= map.window_start_ms() && cut.start_ms < map.window_start_ms() {
+                restored.start_ms = cut.start_ms;
+            }
+            if let Some(window_end_ms) = map.window_end_ms()
+                && asked_end >= window_end_ms
+                && cut.end_ms > window_end_ms
+            {
+                restored.end_ms = cut.end_ms;
+            }
+        }
         let mut cuts: Vec<MediaCut> = Vec::new();
         for cut in normalized_cuts(&state.cuts) {
             if cut.end_ms <= restored.start_ms || cut.start_ms >= restored.end_ms {
@@ -5523,53 +5661,86 @@ pub(super) fn media_set_cut(s: &mut Session, p: &Json) -> Result<Json> {
         ));
     }
     run_media_timeline(s, p, C, file_ms, |state| {
-        let mut cuts = state.cuts.clone();
-        cuts.sort();
-        let count = u64::try_from(cuts.len()).unwrap_or(u64::MAX);
+        // The index walks the merged list authors see: the map's removed
+        // parts inside the trim window, never the raw stored cuts.
+        let map = ClipMap::new(state.trim, &state.cuts, file_ms);
+        let visible = map.removed_parts();
+        let count = u64::try_from(visible.len()).unwrap_or(u64::MAX);
         if index >= count {
             return Err(bad(
                 C,
-                format!("cut index {index} is out of range ({} cuts)", cuts.len()),
+                format!("cut index {index} is out of range ({} cuts)", visible.len()),
             ));
         }
         let at = usize::try_from(index).unwrap_or(usize::MAX);
-        if let Some(prev) = at.checked_sub(1).and_then(|prev| cuts.get(prev))
-            && range.start_ms < prev.end_ms
+        let Some(target) = visible.get(at).copied() else {
+            return Err(bad(
+                C,
+                format!("cut index {index} is out of range ({} cuts)", visible.len()),
+            ));
+        };
+        let Some(clamped) = clamped_to_window(range, &map) else {
+            return Err(bad(
+                C,
+                format!(
+                    "removed part [{} ms, {} ms) is outside the trimmed clip; it removes nothing",
+                    range.start_ms, range.end_ms
+                ),
+            ));
+        };
+        check_effective_cut_len(C, clamped)?;
+        if let Some(prev) = at.checked_sub(1).and_then(|prev| visible.get(prev))
+            && clamped.start_ms < prev.end_ms
         {
             return Err(bad(
                 C,
                 format!(
                     "start_ms ({}) crosses the previous removed part, which ends at {} ms",
-                    range.start_ms, prev.end_ms
+                    clamped.start_ms, prev.end_ms
                 ),
             ));
         }
-        if let Some(next) = cuts.get(at.saturating_add(1))
-            && range.end_ms > next.start_ms
+        if let Some(next) = visible.get(at.saturating_add(1))
+            && clamped.end_ms > next.start_ms
         {
             return Err(bad(
                 C,
                 format!(
                     "end_ms ({}) crosses the next removed part, which starts at {} ms",
-                    range.end_ms, next.start_ms
+                    clamped.end_ms, next.start_ms
                 ),
             ));
         }
-        match cuts.get_mut(at) {
-            Some(slot) => *slot = range,
-            None => {
-                return Err(bad(
-                    C,
-                    format!("cut index {index} is out of range ({} cuts)", cuts.len()),
-                ));
+        // Replace every stored cut behind the targeted visible part with
+        // the new range (stored inside the window); a neighbour the new
+        // range touches merges into it, so stored cuts stay sorted and
+        // merged when they touch. Stored cuts behind no visible part
+        // (wholly outside the window) are kept unchanged.
+        let mut start_ms = clamped.start_ms;
+        let mut end_ms = clamped.end_ms;
+        let mut cuts: Vec<MediaCut> = Vec::new();
+        for cut in normalized_cuts(&state.cuts) {
+            match clamped_to_window(cut, &map) {
+                Some(effective)
+                    if effective.start_ms < target.end_ms && target.start_ms < effective.end_ms =>
+                {
+                    continue;
+                }
+                Some(effective) if effective.start_ms <= end_ms && start_ms <= effective.end_ms => {
+                    start_ms = start_ms.min(effective.start_ms);
+                    end_ms = end_ms.max(effective.end_ms);
+                }
+                _ => cuts.push(cut),
             }
         }
+        cuts.push(MediaCut { start_ms, end_ms });
+        cuts.sort();
         // Split points inside the changed removed part go with it.
         let splits: Vec<u64> = state
             .splits
             .iter()
             .copied()
-            .filter(|split| *split < range.start_ms || *split >= range.end_ms)
+            .filter(|split| *split < start_ms || *split >= end_ms)
             .collect();
         let removed_splits = state.splits.len().saturating_sub(splits.len());
         check_kept_parts(C, state.trim, &cuts, file_ms, true)?;

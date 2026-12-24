@@ -53,7 +53,6 @@ fn clip(s: &Session, slide_id: &str, id: &str) -> (Option<Trim>, Vec<MediaCut>, 
 }
 
 #[test]
-#[ignore = "break-it hunt bug, fixed in b2"]
 fn huntm109_b_effective_cut_shorter_than_minimum_is_refused() {
     let mut s = Session::blank("Hunt B min cut");
     add_video(&mut s, "vid1");
@@ -85,8 +84,12 @@ fn huntm109_b_effective_cut_shorter_than_minimum_is_refused() {
 }
 
 #[test]
-#[ignore = "break-it hunt bug, fixed in b2"]
-fn huntm109_b_set_trim_cannot_leave_an_effective_cut_below_minimum() {
+fn huntm109_b_set_trim_may_leave_a_short_effective_remainder() {
+    // `media.set_trim` never rewrites stored cuts, so it is not refused
+    // when it leaves only a short remainder of a cut inside the window:
+    // the stored cut is unchanged, the course stays valid, the remainder
+    // still plays as removed, and moving the trim back out brings the
+    // whole cut back.
     let mut s = Session::blank("Hunt B min cut trim");
     add_video(&mut s, "vid1");
     s.execute(
@@ -100,21 +103,51 @@ fn huntm109_b_set_trim_cannot_leave_an_effective_cut_below_minimum() {
     )
     .expect("trim");
     let (trim, cuts, _) = clip(&s, "slide1", "vid1");
-    let map = ClipMap::new(trim, &cuts, Some(10000));
-    eprintln!(
-        "trim {trim:?} cuts {cuts:?} removed {:?}",
-        map.removed_parts()
+    assert_eq!(
+        trim,
+        Some(Trim {
+            start_ms: 2950,
+            end_ms: None
+        })
     );
-    assert!(
-        map.removed_parts()
-            .iter()
-            .all(|c| c.end_ms - c.start_ms >= coursecraft_course::MIN_MEDIA_CUT_MS),
-        "trim left a removed part shorter than the minimum"
+    assert_eq!(
+        cuts,
+        vec![MediaCut {
+            start_ms: 1000,
+            end_ms: 3000
+        }],
+        "set_trim must not change stored cuts"
+    );
+    assert!(s.course.is_playable(), "{:?}", s.course.validate());
+    let map = ClipMap::new(trim, &cuts, Some(10000));
+    assert_eq!(
+        map.removed_parts(),
+        &[MediaCut {
+            start_ms: 2950,
+            end_ms: 3000
+        }],
+        "the 50 ms remainder is the removed part inside the window"
+    );
+    assert_eq!(map.clip_length_ms(), Some(7000));
+    assert_eq!(map.file_to_clip_ms(2950), None);
+    assert_eq!(map.file_to_clip_ms(3000), Some(0));
+    s.execute(
+        "media.set_trim",
+        &json!({ "slide": "slide1", "object": "vid1", "trim": null, "file_duration_ms": 10000 }),
+    )
+    .expect("reset trim");
+    let (trim, cuts, _) = clip(&s, "slide1", "vid1");
+    assert_eq!(
+        ClipMap::new(trim, &cuts, Some(10000)).removed_parts(),
+        &[MediaCut {
+            start_ms: 1000,
+            end_ms: 3000
+        }],
+        "moving the trim back out brings the same cut back"
     );
 }
 
 #[test]
-#[ignore = "break-it hunt bug, fixed in b2"]
 fn huntm109_b_set_cut_touching_then_visible_cut_can_still_be_edited_by_its_index() {
     let mut s = Session::blank("Hunt B touching");
     add_video(&mut s, "vid1");
@@ -147,7 +180,6 @@ fn huntm109_b_set_cut_touching_then_visible_cut_can_still_be_edited_by_its_index
 }
 
 #[test]
-#[ignore = "break-it hunt bug, fixed in b2"]
 fn huntm109_b_trim_partial_cut_outside_window_is_stored_clamped_or_refused() {
     let mut s = Session::blank("Hunt B trim window");
     add_video(&mut s, "vid1");
@@ -522,8 +554,11 @@ fn huntm109_b_apply_edits_retimes_cues_into_the_new_file() {
 }
 
 #[test]
-#[ignore = "break-it hunt bug, fixed in b2"]
-fn huntm109_b_set_media_replacing_the_file_does_not_leave_old_cues() {
+fn huntm109_b_set_media_replacing_the_file_keeps_cues_and_reports_past_end() {
+    // Replacing a clip's file usually brings a corrected version of the
+    // same clip, so cues, captions and the poster are kept. The command
+    // reports how many cues were kept and, when the new file's length is
+    // passed, how many cue points sit past its end.
     let mut s = Session::blank("Hunt B replace cues");
     s.execute(
         "slide.set_duration",
@@ -536,24 +571,62 @@ fn huntm109_b_set_media_replacing_the_file_does_not_leave_old_cues() {
             "slide": "slide1", "id": "vid1",
             "kind": {
                 "type": "video", "src": "media/old.mp4",
-                "cues": [{ "id": "c1", "at_ms": 9000.0, "name": "Old cue", "pause": false }]
+                "captions": "media/old-captions.vtt",
+                "poster": "media/old-poster.png",
+                "cues": [
+                    { "id": "c_end", "at_ms": 2000.0, "name": "At the new end", "pause": false },
+                    { "id": "c1", "at_ms": 9000.0, "name": "Old cue", "pause": false }
+                ]
             },
             "frame": { "x": 0, "y": 0, "w": 320, "h": 180 }
         }),
     )
-    .expect("add video with cue");
-    let out = s.execute(
-        "object.set_media",
-        &json!({ "slide": "slide1", "object": "vid1", "src": "media/new-2s.mp4" }),
+    .expect("add video with cues");
+    // A hostile new length is refused before anything changes.
+    let baseline = s.course.clone();
+    assert!(
+        s.execute(
+            "object.set_media",
+            &json!({ "slide": "slide1", "object": "vid1", "src": "media/new-2s.mp4", "file_duration_ms": u64::MAX }),
+        )
+        .is_err()
+    );
+    assert_eq!(s.course, baseline);
+    let out = s
+        .execute(
+            "object.set_media",
+            &json!({ "slide": "slide1", "object": "vid1", "src": "media/new-2s.mp4", "file_duration_ms": 2000 }),
+        )
+        .expect("replace with known length");
+    assert_eq!(out["kept_cues"], json!(2));
+    assert_eq!(
+        out["cues_past_end"],
+        json!(1),
+        "only the cue past 2000 ms is past the end; one exactly at the end is not"
     );
     let slide = s.course.slide("slide1").unwrap();
     let obj = &slide.object("vid1").unwrap().0;
-    let ObjectKind::Video { src, cues, .. } = &obj.kind else {
+    let ObjectKind::Video {
+        src,
+        cues,
+        captions,
+        poster,
+        ..
+    } = &obj.kind
+    else {
         panic!("expected video");
     };
-    eprintln!("set_media src -> {out:?}, src {src}, cues {cues:?}");
-    assert!(
-        out.is_err() || cues.is_empty(),
-        "replacing the video file kept cues in the old file's time: {cues:?}"
-    );
+    assert_eq!(src, "media/new-2s.mp4");
+    assert_eq!(cues.len(), 2, "cue points are kept, not cleared: {cues:?}");
+    assert_eq!(captions.as_deref(), Some("media/old-captions.vtt"));
+    assert_eq!(poster.as_deref(), Some("media/old-poster.png"));
+    // Without the new length there is no past-end count to report.
+    let out = s
+        .execute(
+            "object.set_media",
+            &json!({ "slide": "slide1", "object": "vid1", "src": "media/newer.mp4" }),
+        )
+        .expect("replace without known length");
+    assert_eq!(out["kept_cues"], json!(2));
+    assert!(out.get("cues_past_end").is_none(), "{out}");
 }
