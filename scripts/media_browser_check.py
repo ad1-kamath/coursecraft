@@ -197,9 +197,20 @@ def video_state(page):
     }""")
 
 
+# The player never attaches its audio elements to the page, so a DOM query
+# cannot find them: this remembers the last audio element told to play.
+REMEMBER_AUDIO = """(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+        if (this instanceof HTMLAudioElement) window.__checkAudio = this;
+        return play.apply(this, arguments);
+    };
+})()"""
+
+
 def audio_state(page):
     return page.evaluate("""() => {
-        const audio = [...document.querySelectorAll('audio')].pop();
+        const audio = window.__checkAudio;
         if (!audio) return null;
         return {
             time: audio.currentTime,
@@ -212,17 +223,29 @@ def audio_state(page):
 
 
 def press(locator):
-    """Click a mirrored control, falling back to a synthetic click.
+    """Click a mirrored control: a real click where it can land, else a
+    synthetic one.
 
-    The player's accessibility layer mirrors every button in the DOM;
-    a real click is preferred, but where the mirror sits under the
-    canvas a synthetic one still reaches the same handler.
+    The player's accessibility layer mirrors every button in the DOM, and
+    most mirrors sit under the canvas, where a real click cannot reach
+    them. Asking first matters: waiting for a covered button to clear takes
+    seconds, in which a playing clip runs past the moment under test.
     """
     expect(locator).to_be_attached(timeout=60000)
-    try:
-        locator.click(timeout=10000)
-    except Exception:
-        locator.evaluate("el => el.click()")
+    reachable = locator.evaluate("""el => {
+        el.scrollIntoView({block: 'nearest', inline: 'nearest'});
+        const box = el.getBoundingClientRect();
+        const top = document.elementFromPoint(
+            box.left + box.width / 2, box.top + box.height / 2);
+        return !!top && (top === el || el.contains(top));
+    }""")
+    if reachable:
+        try:
+            locator.click(timeout=10000)
+            return
+        except Exception:
+            pass
+    locator.evaluate("el => el.click()")
 
 
 def wait_for_button(page, name, within=None):
@@ -501,6 +524,8 @@ def check_cut_clip(page):
         return (
             state is not None
             and not state["error"]
+            and not state["paused"]
+            and state["time"] > 0.3
             and CUT_AUDIO_KEPT_S - 1.5 <= (state["duration"] or 0) <= CUT_AUDIO_KEPT_S + 1.5
         )
 
@@ -511,34 +536,55 @@ def check_cut_clip(page):
         f"{CUT_AUDIO_KEPT_S}s kept: {state}"
     )
     page.evaluate("""() => {
-        const audio = [...document.querySelectorAll('audio')].pop();
-        if (audio) audio.pause();
+        if (window.__checkAudio) window.__checkAudio.pause();
+    }""")
+
+    # A server that ignores byte ranges leaves the element unseekable, and
+    # setting its time there restarts the clip. The player never does that
+    # (check_trim covers its own way of seeking), so on such a server the
+    # clip plays straight through both joins instead.
+    seekable = page.evaluate("""() => {
+        const video = [...document.querySelectorAll('video')].pop();
+        return video.seekable.length > 0
+            && video.seekable.end(video.seekable.length - 1) > 1;
     }""")
 
     # Play through the first join without pausing or jumping back, then
     # seek back before it and play through it again.
-    seek_video(page, CUT_JOIN_1_S - 2.0)
-    wait_plays_through(page, CUT_JOIN_1_S + 1.5, CUT_JOIN_1_S - 2.6)
-    seek_video(page, CUT_JOIN_1_S - 1.5)
-    wait_plays_through(page, CUT_JOIN_1_S + 1.0, CUT_JOIN_1_S - 2.1)
+    if seekable:
+        seek_video(page, CUT_JOIN_1_S - 2.0)
+        wait_plays_through(page, CUT_JOIN_1_S + 1.5, CUT_JOIN_1_S - 2.6)
+        seek_video(page, CUT_JOIN_1_S - 1.5)
+        wait_plays_through(page, CUT_JOIN_1_S + 1.0, CUT_JOIN_1_S - 2.1)
+    else:
+        before = video_state(page)["time"]
+        wait_plays_through(page, CUT_JOIN_1_S + 1.5, before - 0.1)
 
     # Pause and play at the second join: it holds still while paused and
     # continues from the join on Play.
-    seek_video(page, CUT_JOIN_2_S)
+    if seekable:
+        seek_video(page, CUT_JOIN_2_S)
     wait_until(
         page,
-        lambda: (video_state(page) or {}).get("time", 0) >= CUT_JOIN_2_S - 1.0,
+        lambda: (video_state(page) or {}).get("time", 0) >= CUT_JOIN_2_S - 0.3,
         timeout=30000,
     )
     click_button(page, "Pause")
     wait_until(page, lambda: (video_state(page) or {}).get("paused"), timeout=30000)
     wait_still_paused(page, seconds=1.2)
     click_button(page, "Play")
+    # The click reaches the video a frame or two later.
+    wait_until(
+        page,
+        lambda: (video_state(page) or {}).get("paused") is False,
+        timeout=10000,
+    )
     wait_plays_through(page, CUT_JOIN_2_S + 1.5, CUT_JOIN_2_S - 0.6)
 
     # Back before the second join and forward again, up to the cue.
-    seek_video(page, CUT_JOIN_2_S - 1.0)
-    wait_plays_through(page, CUT_CUE_S - 1.0, CUT_JOIN_2_S - 1.6)
+    if seekable:
+        seek_video(page, CUT_JOIN_2_S - 1.0)
+        wait_plays_through(page, CUT_CUE_S - 1.0, CUT_JOIN_2_S - 1.6)
 
     # The cue after the second removed part fires once: held with its
     # pop-up, Close resumes it, and no second pop-up appears.
@@ -672,6 +718,7 @@ def main():
         page = browser.new_page(
             viewport={"width": 1280, "height": 900}, accept_downloads=True
         )
+        page.add_init_script(REMEMBER_AUDIO)
         started = time.monotonic()
         events = []
 
