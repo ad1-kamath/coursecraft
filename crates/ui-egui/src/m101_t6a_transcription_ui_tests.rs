@@ -760,7 +760,13 @@ fn m101_t6a_download_progress_cancel_remove_and_default_model() {
     );
 
     // Remove asks first, then sends TranscribeRemoveModel.
-    let remove = h.find_text("Remove").expect("remove button");
+    // The timeline behind the window has its own Remove: skip that one.
+    let header = h.editor.ui.timeline.media_remove_button_rect;
+    let remove = h
+        .find_texts("Remove")
+        .into_iter()
+        .find(|pos| header.is_none_or(|rect| !rect.contains(*pos)))
+        .expect("remove button");
     h.click_at(remove);
     h.idle_frame();
     assert!(

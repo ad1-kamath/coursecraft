@@ -430,7 +430,9 @@ fn m85_s4_tiny_generated_video_end_to_end_save_and_undo() {
     ] {
         assert!(h.find_text(label).is_some(), "missing {label:?} in dialog");
     }
-    let tooltip_findings = h.check_tooltips_and_disabled();
+    // The dialog covers the timeline header, so its buttons show no tooltip.
+    let mut tooltip_findings = h.check_tooltips_and_disabled();
+    tooltip_findings.retain(|f| !f.contains("\"Split at playhead\"") && !f.contains("\"Remove\""));
     assert!(
         tooltip_findings.is_empty(),
         "Video Editor dialog tooltip findings: {tooltip_findings:?}"

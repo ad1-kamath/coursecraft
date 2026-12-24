@@ -978,7 +978,8 @@ fn m103_s1_remove_model_confirm_blocks_delete() {
     h.editor.open_transcription_preferences();
     h.idle_frame();
     h.idle_frame();
-    let remove = h.find_text("Remove").unwrap();
+    // The last match: the timeline behind the window has its own Remove.
+    let remove = h.find_text_last("Remove").unwrap();
     h.click_at(remove);
     assert!(
         h.find_text_containing("Delete the downloaded model files?")

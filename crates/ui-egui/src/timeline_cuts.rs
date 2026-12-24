@@ -2156,6 +2156,20 @@ fn paint_trim_grips(
     }
 }
 
+/// Colour of the split and join marks: white on the accent fill of a
+/// selected clip's bar, like the bar's label, and secondary text otherwise.
+pub(crate) fn mark_ink(
+    editor: &Editor,
+    oid: &str,
+    p: &coursecraft_render::Palette,
+) -> egui::Color32 {
+    if editor.selection.contains(oid) {
+        egui::Color32::WHITE
+    } else {
+        p.text_secondary
+    }
+}
+
 /// A thin line and a small mark at each join, clickable to select the
 /// removed part, with edge grips for the selected removed part.
 #[allow(clippy::too_many_arguments)]
@@ -2199,19 +2213,18 @@ fn paint_joins_and_edges(
                 && sel.end_file_ms == removed.end_ms
         });
         if !dragging_this {
-            let line_color = if is_selected {
-                p.accent
-            } else {
-                p.text_secondary
-            };
+            // The bar of a selected clip is filled with the accent, so a
+            // selected join stands out by its weight there, not its colour.
+            let line_color = mark_ink(editor, oid, p);
+            let tick_half = if is_selected { 5.0 } else { 3.0 };
             painter.line_segment(
                 [pos2(x, bar_rect.min.y + 1.0), pos2(x, bar_rect.max.y - 1.0)],
-                Stroke::new(if is_selected { 2.0 } else { 1.0 }, line_color),
+                Stroke::new(if is_selected { 3.0 } else { 1.5 }, line_color),
             );
             // The small mark: a short tick across the top of the line.
             let tick = Rect::from_min_max(
-                pos2(x - 3.0, bar_rect.min.y + 1.0),
-                pos2(x + 3.0, bar_rect.min.y + 4.0),
+                pos2(x - tick_half, bar_rect.min.y + 1.0),
+                pos2(x + tick_half, bar_rect.min.y + 4.0),
             );
             painter.rect_filled(tick, CornerRadius::same(1), line_color);
         }
@@ -2482,6 +2495,7 @@ pub(crate) fn paint_marks(
         &x_at_clip_ms,
     );
 
+    let ink = mark_ink(editor, oid, &p);
     // A thin line at each split point.
     for split in &info.splits {
         if let Some(clip_ms) = map.file_to_clip_ms(*split) {
@@ -2489,7 +2503,7 @@ pub(crate) fn paint_marks(
             if (interior.min.x..=interior.max.x).contains(&x) {
                 painter.line_segment(
                     [pos2(x, bar_rect.min.y + 2.0), pos2(x, bar_rect.max.y - 2.0)],
-                    Stroke::new(1.0, p.text_secondary),
+                    Stroke::new(1.0, ink),
                 );
             }
         }

@@ -846,6 +846,26 @@ pub(crate) fn hidden_and_locked_ids(
     (hidden_ids, locked_ids)
 }
 
+/// Width kept free at the right of the timeline header for the duration
+/// field and the collapse button.
+const HEADER_DURATION_WIDTH: f32 = 116.0;
+
+/// Width of a row of [`media_header_button`]s with these labels.
+fn media_header_width(ui: &Ui, labels: &[&str]) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    labels
+        .iter()
+        .map(|label| {
+            let text = ui.painter().layout_no_wrap(
+                (*label).to_owned(),
+                font.clone(),
+                Color32::PLACEHOLDER,
+            );
+            text.size().x + ui.spacing().button_padding.x * 2.0 + ui.spacing().item_spacing.x
+        })
+        .sum()
+}
+
 /// A text button in the timeline header for a clip cut action, drawn
 /// disabled with its reason when the action cannot run.
 fn media_header_button(
@@ -1020,16 +1040,33 @@ fn render_timeline_header(
         }
         // Clip cutting (M109 s7): split the selected clip at the playhead,
         // or remove its selected part. Each says why when it cannot run.
-        // Like the readout below, they give way in a narrow panel (the
-        // bar's context menu always offers both).
-        if ui.available_width() >= 620.0 {
+        // In a narrow panel the readout gives way first, then the long
+        // Split label; a panel too small even for that has both in the
+        // bar's context menu.
+        let split_long = tl!("Split at playhead");
+        // Only a timeline with a video or sound has something to cut.
+        let has_clip = editor
+            .ui
+            .timeline
+            .cached_objects
+            .iter()
+            .any(|object| object.media_src.is_some());
+        let split_label = [split_long, tl!("Split")].into_iter().find(|label| {
+            has_clip
+                && media_header_width(ui, &[label, tl!("Remove")]) + HEADER_DURATION_WIDTH
+                    <= ui.available_width()
+        });
+        if let Some(split_label) = split_label {
             let split_state = cuts::split_at_playhead(editor).map(|_| ());
             let split_resp = media_header_button(
                 ui,
-                tl!("Split at playhead"),
+                split_label,
                 &split_state,
                 tl!("Split the selected clip at the playhead"),
             );
+            split_resp.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, split_state.is_ok(), split_long)
+            });
             editor.ui.timeline.media_split_button_rect = Some(split_resp.rect);
             if split_resp.clicked() {
                 cuts::split_selected_at_playhead(editor);

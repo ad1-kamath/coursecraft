@@ -985,3 +985,47 @@ fn m109_s7_cmd_deselect_shift_multiselect_double_click_and_fractional_cues() {
         "removed fractional cue at 5999.7 is hidden"
     );
 }
+
+#[test]
+fn m109_split_and_remove_stay_in_the_header_at_laptop_sizes() {
+    for size in [(1280.0, 720.0), (1440.0, 900.0), (1920.0, 1080.0)] {
+        let mut h = TestHarness::new_with_size(cut_course(), size);
+        h.editor.ui.dock.enabled = true;
+        h.idle_frame();
+        h.idle_frame();
+        let t = &h.editor.ui.timeline;
+        let split = t.media_split_button_rect.expect("split button");
+        let remove = t.media_remove_button_rect.expect("remove button");
+        let duration = t.duration_edit_rect.expect("duration field");
+        assert!(
+            split.max.x <= remove.min.x,
+            "{size:?}: {split:?} {remove:?}"
+        );
+        assert!(
+            remove.max.x <= duration.min.x,
+            "{size:?}: Remove {remove:?} runs into the duration field {duration:?}"
+        );
+        // The short label keeps the full name for screen readers.
+        assert!(
+            h.last_widgets
+                .iter()
+                .any(|node| node.label.as_deref() == Some("Split at playhead")),
+            "{size:?}: Split has no accessible name"
+        );
+    }
+}
+
+#[test]
+fn m109_cut_marks_contrast_with_the_bar_of_a_selected_clip() {
+    let mut h = harness();
+    let p = coursecraft_render::palette(&h.ctx);
+    assert_eq!(
+        crate::timeline::cuts::mark_ink(&h.editor, "vid", &p),
+        p.text_secondary
+    );
+    h.click_at(bar_pos_at_slide_ms(&h, 2300.0));
+    assert_eq!(
+        crate::timeline::cuts::mark_ink(&h.editor, "vid", &p),
+        egui::Color32::WHITE
+    );
+}
