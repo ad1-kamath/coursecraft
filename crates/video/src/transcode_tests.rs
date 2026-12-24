@@ -1099,7 +1099,7 @@ fn custom_mp4(
 }
 
 #[test]
-#[ignore = "break-it hunt bug, fixed in b5"]
+#[ignore = "break-it hunt bug, fixed in b5v"]
 fn huntm109_c_audio_delayed_by_edit_list_is_cut_in_wrong_place() {
     let dir = tempfile::tempdir().expect("tempdir");
     // Video 0..5 s; audio track has a 1 s empty edit followed by 4 s of tone, so
@@ -1152,7 +1152,7 @@ fn huntm109_c_audio_delayed_by_edit_list_is_cut_in_wrong_place() {
 }
 
 #[test]
-#[ignore = "break-it hunt bug, fixed in b5"]
+#[ignore = "break-it hunt bug, fixed in b5v"]
 fn huntm109_c_video_empty_edit_list_freezes_first_frame() {
     let dir = tempfile::tempdir().expect("tempdir");
     // 3 s of pictures starting 1 s after the start of the file (an empty edit):
@@ -1190,7 +1190,7 @@ fn huntm109_c_video_empty_edit_list_freezes_first_frame() {
 }
 
 #[test]
-#[ignore = "break-it hunt bug, fixed in b5"]
+#[ignore = "break-it hunt bug, fixed in b5v"]
 fn huntm109_c_rotated_video_loses_its_rotation_when_cut_is_rendered() {
     let dir = tempfile::tempdir().expect("tempdir");
     let base = fixture(dir.path(), "rot.mp4", false, false);

@@ -68,7 +68,8 @@ ignored until the step named in the ignore reason fixes them.
 | b2 | Cut commands: trim edges, touching cuts, replaced files |
 | b3 | Audio and video editors: cues, captions, undo; replacing a file |
 | b4 | Playback of cut clips |
-| b5 | Published files: cache, delayed tracks, rotation, last cues |
+| b5 | Published files: damaged cache, cues at the end |
+| b5v | Decoding: late-starting sound, rotated video |
 | b6 | Command line, agents and reports |
 
 Every hunt bug is fixed, then a review with fixes, the full gate, and the Linux, Windows and browser checks
