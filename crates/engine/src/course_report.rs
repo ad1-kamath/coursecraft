@@ -20,8 +20,8 @@ use std::fmt::Write as _;
 use coursecraft_course::issue_path::{format_issue_path, issue_slide};
 use coursecraft_course::logic_guard::{LogicFix, check_logic_guard, suggest_logic_fix};
 use coursecraft_course::{
-    AuditFinding, AuditSeverity, ClipMap, Course, Issue, MIN_MEDIA_KEPT_MS, MediaCut, ObjectKind,
-    Severity,
+    AuditFinding, AuditSeverity, ClipMap, Course, Issue, MAX_TRIM_MS, MIN_MEDIA_KEPT_MS, MediaCut,
+    ObjectKind, Severity,
 };
 use serde::Serialize;
 
@@ -237,8 +237,16 @@ impl MediaCutSummary {
             let in_file = self
                 .file_length_ms
                 .map_or_else(String::new, |file_ms| format!(" in the {file_ms} ms file"));
+            let publish_note = if let Some(err) = &self.error {
+                format!("Publishing will fail: {err}")
+            } else {
+                format!(
+                    "Publishing ships the clip as it is and drops the stale removed part{} from the published course",
+                    if self.stale_parts.len() == 1 { "" } else { "s" },
+                )
+            };
             return format!(
-                "{} clip {} on {} \"{}\" ({}) has {} stored removed part{} totalling {} ms in file time: {}; they remove nothing{}. Publishing ships the clip as it is and drops the stale removed part{} from the published course",
+                "{} clip {} on {} \"{}\" ({}) has {} stored removed part{} totalling {} ms in file time: {}; they remove nothing{}. {}",
                 self.kind,
                 self.src,
                 container,
@@ -249,7 +257,7 @@ impl MediaCutSummary {
                 stored_ms,
                 parts.join(", "),
                 in_file,
-                if self.stale_parts.len() == 1 { "" } else { "s" },
+                publish_note,
             );
         }
         let parts: Vec<String> = self
@@ -261,10 +269,12 @@ impl MediaCutSummary {
             || "the kept length follows the file length".to_string(),
             |ms| format!("the kept length is {ms} ms in clip time"),
         );
-        let ending = if self.file_length_ms.is_some() {
-            "Publishing renders only the kept parts into a new file"
+        let ending = if let Some(err) = &self.error {
+            format!("Publishing will fail: {err}")
+        } else if self.file_length_ms.is_some() {
+            "Publishing renders only the kept parts into a new file".to_owned()
         } else {
-            "the file length is unknown here, so this note promises nothing about what publishing renders"
+            "the file length is unknown here, so this note promises nothing about what publishing renders".to_owned()
         };
         format!(
             "{} clip {} on {} \"{}\" ({}) has {} removed part{} totalling {} ms in file time: {}; {}. {}",
@@ -318,12 +328,24 @@ pub fn media_cut_summaries(
             let file_ms = file_lengths.get(src.as_str()).copied().flatten();
             let map = ClipMap::new(trim, cuts, file_ms);
             let removed: Vec<MediaCut> = map.removed_parts().to_vec();
-            // Stored parts that remove nothing: with a known file length
-            // they are stale (past its end, or outside the trim window);
-            // with an unknown length a plain map means the part lies
-            // outside the trim, which validation already warns about.
-            let stale_parts: Vec<MediaCut> = if removed.is_empty() && file_ms.is_some() {
-                cuts.clone()
+            // Stored parts that remove nothing: with a known file length,
+            // every stored cut outside the effective window (past the file
+            // end, outside the trim window, or empty) is stale even when
+            // other cuts on the same clip are valid.
+            let stale_parts: Vec<MediaCut> = if let Some(file_len) = file_ms {
+                let window_start = map.window_start_ms();
+                let window_end = map.window_end_ms();
+                cuts.iter()
+                    .filter(|c| {
+                        let start = c.start_ms.min(MAX_TRIM_MS).max(window_start);
+                        let end = match window_end {
+                            Some(we) => c.end_ms.min(MAX_TRIM_MS).min(we),
+                            None => c.end_ms.min(MAX_TRIM_MS),
+                        };
+                        c.end_ms <= c.start_ms || c.start_ms >= file_len || start >= end
+                    })
+                    .copied()
+                    .collect()
             } else {
                 Vec::new()
             };
@@ -439,11 +461,61 @@ pub fn course_report(
     target: LmsTestStandard,
     test: Option<&AutopilotReport>,
 ) -> CourseReport {
+    course_report_with_file_lengths(course, target, test, &HashMap::new())
+}
+
+/// [`course_report`] with the clips-with-removed-parts section and real-length
+/// cut errors/warnings filled in from the caller's real file lengths (see
+/// [`media_cut_summaries`]).
+#[must_use]
+pub fn course_report_with_file_lengths(
+    course: &Course,
+    target: LmsTestStandard,
+    test: Option<&AutopilotReport>,
+    file_lengths: &HashMap<String, Option<u64>>,
+) -> CourseReport {
     let slides = SlideIndex::new(course);
     let mut findings = Vec::new();
     let mut checks = Vec::new();
 
-    let (validation, logic) = validation_findings(course);
+    let (mut validation, logic) = validation_findings(course);
+    let media_cuts = media_cut_summaries(course, file_lengths);
+    for summary in &media_cuts {
+        let slide = issue_slide(course, &summary.path).map(|(number, slide)| ReportSlide {
+            id: slide.id.clone(),
+            number,
+            title: slide.title.clone(),
+        });
+        let location = format_issue_path(course, &summary.path);
+        if let Some(error) = &summary.error {
+            validation.push(ReportFinding {
+                bucket: Bucket::FixBeforePublishing,
+                source: Source::Validation,
+                check: "error".to_owned(),
+                criterion: None,
+                slide: slide.clone(),
+                location: location.clone(),
+                object: Some(summary.object.clone()),
+                path: Some(summary.path.clone()),
+                message: error.clone(),
+                fix: None,
+            });
+        }
+        if let Some(warning) = &summary.warning {
+            validation.push(ReportFinding {
+                bucket: Bucket::CheckInPreview,
+                source: Source::Validation,
+                check: "warning".to_owned(),
+                criterion: None,
+                slide,
+                location,
+                object: Some(summary.object.clone()),
+                path: Some(summary.path.clone()),
+                message: warning.clone(),
+                fix: None,
+            });
+        }
+    }
     checks.push(check(Source::Validation, "Course data", &validation));
     checks.push(check(Source::LogicGuard, "Trigger logic", &logic));
     findings.extend(validation);
@@ -497,22 +569,8 @@ pub fn course_report(
             .iter()
             .map(|s| (*s).to_owned())
             .collect(),
-        media_cuts: media_cut_summaries(course, &HashMap::new()),
+        media_cuts,
     }
-}
-
-/// [`course_report`] with the clips-with-removed-parts section filled in
-/// from the caller's real file lengths (see [`media_cut_summaries`]).
-#[must_use]
-pub fn course_report_with_file_lengths(
-    course: &Course,
-    target: LmsTestStandard,
-    test: Option<&AutopilotReport>,
-    file_lengths: &HashMap<String, Option<u64>>,
-) -> CourseReport {
-    let mut report = course_report(course, target, test);
-    report.media_cuts = media_cut_summaries(course, file_lengths);
-    report
 }
 
 impl CourseReport {
@@ -592,6 +650,12 @@ impl CourseReport {
             let _ = writeln!(out, "\n## Clips with removed parts\n");
             for summary in &self.media_cuts {
                 let _ = writeln!(out, "- {}", summary.line());
+                if let Some(error) = &summary.error {
+                    let _ = writeln!(out, "  - Error: {}", md_text(error));
+                }
+                if let Some(warning) = &summary.warning {
+                    let _ = writeln!(out, "  - Warning: {}", md_text(warning));
+                }
             }
         }
         out

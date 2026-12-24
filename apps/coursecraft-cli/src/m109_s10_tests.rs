@@ -332,6 +332,45 @@ fn m109_b6_validate_uses_real_file_length_for_cuts() {
     let text = String::from_utf8(out).expect("validate output");
     assert_eq!(code, ExitCode::FAILURE, "{text}");
     assert!(text.contains("error:"), "{text}");
+
+    // Mixed valid [500, 1000) + past-end [9000, 10000) on a 2 s WAV:
+    // validate must still warn about [9000, 10000) removing nothing.
+    let mixed = write_audio_project(
+        &dir,
+        "mixed",
+        2,
+        r#"[{"start_ms":500,"end_ms":1000},{"start_ms":9000,"end_ms":10000}]"#,
+    );
+    let mut out: Vec<u8> = Vec::new();
+    let code = run_validate(&mixed, &mut out).expect("validate mixed cuts");
+    let text = String::from_utf8(out).expect("validate mixed output");
+    assert_eq!(code, ExitCode::SUCCESS, "{text}");
+    assert!(text.contains("warning:"), "{text}");
+    assert!(text.contains("[9000, 10000)"), "{text}");
+    assert!(text.contains("removes nothing"), "{text}");
+
+    // Report Markdown on whole-clip cut [0, 5000) on a 2 s WAV: shows the
+    // error (and Fix before publishing >= 1) and never promises to render.
+    let mut out: Vec<u8> = Vec::new();
+    let args = ReportArgs {
+        standard: None,
+        seeds: 1,
+        no_test: true,
+        by_slide: false,
+        json: false,
+        out: None,
+    };
+    let _ = run_report(&whole, &args, &mut out).expect("report whole-clip cut");
+    let text = String::from_utf8(out).expect("report md output");
+    assert!(text.contains("## Fix before publishing (1)"), "{text}");
+    assert!(
+        text.contains("leave nothing of the clip to keep"),
+        "report Markdown must show the cut error: {text}"
+    );
+    assert!(
+        !text.contains("Publishing renders only"),
+        "report Markdown must not promise a render that publish refuses: {text}"
+    );
 }
 
 /// B6/F4: cut notes for a master or question-bank clip carry the object's

@@ -460,14 +460,21 @@ fn edit(job: &Job<'_>, loaded: &Loaded) -> Res<Edited> {
         media_changed |= replace_media(&mut media, item)?;
         replaced.push(item.path.clone());
     }
-    // A replaced file's clips fit the new length (the engine's
-    // `media.fit_to_file` rule), and the row says what that cleared.
+    // A replaced audio/video file's clips fit the new length (the engine's
+    // `media.fit_to_file` rule), and the row says what that cleared. Images
+    // and other non-audio/video assets have no timeline length to check.
     let mut notes: Vec<String> = Vec::new();
     for path in &replaced {
         let Some(bytes) = media.iter().find(|(name, _)| name == path) else {
             continue;
         };
-        let Some(file_ms) = coursecraft_publish::probe_media_ms_any(path, &bytes.1) else {
+        let kind = media_kind(path, &bytes.1);
+        if !matches!(kind, MediaKind::Audio | MediaKind::Video) {
+            continue;
+        }
+        let file_ms = coursecraft_publish::probe_media_ms(path, &bytes.1, kind == MediaKind::Video)
+            .or_else(|| coursecraft_publish::probe_media_ms_any(path, &bytes.1));
+        let Some(file_ms) = file_ms else {
             notes.push(format!(
                 "{path}: replaced, but its length is unknown, so removed parts and trim were not checked against it"
             ));
@@ -602,6 +609,19 @@ fn build_publish(
         .map_err(|e| e.to_string())?;
     let lookup: HashMap<&str, &Arc<[u8]>> =
         edited.media.iter().map(|(n, b)| (n.as_str(), b)).collect();
+    // Stale cuts (past the file end or outside the trim window) do not stop
+    // publish, which strips them; surface each warning in the batch row.
+    {
+        let cut_bytes = |src: &str| lookup.get(src).map(|b| Arc::clone(b));
+        let lengths = crate::file_lengths(&published_course, &cut_bytes);
+        for summary in
+            coursecraft_engine::course_report::media_cut_summaries(&published_course, &lengths)
+        {
+            if let Some(warning) = &summary.warning {
+                warnings.push(format!("{} ({}): {warning}", summary.src, summary.object));
+            }
+        }
+    }
     let media = |src: &str| {
         embedded_map
             .get(src)
@@ -730,6 +750,7 @@ fn process(
     path: &Path,
     taken: &mut HashSet<String>,
     warnings: &mut Vec<String>,
+    out: &mut impl std::io::Write,
 ) -> Res<Outcome> {
     let loaded = load(path)?;
     let edited = edit(job, &loaded)?;
@@ -743,7 +764,7 @@ fn process(
     if job.args.dry_run {
         let text = dry_run_text(&loaded, &edited);
         if !text.is_empty() {
-            println!("{}:\n{text}", path.display());
+            let _ = writeln!(out, "{}:\n{text}", path.display());
         }
         return Ok(outcome);
     }
@@ -781,22 +802,23 @@ fn result_text(outcome: &Outcome) -> String {
     }
 }
 
-fn print_table(rows: &[Row]) {
+fn print_table(rows: &[Row], out: &mut impl std::io::Write) {
     let width = rows
         .iter()
         .map(|r| r.course.chars().count())
         .max()
         .unwrap_or(6)
         .max("course".len());
-    println!("{:<width$}  result", "course");
+    let _ = writeln!(out, "{:<width$}  result", "course");
     for row in rows {
-        println!("{:<width$}  {}", row.course, result_text(&row.outcome));
+        let _ = writeln!(out, "{:<width$}  {}", row.course, result_text(&row.outcome));
         for warning in &row.warnings {
-            println!("{:<width$}  warning: {}", "", one_line(warning));
+            let _ = writeln!(out, "{:<width$}  warning: {}", "", one_line(warning));
         }
     }
     let count = |f: fn(&Outcome) -> bool| rows.iter().filter(|r| f(&r.outcome)).count();
-    println!(
+    let _ = writeln!(
+        out,
         "{} course(s): {} changed, {} no change, {} failed",
         rows.len(),
         count(|o| matches!(o, Outcome::Changed)),
@@ -808,6 +830,10 @@ fn print_table(rows: &[Row]) {
 /// `batch`: exit 0 when every course worked, 1 when any failed, an error (2)
 /// for bad arguments or an unreadable script.
 pub(crate) fn run_batch(args: &BatchArgs) -> Res<ExitCode> {
+    run_batch_to(args, &mut std::io::stdout())
+}
+
+pub(crate) fn run_batch_to(args: &BatchArgs, out: &mut impl std::io::Write) -> Res<ExitCode> {
     check_args(args)?;
     let steps: Vec<Step> =
         serde_json::from_str(&read(&args.script)?).map_err(|e| format!("script: {e}"))?;
@@ -830,7 +856,7 @@ pub(crate) fn run_batch(args: &BatchArgs) -> Res<ExitCode> {
         .map(|path| {
             let mut warnings = Vec::new();
             let outcome =
-                process(&job, path, &mut taken, &mut warnings).unwrap_or_else(Outcome::Failed);
+                process(&job, path, &mut taken, &mut warnings, out).unwrap_or_else(Outcome::Failed);
             Row {
                 course: display_name(path),
                 outcome,
@@ -838,7 +864,7 @@ pub(crate) fn run_batch(args: &BatchArgs) -> Res<ExitCode> {
             }
         })
         .collect();
-    print_table(&rows);
+    print_table(&rows, out);
     let failed = rows.iter().any(|r| matches!(r.outcome, Outcome::Failed(_)));
     Ok(if failed {
         ExitCode::FAILURE

@@ -2009,3 +2009,114 @@ fn huntm109_d_paused_seek_to_trailing_cut_end_shows_removed_frame() {
         "paused seek to a trailing cut's effective end published removed frame at {pts} ms"
     );
 }
+
+#[test]
+fn m109_b4_web_paused_held_end_seek_moves_from_plain_trim_end_and_resolves_trailing_cut() {
+    // Plain trimmed clip [0, 8000) on a 10 s file (removed_ms = []):
+    // paused seek to 8.0 s maps to 7.999 s and must move even from 8.016 s
+    // (within the 0.1 s no-op threshold).
+    let (target, held_end) =
+        crate::web_resolve_seek_secs(8.0, 10.0, true, true, 0, Some(8_000), &[]);
+    assert!((target - 7.999).abs() < 1e-9, "target={target}");
+    assert_eq!(held_end, Some(8_000));
+    assert!(
+        crate::web_seek_forces_move(8.016, target, &[], held_end),
+        "must force move from 8.016 s past plain trim end onto 7.999 s"
+    );
+    assert!(
+        crate::web_seek_moves(8.016, target, &[], held_end),
+        "web_seek_moves must be true when leaving a plain trim tail"
+    );
+    assert!(
+        crate::web_seek_forces_move(8.0, target, &[], held_end),
+        "must force move from exact trim end 8.0 s onto 7.999 s"
+    );
+    assert!(
+        !crate::web_seek_forces_move(7.999, target, &[], held_end),
+        "already at held end must not force a redundant move"
+    );
+
+    // Untrimmed clip with a trailing cut [8000, 10000) configured before the
+    // file opened (effective_end_ms = None): once duration (10 s) arrives on
+    // loadedmetadata, a paused seek to 8.0 s resolves to 7.999 s.
+    let (target_untrimmed, held_end_untrimmed) =
+        crate::web_resolve_seek_secs(8.0, 10.0, true, true, 0, None, &[(8_000, 10_000)]);
+    assert!(
+        (target_untrimmed - 7.999).abs() < 1e-9,
+        "target_untrimmed={target_untrimmed}"
+    );
+    assert_eq!(held_end_untrimmed, Some(8_000));
+}
+
+#[test]
+fn m109_b4_paused_worker_seek_resolves_untrimmed_trailing_cut_from_removed_ms() {
+    struct Frames(Vec<u64>);
+    impl crate::VideoDecoder for Frames {
+        fn duration_ms(&self) -> u64 {
+            10_000
+        }
+        fn seek(&mut self, ms: u64) -> Result<(), String> {
+            self.0.retain(|&pts| pts >= ms);
+            Ok(())
+        }
+        fn next_frame(&mut self) -> Result<Option<crate::VideoFrame>, String> {
+            if self.0.is_empty() {
+                return Ok(None);
+            }
+            let pts_ms = self.0.remove(0);
+            Ok(Some(crate::VideoFrame {
+                pts_ms,
+                width: 2,
+                height: 2,
+                rgba: vec![0; 16],
+            }))
+        }
+    }
+    struct Clock;
+    impl crate::VideoClock for Clock {
+        fn now_ms(&self) -> u64 {
+            0
+        }
+        fn sleep_ms(&self, _ms: u64) {}
+        fn on_publish(&self, _pts_ms: u64) {}
+    }
+    let frames: Vec<u64> = (0..10_000).step_by(16).collect();
+    let mut decoder = Frames(frames);
+    let shared = Arc::new(std::sync::Mutex::new(crate::WorkerState {
+        clip_effective_start_ms: 0,
+        clip_effective_end_ms: None,
+        clip_removed_ms: vec![(8_000, 10_000)],
+        ..crate::WorkerState::default()
+    }));
+    let clock = Clock;
+    let mut playing = false;
+    let mut position_ms = 0;
+    let mut last_pts = None;
+    let mut anchor_master_ms = 0;
+    let mut anchor_clock_ms = 0;
+    let mut paused_seek = None;
+    crate::apply_worker_seek(
+        &mut decoder,
+        &shared,
+        &clock,
+        10_000,
+        8_000,
+        &mut playing,
+        &mut position_ms,
+        &mut last_pts,
+        &mut anchor_master_ms,
+        &mut anchor_clock_ms,
+        &mut paused_seek,
+    );
+    let pts = shared
+        .lock()
+        .unwrap()
+        .frame
+        .as_ref()
+        .map(|f| f.pts_ms)
+        .expect("frame published");
+    assert!(
+        pts < 8_000,
+        "paused seek to untrimmed trailing cut published removed frame at {pts} ms"
+    );
+}

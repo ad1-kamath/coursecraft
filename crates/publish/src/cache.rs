@@ -361,6 +361,19 @@ fn audio_whole(job: &TranscodeJob<'_>, hit: &Encoded) -> bool {
     if !expected_ext.is_empty() && hit.ext != expected_ext {
         return false;
     }
+    if hit.ext == "m4a" {
+        use craft_audio::craft_media::isobmff;
+        let Ok(file) = isobmff::open(&hit.bytes) else {
+            return false;
+        };
+        let has_audio = file
+            .tracks
+            .iter()
+            .any(|t| t.kind == isobmff::TrackKind::Audio && !t.samples.is_empty());
+        if !has_audio || !isobmff_samples_fit(&file, hit.bytes.len() as u64) {
+            return false;
+        }
+    }
     if q.audio.channels == Channels::Mono && info.channels != 1 {
         return false;
     }
@@ -456,11 +469,32 @@ fn source_duration_ms(job: &TranscodeJob<'_>, kind: Kind) -> Option<u64> {
     }
 }
 
-/// Whether `bytes` open as a video container, which tracks carry samples,
-/// and the length its headers declare. MP4/MOV and Matroska headers only.
+/// Whether every sample in every video and audio track of an ISOBMFF file
+/// lies within `len` bytes. Faststart MP4/M4A files place `moov` at the
+/// front, so a file truncated inside `mdat` still parses `moov` cleanly
+/// unless sample byte ranges are checked against the buffer length.
+fn isobmff_samples_fit(file: &craft_audio::craft_media::isobmff::Mp4File, len: u64) -> bool {
+    use craft_audio::craft_media::isobmff::TrackKind;
+    file.tracks.iter().all(|t| {
+        !matches!(t.kind, TrackKind::Video | TrackKind::Audio)
+            || t.samples.iter().all(|s| {
+                s.offset
+                    .checked_add(u64::from(s.size))
+                    .is_some_and(|end| end <= len)
+            })
+    })
+}
+
+/// Whether `bytes` open as a video container whose sample tables fit inside
+/// `bytes`, which tracks carry samples, and the length its headers declare.
+/// MP4/MOV and Matroska headers/indices only (never decodes payloads).
 fn container_tracks(bytes: &[u8]) -> Option<(bool, bool, Option<u64>)> {
     use craft_audio::craft_media::{isobmff, matroska};
+    let len = bytes.len() as u64;
     if let Ok(file) = isobmff::open(bytes) {
+        if !isobmff_samples_fit(&file, len) {
+            return None;
+        }
         let has_video = file
             .track_of_kind(isobmff::TrackKind::Video)
             .is_some_and(|ti| {
@@ -485,6 +519,61 @@ fn container_tracks(bytes: &[u8]) -> Option<(bool, bool, Option<u64>)> {
         return Some((has_video, has_audio, duration_ms));
     }
     if let Ok(file) = matroska::open(bytes) {
+        if !file.indexed {
+            return None;
+        }
+        let mut max_sample_end_ms: Option<u64> = None;
+        for t in &file.tracks {
+            if !matches!(
+                t.kind,
+                matroska::TrackKind::Video | matroska::TrackKind::Audio
+            ) {
+                continue;
+            }
+            let (tb_num, tb_den) = t.timebase;
+            let default_dur_ms = t.default_duration_ns.unwrap_or(0) / 1_000_000;
+            for s in &t.samples {
+                if !s
+                    .offset
+                    .checked_add(u64::from(s.size))
+                    .is_some_and(|end| end <= len)
+                {
+                    return None;
+                }
+                if let Some((add_off, add_size)) = s.addition
+                    && !add_off
+                        .checked_add(u64::from(add_size))
+                        .is_some_and(|end| end <= len)
+                {
+                    return None;
+                }
+                if tb_den > 0 {
+                    let pts_ticks = u64::try_from(s.pts).unwrap_or(0);
+                    let end_ticks = pts_ticks.saturating_add(s.duration);
+                    let mut end_ms = u64::try_from(
+                        u128::from(end_ticks)
+                            .saturating_mul(u128::from(tb_num))
+                            .saturating_mul(1000)
+                            / u128::from(tb_den),
+                    )
+                    .unwrap_or(u64::MAX);
+                    if s.duration == 0 {
+                        end_ms = end_ms.saturating_add(default_dur_ms);
+                    }
+                    max_sample_end_ms =
+                        Some(max_sample_end_ms.map_or(end_ms, |prev| prev.max(end_ms)));
+                }
+            }
+        }
+        let duration_ms = file
+            .duration_ns()
+            .map(|ns| u64::try_from(u128::from(ns) / 1_000_000).unwrap_or(u64::MAX));
+        if let Some(declared_ms) = duration_ms {
+            let indexed_end_ms = max_sample_end_ms?;
+            if !duration_matches(indexed_end_ms, declared_ms) {
+                return None;
+            }
+        }
         let has_video = file.tracks.iter().any(|t| {
             t.kind == matroska::TrackKind::Video
                 && !t.samples.is_empty()
@@ -496,9 +585,6 @@ fn container_tracks(bytes: &[u8]) -> Option<(bool, bool, Option<u64>)> {
             .tracks
             .iter()
             .any(|t| t.kind == matroska::TrackKind::Audio && !t.samples.is_empty());
-        let duration_ms = file
-            .duration_ns()
-            .map(|ns| u64::try_from(u128::from(ns) / 1_000_000).unwrap_or(u64::MAX));
         return Some((has_video, has_audio, duration_ms));
     }
     None

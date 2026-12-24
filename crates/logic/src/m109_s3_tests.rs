@@ -1325,22 +1325,55 @@ mod huntm109_d_tests {
     }
 
     /// A pausing cue in the final window fires, later cues in the same
-    /// stretch do not, and the clip still ends.
+    /// stretch do not, and the clip still ends without emitting a stale
+    /// `MediaSeek` / `Pause` or leaving stale `cue_layers`.
     #[test]
     fn m109_b5_pausing_cue_in_final_window_fires_and_clip_still_ends() {
         let cues = [("a", 4800, true), ("b", 4900, false), ("c", 5000, false)];
-        let c = course(slide_with(
+        let mut triggers = cue_triggers("vid", &["a", "b", "c"]);
+        triggers.push(json!({
+            "when": { "event": "cue_reached", "object": "vid", "cue": "a" },
+            "action": { "action": "show_layer", "layer": "cue_layer" }
+        }));
+        let mut slides = slide_with(
             video_kind(true, Some((0, 5000)), &[], &cues),
             "vid",
-            cue_triggers("vid", &["a", "b", "c"]),
-        ));
+            triggers,
+        );
+        slides[0]["layers"] = json!([{
+            "id": "cue_layer",
+            "name": "Cue Layer",
+            "duration_ms": 5000,
+            "objects": []
+        }]);
+        let c = course(slides);
         let mut p = started(&c);
         media_time(&mut p, "vid", 4500.0);
         let fx = media_ended(&mut p, "vid");
         assert_eq!(cue_ids(&fx), vec!["a"], "{fx:?}");
+        assert!(
+            seek_ms(&fx, "vid").is_empty(),
+            "ending clip must not emit stale MediaSeek for final pausing cue: {fx:?}"
+        );
+        assert!(
+            !fx.contains(&Effect::Media {
+                object: "vid".into(),
+                op: MediaOp::Pause
+            }),
+            "ending clip must not emit Media::Pause for final pausing cue: {fx:?}"
+        );
         assert_eq!(var(&p, "hits"), 1.0);
         assert_eq!(var(&p, "ended"), 1.0);
         assert_eq!(p.media_state("vid"), None);
+        assert!(
+            p.state().visible_layers.contains(&"cue_layer".to_owned()),
+            "pausing cue trigger must still open its layer"
+        );
+        assert!(
+            p.state().cue_layers.is_empty(),
+            "ended video must not leave stale cue_layers: {:?}",
+            p.state().cue_layers
+        );
     }
 
     /// An end kept while the clip is held behaves as before: it applies

@@ -2604,6 +2604,89 @@ fn m109_b5_damaged_cache_entry_for_uncut_audio_is_reencoded() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// Faststart MP4 puts `ftyp` + `moov` at the front and `mdat` at the end.
+/// Truncating a cached cut `.mp4` in half leaves `moov` intact while cutting
+/// off sample data in `mdat`; `CachedTranscoder` must discard and re-encode it.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn m109_b5_truncated_faststart_mp4_cache_entry_is_reencoded() {
+    use coursecraft_video::mp4::{AudioSettings, Mp4Settings, Mp4Writer};
+    let base = std::env::temp_dir().join(format!(
+        "coursecraft-b5-truncated-faststart-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).expect("dir");
+    let source = base.join("in.mp4");
+    let mut writer = Mp4Writer::create(
+        &source,
+        Mp4Settings {
+            width: 64,
+            height: 48,
+            fps: 10,
+            audio: Some(AudioSettings {
+                sample_rate: 48_000,
+                channels: 2,
+            }),
+            video_bitrate_bps: 500_000,
+        },
+    )
+    .expect("writer");
+    for i in 0..20u64 {
+        let mut rgba = Vec::with_capacity(64 * 48 * 4);
+        let r = ((i * 12) % 255) as u8;
+        for _ in 0..64 * 48 {
+            rgba.extend_from_slice(&[r, 80, 160, 255]);
+        }
+        writer.write_audio(&[0i16; 9600], i * 100).expect("audio");
+        writer.write_frame(&rgba, i * 100).expect("frame");
+    }
+    writer.finish().expect("finish");
+    let bytes: Arc<[u8]> = Arc::from(std::fs::read(&source).expect("read").as_slice());
+
+    let mut course = minimal_course("Truncated faststart cache");
+    course.scenes[0].slides[0].objects.push(video_with(
+        "v1",
+        "clip.mp4",
+        serde_json::json!({ "cuts": [{ "start_ms": 1000, "end_ms": 2000 }] }),
+    ));
+    with_output(&mut course, Some(OutputQuality::preset(Preset::Original)));
+    let media = media_of(&[("clip.mp4", bytes.to_vec())]);
+    let cache = base.join("cache");
+
+    let first =
+        build_with(&course, &media, Some(&CachedTranscoder::new(&cache))).expect("first publish");
+    let first_clip = file(&first, "media/clip-cc.mp4").expect("rendered clip");
+    assert!(first_clip.bytes.len() > 2000, "first render is real");
+
+    // Truncate the cached faststart MP4 to half its length, leaving ftyp+moov
+    // intact while chopping off sample bytes inside mdat.
+    let mut truncated = 0usize;
+    for entry in std::fs::read_dir(&cache).expect("cache") {
+        let path = entry.expect("entry").path();
+        if path.extension().and_then(|e| e.to_str()) == Some("mp4") {
+            let full = std::fs::read(&path).expect("read cached mp4");
+            let half = full.len() / 2;
+            assert!(
+                craft_audio::craft_media::isobmff::open(&full[..half]).is_ok(),
+                "half-truncated faststart mp4 still parses moov"
+            );
+            std::fs::write(&path, &full[..half]).expect("write truncated cache entry");
+            truncated += 1;
+        }
+    }
+    assert_eq!(truncated, 1, "one cached rendered clip");
+
+    let second =
+        build_with(&course, &media, Some(&CachedTranscoder::new(&cache))).expect("second publish");
+    let second_clip = file(&second, "media/clip-cc.mp4").expect("re-encoded clip");
+    assert_eq!(
+        second_clip.bytes, first_clip.bytes,
+        "truncated faststart cache entry must be discarded and re-encoded"
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// B6/F1: a cut wholly past the real file end (3 s WAV, cut [9000, 10000))
 /// must not be silently shipped in the published course: the clip ships
 /// as it is and the stale cut is stripped. A zero-data WAV counts as an

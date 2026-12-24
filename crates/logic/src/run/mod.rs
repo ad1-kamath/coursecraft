@@ -2148,9 +2148,10 @@ impl<'c> Player<'c> {
                 None => return,
             },
         };
-        // A pausing cue's held result is ignored here: the caller still
-        // finishes the clip and fires its end after the cue.
-        let _ = self.scan_cues(object, cues, scan_at, &map, q, out).1;
+        // The clip is ending now: a pausing cue in this stretch fires and
+        // stops later cues from firing, without seeking/pausing or opening
+        // cue_layers on an already-ending video.
+        let _ = self.scan_cues(object, cues, scan_at, &map, false, q, out).1;
     }
 
     /// Process a host-reported media position. Returns whether events were
@@ -2210,7 +2211,7 @@ impl<'c> Player<'c> {
         let (queued, held) = if cues.is_empty() {
             (false, false)
         } else {
-            self.scan_cues(object, cues, scan_at, &map, q, out)
+            self.scan_cues(object, cues, scan_at, &map, true, q, out)
         };
         if ended && !held {
             if loops {
@@ -2269,13 +2270,18 @@ impl<'c> Player<'c> {
     }
 
     /// Fire the cues of `object` crossed on the way to `at_ms`. Returns whether
-    /// events were queued, and whether a pausing cue now holds the video.
+    /// events were queued, and whether a pausing cue stopped the scan.
+    /// When `allow_pause` is `false` (during `MediaEnded`), a pausing cue still
+    /// fires and halts later cues in the stretch, but does not pause/seek the
+    /// ending media or record `cue_layers`.
+    #[allow(clippy::too_many_arguments)]
     fn scan_cues(
         &mut self,
         object: &str,
         cues: &[Cue],
         at_ms: f64,
         map: &ClipMap,
+        allow_pause: bool,
         q: &mut Queue,
         out: &mut Vec<Effect>,
     ) -> (bool, bool) {
@@ -2342,20 +2348,24 @@ impl<'c> Player<'c> {
                 cue: cue.id.clone(),
             };
             if cue.pause {
-                // Stop on the cue and let its triggers run from the held state.
-                self.st
-                    .media_playback
-                    .insert(object.to_owned(), MediaPlaybackState::PausedAtCue);
-                self.st.cue_held.insert(object.to_owned(), cue.id.clone());
-                out.push(Effect::MediaSeek {
-                    object: object.to_owned(),
-                    ms: cue.at_ms_u64(),
-                });
-                out.push(Effect::Media {
-                    object: object.to_owned(),
-                    op: MediaOp::Pause,
-                });
-                self.push_cue_pause(q, event, object);
+                if allow_pause {
+                    // Stop on the cue and let its triggers run from the held state.
+                    self.st
+                        .media_playback
+                        .insert(object.to_owned(), MediaPlaybackState::PausedAtCue);
+                    self.st.cue_held.insert(object.to_owned(), cue.id.clone());
+                    out.push(Effect::MediaSeek {
+                        object: object.to_owned(),
+                        ms: cue.at_ms_u64(),
+                    });
+                    out.push(Effect::Media {
+                        object: object.to_owned(),
+                        op: MediaOp::Pause,
+                    });
+                    self.push_cue_pause(q, event, object);
+                } else {
+                    self.push(q, event);
+                }
                 self.st.cue_progress.insert(object.to_owned(), progress);
                 return (true, true);
             }

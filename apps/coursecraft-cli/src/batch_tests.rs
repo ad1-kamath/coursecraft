@@ -503,3 +503,94 @@ fn m54_i19_write_ccraft_archive_and_batch_stream_and_verify() {
         .collect();
     assert!(leftovers.is_empty(), "leftover temp files: {leftovers:?}");
 }
+
+#[test]
+fn m109_b6_batch_replace_media_png_emits_no_unknown_length_warning() {
+    let dir = scratch("m109-b6-replace-png");
+    let course = make(&dir, "logo.ccraft", &[("pic.png".to_owned(), PNG.to_vec())]);
+    let new_png = dir.join("new.png");
+    std::fs::write(&new_png, b"\x89PNG\r\n\x1a\n-replacement-png").unwrap();
+    let empty_script = script(&dir, "[]");
+
+    // 1) --dry-run
+    let mut dry = args(empty_script.clone(), vec![course.clone()]);
+    dry.dry_run = true;
+    dry.replace_media = vec![format!("pic.png={}", new_png.display())];
+    let mut dry_out = Vec::new();
+    assert!(!failed(
+        crate::batch::run_batch_to(&dry, &mut dry_out).unwrap()
+    ));
+    let dry_text = String::from_utf8(dry_out).unwrap();
+    assert!(
+        !dry_text.contains("length is unknown") && !dry_text.contains("removed parts and trim"),
+        "PNG replacement must not warn about clip length in dry-run: {dry_text}"
+    );
+
+    // 2) real --in-place run
+    let mut real = args(empty_script, vec![course]);
+    real.in_place = true;
+    real.replace_media = vec![format!("pic.png={}", new_png.display())];
+    let mut real_out = Vec::new();
+    assert!(!failed(
+        crate::batch::run_batch_to(&real, &mut real_out).unwrap()
+    ));
+    let real_text = String::from_utf8(real_out).unwrap();
+    assert!(
+        !real_text.contains("length is unknown") && !real_text.contains("removed parts and trim"),
+        "PNG replacement must not warn about clip length: {real_text}"
+    );
+}
+
+#[test]
+fn m109_b6_batch_publish_warns_about_past_end_cut_naming_clip() {
+    let dir = scratch("m109-b6-publish-past-cut");
+    let rate: u32 = 44_100;
+    let data_len = (rate * 2 * 4) as usize;
+    let mut wav = Vec::with_capacity(44 + data_len);
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data_len as u32).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes());
+    wav.extend_from_slice(&rate.to_le_bytes());
+    wav.extend_from_slice(&(rate * 4).to_le_bytes());
+    wav.extend_from_slice(&4u16.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&(data_len as u32).to_le_bytes());
+    wav.resize(44 + data_len, 0);
+
+    let course_json = r#"{"schema_version":1,"id":"past-cut","title":"Past Cut","scenes":[{"id":"sc1","title":"Scene 1","slides":[{"id":"s1","title":"Slide 1","duration_ms":10000,"objects":[{"id":"audio1","kind":{"type":"audio","src":"voice.wav","cuts":[{"start_ms":9000,"end_ms":10000}]},"frame":{"x":10,"y":10,"w":48,"h":48}}]}]}]}"#;
+    let course = Course::from_json(course_json).unwrap();
+    let archive = dir.join("past.ccraft");
+    std::fs::write(
+        &archive,
+        save_project(&course, &[("voice.wav".to_owned(), wav)]).unwrap(),
+    )
+    .unwrap();
+
+    let player_dir = dir.join("fake-player");
+    std::fs::create_dir_all(&player_dir).unwrap();
+    std::fs::write(
+        player_dir.join("index.html"),
+        "<!doctype html><html></html>",
+    )
+    .unwrap();
+    let pub_dir = dir.join("published");
+    std::fs::create_dir_all(&pub_dir).unwrap();
+
+    let mut job = args(script(&dir, "[]"), vec![archive]);
+    job.in_place = true;
+    job.publish = Some(crate::StandardArg::Web);
+    job.publish_dir = Some(pub_dir);
+    job.player = Some(player_dir);
+
+    let mut out = Vec::new();
+    assert!(!failed(crate::batch::run_batch_to(&job, &mut out).unwrap()));
+    let text = String::from_utf8(out).unwrap();
+    assert!(
+        text.contains("warning:") && text.contains("voice.wav") && text.contains("[9000, 10000)"),
+        "batch --publish must warn about the stale cut naming the clip: {text}"
+    );
+}

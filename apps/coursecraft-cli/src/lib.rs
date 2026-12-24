@@ -1033,7 +1033,7 @@ fn cut_srcs(course: &Course) -> std::collections::BTreeMap<String, bool> {
     srcs
 }
 
-fn file_lengths(
+pub(crate) fn file_lengths(
     course: &Course,
     bytes: &dyn Fn(&str) -> Option<std::sync::Arc<[u8]>>,
 ) -> FileLengths {
@@ -1928,8 +1928,8 @@ fn run_publish(
     {
         let lengths = file_lengths(&c, &disk_media_bytes(archive_media.as_ref(), course_dir));
         for summary in coursecraft_engine::course_report::media_cut_summaries(&c, &lengths) {
-            if summary.warning.is_some() {
-                eprintln!("warning: {}", summary.line());
+            if let Some(warning) = &summary.warning {
+                eprintln!("warning: {} ({}) — {warning}", summary.src, summary.path);
             }
         }
     }
