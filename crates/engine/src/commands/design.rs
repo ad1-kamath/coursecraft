@@ -113,10 +113,16 @@ fn set_crop(object: &mut Object, value: Option<CropRect>) {
     }
 }
 
-/// Undo the crop that filled a full-bleed place: only when the object still sits exactly in
-/// that place and its crop is exactly the centred cover of the whole picture.
+/// Whether a picture carries a shape mask.
+fn has_shape(object: &Object) -> bool {
+    matches!(object.kind, ObjectKind::Image { shape: Some(_), .. })
+}
+
+/// Undo the crop that filled a full-bleed place: only when the object has no shape mask,
+/// still sits exactly in that place and its crop is exactly the centred cover of the whole
+/// picture.
 fn uncrop_full_bleed(object: &mut Object, old_place: Rect, slide: Size, natural: Option<f32>) {
-    if !is_full_bleed(old_place, slide) || object.frame != old_place {
+    if has_shape(object) || !is_full_bleed(old_place, slide) || object.frame != old_place {
         return;
     }
     let (Some(crop), Some(natural), Some(ratio)) =
@@ -131,6 +137,9 @@ fn uncrop_full_bleed(object: &mut Object, old_place: Rect, slide: Size, natural:
 
 /// Move a picture or video into `place`. Returns whether it is a picture in a full-bleed
 /// place whose proportions are unknown, so it could only be fitted inside.
+///
+/// A picture that already carries an author crop or shape mask is never recropped or
+/// reshaped; it is fitted inside `place` instead.
 pub(super) fn place_media(
     object: &mut Object,
     place: Rect,
@@ -138,7 +147,11 @@ pub(super) fn place_media(
     natural: Option<f32>,
 ) -> bool {
     let is_picture = matches!(object.kind, ObjectKind::Image { .. });
-    if !is_picture || !is_full_bleed(place, slide) {
+    if !is_picture
+        || !is_full_bleed(place, slide)
+        || used_crop(object).is_some()
+        || has_shape(object)
+    {
         let frame = fitted_frame(object, place);
         object.set_frame_moving_states(frame);
         return false;
@@ -166,6 +179,24 @@ pub(super) fn place_media(
             true
         }
     }
+}
+
+/// Place a newly filled picture or video whose natural proportions are `natural`.
+/// When the picture already carries a crop or shape mask, fit its visible proportions
+/// inside `place` without touching its crop or shape.
+pub(super) fn place_filled_media(object: &mut Object, place: Rect, slide: Size, natural: f32) {
+    if matches!(object.kind, ObjectKind::Image { .. })
+        && (used_crop(object).is_some() || has_shape(object))
+    {
+        let visible = match used_crop(object) {
+            Some(c) => natural * (c.w / c.h),
+            None => natural,
+        };
+        let frame = fit_inside(place, visible);
+        object.set_frame_moving_states(frame);
+        return;
+    }
+    place_media(object, place, slide, Some(natural));
 }
 
 /// Text formatting set on the whole text is the box's and gives way to the new place's;
@@ -459,6 +490,35 @@ pub(super) fn slide_set_design(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(json!({ "slides": out }))
 }
 
+#[cfg(test)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct DesignFitWork {
+    pub(crate) slides_copied: usize,
+    pub(crate) masters_copied: usize,
+    pub(crate) layouts_built: usize,
+}
+
+#[cfg(test)]
+thread_local! {
+    static DESIGN_FIT_WORK: std::cell::Cell<DesignFitWork> = const {
+        std::cell::Cell::new(DesignFitWork {
+            slides_copied: 0,
+            masters_copied: 0,
+            layouts_built: 0,
+        })
+    };
+}
+
+#[cfg(test)]
+pub(crate) fn reset_design_fit_work() {
+    DESIGN_FIT_WORK.set(DesignFitWork::default());
+}
+
+#[cfg(test)]
+pub(crate) fn design_fit_work() -> DesignFitWork {
+    DESIGN_FIT_WORK.get()
+}
+
 /// Read-only: what one design, or every design, would do with a slide.
 pub(super) fn slide_design_fit(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "slide.design_fit";
@@ -468,16 +528,37 @@ pub(super) fn slide_design_fit(s: &mut Session, p: &Json) -> Result<Json> {
         .course
         .play_slide(&sid)
         .ok_or_else(|| EngineError::NotFound(format!("slide {sid:?} does not exist")))?;
-    // A built-in design the course does not have yet is judged on a copy of the course.
+    // A built-in design the course already has is judged straight on `&s.course`; a missing
+    // one uses a minimal course shell with no scenes, banks or templates cloned.
     let mut preview: Option<Course> = None;
     let mut asked: Option<(String, String)> = None;
     if let Some(name) = &design {
         match builtin_designs::requested(C, name)? {
             Some(b) => {
-                let mut copy = s.course.clone();
-                let layout = builtin_designs::ensure(&mut copy, b, slide.master.as_deref());
-                preview = Some(copy);
-                asked = Some((name.clone(), layout));
+                if let Some(layout) =
+                    builtin_designs::existing_layout(&s.course, b, slide.master.as_deref())
+                {
+                    asked = Some((name.clone(), layout));
+                } else {
+                    let (shell, layout, copied_masters) =
+                        builtin_designs::preview_for_fit(&s.course, slide, b);
+                    #[cfg(test)]
+                    DESIGN_FIT_WORK.with(|cell| {
+                        let mut w = cell.get();
+                        let slides_in_shell =
+                            shell.scenes.iter().map(|sc| sc.slides.len()).sum::<usize>()
+                                + shell.banks.iter().map(|bk| bk.slides.len()).sum::<usize>()
+                                + shell.templates.len();
+                        w.slides_copied += slides_in_shell;
+                        w.masters_copied += copied_masters;
+                        w.layouts_built += 1;
+                        cell.set(w);
+                    });
+                    #[cfg(not(test))]
+                    let _ = copied_masters;
+                    preview = Some(shell);
+                    asked = Some((name.clone(), layout));
+                }
             }
             None => {
                 layout_param(C, &s.course, name)?;

@@ -11,9 +11,9 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use coursecraft_course::{
-    ContentKind, Course, Object, ObjectKind, PlaceholderKind, Shortfall, Slide,
+    ContentKind, Course, Object, ObjectKind, PlaceholderKind, Shortfall, Slide, builtin_design_key,
 };
-use coursecraft_engine::{builtin_design_key, builtin_design_list, builtin_design_probe};
+use coursecraft_engine::{builtin_design_list, builtin_design_probe};
 use coursecraft_render::{DrawItem, Highlight, Palette, SlideTransform, paint, palette};
 use egui::{
     Align2, Color32, CornerRadius, Event, FontId, Id, Key, Modifiers, Order, Pos2, Rect, Sense,

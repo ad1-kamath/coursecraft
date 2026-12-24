@@ -701,8 +701,26 @@ pub(super) fn slide_paste(s: &mut Session, p: &Json) -> Result<Json> {
     let was_valid = s.is_playable();
     let scene: Option<String> = opt(C, p, "scene")?;
     let after: Option<String> = opt(C, p, "after")?;
-    let source: Slide = req(C, p, "slide")?;
+    let mut source: Slide = req(C, p, "slide")?;
     let old_id = source.id.clone();
+    if let Some(mid) = source.master.clone()
+        && s.course.master(&mid).is_none()
+    {
+        if let Some(design) = super::builtin_designs::design_of(&mid) {
+            let ensured = super::builtin_designs::ensure(&mut s.course, design, None);
+            source.master = Some(ensured);
+        } else {
+            source.master = None;
+            source.hide_master_graphics = false;
+            source.hidden_placeholders.clear();
+            for obj in &mut source.objects {
+                obj.place = None;
+            }
+            if source.question.is_none() && source.title_from_slide == Some(true) {
+                source.title_from_slide = None;
+            }
+        }
+    }
     let source_followed = s.course.master(&old_id).is_none()
         && s.course.slide_has_title_source(&source)
         && s.course.slide_follows_title_box(&source);
@@ -2115,9 +2133,10 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
         *paragraphs = vec![first.clone(); text.split('\n').count()];
     }
     let slide_size = s.course.slide_size;
+    let insert_at = super::builtin_designs::insert_index_for_place(&s.course, &sid, &phid);
     let follow_before = TitleFollowBefore::capture(&s.course, &sid);
     let slide = slide_mut(s, &sid)?;
-    slide.objects.push(Object {
+    let mut filled = Object {
         former_group: None,
         place: (id != phid).then(|| phid.clone()),
         button_set: None,
@@ -2149,13 +2168,14 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
         locked: false,
         editor_hidden: false,
         stretch: false,
-    });
-    if ratio.is_some()
-        && let Some(object) = slide.objects.last_mut()
-    {
-        super::design::place_media(object, placeholder.frame, slide_size, ratio);
+    };
+    if let Some(ratio) = ratio {
+        super::design::place_filled_media(&mut filled, placeholder.frame, slide_size, ratio);
     }
-    super::builtin_designs::order_by_places(&mut s.course, &sid);
+    match insert_at {
+        Some(at) if at <= slide.objects.len() => slide.objects.insert(at, filled),
+        _ => slide.objects.push(filled),
+    }
     if let Some(follow) = follow_before {
         follow.apply(&mut s.course, &sid, &phid);
     }
@@ -2336,6 +2356,7 @@ pub(crate) fn propagate_master_placeholder_edits(before: &Course, after: &mut Co
         .iter()
         .flat_map(|scene| scene.slides.iter())
         .chain(after.banks.iter().flat_map(|bank| bank.slides.iter()))
+        .chain(after.templates.iter())
         .filter_map(|slide| {
             let masters = after.slide_masters(slide);
             if masters.is_empty() {
@@ -2368,6 +2389,7 @@ pub(crate) fn propagate_master_placeholder_edits(before: &Course, after: &mut Co
     for id in slide_updates.keys() {
         let Some(mut copy) = after
             .play_slide(id)
+            .or_else(|| after.templates.iter().find(|t| t.id == *id))
             .filter(|s| {
                 s.question.as_ref().is_some_and(|q| {
                     q.layout_prompt_frame.is_some()
@@ -2381,8 +2403,17 @@ pub(crate) fn propagate_master_placeholder_edits(before: &Course, after: &mut Co
             continue;
         };
         after.fit_question_to_layout(&mut copy, false);
+        let target_question = if let Some(s) = after.play_slide_mut(id) {
+            s.question.as_mut()
+        } else {
+            after
+                .templates
+                .iter_mut()
+                .find(|t| t.id == *id)
+                .and_then(|s| s.question.as_mut())
+        };
         if let Some(updated) = copy.question
-            && let Some(q) = after.play_slide_mut(id).and_then(|s| s.question.as_mut())
+            && let Some(q) = target_question
         {
             if q.layout_prompt_frame.is_some() {
                 q.layout_prompt_frame = updated.layout_prompt_frame;
@@ -2407,6 +2438,7 @@ pub(crate) fn propagate_master_placeholder_edits(before: &Course, after: &mut Co
         .iter_mut()
         .flat_map(|scene| scene.slides.iter_mut())
         .chain(banks)
+        .chain(after.templates.iter_mut())
     {
         let Some(indices) = slide_updates.get(&slide.id) else {
             continue;

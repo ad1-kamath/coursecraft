@@ -40,8 +40,8 @@ use crate::delta::{
     slide_at, slide_at_mut,
 };
 pub use commands::{
-    BuiltinDesignInfo, apply_count as feedback_apply_count, apply_theme, builtin_design_key,
-    builtin_design_list, builtin_design_probe, registry,
+    BuiltinDesignInfo, apply_count as feedback_apply_count, apply_theme, builtin_design_list,
+    builtin_design_probe, registry,
 };
 
 /// Undo steps kept per session.

@@ -14,6 +14,8 @@ mod comments;
 mod course;
 mod csv_import;
 mod design;
+#[cfg(test)]
+pub(crate) use design::{design_fit_work, reset_design_fit_work};
 mod feedback_layouts;
 pub use feedback_layouts::apply_count;
 mod icon;
@@ -39,7 +41,7 @@ use question::{
 pub(crate) use state_checks::validate_state_def;
 mod slide;
 pub use builtin_designs::{
-    BuiltinDesignInfo, apply_theme, builtin_design_key, builtin_design_list, builtin_design_probe,
+    BuiltinDesignInfo, apply_theme, builtin_design_list, builtin_design_probe,
 };
 pub(crate) use slide::{blank_master, build_standard_layouts, propagate_master_placeholder_edits};
 mod spotlight;

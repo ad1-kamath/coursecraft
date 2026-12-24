@@ -67,7 +67,10 @@ pub use clip_map::{ClipMap, MediaRange};
 pub use connector_route::{
     CONNECTOR_MIN_LEAD, connector_site, connector_site_direction, route_connector,
 };
-pub use design::{Assignment, ContentKind, Fit, Shortfall, design_fit};
+pub use design::{
+    Assignment, BUILTIN_DESIGN_KEYS, ContentKind, Fit, Shortfall, builtin_design_key, design_fit,
+    is_builtin_design_id_for,
+};
 pub use effects::{
     DISTANCE_RANGE, EFFECTS, EMPHASIS, EffectCategory, EffectDef, EffectOptionDef, EmphasisDef,
     FALLBACK_EFFECT, FALLBACK_EMPHASIS, OPTION_FIELDS, SPOTLIGHT_EFFECTS, SpotlightEffectDef,

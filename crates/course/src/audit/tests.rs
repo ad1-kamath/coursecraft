@@ -510,8 +510,10 @@ fn a_transparent_shape_changes_nothing() {
 
 #[test]
 fn a_fully_covered_text_over_an_image_is_unknown_not_a_guess() {
-    let mut course = empty_course();
-    slide(&mut course).objects.push(object(
+    // An opaque solid shape between the image and the text hides the image completely,
+    // so white text on an opaque black card is known-good (no false contrast-unknown).
+    let mut covered = empty_course();
+    slide(&mut covered).objects.push(object(
         "img",
         ObjectKind::Image {
             zoomable: false,
@@ -529,13 +531,47 @@ fn a_fully_covered_text_over_an_image_is_unknown_not_a_guess() {
         },
         (0.0, 0.0, 400.0, 100.0),
     ));
-    slide(&mut course)
+    slide(&mut covered)
         .objects
         .push(shape("back", "#000000", (0.0, 0.0, 400.0, 100.0)));
-    slide(&mut course)
+    slide(&mut covered)
         .objects
         .push(text("t", "White", 20.0, "#FFFFFF"));
-    let findings = findings(&course);
+    let covered_findings = findings(&covered);
+    assert!(
+        !covered_findings
+            .iter()
+            .any(|f| f.check == "contrast-unknown")
+    );
+    assert!(!covered_findings.iter().any(|f| f.check == "contrast"));
+
+    // With a translucent scrim (not opaque), the image still shows through -> unknown.
+    let mut translucent = empty_course();
+    slide(&mut translucent).objects.push(object(
+        "img",
+        ObjectKind::Image {
+            zoomable: false,
+            adjust: None,
+            reflection: None,
+            soft_edge: None,
+            effect_3d: None,
+            frame: None,
+            src: "photo.png".to_owned(),
+            alt: "A photo".to_owned(),
+            crop: None,
+            outline: None,
+            shape: None,
+            compression: None,
+        },
+        (0.0, 0.0, 400.0, 100.0),
+    ));
+    slide(&mut translucent)
+        .objects
+        .push(shape("back", "#00000080", (0.0, 0.0, 400.0, 100.0)));
+    slide(&mut translucent)
+        .objects
+        .push(text("t", "White", 20.0, "#FFFFFF"));
+    let findings = findings(&translucent);
     assert!(findings.iter().any(|f| f.check == "contrast-unknown"));
     assert!(!findings.iter().any(|f| f.check == "contrast"));
 }

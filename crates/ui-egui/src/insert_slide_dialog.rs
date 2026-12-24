@@ -297,7 +297,7 @@ pub(crate) fn build_catalog(editor: &Editor) -> Vec<Tile> {
         let mut listed = BTreeSet::new();
         for (layout_id, layout_title) in group.layouts {
             if family.as_deref() == Some(master_id.as_str())
-                && coursecraft_engine::builtin_design_key(&layout_id)
+                && coursecraft_course::builtin_design_key(&layout_id)
                     .is_some_and(|key| listed.insert(key))
             {
                 continue;

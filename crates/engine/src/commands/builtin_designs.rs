@@ -3,7 +3,8 @@
 //! course when it is first used (see `docs/spec/course-model.md`, Built-in designs).
 
 use coursecraft_course::{
-    Course, Object, PlaceholderKind, RecolorError, Slide, Theme, ThemeReport,
+    BUILTIN_DESIGN_KEYS, Course, Object, ObjectKind, PlaceholderKind, PlayerSettings, RecolorError,
+    SCHEMA_VERSION, Slide, Theme, ThemeReport, builtin_design_key, is_builtin_design_id_for,
     language_is_right_to_left,
 };
 use serde_json::{Value as Json, json};
@@ -178,6 +179,31 @@ pub(super) const DESIGNS: [BuiltinDesign; 20] = [
     },
 ];
 
+const _: () = {
+    const fn same_bytes(a: &[u8], b: &[u8]) -> bool {
+        if a.len() != b.len() {
+            return false;
+        }
+        let mut i = 0;
+        while i < a.len() {
+            if a[i] != b[i] {
+                return false;
+            }
+            i += 1;
+        }
+        true
+    }
+    assert!(DESIGNS.len() == BUILTIN_DESIGN_KEYS.len());
+    let mut i = 0;
+    while i < DESIGNS.len() {
+        assert!(same_bytes(
+            DESIGNS[i].key.as_bytes(),
+            BUILTIN_DESIGN_KEYS[i].as_bytes()
+        ));
+        i += 1;
+    }
+};
+
 /// The prefix a command's `design` or `layout` uses for a built-in design.
 pub(super) const PREFIX: &str = "builtin:";
 
@@ -205,16 +231,94 @@ pub(super) fn requested(cmd: &str, name: &str) -> Result<Option<&'static Builtin
 
 /// Whether `id` marks the layout of design `key`: `design-<key>` or `design-<key>-<n>`.
 fn is_design_id(id: &str, key: &str) -> bool {
-    let Some(rest) = id
-        .strip_prefix("design-")
-        .and_then(|rest| rest.strip_prefix(key))
-    else {
-        return false;
+    is_builtin_design_id_for(id, key)
+}
+
+/// The existing layout id of `design` under the top-level master for `master`, if any.
+pub(super) fn existing_layout(
+    course: &Course,
+    design: &BuiltinDesign,
+    master: Option<&str>,
+) -> Option<String> {
+    let parent = top_master(course, master)?;
+    course
+        .layouts_of(&parent)
+        .find(|l| is_design_id(&l.id, design.key))
+        .map(|l| l.id.clone())
+}
+
+/// A minimal course shell for read-only `slide.design_fit` on a built-in design that is not
+/// yet in `course`: carries only `slide`'s master chain, the layout's parent stub, and the
+/// built layout, with no scenes, banks or templates cloned.
+pub(super) fn preview_for_fit(
+    course: &Course,
+    slide: &Slide,
+    design: &BuiltinDesign,
+) -> (Course, String, usize) {
+    let mut masters: Vec<Slide> = slide
+        .master
+        .as_deref()
+        .map(|id| course.master_chain(id).into_iter().cloned().collect())
+        .unwrap_or_default();
+    let copied_masters = masters.len();
+    let parent = top_master(course, slide.master.as_deref()).unwrap_or_else(|| {
+        let taken = masters.iter().map(|m| m.id.as_str());
+        fresh_id("master", taken)
+    });
+    if !masters.iter().any(|m| m.id == parent) {
+        masters.push(blank_master(parent.clone(), "Master 1".to_owned(), None));
+    }
+    let base = format!("design-{}", design.key);
+    let id = std::iter::once(base.clone())
+        .chain((2u64..).map(|n| format!("{base}-{n}")))
+        .find(|candidate| !masters.iter().any(|m| m.id == *candidate))
+        .unwrap_or(base);
+    let layout = build_layout(course, design, id.clone(), parent, right_to_left(course));
+    masters.push(layout);
+    let has_blank_box = slide.objects.iter().any(|o| {
+        matches!(
+            &o.kind,
+            ObjectKind::Text {
+                text,
+                outline: None,
+                fill: None,
+                ..
+            } if text.trim().is_empty()
+        )
+    });
+    let comments = if has_blank_box {
+        course.comments.clone()
+    } else {
+        Vec::new()
     };
-    rest.is_empty()
-        || rest
-            .strip_prefix('-')
-            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    let shell = Course {
+        schema_version: SCHEMA_VERSION,
+        build_id: None,
+        id: String::new(),
+        title: String::new(),
+        slide_size: course.slide_size,
+        theme: course.theme.clone(),
+        variables: Vec::new(),
+        scenes: Vec::new(),
+        masters,
+        templates: Vec::new(),
+        feedback_layouts: None,
+        banks: Vec::new(),
+        start_slide: None,
+        quiz: None,
+        tracking: Default::default(),
+        player: PlayerSettings::default(),
+        language: course.language.clone(),
+        strings: std::collections::BTreeMap::new(),
+        fonts: Vec::new(),
+        background_audio: None,
+        glossary: Vec::new(),
+        editor: Default::default(),
+        resources: Vec::new(),
+        text_styles: course.text_styles.clone(),
+        comments,
+    };
+    (shell, id, copied_masters)
 }
 
 /// The top-level master a design goes under for a slide naming `master`: that master, or
@@ -319,8 +423,9 @@ pub fn apply_theme(
 }
 
 /// The design a layout id names, however numbered.
-fn design_of(id: &str) -> Option<&'static BuiltinDesign> {
-    DESIGNS.iter().find(|d| is_design_id(id, d.key))
+pub(super) fn design_of(id: &str) -> Option<&'static BuiltinDesign> {
+    let key = builtin_design_key(id)?;
+    DESIGNS.iter().find(|d| d.key == key)
 }
 
 /// Draw again every layout that still equals what its builder drew for `old`'s theme, and
@@ -361,8 +466,142 @@ fn redraw_designs(old: &Course, mapped: &mut Course) {
     propagate_master_placeholder_edits(&snapshot, mapped);
 }
 
+/// Where a newly filled placeholder `phid` goes on a built-in design slide: just before the
+/// first existing ungrouped filler with a later place, or at the end when there is none.
+pub(super) fn insert_index_for_place(course: &Course, slide_id: &str, phid: &str) -> Option<usize> {
+    let slide = course.play_slide(slide_id)?;
+    let layout = slide
+        .master
+        .as_deref()
+        .filter(|id| design_of(id).is_some())
+        .and_then(|id| course.master(id))?;
+    let places: Vec<(&Object, PlaceholderKind)> = layout
+        .objects
+        .iter()
+        .filter_map(|p| Some((p, p.placeholder?)))
+        .collect();
+    let new_rank = places.iter().position(|(p, _)| p.id == phid)?;
+    let rank: std::collections::HashMap<&str, usize> = places
+        .iter()
+        .enumerate()
+        .filter_map(|(i, (p, kind))| {
+            let filler = slide.place_filler(&p.id, *kind)?;
+            filler.group.is_none().then_some((filler.id.as_str(), i))
+        })
+        .collect();
+    slide
+        .objects
+        .iter()
+        .position(|o| rank.get(o.id.as_str()).is_some_and(|&r| r > new_rank))
+}
+
+/// Reorder one contiguous ungrouped segment so place fillers follow `rank` without changing
+/// any free object's stack position relative to any picture. When reading order cannot be
+/// had without that, reading order gives way.
+fn order_ungrouped_segment(
+    segment: &mut [Object],
+    rank: &std::collections::HashMap<String, usize>,
+) {
+    let mut prev: Option<usize> = None;
+    let mut already_ordered = true;
+    for o in segment.iter() {
+        if let Some(&r) = rank.get(&o.id) {
+            if prev.is_some_and(|p| p > r) {
+                already_ordered = false;
+                break;
+            }
+            prev = Some(r);
+        }
+    }
+    if already_ordered {
+        return;
+    }
+
+    let is_picture = |o: &Object| matches!(o.kind, ObjectKind::Image { .. });
+    let items: Vec<Object> = segment.to_vec();
+    let mut backbone: Vec<Object> = Vec::with_capacity(items.len());
+    let mut others: Vec<(usize, usize, usize, Object)> = Vec::new();
+    let mut free_seen = 0usize;
+    for (orig_pos, obj) in items.into_iter().enumerate() {
+        match rank.get(&obj.id) {
+            None => {
+                free_seen += 1;
+                backbone.push(obj);
+            }
+            Some(_) if is_picture(&obj) => {
+                backbone.push(obj);
+            }
+            Some(&r) => {
+                others.push((r, orig_pos, free_seen, obj));
+            }
+        }
+    }
+
+    // Sort contiguous runs of picture fillers between free objects so pictures never cross
+    // any free object.
+    let mut i = 0;
+    while i < backbone.len() {
+        if !rank.contains_key(&backbone[i].id) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < backbone.len() && rank.contains_key(&backbone[i].id) {
+            i += 1;
+        }
+        if let Some(run) = backbone.get_mut(start..i) {
+            run.sort_by_key(|o| rank.get(&o.id).copied());
+        }
+    }
+
+    others.sort_by_key(|(r, orig_pos, _, _)| (*r, *orig_pos));
+    let mut target_free = vec![0usize; others.len()];
+    let mut min_free = usize::MAX;
+    for k in (0..others.len()).rev() {
+        min_free = min_free.min(others[k].2);
+        target_free[k] = min_free;
+    }
+
+    let mut cur = backbone;
+    for ((r, _, _, obj), want_free) in others.into_iter().zip(target_free) {
+        let lo = cur
+            .iter()
+            .rposition(|o| rank.get(&o.id).is_some_and(|&cr| cr < r))
+            .map_or(0, |idx| idx + 1);
+        let hi = cur
+            .iter()
+            .position(|o| rank.get(&o.id).is_some_and(|&cr| cr > r))
+            .unwrap_or(cur.len());
+        let (a, b) = if lo <= hi { (lo, hi) } else { (hi, lo) };
+        let mut best_idx = a;
+        let mut best_dist = usize::MAX;
+        let mut free_before = cur.get(..a).map_or(0, |prefix| {
+            prefix.iter().filter(|o| !rank.contains_key(&o.id)).count()
+        });
+        for idx in a..=b {
+            let dist = free_before.abs_diff(want_free);
+            if dist < best_dist {
+                best_dist = dist;
+                best_idx = idx;
+            }
+            if let Some(next_obj) = cur.get(idx)
+                && !rank.contains_key(&next_obj.id)
+            {
+                free_before += 1;
+            }
+        }
+        cur.insert(best_idx, obj);
+    }
+
+    for (dst, src) in segment.iter_mut().zip(cur) {
+        *dst = src;
+    }
+}
+
 /// Put the objects that fill places of a built-in design in the design's order, which is the
-/// order they are read and tabbed. Objects that fill no place keep where they are.
+/// order they are read and tabbed. Grouped objects never move, and free objects never change
+/// their place in the stack relative to any picture; when reading order cannot be had without
+/// that, reading order gives way.
 pub(super) fn order_by_places(course: &mut Course, slide_id: &str) {
     let Some(slide) = course.play_slide(slide_id) else {
         return;
@@ -380,27 +619,32 @@ pub(super) fn order_by_places(course: &mut Course, slide_id: &str) {
         .iter()
         .filter_map(|p| Some((p, p.placeholder?)))
         .enumerate()
-        .filter_map(|(i, (p, kind))| Some((slide.place_filler(&p.id, kind)?.id.clone(), i)))
+        .filter_map(|(i, (p, kind))| {
+            let filler = slide.place_filler(&p.id, kind)?;
+            filler.group.is_none().then_some((filler.id.clone(), i))
+        })
         .collect();
+    if rank.len() < 2 {
+        return;
+    }
     let Some(slide) = course.play_slide_mut(slide_id) else {
         return;
     };
-    let slots: Vec<usize> = slide
-        .objects
-        .iter()
-        .enumerate()
-        .filter(|(_, o)| rank.contains_key(&o.id))
-        .map(|(i, _)| i)
-        .collect();
-    let mut fillers: Vec<Object> = slots
-        .iter()
-        .filter_map(|&i| slide.objects.get(i).cloned())
-        .collect();
-    fillers.sort_by_key(|o| rank.get(&o.id).copied());
-    for (slot, object) in slots.into_iter().zip(fillers) {
-        if let Some(target) = slide.objects.get_mut(slot) {
-            *target = object;
+    let mut start = 0;
+    while start < slide.objects.len() {
+        if slide.objects.get(start).is_some_and(|o| o.group.is_some()) {
+            start += 1;
+            continue;
         }
+        let mut end = start + 1;
+        while end < slide.objects.len() && slide.objects.get(end).is_some_and(|o| o.group.is_none())
+        {
+            end += 1;
+        }
+        if let Some(segment) = slide.objects.get_mut(start..end) {
+            order_ungrouped_segment(segment, &rank);
+        }
+        start = end;
     }
 }
 
@@ -466,12 +710,6 @@ pub fn builtin_design_probe(
         .map(|design| (design.key, ensure(&mut probe, design, master)))
         .collect();
     (probe, ids)
-}
-
-/// The key of the built-in design whose layout `id` is, however numbered.
-#[must_use]
-pub fn builtin_design_key(id: &str) -> Option<&'static str> {
-    design_of(id).map(|d| d.key)
 }
 
 /// `design.list`: every built-in design, with how many places of each kind it has.

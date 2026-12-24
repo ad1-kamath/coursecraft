@@ -389,7 +389,7 @@ impl<'a> Canvas<'a> {
                 h: (f.h * s).min(self.page.1 - y).max(f32::MIN_POSITIVE),
             };
             if let ObjectKind::Text { style, .. } = &mut object.kind {
-                style.size = (style.size * s).clamp(1.0, 1000.0);
+                style.size = (style.size * s).clamp(1.0, coursecraft_course::MAX_TEXT_SIZE);
                 if let Some(i) = style.insets.as_mut() {
                     for v in [&mut i.left, &mut i.top, &mut i.right, &mut i.bottom] {
                         *v = (*v * s).clamp(0.0, 100_000.0);

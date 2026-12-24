@@ -15,6 +15,53 @@ use crate::{
     language_is_right_to_left,
 };
 
+/// The twenty built-in slide design keys, in gallery order. None ends in `-<digits>`.
+pub const BUILTIN_DESIGN_KEYS: [&str; 20] = [
+    "cover-block",
+    "cover-band",
+    "cover-type",
+    "section-fill",
+    "section-number",
+    "margin-title",
+    "text-panel",
+    "two-cards",
+    "three-cards",
+    "two-columns",
+    "compare",
+    "picture-edge",
+    "picture-top",
+    "picture-full",
+    "picture-pair",
+    "quote",
+    "big-number",
+    "steps-three",
+    "steps-four",
+    "closing",
+];
+
+/// Whether `id` marks the layout of built-in design `key`: `design-<key>` or `design-<key>-<n>`.
+#[must_use]
+pub fn is_builtin_design_id_for(id: &str, key: &str) -> bool {
+    let Some(rest) = id
+        .strip_prefix("design-")
+        .and_then(|rest| rest.strip_prefix(key))
+    else {
+        return false;
+    };
+    rest.is_empty()
+        || rest
+            .strip_prefix('-')
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// The built-in design key named by layout id `id`, if any.
+#[must_use]
+pub fn builtin_design_key(id: &str) -> Option<&'static str> {
+    BUILTIN_DESIGN_KEYS
+        .into_iter()
+        .find(|&key| is_builtin_design_id_for(id, key))
+}
+
 impl Course {
     /// The places a slide on master or layout `master` can use, bottom first: the parent's
     /// then the layout's, a layout's place replacing its parent's of the same id. The
@@ -252,14 +299,15 @@ fn title_of<'a>(
         .filter(|o| matches!(o.kind, ObjectKind::Text { .. }))
         .collect();
     let find = |test: &dyn Fn(&Object) -> bool| texts.iter().copied().find(|o| test(o));
-    let current = slide.master.as_deref().and_then(|master| {
+    let current_title_place = slide.master.as_deref().and_then(|master| {
         course
             .design_places(master)
             .into_iter()
             .rev()
             .find(|p| p.placeholder == Some(PlaceholderKind::Title) && !p.editor_hidden)
-            .and_then(|p| slide.place_filler(&p.id, PlaceholderKind::Title))
     });
+    let current =
+        current_title_place.and_then(|p| slide.place_filler(&p.id, PlaceholderKind::Title));
     let name = slide.title.trim();
     current
         .and_then(|c| find(&|o| o.id == c.id))
@@ -274,7 +322,7 @@ fn title_of<'a>(
         .or_else(|| find(&|o| o.name.trim().eq_ignore_ascii_case("title")))
         .or_else(|| find(&|o| new_title_place.is_some_and(|p| o.id == p)))
         .or_else(|| {
-            if !free {
+            if !free && current_title_place.is_some() {
                 return None;
             }
             let heading = find(&|o| {
@@ -300,7 +348,7 @@ fn title_of<'a>(
 
 /// Whether layout `id` is a built-in slide design, whose places are declared in reading order.
 fn is_design_layout(id: &str) -> bool {
-    id.starts_with("design-")
+    builtin_design_key(id).is_some()
 }
 
 /// Places of a built-in design that take other text only when nothing else is left.

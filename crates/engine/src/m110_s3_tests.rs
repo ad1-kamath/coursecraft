@@ -448,3 +448,252 @@ fn m110_s3_the_list_counts_each_designs_places_and_changes_nothing() {
     assert_eq!(list[7]["places"]["title"], 1);
     assert_eq!(json_of(&s), before);
 }
+
+#[test]
+fn m110_s3_audit_master_opaque_card_shapes_gradient_and_questions() {
+    use coursecraft_course::{AuditSeverity, ContrastStatus, Course, check_selection_contrast};
+
+    // Case A: opaque white card over a master background image resolves cleanly for both
+    // readable text (no false alarm) and unreadable text (error caught).
+    let card_over_image = Course::from_json(
+        &json!({
+            "schema_version": 1, "id": "c", "title": "C",
+            "slide_size": { "w": 1280, "h": 720 },
+            "masters": [{
+                "id": "m", "title": "Master", "duration_ms": 3000,
+                "objects": [{
+                    "id": "bg-pic", "decorative": true,
+                    "frame": { "x": 0, "y": 0, "w": 1280, "h": 720 },
+                    "kind": { "type": "image", "src": "media/bg.jpg", "alt": "" }
+                }]
+            }],
+            "scenes": [{
+                "id": "s1", "title": "Scene",
+                "slides": [{
+                    "id": "slide1", "title": "Slide", "duration_ms": 3000, "master": "m",
+                    "objects": [
+                        {
+                            "id": "card", "decorative": true,
+                            "frame": { "x": 100, "y": 100, "w": 600, "h": 400 },
+                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#FFFFFF" }
+                        },
+                        {
+                            "id": "good-text",
+                            "frame": { "x": 120, "y": 120, "w": 400, "h": 60 },
+                            "kind": { "type": "text", "text": "Readable", "style": { "color": "#111111", "size": 24 } }
+                        },
+                        {
+                            "id": "bad-text",
+                            "frame": { "x": 120, "y": 220, "w": 400, "h": 60 },
+                            "kind": { "type": "text", "text": "Unreadable", "style": { "color": "#EEEEEE", "size": 24 } }
+                        }
+                    ]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("course");
+    let findings_a = card_over_image.audit().findings;
+    assert!(
+        !findings_a
+            .iter()
+            .any(|f| f.object.as_deref() == Some("good-text") && f.check.contains("contrast")),
+        "readable text on opaque card over master image must have no contrast finding: {findings_a:?}"
+    );
+    assert!(
+        findings_a.iter().any(|f| {
+            f.object.as_deref() == Some("bad-text")
+                && f.check == "contrast"
+                && f.severity == AuditSeverity::Error
+        }),
+        "unreadable text on opaque card over master image must fail contrast: {findings_a:?}"
+    );
+    let sl_a = card_over_image.slide("slide1").expect("slide");
+    assert_eq!(
+        check_selection_contrast(&card_over_image, sl_a, "good-text").status,
+        ContrastStatus::Pass
+    );
+    assert_eq!(
+        check_selection_contrast(&card_over_image, sl_a, "bad-text").status,
+        ContrastStatus::Fail
+    );
+
+    // Case B: master ellipse, rotated rectangle, and closed filled path are all treated as
+    // unknown backdrops rather than opaque axis-aligned rectangles or ignored.
+    let shapes_and_path = Course::from_json(
+        &json!({
+            "schema_version": 1, "id": "c", "title": "C",
+            "slide_size": { "w": 1280, "h": 720 },
+            "masters": [{
+                "id": "m", "title": "Master", "duration_ms": 3000,
+                "objects": [
+                    {
+                        "id": "oval", "decorative": true,
+                        "frame": { "x": 0, "y": 0, "w": 400, "h": 400 },
+                        "kind": { "type": "shape", "shape": "ellipse", "fill": "#101010" }
+                    },
+                    {
+                        "id": "rotated", "decorative": true, "rotation": 45.0,
+                        "frame": { "x": 450, "y": 50, "w": 200, "h": 200 },
+                        "kind": { "type": "shape", "shape": "rectangle", "fill": "#101010" }
+                    },
+                    {
+                        "id": "dark-path", "decorative": true,
+                        "frame": { "x": 750, "y": 0, "w": 400, "h": 400 },
+                        "kind": {
+                            "type": "path",
+                            "points": [{"x":0,"y":0},{"x":1,"y":0},{"x":1,"y":1},{"x":0,"y":1}],
+                            "closed": true, "fill": "#101010", "outline": {"color":"#101010","width":0}
+                        }
+                    }
+                ]
+            }],
+            "scenes": [{
+                "id": "s1", "title": "Scene",
+                "slides": [{
+                    "id": "slide1", "title": "Slide", "duration_ms": 3000, "master": "m",
+                    "objects": [
+                        {
+                            "id": "on-oval-corner",
+                            "frame": { "x": 10, "y": 10, "w": 100, "h": 40 },
+                            "kind": { "type": "text", "text": "Corner", "style": { "color": "#FFFFFF", "size": 20 } }
+                        },
+                        {
+                            "id": "on-rotated",
+                            "frame": { "x": 470, "y": 70, "w": 100, "h": 40 },
+                            "kind": { "type": "text", "text": "Tilted", "style": { "color": "#FFFFFF", "size": 20 } }
+                        },
+                        {
+                            "id": "on-dark-path",
+                            "frame": { "x": 800, "y": 50, "w": 300, "h": 60 },
+                            "kind": { "type": "text", "text": "Dark on dark", "style": { "color": "#111111", "size": 20 } }
+                        }
+                    ]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("course");
+    let findings_b = shapes_and_path.audit().findings;
+    let sl_b = shapes_and_path.slide("slide1").expect("slide");
+    for oid in ["on-oval-corner", "on-rotated", "on-dark-path"] {
+        assert!(
+            findings_b
+                .iter()
+                .any(|f| f.object.as_deref() == Some(oid) && f.check == "contrast-unknown"),
+            "{oid} must report contrast-unknown: {findings_b:?}"
+        );
+        assert!(
+            matches!(
+                check_selection_contrast(&shapes_and_path, sl_b, oid).status,
+                ContrastStatus::Unknown { .. }
+            ),
+            "{oid} selection check must be Unknown"
+        );
+    }
+
+    // Case C: question slide on builtin:section-fill (white text on solid master panel) has no
+    // false contrast error; unreadable prompt text on that same panel IS flagged.
+    let mut s = blank();
+    let qid = run(
+        &mut s,
+        "slide.add_from_layout",
+        json!({ "layout": "question" }),
+    )["id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    run(
+        &mut s,
+        "slide.set_design",
+        json!({ "slides": [qid], "design": "builtin:section-fill", "leftovers": "keep" }),
+    );
+    let q_errors: Vec<_> = s
+        .course
+        .audit()
+        .findings
+        .into_iter()
+        .filter(|f| f.slide.as_deref() == Some(qid.as_str()) && f.check.contains("contrast"))
+        .collect();
+    assert!(
+        q_errors.is_empty(),
+        "readable question on section-fill must have no contrast finding: {q_errors:?}"
+    );
+    let panel_color = s
+        .course
+        .master("design-section-fill")
+        .expect("layout")
+        .objects
+        .iter()
+        .find_map(|o| match &o.kind {
+            ObjectKind::Shape { fill, .. } if o.id == "deco-field" => Some(fill.clone()),
+            _ => None,
+        })
+        .expect("deco-field");
+    if let Some(q) = s
+        .course
+        .play_slide_mut(&qid)
+        .and_then(|sl| sl.question.as_mut())
+        && let Some(style) = q.prompt_style.as_mut()
+    {
+        style.color = panel_color;
+    }
+    assert!(
+        s.course.audit().findings.iter().any(|f| {
+            f.slide.as_deref() == Some(qid.as_str())
+                && f.check == "contrast"
+                && f.severity == AuditSeverity::Error
+        }),
+        "unreadable question prompt on section-fill panel must fail contrast"
+    );
+
+    // Case D: master background_fill gradient reports contrast-unknown in both audit and
+    // selection check.
+    let gradient_master = Course::from_json(
+        &json!({
+            "schema_version": 1, "id": "c", "title": "C",
+            "slide_size": { "w": 1280, "h": 720 },
+            "masters": [{
+                "id": "m", "title": "Master", "duration_ms": 3000,
+                "background": "#FFFFFF",
+                "background_fill": {
+                    "type": "linear", "angle": 90.0,
+                    "stops": [{"position": 0.0, "color": "#000000"}, {"position": 1.0, "color": "#111111"}]
+                },
+                "objects": []
+            }],
+            "scenes": [{
+                "id": "s1", "title": "Scene",
+                "slides": [{
+                    "id": "slide1", "title": "Slide", "duration_ms": 3000, "master": "m",
+                    "objects": [{
+                        "id": "t1",
+                        "frame": { "x": 100, "y": 100, "w": 400, "h": 60 },
+                        "kind": { "type": "text", "text": "Dark on gradient", "style": { "color": "#111111", "size": 24 } }
+                    }]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("course");
+    assert!(
+        gradient_master
+            .audit()
+            .findings
+            .iter()
+            .any(|f| f.object.as_deref() == Some("t1") && f.check == "contrast-unknown"),
+        "text over master gradient must report contrast-unknown"
+    );
+    assert!(matches!(
+        check_selection_contrast(
+            &gradient_master,
+            gradient_master.slide("slide1").expect("slide"),
+            "t1"
+        )
+        .status,
+        ContrastStatus::Unknown { .. }
+    ));
+}
