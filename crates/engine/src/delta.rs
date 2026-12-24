@@ -3509,6 +3509,7 @@ mod tests {
     fn sample_object(id: &str, x: f32) -> Object {
         Object {
             former_group: None,
+            place: None,
             button_set: None,
             id: id.to_owned(),
             name: format!("Obj {id}"),

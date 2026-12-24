@@ -504,6 +504,7 @@ pub(super) fn layer_paste(s: &mut Session, p: &Json) -> Result<Json> {
             internal_objects.insert(object.id.clone(), new_id.clone());
             object.id = new_id;
             object.former_group = None;
+            object.place = None;
             if let Some(old_group) = object.group.clone() {
                 let new_group = group_map.entry(old_group).or_insert_with(|| {
                     let fresh = fresh_id_in("group", &taken);

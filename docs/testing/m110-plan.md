@@ -54,7 +54,7 @@ word, a picture or a trigger. Second part of 0.20.0, after M109. Approved by the
 | Step | What |
 |---|---|
 | s1 ✓ | Apply a theme to the whole course in one command: colours, fonts, weights, layers, states, tables, questions, banks, templates, feedback cards; contrast check; the Themes gallery and font pairs use it |
-| s2 | Change a slide's design in the engine: matching by role, inline formatting kept, "does it fit" answer with a reason, several slides in one undo step |
+| s2 ✓ | Change a slide's design in the engine: matching by role, inline formatting kept, "does it fit" answer with a reason, several slides in one undo step |
 | s3 | Four designs drawn as pictures (title, content, two columns, picture) in a light and a dark theme, **for the owner to approve the look** |
 | s4 | The full set of 20 designs: titles, sections, content, columns, pictures, quote, big number, steps, closing; checked at 16:9, 4:3 and portrait, with long text and right-to-left text |
 | s5 | Slide designs gallery in Design and in New Slide: preview on the slide, several slides at once, disabled ones with their reason, keyboard and screen reader |

@@ -5,6 +5,7 @@ use crate::{Course, Group, Object, ObjectKind, Rect, Timing};
 fn video_object(id: &str, new_window: bool, decorative: bool, group: Option<&str>) -> Object {
     Object {
         former_group: None,
+        place: None,
         button_set: None,
         id: id.into(),
         name: id.into(),

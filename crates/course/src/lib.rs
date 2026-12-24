@@ -23,6 +23,7 @@ pub mod caption_time;
 pub mod clip_map;
 mod connector_route;
 mod course_map;
+mod design;
 mod diff;
 pub mod effects;
 mod feedback_layouts;
@@ -66,6 +67,7 @@ pub use clip_map::{ClipMap, MediaRange};
 pub use connector_route::{
     CONNECTOR_MIN_LEAD, connector_site, connector_site_direction, route_connector,
 };
+pub use design::{Assignment, ContentKind, Fit, Shortfall, design_fit};
 pub use effects::{
     DISTANCE_RANGE, EFFECTS, EMPHASIS, EffectCategory, EffectDef, EffectOptionDef, EmphasisDef,
     FALLBACK_EFFECT, FALLBACK_EMPHASIS, OPTION_FIELDS, SPOTLIGHT_EFFECTS, SpotlightEffectDef,
@@ -742,10 +744,7 @@ impl Course {
     #[must_use]
     pub fn slide_title_object<'a>(&self, slide: &'a Slide) -> Option<&'a Object> {
         let ph = self.slide_title_placeholder(slide)?;
-        slide
-            .objects
-            .iter()
-            .find(|o| o.id == ph.id && matches!(o.kind, ObjectKind::Text { .. }))
+        slide.place_filler(&ph.id, PlaceholderKind::Title)
     }
 
     /// Normalised plain text of `slide`'s title-placeholder object, or `None`
@@ -781,7 +780,7 @@ impl Course {
         ]
         .into_iter()
         .flatten()
-        .filter(|o| slide.object(&o.id).is_none())
+        .filter(|o| !slide.place_is_filled(&o.id))
         .map(|o| o.id.clone())
         .collect()
     }
@@ -790,8 +789,8 @@ impl Course {
     pub fn fit_question_to_layout(&self, slide: &mut Slide, reset: bool) {
         let title = self.slide_title_placeholder(slide);
         let body = self.slide_body_placeholder(slide);
-        let title_free = title.is_none_or(|o| slide.object(&o.id).is_none());
-        let body_free = body.is_none_or(|o| slide.object(&o.id).is_none());
+        let title_free = title.is_none_or(|o| !slide.place_is_filled(&o.id));
+        let body_free = body.is_none_or(|o| !slide.place_is_filled(&o.id));
         let Some(q) = &mut slide.question else { return };
         if reset {
             q.frame = None;

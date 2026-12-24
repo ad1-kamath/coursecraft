@@ -473,7 +473,9 @@ pub(crate) fn show_apply_layout_menu(ui: &mut Ui, editor: &mut Editor) {
     }
 }
 
-/// Give the selected slides master or layout `layout`.
+/// Give the selected slides master or layout `layout`. A layout moves each slide's content into
+/// its places (`slide.set_design`, keeping what does not fit where it was); a top-level master,
+/// which is not a design, is applied with `slide.set_master`.
 pub(crate) fn apply_layout(editor: &mut Editor, layout: &str) {
     let slides: Vec<String> = editor
         .selection
@@ -481,12 +483,63 @@ pub(crate) fn apply_layout(editor: &mut Editor, layout: &str) {
         .into_iter()
         .filter(|id| editor.session.course.play_slide(id).is_some())
         .collect();
-    if !slides.is_empty() {
-        editor.ui.hover_preview.clear();
+    if slides.is_empty() {
+        return;
+    }
+    editor.ui.hover_preview.clear();
+    if !editor.session.course.is_layout(layout) {
         editor.run(
             "slide.set_master",
             serde_json::json!({ "slides": slides, "master": layout }),
         );
+        return;
+    }
+    // Picture proportions, which the engine cannot read, for places that reach the edges.
+    let sources: std::collections::BTreeSet<String> = slides
+        .iter()
+        .filter_map(|id| editor.session.course.play_slide(id))
+        .flat_map(|slide| &slide.objects)
+        .filter_map(|object| match &object.kind {
+            coursecraft_course::ObjectKind::Image { src, .. } => Some(src.clone()),
+            _ => None,
+        })
+        .collect();
+    let mut sizes = serde_json::Map::new();
+    for src in sources {
+        if let Some((w, h)) = editor.natural_image_size(&src)
+            && w.is_finite()
+            && h.is_finite()
+            && w > 0.0
+            && h > 0.0
+        {
+            sizes.insert(src, serde_json::json!([w, h]));
+        }
+    }
+    let Some(result) = editor.run(
+        "slide.set_design",
+        serde_json::json!({
+            "slides": slides,
+            "design": layout,
+            "leftovers": "keep",
+            "sizes": sizes,
+        }),
+    ) else {
+        return;
+    };
+    let stayed: usize = result
+        .get("slides")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|slide| slide.get("stayed").and_then(serde_json::Value::as_array))
+        .map(Vec::len)
+        .sum();
+    if stayed > 0 {
+        editor.set_status(crate::i18n::trn_count(
+            stayed,
+            "1 object has no place in this layout and stayed where it was",
+            "{n} objects have no place in this layout and stayed where they were",
+        ));
     }
 }
 

@@ -937,7 +937,7 @@ fn placeholder_hit(editor: &Editor, slide_pos: Pos2) -> Option<(&Object, Placeho
         if frame.w.is_finite()
             && frame.h.is_finite()
             && rect.contains(slide_pos)
-            && slide.object(&object.id).is_none()
+            && !slide.place_is_filled(&object.id)
         {
             return Some((object, kind, rect));
         }
@@ -1043,27 +1043,30 @@ pub(super) fn start_placeholder_fill_choice(
 /// placeholder prompt works: the prompt's text is never put in the box, and leaving the
 /// box empty puts the prompt back ([`settle_fresh_placeholder`], GitHub #34).
 fn fill_text_placeholder_and_edit(editor: &mut Editor, slide_id: &str, placeholder: &str) {
-    if editor
-        .run(
-            "slide.fill_placeholder",
-            serde_json::json!({
-                "slide": slide_id,
-                "placeholder": placeholder,
-                "kind": { "type": "text", "text": "" },
-            }),
-        )
-        .is_none()
-    {
+    let Some(filled) = editor.run(
+        "slide.fill_placeholder",
+        serde_json::json!({
+            "slide": slide_id,
+            "placeholder": placeholder,
+            "kind": { "type": "text", "text": "" },
+        }),
+    ) else {
         return;
-    }
-    editor.selection.set_many([placeholder.to_owned()]);
+    };
+    // The new object's id is the place's id unless another object already has it.
+    let id = filled
+        .get("id")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or(placeholder)
+        .to_owned();
+    editor.selection.set_many([id.clone()]);
     editor.ui.fresh_placeholder = Some((
         slide_id.to_owned(),
-        placeholder.to_owned(),
+        id.clone(),
         editor.session.undo_position(),
     ));
     editor.ui.fresh_placeholder_touched = false;
-    super::inline_edit::start_inline_edit(editor, placeholder);
+    super::inline_edit::start_inline_edit(editor, &id);
 }
 
 /// Whether the fresh placeholder's object is still blank text. Paragraph

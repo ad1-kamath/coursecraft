@@ -20,6 +20,7 @@ pub(super) fn interaction_text(
 ) -> Object {
     Object {
         former_group: None,
+        place: None,
         button_set: None,
         id,
         name,
@@ -79,6 +80,7 @@ pub(super) fn interaction_button(
     let normal = tint(theme.text.clone(), 0x88);
     Object {
         former_group: None,
+        place: None,
         button_set: None,
         id,
         name,
@@ -175,6 +177,7 @@ fn interaction_shape(
 ) -> Object {
     Object {
         former_group: None,
+        place: None,
         button_set: None,
         id,
         name,
@@ -241,6 +244,7 @@ fn interaction_plain_button(
 ) -> Object {
     Object {
         former_group: None,
+        place: None,
         button_set: None,
         id,
         name,

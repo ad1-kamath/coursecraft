@@ -344,6 +344,8 @@ master.delete_unused -                        -          {}
 master.add_placeholder -                        -          {"master": id, "kind": "text"|"picture"|"media"|"content"|"title", "frame"?: Rect, "id"?: id}
 master.set_title_placeholder -                        -          {"master": id, "enabled": bool}
 slide.set_master     -                        -          {"slides": id[], "master": id|null}
+slide.set_design     -                        -          {"slides": id[], "design": id, "leftovers"?: "refuse"|"keep", "sizes"?: {src: [width, height]}}
+slide.design_fit     -                        -          {"slide": id, "design"?: id}
 slide.reset_to_master -                        -          {"slide": id}
 slide.fill_placeholder -                        -          {"slide": id, "placeholder": id, "kind"?: ObjectKind}
 slide.hide_placeholder -                        -          {"slide": id, "placeholder": id}

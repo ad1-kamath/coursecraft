@@ -267,7 +267,12 @@ impl TitleFollowBefore {
 
     pub(super) fn capture(course: &Course, slide_id: &str) -> Option<Self> {
         let slide = course.play_slide(slide_id)?;
-        let title_placeholder_id = course.slide_title_placeholder(slide).map(|o| o.id.clone());
+        // The object that shows the title; an unfilled title place is named by its id,
+        // which is the id a fill gives the new object.
+        let title_placeholder_id = course
+            .slide_title_object(slide)
+            .map(|o| o.id.clone())
+            .or_else(|| course.slide_title_placeholder(slide).map(|o| o.id.clone()));
         let prompt_object_id = slide
             .question
             .as_ref()
@@ -1393,6 +1398,7 @@ pub(super) fn master_delete(s: &mut Session, p: &Json) -> Result<Json> {
                 slide.master = None;
                 slide.hidden_placeholders.clear();
                 slide.hide_master_graphics = false;
+                slide.objects.iter_mut().for_each(|o| o.place = None);
                 if slide.title_from_slide == Some(true) {
                     slide.title_from_slide = None;
                 }
@@ -1404,6 +1410,7 @@ pub(super) fn master_delete(s: &mut Session, p: &Json) -> Result<Json> {
             template.master = None;
             template.hidden_placeholders.clear();
             template.hide_master_graphics = false;
+            template.objects.iter_mut().for_each(|o| o.place = None);
             if template.title_from_slide == Some(true) {
                 template.title_from_slide = None;
             }
@@ -1412,6 +1419,7 @@ pub(super) fn master_delete(s: &mut Session, p: &Json) -> Result<Json> {
     for bank in &mut s.course.banks {
         for slide in &mut bank.slides {
             if uses_gone(slide) {
+                slide.objects.iter_mut().for_each(|o| o.place = None);
                 slide.master = None;
                 slide.hidden_placeholders.clear();
                 slide.hide_master_graphics = false;
@@ -1587,6 +1595,7 @@ fn placeholder_underlying_kind(course: &Course, kind: PlaceholderKind) -> Object
 fn placeholder_object(course: &Course, kind: PlaceholderKind, frame: Rect, id: String) -> Object {
     Object {
         former_group: None,
+        place: None,
         button_set: None,
         placeholder: Some(kind),
         id,
@@ -1785,7 +1794,7 @@ pub(super) fn slide_hide_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
         s.skip_undo = true;
         return Ok(json!({"hidden":false}));
     }
-    if slide.object(&ph).is_some()
+    if slide.place_is_filled(&ph)
         || !s
             .course
             .all_slide_placeholders(slide)
@@ -1888,14 +1897,38 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
             "object {phid:?} on master {master_id:?} is not a placeholder"
         ))
     })?;
-    if s.course
-        .play_slide(&sid)
-        .is_some_and(|slide| slide.local_ids().any(|id| id == phid))
-    {
+    // An object with the placeholder's id that fills another place keeps its id, so the
+    // new object gets a fresh one and names the place.
+    let (id_in_use, filled) = s.course.play_slide(&sid).map_or((false, false), |slide| {
+        let moved_away = slide
+            .objects
+            .iter()
+            .any(|o| o.id == phid && o.place.as_deref().is_some_and(|p| p != phid));
+        (
+            !moved_away && slide.local_ids().any(|id| id == phid),
+            slide.place_claimants(&phid).next().is_some(),
+        )
+    });
+    if id_in_use || filled {
         return Err(EngineError::Invalid(format!(
             "slide {sid:?} already has an object, layer or group {phid:?}"
         )));
     }
+    let id = s
+        .course
+        .play_slide(&sid)
+        .filter(|slide| slide.local_ids().any(|id| id == phid))
+        .map_or_else(
+            || phid.clone(),
+            |slide| {
+                let mut taken: BTreeSet<String> = slide.local_ids().map(str::to_owned).collect();
+                taken.extend(super::master_link_ids(&s.course, &sid));
+                fresh_id(
+                    kind_prefix(&placeholder.kind),
+                    taken.iter().map(String::as_str),
+                )
+            },
+        );
     // The placeholder's own text formatting, when it holds a text box.
     let from_placeholder = match &placeholder.kind {
         ObjectKind::Text {
@@ -2059,9 +2092,10 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
     let slide = slide_mut(s, &sid)?;
     slide.objects.push(Object {
         former_group: None,
+        place: (id != phid).then(|| phid.clone()),
         button_set: None,
         placeholder: None,
-        id: phid.clone(),
+        id: id.clone(),
         name: placeholder.name.clone(),
         kind,
         frame: placeholder.frame,
@@ -2090,10 +2124,10 @@ pub(super) fn slide_fill_placeholder(s: &mut Session, p: &Json) -> Result<Json> 
         stretch: false,
     });
     if let Some(follow) = follow_before {
-        follow.apply(&mut s.course, &sid, &phid);
+        follow.apply(&mut s.course, &sid, &id);
     }
     keep_valid(s, was_valid)?;
-    Ok(json!({ "id": phid }))
+    Ok(json!({ "id": id }))
 }
 
 pub(super) fn apply_layout_to_question(course: &mut Course, id: &str, reset: bool, creating: bool) {
@@ -2199,12 +2233,26 @@ pub(super) fn slide_set_master(s: &mut Session, p: &Json) -> Result<Json> {
                 .hidden_placeholders
                 .retain(|id| effective_placeholders.iter().any(|ph| ph.id == *id));
             slide.master = master.clone();
-            if master.is_some() && !slide.hide_master_graphics {
+            if master.is_none() {
                 for obj in &mut slide.objects {
-                    if let Some(ph) = effective_placeholders.iter().find(|ph| {
-                        ph.id == obj.id
-                            && ph.placeholder.is_some_and(|pk| pk.matches_kind(&obj.kind))
-                    }) {
+                    obj.place = None;
+                }
+            }
+            if master.is_some() && !slide.hide_master_graphics {
+                let fillers: Vec<(String, usize)> = effective_placeholders
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, ph)| {
+                        let filler = slide.place_filler(&ph.id, ph.placeholder?)?;
+                        Some((filler.id.clone(), i))
+                    })
+                    .collect();
+                for obj in &mut slide.objects {
+                    if let Some(ph) = fillers
+                        .iter()
+                        .find(|(id, _)| *id == obj.id)
+                        .and_then(|(_, i)| effective_placeholders.get(*i))
+                    {
                         reset_object_to_master(obj, ph);
                     }
                 }
@@ -2334,12 +2382,15 @@ pub(crate) fn propagate_master_placeholder_edits(before: &Course, after: &mut Co
             let Some((_, before_ph, after_ph)) = changed.get(idx) else {
                 continue;
             };
-            if let Some(obj) = slide.objects.iter_mut().find(|obj| {
-                obj.id == after_ph.id
-                    && after_ph
-                        .placeholder
-                        .is_some_and(|pk| pk.matches_kind(&obj.kind))
-            }) {
+            let filler = after_ph
+                .placeholder
+                .and_then(|pk| slide.place_filler(&after_ph.id, pk))
+                .map(|obj| obj.id.clone());
+            if let Some(obj) = slide
+                .objects
+                .iter_mut()
+                .find(|obj| Some(&obj.id) == filler.as_ref())
+            {
                 sync_filled_placeholder_from_master(obj, before_ph, after_ph);
             }
         }
@@ -2347,7 +2398,11 @@ pub(crate) fn propagate_master_placeholder_edits(before: &Course, after: &mut Co
 }
 
 fn sync_filled_placeholder_from_master(obj: &mut Object, before: &Object, after: &Object) {
+    let refit = super::design::refit_after_place_edit(obj, before.frame, after.frame);
     sync_shared_from_master(obj, before, after);
+    if let Some(frame) = refit {
+        obj.set_frame_moving_states(frame);
+    }
     match (&mut obj.kind, &before.kind, &after.kind) {
         (
             ObjectKind::Text {
@@ -2928,6 +2983,7 @@ pub(super) fn slide_reset_to_master(s: &mut Session, p: &Json) -> Result<Json> {
         .rev()
         .cloned()
         .collect();
+    let slide_size = s.course.slide_size;
     let slide = slide_mut(s, &sid)?;
     slide.background = None;
     slide.background_fill = None;
@@ -2937,12 +2993,33 @@ pub(super) fn slide_reset_to_master(s: &mut Session, p: &Json) -> Result<Json> {
     slide.hide_master_graphics = false;
     slide.hidden_placeholders.clear();
     let mut reset = 0usize;
+    // Which object fills each placeholder, and which placeholder ids are taken by another.
+    let mut fillers: BTreeMap<String, String> = BTreeMap::new();
+    let mut claimed: BTreeSet<String> = BTreeSet::new();
+    for ph in chain.iter().flat_map(|m| m.objects.iter()) {
+        if let Some(filler) = ph.placeholder.and_then(|pk| slide.place_filler(&ph.id, pk)) {
+            fillers
+                .entry(filler.id.clone())
+                .or_insert_with(|| ph.id.clone());
+            claimed.insert(ph.id.clone());
+        }
+    }
     for object in &mut slide.objects {
-        if let Some(master_object) = chain
-            .iter()
-            .find_map(|m| m.objects.iter().find(|m| m.id == object.id))
-            && reset_object_to_master(object, master_object)
-        {
+        let source = match fillers.get(&object.id) {
+            Some(place) => Some(place.as_str()),
+            None => (object.place.is_none() && !claimed.contains(&object.id))
+                .then_some(object.id.as_str()),
+        };
+        let Some(master_object) = source.and_then(|source| {
+            chain
+                .iter()
+                .find_map(|m| m.objects.iter().find(|m| m.id == source))
+        }) else {
+            continue;
+        };
+        let before = object.clone();
+        if reset_object_to_master(object, master_object) {
+            super::design::keep_proportions_after_reset(object, &before, slide_size);
             reset = reset.saturating_add(1);
         }
     }
@@ -3345,6 +3422,7 @@ fn layout_text(
 ) -> Object {
     Object {
         former_group: None,
+        place: None,
         button_set: None,
         id,
         name: name.to_owned(),
@@ -3513,6 +3591,7 @@ fn layout_objects(layout: &str, slide: &Slide, size: Size, theme: &Theme) -> Vec
         .map(|p| match p.role {
             LayoutRole::Media => Object {
                 former_group: None,
+                place: None,
                 button_set: None,
                 id: next(p.prefix),
                 name: p.name.to_owned(),
@@ -4444,6 +4523,7 @@ fn sanitize_copied_slide_links_and_player(
         .is_none()
     {
         slide.hidden_placeholders.clear();
+        slide.objects.iter_mut().for_each(|o| o.place = None);
     }
     for obj in &mut slide.objects {
         sanitize_copied_object_links(obj, course, self_pair, allow_missing_jump);
@@ -4579,10 +4659,17 @@ fn remap_copied_base_objects(
             BTreeMap::new()
         };
     let mut claimed_placeholders: BTreeSet<String> = BTreeSet::new();
+    let named_places: BTreeSet<String> = slide
+        .objects
+        .iter()
+        .filter_map(|o| o.place.clone())
+        .collect();
     for object in &mut slide.objects {
-        let keep_placeholder_id = placeholder_kinds
-            .get(&object.id)
-            .is_some_and(|pk| pk.matches_kind(&object.kind))
+        let keep_placeholder_id = object.place.is_none()
+            && placeholder_kinds
+                .get(&object.id)
+                .is_some_and(|pk| pk.matches_kind(&object.kind))
+            && !named_places.contains(&object.id)
             && claimed_placeholders.insert(object.id.clone());
         if keep_placeholder_id {
             object_map.insert(object.id.clone(), object.id.clone());
@@ -4861,6 +4948,7 @@ fn insert_slide_after(
 pub(super) fn results_button(id: String, label: &str, fill: Color, frame: Rect) -> Object {
     Object {
         former_group: None,
+        place: None,
         button_set: None,
         id,
         name: label.to_owned(),
@@ -5176,6 +5264,7 @@ fn certificate_text(
 ) -> Object {
     Object {
         former_group: None,
+        place: None,
         button_set: None,
         id,
         name: name.to_owned(),
@@ -5267,6 +5356,7 @@ fn build_certificate_slide(id: &str, theme: &Theme, size: Size) -> Slide {
     let border_id = fresh_id("border", slide.local_ids());
     slide.objects.push(Object {
         former_group: None,
+        place: None,
         button_set: None,
         id: border_id,
         name: "Border".to_owned(),

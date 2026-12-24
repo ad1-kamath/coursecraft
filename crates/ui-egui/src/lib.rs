@@ -461,6 +461,8 @@ mod m109_s9_tests;
 #[cfg(test)]
 mod m110_s1_tests;
 #[cfg(test)]
+mod m110_s2_tests;
+#[cfg(test)]
 mod m42_course_map_tests;
 #[cfg(test)]
 mod m42_path_options_tests;
@@ -2584,21 +2586,23 @@ impl Editor {
         placeholder: &str,
         kind: serde_json::Value,
     ) -> bool {
-        if self
-            .run(
-                "slide.fill_placeholder",
-                serde_json::json!({
-                    "slide": slide_id,
-                    "placeholder": placeholder,
-                    "kind": kind,
-                }),
-            )
-            .is_none()
-        {
+        let Some(filled) = self.run(
+            "slide.fill_placeholder",
+            serde_json::json!({
+                "slide": slide_id,
+                "placeholder": placeholder,
+                "kind": kind,
+            }),
+        ) else {
             return false;
-        }
+        };
         self.ui.placeholder_choice = None;
-        self.selection.set_many([placeholder.to_owned()]);
+        let id = filled
+            .get("id")
+            .and_then(Json::as_str)
+            .unwrap_or(placeholder)
+            .to_owned();
+        self.selection.set_many([id]);
         true
     }
 
@@ -4625,7 +4629,7 @@ impl Editor {
             || !course
                 .play_slide(&self.selection.slide)
                 .is_some_and(|slide| {
-                    slide.object(id).is_none()
+                    !slide.place_is_filled(id)
                         && !course.question_claimed_placeholder_ids(slide).contains(id)
                         && course
                             .slide_placeholders(slide)

@@ -264,6 +264,7 @@ pub(super) fn object_add(s: &mut Session, p: &Json) -> Result<Json> {
     };
     let o = Object {
         former_group: None,
+        place: None,
         button_set: None,
         id: id.clone(),
         name: text(C, name.unwrap_or_default(), "name")?,
@@ -2035,6 +2036,8 @@ pub(super) fn object_duplicate(s: &mut Session, p: &Json) -> Result<Json> {
         frame.y += dy;
         object.set_frame_moving_states(frame);
         object.former_group = None;
+        // The original already fills its place.
+        object.place = None;
         if let Some(old_group) = object.group.clone() {
             let key = (layer.clone(), old_group);
             if member_counts.get(&key).copied().unwrap_or(0) < 2 {
@@ -2253,7 +2256,26 @@ pub(super) fn object_paste(s: &mut Session, p: &Json) -> Result<Json> {
     let mut pasted: Vec<Object> = Vec::with_capacity(objects.len());
     let mut ids: Vec<String> = Vec::with_capacity(objects.len());
 
+    // A pasted object keeps its place only on a base layer where it exists and is free.
+    let places = if layer.is_none() && s.course.master(&sid).is_none() {
+        super::design::slide_places(&s.course, &sid)
+    } else {
+        BTreeMap::new()
+    };
+    let mut filled: BTreeSet<String> = s.course.slide(&sid).map_or_else(BTreeSet::new, |slide| {
+        places
+            .keys()
+            .filter(|p| slide.place_is_filled(p))
+            .cloned()
+            .collect()
+    });
+
     for mut object in objects {
+        if super::design::place_unavailable(&places, &filled, &object) {
+            object.place = None;
+        } else if let Some(place) = &object.place {
+            filled.insert(place.clone());
+        }
         let new_id = fresh_id_in(kind_prefix(&object.kind), &taken);
         taken.insert(new_id.clone());
         object_map.insert(object.id.clone(), new_id.clone());

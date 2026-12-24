@@ -76,8 +76,67 @@ fn check_hidden_placeholders(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
     }
 }
 
+/// `Object.place` belongs to base-layer objects of slides only.
+fn refuse_places<'a>(
+    cx: &mut Ctx<'_>,
+    objects: impl Iterator<Item = &'a crate::Object>,
+    owner: &str,
+) {
+    for object in objects.filter(|o| o.place.is_some()) {
+        cx.err_at(
+            "place",
+            format!(
+                "object {:?} {owner} must not set place; only a slide's base objects fill places",
+                object.id
+            ),
+        );
+        if cx.should_stop() {
+            return;
+        }
+    }
+}
+
+/// Layer objects never fill a place; a base object's place should exist and be claimed once.
+fn check_places(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
+    refuse_places(
+        cx,
+        slide.layers.iter().flat_map(|l| l.objects.iter()),
+        "on a layer",
+    );
+    if cx.skip_warnings || slide.objects.iter().all(|o| o.place.is_none()) {
+        return;
+    }
+    let places: std::collections::HashMap<&str, crate::PlaceholderKind> = slide
+        .master
+        .as_deref()
+        .map_or_else(Vec::new, |id| course.design_places(id))
+        .into_iter()
+        .filter_map(|p| Some((p.id.as_str(), p.placeholder?)))
+        .collect();
+    let mut claimed = BTreeSet::new();
+    let named = slide.objects.iter().filter(|o| o.place.is_some());
+    for object in named {
+        let place = object.place_id();
+        if !places.contains_key(place) {
+            cx.warn_at(
+                "place",
+                format!("object {:?} names unknown place {place:?}", object.id),
+            );
+        } else if !claimed.insert(place) {
+            cx.warn_at(
+                "place",
+                format!(
+                    "object {:?} claims place {place:?}, which an earlier object already fills",
+                    object.id
+                ),
+            );
+        }
+    }
+}
+
 pub(super) fn check_slide(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
     check_hidden_placeholders(course, cx, slide);
+    check_places(course, cx, slide);
     if slide.preserve {
         cx.err_at(
             "preserve",
@@ -702,6 +761,14 @@ pub(super) fn check_master(course: &Course, cx: &mut Ctx<'_>, master: &Slide) {
         );
     }
     check_master_disallowed_fields(cx, master);
+    refuse_places(
+        cx,
+        master
+            .objects
+            .iter()
+            .chain(master.layers.iter().flat_map(|l| l.objects.iter())),
+        "on a master",
+    );
     if cx.should_stop() {
         return;
     }
@@ -1241,6 +1308,11 @@ pub(super) fn check_feedback_layouts(course: &Course, cx: &mut Ctx<'_>, slide: &
             "only play slides can hide placeholders",
         );
     }
+    refuse_places(
+        cx,
+        slide.layers.iter().flat_map(|l| l.objects.iter()),
+        "on a feedback layout",
+    );
     let name = crate::FEEDBACK_LAYOUTS_ID;
     if slide.id != name {
         cx.err(format!(

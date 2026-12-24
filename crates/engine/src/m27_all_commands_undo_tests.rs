@@ -33,6 +33,7 @@ const CSV_QUESTIONS: &str = include_str!("../../../examples/questions.csv");
 fn base_object(id: &str, kind: ObjectKind, frame: Rect) -> Object {
     Object {
         former_group: None,
+        place: None,
         button_set: None,
         id: id.into(),
         name: id.into(),
@@ -284,6 +285,14 @@ fn fixture_for(id: &str) -> Session {
         s.execute("feedback_layouts.init", &json!({}))
             .expect("feedback layouts init");
         // Start with an empty history, as the other cases do.
+        s = Session::new(s.course.clone());
+    }
+    if id == "slide.set_design" {
+        s.execute("master.add_layout", &json!({ "master": "master1" }))
+            .expect("a layout to use as a design");
+        if let Some(layout) = s.course.masters.iter_mut().find(|m| m.master.is_some()) {
+            layout.id = "design1".into();
+        }
         s = Session::new(s.course.clone());
     }
     if id == "master.duplicate_layout" {
@@ -1497,6 +1506,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         (
             "slide.set_master",
             json!({ "slides": ["slide2"], "master": "master1" }),
+        ),
+        (
+            "slide.set_design",
+            json!({ "slides": ["slide2"], "design": "design1", "leftovers": "keep" }),
         ),
         ("slide.reset_to_master", json!({ "slide": "slide1" })),
         (

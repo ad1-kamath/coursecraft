@@ -181,7 +181,7 @@ fn d5_2_non_mutating_commands_and_noop_mutations_do_not_touch_undo_or_redo() {
             "transcript.to_webvtt" => serde_json::json!({
                 "transcript": { "schema_version": 1, "model": "m", "words": [{ "text": "Alpha", "start_ms": 0, "end_ms": 100 }] }
             }),
-            "slide.info" => serde_json::json!({ "slide": "s1" }),
+            "slide.info" | "slide.design_fit" => serde_json::json!({ "slide": "s1" }),
             "object.info" => serde_json::json!({ "slide": "s1", "object": "shape-a" }),
             other => panic!("unhandled non-mutating command in D5.2: {other}"),
         };

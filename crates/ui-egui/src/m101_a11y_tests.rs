@@ -22,6 +22,7 @@ fn base_course() -> Course {
 fn make_obj(id: &str, name: &str, kind: ObjectKind, y: f32) -> Object {
     Object {
         former_group: None,
+        place: None,
         button_set: None,
         id: id.to_owned(),
         name: name.to_owned(),

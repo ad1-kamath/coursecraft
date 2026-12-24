@@ -1206,6 +1206,8 @@ mod m109_s9_tests;
 #[cfg(test)]
 mod m110_s1_tests;
 #[cfg(test)]
+mod m110_s2_tests;
+#[cfg(test)]
 mod m27_all_commands_undo_tests;
 #[cfg(test)]
 mod m29_state_commands_tests;

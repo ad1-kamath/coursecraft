@@ -1803,7 +1803,7 @@ pub(super) fn draw_placeholder_hints(
         let Some(kind) = object.placeholder else {
             continue;
         };
-        if object.editor_hidden || slide.object(&object.id).is_some() {
+        if object.editor_hidden || slide.place_is_filled(&object.id) {
             continue;
         }
         let label = match kind {
@@ -1833,7 +1833,7 @@ pub(super) fn draw_placeholder_choice(editor: &mut Editor, ui: &Ui) {
             .play_slide(&choice.slide)
             .is_some_and(|slide| {
                 editor.selection.layer.is_none()
-                    && slide.object(&choice.placeholder).is_none()
+                    && !slide.place_is_filled(&choice.placeholder)
                     && !editor
                         .session
                         .course

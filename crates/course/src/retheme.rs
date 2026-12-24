@@ -108,7 +108,7 @@ fn same_family(a: &str, b: &str) -> bool {
 }
 
 /// Whether a named text style is for headings.
-fn is_heading_style(id: &str, name: &str) -> bool {
+pub(crate) fn is_heading_style(id: &str, name: &str) -> bool {
     let name = name.to_lowercase();
     matches!(id, "h1" | "h2" | "h3" | "h4") || name.contains("heading") || name.contains("title")
 }

@@ -121,6 +121,13 @@ pub struct Object {
     /// video to their frame, so their importers set it. Omitted when false.
     #[serde(default, skip_serializing_if = "is_false")]
     pub stretch: bool,
+    /// The id of the place (a placeholder on this slide's layout or its parent) that this
+    /// object fills, when that differs from its own id; without it an object fills the
+    /// place with its own id ([`Object::place_id`]). Authoring only: it never changes what
+    /// plays. Only on base-layer objects of scene and bank slides (and saved templates).
+    /// Omitted when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
 }
 
 /// The kind of a master placeholder object (see [`Object::placeholder`]).
@@ -203,6 +210,12 @@ impl Object {
     #[must_use]
     pub fn is_placeholder(&self) -> bool {
         self.placeholder.is_some()
+    }
+
+    /// The place this object fills: [`Object::place`], or its own id when unset.
+    #[must_use]
+    pub fn place_id(&self) -> &str {
+        self.place.as_deref().unwrap_or(&self.id)
     }
 
     /// Move or resize Normal, preserving each explicit state's relative geometry.

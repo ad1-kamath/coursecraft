@@ -70,6 +70,7 @@ pub(super) fn add_finish_button(slide: &mut Slide, theme: &Theme, slide_size: Si
     let id = fresh_id("button", slide.local_ids());
     slide.objects.push(Object {
         former_group: None,
+        place: None,
         button_set: None,
         id: id.clone(),
         name: "Finish".to_owned(),

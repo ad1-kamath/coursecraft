@@ -12,6 +12,7 @@ use crate::{Command, EngineError, Result, Session};
 mod comments;
 mod course;
 mod csv_import;
+mod design;
 mod feedback_layouts;
 pub use feedback_layouts::apply_count;
 mod icon;
@@ -740,6 +741,28 @@ static REGISTRY: &[Command] = &[
         scope: UndoScope::FullCourse,
         slide_validation: false,
         run: slide::slide_set_master,
+    },
+    Command {
+        id: "slide.set_design",
+        label: "Change slide design",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slides": id[], "design": id, "leftovers"?: "refuse"|"keep", "sizes"?: {src: [width, height]}}"#,
+        mutates: true,
+        scope: UndoScope::FullCourse,
+        slide_validation: false,
+        run: design::slide_set_design,
+    },
+    Command {
+        id: "slide.design_fit",
+        label: "Check which designs fit a slide",
+        menu: "",
+        shortcut: None,
+        params: r#"{"slide": id, "design"?: id}"#,
+        mutates: false,
+        scope: UndoScope::FullCourse,
+        slide_validation: false,
+        run: design::slide_design_fit,
     },
     Command {
         id: "slide.reset_to_master",

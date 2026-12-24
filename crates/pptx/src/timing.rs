@@ -1255,6 +1255,7 @@ mod tests {
     fn dummy_object(id: &str, name: &str) -> Object {
         Object {
             former_group: None,
+            place: None,
             button_set: None,
             id: id.to_owned(),
             name: name.to_owned(),
