@@ -21,10 +21,10 @@ use self::inputs::{
     show_panel_picker, show_scroll_panel_controls, show_timer_controls,
 };
 use self::media::{
-    CropAction, ImagePropTarget, PictureMore, commit_web_folder, handle_image_actions,
-    is_loaded_image, show_audio_more_rows, show_captions_row, show_image_properties,
-    show_media_trim_row, show_media_volume_row, show_picture_more_rows, show_video_controls_row,
-    show_video_more_rows,
+    CropAction, ImagePropTarget, MediaCutsRow, PictureMore, commit_web_folder,
+    handle_image_actions, is_loaded_image, show_audio_more_rows, show_captions_row,
+    show_image_properties, show_media_cuts_row, show_media_trim_row, show_media_volume_row,
+    show_picture_more_rows, show_video_controls_row, show_video_more_rows,
 };
 use self::shape_text::{
     TextControlsOptions, fill_style_json, outline_json, shape_fill_rows, shape_outline_rows,
@@ -45,8 +45,8 @@ pub use slide::{show_animations_section, show_notes_panel};
 
 use crate::Editor;
 use coursecraft_course::{
-    Align, AnimEffect, Color, Course, Easing, Glow, ObjectKind, RevisitMode, Shadow, ShapeKind,
-    TextStyle, TimerFormat, VAlign,
+    Align, AnimEffect, ClipMap, Color, Course, Easing, Glow, ObjectKind, RevisitMode, Shadow,
+    ShapeKind, TextStyle, TimerFormat, VAlign,
 };
 use coursecraft_render::parse_color;
 use egui::{
@@ -361,6 +361,11 @@ pub struct PropertiesState {
     pub media_trim_start: String,
     /// Trim end text, as `m:ss.t`; empty means to the end of the file.
     pub media_trim_end: String,
+    /// Removed-part edit buffers keyed by sorted cut index: `(start, end)`
+    /// as `m:ss.t`, committed exactly like the Trim rows.
+    pub media_cut_edits: std::collections::BTreeMap<usize, (String, String)>,
+    /// Removed-part row rects by sorted cut index, for headless tests.
+    pub media_cut_row_rects: Vec<(usize, Rect)>,
     pub media_volume_rect: Option<Rect>,
     pub media_trim_start_rect: Option<Rect>,
     pub media_trim_end_rect: Option<Rect>,
@@ -708,6 +713,8 @@ impl Default for PropertiesState {
             media_volume: 100.0,
             media_trim_start: format_clip_time(0),
             media_trim_end: String::new(),
+            media_cut_edits: std::collections::BTreeMap::new(),
+            media_cut_row_rects: Vec::new(),
             media_volume_rect: None,
             media_trim_start_rect: None,
             media_trim_end_rect: None,
@@ -788,6 +795,23 @@ impl Default for PropertiesState {
 }
 
 impl PropertiesState {
+    /// Load the removed-part rows from the object's cuts (sorted, the
+    /// order `media.set_cut` indexes).
+    fn sync_media_cut_edits(&mut self, cuts: &[coursecraft_course::MediaCut]) {
+        let mut sorted: Vec<coursecraft_course::MediaCut> = cuts.to_vec();
+        sorted.sort();
+        self.media_cut_edits = sorted
+            .iter()
+            .enumerate()
+            .map(|(i, cut)| {
+                (
+                    i,
+                    (format_clip_time(cut.start_ms), format_clip_time(cut.end_ms)),
+                )
+            })
+            .collect();
+    }
+
     /// Load the outline rows' fields from the effective outline of a shape or a button.
     fn sync_outline_fields(&mut self, eff_outline: Option<&coursecraft_course::Outline>) {
         self.shape_outline_enabled = eff_outline.is_some();
@@ -963,6 +987,8 @@ impl PropertiesState {
 
         self.cue_edits.clear();
         self.cue_row_rects.clear();
+        self.media_cut_edits.clear();
+        self.media_cut_row_rects.clear();
         self.text_size_seen = f32::NAN;
         self.text_letter_spacing_seen = f32::NAN;
         self.line_spacing_seen = f32::NAN;
@@ -1166,6 +1192,7 @@ impl PropertiesState {
                     captions,
                     volume,
                     trim,
+                    cuts,
                     ..
                 } => {
                     self.media_src = src.clone();
@@ -1179,6 +1206,7 @@ impl PropertiesState {
                         .and_then(|trim| trim.end_ms)
                         .map(format_clip_time)
                         .unwrap_or_default();
+                    self.sync_media_cut_edits(cuts);
                 }
                 ObjectKind::Video {
                     src,
@@ -1187,6 +1215,7 @@ impl PropertiesState {
                     cues,
                     volume,
                     trim,
+                    cuts,
                     ..
                 } => {
                     self.media_src = src.clone();
@@ -1200,6 +1229,7 @@ impl PropertiesState {
                         .and_then(|trim| trim.end_ms)
                         .map(format_clip_time)
                         .unwrap_or_default();
+                    self.sync_media_cut_edits(cuts);
                     for cue in cues {
                         self.cue_edits.insert(
                             cue.id.clone(),
@@ -3365,29 +3395,8 @@ fn collect_media_kind_edits(
 ) {
     let state_name: Option<&str> = None;
     match &obj.kind {
-        ObjectKind::Audio { src, trim, .. } => {
-            if state_name.is_none() {
-                if props.media_src != src.as_str()
-                    && !props.media_src.trim().is_empty()
-                    && props.media_src.trim() != src.as_str()
-                {
-                    let kind = patch_object_kind(&obj.kind, |map| {
-                        map.insert("src".into(), serde_json::json!(props.media_src.trim()));
-                    });
-                    actions.push((
-                        "object.update",
-                        serde_json::json!({
-                            "slide": slide.id,
-                            "object": obj.id,
-                            "kind": kind,
-                        }),
-                    ));
-                }
-                flush_media_trim(props, &slide.id, &obj.id, *trim, actions);
-            }
-        }
-        ObjectKind::Video {
-            src, trim, cues, ..
+        ObjectKind::Audio {
+            src, trim, cuts, ..
         } => {
             if state_name.is_none() {
                 if props.media_src != src.as_str()
@@ -3407,6 +3416,35 @@ fn collect_media_kind_edits(
                     ));
                 }
                 flush_media_trim(props, &slide.id, &obj.id, *trim, actions);
+                flush_media_cuts(props, &slide.id, &obj.id, cuts, actions);
+            }
+        }
+        ObjectKind::Video {
+            src,
+            trim,
+            cuts,
+            cues,
+            ..
+        } => {
+            if state_name.is_none() {
+                if props.media_src != src.as_str()
+                    && !props.media_src.trim().is_empty()
+                    && props.media_src.trim() != src.as_str()
+                {
+                    let kind = patch_object_kind(&obj.kind, |map| {
+                        map.insert("src".into(), serde_json::json!(props.media_src.trim()));
+                    });
+                    actions.push((
+                        "object.update",
+                        serde_json::json!({
+                            "slide": slide.id,
+                            "object": obj.id,
+                            "kind": kind,
+                        }),
+                    ));
+                }
+                flush_media_trim(props, &slide.id, &obj.id, *trim, actions);
+                flush_media_cuts(props, &slide.id, &obj.id, cuts, actions);
                 for cue in cues {
                     if let Some(edit) = props.cue_edits.get(&cue.id)
                         && (edit.name != cue.name
@@ -3660,6 +3698,48 @@ fn flush_media_trim(
                 "trim": { "start_ms": start_ms, "end_ms": end_ms },
             }),
         ));
+    }
+}
+
+/// Flush typed removed-part edges through `media.set_cut`, exactly like
+/// the Trim rows flush through `object.set_media`: text that does not
+/// parse (or would empty/reverse the part) pushes nothing and stays in
+/// its buffer, so nothing typed is ever lost.
+fn flush_media_cuts(
+    props: &PropertiesState,
+    slide_id: &str,
+    object_id: &str,
+    cuts: &[coursecraft_course::MediaCut],
+    actions: &mut Vec<(&'static str, Json)>,
+) {
+    let mut sorted: Vec<coursecraft_course::MediaCut> = cuts.to_vec();
+    sorted.sort();
+    for (i, cut) in sorted.iter().enumerate() {
+        let Some((start_text, end_text)) = props.media_cut_edits.get(&i) else {
+            continue;
+        };
+        if start_text == &format_clip_time(cut.start_ms)
+            && end_text == &format_clip_time(cut.end_ms)
+        {
+            continue;
+        }
+        if let (Some(start_ms), Some(end_ms)) =
+            (parse_clip_time(start_text), parse_clip_time(end_text))
+            && end_ms > start_ms
+            && start_ms <= coursecraft_course::MAX_TRIM_MS
+            && end_ms <= coursecraft_course::MAX_TRIM_MS
+        {
+            actions.push((
+                "media.set_cut",
+                serde_json::json!({
+                    "slide": slide_id,
+                    "object": object_id,
+                    "index": i,
+                    "start_ms": start_ms,
+                    "end_ms": end_ms,
+                }),
+            ));
+        }
     }
 }
 
@@ -5735,6 +5815,13 @@ fn show_object_properties(
         })
         .map(|job| (job.done_chunks, job.total_chunks));
     let transcription_available = editor.transcription_available;
+    // Probed file length of the selected clip, for its clip map in the
+    // Removed parts rows and the cue editor bounds below.
+    let media_file_ms = match &obj.kind {
+        ObjectKind::Audio { src, .. } => crate::timeline::cuts::probed_file_ms(editor, false, src),
+        ObjectKind::Video { src, .. } => crate::timeline::cuts::probed_file_ms(editor, true, src),
+        _ => None,
+    };
 
     let props = &mut editor.ui.properties;
     let lists = &editor.ui.properties_lists;
@@ -7087,6 +7174,7 @@ fn show_object_properties(
             new_window,
             controls,
             trim,
+            cuts,
             ..
         } => {
             if begin_section(&mut editor.ui.panels, ui, Section::ObjectVideo) {
@@ -7178,10 +7266,48 @@ fn show_object_properties(
                 );
 
                 show_media_trim_row(ui, props, &slide.id, &obj.id, *trim, actions_to_run);
+                show_media_cuts_row(
+                    ui,
+                    props,
+                    MediaCutsRow {
+                        slide_id: &slide.id,
+                        object_id: &obj.id,
+                        trim: *trim,
+                        cuts,
+                        file_ms: media_file_ms,
+                    },
+                    actions_to_run,
+                );
 
                 ui.add_space(6.0);
                 ui.label(RichText::new(tl!("Cues")).color(p.text_secondary));
-                let max_ms = f64::from(cue_duration_ms.max(1));
+                // Cue times are file time, so their editor bound is the
+                // file position at the timeline end through the clip
+                // map, not the timeline length itself. A clip with no
+                // trim and no cuts keeps the old bound.
+                let cue_map = ClipMap::new(*trim, cuts, media_file_ms);
+                let cue_legacy = trim.is_none() && cuts.is_empty();
+                #[allow(clippy::cast_precision_loss)]
+                let max_ms = if cue_legacy {
+                    f64::from(cue_duration_ms.max(1))
+                } else {
+                    let timeline_file = cue_map
+                        .clip_to_file_ms(u64::from(cue_duration_ms))
+                        .or_else(|| cue_map.effective_end_ms())
+                        .unwrap_or(u64::from(cue_duration_ms));
+                    f64::from(cue_duration_ms.max(1)).max(timeline_file as f64)
+                };
+                #[allow(clippy::cast_precision_loss)]
+                let playhead_file_ms = if cue_legacy {
+                    f64::from(playhead_ms).min(f64::from(cue_duration_ms.max(1)))
+                } else {
+                    let clip_ms = u64::from(playhead_ms.saturating_sub(obj.timing.start_ms));
+                    let file_ms = cue_map
+                        .clip_to_file_ms(clip_ms)
+                        .or_else(|| cue_map.effective_end_ms())
+                        .unwrap_or(u64::from(playhead_ms));
+                    (file_ms as f64).min(max_ms)
+                };
                 ui.horizontal_wrapped(|ui| {
                     let pause_point = ui
                         .button(tl!("Add pause point"))
@@ -7199,7 +7325,7 @@ fn show_object_properties(
                             serde_json::json!({
                                 "slide": slide.id,
                                 "object": obj.id,
-                                "at_ms": f64::from(playhead_ms).min(max_ms),
+                                "at_ms": playhead_file_ms,
                                 "pause": pause_point,
                             }),
                         ));
@@ -7211,7 +7337,7 @@ fn show_object_properties(
                         serde_json::json!({
                             "slide": slide.id,
                             "object": obj.id,
-                            "at_ms": f64::from(playhead_ms).min(max_ms),
+                            "at_ms": playhead_file_ms,
                         }),
                     ));
                 }
@@ -7250,6 +7376,11 @@ fn show_object_properties(
                         let mut delete = false;
                         ui.horizontal(|ui| {
                             pause_changed = ui.checkbox(&mut edit.pause, tl!("Pause")).changed();
+                            if cue_map.removed_at_f64(cue.at_ms).is_some() {
+                                ui.label(
+                                    RichText::new(tl!("Removed part")).color(p.text_secondary),
+                                );
+                            }
                             delete = ui.button(tl!("Delete cue")).clicked();
                         });
                         if delete {
@@ -7324,6 +7455,7 @@ fn show_object_properties(
             captions,
             volume,
             trim,
+            cuts,
             ..
         } => {
             let audio_open = begin_section(&mut editor.ui.panels, ui, Section::ObjectAudio);
@@ -7399,6 +7531,18 @@ fn show_object_properties(
                 );
 
                 show_media_trim_row(ui, props, &slide.id, &obj.id, *trim, actions_to_run);
+                show_media_cuts_row(
+                    ui,
+                    props,
+                    MediaCutsRow {
+                        slide_id: &slide.id,
+                        object_id: &obj.id,
+                        trim: *trim,
+                        cuts,
+                        file_ms: media_file_ms,
+                    },
+                    actions_to_run,
+                );
 
                 inspector_row(ui, "", |ui| {
                     ui.horizontal_wrapped(|ui| {

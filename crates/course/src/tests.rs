@@ -11443,6 +11443,156 @@ fn m54_i03_validate_cue_past_timeline_names_slide_or_layer_timeline() {
     );
 }
 
+fn m109_s9_cue_course(
+    trim: Option<crate::Trim>,
+    cuts: Vec<crate::MediaCut>,
+    cue_ms: f64,
+) -> Course {
+    let mut course = course_with_media(crate::ObjectKind::Video {
+        src: "clip.mp4".into(),
+        autoplay: false,
+        captions: None,
+        volume: 1.0,
+        trim,
+        cuts,
+        splits: Vec::new(),
+        cues: vec![crate::Cue {
+            id: "cue1".into(),
+            at_ms: cue_ms,
+            name: "Late cue".into(),
+            pause: false,
+        }],
+        poster: None,
+        compression: None,
+        new_window: false,
+        fade_in_ms: 0,
+        fade_out_ms: 0,
+        controls: crate::VideoControls::None,
+    });
+    course.scenes[0].slides[0].duration_ms = 40_000;
+    course
+}
+
+fn m109_s9_warnings(c: &Course) -> Vec<String> {
+    c.validate()
+        .into_iter()
+        .filter(|i| i.severity == Severity::Warning)
+        .map(|i| format!("{}: {}", i.path, i.message))
+        .collect()
+}
+
+#[test]
+fn m109_s9_cue_after_removed_part_validates_against_clip_time() {
+    // File time 45000 with 22700 ms removed plays at clip time 22300,
+    // well inside a 40 s slide: valid, where file time was past it.
+    let course = m109_s9_cue_course(
+        None,
+        vec![crate::MediaCut {
+            start_ms: 10_000,
+            end_ms: 32_700,
+        }],
+        45_000.0,
+    );
+    let e = errors(&course);
+    assert!(
+        !e.iter()
+            .any(|m| m.contains("cue") && m.contains("timeline duration")),
+        "{e:?}"
+    );
+    assert!(e.is_empty(), "{e:?}");
+}
+
+#[test]
+fn m109_s9_cue_whose_clip_time_is_past_timeline_is_still_an_error() {
+    // File 65000, removed 22700 -> clip 42300 > 40000 timeline.
+    let course = m109_s9_cue_course(
+        None,
+        vec![crate::MediaCut {
+            start_ms: 10_000,
+            end_ms: 32_700,
+        }],
+        65_000.0,
+    );
+    let e = errors(&course);
+    assert!(
+        e.iter().any(|m| m.contains("42300") && m.contains("40000")),
+        "{e:?}"
+    );
+    // Trim start alone also moves the author-seen time.
+    let course = m109_s9_cue_course(
+        Some(crate::Trim {
+            start_ms: 20_000,
+            end_ms: None,
+        }),
+        Vec::new(),
+        65_000.0,
+    );
+    let e = errors(&course);
+    assert!(
+        e.iter().any(|m| m.contains("45000") && m.contains("40000")),
+        "{e:?}"
+    );
+}
+
+#[test]
+fn m109_s9_removed_and_trimmed_off_cues_only_warn() {
+    // Inside the removed part: only the removed-part warning, no error.
+    let course = m109_s9_cue_course(
+        None,
+        vec![crate::MediaCut {
+            start_ms: 10_000,
+            end_ms: 32_700,
+        }],
+        20_000.0,
+    );
+    assert!(errors(&course).is_empty(), "{:?}", errors(&course));
+    let w = m109_s9_warnings(&course);
+    assert!(
+        w.iter()
+            .any(|m| m.contains("inside a removed part") && m.contains("cue1")),
+        "{w:?}"
+    );
+    // Before the trim start: warns by name, never blocks publishing.
+    let course = m109_s9_cue_course(
+        Some(crate::Trim {
+            start_ms: 20_000,
+            end_ms: Some(90_000),
+        }),
+        Vec::new(),
+        10_000.0,
+    );
+    assert!(errors(&course).is_empty(), "{:?}", errors(&course));
+    let w = m109_s9_warnings(&course);
+    assert!(
+        w.iter()
+            .any(|m| m.contains("outside the trimmed clip") && m.contains("cue1")),
+        "{w:?}"
+    );
+    // Exactly at a cut's end is kept: file 32700 is clip 10000 here.
+    let course = m109_s9_cue_course(
+        None,
+        vec![crate::MediaCut {
+            start_ms: 10_000,
+            end_ms: 32_700,
+        }],
+        32_700.0,
+    );
+    assert!(errors(&course).is_empty(), "{:?}", errors(&course));
+}
+
+#[test]
+fn m109_s9_plain_clip_cue_comparison_is_unchanged() {
+    let course = m109_s9_cue_course(None, Vec::new(), 45_000.0);
+    let e = errors(&course);
+    assert!(
+        e.iter().any(|m| m
+            .contains("cue at 45000 ms is past the slide or layer timeline duration of 40000 ms")),
+        "{e:?}"
+    );
+    let course = m109_s9_cue_course(None, Vec::new(), 39_000.0);
+    assert!(errors(&course).is_empty(), "{:?}", errors(&course));
+}
+
 #[test]
 fn a_timeline_target_round_trips_and_must_name_a_layer_of_the_slide() {
     use crate::TimelineTarget;

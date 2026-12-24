@@ -3,8 +3,8 @@
 //! to the course in one `slide.sync_to_transcript` undo step.
 
 use coursecraft_course::{
-    MAX_PARAGRAPH_STARTS, Object, ObjectKind, Sequence, SyncTarget, Transcript, TranscriptWord,
-    Trim, bullet_paragraph_texts, plan_sync,
+    ClipMap, MAX_PARAGRAPH_STARTS, Object, ObjectKind, Sequence, SyncTarget, Transcript,
+    bullet_paragraph_texts, clip_transcript_segments, plan_sync_segmented,
 };
 use egui::{RichText, TextEdit};
 use serde_json::{Value as Json, json};
@@ -51,60 +51,40 @@ fn clip_src(obj: &Object) -> Option<&str> {
     }
 }
 
-fn clip_trim(obj: &Object) -> Option<Trim> {
+fn clip_map_of(obj: &Object) -> ClipMap {
     match &obj.kind {
-        ObjectKind::Audio { trim, .. } | ObjectKind::Video { trim, .. } => *trim,
-        _ => None,
+        ObjectKind::Audio { trim, cuts, .. } | ObjectKind::Video { trim, cuts, .. } => {
+            ClipMap::new(*trim, cuts, None)
+        }
+        _ => ClipMap::new(None, &[], None),
     }
 }
 
-/// Filter `transcript` to words audible inside `clip`'s trim and timeline
-/// window, shifting each kept word's timestamps by `trim.start_ms` so
-/// `plan_sync(..., clip.timing.start_ms)` maps them to slide timeline time.
-fn visible_clip_transcript(transcript: &Transcript, clip: &Object) -> Transcript {
-    let trim = clip_trim(clip);
-    let trim_start = trim.map_or(0, |t| t.start_ms);
-    let trim_end = trim.and_then(|t| t.end_ms);
-    let clip_start = u64::from(clip.timing.start_ms);
-    let clip_end = clip.timing.end_ms;
-    let words = if clip_end.is_some_and(|end| end < clip.timing.start_ms) {
-        Vec::new()
-    } else {
-        transcript
-            .words
-            .iter()
-            .filter_map(|w| {
-                if w.start_ms < trim_start {
-                    return None;
-                }
-                if trim_end.is_some_and(|e| w.start_ms >= e) {
-                    return None;
-                }
-                let shifted_start = w.start_ms - trim_start;
-                if clip_end
-                    .is_some_and(|end| clip_start.saturating_add(shifted_start) > u64::from(end))
-                {
-                    return None;
-                }
-                let effective_end = trim_end.map_or(w.end_ms, |e| w.end_ms.min(e));
-                let shifted_end = effective_end.saturating_sub(trim_start).max(shifted_start);
-                Some(TranscriptWord {
-                    text: w.text.clone(),
-                    start_ms: shifted_start,
-                    end_ms: shifted_end,
-                    confidence: w.confidence,
-                })
-            })
-            .collect()
-    };
-    Transcript {
-        schema_version: transcript.schema_version,
-        model: transcript.model.clone(),
-        aligner: transcript.aligner.clone(),
-        language: transcript.language.clone(),
-        duration_ms: transcript.duration_ms.saturating_sub(trim_start),
-        words,
+/// The words of `transcript` the learner actually hears from `clip`, one
+/// segment per kept part, in clip time: words in removed parts (or
+/// outside the trim) are not used, and words after a cut sit right
+/// after the join. Words past the clip's timeline end are dropped too.
+/// `plan_sync_segmented(..., clip.timing.start_ms)` then maps them to
+/// slide timeline time, and no phrase matches across a join.
+fn visible_clip_transcript_segments(transcript: &Transcript, clip: &Object) -> Vec<Transcript> {
+    if clip
+        .timing
+        .end_ms
+        .is_some_and(|end| end < clip.timing.start_ms)
+    {
+        return Vec::new();
     }
+    let map = clip_map_of(clip);
+    let mut segments = clip_transcript_segments(transcript, &map);
+    if let Some(end) = clip.timing.end_ms {
+        let clip_start = u64::from(clip.timing.start_ms);
+        for segment in &mut segments {
+            segment
+                .words
+                .retain(|w| clip_start.saturating_add(w.start_ms) <= u64::from(end));
+        }
+    }
+    segments
 }
 
 fn owner_objects(editor: &Editor, slide_id: &str, layer_id: Option<&str>) -> Vec<Object> {
@@ -235,7 +215,7 @@ impl Editor {
             state.rows.clear();
             return;
         };
-        let visible_transcript = visible_clip_transcript(&transcript, clip);
+        let visible_segments = visible_clip_transcript_segments(&transcript, clip);
         let clip_start = clip.timing.start_ms;
         let selected = self.selection.ids();
         let is_text_bearing = |obj: &Object| {
@@ -311,7 +291,7 @@ impl Editor {
                 text: e.text.clone(),
             })
             .collect();
-        let proposals = plan_sync(&targets, &visible_transcript, clip_start);
+        let proposals = plan_sync_segmented(&targets, &visible_segments, clip_start);
         state.rows = proposals
             .into_iter()
             .zip(&expanded)

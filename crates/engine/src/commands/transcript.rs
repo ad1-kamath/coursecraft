@@ -1,8 +1,9 @@
 //! Transcript sync and caption commands.
 
 use coursecraft_course::{
-    AnimEffect, Animation, MAX_PARAGRAPH_STARTS, Sequence, Transcript, bullet_paragraph_texts,
-    plan_sync,
+    AnimEffect, Animation, ClipMap, MAX_PARAGRAPH_STARTS, MediaCut, ObjectKind, Sequence,
+    Transcript, Trim, bullet_paragraph_texts, clip_transcript_segments, plan_sync,
+    plan_sync_segmented,
 };
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
@@ -67,7 +68,20 @@ pub(super) fn slide_plan_transcript_sync(s: &mut Session, p: &Json) -> Result<Js
     let lid: Option<String> = opt(C, p, "layer")?;
     let transcript: Transcript = req(C, p, "transcript")?;
     let selected: Option<Vec<String>> = opt(C, p, "objects")?;
-    let clip_start_ms: u32 = opt(C, p, "clip_start_ms")?.unwrap_or(0);
+    let clip_start_given: Option<u32> = opt(C, p, "clip_start_ms")?;
+    // Optional clip whose kept parts (trim and removed parts, in file
+    // time) the transcript words are mapped through. Without one (and
+    // without explicit `trim`/`cuts`), the transcript is used as given.
+    let clip_id: Option<String> = opt(C, p, "clip")?;
+    let explicit_cuts: Option<Vec<MediaCut>> = opt(C, p, "cuts")?;
+    let params_obj = super::obj(C, p)?;
+    let explicit_trim: Option<Option<Trim>> = match params_obj.get("trim") {
+        None => None,
+        Some(Json::Null) => Some(None),
+        Some(value) => Some(Some(
+            serde_json::from_value(value.clone()).map_err(|e| bad(C, format!("`trim`: {e}")))?,
+        )),
+    };
     let slide = s
         .course
         .slide(&sid)
@@ -83,7 +97,46 @@ pub(super) fn slide_plan_transcript_sync(s: &mut Session, p: &Json) -> Result<Js
     let transcript = coursecraft_course::parse_transcript(&bytes)
         .map_err(|e| bad(C, format!("`transcript`: {e}")))?;
     let targets = object_targets(slide, lid.as_deref(), selected.as_deref());
-    let proposals = plan_sync(&targets, &transcript, clip_start_ms);
+    // Resolve the clip map, if the caller named a clip or gave explicit
+    // trim/cuts. Words in removed parts are then not used, planned
+    // times are clip times, and no phrase matches across a join.
+    let (clip_map, clip_start_ms): (Option<ClipMap>, u32) = if let Some(clip_id) = &clip_id {
+        let (clip, owner) = slide.object(clip_id).ok_or_else(|| {
+            EngineError::NotFound(format!("clip {clip_id:?} is not on slide {sid:?}"))
+        })?;
+        if owner != lid.as_deref() {
+            return Err(bad(
+                C,
+                format!("clip {clip_id:?} is not on the named slide or layer"),
+            ));
+        }
+        let (trim, cuts) = match &clip.kind {
+            ObjectKind::Audio { trim, cuts, .. } | ObjectKind::Video { trim, cuts, .. } => {
+                (*trim, cuts.clone())
+            }
+            _ => {
+                return Err(bad(C, format!("clip {clip_id:?} is not audio or video")));
+            }
+        };
+        let start = clip_start_given.unwrap_or(clip.timing.start_ms);
+        (Some(ClipMap::new(trim, &cuts, None)), start)
+    } else if explicit_cuts.is_some() || explicit_trim.is_some() {
+        let trim = explicit_trim.unwrap_or(None);
+        let cuts = explicit_cuts.unwrap_or_default();
+        (
+            Some(ClipMap::new(trim, &cuts, None)),
+            clip_start_given.unwrap_or(0),
+        )
+    } else {
+        (None, clip_start_given.unwrap_or(0))
+    };
+    let proposals = match &clip_map {
+        Some(map) => {
+            let segments = clip_transcript_segments(&transcript, map);
+            plan_sync_segmented(&targets, &segments, clip_start_ms)
+        }
+        None => plan_sync(&targets, &transcript, clip_start_ms),
+    };
     let flagged_count = proposals.iter().filter(|pr| pr.flagged).count();
     let proposals_json: Vec<Json> = proposals
         .iter()

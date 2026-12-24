@@ -4,7 +4,8 @@ use super::{
 };
 use crate::Editor;
 use coursecraft_course::{
-    CropRect, MediaCompression, Object, ObjectKind, Rect, ShapeKind, Trim, VideoControls,
+    ClipMap, CropRect, MAX_TRIM_MS, MediaCompression, MediaCut, Object, ObjectKind, Rect,
+    ShapeKind, Trim, VideoControls,
 };
 use egui::{RichText, TextEdit, Ui};
 use serde_json::Value as Json;
@@ -620,6 +621,142 @@ pub(crate) fn show_media_trim_row(
         ));
     }
     ui.label(RichText::new(tl!("End empty = to the end of the file")).color(p.text_secondary));
+}
+
+/// The inspector's Removed parts rows, under the Trim rows: one row per
+/// cut with exact start/end fields (same `m:ss.t` format and commit
+/// rules as Trim: nothing typed is ever lost), Restore per row, Restore
+/// all, and the clip's new length through [`ClipMap`]. With no cuts the
+/// list is hidden and a short hint says how to cut on the timeline.
+/// What the Removed parts rows need from the caller.
+pub(crate) struct MediaCutsRow<'a> {
+    pub(crate) slide_id: &'a str,
+    pub(crate) object_id: &'a str,
+    pub(crate) trim: Option<Trim>,
+    pub(crate) cuts: &'a [MediaCut],
+    /// Probed file length in milliseconds, when known.
+    pub(crate) file_ms: Option<u64>,
+}
+
+pub(crate) fn show_media_cuts_row(
+    ui: &mut Ui,
+    props: &mut PropertiesState,
+    target: MediaCutsRow<'_>,
+    actions_to_run: &mut Vec<(&'static str, Json)>,
+) {
+    let MediaCutsRow {
+        slide_id,
+        object_id,
+        trim,
+        cuts,
+        file_ms,
+    } = target;
+    let p = coursecraft_render::palette(ui.ctx());
+    let mut sorted: Vec<MediaCut> = cuts.to_vec();
+    sorted.sort();
+    if sorted.is_empty() {
+        ui.label(
+            RichText::new(tl!(
+                "No removed parts. Use Split at playhead on the timeline, then Remove, to cut this clip."
+            ))
+            .color(p.text_secondary),
+        );
+        return;
+    }
+    ui.label(RichText::new(tl!("Removed parts")).color(p.text_secondary));
+    props.media_cut_row_rects.retain(|(i, _)| *i < sorted.len());
+    let file_param = |params: &mut serde_json::Map<String, Json>| {
+        if let Some(file_ms) = file_ms.filter(|ms| *ms <= MAX_TRIM_MS) {
+            params.insert("file_duration_ms".to_owned(), serde_json::json!(file_ms));
+        }
+    };
+    for (i, cut) in sorted.iter().enumerate() {
+        let edit = props
+            .media_cut_edits
+            .entry(i)
+            .or_insert_with(|| (format_clip_time(cut.start_ms), format_clip_time(cut.end_ms)));
+        let rect = inspector_row(ui, "", |ui| {
+            let mut commit = false;
+            ui.horizontal(|ui| {
+                let field_w = ((ui.available_width() - 76.0) / 2.0).max(44.0);
+                let start = ui.add_sized(
+                    [field_w, coursecraft_render::CONTROL_COMPACT],
+                    TextEdit::singleline(&mut edit.0)
+                        .id_salt(("prop_media_cut_start", i))
+                        .hint_text("0:00.0"),
+                );
+                commit |= is_committed(&start, ui);
+                let end = ui.add_sized(
+                    [field_w, coursecraft_render::CONTROL_COMPACT],
+                    TextEdit::singleline(&mut edit.1)
+                        .id_salt(("prop_media_cut_end", i))
+                        .hint_text("0:00.0"),
+                );
+                commit |= is_committed(&end, ui);
+                if ui.button(tl!("Restore")).clicked() {
+                    let mut params = serde_json::Map::new();
+                    params.insert("slide".to_owned(), serde_json::json!(slide_id));
+                    params.insert("object".to_owned(), serde_json::json!(object_id));
+                    params.insert("start_ms".to_owned(), serde_json::json!(cut.start_ms));
+                    params.insert("end_ms".to_owned(), serde_json::json!(cut.end_ms));
+                    file_param(&mut params);
+                    actions_to_run.push(("media.restore", Json::Object(params)));
+                }
+            });
+            if parse_clip_time(&edit.0).is_none() || parse_clip_time(&edit.1).is_none() {
+                ui.colored_label(p.danger, tl!("Use m:ss.t"));
+            } else if commit
+                && let (Some(start_ms), Some(end_ms)) =
+                    (parse_clip_time(&edit.0), parse_clip_time(&edit.1))
+                && (start_ms != cut.start_ms || end_ms != cut.end_ms)
+                && end_ms > start_ms
+                && start_ms <= MAX_TRIM_MS
+                && end_ms <= MAX_TRIM_MS
+            {
+                let mut params = serde_json::Map::new();
+                params.insert("slide".to_owned(), serde_json::json!(slide_id));
+                params.insert("object".to_owned(), serde_json::json!(object_id));
+                params.insert("index".to_owned(), serde_json::json!(i));
+                params.insert("start_ms".to_owned(), serde_json::json!(start_ms));
+                params.insert("end_ms".to_owned(), serde_json::json!(end_ms));
+                file_param(&mut params);
+                actions_to_run.push(("media.set_cut", Json::Object(params)));
+            }
+            ui.min_rect()
+        });
+        props
+            .media_cut_row_rects
+            .retain(|(existing, _)| *existing != i);
+        props.media_cut_row_rects.push((i, rect));
+    }
+    inspector_row(ui, "", |ui| {
+        if ui.button(tl!("Restore all")).clicked() {
+            let mut params = serde_json::Map::new();
+            params.insert("slide".to_owned(), serde_json::json!(slide_id));
+            params.insert("object".to_owned(), serde_json::json!(object_id));
+            file_param(&mut params);
+            actions_to_run.push(("media.clear_cuts", Json::Object(params)));
+        }
+    });
+    let map = ClipMap::new(trim, &sorted, file_ms);
+    match map.clip_length_ms() {
+        Some(len) => {
+            let time = format_clip_time(len);
+            ui.label(
+                RichText::new(craft_i18n::fmt(
+                    tl!("New length {time}"),
+                    &[("time", &time)],
+                ))
+                .color(p.text_secondary),
+            );
+        }
+        None => {
+            ui.label(
+                RichText::new(tl!("New length unknown until the file is loaded"))
+                    .color(p.text_secondary),
+            );
+        }
+    }
 }
 
 fn media_compression_label(compression: Option<MediaCompression>) -> &'static str {

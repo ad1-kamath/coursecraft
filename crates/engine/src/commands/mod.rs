@@ -3023,7 +3023,7 @@ static REGISTRY: &[Command] = &[
         label: "Plan narration sync",
         menu: "",
         shortcut: None,
-        params: r#"{"slide": id, "layer"?: id, "transcript": Transcript, "objects"?: id[], "clip_start_ms"?: u32}"#,
+        params: r#"{"slide": id, "layer"?: id, "transcript": Transcript, "objects"?: id[], "clip_start_ms"?: u32, "clip"?: id, "trim"?: {"start_ms", "end_ms"?} | null, "cuts"?: [{"start_ms", "end_ms"}]}"#,
         mutates: false,
         scope: UndoScope::FullCourse,
         slide_validation: false,

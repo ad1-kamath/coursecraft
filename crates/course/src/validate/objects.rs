@@ -1711,7 +1711,13 @@ fn check_media_cuts(
     }
 }
 
-fn check_cues(cx: &mut Ctx<'_>, cues: &[crate::Cue], timeline_ms: u32) {
+fn check_cues(
+    cx: &mut Ctx<'_>,
+    cues: &[crate::Cue],
+    timeline_ms: u32,
+    map: &crate::ClipMap,
+    legacy_file_time: bool,
+) {
     if cues.is_empty() {
         return;
     }
@@ -1742,14 +1748,43 @@ fn check_cues(cx: &mut Ctx<'_>, cues: &[crate::Cue], timeline_ms: u32) {
                     }
                     if !cue.at_ms.is_finite() || cue.at_ms < 0.0 {
                         cx.err_at("at_ms", "cue at_ms must be finite and at least 0");
-                    } else if cue.at_ms > f64::from(timeline_ms) {
-                        cx.err_at(
-                            "at_ms",
-                            format!(
-                                "cue at {} ms is past the slide or layer timeline duration of {timeline_ms} ms; lengthen the timeline first",
-                                cue.at_ms
-                            ),
-                        );
+                    } else if legacy_file_time {
+                        // No trim and no cuts: file time is the only clock,
+                        // exactly as before.
+                        if cue.at_ms > f64::from(timeline_ms) {
+                            cx.err_at(
+                                "at_ms",
+                                format!(
+                                    "cue at {} ms is past the slide or layer timeline duration of {timeline_ms} ms; lengthen the timeline first",
+                                    cue.at_ms
+                                ),
+                            );
+                        }
+                    } else if map.removed_at_f64(cue.at_ms).is_some() {
+                        // Only the removed-part warning (in
+                        // `check_media_cuts`) applies; never this error.
+                    } else {
+                        match map.file_to_clip_f64(cue.at_ms) {
+                            Some(clip_ms) if clip_ms > f64::from(timeline_ms) => {
+                                cx.err_at(
+                                    "at_ms",
+                                    format!(
+                                        "cue at {clip_ms} ms in the trimmed clip ({} ms in the file) is past the slide or layer timeline duration of {timeline_ms} ms; lengthen the timeline first",
+                                        cue.at_ms
+                                    ),
+                                );
+                            }
+                            Some(_) => {}
+                            None => {
+                                cx.warn_at(
+                                    "at_ms",
+                                    format!(
+                                        "cue {:?} ({:?}) at {} ms is outside the trimmed clip; it can never fire",
+                                        cue.name, cue.id, cue.at_ms
+                                    ),
+                                );
+                            }
+                        }
                     }
                 });
                 if cx.should_stop() {
@@ -2109,7 +2144,9 @@ fn check_object_kind(course: &Course, cx: &mut Ctx<'_>, o: &Object, timeline_ms:
                 );
             }
             if !cx.should_stop() {
-                check_cues(cx, cues, timeline_ms);
+                let legacy_file_time = trim.is_none() && cuts.is_empty();
+                let map = crate::ClipMap::new(*trim, cuts, None);
+                check_cues(cx, cues, timeline_ms, &map, legacy_file_time);
             }
             if !cx.should_stop() {
                 check_captions(cx, captions.as_deref(), &o.id);

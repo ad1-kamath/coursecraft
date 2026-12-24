@@ -1,0 +1,599 @@
+//! M109 step s9 tests: Properties removed-parts rows, captions editor,
+//! transcript word strip, Sync to narration, destructive editors, and
+//! replacing a clip's file.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::sync::Arc;
+
+use coursecraft_course::{
+    Course, MediaCut, ObjectKind, Transcript, TranscriptWord, to_transcript_json,
+};
+use coursecraft_playback::NullBackend;
+use egui::{Key, Modifiers};
+use serde_json::json;
+
+use crate::captions_editor::{
+    CaptionRow, CaptionsEditorState, save_captions_editor, start_playback, tick_playback,
+};
+use crate::test_harness::TestHarness;
+use crate::timeline_transcript::build_word_strip_items_with_cuts;
+
+fn media_course(objects: serde_json::Value) -> Course {
+    Course::from_json(
+        &json!({
+            "schema_version": 1,
+            "id": "m109-s9",
+            "title": "S9 test",
+            "slide_size": { "w": 1280, "h": 720 },
+            "scenes": [{
+                "id": "scene1",
+                "title": "Scene",
+                "slides": [{
+                    "id": "s1",
+                    "title": "One",
+                    "duration_ms": 40000,
+                    "objects": objects
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .expect("s9 course")
+}
+
+fn audio_with_cuts() -> serde_json::Value {
+    json!({
+        "id": "aud",
+        "name": "Narration",
+        "kind": {
+            "type": "audio", "src": "note.wav",
+            "trim": { "start_ms": 0, "end_ms": 10000 },
+            "cuts": [{ "start_ms": 2000, "end_ms": 4000 }]
+        },
+        "frame": { "x": 40.0, "y": 40.0, "w": 48.0, "h": 48.0 }
+    })
+}
+
+fn select(h: &mut TestHarness, object: &str) {
+    h.editor.selection.slide = "s1".into();
+    h.editor.selection.set_many([object]);
+    h.idle_frame();
+}
+
+fn cuts_of(h: &TestHarness, object: &str) -> Vec<MediaCut> {
+    let slide = h.editor.session.course.slide("s1").expect("slide");
+    let (obj, _) = slide.object(object).expect("object");
+    match &obj.kind {
+        ObjectKind::Audio { cuts, .. } | ObjectKind::Video { cuts, .. } => cuts.clone(),
+        other => panic!("expected media, got {other:?}"),
+    }
+}
+
+#[test]
+fn m109_s9_properties_lists_removed_parts_with_exact_times_and_length() {
+    let mut h = TestHarness::new(media_course(json!([audio_with_cuts()])));
+    select(&mut h, "aud");
+    assert!(h.scroll_right_panel_to("Removed parts").is_some());
+    assert!(h.find_text("Removed parts").is_some());
+    let row_rect = h
+        .editor
+        .ui
+        .properties
+        .media_cut_row_rects
+        .first()
+        .map(|(_, rect)| *rect)
+        .expect("cut row laid out");
+    assert!(h.find_text_in("0:02.0", row_rect).is_some());
+    assert!(h.find_text_in("0:04.0", row_rect).is_some());
+    assert!(h.find_text_in("Restore", row_rect).is_some());
+    assert!(h.find_text("Restore all").is_some());
+    // New length: trim window 10000 minus the 2000 ms removed part.
+    h.scroll_right_panel_to("Restore all");
+    assert!(h.find_text("New length 0:08.0").is_some());
+}
+
+#[test]
+fn m109_s9_properties_cut_fields_commit_like_trim_and_keep_bad_text() {
+    let mut h = TestHarness::new(media_course(json!([audio_with_cuts()])));
+    select(&mut h, "aud");
+    h.scroll_right_panel_to("Removed parts");
+    let row_rect = h
+        .editor
+        .ui
+        .properties
+        .media_cut_row_rects
+        .first()
+        .map(|(_, rect)| *rect)
+        .expect("cut row laid out");
+    let start_field = h.find_text_in("0:02.0", row_rect).expect("start field");
+    h.click_at(start_field);
+    h.press(Key::A, Modifiers::COMMAND);
+    h.type_text("0:03.0");
+    h.press(Key::Tab, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(
+        cuts_of(&h, "aud"),
+        vec![MediaCut {
+            start_ms: 3000,
+            end_ms: 4000
+        }]
+    );
+
+    // Text that is not a time is never lost: it stays in the field and
+    // the stored cut is unchanged.
+    let row_rect = h
+        .editor
+        .ui
+        .properties
+        .media_cut_row_rects
+        .first()
+        .map(|(_, rect)| *rect)
+        .expect("cut row laid out after commit");
+    let end_field = h.find_text_in("0:04.0", row_rect).expect("end field");
+    h.click_at(end_field);
+    h.press(Key::A, Modifiers::COMMAND);
+    h.type_text("abc");
+    h.press(Key::Tab, Modifiers::NONE);
+    h.idle_frame();
+    assert_eq!(
+        cuts_of(&h, "aud"),
+        vec![MediaCut {
+            start_ms: 3000,
+            end_ms: 4000
+        }]
+    );
+    assert_eq!(
+        h.editor.ui.properties.media_cut_edits[&0].1, "abc",
+        "typed text is kept, not rewritten"
+    );
+}
+
+#[test]
+fn m109_s9_properties_restore_one_and_restore_all() {
+    let mut h = TestHarness::new(media_course(json!([audio_with_cuts()])));
+    select(&mut h, "aud");
+    h.scroll_right_panel_to("Removed parts");
+    let row_rect = h
+        .editor
+        .ui
+        .properties
+        .media_cut_row_rects
+        .first()
+        .map(|(_, rect)| *rect)
+        .expect("cut row laid out");
+    let restore = h.find_text_in("Restore", row_rect).expect("Restore button");
+    h.click_at(restore);
+    h.idle_frame();
+    assert!(
+        cuts_of(&h, "aud").is_empty(),
+        "one Restore brings the part back"
+    );
+
+    // With no cuts the list is hidden behind the hint.
+    h.scroll_right_panel_to("Trim end");
+    assert!(h.find_text("No removed parts. Use Split at playhead on the timeline, then Remove, to cut this clip.").is_some());
+
+    // Cut again through the command, then Restore all.
+    h.editor
+        .run(
+            "media.cut",
+            json!({ "slide": "s1", "object": "aud", "start_ms": 1000, "end_ms": 3000 }),
+        )
+        .expect("cut again");
+    h.idle_frame();
+    h.scroll_right_panel_to("Restore all");
+    let restore_all = h.find_text("Restore all").expect("Restore all button");
+    h.click_at(restore_all);
+    h.idle_frame();
+    assert!(
+        cuts_of(&h, "aud").is_empty(),
+        "Restore all clears every part"
+    );
+}
+
+#[test]
+fn m109_s9_properties_no_cuts_shows_hint_only() {
+    let mut h = TestHarness::new(media_course(json!([{
+        "id": "aud",
+        "name": "Narration",
+        "kind": { "type": "audio", "src": "note.wav" },
+        "frame": { "x": 40.0, "y": 40.0, "w": 48.0, "h": 48.0 }
+    }])));
+    select(&mut h, "aud");
+    h.scroll_right_panel_to("Trim end");
+    assert!(
+        h.find_text("No removed parts. Use Split at playhead on the timeline, then Remove, to cut this clip.")
+            .is_some()
+    );
+    assert!(h.find_text("Removed parts").is_none());
+    assert!(h.editor.ui.properties.media_cut_edits.is_empty());
+}
+
+#[test]
+fn m109_s9_properties_cue_in_removed_part_is_marked() {
+    let mut h = TestHarness::new(media_course(json!([{
+        "id": "vid",
+        "name": "Clip",
+        "kind": {
+            "type": "video", "src": "clip.mp4",
+            "trim": { "start_ms": 0, "end_ms": 90000 },
+            "cuts": [{ "start_ms": 10000, "end_ms": 32700 }],
+            "cues": [
+                { "id": "gone", "at_ms": 20000, "name": "Gone" },
+                { "id": "late", "at_ms": 45000, "name": "Late" }
+            ]
+        },
+        "frame": { "x": 40.0, "y": 40.0, "w": 320.0, "h": 180.0 }
+    }])));
+    select(&mut h, "vid");
+    h.scroll_right_panel_to("Restore all");
+    // New length: 90000 - 22700 = 67300 -> 1:07.3.
+    assert!(h.find_text("New length 1:07.3").is_some());
+    h.scroll_right_panel_to("Cues");
+    h.scroll_right_panel_to("Removed part");
+    assert!(h.find_text("Removed part").is_some());
+    // File 45000 is clip 22300 after the 22700 ms removal: the cue
+    // editor keeps both cues at their file times.
+    let edits = &h.editor.ui.properties.cue_edits;
+    assert_eq!(edits["gone"].at_ms, 20000.0);
+    assert_eq!(edits["late"].at_ms, 45000.0);
+}
+
+fn word(text: &str, start_ms: u64, end_ms: u64) -> TranscriptWord {
+    TranscriptWord {
+        text: text.to_owned(),
+        start_ms,
+        end_ms,
+        confidence: None,
+    }
+}
+
+#[test]
+fn m109_s9_word_strip_hides_removed_words_and_places_the_rest_at_clip_time() {
+    let transcript = Transcript {
+        schema_version: 1,
+        model: "test".to_owned(),
+        aligner: None,
+        language: "en".to_owned(),
+        duration_ms: 10_000,
+        words: vec![
+            word("one", 0, 900),
+            word("gone", 1500, 2400),
+            word("two", 3000, 3900),
+            word("three", 4000, 4900),
+        ],
+    };
+    let cuts = [MediaCut {
+        start_ms: 1000,
+        end_ms: 3000,
+    }];
+    // Clip starts at slide 5000. "gone" is inside the removed part;
+    // "two" starts exactly at its end and sits at the join (clip 1000).
+    let items = build_word_strip_items_with_cuts(&transcript, 5000, 9000, None, &cuts, 120.0);
+    let summary: Vec<(&str, u32, u32, usize)> = items
+        .iter()
+        .map(|i| (i.label.as_str(), i.start_ms, i.end_ms, i.word_index))
+        .collect();
+    assert_eq!(
+        summary,
+        vec![
+            ("one", 5000, 5900, 0),
+            ("two", 6000, 6900, 2),
+            ("three", 7000, 7900, 3)
+        ]
+    );
+    // Hostile cuts (0, reversed, past the end, unsorted) do not panic
+    // and still hide what they cover.
+    let hostile = [
+        MediaCut {
+            start_ms: 0,
+            end_ms: 0,
+        },
+        MediaCut {
+            start_ms: 5000,
+            end_ms: 1000,
+        },
+        MediaCut {
+            start_ms: 1000,
+            end_ms: u64::MAX,
+        },
+    ];
+    let items = build_word_strip_items_with_cuts(&transcript, 5000, 9000, None, &hostile, 120.0);
+    assert_eq!(
+        items.iter().map(|i| i.label.as_str()).collect::<Vec<_>>(),
+        vec!["one"]
+    );
+}
+
+fn sync_transcript() -> Transcript {
+    Transcript {
+        schema_version: 1,
+        model: "test".to_owned(),
+        aligner: None,
+        language: "en".to_owned(),
+        duration_ms: 8000,
+        words: vec![
+            word("before", 1000, 1800),
+            word("removed", 3000, 3600),
+            word("words", 3800, 4400),
+            word("here", 4600, 5200),
+            word("after", 6500, 7000),
+            word("the", 7100, 7300),
+            word("join", 7400, 8000),
+        ],
+    }
+}
+
+fn sync_harness() -> TestHarness {
+    let course = media_course(json!([
+        {
+            "id": "aud",
+            "name": "Narration",
+            "kind": {
+                "type": "audio", "src": "narration.wav",
+                "cuts": [{ "start_ms": 2000, "end_ms": 6000 }]
+            },
+            "frame": { "x": 80.0, "y": 200.0, "w": 48.0, "h": 48.0 },
+            "timing": { "start_ms": 5000, "end_ms": 20000 }
+        },
+        {
+            "id": "txt1",
+            "name": "Bullets",
+            "kind": { "type": "text", "text": "before\nremoved words here\nafter the join" },
+            "frame": { "x": 80.0, "y": 80.0, "w": 400.0, "h": 60.0 },
+            "timing": { "start_ms": 8000 }
+        }
+    ]));
+    let mut h = TestHarness::new_with_size(course, (2400.0, 1400.0));
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor
+        .media
+        .push("narration.wav".to_owned(), vec![7_u8; 2048].into());
+    let bytes = to_transcript_json(&sync_transcript()).expect("transcript json");
+    h.editor
+        .media
+        .push("narration.wav.transcript.json".to_owned(), bytes.into());
+    h
+}
+
+#[test]
+fn m109_s9_sync_to_narration_ignores_removed_words_and_uses_join_times() {
+    let mut h = sync_harness();
+    h.editor.open_sync_to_narration(Some("aud"));
+    let rows = &h.editor.ui.sync_narration.rows;
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    // before: file 1000 = clip 1000, clip starts at 5000.
+    assert_eq!(rows[0].proposed_ms, Some(6000), "{rows:?}");
+    // The bullet spoken only inside the removed part is not matched.
+    assert_eq!(rows[1].proposed_ms, None, "{rows:?}");
+    assert!(rows[1].matched_phrase.is_empty(), "{rows:?}");
+    assert!(rows[1].flagged, "{rows:?}");
+    // after: file 6500 = clip 2500, planned at 7500, right after the join.
+    assert_eq!(rows[2].proposed_ms, Some(7500), "{rows:?}");
+    assert!(!rows[2].flagged, "{rows:?}");
+}
+
+#[test]
+fn m109_s9_captions_rows_in_removed_parts_are_marked() {
+    let mut state = CaptionsEditorState::default();
+    state.cuts = vec![MediaCut {
+        start_ms: 2000,
+        end_ms: 4000,
+    }];
+    let row = |start: &str, end: &str| CaptionRow {
+        start: start.to_owned(),
+        end: end.to_owned(),
+        text: "x".to_owned(),
+    };
+    assert!(state.row_removed(&row("00:02.500", "00:03.500")));
+    // Exactly at the cut's end is kept.
+    assert!(!state.row_removed(&row("00:04.000", "00:05.000")));
+    // Exactly at the cut's start is removed (half-open).
+    assert!(state.row_removed(&row("00:02.000", "00:02.500")));
+    // Hostile text never panics and is not marked.
+    assert!(!state.row_removed(&row("abc", "def")));
+    state.cuts.clear();
+    assert!(!state.row_removed(&row("00:02.500", "00:03.500")));
+}
+
+fn captions_harness() -> (TestHarness, String, String) {
+    let course = media_course(json!([{
+        "id": "aud",
+        "name": "Narration",
+        "kind": {
+            "type": "audio", "src": "voice.wav",
+            "captions": "voice.vtt",
+            "cuts": [{ "start_ms": 500, "end_ms": 1500 }]
+        },
+        "frame": { "x": 40.0, "y": 40.0, "w": 48.0, "h": 48.0 }
+    }]));
+    let mut h = TestHarness::new_with_size(course, (2400.0, 1400.0));
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor
+        .media
+        .push("voice.wav".to_owned(), Arc::from(b"RIFFfakewav".as_slice()));
+    h.editor
+        .media
+        .push("voice.vtt".to_owned(), Arc::from(b"WEBVTT\n\n00:00.500 --> 00:01.500\nGone words\n\n00:02.000 --> 00:03.000\nKept words\n".as_slice()));
+    let slide_id = h.editor.selection.slide.clone();
+    (h, slide_id, "aud".to_owned())
+}
+
+#[test]
+fn m109_s9_captions_editor_keeps_file_times_and_cuts_on_save() {
+    let (mut h, slide_id, obj_id) = captions_harness();
+    h.editor.open_captions_editor(&slide_id, &obj_id);
+    let state = &h.editor.ui.captions_editor;
+    assert_eq!(
+        state.cuts,
+        vec![MediaCut {
+            start_ms: 500,
+            end_ms: 1500
+        }]
+    );
+    // Rows load at their stored file times; the first is in the cut.
+    assert_eq!(state.cues.len(), 2);
+    assert_eq!(state.cues[0].start, "00:00.500");
+    assert!(state.row_removed(&state.cues[0]));
+    assert!(!state.row_removed(&state.cues[1]));
+
+    assert!(save_captions_editor(&mut h.editor));
+    // Cuts survive the save, and the stored caption file keeps file
+    // times (the removed row is still there, in file time).
+    assert_eq!(
+        cuts_of(&h, &obj_id),
+        vec![MediaCut {
+            start_ms: 500,
+            end_ms: 1500
+        }]
+    );
+    let slide = h.editor.session.course.slide(&slide_id).unwrap();
+    let (obj, _) = slide.object(&obj_id).unwrap();
+    let captured = match &obj.kind {
+        ObjectKind::Audio { captions, .. } => captions.clone().expect("captions set"),
+        other => panic!("audio, got {other:?}"),
+    };
+    assert_ne!(captured, "voice.vtt", "save writes a fresh asset");
+    assert!(cuts_of(&h, &obj_id).len() == 1);
+}
+
+#[test]
+fn m109_s9_captions_playback_follows_the_cuts() {
+    let (mut h, slide_id, obj_id) = captions_harness();
+    h.editor.open_captions_editor(&slide_id, &obj_id);
+    let backend = NullBackend::new();
+    h.editor.ui.captions_editor.player = Some(Box::new(backend.clone()));
+    start_playback(&mut h.editor, 10.0);
+    assert!(h.editor.ui.captions_editor.playing);
+    // One second in, wall-clock lands inside the removed part
+    // [500, 1500): playback seeks to its end instead of playing
+    // through it.
+    tick_playback(&mut h.editor.ui.captions_editor, 11.0);
+    assert_eq!(h.editor.ui.captions_editor.playhead_ms, 1500);
+    assert!(
+        backend
+            .recorded_calls()
+            .iter()
+            .any(|c| c == "seek:captions-editor-preview:1500"),
+        "{:?}",
+        backend.recorded_calls()
+    );
+}
+
+#[test]
+fn m109_s9_generated_captions_keep_the_cuts() {
+    let (mut h, slide_id, obj_id) = captions_harness();
+    let saved = h
+        .editor
+        .set_generated_captions(
+            &slide_id,
+            &obj_id,
+            "gen.vtt",
+            "WEBVTT\n\n00:00.000 --> 00:01.000\nHi\n",
+        )
+        .expect("generated captions saved");
+    assert!(!saved.is_empty());
+    assert_eq!(
+        cuts_of(&h, &obj_id),
+        vec![MediaCut {
+            start_ms: 500,
+            end_ms: 1500
+        }]
+    );
+}
+
+#[test]
+fn m109_s9_audio_editor_explains_cuts_become_permanent() {
+    use coursecraft_codecs::Pcm;
+    use coursecraft_codecs::edit::encode_pcm_wav;
+    let samples: Vec<f32> = (0..32_000).map(|i| ((i % 100) as f32) / 100.0).collect();
+    let wav = encode_pcm_wav(&Pcm {
+        sample_rate: 16_000,
+        channels: 1,
+        samples,
+    })
+    .expect("wav");
+    let course = media_course(json!([{
+        "id": "aud",
+        "name": "Narration",
+        "kind": {
+            "type": "audio", "src": "tone.wav",
+            "cuts": [{ "start_ms": 500, "end_ms": 1000 }]
+        },
+        "frame": { "x": 40.0, "y": 40.0, "w": 48.0, "h": 48.0 }
+    }]));
+    let mut h = TestHarness::new_with_size(course, (2400.0, 1400.0));
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor.media.push("tone.wav".to_owned(), Arc::from(wav));
+    h.editor.open_audio_editor("s1", "aud");
+    let state = &h.editor.ui.audio_editor;
+    assert!(state.open);
+    assert_eq!(
+        state.cuts,
+        vec![MediaCut {
+            start_ms: 500,
+            end_ms: 1000
+        }]
+    );
+    // The removed part starts the edit stack, so the preview (and the
+    // saved result) matches what the timeline showed: 2000 - 500.
+    assert!(crate::audio_editor::edits_include_cuts(
+        &state.edits,
+        &state.cuts
+    ));
+    assert_eq!(state.duration_ms(), 1500);
+    h.idle_frame();
+    assert!(h.find_text("This clip has removed parts. Applying edits makes those cuts permanent in the new file; the result matches what the timeline showed.").is_some());
+}
+
+#[test]
+fn m109_s9_video_editor_seeds_cuts_as_edits() {
+    let course = media_course(json!([{
+        "id": "vid",
+        "name": "Clip",
+        "kind": {
+            "type": "video", "src": "clip.mp4",
+            "cuts": [{ "start_ms": 500, "end_ms": 1000 }]
+        },
+        "frame": { "x": 40.0, "y": 40.0, "w": 320.0, "h": 180.0 }
+    }]));
+    let mut h = TestHarness::new_with_size(course, (2400.0, 1400.0));
+    h.editor.selection.slide = "s1".to_owned();
+    h.editor.open_video_editor("s1", "vid");
+    let state = &h.editor.ui.video_editor;
+    assert!(state.open);
+    assert_eq!(
+        state.cuts,
+        vec![MediaCut {
+            start_ms: 500,
+            end_ms: 1000
+        }]
+    );
+    assert!(crate::video_editor::edits_include_cuts(
+        &state.edits,
+        &state.cuts
+    ));
+}
+
+#[test]
+fn m109_s9_replacing_the_file_tells_the_author_its_removed_parts_were_cleared() {
+    let course = media_course(json!([audio_with_cuts()]));
+    let mut h = TestHarness::new_with_size(course, (2400.0, 1400.0));
+    select(&mut h, "aud");
+    h.editor.pending_image_pick = Some(crate::PendingImagePick::ReplaceObject("aud".to_owned()));
+    let wav: Vec<u8> = vec![82, 73, 70, 70, 0, 0, 0, 0, 87, 65, 86, 69];
+    let _ = h.editor.import_audio("fresh.wav", &wav);
+    assert!(
+        cuts_of(&h, "aud").is_empty(),
+        "the engine clears the old cuts"
+    );
+    let status = h
+        .editor
+        .ui
+        .status_message
+        .as_ref()
+        .map(|(message, _)| message.clone())
+        .unwrap_or_default();
+    assert!(status.contains("removed parts were cleared"), "{status:?}");
+}

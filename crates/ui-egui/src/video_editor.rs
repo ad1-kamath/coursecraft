@@ -1219,6 +1219,12 @@ fn draw_body(
     let dur = state.duration_ms();
 
     draw_top_bar(ui, state, dur, saving, actions);
+    if !state.cuts.is_empty() {
+        ui.add_space(coursecraft_render::SPACE_SM);
+        ui.label(RichText::new(tl!(
+            "This clip has removed parts. Applying edits makes those cuts permanent in the new file; the result matches what the timeline showed."
+        )));
+    }
     ui.add_space(coursecraft_render::SPACE_SM);
 
     draw_preview_area(ui, state, p, has_video && !saving);

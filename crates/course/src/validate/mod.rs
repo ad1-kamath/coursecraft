@@ -1555,6 +1555,48 @@ fn check_comments(course: &Course, cx: &mut Ctx<'_>) {
 ///
 /// `only` limits the check to slides involved with that id: the slide itself, or every slide
 /// using the master of that id.
+/// The clip time of a video cue past `timeline_ms`, when it is past it.
+/// A clip with no trim and no cuts keeps the old file-time comparison;
+/// otherwise the cue's clip time (through [`crate::ClipMap`]) is what is
+/// compared, and a cue in a removed part or outside the trim never
+/// counts as past the timeline.
+fn master_cue_past_timeline(o: &crate::Object, cue: &crate::Cue, timeline_ms: u32) -> Option<f64> {
+    let crate::ObjectKind::Video { trim, cuts, .. } = &o.kind else {
+        return None;
+    };
+    if trim.is_none() && cuts.is_empty() {
+        return (cue.at_ms.is_finite() && cue.at_ms > f64::from(timeline_ms)).then_some(cue.at_ms);
+    }
+    let map = crate::ClipMap::new(*trim, cuts, None);
+    map.file_to_clip_f64(cue.at_ms)
+        .filter(|clip_ms| *clip_ms > f64::from(timeline_ms))
+}
+
+fn master_cue_message(
+    o: &crate::Object,
+    master_id: &str,
+    cue: &crate::Cue,
+    clip_ms: f64,
+    timeline_ms: u32,
+    slide_id: &str,
+) -> String {
+    let legacy = match &o.kind {
+        crate::ObjectKind::Video { trim, cuts, .. } => trim.is_none() && cuts.is_empty(),
+        _ => true,
+    };
+    if legacy {
+        format!(
+            "master {master_id:?} video {:?} has cue {:?} at {} ms, past the {} ms timeline of slide {slide_id:?} that uses the master; lengthen the slide or move the cue",
+            o.id, cue.id, cue.at_ms, timeline_ms
+        )
+    } else {
+        format!(
+            "master {master_id:?} video {:?} has cue {:?} at {clip_ms} ms in the trimmed clip ({} ms in the file), past the {} ms timeline of slide {slide_id:?} that uses the master; lengthen the slide or move the cue",
+            o.id, cue.id, cue.at_ms, timeline_ms
+        )
+    }
+}
+
 fn check_master_media_cues(course: &Course, cx: &mut Ctx<'_>, only: Option<&str>) {
     if course.masters.is_empty() {
         return;
@@ -1577,15 +1619,18 @@ fn check_master_media_cues(course: &Course, cx: &mut Ctx<'_>, only: Option<&str>
                 let crate::ObjectKind::Video { cues, .. } = &o.kind else {
                     continue;
                 };
-                if let Some(cue) = cues
-                    .iter()
-                    .find(|c| c.at_ms.is_finite() && c.at_ms > f64::from(slide.duration_ms))
-                {
+                if let Some((cue, clip_ms)) = cues.iter().find_map(|c| {
+                    master_cue_past_timeline(o, c, slide.duration_ms).map(|clip_ms| (c, clip_ms))
+                }) {
                     cx.err_at(
                         "master",
-                        format!(
-                            "master {:?} video {:?} has cue {:?} at {} ms, past the {} ms timeline of slide {:?} that uses the master; lengthen the slide or move the cue",
-                            master.id, o.id, cue.id, cue.at_ms, slide.duration_ms, slide.id
+                        master_cue_message(
+                            o,
+                            &master.id,
+                            cue,
+                            clip_ms,
+                            slide.duration_ms,
+                            &slide.id,
                         ),
                     );
                     if cx.should_stop() {
@@ -2750,16 +2795,12 @@ fn check_single_slide_master_cues(course: &Course, cx: &mut Ctx<'_>, slide: &Sli
             let crate::ObjectKind::Video { cues, .. } = &o.kind else {
                 continue;
             };
-            if let Some(cue) = cues
-                .iter()
-                .find(|c| c.at_ms.is_finite() && c.at_ms > f64::from(slide.duration_ms))
-            {
+            if let Some((cue, clip_ms)) = cues.iter().find_map(|c| {
+                master_cue_past_timeline(o, c, slide.duration_ms).map(|clip_ms| (c, clip_ms))
+            }) {
                 cx.err_at(
                     "master",
-                    format!(
-                        "master {:?} video {:?} has cue {:?} at {} ms, past the {} ms timeline of slide {:?} that uses the master; lengthen the slide or move the cue",
-                        master.id, o.id, cue.id, cue.at_ms, slide.duration_ms, slide.id
-                    ),
+                    master_cue_message(o, &master.id, cue, clip_ms, slide.duration_ms, &slide.id),
                 );
             }
         }

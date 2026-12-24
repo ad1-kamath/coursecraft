@@ -232,6 +232,37 @@ impl ClipMap {
         None
     }
 
+    /// Convert a fractional file-time position to clip time, keeping the
+    /// fraction. `None` when the position is not finite or negative,
+    /// inside a removed part, before the effective start, or past the
+    /// end of a finite clip. Membership is judged on the position as
+    /// given, so a fraction inside a removed part is still removed and
+    /// one at a cut's end is still kept.
+    #[must_use]
+    pub fn file_to_clip_f64(&self, file_ms: f64) -> Option<f64> {
+        if !file_ms.is_finite() || file_ms < 0.0 {
+            return None;
+        }
+        if self.removed_at_f64(file_ms).is_some() {
+            return None;
+        }
+        if self
+            .effective_end_ms()
+            .is_some_and(|end| file_ms > end as f64)
+        {
+            return None;
+        }
+        let whole_ms = file_ms.floor();
+        #[allow(clippy::cast_sign_loss)]
+        let whole = if whole_ms >= u64::MAX as f64 {
+            u64::MAX
+        } else {
+            whole_ms as u64
+        };
+        let clip_whole = self.file_to_clip_ms(whole)?;
+        Some(clip_whole as f64 + (file_ms - whole_ms))
+    }
+
     /// Like [`Self::file_to_clip_ms`], but a position inside a removed
     /// part (or before the clip) snaps forward to the next kept position
     /// in clip time. A removed part with no kept part after it snaps to
@@ -619,6 +650,32 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn m109_s9_file_to_clip_f64_keeps_fraction_and_half_open_bounds() {
+        let map = ClipMap::new(trim(2000, Some(9500)), &[cut(4000, 6000)], Some(20_000));
+        assert_eq!(map.file_to_clip_f64(2000.0), Some(0.0));
+        assert_eq!(map.file_to_clip_f64(3999.5), Some(1999.5));
+        // Inside the removed part, including just after its start.
+        assert_eq!(map.file_to_clip_f64(4000.0), None);
+        assert_eq!(map.file_to_clip_f64(4000.25), None);
+        assert_eq!(map.file_to_clip_f64(5999.9), None);
+        // Exactly at the cut's end is kept and fires at the join.
+        assert_eq!(map.file_to_clip_f64(6000.0), Some(2000.0));
+        assert_eq!(map.file_to_clip_f64(6000.5), Some(2000.5));
+        assert_eq!(map.file_to_clip_f64(9500.0), Some(5500.0));
+        // Before the trim start and past the trim end have no clip time.
+        assert_eq!(map.file_to_clip_f64(1999.9), None);
+        assert_eq!(map.file_to_clip_f64(9500.5), None);
+        for hostile in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -0.5, 1.0e30] {
+            assert_eq!(map.file_to_clip_f64(hostile), None, "{hostile}");
+        }
+        // A plain clip with no trim maps file time to itself.
+        let plain = ClipMap::new(None, &[], None);
+        assert_eq!(plain.file_to_clip_f64(45000.0), Some(45000.0));
+        assert_eq!(plain.file_to_clip_f64(45000.5), Some(45000.5));
+        assert_eq!(plain.file_to_clip_f64(0.0), Some(0.0));
     }
 
     #[test]

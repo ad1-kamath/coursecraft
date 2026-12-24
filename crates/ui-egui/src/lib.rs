@@ -455,6 +455,8 @@ mod m109_s7_timeline_cuts_tests;
 #[cfg(test)]
 mod m109_s8_timeline_trim_tests;
 #[cfg(test)]
+mod m109_s9_tests;
+#[cfg(test)]
 mod m42_course_map_tests;
 #[cfg(test)]
 mod m42_path_options_tests;
@@ -3628,7 +3630,7 @@ impl Editor {
                     })
                 });
 
-            self.run(
+            let replaced = self.run(
                 "object.update",
                 serde_json::json!({
                     "slide": self.selection.slide,
@@ -3636,6 +3638,18 @@ impl Editor {
                     "kind": kind_json,
                 }),
             );
+            // A new file cannot keep the cuts that belonged to the old
+            // one: the engine cleared them, so say so.
+            let cleared_cuts = replaced
+                .as_ref()
+                .and_then(|value| value.get("cleared_cuts"))
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0);
+            if cleared_cuts > 0 {
+                self.set_status(tl!(
+                    "File replaced. Its removed parts were cleared, because they belonged to the old file."
+                ));
+            }
         } else {
             self.place_imported_media(match kind {
                 MediaKind::Audio => PlacementTool::Audio { src: src.clone() },

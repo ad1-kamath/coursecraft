@@ -101,7 +101,9 @@ pub use transcript::{
     TranscriptWord, parse_transcript, sentence_spans, to_transcript_json, transcript_sidecar_src,
     words_to_webvtt_cues,
 };
-pub use transcript_sync::{SyncProposal, SyncTarget, plan_sync};
+pub use transcript_sync::{
+    SyncProposal, SyncTarget, clip_transcript_segments, plan_sync, plan_sync_segmented,
+};
 
 pub use audit::{
     AuditFinding, AuditReport, AuditSeverity, BUTTON_DARK_INK, ContrastCheck, ContrastStatus,

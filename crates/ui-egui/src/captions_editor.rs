@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use coursecraft_course::ObjectKind;
+use coursecraft_course::{ClipMap, MediaCut, ObjectKind, Trim};
 use coursecraft_media::webvtt::{MAX_CUES, MAX_INPUT_BYTES};
 use coursecraft_media::{Cue, parse_webvtt, tidy_cues, to_srt, to_webvtt};
 use coursecraft_playback::{MediaBackend, MediaKind};
@@ -43,6 +43,11 @@ pub struct CaptionsEditorState {
     pub media_src: String,
     pub media_kind: MediaKind,
     pub existing_captions_src: Option<String>,
+    /// Trim and removed parts of the clip, in file time. Caption times
+    /// stay in file time; rows in a removed part are marked, and
+    /// preview playback follows the cuts.
+    pub trim: Option<Trim>,
+    pub cuts: Vec<MediaCut>,
     pub cues: Vec<CaptionRow>,
     pub playing: bool,
     pub play_started_at: f64,
@@ -62,6 +67,8 @@ impl Default for CaptionsEditorState {
             media_src: String::new(),
             media_kind: MediaKind::Audio,
             existing_captions_src: None,
+            trim: None,
+            cuts: Vec::new(),
             cues: Vec::new(),
             playing: false,
             play_started_at: 0.0,
@@ -152,6 +159,20 @@ impl CaptionsEditorState {
         Ok(built)
     }
 
+    /// The clip's time map (trim and removed parts, file time; the
+    /// file length is not known here, so the last part is open-ended).
+    #[must_use]
+    pub fn clip_map(&self) -> ClipMap {
+        ClipMap::new(self.trim, &self.cuts, None)
+    }
+
+    /// Whether this row's times fall in a removed part, so it is marked
+    /// "Removed part" (its stored times stay in file time either way).
+    #[must_use]
+    pub fn row_removed(&self, row: &CaptionRow) -> bool {
+        caption_row_removed(&self.clip_map(), row)
+    }
+
     /// Stop active preview playback and release playing state.
     pub fn stop_playback(&mut self) {
         if let Some(player) = self.player.as_mut() {
@@ -180,6 +201,20 @@ impl CaptionsEditorState {
         }
         (!lines.is_empty()).then(|| lines.join("\n"))
     }
+}
+
+/// Whether a caption row overlaps a removed part of `map`: starts
+/// inside one, or runs from before a cut into it. A row starting
+/// exactly at a cut's end is kept, like every other position.
+#[must_use]
+pub fn caption_row_removed(map: &ClipMap, row: &CaptionRow) -> bool {
+    let Some(start_ms) = parse_cue_time(&row.start) else {
+        return false;
+    };
+    let end_ms = parse_cue_time(&row.end).unwrap_or(start_ms);
+    map.removed_parts()
+        .iter()
+        .any(|cut| start_ms < cut.end_ms && end_ms > cut.start_ms)
 }
 
 fn clean_row_text(raw: &str) -> Option<String> {
@@ -275,19 +310,43 @@ fn parse_clock_field(raw: &str) -> Option<u64> {
     raw.parse().ok()
 }
 
-fn media_info(
-    editor: &Editor,
-    slide_id: &str,
-    object_id: &str,
-) -> Option<(String, MediaKind, Option<String>)> {
+struct CaptionsMediaInfo {
+    src: String,
+    kind: MediaKind,
+    captions: Option<String>,
+    trim: Option<Trim>,
+    cuts: Vec<MediaCut>,
+}
+
+fn media_info(editor: &Editor, slide_id: &str, object_id: &str) -> Option<CaptionsMediaInfo> {
     let (obj, _) = editor.session.course.slide(slide_id)?.object(object_id)?;
     match &obj.kind {
-        ObjectKind::Audio { src, captions, .. } => {
-            Some((src.clone(), MediaKind::Audio, captions.clone()))
-        }
-        ObjectKind::Video { src, captions, .. } => {
-            Some((src.clone(), MediaKind::Video, captions.clone()))
-        }
+        ObjectKind::Audio {
+            src,
+            captions,
+            trim,
+            cuts,
+            ..
+        } => Some(CaptionsMediaInfo {
+            src: src.clone(),
+            kind: MediaKind::Audio,
+            captions: captions.clone(),
+            trim: *trim,
+            cuts: cuts.clone(),
+        }),
+        ObjectKind::Video {
+            src,
+            captions,
+            trim,
+            cuts,
+            ..
+        } => Some(CaptionsMediaInfo {
+            src: src.clone(),
+            kind: MediaKind::Video,
+            captions: captions.clone(),
+            trim: *trim,
+            cuts: cuts.clone(),
+        }),
         _ => None,
     }
 }
@@ -299,7 +358,13 @@ impl Editor {
     /// is missing or unreadable, opens with an error message and leaves the
     /// course unchanged.
     pub fn open_captions_editor(&mut self, slide_id: &str, object_id: &str) {
-        let Some((media_src, media_kind, captions_src)) = media_info(self, slide_id, object_id)
+        let Some(CaptionsMediaInfo {
+            src: media_src,
+            kind: media_kind,
+            captions: captions_src,
+            trim,
+            cuts,
+        }) = media_info(self, slide_id, object_id)
         else {
             return;
         };
@@ -312,6 +377,8 @@ impl Editor {
             media_src,
             media_kind,
             existing_captions_src: captions_src.clone(),
+            trim,
+            cuts,
             ..CaptionsEditorState::default()
         };
 
@@ -437,14 +504,21 @@ pub(crate) fn start_playback(editor: &mut Editor, now: f64) {
     };
     let state = &mut editor.ui.captions_editor;
     let kind = state.media_kind;
+    // Preview follows the cuts: start at the first kept position (the
+    // trim start, moved past a cut touching it), and `tick_playback`
+    // seeks over each removed part as it is reached.
+    let start_ms = state.clip_map().effective_start_ms();
     let player = state
         .player
         .get_or_insert_with(coursecraft_playback::create_default_backend);
     player.stop_all();
     player.play(PREVIEW_OBJECT, &media_src, kind, bytes);
     state.playing = true;
-    state.play_start_ms = 0;
-    state.playhead_ms = 0;
+    if start_ms > 0 {
+        player.seek(PREVIEW_OBJECT, start_ms);
+    }
+    state.play_start_ms = start_ms;
+    state.playhead_ms = start_ms;
     state.play_started_at = now;
     state.error = None;
 }
@@ -468,13 +542,23 @@ pub(crate) fn tick_playback(state: &mut CaptionsEditorState, now: f64) {
     } else {
         0
     };
-    let rel_ms = state
+    // A reported position is absolute file time; the wall-clock
+    // fallback is relative to where playback started.
+    state.playhead_ms = state
         .player
         .as_ref()
         .and_then(|p| p.position_ms(PREVIEW_OBJECT))
         .filter(|&ms| ms > 0)
-        .unwrap_or(wall_ms);
-    state.playhead_ms = state.play_start_ms.saturating_add(rel_ms);
+        .unwrap_or_else(|| state.play_start_ms.saturating_add(wall_ms));
+    // Follow the cuts: a playhead inside a removed part seeks to that
+    // part's end, exactly as the timeline preview does.
+    let map = state.clip_map();
+    if let Some(cut) = map.removed_at(state.playhead_ms) {
+        if let Some(player) = state.player.as_mut() {
+            player.seek(PREVIEW_OBJECT, cut.end_ms);
+        }
+        state.playhead_ms = cut.end_ms;
+    }
 }
 
 /// Save the edited cues as a fresh `.vtt` asset via one `object.set_captions`
@@ -579,7 +663,12 @@ fn record_status_error(editor: &mut Editor, msg: String) {
 /// Export the object's captions as WebVTT (`.vtt`) or SRT (`.srt`) via
 /// `EditorRequest::SaveText`.
 pub fn export_captions(editor: &mut Editor, slide_id: &str, object_id: &str, srt: bool) {
-    let Some((media_src, _, Some(cap_src))) = media_info(editor, slide_id, object_id) else {
+    let Some(CaptionsMediaInfo {
+        src: media_src,
+        captions: Some(cap_src),
+        ..
+    }) = media_info(editor, slide_id, object_id)
+    else {
         record_status_error(editor, tl!("No captions attached to this clip.").to_owned());
         return;
     };
@@ -789,11 +878,13 @@ fn draw_cues_table(
     });
     ui.separator();
 
+    let clip_map = state.clip_map();
     ScrollArea::vertical()
         .id_salt("captions_editor_cues_scroll")
         .max_height(280.0)
         .show(ui, |ui| {
             for (idx, row) in state.cues.iter_mut().enumerate() {
+                let removed = caption_row_removed(&clip_map, row);
                 let parsed_start = parse_cue_time(&row.start);
                 let parsed_end = parse_cue_time(&row.end);
                 let active = playing
@@ -828,6 +919,11 @@ fn draw_cues_table(
                                     .desired_width(text_w)
                                     .id_salt(("caption_cue_text", idx)),
                             );
+                            if removed {
+                                ui.label(
+                                    RichText::new(tl!("Removed part")).color(p.text_secondary),
+                                );
+                            }
                             if ui.button(tl!("Remove")).clicked() {
                                 *remove_idx = Some(idx);
                             }

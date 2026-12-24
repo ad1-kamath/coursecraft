@@ -1,8 +1,8 @@
 //! Video and slide timeline cue point commands.
 
 use coursecraft_course::{
-    Action, Cue, Event, Layer, LayerPresentation, MAX_CUES, Object, ObjectKind, Rect, RevisitMode,
-    SeekMode, Slide, SlideCue, Trigger,
+    Action, ClipMap, Cue, Event, Layer, LayerPresentation, MAX_CUES, Object, ObjectKind, Rect,
+    RevisitMode, SeekMode, Slide, SlideCue, Trigger,
 };
 use serde_json::{Value as Json, json};
 
@@ -20,12 +20,13 @@ pub(super) fn video_add_cue(s: &mut Session, p: &Json) -> Result<Json> {
     let slide = slide_mut(s, &sid)?;
     let duration = owner_duration(slide, &oid)
         .ok_or_else(|| EngineError::NotFound(format!("object {oid:?} is not on this slide")))?;
+    let (map, legacy) = cue_clip_map(slide, &oid);
     let cues = video_cues_mut(slide, &oid, C)?;
     if cues.len() >= MAX_CUES {
         return Err(bad(C, format!("a video may have at most {MAX_CUES} cues")));
     }
     let at_ms = cue_at_ms(C, p, "at_ms")?.unwrap_or(0.0);
-    check_cue_time(C, at_ms, duration)?;
+    check_cue_time(C, at_ms, duration, &map, legacy)?;
     let name = match opt::<String>(C, p, "name")? {
         Some(name) => cue_name(C, name)?,
         None => format!("Cue {}", cues.len() + 1),
@@ -65,6 +66,7 @@ pub(super) fn video_set_cue(s: &mut Session, p: &Json) -> Result<Json> {
     let slide = slide_mut(s, &sid)?;
     let duration = owner_duration(slide, &oid)
         .ok_or_else(|| EngineError::NotFound(format!("object {oid:?} is not on this slide")))?;
+    let (map, legacy) = cue_clip_map(slide, &oid);
     let cues = video_cues_mut(slide, &oid, C)?;
     let cue = cues
         .iter_mut()
@@ -73,7 +75,7 @@ pub(super) fn video_set_cue(s: &mut Session, p: &Json) -> Result<Json> {
     if let Some(value) = patch.get("at_ms") {
         let at_ms: f64 =
             serde_json::from_value(value.clone()).map_err(|e| bad(C, format!("`at_ms`: {e}")))?;
-        check_cue_time(C, at_ms, duration)?;
+        check_cue_time(C, at_ms, duration, &map, legacy)?;
         cue.at_ms = at_ms;
     }
     if let Some(value) = patch.get("name") {
@@ -288,7 +290,8 @@ pub(super) fn video_add_question_cue(s: &mut Session, p: &Json) -> Result<Json> 
     let duration = owner_duration(slide, &oid)
         .ok_or_else(|| EngineError::NotFound(format!("object {oid:?} is not on this slide")))?;
     let at_ms = cue_at_ms(C, p, "at_ms")?.unwrap_or(0.0);
-    check_cue_time(C, at_ms, duration)?;
+    let (map, legacy) = cue_clip_map(slide, &oid);
+    check_cue_time(C, at_ms, duration, &map, legacy)?;
     let layer_id = fresh_id("cue_layer", slide.local_ids());
     let prompt_id = fresh_id("cue_prompt", slide.local_ids());
     let continue_id = fresh_id("cue_continue", slide.local_ids());
@@ -467,15 +470,53 @@ fn cue_at_ms(cmd: &str, p: &Json, key: &str) -> Result<Option<f64>> {
     Ok(Some(value))
 }
 
-fn check_cue_time(cmd: &str, at_ms: f64, duration: u32) -> Result<()> {
+/// The clip map of `oid` and whether it has no trim and no cuts (the
+/// legacy case, compared in file time exactly as before).
+fn cue_clip_map(slide: &Slide, oid: &str) -> (ClipMap, bool) {
+    let found = slide.object(oid).and_then(|(obj, _)| match &obj.kind {
+        ObjectKind::Video { trim, cuts, .. } => Some((*trim, cuts.clone())),
+        _ => None,
+    });
+    match found {
+        Some((trim, cuts)) => {
+            let legacy = trim.is_none() && cuts.is_empty();
+            (ClipMap::new(trim, &cuts, None), legacy)
+        }
+        None => (ClipMap::new(None, &[], None), true),
+    }
+}
+
+/// A cue time is file time, so it is compared with the timeline through
+/// the clip map: only a cue whose *clip* time is past the timeline is
+/// refused (and the clip time is the one named). A cue inside a removed
+/// part or outside the trim can never fire but does not block here;
+/// validation warns about it by name. A clip with no trim and no cuts
+/// keeps the old file-time comparison.
+fn check_cue_time(cmd: &str, at_ms: f64, duration: u32, map: &ClipMap, legacy: bool) -> Result<()> {
     if !at_ms.is_finite() || at_ms < 0.0 {
         return Err(bad(cmd, "cue time must be finite and at least 0"));
     }
-    if at_ms > f64::from(duration) {
+    if legacy {
+        if at_ms > f64::from(duration) {
+            return Err(bad(
+                cmd,
+                format!(
+                    "cue time {at_ms} ms is past the slide or layer timeline duration ({duration} ms); lengthen the timeline first"
+                ),
+            ));
+        }
+        return Ok(());
+    }
+    if map.removed_at_f64(at_ms).is_some() {
+        return Ok(());
+    }
+    if let Some(clip_ms) = map.file_to_clip_f64(at_ms)
+        && clip_ms > f64::from(duration)
+    {
         return Err(bad(
             cmd,
             format!(
-                "cue time {at_ms} ms is past the slide or layer timeline duration ({duration} ms); lengthen the timeline first"
+                "cue time {clip_ms} ms in the trimmed clip ({at_ms} ms in the file) is past the slide or layer timeline duration ({duration} ms); lengthen the timeline first"
             ),
         ));
     }

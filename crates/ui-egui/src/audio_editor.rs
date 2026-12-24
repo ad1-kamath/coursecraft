@@ -457,6 +457,13 @@ pub fn show_audio_editor_window(editor: &mut Editor, ctx: &egui::Context) {
                 let dur = state.duration_ms();
                 let has_sel = state.selection.is_some();
 
+                if !state.cuts.is_empty() {
+                    ui.label(RichText::new(tl!(
+                        "This clip has removed parts. Applying edits makes those cuts permanent in the new file; the result matches what the timeline showed."
+                    )));
+                    ui.add_space(coursecraft_render::SPACE_SM);
+                }
+
                 // Top bar: transport, time readout, zoom, internal undo/redo.
                 ui.horizontal_wrapped(|ui| {
                     if ui
