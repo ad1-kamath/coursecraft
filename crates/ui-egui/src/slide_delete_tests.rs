@@ -34,6 +34,7 @@ fn course_with_slides(count: usize) -> Course {
             master: None,
             revisit: coursecraft_course::RevisitMode::Auto,
             player: None,
+            pack: String::new(),
         });
     }
     course
@@ -167,6 +168,7 @@ fn multi_scene_course(counts: &[usize]) -> Course {
                 master: None,
                 revisit: coursecraft_course::RevisitMode::Auto,
                 player: None,
+                pack: String::new(),
             });
             n += 1;
         }

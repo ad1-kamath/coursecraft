@@ -84,6 +84,22 @@ pub fn save_template(
     slide_size: Size,
     media: &[(String, Vec<u8>)],
 ) -> Result<LibraryTemplate, String> {
+    save_template_with_layouts(config_dir, slide, &[], slide_size, media)
+}
+
+/// [`save_template`], keeping the layout the slide uses (and its slide master) in the
+/// file's `masters`, so the template can bring them to another course. `media` holds
+/// their files too.
+///
+/// # Errors
+/// As [`save_template`].
+pub fn save_template_with_layouts(
+    config_dir: &Path,
+    slide: &Slide,
+    layouts: &[Slide],
+    slide_size: Size,
+    media: &[(String, Vec<u8>)],
+) -> Result<LibraryTemplate, String> {
     let dir = templates_dir(config_dir);
     std::fs::create_dir_all(&dir)
         .map_err(|e| format!("Failed to create templates directory: {e}"))?;
@@ -103,7 +119,7 @@ pub fn save_template(
         slide_size,
         variables: Vec::new(),
         scenes: Vec::new(),
-        masters: Vec::new(),
+        masters: layouts.to_vec(),
         templates: vec![slide.clone()],
         feedback_layouts: None,
         banks: Vec::new(),
@@ -188,6 +204,21 @@ pub type LoadedTemplate = (Slide, Vec<(String, Vec<u8>)>);
 /// Returns an error if the id is invalid, the file cannot be read, or the
 /// archive is missing a template slide.
 pub fn load_template(config_dir: &Path, id: &str) -> Result<LoadedTemplate, String> {
+    let (slide, _, media) = load_template_with_layouts(config_dir, id)?;
+    Ok((slide, media))
+}
+
+/// A loaded template slide, the layouts saved with it (none in older files) and its media.
+pub type LoadedTemplateWithLayouts = (Slide, Vec<Slide>, Vec<(String, Vec<u8>)>);
+
+/// [`load_template`], with the layout the template was saved with.
+///
+/// # Errors
+/// As [`load_template`].
+pub fn load_template_with_layouts(
+    config_dir: &Path,
+    id: &str,
+) -> Result<LoadedTemplateWithLayouts, String> {
     if !is_safe_id(id) {
         return Err(format!("Invalid template id {id:?}"));
     }
@@ -202,7 +233,7 @@ pub fn load_template(config_dir: &Path, id: &str) -> Result<LoadedTemplate, Stri
         .into_iter()
         .next()
         .ok_or_else(|| format!("Template {id:?} has no slide"))?;
-    Ok((slide, project.media))
+    Ok((slide, project.course.masters, project.media))
 }
 
 /// Delete a template from `<config_dir>/templates/`.
@@ -347,6 +378,63 @@ mod tests {
                 .any(|(src, bytes)| src != "banner.png" && bytes.as_ref() == b"template-banner"),
             "colliding template media should be stored under a fresh key"
         );
+    }
+
+    #[test]
+    fn m110_s7_a_saved_template_brings_its_layout_and_older_files_still_insert() {
+        let dir = scratch_dir("template-library-layout");
+        let mut source = Editor::new(Course::from_json(HELLO_JSON).unwrap());
+        let master = serde_json::from_value(serde_json::json!({ "id": "m1", "title": "Mine" }));
+        let layout = serde_json::from_value(serde_json::json!({
+            "id": "l1", "title": "Mine wide", "master": "m1",
+            "objects": [{
+                "id": "logo", "kind": { "type": "image", "src": "logo.png", "alt": "Logo" },
+                "frame": { "x": 0.0, "y": 0.0, "w": 40.0, "h": 40.0 }
+            }]
+        }));
+        source.session.course.masters = vec![master.unwrap(), layout.unwrap()];
+        source.session.course.masters[1].pack = "made-up|l1|0".to_owned();
+        source
+            .media
+            .push("logo.png".to_owned(), b"logo".to_vec().into());
+        let mut slide = source.session.course.scenes[0].slides[0].clone();
+        slide.master = Some("l1".to_owned());
+
+        let size = source.session.course.slide_size;
+        let (layouts, media) = source.template_parts(&slide);
+        let saved = save_template_with_layouts(&dir, &slide, &layouts, size, &media).expect("save");
+        assert!(layouts.iter().all(|l| l.pack.is_empty()));
+        let older = save_template(&dir, &slide, size, &[]).expect("save");
+
+        // The course already has another file under the name: the second insert must
+        // find the renamed one again, or it would copy the layout twice.
+        let mut target = Editor::new(Course::from_json(HELLO_JSON).unwrap());
+        target
+            .media
+            .push("logo.png".to_owned(), b"other".to_vec().into());
+        for _ in 0..2 {
+            let (slide, layouts, media) =
+                load_template_with_layouts(&dir, &saved.id).expect("load");
+            target.insert_library_template_with_layouts(slide, layouts, media, None, None);
+        }
+        let course = &target.session.course;
+        assert_eq!(course.masters.len(), 2);
+        assert_eq!(
+            course
+                .slides()
+                .filter(|s| s.master.as_deref() == Some("l1"))
+                .count(),
+            2
+        );
+        assert_eq!(target.media.iter().count(), 2);
+
+        let (slide, layouts, media) = load_template_with_layouts(&dir, &older.id).expect("load");
+        assert!(layouts.is_empty());
+        let mut plain = Editor::new(Course::from_json(HELLO_JSON).unwrap());
+        let before = plain.session.course.slides().count();
+        plain.insert_library_template(slide, media, None, None);
+        assert_eq!(plain.session.course.slides().count(), before + 1);
+        assert!(plain.session.course.masters.is_empty());
     }
 
     #[test]

@@ -1783,6 +1783,12 @@ pub struct Slide {
     /// `Some(false)` keeps the author's chosen title.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title_from_slide: Option<bool>,
+    /// On a master or layout a theme pack brought: `<pack id>|<its id in the pack>|<print
+    /// of what was brought>`, so applying the pack again updates it instead of adding a
+    /// copy, and leaves it alone once the author has edited it. Empty (and omitted)
+    /// otherwise.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub pack: String,
 }
 
 /// A picture cursor is drawn at most this many pixels across (scaled down

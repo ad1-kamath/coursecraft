@@ -134,6 +134,9 @@ pub struct Clipboard {
     pub groups: Vec<Group>,
     /// The copied slides, in slide-list order (empty for an object payload).
     pub slides: Vec<Slide>,
+    /// The layouts (and their slide masters) the copied slides use, so a paste into
+    /// another course brings them. Empty for older payloads.
+    pub layouts: Vec<Slide>,
     /// The theme of the course the objects came from. `None` for payloads written
     /// by older builds.
     pub theme: Option<SourceTheme>,
@@ -157,6 +160,7 @@ impl Clipboard {
             triggers,
             groups: Vec::new(),
             slides: Vec::new(),
+            layouts: Vec::new(),
             theme: None,
             media: Vec::new(),
         }
@@ -215,6 +219,11 @@ impl Clipboard {
         {
             map.insert("slides".to_owned(), value);
         }
+        if !self.layouts.is_empty()
+            && let Ok(value) = serde_json::to_value(&self.layouts)
+        {
+            map.insert("layouts".to_owned(), value);
+        }
         serde_json::to_string(&serde_json::Value::Object(map)).unwrap_or_default()
     }
 
@@ -260,6 +269,11 @@ impl Clipboard {
             (None, Some(value)) => vec![serde_json::from_value(value.clone()).ok()?],
             (None, None) => Vec::new(),
         };
+        // Unreadable layouts only mean "no layouts": the slides still paste.
+        let layouts: Vec<Slide> = map
+            .get("layouts")
+            .and_then(|value| serde_json::from_value(value.clone()).ok())
+            .unwrap_or_default();
         // An unreadable theme only means "no theme": the objects still paste.
         let theme: Option<SourceTheme> = map
             .get("theme")
@@ -282,6 +296,7 @@ impl Clipboard {
             triggers,
             groups,
             slides,
+            layouts,
             theme,
             media,
         })
@@ -462,6 +477,7 @@ pub fn copy_objects(editor: &Editor) -> Option<(Clipboard, usize)> {
             triggers,
             groups,
             slides: Vec::new(),
+            layouts: Vec::new(),
             theme: Some(SourceTheme::of(&editor.session.course)),
             media,
         },
@@ -479,7 +495,10 @@ pub fn copy_slide(editor: &Editor) -> Option<Clipboard> {
         .cloned()
         .collect();
     let first = slides.first()?.id.clone();
-    let media = clipboard_media::for_slides(editor, &slides);
+    let layouts = layouts_used(&editor.session.course, &slides);
+    let mut all = slides.clone();
+    all.extend(layouts.iter().cloned());
+    let media = clipboard_media::for_slides(editor, &all);
     Some(Clipboard {
         kind: ClipboardKind::Slides,
         source_slide: Some(first),
@@ -488,9 +507,59 @@ pub fn copy_slide(editor: &Editor) -> Option<Clipboard> {
         triggers: Vec::new(),
         groups: Vec::new(),
         slides,
+        layouts,
         theme: None,
         media,
     })
+}
+
+/// The layouts and slide masters `slides` draw under, each once.
+pub(crate) fn layouts_used(course: &coursecraft_course::Course, slides: &[Slide]) -> Vec<Slide> {
+    let mut seen = BTreeSet::new();
+    slides
+        .iter()
+        .filter_map(|slide| slide.master.as_deref())
+        .flat_map(|master| course.master_chain(master))
+        .filter(|master| seen.insert(master.id.as_str()))
+        .map(|master| {
+            let mut master = master.clone();
+            // Where a theme pack's master came from stays in its course: versions that
+            // do not know the field can still read the copy.
+            master.pack.clear();
+            master
+        })
+        .collect()
+}
+
+/// The parameters that paste `slide`. Its layout goes along unless it was copied from
+/// this course, which still has the layout (perhaps edited since).
+fn slide_paste_params(
+    course: &coursecraft_course::Course,
+    clipboard: &Clipboard,
+    slide: &Slide,
+) -> Option<serde_json::Value> {
+    let mut params = serde_json::json!({ "slide": serde_json::to_value(slide).ok()? });
+    let Some(master) = slide.master.as_deref() else {
+        return Some(params);
+    };
+    let from_here = course
+        .play_slide(&slide.id)
+        .is_some_and(|here| (!here.uid.is_empty() && here.uid == slide.uid) || here == slide);
+    if from_here && course.master(master).is_some() {
+        return Some(params);
+    }
+    let layout = clipboard.layouts.iter().find(|m| m.id == master);
+    let parent = layout.and_then(|layout| {
+        clipboard
+            .layouts
+            .iter()
+            .find(|m| Some(m.id.as_str()) == layout.master.as_deref())
+    });
+    let chain: Vec<&Slide> = parent.into_iter().chain(layout).collect();
+    if !chain.is_empty() {
+        params["layouts"] = serde_json::to_value(chain).ok()?;
+    }
+    Some(params)
 }
 
 /// Copy `triggers` into the editor's trigger clipboard and the OS clipboard.
@@ -1139,10 +1208,12 @@ fn missing_media_note(editor: &mut Editor, imported: &clipboard_media::Imported)
 }
 
 fn paste_slide(editor: &mut Editor, clipboard: &Clipboard) {
-    let imported =
-        clipboard_media::bring_in_for_slides(editor, &clipboard.media, &clipboard.slides);
+    let mut all = clipboard.slides.clone();
+    all.extend(clipboard.layouts.iter().cloned());
+    let imported = clipboard_media::bring_in_for_slides(editor, &clipboard.media, &all);
     let mut clipboard = clipboard.clone();
     clipboard_media::rename_in_slides(&mut clipboard.slides, &imported.renames);
+    clipboard_media::rename_in_slides(&mut clipboard.layouts, &imported.renames);
     let pasted = if clipboard.slides.len() > 1 {
         paste_slides(editor, &clipboard)
     } else {
@@ -1171,11 +1242,10 @@ fn paste_one_slide(editor: &mut Editor, clipboard: &Clipboard) -> bool {
     } else {
         None
     };
-    let Ok(slide_value) = serde_json::to_value(&slide) else {
+    let Some(mut params) = slide_paste_params(&editor.session.course, clipboard, &slide) else {
         editor.set_status("That clipboard payload can't be pasted");
         return false;
     };
-    let mut params = serde_json::json!({ "slide": slide_value });
     if let Some(after) = after {
         params["after"] = serde_json::json!(after);
     }
@@ -1215,11 +1285,10 @@ fn paste_slides(editor: &mut Editor, clipboard: &Clipboard) -> bool {
         .map(|slide| slide.id.clone());
     let mut steps: Vec<(String, serde_json::Value)> = Vec::new();
     for slide in clipboard.slides.iter().rev() {
-        let Ok(slide_value) = serde_json::to_value(slide) else {
+        let Some(mut params) = slide_paste_params(&editor.session.course, clipboard, slide) else {
             editor.set_status("That clipboard payload can't be pasted");
             return false;
         };
-        let mut params = serde_json::json!({ "slide": slide_value });
         if let Some(ref after) = after {
             params["after"] = serde_json::json!(after);
         }

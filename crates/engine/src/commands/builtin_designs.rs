@@ -419,7 +419,46 @@ pub fn apply_theme(
     course: &Course,
     theme: &Theme,
 ) -> std::result::Result<(Course, ThemeReport), RecolorError> {
-    coursecraft_course::apply_theme_with(course, theme, redraw_designs)
+    let (mut out, report) = coursecraft_course::apply_theme_with(course, theme, redraw_designs)?;
+    super::pack::restamp_clean(&course.masters, &mut out);
+    Ok((out, report))
+}
+
+/// Give a theme pack's course the language of the course it is applied to, drawing its
+/// unedited built-in designs again in that reading direction.
+pub(super) fn face_language(pack: &mut Course, language: Option<&str>) {
+    let unedited: Vec<usize> = pack
+        .masters
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| is_unedited(pack, m))
+        .map(|(i, _)| i)
+        .collect();
+    pack.language = language.map(str::to_owned);
+    for i in unedited {
+        let Some(layout) = pack.masters.get(i) else {
+            continue;
+        };
+        let (Some(design), Some(parent)) = (design_of(&layout.id), layout.master.clone()) else {
+            continue;
+        };
+        let drawn = build_layout(pack, design, layout.id.clone(), parent, right_to_left(pack));
+        if let Some(layout) = pack.masters.get_mut(i) {
+            layout.objects = drawn.objects;
+        }
+    }
+}
+
+/// Whether `layout` is a built-in design still as its builder draws it for `course`.
+pub(super) fn is_unedited(course: &Course, layout: &Slide) -> bool {
+    let (Some(design), Some(parent)) = (design_of(&layout.id), layout.master.as_ref()) else {
+        return false;
+    };
+    let print = super::pack::print_of(layout);
+    [false, true].into_iter().any(|mirrored| {
+        let drawn = build_layout(course, design, layout.id.clone(), parent.clone(), mirrored);
+        super::pack::print_of(&drawn) == print
+    })
 }
 
 /// The design a layout id names, however numbered.
@@ -430,7 +469,7 @@ pub(super) fn design_of(id: &str) -> Option<&'static BuiltinDesign> {
 
 /// Draw again every layout that still equals what its builder drew for `old`'s theme, and
 /// carry the new places' text formatting to the slides that had the old one.
-fn redraw_designs(old: &Course, mapped: &mut Course) {
+pub(super) fn redraw_designs(old: &Course, mapped: &mut Course) {
     let mut fresh: Vec<(usize, Slide)> = Vec::new();
     for (i, layout) in mapped.masters.iter().enumerate() {
         let (Some(design), Some(parent)) = (design_of(&layout.id), layout.master.clone()) else {

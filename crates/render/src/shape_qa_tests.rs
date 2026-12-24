@@ -875,6 +875,7 @@ fn render_sheet_group(spec: &SheetSpec<'_>) {
             player: None,
             cue_points: Vec::new(),
             groups: Vec::new(),
+            pack: String::new(),
         });
 
         let opts = RenderOptions {

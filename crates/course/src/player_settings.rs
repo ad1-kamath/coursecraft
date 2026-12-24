@@ -380,6 +380,7 @@ mod tests {
             cursor: None,
             title_from_slide: None,
             uid: String::new(),
+            pack: String::new(),
         }
     }
 

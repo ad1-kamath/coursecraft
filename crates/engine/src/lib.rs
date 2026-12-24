@@ -41,8 +41,9 @@ use crate::delta::{
 };
 pub use commands::{
     BuiltinDesignInfo, apply_count as feedback_apply_count, apply_theme, builtin_design_list,
-    builtin_design_probe, registry,
+    builtin_design_probe, prepare_pack_media, registry,
 };
+pub(crate) use commands::{pack_masters, restamp_clean};
 
 /// Undo steps kept per session.
 pub const MAX_HISTORY: usize = 200;
@@ -342,6 +343,7 @@ impl Session {
                     master: None,
                     revisit: coursecraft_course::RevisitMode::Auto,
                     player: None,
+                    pack: String::new(),
                 }],
             }],
             masters: Vec::new(),
@@ -1214,6 +1216,8 @@ mod m110_s2_tests;
 mod m110_s3_tests;
 #[cfg(test)]
 mod m110_s4_tests;
+#[cfg(test)]
+mod m110_s7_tests;
 #[cfg(test)]
 mod m27_all_commands_undo_tests;
 #[cfg(test)]

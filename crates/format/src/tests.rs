@@ -43,6 +43,7 @@ fn minimal_course(title: &str) -> Course {
                 player: None,
                 cue_points: Vec::new(),
                 groups: Vec::new(),
+                pack: String::new(),
             }],
         }],
         masters: Vec::new(),

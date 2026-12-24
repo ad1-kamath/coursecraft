@@ -184,6 +184,13 @@ fn d5_2_non_mutating_commands_and_noop_mutations_do_not_touch_undo_or_redo() {
             }),
             "slide.info" | "slide.design_fit" => serde_json::json!({ "slide": "s1" }),
             "object.info" => serde_json::json!({ "slide": "s1", "object": "shape-a" }),
+            "theme.pack_preview" => serde_json::json!({
+                "description": { "format_version": 1, "id": "pack-made-up", "name": "Made up" },
+                "course": {
+                    "schema_version": 1, "id": "pack", "title": "Pack", "scenes": [],
+                    "masters": [{ "id": "base", "title": "Base" }]
+                }
+            }),
             other => panic!("unhandled non-mutating command in D5.2: {other}"),
         };
         assert!(

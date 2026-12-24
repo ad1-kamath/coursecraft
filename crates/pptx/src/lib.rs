@@ -934,6 +934,7 @@ pub fn import_pptx_with_limits(
             master: slide_master,
             revisit: coursecraft_course::RevisitMode::Auto,
             player: None,
+            pack: String::new(),
         };
 
         imported_slides.push(slide);

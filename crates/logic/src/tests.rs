@@ -14015,6 +14015,7 @@ fn gb_03_course() -> Course {
         master: None,
         revisit: RevisitMode::Auto,
         player: None,
+        pack: String::new(),
     };
 
     Course {
@@ -14509,6 +14510,7 @@ fn gb_04_interactive_group_keyboard_objects_and_focus() {
         master: None,
         revisit: RevisitMode::Auto,
         player: None,
+        pack: String::new(),
     };
 
     let c = Course {
@@ -14839,6 +14841,7 @@ fn gb_05_suspend_data_interactive_groups_and_golden_compat() {
         master: None,
         revisit: RevisitMode::Auto,
         player: None,
+        pack: String::new(),
     };
 
     let c = Course {

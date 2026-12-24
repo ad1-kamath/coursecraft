@@ -22,8 +22,8 @@ use coursecraft_course::Course;
 mod pack;
 pub use pack::{
     MAX_PACK_COURSE_BYTES, MAX_PACK_DESCRIPTION_BYTES, PACK_DESCRIPTION_FILE, PACK_EXTENSION,
-    PACK_LIMITS, PackError, ThemePack, check_theme_pack, is_theme_pack_path, new_pack_id,
-    read_theme_pack, write_theme_pack,
+    PACK_LIMITS, PackError, ThemePack, check_theme_pack, is_bundled_font, is_theme_pack_path,
+    new_pack_id, read_theme_pack, write_theme_pack,
 };
 pub mod review_csv;
 pub mod xliff;

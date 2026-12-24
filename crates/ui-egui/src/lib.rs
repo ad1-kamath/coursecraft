@@ -470,6 +470,8 @@ mod m110_s4_tests;
 #[cfg(test)]
 mod m110_s5_tests;
 #[cfg(test)]
+mod m110_s7_tests;
+#[cfg(test)]
 mod m42_course_map_tests;
 #[cfg(test)]
 mod m42_path_options_tests;
@@ -1931,6 +1933,22 @@ impl Editor {
             .collect()
     }
 
+    /// What a template saved outside the course takes with it: the layout `slide` draws
+    /// under (and its slide master), and the media of all of them.
+    #[must_use]
+    pub fn template_parts(
+        &self,
+        slide: &coursecraft_course::Slide,
+    ) -> (Vec<coursecraft_course::Slide>, Vec<(String, Vec<u8>)>) {
+        let layouts = clipboard::layouts_used(&self.session.course, std::slice::from_ref(slide));
+        let mut media: std::collections::BTreeMap<String, Vec<u8>> =
+            self.slide_media(slide).into_iter().collect();
+        for layout in &layouts {
+            media.extend(self.slide_media(layout));
+        }
+        (layouts, media.into_iter().collect())
+    }
+
     /// Collect the media assets referenced by a single slide (and its layers).
     #[must_use]
     pub fn slide_media(&self, slide: &coursecraft_course::Slide) -> Vec<(String, Vec<u8>)> {
@@ -1965,28 +1983,38 @@ impl Editor {
     /// media and dispatching `slide.paste`.
     pub fn insert_library_template(
         &mut self,
-        mut slide: coursecraft_course::Slide,
+        slide: coursecraft_course::Slide,
         media: Vec<(String, Vec<u8>)>,
         scene: Option<String>,
         after: Option<String>,
     ) {
-        if let Some(ref master) = slide.master
-            && self.session.course.master(master).is_none()
-        {
-            slide.master = None;
-        }
+        self.insert_library_template_with_layouts(slide, Vec::new(), media, scene, after);
+    }
+
+    /// [`Editor::insert_library_template`] for a template saved with its layout (and the
+    /// layout's slide master), which comes along when the course lacks it.
+    pub fn insert_library_template_with_layouts(
+        &mut self,
+        mut slide: coursecraft_course::Slide,
+        mut layouts: Vec<coursecraft_course::Slide>,
+        media: Vec<(String, Vec<u8>)>,
+        scene: Option<String>,
+        after: Option<String>,
+    ) {
         let prev_media_len = self.media.len();
         let mut renames = std::collections::HashMap::new();
         let mut media_added = false;
         let mut recordings = std::collections::BTreeSet::new();
-        coursecraft_course::visit_slide_media(&slide, &mut |r| {
-            if matches!(
-                r.role,
-                coursecraft_course::MediaRole::Audio | coursecraft_course::MediaRole::Video
-            ) {
-                recordings.insert(r.src.to_owned());
-            }
-        });
+        for part in std::iter::once(&slide).chain(&layouts) {
+            coursecraft_course::visit_slide_media(part, &mut |r| {
+                if matches!(
+                    r.role,
+                    coursecraft_course::MediaRole::Audio | coursecraft_course::MediaRole::Video
+                ) {
+                    recordings.insert(r.src.to_owned());
+                }
+            });
+        }
         let mut media: std::collections::BTreeMap<_, _> = media.into_iter().collect();
         for src in recordings {
             let Some(key) = coursecraft_course::transcript_sidecar_src(&src) else {
@@ -2009,10 +2037,20 @@ impl Editor {
                 .find(|(name, _)| name.eq_ignore_ascii_case(&src))
             {
                 if existing.as_ref() != bytes.as_slice() {
-                    let new_src = sanitize_media_src(&src, &self.media);
-                    self.media.push(new_src.clone(), bytes.into());
-                    renames.insert(src, new_src);
-                    media_added = true;
+                    // Kept under another name by an earlier insert: use that file again,
+                    // so the same template's layout still looks the same.
+                    let held = self
+                        .media
+                        .iter()
+                        .find(|(_, held)| held.as_ref() == bytes.as_slice())
+                        .map(|(name, _)| name.clone());
+                    let dest = held.unwrap_or_else(|| {
+                        let new_src = sanitize_media_src(&src, &self.media);
+                        self.media.push(new_src.clone(), bytes.into());
+                        media_added = true;
+                        new_src
+                    });
+                    renames.insert(src, dest);
                 } else if existing_name != &src {
                     renames.insert(src, existing_name.clone());
                 }
@@ -2023,13 +2061,18 @@ impl Editor {
         }
         if !renames.is_empty() {
             rewrite_slide_media_srcs(&mut slide, &renames);
+            for layout in &mut layouts {
+                rewrite_slide_media_srcs(layout, &renames);
+            }
         }
-        let Ok(slide_json) = serde_json::to_value(&slide) else {
+        let (Ok(slide_json), Ok(layouts_json)) =
+            (serde_json::to_value(&slide), serde_json::to_value(&layouts))
+        else {
             self.media.truncate(prev_media_len);
             self.clear_transcript_cache();
             return;
         };
-        let mut params = serde_json::json!({ "slide": slide_json });
+        let mut params = serde_json::json!({ "slide": slide_json, "layouts": layouts_json });
         if let Some(after) = after {
             params["after"] = serde_json::json!(after);
         }

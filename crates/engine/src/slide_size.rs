@@ -623,7 +623,10 @@ pub(crate) fn set_slide_size(course: &mut Course, w: u32, h: u32, mode: ResizeMo
         return false;
     }
     if mode != ResizeMode::Keep && old.w > 0 && old.h > 0 {
+        // Scaling a pack's design with the rest of the course is not an edit of it.
+        let before = crate::pack_masters(course);
         scale_course(course, ResizeMap::new(old.w, old.h, w, h, mode));
+        crate::restamp_clean(&before, course);
     }
     course.slide_size = Size { w, h };
     true

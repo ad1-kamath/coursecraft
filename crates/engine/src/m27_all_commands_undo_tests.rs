@@ -155,6 +155,7 @@ fn make_empty_slide(id: &str, title: &str) -> Slide {
         master: None,
         revisit: coursecraft_course::RevisitMode::Auto,
         player: None,
+        pack: String::new(),
     }
 }
 
@@ -1412,6 +1413,17 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         (
             "theme.apply",
             json!({ "accent": "#005500", "font": "Georgia" }),
+        ),
+        (
+            "theme.apply_pack",
+            json!({
+                "description": { "format_version": 1, "id": "pack-made-up", "name": "Made up" },
+                "course": {
+                    "schema_version": 1, "id": "pack", "title": "Pack", "scenes": [],
+                    "theme": { "accent": "#7A1F5C" },
+                    "masters": [{ "id": "base", "title": "Base" }]
+                }
+            }),
         ),
         (
             "course.add_font",

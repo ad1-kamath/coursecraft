@@ -163,19 +163,26 @@ pub fn read_theme_pack(bytes: &[u8]) -> Result<ThemePack, PackError> {
     })
 }
 
+/// Whether the app comes with font family `family`, so a course need not carry it.
+#[must_use]
+pub fn is_bundled_font(family: &str) -> bool {
+    matches!(
+        coursecraft_open_fonts::find(family),
+        coursecraft_open_fonts::Match::Same(_)
+    )
+}
+
 /// Everything wrong with a pack. Errors make it unusable; warnings do not.
 #[must_use]
 pub fn check_theme_pack(pack: &ThemePack) -> Vec<Issue> {
     let names: Vec<&str> = pack.media.iter().map(|(name, _)| name.as_str()).collect();
-    let bundled = |family: &str| {
-        matches!(
-            coursecraft_open_fonts::find(family),
-            coursecraft_open_fonts::Match::Same(_)
-        )
-    };
     let mut out = pack.description.problems();
     out.extend(pack_variant_issues(&pack.description));
-    out.extend(theme_pack_course_issues(&pack.course, &names, &bundled));
+    out.extend(theme_pack_course_issues(
+        &pack.course,
+        &names,
+        &is_bundled_font,
+    ));
     let mut seen = HashSet::new();
     for name in names {
         if !is_safe_relative_path(name) || !seen.insert(name) {

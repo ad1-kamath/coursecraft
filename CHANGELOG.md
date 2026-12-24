@@ -4,6 +4,8 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
+- Slide templates from your library, and slides pasted into another course, now bring their layout with them instead of losing it.
+- Engine and command line: a theme pack can now be applied to a course, or previewed first, moving slides to the pack's designs without losing content (`theme.apply_pack`, `theme.pack_preview`).
 - Published courses are smaller: slide masters and designs that no slide uses are left out, with their pictures, video and fonts. Your course file is not changed.
 - `coursecraft-cli validate` now checks theme pack files (`.cctheme`) and can print its result as JSON (`--json`).
 - Twenty built-in slide designs (titles, sections, content, columns, pictures, quotes and numbers, steps and closing), drawn from the course theme, mirrored for right-to-left courses and redrawn when the theme changes unless you have edited them: scripts and agents can give a slide one, or start a new slide on one, with `builtin:<key>`, and `design.list` names them. In the editor, Design › Slide designs shows all of them as pictures in your theme, previews one on the slide as you point at it and applies it to the selected slides in one undo step, saying why when a design has no room for a slide's content; New Slide, the Insert Slide dialog (under Designs) and command search have them too, and Properties › Slide now moves content into a picked layout the way Apply Layout does. A picture picked for a place that reaches the edges of the slide now fills it.

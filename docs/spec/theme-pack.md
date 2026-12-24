@@ -61,3 +61,27 @@ Errors (the pack cannot be written): anything the course checks report as an err
 Warnings: anything the course checks warn about; media nothing uses; a design with no title place; theme or variant text that is hard to read on its background; a font that is neither in the pack nor bundled with the app.
 
 Writing is deterministic (the same pack gives the same bytes), writes only media the course uses, and never produces a file the reader would refuse.
+
+## Applying a pack
+
+`theme.apply_pack {description, course, variant?, designs?, sizes?}` applies a pack to the open course in one undo step. The caller reads and checks the file; `description` is `theme.json` and `course` is the pack's course part. `theme.pack_preview` takes the same and returns the same report without changing anything. The engine checks the pack again and refuses one with errors. If the course was valid and the result would not be, the command is refused and nothing changes.
+
+**Files.** The engine never touches files. Before the command the caller passes the course's files, the pack's course and the pack's files to `prepare_pack_media`, which returns the files to add: identical content is the same file, other content under a taken name (case ignored) gets `name-2` and the pack's references follow it. Transcripts and font licences stay beside their files.
+
+**Order.**
+
+1. Colours and fonts, as `theme.apply` does them, with the variant's colours in place of the pack's. The course keeps its colour palette when the pack has none, and its player bar when the pack's is the default. Font faces the pack embeds are added unless the course has that family, style and weight. Missing families are listed, never replaced.
+2. Unless `designs` is `false`: the pack's slide masters and designs come in, scaled to the course's slide size (built-in designs are drawn again at that size).
+3. Each slide moves to the matching design, as `slide.set_design` moves it: content keeps its ids, triggers, states, timing, formatting and crops. Bank slides and saved templates move too. Feedback layouts are only recoloured.
+
+**Matching.** A slide on a layout moves to the pack's design with the same built-in key or the same layout name (spaces trimmed, case ignored) that its content fits; else to the only pack design with the same places (same kinds and counts), if its content fits. Otherwise it keeps its layout, recoloured, and the report says why. A slide on no layout or on a slide master of its own stays as it is, except that a slide drawing under the course's main slide master takes the pack's.
+
+**Ids and origin.** Pack ids never take ids the course has used; references inside the pack follow. Decorations of designs that are not built-in are renamed so that they cannot share an id with slide objects. Named text styles the designs use are reused when the course has an equal one, else added. Each master brought records its pack, its id there and a print of what was brought (`pack` in the course file).
+
+**Applying again.** A pack with the same `id` updates the masters it brought instead of adding copies, and changes nothing (no undo step) when nothing differs. A design the author edited since is kept as it is and listed. `theme.apply`, the theme colour commands, `course.recolor`, changing or deleting a text style and changing the slide size do not count as editing.
+
+**Removal.** After the move, unused masters go if they came from another pack and were not edited, or are unedited built-in designs that slides used until then. Preserved masters and the author's own stay.
+
+The pack's templates are not added to the course's templates.
+
+**Report.** `{changed, slides_moved: [{slide, design}], slides_kept: [{slide, reason}], designs_added, designs_updated, designs_kept_edited, designs_removed, fonts_added, fonts_missing, fitted_inside, colors_changed, contrast_fixes}`.

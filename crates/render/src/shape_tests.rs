@@ -427,6 +427,7 @@ fn outline_text_slide() -> Slide {
         player: None,
         cue_points: Vec::new(),
         groups: Vec::new(),
+        pack: String::new(),
     }
 }
 
@@ -495,6 +496,7 @@ fn adjust_slide(text_color: Color) -> Slide {
         player: None,
         cue_points: Vec::new(),
         groups: Vec::new(),
+        pack: String::new(),
     }
 }
 
@@ -622,6 +624,7 @@ fn category_slide(category: ShapeCategory, text_color: Color) -> Slide {
         player: None,
         cue_points: Vec::new(),
         groups: Vec::new(),
+        pack: String::new(),
     }
 }
 
@@ -1065,6 +1068,7 @@ fn draw_slide(text_color: Color) -> Slide {
         player: None,
         cue_points: Vec::new(),
         groups: Vec::new(),
+        pack: String::new(),
     }
 }
 

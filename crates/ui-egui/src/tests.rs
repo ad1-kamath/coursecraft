@@ -3045,6 +3045,7 @@ fn describe_covers_all_action_and_event_variants() {
         revisit: coursecraft_course::RevisitMode::Auto,
         player: None,
         cue_points: Vec::new(),
+        pack: String::new(),
     };
 
     // Every Action variant

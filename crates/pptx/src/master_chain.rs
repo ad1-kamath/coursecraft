@@ -231,6 +231,7 @@ fn blank_master(id: &str, title: String, parent: Option<String>, objects: Vec<Ob
         master: parent,
         revisit: coursecraft_course::RevisitMode::Auto,
         player: None,
+        pack: String::new(),
     }
 }
 

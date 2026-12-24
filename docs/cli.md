@@ -300,6 +300,8 @@ text_style.delete    -                        -          {"id": id}  (unlinks bo
 text_style.apply     -                        -          {"id": id, "slide": id, "objects": id[], "clear_overrides"?: bool}
 course.set_theme     -                        -          {"accent"?: color, "background"?: color, "text"?: color, "text_2"?: color|null, "background_2"?: color|null, "accent_2"?: color|null, "accent_3"?: color|null, "accent_4"?: color|null, "accent_5"?: color|null, "accent_6"?: color|null, "link"?: color|null, "visited_link"?: color|null, "font"?: string, "heading_font"?: string|null, "font_weight"?: number|null, "heading_font_weight"?: number|null, "bar"?: color, "bar_text"?: color, "player_mode"?: "dark"|"light"}  (slots: string sets, null clears)
 theme.apply          -                        -          {"accent"?: color, "background"?: color, "text"?: color, "text_2"?: color|null, "background_2"?: color|null, "accent_2"?: color|null, "accent_3"?: color|null, "accent_4"?: color|null, "accent_5"?: color|null, "accent_6"?: color|null, "link"?: color|null, "visited_link"?: color|null, "font"?: string, "heading_font"?: string|null, "font_weight"?: number|null, "heading_font_weight"?: number|null, "bar"?: color, "bar_text"?: color, "player_mode"?: "dark"|"light"}  (sets these and moves every use of the old theme to them)
+theme.apply_pack     -                        -          {"description": PackDescription, "course": Course, "variant"?: string, "designs"?: bool, "sizes"?: {src: [width, height]}}  (see docs/spec/theme-pack.md, Applying a pack)
+theme.pack_preview   -                        -          {"description": PackDescription, "course": Course, "variant"?: string, "designs"?: bool, "sizes"?: {src: [width, height]}}  (query; the report of theme.apply_pack, no change)
 course.add_font      -                        -          {"src": "fonts/<file>.ttf", "family": string, "style": "regular"|"bold"|"italic"|"bold_italic", "weight"?: 100..=900}
 course.remove_font   -                        -          {"family": string, "style"?: style} or {"src": "fonts/<file>.ttf"}
 course.export_xliff  -                        -          {"target_language": string}
@@ -322,7 +324,7 @@ slide.update         -                        -          {"slide": id, "title"?:
 slide.delete         Edit/Delete slide        -          {"slide": id}
 slide.move           -                        -          {"slide": id, "scene"?: id, "index": usize}
 slide.duplicate      -                        -          {"slide": id, "after"?: slide id}
-slide.paste          -                        -          {"scene"?: id, "after"?: slide id, "slide": Slide}
+slide.paste          -                        -          {"scene"?: id, "after"?: slide id, "slide": Slide, "layouts"?: [Slide]}  (the layout the slide used and its slide master, brought along when the course lacks them)
 slide.set_duration   -                        -          {"slide": id, "ms": u32}
 slide.set_background -                        -          {"slide": id, "background"?: color|null, "fill_style"?: FillStyle|null}
 slide.set_transition -                        -          {"slide": id, "transition": Transition|null}

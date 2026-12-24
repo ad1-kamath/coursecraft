@@ -1372,6 +1372,7 @@ pub fn question_slide(
         master: None,
         revisit: RevisitMode::Auto,
         player: None,
+        pack: String::new(),
     };
     ensure_question_support(&mut slide, kind, theme);
     let mut question = default_multiple_choice_question();

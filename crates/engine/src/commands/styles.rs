@@ -107,6 +107,7 @@ pub(super) fn theme_set_palette(s: &mut Session, p: &Json) -> Result<Json> {
 /// `theme.set_palette_color {id, color, recolor?}`: change one palette colour
 /// and, unless `recolor` is false, every use of its old colour in the course.
 pub(super) fn theme_set_palette_color(s: &mut Session, p: &Json) -> Result<Json> {
+    let before = super::pack::pack_masters(&s.course);
     const C: &str = "theme.set_palette_color";
     let was_valid = s.is_playable();
     let id: String = req(C, p, "id")?;
@@ -138,6 +139,7 @@ pub(super) fn theme_set_palette_color(s: &mut Session, p: &Json) -> Result<Json>
     if let Some(entry) = s.course.theme.palette.get_mut(index) {
         entry.color = new;
     }
+    super::pack::restamp_clean(&before, &mut s.course);
     keep_valid(s, was_valid)?;
     Ok(json!({ "changed": changed }))
 }
@@ -156,6 +158,7 @@ fn another_theme_colour_holds(theme: &Theme, target: ThemeColorSlot, color: &str
 /// colour. Other slots and palette entries keep their own values even when
 /// they share the old colour; that case is reported as `ambiguous`.
 pub(super) fn theme_set_color_slot(s: &mut Session, p: &Json) -> Result<Json> {
+    let before = super::pack::pack_masters(&s.course);
     const C: &str = "theme.set_color_slot";
     let was_valid = s.is_playable();
     let raw_slot: String = req(C, p, "slot")?;
@@ -209,12 +212,14 @@ pub(super) fn theme_set_color_slot(s: &mut Session, p: &Json) -> Result<Json> {
     if old == new && changed == 0 {
         s.skip_undo = true;
     }
+    super::pack::restamp_clean(&before, &mut s.course);
     keep_valid(s, was_valid)?;
     Ok(json!({ "changed": changed, "ambiguous": ambiguous }))
 }
 
 /// `course.recolor {from, to}`: replace every use of a colour, course-wide.
 pub(super) fn course_recolor(s: &mut Session, p: &Json) -> Result<Json> {
+    let before = super::pack::pack_masters(&s.course);
     const C: &str = "course.recolor";
     let was_valid = s.is_playable();
     let from: String = req(C, p, "from")?;
@@ -224,6 +229,7 @@ pub(super) fn course_recolor(s: &mut Session, p: &Json) -> Result<Json> {
     let (course, changed) =
         recolor_course(&s.course, &from, &to, true).map_err(|e| bad(C, e.to_string()))?;
     s.course = course;
+    super::pack::restamp_clean(&before, &mut s.course);
     keep_valid(s, was_valid)?;
     if changed == 0 {
         s.skip_undo = true;
@@ -408,6 +414,7 @@ fn reapply(course: &mut Course, index: usize) -> usize {
 /// put it on every linked box, including ones changed by hand. Per-range
 /// overrides inside the text are kept.
 pub(super) fn text_style_update(s: &mut Session, p: &Json) -> Result<Json> {
+    let before = super::pack::pack_masters(&s.course);
     const C: &str = "text_style.update";
     let was_valid = s.is_playable();
     let id: String = req(C, p, "id")?;
@@ -444,6 +451,7 @@ pub(super) fn text_style_update(s: &mut Session, p: &Json) -> Result<Json> {
         }
     }
     let updated = reapply(&mut s.course, index);
+    super::pack::restamp_clean(&before, &mut s.course);
     keep_course_valid(s, was_valid)?;
     Ok(json!({ "updated": updated }))
 }
@@ -453,11 +461,13 @@ pub(super) fn text_style_update(s: &mut Session, p: &Json) -> Result<Json> {
 /// course's own version of it, so it returns to its default look, and its
 /// boxes stay linked.
 pub(super) fn text_style_delete(s: &mut Session, p: &Json) -> Result<Json> {
+    let before = super::pack::pack_masters(&s.course);
     const C: &str = "text_style.delete";
     let id: String = req(C, p, "id")?;
     let index = style_index(&s.course, &id)?;
     s.course.text_styles.remove(index);
     if coursecraft_course::is_builtin_text_style(&id) {
+        super::pack::restamp_clean(&before, &mut s.course);
         return Ok(json!({ "unlinked": 0, "reset": true }));
     }
     let mut unlinked = 0;
@@ -471,6 +481,7 @@ pub(super) fn text_style_delete(s: &mut Session, p: &Json) -> Result<Json> {
             }
         }
     }
+    super::pack::restamp_clean(&before, &mut s.course);
     Ok(json!({ "unlinked": unlinked }))
 }
 

@@ -399,6 +399,7 @@ fn slide_add_with_master(s: &mut Session, p: &Json, master: Option<&str>) -> Res
         },
         revisit: RevisitMode::Auto,
         player: None,
+        pack: String::new(),
     };
     // Where: after a given slide, else at the end of the given scene, else of the last scene.
     let (si, pos) = if let Some(after) = &after {
@@ -703,6 +704,14 @@ pub(super) fn slide_paste(s: &mut Session, p: &Json) -> Result<Json> {
     let after: Option<String> = opt(C, p, "after")?;
     let mut source: Slide = req(C, p, "slide")?;
     let old_id = source.id.clone();
+    // The layout the slide used where it came from, and that layout's slide master.
+    let layouts: Vec<Slide> = opt(C, p, "layouts")?.unwrap_or_default();
+    if let Some(mid) = source.master.clone()
+        && super::builtin_designs::design_of(&mid).is_none()
+        && let Some(id) = super::layout_copy::bring_layout(&mut s.course, &mid, &layouts)
+    {
+        source.master = Some(id);
+    }
     if let Some(mid) = source.master.clone()
         && s.course.master(&mid).is_none()
     {
@@ -945,6 +954,7 @@ pub(crate) fn blank_master(id: String, title: String, parent: Option<String>) ->
         master: parent,
         revisit: RevisitMode::Auto,
         player: None,
+        pack: String::new(),
     }
 }
 
@@ -3390,6 +3400,7 @@ pub(super) fn draw_insert(s: &mut Session, p: &Json) -> Result<Json> {
         master: None,
         revisit: RevisitMode::Auto,
         player: None,
+        pack: String::new(),
     };
     let scene_pos = match &scene_id {
         Some(scene) => s
@@ -4004,6 +4015,7 @@ fn outline_slide(
         master,
         revisit: RevisitMode::Auto,
         player: None,
+        pack: String::new(),
     };
     // Fill the layout's own placeholders so the slide keeps one text object per
     // role (the title and, when there is body text, the content box).
@@ -4766,6 +4778,14 @@ fn copy_slide(
     // master chain), so the copy never clashes with what it inherits.
     let mut taken: BTreeSet<String> = slide.local_ids().map(str::to_owned).collect();
     taken.extend(super::master_link_ids(course, self_slide));
+    // A slide from elsewhere names its master without being in the course yet.
+    if let Some(master) = slide.master.as_deref() {
+        for master in course.master_chain(master) {
+            taken.extend(master.local_ids().map(str::to_owned));
+        }
+    }
+    // Only a master or design says which theme pack it came from.
+    slide.pack.clear();
     let mut layer_map: BTreeMap<String, String> = BTreeMap::new();
     let mut object_map: BTreeMap<String, String> = BTreeMap::new();
 
@@ -5163,6 +5183,7 @@ fn build_results_slide(id: &str, theme: &Theme, size: Size) -> Slide {
         master: None,
         revisit: RevisitMode::Auto,
         player: None,
+        pack: String::new(),
     };
 
     let mut push =
@@ -5422,6 +5443,7 @@ fn build_certificate_slide(id: &str, theme: &Theme, size: Size) -> Slide {
         master: None,
         revisit: RevisitMode::Auto,
         player: None,
+        pack: String::new(),
     };
 
     let border_id = fresh_id("border", slide.local_ids());

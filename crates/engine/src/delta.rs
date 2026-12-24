@@ -193,6 +193,7 @@ pub(crate) struct SlideFieldPatch {
     pub(crate) preserve: Option<bool>,
     pub(crate) cursor: Option<Option<SlideCursor>>,
     pub(crate) title_from_slide: Option<Option<bool>>,
+    pub(crate) pack: Option<String>,
 }
 
 impl SlideFieldPatch {
@@ -220,6 +221,7 @@ impl SlideFieldPatch {
             preserve,
             cursor,
             title_from_slide,
+            pack,
         } = self;
         let Some(before_cues) = cue_points else {
             return false;
@@ -244,6 +246,7 @@ impl SlideFieldPatch {
             && preserve.is_none()
             && cursor.is_none()
             && title_from_slide.is_none()
+            && pack.is_none()
             && triggers.as_ref().is_none_or(|before| {
                 let mut changes = CueTimeChanges::new();
                 record_cue_time_changes(&mut changes, None, before_cues, &after.cue_points);
@@ -276,6 +279,7 @@ impl SlideFieldPatch {
             preserve: p_preserve,
             cursor: p_cursor,
             title_from_slide: p_title_from_slide,
+            pack: p_pack,
         } = self;
         let Slide {
             id,
@@ -302,6 +306,7 @@ impl SlideFieldPatch {
             preserve,
             cursor,
             title_from_slide,
+            pack,
         } = slide;
         swap_if_some(p_id, id);
         swap_if_some(p_uid, uid);
@@ -325,6 +330,7 @@ impl SlideFieldPatch {
         swap_if_some(p_preserve, preserve);
         swap_if_some(p_cursor, cursor);
         swap_if_some(p_title_from_slide, title_from_slide);
+        swap_if_some(p_pack, pack);
     }
 
     #[must_use]
@@ -335,6 +341,9 @@ impl SlideFieldPatch {
         }
         if let Some(uid) = &self.uid {
             total = total.saturating_add(uid.capacity());
+        }
+        if let Some(pack) = &self.pack {
+            total = total.saturating_add(pack.capacity());
         }
         if let Some(title) = &self.title {
             total = total.saturating_add(title.capacity());
@@ -451,6 +460,7 @@ impl SlideDelta {
             preserve: b_preserve,
             cursor: b_cursor,
             title_from_slide: b_title_from_slide,
+            pack: b_pack,
         } = before;
         let Slide {
             id: a_id,
@@ -477,6 +487,7 @@ impl SlideDelta {
             preserve: a_preserve,
             cursor: a_cursor,
             title_from_slide: a_title_from_slide,
+            pack: a_pack,
         } = after;
 
         let meta_changed = b_id != *a_id
@@ -500,7 +511,8 @@ impl SlideDelta {
             || b_hidden_placeholders != *a_hidden_placeholders
             || b_preserve != *a_preserve
             || b_cursor != *a_cursor
-            || b_title_from_slide != *a_title_from_slide;
+            || b_title_from_slide != *a_title_from_slide
+            || b_pack != *a_pack;
         let objects_eq = b_objects == *a_objects;
         let layers_eq = b_layers == *a_layers;
 
@@ -541,6 +553,7 @@ impl SlideDelta {
                 preserve: diff_field(b_preserve, a_preserve, &mut any),
                 cursor: diff_field(b_cursor, a_cursor, &mut any),
                 title_from_slide: diff_field(b_title_from_slide, a_title_from_slide, &mut any),
+                pack: diff_field(b_pack, a_pack, &mut any),
             };
             return Some(Self::Fields(Box::new(patch)));
         }
@@ -570,6 +583,7 @@ impl SlideDelta {
             preserve: b_preserve,
             cursor: b_cursor,
             title_from_slide: b_title_from_slide,
+            pack: b_pack,
             id: b_id,
             uid: b_uid,
             title: b_title,
@@ -726,6 +740,7 @@ fn slide_cue_changes_only(before: &Slide, after: &Slide) -> bool {
         preserve,
         cursor,
         title_from_slide,
+        pack,
         layers,
         triggers,
         cue_points,
@@ -751,6 +766,7 @@ fn slide_cue_changes_only(before: &Slide, after: &Slide) -> bool {
         || preserve != &after.preserve
         || cursor != &after.cursor
         || title_from_slide != &after.title_from_slide
+        || pack != &after.pack
         || layers.len() != after.layers.len()
     {
         return false;
@@ -3619,6 +3635,7 @@ mod tests {
             master: None,
             revisit: RevisitMode::Auto,
             player: None,
+            pack: String::new(),
         }
     }
 
@@ -4602,6 +4619,7 @@ mod tests {
             master: None,
             revisit: None,
             player: None,
+            pack: None,
         }));
         let failing_slide_delta = SlideDelta::ObjectInserted {
             layer: None,

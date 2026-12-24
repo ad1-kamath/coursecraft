@@ -22,6 +22,7 @@ mod icon;
 #[cfg(test)]
 pub(crate) use csv_import::{MAX_CSV_BYTES, MAX_CSV_ROWS, parse_csv};
 mod interaction;
+mod layout_copy;
 use interaction::{interaction_button, interaction_text, interaction_trigger};
 mod layer;
 mod object;
@@ -29,7 +30,12 @@ use object::{
     all_former_group_ids, all_group_ids, find_object_mut, objects_param, remove_empty_group_records,
 };
 mod object_states;
+mod pack;
 use object_states::remove_dangling_triggers;
+pub use pack::prepare_pack_media;
+pub(crate) use pack::{pack_masters, restamp_clean};
+#[cfg(test)]
+pub(crate) use pack::{pack_work, reset_pack_work};
 mod question;
 mod question_convert;
 mod state_checks;
@@ -375,6 +381,28 @@ static REGISTRY: &[Command] = &[
         run: course::theme_apply,
     },
     Command {
+        id: "theme.apply_pack",
+        label: "Apply theme pack",
+        menu: "",
+        shortcut: None,
+        params: r#"{"description": PackDescription, "course": Course, "variant"?: string, "designs"?: bool, "sizes"?: {src: [width, height]}}"#,
+        mutates: true,
+        scope: UndoScope::FullCourse,
+        slide_validation: false,
+        run: pack::theme_apply_pack,
+    },
+    Command {
+        id: "theme.pack_preview",
+        label: "Preview theme pack",
+        menu: "",
+        shortcut: None,
+        params: r#"{"description": PackDescription, "course": Course, "variant"?: string, "designs"?: bool, "sizes"?: {src: [width, height]}}"#,
+        mutates: false,
+        scope: UndoScope::FullCourse,
+        slide_validation: false,
+        run: pack::theme_pack_preview,
+    },
+    Command {
         id: "course.add_font",
         label: "Add font",
         menu: "",
@@ -544,7 +572,7 @@ static REGISTRY: &[Command] = &[
         label: "Paste slide",
         menu: "",
         shortcut: None,
-        params: r#"{"scene"?: id, "after"?: slide id, "slide": Slide}"#,
+        params: r#"{"scene"?: id, "after"?: slide id, "slide": Slide, "layouts"?: [Slide]}"#,
         mutates: true,
         scope: UndoScope::FullCourse,
         slide_validation: false,

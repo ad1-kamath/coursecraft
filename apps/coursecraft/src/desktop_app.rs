@@ -1416,9 +1416,11 @@ impl EditorApp {
                 let Some(slide) = self.editor.session.course.template(&template_id).cloned() else {
                     return;
                 };
-                let media = self.editor.slide_media(&slide);
+                let (layouts, media) = self.editor.template_parts(&slide);
                 let slide_size = self.editor.session.course.slide_size;
-                match template_library::save_template(dir, &slide, slide_size, &media) {
+                match template_library::save_template_with_layouts(
+                    dir, &slide, &layouts, slide_size, &media,
+                ) {
                     Ok(saved) => {
                         self.editor.set_library_templates(
                             template_library::list_templates(dir)
@@ -1441,10 +1443,11 @@ impl EditorApp {
                 let Some(dir) = self.config_dir.as_deref() else {
                     return;
                 };
-                match template_library::load_template(dir, &id) {
-                    Ok((slide, media)) => {
-                        self.editor
-                            .insert_library_template(slide, media, scene, after);
+                match template_library::load_template_with_layouts(dir, &id) {
+                    Ok((slide, layouts, media)) => {
+                        self.editor.insert_library_template_with_layouts(
+                            slide, layouts, media, scene, after,
+                        );
                     }
                     Err(err) => {
                         self.editor.set_status(err);

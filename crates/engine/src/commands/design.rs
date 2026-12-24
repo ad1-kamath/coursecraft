@@ -303,7 +303,7 @@ fn layout_param(cmd: &str, course: &Course, design: &str) -> Result<()> {
     Ok(())
 }
 
-fn natural_sizes(cmd: &str, p: &Json) -> Result<BTreeMap<String, f32>> {
+pub(super) fn natural_sizes(cmd: &str, p: &Json) -> Result<BTreeMap<String, f32>> {
     let sizes: Option<BTreeMap<String, [f32; 2]>> = opt(cmd, p, "sizes")?;
     sizes
         .unwrap_or_default()
@@ -318,13 +318,13 @@ fn natural_sizes(cmd: &str, p: &Json) -> Result<BTreeMap<String, f32>> {
         .collect()
 }
 
-struct Changed {
+pub(super) struct Changed {
     stayed: Vec<String>,
     removed: Vec<String>,
-    unsized_pictures: Vec<String>,
+    pub(super) unsized_pictures: Vec<String>,
 }
 
-fn apply_design(
+pub(super) fn apply_design(
     s: &mut Session,
     sid: &str,
     design: &str,
