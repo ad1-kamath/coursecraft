@@ -671,7 +671,7 @@ fn apply_rows(editor: &mut Editor) {
     let mut message = crate::i18n::I18N.trn(
         crate::i18n::current(),
         u64::try_from(written).unwrap_or(u64::MAX),
-        "Updated 1 image.",
+        "Updated {n} image.",
         "Updated {n} images.",
     );
     if skipped > 0 {
@@ -684,7 +684,7 @@ fn apply_rows(editor: &mut Editor) {
 fn skipped_line(count: usize) -> String {
     crate::i18n::trn_count(
         count,
-        "Skipped 1 image that changed or no longer exists.",
+        "Skipped {n} image that changed or no longer exists.",
         "Skipped {n} images that changed or no longer exist.",
     )
 }
@@ -692,7 +692,7 @@ fn skipped_line(count: usize) -> String {
 fn missing_line(count: usize) -> String {
     crate::i18n::trn_count(
         count,
-        "1 image has no file yet.",
+        "{n} image has no file yet.",
         "{n} images have no file yet.",
     )
 }

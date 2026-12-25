@@ -466,37 +466,82 @@ pub fn show_preferences_window(
     }
 }
 
+/// Rich text for a language's own name, using its dedicated preview font when
+/// loaded (so Japanese, Chinese and Korean names draw cleanly before switching).
+pub(crate) fn language_name_text(ctx: &egui::Context, lang: i18n::Lang) -> egui::RichText {
+    let name = I18N.name(lang);
+    let code = I18N.code(lang);
+    let mut text = egui::RichText::new(name);
+    if let Some(family) = coursecraft_render::picker_font_family(ctx, code) {
+        text = text.family(family);
+    }
+    text
+}
+
+/// Shared menu items for choosing "Automatic (system)" or an offered language.
+/// Loads preview fonts for Japanese, Chinese and Korean while open.
+pub(crate) fn language_menu_items(ui: &mut egui::Ui, setting: &mut String) -> bool {
+    let _ = coursecraft_render::install_ui_picker_fonts(ui.ctx());
+    let mut changed = false;
+    let auto = tl!("Automatic (system)");
+    if ui
+        .selectable_label(setting.eq_ignore_ascii_case(i18n::AUTO), auto)
+        .clicked()
+    {
+        *setting = i18n::AUTO.to_owned();
+        changed = true;
+    }
+    let languages = i18n::picker_languages();
+    for lang in &languages {
+        let code = I18N.code(*lang);
+        let label = language_name_text(ui.ctx(), *lang);
+        if ui
+            .selectable_label(setting.eq_ignore_ascii_case(code), label)
+            .clicked()
+        {
+            *setting = code.to_owned();
+            changed = true;
+        }
+    }
+    changed
+}
+
 /// Preferences › Language: Automatic (the system language) or one language the
 /// build offers, each named in itself.
 fn language_picker(ui: &mut egui::Ui, setting: &mut String) {
     ui.label(tl!("Language"));
-    let languages = I18N.languages();
+    let languages = i18n::picker_languages();
     let auto = tl!("Automatic (system)");
-    let selected = if setting.as_str() == i18n::AUTO {
-        auto.to_owned()
+    let selected = if setting.eq_ignore_ascii_case(i18n::AUTO) {
+        egui::RichText::new(auto)
     } else {
-        I18N.from_code(setting)
-            .map_or_else(|| setting.clone(), |lang| I18N.name(lang).to_owned())
+        I18N.from_code(setting).map_or_else(
+            || egui::RichText::new(setting.as_str()),
+            |lang| language_name_text(ui.ctx(), lang),
+        )
     };
-    egui::ComboBox::from_id_salt("preferences_language")
-        .selected_text(selected)
-        .show_ui(ui, |ui| {
-            if ui
-                .selectable_label(setting.as_str() == i18n::AUTO, auto)
-                .clicked()
+    let active_code = I18N.code(i18n::resolve(setting)).to_owned();
+    ui.horizontal_wrapped(|ui| {
+        egui::ComboBox::from_id_salt("preferences_language")
+            .height(320.0)
+            .selected_text(selected)
+            .show_ui(ui, |ui| {
+                let _ = language_menu_items(ui, setting);
+            });
+        // Show a bilingual notice beside the picker when a CJK language lacks a font.
+        if i18n::needs_cjk_font(&active_code) {
+            let status = coursecraft_render::ui_locale_font_status(ui.ctx(), &active_code);
+            if status == coursecraft_render::UiLocaleFontStatus::Missing
+                && let Some(notice) = i18n::missing_cjk_font_notice(&active_code)
             {
-                *setting = i18n::AUTO.to_owned();
+                ui.label(
+                    egui::RichText::new(notice)
+                        .small()
+                        .color(coursecraft_render::palette(ui.ctx()).warning),
+                );
             }
-            for lang in &languages {
-                let code = I18N.code(*lang);
-                if ui
-                    .selectable_label(setting.as_str() == code, I18N.name(*lang))
-                    .clicked()
-                {
-                    *setting = code.to_owned();
-                }
-            }
-        });
+        }
+    });
     if languages.len() <= 1 {
         ui.small(tl!(
             "This build has no translations yet, so the interface is in English."

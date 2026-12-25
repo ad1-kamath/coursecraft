@@ -818,7 +818,7 @@ pub fn show_slide_size_dialog(
                                             ui.label(
                                                 egui::RichText::new(crate::i18n::trn_count(
                                                     impact.outside,
-                                                    "1 outside (1 object will sit outside the slide)",
+                                                    "{n} outside ({n} objects will sit outside the slide)",
                                                     "{n} outside ({n} objects will sit outside the slide)",
                                                 ))
                                                 .small()
@@ -835,7 +835,7 @@ pub fn show_slide_size_dialog(
                                             ui.label(
                                                 egui::RichText::new(crate::i18n::trn_count(
                                                     impact.clipped,
-                                                    "1 clipped (1 object will extend past an edge)",
+                                                    "{n} clipped ({n} objects will extend past an edge)",
                                                     "{n} clipped ({n} objects will extend past an edge)",
                                                 ))
                                                 .small()

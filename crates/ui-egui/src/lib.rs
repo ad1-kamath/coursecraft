@@ -5269,7 +5269,7 @@ impl Editor {
         if places > 0 {
             self.set_status(i18n::trn_count(
                 usize::try_from(places).unwrap_or(usize::MAX),
-                "Theme applied: 1 place changed",
+                "Theme applied: {n} place changed",
                 "Theme applied: {n} places changed",
             ));
         }
@@ -5385,7 +5385,7 @@ impl Editor {
         if removed > 0 {
             self.set_status(i18n::trn_count(
                 usize::try_from(removed).unwrap_or(usize::MAX),
-                "Deleted, with 1 trigger that used it (Undo brings it back)",
+                "Deleted, with {n} trigger that used it (Undo brings it back)",
                 "Deleted, with {n} triggers that used it (Undo brings them back)",
             ));
         }
@@ -5826,7 +5826,10 @@ impl Editor {
         // everything below (playback Space, shortcuts).
         dock::replay_forwarded(self, ui.ctx());
         // Strings are looked up on the drawing thread in the saved language.
-        i18n::set_current(i18n::resolve(&self.language));
+        let active_lang = i18n::resolve(&self.language);
+        i18n::set_current(active_lang);
+        let active_code = i18n::I18N.code(active_lang);
+        let _ = coursecraft_render::install_ui_locale_font(ui.ctx(), active_code);
         self.media_cache.begin_frame();
         self.poll_audio_analysis(ui.ctx());
         self.sync_perf_profile(Some(ui.ctx()));

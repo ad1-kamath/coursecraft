@@ -555,7 +555,7 @@ pub(crate) fn apply_layout_to(editor: &mut Editor, slides: &[String], layout: &s
     if stayed > 0 {
         editor.set_status(crate::i18n::trn_count(
             stayed,
-            "1 object has no place in this layout and stayed where it was",
+            "{n} object has no place in this layout and stayed where it was",
             "{n} objects have no place in this layout and stayed where they were",
         ));
     }

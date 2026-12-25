@@ -2496,7 +2496,7 @@ fn render_object_rows(
             painter.text(
                 pos2(total_area.center().x, center_y),
                 Align2::CENTER_CENTER,
-                "Objects you add appear here on the timeline.",
+                tl!("Objects you add appear here on the timeline."),
                 FontId::proportional(13.0),
                 p.text_secondary,
             );

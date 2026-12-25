@@ -86,6 +86,56 @@ fn strip_cfg_test_mods(src: &str) -> String {
         let after_str = std::str::from_utf8(after).unwrap_or("");
         let trimmed = after_str.trim_start();
         let ws_len = after_str.len().saturating_sub(trimmed.len());
+        // Also handle attributes between `#[cfg(test)]` and `mod`/`fn`.
+        if trimmed.starts_with("#[") {
+            let Some(rel_end) = after_str.get(ws_len..).and_then(|s| s.find(']')) else {
+                from = start + marker.len();
+                continue;
+            };
+            let next_start = start + marker.len() + ws_len + rel_end + 1;
+            let rest = bytes.get(next_start..).unwrap_or(&[]);
+            let rest_str = std::str::from_utf8(rest).unwrap_or("");
+            let next_trimmed = rest_str.trim_start();
+            let extra_ws = rest_str.len().saturating_sub(next_trimmed.len());
+            if next_trimmed.starts_with("mod ")
+                || next_trimmed.starts_with("pub mod ")
+                || next_trimmed.starts_with("pub(crate) mod ")
+                || next_trimmed.starts_with("fn ")
+                || next_trimmed.starts_with("pub fn ")
+                || next_trimmed.starts_with("pub(crate) fn ")
+                || next_trimmed.starts_with("async fn ")
+            {
+                let scan_start = next_start + extra_ws;
+                let mut brace_pos = None;
+                let mut j = scan_start;
+                while j < bytes.len() {
+                    let b = *bytes.get(j).unwrap_or(&0);
+                    if b == b';' {
+                        break;
+                    }
+                    if b == b'{' {
+                        brace_pos = Some(j);
+                        break;
+                    }
+                    j += 1;
+                }
+                if let Some(open) = brace_pos
+                    && let Some(close) = find_matching_brace(bytes, open)
+                {
+                    for slot in out.iter_mut().take(close + 1).skip(start) {
+                        if *slot != b'\n' {
+                            *slot = b' ';
+                        }
+                    }
+                    from = close + 1;
+                } else {
+                    from = scan_start + 1;
+                }
+            } else {
+                from = next_start;
+            }
+            continue;
+        }
         let is_mod = trimmed.starts_with("mod ")
             || trimmed.starts_with("pub mod ")
             || trimmed.starts_with("pub(crate) mod ");
@@ -132,6 +182,69 @@ fn strip_cfg_test_mods(src: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// Skip a raw string literal `r#"..."#` starting at `i`, returning the next index.
+fn skip_raw_string(bytes: &[u8], i: usize) -> Option<usize> {
+    let b = bytes.get(i).copied()?;
+    let next = bytes.get(i + 1).copied().unwrap_or(0);
+    if b != b'r' || !matches!(next, b'"' | b'#') {
+        return None;
+    }
+    let mut hashes = 0usize;
+    let mut j = i + 1;
+    while bytes.get(j).copied() == Some(b'#') {
+        hashes += 1;
+        j += 1;
+    }
+    if bytes.get(j).copied() != Some(b'"') {
+        return None;
+    }
+    j += 1;
+    while j < bytes.len() {
+        if bytes.get(j).copied() == Some(b'"') {
+            let mut matched = 0usize;
+            while matched < hashes && bytes.get(j + 1 + matched).copied() == Some(b'#') {
+                matched += 1;
+            }
+            if matched == hashes {
+                return Some(j + 1 + hashes);
+            }
+        }
+        j += 1;
+    }
+    Some(j)
+}
+
+/// Skip a Rust string or char literal starting at `i`, returning the next index.
+fn skip_quoted_literal(bytes: &[u8], i: usize) -> Option<usize> {
+    let b = bytes.get(i).copied()?;
+    let next = bytes.get(i + 1).copied().unwrap_or(0);
+    if b == b'\'' {
+        if next == b'\\' && i + 3 < bytes.len() && bytes.get(i + 3).copied() == Some(b'\'') {
+            return Some(i + 4);
+        }
+        if i + 2 < bytes.len() && bytes.get(i + 2).copied() == Some(b'\'') {
+            return Some(i + 3);
+        }
+        return None;
+    }
+    if b != b'"' {
+        return None;
+    }
+    let mut j = i + 1;
+    while j < bytes.len() {
+        let c = *bytes.get(j).unwrap_or(&0);
+        if c == b'\\' {
+            j += 2;
+            continue;
+        }
+        j += 1;
+        if c == b'"' {
+            break;
+        }
+    }
+    Some(j)
+}
+
 fn find_matching_brace(bytes: &[u8], open: usize) -> Option<usize> {
     let mut i = open;
     let mut depth = 0usize;
@@ -162,19 +275,8 @@ fn find_matching_brace(bytes: &[u8], open: usize) -> Option<usize> {
             }
             continue;
         }
-        if b == b'"' {
-            i += 1;
-            while i < bytes.len() {
-                let c = *bytes.get(i).unwrap_or(&0);
-                if c == b'\\' {
-                    i += 2;
-                    continue;
-                }
-                i += 1;
-                if c == b'"' {
-                    break;
-                }
-            }
+        if let Some(after) = skip_raw_string(bytes, i).or_else(|| skip_quoted_literal(bytes, i)) {
+            i = after;
             continue;
         }
         if b == b'{' {
@@ -641,6 +743,35 @@ const UI_TABLE_FIELDS: &[&str] = &[
     "placeholder",
 ];
 
+/// Return true if token at `idx` sits inside a `#[serde(...)]` attribute.
+fn in_serde_attr(tokens: &[Token], idx: usize) -> bool {
+    let mut back = idx;
+    let limit = idx.saturating_sub(24);
+    while back > limit {
+        back -= 1;
+        if is_ident(tokens, back, "serde")
+            && back >= 2
+            && is_punct(tokens, back - 1, '[')
+            && is_punct(tokens, back - 2, '#')
+        {
+            return true;
+        }
+        if is_punct(tokens, back, ';') || is_punct(tokens, back, '}') || is_punct(tokens, back, '{')
+        {
+            return false;
+        }
+    }
+    false
+}
+
+/// Filter applied to non-explicit (table/label_fn) extractions so code strings never leak.
+fn is_visible_ui_text(s: &str) -> bool {
+    !looks_like_id_or_shortcut(s)
+        && !s.contains("\\n--")
+        && !s.starts_with("http://")
+        && !s.starts_with("https://")
+}
+
 fn scan_tables(rel: &str, tokens: &[Token], map: &mut SourceMap, allow_name_field: bool) {
     let mut i = 0usize;
     while i + 2 < tokens.len() {
@@ -653,7 +784,8 @@ fn scan_tables(rel: &str, tokens: &[Token], map: &mut SourceMap, allow_name_fiel
             && is_punct(tokens, i + 1, ':')
             && let Some(val_tok) = tokens.get(i + 2)
             && val_tok.kind == TokKind::Str
-            && val_tok.text.chars().any(char::is_alphabetic)
+            && is_visible_ui_text(&val_tok.text)
+            && !in_serde_attr(tokens, i + 2)
         {
             let loc = format!("{rel}:{}", val_tok.line);
             record(map, "", &val_tok.text, &loc);
@@ -753,9 +885,8 @@ fn scan_label_fns(rel: &str, tokens: &[Token], map: &mut SourceMap) {
                                 .get(k.saturating_sub(3))
                                 .is_some_and(|p| p.text == "tc");
                         if !is_context_arg
-                            && tok.text.chars().any(char::is_alphabetic)
-                            && !tok.text.starts_with("http://")
-                            && !tok.text.starts_with("https://")
+                            && is_visible_ui_text(&tok.text)
+                            && !in_serde_attr(tokens, k)
                         {
                             let loc = format!("{rel}:{}", tok.line);
                             record(map, "", &tok.text, &loc);
@@ -819,12 +950,84 @@ fn looks_like_id_or_shortcut(s: &str) -> bool {
     if s.is_empty() || !s.chars().any(char::is_alphabetic) {
         return true;
     }
-    // Snake/kebab/dot ids (`slide.add`, `group_font`, `text-box`) with no spaces.
+    let t = s.trim();
+    if t.is_empty() {
+        return true;
+    }
+    // Special tokens (`<|endoftext|>`, `<0xB8>`), HTML tags, URLs, hex colours.
+    if (t.starts_with("<|") && t.ends_with("|>"))
+        || (t.starts_with("<0x") && t.ends_with('>'))
+        || t.starts_with("http://")
+        || t.starts_with("https://")
+        || t.starts_with("mailto:")
+        || (t.starts_with('#')
+            && matches!(t.len(), 4 | 5 | 7 | 9)
+            && t.bytes().skip(1).all(|b| b.is_ascii_hexdigit()))
+    {
+        return true;
+    }
+    // Multipart headers, CLI flags, Rust paths (`Foo::bar`).
+    if t.starts_with("--")
+        || t.contains("Content-Disposition")
+        || t.contains("CourseCraftBoundary")
+        || t.contains("{boundary}")
+        || (!t.contains(' ') && t.contains("::"))
+    {
+        return true;
+    }
+    // JSON objects/arrays or Rust format debug strings (`{foo:?}`, `{n:08x}`).
+    if (t.starts_with('{') && t.ends_with('}') && (t.contains('"') || t.contains(':')))
+        || (t.starts_with('[') && t.ends_with(']'))
+        || t.contains("{:?}")
+        || t.contains(":?}")
+        || t.contains(":0")
+        || t.contains(":.")
+        || t.contains("{}")
+    {
+        return true;
+    }
+    // JSON pointers (`/scenes/{si}/slides/{li}`, `/object/definition/...`).
+    if t.starts_with('/') && !t.contains(' ') {
+        return true;
+    }
+    // SCREAMING_SNAKE_CASE constants and 4-byte magic tags (`CARGO_PKG_VERSION`, `OTTO`, `RIFF`).
+    if !t.contains(' ')
+        && t.contains('_')
+        && t.bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+    {
+        return true;
+    }
+    if matches!(t, "OTTO" | "RIFF") {
+        return true;
+    }
+    // File names with code/asset extensions.
+    if !t.contains(' ')
+        && [
+            ".json", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".wav", ".mp3", ".mp4",
+            ".webm", ".vtt", ".srt", ".ttf", ".otf", ".woff2", ".html", ".htm", ".xml", ".txt",
+            ".csv", ".tsv", ".pdf", ".pptx", ".docx", ".story", ".zip", ".rs", ".md", ".wasm",
+            ".cctheme", ".xliff", ".cc", ".js", ".css",
+        ]
+        .iter()
+        .any(|ext| t.to_ascii_lowercase().ends_with(ext))
+    {
+        return true;
+    }
+    // Snake/kebab/dot ids (`slide.add`, `group_font`, `text-box`, `deco-field-2`) with no spaces.
     if !s.contains(' ')
-        && (s.contains('.') || s.contains('_') || s.contains('/'))
+        && (s.contains('.') || s.contains('_') || s.contains('/') || s.contains('-'))
         && s.bytes().all(|b| {
             b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-' | b'/')
         })
+    {
+        return true;
+    }
+    // camelCase ids (`itemOver`, `accentBorderCallout1`) with no spaces.
+    if !s.contains(' ')
+        && s.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+        && s.bytes().any(|b| b.is_ascii_uppercase())
+        && s.bytes().all(|b| b.is_ascii_alphanumeric())
     {
         return true;
     }
@@ -946,27 +1149,17 @@ fn scan_helpers_and_positional(rel: &str, tokens: &[Token], map: &mut SourceMap)
             || rel.ends_with("variables.rs")
             || rel.ends_with("video_editor.rs")
             || rel.ends_with("icon_ui.rs")
-            || rel.ends_with("shapes.rs")
             || rel.ends_with("outline.rs")
             || rel.ends_with("pretend_lms.rs")
-            || rel.ends_with("crates/ai/src/lib.rs")
-            || rel.ends_with("crates/ai/src/agents.rs")
             || rel.ends_with("crates/course/src/design.rs")
             || rel.ends_with("crates/course/src/effects.rs")
-            || rel.ends_with("crates/course/src/builtins.rs")
-            || rel.ends_with("crates/course/src/audit.rs")
             || rel.ends_with("crates/course/src/table_style.rs")
             || rel.ends_with("crates/course/src/named_styles.rs")
             || rel.ends_with("crates/course/src/feedback_layouts.rs")
-            || rel.ends_with("crates/course/src/model/types.rs")
-            || rel.contains("crates/transcribe/src/")
-            || rel.ends_with("crates/engine/src/theme_packs.rs")
-            || rel.contains("crates/engine/src/commands/builtin_designs"))
+            || rel.ends_with("crates/engine/src/theme_packs.rs"))
             && tok.kind == TokKind::Str
             && !looks_like_id_or_shortcut(&tok.text)
-            && !tok.text.starts_with("http://")
-            && !tok.text.starts_with("https://")
-            && !tok.text.starts_with('#')
+            && !in_serde_attr(tokens, i)
         {
             record(map, "", &tok.text, &loc);
         }
@@ -1060,6 +1253,41 @@ fn add_course_tables(map: &mut SourceMap) {
     }
     for state in coursecraft_course::BUILTIN_STATES {
         record(map, "", state, "crates/course/src/model/types.rs");
+    }
+    for b in coursecraft_course::BUILTINS {
+        record(map, "", b.description(), "crates/course/src/builtins.rs");
+    }
+    for check in coursecraft_course::MANUAL_CHECKS {
+        record(map, "", check, "crates/course/src/audit.rs");
+    }
+    // Built-in theme pack names (kept as proper names in translations).
+    for (name, loc) in [
+        (
+            "Atlas",
+            "crates/engine/src/commands/builtin_designs/packs/atlas.rs",
+        ),
+        (
+            "Signal",
+            "crates/engine/src/commands/builtin_designs/packs/signal.rs",
+        ),
+        (
+            "Orchard",
+            "crates/engine/src/commands/builtin_designs/packs/orchard.rs",
+        ),
+        (
+            "Harbour",
+            "crates/engine/src/commands/builtin_designs/packs/harbour.rs",
+        ),
+        (
+            "Kite",
+            "crates/engine/src/commands/builtin_designs/packs/kite.rs",
+        ),
+        (
+            "Ledger",
+            "crates/engine/src/commands/builtin_designs/packs/ledger.rs",
+        ),
+    ] {
+        record(map, "", name, loc);
     }
 }
 
@@ -1162,6 +1390,41 @@ fn add_dynamic_contexts(map: &mut SourceMap) {
         ("", "Notification", "crates/ui-egui/src/icon_ui.rs"),
         ("", "Places", "crates/ui-egui/src/icon_ui.rs"),
         ("", "Social", "crates/ui-egui/src/icon_ui.rs"),
+        // Strings passed via constants or library errors shown through `tl!`.
+        (
+            "",
+            "Shared across all states — exit state editing to change",
+            "crates/ui-egui/src/lib.rs",
+        ),
+        ("", "Choose a model.", "crates/ai/src/lib.rs"),
+        ("", "Connected", "crates/ai/src/agents.rs"),
+        (
+            "",
+            "Download cancelled.",
+            "crates/transcribe/src/download.rs",
+        ),
+        (
+            "",
+            "Object has no text to check.",
+            "crates/course/src/audit.rs",
+        ),
+        ("", "Enter the endpoint's base URL.", "crates/ai/src/lib.rs"),
+        (
+            "",
+            "The AI returned no summary bullet points.",
+            "crates/ui-egui/src/ai_write.rs",
+        ),
+        (
+            "",
+            "The outline has no scenes.",
+            "crates/ui-egui/src/outline.rs",
+        ),
+        ("", "16:9", "crates/ui-egui/src/slide_size_dialog.rs"),
+        ("", "4:3", "crates/ui-egui/src/slide_size_dialog.rs"),
+        ("", "1:1", "crates/ui-egui/src/slide_size_dialog.rs"),
+        ("", "25%", "crates/ui-egui/src/ribbon/mod.rs"),
+        ("", "50%", "crates/ui-egui/src/ribbon/mod.rs"),
+        ("", "75%", "crates/ui-egui/src/ribbon/mod.rs"),
     ] {
         record(map, ctx, src, loc);
     }
@@ -1195,35 +1458,81 @@ pub fn extract(repo_root: &Path) -> Result<SourceMap, String> {
         }
     }
 
-    // Course tables and shared library strings shown via `tl!`.
-    for base in [
-        "crates/course/src",
-        "crates/ai/src",
-        "crates/transcribe/src",
-    ] {
-        let mut files = Vec::new();
-        collect_rs_files(&repo_root.join(base), &mut files);
-        for path in files {
-            let rel = path
-                .strip_prefix(repo_root)
-                .unwrap_or(&path)
-                .display()
-                .to_string();
-            let raw =
-                std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            let stripped = strip_cfg_test_mods(&raw);
-            let tokens = tokenize(&stripped);
-            let allow_name = rel.ends_with("design.rs")
-                || rel.ends_with("shapes.rs")
-                || rel.ends_with("table_style.rs")
-                || rel.ends_with("named_styles.rs");
-            scan_tables(&rel, &tokens, &mut map, allow_name);
+    // Specific course tables and transcription model metadata shown via `tl!`.
+    // Built-in slide content, AI prompts/multipart headers, serde names, and
+    // learner player labels are intentionally excluded.
+    let mut course_files = Vec::new();
+    collect_rs_files(&repo_root.join("crates/course/src"), &mut course_files);
+    for path in course_files {
+        let rel = path
+            .strip_prefix(repo_root)
+            .unwrap_or(&path)
+            .display()
+            .to_string();
+        let wanted = rel.ends_with("effects.rs")
+            || rel.ends_with("shapes.rs")
+            || rel.ends_with("table_style.rs")
+            || rel.ends_with("named_styles.rs")
+            || rel.ends_with("design.rs")
+            || rel.ends_with("feedback_layouts.rs")
+            || rel.ends_with("builtins.rs")
+            || rel.ends_with("model/objects.rs");
+        if !wanted {
+            continue;
+        }
+        let raw = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let stripped = strip_cfg_test_mods(&raw);
+        let tokens = tokenize(&stripped);
+        if rel.ends_with("model/objects.rs") {
             scan_label_fns(&rel, &tokens, &mut map);
-            scan_helpers_and_positional(&rel, &tokens, &mut map);
+            continue;
+        }
+        let allow_name = rel.ends_with("design.rs")
+            || rel.ends_with("shapes.rs")
+            || rel.ends_with("table_style.rs")
+            || rel.ends_with("named_styles.rs");
+        scan_tables(&rel, &tokens, &mut map, allow_name);
+        scan_label_fns(&rel, &tokens, &mut map);
+        scan_helpers_and_positional(&rel, &tokens, &mut map);
+    }
+    let reg_path = repo_root.join("crates/transcribe/src/registry.rs");
+    if reg_path.is_file() {
+        let rel = "crates/transcribe/src/registry.rs";
+        let raw = std::fs::read_to_string(&reg_path)
+            .map_err(|e| format!("{}: {e}", reg_path.display()))?;
+        let stripped = strip_cfg_test_mods(&raw);
+        let tokens = tokenize(&stripped);
+        scan_tables(rel, &tokens, &mut map, false);
+        scan_label_fns(rel, &tokens, &mut map);
+        let mut j = 0usize;
+        while j + 2 < tokens.len() {
+            if (is_ident(&tokens, j, "speed_note")
+                || is_ident(&tokens, j, "accuracy_note")
+                || is_ident(&tokens, j, "display_name"))
+                && is_punct(&tokens, j + 1, ':')
+                && let Some(val) = tokens.get(j + 2)
+                && val.kind == TokKind::Str
+                && is_visible_ui_text(&val.text)
+            {
+                record(&mut map, "", &val.text, &format!("{rel}:{}", val.line));
+            }
+            j += 1;
         }
     }
 
-    // Engine command registry (`@id` + English label) and built-in theme pack names.
+    let agents_path = repo_root.join("crates/ai/src/agents.rs");
+    if agents_path.is_file() {
+        let rel = "crates/ai/src/agents.rs";
+        let raw = std::fs::read_to_string(&agents_path)
+            .map_err(|e| format!("{}: {e}", agents_path.display()))?;
+        let stripped = strip_cfg_test_mods(&raw);
+        let tokens = tokenize(&stripped);
+        scan_label_fns(rel, &tokens, &mut map);
+    }
+
+    // Engine command registry (`@id` + English label), built-in design gallery
+    // titles/descriptions, and built-in theme pack names/descriptions.
+    // Built-in slide design layouts are slide content, not interface text.
     let mut engine_files = Vec::new();
     collect_rs_files(&repo_root.join("crates/engine/src"), &mut engine_files);
     for path in engine_files {
@@ -1236,11 +1545,26 @@ pub fn extract(repo_root: &Path) -> Result<SourceMap, String> {
         let stripped = strip_cfg_test_mods(&raw);
         let tokens = tokenize(&stripped);
         scan_engine_commands(&rel, &tokens, &mut map);
-        if rel.ends_with("pretend_lms.rs")
-            || rel.ends_with("theme_packs.rs")
-            || rel.contains("builtin_designs")
-        {
+        if rel.ends_with("pretend_lms.rs") || rel.ends_with("theme_packs.rs") {
+            scan_tables(&rel, &tokens, &mut map, false);
             scan_helpers_and_positional(&rel, &tokens, &mut map);
+        } else if rel.ends_with("builtin_designs.rs") {
+            scan_tables(&rel, &tokens, &mut map, false);
+            scan_label_fns(&rel, &tokens, &mut map);
+        } else if rel.contains("builtin_designs/packs/") && !rel.ends_with("mod.rs") {
+            // Only the pack's `about` description (and `name` added above).
+            let mut j = 0usize;
+            while j + 2 < tokens.len() {
+                if (is_ident(&tokens, j, "about") || is_ident(&tokens, j, "tagline"))
+                    && is_punct(&tokens, j + 1, ':')
+                    && let Some(val) = tokens.get(j + 2)
+                    && val.kind == TokKind::Str
+                    && is_visible_ui_text(&val.text)
+                {
+                    record(&mut map, "", &val.text, &format!("{rel}:{}", val.line));
+                }
+                j += 1;
+            }
         }
     }
 

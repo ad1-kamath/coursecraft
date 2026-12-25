@@ -1024,7 +1024,7 @@ fn show_report(ui: &mut Ui, course: &Course, report: &Json) {
             ui,
             trn_count(
                 moved,
-                "1 slide moves to a design of the pack.",
+                "{n} slide moves to a design of the pack.",
                 "{n} slides move to a design of the pack.",
             ),
         );
@@ -1045,7 +1045,7 @@ fn show_report(ui: &mut Ui, course: &Course, report: &Json) {
             ui,
             trn_count(
                 kept.len(),
-                "1 slide keeps its layout:",
+                "{n} slide keeps its layout:",
                 "{n} slides keep their layout:",
             ),
         );
@@ -1054,27 +1054,27 @@ fn show_report(ui: &mut Ui, course: &Course, report: &Json) {
     for (key, one, other) in [
         (
             "designs_added",
-            "1 design is added.",
+            "{n} design is added.",
             "{n} designs are added.",
         ),
         (
             "designs_updated",
-            "1 design is updated.",
+            "{n} design is updated.",
             "{n} designs are updated.",
         ),
         (
             "designs_removed",
-            "1 design nothing uses is removed.",
+            "{n} design nothing uses is removed.",
             "{n} designs nothing uses are removed.",
         ),
         (
             "templates_added",
-            "1 slide template is added.",
+            "{n} slide template is added.",
             "{n} slide templates are added.",
         ),
         (
             "templates_updated",
-            "1 slide template is updated.",
+            "{n} slide template is updated.",
             "{n} slide templates are updated.",
         ),
     ] {
@@ -1140,7 +1140,7 @@ fn show_report(ui: &mut Ui, course: &Course, report: &Json) {
             ui,
             trn_count(
                 usize::try_from(contrast).unwrap_or(usize::MAX),
-                "1 text changes colour so it stays readable.",
+                "{n} text changes colour so it stays readable.",
                 "{n} texts change colour so they stay readable.",
             ),
         );
@@ -1173,7 +1173,7 @@ fn left_out_text(item: &LeftOut) -> String {
         LeftOut::Renamed(n) => named("A design name used twice is saved as “{name}”", n),
         LeftOut::UnusedFiles(n) => trn_count(
             *n,
-            "1 media file the look does not use",
+            "{n} media file the look does not use",
             "{n} media files the look does not use",
         ),
     }
@@ -1305,7 +1305,7 @@ fn choices(ui: &mut Ui, dialog: &mut PackDialog) {
     if !pack.course.templates.is_empty() {
         let label = trn_count(
             pack.course.templates.len(),
-            "Add its slide template",
+            "Add its {n} slide template",
             "Add its {n} slide templates",
         );
         let mut on = dialog.templates && !dialog.colors_only;

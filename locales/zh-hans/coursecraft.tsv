@@ -1,0 +1,4866 @@
+# Chinese (Simplified) (zh-hans) interface catalog for CourseCraft.
+# Columns, separated by a TAB:  context <TAB> English source text <TAB> translation
+#   context  usually empty. `@plural`, `@id` and `@msg` mean something to the apps; any other
+#            word is a label that tells apart two meanings of the same English.
+#   escapes  \n  \t  \\  inside a column. `{name}` placeholders must appear in both columns (in any
+#            order), and a trailing "…" in one needs one in the other.
+#   @plural  English `one|other`; the translation lists this language's plural forms, `|`-separated.
+#   Lines starting with # and blank lines are ignored. A missing entry shows in English.
+#
+# Clean room: every entry was written from the plain meaning of the English text in ordinary
+# computing vocabulary. No other product's localisation, string table or translated UI was
+# consulted or copied; add entries the same way.
+# Reused rows credited to craft-i18n (Apache-2.0): https://github.com/storytold/craft-i18n
+
+	 pt	 pt
+	 px	 px
+	'normal' is a built-in state name	“normal”是内置状态名称
+	(No caption at playhead)	（播放头处无字幕）
+	(None)	（无）
+	(none)	（无）
+	+ Add	+ 添加
+	+ Add answer	+ 添加答案
+	+ Add choice	+ 添加选项
+	+ Add comparison	+ 添加比较条件
+	+ Add item	+ 添加项
+	+ Add motion path	+ 添加动作路径
+	+ Add object state	+ 添加对象状态
+	+ Add option	+ 添加选项
+	+ Add pair	+ 添加配对
+	+ Add region	+ 添加热区
+	+ Add state	+ 添加状态
+	+ Add trigger	+ 添加触发器
+	+ Add variable	+ 添加变量
+	+ Add word	+ 添加词语
+	+ Disabled	+ 已禁用
+	+ Down	+ 按下
+	+ Drag over	+ 拖入上方
+	+ Hover	+ 悬停
+	+ New	+ 新建
+	+ New layer	+ 新建图层
+	+ New master	+ 新建母版
+	+ New state	+ 新建状态
+	+ Selected	+ 已选中
+	+ Visited	+ 已访问
+	0 outside	0 个超出范围
+	0 outside, 0 clipped	0 个超出，0 个被裁切
+	0 s jumps back immediately	0 秒立即跳回
+	0 turns autosave off.	设为 0 将关闭自动保存。
+	0% (Muted)	0%（静音）
+	1 attempt	1 次尝试
+	1 spoke	1 轮辐
+	1 trigger on this layer needs attention	此图层上有 1 个触发器需要检查
+	1 trigger on this slide needs attention	此幻灯片上有 1 个触发器需要检查
+	1 trigger selected	已选 1 个触发器
+	1 trigger uses "{name}". Deleting this cue also removes that trigger.	有 1 个触发器使用了“{name}”。删除此提示点也会一并移除该触发器。
+	1. Action	1. 动作
+	16:10 Widescreen (1280 × 800)	16:10 宽屏（1280 × 800）
+	16:9 Full HD (1920 × 1080)	16:9 全高清（1920 × 1080）
+	1:1 Square (1080 × 1080)	1:1 正方形（1080 × 1080）
+	1× (Standard)	1×（标准）
+	2 attempts	2 次尝试
+	2. When	2. 触发时机
+	2× (High — default)	2×（高清——默认）
+	3 attempts	3 次尝试
+	3-D Rotation	三维旋转
+	3-D bevel	三维斜角
+	3-D bevel height	三维斜角高度
+	3-D bevel width	三维斜角宽度
+	3-D depth	三维深度
+	3-D effects need a shape or a button	三维效果需要选中形状或按钮
+	3-D perspective	三维透视
+	3-D tilt	三维倾斜
+	3-D turn	三维转向
+	3. Conditions (optional)	3. 条件（可选）
+	360° Image	360° 图片
+	360° images	360° 图片
+	4:3 Classic (1024 × 768)	4:3 经典（1024 × 768）
+	4:3 Standard (960 × 720)	4:3 标准（960 × 720）
+	4× (Ultra)	4×（超清）
+	5 attempts	5 次尝试
+	9:16 Portrait (1080 × 1920)	9:16 竖屏（1080 × 1920）
+	A PNG or SVG picture, drawn at most 64×64 over the slide. Over a clickable object the hand cursor still shows, unless this slide's cursor is Hidden.	PNG 或 SVG 图片，在幻灯片上最大按 64×64 显示。悬停在可点击对象上时仍会显示手形光标，除非此幻灯片的光标设为“已隐藏”。
+	A SCORM import is already running.	已有 SCORM 导入正在运行。
+	A bar or ring bound to a variable.	绑定到变量的条形或环形进度指示器。
+	A built-in look for the whole table. It replaces the cells' own fills and borders.	适用于整个表格的内置外观，会替换单元格自身的填充和边框。
+	A calm look for short courses.	适合简短课程的沉静风格。
+	A click trigger on a video turns off its built-in click-to-pause. Use Play/pause media to keep it.	为视频添加点击触发器会关闭其内置的点击暂停功能。如需保留，请改用“播放/暂停媒体”。
+	A countdown that fires triggers.	可运行触发器的倒计时器。
+	A course from a SCORM 1.2 or 2004 .zip package.	从 SCORM 1.2 或 2004 的 .zip 包导入课程。
+	A course holds at most 50 styles	一个课程最多包含 50 种样式
+	A course holds at most 50 text styles	课程最多可包含 50 种文字样式
+	A course needs at least one scene	课程至少需要包含一个场景
+	A course needs at least one slide	课程至少需要包含一张幻灯片
+	A description of the image	图片的文字描述
+	A design name used twice is saved as “{name}”	重复使用的设计名称将另存为“{name}”
+	A drag item cannot also be a drop target.	拖动项不能同时作为放置目标。
+	A drag-and-drop question needs at least one item; choose a different object for it instead	拖放题至少需要一个拖动项，请为其改选其他对象
+	A draw slide has no question of its own	抽题幻灯片本身没有独立题目
+	A draw slide has no question.	抽题幻灯片没有题目。
+	A failed quiz shows as failed, even after the course was completed.	即使课程已完成，测验未通过时也会显示为未通过。
+	A file is kept as it is when re-encoding would not make it smaller. Resources are never re-encoded.	如果重新编码后文件不会变小，则保留原文件。资源附件不会重新编码。
+	A labelled dot with a short note.	带简短说明的标注圆点。
+	A lightbox cannot show the slide it is on	灯箱不能显示自身所在的幻灯片
+	A linked spotlight's holes follow its objects	已关联聚光灯的镂空区域会跟随所关联对象
+	A locked object can't be moved, resized, rotated, flipped, text-edited or deleted until you unlock it.	对象锁定后无法移动、调整大小、旋转、翻转、编辑文字或删除，需先解除锁定。
+	A modern standard using xAPI. Your LMS must support cmi5.	基于 xAPI 的现代标准，您的 LMS 必须支持 cmi5。
+	A pack holds at most six variants	一个主题包最多包含 6 个变体
+	A pack holds at most {n} slide masters and designs.	一个主题包最多包含 {n} 个幻灯片母版和设计。
+	A pack holds at most {n} slide templates.	一个主题包最多包含 {n} 个幻灯片模板。
+	A palette holds at most 12 colours	调色板最多可包含 12 种颜色
+	A panel for long content.	用于承载较长内容的面板。
+	A picture area paired with a text column.	图片区域搭配文字栏。
+	A picture is not shown for an answer drawn by an object on the slide. Reset the layout to add one.	由幻灯片对象绘制的选项无法显示图片。请重置布局后再添加。
+	A pre-styled multiple-choice question slide.	预设样式的单选题幻灯片。
+	A random number	随机数
+	A short course with tabs, a hotspot and a quiz	包含选项卡、热区和测验的简短课程
+	A slide design points to a missing slide master.	某个幻灯片设计指向缺失的幻灯片母版。
+	A spotlight has no emphasis effects	聚光灯没有强调动画效果
+	A spotlight plays only Appear, Fade, Grow and Shrink	聚光灯仅支持“出现”、“淡入淡出”、“放大”和“缩小”
+	A standalone spotlight uses Change Shape	独立聚光灯请使用“更改形状”
+	A table must have at least one column	表格至少需要包含一列
+	A table must have at least one row	表格至少需要包含一行
+	A title bar above a single content area.	上方标题栏配单个内容区域。
+	A title bar above two side-by-side content areas.	上方标题栏配左右并排的两个内容区域。
+	A tour of media, layers, motion and six question types	集中体验媒体、图层、动画与六种题型
+	A value	指定值
+	A vector graphic is moved and resized by its frame	矢量图形通过其外框进行移动和调整大小
+	A whole number, both ends included, picked each time the trigger runs	每次触发器运行时随机选取一个整数（包含两端边界）
+	A wrong answer: it is right only when it stays off every target	错误答案：仅当它不放在任何目标上时才判对
+	AAC (M4A)	AAC (M4A)
+	AI Audio	AI 音频
+	AI Chat	AI 对话
+	AI Panel	AI 面板
+	AI Settings…	AI 设置…
+	AI agent connection is desktop-only	AI 智能体连接仅在桌面版可用
+	AI features	AI 功能
+	AI media generation	AI 媒体生成
+	AI provider	AI 提供商
+	AI settings…	AI 设置…
+	AI sound effects and music	AI 音效和背景音乐
+	API key	API 密钥
+	AV1 (MP4)	AV1 (MP4)
+	AV1 files are small but slow to encode	AV1 文件更小，但编码较慢
+	About	关于
+	About CourseCraft	关于 CourseCraft
+	About how many slides	大约多少张幻灯片
+	About this pack	关于此主题包
+	Above label	标签上方
+	Accent	强调色
+	Accent 1	强调色 1
+	Accent 2	强调色 2
+	Accent 3	强调色 3
+	Accent 4	强调色 4
+	Accent 5	强调色 5
+	Accent 6	强调色 6
+	Accent colour	强调色
+	Accents	强调色
+	Accepted answers	可接受答案
+	Accepted answers, one per line:	可接受的答案（每行一个）：
+	Accessibility	无障碍
+	Accessibility check	无障碍检查
+	Accessibility…	无障碍…
+	Accessible description	无障碍描述
+	Accessible name	无障碍名称
+	Accordion	折叠面板
+	Act as one button	作为单个按钮使用
+	Action	动作
+	Actions	动作
+	Activity ID base	活动 ID 基础前缀
+	Add	添加
+	Add (+)	加 (+)
+	Add Captions	添加字幕
+	Add Correct and Incorrect feedback layers	添加“答对”和“答错”反馈图层
+	Add Cue Point at Playhead	在播放头处添加提示点
+	Add Emphasis Animation	添加强调动画
+	Add Finish button	添加“完成”按钮
+	Add Font…	添加字体…
+	Add Motion Path	添加动作路径
+	Add Submit button	添加“提交”按钮
+	Add Try Again layer	添加“再试一次”图层
+	Add a clickable link to open a web address or jump to a slide.	添加可点击链接以打开网址或跳转到幻灯片。
+	Add a cue at the playhead that doesn't pause (for triggers)	在播放头位置添加一个不暂停的提示点（用于触发器）
+	Add a cue at the playhead that pauses the video there	在播放头位置添加一个暂停视频的提示点
+	Add a fill or outline to see the glow.	请先添加填充或轮廓以显示发光效果。
+	Add a fill or outline to see the shadow.	请先添加填充或轮廓以显示阴影效果。
+	Add a fill to see the glow.	请先添加填充以显示发光效果。
+	Add a fill to see the shadow.	请先添加填充以显示阴影效果。
+	Add a layer to the current slide.	为当前幻灯片添加图层。
+	Add a new, empty slide master.	添加一个新的空白幻灯片母版。
+	Add a picture or a video to the question slide	为题目幻灯片添加图片或视频
+	Add a picture or an audio clip to this feedback layer	为此反馈图层添加图片或音频片段
+	Add a question slide: pick the kind.	添加题目幻灯片：请选择题型。
+	Add a results slide after this slide	在此幻灯片后添加结果幻灯片
+	Add a scene that starts with one slide.	添加一个初始包含一张幻灯片的场景。
+	Add a scene with one slide.	添加一个包含单张幻灯片的场景。
+	Add a slide after the current one.	在当前幻灯片后添加一张幻灯片。
+	Add a slide first	请先添加一张幻灯片
+	Add a slide first.	请先添加一张幻灯片。
+	Add a text box or button to the slide first. An answer can then take its text and look from it (it must have no click trigger)	请先在幻灯片上添加文本框或按钮，选项即可复用其文字和外观（该对象不能带有点击触发器）
+	Add a trigger that runs when this button is clicked.	添加点击此按钮时运行的触发器。
+	Add a trigger to the selected object or the slide.	为所选对象或幻灯片添加触发器。
+	Add accepted answer	添加可接受答案
+	Add an audio clip that plays when the question slide shows	添加在题目幻灯片显示时播放的音频片段
+	Add an emphasis to the selected objects, at the playhead.	在播放头位置为所选对象添加强调动画。
+	Add another scene first	请先添加另一个场景
+	Add at least one question to the course before inserting a Results slide.	插入结果幻灯片前，请至少向课程中添加一道题目。
+	Add at least one slide to the outline	请至少向大纲中添加一张幻灯片
+	Add at least two terms to sort	请至少添加两个词条再排序
+	Add captions from a WebVTT or SRT file.	从 WebVTT 或 SRT 文件添加字幕。
+	Add colour	添加颜色
+	Add comment	添加批注
+	Add cue	添加字幕
+	Add cue here	在此添加提示点
+	Add cue point	添加提示点
+	Add cue point on focused timeline	在当前时间轴上添加提示点
+	Add current colours as a variant	将当前配色添加为变体
+	Add drag item	添加拖动项
+	Add emphasis	添加强调动画
+	Add feedback layers	添加反馈图层
+	Add finish button	添加完成按钮
+	Add font	添加字体
+	Add font…	添加字体…
+	Add glossary entry	添加术语表词条
+	Add guide	添加参考线
+	Add horizontal guide	添加水平参考线
+	Add hotspot region	添加热区
+	Add its {n} slide templates	添加其中的 {n} 个幻灯片模板
+	Add layer	添加图层
+	Add match pair	添加配对项
+	Add motion path	添加动作路径
+	Add numeric answer	添加数值答案
+	Add or edit closed captions for this clip.	为此片段添加或编辑隐藏字幕。
+	Add pause point	添加暂停点
+	Add picture	添加图片
+	Add picture…	添加图片…
+	Add question	添加题目
+	Add question at cue	在提示点添加题目
+	Add question here	在此添加题目
+	Add resource	添加资源
+	Add slides	添加幻灯片
+	Add something to this slide	向此幻灯片添加内容
+	Add standard layouts	添加标准布局
+	Add state	添加状态
+	Add state item	添加状态项
+	Add states from pictures…	从图片添加状态…
+	Add submit button	添加提交按钮
+	Add term	添加词条
+	Add text	添加文本
+	Add timeline cue point	添加时间轴提示点
+	Add to	添加到
+	Add to Quick Access Toolbar	添加到快速访问工具栏
+	Add to dictionary	添加到词典
+	Add to my theme packs	添加到我的主题包
+	Add to selection / clip range	添加到选区 / 片段范围
+	Add to slide	添加到幻灯片
+	Add trigger…	添加触发器…
+	Add try again layer	添加再试一次图层
+	Add variable	添加变量
+	Add vertical guide	添加垂直参考线
+	Add word bank word	添加词库词语
+	Added 1 state from picture.	已从图片添加 1 个状态。
+	Added 1 state from picture. Skipped 1 file (reached the {max} state limit).	已从图片添加 1 个状态。已跳过 1 个文件（已达 {max} 个状态上限）。
+	Added 1 state from picture. Skipped {skipped} files (reached the {max} state limit).	已从图片添加 1 个状态。已跳过 {skipped} 个文件（已达 {max} 个状态上限）。
+	Added the narration to the slide.	已将旁白添加到幻灯片。
+	Added {n} states (reached the {max} state limit).	已添加 {n} 个状态（已达 {max} 个状态上限）。
+	Added {n} states from pictures.	已从图片添加 {n} 个状态。
+	Added {n} states from pictures. Skipped 1 file (reached the {max} state limit).	已从图片添加 {n} 个状态。已跳过 1 个文件（已达 {max} 个状态上限）。
+	Added {n} states from pictures. Skipped {skipped} files (reached the {max} state limit).	已从图片添加 {n} 个状态。已跳过 {skipped} 个文件（已达 {max} 个状态上限）。
+	Added “{src}”. File operations are not undoable.	已添加“{src}”。文件操作无法撤销。
+	Added “{src}”. {note} File operations are not undoable.	已添加“{src}”。{note} 文件操作无法撤销。
+	Add…	添加…
+	Adjust	调整
+	Adjust the horizontal spacing between characters.	调整字符之间的水平间距。
+	Adjust the vertical spacing between lines in a paragraph.	调整段落内各行之间的垂直间距。
+	Advanced	高级
+	After	之后
+	Agents	智能体
+	Align	对齐
+	Align Bottom	底端对齐
+	Align Icon	图标对齐
+	Align Left	左对齐
+	Align Right	右对齐
+	Align Text	对齐文本
+	Align Top	顶端对齐
+	Align bottom	底端对齐
+	Align bullets to cues	将列表项对齐到提示点
+	Align cell text to the bottom of the cell.	将单元格文字底端对齐。
+	Align cell text to the top of the cell.	将单元格文字顶端对齐。
+	Align center	水平居中
+	Align left	左对齐
+	Align middle	垂直居中
+	Align objects	对齐对象
+	Align right	右对齐
+	Align text vertically within its text box or shape.	在文本框或形状内垂直对齐文字。
+	Align the selected paragraphs to both left and right edges.	将所选段落两端对齐。
+	Align the selected paragraphs to the left edge.	将所选段落左对齐。
+	Align the selected paragraphs to the right edge.	将所选段落右对齐。
+	Align to Cue Point	对齐到提示点
+	Align to Playhead	对齐到播放头
+	Align to cue	对齐到提示点
+	Align to slide	对齐幻灯片
+	Align to slide notes	与幻灯片备注对齐
+	Align to slide text	与幻灯片文字对齐
+	Align top	顶端对齐
+	Alignment	对齐方式
+	All	全部
+	All Borders	所有框线
+	All answer choices must have text.	所有选项都必须填写文字。
+	All base objects are hidden in Layer settings	已在图层设置中隐藏所有基础图层对象
+	All caps	全部大写
+	All hidden in Layer settings	已在图层设置中全部隐藏
+	All images already have suggestions	所有图片均已有建议
+	All of	全部满足
+	All or nothing	全对得分
+	All reviewers	全部审阅人
+	All rounds	全部轮次
+	All slides ({total})	全部幻灯片（{total}）
+	All statuses	全部状态
+	All {gallery}	全部{gallery}
+	Allow Automation	允许自动化
+	Allow automation	允许自动化
+	Allow clicks on base slide	允许点击基础幻灯片
+	Allow external tools and agents to drive CourseCraft via MCP.	允许外部工具和智能体通过 MCP 驱动 CourseCraft。
+	Allow learners to click this picture to zoom it larger.	允许学员点击此图片以放大查看。
+	Allow seeking	允许拖动进度
+	Allows saved progress, browser storage, and modern module scripts. The content can also read the learner's LMS session and change scores, so only tick this for content you made or trust.	允许保存进度、使用浏览器存储及现代模块脚本。该内容还可读取学员的 LMS 会话并更改分数，因此请仅对您自制或信任的内容勾选此项。
+	Already added	已添加
+	Already at back	已在最底层
+	Already at maximum indent	已达最大缩进级别
+	Already at maximum zoom	已达到最大缩放比例
+	Already at minimum indent	已达最小缩进级别
+	Already at minimum zoom	已达到最小缩放比例
+	Already at the back	已在最底层
+	Already at the bottom	已在最底部
+	Already at the front	已在最顶层
+	Already at the largest zoom	已达到最大缩放比例
+	Already at the smallest zoom	已达到最小缩放比例
+	Already at the top	已在最顶部
+	Already automatic	已设为自动
+	Already first	已在最前
+	Already first colour	已是第一个颜色
+	Already first custom state	已是第一个自定义状态
+	Already first option	已是第一个选项
+	Already in front	已在最顶层
+	Already last	已在最后
+	Already last colour	已是最后一个颜色
+	Already last custom state	已是最后一个自定义状态
+	Already last option	已是最后一个选项
+	Already the default for new courses	已是新建课程的默认尺寸
+	Already the initial state	已是初始状态
+	Already using the default text	已使用默认文本
+	Also download word-timing helper (≈{size}) for Sync to narration with a script	同时下载词语时间戳助手（约 {size}），以便配合文稿进行旁白同步
+	Also send xAPI statements to an LRS	同时向 LRS 发送 xAPI 语句
+	Alt	Alt
+	Alt + Drag	Alt + 拖动
+	Alt text	替代文字
+	Always	始终
+	Always on for a dialog layer	对话框图层始终开启此项
+	Always shows the object for the whole slide	在整张幻灯片期间始终显示该对象
+	Amber	琥珀色
+	An API endpoint	API 端点
+	An empty slide with no placeholders.	没有任何占位符的空白幻灯片。
+	An object inside a scrolling panel cannot be linked	滚动面板内的对象无法关联
+	Angle	角度
+	Animation	动画
+	Animation Painter	动画刷
+	Animation completes	动画完成
+	Animation properties	动画属性
+	Animations	动画
+	Another clip (“{src}”) is currently being transcribed. Wait for it to finish or cancel it first.	正在转录另一片段（“{src}”），请等待完成或先取消。
+	Another variable	另一变量
+	Answered and given feedback as usual, but adds nothing to the quiz score	照常作答并给出反馈，但不计入测验总分
+	Answers	答案
+	Any	任意
+	Any choice	任意选项
+	Any of	任一满足
+	Any state	任意状态
+	Any state change	任意状态变化
+	Anywhere on slide	幻灯片任意位置
+	Appear	出现
+	Appearance	外观
+	Applies to the selected object.	应用于所选对象。
+	Applies to the transcription models below and the Kokoro voice. Takes effect the next time a model is loaded.	适用于下方的转录模型和 Kokoro 语音，将在下次加载模型时生效。
+	Applies to {count} selected objects. A field left empty keeps each object's own value.	应用于所选的 {count} 个对象。留空的字段将保留各对象原有值。
+	Apply	应用
+	Apply Layout	应用布局
+	Apply To All	应用到全部
+	Apply a background fill style to the master or layout.	为母版或布局应用背景填充样式。
+	Apply a master layout to the selected slides.	将母版布局应用到所选幻灯片。
+	Apply a preset background fill style to the selected slides.	为所选幻灯片应用预设背景填充样式。
+	Apply a preset fill, border, and shadow style to the selected shape.	为所选形状应用预设的填充、边框和阴影样式。
+	Apply a preset fill, outline, and shadow style to the shape.	为形状应用预设的填充、轮廓和阴影样式。
+	Apply a preset visual style to the selected button.	为所选按钮应用预设视觉样式。
+	Apply a visual theme to the slide master.	为幻灯片母版应用视觉主题。
+	Apply feedback layout to existing questions	将反馈布局应用到现有题目
+	Apply hotspot	应用点击点
+	Apply layout	应用布局
+	Apply master	应用母版
+	Apply media edits	应用媒体编辑
+	Apply or manage named text styles for consistent typography.	应用或管理命名文字样式以保持排版一致。
+	Apply shadow or bevel effects to the selected button.	为所选按钮应用阴影或斜角效果。
+	Apply shadow or glow effects to the selected shape.	为所选形状应用阴影或发光效果。
+	Apply style	应用样式
+	Apply text style	应用文字样式
+	Apply theme	应用主题
+	Apply theme pack	应用主题包
+	Apply theme pack: {name}	应用主题包：{name}
+	Apply to All	应用到全部
+	Apply to Existing Questions	应用到现有题目
+	Apply to existing questions	应用到现有题目
+	Apply transition to all slides	将过渡效果应用到所有幻灯片
+	Around	环绕
+	Arrange	排列
+	Arrange and Align	排列与对齐
+	Arrange items into the correct order.	将各项目按正确顺序排列。
+	Arrange/	排列/
+	Arrow	箭头
+	Arrows	箭头
+	As:	粘贴为：
+	Ask a question or draft ideas for your slide.	提出问题或为幻灯片构思内容。
+	Ask about your course…	询问有关您课程的问题…
+	Aspect	宽高比
+	Aspect ratio	宽高比
+	Assess	测评
+	Assign (=)	赋值 (=)
+	Assistant	助手
+	At least	至少
+	At least one answer is required	至少需要一个答案
+	At least one choice is required	至少需要一个选项
+	At least one choice must be correct	至少需要一个正确选项
+	At least one item needs a target	至少需要一个项目指定目标
+	At least one region is required	至少需要一个热区
+	At least one region must be marked correct	至少需要标记一个热区为正确
+	At least two choices are required	至少需要两个选项
+	At least two options are required	至少需要两个选项
+	At least two pairs are required	至少需要两组配对
+	At most {max} bytes	最多 {max} 字节
+	Atlas	Atlas
+	Attempts	尝试次数
+	Attempts (0 = unlimited)	尝试次数（0 = 不限）
+	Audio	音频
+	Audio (*.mp3, *.wav, *.ogg, *.m4a)	音频 (*.mp3, *.wav, *.ogg, *.m4a)
+	Audio Editor	音频编辑器
+	Audio Options	音频选项
+	Audio Tools	音频工具
+	Audio Volume	音频音量
+	Audio clip…	音频片段…
+	Audio editor	音频编辑器
+	Audio edits saved	音频编辑已保存
+	Audio error: 	音频错误：
+	Audio error: {detail}	音频错误：{detail}
+	Audio file not found in the media library	媒体库中找不到该音频文件
+	Audio file not found in the media library.	媒体库中找不到该音频文件。
+	Audio from File…	从文件插入音频…
+	Audio only	仅音频
+	Audio options…	音频选项…
+	Audio…	音频…
+	Author	作者
+	Auto	自动
+	Auto-preview	自动预览
+	Autofit	自动适应
+	Automated checks only. These still need a person:	仅包含自动检查项，以下仍需人工核查：
+	Automatic	自动
+	Automatic (completion stays)	自动（保留完成状态）
+	Automatic (quiz result wins)	自动（以测验结果为准）
+	Automatic (system)	自动（跟随系统）
+	Automatic marker label position	自动标记标签位置
+	Automatic marker label width	自动标记标签宽度
+	Automatic means the seekbar controls this layer only if it pauses the base timeline.	“自动”表示仅当此图层暂停基础图层时间轴时，进度条才控制此图层。
+	Automation is desktop-only	自动化仅在桌面版可用
+	Automation is off, so agents can't reach this app.	自动化已关闭，智能体无法访问此应用。
+	Automation on	自动化已开启
+	Autoplay	自动播放
+	Autosave every	自动保存间隔
+	Autostart	自动开始
+	Available in the desktop app	在桌面版应用中可用
+	Awards a printable completion certificate.	颁发可打印的结业证书。
+	Back	返回
+	Back to course	返回课程
+	Back to the slide canvas	返回幻灯片画布
+	Back to the slide canvas.	返回幻灯片画布。
+	Background	背景
+	Background Border	背景边框
+	Background Colour	背景颜色
+	Background Styles	背景样式
+	Background audio	背景音频
+	Banded Rows	隔行底纹
+	Banded columns	隔列底纹
+	Banded rows	隔行底纹
+	Bank	题库
+	Bank slides	题库幻灯片
+	Bar	条形
+	Bar fill	控制栏背景
+	Bar text	控制栏文字
+	Base	基础图层
+	Base URL	基础 URL
+	Base layer	基础图层
+	Base layer objects	基础图层对象
+	Base slide	基础幻灯片
+	Basic	基本
+	Becomes a {kind} question.	将转换为{kind}题。
+	Before	之前
+	Begin	开始
+	Behaviour	行为
+	Berry	莓红
+	Best for drafts. For published courses use a voice you have rights to.	最适合草稿试听。正式发布课程请使用您拥有商用授权的语音。
+	Between	介于
+	Bevel	斜角
+	Big number	大数字
+	Bitrate	比特率
+	Black	超黑
+	Black circle	实心圆点
+	Black star	实心星号
+	Blank	空白
+	Blank {n}: {word}	填空 {n}：{word}
+	Blinds	百叶窗
+	Blink	闪烁
+	Block clicks on the base layer	阻止点击基础图层
+	Blue	蓝色
+	Blur	模糊
+	Body	正文
+	Body font	正文字体
+	Body text	正文
+	Body text sample	正文文字示例
+	Bold	粗体
+	Boolean	布尔值
+	Border diagram	边框示意图
+	Borders	边框
+	Bottom	下
+	Bottom Border	下框线
+	Bottom left	左下
+	Bottom right	右下
+	Bounce in	弹跳进入
+	Bounce out	弹跳退出
+	Box colour	字幕框颜色
+	Box opacity	字幕框不透明度
+	Branching Scenario	分支情境
+	Break the selected group back into individual objects.	将所选编组拆散为独立对象。
+	Bright Green	亮绿色
+	Brightness	亮度
+	Bring forward	上移一层
+	Bring to front	置于顶层
+	Broken bar	断竖线
+	Browse all slides & questions…	浏览所有幻灯片和题目…
+	Browse for more…	浏览更多…
+	Browse questions…	浏览题目…
+	Browse survey questions…	浏览问卷题目…
+	Browser window	浏览器窗口
+	Build interactive eLearning courses and publish them to any LMS.	制作交互式在线课程，并发布到任意 LMS。
+	Built in	内置
+	Built-in ({n})	内置变量（{n}）
+	Built-in cursor	内置光标
+	Built-in state — reacts automatically	内置状态——自动响应交互
+	Bulk alt text…	批量替代文字…
+	Bullet	项目符号
+	Bullet starts must be in order. Adjust the selected times or include the conflicting bullets.	列表项的开始时间必须按顺序排列。请调整所选时间，或将冲突的列表项一并纳入。
+	Bullet style	项目符号样式
+	Bullet {number} start time	第 {number} 个列表项开始时间
+	Bulleted	项目符号
+	Bullets	项目符号
+	Bullets and Numbering	项目符号和编号
+	Bullets and Numbering…	项目符号和编号…
+	Bullets are already evenly spaced	列表项间隔已经均匀
+	Bullet…	项目符号…
+	Bundled fonts cover Latin, Greek, and Cyrillic; other scripts can embed a font.	内置字体支持拉丁字母、希腊字母和西里尔字母；其他文字可嵌入字体。
+	Button	按钮
+	Button Border	按钮边框
+	Button Effects	按钮效果
+	Button Fill	按钮填充
+	Button Icons	按钮图标
+	Button Styles	按钮样式
+	Button Tools	按钮工具
+	Button set	按钮集
+	Button text style is shared by all states	按钮文字样式在所有状态间共享
+	Buttons with the same set name act as radio buttons: choosing one deselects the others.	同属一个按钮集的按钮类似单选按钮：选中其中一个会取消选中其他按钮。
+	By choice	按选项
+	By question	按整题
+	By slide	按幻灯片
+	By {author}	作者：{author}
+	Bézier	贝塞尔曲线
+	CC	字幕
+	CLI agents are only available in the desktop app.	CLI 智能体仅在桌面版应用中可用。
+	Camera	摄像头
+	Camera Zoom	镜头缩放
+	Camera access was denied. Allow camera access in your system settings and try again.	摄像头访问权限被拒绝。请在系统设置中允许访问摄像头后重试。
+	Camera error: {msg}	摄像头错误：{msg}
+	Camera stream error: {msg}	摄像头视频流错误：{msg}
+	Can't cut the only slide	无法剪切唯一的幻灯片
+	Cancel	取消
+	Cancel download	取消下载
+	Cancel tool / close dialog / clear selection	取消工具 / 关闭对话框 / 清除选区
+	Cancelled	已取消
+	Cancelling…	正在取消…
+	Cannot delete '{name}': it is the button group's initial state	无法删除“{name}”：它是该按钮组的初始状态
+	Cannot delete '{name}': it is the object's initial state	无法删除“{name}”：它是该对象的初始状态
+	Cannot delete '{name}': referenced by a trigger	无法删除“{name}”：有触发器正在引用它
+	Cannot delete '{name}': referenced by the slide question	无法删除“{name}”：幻灯片题目正在引用它
+	Cannot delete state	无法删除状态
+	Cannot divide by zero	除数不能为零
+	Canvas	画布
+	Capitalize Each Word	每个单词首字母大写
+	Caps	端点
+	Caption	标注
+	Caption file not found in the media library.	媒体库中找不到该字幕文件。
+	Caption font	字幕字体
+	Caption size	字幕字号
+	Caption text	字幕文字
+	Captions	字幕
+	Captions (*.vtt, *.srt)	字幕 (*.vtt, *.srt)
+	Captions exceed the 2 MiB size limit.	字幕超过 2 MiB 大小限制。
+	Captions from transcript…	从文字稿生成字幕…
+	Captions need an API endpoint	生成字幕需要 API 端点
+	Captions removed	字幕已移除
+	Captions saved	字幕已保存
+	Captions…	字幕…
+	Capture a screenshot and insert it onto the slide.	截取屏幕截图并插入到幻灯片上。
+	Card	卡片
+	Case sensitive	区分大小写
+	Cell	单元格
+	Cell Margins	单元格边距
+	Cell Size	单元格大小
+	Cent	分币符号
+	Center	居中
+	Center Vertically	垂直居中
+	Centre	居中
+	Centre X	中心 X
+	Centre Y	中心 Y
+	Centre cell text vertically within the cell.	将单元格文字在单元格内垂直居中。
+	Centre shadow	居中阴影
+	Centre the selected paragraphs horizontally.	将所选段落水平居中对齐。
+	Certificate	证书
+	Certificate slide	证书幻灯片
+	Chamfer	倒角
+	Change	更改
+	Change Case	更改大小写
+	Change Icon	更改图标
+	Change Shape	更改形状
+	Change all	全部更改
+	Change palette colour	更改调色板颜色
+	Change removed part	更改已删除部分
+	Change shape	更改形状
+	Change slide design	更改幻灯片设计
+	Change stacking order, alignment, grouping, or rotation of objects.	调整对象的叠放顺序、对齐方式、编组或旋转角度。
+	Change state	更改状态
+	Change text case	更改文字大小写
+	Change the capitalisation of the selected text.	更改所选文字的大小写。
+	Change the colour of the button icon.	更改按钮图标的颜色。
+	Change the colour of the dimmed veil around the spotlight.	更改聚光灯周围暗色遮罩的颜色。
+	Change the cutout shape of a standalone spotlight.	更改独立聚光灯的镂空形状。
+	Change the order first	请先调整顺序
+	Change the reading and flow direction of the text.	更改文字的阅读和排列方向。
+	Change the size of every slide.	更改所有幻灯片的尺寸。
+	Change to	更改为
+	Change variable type	更改变量类型
+	Changed comments: {n}	已更新批注：{n}
+	Changes only the slide size; objects stay at their current positions and sizes.	仅更改幻灯片尺寸，对象保持当前位置和大小不变。
+	Change…	更改…
+	Changing a palette colour recolours every use of it in the course.	更改调色板颜色会同步更新课程中所有使用该颜色的位置。
+	Channels	声道
+	Character	字符
+	Character Spacing	字符间距
+	Character code (hex)	字符编码（十六进制）
+	Characters	人物
+	Chat only — this panel never edits your course. Use Connect an AI Agent… for automated edits.	仅供对话——此面板不会直接修改您的课程。如需自动编辑，请使用“连接 AI 智能体…”。
+	Check "Include technical details" above to preview or share them	勾选上方的“包含技术详情”即可预览或分享这些信息
+	Check Course	检查课程
+	Check contrast	检查对比度
+	Check course	检查课程
+	Check for Updates	检查更新
+	Check for updates automatically	自动检查更新
+	Check for updates…	检查更新…
+	Check mark	对号
+	Check spelling	检查拼写
+	Check spelling as you type	键入时检查拼写
+	Check spelling…	检查拼写…
+	Check the CLI	检查 CLI
+	Check the correct answer: this question type is experimental.	请核对正确答案：此题型仍处于实验阶段。
+	Check the spelling of the whole course.	检查整个课程的拼写。
+	Check whether a newer version of CourseCraft is available.	检查是否有更新版本的 CourseCraft 可用。
+	Check which designs fit a slide	检查哪些设计适合此幻灯片
+	Check word timing	核对词语时间点
+	Checkbox	复选框
+	Checked slides appear in the player menu.	勾选的幻灯片会显示在播放器菜单中。
+	Checkerboard	棋盘
+	Checking for updates…	正在检查更新…
+	Checking…	正在检查…
+	Checks GitHub each time CourseCraft starts. No personal data is sent.	每次启动 CourseCraft 时检查 GitHub，不发送任何个人数据。
+	Chiselled	凿刻
+	Choice	选项
+	Choice text	选项文字
+	Choices	选项
+	Choices:	选项：
+	Choose Dialog to set the title and description	选择“对话框”后可设置标题和描述
+	Choose HTML file…	选择 HTML 文件…
+	Choose PDF file…	选择 PDF 文件…
+	Choose a .ccraft or course.json file to open.	请选择要打开的 .ccraft 或 course.json 文件。
+	Choose a file…	选择文件…
+	Choose a hotspot image.	请选择一张热区图片。
+	Choose a picture file and add it to the project	选择一张图片文件并添加到项目中
+	Choose a shape	选择形状
+	Choose a slide…	选择幻灯片…
+	Choose a specific clipboard format before pasting.	粘贴前指定具体的剪贴板格式。
+	Choose a transcription model first.	请先选择一个转录模型。
+	Choose a voice.	请选择一种语音。
+	Choose an icon to display inside the selected button.	选择要显示在所选按钮内的图标。
+	Choose an image	选择图像
+	Choose at least one slide master or design.	请至少选择一个幻灯片母版或设计。
+	Choose at most 20 drop targets.	最多可选择 20 个放置目标。
+	Choose file…	选择文件…
+	Choose folder…	选择文件夹…
+	Choose how to rewrite the selected text:	选择如何改写所选文字：
+	Choose image…	选择图像…
+	Choose or create heading and body font pairs for this theme.	为此主题选择或创建标题与正文字体搭配。
+	Choose or customise the colour palette for this theme.	选择或自定义此主题的配色方案。
+	Choose or customise the theme colour palette.	选择或自定义主题配色方案。
+	Choose publish compression for this clip, or follow the course setting.	为此片段选择发布压缩方式，或跟随课程设置。
+	Choose start page	选择起始页
+	Choose the direction or variant for the entrance animation.	选择进入动画的方向或样式变体。
+	Choose the direction or variant for the exit animation.	选择退出动画的方向或样式变体。
+	Choose the direction or variant for the slide transition.	选择幻灯片过渡动画的方向或样式变体。
+	Choose the easing curve for the spotlight entrance.	选择聚光灯进入的缓动曲线。
+	Choose the easing curve for the spotlight exit.	选择聚光灯退出的缓动曲线。
+	Choose the entrance effect for the spotlight.	选择聚光灯的进入效果。
+	Choose the exit effect for the spotlight.	选择聚光灯的退出效果。
+	Choose the image learners will click on.	选择供学员点击的图片。
+	Choose the mouse cursor for this slide: a built-in cursor or a picture.	为此幻灯片选择鼠标光标：内置光标或自定义图片。
+	Choose the object to drag	选择要拖动的对象
+	Choose when the learner sees playback controls on this video.	选择学员何时在此视频上看到播放控制栏。
+	Choose where each drag item belongs.	为每个拖动项选择对应目标。
+	Choose whether points are awarded by question or by choice.	选择按整题计分还是按选项计分。
+	Choose whether the question shows feedback by question, choice, or none.	选择题目是按题显示反馈、按选项显示反馈，还是不显示反馈。
+	Choose whether the video plays automatically or when clicked.	选择视频是自动播放还是点击后播放。
+	Choose which results slide scores this question.	选择由哪张结果幻灯片计入此题成绩。
+	Choose…	选择…
+	Chrome mode	界面模式
+	Circle	圆形
+	Classic	经典
+	Claude Code	Claude Code
+	Claude Code (your Claude plan)	Claude Code（使用您的 Claude 套餐）
+	Claude Code on this computer, which sends it to Anthropic under your plan	本机上的 Claude Code，会按您的套餐将内容发送至 Anthropic
+	Clear	清除
+	Clear Formatting	清除格式
+	Clear filter	清除筛选
+	Clear filters	清除筛选条件
+	Clear text formatting	清除文字格式
+	Click Play to preview captions alongside the media.	点击“播放”即可结合媒体预览字幕。
+	Click a cell to edit its text and fill	点击单元格以编辑其文字和填充
+	Click an object to copy the animations onto it (Esc to cancel)	点击一个对象以套用动画（按 Esc 取消）
+	Click an object to copy the format onto it (Esc to cancel)	点击一个对象以套用格式（按 Esc 取消）
+	Click objects to copy the animations onto them (Esc to cancel)	点击多个对象以套用动画（按 Esc 取消）
+	Click objects to copy the format onto them (Esc to cancel)	点击多个对象以套用格式（按 Esc 取消）
+	Click on the slide to add a single-line label, or drag to draw a fixed-width text box.	点击幻灯片添加单行标签，或拖动绘制固定宽度文本框。
+	Click one or more target regions on an image or slide.	在图片或幻灯片上点击一个或多个目标区域。
+	Click the picture to place the hotspot, or type its position in pixels.	点击图片设置点击点，或输入像素坐标。
+	Click to add content	点击添加内容
+	Click to add media	点击添加媒体
+	Click to add picture	点击添加图片
+	Click to add text	单击以添加文字
+	Click to add title	点击添加标题
+	Click to draw this edge with the pen	点击用画笔绘制此框线
+	Click to pick · Right-click or Esc to cancel	点击取色 · 右键或按 Esc 取消
+	Click to remove this line	点击移除此框线
+	Click to select referenced slide/object	点击选中所引用的幻灯片/对象
+	Click to select the referenced slide and object	点击选中所引用的幻灯片和对象
+	Click to view error history	点击查看错误历史
+	Click to view validation issues	点击查看校验问题
+	Clicked Next: Next is locked.	点击了“下一页”：但“下一页”已锁定。
+	Clip	片段
+	Clipboard	剪贴板
+	Clipboard is too large to paste	剪贴板内容过大，无法粘贴
+	Clipboard text	剪贴板文本
+	Close	关闭
+	Close (Esc)	关闭 (Esc)
+	Close Feedback Layouts	关闭反馈布局
+	Close Master View	关闭母版视图
+	Close and reopen	关闭并重新打开
+	Close feedback layouts	关闭反馈布局
+	Close is desktop-only, and needs an open course	关闭仅在桌面版可用，且需先打开课程
+	Close lightbox	关闭灯箱
+	Close popup	关闭弹窗
+	Close preview	关闭预览
+	Close reply	关闭回复
+	Close slide masters	关闭幻灯片母版
+	Close the trigger editor first	请先关闭触发器编辑器
+	Close the trigger editor to duplicate triggers	请先关闭触发器编辑器再创建触发器副本
+	Close the trigger editor to reorder triggers	请先关闭触发器编辑器再调整触发器顺序
+	Close this slide's tab	关闭此幻灯片选项卡
+	Closed	闭合
+	Closed Captions	隐藏字幕
+	Closed captions	隐藏字幕
+	Closing	结尾页
+	Cmd	Cmd
+	Code	代码
+	Codec	编解码器
+	Codex	Codex
+	Codex (your ChatGPT plan)	Codex（使用您的 ChatGPT 套餐）
+	Codex on this computer, which sends it to OpenAI under your plan	本机上的 Codex，会按您的套餐将内容发送至 OpenAI
+	Collapse All	全部折叠
+	Collapse Properties panel	折叠属性面板
+	Collapse Scenes panel	折叠场景面板
+	Collapse bottom panel	折叠底部面板
+	Collapse bullets	折叠列表项
+	Collapse group	折叠编组
+	Collapse or expand ribbon	折叠或展开功能区
+	Collapse scene	折叠场景
+	Collapse section	折叠区域
+	Collapse weights for {family}	折叠 {family} 的字重
+	Color	颜色
+	Colour	颜色
+	Colour pulse	彩色脉冲
+	Colour ring	彩色圆环
+	Colour variants	配色变体
+	Colour {n}	颜色 {n}
+	Colour, weight and dashes of the line around the picture.	图片外框线条的颜色、粗细和虚线样式。
+	Colours	颜色
+	Colours and fonts change across the course.	整个课程的配色和字体都将更改。
+	Colours and fonts only	仅配色和字体
+	Colours and fonts only brings no templates	“仅配色和字体”不会带入模板
+	Column	列
+	Column gap	栏间距
+	Column width	列宽
+	Columns	列
+	Combined download: {size} ({model} + word-timing helper)	合并下载：{size}（{model} + 词语时间戳助手）
+	Command not yet implemented	命令尚未实现
+	Command search	搜索命令
+	Commands in tabs above the slide. Off shows the older toolbar.	在幻灯片上方以选项卡形式显示命令。关闭后显示传统工具栏。
+	Comment deleted	批注已删除
+	Comment {number} by {reviewer}: {text}	第 {number} 条批注（{reviewer}）：{text}
+	Comments	批注
+	Comments exported	批注已导出
+	Comments from another course	来自其他课程的批注
+	Comments from another course: {n}	来自其他课程的批注：{n}
+	Commercial use: Check Microsoft's terms before publishing	可商用：发布前请查阅 Microsoft 条款
+	Commercial use: Depends on your ElevenLabs plan	可商用：取决于您的 ElevenLabs 套餐
+	Commercial use: Depends on your provider's terms	可商用：取决于您的提供商条款
+	Commercial use: Yes	可商用：是
+	Common	常用
+	Common languages	常用语言
+	Community	社区
+	Compare	比较
+	Compare variable	比较变量
+	Comparison variable cannot be empty	比较变量不能为空
+	Complete a sentence by filling blanks from a word bank.	从词库中选词填空以补全句子。
+	Complete course	完成课程
+	Complete course and Submit results triggers always report to the LMS.	“完成课程”和“提交成绩”触发器始终会上报给 LMS。
+	Completed	已完成
+	Completed / Failed	已完成 / 未通过
+	Completed / Incomplete	已完成 / 未完成
+	Completion	完成情况
+	Completion triggers are always active	完成触发器始终有效
+	Compression	压缩
+	Conditional	条件跳转
+	Configure AI in Settings first	请先在“设置”中配置 AI
+	Configure an AI provider or local agent connection.	配置 AI 提供商或本地智能体连接。
+	Configure playback and volume settings for the selected audio.	配置所选音频的播放和音量设置。
+	Connect	连接
+	Connect an AI Agent…	连接 AI 智能体…
+	Connect an AI agent…	连接 AI 智能体…
+	Connected.	已连接。
+	Connector	连接线
+	Content	正文
+	Content height	内容高度
+	Content placeholder	内容占位符
+	Continue from here (legacy)	从此处继续（旧版）
+	Contract	收缩
+	Contrast	对比度
+	Convert	转换
+	Convert slides to course pages	将幻灯片转换为课程页面
+	Convert to Custom Question	转换为自定义题
+	Convert to custom question	转换为自定义题
+	Copied	已复制
+	Copied 1 trigger	已复制 1 个触发器
+	Copied system info	已复制系统信息
+	Copied system info. The emulation check is still running: click again in a moment.	已复制系统信息。仿真检查仍在运行，请稍后再点击一次。
+	Copied {count} triggers	已复制 {count} 个触发器
+	Copied {n} triggers	已复制 {n} 个触发器
+	Copy	复制
+	Copy %reference% for text	复制用于文字的 %reference%
+	Copy System Info	复制系统信息
+	Copy System Info is desktop-only	复制系统信息仅在桌面版可用
+	Copy a layer first	请先复制一个图层
+	Copy a local HTML file, folder, or PDF file into this project. Plays only in the published course.	将本地 HTML 文件、文件夹或 PDF 文件复制到此项目中。仅在已发布课程中播放。
+	Copy animation	复制动画
+	Copy animations from the selected object to another object.	将所选对象的动画复制到另一对象。
+	Copy reference	复制引用
+	Copy report	复制报告
+	Copy something first	请先复制内容
+	Copy style / Paste style (Format Painter)	复制样式 / 粘贴样式（格式刷）
+	Copy summary	复制摘要
+	Copy system and graphics driver details for bug reports.	复制系统和显卡驱动信息以便提交错误报告。
+	Copy the report as Markdown	将报告复制为 Markdown
+	Copy the selected object's format. Double-click to keep it on.	复制所选对象的格式。双击可持续应用。
+	Copy the selected objects or text to the clipboard.	将所选对象或文字复制到剪贴板。
+	Copy the selected slides to the clipboard.	将所选幻灯片复制到剪贴板。
+	Copy to clipboard	复制到剪贴板
+	Copyright	版权
+	Corner Left	左侧转角
+	Corner Right	右侧转角
+	Corner brackets	直角边框
+	Corners	转角
+	Correct	正确
+	Correct feedback:	答对反馈：
+	Correct layer	答对图层
+	Correct when	判对条件
+	Correct when {input} holds one of the accepted answers.	当 {input} 的内容匹配任一可接受答案时判为正确。
+	Correct1	正确1
+	Could not add the recording to the slide.	无法将录音添加到幻灯片。
+	Could not allocate temporary video file.	无法创建临时视频文件。
+	Could not apply edit: {reason}	无法应用编辑：{reason}
+	Could not apply the bullets. Check the values.	无法应用项目符号，请检查输入的值。
+	Could not clear captions.	无法清除字幕。
+	Could not create temporary video file: {reason}	无法创建临时视频文件：{reason}
+	Could not decode audio: {reason}	无法解码音频：{reason}
+	Could not encode the recording.	无法编码录音。
+	Could not export captions: {reason}	无法导出字幕：{reason}
+	Could not insert summary slide.	无法插入摘要幻灯片。
+	Could not insert text on this slide.	无法在这张幻灯片上插入文字。
+	Could not insert the question slide.	无法插入题目幻灯片。
+	Could not insert the quiz.	无法插入测验。
+	Could not open video: {reason}	无法打开视频：{reason}
+	Could not prepare preview audio.	无法准备预览音频。
+	Could not prepare video: {reason}	无法准备视频：{reason}
+	Could not read captions: {reason}	无法读取字幕：{reason}
+	Could not read the file	无法读取该文件
+	Could not save audio edits.	无法保存音频编辑。
+	Could not save captions.	无法保存字幕。
+	Could not save edits.	无法保存编辑。
+	Could not save the transcript: {detail}	无法保存文字稿：{detail}
+	Could not save video edits.	无法保存视频编辑。
+	Could not sync to narration.	无法与旁白同步。
+	Could not update the selected text.	无法更新所选文字。
+	Couldn't add the audio. Nothing was changed.	无法添加音频，未做任何更改。
+	Couldn't download {name}: {error}	无法下载 {name}：{error}
+	Couldn't find the media file '{src}' used by object {object}. It may have been moved or deleted.	找不到对象 {object} 使用的媒体文件“{src}”，它可能已被移动或删除。
+	Couldn't import player settings	无法导入播放器设置
+	Couldn't insert the web object.	无法插入网页对象。
+	Couldn't keep a version of this file	无法保留此文件的历史版本
+	Couldn't paste the image	无法粘贴图像
+	Couldn't read {failed}: {list} and {more} more.	无法读取 {failed}：{list} 以及另外 {more} 项。
+	Couldn't read {failed}: {list}.	无法读取 {failed}：{list}。
+	Couldn't read {name} to replace {src}: {error}	无法读取 {name} 以替换 {src}：{error}
+	Couldn't read {name}: {error}	无法读取 {name}：{error}
+	Couldn't read {name}: {error}. Skipped 1 file (reached the {max} state limit).	无法读取 {name}：{error}。已跳过 1 个文件（已达 {max} 个状态上限）。
+	Couldn't read {name}: {error}. Skipped {skipped} files (reached the {max} state limit).	无法读取 {name}：{error}。已跳过 {skipped} 个文件（已达 {max} 个状态上限）。
+	Couldn't remove the cut parts from '{src}' on {slide}: {reason}. Remove the cuts from that clip or replace its file, then publish again.	无法从 {slide} 上的“{src}”中移除已删除部分：{reason}。请清除该片段的删减部分或替换文件后重新发布。
+	Couldn't save the captions. Nothing was changed.	无法保存字幕，未做任何更改。
+	Couldn't update the images. Nothing was changed.	无法更新图片，未做任何更改。
+	Couldn't write player settings: {error}	无法写入播放器设置：{error}
+	Count	数量
+	Course	课程
+	Course ({n})	课程变量（{n}）
+	Course ID	课程 ID
+	Course Info…	课程信息…
+	Course Map	课程导图
+	Course accent	课程强调色
+	Course default	课程默认
+	Course from Document…	从文档生成课程…
+	Course from document…	从文档生成课程…
+	Course ids: {ids}	课程 ID：{ids}
+	Course image	课程封面图
+	Course info	课程信息
+	Course map	课程导图
+	Course map / Zoom to fit	课程导图 / 缩放到适合窗口
+	Course properties	课程属性
+	Course quiz (all graded questions)	课程测验（全部计分题）
+	Course report	课程报告
+	Course report copied	课程报告已复制
+	Course setting	课程设置
+	Course setting (default)	跟随课程设置（默认）
+	Course settings	课程设置
+	Course start slide	课程起始幻灯片
+	Course test stopped unexpectedly.	课程测试意外中断。
+	Course text	课程文本
+	Course title	课程标题
+	Course title cannot be empty.	课程标题不能为空。
+	Course title is too long (4096 bytes maximum). Shorten the title before publishing.	课程标题过长（上限 4096 字节），请缩短标题后再发布。
+	Course validation errors	课程校验错误
+	CourseCraft Player	CourseCraft 播放器
+	CourseCraft Player (*.ccplayer.json)	CourseCraft 播放器 (*.ccplayer.json)
+	CourseCraft Project (*.ccraft)	CourseCraft 项目 (*.ccraft)
+	CourseCraft Project (*.ccraft, *.json)	CourseCraft 项目 (*.ccraft, *.json)
+	CourseCraft closed unexpectedly last time. Report it?	CourseCraft 上次意外关闭，是否报告此问题？
+	CourseCraft could not read your saved settings, so it kept what it could and set the rest to their defaults. Automation is turned off.	CourseCraft 无法读取您保存的设置，已保留可读取的部分并将其余项恢复为默认值。自动化已关闭。
+	CourseCraft could not read your saved settings, so it kept what it could and set the rest to their defaults. Automation is turned off. The damaged file was kept as {path}.	CourseCraft 无法读取您保存的设置，已保留可读取的部分并将其余项恢复为默认值。自动化已关闭。损坏的文件已另存为 {path}。
+	CourseCraft could not use this theme pack. Nothing was changed.	CourseCraft 无法使用此主题包，未做任何更改。
+	CourseCraft included the full {family} font because it could not create a subset.	由于无法创建字体子集，CourseCraft 已嵌入完整的 {family} 字体。
+	CourseCraft included the full {family} font to preserve text shaping.	为保留文字排版效果，CourseCraft 已嵌入完整的 {family} 字体。
+	CourseCraft objects	CourseCraft 对象
+	CourseCraft on GitHub	GitHub 上的 CourseCraft
+	CourseCraft slides	CourseCraft 幻灯片
+	CourseCraft uses your plan through this app. Nothing is sent until you ask.	CourseCraft 通过本应用使用您的套餐。在您发起请求前不会发送任何内容。
+	Cover band	横幅封面
+	Cover block	色块封面
+	Cover image	封面图片
+	Create	创建
+	Create New Theme Fonts	创建新主题字体
+	Create New Theme Fonts…	创建新主题字体…
+	Create a duplicate of the selected master layout.	为所选母版布局创建副本。
+	Create a duplicate of the selected objects or slides.	为所选对象或幻灯片创建副本。
+	Create a master	创建母版
+	Create a new blank course	创建一个新的空白课程
+	Create feedback layouts	创建反馈布局
+	Create new	新建
+	Create scenes and slides from a structured outline.	根据结构化大纲创建场景和幻灯片。
+	Credits	致谢
+	Credits, one on each line	致谢信息（每行一条）
+	Crop	裁剪
+	Crop area preview	裁剪区域预览
+	Crop bottom	下裁剪
+	Crop image	裁剪图像
+	Crop is only valid for video.	裁剪仅适用于视频。
+	Crop left	左裁剪
+	Crop right	右裁剪
+	Crop size	裁剪尺寸
+	Crop to fit	裁剪以适应
+	Crop top	上裁剪
+	Cross mark	叉号
+	Crosshair	准星
+	Ctrl	Ctrl
+	Ctrl + Drag	Ctrl + 拖动
+	Ctrl-click the objects to light up, then press: the spotlight gets a hole for each.	按住 Ctrl 键单击要高亮的对象，然后点击此按钮，聚光灯会为每个对象创建镂空区域。
+	Ctrl-click the objects to link as well as the spotlight	按住 Ctrl 键单击要关联的对象以及聚光灯
+	Cue	提示点
+	Cue cannot be empty	提示点不能为空
+	Cue name	提示点名称
+	Cue name cannot be empty	提示点名称不能为空
+	Cue {n}: caption text cannot be empty.	第 {n} 条字幕：字幕文字不能为空。
+	Cue {n}: end time must be after start time.	第 {n} 条字幕：结束时间必须晚于开始时间。
+	Cue {n}: invalid end time.	第 {n} 条字幕：结束时间无效。
+	Cue {n}: invalid start time.	第 {n} 条字幕：开始时间无效。
+	Cue: {name}	提示点：{name}
+	Cue: {name} ({ms} ms)	提示点：{name}（{ms} ms）
+	Cues	提示点
+	Currency sign	通用货币符号
+	Cursor picture	光标图片
+	Curve	曲线
+	Curved	曲线
+	Curved connector	曲线连接线
+	Custom	自定义
+	Custom interactive question graded by slide triggers.	由幻灯片触发器计分的自定义交互题。
+	Custom question (graded by a condition)	自定义题（按条件计分）
+	Customize Quick Access Toolbar	自定义快速访问工具栏
+	Custom…	自定义…
+	Cut	剪切
+	Cut / Copy / Paste / Select all	剪切 / 复制 / 粘贴 / 全选
+	Cut the picture to a shape.	将图片裁剪为指定形状。
+	Cut the selected objects or text to the clipboard.	将所选对象或文字剪切到剪贴板。
+	Cut the selected slides to the clipboard.	将所选幻灯片剪切到剪贴板。
+	Dagger	剑号
+	Damaged	已损坏
+	Damaged: {reason}	已损坏：{reason}
+	Dark	深色
+	Darken	变暗
+	Darkens and back	先变暗再恢复
+	Dash	短划线
+	Dash and dot	点划线
+	Dash length	虚线长度
+	Dash-dot	点划线
+	Dashed	虚线
+	Dashed border	虚线边框
+	Dashes	虚线样式
+	Decimal	小数点对齐
+	Decision point, two outcomes and debrief	包含决策节点、两种结果与复盘
+	Decorative	装饰性
+	Decrease	减小
+	Decrease Indent	减少缩进
+	Decrease indent	减少缩进
+	Decrease the font size of the selected text by one step.	将所选文字字号缩小一级。
+	Decrease the indentation level of the selected paragraphs.	减少所选段落的缩进级别。
+	Deep	较深
+	Deep Round	深圆角
+	Default	默认
+	Default (arrow)	默认（箭头）
+	Default shape	默认形状
+	Default slide size for new courses	新建课程的默认幻灯片尺寸
+	Definition	释义
+	Degree	度
+	Del	Del
+	Delete	删除
+	Delete Captions	删除字幕
+	Delete Column	删除列
+	Delete Row	删除行
+	Delete column	删除列
+	Delete comment	删除批注
+	Delete cue	删除提示点
+	Delete cue point	删除提示点
+	Delete cue?	确定要删除提示点吗？
+	Delete extra	删除额外内容
+	Delete is only available for files nothing uses	仅可删除未被任何对象使用的文件
+	Delete layer	删除图层
+	Delete master	删除母版
+	Delete motion path	删除动作路径
+	Delete object	删除对象
+	Delete question	删除题目
+	Delete question bank	删除题库
+	Delete row	删除行
+	Delete scene	删除场景
+	Delete selected objects or the selected part of a clip	删除所选对象或片段的选中部分
+	Delete selection	删除选中部分
+	Delete slide	删除幻灯片
+	Delete state	删除状态
+	Delete state item	删除状态项
+	Delete table column	删除表格列
+	Delete table row	删除表格行
+	Delete template	删除模板
+	Delete text style	删除文字样式
+	Delete the Kokoro voice files (≈330 MB)?	确定要删除 Kokoro 语音文件（约 330 MB）吗？
+	Delete the downloaded model files?	确定要删除已下载的模型文件吗？
+	Delete the selected column from the table.	从表格中删除所选列。
+	Delete the selected master or layout.	删除所选母版或布局。
+	Delete the selected row from the table.	从表格中删除所选行。
+	Delete theme pack	删除主题包
+	Delete this comment?	确定要删除这条批注吗？
+	Delete this version? It is removed from the version history and cannot be restored.	确定要删除此版本吗？它将从版本历史中移除，且无法恢复。
+	Delete timeline cue point	删除时间轴提示点
+	Delete trigger	删除触发器
+	Delete unused	删除未使用的文件
+	Delete unused masters	删除未使用的母版
+	Delete unused masters ({count})	删除未使用的母版（{count}）
+	Delete variable	删除变量
+	Delete version	删除版本
+	Delete {n} files? This cannot be undone.	确定要删除 {n} 个文件吗？此操作无法撤销。
+	Delete “{name}” from your theme packs? The file is removed. Courses that use this look keep it.	确定要从“我的主题包”中删除“{name}”吗？文件将被移除，但已使用此外观的课程不受影响。
+	Deleted template from My library.	已从“我的库”中删除模板。
+	Deleted {n} files. File operations are not undoable.	已删除 {n} 个文件。文件操作无法撤销。
+	Depth	深度
+	Describe how to rewrite the text…	说明希望如何改写这段文字…
+	Describe the course's pictures for screen readers.	为屏幕阅读器编写课程图片的文字描述。
+	Description	描述
+	Design	设计
+	Design the slide yourself. Submit grades the condition.	自行设计幻灯片，“提交”按钮将按条件评分。
+	Designer	设计师
+	Designs	设计
+	Designs in this course	本课程中的设计
+	Desktop	桌面
+	Dial	旋钮
+	Dialog	对话框
+	Dialog description	对话框描述
+	Dialog title	对话框标题
+	Diamond	菱形
+	Dim	变暗
+	Dim everything except the focused layer	调暗除聚焦图层外的所有内容
+	Dim other objects	调暗其他对象
+	Dim the slide around the selected objects, or draw a spotlight shape.	调暗所选对象周围的幻灯片，或绘制聚光灯形状。
+	Dimensions	尺寸
+	DirectX 12	DirectX 12
+	Direction	方向
+	Disable	禁用
+	Disabled	已禁用
+	Disappear	消失
+	Discard	放弃
+	Disconnect	断开连接
+	Dismiss	关闭
+	Display	显示
+	Display and scoring	显示与计分
+	Displays quiz score, pass/fail status, and review controls.	显示测验分数、通过/未通过状态以及查看控制按钮。
+	Dissolve in	溶解进入
+	Dissolve out	溶解退出
+	Distance	距离
+	Distribute Columns	平均分布各列
+	Distribute Rows	平均分布各行
+	Distribute columns	平均分布各列
+	Distribute horizontally	水平分布
+	Distribute objects	分布对象
+	Distribute rows	平均分布各行
+	Distribute vertically	垂直分布
+	Divide (/)	除 (/)
+	Division	除号
+	Docked Panels	停靠面板
+	Docked panels	停靠面板
+	Documents	文档
+	Documents (*.docx, *.txt, *.md)	文档 (*.docx, *.txt, *.md)
+	Don't Save	不保存
+	Don't ask again	不再询问
+	Done	完成
+	Done editing	完成编辑
+	Dot	圆点
+	Dotted	点线
+	Double	双线
+	Double dagger	双剑号
+	Double line	双线框
+	Double low-9 quote	下双引号
+	Down arrow	向下箭头
+	Download	下载
+	Download Kokoro voice (≈330 MB)	下载 Kokoro 语音（约 330 MB）
+	Download a model once; transcription then runs offline on this computer.	模型只需下载一次，之后即可在本机离线转录。
+	Download file	下载文件
+	Download the Kokoro voice first.	请先下载 Kokoro 语音。
+	Download the word-timing helper (wav2vec2) below to use this model.	请在下方下载词语时间戳助手 (wav2vec2) 以使用此模型。
+	Download the word-timing helper first (Preferences › Transcription)	请先下载词语时间戳助手（首选项 › 转录）
+	Download the word-timing helper first.	请先下载词语时间戳助手。
+	Download {name}	下载 {name}
+	Downloaded {name}	已下载{name}
+	Downloading…	正在下载…
+	Drafting question…	正在起草题目…
+	Drafting quiz…	正在起草测验…
+	Drafting text…	正在起草文字…
+	Drag	拖动
+	Drag and drop	拖放
+	Drag and drop allows at most 20 items	拖放题最多支持 20 个项目
+	Drag items & targets	拖动项与目标
+	Drag items onto matching drop targets.	将项目拖动到对应的放置目标上。
+	Drag on the slide to place a button.	在幻灯片上拖动以放置按钮。
+	Drag the crop handles on the canvas; Enter applies.	在画布上拖动裁剪手柄，按 Enter 键应用。
+	Draggable	可拖动
+	Draggable object	可拖动对象
+	Draw	抽题
+	Draw a custom polygon invisible clickable hotspot.	绘制自定义多边形不可见可点击热区。
+	Draw a rectangular invisible clickable hotspot.	绘制矩形不可见可点击热区。
+	Draw a shape on the slide.	在幻灯片上绘制形状。
+	Draw an invisible clickable area on the slide.	在幻灯片上绘制不可见的可点击区域。
+	Draw an oval invisible clickable hotspot.	绘制椭圆形不可见可点击热区。
+	Draw edges on the selected cell, or on the whole table, with the pen.	用画笔在所选单元格或整个表格上绘制边框线。
+	Draw from this bank	从此题库抽题
+	Draw properties	抽题属性
+	Drawing	绘图
+	Drawing Tools	绘图工具
+	Drawn by a button	由按钮绘制
+	Drawn by a text box	由文本框绘制
+	Drawn by an object	由对象绘制
+	Drop shadow	投影
+	Drop targets	放置目标
+	Drop to import	拖放到此处导入
+	Dropped on	拖放到
+	Duotone	双色调
+	Duotone colour	双色调颜色
+	Duplicate	创建副本
+	Duplicate Layout	创建布局副本
+	Duplicate extra	为额外内容创建副本
+	Duplicate layer	创建图层副本
+	Duplicate layout	创建布局副本
+	Duplicate selection	创建所选内容副本
+	Duplicate slide	创建幻灯片副本
+	Duplicate slide layout	创建幻灯片布局副本
+	Duplicate state	创建状态副本
+	Duplicate the selected slides in the course map.	在课程导图中为所选幻灯片创建副本。
+	Duplicate the selected slides in the current scene.	在当前场景中为所选幻灯片创建副本。
+	Duplicate the selected slides.	为所选幻灯片创建副本。
+	Duplicate variable	创建变量副本
+	Duplicates skipped: {n}	已跳过重复项：{n}
+	Duration	持续时间
+	Duration (seconds)	持续时间（秒）
+	Each accepted answer can be at most 500 characters.	每个可接受的答案最多 500 个字符。
+	Each save keeps the file it replaced. 0 turns versions off.	每次保存都会保留被替换的旧文件。设为 0 将关闭版本保留。
+	Each save keeps the file it replaced. Open as copy never changes your project.	每次保存都会保留被替换的旧文件。“作为副本打开”不会改动您的原项目。
+	Each variant needs its own name	每个变体都需要各自的名称
+	Easing	缓动
+	Edit	编辑
+	Edit Layout	编辑布局
+	Edit Master	编辑母版
+	Edit Points	编辑顶点
+	Edit Question	编辑题目
+	Edit Slide	编辑幻灯片
+	Edit Text	编辑文字
+	Edit Text with AI	用 AI 编辑文字
+	Edit Theme	编辑主题
+	Edit audio…	编辑音频…
+	Edit cue point	编辑提示点
+	Edit glossary entry	编辑术语表词条
+	Edit hotspot	编辑热区
+	Edit parent	编辑父级
+	Edit path points	编辑路径顶点
+	Edit points	编辑顶点
+	Edit resource	编辑资源
+	Edit slide	编辑幻灯片
+	Edit state	编辑状态
+	Edit states…	编辑状态…
+	Edit the current slide in the editor	在编辑器中编辑当前幻灯片
+	Edit the question in a form instead of on the slide	以表单形式编辑题目，而非在幻灯片上直接编辑
+	Edit the question's text, answers, feedback and scoring in one form.	在单个表单中编辑题干、选项、反馈和计分。
+	Edit timeline cue point	编辑时间轴提示点
+	Edit trigger	编辑触发器
+	Edit video…	编辑视频…
+	Edit/	编辑/
+	Editing state “{state}” of {object}	正在编辑 {object} 的“{state}”状态
+	Editor view settings	编辑器视图设置
+	Edit…	编辑…
+	Effect	效果
+	Effect Options	效果选项
+	Effect log	效果日志
+	Effect log / Variables / Why? / LMS / Full screen	效果日志 / 变量 / 原因？/ LMS / 全屏
+	Effects	效果
+	Elbow	折线
+	Elbow connector	折线连接线
+	Ellipse	椭圆
+	Ellipsis	省略号
+	Em dash	长破折号
+	Embed URL: {url}	嵌入 URL：{url}
+	Embed a font file in the course.	将字体文件嵌入课程中。
+	Embed a web page or a video from a website.	嵌入网页或来自网站的视频。
+	Embed an online video using a web address.	通过网址嵌入在线视频。
+	Ember	余烬
+	Emphasis	强调动画
+	Emphasis Animations	强调动画
+	Emphasize	强调
+	En dash	短破折号
+	Enable	启用
+	Enable condition	启用条件
+	Enable quiz grading and passing percentage	启用测验评分和及格百分比
+	Enabled	已启用
+	End	结束
+	End (ms)	结束（毫秒）
+	End angle	终点角度
+	End empty = to the end of the file	结束时间留空表示到文件末尾
+	End here	在此结束
+	Endpoint URL	端点 URL
+	Enter a duration from 0.1 to 86400 seconds	请输入 0.1 到 86400 秒之间的时长
+	Enter a layer name	请输入图层名称
+	Enter a prompt first	请先输入提示词
+	Enter a state name	请输入状态名称
+	Enter a unique variable name	请输入唯一的变量名称
+	Enter a valid BCP-47 language tag (for example, fr or es-MX)	请输入有效的 BCP-47 语言标签（例如 fr 或 es-MX）
+	Enter a valid BCP-47 language tag (for example, fr or pt-BR)	请输入有效的 BCP-47 语言标签（例如 fr 或 pt-BR）
+	Enter a valid https:// address, link, or <iframe> embed code	请输入有效的 https:// 地址、链接或 <iframe> 嵌入代码
+	Enter a valid number	请输入有效数字
+	Enter a valid start time for every included item.	请为每个包含的项目输入有效的开始时间。
+	Enter an API URL and model	请输入 API URL 和模型
+	Enter an editing instruction first	请先输入编辑要求
+	Enter an https:// address with a host.	请输入包含域名的完整 https:// 网址。
+	Enter an https:// address, link, or <iframe> embed code, or choose a file or folder below.	请输入 https:// 地址、链接或 <iframe> 嵌入代码，或在下方选择文件或文件夹。
+	Enter at least one bullet point before inserting.	插入前请至少输入一条要点。
+	Enter at least one translation first	请先输入至少一条翻译
+	Enter search text with at least one match	请输入至少有一处匹配的搜索文字
+	Enter some text before inserting.	插入前请先输入一些文字。
+	Enter some text before replacing.	替换前请先输入一些文字。
+	Enter your ElevenLabs API key.	请输入您的 ElevenLabs API 密钥。
+	Entire course	整个课程
+	Entrance	进入动画
+	Entrance Animations	进入动画
+	Entrance animation	进入动画
+	Entry	条目
+	Equal to	等于
+	Equals	等号
+	Error	错误
+	Esc	Esc
+	Escape	Escape
+	Essay	论述题
+	Euro	欧元符号
+	Every file is used	所有文件均已使用
+	Every file is used.	所有文件均已使用。
+	Every object on the slide is already a drag item or a drop target	此幻灯片上的所有对象都已是拖动项或放置目标
+	Every panel, grouped by kind. Tick one to show it, untick to hide it.	按类型分组显示所有面板。勾选显示，取消勾选隐藏。
+	Every question must have a non-empty prompt.	每道题的题干不能为空。
+	Every question must have at least 2 choices.	每道题必须至少有 2 个选项。
+	Every question must have at least one correct answer.	每道题必须至少有一个正确答案。
+	Every scene and slide, and how they connect	查看所有场景和幻灯片及其跳转关系
+	Every scene and slide, with how they link.	查看所有场景和幻灯片及其跳转关系。
+	Every slide with its notes.	包含每张幻灯片及其备注。
+	Every text setting: font, paragraph, text box, in Properties › Object › Text. Opens by itself when you edit text.	所有文字设置（字体、段落、文本框）均在“属性 › 对象 › 文本”中，编辑文字时自动打开。
+	Exactly	固定值
+	Exceeds course slide count ({total}); completes when all slides are viewed.	超出课程幻灯片总数（{total}）；浏览全部幻灯片后即视为完成。
+	Exciting	炫酷
+	Existing content	现有内容
+	Exit	退出
+	Exit Animations	退出动画
+	Exit animation	退出动画
+	Exit course	退出课程
+	Exit review	退出查看
+	Expand	扩展
+	Expand All	全部展开
+	Expand Properties panel	展开属性面板
+	Expand Scenes panel	展开场景面板
+	Expand bottom panel	展开底部面板
+	Expand bullets	展开列表项
+	Expand group	展开编组
+	Expand scene	展开场景
+	Expand section	展开区域
+	Expand weights for {family}	展开 {family} 的字重
+	Explore an example	体验示例课程
+	Explore built-in sample courses	体验内置示例课程
+	Export	导出
+	Export Audio	导出音频
+	Export Captions	导出字幕
+	Export Picture…	导出图片…
+	Export Translation…	导出翻译…
+	Export Video	导出视频
+	Export as SRT (.srt)	导出为 SRT (.srt)
+	Export as WebVTT (.vtt)	导出为 WebVTT (.vtt)
+	Export comments (CSV)	导出批注（CSV）
+	Export file…	导出文件…
+	Export for review	导出供审阅
+	Export player settings	导出播放器设置
+	Export review comments	导出审阅批注
+	Export translation	导出翻译
+	Export video	导出视频
+	Export…	导出…
+	Extra Bold	特粗
+	Extra Light	特细
+	Extra bank words	干扰词语
+	Extra targets that no item belongs on (optional):	不对应任何拖动项的额外目标（可选）：
+	Eyedropper	吸管
+	FS	全屏
+	Fade in	淡入
+	Fade out	淡出
+	Faded	褪色
+	Fades halfway and back	淡出一半再恢复
+	Fail	未通过
+	Failed	未通过
+	Failed to import SCORM package: {error}	无法导入 SCORM 包：{error}
+	Failed to read SCORM package: {error}	无法读取 SCORM 包：{error}
+	Failed to read player preset: {error}	无法读取播放器预设：{error}
+	Failed to save {name}: {error}	无法保存 {name}：{error}
+	Failed to start SCORM import: {error}	无法启动 SCORM 导入：{error}
+	Failed to start the save: {error}	无法启动保存：{error}
+	Faint reflection	浅倒影
+	False	假
+	Feature tour	功能导览
+	Feedback	反馈
+	Feedback Layouts	反馈布局
+	Feedback and branching	反馈与分支
+	Feedback for	反馈对象
+	Feedback imported	已导入反馈
+	Feedback layer	反馈图层
+	Feedback layouts	反馈布局
+	Feedback layouts have no slide settings. Edit the selected layout layer instead.	反馈布局没有幻灯片设置，请改为编辑所选布局图层。
+	Feedback summary copied	已复制反馈摘要
+	Feedback text	反馈文字
+	Feminine ordinal	阴性序数符号
+	Field notes	实地笔记
+	File	文件
+	File name	文件名
+	File not found: {path}	找不到文件：{path}
+	File not in the course. Choose image…	文件不在课程中，请选择图像…
+	File open is unavailable in this host	当前运行环境不支持打开文件
+	File operations are not undoable.	文件操作无法撤销。
+	File replaced. 1 cue point is past the end of the new file; it will not play.	文件已替换。有 1 个提示点超出了新文件末尾，将不会触发。
+	File replaced. Its removed parts were cleared, because they belonged to the old file.	文件已替换。原有的已删除部分已清除，因为它们属于旧文件。
+	File replaced. {n} cue points are past the end of the new file; they will not play.	文件已替换。有 {n} 个提示点超出了新文件末尾，将不会触发。
+	File {file}, row {row}: {message}	文件 {file}，第 {row} 行：{message}
+	File {file}: {message}	文件 {file}：{message}
+	File {n} of {m}	第 {n} / {m} 个文件
+	File/	文件/
+	Files download once from huggingface.co. No user data is sent.	文件仅需从 huggingface.co 下载一次，不发送任何用户数据。
+	Fill	填充
+	Fill from transcript	从文字稿填充
+	Fill in	填空题
+	Fill master placeholder	填充母版占位符
+	Fill slide	填满幻灯片
+	Fill style	填充样式
+	Fill the selected cell, or every cell when none is selected.	填充所选单元格；未选中时填充所有单元格。
+	Fill the text box behind its text	为文字背后的文本框填充背景色
+	Fill the whole text box behind its text with a colour, or remove the fill.	为整个文本框背景填充颜色，或移除填充。
+	Fill type	填充类型
+	Filled	填充
+	Fills the new size edge to edge; edges may extend past the slide if the aspect ratio changes.	将内容铺满新尺寸边缘；若宽高比变化，边缘可能会超出幻灯片。
+	Film strip	胶片条
+	Filter	筛选
+	Filter triggers…	筛选触发器…
+	Filter variables	筛选变量
+	Filter voices	筛选语音
+	Find	查找
+	Find / Replace	查找 / 替换
+	Find and replace	查找和替换
+	Find text in the course and replace it.	在课程中查找并替换文字。
+	Finish the inline suggestion first	请先完成当前的单项建议
+	Finishing video…	正在完成视频处理…
+	First column	第一列
+	First item	第一项
+	Fit	适合
+	Fit course map to view	缩放课程导图以适应视图
+	Fit in Window	适合窗口
+	Fit removed parts to file	使已删除部分适配文件
+	Fit slide to view	缩放幻灯片以适应视图
+	Fit the whole map in the window	缩放以在窗口中完整显示导图
+	Fit to Longest	适配最长对象
+	Fit to content	适应内容
+	Fits every slide inside the new size, adding margins if the aspect ratio changes.	将每张幻灯片缩放至新尺寸内；若宽高比变化，则会留白。
+	Fits width to text. Turn on wrap or drag a side handle for fixed width.	根据文字自动调整宽度。开启自动换行或拖动侧边手柄可设为固定宽度。
+	Five dated points open details.	五个日期节点点击后展开详情。
+	Fix Spelling and Grammar	修正拼写和语法
+	Fix the first one	修复第一项
+	Fix the problems above first	请先修复上述问题
+	Fix the problems listed above first	请先修复上方列出的问题
+	Fix validation problems before publishing	请先修复校验问题再发布
+	Fix validation problems before testing	请先修复校验问题再测试
+	Fixed	已解决
+	Fixed side menu	固定侧边菜单
+	Flashes off and on	闪烁熄灭再亮起
+	Flip	翻转
+	Flip H	水平翻转
+	Flip V	垂直翻转
+	Flip cards	翻转卡片
+	Flip horizontal	水平翻转
+	Flip horizontally	水平翻转
+	Flip in	翻转进入
+	Flip object	翻转对象
+	Flip out	翻转退出
+	Flip vertical	垂直翻转
+	Flip vertically	垂直翻转
+	Float & peek in	浮入并切入
+	Float & peek out	浮出并切出
+	Float in	浮入
+	Float out	浮出
+	Florin	盾币符号
+	Flow arrows	流向箭头
+	Fly in	飞入
+	Fly out	飞出
+	Focus Order	焦点顺序
+	Focus Order closed because the slide changed	由于切换了幻灯片，焦点顺序已关闭
+	Focus a bullet row first	请先选中一个列表项行
+	Focus order	焦点顺序
+	Folder	文件夹
+	Follow label colour	跟随标签颜色
+	Font	字体
+	Font Colour	字体颜色
+	Font licences are your responsibility.	字体授权许可由您自行负责。
+	Font name	字体名称
+	Font size	字号
+	Font {name}	字体 {name}
+	Fonts	字体
+	Fonts (*.ttf, *.otf)	字体 (*.ttf, *.otf)
+	Fonts added: {fonts}	已添加字体：{fonts}
+	Font…	字体…
+	For an LMS that asks for SCORM 2004.	适用于要求 SCORM 2004 的 LMS。
+	For review	供审阅
+	Foreground	前景色
+	Forest	森林绿
+	Form View	表单视图
+	Format	格式
+	Format Painter	格式刷
+	Format button icon	设置按钮图标格式
+	Format icon	设置图标格式
+	Format painter	格式刷
+	Format table cells	设置表格单元格格式
+	Format the first row as a header.	将第一行设为标题行格式。
+	Formatting:	格式：
+	Four steps	四步骤
+	Four steps joined to buttons by a variable.	通过变量与按钮联动的四个步骤。
+	Frame	相框
+	Frame colour	相框颜色
+	Frame default	默认相框
+	Frame rate	帧率
+	Free	自由
+	Freeform	自由形状
+	Friendlier	更亲切
+	From	从
+	From an older version: {n}	来自旧版本：{n}
+	From another course: {n}	来自其他课程：{n}
+	From project…	从项目中选择…
+	From variable	来自变量
+	From your ElevenLabs voice library	来自您的 ElevenLabs 语音库
+	Full picture	全屏图片
+	Gallery mat	画廊卡纸
+	Gap	间隙
+	General	常规
+	Generate	生成
+	Generate a course outline from a document.	根据文档生成课程大纲。
+	Generate a multi-question quiz from the course content.	根据课程内容生成多道题目的测验。
+	Generate a question first	请先生成题目
+	Generate a quiz first	请先生成测验
+	Generate a single quiz question from the current slide.	根据当前幻灯片生成一道测验题目。
+	Generate a sound effect with AI.	使用 AI 生成音效。
+	Generate a summary slide from the course content.	根据课程内容生成摘要幻灯片。
+	Generate and insert an image with AI.	使用 AI 生成并插入图片。
+	Generate background music with AI.	使用 AI 生成背景音乐。
+	Generate new slide text with AI and insert it.	用 AI 生成新的幻灯片文字并插入。
+	Generate outline	生成大纲
+	Generate question with AI	用 AI 生成题目
+	Generate quiz with AI	用 AI 生成测验
+	Generate rewritten text first	请先生成改写后的文字
+	Generate spoken narration audio from text.	根据文字生成语音旁白音频。
+	Generate spoken narration audio from written text.	根据书面文字生成语音旁白音频。
+	Generate spoken narration, sound effects, or music with AI.	使用 AI 生成语音旁白、音效或背景音乐。
+	Generate summary first	请先生成摘要
+	Generate text first	请先生成文字
+	Generate…	生成…
+	Generating summary…	正在生成摘要…
+	Get a key	获取密钥
+	Give every column the same width.	使所有列宽度相等。
+	Give every row the same height.	使所有行高度相等。
+	Give every slide this slide's transition.	将此幻灯片的过渡效果应用到所有幻灯片。
+	Give the pack a name	为主题包命名
+	Give the selected shape another geometry; fill, outline, effects and text stay.	更改所选形状的几何外形，保留填充、轮廓、效果和文字。
+	Give the selected slides a design, keeping their content.	为所选幻灯片套用设计，同时保留原有内容。
+	Glossary	术语表
+	Glossary is already sorted A–Z	术语表已按 A–Z 排好序
+	Glow	发光
+	Go back to the slides.	返回幻灯片。
+	Go to	转到
+	Go to comment by {reviewer}	转到 {reviewer} 的批注
+	Go to palette	转到调色板
+	Go to slide "{title}" — {reason}	转到幻灯片“{title}” — {reason}
+	Go to this comment	转到此批注
+	Got it	知道了
+	Graded	计分题
+	Graphics	图形
+	Greater than	大于
+	Greater than or equal to	大于或等于
+	Green	绿色
+	Grey	灰色
+	Greyscale	灰度
+	Greyscale, sepia, faded or a one-colour look.	灰度、棕褐色、褪色或单色效果。
+	Grid	网格
+	Grid and Guides	网格和参考线
+	Group	编组
+	Group animation	编组动画
+	Group by event	按事件分组
+	Group by object	按对象分组
+	Group name	组名称
+	Group of {n} objects	包含 {n} 个对象的编组
+	Group the report by slide instead of by issue	改为按幻灯片分组，而非按问题分组
+	Group the selected objects into a single movable unit.	将所选对象编组为一个可整体移动的单元。
+	Grow	放大
+	Grow & turn	放大转向
+	Grow Font	增大字号
+	Grow and shrink	放大与缩小
+	Grows a little and back	略微放大再恢复
+	Grows by a quarter and back	放大四分之一再恢复
+	Guide	指南
+	Guides	参考线
+	H.264 (MP4)	H.264 (MP4)
+	HTML (*.html, *.htm)	HTML (*.html, *.htm)
+	HTML files, PDFs, and folders can be added in the desktop editor.	仅桌面版编辑器支持添加 HTML 文件、PDF 和文件夹。
+	Half reflection	半幅倒影
+	Half reflection, apart	分离半幅倒影
+	Hand	抓手
+	Handle size	滑柄大小
+	Harbour	Harbour
+	Hard	硬
+	Header Row	标题行
+	Header row	标题行
+	Heading	标题
+	Heading font	标题字体
+	Headings	标题
+	Healthy Habits at Work	职场健康习惯
+	Heart	心形
+	Heartbeat	心跳
+	Height	高度
+	Help	帮助
+	Hexagon	六边形
+	Hidden	已隐藏
+	Hidden is built in — choose it in Initial or a trigger	“隐藏”是内置状态——请在初始状态或触发器中选择它
+	Hide	隐藏
+	Hide (editor and player)	隐藏（编辑器和播放器）
+	Hide Background Graphics	隐藏背景图形
+	Hide Effects	隐藏效果
+	Hide background graphics	隐藏背景图形
+	Hide group (editor and player)	隐藏编组（编辑器和播放器）
+	Hide layer	隐藏图层
+	Hide master background graphics on this layout.	在此布局上隐藏母版背景图形。
+	Hide object in editor	在编辑器中隐藏对象
+	Hide objects inherited from the slide master on this slide.	在此幻灯片上隐藏从幻灯片母版继承的对象。
+	Hide objects on the base layer	隐藏基础图层上的对象
+	Hide other layers	隐藏其他图层
+	Hide placeholder	隐藏占位符
+	Hide slide from navigation	在导航中隐藏此幻灯片
+	Hide this layer	隐藏此图层
+	Hide while this layer shows	此图层显示期间隐藏
+	High	高
+	Highlight	突出显示
+	Highlight colours	突出显示颜色
+	History	历史记录
+	Hole	镂空
+	Home	主页
+	Hops up and lands	向上跳起再落下
+	Horiz	水平
+	Horizontal	水平
+	Hotspot	热区
+	Hotspot image	热区图片
+	Hotspot reveal	热区展开
+	How captions look by default. Learners can still make them larger from the Aa button in the player.	字幕的默认显示效果。学员仍可通过播放器中的 Aa 按钮调大字幕。
+	How many triggers, conditions, objects and %references% in text use it	被多少触发器、条件、对象及文字中的 %references% 引用
+	How the selected objects come in.	所选对象的进入方式。
+	How the selected objects go out.	所选对象的退出方式。
+	How this slide comes in.	此幻灯片的进入方式。
+	How to install	安装方法
+	Hyperlink	超链接
+	Icon	图标
+	Icon Bullet	图标项目符号
+	Icon Colour	图标颜色
+	Icon Colours	图标颜色
+	Icon Styles	图标样式
+	Icon Tools	图标工具
+	Icon colour	图标颜色
+	Icon only	仅图标
+	Icon {name}	图标 {name}
+	Icons	图标
+	Icon…	图标…
+	Ignore	忽略
+	Ignore all	全部忽略
+	Illustrations	插图
+	Image	图像
+	Image shape	图像形状
+	Images	图像
+	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)	图像 (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)
+	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)	图像 (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)
+	Import	导入
+	Import Captions	导入字幕
+	Import Player…	导入播放器…
+	Import PowerPoint (.pptx) file	导入 PowerPoint (.pptx) 文件
+	Import PowerPoint…	导入 PowerPoint…
+	Import Translation…	导入翻译…
+	Import an existing SCORM package as a new project.	将现有 SCORM 包导入为新项目。
+	Import anyway	仍然导入
+	Import feedback…	导入反馈…
+	Import picture…	导入图片…
+	Import player settings	导入播放器设置
+	Import questions from CSV	从 CSV 导入题目
+	Import quiz questions from a CSV spreadsheet.	从 CSV 表格导入测验题目。
+	Import review comments	导入审阅批注
+	Import slides from a PowerPoint presentation.	从 PowerPoint 演示文稿导入幻灯片。
+	Import slides, questions, or packages from another source.	从其他来源导入幻灯片、题目或课程包。
+	Import translation	导入翻译
+	Imported player settings (player, theme, labels)	已导入播放器设置（播放器、主题、标签）
+	Imported player settings; skipped: {items}	已导入播放器设置；已跳过：{items}
+	Importing SCORM package…	正在导入 SCORM 包…
+	Import…	导入…
+	In my theme packs	在“我的主题包”中
+	In new window	在新窗口中打开
+	In or out	向内或向外
+	In this course	本课程中
+	In use	使用中
+	Include current slide or selected text	附带当前幻灯片或所选文字
+	Include microphone audio	录制麦克风声音
+	Include question {n}	包含第 {n} 题
+	Include quiz questions	包含测验题目
+	Include technical details	包含技术详情
+	Includes the latest Test course run.	包含最近一次“测试课程”的结果。
+	Incomplete	未完成
+	Incorrect	答错
+	Incorrect feedback:	答错反馈：
+	Incorrect layer	答错图层
+	Incorrect1	错误1
+	Increase	增大
+	Increase Indent	增加缩进
+	Increase indent	增加缩进
+	Increase the font size of the selected text by one step.	将所选文字字号增大一级。
+	Increase the indentation level of the selected paragraphs.	增加所选段落的缩进级别。
+	Indent	缩进
+	Info	信息
+	Initial	初始状态
+	Initial state	初始状态
+	Initial text	初始文本
+	Initial value	初始值
+	Initial: true/false	初始值：真/假
+	Ink	墨迹
+	Inner	内部
+	Inner width	内框线宽度
+	Input	输入
+	Input controls bound to variables on “{name}”	“{name}”上绑定到变量的输入控件
+	Insert	插入
+	Insert Above	在上方插入
+	Insert Audio	插入音频
+	Insert Below	在下方插入
+	Insert Image	插入图片
+	Insert Layout	插入布局
+	Insert Left	在左侧插入
+	Insert Picture…	插入图片…
+	Insert Placeholder	插入占位符
+	Insert Quiz	插入测验
+	Insert Right	在右侧插入
+	Insert Shapes	插入形状
+	Insert Slide	插入幻灯片
+	Insert Slide Master	插入幻灯片母版
+	Insert Text	插入文字
+	Insert Text with AI	用 AI 插入文字
+	Insert a Lottie animation.	插入 Lottie 动画。
+	Insert a camera zoom to pan and zoom across part of the slide.	插入镜头缩放区域以在幻灯片局部平移和缩放。
+	Insert a checkbox control for learner selections.	插入供学员勾选的复选框控件。
+	Insert a completion certificate slide for learners.	为学员插入结业证书幻灯片。
+	Insert a content placeholder onto the selected layout.	在所选布局上插入内容占位符。
+	Insert a dynamic token showing the current slide number.	插入显示当前幻灯片页码的动态字段。
+	Insert a general content placeholder onto the master layout.	在母版布局上插入通用内容占位符。
+	Insert a learner input control such as text entry, checkbox, or radio.	插入学员输入控件，如文本输入框、复选框或单选按钮。
+	Insert a new column to the left of the selected cell.	在所选单元格左侧插入新列。
+	Insert a new column to the right of the selected cell.	在所选单元格右侧插入新列。
+	Insert a new row above the selected cell.	在所选单元格上方插入新行。
+	Insert a new row below the selected cell.	在所选单元格下方插入新行。
+	Insert a picture from a file.	从文件插入图片。
+	Insert a picture placeholder onto the master layout.	在母版布局上插入图片占位符。
+	Insert a results slide to score and report quiz performance.	插入结果幻灯片以统计并上报测验成绩。
+	Insert a rotary dial bound to a numeric variable.	插入绑定到数字变量的旋钮控件。
+	Insert a scrollable container for tall content.	为较长内容插入可滚动容器。
+	Insert a symbol such as a copyright sign, an arrow or a Greek letter.	插入版权符、箭头或希腊字母等符号。
+	Insert a table with rows and columns onto the slide.	在幻灯片上插入包含行和列的表格。
+	Insert a text box onto the slide.	在幻灯片上插入文本框。
+	Insert a text entry field where learners can type an answer.	插入供学员输入答案的文本输入框。
+	Insert a text placeholder onto the master layout.	在母版布局上插入文本占位符。
+	Insert a variable reference. It shows the variable's value in the preview and the player.	插入变量引用，在预览和播放器中显示变量的当前值。
+	Insert a vector icon from the Material Design icon library.	从 Material Design 图标库插入矢量图标。
+	Insert a video file from your computer onto the slide.	从本机插入视频文件到幻灯片上。
+	Insert a video from a file, website, or the media library.	从文件、网站或媒体库插入视频。
+	Insert a video from the course media library.	从课程媒体库插入视频。
+	Insert a video or audio placeholder onto the master layout.	在母版布局上插入视频或音频占位符。
+	Insert above	在上方插入
+	Insert address	插入网址
+	Insert an audio clip from the course media library.	从课程媒体库插入音频片段。
+	Insert an audio file from your computer onto the slide.	从本机插入音频文件到幻灯片上。
+	Insert an image file from your computer onto the slide.	从本机插入图片文件到幻灯片上。
+	Insert an image from the course media library.	从课程媒体库插入图片。
+	Insert an interactive callout marker with a pop-up label.	插入带有弹出气泡标签的交互式标记。
+	Insert an interactive slider bound to a numeric variable.	插入绑定到数字变量的交互式滑块。
+	Insert an invisible clickable hotspot area on the slide.	在幻灯片上插入不可见的可点击热区。
+	Insert as Text Box	插入为文本框
+	Insert audio from a file, microphone, or text-to-speech.	从文件、麦克风或文字转语音插入音频。
+	Insert below	在下方插入
+	Insert blank	插入填空
+	Insert button	插入按钮
+	Insert dynamic tokens showing the current slide and total count.	插入显示当前页码与总页数的动态字段。
+	Insert icon	插入图标
+	Insert image	插入图片
+	Insert layout	插入布局
+	Insert left	在左侧插入
+	Insert media	插入媒体
+	Insert object	插入对象
+	Insert on slide	插入到幻灯片
+	Insert placeholder	插入占位符
+	Insert question	插入题目
+	Insert radio buttons for single-choice learner selections.	插入用于学员单选的单选按钮。
+	Insert results slide	插入结果幻灯片
+	Insert right	在右侧插入
+	Insert shape	插入形状
+	Insert silence	插入静音
+	Insert slide	插入幻灯片
+	Insert slide…	插入幻灯片…
+	Insert table column	插入表格列
+	Insert table row	插入表格行
+	Insert text box	插入文本框
+	Insert text box / picture	插入文本框 / 图片
+	Insert the slide number. It shows the number in the preview and the player.	插入幻灯片页码，在预览和播放器中自动显示当前页码。
+	Insert trigger	插入触发器
+	Insert web object	插入网页对象
+	Insert word bank blank	插入词库填空
+	Insert {n} slides	插入 {n} 张幻灯片
+	Insets	内边距
+	Inside	内部
+	Inside Borders	内部框线
+	Inside Horizontal Border	内部横框线
+	Inside Vertical Border	内部竖框线
+	Inside horizontal	内部横框线
+	Inside panel	面板内部
+	Inside vertical	内部竖框线
+	Install and connect the agent first	请先安装并连接该智能体
+	Install ffmpeg to record from a webcam.	请安装 ffmpeg 以从摄像头录制视频。
+	Installed	已安装
+	Installed (word-timing helper required)	已安装（需要词语时间戳助手）
+	Installed Whisper models need the word-timing helper (wav2vec2).	已安装的 Whisper 模型需要词语时间戳助手 (wav2vec2)。
+	Instant	立即切换
+	Instant print	拍立得
+	Inter	Inter
+	Inter is always available. Add a .ttf or .otf to use its family in the course.	Inter 始终可用。添加 .ttf 或 .otf 文件即可在课程中使用该字体族。
+	Interact with the preview to see why triggers run or skip.	在预览中操作，即可查看触发器运行或跳过的原因。
+	Interaction	交互
+	Interactions	交互题
+	Interaction…	交互…
+	Interactive Objects	交互对象
+	Interface	界面
+	Intro, two quiz questions and results	包含导言、两道测验题与成绩页
+	Invalid	无效
+	Invalid hex colour (expected #RGB, #RRGGBB, or #RRGGBBAA)	无效的十六进制颜色（应为 #RGB、#RRGGBB 或 #RRGGBBAA）
+	Invalid hex colour (expected #RRGGBB or #RRGGBBAA)	无效的十六进制颜色（应为 #RRGGBB 或 #RRGGBBAA）
+	Invalid review CSV header: {reason}	无效的审阅 CSV 表头：{reason}
+	Inverted exclamation mark	倒叹号
+	Inverted question mark	倒问号
+	Invisible to learners; shows a focus ring for keyboard users.	对学员不可见；为键盘用户显示焦点框。
+	Isometric Left	等角左侧
+	Isometric Right	等角右侧
+	Italic	斜体
+	Item	项目
+	Items (correct order)	项目（正确顺序）
+	Items in this state	此状态中的项目
+	JPEG	JPEG
+	JSON (*.json)	JSON (*.json)
+	JavaScript cannot be empty	JavaScript 不能为空
+	Jump	跳转
+	Jump to cue	跳转到提示点
+	Jump to slide	跳转到幻灯片
+	Jump to this object	跳转到此对象
+	Justify	两端对齐
+	Keep	保留
+	Keep Source Formatting	保留源格式
+	Keep Text Only	只保留文本
+	Keep as is	保持原样
+	Keep at least one question type selected	请至少保留一种选中的题型
+	Keep both	两者都保留
+	Keep each credit line under 200 characters	每行致谢信息请控制在 200 个字符以内
+	Keep only selection	仅保留选中部分
+	Keep other layers visible	保持其他图层可见
+	Keep picture's shape	保持图片比例
+	Keep proportions while resizing	调整大小时保持纵横比
+	Keep this master from being removed when unused.	即使未使用，也保留此母版不被删除。
+	Kept as they are, because you edited them:	因您已编辑过，以下内容将保持原样：
+	Kept for this session only.	仅在本次会话中保留。
+	Kept up to date by the player. Use them in conditions, “variable changes” triggers and %Name% text; triggers cannot set them.	由播放器自动更新。可用于条件、“变量变化”触发器和 %Name% 文字中，但触发器无法修改它们。
+	Key	密钥
+	Key cannot be empty	按键不能为空
+	Key press	按下按键
+	Keyboard Shortcuts	键盘快捷键
+	Keyboard shortcuts	键盘快捷键
+	Keyboard shortcuts cheat sheet / Preferences	键盘快捷键速查表 / 首选项
+	Kind	类型
+	Kite	Kite
+	Kokoro (offline)	Kokoro（离线）
+	Kokoro-82M model page	Kokoro-82M 模型页面
+	Kokoro-82M · Apache 2.0	Kokoro-82M · Apache 2.0
+	Kokoro-82M · Apache 2.0 · Commercial use: Yes	Kokoro-82M · Apache 2.0 · 可商用：是
+	LM Studio (on this computer)	LM Studio（本机运行）
+	LMS	LMS
+	LMS (F6)	LMS (F6)
+	LMS rule problems	LMS 规则问题
+	LRS reporting will not run until fixed: {reason}.	修复以下问题后才会运行 LRS 上报：{reason}。
+	LTI 1.3 (for the CourseCraft LTI server)	LTI 1.3（适用于 CourseCraft LTI 服务器）
+	Label	标签
+	Label position	标签位置
+	Label width	标签宽度
+	Lagoon	泻湖
+	Language	语言
+	Laptop	笔记本电脑
+	Large glow	大发光
+	Large media library detected. Consider saving as a project folder or switching Preferences to Lite mode.	检测到媒体库体积较大。建议另存为项目文件夹，或在“首选项”中切换为精简模式。
+	Last column	最后一列
+	Last visited	上次访问的幻灯片
+	Last visited slide	上次访问的幻灯片
+	Latest answers	最近作答
+	Launch from an LTI 1.3 platform through your own CourseCraft LTI server.	通过您自己的 CourseCraft LTI 服务器，从 LTI 1.3 平台启动课程。
+	Layer	图层
+	Layer lengthened to {time} to fit the sound	已将图层延长至 {time} 以匹配音频时长
+	Layer lengthened to {time} to fit the video	已将图层延长至 {time} 以匹配视频时长
+	Layer not found	找不到图层
+	Layer properties	图层属性
+	Layer settings	图层设置
+	Layer settings ({n} layers)	图层设置（{n} 个图层）
+	Layer settings…	图层设置…
+	Layer to show cannot be empty	要显示的图层不能为空
+	Layer {layer} started.	图层 {layer} 已开始。
+	Layer {name}	图层 {name}
+	Layer: {name}	图层：{name}
+	Layers	图层
+	Layers show extra content on top of the slide, like popups and feedback.	图层可在幻灯片上方显示额外内容，如弹窗和反馈。
+	Layout	布局
+	Layout from {master}.	来自 {master} 的布局。
+	Layout {title}	布局 {title}
+	Layouts	布局
+	Leads to {target}	指向 {target}
+	Lean Back	向后倾斜
+	Lean Forward	向前倾斜
+	Learner enters a number matched by exact value or range.	学员输入数字，按精确值或范围判分。
+	Learner must find every correct area	学员必须找出所有正确区域
+	Learner seeking	学员拖动进度
+	Learner types a short text response checked against answers.	学员输入简短文字作答，系统与参考答案核对。
+	Learners can drag the seekbar at any time.	学员可随时拖动进度条。
+	Learners can move the seekbar once the slide's timeline has played to the end.	幻灯片时间轴播放完毕后，学员即可拖动进度条。
+	Learners can swipe left for Next and right for Previous. A swipe still needs the navigation buttons and the Next rule, and slides can turn one direction off.	学员可向左滑进入下一页，向右滑返回上一页。滑动仍需开启导航按钮并遵循“下一页”规则，单张幻灯片可关闭某一方向。
+	Learners click {picture}; edit the regions in the Question panel.	学员点击 {picture} 作答；请在“题目”面板中编辑热区。
+	Learners type their own answer. It is not graded.	学员自行输入答案，此题不计分。
+	Learners without {family} will see Inter.	未安装 {family} 字体的学员将看到 Inter 字体。
+	Leave empty for a local server	本地服务器可留空
+	Leaves the master's objects off this slide; its background still applies	在此幻灯片上不显示母版对象，但仍应用其背景
+	Leaves the slide out of the player's slide menu; it still plays in order	在播放器的幻灯片菜单中隐藏此页，但仍按顺序播放
+	Ledger	Ledger
+	Left	左
+	Left Border	左框线
+	Left arrow	向左箭头
+	Left double angle quote	左双尖引号
+	Left double quote	左双引号
+	Left of label	标签左侧
+	Left out of the pack	未包含在主题包中
+	Left single angle quote	左单尖引号
+	Left single quote	左单引号
+	Legacy course setting; choose Stay at the end or Start over to replace it.	旧版课程设置；请选择“停留在末尾”或“重新开始”以替换。
+	Less	更少
+	Less than	小于
+	Less than or equal to	小于或等于
+	Library	库
+	Licence	许可证
+	Licence: {licence}	许可证：{licence}
+	Lifted	浮起
+	Light	浅色
+	Light Gray	浅灰色
+	Lightbox	灯箱
+	Lightbox slide	灯箱显示幻灯片
+	Lightbox slide cannot be empty	灯箱幻灯片不能为空
+	Lighten	变亮
+	Lightens and back	先变亮再恢复
+	Likert scale	李克特量表
+	Line	直线
+	Line Spacing	行距
+	Linear Lesson	线性课程
+	Linear gradient	线性渐变
+	Link	链接
+	Link Selected	关联所选对象
+	Link spotlight	关联聚光灯
+	Linked Objects	已关联对象
+	Links	链接
+	Links on “{name}”	“{name}”上的链接
+	Link…	链接…
+	List animation effects	列出动画效果
+	List built-in slide designs	列出内置幻灯片设计
+	List built-in theme packs	列出内置主题包
+	Lists	列表
+	Lite	精简
+	Lite lowers editor cache sizes and preview detail on older hardware. Published courses are not affected.	精简模式会减小编辑器缓存并降低预览细节，更适合老旧硬件，不会影响已发布的课程。
+	Live preview	实时预览
+	Live sample	实时示例
+	Load the image file first	请先加载图像文件
+	Loading fonts…	正在加载字体…
+	Loading preview…	正在加载预览…
+	Local HTML, folder, or PDF	本地 HTML、文件夹或 PDF
+	Location	位置
+	Lock	锁定
+	Lock aspect ratio	锁定宽高比
+	Lock group	锁定编组
+	Lock object	锁定对象
+	Locked	已锁定
+	Locked objects cannot be moved or resized. Unlock the object to change it.	已锁定的对象无法移动或调整大小，请先解除锁定后再更改。
+	Locked objects cannot be synced. Unlock the object to change it.	已锁定的对象无法同步，请先解除锁定后再更改。
+	Locked until timeline ends	在时间轴结束前锁定
+	Logo	徽标
+	Longest side	最长边
+	Looking for the Kokoro voice…	正在查找 Kokoro 语音…
+	Looking for the voices on this computer…	正在查找本机上的语音…
+	Loop	循环
+	Lottie	Lottie
+	Lottie (*.json, *.lottie)	Lottie (*.json, *.lottie)
+	Lottie…	Lottie…
+	Low	低
+	MP3	MP3
+	MP4 video (*.mp4)	MP4 视频 (*.mp4)
+	Make an edit first	请先进行编辑
+	Make button from group	将编组转为按钮
+	Make the light and dark parts of the picture more or less different.	增强或减弱图片亮部与暗部的差异。
+	Make the picture lighter or darker; Options… has an exact value.	调亮或调暗图片；在“选项…”中可输入精确值。
+	Make the selected buttons a group where choosing one deselects the others.	将所选按钮编为一组，选中其中一个时自动取消其他按钮。
+	Make the slide longer if a bar passes its end	若有时间条超出末尾，则自动延长幻灯片时长
+	Making audio… part {done} of {total}	正在生成音频… 第 {done} / {total} 部分
+	Manage Fonts…	管理字体…
+	Manage Styles…	管理样式…
+	Manage fonts…	管理字体…
+	Manage styles…	管理样式…
+	Manage theme packs	管理主题包
+	Manage theme packs…	管理主题包…
+	Map	导图
+	Margin bottom	下边距
+	Margin left	左边距
+	Margin right	右边距
+	Margin top	上边距
+	Mark as correct choice	标记为正确选项
+	Mark end	标记结束
+	Mark start	标记开始
+	Mark the selected slide as the starting slide of its scene.	将所选幻灯片设为所在场景的起始幻灯片。
+	Mark which answer is correct.	标记哪个选项为正确答案。
+	Markdown (*.md)	Markdown (*.md)
+	Marker	标记
+	Marker closes	标记关闭
+	Marker label width	标记标签宽度
+	Marker opens	标记打开
+	Marker position	标记位置
+	Markers	标记
+	Masculine ordinal	阳性序数符号
+	Master	母版
+	Master Layout	母版布局
+	Master layout	母版布局
+	Master layouts	母版布局
+	Master objects don't have states	母版对象没有状态
+	Master options	母版选项
+	Master title placeholder	母版标题占位符
+	Master view	母版视图
+	Master {title}	母版 {title}
+	Masters	母版
+	Match Object	匹配对象
+	Match System	跟随系统
+	Match case	区分大小写
+	Match each spotlight cutout to its target object shape.	让每个聚光灯镂空区域匹配目标对象的形状。
+	Match height	等高
+	Match size	匹配大小
+	Match system	跟随系统
+	Match text colour	与文字颜色一致
+	Match the editor appearance to your operating system theme.	使编辑器外观跟随您的操作系统主题。
+	Match upper and lower case	区分大小写
+	Match width	等宽
+	Matching	配对题
+	Maths	数学
+	Max	最大值
+	Max chars	最大字符数
+	Max resolution	最大分辨率
+	Maximum 20 blanks reached	已达 20 个填空上限
+	Maximum 20 items reached	已达 20 项上限
+	Maximum 40 bank words reached	词库最多包含 40 个词
+	Maximum 50 answers reached	已达 50 个答案上限
+	Maximum cue limit reached	已达字幕条数上限
+	Maximum number of options reached	已达选项数量上限
+	Maximum of {max} cues reached.	已达到 {max} 条字幕上限。
+	Meadow	草甸
+	Media	媒体
+	Media (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.mov, *.m4v, *.json, *.lottie, *.vtt, *.srt, *.ttf, *.otf)	媒体 (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.mov, *.m4v, *.json, *.lottie, *.vtt, *.srt, *.ttf, *.otf)
+	Media Library…	媒体库…
+	Media ends	媒体播放结束
+	Media file is missing from the project	项目中缺少该媒体文件
+	Media file not found in the media library	媒体库中找不到该媒体文件
+	Media file not found in the media library.	媒体库中找不到该媒体文件。
+	Media files…	媒体文件…
+	Media library	媒体库
+	Media object	媒体对象
+	Media placeholder	媒体占位符
+	Medium	中等
+	Medium glow	中发光
+	Menu	菜单
+	Menu access	菜单访问权限
+	Menu navigation is disabled on this slide.	此幻灯片已禁用菜单导航。
+	Merge	合并
+	Merge Cells	合并单元格
+	Merge down	向下合并
+	Merge right	向右合并
+	Merge table cells	合并表格单元格
+	Merge the selected cells into one. Shift+click or drag across cells to select them.	将选中的单元格合并为一个。按住 Shift 键单击或拖动跨越单元格即可多选。
+	Merge the selected table cells into one cell.	将所选表格单元格合并为一个单元格。
+	Metal	Metal
+	Micro	微符号
+	Microphone	麦克风
+	Microphone unavailable; recording video only.	麦克风不可用，将仅录制视频。
+	Middle	中部
+	Middle dot	间隔号
+	Midnight	午夜
+	Min	最小值
+	Minus	减号
+	Missing column: {column}	缺少列：{column}
+	Missing fonts, not replaced by others: {fonts}	缺少字体，且未以其他字体替代：{fonts}
+	Missing object	缺失对象
+	Missing slide ({id})	缺失幻灯片（{id}）
+	Missing target — click to choose a valid one	目标缺失——点击选择有效目标
+	Mixed	混合
+	Mixed values	混合值
+	Model	模型
+	Model error: 	模型错误：
+	Model error: {detail}	模型错误：{detail}
+	Model page	模型页面
+	Models download once from huggingface.co and run on this computer. No user data is sent.	模型仅从 huggingface.co 下载一次并在本机运行，不发送任何用户数据。
+	Moderate	适中
+	Mono	单声道
+	Mono when voice	语音自动转单声道
+	More Formal	更正式
+	More actions	更多操作
+	More panels	更多面板
+	More preview options	更多预览选项
+	More slide options	更多幻灯片选项
+	More trigger actions	更多触发器动作
+	More…	更多…
+	Most used	最常用
+	Motion Paths	动作路径
+	Motion paths	动作路径
+	Mouse	鼠标
+	Mouse cursor	鼠标光标
+	Move Down	下移
+	Move Up	上移
+	Move back to start	返回起点
+	Move backward	向后移一层
+	Move before the jump	移至跳转动作之前
+	Move colour down	下移颜色
+	Move colour up	上移颜色
+	Move down	下移
+	Move forward	向前移一层
+	Move glossary entry	移动术语表词条
+	Move guide	移动参考线
+	Move layer	移动图层
+	Move left	左移
+	Move on path	沿路径移动
+	Move resource	移动资源
+	Move right	右移
+	Move slide	移动幻灯片
+	Move slide to bank	将幻灯片移至题库
+	Move the playhead inside the clip, not at its end	请将播放头移到片段内部，而非末尾
+	Move the playhead inside the clip, not at its start	请将播放头移到片段内部，而非开头
+	Move the playhead over the selected clip first	请先将播放头移动到所选片段上
+	Move the points of the selected freeform.	移动所选自由形状的顶点。
+	Move the selected object along a path.	让所选对象沿路径移动。
+	Move to Scene	移动到场景
+	Move to bank ▸	移至题库 ▸
+	Move trigger	移动触发器
+	Move trigger down	下移触发器
+	Move trigger up	上移触发器
+	Move up	上移
+	Move {object} back to start	将 {object} 移回起点
+	Move, tab, float and close the panels. Off keeps them fixed.	可自由移动、合并为选项卡、浮动或关闭面板。关闭此项后面板将保持固定。
+	Move/resize object	移动/调整对象大小
+	Moved and resized objects line up with guides and other objects.	移动和调整对象大小时，自动对齐到参考线和其他对象。
+	Multiline	多行
+	Multiple choice	单选题
+	Multiple choice and True / False questions must have exactly one correct answer.	单选题和判断题必须有且仅有一个正确答案。
+	Multiple layers	多个图层
+	Multiple response	多选题
+	Multiplication	乘号
+	Multiply (*)	乘 (*)
+	Music	音乐
+	Must start with https://	必须以 https:// 开头
+	My library	我的库
+	Name	名称
+	Name (A–Z)	名称（A–Z）
+	Narrate…	生成旁白…
+	Narration added	已添加旁白
+	Narration captions	旁白字幕
+	Narration from Text…	文字生成旁白…
+	Narration from text…	文字生成旁白…
+	Narration needs an API endpoint or ElevenLabs	生成旁白需要 API 端点或 ElevenLabs
+	Narrow	窄
+	Navigation buttons	导航按钮
+	Navigation is blocked while a lightbox is open.	灯箱打开期间无法使用导航。
+	Navigation is disabled on this slide.	此幻灯片已禁用导航。
+	Navigation rules tied to variables on “{name}”	“{name}”上与变量关联的导航规则
+	Neon	霓虹
+	New	新建
+	New / Open	新建 / 打开
+	New Scene	新建场景
+	New Slide	新建幻灯片
+	New Style from Selection	根据所选内容新建样式
+	New bank question	新建题库题目
+	New blank course	新建空白课程
+	New comments: {n}	新增批注：{n}
+	New course with this pack	使用此主题包新建课程
+	New draw	新建抽题
+	New feedback layers start from these. Existing questions change only when you apply a layout.	新建反馈图层将基于这些布局生成。仅在您点击应用时才会更改现有题目。
+	New layer	新建图层
+	New length unknown until the file is loaded	加载文件后才能显示新时长
+	New length {time}	新时长 {time}
+	New master	新建母版
+	New question bank	新建题库
+	New scene	新建场景
+	New slide	新建幻灯片
+	New slide after	在下方新建幻灯片
+	New slide from layout	基于布局新建幻灯片
+	New slide from template	基于模板新建幻灯片
+	New slide layout	新建幻灯片布局
+	New slide with layout	使用布局新建幻灯片
+	New state	新建状态
+	New style from selection	根据所选内容新建样式
+	New text style	新建文字样式
+	New trigger	新建触发器
+	New variable	新建变量
+	New variable…	新建变量…
+	New, open, save, import, export and publish	新建、打开、保存、导入、导出和发布
+	Next	下一步
+	Next slide	下一张幻灯片
+	Next unlocks	“下一页”解锁时机
+	Night	夜晚
+	No 3-D Rotation	无三维旋转
+	No Background	无背景
+	No Bevel	无斜角
+	No Border	无框线
+	No Colour	无颜色
+	No Depth	无深度
+	No Fill	无填充
+	No Glow	无发光
+	No LMS rule problems.	没有 LMS 规则问题。
+	No PNG or SVG pictures in the course media yet.	课程媒体中暂无 PNG 或 SVG 图片。
+	No Reflection	无倒影
+	No Shadow	无阴影
+	No Soft Edges	无柔化边缘
+	No Style	无样式
+	No active slide to edit	当前没有可编辑的幻灯片
+	No adjacent cell available to merge	没有可合并的相邻单元格
+	No answers reported yet.	尚未上报任何答案。
+	No audio loaded	未加载音频
+	No audio loaded.	未加载音频。
+	No automated accessibility findings.	未发现自动无障碍问题。
+	No built-in variable matches the search.	没有匹配搜索条件的内置变量。
+	No bullets to align	没有可对齐的列表项
+	No bundled font can draw U+{code} ({ch}); it shows as an empty box unless the font is embedded	内置字体无法绘制 U+{code}（{ch}）；除非嵌入对应字体，否则将显示为空白方框
+	No calls recorded yet.	尚未记录任何调用。
+	No camera	无摄像头
+	No camera available	没有可用的摄像头
+	No camera found. Connect a camera and try again.	未找到摄像头。请连接摄像头后重试。
+	No camera preview	无摄像头预览
+	No captions attached to this clip.	此片段未附加字幕。
+	No captions yet. Click Add cue to create one.	暂无字幕。点击“添加字幕”即可创建。
+	No cell selected	未选中单元格
+	No comments match these filters.	没有符合筛选条件的批注。
+	No comments to export	没有可导出的批注
+	No comments yet. Import feedback from reviewers, or publish for review.	暂无批注。请导入审阅人反馈，或发布供审阅。
+	No condition set.	尚未设置条件。
+	No control on this slide submits the question: add a Submit button	此幻灯片上没有用于提交题目的控件：请添加“提交”按钮
+	No crop set	未设置裁剪
+	No cue points	暂无提示点
+	No cue points at or after the entrance starts	进入动画开始处及之后没有提示点
+	No cues	无提示点
+	No custom fonts yet.	暂无自定义字体。
+	No custom text labels to reset	没有可重置的自定义文本标签
+	No earlier versions yet. A version is kept each time you save over an existing file.	暂无更早版本。每次覆盖保存现有文件时都会保留一个历史版本。
+	No edits to redo	没有可重做的编辑
+	No edits to undo	没有可撤销的编辑
+	No effect matches	没有匹配的效果
+	No effects recorded yet.	尚未记录任何效果。
+	No errors recorded.	没有记录到任何错误。
+	No feedback files were picked	未选择反馈文件
+	No feedback is shown. Choose By question or By choice under Display.	当前不显示反馈。请在“显示”下选择“按整题”或“按选项”。
+	No focus order set	未设置焦点顺序
+	No glossary terms	暂无术语表词条
+	No guides yet. Add one here, or drag one out of a ruler.	暂无参考线。可在此添加，或从标尺中拖出一条。
+	No hidden objects on this slide	此幻灯片上没有隐藏对象
+	No icon matches the search.	没有匹配搜索条件的图标。
+	No icon. Use Button Tools > Icons to add one.	暂无图标。请使用“按钮工具 > 图标”添加。
+	No image yet	暂无图片
+	No images in project	项目中暂无图像
+	No images need alt text.	没有需要添加替代文字的图片。
+	No layers on this slide	此幻灯片上没有图层
+	No linked objects	没有已关联的对象
+	No locked objects on this slide	此幻灯片上没有锁定对象
+	No masters yet.	暂无母版。
+	No matching commands	无匹配命令
+	No matching fonts	没有相符的字体
+	No matching objects on this slide	此幻灯片上没有匹配的对象
+	No matching slides or questions.	没有匹配的幻灯片或题目。
+	No media files in this course yet. Insert images, audio, or video on a slide to add them here.	此课程中暂无媒体文件。在幻灯片上插入图像、音频或视频后将显示在这里。
+	No media files in this course yet. Use Import… to add images, audio, video, or fonts.	此课程中暂无媒体文件。请使用“导入…”添加图像、音频、视频或字体。
+	No media files match the filter.	没有符合筛选条件的媒体文件。
+	No microphone detected. Connect a microphone and reopen this window.	未检测到麦克风。请连接麦克风后重新打开此窗口。
+	No microphone found	未找到麦克风
+	No microphone found; recording video only.	未找到麦克风，将仅录制视频。
+	No object on this timeline has an end	此时间轴上没有设置了结束时间的对象
+	No other slides in this course	此课程中没有其他幻灯片
+	No overrides to reset	没有可重置的覆盖项
+	No palette colours yet	暂无调色板颜色
+	No passing score is set in Quiz settings.	“测验设置”中未设置及格分。
+	No picture is selected	未选择图片
+	No recent courses yet	暂无最近打开的课程
+	No recent courses yet.	暂无最近打开的课程。
+	No recent files	没有最近的文件
+	No recolour	不重新着色
+	No removed parts. Use Split at playhead on the timeline, then Remove, to cut this clip.	暂无已删除部分。请在时间轴上使用“在播放头处拆分”，然后点击“移除”来剪辑此片段。
+	No resources	暂无资源
+	No scenes yet.	暂无场景。
+	No selection groups on this layer yet	此图层上暂无单选组
+	No shapes match	没有匹配的形状
+	No slide selected	未选择幻灯片
+	No slides in this scene	此场景中暂无幻灯片
+	No style	无样式
+	No styles yet	暂无样式
+	No suggestions	无建议
+	No symbol matches the search.	没有匹配搜索条件的符号。
+	No target (distractor)	无目标（干扰项）
+	No text found to summarize.	未找到可生成摘要的文字。
+	No text on this slide to sync.	此幻灯片上没有可同步的文字。
+	No transcript is available for this clip.	此片段没有可用的文字稿。
+	No transcription model is installed yet.	尚未安装任何转录模型。
+	No triggers match the filter.	没有符合筛选条件的触发器。
+	No triggers on this layer yet. Triggers make objects respond to clicks, timing and variables.	此图层暂无触发器。触发器可让对象响应点击、时间轴和变量变化。
+	No triggers on this slide yet. Triggers make objects respond to clicks, timing and variables.	此幻灯片暂无触发器。触发器可让对象响应点击、时间轴和变量变化。
+	No unused masters	没有未使用的母版
+	No validation issues found.	未发现校验问题。
+	No variable matches the filter.	没有匹配筛选条件的变量。
+	No variable matches the search.	没有匹配搜索条件的变量。
+	No variables defined	尚未定义变量
+	No variables in this course.	此课程中没有变量。
+	No variables yet. Variables remember choices and scores across slides.	暂无变量。变量可在幻灯片之间记住学员选择和分数。
+	No video frames were captured.	未捕获到任何视频帧。
+	No video loaded	未加载视频
+	No video loaded.	未加载视频。
+	No video preview	无视频预览
+	No visible slides	没有可见的幻灯片
+	No voices are installed on this computer.	本机未安装任何语音。
+	No voices came back. Paste a voice ID instead.	未获取到语音列表，请改为粘贴语音 ID。
+	None	无
+	Normal	正常
+	Normal arrow	常规箭头
+	Not	非
+	Not allowed	不允许
+	Not available here	此平台不可用
+	Not available in Feedback Layouts	在反馈布局中不可用
+	Not available in Master View	在母版视图中不可用
+	Not available in slide masters	在幻灯片母版中不可用
+	Not available inside a state	在状态内部不可用
+	Not available on buttons	在按钮上不可用
+	Not available right now	当前不可用
+	Not available yet: other ruler units	暂不支持其他标尺单位
+	Not available yet: {reason}	暂不可用：{reason}
+	Not checked yet	尚未检查
+	Not downloaded	未下载
+	Not equal to	不等于
+	Not graded	不计分
+	Not matched	未匹配
+	Not now	以后再说
+	Not planned: {reason}	暂未规划：{reason}
+	Not playing	未在播放
+	Not scored yet	尚未评分
+	Not set	未设置
+	Not shown: an object on the slide draws this answer	不显示：由幻灯片上的对象绘制此选项
+	Not supported: 	不支持：
+	Not supported: {detail}	不支持：{detail}
+	Notes	备注
+	Nothing copied yet	尚未复制任何内容
+	Nothing has been moved	尚未有任何移动
+	Nothing on this slide can take keyboard focus.	此幻灯片上没有可获取键盘焦点的对象。
+	Nothing to clear yet	目前没有可清除的内容
+	Nothing to paste	没有可粘贴的内容
+	Nothing to redo	没有可重做的操作
+	Nothing to undo	没有可撤销的操作
+	Nothing uses this file yet.	目前没有对象使用此文件。
+	Nothing would change: the course already has this look.	不会有任何变化：此课程已经使用该外观。
+	Now	当前
+	Nudge / move clip parts (Shift: larger)	微调 / 移动片段部分（按住 Shift 步幅更大）
+	Number	数字
+	Number of questions:	题目数量：
+	Number value	数值
+	Numbered	编号
+	Numbered comment pins on the slide and marks on the timeline ruler. On by default when the course has open comments.	幻灯片上带编号的批注图钉和时间轴标尺上的标记。课程有待处理批注时默认开启。
+	Numbered spots reveal one callout at a time.	带编号的节点一次展开一条标注。
+	Numbering	编号
+	Numeric	数值题
+	OK	确定
+	Object	对象
+	Object (optional)	对象（可选）
+	Object A	对象 A
+	Object B	对象 B
+	Object cannot be empty	对象不能为空
+	Object is already at the back	对象已在最底层
+	Object is already at the front	对象已在最顶层
+	Object not found	找不到对象
+	Object properties	对象属性
+	Object state	对象状态
+	Object that asks the question:	提问对象：
+	Objectives, tabbed steps and summary	包含学习目标、选项卡步骤与总结
+	Objects intersect	对象相交
+	Objects stop intersecting	对象停止相交
+	Objects you add appear here on the timeline.	您添加的对象会显示在此时间轴上。
+	Ocean	海洋蓝
+	Octagon	八边形
+	Off	关
+	Offline transcription models	离线转录模型
+	Offset X	X 偏移
+	Offset Y	Y 偏移
+	Offset block	错位色块
+	Older Safari versions may not play Opus	旧版 Safari 可能无法播放 Opus
+	Ollama (on this computer)	Ollama（本机运行）
+	On Click	点击时
+	On deleted slides: {n}	位于已删除的幻灯片：{n}
+	On hover	悬停时
+	On slide	在幻灯片中显示
+	On this computer	本机已安装
+	On timeline	随时间轴播放
+	Once completed, the course stays completed; a failed quiz still records its score.	课程一旦完成便保持已完成状态；测验未通过时仍会记录其分数。
+	One clean slide ready to author	一张干净的幻灯片，随时开始创作
+	One full turn	旋转一整圈
+	One half	二分之一
+	One per target	每个目标限放一项
+	One quarter	四分之一
+	Only available for Tablet or Phone	仅适用于平板或手机
+	Only multiple choice and true/false questions have feedback by choice	只有单选题和判断题支持按选项设置反馈
+	Only text and button objects without their own click trigger can be answers.	只有自身未设置点击触发器的文本和按钮对象才能作为选项。
+	Only the beginning is shown. Editing this feedback replaces the original with up to 4096 bytes.	此处仅显示开头部分。编辑此反馈将以最多 4096 字节替换原内容。
+	Opacity	不透明度
+	Open	待处理
+	Open AI provider and model settings.	打开 AI 提供商和模型设置。
+	Open AI settings	打开 AI 设置
+	Open Feedback Layouts first	请先打开反馈布局
+	Open Folder…	打开文件夹…
+	Open Preferences › Transcription	打开“首选项 › 转录”
+	Open Preferences › Transcription and download the word-timing helper to use them again.	请打开“首选项 › 转录”并下载词语时间戳助手以继续使用。
+	Open Size and Position in the Properties panel.	在“属性”面板中打开“大小和位置”。
+	Open Slide Master first	请先打开幻灯片母版
+	Open States tab	打开“状态”选项卡
+	Open States tab ({n})	打开“状态”选项卡（{n}）
+	Open Theme settings	打开主题设置
+	Open URL	打开网址
+	Open a project folder, such as one kept in git	打开项目文件夹，例如用 git 管理的项目
+	Open a slide first	请先打开一张幻灯片
+	Open a slide to draft a question.	请先打开一张幻灯片以起草题目。
+	Open a slide to insert text.	请先打开一张幻灯片以插入文字。
+	Open an existing course file	打开已有课程文件
+	Open and manage question banks for randomised draws.	打开并管理用于随机抽题的题库。
+	Open and manage question banks for randomised quizzes.	打开并管理用于随机测验的题库。
+	Open arrow	开口箭头
+	Open as copy	作为副本打开
+	Open folder…	打开文件夹…
+	Open in browser	在浏览器中打开
+	Open in browser (preview, no LMS)	在浏览器中打开（预览，无 LMS）
+	Open latest version	打开最新版本
+	Open on GitHub	在 GitHub 上打开
+	Open one section at a time.	一次展开一个分段。
+	Open or create a course first	请先打开或新建一个课程
+	Open recent	打开最近文件
+	Open recent course {name}	打开最近课程 {name}
+	Open the AI chat panel to work with a connected agent.	打开 AI 对话面板以与已连接的智能体协作。
+	Open the CourseCraft repository on GitHub.	在 GitHub 上打开 CourseCraft 仓库。
+	Open the CourseCraft user guide.	打开 CourseCraft 用户指南。
+	Open the newest kept version of this file as a copy	以副本形式打开此文件的最新保留版本
+	Open the question's choices, feedback and scoring.	打开题目的选项、反馈和计分设置。
+	Open the slide's notes in the Notes panel	在“备注”面板中打开此幻灯片的备注
+	Open the start screen and recent projects.	打开开始界面和最近打开的项目。
+	Open the {panel} panel.	打开“{panel}”面板。
+	Open theme pack…	打开主题包…
+	Open trigger	打开触发器
+	Open {group} in Properties.	在“属性”中打开“{group}”。
+	Opened	已打开
+	Opening and saving files is desktop-only in this version	在此版本中，打开和保存文件仅限桌面版
+	Open…	打开…
+	Operator	运算符
+	Opt	Opt
+	Opt+	Opt+
+	Option 1	选项 1
+	Option 2	选项 2
+	Options	选项
+	Options…	选项…
+	Opus (Ogg)	Opus (Ogg)
+	Or paste a voice ID	或粘贴语音 ID
+	Orange	橙色
+	Orchard	Orchard
+	Order	顺序
+	Order, align and distribute the selected objects.	调整所选对象的叠放顺序、对齐与分布。
+	Orient to Path	沿路径旋转
+	Orient to path	沿路径旋转
+	Orientation	方向
+	Original	原始
+	Original audio file is missing.	原始音频文件缺失。
+	Original files	保留原文件
+	Original text (read-only)	原文（只读）
+	Original video file is missing.	原始视频文件缺失。
+	Other	其他
+	Out	向外
+	Outer	外侧
+	Outer width	外框线宽度
+	Outline	轮廓
+	Outline Colour	轮廓颜色
+	Outline Width	轮廓宽度
+	Outlined	轮廓
+	Outline…	大纲…
+	Output quality	输出质量
+	Outside	外部
+	Outside Borders	外侧框线
+	Oval	椭圆
+	Oval border	椭圆边框
+	Oval with soft edge	柔边椭圆
+	Overridden in “{state}”	在“{state}”中已覆盖
+	Overwrite	覆盖
+	PDF	PDF
+	PDF (*.pdf)	PDF (*.pdf)
+	PDF for review…	导出 PDF 供审阅…
+	PNG	PNG
+	PNG image (*.png)	PNG 图像 (*.png)
+	Package size: {before} → about {after}	课程包大小：{before} → 约 {after}
+	Package size: {size}	课程包大小：{size}
+	Padding	内边距
+	Pair prompts on the left with matching items on the right.	将左侧提示项与右侧对应项配对。
+	Pairs	配对项
+	Palette	调色板
+	Pan canvas	平移画布
+	Panel	面板
+	Panel layout updated to the new arrangement. View › Reset Panel Layout restores it any time.	面板布局已更新为新排列。随时可在“视图 › 重置面板布局”中恢复。
+	Panels	面板
+	Paragraph	段落
+	Paragraph start times	段落开始时间
+	Paragraph {number} start time (seconds)	第 {number} 段开始时间（秒）
+	Part removed	已移除部分
+	Part restored	已恢复部分
+	Part {done} of {total}	第 {done} / {total} 部分
+	Part {index} of {total}, {start} to {end}	第 {index} / {total} 部分，{start} 至 {end}
+	Partial credit	部分得分
+	Partially downloaded	部分已下载
+	Pass	通过
+	Passed	通过
+	Passed / Failed	通过 / 未通过
+	Passed / Incomplete	通过 / 未完成
+	Passing score	及格分
+	Passing score (%):	及格分（%）：
+	Passing score is {percent}% in Quiz settings.	“测验设置”中的及格分为 {percent}%。
+	Paste	粘贴
+	Paste Special	选择性粘贴
+	Paste Special…	选择性粘贴…
+	Paste a document first	请先粘贴文档
+	Paste clipboard items using the destination theme formatting.	使用目标主题格式粘贴剪贴板中的项目。
+	Paste clipboard items while keeping their original formatting.	粘贴剪贴板中的项目并保留其原有格式。
+	Paste copied slides into the selected scene.	将复制的幻灯片粘贴到所选场景中。
+	Paste layer	粘贴图层
+	Paste only in the browser.	在浏览器中仅支持粘贴。
+	Paste only the plain text from the clipboard without formatting.	仅粘贴剪贴板中的纯文本，不保留格式。
+	Paste slide	粘贴幻灯片
+	Paste the contents of the clipboard onto the current slide.	将剪贴板内容粘贴到当前幻灯片上。
+	Paste triggers	粘贴触发器
+	Paste your document here	在此粘贴您的文档
+	Paste your outline here	在此粘贴您的大纲
+	Pasted	已粘贴
+	Pasted 1 trigger onto 1 object	已将 1 个触发器粘贴到 1 个对象
+	Pasted 1 trigger onto 1 object; skipped {skipped} that do not fit here	已将 1 个触发器粘贴到 1 个对象；跳过 {skipped} 个不适用的触发器
+	Pasted 1 trigger onto {objects} objects	已将 1 个触发器粘贴到 {objects} 个对象
+	Pasted 1 trigger onto {objects} objects; skipped {skipped} that do not fit here	已将 1 个触发器粘贴到 {objects} 个对象；跳过 {skipped} 个不适用的触发器
+	Pasted as a text box	已作为文本框粘贴
+	Pasted {pasted} trigger; skipped {skipped} that do not fit here	已粘贴 {pasted} 个触发器；跳过 {skipped} 个不适用的触发器
+	Pasted {pasted} triggers onto 1 object	已将 {pasted} 个触发器粘贴到 1 个对象
+	Pasted {pasted} triggers onto 1 object; skipped {skipped} that do not fit here	已将 {pasted} 个触发器粘贴到 1 个对象；跳过 {skipped} 个不适用的触发器
+	Pasted {pasted} triggers onto {objects} objects	已将 {pasted} 个触发器粘贴到 {objects} 个对象
+	Pasted {pasted} triggers onto {objects} objects; skipped {skipped} that do not fit here	已将 {pasted} 个触发器粘贴到 {objects} 个对象；跳过 {skipped} 个不适用的触发器
+	Pasted {pasted} triggers; skipped {skipped} that do not fit here	已粘贴 {pasted} 个触发器；跳过 {skipped} 个不适用的触发器
+	Path	路径
+	Path Options	路径选项
+	Path: {id}	路径：{id}
+	Pattern	图案
+	Pause	暂停
+	Pause media	暂停媒体
+	Pause the base timeline	暂停基础图层时间轴
+	Pause timeline	暂停时间轴
+	Pause timeline (Space)	暂停时间轴（空格键）
+	Pause timer	暂停计时器
+	Peak resume data: {peak} / {limit} chars	续学数据峰值：{peak} / {limit} 个字符
+	Peek in	切入
+	Peek out	切出
+	Pen Colour	画笔颜色
+	Pen Style	画笔样式
+	Pen Weight	画笔粗细
+	Pen colour	画笔颜色
+	Pen dash	画笔线型
+	Pen width	画笔宽度
+	Pentagon	五边形
+	Per mille	千分号
+	Percent	百分比
+	Performance	性能
+	Phone	手机
+	Phone (Landscape)	手机（横屏）
+	Phone (Portrait)	手机（竖屏）
+	Photo stack	照片堆叠
+	Photos	照片
+	Pick a callout shape, then drag on the slide.	选择一个标注形状，然后在幻灯片上拖动绘制。
+	Pick a colour	选择颜色
+	Pick a colour from anywhere in the window (Esc cancels)	从窗口任意位置吸取颜色（按 Esc 取消）
+	Pick a designer style first	请先选择一种设计师样式
+	Pick a feedback layout first	请先选择一个反馈布局
+	Pick a picture on the slide.	在幻灯片上选择一张图片。
+	Pick a shape, then drag on the slide.	选择一个形状，然后在幻灯片上拖动绘制。
+	Pick a text entry on the slide.	在幻灯片上选择一个文本输入框。
+	Pick a theme: colours for the whole course.	选择主题：为整个课程设置配色。
+	Pick a transition that has options first	请先选择一个带选项的过渡
+	Pick an effect first	请先选择一种效果
+	Pick an effect that comes from a side first	请先选择一个支持方向的效果
+	Pick an effect that has options first	请先选择一个带选项的效果
+	Pick another audio file; timing and triggers stay.	更换其他音频文件，保留时间和触发器。
+	Pick another icon from the library; size, colours and triggers stay.	从图标库中更换其他图标，保留大小、颜色和触发器。
+	Pick another picture file; size, position and triggers stay.	更换其他图片文件，保留大小、位置和触发器。
+	Pick another video file; size, position and triggers stay.	更换其他视频文件，保留大小、位置和触发器。
+	Pick many	多选
+	Pick one	单选
+	Pick one needs exactly one correct answer.	单选题必须有且仅有一个正确答案。
+	Picture	图片
+	Picture Border	图片边框
+	Picture Effects	图片效果
+	Picture Shape	图片形状
+	Picture Styles	图片样式
+	Picture Tools	图片工具
+	Picture and text	图文混排
+	Picture edge	侧边图片
+	Picture fit	图片适配
+	Picture from File…	从文件插入图片…
+	Picture pair	双图并列
+	Picture placeholder	图片占位符
+	Picture top	上图下文
+	Picture:	图片：
+	Picture: {src}	图片：{src}
+	Pictures	图片
+	Pictures or media on “{name}” whose file is missing	“{name}”上缺失文件的图片或媒体
+	Pictures with transparency never become JPEG	带透明背景的图片不会转为 JPEG
+	Picture…	图片…
+	Pin	图钉
+	Pink	粉色
+	Pixels	像素
+	Place a question answer	放置题目选项
+	Place a question prompt	放置题干
+	Place the button icon to the left or right of its label.	将按钮图标放在标签文字左侧或右侧。
+	Place the selected icon inside a circular badge.	将所选图标放入圆形徽章内。
+	Place the selected icon inside a rounded square badge.	将所选图标放入圆角正方形徽章内。
+	Place the selected icon inside a square badge.	将所选图标放入正方形徽章内。
+	Placeholder	占位文字
+	Places using this file	使用此文件的位置
+	Plain JSON files cannot store imported media; save as a .ccraft project instead.	纯 JSON 文件无法保存导入的媒体，请改存为 .ccraft 项目。
+	Plain header	简洁表头
+	Plan narration sync	规划旁白同步
+	Play	播放
+	Play Back to Start	返回起点播放
+	Play Video	播放视频
+	Play an animation on the canvas when you pick it or hover over an effect	选中或悬停在动画效果上时，在画布上自动播放预览
+	Play back to start	返回起点播放
+	Play media	播放媒体
+	Play selection	播放选中部分
+	Play the current slide as a learner sees it.	以学员视角播放当前幻灯片。
+	Play the video on the slide or in a larger overlay window.	在幻灯片内播放视频，或在更大的弹窗中播放。
+	Play this animation on the canvas	在画布上播放此动画
+	Play this emphasis on the canvas	在画布上播放此强调动画
+	Play timeline (Space)	播放时间轴（空格键）
+	Play/pause media	播放/暂停媒体
+	Player	播放器
+	Player bar	播放器控制栏
+	Player bundle is not available in this build	此版本不包含播放器包
+	Player chrome	播放器外观
+	Player colours and effects	播放器颜色与效果
+	Player controls	播放器控制栏
+	Player features	播放器功能
+	Player font	播放器字体
+	Player layout	播放器布局
+	Player on this slide	此幻灯片的播放器设置
+	Player overrides	播放器单独设置
+	Player preset exceeds {bytes} bytes	播放器预设超过了 {bytes} 字节
+	Player preset is not valid UTF-8: {error}	播放器预设不是有效的 UTF-8 编码：{error}
+	Player settings	播放器设置
+	Player text labels	播放器文本标签
+	Plays only in the published course (not on the editor canvas or in Preview). Paste an https:// address, a YouTube, Vimeo, or Google Drive link, or <iframe> embed code.	仅在已发布课程中播放（不在编辑器画布或预览中显示）。请粘贴 https:// 地址、YouTube、Vimeo 或 Google Drive 链接，或 <iframe> 嵌入代码。
+	Plays under every slide.	在每张幻灯片中作为背景持续播放。
+	Plum	梅紫
+	Plus	加号
+	Plus or minus	正负号
+	Pointer	指针
+	Points	分值
+	Points for this answer	此答案分值
+	Points per answer	每答案分值
+	Pop in	弹出进入
+	Pop out	弹出退出
+	Position	位置
+	Position & size	位置与大小
+	Postage stamp	邮票边
+	Pound	英镑符号
+	PowerPoint (*.pptx)	PowerPoint (*.pptx)
+	PowerPoint (.pptx)…	PowerPoint (.pptx)…
+	PowerPoint Presentation (*.pptx)	PowerPoint 演示文稿 (*.pptx)
+	PowerPoint…	PowerPoint…
+	Practice (not scored)	练习（不计入总分）
+	Preferences	首选项
+	Preferences…	首选项…
+	Preparing…	正在准备…
+	Preserve	保留
+	Preserved master	已保留母版
+	Preset	预设
+	Press Esc or click outside to close.	按 Esc 或点击外部区域关闭。
+	Preview	预览
+	Preview choices on hover	悬停时预览效果
+	Preview course	预览课程
+	Preview course ({shortcut})	预览课程（{shortcut}）
+	Preview from here	从此处预览
+	Preview selected slides	预览所选幻灯片
+	Preview slide	预览幻灯片
+	Preview slide ({shortcut})	预览幻灯片（{shortcut}）
+	Preview slide / from here / course	预览幻灯片 / 从此处预览 / 预览课程
+	Preview the selected audio clip in the editor.	在编辑器中预览所选音频片段。
+	Preview the selected video on the canvas.	在画布上预览所选视频。
+	Preview the spotlight entrance animation on the canvas.	在画布上预览聚光灯进入动画。
+	Preview the spotlight exit animation on the canvas.	在画布上预览聚光灯退出动画。
+	Preview theme pack	预览主题包
+	Preview this scene	预览此场景
+	Preview this slide	预览此幻灯片
+	Preview whole course	预览整个课程
+	Previous	上一个
+	Previous slide	上一张幻灯片
+	Print slide	打印幻灯片
+	Process steps	流程步骤
+	Progress meter	进度指示器
+	Projects (*.ccraft, *.json, *.story)	项目 (*.ccraft, *.json, *.story)
+	Prompt	题干
+	Properties	属性
+	Properties › {tab}	属性 › {tab}
+	Provider	提供商
+	Publish	发布
+	Publish cancelled. Nothing was written.	发布已取消，未写入任何内容。
+	Publish copies these files as they are in the project.	发布时将直接复制项目中的原文件。
+	Publish course	发布课程
+	Publish settings	发布设置
+	Publish the course for the web or an LMS.	将课程发布到网站或 LMS。
+	Publish this folder to the CourseCraft LTI server, then launch it from your platform.	将此文件夹发布到 CourseCraft LTI 服务器，然后从您的平台启动。
+	Publishing is not available in this build	此版本不支持发布功能
+	Publishing was cancelled.	发布已取消。
+	Publishing…	正在发布…
+	Publish…	发布…
+	Pulse	脉冲
+	Put a translated XLIFF file back.	将翻译好的 XLIFF 文件导回课程。
+	Put every panel back where it starts.	将所有面板恢复到初始位置。
+	Put the question text and the answers back in their places	将题干和选项恢复到原位
+	Put the selected layout back to the built-in design.	将所选布局恢复为内置设计。
+	Put ungrouped objects back into their former group.	将已取消编组的对象重新恢复为原编组。
+	Quality	质量
+	Question	题目
+	Question Banks	题库
+	Question Tools	题目工具
+	Question bank	题库
+	Question bank properties	题库属性
+	Question bank slides can't be previewed directly	无法直接预览题库幻灯片
+	Question bank {title}	题库 {title}
+	Question banks	题库
+	Question slides from a spreadsheet.	从电子表格导入题目幻灯片。
+	Question text	题干文字
+	Question type:	题型：
+	Question types:	题型：
+	Question:	题目：
+	Questions	题目
+	Questions (*.csv)	题目 (*.csv)
+	Questions from CSV…	从 CSV 导入题目…
+	Questions from spreadsheet (CSV)…	从电子表格导入题目 (CSV)…
+	Quick Access Toolbar is already set to defaults	快速访问工具栏已是默认设置
+	Quick Access Toolbar is full	快速访问工具栏已满
+	Quick Knowledge Check	快速知识测验
+	Quick Styles	快速样式
+	Quiet studio for long compliance courses	适合长篇合规培训课程的静谧画室风
+	Quit	退出
+	Quit is desktop-only — close the browser tab to quit	退出仅在桌面版可用——请关闭浏览器标签页退出
+	Quiz	测验
+	Quiz & tracking	测验与跟踪
+	Quiz result	测验结果
+	Quiz settings	测验设置
+	Quote	引语
+	Quotes and numbers	引语与数据
+	Radial gradient	径向渐变
+	Radio Buttons	单选按钮
+	Radio buttons	单选按钮
+	Random bars	随机线条
+	Random range must be two finite numbers	随机范围必须是两个有限数字
+	Range, {start} to {end}	范围，{start} 至 {end}
+	Ratio	比率
+	Raw calls	原始调用
+	Re-encoding media…	正在重新编码媒体…
+	Re-record	重新录制
+	Re-transcribe…	重新转录…
+	Read-only variables the player keeps up to date	由播放器自动更新的只读变量
+	Reading direction	阅读方向
+	Ready-made frames and looks for the picture.	为图片套用现成的相框与外观样式。
+	Recent	最近
+	Recent courses	最近打开的课程
+	Recent files are desktop-only	最近文件仅在桌面版可用
+	Recently used	最近使用
+	Recolour	重新着色
+	Recolour matching uses across course	同步更改课程中匹配的配色
+	Record	录制
+	Record Mic…	麦克风录音…
+	Record Screen	录屏
+	Record Webcam…	摄像头录像…
+	Record narration	录制旁白
+	Record narration directly from your microphone.	直接通过麦克风录制旁白。
+	Record narration…	录制旁白…
+	Record video from your camera onto this slide.	通过摄像头将视频录制到此幻灯片。
+	Record webcam	录制摄像头视频
+	Recording stopped at the 30-minute limit.	已达 30 分钟上限，录制已停止。
+	Recording works in the desktop app.	录制功能仅在桌面版应用中可用。
+	Records from the microphone into this slide as narration.	通过麦克风录制旁白并添加到此幻灯片。
+	Rectangle	矩形
+	Rectangle (no shape)	矩形（无形状）
+	Red	红色
+	Redo	重做
+	Reference	变量引用
+	Reflected	带倒影
+	Reflection	倒影
+	Reflection and soft edges need a shape or a button	倒影和柔化边缘需要选中形状或按钮
+	Reflection blur	倒影模糊
+	Reflection gap	倒影间距
+	Reflection opacity	倒影不透明度
+	Reflection size	倒影大小
+	Regenerate	重新生成
+	Regions	热区
+	Registered trademark	注册商标
+	Regroup	重新编组
+	Regular	常规
+	Rejected rows: {n}	已拒绝行数：{n}
+	Relative	相对
+	Relative, orient, reverse and play back for the object's motion path.	设置对象动作路径的相对起点、沿路径旋转、反向和返回播放。
+	Remove	移除
+	Remove All Cue Points	移除所有提示点
+	Remove Icon	移除图标
+	Remove accepted answer	移除可接受答案
+	Remove all cue points?	确定要移除所有提示点吗？
+	Remove all {cues} cue points from this timeline?	确定要从此时间轴移除全部 {cues} 个提示点吗？
+	Remove all {cues} cue points from this timeline? This also removes {triggers} triggers that use them.	确定要从此时间轴移除全部 {cues} 个提示点吗？这也会移除使用它们的 {triggers} 个触发器。
+	Remove answer	移除答案
+	Remove bank slide	移除题库幻灯片
+	Remove button behaviour	移除按钮行为
+	Remove character formatting from the selected text while keeping links.	清除所选文字的字符格式，同时保留链接。
+	Remove choice	移除选项
+	Remove closed captions from this clip.	移除此片段的隐藏字幕。
+	Remove condition	删除条件
+	Remove drag item	移除拖动项
+	Remove emphasis	移除强调动画
+	Remove font	移除字体
+	Remove from Quick Access Toolbar	从快速访问工具栏删除
+	Remove from group	从组中移除
+	Remove from set	从按钮集中移除
+	Remove glossary entry	移除术语表词条
+	Remove guide	移除参考线
+	Remove hotspot region	移除热区
+	Remove icon	移除图标
+	Remove item	移除项
+	Remove link	移除链接
+	Remove match pair	移除配对项
+	Remove motion path	移除动作路径
+	Remove numeric answer	移除数值答案
+	Remove option	移除选项
+	Remove pair	移除配对
+	Remove picture	移除图片
+	Remove question	移除题目
+	Remove region	移除热区
+	Remove resource	移除资源
+	Remove split point	移除拆分点
+	Remove style	移除样式
+	Remove tab stop	移除制表位
+	Remove the background badge behind the selected icon.	移除所选图标背后的背景徽章。
+	Remove the crop and the adjustments, and go back to the picture's own size.	移除裁剪和调整效果，恢复图片原始尺寸。
+	Remove the entrance animation	移除进入动画
+	Remove the exit animation	移除退出动画
+	Remove the icon from the selected button.	移除所选按钮上的图标。
+	Remove the selected part of the clip	移除片段的选中部分
+	Remove the slides' own setting so this course setting applies everywhere	移除各幻灯片的单独设置，使此课程设置应用到全部幻灯片
+	Remove this colour	移除此颜色
+	Remove this emphasis	移除此强调动画
+	Remove this guide	移除此参考线
+	Remove voice files	移除语音文件
+	Remove word	移除词语
+	Remove word bank blank	移除词库填空
+	Remove word bank word	移除词库词语
+	Removed part	已删除部分
+	Removed part end, {time}	已删除部分结束点，{time}
+	Removed part start, {time}	已删除部分开始点，{time}
+	Removed part, {time}	已删除部分，{time}
+	Removed parts	已删除部分
+	Removed parts, trim and split points that no longer fit the new file were cleared or shortened.	不再适配新文件的已删除部分、修剪范围和拆分点已被清除或缩短。
+	Rename	重命名
+	Rename built-in state?	确定要重命名内置状态吗？
+	Rename everywhere it is used	在所有使用处同步重命名
+	Rename slide or state	重命名幻灯片或状态
+	Rename state	重命名状态
+	Rename the selected master or layout.	重命名所选母版或布局。
+	Rename variable	重命名变量
+	Renames this slide when you edit its question text.	编辑此幻灯片的题干文字时自动重命名幻灯片。
+	Renames this slide when you edit its title box.	编辑此幻灯片的标题框时自动重命名幻灯片。
+	Rename…	重命名…
+	Reorder match pair	调整配对项顺序
+	Reorder object	调整对象顺序
+	Reorder sequence item	调整排序项顺序
+	Reorder state	调整状态顺序
+	Reorder state item	调整状态项顺序
+	Repeat	重复
+	Replace	替换
+	Replace Audio	替换音频
+	Replace Picture	替换图片
+	Replace Picture…	替换图片…
+	Replace Video	替换视频
+	Replace all	全部替换
+	Replace audio…	替换音频…
+	Replace captions	替换字幕
+	Replace colour	替换颜色
+	Replace file…	替换文件…
+	Replace image…	替换图像…
+	Replace it	替换它
+	Replace my copy	替换我的副本
+	Replace picture	替换图片
+	Replace picture cancelled	已取消替换图片
+	Replace the same feedback layer of every question with this layout.	用此布局替换所有题目的对应反馈图层。
+	Replace video…	替换视频…
+	Replace with Picture…	替换为图片…
+	Replace with picture	替换为图片
+	Replaced with picture; custom state text or fill formatting could not be kept.	已替换为图片，自定义状态的文字或填充格式无法保留。
+	Replaced with picture; text and custom state formatting could not be kept.	已替换为图片，文字和自定义状态格式无法保留。
+	Replaced with picture; the object's text could not be kept.	已替换为图片，原对象的文字无法保留。
+	Replaced {src} with {name}. File operations are not undoable.	已用 {name} 替换 {src}。文件操作无法撤销。
+	Replaced {src} with {name}. {note} File operations are not undoable.	已用 {name} 替换 {src}。{note} 文件操作无法撤销。
+	Replaced “{src}”. File operations are not undoable.	已替换“{src}”。文件操作无法撤销。
+	Replaced “{src}”. {note} File operations are not undoable.	已替换“{src}”。{note} 文件操作无法撤销。
+	Replacement text	替换文本
+	Replacement text is too long	替换文字过长
+	Replaces every match in this text	替换此文本中的所有匹配项
+	Replace…	替换…
+	Replay	重播
+	Replay Course	重播课程
+	Replay Scene	重播场景
+	Replay Slide	重播幻灯片
+	Replies: {n}	回复：{n}
+	Reply	回复
+	Reply added	已添加回复
+	Reply to comment	回复批注
+	Reply with OK.	请回复 OK。
+	Report a Problem…	报告问题…
+	Report a bug or problem with CourseCraft.	报告 CourseCraft 的错误或问题。
+	Report a problem…	报告问题…
+	Report completion to the LMS when any selected option is met.	满足任意选定条件时，即向 LMS 上报完成。
+	Report status as	状态上报方式
+	Report…	报告…
+	Required	必填
+	Required because a drag item targets this object	必填，因为有拖动项以此对象为目标
+	Reset	重置
+	Reset 3-D	重置三维效果
+	Reset All	全部重置
+	Reset Default Shape	重置默认形状
+	Reset Layout	重置布局
+	Reset Panel Layout	重置面板布局
+	Reset Panels	重置面板
+	Reset Picture	重置图片
+	Reset Quick Access Toolbar	重置快速访问工具栏
+	Reset Timing	重置时间设置
+	Reset adjustments	重置调整
+	Reset crop	重置裁剪
+	Reset feedback layout	重置反馈布局
+	Reset layout	重置布局
+	Reset overrides	重置覆盖项
+	Reset question layout	重置题目布局
+	Reset shape	重置形状
+	Reset size and position	重置大小和位置
+	Reset slide	重置幻灯片
+	Reset slide to master	将幻灯片重置为母版
+	Reset the default shape.	已重置默认形状。
+	Reset the slide canvas zoom to 100%.	将幻灯片画布缩放重置为 100%。
+	Reset the theme colors, font and player bar to the defaults?	确定要将主题颜色、字体和播放器控制栏重置为默认值吗？
+	Reset theme	重置主题
+	Reset this layout first	请先重置此布局
+	Reset timer	重置计时器
+	Reset to automatic	重置为自动
+	Reset to default order	重置为默认顺序
+	Reset to defaults	恢复默认值
+	Reset to even spacing	重置为均匀间隔
+	Reset to natural size	恢复原始尺寸
+	Reset to style	重置为样式
+	Reset trim	重置修剪
+	Reset zoom to 100%	重置缩放为 100%
+	Reset {label} to Normal	将 {label} 重置为正常状态
+	Resize box to fit text	调整文本框以适应文字
+	Resize table	调整表格大小
+	Resources	资源
+	Resources & glossary	资源与术语表
+	Restart course	重新开始课程
+	Restart preview	重新开始预览
+	Restore	恢复
+	Restore all	全部恢复
+	Restore all removed parts	恢复所有已删除部分
+	Restore missing media files before publishing	发布前请先恢复缺失的媒体文件
+	Restore placeholders	恢复占位符
+	Restore unsaved changes from {time}?	是否恢复 {time} 的未保存更改？
+	Restore unsaved changes?	是否恢复未保存的更改？
+	Restore when the mouse leaves	鼠标移开时恢复
+	Restored from autosave	已从自动保存恢复
+	Restricted	受限
+	Result	结果
+	Results	结果
+	Results Slide	结果幻灯片
+	Results slide	结果幻灯片
+	Resume data	续学数据
+	Resume data exceeds the limit and will not save cleanly.	续学数据超出上限，将无法正常保存。
+	Resume download	继续下载
+	Resume download of the Kokoro voice (≈330 MB)	继续下载 Kokoro 语音（约 330 MB）
+	Resume timeline	恢复时间轴
+	Resume where it left off	从上次进度继续
+	Resumed on the same slide with answers and variables restored.	已恢复到同一张幻灯片，并还原了答案和变量。
+	Retake	重拍
+	Retry quiz	重做测验
+	Return if wrong	答错时回弹
+	Return on miss	未命中时回弹
+	Return this built-in style to its default look	将此内置样式恢复为默认外观
+	Reveal	显现
+	Reveal Effects	显现效果
+	Reveal grid	网格展开
+	Reverse	反向
+	Review before inserting:	插入前请检查：
+	Review bullet points (one per line):	检查要点列表（每行一条）：
+	Review comments from one or more CSV files.	从一个或多个 CSV 文件导入审阅批注。
+	Review comments pinned on slides, grouped by slide.	固定在幻灯片上的审阅批注，按幻灯片分组。
+	Review feedback (*.csv)	审阅反馈 (*.csv)
+	Review quiz	查看测验
+	Rewrite, shorten, or adjust the selected text with AI.	使用 AI 改写、精简或调整所选文字。
+	Rewriting text…	正在改写文字…
+	Ribbon	功能区
+	Right	右
+	Right Border	右框线
+	Right arrow	向右箭头
+	Right double angle quote	右双尖引号
+	Right double quote	右双引号
+	Right of label	标签右侧
+	Right single angle quote	右单尖引号
+	Right single quote	右单引号
+	Ring	圆环
+	Rise up	升起
+	Rocks from side to side	左右摇摆
+	Rotate	旋转
+	Rotate all text 270°	将所有文字旋转 270°
+	Rotate all text 90°	将所有文字旋转 90°
+	Rotate device	旋转设备
+	Rotate object	旋转对象
+	Rotate or flip the selected objects.	旋转或翻转所选对象。
+	Rotation	旋转
+	Round	圆角
+	Round {round}	第 {round} 轮
+	Rounded	圆角
+	Rounded Rectangle	圆角矩形
+	Rounded Square	圆角正方形
+	Rounded border	圆角边框
+	Rounded rectangle	圆角矩形
+	Rounded with reflection	圆角带倒影
+	Row	行
+	Row height	行高
+	Rows	行
+	Rows & Columns	行和列
+	Rulers	标尺
+	Run JavaScript	运行 JavaScript
+	Run Publish › Test course to add its results.	运行“发布 › 测试课程”以加入其结果。
+	Runs in the published web and desktop players, not in Preview (window and document are web-only)	在已发布的网页版和桌面版播放器中运行，不在预览中运行（window 和 document 仅限网页版）
+	Runs the offline speech models on the CPU instead of the graphics processor. Automatic is faster on most Macs.	改用 CPU 而非显卡运行离线语音模型。在大多数 Mac 上“自动”更快。
+	SCORM 2004 (4th edition)	SCORM 2004（第 4 版）
+	SCORM Package…	SCORM 包…
+	SCORM import stopped unexpectedly. Try again.	SCORM 导入意外中断，请重试。
+	SCORM package (*.zip)	SCORM 包 (*.zip)
+	SCORM package imported.	SCORM 包已导入。
+	SCORM package is too large to import (over {mib} MiB).	SCORM 包过大，无法导入（超过 {mib} MiB）。
+	SVG files on “{name}” with scripts or outside links	“{name}”上包含脚本或外部链接的 SVG 文件
+	Same as normal	与正常状态相同
+	Same as text	与文字相同
+	Sample closed caption text	示例隐藏字幕文字
+	Sample rate	采样率
+	Save	保存
+	Save / Save as	保存 / 另存为
+	Save As Project Folder…	另存为项目文件夹…
+	Save As…	另存为…
+	Save JSON…	保存 JSON…
+	Save Player…	保存播放器…
+	Save Slide as Picture	将幻灯片另存为图片
+	Save Slide as Template	将幻灯片保存为模板
+	Save a copy	保存副本
+	Save a copy of this file to your computer	将此文件的副本保存到您的电脑
+	Save as Picture	另存为图片
+	Save as XLIFF…	保存为 XLIFF…
+	Save as a folder of plain files that git can track	另存为普通文件夹，便于 git 跟踪版本
+	Save as project folder (for git)…	另存为项目文件夹（适合 git）…
+	Save as template	另存为模板
+	Save as…	另存为…
+	Save captions as a WebVTT or SRT file.	将字幕保存为 WebVTT 或 SRT 文件。
+	Save changes to {name}?	是否保存对 {name} 的更改？
+	Save embedded fonts to project	将嵌入的字体保存到项目中
+	Save failed: the save stopped unexpectedly.	保存失败：保存意外中断。
+	Save report…	保存报告…
+	Save the audio file to your computer.	将音频文件保存到您的电脑。
+	Save the course first to start its history.	请先保存课程以开始记录版本历史。
+	Save the picture file to your computer.	将图片文件保存到您的电脑。
+	Save the video file to your computer.	将视频文件保存到您的电脑。
+	Save theme as pack	将主题保存为主题包
+	Save theme as pack…	将主题保存为主题包…
+	Save to disk…	保存到磁盘…
+	Save to my theme packs	保存到我的主题包
+	Saved	已保存
+	Saved as a download	已保存为下载文件
+	Saved as a download. In the browser, this downloaded .ccraft file is your only copy — keep it safe.	已保存为下载文件。在浏览器中，此下载的 .ccraft 文件是您的唯一副本，请妥善保存。
+	Saved as default	已设为默认
+	Saved as the default shape for new shapes.	已设为新建形状的默认样式。
+	Saved slide template in this course.	保存在本课程中的幻灯片模板。
+	Saved template from your shared library.	来自您共享库的已保存模板。
+	Saved {path}	已保存 {path}
+	Saving files is desktop-only in this version	在此版本中，保存文件仅限桌面版
+	Saving video…	正在保存视频…
+	Saving…	正在保存…
+	Scale	缩放
+	Scale height	高度缩放
+	Scale to fit	缩放以适应
+	Scale width	宽度缩放
+	Scenario choice	情境选择
+	Scene	场景
+	Scene (the mouse wheel switches scenes)	场景（滚动鼠标滚轮可切换场景）
+	Scene lines	跨场景连线
+	Scene not found	找不到场景
+	Scene properties	场景属性
+	Scene start slide	场景起始幻灯片
+	Scene {n}	场景 {n}
+	Scene {title}	场景 {title}
+	Scene: {title}	场景：{title}
+	Scenes	场景
+	Scenes and slides from an outline.	根据大纲生成场景和幻灯片。
+	Score	分数
+	Scoring	计分
+	Screen-reader label	屏幕阅读器标签
+	Screenshot	屏幕截图
+	Scribble	涂鸦
+	Script alignment	文稿对齐
+	Scroll tabs left	向左滚动选项卡
+	Scroll tabs right	向右滚动选项卡
+	Scrollbar	滚动条
+	Scrolling Panel	滚动面板
+	Scrolling panel	滚动面板
+	Search	搜索
+	Search by name	按名称搜索
+	Search commands, slides, objects…	搜索命令、幻灯片、对象…
+	Search comments	搜索批注
+	Search effects	搜索效果
+	Search fonts	搜索字体
+	Search icons	搜索图标
+	Search icons by name	按名称搜索图标
+	Search labels…	搜索标签…
+	Search shapes	搜索形状
+	Search slides & questions…	搜索幻灯片和题目…
+	Search text is too long	搜索文字过长
+	Search to narrow the icons shown.	搜索以缩小显示的图标范围。
+	Search variables	搜索变量
+	Second item	第二项
+	Secondary background	辅助背景
+	Secondary text	辅助文字
+	Seconds	秒
+	Secret	密码
+	Section	章节号
+	Section colour	彩色章节页
+	Section number	编号章节页
+	Sections	章节
+	Seekbar	进度条
+	Select All	全选
+	Select a button	请选择一个按钮
+	Select a button to give it a border	选择一个按钮以添加边框
+	Select a cell in a table with at least two columns	请在至少包含两列的表格中选择单元格
+	Select a cell in a table with at least two rows	请在至少包含两行的表格中选择单元格
+	Select a clip first	请先选择一个片段
+	Select a clip on this timeline first	请先在此时间轴上选择一个片段
+	Select a draw slide to change its bank and count	选择一张抽题幻灯片以更改其题库和数量
+	Select a file to replace	请选择要替换的文件
+	Select a file to save	请选择要保存的文件
+	Select a former group member with at least one other former member on this layer	请选择一个原编组成员，且该图层上至少还有另一个原成员
+	Select a group first	请先选择一个编组
+	Select a layer first	请先选择一个图层
+	Select a layer for settings	请选择要设置的图层
+	Select a layer to delete	请选择要删除的图层
+	Select a layer to duplicate	请选择要创建副本的图层
+	Select a layout first	请先选择一个布局
+	Select a layout: a master has no master graphics to hide	请选择一个布局：母版本身没有可隐藏的母版图形
+	Select a merged cell first	请先选择一个已合并的单元格
+	Select a merged cell to split	请选择一个已合并的单元格以拆分
+	Select a normal slide first	请先选择一张普通幻灯片
+	Select a part of a clip first	请先选择片段中的一部分
+	Select a picture to add states from pictures.	请选择一张图片以从图片添加状态。
+	Select a picture to change its settings	选择一张图片以更改其设置
+	Select a question slide to change its question	选择一张题目幻灯片以更改其题目
+	Select a question's object to change the question	选择一个题目对象以更改题目
+	Select a range first.	请先选择一个范围。
+	Select a range on the thumbnail strip first	请先在缩略图条上选择一个范围
+	Select a range on the waveform first	请先在波形上选择一个范围
+	Select a removed part first	请先选择一个已删除部分
+	Select a row above the last row of its layer	请选择所在图层最后一行以上的行
+	Select a row below the first row of its layer	请选择所在图层第一行以下的行
+	Select a shape	请选择一个形状
+	Select a shape or a button	请选择一个形状或按钮
+	Select a single object	请选择单个对象
+	Select a single object to edit its states ({n} selected).	请选择单个对象以编辑其状态（当前已选 {n} 个）。
+	Select a slide first	请先选择一张幻灯片
+	Select a slide first.	请先选择一张幻灯片。
+	Select a slide master first	请先选择一个幻灯片母版
+	Select a slide or question	选择一张幻灯片或一道题目
+	Select a slide to change its settings	选择一张幻灯片以更改其设置
+	Select a slide to copy	请选择要复制的幻灯片
+	Select a slide to cut	请选择要剪切的幻灯片
+	Select a slide to edit its properties.	选择一张幻灯片以编辑属性。
+	Select a slide to edit tab order.	请先选择一张幻灯片，再编辑 Tab 键顺序。
+	Select a slide to insert text	请先选择一张幻灯片以插入文字
+	Select a slide to paste into	请选择要粘贴到的幻灯片
+	Select a slide to write its notes.	选择一张幻灯片以编写备注。
+	Select a symbol first	请先选择一个符号
+	Select a table cell first	请先选择一个表格单元格
+	Select a table to change its settings	选择一个表格以更改其设置
+	Select a text box	请选择一个文本框
+	Select a text box or shape with text first	请先选择一个包含文字的文本框或形状
+	Select a text box, button or shape to change its text	选择一个文本框、按钮或形状以更改其文字
+	Select a text box, button, or shape that holds text	请选择一个包含文字的文本框、按钮或形状
+	Select a video to change its settings	选择一个视频以更改其设置
+	Select all	全选
+	Select all correct answers from a list of choices.	从选项列表中选出所有正确答案。
+	Select all objects on the current slide or layer.	选中当前幻灯片或图层上的所有对象。
+	Select an audio clip to change its settings	选择一个音频片段以更改其设置
+	Select an audio or video clip first	请先选择一个音频或视频片段
+	Select an icon	请选择一个图标
+	Select an icon first	请先选择一个图标
+	Select an image, audio, video or Lottie file	请选择图像、音频、视频或 Lottie 文件
+	Select an image…	选择一张图片…
+	Select an object first	请先选择一个对象
+	Select an object on the slide to edit it	在幻灯片上选择一个对象以编辑
+	Select an object on the slide to view and edit its states.	在幻灯片上选择一个对象以查看和编辑其状态。
+	Select an object to animate it	选择一个对象以添加动画
+	Select an object to change its accessibility	选择一个对象以更改其无障碍设置
+	Select an object to change its settings	选择一个对象以更改其设置
+	Select an object to change its size and position	选择一个对象以更改其大小和位置
+	Select an object to change its states	选择一个对象以更改其状态
+	Select an object to change its style	选择一个对象以更改其样式
+	Select an object to check its text contrast.	请先选择一个对象，再检查其文字对比度。
+	Select an object to copy	请选择要复制的对象
+	Select an object to copy its format	请选择一个对象以复制其格式
+	Select an object to cut	请选择要剪切的对象
+	Select an object to delete	请选择要删除的对象
+	Select an object to duplicate	请选择要创建副本的对象
+	Select an object with a motion path	请选择一个带动作路径的对象
+	Select an unused file to delete	请选择一个未使用的文件以删除
+	Select anything to edit it here.	选择任意对象即可在此编辑。
+	Select at least one matched item to sync.	请至少选择一个已匹配项进行同步。
+	Select at least one question to insert.	请至少选择一道要插入的题目。
+	Select at least one scene	请至少选择一个场景
+	Select at least one slide or question to insert	请至少选择一张幻灯片或一道题目以插入
+	Select at least three objects	请至少选择三个对象
+	Select at least two objects	请至少选择两个对象
+	Select media {name}	选择媒体 {name}
+	Select one audio clip that has its file	请选择单个包含文件的音频片段
+	Select one button	请选择单个按钮
+	Select one button with an icon	请选择单个带图标的按钮
+	Select one clip	请选择单个片段
+	Select one freeform shape	请选择单个自由形状
+	Select one icon	请选择单个图标
+	Select one layer to rename it	请选择单个图层以重命名
+	Select one layer to set dialog title and description	请选择单个图层以设置对话框标题和描述
+	Select one object	请选择单个对象
+	Select one object or group to copy its animations	请选择单个对象或编组以复制其动画
+	Select one or more pictures	请选择一张或多张图片
+	Select one picture	请选择单个图片
+	Select one picture, video or audio	请选择单个图片、视频或音频
+	Select one picture, video or audio that has its file	请选择单个包含文件的图片、视频或音频
+	Select one shape	请选择单个形状
+	Select one spotlight	请选择单个聚光灯
+	Select one spotlight on its own to give it this effect	请单独选择一个聚光灯以应用此效果
+	Select one table	请选择单个表格
+	Select one video	请选择单个视频
+	Select one video or audio	请选择单个视频或音频
+	Select one video or audio that has captions	请选择单个带有字幕的视频或音频
+	Select one video that has its file	请选择单个包含文件的视频
+	Select or type a valid variable name	请选择或输入有效的变量名
+	Select path	选择路径
+	Select something first	请先选择对象
+	Select text or a text object first	请先选择文字或文本对象
+	Select the objects to light up first	请先选择要高亮的对象
+	Select two or more cells first	请先选择两个或多个单元格
+	Select two or more slides to preview them	请选择两张或更多幻灯片进行预览
+	Selected cell: click an edge to add or remove it	所选单元格：点击框线即可添加或移除
+	Selected results slide no longer exists.	所选结果幻灯片已不存在。
+	Selected scenes have no text to generate questions from.	所选场景没有可用于生成题目的文字。
+	Selected slides	所选幻灯片
+	Selection Group	单选组
+	Selection group	单选组
+	Semibold	半粗
+	Send	发送
+	Send backward	下移一层
+	Send reply	发送回复
+	Send to back	置于底层
+	Sends results to a Learning Record Store.	将学习结果发送至学习记录库（LRS）。
+	Sentence	句子
+	Sentence case	句首大写
+	Sepia	棕褐色
+	Sequence	序列
+	Set Lottie playback	设置 Lottie 播放
+	Set Markers to at least {n}, or the learner can never mark every correct area.	请将标记数至少设为 {n}，否则学员无法标出所有正确区域。
+	Set an answer picture	设置选项图片
+	Set animation	设置动画
+	Set as Default Shape	设为默认形状
+	Set as initial	设为初始状态
+	Set as start slide	设为起始幻灯片
+	Set autofit	设置自动适应
+	Set background audio	设置背景音频
+	Set button border	设置按钮边框
+	Set captions	设置字幕
+	Set case sensitive	设置区分大小写
+	Set comment status	设置批注状态
+	Set default shape	设置默认形状
+	Set drag	设置拖动
+	Set drag options	设置拖动选项
+	Set drop targets	设置放置目标
+	Set emphasis	设置强调动画
+	Set feedback mode	设置反馈模式
+	Set fill style	设置填充样式
+	Set glow	设置发光
+	Set header row	设置标题行
+	Set hotspot image	设置热区图片
+	Set hotspot markers	设置热区标记
+	Set how long the slide transition takes in seconds.	设置幻灯片过渡动画的持续时间（秒）。
+	Set how long the spotlight entrance takes in seconds.	设置聚光灯进入动画的持续时间（秒）。
+	Set how long the spotlight exit takes in seconds.	设置聚光灯退出动画的持续时间（秒）。
+	Set how many tries learners get on this question.	设置学员在此题上可尝试的次数。
+	Set input	设置输入
+	Set link	设置链接
+	Set marker	设置标记
+	Set media options	设置媒体选项
+	Set object panel	设置对象面板
+	Set opacity	设置不透明度
+	Set outline corners	设置轮廓转角
+	Set paragraph formatting	设置段落格式
+	Set paragraph start times	设置段落开始时间
+	Set paragraph style	设置段落样式
+	Set picture style	设置图片样式
+	Set progress meter	设置进度指示器
+	Set question	设置题目
+	Set question kind	设置题型
+	Set scrolling panel	设置滚动面板
+	Set selection group	设置单选组
+	Set shadow	设置阴影
+	Set shape effects	设置形状效果
+	Set state transition	设置状态过渡
+	Set table borders	设置表格边框
+	Set table cell	设置表格单元格
+	Set table style	设置表格样式
+	Set table style options	设置表格样式选项
+	Set text	设置文字
+	Set text box fill	设置文本框填充
+	Set the background fill colour of the selected button.	设置所选按钮的背景填充颜色。
+	Set the background highlight colour behind the selected text.	设置所选文字背后的背景突出显示颜色。
+	Set the border colour and style of the selected shape.	设置所选形状的边框颜色和样式。
+	Set the border colour and thickness of the selected shape.	设置所选形状的边框颜色和粗细。
+	Set the border colour and width of the selected button.	设置所选按钮的边框颜色和宽度。
+	Set the duration of the entrance animation in seconds.	设置进入动画的持续时间（秒）。
+	Set the duration of the exit animation in seconds.	设置退出动画的持续时间（秒）。
+	Set the extra space around each spotlight cutout in pixels.	设置每个聚光灯镂空区域周围的额外留白（像素）。
+	Set the height of the selected icon in pixels.	设置所选图标的高度（像素）。
+	Set the height of the selected object in pixels.	设置所选对象的高度（像素）。
+	Set the height of the selected picture in pixels.	设置所选图片的高度（像素）。
+	Set the height of the selected table row.	设置所选表格行的高度。
+	Set the horizontal position of the selected icon in pixels.	设置所选图标的水平位置（像素）。
+	Set the horizontal position of the selected object in pixels.	设置所选对象的水平位置（像素）。
+	Set the horizontal position of the selected picture in pixels.	设置所选图片的水平位置（像素）。
+	Set the icon's fill, outline and background colours in Properties › Object.	在“属性 › 对象”中设置图标的填充、轮廓和背景颜色。
+	Set the interior fill colour of the selected shape.	设置所选形状的内部填充颜色。
+	Set the keyboard tab and screen-reader reading order for this slide.	设置此幻灯片的键盘 Tab 键顺序和屏幕阅读器朗读顺序。
+	Set the opacity of the dimmed veil around the spotlight.	设置聚光灯周围暗色遮罩的不透明度。
+	Set the playback volume for the selected audio clip.	设置所选音频片段的播放音量。
+	Set the playback volume for the selected video.	设置所选视频的播放音量。
+	Set the reading direction of the selected paragraphs: automatic, left to right, or right to left.	设置所选段落的阅读方向：自动、从左到右或从右到左。
+	Set the vertical position of the selected icon in pixels.	设置所选图标的垂直位置（像素）。
+	Set the vertical position of the selected object in pixels.	设置所选对象的垂直位置（像素）。
+	Set the vertical position of the selected picture in pixels.	设置所选图片的垂直位置（像素）。
+	Set the width of the selected icon in pixels.	设置所选图标的宽度（像素）。
+	Set the width of the selected object in pixels.	设置所选对象的宽度（像素）。
+	Set the width of the selected picture in pixels.	设置所选图片的宽度（像素）。
+	Set the width of the selected table column.	设置所选表格列的宽度。
+	Set theme colour slot	设置主题颜色槽位
+	Set theme palette	设置主题调色板
+	Set timer	设置计时器
+	Set to playhead	设为播放头位置
+	Set trim	设置修剪
+	Set up an AI source to create a summary slide.	请先设置 AI 来源，再创建摘要幻灯片。
+	Set up an AI source to draft a question.	请先设置 AI 来源，再起草题目。
+	Set up an AI source to draft a quiz.	请先设置 AI 来源，再起草测验。
+	Set up an AI source to draft text.	请先设置 AI 来源，再起草文字。
+	Set up an AI source to edit text.	请先设置 AI 来源，再编辑文字。
+	Set up by hand	手动设置
+	Set up the player around the course.	设置课程外围的播放器界面。
+	Set variable	设置变量
+	Set variable value	设置变量值
+	Set web source	设置网页来源
+	Set web trust	设置网页信任
+	Set word bank reuse	设置词库复用
+	Set word bank sentence	设置词库句子
+	Settings	设置
+	Setup	设置
+	Shade every other body row.	为正文隔行添加底纹。
+	Shading	底纹
+	Shadow	阴影
+	Shadow and glow around the picture.	为图片周围添加阴影和发光效果。
+	Shake	抖动
+	Shakes sideways, for a wrong answer	左右抖动，适合答错提示
+	Shallow	较浅
+	Shape	形状
+	Shape Effect	形状效果
+	Shape Fill	形状填充
+	Shape Outline	形状轮廓
+	Shape Styles	形状样式
+	Shape {name}	形状 {name}
+	Shapes	形状
+	Shapes and check marks	图形与对号
+	Share button states and triggers across every object in the selected group.	在所选编组的所有对象间共享按钮状态和触发器。
+	Share hover, down, selected, visited, and disabled states across all objects in this group	在此编组内的所有对象间共享悬停、按下、选中、已访问和禁用状态
+	Share review.html for offline comments. Earlier comments are included.	分享 review.html 以收集离线批注，其中已包含之前的批注。
+	Shared across all states — exit state editing to change	在所有状态间共享——请先退出状态编辑再更改
+	Shared with another colour; only course objects change	与其他颜色共用；仅更改课程对象
+	Sharp	尖角
+	Shift	Shift
+	Short answer	简答题
+	Short reflection	短倒影
+	Shorten the text to fit the character limit	请缩短文字以符合字符数上限
+	Shorter	更简短
+	Show	显示
+	Show (editor and player)	显示（编辑器和播放器）
+	Show Always	始终显示
+	Show Until End	显示直至结束
+	Show Video	显示视频
+	Show a picture with this answer	随此选项显示图片
+	Show all hidden objects	显示所有隐藏对象
+	Show all hidden objects on this slide	显示此幻灯片上的所有隐藏对象
+	Show as	显示方式
+	Show comments	显示批注
+	Show findings	显示检查结果
+	Show full screen	显示全屏按钮
+	Show grid	显示网格
+	Show group (editor and player)	显示编组（编辑器和播放器）
+	Show guides	显示参考线
+	Show in Media Library…	在媒体库中显示…
+	Show in folder	在文件夹中显示
+	Show in new window	在新窗口中显示
+	Show layer	显示图层
+	Show lines between scenes where a trigger jumps across	显示由触发器跨场景跳转产生的连线
+	Show navigation (Previous / Next buttons)	显示导航按钮（上一页 / 下一页）
+	Show notes as transcript	将备注显示为文字稿
+	Show objects off the slide	显示幻灯片外对象
+	Show only those needing attention	仅显示需要检查的项目
+	Show or hide draggable alignment guides.	显示或隐藏可拖动的对齐参考线。
+	Show or hide jump and link flow arrows in the Scenes panel.	在“场景”面板中显示或隐藏跳转与链接流向箭头。
+	Show or hide objects in the work area around the slide.	显示或隐藏幻灯片周围工作区内的对象。
+	Show or hide rulers along the slide canvas edges.	显示或隐藏幻灯片画布边缘的标尺。
+	Show or hide the Properties panel: object, animation, slide and course settings.	显示或隐藏“属性”面板：对象、动画、幻灯片和课程设置。
+	Show or hide the Scenes panel.	显示或隐藏“场景”面板。
+	Show or hide the Timeline panel.	显示或隐藏“时间轴”面板。
+	Show or hide the alignment grid on the slide canvas.	显示或隐藏幻灯片画布上的对齐网格。
+	Show or hide the learner playback controls on the video.	显示或隐藏视频上的学员播放控制栏。
+	Show or hide the title placeholder on this layout.	显示或隐藏此布局上的标题占位符。
+	Show playback speed	显示倍速播放
+	Show problems	显示问题
+	Show reflection	显示倒影
+	Show right/wrong states only after Submit	仅在提交后显示对错状态
+	Show rulers	显示标尺
+	Show scrollbar	显示滚动条
+	Show seekbar	显示进度条
+	Show slide menu (outline)	显示幻灯片菜单（大纲）
+	Show the choices in a new order each time.	每次显示时以不同顺序排列选项。
+	Show value	显示数值
+	Show warnings	显示警告
+	Show while this layer shows	此图层显示期间显示
+	Showing properties for the focused slide.	正在显示当前聚焦幻灯片的属性。
+	Showing {shown} of {total} comments	正在显示 {shown} / {total} 条批注
+	Shown behind the Play button before the published course starts.	在已发布课程开始播放前，显示在“播放”按钮后方。
+	Shrink	缩小
+	Shrink & turn	缩小转向
+	Shrink Font	减小字号
+	Shrink text on overflow	溢出时缩小文字
+	Shuffle Answers	随机打乱选项
+	Shuffle choices	随机打乱选项
+	Shuffled each attempt	每次尝试随机打乱
+	Side title	侧边标题
+	Signal	Signal
+	Simpler	更通俗
+	Single	单线
+	Single low-9 quote	下单引号
+	Single-answer choice question with automatic grading.	自动计分的单选题目。
+	Sink down	下沉
+	Six tiles reveal as you explore.	六个图块随探索逐一展开。
+	Size	大小
+	Size and Position	大小和位置
+	Size and Position…	大小和位置…
+	Size and position match Normal	大小和位置与正常状态一致
+	Skip	跳过
+	Skipped 1 file (reached the {max} state limit).	已跳过 1 个文件（已达 {max} 个状态上限）。
+	Skipped {n} images that changed or no longer exist.	已跳过 {n} 张已变动或已不存在的图片。
+	Skipped {skipped} files (reached the {max} state limit).	已跳过 {skipped} 个文件（已达 {max} 个状态上限）。
+	Slate	石板灰
+	Slide	幻灯片
+	Slide 1	幻灯片 1
+	Slide Layer	幻灯片图层
+	Slide Layers	幻灯片图层
+	Slide Master	幻灯片母版
+	Slide Number	幻灯片页码
+	Slide Size	幻灯片尺寸
+	Slide View	幻灯片视图
+	Slide background	幻灯片背景
+	Slide base timeline	幻灯片基础时间轴
+	Slide deleted	幻灯片已删除
+	Slide design: {group}.	幻灯片设计：{group}。
+	Slide designs	幻灯片设计
+	Slide duration	幻灯片时长
+	Slide is already at the bottom of this scene	此幻灯片已在当前场景最底部
+	Slide is already at the top of this scene	此幻灯片已在当前场景最顶部
+	Slide lengthened to {time} to fit the sound	已将幻灯片延长至 {time} 以匹配音频时长
+	Slide lengthened to {time} to fit the video	已将幻灯片延长至 {time} 以匹配视频时长
+	Slide master from this course.	来自本课程的幻灯片母版。
+	Slide masters	幻灯片母版
+	Slide masters and designs	幻灯片母版与设计
+	Slide masters have no layers.	幻灯片母版没有图层。
+	Slide masters have no question.	幻灯片母版没有题目。
+	Slide masters have no tab order.	幻灯片母版没有 Tab 键顺序。
+	Slide masters have no transition.	幻灯片母版没有过渡效果。
+	Slide menu	幻灯片菜单
+	Slide not found	找不到幻灯片
+	Slide number	幻灯片页码
+	Slide number of total	当前页码 / 总页数
+	Slide options	幻灯片选项
+	Slide player settings	幻灯片播放器设置
+	Slide properties	幻灯片属性
+	Slide size	幻灯片尺寸
+	Slide size ({ratio}) — click to change	幻灯片尺寸（{ratio}）——点击更改
+	Slide size is already at these dimensions	幻灯片尺寸已是当前数值
+	Slide size {size}	幻灯片尺寸 {size}
+	Slide size…	幻灯片尺寸…
+	Slide templates	幻灯片模板
+	Slide text	幻灯片文字
+	Slide title	幻灯片标题
+	Slide transition	幻灯片过渡
+	Slide {n} of {m}	第 {n} / {m} 张幻灯片
+	Slide {n}: {name}	幻灯片 {n}：{name}
+	Slide {slide} started.	幻灯片 {slide} 已开始。
+	Slide {title}	幻灯片 {title}
+	Slide/	幻灯片/
+	Slide: {title}	幻灯片：{title}
+	Slider	滑块
+	Slides	幻灯片
+	Slides can't be pasted as text	幻灯片无法粘贴为纯文本
+	Slides from Outline…	从大纲生成幻灯片…
+	Slides from a .pptx file.	从 .pptx 文件导入幻灯片。
+	Slides from a text or Markdown document.	从文本或 Markdown 文档生成幻灯片。
+	Slides from outline	从大纲生成幻灯片
+	Slides from outline…	从大纲生成幻灯片…
+	Slides panel	幻灯片面板
+	Slides viewed	已浏览幻灯片
+	Slides viewed (all)	已浏览幻灯片（全部）
+	Slides viewed ({count})	已浏览幻灯片（{count}）
+	Small caps	小型大写字母
+	Small changes to the course's theme.	对课程主题的细微调整。
+	Small glow	小发光
+	Snap moved and resized objects to guides and other objects.	移动和调整对象大小时，自动对齐到参考线和其他对象。
+	Snap moved and resized objects to the grid.	移动和调整对象大小时对齐到网格。
+	Snap to Grid	对齐网格
+	Snap to Guides	对齐参考线
+	Snap to center	对齐到中心
+	Snap to grid	对齐网格
+	Snap to guides	对齐参考线
+	Soft	柔
+	Soft Edges	柔化边缘
+	Soft Round	柔圆角
+	Soft blob	柔和色块
+	Soft card	柔和卡片
+	Soft edge	柔化边缘
+	Soft edge 10 px	柔化边缘 10 px
+	Soft edge 20 px	柔化边缘 20 px
+	Soft edge 4 px	柔化边缘 4 px
+	Soft edge 40 px	柔化边缘 40 px
+	Soft edge 80 px	柔化边缘 80 px
+	Soft-edge rectangle	柔边矩形
+	Solid	实线
+	Some invalid items were skipped ({count}):	已跳过 {count} 个无效项：
+	Some transcript captions were shortened or left out at the 100-hour caption limit.	由于 100 小时字幕上限，部分文字稿字幕已被缩短或省略。
+	Sort A–Z	按 A–Z 排序
+	Sort glossary	排序术语表
+	Sort glossary terms alphabetically (A–Z)	按字母顺序（A–Z）排列术语表词条
+	Sort:	排序：
+	Sound Effect	音效
+	Sounds whose channels carry the same signal become mono	左右声道信号相同的音频将转为单声道
+	Source	源
+	Source scenes:	来源场景：
+	Source variable cannot be empty	源变量不能为空
+	Space + Drag	空格 + 拖动
+	Space after	段后间距
+	Space before	段前间距
+	Space between the cell edges and the text.	单元格边缘与文字之间的间距。
+	Spacing	间距
+	Specific slide	指定幻灯片
+	Specific time (ms)	指定时间（毫秒）
+	Speech-to-text	语音转文字
+	Speech-to-text model	语音转文字模型
+	Speed	速度
+	Spelling	拼写
+	Spelling check complete.	拼写检查已完成。
+	Spelling is checked in English only. This course's language is {lang}.	仅支持检查英文拼写。本课程语言为 {lang}。
+	Spin	旋转
+	Spin & grow	旋转放大
+	Spin & shrink	旋转缩小
+	Split	拆分
+	Split Cells	拆分单元格
+	Split at playhead	在播放头处拆分
+	Split at {time}	在 {time} 处拆分
+	Split cell	拆分单元格
+	Split table cell	拆分表格单元格
+	Split the selected clip at the playhead	在播放头位置拆分所选片段
+	Split the selected merged cell back into single cells.	将选中的合并单元格拆分为单个单元格。
+	Spokes	轮辐
+	Spotlight	聚光灯
+	Spotlight Tools	聚光灯工具
+	Spotlight style	聚光灯样式
+	Square	正方形
+	Src	来源
+	Stack	堆叠
+	Standard	标准
+	Standard colours	标准颜色
+	Standard layer	标准图层
+	Star	星形
+	Start	开始
+	Start "{name}" here	从此处开始显示“{name}”
+	Start (ms)	开始（毫秒）
+	Start (seconds)	开始时间（秒）
+	Start Section	章节起始
+	Start and duration must be numbers.	开始时间和持续时间必须为数字。
+	Start angle	起点角度
+	Start at	起始于
+	Start at 0 and show until the end of the slide	从 0 秒开始并显示至幻灯片结束
+	Start from a clean slate	从零开始制作
+	Start from a template	从模板开始
+	Start over	重新开始
+	Start screen	开始界面
+	Start selected objects here	从此处开始显示所选对象
+	Start the path by itself at its start time. Off: only a trigger starts it.	在开始时间自动沿路径播放。关闭后仅由触发器启动。
+	Start this bullet here	从此处开始显示此列表项
+	Start time for {name}	{name} 的开始时间
+	Start timer	启动计时器
+	Starting camera preview…	正在启动摄像头预览…
+	Starting in {secs}…	{secs} 秒后开始…
+	Starts hidden	初始隐藏
+	Starts with a condition you edit in the Question panel.	初始带有一个条件，您可在“题目”面板中编辑。
+	State	状态
+	State '{name}' already exists	状态“{name}”已存在
+	State actions	状态操作
+	State cannot be empty	状态不能为空
+	State changes	状态变化
+	State name cannot be empty	状态名称不能为空
+	State name cannot exceed {n} characters	状态名称不能超过 {n} 个字符
+	State {name}	状态 {name}
+	State “{name}” will now react automatically	状态“{name}”现在将自动响应交互
+	States	状态
+	States from pictures can only be added to a picture object.	仅图片对象可从图片添加状态。
+	Status	完成状态
+	Stay at the end	停留在末尾
+	Stay on slide	停留在当前幻灯片
+	Step	阶梯
+	Stepped	阶梯状
+	Steps	步骤
+	Steps to reproduce	复现步骤
+	Sticker	贴纸
+	Stop	停止
+	Stop media	停止媒体
+	Stop playback	停止播放
+	Stop preview	停止预览
+	Stop publishing. Nothing is written.	停止发布，不会写入任何内容。
+	Stop timeline: back to where Play started	停止时间轴：回到开始播放的位置
+	Stopping the previous transcription… Wait for it to finish before starting another.	正在停止上一次转录… 请等待其完成后再开始新的转录。
+	Stopping the publish…	正在停止发布…
+	Storyline Project, experimental (*.story)	Storyline 项目（实验性）(*.story)
+	Straight	直线
+	Stretch	拉伸
+	Strikethrough	删除线
+	Strips	条纹
+	Stroke	描边
+	Style	样式
+	Style colour	样式颜色
+	Style text range	设置文字范围样式
+	Submit button	提交按钮
+	Submit button on question slides	在题目幻灯片上显示“提交”按钮
+	Submit question	提交题目
+	Submit results	提交成绩
+	Subscript	下标
+	Subtle	柔和
+	Subtract (-)	减 (-)
+	Suggest	建议
+	Suggest Alt Text	建议替代文字
+	Suggest a Feature…	提交功能建议…
+	Suggest a feature…	提交功能建议…
+	Suggest a new feature or improvement.	提交新功能建议或改进意见。
+	Suggest alt text…	建议替代文字…
+	Suggestions	建议
+	Summary	摘要
+	Summary Slide with AI	用 AI 生成摘要幻灯片
+	Summary text is too long (maximum 4,096 bytes). Shorten it before inserting.	摘要文字过长（上限为 4,096 字节），请缩短后再插入。
+	Superscript	上标
+	Superscript one	上标 1
+	Superscript three	上标 3
+	Superscript two	上标 2
+	Survey	问卷题
+	Suspend snapping while dragging	拖动时暂时取消吸附对齐
+	Swing Left	向左摆动
+	Swing Right	向右摆动
+	Swipe Next	滑动下一页
+	Swipe Previous	滑动上一页
+	Swipe navigation is turned off.	滑动导航已关闭。
+	Swipe to navigate	滑动导航
+	Switch between three panels.	在三个面板之间切换。
+	Switch to Feedback Layouts view to edit feedback layer layouts.	切换至反馈布局视图以编辑反馈图层布局。
+	Switch to Feedback Layouts view to edit question feedback layers.	切换至反馈布局视图以编辑题目反馈图层。
+	Switch to Feedback Layouts view to edit quiz feedback layers.	切换至反馈布局视图以编辑测验反馈图层。
+	Switch to Normal slide editing view.	切换至普通幻灯片编辑视图。
+	Switch to Slide Master view to edit shared layouts.	切换至幻灯片母版视图以编辑共享布局。
+	Switch to Slide Master view to edit shared slide layouts.	切换至幻灯片母版视图以编辑共享幻灯片布局。
+	Swivel	转动
+	Symbol	符号
+	Symbol…	符号…
+	Sync to narration	与旁白同步
+	Sync to narration…	与旁白同步…
+	Synced to narration	已与旁白同步
+	Sync…	同步…
+	System	系统
+	Tab interval	制表符间隔
+	Tab stops	制表位
+	Tab visits these in order. Drag a row, or use Move Up and Move Down.	按 Tab 键将按此顺序切换焦点。可拖动行，或使用“上移”和“下移”。
+	Tab, arrow keys	Tab 键、方向键
+	Table	表格
+	Table Style Options	表格样式选项
+	Table Styles	表格样式
+	Table Tools	表格工具
+	Table Top	平放桌面
+	Table must have at least two columns	表格至少需要包含两列
+	Table must have at least two rows	表格至少需要包含两行
+	Table style	表格样式
+	Tablet	平板
+	Tablet (Landscape)	平板（横屏）
+	Tablet (Portrait)	平板（竖屏）
+	Tabs	选项卡
+	Tabs, accordions, flip cards and more, built from layers and triggers.	基于图层和触发器构建的选项卡、折叠面板、翻转卡片等交互组件。
+	Take: {time}	录制时长：{time}
+	Takes effect the next time CourseCraft starts. Try OpenGL if the window flickers.	将在下次启动 CourseCraft 时生效。如窗口闪烁，请尝试 OpenGL。
+	Tall reflection	长倒影
+	Taped corners	胶带贴角
+	Target	目标
+	Target language (BCP 47, for example fr or pt-BR)	目标语言（BCP 47，例如 fr 或 pt-BR）
+	Target motion path cannot be empty	目标动作路径不能为空
+	Target object cannot be empty	目标对象不能为空
+	Target scene cannot be empty	目标场景不能为空
+	Target slide cannot be empty	目标幻灯片不能为空
+	Target slide no longer exists.	目标幻灯片已不存在。
+	Target state cannot be empty	目标状态不能为空
+	Targets	目标
+	Technical details (this is everything that would be shared besides your text)	技术详情（除您填写的文字外，这些即为将分享的全部内容）
+	Teeter	跷跷板
+	Tell any agent	告诉任意智能体
+	Template	模板
+	Templates	模板
+	Term	词条
+	Test	测试
+	Test connection	测试连接
+	Test course	测试课程
+	Testing course…	正在测试课程…
+	Testing…	正在测试…
+	Text	文本
+	Text (*.txt)	文本 (*.txt)
+	Text Box	文本框
+	Text Direction	文字方向
+	Text Entry	文本输入框
+	Text Fill	文本填充
+	Text Shadow	文字阴影
+	Text Styles	文字样式
+	Text and background	文字与背景
+	Text box	文本框
+	Text colour	文字颜色
+	Text content	文字内容
+	Text entry	文本输入
+	Text entry:	文本输入框：
+	Text height as a share of the slide height as it is shown, so captions grow on a big display.	文字高度占幻灯片显示高度的比例，因此在大屏幕上字幕会随之放大。
+	Text is too long (maximum 4,096 bytes). Shorten it before inserting.	文字过长（上限为 4,096 字节），请缩短后再插入。
+	Text is too long (maximum 4,096 bytes). Shorten it before replacing.	文字过长（上限为 4,096 字节），请缩短后再替换。
+	Text is too long ({count} characters, 4096 bytes maximum). Shorten the text, then click away to save it.	文字过长（{count} 个字符，上限 4096 字节）。请缩短文字后点击别处保存。
+	Text labels	文本标签
+	Text panel	文字面板
+	Text placeholder	文本占位符
+	Text shadow	文字阴影
+	Text size unit	字号单位
+	Text starts at	文字起始位置
+	Text style	文字样式
+	Text style options	文字样式选项
+	Text styles apply to text boxes	文字样式仅适用于文本框
+	Text to find	要查找的文本
+	Text value	文本值
+	Text-to-Speech…	文字转语音…
+	Text-to-speech	文字转语音
+	Text-to-speech model	文字转语音模型
+	That clip cannot hold a transcript.	该片段无法保存文字稿。
+	That clipboard payload can't be pasted	无法粘贴此剪贴板数据
+	That clipboard payload has no slide	剪贴板数据中没有幻灯片
+	That clipboard payload is not valid CourseCraft data	该剪贴板数据不是有效的 CourseCraft 数据
+	That destination is the course file itself. Choose another file.	目标位置是课程文件本身，请选择其他文件。
+	That file is used; remove its references first.	该文件正在使用中，请先移除其引用。
+	That name is reserved for a built-in variable	该名称已被内置变量保留
+	That theme pack changed on disk. Nothing was done; look at the list again.	磁盘上的该主题包已变动。未执行任何操作，请重新查看列表。
+	That theme pack is not in the folder any more.	该主题包已不在文件夹中。
+	That version no longer exists.	该历史版本已不存在。
+	That's too much text for this model ({characters} of {limit} characters).	文字超出此模型上限（共 {characters} 个字符，上限 {limit} 个）。
+	The AI reply did not contain a valid question.	AI 回复中没有包含有效题目。
+	The AI returned an empty reply.	AI 返回了空回复。
+	The LRS key and secret are stored inside the published package and can be read by anyone with access to it. Use a scoped, write-only key that can only send statements for this course, never your account or admin key.	LRS 密钥和密码会保存在发布包内，任何能访问课程包的人都可能读取。请使用权限受限的只写密钥（仅能发送本课程的语句），切勿使用账户密钥或管理员密钥。
+	The answers of this kind are edited on the slide. Switch to Slide View.	此类题型的答案需要在幻灯片上编辑，请切换至“幻灯片视图”。
+	The button has no border	该按钮没有边框
+	The caption file for this clip is missing.	此片段的字幕文件缺失。
+	The clipboard has nothing of this kind	剪贴板上没有此类内容
+	The clipboard holds text only, so it has no formatting	剪贴板仅包含纯文本，因此没有格式
+	The comment exceeds {n} bytes	批注长度超过 {n} 字节
+	The copied objects have no text to paste	所复制的对象没有可粘贴的文字
+	The course already has {n} comments	此课程已有 {n} 条批注
+	The course as a video.	将课程导出为视频。
+	The course changed. Translate again.	课程已变动，请重新翻译。
+	The course changed; translate again first	课程已变动，请先重新翻译
+	The course has already started.	课程已经开始。
+	The course has ended.	课程已结束。
+	The course has no slide master of its own, so the pack gets the standard slide designs in the course's colours.	此课程没有专属幻灯片母版，因此主题包将包含采用课程配色的标准幻灯片设计。
+	The course has not started yet.	课程尚未开始。
+	The course itself is not changed.	课程本身不会被修改。
+	The course text as XLIFF for a translator.	将课程文字导出为 XLIFF 供译者翻译。
+	The course's colours are the pack's own. A variant keeps the colours the course has when you add it.	课程当前配色即为主题包的自带配色。添加变体时，会保留课程当时的配色。
+	The course's embedded fonts.	课程内嵌入的字体。
+	The document follows the linear path. Questions are shown unanswered.	文档按线性顺序排列，题目以未作答状态显示。
+	The endpoint returned no usable description.	端点未返回可用的描述。
+	The endpoint returned the wrong kind of answer.	端点返回了错误类型的回复。
+	The export follows the linear path. Questions are shown unanswered.	导出按线性顺序播放，题目以未作答状态显示。
+	The file could not be read.	无法读取该文件。
+	The file could not be read: {error}	无法读取该文件：{error}
+	The file could not be written.	无法写入该文件。
+	The file is damaged or cannot be read: {detail}	文件已损坏或无法读取：{detail}
+	The file is missing.	文件缺失。
+	The file is not UTF-8 or UTF-16 text	该文件不是 UTF-8 或 UTF-16 文本
+	The file is too big to be a theme pack.	此文件过大，不是有效的主题包。
+	The focused layer stays visible	保持当前聚焦图层可见
+	The image file is missing.	图片文件缺失。
+	The licence for {family} requires the full font.	{family} 的许可证要求嵌入完整字体。
+	The menu column needs the player bar and the slide menu: turn them on below.	菜单栏需要同时开启播放器控制栏和幻灯片菜单：请在下方开启。
+	The menu column needs the player bar and the slide menu: turn them on in Player settings.	菜单栏需要同时开启播放器控制栏和幻灯片菜单：请在“播放器设置”中开启。
+	The menu stays open at the left and the slide sits beside it. The bar has no menu button. Phones and small windows use the classic layout.	菜单常驻左侧，幻灯片紧邻右侧，控制栏不再显示菜单按钮。手机和小窗口仍使用经典布局。
+	The new picture has another shape. Drag the box to choose the part that fills the frame, or keep the whole picture and change the frame's shape.	新图片的比例不同。拖动方框选择要填满画框的区域，或保留整张图片并调整画框形状。
+	The object stays until the end of the slide, so it has no set duration	该对象会一直显示到幻灯片结束，因此没有固定持续时间
+	The object that asks the question cannot also be used as an answer.	提问对象不能同时用作选项。
+	The pack has a problem that stops it being used: {detail}	此主题包存在问题，无法使用：{detail}
+	The pack's description cannot be used: {detail}	此主题包的描述无法使用：{detail}
+	The pack's own colours	主题包自带配色
+	The path '{src}' used by object {object} can't be included in a published package.	对象 {object} 使用的路径“{src}”无法包含在发布包中。
+	The picture has no border	此图片没有边框
+	The picture has no style	此图片没有样式
+	The picture is gone; nothing was replaced	原图片已不存在，未进行替换
+	The player bar shows Submit in place of Previous and Next until the question is answered. It grades the question and runs the triggers set to When the user submits. Slides can turn it on or off.	在题目作答前，播放器控制栏会显示“提交”按钮代替“上一页”和“下一页”。点击后会为题目评分，并运行设为“用户提交时”的触发器。单张幻灯片可单独开启或关闭此项。
+	The player uses Accent 1 from the theme	播放器使用主题中的强调色 1
+	The playhead is in a removed part	播放头正处于已删除部分中
+	The playhead is too close to another mark at {edge}	播放头距离 {edge} 处的另一标记过近
+	The question is graded by a condition. Edit it in the Question panel after converting.	此题目按条件计分。转换后可在“题目”面板中编辑条件。
+	The question prompt overlaps "{name}". Move it or remove it.	题干与“{name}”重叠，请移动或移除它。
+	The reply was shortened to fit the maximum length.	回复已缩短以符合最大长度限制。
+	The rotations differ. The first object's is shown.	各对象旋转角度不同，此处仅显示第一个对象的角度。
+	The sample course: every feature in one short module	完整示例课程：在一个小模块中体验全部功能
+	The seekbar shows progress, but learners can't move it.	进度条仅显示进度，学员无法拖动。
+	The selected clip has no media file.	所选片段没有媒体文件。
+	The selected clip is no longer on this slide.	所选片段已不在此幻灯片上。
+	The selected font weight could not be added to the course	无法将所选字体字重添加到课程中
+	The selected icon has no such style	所选图标没有此样式
+	The selected object is no longer on this slide.	所选对象已不在此幻灯片上。
+	The selected part is too short to remove	所选部分过短，无法移除
+	The selected script is empty.	所选文稿为空。
+	The selected text box is empty.	所选文本框为空。
+	The selection is not in a group	所选对象不在组内
+	The server didn't return audio.	服务器未返回音频。
+	The server didn't return timed captions.	服务器未返回带时间轴的字幕。
+	The slide fills the player. The menu opens over it from the bar's menu button.	幻灯片铺满整个播放器，点击控制栏的菜单按钮可在其上方展开菜单。
+	The template “{name}”, which cannot work outside this course	模板“{name}”，无法脱离本课程独立使用
+	The text has no highlight.	该文字没有突出显示。
+	The transcript has too many words to save. The previous transcript was kept.	文字稿字数过多，无法保存，已保留先前的文字稿。
+	The transcript is too large to save (over 4 MB). The previous transcript was kept.	文字稿体积过大（超过 4 MB），无法保存，已保留先前的文字稿。
+	The trigger changed or was removed while the editor was open, so it was not saved. Open it again to edit it.	编辑器打开期间触发器已被修改或移除，因此未保存。请重新打开再编辑。
+	The word-timing helper can align a script. Download a transcription model for audio-only transcription.	词语时间戳助手可用于文稿对齐。如需纯音频转录，请下载转录模型。
+	The word-timing helper is included, so word times are sharpened automatically.	已包含词语时间戳助手，词语时间点会自动校准。
+	Theme	主题
+	Theme Fonts	主题字体
+	Theme Options	主题选项
+	Theme colour	主题颜色
+	Theme colours	主题颜色
+	Theme fonts…	主题字体…
+	Theme pack	主题包
+	Theme pack (*.cctheme)	主题包 (*.cctheme)
+	Theme pack applied: {name}	已应用主题包：{name}
+	Theme pack exported	已导出主题包
+	Theme pack files cannot be opened or saved here	此处无法打开或保存主题包文件
+	Theme pack problem	主题包问题
+	Theme pack saved	主题包已保存
+	Theme packs	主题包
+	Theme settings	主题设置
+	Theme {name}	主题 {name}
+	Themes	主题
+	Theme…	主题…
+	There is no exported file to show.	没有可显示的导出文件。
+	These feedback files are too large to import	这些反馈文件过大，无法导入
+	These feedback files are too large to import at {file}	位于 {file} 的反馈文件过大，无法导入
+	These files in {name} were changed by another app or computer: {list}. Overwrite them with what you have here, or keep both by saving a copy.	{name} 中的以下文件已被其他应用或电脑修改：{list}。您可以用当前内容覆盖它们，或保存副本以保留两份。
+	These slides use their own setting: {slides}	以下幻灯片使用各自单独的设置：{slides}
+	These tools can work on the open course while this app is running.	只要此应用保持运行，这些工具就可以操作当前打开的课程。
+	Thick	粗线
+	Thick dark mat	深色厚卡纸
+	Thickness	粗细
+	Thin	极细
+	Third item	第三项
+	This SVG has text, which CourseCraft draws only as shapes. Convert text to outlines in your drawing app.	此 SVG 包含文字，而 CourseCraft 仅支持绘制图形。请在绘图软件中将文字转为轮廓。
+	This build can't find its own location, so see docs/cli.md to connect.	此版本无法定位自身位置，请参阅 docs/cli.md 了解连接方法。
+	This build doesn't include the player. Run cargo xtask build-player and rebuild.	此版本不包含播放器。请运行 cargo xtask build-player 后重新构建。
+	This build has no translations yet, so the interface is in English.	此版本尚无翻译，因此界面以英文显示。
+	This built-in style already has its default look	此内置样式已是默认外观
+	This clip already has as many split points as allowed	此片段已达到拆分点数量上限
+	This clip changed since the editor opened. Your edits are kept here; close the editor and reopen it to save them.	自编辑器打开以来，此片段已被修改。您的编辑仍保留在此处；请关闭编辑器后重新打开以保存。
+	This clip has removed parts. Applying edits makes those cuts permanent in the new file; the result matches what the timeline showed.	此片段包含已删除的部分。应用编辑会将这些删减永久写入新文件，结果与时间轴显示一致。
+	This comment is on a deleted slide	此批注位于已删除的幻灯片上
+	This computer	本机
+	This course cannot be previewed because it has validation errors:	此课程存在校验错误，无法预览：
+	This course has no graded questions or results slide.	此课程没有计分题或结果幻灯片。
+	This course has no masters	此课程没有母版
+	This course has no text to translate	此课程没有可翻译的文字
+	This course has no text to translate.	此课程没有可翻译的文字。
+	This course never reports a result to the LMS: add a Finish button on the last slide	此课程从未向 LMS 上报结果：请在最后一张幻灯片上添加“完成”按钮
+	This design has no place for some of the content	此设计无法容纳部分内容
+	This effect can't come from this side	此效果不能从该方向进入或退出
+	This entry has no file to save	此条目没有可保存的文件
+	This file changed since you opened it	此文件自您打开后已被修改
+	This file is kept with its media asset.	此文件与其媒体资源一同保留。
+	This file is not a theme pack.	此文件不是主题包。
+	This folder changed since you opened it	此文件夹自您打开后已被修改
+	This folder has no index.html. Choose which HTML file to open:	此文件夹中没有 index.html。请选择要打开的 HTML 文件：
+	This icon has no such style	此图标没有该样式
+	This is a theme pack, not a course. Open it from Design, Themes, Open theme pack.	这是一个主题包，而非课程。请在“设计 › 主题 › 打开主题包”中打开。
+	This is the end of the preview	预览已结束
+	This layer	当前图层
+	This layer (owner)	当前图层（所属图层）
+	This layer has no text box	此图层没有文本框
+	This look has a problem that stops it being saved as a pack.	此外观存在问题，无法保存为主题包。
+	This object already has the maximum of {max} states. Skipped 1 file.	此对象已达到 {max} 个状态上限。已跳过 1 个文件。
+	This object already has the maximum of {max} states. Skipped {skipped} files.	此对象已达到 {max} 个状态上限。已跳过 {skipped} 个文件。
+	This object already has the maximum of {n} states.	此对象已达到 {n} 个状态上限。
+	This object isn't in a group	此对象不在编组内
+	This pack has no slide designs.	此主题包没有幻灯片设计。
+	This pack is already in your theme packs	此主题包已在“我的主题包”中
+	This part is already removed; Restore it instead	此部分已被移除，请改用“恢复”
+	This question is not graded	此题目不计分
+	This question is not scored	此题目不计分
+	This scene	当前场景
+	This section is not available here yet	此部分目前在此处不可用
+	This sends images and nearby slide text to the AI endpoint.	这会将图片及附近的幻灯片文字发送至 AI 端点。
+	This sends {images} and nearby slide text to {destination}.	这会将{images}及附近的幻灯片文字发送至 {destination}。
+	This sends {images} and nearby slide text to {host}, on this computer.	这会将{images}及附近的幻灯片文字发送至本机上的 {host}。
+	This sends {images} and nearby slide text to {host}.	这会将{images}及附近的幻灯片文字发送至 {host}。
+	This slide	此幻灯片
+	This slide already has a question	此幻灯片已有题目
+	This slide draws questions from a bank	此幻灯片从题库抽题
+	This slide draws questions from a bank. Edit the draw in Properties.	此幻灯片从题库抽题，请在“属性”面板中编辑抽题设置。
+	This slide has no master	此幻灯片没有母版
+	This slide has no picture to use.	此幻灯片上没有可用的图片。
+	This slide has no question	此幻灯片没有题目
+	This slide has no question. Insert one from the toolbar.	此幻灯片没有题目，请从工具栏插入一道题目。
+	This slide has no text entry to use.	此幻灯片上没有可用的文本输入框。
+	This slide has no text to generate a question from.	这张幻灯片没有可用于生成题目的文字。
+	This slide is already the start slide of its scene	此幻灯片已是所在场景的起始幻灯片
+	This slide's master does not exist	此幻灯片的母版不存在
+	This slot already uses its automatic colour	此槽位已使用自动颜色
+	This slot requires a colour	此槽位必须设置颜色
+	This spotlight is not linked to any object	此聚光灯未关联任何对象
+	This state will no longer change automatically.	此状态将不再自动切换。
+	This tab is being built. Its commands are in the menu bar for now.	此选项卡正在建设中，其命令目前位于菜单栏中。
+	This theme pack holds too many slide designs or templates.	此主题包包含过多幻灯片设计或模板。
+	This theme pack is not available.	此主题包不可用。
+	This theme pack needs a newer version of CourseCraft.	此主题包需要更新版本的 CourseCraft。
+	This timeline has no cue points	此时间轴上没有提示点
+	This version of the app does not carry the pack's fonts, so its text shows in Inter.	此版本应用未携带该主题包的字体，因此文字将以 Inter 字体显示。
+	This video has no audio track.	此视频没有音轨。
+	Three cards	三卡片
+	Three cards that turn over when clicked.	三张点击后可翻转的卡片。
+	Three choices show feedback.	三个选项分别展示对应反馈。
+	Three quarters	四分之三
+	Three sample courses to explore	三门示例课程供您体验
+	Three steps	三步骤
+	Through your AI settings.	通过您的 AI 设置完成。
+	Tick at least one drag item.	请至少勾选一个拖动项。
+	Tick at least one row with a suggestion	请至少勾选一项带有建议的内容
+	Tick at least one suggestion to apply.	请至少勾选一条要应用的建议。
+	Tick at least two objects as answers.	请至少勾选两个对象作为选项。
+	Tick at most 20 drag items.	最多可勾选 20 个拖动项。
+	Tick at most 20 objects as answers.	最多可勾选 20 个对象作为选项。
+	Tick objects that can be answers.	勾选可作为选项的对象。
+	Tick objects that can be drag items.	勾选可作为拖动项的对象。
+	Tick the drag items and choose the target each belongs on.	勾选拖动项，并为每项选择对应的目标。
+	Tick the objects that are answers, then mark the correct one.	勾选作为选项的对象，然后标记正确答案。
+	Tile	平铺
+	Time (ms)	时间（毫秒）
+	Timeline	时间轴
+	Timeline ends	时间轴结束
+	Timeline reaches	时间轴到达
+	Timeline starts	时间轴开始
+	Timer	计时器
+	Timer ends	计时器结束
+	Timers	计时器
+	Timing	时间设置
+	Timing…	时间设置…
+	Title	标题
+	Title and content	标题和内容
+	Title and subtitle centred on the slide.	标题和副标题居中显示在幻灯片上。
+	Title placeholder	标题占位符
+	Titles	标题
+	To state	目标状态
+	Toggle	切换
+	Toggle a bulleted list on the selected paragraphs.	为所选段落开启或关闭项目符号列表。
+	Toggle a line through the middle of the selected text.	为所选文字添加或取消删除线。
+	Toggle a numbered list on the selected paragraphs.	为所选段落开启或关闭编号列表。
+	Toggle an underline on the selected text.	为所选文字添加或取消下划线。
+	Toggle button group	切换按钮组
+	Toggle italic formatting on the selected text.	为所选文字添加或取消斜体格式。
+	Too large to send.	文件过大，无法发送。
+	Too many bullets to sync.	列表项过多，无法同步。
+	Too many cues (maximum {max}).	字幕条数过多（上限 {max} 条）。
+	Too many feedback files: at most {n} at once	反馈文件过多：一次最多导入 {n} 个
+	Too many theme packs have this name.	使用此名称的主题包过多。
+	Tools	工具
+	Top	上
+	Top Border	上框线
+	Top left	左上
+	Top left corner	左上角
+	Top right	右上
+	Torn paper	撕纸边
+	Total row	汇总行
+	Total {size}	总计 {size}
+	Tracking	跟踪
+	Trademark	商标
+	Transcribe	转录
+	Transcribe an audio or video clip on this slide first.	请先转录此幻灯片上的音频或视频片段。
+	Transcribe…	转录…
+	Transcribing on this computer…	正在本机转录…
+	Transcribing…	正在转录…
+	Transcript	文字稿
+	Transcript saved for “{src}” ({words} words).	已为“{src}”保存文字稿（{words} 字）。
+	Transcription	转录
+	Transcription failed: 	转录失败：
+	Transcription failed: {detail}	转录失败：{detail}
+	Transcription needs the desktop app	转录功能需要使用桌面版应用
+	Transition	过渡
+	Transition to This Slide	此幻灯片过渡
+	Transitions	过渡
+	Translate	翻译
+	Translate to	翻译为
+	Translate with AI…	用 AI 翻译…
+	Translation	翻译
+	Translation (XLIFF)…	翻译 (XLIFF)…
+	Translation file saved	已保存翻译文件
+	Transparency	透明度
+	Triangle	三角形
+	Trigger	触发器
+	Trigger summary	触发器摘要
+	Trigger {num} never ran: an earlier trigger left the slide.	触发器 {num} 未运行：前面的触发器已跳转离开此幻灯片。
+	Trigger {num} ran: {action}.	触发器 {num} 已运行：{action}。
+	Trigger {num} was skipped: trigger is disabled.	触发器 {num} 已跳过：触发器已禁用。
+	Trigger {num} was skipped: {detail}.	触发器 {num} 已跳过：{detail}。
+	Trigger {num} was skipped: {object} is in state {state}.	触发器 {num} 已跳过：{object} 当前处于“{state}”状态。
+	Trigger {n}	触发器 {n}
+	Triggers	触发器
+	Triggers can't be pasted as text	触发器无法粘贴为纯文本
+	Triggers of the template “{name}” that reach outside its slide	模板“{name}”中指向该幻灯片之外的触发器
+	Triggers on layer {name}	图层 {name} 上的触发器
+	Triggers on this slide	此幻灯片上的触发器
+	Triggers on “{name}”	“{name}”上的触发器
+	Triggers only	仅触发器
+	Trim end	修剪结束点
+	Trim end, {time}	修剪结束点，{time}
+	Trim start	修剪开始点
+	Trim start, {time}	修剪开始点，{time}
+	Trim to selection	修剪为选中部分
+	Trim, cut, crop or adjust the video's audio.	修剪、剪切、裁剪视频或调整视频音量。
+	Trim, cut, fade, adjust volume or insert silence.	修剪、剪切、淡入淡出、调整音量或插入静音。
+	True	真
+	True / False	判断题
+	True / False questions must have 2 choices.	判断题必须包含 2 个选项。
+	True / false	判断题
+	True/false	布尔值
+	Trust this content	信任此内容
+	Try Again	再试一次
+	Try Again layer	再试一次图层
+	Try again	再试一次
+	Turn	转向
+	Turn "Show seekbar" on to use this	开启“显示进度条”后可用
+	Turn on	开启
+	Turn on Docked Panels first	请先开启“停靠面板”
+	Turn the player bar on to use this	开启播放器控制栏后可用
+	Turn this slide into a graded question. Your objects stay where they are.	将此幻灯片转为计分题，原有对象保持原位。
+	Turn this slide's own objects into a graded question.	将此幻灯片上的现有对象转换为计分题。
+	Turquoise	青绿色
+	Two cards	双卡片
+	Two columns	双栏
+	Two or more items use {target}, but only one item can stay on a target. Turn off One per target or give each item its own target.	有两个或多个项目共用 {target}，但每个目标只能保留一项。请关闭“每个目标限放一项”，或为每项指定单独的目标。
+	Two quick beats, for a call to action	快速跳动两下，适合引导点击
+	Two-option statement evaluated as true or false.	判断正误的双选项陈述题。
+	Type	类型
+	Type %Name% in master text, such as %Slide.Reference% in a footer; each slide shows its own value.	在母版文字中输入 %Name%（如在页脚输入 %Slide.Reference%），每张幻灯片会自动显示各自的值。
+	Type a message first	请先输入消息
+	Type a name for the group	请输入组名称
+	Type a number of seconds in each field	请在每个输入框中输入秒数
+	Type a replacement	输入替换词
+	Type at least one accepted answer.	请至少输入一个可接受的答案。
+	Type at most 50 accepted answers.	最多可输入 50 个可接受的答案。
+	Type cover	纯字封面
+	Type some text first.	请先输入一些文字。
+	Type the words to speak	输入要朗读的文字
+	Type the words to speak first	请先输入要朗读的文字
+	Type the words to speak.	请输入要朗读的文字。
+	Typography	文字排版
+	URL	URL
+	Underline	下划线
+	Undo	撤销
+	Undo History…	撤销历史…
+	Unfilled placeholders are never shown to learners, so removing them is optional.	未填写的占位符不会向学员显示，因此可选择不删除。
+	Unfilled placeholders are never shown to learners, so removing them is optional. Click the border to select, or right-click to delete.	未填写的占位符不会向学员显示，因此可选择不删除。点击边框即可选中，或右键删除。
+	Ungraded multi-line written survey response.	不计分的多行文字问卷题。
+	Ungraded single-line text survey response.	不计分的单行文本问卷题。
+	Ungraded survey scale across multiple statements.	针对多项陈述的不计分评分量表。
+	Ungroup	取消编组
+	Unicode symbols	Unicode 符号
+	Units	单位
+	Unknown	未知
+	Unknown effect	未知效果
+	Unknown reviewer	未知审阅人
+	Unlimited	不限次数
+	Unlink	取消关联
+	Unlink this spotlight from its target objects so it stands alone.	取消此聚光灯与目标对象的关联，使其独立显示。
+	Unlock	解除锁定
+	Unlock all locked objects on this slide	解除此幻灯片上所有已锁定对象的锁定
+	Unlock all objects	解除所有对象锁定
+	Unlock group	解除编组锁定
+	Unlock the clip to cut it	请先解除片段锁定再剪切
+	Unlock the clip to restore it	请先解除片段锁定再恢复
+	Unlock the object first	请先解除对象锁定
+	Unlock the object to delete it	请先解除对象锁定再删除
+	Unreachable: nothing leads to this slide	无法到达：没有任何路径指向此幻灯片
+	Until end of slide	直至幻灯片结束
+	Until slide end	直至幻灯片结束
+	Untitled course	未命名课程
+	Untitled slide	未命名幻灯片
+	Unzip and upload the folder to any web server. Results are not reported to an LMS.	解压并将文件夹上传到任意 Web 服务器，结果不会上报给 LMS。
+	Unzip the review copy and keep the media folder beside review.html.	解压审阅包，并保持 media 文件夹与 review.html 位于同一目录。
+	Up arrow	向上箭头
+	Update accepted answer	更新可接受答案
+	Update comment	更新批注
+	Update drag item	更新拖动项
+	Update group	更新编组
+	Update hotspot region	更新热区
+	Update master	更新母版
+	Update match pair	更新配对项
+	Update motion path	更新动作路径
+	Update numeric answer	更新数值答案
+	Update state	更新状态
+	Update state item	更新状态项
+	Update style from selection	根据所选内容更新样式
+	Update text style	更新文字样式
+	Update trigger	更新触发器
+	Update word bank blank	更新词库填空
+	Update word bank word	更新词库词语
+	Updated {n} images.	已更新 {n} 张图片。
+	Updates	更新
+	Upload the folder to any web server. Results are not reported to an LMS.	将文件夹上传到任意 Web 服务器，结果不会上报给 LMS。
+	Upload this zip to your LMS as a new course.	将此 zip 包作为新课程上传到您的 LMS。
+	Upload this zip to your LMS, or host it and launch it with your LRS details.	将此 zip 包上传到您的 LMS，或自行托管并携带 LRS 信息启动。
+	Use	使用
+	Use #RRGGBB	使用 #RRGGBB 格式
+	Use CPU for speech models	使用 CPU 运行语音模型
+	Use Destination Theme	使用目标主题
+	Use a rectangular cutout around each target object.	在每个目标对象周围使用矩形镂空。
+	Use a rounded rectangular cutout around each target object.	在每个目标对象周围使用圆角矩形镂空。
+	Use a tag such as en, fr or pt-BR.	请使用如 en、fr 或 pt-BR 的语言标签。
+	Use a tag such as fr, en-GB or pt-BR.	请使用如 fr、en-GB 或 pt-BR 的语言标签。
+	Use a text box for an answer	请使用文本框作为选项
+	Use an elliptical cutout around each target object.	在每个目标对象周围使用椭圆镂空。
+	Use as bullet	用作项目符号
+	Use as default for new courses	设为新建课程的默认尺寸
+	Use at most 50 credit lines	致谢信息最多 50 行
+	Use course player settings on every slide	在每张幻灯片上使用课程播放器设置
+	Use m:ss.t	使用 m:ss.t 格式
+	Use on all slides	应用到所有幻灯片
+	Use only letters, numbers, '_' or '-'	仅可使用字母、数字、“_”或“-”
+	Use player font	使用播放器字体
+	Use recording	使用录音
+	Use rounded strokes for the selected icon.	为所选图标使用圆角描边样式。
+	Use text box…	使用文本框…
+	Use text box… (add one first)	使用文本框…（请先添加一个）
+	Use the dark editor appearance.	使用深色编辑器外观。
+	Use the filled style for the selected icon.	为所选图标使用填充样式。
+	Use the light editor appearance.	使用浅色编辑器外观。
+	Use the outlined style for the selected icon.	为所选图标使用轮廓样式。
+	Use the ribbon tabs above: Insert to add text, shapes, media, buttons and questions, and Home to style them.	使用上方功能区选项卡：在“插入”中添加文字、形状、媒体、按钮和题目，在“主页”中设置样式。
+	Use the title on the slide	使用幻灯片上的标题
+	Use theme	使用主题
+	Use theme accent	使用主题强调色
+	Use these captions	使用这些字幕
+	Used as your name on replies in the Comments panel.	用于在“批注”面板中回复时显示您的姓名。
+	Used by	使用位置
+	Used by screen readers. For example en, fr or pt-BR.	供屏幕阅读器使用，例如 en、fr 或 pt-BR。
+	Used by triggers, conditions or objects; remove those uses to change its type	正被触发器、条件或对象使用；请先移除这些引用再更改类型
+	Used {n} times by triggers, conditions or objects; remove those uses first	正被触发器、条件或对象使用 {n} 次；请先移除这些引用
+	User clicks	用户点击
+	User clicks outside of	用户点击外部区域
+	User double-clicks	用户双击
+	User hovers over	用户悬停
+	User selects a choice	用户选择选项
+	User stops hovering	用户移出悬停
+	User submits	用户提交
+	Uses	使用次数
+	VAlign	垂直对齐
+	VP9 (WebM)	VP9 (WebM)
+	Value	值
+	Value 	值 
+	Variable	变量
+	Variable changes	变量变化
+	Variable name cannot be empty	变量名称不能为空
+	Variable name must be 128 characters or fewer	变量名称不能超过 128 个字符
+	Variable {name}	变量 {name}
+	Variables	变量
+	Variables you create for this course	您为此课程创建的变量
+	Variant 1	变体 1
+	Variant name	变体名称
+	Variant {n}	变体 {n}
+	Veil	遮罩
+	Veil Color	遮罩颜色
+	Version History…	版本历史…
+	Version history…	版本历史…
+	Versions to keep	保留版本数
+	Vert 270	旋转 270°
+	Vert 90	旋转 90°
+	Vertical	垂直
+	Vertical align	垂直对齐
+	Video	视频
+	Video (*.mp4, *.webm, *.mov, *.m4v)	视频 (*.mp4, *.webm, *.mov, *.m4v)
+	Video (MP4)	视频 (MP4)
+	Video (MP4)…	视频 (MP4)…
+	Video Controls	视频控制栏
+	Video Editor	视频编辑器
+	Video Options	视频选项
+	Video Tools	视频工具
+	Video cannot be empty	视频不能为空
+	Video cue reached	到达视频提示点
+	Video editing needs the desktop app	编辑视频需要使用桌面版应用
+	Video editor	视频编辑器
+	Video edits saved	视频编辑已保存
+	Video edits saved. 1 cue point was in a removed part and was deleted.	视频编辑已保存。有 1 个提示点位于已删除部分中，已被删除。
+	Video edits saved. {n} cue points were in removed parts and were deleted.	视频编辑已保存。有 {n} 个提示点位于已删除部分中，已被删除。
+	Video encoding error: {msg}	视频编码错误：{msg}
+	Video exceeds the maximum editable duration.	视频超出可编辑的最大时长。
+	Video export stopped unexpectedly.	视频导出意外中断。
+	Video file not found in the media library	媒体库中找不到该视频文件
+	Video file not found in the media library.	媒体库中找不到该视频文件。
+	Video from File…	从文件插入视频…
+	Video from Website…	从网站插入视频…
+	Video has zero duration.	视频时长为零。
+	Video options…	视频选项…
+	Video re-encoding needs the desktop app or the CLI	重新编码视频需要使用桌面版应用或 CLI
+	Videos	视频
+	Video…	视频…
+	View	视图
+	View & canvas	视图与画布
+	View and edit course and built-in variables.	查看和编辑课程变量与内置变量。
+	View or manage the objects highlighted by this spotlight.	查看或管理此聚光灯所突出显示的对象。
+	View the list of keyboard shortcuts.	查看键盘快捷键列表。
+	View version and licence details for CourseCraft.	查看 CourseCraft 的版本和许可证信息。
+	Views	视图
+	Visited link	已访问链接
+	Voice	语音
+	Voice source	语音来源
+	Vol	音量
+	Volume	音量
+	Vulkan	Vulkan
+	Wait	等待
+	Wait for publishing to finish	请等待发布完成
+	Wait for the AI reply to finish	请等待 AI 回复完成
+	Wait for the audio to finish first	请先等待音频播放完毕
+	Wait for the cancelled transcription to stop first	请先等待已取消的转录停止
+	Wait for the current agent check to finish	请等待当前智能体检查完成
+	Wait for the current transcription to finish or cancel it first	请先等待当前转录完成或取消转录
+	Wait for translation to finish	请等待翻译完成
+	Warm paper	暖色纸张
+	Warnings about this pack	关于此主题包的警告
+	Washes with gold and back	泛起金光再恢复
+	Wavy	波浪线
+	Web	Web
+	Web (any website, no LMS)	Web（任意网站，无 LMS）
+	Web Object	网页对象
+	Web address	网址
+	Web objects on “{name}”	“{name}”上的网页对象
+	Web object…	网页对象…
+	Web packages do not report completion to an LMS.	Web 课程包不会向 LMS 上报完成情况。
+	WebP	WebP
+	WebP keeps transparency	WebP 支持保留透明背景
+	Webcam recording needs the desktop app	摄像头录制需要使用桌面版应用
+	Webcam video added	已添加摄像头视频
+	Weight	粗细
+	Welcome Screen	欢迎界面
+	Welcome screen	欢迎界面
+	What CourseCraft sends to the LMS when the learner finishes. Match what your LMS expects.	学员完成课程时 CourseCraft 发送给 LMS 的状态，请与您的 LMS 要求保持一致。
+	What a screen-reader user hears for this area. Label some incorrect areas too.	屏幕阅读器用户在此区域听到的内容。建议也为部分错误区域添加标签。
+	What happened?	发生了什么问题？
+	What should the summary cover?	摘要需要涵盖哪些内容？
+	What should this text say?	这段文字要写什么内容？
+	What will be graded	计分方式
+	What will happen	将产生的更改
+	Wheel	轮子
+	When	触发时机
+	When a variable is true	变量为真时
+	When its timeline ends	自身时间轴结束时
+	When off, any marker inside a correct area counts as correct.	关闭时，落在任意正确区域内的标记均判为正确。
+	When revisiting	再次访问时
+	When shown again	再次显示时
+	When started again	再次开始时
+	When the timeline ends	时间轴结束时
+	When {event}	当{event}时
+	When {event}.	当{event}时。
+	Where the course goes when this feedback has finished	此反馈播放完毕后课程的跳转目标
+	Where this colour sits along the gradient	此颜色在渐变中的位置
+	Which slides the learner can open from the slide menu. Next is set by "Next unlocks".	控制学员可以从幻灯片菜单中打开哪些幻灯片。“下一页”由“‘下一页’解锁时机”控制。
+	While this layer shows	此图层显示期间
+	Whisper models need the word-timing helper (wav2vec2). Download it in Preferences › Transcription to use them.	Whisper 模型需要词语时间戳助手 (wav2vec2)。请在“首选项 › 转录”中下载后再使用。
+	White	白色
+	White border	白色边框
+	Whole course	整个课程
+	Whole seconds left on this slide's timer	此幻灯片计时器剩余的整秒数
+	Whole table: click an edge to add or remove it	整个表格：点击框线即可添加或移除
+	Whole word	全字匹配
+	Why?	原因？
+	Why? (F4)	原因？(F4)
+	Wide	宽
+	Width	宽度
+	Width must be 100 to 7680 px and height 100 to 4320 px.	宽度须在 100 至 7680 px 之间，高度须在 100 至 4320 px 之间。
+	Wipe in	擦除进入
+	Wipe out	擦除退出
+	Won't fix	暂不处理
+	Word	词语
+	Word (.docx)	Word (.docx)
+	Word bank	选词填空
+	Word ends before the selected object starts	该词语在所选对象开始前即已结束
+	Word for review…	导出 Word 供审阅…
+	Word is before the object starts	该词语位于对象开始之前
+	Word-timing helper	词语时间戳助手
+	Word-timing helper (wav2vec2)	词语时间戳助手 (wav2vec2)
+	Words can be reused	允许重复使用词语
+	Working…	正在处理…
+	Workplace Safety Basics	职场安全基础
+	Works in almost every LMS. Choose this if you're not sure.	几乎兼容所有 LMS。如果不确定，请选择此项。
+	Workspace	工作区
+	Wrap	自动换行
+	Wrap Text	自动换行
+	Wrap text	自动换行
+	Wrap text inside the box width. Turning this on converts point text to a fixed-width text box.	在文本框宽度内自动换行。开启后会将自由宽度的文字转为固定宽度文本框。
+	Write	写作
+	Write a reply	写回复
+	Write a reply first	请先填写回复
+	Write each blank's correct word between braces.	将每个填空的正确词语写在花括号内。
+	Writing	写作
+	Writing package…	正在写入课程包…
+	XLIFF Translation (*.xlf)	XLIFF 翻译 (*.xlf)
+	XLIFF Translation (*.xlf, *.xliff)	XLIFF 翻译 (*.xlf, *.xliff)
+	Yellow	黄色
+	Yen	日元符号
+	Yes	是
+	You	您
+	You already have a pack named “{name}”	您已有名称为“{name}”的主题包
+	You can't edit while the file saves.	文件保存期间无法编辑。
+	You clicked Next.	您点击了“下一页”。
+	You clicked Previous.	您点击了“上一页”。
+	You clicked Submit.	您点击了“提交”。
+	You clicked outside of {name}.	您点击了 {name} 之外的区域。
+	You clicked {name}	您点击了 {name}
+	You clicked {name}.	您点击了 {name}。
+	You double-clicked {name}	您双击了 {name}
+	You double-clicked {name}.	您双击了 {name}。
+	You have no theme packs yet. Open a pack file, or save the course's theme as a pack.	您还没有主题包。请打开主题包文件，或将当前课程的主题保存为主题包。
+	You hovered over {name}	您悬停在了 {name} 上
+	You hovered over {name}.	您悬停在了 {name} 上。
+	You navigated to {slide}.	您导航到了 {slide}。
+	You pressed {key}.	您按下了 {key}。
+	You pressed {key}: the focused control handled the key.	您按下了 {key}：当前聚焦的控件已处理该按键。
+	You pressed {key}: {name} handled the key.	您按下了 {key}：{name} 已处理该按键。
+	You stopped hovering over {name}	您移出了 {name} 的悬停区域
+	You stopped hovering over {name}.	您移出了 {name} 的悬停区域。
+	You swiped to Next.	您滑动到了“下一页”。
+	You swiped to Previous.	您滑动到了“上一页”。
+	Your changes will be lost if you don't save them.	如果不保存，您的更改将会丢失。
+	Your name	您的姓名
+	Your slides live here. Right-click a slide for more options.	您的幻灯片都在这里。右键单击幻灯片可查看更多选项。
+	Your templates	您的模板
+	Zip archive (*.zip)	Zip 压缩包 (*.zip)
+	Zoom	缩放
+	Zoom 100%	缩放 100%
+	Zoom In	放大
+	Zoom Out	缩小
+	Zoom Picture	点击放大
+	Zoom in	放大
+	Zoom in / out	放大 / 缩小
+	Zoom in on the slide canvas.	放大幻灯片画布。
+	Zoom level	缩放比例
+	Zoom out	缩小
+	Zoom out on the slide canvas.	缩小幻灯片画布。
+	Zoom the slide canvas to fit inside the editor window.	缩放幻灯片画布以适应编辑器窗口。
+	Zoom to fit	缩放到适合窗口
+	Zoom {pct}	缩放 {pct}
+	[Logo]	[徽标]
+	a random number (not allowed in a condition)	随机数（条件中不允许使用）
+	and	且
+	belongs on	对应
+	built in	内置
+	contains	包含
+	contains (ignore case)	包含（不区分大小写）
+	custom	自定义
+	custom 	自定义 
+	dash	虚线
+	dash-dot	点划线
+	dot	点线
+	e.g. Fire extinguisher	例如：灭火器
+	end	结束
+	equals (ignore case)	等于（不区分大小写）
+	from the neighbouring cell	来自相邻单元格
+	from the table style	来自表格样式
+	from the table's inner border	来自表格内框线
+	from the table's outer border	来自表格外框线
+	https://lrs.example.com/xapi/	https://lrs.example.com/xapi/
+	https://… or paste <iframe> embed code	https://… 或粘贴 <iframe> 嵌入代码
+	in use	使用中
+	is	是
+	is not	不是
+	it uses a slide master of its own	它使用单独的幻灯片母版
+	large text	大号文字
+	min	分钟
+	mm:ss	mm:ss
+	normal text	常规文字
+	per file	每个文件
+	restricted	受限
+	slides	张幻灯片
+	solid	实线
+	state name	状态名称
+	the following	以下条件
+	the pack has no design with the same name or places	主题包中没有同名或对应位置的设计
+	{action} when {when} ({missing})	当{when}时{action}（{missing}）
+	{action}: {name}	{action}：{name}
+	{count} triggers use "{name}". Deleting this cue also removes those triggers.	有 {count} 个触发器使用了“{name}”。删除此提示点也会一并移除这些触发器。
+	{done} of {total} MB	{done} / {total} MB
+	{edge}: none	{edge}：无
+	{edge}: {width} px {color}, {dash}	{edge}：{width} px {color}，{dash}
+	{element} — {message}	{element} — {message}
+	{family} {weight}	{family} {weight}
+	{format} document for reviewers	供审阅人使用的 {format} 文档
+	{group} settings	{group}设置
+	{item} belongs on {target}	{item} 对应 {target}
+	{kb} KB	{kb} KB
+	{label} ({n})	{label}（{n}）
+	{lead}: a layer is blocking clicks on the slide.	{lead}：有图层阻止了幻灯片上的点击。
+	{lead}: a layer is hiding the base slide.	{lead}：有图层隐藏了基础幻灯片。
+	{lead}: it has no triggers.	{lead}：没有绑定触发器。
+	{lead}: it is disabled.	{lead}：对象已禁用。
+	{lead}: it is hidden.	{lead}：对象已隐藏。
+	{lead}: its timing window has not started yet.	{lead}：其显示时间窗口尚未开始。
+	{lead}: its timing window has passed.	{lead}：其显示时间窗口已过。
+	{lead}: layer {layer} is blocking clicks on the slide.	{lead}：图层 {layer} 阻止了幻灯片上的点击。
+	{lead}: layer {layer} is not visible.	{lead}：图层 {layer} 当前不可见。
+	{lead}: the object is missing.	{lead}：找不到该对象。
+	{len} of 4,096 chars (SCORM 1.2 limit)	{len} / 4,096 个字符（SCORM 1.2 上限）
+	{len} of {limit} chars	{len} / {limit} 个字符
+	{mb} MB	{mb} MB
+	{name} (missing)	{name}（缺失）
+	{name} ({ms} ms)	{name}（{ms} ms）
+	{name} ({slide}): This PDF's folder has other files; the PDF is shown locked down and may not display in Chrome or Edge.	{name}（{slide}）：此 PDF 所在文件夹包含其他文件；该 PDF 以受限模式显示，在 Chrome 或 Edge 中可能无法显示。
+	{name} ({slide}): runs locked down. Tick "Trust this content" if it needs saved progress.	{name}（{slide}）：在受限模式下运行。如需保存进度，请勾选“信任此内容”。
+	{name} ({time})	{name}（{time}）
+	{name} ({weight})	{name}（{weight}）
+	{name} finished playing.	{name} 播放完毕。
+	{name} state	{name} 状态
+	{name} was changed by another app or computer. Overwrite it with what you have here, or keep both by saving a copy.	{name} 已被其他应用或电脑修改。您可以用当前内容覆盖它，或保存副本以保留两份。
+	{name} — bullet {number}	{name} — 第 {number} 个列表项
+	{name}: correct	{name}：正确
+	{name}: wrong	{name}：错误
+	{number}.	{number}.
+	{n} comments. Activate to cycle through them.	共 {n} 条批注，激活后可逐条切换。
+	{n} kHz	{n} kHz
+	{n} kbit/s	{n} kbit/s
+	{n} of {total}	第 {n} / {total} 项
+	{n} slides selected	已选 {n} 张幻灯片
+	{n} triggers on this layer need attention	此图层上有 {n} 个触发器需要检查
+	{n} triggers on this slide need attention	此幻灯片上有 {n} 个触发器需要检查
+	{n} triggers selected	已选 {n} 个触发器
+	{n}× slide	{n}× 幻灯片尺寸
+	{percent}%	{percent}%
+	{reason} — needs a manual test	{reason} — 需要手动测试
+	{seconds} s	{seconds} 秒
+	{setting}: these slides use their own setting: {slides}	{setting}：以下幻灯片使用各自单独的设置：{slides}
+	{size} MB	{size} MB
+	{step} of 3	第 {step} 步（共 3 步）
+	{tag} · {n} used	{tag} · 已用 {n} 次
+	{target} is in an interactive group, so items dropped on it are never counted. Ungroup it or turn the group's interactivity off.	{target} 位于交互编组内，拖放到其上的项目不会被计入。请取消编组或关闭该编组的交互性。
+	{title}: {reason} — needs a manual test	{title}：{reason} — 需要手动测试
+	{what}; clip length unknown	{what}；片段时长未知
+	{what}; clip length {length}	{what}；片段时长 {length}
+	{words} words	{words} 个字
+	“{name}” was {from_w}×{from_h} px, more than CourseCraft shows; scaled it to {to_w}×{to_h} px	“{name}”尺寸为 {from_w}×{from_h} px，超出了 CourseCraft 显示上限；已缩放至 {to_w}×{to_h} px
+	“{src}” has no file to save	“{src}”没有可保存的文件
+	↑↓ Enter  Esc	↑↓ Enter  Esc
+	⚠ Missing placeholder: {tokens}	⚠ 缺少占位符：{tokens}
+@id	animation.effects	列出动画效果
+@id	bank.add_question	新建题库题目
+@id	bank.create	新建题库
+@id	bank.delete	删除题库
+@id	bank.import_csv	从 CSV 导入题目
+@id	bank.move_slide	将幻灯片移至题库
+@id	bank.remove_slide	移除题库幻灯片
+@id	bank.update	题库属性
+@id	button.set_icon	设置按钮图标格式
+@id	button.set_outline	设置按钮边框
+@id	certificate.insert	证书幻灯片
+@id	comment.add	添加批注
+@id	comment.delete	删除批注
+@id	comment.reply	回复批注
+@id	comment.set_status	设置批注状态
+@id	comment.update	更新批注
+@id	comments.export_csv	导出审阅批注
+@id	comments.import_csv	导入审阅批注
+@id	course.add_finish_button	添加完成按钮
+@id	course.add_font	添加字体
+@id	course.audit	无障碍检查
+@id	course.clear_slide_player_overrides	在每张幻灯片上使用课程播放器设置
+@id	course.export_player	导出播放器设置
+@id	course.export_xliff	导出翻译
+@id	course.find	查找和替换
+@id	course.import_outline	从大纲生成幻灯片
+@id	course.import_player	导入播放器设置
+@id	course.import_xliff	导入翻译
+@id	course.info	课程信息
+@id	course.map	课程导图
+@id	course.recolor	替换颜色
+@id	course.remove_font	移除字体
+@id	course.replace	替换
+@id	course.set_background_audio	设置背景音频
+@id	course.set_default_shape	设置默认形状
+@id	course.set_player	播放器设置
+@id	course.set_publish_settings	发布设置
+@id	course.set_quiz	测验设置
+@id	course.set_slide_size	幻灯片尺寸
+@id	course.set_strings	播放器文本标签
+@id	course.set_theme	主题设置
+@id	course.set_title	课程标题
+@id	course.set_tracking	跟踪
+@id	course.update	课程设置
+@id	course.validate	检查课程
+@id	design.list	列出内置幻灯片设计
+@id	draw.insert	新建抽题
+@id	draw.update	抽题属性
+@id	edit.history	历史记录
+@id	edit.redo	重做
+@id	edit.undo	撤销
+@id	feedback_layouts.apply	将反馈布局应用到现有题目
+@id	feedback_layouts.init	创建反馈布局
+@id	feedback_layouts.reset	重置反馈布局
+@id	glossary.add	添加术语表词条
+@id	glossary.move	移动术语表词条
+@id	glossary.remove	移除术语表词条
+@id	glossary.sort	排序术语表
+@id	glossary.update	编辑术语表词条
+@id	group.set_interactive	切换按钮组
+@id	group.update	更新编组
+@id	icon.insert	插入图标
+@id	icon.search	搜索图标
+@id	icon.set	设置图标格式
+@id	image.set_style	设置图片样式
+@id	interaction.insert	交互
+@id	language.name	简体中文
+@id	layer.add	新建图层
+@id	layer.delete	删除图层
+@id	layer.duplicate	创建图层副本
+@id	layer.move	移动图层
+@id	layer.paste	粘贴图层
+@id	layer.update	图层属性
+@id	master.add	新建母版
+@id	master.add_layout	新建幻灯片布局
+@id	master.add_placeholder	插入占位符
+@id	master.add_standard_layouts	添加标准布局
+@id	master.delete	删除母版
+@id	master.delete_unused	删除未使用的母版
+@id	master.duplicate_layout	创建幻灯片布局副本
+@id	master.set_title_placeholder	母版标题占位符
+@id	master.update	更新母版
+@id	media.apply_edits	应用媒体编辑
+@id	media.clear_cuts	恢复所有已删除部分
+@id	media.cut	移除
+@id	media.fit_to_file	使已删除部分适配文件
+@id	media.join	移除拆分点
+@id	media.restore	恢复
+@id	media.set_cut	更改已删除部分
+@id	media.set_trim	设置修剪
+@id	media.split	在播放头处拆分
+@id	object.add	插入对象
+@id	object.add_emphasis	添加强调动画
+@id	object.add_motion_path	添加动作路径
+@id	object.add_state	新建状态
+@id	object.align	对齐对象
+@id	object.apply_style	应用样式
+@id	object.copy_animation	复制动画
+@id	object.delete	删除对象
+@id	object.delete_state	删除状态
+@id	object.distribute	分布对象
+@id	object.duplicate	创建副本
+@id	object.duplicate_state	创建状态副本
+@id	object.flip	翻转对象
+@id	object.group	编组
+@id	object.hide_in_editor	在编辑器中隐藏对象
+@id	object.lock	锁定对象
+@id	object.match_size	匹配大小
+@id	object.paste	粘贴
+@id	object.patch_state	编辑状态
+@id	object.regroup	重新编组
+@id	object.remove_emphasis	移除强调动画
+@id	object.remove_motion_path	移除动作路径
+@id	object.rename_state	重命名状态
+@id	object.reorder	调整对象顺序
+@id	object.reorder_state	调整状态顺序
+@id	object.replace_with_picture	替换为图片
+@id	object.set_animation	设置动画
+@id	object.set_autofit	设置自动适应
+@id	object.set_button_set	设置单选组
+@id	object.set_captions	设置字幕
+@id	object.set_crop	裁剪图像
+@id	object.set_drag	设置拖动
+@id	object.set_effects	设置形状效果
+@id	object.set_emphasis	设置强调动画
+@id	object.set_fill_style	设置填充样式
+@id	object.set_frame	移动/调整对象大小
+@id	object.set_glow	设置发光
+@id	object.set_hotspot	编辑热区
+@id	object.set_input	设置输入
+@id	object.set_lottie	设置 Lottie 播放
+@id	object.set_marker	设置标记
+@id	object.set_media	设置媒体选项
+@id	object.set_meter	设置进度指示器
+@id	object.set_opacity	设置不透明度
+@id	object.set_outline_join	设置轮廓转角
+@id	object.set_panel	设置对象面板
+@id	object.set_paragraph_starts	设置段落开始时间
+@id	object.set_path	编辑路径顶点
+@id	object.set_rotation	旋转对象
+@id	object.set_scroll_panel	设置滚动面板
+@id	object.set_shadow	设置阴影
+@id	object.set_state_transition	设置状态过渡
+@id	object.set_timer	设置计时器
+@id	object.set_web_source	设置网页来源
+@id	object.set_web_trusted	设置网页信任
+@id	object.state_add_extra	添加状态项
+@id	object.state_delete_extra	删除状态项
+@id	object.state_reorder_extra	调整状态项顺序
+@id	object.state_update_extra	更新状态项
+@id	object.ungroup	取消编组
+@id	object.update	对象属性
+@id	object.update_motion_path	更新动作路径
+@id	object.update_state	更新状态
+@id	question.add_accepted	添加可接受答案
+@id	question.add_drag_item	添加拖动项
+@id	question.add_feedback_layers	添加反馈图层
+@id	question.add_numeric_answer	添加数值答案
+@id	question.add_pair	添加配对项
+@id	question.add_region	添加热区
+@id	question.add_submit_button	添加提交按钮
+@id	question.add_try_again_layer	添加再试一次图层
+@id	question.add_word_bank_distractor	添加词库词语
+@id	question.convert_slide	转换为自定义题
+@id	question.delete	删除题目
+@id	question.insert	题目
+@id	question.insert_word_bank_blank	插入词库填空
+@id	question.remove_accepted	移除可接受答案
+@id	question.remove_drag_item	移除拖动项
+@id	question.remove_numeric_answer	移除数值答案
+@id	question.remove_pair	移除配对项
+@id	question.remove_region	移除热区
+@id	question.remove_word_bank_blank	移除词库填空
+@id	question.remove_word_bank_distractor	移除词库词语
+@id	question.reorder_pair	调整配对项顺序
+@id	question.reorder_sequence	调整排序项顺序
+@id	question.reset_layout	重置题目布局
+@id	question.set	设置题目
+@id	question.set_case_sensitive	设置区分大小写
+@id	question.set_choice_frame	放置题目选项
+@id	question.set_choice_object	请使用文本框作为选项
+@id	question.set_choice_picture	设置选项图片
+@id	question.set_drag_options	设置拖动选项
+@id	question.set_drop_targets	设置放置目标
+@id	question.set_feedback_mode	设置反馈模式
+@id	question.set_hotspot_image	设置热区图片
+@id	question.set_kind	设置题型
+@id	question.set_markers	设置热区标记
+@id	question.set_prompt_frame	放置题干
+@id	question.set_word_bank_reuse	设置词库复用
+@id	question.set_word_bank_text	设置词库句子
+@id	question.update_accepted	更新可接受答案
+@id	question.update_drag_item	更新拖动项
+@id	question.update_numeric_answer	更新数值答案
+@id	question.update_pair	更新配对项
+@id	question.update_region	更新热区
+@id	question.update_word_bank_blank	更新词库填空
+@id	question.update_word_bank_distractor	更新词库词语
+@id	resource.add	添加资源
+@id	resource.move	移动资源
+@id	resource.remove	移除资源
+@id	resource.update	编辑资源
+@id	results.insert	结果幻灯片
+@id	scene.add	新建场景
+@id	scene.delete	删除场景
+@id	scene.update	场景属性
+@id	shape.change_kind	更改形状
+@id	slide.add	新建幻灯片
+@id	slide.add_cue	添加时间轴提示点
+@id	slide.add_from_layout	基于布局新建幻灯片
+@id	slide.add_with_layout	使用布局新建幻灯片
+@id	slide.delete	删除幻灯片
+@id	slide.design_fit	检查哪些设计适合此幻灯片
+@id	slide.duplicate	创建幻灯片副本
+@id	slide.fill_placeholder	填充母版占位符
+@id	slide.hide_placeholder	隐藏占位符
+@id	slide.move	移动幻灯片
+@id	slide.paste	粘贴幻灯片
+@id	slide.plan_transcript_sync	规划旁白同步
+@id	slide.remove_cue	删除时间轴提示点
+@id	slide.reset_to_master	将幻灯片重置为母版
+@id	slide.restore_placeholders	恢复占位符
+@id	slide.set_background	幻灯片背景
+@id	slide.set_cue	编辑时间轴提示点
+@id	slide.set_design	更改幻灯片设计
+@id	slide.set_duration	幻灯片时长
+@id	slide.set_master	应用母版
+@id	slide.set_player_overrides	幻灯片播放器设置
+@id	slide.set_transition	幻灯片过渡
+@id	slide.set_transition_all	将过渡效果应用到所有幻灯片
+@id	slide.sync_to_transcript	与旁白同步
+@id	slide.update	幻灯片属性
+@id	spotlight.set_style	聚光灯样式
+@id	spotlight.set_targets	关联聚光灯
+@id	table.delete_column	删除表格列
+@id	table.delete_row	删除表格行
+@id	table.format_cells	设置表格单元格格式
+@id	table.insert_column	插入表格列
+@id	table.insert_row	插入表格行
+@id	table.merge	合并表格单元格
+@id	table.resize	调整表格大小
+@id	table.set_borders	设置表格边框
+@id	table.set_cell	设置表格单元格
+@id	table.set_header_row	设置标题行
+@id	table.set_options	设置表格样式选项
+@id	table.set_style	设置表格样式
+@id	table.split	拆分表格单元格
+@id	template.add_slide	基于模板新建幻灯片
+@id	template.delete	删除模板
+@id	template.save	另存为模板
+@id	text.change_case	更改文字大小写
+@id	text.clear_formatting	清除文字格式
+@id	text.set	设置文字
+@id	text.set_fill	设置文本框填充
+@id	text.set_link	设置链接
+@id	text.set_paragraph	设置段落样式
+@id	text.set_paragraphs	设置段落格式
+@id	text.style_range	设置文字范围样式
+@id	text_style.apply	应用文字样式
+@id	text_style.create	新建文字样式
+@id	text_style.delete	删除文字样式
+@id	text_style.update	更新文字样式
+@id	theme.apply	应用主题
+@id	theme.apply_pack	应用主题包
+@id	theme.pack_list	列出内置主题包
+@id	theme.pack_preview	预览主题包
+@id	theme.set_color_slot	设置主题颜色槽位
+@id	theme.set_palette	设置主题调色板
+@id	theme.set_palette_color	更改调色板颜色
+@id	transcript.to_webvtt	旁白字幕
+@id	trigger.add	新建触发器
+@id	trigger.delete	删除触发器
+@id	trigger.move	移动触发器
+@id	trigger.update	更新触发器
+@id	variable.add	新建变量
+@id	variable.change_type	更改变量类型
+@id	variable.delete	删除变量
+@id	variable.duplicate	创建变量副本
+@id	variable.rename	重命名变量
+@id	variable.set_value	设置变量值
+@id	video.add_cue	添加提示点
+@id	video.add_question_cue	在提示点添加题目
+@id	video.remove_cue	删除提示点
+@id	video.set_cue	编辑提示点
+@id	view.guides.add	添加参考线
+@id	view.guides.move	移动参考线
+@id	view.guides.remove	移除参考线
+@id	view.set	编辑器视图设置
+@plural	Imported {n} file.|Imported {n} files.	已导入 {n} 个文件。
+@plural	Pasted 1 slide; skipped {n} trigger|Pasted 1 slide; skipped {n} triggers	已粘贴 1 张幻灯片；已跳过 {n} 个触发器
+@plural	Pasted {slides} slides; skipped {n} trigger|Pasted {slides} slides; skipped {n} triggers	已粘贴 {slides} 张幻灯片；已跳过 {n} 个触发器
+@plural	Pasted, but {n} media file could not be copied from the other project|Pasted, but {n} media files could not be copied from the other project	已粘贴，但有 {n} 个媒体文件无法从另一项目复制
+@plural	Replaced {n}.|Replaced {n}.	已替换 {n} 处。
+@plural	Skipped {n} inside a variable reference.|Skipped {n} inside variable references.	已跳过 {n} 处位于变量引用内的匹配项。
+@plural	Skipped {n} text that would be left empty, such as a glossary term or a title.|Skipped {n} texts that would be left empty, such as a glossary term or a title.	已跳过 {n} 处替换后会变空的文字（如术语表词条或标题）。
+@plural	and {n} more|and {n} more	以及另外 {n} 项
+@plural	{n} of {total} selected slides does not fit: {reason}|{n} of {total} selected slides do not fit: {reason}	所选 {total} 张幻灯片中有 {n} 张不适用：{reason}
+colour	Black	超黑
+colour	Blue	蓝色
+colour	Green	绿色
+colour	Grey	灰色
+colour	Orange	橙色
+colour	Red	红色
+colour	White	白色
+comment status	All	全部
+comment status	Fixed	已解决
+comment status	Open	待处理
+comment status	Won't fix	暂不处理
+compression	Light	浅色
+font weight	Black	超黑
+font weight	Bold	粗体
+font weight	Extra Bold	特粗
+font weight	Light	浅色
+font weight	Medium	中等
+font weight	Regular	常规
+font weight	Semibold	半粗
+font weight	Thin	极细
+noun	Format	格式
+object position	Position	位置
+object state	Normal	正常
+object state	State	状态
+pen	Draw	抽题
+people	Characters	人物
+question bank	Draw	抽题
+spacing	Normal	正常
+theme	Light	浅色
+timeline	Cue	提示点
+verb	Format	格式
+verb	Open…	打开…

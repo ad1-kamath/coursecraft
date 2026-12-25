@@ -1,28 +1,78 @@
 //! Interface translations with craft-i18n (docs/ui/localization.md).
 //!
-//! The code holds the English; translations come only from the craft-i18n
-//! catalogs embedded at build time (`build.rs`, `CRAFT_I18N_DIR`). Every
-//! user-facing string goes through [`tl!`](crate::tl) or one of the [`I18N`]
-//! lookups. A missing translation shows the English; nothing fails.
+//! The code holds the English; translations come from `locales/<locale>/coursecraft.tsv`
+//! embedded at build time on desktop (`build.rs`; `CRAFT_I18N_DIR` may override)
+//! and fetched on demand in the web editor. Every user-facing string goes through
+//! [`tl!`](crate::tl) or one of the [`I18N`] lookups. A missing translation shows
+//! the English; nothing fails.
 
 use std::cell::Cell;
-use std::sync::LazyLock;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{LazyLock, RwLock};
 
 pub use craft_i18n::{Lang, ltr};
 
 include!(concat!(env!("OUT_DIR"), "/craft_i18n.rs"));
 
-/// The languages CourseCraft offers besides English, once their catalogs exist.
-/// Latin script, left to right, covered by the bundled Inter font. Right-to-left
-/// and other scripts stay fallback-only until the editor supports them.
-pub const OFFERED: &[&str] = &["de", "es", "fr", "it", "nl", "pl", "pt-br"];
+/// The languages CourseCraft offers besides English, in sensible display order
+/// (Latin scripts, Cyrillic, Indian scripts, East Asian).
+/// Arabic (`ar`) and Urdu (`ur`) wait for right-to-left layout (M111 step 7):
+/// adding them here is a single line.
+pub const OFFERED: &[&str] = &[
+    "de", "es", "fr", "id", "it", "nl", "pl", "pt-br", "tr", "ru", "bn", "gu", "hi", "kn", "ml",
+    "mr", "or", "pa", "ta", "te", "ja", "ko", "zh-hans",
+    "zh-hant",
+    // M111 step 7 (RTL): "ar", "ur",
+];
 
 /// The saved language setting that follows the system language.
 pub const AUTO: &str = "auto";
 
-/// The embedded catalogs, built once.
+/// Parsed `@msg` template for matching dynamic engine error messages.
+#[derive(Clone, Debug)]
+struct MsgTemplate {
+    /// Alternating literal segments: `literals.len() == placeholders.len() + 1`.
+    literals: Vec<String>,
+    placeholders: Vec<String>,
+    translation: String,
+    /// Total byte length of literal text, used to prefer more specific templates.
+    literal_len: usize,
+}
+
+/// Runtime catalog loaded on demand (used by the web editor and tests).
+#[derive(Default)]
+struct RuntimeCatalog {
+    rows: HashMap<(String, String), String>,
+    msg_templates: Vec<MsgTemplate>,
+}
+
+/// Compiled `@msg` templates per locale from `CRAFT_I18N`.
+static EMBEDDED_MSGS: LazyLock<HashMap<String, Vec<MsgTemplate>>> = LazyLock::new(|| {
+    let mut by_locale = HashMap::new();
+    for &(code, shared, app) in CRAFT_I18N {
+        let mut templates = Vec::new();
+        for text in [shared, app] {
+            parse_msg_templates_from_tsv(text, &mut templates);
+        }
+        sort_msg_templates(&mut templates);
+        if !templates.is_empty() {
+            by_locale.insert(code.to_ascii_lowercase(), templates);
+        }
+    }
+    by_locale
+});
+
+/// Runtime catalogs installed on demand (web editor fetches `./locales/<code>/coursecraft.tsv`).
+static RUNTIME_CATALOGS: LazyLock<RwLock<BTreeMap<String, RuntimeCatalog>>> =
+    LazyLock::new(|| RwLock::new(BTreeMap::new()));
+
+/// Build the global [`I18N`] with Latin digits (`0-9`) in every language.
 pub static I18N: LazyLock<craft_i18n::I18n> = LazyLock::new(|| {
     let (i18n, problems) = craft_i18n::I18n::new(CRAFT_I18N, OFFERED);
+    i18n.set_format(craft_i18n::Format::new(
+        &craft_i18n::Region::system(),
+        craft_i18n::Digits::Latin,
+    ));
     for problem in &problems {
         log::warn!("translation catalog: {problem}");
     }
@@ -44,6 +94,251 @@ pub fn current() -> Lang {
 /// Draw in `lang` on this thread from now on.
 pub fn set_current(lang: Lang) {
     CURRENT.with(|c| c.set(lang));
+}
+
+/// Offered languages in picker display order (English first, then [`OFFERED`]).
+#[must_use]
+pub fn picker_languages() -> Vec<Lang> {
+    let mut out = vec![Lang::EN];
+    for code in OFFERED {
+        if let Some(lang) = I18N.from_code(code)
+            && !out.contains(&lang)
+        {
+            out.push(lang);
+        }
+    }
+    out
+}
+
+/// True when `code` needs an installed system font on desktop (Japanese, Chinese, Korean).
+#[must_use]
+pub fn needs_cjk_font(code: &str) -> bool {
+    let lower = code.trim().to_ascii_lowercase().replace('_', "-");
+    lower == "ja"
+        || lower.starts_with("ja-")
+        || lower == "ko"
+        || lower.starts_with("ko-")
+        || lower == "zh"
+        || lower.starts_with("zh-")
+}
+
+/// Bilingual missing-font notice for Japanese, Chinese or Korean.
+#[must_use]
+pub fn missing_cjk_font_notice(code: &str) -> Option<&'static str> {
+    let lower = code.trim().to_ascii_lowercase().replace('_', "-");
+    if lower == "ja" || lower.starts_with("ja-") {
+        Some(
+            "No Japanese font is installed on this computer. 日本語フォントがインストールされていません。",
+        )
+    } else if lower == "ko" || lower.starts_with("ko-") {
+        Some("No Korean font is installed on this computer. 한국어 글꼴이 설치되어 있지 않습니다.")
+    } else if lower == "zh-hant"
+        || lower.starts_with("zh-hant-")
+        || lower == "zh-tw"
+        || lower.starts_with("zh-tw-")
+        || lower == "zh-hk"
+        || lower.starts_with("zh-hk-")
+    {
+        Some(
+            "No Traditional Chinese font is installed on this computer. 這台電腦未安裝繁體中文字型。",
+        )
+    } else if lower == "zh" || lower.starts_with("zh-") {
+        Some("No Simplified Chinese font is installed on this computer. 此电脑未安装简体中文字体。")
+    } else {
+        None
+    }
+}
+
+/// True when a full catalog for `code` is already available without fetching.
+#[must_use]
+pub fn is_catalog_loaded(code: &str) -> bool {
+    let lower = code.trim().to_ascii_lowercase();
+    if lower.is_empty() || lower == "en" || lower == "pseudo" {
+        return true;
+    }
+    if !cfg!(target_arch = "wasm32") {
+        return CRAFT_I18N
+            .iter()
+            .any(|(c, _, app)| c.eq_ignore_ascii_case(&lower) && app.lines().count() > 2);
+    }
+    RUNTIME_CATALOGS
+        .read()
+        .ok()
+        .is_some_and(|map| map.contains_key(&lower))
+}
+
+/// Install a fetched catalog TSV for `code` at runtime (web on-demand loading).
+pub fn install_runtime_catalog(code: &str, tsv: &str) {
+    let lower = code.trim().to_ascii_lowercase();
+    if lower.is_empty() || lower == "en" || lower == "pseudo" {
+        return;
+    }
+    let mut cat = RuntimeCatalog::default();
+    let text = tsv.strip_prefix('\u{feff}').unwrap_or(tsv);
+    for line in text.split('\n') {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut cols = line.splitn(3, '\t');
+        let (Some(ctx), Some(src), Some(tr)) = (cols.next(), cols.next(), cols.next()) else {
+            continue;
+        };
+        if tr.is_empty() || tr.contains('\t') {
+            continue;
+        }
+        let ctx = unescape_tsv(ctx);
+        let src = unescape_tsv(src);
+        let tr = unescape_tsv(tr);
+        if src.is_empty() || tr.is_empty() {
+            continue;
+        }
+        if ctx == "@msg"
+            && src.contains('{')
+            && let Some(tpl) = parse_msg_template(&src, &tr)
+        {
+            cat.msg_templates.push(tpl);
+        }
+        cat.rows.insert((ctx, src), tr);
+    }
+    sort_msg_templates(&mut cat.msg_templates);
+    if let Ok(mut map) = RUNTIME_CATALOGS.write() {
+        map.insert(lower, cat);
+    }
+}
+
+fn unescape_tsv(s: &str) -> String {
+    if !s.contains('\\') {
+        return s.to_owned();
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some('\\') => out.push('\\'),
+            Some(other) => {
+                out.push('\\');
+                out.push(other);
+            }
+            None => out.push('\\'),
+        }
+    }
+    out
+}
+
+fn parse_msg_template(source: &str, translation: &str) -> Option<MsgTemplate> {
+    let mut literals = Vec::new();
+    let mut placeholders = Vec::new();
+    let mut rest = source;
+    while let Some((before, after_open)) = rest.split_once('{') {
+        if before.is_empty() && !placeholders.is_empty() {
+            // Adjacent placeholders `{a}{b}` can never match reliably.
+            return None;
+        }
+        let (name, after_close) = after_open.split_once('}')?;
+        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            return None;
+        }
+        if placeholders.len() >= 16 {
+            return None;
+        }
+        literals.push(before.to_owned());
+        placeholders.push(name.to_owned());
+        rest = after_close;
+    }
+    if rest.contains('{') {
+        return None;
+    }
+    literals.push(rest.to_owned());
+    let literal_len: usize = literals.iter().map(String::len).sum();
+    if literal_len == 0 || placeholders.is_empty() {
+        return None;
+    }
+    Some(MsgTemplate {
+        literals,
+        placeholders,
+        translation: translation.to_owned(),
+        literal_len,
+    })
+}
+
+fn parse_msg_templates_from_tsv(tsv: &str, out: &mut Vec<MsgTemplate>) {
+    let text = tsv.strip_prefix('\u{feff}').unwrap_or(tsv);
+    for line in text.split('\n') {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        if !line.starts_with("@msg\t") {
+            continue;
+        }
+        let mut cols = line.splitn(3, '\t');
+        let (Some(_ctx), Some(src), Some(tr)) = (cols.next(), cols.next(), cols.next()) else {
+            continue;
+        };
+        let src = unescape_tsv(src);
+        let tr = unescape_tsv(tr);
+        if src.contains('{')
+            && !tr.is_empty()
+            && let Some(tpl) = parse_msg_template(&src, &tr)
+        {
+            out.push(tpl);
+        }
+    }
+}
+
+fn sort_msg_templates(templates: &mut [MsgTemplate]) {
+    templates.sort_by_key(|a| std::cmp::Reverse(a.literal_len));
+}
+
+fn match_msg_template<'a>(tpl: &'a MsgTemplate, input: &'a str) -> Option<Vec<(&'a str, &'a str)>> {
+    if input.len() > 8192 {
+        return None;
+    }
+    let first = tpl.literals.first()?;
+    let mut rest = input.strip_prefix(first.as_str())?;
+    let mut args = Vec::with_capacity(tpl.placeholders.len());
+    for (i, name) in tpl.placeholders.iter().enumerate() {
+        let next_lit = tpl.literals.get(i + 1)?;
+        let is_last = i + 1 == tpl.placeholders.len();
+        if is_last && next_lit.is_empty() {
+            args.push((name.as_str(), rest));
+            rest = "";
+        } else if is_last {
+            let value = rest.strip_suffix(next_lit.as_str())?;
+            args.push((name.as_str(), value));
+            rest = "";
+        } else {
+            let pos = rest.find(next_lit.as_str())?;
+            let value = rest.get(..pos)?;
+            args.push((name.as_str(), value));
+            rest = rest.get(pos + next_lit.len()..)?;
+        }
+    }
+    rest.is_empty().then_some(args)
+}
+
+/// Look up a runtime-installed string (web on-demand catalog).
+fn runtime_lookup(lang: Lang, context: &str, source: &str) -> Option<String> {
+    if !cfg!(target_arch = "wasm32") && RUNTIME_CATALOGS.read().ok()?.is_empty() {
+        return None;
+    }
+    let code = I18N.code(lang);
+    let map = RUNTIME_CATALOGS.read().ok()?;
+    let cat = map.get(code)?;
+    cat.rows
+        .get(&(context.to_owned(), source.to_owned()))
+        .cloned()
+        .or_else(|| {
+            if !context.is_empty() && !context.starts_with('@') {
+                cat.rows.get(&(String::new(), source.to_owned())).cloned()
+            } else {
+                None
+            }
+        })
 }
 
 /// Record a `(context, source)` lookup when `COURSECRAFT_I18N_RECORD` is set in tests.
@@ -104,7 +399,11 @@ pub(crate) fn record_lookup(context: &str, source: &str) {
 pub fn t(source: &str) -> &str {
     #[cfg(test)]
     record_lookup("", source);
-    I18N.t(current(), source)
+    let lang = current();
+    if let Some(owned) = runtime_lookup(lang, "", source) {
+        return leak_runtime_str(owned);
+    }
+    I18N.t(lang, source)
 }
 
 /// Disambiguated lookup in the current language.
@@ -112,7 +411,74 @@ pub fn t(source: &str) -> &str {
 pub fn tc<'a>(context: &str, source: &'a str) -> &'a str {
     #[cfg(test)]
     record_lookup(context, source);
-    I18N.tc(current(), context, source)
+    let lang = current();
+    if let Some(owned) = runtime_lookup(lang, context, source) {
+        return leak_runtime_str(owned);
+    }
+    I18N.tc(lang, context, source)
+}
+
+/// Translate a dynamic engine error or status message using exact match first,
+/// then `@msg` template matching (e.g. `slide "{id}" does not exist`).
+#[must_use]
+pub fn t_msg(message: &str) -> String {
+    #[cfg(test)]
+    record_lookup("", message);
+    let lang = current();
+    if lang == Lang::EN {
+        return message.to_owned();
+    }
+    if lang == Lang::PSEUDO {
+        return I18N.t(Lang::PSEUDO, message).to_owned();
+    }
+    if let Some(exact) = runtime_lookup(lang, "", message) {
+        return exact;
+    }
+    if let Some(exact) = I18N.get(lang, "", message) {
+        return exact.to_owned();
+    }
+    if let Some(exact) = I18N.get(lang, "@msg", message) {
+        return exact.to_owned();
+    }
+    let code = I18N.code(lang);
+    if let Ok(map) = RUNTIME_CATALOGS.read()
+        && let Some(cat) = map.get(code)
+    {
+        for tpl in &cat.msg_templates {
+            if let Some(args) = match_msg_template(tpl, message) {
+                return craft_i18n::fmt(&tpl.translation, &args);
+            }
+        }
+    }
+    if let Some(templates) = EMBEDDED_MSGS.get(code) {
+        for tpl in templates {
+            if let Some(args) = match_msg_template(tpl, message) {
+                return craft_i18n::fmt(&tpl.translation, &args);
+            }
+        }
+    }
+    message.to_owned()
+}
+
+/// Intern a runtime-loaded string so `&str`-returning `tl!`/`tc!` work on web.
+/// Only used when a catalog is fetched at runtime on wasm (bounded by catalog size).
+fn leak_runtime_str(s: String) -> &'static str {
+    static INTERN: LazyLock<RwLock<HashMap<String, &'static str>>> =
+        LazyLock::new(|| RwLock::new(HashMap::new()));
+    if let Ok(map) = INTERN.read()
+        && let Some(&cached) = map.get(&s)
+    {
+        return cached;
+    }
+    if let Ok(mut map) = INTERN.write() {
+        if let Some(&cached) = map.get(&s) {
+            return cached;
+        }
+        let leaked: &'static str = Box::leak(s.clone().into_boxed_str());
+        map.insert(s, leaked);
+        return leaked;
+    }
+    Box::leak(s.into_boxed_str())
 }
 
 /// `template` (English, the catalog key) in the current language, its `{name}` placeholders
@@ -122,7 +488,7 @@ pub fn tc<'a>(context: &str, source: &'a str) -> &'a str {
 pub fn translate_with(template: &str, args: &[(&str, &str)]) -> String {
     #[cfg(test)]
     record_lookup("", template);
-    craft_i18n::fmt(I18N.t(current(), template), args)
+    craft_i18n::fmt(t(template), args)
 }
 
 /// List separator for joining items in the current language (`", "` in English).
@@ -161,7 +527,7 @@ pub fn set_test_format(format: Option<craft_i18n::Format>) {
     });
 }
 
-/// Format an integer count in the active region's digits, with LTR isolation for RTL text.
+/// Format an integer count using Latin digits (`0-9`) in every language.
 #[must_use]
 pub fn format_integer(count: usize) -> String {
     let n = u64::try_from(count).unwrap_or(u64::MAX);
@@ -184,7 +550,14 @@ pub fn tid<'a>(id: &str, label: &'a str) -> &'a str {
         record_lookup("@id", id);
         record_lookup("", label);
     }
-    I18N.tid(current(), id, label)
+    let lang = current();
+    if let Some(owned) = runtime_lookup(lang, "@id", id) {
+        return leak_runtime_str(owned);
+    }
+    if let Some(owned) = runtime_lookup(lang, "", label) {
+        return leak_runtime_str(owned);
+    }
+    I18N.tid(lang, id, label)
 }
 
 /// `one` or `other` (English, with `{n}` in `other`) by `count`, in the current language.

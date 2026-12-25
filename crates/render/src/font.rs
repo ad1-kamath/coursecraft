@@ -983,6 +983,10 @@ fn is_ui_only_data_key(key: &str) -> bool {
             | UI_FALLBACK_BOLD
             | UI_LOCALE_CJK_KEY
             | UI_LOCALE_CJK_BOLD_KEY
+            | "ui_picker_ja"
+            | "ui_picker_ko"
+            | "ui_picker_zh_hans"
+            | "ui_picker_zh_hant"
     )
 }
 
@@ -1397,6 +1401,149 @@ fn remove_ui_locale_font(ctx: &egui::Context) {
         set_fonts_and_track(ctx, new_defs, "inter_regular");
         ctx.request_repaint();
     }
+}
+
+/// Availability of installed system fonts for CJK names in the language picker.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct UiPickerFontReport {
+    pub ja: bool,
+    pub ko: bool,
+    pub zh_hans: bool,
+    pub zh_hant: bool,
+}
+
+impl UiPickerFontReport {
+    /// True when `code` has a font ready to draw its name in the picker.
+    #[must_use]
+    pub fn has(&self, code: &str) -> bool {
+        match cjk_locale_spec(code) {
+            None => true,
+            Some(CjkLocale::Japanese) => self.ja,
+            Some(CjkLocale::Korean) => self.ko,
+            Some(CjkLocale::SimplifiedChinese) => self.zh_hans,
+            Some(CjkLocale::TraditionalChinese | CjkLocale::HongKongChinese) => self.zh_hant,
+        }
+    }
+}
+
+const UI_PICKER_FONTS_ID: &str = "coursecraft-ui-picker-fonts";
+
+fn picker_family_key(script: CjkLocale) -> &'static str {
+    match script {
+        CjkLocale::Japanese => "ui_picker_ja",
+        CjkLocale::Korean => "ui_picker_ko",
+        CjkLocale::SimplifiedChinese => "ui_picker_zh_hans",
+        CjkLocale::TraditionalChinese | CjkLocale::HongKongChinese => "ui_picker_zh_hant",
+    }
+}
+
+/// Dedicated font family for drawing a CJK language's native name in the
+/// language picker, once [`install_ui_picker_fonts`] has loaded it.
+#[must_use]
+pub fn picker_font_family(ctx: &egui::Context, locale: &str) -> Option<FontFamily> {
+    let script = cjk_locale_spec(locale)?;
+    let key = picker_family_key(script);
+    active_font_defs(ctx)?
+        .font_data
+        .contains_key(key)
+        .then(|| FontFamily::Name(key.into()))
+}
+
+/// Lazily install dedicated preview fonts for Japanese, Korean, Simplified
+/// Chinese and Traditional Chinese so every name in the language picker draws
+/// properly even before switching to that language. Cached per context.
+pub fn install_ui_picker_fonts(ctx: &egui::Context) -> UiPickerFontReport {
+    if let Some(report) =
+        ctx.data(|d| d.get_temp::<UiPickerFontReport>(egui::Id::unique(UI_PICKER_FONTS_ID)))
+    {
+        return report;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let report = install_ui_picker_fonts_with_provider(ctx, Some(IndexFontProvider::desktop()));
+    #[cfg(target_arch = "wasm32")]
+    let report = install_ui_picker_fonts_with_provider(ctx, None);
+    report
+}
+
+/// Like [`install_ui_picker_fonts`], using an explicit [`SystemFontProvider`].
+pub fn install_ui_picker_fonts_with_provider(
+    ctx: &egui::Context,
+    provider: Option<&dyn SystemFontProvider>,
+) -> UiPickerFontReport {
+    install_fonts(ctx);
+    let mut report = UiPickerFontReport::default();
+    let Some(provider) = provider else {
+        ctx.data_mut(|d| d.insert_temp(egui::Id::unique(UI_PICKER_FONTS_ID), report));
+        return report;
+    };
+    let mut to_install: Vec<(&'static str, Arc<FontData>)> = Vec::new();
+    for script in [
+        CjkLocale::Japanese,
+        CjkLocale::Korean,
+        CjkLocale::SimplifiedChinese,
+        CjkLocale::TraditionalChinese,
+    ] {
+        let chars: Vec<char> = match script {
+            CjkLocale::Japanese => "日本語",
+            CjkLocale::Korean => "한국어",
+            CjkLocale::SimplifiedChinese => "简体中文",
+            CjkLocale::TraditionalChinese | CjkLocale::HongKongChinese => "繁體中文",
+        }
+        .chars()
+        .collect();
+        let found = provider.face_covering_all_weighted_for_lang(
+            &chars,
+            Some(script.prefer()),
+            Some(script.bcp47()),
+            400,
+            false,
+        );
+        if let Some(face) = found.filter(|f| {
+            coursecraft_media::system_font_face_drawable(&f.data.bytes, f.data.face_index)
+        }) {
+            let mut font_data = shared_font_data(&face.data.bytes, face.data.face_index);
+            let mut tweak = egui::epaint::text::FontTweak::default();
+            tweak.set_baseline_fallback(true);
+            font_data = font_data.tweak(tweak);
+            to_install.push((picker_family_key(script), Arc::new(font_data)));
+            match script {
+                CjkLocale::Japanese => report.ja = true,
+                CjkLocale::Korean => report.ko = true,
+                CjkLocale::SimplifiedChinese => report.zh_hans = true,
+                CjkLocale::TraditionalChinese | CjkLocale::HongKongChinese => report.zh_hant = true,
+            }
+        }
+    }
+    if !to_install.is_empty()
+        && let Some(defs) = pending_defs_for_pass(ctx).or_else(|| active_font_defs(ctx))
+    {
+        let mut new_defs = (*defs).clone();
+        for (key, data) in to_install {
+            new_defs.font_data.insert(key.to_owned(), data);
+            new_defs.families.insert(
+                FontFamily::Name(key.into()),
+                vec![key.to_owned(), "inter_regular".to_owned()],
+            );
+        }
+        set_fonts_and_track(ctx, new_defs, "ui_picker_fonts");
+        ctx.request_repaint();
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(UI_PICKER_FONTS_ID), report));
+    report
+}
+
+/// Current font status for `locale` without re-scanning installed fonts.
+#[must_use]
+pub fn ui_locale_font_status(ctx: &egui::Context, locale: &str) -> UiLocaleFontStatus {
+    let Some(script) = cjk_locale_spec(locale) else {
+        return UiLocaleFontStatus::NotNeeded;
+    };
+    if let Some(existing) = active_ui_locale_font(ctx)
+        && existing.script == script
+    {
+        return UiLocaleFontStatus::Loaded(existing.family);
+    }
+    UiLocaleFontStatus::Missing
 }
 
 /// `ctx.data` key holding `(face_count, fnv1a_hash)` of the course font set currently installed.

@@ -18,21 +18,22 @@
 
 ## How it works
 
-- The catalogs are tab-separated files in the craft-i18n data repository:
-  `locales/<locale>/common.tsv` (strings shared by all Craft apps) and
-  `locales/<locale>/coursecraft.tsv` (CourseCraft's own). 49 locales exist for other apps;
-  CourseCraft has none yet.
-- They are an **optional build input**, never a Cargo dependency. `crates/ui-egui/build.rs`
-  reads `CRAFT_I18N_DIR` and writes one static into `OUT_DIR`:
-  `pub static CRAFT_I18N: &craft_i18n::Embedded`, one entry per locale that has a
-  `coursecraft.tsv`. Unset, it is empty and the app is English only; that is how CI and
-  contributors build. Releases set `CRAFT_I18N_DIR` and `CRAFT_I18N_REQUIRED=1` so a release
-  never ships English-only by accident. A relative path is a warning (an error when required).
-  Recipe: craft-i18n `docs/integration.md` (absolute paths, `{:?}` quoting, rerun-if lines; wasm
-  embeds the same locales).
+- The catalogs are tab-separated files checked directly into this repository:
+  `locales/<locale>/coursecraft.tsv` (26 locales). They follow craft-i18n's catalog format;
+  rows reused from `craft-i18n` (Apache-2.0) are credited in `ATTRIBUTION.md` and
+  `locales/README.md`.
+- On **desktop**, `crates/ui-egui/build.rs` always embeds `locales/` of this repository with
+  no environment variable required. `CRAFT_I18N_DIR` may still be set to an absolute path to try
+  out catalogs from another folder or `craft-i18n` checkout.
+- On the **web editor** (`wasm32`), because all 26 full catalogs exceed 1.5 MB compressed
+  (~2.3 MB gzip, ~9.1 MB uncompressed), `build.rs` embeds only each locale's `@id language.name`
+  row so the picker shows native language names immediately; full catalogs are fetched on demand
+  from `./locales/<code>/coursecraft.tsv` when a language is picked or auto-detected and saved in
+  `localStorage`.
 - At start-up the UI builds one `I18n` from `CRAFT_I18N` and **CourseCraft's own list of offered
-  languages**. Only offered languages appear in the picker; an embedded locale that is not offered
-  still serves as a fallback (`pt` for `pt-br`).
+  languages** (`OFFERED` in `crates/ui-egui/src/i18n.rs`). Only offered languages appear in the
+  picker; an embedded locale that is not offered still serves as a fallback.
+- Numbers keep Latin digits `0`–`9` in every language (`Digits::Latin`).
 - Lookup falls back `pt-br` app → `pt-br` shared → `pt` app → `pt` shared → English. A missing
   translation shows the English; nothing fails.
 
@@ -48,8 +49,12 @@ The code is `crates/ui-egui/src/i18n.rs`:
 - `tl!("…")`: `I18N.t(current(), "…")`, exported from the crate for the app's own strings.
 - `tc!("context", "…")`: `I18N.tc(current(), "context", "…")`, exported for words with two meanings.
 - `tid(id, label)`: `I18N.tid(current(), id, label)`, for engine command labels (`@id` row, then English label).
-- `trn_count` / `trn_decimal`: pluralised counts with region-formatted `{n}`.
+- `t_msg(message)`: translates dynamic engine error and status messages using exact lookup first,
+  then `@msg` template matching (e.g. `slide "{id}" does not exist`).
+- `trn_count` / `trn_decimal`: pluralised counts with Latin digits (`0`–`9`).
 - `translate_with(template, args)`: looks up `template` and fills `{name}` placeholders.
+- `picker_languages()`: English first, then `OFFERED` grouped by script.
+- `install_runtime_catalog(code, tsv)` / `is_catalog_loaded(code)`: runtime catalog loading on web.
 
 ```rust
 ui.label(tl!("Language"));
@@ -84,22 +89,26 @@ let title = tl!("Preferences");
 
 ## Languages and scripts
 
-- **Offered list** (`OFFERED` in `i18n.rs`): start with the locales that get a `coursecraft.tsv`
-  first; suggested order de, fr, es, it, pt-br, nl, pl (Latin script, left to right, covered by
-  the bundled Inter font).
-- **Right-to-left** (ar, he, fa, ur…): not offered until the editor mirrors its layout; they stay
-  fallback-only. `I18n::rtl(lang)` is the switch to check.
-- **Other scripts** (hi, zh, ja, ko, th…): not offered until the UI font stack covers them.
-  `craft-ui` `fonts` with the `system_fonts` feature can add installed fonts for missing
-  characters; this ties in with roadmap › After the first release › More languages.
+- **Offered list** (`OFFERED` in `i18n.rs`): 24 languages besides English (Latin, Cyrillic,
+  Indian scripts, and East Asian): `de`, `es`, `fr`, `id`, `it`, `nl`, `pl`, `pt-br`, `tr`, `ru`,
+  `bn`, `gu`, `hi`, `kn`, `ml`, `mr`, `or`, `pa`, `ta`, `te`, `ja`, `ko`, `zh-hans`, `zh-hant`.
+- **Right-to-left** (`ar`, `ur`): catalogs exist in `locales/`, commented out in `OFFERED` on
+  one line until the editor mirrors its layout (M111 step 7). `I18n::rtl(lang)` is the switch to
+  check.
+- **Other scripts**: Indian scripts and Cyrillic are covered by the bundled Google Sans fallback
+  font behind Inter. Japanese, Chinese and Korean load installed system fonts lazily on desktop
+  (`install_ui_locale_font`), and dedicated preview fonts (`install_ui_picker_fonts`) load when
+  the language picker opens so their names render properly before switching. When no font for
+  Japanese, Chinese or Korean is installed, a bilingual notice appears beside the picker.
 
 ## Language setting
 
-Preferences › **Language** (built): "Automatic (system)" (default, `I18N.system_lang()`) or one
-offered language (`I18N.languages()`, names from `I18N.name(lang)` in their own language). Saved
-as a code (`"auto"`, `"fr"`) in `prefs.json` › `language`. Changing it redraws the UI at once; no
-restart. A build with no catalogs offers only English and says so under the picker. The web
-editor follows the browser language when set to Automatic and does not save the choice yet.
+Preferences › **Language** and the **start screen language button** (globe icon with the active
+language's own name) list "Automatic (system)" (default, `I18N.system_lang()`, with region
+fall-back such as `pt` → `pt-br`, `zh-TW` → `zh-hant`, `es-MX` → `es`) and every offered
+language named in itself (`I18N.name(lang)`). Saved as a code (`"auto"`, `"fr"`) in
+`prefs.json` › `language` on desktop and `localStorage` on web. Changing it loads its font,
+redraws the UI on the next frame, and needs no restart.
 Dialog windows keep an id made from the English title, so they keep their place across languages.
 
 ## Testing
@@ -126,11 +135,11 @@ Dialog windows keep an id made from the English title, so they keep their place 
 
 ## Getting translations
 
-1. The English source texts come from the code (`cargo xtask i18n-texts` and the
-   `looked_up()` report); there is no English catalog file.
-2. Open a PR in the craft-i18n data repository adding `locales/<locale>/coursecraft.tsv` for each
-   language (partial catalogs are welcome), following its `docs/catalog-format.md`. Strings
-   already in `common.tsv` (Save, Cancel, Undo…) need no app row.
-3. Release builds point `CRAFT_I18N_DIR` at a pinned craft-i18n commit (recorded in
-   `docs/maintaining.md` › Releasing); move that pin to a commit that has the new rows. Until
-   then new strings show in English.
+1. The English source texts come from the code (`cargo xtask i18n-texts`, written to
+   `target/m111/source-texts.tsv`); there is no English catalog file.
+2. `cargo xtask i18n-import <work-folder>` imports translated rows from `rows.json` and
+   `work/<locale>/` into `locales/<locale>/coursecraft.tsv` (sorted, validated, with `@id`
+   command labels and the clean-room header) and lists remaining work in
+   `target/m111/to-translate.tsv`.
+3. `crates/ui-egui/build.rs` embeds `locales/` automatically on desktop builds; no external
+   checkout or pinned commit is required. Set `CRAFT_I18N_DIR` only to test alternative catalogs.

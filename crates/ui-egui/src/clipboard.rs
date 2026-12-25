@@ -636,8 +636,11 @@ fn copy_slide_action(editor: &mut Editor) {
         editor.set_status(tl!("Select a slide to copy"));
         return;
     };
-    let message =
-        crate::i18n::trn_count(clipboard.slides.len(), "Copied slide", "Copied {n} slides");
+    let message = crate::i18n::trn_count(
+        clipboard.slides.len(),
+        "Copied {n} slide",
+        "Copied {n} slides",
+    );
     write(editor, clipboard, message);
 }
 
@@ -1273,7 +1276,11 @@ fn paste_one_slide(editor: &mut Editor, clipboard: &Clipboard) -> bool {
         .and_then(serde_json::Value::as_u64)
         .unwrap_or(0);
     if skipped == 0 {
-        editor.set_status(crate::tl!("Pasted 1 slide"));
+        editor.set_status(crate::i18n::trn_count(
+            1,
+            "Pasted {n} slide",
+            "Pasted {n} slides",
+        ));
     } else {
         editor.set_status(crate::i18n::I18N.trn(
             crate::i18n::current(),
@@ -1331,7 +1338,7 @@ fn paste_slides(editor: &mut Editor, clipboard: &Clipboard) -> bool {
         editor.set_status(crate::i18n::I18N.trn(
             crate::i18n::current(),
             pasted_u64,
-            "Pasted 1 slide",
+            "Pasted {n} slide",
             "Pasted {n} slides",
         ));
     } else if pasted == 1 {

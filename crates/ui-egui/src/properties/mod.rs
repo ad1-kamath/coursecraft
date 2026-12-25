@@ -4772,14 +4772,14 @@ fn show_multi_properties(
         crate::i18n::I18N.trn(
             crate::i18n::current(),
             count_u64,
-            "Group of 1 object",
+            "Group of {n} object",
             "Group of {n} objects",
         )
     } else {
         crate::i18n::I18N.trn(
             crate::i18n::current(),
             count_u64,
-            "1 object selected",
+            "{n} object selected",
             "{n} objects selected",
         )
     };

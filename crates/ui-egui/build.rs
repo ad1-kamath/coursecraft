@@ -1,10 +1,13 @@
-//! Embed the craft-i18n interface catalogs named by `CRAFT_I18N_DIR`.
+//! Embed CourseCraft's interface catalogs from `locales/` at the repository root.
 //!
-//! The catalogs are an optional build input, never a Cargo dependency
-//! (docs/ui/localization.md). Unset, the generated list is empty and the editor is
-//! English only; that is how CI and contributors build. Releases also set
-//! `CRAFT_I18N_REQUIRED=1`, so a missing checkout fails the build instead of
-//! shipping English only.
+//! - On desktop targets, `locales/<locale>/coursecraft.tsv` is always embedded
+//!   with no environment variable required. Setting `CRAFT_I18N_DIR` overrides
+//!   the source directory (either a repository/craft-i18n root containing
+//!   `locales/`, or a folder of `<locale>/coursecraft.tsv` directories).
+//! - On `wasm32`, because all 26 full catalogs exceed 1.5 MB compressed (~2.3 MB
+//!   gzip), only each locale's `@id\tlanguage.name` row is embedded so the
+//!   language picker always displays native language names immediately; full
+//!   catalogs are fetched on demand at runtime.
 
 #![deny(
     clippy::unwrap_used,
@@ -23,31 +26,40 @@ const APP: &str = "coursecraft";
 
 fn main() {
     println!("cargo::rerun-if-env-changed=CRAFT_I18N_DIR");
-    println!("cargo::rerun-if-env-changed=CRAFT_I18N_REQUIRED");
-    let required = env::var("CRAFT_I18N_REQUIRED").is_ok_and(|v| v.trim() == "1");
-    let entries = match env::var_os("CRAFT_I18N_DIR").filter(|d| !d.is_empty()) {
-        None => {
-            if required {
-                println!("cargo::error=CRAFT_I18N_REQUIRED=1 but CRAFT_I18N_DIR is not set");
-            }
-            Vec::new()
-        }
-        Some(dir) => match catalogs(&PathBuf::from(dir)) {
+    let target_arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
+    let is_wasm = target_arch == "wasm32";
+
+    let default_root =
+        PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap_or_default()).join("../..");
+
+    let override_dir = env::var_os("CRAFT_I18N_DIR")
+        .filter(|d| !d.is_empty())
+        .map(PathBuf::from);
+
+    let entries = match override_dir {
+        Some(dir) => match catalogs(&dir) {
             Ok(entries) => entries,
             Err(problem) => {
-                let level = if required { "error" } else { "warning" };
-                println!("cargo::{level}=craft-i18n: {problem}; the editor is English only");
+                println!("cargo::warning=craft-i18n: {problem}; falling back to repo locales/");
+                catalogs(&default_root).unwrap_or_default()
+            }
+        },
+        None => match catalogs(&default_root) {
+            Ok(entries) => entries,
+            Err(problem) => {
+                println!("cargo::warning=craft-i18n: {problem}; the editor is English only");
                 Vec::new()
             }
         },
     };
-    write_source(&entries);
+
+    write_source(&entries, is_wasm);
 }
 
 /// One locale's catalogs: (locale, shared catalog path, app catalog path).
 type Entry = (String, Option<PathBuf>, PathBuf);
 
-/// The locales of a craft-i18n checkout that have CourseCraft's own catalog.
+/// Find `<locale>/coursecraft.tsv` inside `dir/locales` (or directly in `dir`).
 fn catalogs(dir: &Path) -> Result<Vec<Entry>, String> {
     if !dir.is_absolute() {
         return Err(format!(
@@ -55,17 +67,25 @@ fn catalogs(dir: &Path) -> Result<Vec<Entry>, String> {
             dir.display()
         ));
     }
-    let locales = dir.join("locales");
+    let nested = dir.join("locales");
+    let locales = if nested.is_dir() {
+        nested
+    } else if dir.is_dir() {
+        dir.to_path_buf()
+    } else {
+        return Err(format!("{} is not a locales directory", dir.display()));
+    };
     let read = std::fs::read_dir(&locales)
-        .map_err(|e| format!("{} is not a craft-i18n checkout: {e}", locales.display()))?;
+        .map_err(|e| format!("cannot read {}: {e}", locales.display()))?;
     println!("cargo::rerun-if-changed={}", locales.display());
     let mut entries = Vec::new();
     for item in read.flatten() {
         let path = item.path();
+        if !path.is_dir() {
+            continue;
+        }
         let app = path.join(format!("{APP}.tsv"));
         if !app.is_file() {
-            // A locale with only shared strings is left out: never offer a language
-            // the editor has barely been translated into.
             continue;
         }
         let Some(code) = path.file_name().and_then(|n| n.to_str()) else {
@@ -83,18 +103,35 @@ fn catalogs(dir: &Path) -> Result<Vec<Entry>, String> {
     Ok(entries)
 }
 
+/// Extract only the `@id\tlanguage.name\t...` line for lightweight wasm embedding.
+fn language_name_stub(app: &Path) -> String {
+    let Ok(text) = std::fs::read_to_string(app) else {
+        return String::new();
+    };
+    text.strip_prefix('\u{feff}')
+        .unwrap_or(&text)
+        .lines()
+        .find(|line| line.starts_with("@id\tlanguage.name\t"))
+        .map_or_else(String::new, |line| format!("{line}\n"))
+}
+
 /// Write `craft_i18n.rs` into `OUT_DIR`: always, so the crate needs no `cfg`.
-fn write_source(entries: &[Entry]) {
+fn write_source(entries: &[Entry], is_wasm: bool) {
     let mut src = String::from(
         "/// (locale, shared catalog, CourseCraft's catalog), one entry per locale; \"\" for a missing file.\n\
          pub static CRAFT_I18N: &craft_i18n::Embedded = &[\n",
     );
     for (code, shared, app) in entries {
-        // `{:?}` escapes Windows backslashes; the paths stay as given (no canonicalize).
-        let shared = shared
-            .as_ref()
-            .map_or_else(|| "\"\"".to_owned(), |p| format!("include_str!({p:?})"));
-        let _ = writeln!(src, "    ({code:?}, {shared}, include_str!({app:?})),");
+        if is_wasm {
+            let stub = language_name_stub(app);
+            let _ = writeln!(src, "    ({code:?}, \"\", {stub:?}),");
+        } else {
+            // `{:?}` escapes Windows backslashes; the paths stay as given (no canonicalize).
+            let shared = shared
+                .as_ref()
+                .map_or_else(|| "\"\"".to_owned(), |p| format!("include_str!({p:?})"));
+            let _ = writeln!(src, "    ({code:?}, {shared}, include_str!({app:?})),");
+        }
     }
     src.push_str("];\n");
     let out = PathBuf::from(env::var("OUT_DIR").unwrap_or_default()).join("craft_i18n.rs");

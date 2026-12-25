@@ -531,7 +531,7 @@ pub fn show_captions_window(
                         ui.label(
                             RichText::new(crate::i18n::trn_count(
                                 count,
-                                "Found 1 cue.",
+                                "Found {n} cue.",
                                 "Found {n} cues.",
                             ))
                             .strong(),

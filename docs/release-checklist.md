@@ -188,7 +188,7 @@ Feature parity
 
 Localization (craft-i18n)
 
-- [ ] Build with `CRAFT_I18N_DIR` set to the pinned craft-i18n checkout and `CRAFT_I18N_REQUIRED=1`. Pass: the build embeds the offered languages; without the variable it still builds, English only.
+- [ ] Build the desktop editor with no `CRAFT_I18N_DIR` set. Pass: `locales/` is embedded automatically and the 24 offered languages appear in Preferences › Language and on the start screen.
 - [ ] Preferences › Language: Automatic follows the system language; pick each offered language. Pass: the whole UI (ribbon, panels, dialogs, tooltips, disabled reasons, messages) switches at once without a restart; untranslated strings show in English, never as keys or blanks.
 - [ ] In German (the longest common language), walk every ribbon tab at the minimum window width. Pass: no clipped or overlapping labels.
 - [ ] Type numbers in X, Y, Width, Duration with the language set to German or French. Pass: the decimal comma is accepted and shown; the saved course file still has plain numbers.

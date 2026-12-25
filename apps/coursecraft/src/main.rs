@@ -1490,6 +1490,13 @@ impl EditorApp {
                     }
                     EditorRequest::SetLanguage(setting) => {
                         self.editor.set_language(&setting);
+                        #[cfg(target_arch = "wasm32")]
+                        {
+                            wasm_app::persist_web_language(&self.editor.language);
+                            let lang = coursecraft_ui_egui::i18n::resolve(&self.editor.language);
+                            let code = coursecraft_ui_egui::i18n::I18N.code(lang).to_owned();
+                            wasm_app::fetch_ui_catalog(ui.ctx().clone(), code);
+                        }
                         ui.ctx().request_repaint();
                     }
                     EditorRequest::SetTheme(theme_pref) => {

@@ -534,7 +534,7 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
     ui.horizontal(|ui| {
         ui.label(crate::i18n::trn_count(
             editor.media.len(),
-            "1 file",
+            "{n} file",
             "{n} files",
         ));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -613,7 +613,7 @@ fn show_confirm(editor: &mut Editor, ctx: &Context) {
             ui.label(crate::i18n::I18N.trn(
                 crate::i18n::current(),
                 u64::try_from(count).unwrap_or(u64::MAX),
-                "Delete 1 file? This cannot be undone.",
+                "Delete {n} file? This cannot be undone.",
                 "Delete {n} files? This cannot be undone.",
             ));
             ui.horizontal(|ui| {
@@ -645,7 +645,7 @@ fn show_confirm(editor: &mut Editor, ctx: &Context) {
         editor.set_status(crate::i18n::I18N.trn(
             crate::i18n::current(),
             count_u64,
-            "Deleted 1 file. File operations are not undoable.",
+            "Deleted {n} file. File operations are not undoable.",
             "Deleted {n} files. File operations are not undoable.",
         ));
         editor.ui.media_library.confirm = None;

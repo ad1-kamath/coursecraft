@@ -585,6 +585,93 @@ pub fn show_welcome_screen(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<
     });
 }
 
+/// Draw a small monochrome globe icon using vector primitives (no extra font glyph needed).
+fn paint_globe_icon(
+    painter: &egui::Painter,
+    center: egui::Pos2,
+    radius: f32,
+    color: egui::Color32,
+) {
+    let stroke = Stroke::new(1.25, color);
+    painter.circle_stroke(center, radius, stroke);
+    // Equator
+    painter.line_segment(
+        [
+            pos2(center.x - radius, center.y),
+            pos2(center.x + radius, center.y),
+        ],
+        stroke,
+    );
+    // Two gentle vertical arcs representing meridians.
+    let mut left_pts = Vec::with_capacity(9);
+    let mut right_pts = Vec::with_capacity(9);
+    let rx = radius * 0.48;
+    for i in 0..=8 {
+        let angle = -std::f32::consts::FRAC_PI_2 + (i as f32 / 8.0) * std::f32::consts::PI;
+        let dx = rx * angle.cos();
+        let dy = radius * angle.sin();
+        left_pts.push(pos2(center.x - dx, center.y + dy));
+        right_pts.push(pos2(center.x + dx, center.y + dy));
+    }
+    painter.add(egui::Shape::line(left_pts, stroke));
+    painter.add(egui::Shape::line(right_pts, stroke));
+}
+
+/// Start-screen language button: globe icon + active language's own name.
+fn start_language_button(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorRequest>) {
+    let p = palette(ui.ctx());
+    let active_lang = crate::i18n::resolve(&editor.language);
+    let own_name = crate::i18n::I18N.name(active_lang);
+    let font_id =
+        match coursecraft_render::picker_font_family(ui.ctx(), crate::i18n::I18N.code(active_lang))
+        {
+            Some(family) => egui::FontId::new(SIZE_SMALL, family),
+            None => egui::FontId::proportional(SIZE_SMALL),
+        };
+    let galley = ui
+        .painter()
+        .layout_no_wrap(own_name.to_owned(), font_id, p.text_secondary);
+    let pad_x = 8.0;
+    let icon_d = 14.0;
+    let gap = 5.0;
+    let size = vec2(pad_x * 2.0 + icon_d + gap + galley.size().x, 26.0);
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    if ui.is_rect_visible(rect) {
+        if resp.hovered() {
+            ui.painter().rect_filled(rect, 4.0, p.hover);
+        }
+        let stroke_col = if resp.hovered() {
+            p.text
+        } else {
+            p.text_secondary
+        };
+        paint_globe_icon(
+            ui.painter(),
+            pos2(rect.min.x + pad_x + icon_d * 0.5, rect.center().y),
+            icon_d * 0.45,
+            stroke_col,
+        );
+        ui.painter().galley(
+            pos2(
+                rect.min.x + pad_x + icon_d + gap,
+                rect.center().y - galley.size().y * 0.5,
+            ),
+            galley,
+            stroke_col,
+        );
+    }
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, own_name));
+    let mut setting = editor.language.clone();
+    let mut changed = false;
+    egui::Popup::menu(&resp).show(|ui| {
+        changed = crate::preferences::language_menu_items(ui, &mut setting);
+    });
+    if changed && setting != editor.language {
+        editor.set_language(&setting);
+        requests.push(EditorRequest::SetLanguage(editor.language.clone()));
+    }
+}
+
 /// The start page: what to make or open, templates, examples and recent
 /// courses. Drawn in the welcome card and on the File page's Start section;
 /// `back` draws "Back to course" in the title row when a course is open.
@@ -595,8 +682,8 @@ pub fn start_content(
     back: bool,
 ) {
     let p = palette(ui.ctx());
-    // Title row: "CourseCraft" on the left and, if a course was already open, a quiet
-    // tl!("Back to course") on the right, both centred on the same line.
+    // Title row: "CourseCraft" on the left; language button (globe + own name)
+    // and optional "Back to course" on the right, centred on the same line.
     let title_row_h = SIZE_DISPLAY * 1.4;
     ui.allocate_ui_with_layout(
         vec2(ui.available_width(), title_row_h),
@@ -608,20 +695,21 @@ pub fn start_content(
                     .strong()
                     .color(p.text),
             );
-            if back && editor.ui.has_loaded_course {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if crate::quiet_button(
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if back
+                    && editor.ui.has_loaded_course
+                    && crate::quiet_button(
                         ui,
                         tl!("Back to course"),
                         crate::QuietTone::Secondary,
                         true,
                     )
                     .clicked()
-                    {
-                        editor.ui.show_welcome = false;
-                    }
-                });
-            }
+                {
+                    editor.ui.show_welcome = false;
+                }
+                start_language_button(editor, ui, requests);
+            });
         },
     );
     ui.add_space(4.0);

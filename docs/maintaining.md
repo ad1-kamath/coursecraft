@@ -43,9 +43,9 @@ Issues: label them `bug` or `idea` (the templates do this), and close duplicates
 
 ## Releasing a version
 
-Release builds set `CRAFT_I18N_DIR` to a checkout of the craft-i18n data repository at the commit
-pinned here, and `CRAFT_I18N_REQUIRED=1` (`docs/ui/localization.md`). Pinned craft-i18n commit:
-_not set yet (set it when the first `coursecraft.tsv` lands)_.
+Interface catalogs live in `locales/` in this repository and are embedded into desktop builds
+automatically (`docs/ui/localization.md`). No external craft-i18n checkout or environment
+variable is needed for a release.
 
 
 1. Update `CHANGELOG.md`: move the "Unreleased" notes under a new version heading.

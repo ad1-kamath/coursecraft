@@ -61,6 +61,22 @@ const WEB_SAVE_NOTICE_STORAGE_KEY: &str = "coursecraft:web_save_notice_seen";
 const WEB_PREVIEW_DEVICE_STORAGE_KEY: &str = "coursecraft:preview_device";
 #[cfg(target_arch = "wasm32")]
 const OFF_SLIDE_STORAGE_KEY: &str = "coursecraft:show_off_slide_objects";
+#[cfg(target_arch = "wasm32")]
+const WEB_LANGUAGE_STORAGE_KEY: &str = "coursecraft:language";
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn web_language() -> Option<String> {
+    web_sys::window()
+        .and_then(|w| w.local_storage().ok().flatten())
+        .and_then(|s| s.get_item(WEB_LANGUAGE_STORAGE_KEY).ok().flatten())
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn persist_web_language(setting: &str) {
+    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
+        let _ = storage.set_item(WEB_LANGUAGE_STORAGE_KEY, setting);
+    }
+}
 
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn persist_show_off_slide_objects(show: bool) {
@@ -159,7 +175,6 @@ fn install_web_beforeunload_guard(
 }
 
 #[cfg(target_arch = "wasm32")]
-#[allow(dead_code)] // Called by M111 s5 when a non-Latin interface language or picker opens.
 pub(crate) fn fetch_ui_fallback_font(ctx: egui::Context) {
     static FETCH_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if coursecraft_ui_egui::coursecraft_render::ui_fallback_font_installed(&ctx)
@@ -181,6 +196,38 @@ pub(crate) fn fetch_ui_fallback_font(ctx: egui::Context) {
             }
         } else {
             FETCH_STARTED.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+    });
+}
+
+/// Fetch a single locale's translation catalog on demand in the web editor, so
+/// the wasm download never embeds all 26 full catalogs (> 1.5 MB compressed).
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn fetch_ui_catalog(ctx: egui::Context, code: String) {
+    let code = code.trim().to_ascii_lowercase();
+    if code.is_empty()
+        || code == "en"
+        || code == "pseudo"
+        || coursecraft_ui_egui::i18n::is_catalog_loaded(&code)
+    {
+        return;
+    }
+    // Load the fallback font whenever a non-Latin interface language is requested.
+    if !matches!(
+        code.as_str(),
+        "de" | "es" | "fr" | "id" | "it" | "nl" | "pl" | "pt-br" | "tr"
+    ) {
+        fetch_ui_fallback_font(ctx.clone());
+    }
+    let url = format!("./locales/{code}/coursecraft.tsv");
+    let request = ehttp::Request::get(&url);
+    ehttp::fetch(request, move |result| {
+        if let Ok(response) = result
+            && response.ok
+            && let Ok(text) = std::str::from_utf8(&response.bytes)
+        {
+            coursecraft_ui_egui::i18n::install_runtime_catalog(&code, text);
+            ctx.request_repaint();
         }
     });
 }
@@ -264,6 +311,12 @@ pub(crate) fn run_main() {
                 eframe::WebOptions::default(),
                 Box::new(move |cc| {
                     coursecraft_ui_egui::install_fonts(&cc.egui_ctx);
+                    if let Some(saved_lang) = web_language() {
+                        editor.set_language(&saved_lang);
+                    }
+                    let start_lang = coursecraft_ui_egui::i18n::resolve(&editor.language);
+                    let start_code = coursecraft_ui_egui::i18n::I18N.code(start_lang).to_owned();
+                    fetch_ui_catalog(cc.egui_ctx.clone(), start_code);
                     coursecraft_ui_egui::coursecraft_render::apply_style(
                         &cc.egui_ctx,
                         resolve_web_theme(&cc.egui_ctx),

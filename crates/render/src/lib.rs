@@ -262,14 +262,15 @@ pub use focus::{
 pub use font::IndexFontProvider;
 pub use font::{
     CoverageFace, CoveringFace, SystemFontData, SystemFontProvider, UiLocaleFontStatus,
-    UndrawableChar, baseline_shift, course_face_family, course_has_font_weight,
+    UiPickerFontReport, UndrawableChar, baseline_shift, course_face_family, course_has_font_weight,
     course_has_open_sans_faces, course_weight_family, coverage_faces, ensure_family_coverage,
     ensure_interface_faces, font_epoch, font_weights, install_course_fonts, install_fonts,
     install_line_breaker, install_ui_fallback_font, install_ui_locale_font,
-    install_ui_locale_font_with_provider, is_legacy_default_font, set_system_font_provider,
-    slide_font, slide_font_named, slide_font_styled, slide_font_weighted,
+    install_ui_locale_font_with_provider, install_ui_picker_fonts,
+    install_ui_picker_fonts_with_provider, is_legacy_default_font, picker_font_family,
+    set_system_font_provider, slide_font, slide_font_named, slide_font_styled, slide_font_weighted,
     slide_font_weighted_loaded, system_face_family, system_weight_family,
-    ui_fallback_font_installed, undrawable_chars, undrawable_chars_for_ctx,
+    ui_fallback_font_installed, ui_locale_font_status, undrawable_chars, undrawable_chars_for_ctx,
     undrawable_chars_with_provider, without_bng2_vatu,
 };
 pub use frame_layout::{

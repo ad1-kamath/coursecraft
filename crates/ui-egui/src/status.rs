@@ -462,16 +462,16 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
             && let Some((ref err_msg, _)) = editor.ui.last_error
         {
             ui.separator();
-            let err_loc = tl!(err_msg.as_str());
+            let err_loc = crate::i18n::t_msg(err_msg);
             let clicked = ui
                 .scope(|ui| {
                     ui.set_max_width(toast_max_w);
                     ui.add(
-                        egui::Button::new(coursecraft_render::small(err_loc).color(p.danger))
+                        egui::Button::new(coursecraft_render::small(&err_loc).color(p.danger))
                             .truncate(),
                     )
                     .on_hover_ui(|ui| {
-                        ui.label(err_loc);
+                        ui.label(&err_loc);
                         ui.label(
                             coursecraft_render::small(tl!("Click to view error history"))
                                 .color(p.text_secondary),
@@ -806,7 +806,7 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
                     ui.label(tl!("No errors recorded."));
                 } else {
                     for (idx, err) in editor.ui.error_history.iter().enumerate() {
-                        ui.label(format!("{}. {}", idx + 1, tl!(err.as_str())));
+                        ui.label(format!("{}. {}", idx + 1, crate::i18n::t_msg(err)));
                     }
                 }
             });

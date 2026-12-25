@@ -109,7 +109,7 @@ pub fn show_version_history_window(
                                 Some(n) => ui.label(crate::i18n::I18N.trn(
                                     crate::i18n::current(),
                                     u64::try_from(n).unwrap_or(u64::MAX),
-                                    "1 slide",
+                                    "{n} slide",
                                     "{n} slides",
                                 )),
                                 None => ui.colored_label(

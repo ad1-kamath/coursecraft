@@ -852,7 +852,7 @@ pub fn show_captions_editor_window(editor: &mut Editor, ctx: &egui::Context) {
                     }
                     ui.weak(crate::i18n::trn_count(
                         state.cues.len(),
-                        "1 cue",
+                        "{n} cue",
                         "{n} cues",
                     ));
                 });
