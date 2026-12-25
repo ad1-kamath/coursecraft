@@ -32,7 +32,8 @@ fn plus_hover_clicked_twice_adds_one_state_and_one_undo_step() {
     h.idle_frame();
     h.idle_frame();
     let undo_before = h.editor.session.undo_len();
-    let pos = h.find_text("+ Hover").expect("+ Hover");
+    h.open_add_state_menu();
+    let pos = h.menu_entry("Hover").expect("Hover");
     h.click_at(pos);
     h.idle_frame();
     let names_after_one: Vec<String> = h
@@ -48,7 +49,7 @@ fn plus_hover_clicked_twice_adds_one_state_and_one_undo_step() {
         vec!["hover".to_owned()],
         "first click adds only hover"
     );
-    // Two more clicks where the button used to be. The row reflows once "+ Hover" is gone.
+    // Two more clicks where the menu entry used to be: the menu has closed.
     h.click_at(pos);
     h.idle_frame();
     h.click_at(pos);

@@ -156,9 +156,9 @@ fn select_slide_subpath(
     }
 }
 
-/// Extract the state name from a `media_references` place string (`… ▸ State "<name>"`).
+/// Extract the state name from a `media_references` place string (`… › State "<name>"`).
 pub(crate) fn state_name_from_place(place: &str) -> Option<String> {
-    let (_, rest) = place.rsplit_once("▸ State \"")?;
+    let (_, rest) = place.rsplit_once("› State \"")?;
     let name = rest.split('"').next()?;
     (!name.is_empty()).then(|| name.to_owned())
 }

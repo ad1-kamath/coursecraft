@@ -633,6 +633,7 @@ pub fn raised_widget_visuals(visuals: &mut egui::Visuals) {
 /// Build and apply the CourseCraft theme style onto an [`egui::Context`].
 pub fn apply_style(ctx: &egui::Context, mode: ThemeMode) {
     install_fonts(ctx);
+    crate::toggles::register(ctx);
 
     let palette = Palette::for_mode(mode);
     let is_dark = mode == ThemeMode::Dark;
@@ -660,7 +661,9 @@ pub fn apply_style(ctx: &egui::Context, mode: ThemeMode) {
             inactive: egui::style::WidgetVisuals {
                 bg_fill: palette.input,
                 weak_bg_fill: button_rest_fill(mode),
-                bg_stroke: Stroke::NONE,
+                // The ring of an unselected radio button; buttons and fields leave it out
+                // (see `toggles`).
+                bg_stroke: crate::toggles::toggle_outline(&palette),
                 corner_radius: CornerRadius::same(RADIUS_MD as u8),
                 fg_stroke: Stroke::new(1.0, palette.text),
                 expansion: 0.0,

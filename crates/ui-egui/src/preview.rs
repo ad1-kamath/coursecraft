@@ -1703,7 +1703,7 @@ impl Preview {
                                         ui,
                                         coursecraft_render::Icon::Notepad,
                                         *show_log,
-                                        "Effect log (F2)",
+                                        crate::tl!("Effect log (F2)"),
                                     )
                                     .clicked()
                                     {
@@ -1713,7 +1713,7 @@ impl Preview {
                                         ui,
                                         coursecraft_render::Icon::BracketsCurly,
                                         *show_variables,
-                                        "Variables (F3)",
+                                        crate::tl!("Variables (F3)"),
                                     )
                                     .clicked()
                                     {
@@ -1740,11 +1740,7 @@ impl Preview {
                                         *show_lms = !*show_lms;
                                     }
                                     if let Some(count) = partial_count {
-                                        let label = if count == 1 {
-                                            "Partial preview (1 slide)".to_owned()
-                                        } else {
-                                            format!("Partial preview ({count} slides)")
-                                        };
+                                        let label = partial_label(count);
                                         ui.add_space(6.0);
                                         ui.label(egui::RichText::new(label).small().color(
                                             coursecraft_render::palette(ui.ctx()).text_secondary,
@@ -1762,7 +1758,7 @@ impl Preview {
                                         do_restart = true;
                                     }
                                     let replay_menu_btn =
-                                        ui.button(format!("{} ▾", crate::tl!("Replay")));
+                                        ui.button((crate::tl!("Replay"), crate::glyphs::caret()));
                                     egui::Popup::menu(&replay_menu_btn).show(|ui| {
                                         if ui.button(crate::tl!("Replay Slide")).clicked() {
                                             replay_scope = Some(ReplayScope::Slide);
@@ -2368,9 +2364,9 @@ impl Preview {
                             });
                             ui.add_space(4.0);
                             ui.label(
-                                egui::RichText::new(
-                                    "Partial preview — only the selected slide(s) are included.",
-                                )
+                                egui::RichText::new(partial_label(
+                                    self.preview_subset.as_ref().map_or(1, Vec::len),
+                                ))
                                 .small()
                                 .color(p.text_secondary),
                             );
@@ -2836,6 +2832,16 @@ fn handle_resize_grips(
         }
     }
     updated
+}
+
+/// What a preview of only some slides says about itself.
+fn partial_label(slides: usize) -> String {
+    crate::i18n::I18N.trn(
+        crate::i18n::current(),
+        u64::try_from(slides).unwrap_or(u64::MAX),
+        "Previewing this slide only",
+        "Previewing {n} slides only",
+    )
 }
 
 #[cfg(test)]

@@ -306,7 +306,7 @@ pub struct MediaReference {
     /// The media key (`src`) the course points at. A web folder's key ends in
     /// `/` and stands for every file under that folder.
     pub src: String,
-    /// Human label such as `Slide 3 ▸ Logo`.
+    /// Human label such as `Slide 3 › Logo`.
     pub place: String,
     /// The slide that owns the reference, if any.
     pub slide: Option<String>,
@@ -342,13 +342,13 @@ pub fn media_references(course: &Course) -> Vec<MediaReference> {
                 } else {
                     family
                 };
-                (format!("Fonts ▸ {name}"), None, None)
+                (format!("Fonts › {name}"), None, None)
             }
-            MediaOwner::BackgroundAudio => ("Course ▸ Background audio".to_owned(), None, None),
-            MediaOwner::PlayerLogo => ("Course ▸ Player logo".to_owned(), None, None),
-            MediaOwner::PlayerCover => ("Course ▸ Course image".to_owned(), None, None),
-            MediaOwner::Resource { title, .. } => (format!("Resources ▸ {title}"), None, None),
-            MediaOwner::DefaultShape => ("Course ▸ Default shape".to_owned(), None, None),
+            MediaOwner::BackgroundAudio => ("Course › Background audio".to_owned(), None, None),
+            MediaOwner::PlayerLogo => ("Course › Player logo".to_owned(), None, None),
+            MediaOwner::PlayerCover => ("Course › Course image".to_owned(), None, None),
+            MediaOwner::Resource { title, .. } => (format!("Resources › {title}"), None, None),
+            MediaOwner::DefaultShape => ("Course › Default shape".to_owned(), None, None),
             MediaOwner::SlideBackground { container, slide } => {
                 let name = slide_place_name(&slide.title, &slide.id);
                 let place = match container {
@@ -358,12 +358,12 @@ pub fn media_references(course: &Course) -> Vec<MediaReference> {
                     SlideContainer::FeedbackLayouts => "Feedback layouts".to_owned(),
                     SlideContainer::Bank { bank } => {
                         let bank_name = slide_place_name(&bank.title, &bank.id);
-                        format!("Bank \"{bank_name}\" ▸ {name}")
+                        format!("Bank \"{bank_name}\" › {name}")
                     }
                     SlideContainer::Detached => name.to_owned(),
                 };
                 (
-                    format!("{place} ▸ Background"),
+                    format!("{place} › Background"),
                     Some(slide.id.clone()),
                     None,
                 )
@@ -377,12 +377,12 @@ pub fn media_references(course: &Course) -> Vec<MediaReference> {
                     SlideContainer::FeedbackLayouts => "Feedback layouts".to_owned(),
                     SlideContainer::Bank { bank } => {
                         let bank_name = slide_place_name(&bank.title, &bank.id);
-                        format!("Bank \"{bank_name}\" ▸ {name}")
+                        format!("Bank \"{bank_name}\" › {name}")
                     }
                     SlideContainer::Detached => name.to_owned(),
                 };
                 (
-                    format!("{place} ▸ Mouse cursor"),
+                    format!("{place} › Mouse cursor"),
                     Some(slide.id.clone()),
                     None,
                 )
@@ -398,12 +398,12 @@ pub fn media_references(course: &Course) -> Vec<MediaReference> {
                     SlideContainer::FeedbackLayouts => "Feedback layouts".to_owned(),
                     SlideContainer::Bank { bank } => {
                         let bank_name = slide_place_name(&bank.title, &bank.id);
-                        format!("Bank \"{bank_name}\" ▸ {name}")
+                        format!("Bank \"{bank_name}\" › {name}")
                     }
                     SlideContainer::Detached => name.to_owned(),
                 };
                 (
-                    format!("{place} ▸ Answer picture"),
+                    format!("{place} › Answer picture"),
                     Some(slide.id.clone()),
                     None,
                 )
@@ -437,13 +437,13 @@ pub fn media_references(course: &Course) -> Vec<MediaReference> {
                 if let Some(layer) = layer {
                     let _ = write!(
                         place,
-                        " ▸ Layer \"{}\"",
+                        " › Layer \"{}\"",
                         slide_place_name(&layer.name, &layer.id)
                     );
                 }
-                let _ = write!(place, " ▸ {}", slide_place_name(&object.name, &object.id));
+                let _ = write!(place, " › {}", slide_place_name(&object.name, &object.id));
                 if let Some(state_name) = state_name {
-                    let _ = write!(place, " ▸ State \"{state_name}\"");
+                    let _ = write!(place, " › State \"{state_name}\"");
                 }
                 (place, slide.map(|s| s.id.clone()), Some(object.id.clone()))
             }

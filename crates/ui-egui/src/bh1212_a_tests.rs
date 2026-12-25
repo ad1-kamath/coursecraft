@@ -69,15 +69,7 @@ fn adding_state_to_gradient_shape_destroys_gradient_and_breaks_normal_inheritanc
     h.editor.ui.bottom_tab = BottomTab::States;
     h.idle_frame();
 
-    // Click the "+ Hover" chip in the States panel.
-    let btn = h
-        .last_widgets
-        .iter()
-        .find(|w| w.label.as_deref() == Some("+ Hover"))
-        .cloned()
-        .expect("+ Hover chip");
-    h.click_at(btn.bounds.center());
-    h.idle_frame();
+    h.add_state_from_menu("Hover");
 
     let (obj, _) = h
         .editor

@@ -1132,6 +1132,7 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
             }
             ui.separator();
             ui.menu_button("Theme", |ui| {
+                coursecraft_render::outline_toggles(ui.visuals_mut());
                 let current = editor.theme_pref;
                 for (pref, label) in [
                     (coursecraft_render::ThemePref::Dark, "Dark"),
