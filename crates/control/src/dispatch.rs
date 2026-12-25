@@ -7,6 +7,9 @@ use coursecraft_course::{Course, ObjectKind, Severity, Theme};
 use serde_json::Value as Json;
 
 use crate::host::{ControlHost, HostError};
+use crate::theme_packs::{
+    PackFiles, PackWords, expand_params, is_theme_command, save_pack, used_files, wanted_media,
+};
 
 pub const CODE_PARSE_ERROR: i32 = -32700;
 pub const CODE_INVALID_REQUEST: i32 = -32600;
@@ -245,8 +248,16 @@ pub fn dispatch(host: &mut dyn ControlHost, request: &Json, expected_token: &str
                 let course = host.course().clone();
                 fill_media_params(host, &course, cmd_id, &mut cmd_params, &mut cache);
             }
+            let added = match fill_theme_params(host, cmd_id, &mut cmd_params, &[]) {
+                Ok(added) => added,
+                Err(msg) => return error(id, CODE_INVALID_PARAMS, &msg),
+            };
             match host.run(cmd_id, &cmd_params) {
-                Ok(res) => success(id, res),
+                Ok(res) => {
+                    let used = used_files(host.course(), added);
+                    host.add_media(used);
+                    success(id, res)
+                }
                 Err(e) => match e {
                     HostError::Engine(msg) => error(id, CODE_ENGINE_ERROR, &msg),
                     HostError::BadParams(msg) => error(id, CODE_INVALID_PARAMS, &msg),
@@ -287,6 +298,8 @@ pub fn dispatch(host: &mut dyn ControlHost, request: &Json, expected_token: &str
 
         "course.prove" => dispatch_course_prove(id, host.course(), p_map),
         "course.report" => dispatch_course_report(id, host, p_map),
+
+        "pack.save" => dispatch_pack_save(id, host, p_map),
 
         "comments.list" => dispatch_comments_list(id, host.course(), p_map),
         "comments.export" => match host.run("comments.export_csv", &serde_json::json!({})) {
@@ -523,6 +536,84 @@ fn fill_media_params(
     }
 }
 
+/// The host's media files among `names`.
+fn fetch_media(
+    host: &dyn ControlHost,
+    names: &std::collections::BTreeSet<String>,
+) -> Vec<(String, std::sync::Arc<[u8]>)> {
+    names
+        .iter()
+        .filter_map(|name| match host.media().get(name) {
+            coursecraft_render::MediaFetch::Ready(bytes) => Some((name.clone(), bytes)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// [`expand_params`] with the host's media, and the files `earlier` steps add.
+fn fill_theme_params(
+    host: &dyn ControlHost,
+    command: &str,
+    params: &mut Json,
+    earlier: &[(String, Vec<u8>)],
+) -> Result<PackFiles, String> {
+    if !is_theme_command(command) {
+        return Ok(Vec::new());
+    }
+    let held = fetch_media(host, &wanted_media(host.course(), Some(params)));
+    let media: Vec<(&str, &[u8])> = held
+        .iter()
+        .map(|(name, bytes)| (name.as_str(), &bytes[..]))
+        .chain(earlier.iter().map(|(n, b)| (n.as_str(), b.as_slice())))
+        .collect();
+    expand_params(command, params, host.course(), &media)
+}
+
+/// `pack.save`: the course's look as a theme pack file.
+fn dispatch_pack_save(
+    id: Json,
+    host: &dyn ControlHost,
+    p_map: &serde_json::Map<String, Json>,
+) -> Json {
+    let mut words = PackWords::default();
+    for (key, slot) in [
+        ("name", &mut words.name),
+        ("author", &mut words.author),
+        ("licence", &mut words.licence),
+        ("description", &mut words.description),
+    ] {
+        match optional_str_param(p_map, key, &id) {
+            Ok(value) => *slot = value.map(str::to_owned),
+            Err(e) => return e,
+        }
+    }
+    let Some(path) = p_map.get("path").and_then(Json::as_str) else {
+        return error(id, CODE_INVALID_PARAMS, "missing file path");
+    };
+    let target = Path::new(path);
+    if let Err(msg) = check_write_path(target, &host.allowed_write_roots()) {
+        return error(id, CODE_FORBIDDEN, &msg);
+    }
+    let held = fetch_media(host, &wanted_media(host.course(), None));
+    let media: Vec<(&str, &[u8])> = held
+        .iter()
+        .map(|(name, bytes)| (name.as_str(), &bytes[..]))
+        .collect();
+    match save_pack(host.course(), &media, &words, target) {
+        Ok(saved) => success(
+            id,
+            serde_json::json!({
+                "path": path,
+                "id": saved.id,
+                "name": saved.name,
+                "left_out": saved.left_out,
+                "standard_designs": saved.standard_designs,
+            }),
+        ),
+        Err(msg) => error(id, CODE_ENGINE_ERROR, &msg),
+    }
+}
+
 fn handle_command_batch(
     host: &mut dyn ControlHost,
     p_map: &serde_json::Map<String, Json>,
@@ -565,8 +656,20 @@ fn handle_command_batch(
         }
     }
 
+    let mut added: PackFiles = Vec::new();
+    for (cmd_id, params) in &mut steps {
+        match fill_theme_params(host, cmd_id, params, &added) {
+            Ok(files) => added.extend(files),
+            Err(msg) => return error(id.clone(), CODE_INVALID_PARAMS, &msg),
+        }
+    }
+
     match host.batch(&steps) {
-        Ok(results) => success(id.clone(), Json::Array(results)),
+        Ok(results) => {
+            let used = used_files(host.course(), added);
+            host.add_media(used);
+            success(id.clone(), Json::Array(results))
+        }
         Err(e) => match e {
             HostError::Engine(msg) => error(id.clone(), CODE_ENGINE_ERROR, &msg),
             HostError::BadParams(msg) => error(id.clone(), CODE_INVALID_PARAMS, &msg),

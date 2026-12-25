@@ -9,13 +9,16 @@ name: Review browser check
 # comment box over video, and a PDF with no sandbox, in the review copy and
 # in a web package served with and without byte ranges. Chrome and
 # Firefox run on Linux, Edge on Windows. Safari cannot run headless; its
-# manual check is in docs/recipes/review-round.md.
+# manual check is in docs/recipes/review-round.md. They also publish
+# examples/slide-designs and a slide with empty places as web packages and
+# run scripts/design_browser_check.py against the native renderer's picture.
 on:
   workflow_dispatch:
   pull_request:
     paths:
       - 'examples/hello-course/**'
       - 'examples/media-check/**'
+      - 'examples/slide-designs/**'
       - 'crates/publish/**'
       - 'crates/format/**'
       - 'crates/engine/src/commands/comments.rs'
@@ -28,12 +31,14 @@ on:
       - 'apps/coursecraft-cli/**'
       - 'scripts/review_browser_check.py'
       - 'scripts/media_browser_check.py'
+      - 'scripts/design_browser_check.py'
       - '.github/workflows/review-browser.yml'
   push:
     branches: [main, "release-check/**"]
     paths:
       - 'examples/hello-course/**'
       - 'examples/media-check/**'
+      - 'examples/slide-designs/**'
       - 'crates/publish/**'
       - 'crates/format/**'
       - 'crates/engine/src/commands/comments.rs'
@@ -46,6 +51,7 @@ on:
       - 'apps/coursecraft-cli/**'
       - 'scripts/review_browser_check.py'
       - 'scripts/media_browser_check.py'
+      - 'scripts/design_browser_check.py'
       - '.github/workflows/review-browser.yml'
 
 permissions:
@@ -85,6 +91,15 @@ jobs:
             --standard web --player target/player-dist \
             --out-dir target/media-web-package
           ls -la target/media-review-copy target/media-web-package
+      - name: Publish the slide designs check
+        run: |
+          python3 scripts/design_browser_check.py --write-empty-steps target/empty-steps.json
+          cargo run -p coursecraft-cli -- new target/empty-blank.json --title Empty
+          cargo run -p coursecraft-cli -- run target/empty-blank.json target/empty-steps.json -o target/empty.json
+          cargo run -p coursecraft-cli -- render examples/slide-designs/course.json --slide slide2 --mode player --width 1280 -o target/design-sample.png
+          cargo run -p coursecraft-cli -- render target/empty.json --slide slide1 --mode player --width 1280 -o target/design-empty.png
+          cargo run -p coursecraft-cli -- publish examples/slide-designs/course.json --standard web --player target/player-dist --out-dir target/design-package
+          cargo run -p coursecraft-cli -- publish target/empty.json --standard web --player target/player-dist --out-dir target/empty-package
       - name: Install browser test dependencies
         run: |
           python3 -m pip install playwright
@@ -110,6 +125,14 @@ jobs:
           xvfb-run -a python3 scripts/media_browser_check.py --browser firefox --headed \
             target/media-review-copy/review.html target/media-web-package \
             --screenshot-on-failure target/media-review-copy/failure-firefox.png
+      - name: Slide designs in Chrome
+        run: |
+          python3 scripts/design_browser_check.py --browser chrome target/design-package target/design-sample.png target/empty-package target/design-empty.png \
+            --screenshot-on-failure target/design-failure-chrome.png
+      - name: Slide designs in Firefox (virtual screen)
+        run: |
+          xvfb-run -a python3 scripts/design_browser_check.py --browser firefox --headed target/design-package target/design-sample.png target/empty-package target/design-empty.png \
+            --screenshot-on-failure target/design-failure-firefox.png
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -117,6 +140,7 @@ jobs:
           path: |
             target/review-copy/failure-*.png
             target/media-review-copy/failure-*.png
+            target/design-failure-*.png
 
   windows:
     runs-on: windows-latest
@@ -142,6 +166,15 @@ jobs:
           cargo run -p coursecraft-cli -- publish examples/media-check/course.json --standard web --player target/player-dist --out-dir target/media-web-package
           Get-ChildItem target/media-review-copy
           Get-ChildItem target/media-web-package
+      - name: Publish the slide designs check
+        run: |
+          python scripts/design_browser_check.py --write-empty-steps target/empty-steps.json
+          cargo run -p coursecraft-cli -- new target/empty-blank.json --title Empty
+          cargo run -p coursecraft-cli -- run target/empty-blank.json target/empty-steps.json -o target/empty.json
+          cargo run -p coursecraft-cli -- render examples/slide-designs/course.json --slide slide2 --mode player --width 1280 -o target/design-sample.png
+          cargo run -p coursecraft-cli -- render target/empty.json --slide slide1 --mode player --width 1280 -o target/design-empty.png
+          cargo run -p coursecraft-cli -- publish examples/slide-designs/course.json --standard web --player target/player-dist --out-dir target/design-package
+          cargo run -p coursecraft-cli -- publish target/empty.json --standard web --player target/player-dist --out-dir target/empty-package
       - name: Install browser test dependencies
         run: python -m pip install playwright
       - name: Edge (headless, file://)
@@ -150,6 +183,9 @@ jobs:
       - name: Media check in Edge (review copy and web package)
         run: |
           python scripts/media_browser_check.py --browser edge target/media-review-copy/review.html target/media-web-package --screenshot-on-failure target/media-review-copy/failure-edge.png
+      - name: Slide designs in Edge
+        run: |
+          python scripts/design_browser_check.py --browser edge target/design-package target/design-sample.png target/empty-package target/design-empty.png --screenshot-on-failure target/design-failure-edge.png
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -157,3 +193,4 @@ jobs:
           path: |
             target/review-copy/failure-*.png
             target/media-review-copy/failure-*.png
+            target/design-failure-*.png

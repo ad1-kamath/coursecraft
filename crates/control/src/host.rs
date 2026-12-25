@@ -132,6 +132,10 @@ pub trait ControlHost {
     /// Access the current course document model.
     fn course(&self) -> &Course;
 
+    /// Add media files the course gained, such as a theme pack's fonts, so that they
+    /// are saved with it. A name already held keeps its file.
+    fn add_media(&mut self, files: Vec<(String, Vec<u8>)>);
+
     /// Get the active slide, layer, and object selection.
     fn selection(&self) -> Selection;
 
@@ -573,6 +577,10 @@ impl ControlHost for HeadlessHost {
 
     fn course(&self) -> &Course {
         &self.session.course
+    }
+
+    fn add_media(&mut self, files: Vec<(String, Vec<u8>)>) {
+        self.media_source.merge_in_memory(&files);
     }
 
     fn selection(&self) -> Selection {

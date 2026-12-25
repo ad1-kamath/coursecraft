@@ -1,0 +1,91 @@
+[
+ {
+  "input": "start"
+ },
+ {
+  "input": "tick",
+  "ms": 1000
+ },
+ {
+  "input": "next"
+ },
+ {
+  "input": "tick",
+  "ms": 1000
+ },
+ {
+  "input": "next"
+ },
+ {
+  "input": "tick",
+  "ms": 1000
+ },
+ {
+  "input": "click",
+  "object": "more"
+ },
+ {
+  "input": "tick",
+  "ms": 1000
+ },
+ {
+  "input": "click",
+  "object": "why-close"
+ },
+ {
+  "input": "tick",
+  "ms": 1000
+ },
+ {
+  "input": "next"
+ },
+ {
+  "input": "tick",
+  "ms": 1000
+ },
+ {
+  "input": "next"
+ },
+ {
+  "input": "tick",
+  "ms": 1000
+ },
+ {
+  "input": "next"
+ },
+ {
+  "input": "tick",
+  "ms": 1000
+ },
+ {
+  "input": "next"
+ },
+ {
+  "input": "tick",
+  "ms": 1000
+ },
+ {
+  "input": "select_choice",
+  "choice": "a"
+ },
+ {
+  "input": "click",
+  "object": "button1"
+ },
+ {
+  "input": "tick",
+  "ms": 1000
+ },
+ {
+  "input": "click",
+  "object": "feedback_button1"
+ },
+ {
+  "input": "tick",
+  "ms": 1000
+ },
+ {
+  "input": "click",
+  "object": "button1"
+ }
+]

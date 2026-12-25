@@ -1475,3 +1475,36 @@ fn m89_fix_cancelled_draft_is_overwritten_by_a_clean_autosave() {
     wait(&mut app, 361.0);
     assert_eq!(saved_text(&dir), original);
 }
+
+#[test]
+fn m110_s10_a_pack_applied_over_the_control_channel_is_saved_with_its_fonts() {
+    let dir = std::env::temp_dir().join(format!("m110-s10-app-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let mut app = crate::EditorApp::new_desktop(course_titled("look"), None);
+    let mut adapter = crate::EditorHostAdapter {
+        editor: &mut app.editor,
+        project: &mut app.project,
+        config_dir: app.config_dir.as_deref(),
+        prefs: &mut app.prefs,
+        save_epoch: &app.save_epoch,
+    };
+    let reply = coursecraft_control::dispatch(
+        &mut adapter,
+        &serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "command.run",
+            "params": {"id": "theme.apply_pack", "params": {"pack": "builtin:harbour"}}}),
+        "",
+    );
+    assert!(reply.get("error").is_none(), "{reply}");
+    let path = dir.join("look.ccraft");
+    coursecraft_control::ControlHost::save(&mut adapter, Some(&path)).expect("save");
+    let (course, media) = open_from(&path).expect("open");
+    assert!(!course.fonts.is_empty());
+    for face in &course.fonts {
+        assert!(
+            media.iter().any(|(name, _)| *name == face.src),
+            "{} is missing",
+            face.src
+        );
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}

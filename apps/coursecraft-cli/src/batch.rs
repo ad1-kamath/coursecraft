@@ -349,8 +349,12 @@ fn hashes(media: &[(String, Arc<[u8]>)]) -> MediaHashes {
 
 // -------------------------------------------------------------------- work
 
-fn run_script(course: &Course, steps: &[Step], media: &[(String, Arc<[u8]>)]) -> Res<Course> {
+/// The course after the script, and its media with what a theme pack added.
+type Scripted = (Course, Vec<(String, Arc<[u8]>)>);
+
+fn run_script(course: &Course, steps: &[Step], media: &[(String, Arc<[u8]>)]) -> Res<Scripted> {
     let mut session = Session::new(course.clone());
+    let mut media = media.to_vec();
     let mut length_cache: FileLengths = HashMap::new();
     for (i, step) in steps.iter().enumerate() {
         let mut params = step.params.clone();
@@ -369,11 +373,10 @@ fn run_script(course: &Course, steps: &[Step], media: &[(String, Arc<[u8]>)]) ->
                 &mut length_cache,
             );
         }
-        session
-            .execute(&step.command, &params)
+        crate::themes::run_command(&mut session, &mut media, &step.command, params)
             .map_err(|e| format!("step {i} ({}): {e}", step.command))?;
     }
-    Ok(session.course)
+    Ok((session.course, media))
 }
 
 /// What fitting a replaced file cleared, in words for the batch row.
@@ -446,15 +449,14 @@ struct Edited {
 }
 
 fn edit(job: &Job<'_>, loaded: &Loaded) -> Res<Edited> {
-    let mut course = run_script(&loaded.course, job.steps, &loaded.media)?;
+    let (mut course, mut media) = run_script(&loaded.course, job.steps, &loaded.media)?;
     if error_count(&loaded.course) == 0 {
         let errors = error_count(&course);
         if errors > 0 {
             return Err(format!("the script left {errors} validation error(s)"));
         }
     }
-    let mut media = loaded.media.clone();
-    let mut media_changed = false;
+    let mut media_changed = media.len() != loaded.media.len();
     let mut replaced: Vec<String> = Vec::new();
     for item in job.replacements {
         media_changed |= replace_media(&mut media, item)?;

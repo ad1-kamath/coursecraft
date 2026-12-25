@@ -404,6 +404,17 @@ static REGISTRY: &[Command] = &[
         run: pack::theme_pack_preview,
     },
     Command {
+        id: "theme.pack_list",
+        label: "List built-in theme packs",
+        menu: "",
+        shortcut: None,
+        params: r#"{}"#,
+        mutates: false,
+        scope: UndoScope::FullCourse,
+        slide_validation: false,
+        run: pack::theme_pack_list,
+    },
+    Command {
         id: "course.add_font",
         label: "Add font",
         menu: "",

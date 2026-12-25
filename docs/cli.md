@@ -108,6 +108,11 @@ Run `coursecraft-cli <command> --help` for every option. A `<course>` is a `cour
 | `simulate <course> <inputs.json> [--seed <n>] [--strict]` | Play headlessly; prints effects as JSON lines. `--seed` picks the question-bank draw seed (default 0); `--strict` exits 1 if any runtime warning is emitted |
 | `run <course> <script.json> -o <out>` | Apply a script of engine commands. A path ending in `.ccraft` gives an archive that keeps all media. Any other path gives a `course.json`, and the media goes into the `media/` folder beside it |
 | `batch <script.json> <course>... [--dir <folder>] (--in-place \| --out-dir <dir>) [--publish <std> --publish-dir <dir> --player <dir>] [--replace-media <path>=<file>]... [--dry-run]` | Run one script on many courses; see below |
+| `designs <course> [--slide <id>]... [--json]` | List the slide designs and, per slide, which fit its content and why the others do not. Changes nothing |
+| `set-design <course> --slide <id>... --design <key> -o <out> [--keep-leftovers] [--json]` | Give slides a design (`builtin:<key>`, or a layout id of the course), keeping their content |
+| `packs [--json]` | List the built-in theme packs and their colour variants |
+| `apply-pack <course> <file.cctheme \| builtin:<key>> (-o <out> \| --preview) [--variant <name>] [--colors-only] [--no-templates] [--json]` | Give a course a theme pack, with its fonts and pictures; `--preview` only says what would change |
+| `save-pack <course> -o <file.cctheme> [--name <n>] [--author <a>] [--licence <l>] [--json]` | Save the course's look as a theme pack |
 | `commands` | List engine commands |
 | `manifest <course>` | Print the SCORM 1.2 `imsmanifest.xml` |
 | `publish <course> (-o <zip> \| --out-dir <dir>) [--player <dir>] [--standard <std>]` | Build a package (looks for `target/player-dist` if `--player` is omitted); `<std>` is `scorm12`, `scorm2004`, `cmi5`, `xapi`, `lti`, `web` or `review`. `-o` writes a zip file. `--out-dir` writes the unpacked files into a folder. You can give both. Publishing refuses any output that is the course itself — a `--out-dir` that is the course folder or holds the source `course.json`, or a `-o` file that is (or is hard-linked to) the course file — before anything is written. Publishing into a folder writes a marker (`coursecraft-package.json`, or `coursecraft-review.json` for a review copy) listing the files it wrote there, and a later publish into the same folder removes only those recorded files that the new publish does not write — files you put in the folder yourself are never deleted. A folder from an older version, whose marker has no list, loses only old player files (and an old review copy's `review.html`), and an older review copy never stays beside a new package. Publishing also refuses to write through a link inside the output folder, or over a file linked to the course being published. The zip written with `-o` is unchanged: its marker carries no file list. With `--standard review` the output is a review copy for reviewers, not an LMS package: one self-contained `review.html` that opens from disk with no server (player, course with its comments, fonts and media inside it), a `coursecraft-review.json` marker, a `README.txt`, and a `media/` folder only for external files. The 50 MB inline budget applies file by file, including files in web-object folders. Keep any emitted `media/` folder beside `review.html`. Review copies are never written into SCORM, xAPI, cmi5, LTI or Web packages. A `.ccraft` is published with its own media; a `course.json` or folder uses the `media/` folder beside it. Media is re-encoded at the course's output quality (`editor.last_publish.output`; pictures, audio and video), renamed when its format changes, and cached under `<cache>/coursecraft/transcode` (`$XDG_CACHE_HOME` or `~/.cache`, `~/Library/Caches`, `%LOCALAPPDATA%`), so publishing an unchanged course again re-encodes nothing; resource files, fonts, captions, Lottie and web folders ship as they are. Progress goes to stderr: one updating line on a terminal, one line per file otherwise |
@@ -206,6 +211,29 @@ Publishing renders a clip with removed parts into a new file holding only the ke
 ]
 ```
 
+### Slide designs and theme packs
+
+A **slide design** is a slide layout that takes its colours and fonts from the theme. A **theme pack** (`.cctheme`, [spec](spec/theme-pack.md)) is colours, colour variants, fonts, designs and templates in one file. Six packs are built in: `builtin:atlas`, `builtin:signal`, `builtin:orchard`, `builtin:harbour`, `builtin:kite` and `builtin:ledger`.
+
+Choosing designs and packs in the editor is described in [slide-designs.md](slide-designs.md).
+
+**For AI agents:** change a design or a theme only when the author asks for it. Do not rate designs or suggest them on your own.
+
+```sh
+coursecraft-cli designs lesson.ccraft --slide slide1
+coursecraft-cli set-design lesson.ccraft --slide slide1 --design builtin:two-columns -o two.ccraft
+coursecraft-cli packs
+coursecraft-cli apply-pack lesson.ccraft builtin:harbour --preview
+coursecraft-cli apply-pack lesson.ccraft builtin:harbour -o harbour.ccraft
+coursecraft-cli save-pack harbour.ccraft -o ours.cctheme --name "Our look" --author "Training team" --licence "CC0-1.0"
+coursecraft-cli apply-pack other.ccraft ours.cctheme -o other-ours.ccraft
+```
+
+- The commands work on project folders and `.ccraft` archives, and behave as the editor does: the pack's fonts and pictures come with it, and pictures fill edge-to-edge places. A changed course is written to `-o`, never over the input. A design with no place for a slide's content, an unknown name or a file that is not a theme pack exits 2 and writes nothing.
+- `--colors-only` changes the colours and fonts and adds no designs or templates. `--no-templates` adds designs but no slide templates.
+- `save-pack` writes a `.cctheme`. It keeps the id of a pack it replaces and refuses to write over any other file. What a pack cannot hold is listed as left out.
+- In a `run` or `batch` script, and over MCP or `editor command.run`, give `theme.apply_pack` and `theme.pack_preview` a `"pack"` (`builtin:<key>` or a path), with `"variant"`, `"colors_only"` and `"templates"` as wanted: `{"command": "theme.apply_pack", "params": {"pack": "builtin:harbour"}}`. `theme.pack_list` names the built-in ones. Over MCP, `theme_pack_save` saves a pack; `path` follows the same rules as `file_save`. A recipe for many courses is in [rebrand-many.md](recipes/rebrand-many.md).
+
 ### Methods for `coursecraft-cli editor`
 
 | Method | What it does |
@@ -226,6 +254,7 @@ Publishing renders a clip with removed parts into a new file holding only the ke
 | `file.save`, `file.open` | Save or open a course |
 | `edit.undo`, `edit.redo` | Undo or redo |
 | `render.slide` | Render a slide to PNG: `{"slide", "path"}` |
+| `pack.save` | Save the course's look as a theme pack: `{"path", "name"?, "author"?, "licence"?, "description"?}`. The path ends in `.cctheme` and follows the write rules of `file.save` |
 
 ```sh
 coursecraft-cli editor command.run '{"id": "slide.add", "params": {"title": "Module 2"}}'
@@ -235,7 +264,7 @@ Details and result formats are in [automation.md](automation.md#control-channel-
 
 ### MCP tools
 
-`command_list`, `command_run`, `command_batch`, `course_inspect`, `validate`, `prove`, `course_report`, `simulate`, `selection_get`, `selection_set`, `undo`, `redo`, `session_info`, `file_save`, `file_open`, `comments_list` (`{status?}`), `comments_export`, `import_feedback` (`{csv}` or `{csvs}`, review CSV text), `render_preview`.
+`command_list`, `command_run`, `command_batch`, `course_inspect`, `validate`, `prove`, `course_report`, `simulate`, `selection_get`, `selection_set`, `undo`, `redo`, `session_info`, `file_save`, `file_open`, `theme_pack_save` (`{path, name?, author?, licence?, description?}`), `comments_list` (`{status?}`), `comments_export`, `import_feedback` (`{csv}` or `{csvs}`, review CSV text), `render_preview`.
 
 ## LTI 1.3
 
@@ -300,8 +329,9 @@ text_style.delete    -                        -          {"id": id}  (unlinks bo
 text_style.apply     -                        -          {"id": id, "slide": id, "objects": id[], "clear_overrides"?: bool}
 course.set_theme     -                        -          {"accent"?: color, "background"?: color, "text"?: color, "text_2"?: color|null, "background_2"?: color|null, "accent_2"?: color|null, "accent_3"?: color|null, "accent_4"?: color|null, "accent_5"?: color|null, "accent_6"?: color|null, "link"?: color|null, "visited_link"?: color|null, "font"?: string, "heading_font"?: string|null, "font_weight"?: number|null, "heading_font_weight"?: number|null, "bar"?: color, "bar_text"?: color, "player_mode"?: "dark"|"light"}  (slots: string sets, null clears)
 theme.apply          -                        -          {"accent"?: color, "background"?: color, "text"?: color, "text_2"?: color|null, "background_2"?: color|null, "accent_2"?: color|null, "accent_3"?: color|null, "accent_4"?: color|null, "accent_5"?: color|null, "accent_6"?: color|null, "link"?: color|null, "visited_link"?: color|null, "font"?: string, "heading_font"?: string|null, "font_weight"?: number|null, "heading_font_weight"?: number|null, "bar"?: color, "bar_text"?: color, "player_mode"?: "dark"|"light"}  (sets these and moves every use of the old theme to them)
-theme.apply_pack     -                        -          {"description": PackDescription, "course": Course, "variant"?: string, "designs"?: bool, "sizes"?: {src: [width, height]}}  (see docs/spec/theme-pack.md, Applying a pack)
-theme.pack_preview   -                        -          {"description": PackDescription, "course": Course, "variant"?: string, "designs"?: bool, "sizes"?: {src: [width, height]}}  (query; the report of theme.apply_pack, no change)
+theme.apply_pack     -                        -          {"description": PackDescription, "course": Course, "variant"?: string, "designs"?: bool, "templates"?: bool, "sizes"?: {src: [width, height]}}  (see docs/spec/theme-pack.md, Applying a pack; the CLI, MCP and control channel also take `{"pack": "builtin:<key>"|"<file.cctheme>", "variant"?: string, "colors_only"?: bool, "templates"?: bool}`, see "Slide designs and theme packs")
+theme.pack_preview   -                        -          {"description": PackDescription, "course": Course, "variant"?: string, "designs"?: bool, "templates"?: bool, "sizes"?: {src: [width, height]}}  (query; the report of theme.apply_pack, no change)
+theme.pack_list      -                        -          {}  (query; the built-in theme packs and their colour variants)
 course.add_font      -                        -          {"src": "fonts/<file>.ttf", "family": string, "style": "regular"|"bold"|"italic"|"bold_italic", "weight"?: 100..=900}
 course.remove_font   -                        -          {"family": string, "style"?: style} or {"src": "fonts/<file>.ttf"}
 course.export_xliff  -                        -          {"target_language": string}

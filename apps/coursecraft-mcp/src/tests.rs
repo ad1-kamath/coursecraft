@@ -92,7 +92,7 @@ fn test_mcp_tools_list_contains_every_tool_with_schema() {
     let tools = responses[0]["result"]["tools"]
         .as_array()
         .expect("tools array");
-    assert_eq!(tools.len(), 19);
+    assert_eq!(tools.len(), 20);
 
     let expected_names = [
         "command_list",
@@ -1277,4 +1277,38 @@ fn huntm109_f_mcp_course_report_missing_media_cuts() {
         markdown.contains("Clips with removed parts"),
         "course_report Markdown omits the cuts section: {markdown}"
     );
+}
+
+#[test]
+fn m110_s10_the_mcp_tools_apply_save_and_list_theme_packs() {
+    let dir = std::env::temp_dir().join(format!("m110-s10-mcp-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let mut host = coursecraft_control::HeadlessHost::new(
+        coursecraft_engine::Session::new_course("Tidy benches"),
+        None,
+    )
+    .with_allowed_roots(vec![dir.clone()]);
+    let mut call = |name: &str, args: serde_json::Value| {
+        crate::tools::call_tool(name, &args, &mut host).expect(name)
+    };
+
+    let listed = call("command_run", serde_json::json!({"id": "theme.pack_list"}));
+    assert!(listed[0].to_string().contains("builtin:harbour"));
+    call(
+        "command_run",
+        serde_json::json!({"id": "theme.apply_pack", "params": {"pack": "builtin:harbour"}}),
+    );
+    let course = dir.join("c.ccraft");
+    call("file_save", serde_json::json!({ "path": course }));
+    let saved = coursecraft_format::open_ccraft_file(&course).expect("open");
+    assert!(!saved.course.fonts.is_empty());
+    for face in &saved.course.fonts {
+        assert!(saved.media.iter().any(|(name, _)| *name == face.src));
+    }
+
+    let look = dir.join("look.cctheme");
+    call("theme_pack_save", serde_json::json!({ "path": look }));
+    let pack = coursecraft_control::read_pack(look.to_str().expect("utf8")).expect("opens");
+    assert_eq!(pack.description.name, "Tidy benches");
+    assert!(!pack.media.is_empty());
 }

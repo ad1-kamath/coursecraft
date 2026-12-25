@@ -18,9 +18,12 @@ mod dispatch;
 mod host;
 mod server;
 mod stack;
+mod theme_packs;
 
 #[cfg(test)]
 mod bughunt_m25_host;
+#[cfg(test)]
+mod m110_s10_tests;
 #[cfg(test)]
 mod m69_s2_tests;
 #[cfg(test)]
@@ -39,3 +42,7 @@ pub use server::{
     resolve_config_location,
 };
 pub use stack::{COMMAND_STACK_BYTES, StackRunError, run_on_command_stack};
+pub use theme_packs::{
+    PackFiles, PackWords, SavedPack, expand_params, is_theme_command, read_pack, save_pack,
+    used_files, wanted_media,
+};

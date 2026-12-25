@@ -39,11 +39,14 @@ mod m105_s10_tests;
 #[cfg(test)]
 mod m109_s10_tests;
 #[cfg(test)]
+mod m110_s10_tests;
+#[cfg(test)]
 mod m110_s6_tests;
 #[cfg(test)]
 mod render_layer_tests;
 #[cfg(test)]
 mod tests;
+mod themes;
 
 /// Package standard accepted by `--standard`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
@@ -287,6 +290,83 @@ enum Cmd {
         /// Write the updated course here instead of updating the input.
         #[arg(short, long)]
         out: Option<PathBuf>,
+    },
+    /// List the slide designs, and for each slide which fit and why the others do not.
+    Designs {
+        course: PathBuf,
+        /// Only this slide. Repeatable.
+        #[arg(long = "slide")]
+        slides: Vec<String>,
+        /// Print one JSON object.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Change the design of one or more slides, keeping their content.
+    #[command(name = "set-design")]
+    SetDesign {
+        course: PathBuf,
+        /// The slide to change. Repeatable.
+        #[arg(long = "slide", required = true)]
+        slides: Vec<String>,
+        /// `builtin:<key>` or a layout id (see `designs`).
+        #[arg(long)]
+        design: String,
+        /// Change even when the design has no place for some content, which stays put.
+        #[arg(long)]
+        keep_leftovers: bool,
+        #[arg(short, long)]
+        out: PathBuf,
+        /// Print the result as one JSON object.
+        #[arg(long)]
+        json: bool,
+    },
+    /// List the built-in theme packs.
+    Packs {
+        /// Print one JSON object.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Apply a theme pack to a course: its colours, fonts, slide designs and templates.
+    #[command(name = "apply-pack")]
+    ApplyPack {
+        course: PathBuf,
+        /// A `.cctheme` file or `builtin:<key>` (see `packs`).
+        pack: String,
+        /// One of the pack's colour variants.
+        #[arg(long)]
+        variant: Option<String>,
+        /// Take the pack's colours and fonts only, not its designs or templates.
+        #[arg(long)]
+        colors_only: bool,
+        /// Leave out the pack's slide templates.
+        #[arg(long)]
+        no_templates: bool,
+        /// Say what would change and write nothing.
+        #[arg(long)]
+        preview: bool,
+        /// Print the report as one JSON object.
+        #[arg(long)]
+        json: bool,
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+    },
+    /// Save the course's look as a theme pack file.
+    #[command(name = "save-pack")]
+    SavePack {
+        course: PathBuf,
+        /// The `.cctheme` file to write. A pack already there keeps its id.
+        #[arg(short, long)]
+        out: PathBuf,
+        /// The pack's name (default: the course title).
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        author: Option<String>,
+        #[arg(long)]
+        licence: Option<String>,
+        /// Print the result as one JSON object.
+        #[arg(long)]
+        json: bool,
     },
     /// List engine commands.
     Commands,
@@ -4834,13 +4914,13 @@ fn run(cli: Cli) -> Res<ExitCode> {
             let mut s = Session::new(loaded.course);
             let steps: Vec<Step> =
                 serde_json::from_str(&read(&script)?).map_err(|e| format!("script: {e}"))?;
+            let mut media = loaded.media;
             let mut length_cache: FileLengths = std::collections::HashMap::new();
             for (i, step) in steps.iter().enumerate() {
                 let mut params = step.params.clone();
                 {
                     let bytes = |src: &str| {
-                        loaded
-                            .media
+                        media
                             .iter()
                             .find(|(name, _)| name == src)
                             .map(|(_, b)| std::sync::Arc::from(b.as_slice()))
@@ -4853,17 +4933,16 @@ fn run(cli: Cli) -> Res<ExitCode> {
                         &mut length_cache,
                     );
                 }
-                let result = s
-                    .execute(&step.command, &params)
+                let result = themes::run_command(&mut s, &mut media, &step.command, params)
                     .map_err(|e| format!("step {i} ({}): {e}", step.command))?;
                 json_line(
                     &serde_json::json!({ "step": i, "command": step.command, "result": result }),
                 )?;
             }
             if is_ccraft_path(&out) {
-                write_ccraft_archive(&out, &s.course, &loaded.media)?;
+                write_ccraft_archive(&out, &s.course, &media)?;
             } else {
-                write_course_json_file(&out, &s.course, &loaded.media)?;
+                write_course_json_file(&out, &s.course, &media)?;
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -4890,6 +4969,69 @@ fn run(cli: Cli) -> Res<ExitCode> {
             replace_media,
             dry_run,
         }),
+        Cmd::Designs {
+            course,
+            slides,
+            json,
+        } => themes::run_designs(&course, &slides, json, &mut std::io::stdout().lock()),
+        Cmd::SetDesign {
+            course,
+            slides,
+            design,
+            keep_leftovers,
+            out,
+            json,
+        } => themes::run_set_design(
+            &course,
+            &slides,
+            &design,
+            keep_leftovers,
+            &out,
+            json,
+            &mut std::io::stdout().lock(),
+        ),
+        Cmd::Packs { json } => themes::run_packs(json, &mut std::io::stdout().lock()),
+        Cmd::ApplyPack {
+            course,
+            pack,
+            variant,
+            colors_only,
+            no_templates,
+            preview,
+            json,
+            out,
+        } => themes::run_apply_pack(
+            &themes::ApplyPack {
+                course,
+                pack,
+                variant,
+                colors_only,
+                no_templates,
+                preview,
+                json,
+                out,
+            },
+            &mut std::io::stdout().lock(),
+        ),
+        Cmd::SavePack {
+            course,
+            out,
+            name,
+            author,
+            licence,
+            json,
+        } => themes::run_save_pack(
+            &course,
+            &out,
+            &coursecraft_control::PackWords {
+                name,
+                author,
+                licence,
+                description: None,
+            },
+            json,
+            &mut std::io::stdout().lock(),
+        ),
         Cmd::ImportQuestions {
             course,
             csv,

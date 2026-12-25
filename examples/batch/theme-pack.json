@@ -1,0 +1,3 @@
+[
+  { "command": "theme.apply_pack", "params": { "pack": "builtin:harbour" } }
+]

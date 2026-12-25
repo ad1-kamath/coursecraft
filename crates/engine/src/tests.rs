@@ -12575,7 +12575,7 @@ fn registry_labels_and_menu_leaves_use_sentence_case() {
     };
 
     let cmds = crate::registry();
-    assert_eq!(cmds.len(), 286, "unexpected registry command count");
+    assert_eq!(cmds.len(), 287, "unexpected registry command count");
 
     for cmd in cmds {
         check_phrase(cmd.label, &format!("label for {}", cmd.id));
@@ -14099,7 +14099,7 @@ fn r5_01_registry_golden_lock() {
     use crate::delta::UndoScope;
 
     let reg = registry();
-    assert_eq!(reg.len(), 286);
+    assert_eq!(reg.len(), 287);
 
     const EXPECTED: &[(&str, bool, UndoScope, bool)] = &[
         ("course.info", false, UndoScope::FullCourse, false),
@@ -14162,6 +14162,7 @@ fn r5_01_registry_golden_lock() {
         ("theme.apply", true, UndoScope::FullCourse, false),
         ("theme.apply_pack", true, UndoScope::FullCourse, false),
         ("theme.pack_preview", false, UndoScope::FullCourse, false),
+        ("theme.pack_list", false, UndoScope::FullCourse, false),
         ("course.add_font", true, UndoScope::CourseHeader, false),
         ("course.remove_font", true, UndoScope::CourseHeader, false),
         ("course.export_xliff", false, UndoScope::FullCourse, false),
@@ -14703,10 +14704,10 @@ fn r5_01_registry_golden_lock() {
             slide_val
         ));
     }
-    assert_eq!(table.len(), 43_667, "registry golden table byte length");
+    assert_eq!(table.len(), 43_741, "registry golden table byte length");
     assert_eq!(
         fnv1a_64(table.as_bytes()),
-        12645748403805514441,
+        10113947589320792620,
         "registry golden table FNV-1a hash"
     );
 }
@@ -23271,4 +23272,20 @@ fn rel0190_f3_freeform_object_feedback_survives_duplicate_kind_switch_ungroup_an
     assert_ne!(feedback, "fb1");
     assert!(copied.layer(feedback).is_some());
     assert!(s.course.is_playable(), "{:?}", s.course.first_error());
+}
+
+#[test]
+fn m110_s10_the_built_in_packs_are_listed_without_changing_the_course() {
+    let mut session = crate::Session::new_course("Tidy benches");
+    let before = session.course.clone();
+    let found = session
+        .execute("theme.pack_list", &serde_json::json!({}))
+        .expect("list");
+    let packs = found["packs"].as_array().expect("packs");
+    assert_eq!(packs.len(), 6);
+    assert!(packs.iter().all(|p| {
+        p["key"].as_str().is_some_and(|k| k.starts_with("builtin:"))
+            && p["variants"].as_array().is_some_and(|v| !v.is_empty())
+    }));
+    assert_eq!(session.course, before);
 }

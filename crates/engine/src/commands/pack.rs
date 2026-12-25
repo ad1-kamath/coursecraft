@@ -1195,6 +1195,26 @@ pub(super) fn theme_pack_preview(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(report.into_json(course != s.course))
 }
 
+/// Read-only: the built-in theme packs, with their colour variants.
+pub(super) fn theme_pack_list(_s: &mut Session, _p: &Json) -> Result<Json> {
+    let packs: Vec<Json> = builtin_designs::builtin_theme_pack_list()
+        .iter()
+        .map(|info| {
+            let variants: Vec<String> = builtin_designs::builtin_theme_pack(info.key)
+                .map(|pack| {
+                    pack.description
+                        .variants
+                        .into_iter()
+                        .map(|v| v.name)
+                        .collect()
+                })
+                .unwrap_or_default();
+            json!({ "key": info.key, "name": info.name, "variants": variants })
+        })
+        .collect();
+    Ok(json!({ "packs": packs }))
+}
+
 // ---------------------------------------------------------------- the pack's files
 
 fn lower_taken<'a>(files: &'a BTreeMap<String, (String, &[u8])>, name: &str) -> Option<&'a [u8]> {

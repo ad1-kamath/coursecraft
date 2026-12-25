@@ -11,6 +11,9 @@ coursecraft-course.workspace = true
 coursecraft-logic.workspace = true
 coursecraft-engine.workspace = true
 coursecraft-format.workspace = true
+coursecraft-media.workspace = true
+# The built-in theme packs carry their fonts, so the files must be in the program.
+coursecraft-open-fonts = { workspace = true, features = ["bundled"] }
 coursecraft-publish.workspace = true
 coursecraft-render.workspace = true
 serde.workspace = true

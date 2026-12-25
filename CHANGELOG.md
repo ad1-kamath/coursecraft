@@ -4,6 +4,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
+- Slide designs and theme packs from the command line and for agents: `designs`, `set-design`, `packs`, `apply-pack` and `save-pack`, the same over `run`, `batch` and MCP, and a sample course, `examples/slide-designs`.
 - Six built-in theme packs (Atlas, Signal, Orchard, Harbour, Kite and Ledger), each with its own look for all twenty slide designs, three more colour variants and bundled fonts. Design › Themes shows every theme pack as a small tile in its own colours and font.
 - Theme packs in the editor: Design › Themes opens, saves and manages `.cctheme` files. A pack shows its designs and colour variants and says what will happen before you apply it; saving keeps your course as it is and lists what a pack cannot hold. The desktop keeps your own packs in a library, and the browser editor opens and downloads them.
 - Slide templates from your library, and slides pasted into another course, now bring their layout with them instead of losing it.

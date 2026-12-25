@@ -1,0 +1,7545 @@
+{
+  "schema_version": 1,
+  "id": "course",
+  "title": "Slide designs",
+  "slide_size": {
+    "w": 1280,
+    "h": 720
+  },
+  "scenes": [
+    {
+      "id": "scene1",
+      "title": "Scene 1",
+      "slides": [
+        {
+          "id": "slide2",
+          "uid": "522cd7be-1b63-8d00-892a-96de50238e32",
+          "title": "Welcome",
+          "duration_ms": 5000,
+          "objects": [
+            {
+              "id": "title",
+              "name": "Title",
+              "kind": {
+                "type": "text",
+                "text": "Looking after a workshop",
+                "style": {
+                  "font": "Raleway",
+                  "size": 82.0,
+                  "color": "#152F38",
+                  "bold": true,
+                  "valign": "bottom",
+                  "insets": {
+                    "left": 0.0,
+                    "top": 0.0,
+                    "right": 0.0,
+                    "bottom": 0.0
+                  }
+                },
+                "autofit": "shrink"
+              },
+              "frame": {
+                "x": 192.0,
+                "y": 80.0,
+                "w": 1024.0,
+                "h": 352.0
+              },
+              "timing": {
+                "start_ms": 0
+              },
+              "initial_state": "normal"
+            },
+            {
+              "id": "subtitle",
+              "name": "Subtitle",
+              "kind": {
+                "type": "text",
+                "text": "A short tour of one tidy working day",
+                "style": {
+                  "font": "Lato",
+                  "size": 28.0,
+                  "color": "#456069",
+                  "bold": false,
+                  "insets": {
+                    "left": 0.0,
+                    "top": 0.0,
+                    "right": 0.0,
+                    "bottom": 0.0
+                  }
+                },
+                "autofit": "shrink"
+              },
+              "frame": {
+                "x": 192.0,
+                "y": 548.0,
+                "w": 960.0,
+                "h": 124.0
+              },
+              "timing": {
+                "start_ms": 0
+              },
+              "initial_state": "normal"
+            }
+          ],
+          "master": "design-cover-type-2",
+          "title_from_slide": false
+        },
+        {
+          "id": "slide3",
+          "uid": "4eabf30f-d668-844c-b81a-9fdc8c2660e6",
+          "title": "Before you start",
+          "duration_ms": 5000,
+          "objects": [
+            {
+              "id": "number",
+              "name": "Number",
+              "kind": {
+                "type": "text",
+                "text": "01",
+                "style": {
+                  "font": "Raleway",
+                  "size": 129.03226,
+                  "color": "#0D586A",
+                  "bold": true,
+                  "align": "center",
+                  "valign": "middle",
+                  "insets": {
+                    "left": 0.0,
+                    "top": 0.0,
+                    "right": 0.0,
+                    "bottom": 0.0
+                  }
+                },
+                "autofit": "shrink"
+              },
+              "frame": {
+                "x": 64.0,
+                "y": 56.0,
+                "w": 400.0,
+                "h": 608.0
+              },
+              "timing": {
+                "start_ms": 0
+              },
+              "initial_state": "normal"
+            },
+            {
+              "id": "title",
+              "name": "Title",
+              "kind": {
+                "type": "text",
+                "text": "Before you start",
+                "style": {
+                  "font": "Raleway",
+                  "size": 54.0,
+                  "color": "#152F38",
+                  "bold": true,
+                  "valign": "bottom",
+                  "insets": {
+                    "left": 0.0,
+                    "top": 0.0,
+                    "right": 0.0,
+                    "bottom": 0.0
+                  }
+                },
+                "autofit": "shrink"
+              },
+              "frame": {
+                "x": 584.0,
+                "y": 88.0,
+                "w": 632.0,
+                "h": 265.76
+              },
+              "timing": {
+                "start_ms": 0
+              },
+              "initial_state": "normal"
+            },
+            {
+              "id": "content",
+              "name": "Text",
+              "kind": {
+                "type": "text",
+                "text": "Two minutes of checking saves an hour of putting right.",
+                "style": {
+                  "font": "Lato",
+                  "size": 26.0,
+                  "color": "#456069",
+                  "bold": false,
+                  "insets": {
+                    "left": 0.0,
+                    "top": 0.0,
+                    "right": 0.0,
+                    "bottom": 0.0
+                  }
+                },
+                "autofit": "shrink"
+              },
+              "frame": {
+                "x": 584.0,
+                "y": 413.76,
+                "w": 632.0,
+                "h": 250.23999
+              },
+              "timing": {
+                "start_ms": 0
+              },
+              "initial_state": "normal"
+            }
+          ],
+          "master": "design-section-number-2",
+          "title_from_slide": false
+        },
+        {
+          "id": "slide4",
+          "uid": "7500eeaf-03db-817e-903d-02bf6bf36d68",
+          "title": "Start of the day",
+          "duration_ms": 5000,
+          "objects": [
+            {
+              "id": "title",
+              "name": "Title",
+              "kind": {
+                "type": "text",
+                "text": "Start of the day",
+                "style": {
+                  "font": "Raleway",
+                  "size": 42.0,
+                  "color": "#152F38",
+                  "bold": true,
+                  "valign": "bottom",
+                  "insets": {
+                    "left": 0.0,
+                    "top": 0.0,
+                    "right": 0.0,
+                    "bottom": 0.0
+                  }
+                },
+                "autofit": "shrink"
+              },
+              "frame": {
+                "x": 88.0,
+                "y": 56.0,
+                "w": 1128.0,
+                "h": 90.0
+              },
+              "timing": {
+                "start_ms": 0
+              },
+              "initial_state": "normal"
+            },
+            {
+              "id": "content",
+              "name": "Content",
+              "kind": {
+                "type": "text",
+                "text": "Walk the floor, clear the walkways and check that the guards are in place.",
+                "style": {
+                  "font": "Lato",
+                  "size": 27.0,
+                  "color": "#152F38",
+                  "bold": false,
+                  "insets": {
+                    "left": 0.0,
+                    "top": 0.0,
+                    "right": 0.0,
+                    "bottom": 0.0
+                  }
+                },
+                "paragraphs": [
+                  {
+                    "line_spacing": 1.2
+                  }
+                ],
+                "autofit": "shrink"
+              },
+              "frame": {
+                "x": 132.0,
+                "y": 236.0,
+                "w": 1040.0,
+                "h": 412.0
+              },
+              "timing": {
+                "start_ms": 0
+              },
+              "initial_state": "normal"
+            },
+            {
+              "id": "more",
+              "name": "More button",
+              "kind": {
+                "type": "button",
+                "label": "Why it matters",
+                "fill": "#0D586A"
+              },
+              "frame": {
+                "x": 640.0,
+                "y": 590.0,
+                "w": 240.0,
+                "h": 56.0
+              },
+              "timing": {
+                "start_ms": 0
+              },
+              "initial_state": "normal"
+            }
+          ],
+          "layers": [
+            {
+              "id": "why",
+              "name": "Why it matters",
+              "duration_ms": 5000,
+              "objects": [
+                {
+                  "id": "why-card",
+                  "name": "Card",
+                  "kind": {
+                    "type": "shape",
+                    "shape": "rounded_rectangle",
+                    "fill": "#FFFFFF"
+                  },
+                  "frame": {
+                    "x": 320.0,
+                    "y": 210.0,
+                    "w": 640.0,
+                    "h": 300.0
+                  },
+                  "timing": {
+                    "start_ms": 0
+                  },
+                  "initial_state": "normal"
+                },
+                {
+                  "id": "why-text",
+                  "name": "Reason",
+                  "kind": {
+                    "type": "text",
+                    "text": "Most trips and cuts happen when something is left where it should not be.",
+                    "style": {
+                      "font": "Lato",
+                      "size": 28.0,
+                      "color": "#14213D",
+                      "bold": false,
+                      "align": "center"
+                    }
+                  },
+                  "frame": {
+                    "x": 360.0,
+                    "y": 260.0,
+                    "w": 560.0,
+                    "h": 140.0
+                  },
+                  "timing": {
+                    "start_ms": 0
+                  },
+                  "initial_state": "normal"
+                },
+                {
+                  "id": "why-close",
+                  "name": "Close button",
+                  "kind": {
+                    "type": "button",
+                    "label": "Close",
+                    "fill": "#0D586A"
+                  },
+                  "frame": {
+                    "x": 540.0,
+                    "y": 420.0,
+                    "w": 200.0,
+                    "h": 56.0
+                  },
+                  "timing": {
+                    "start_ms": 0
+                  },
+                  "initial_state": "normal"
+                }
+              ],
+              "triggers": [
+                {
+                  "action": {
+                    "action": "hide_layer",
+                    "layer": "why"
+                  },
+                  "when": {
+                    "event": "click",
+                    "object": "why-close"
+                  }
+                }
+              ],
+              "hide_other_layers": true,
+              "pause_base_timeline": true,
+              "prevent_base_clicks": true
+            }
+          ],
+          "triggers": [
+            {
+              "action": {
+                "action": "show_layer",
+                "layer": "why"
+              },
+              "when": {
+                "event": "click",
+                "object": "more"
+              }
+            }
+          ],
+          "master": "design-text-panel-2",
+          "title_from_slide": false
+        },
+        {
+          "id": "slide5",
+          "uid": "31aa4439-c5da-8c89-b545-a3138e394e0f",
+          "title": "Two habits",
+          "duration_ms": 5000,
+          "objects": [
+            {
+              "id": "title",
+              "name": "Title",
+              "kind": {
+                "type": "text",
+                "text": "Two habits",
+                "style": {
+                  "font": "Raleway",
+                  "size": 42.0,
+                  "color": "#152F38",
+                  "bold": true,
+                  "valign": "bottom",
+                  "insets": {
+                    "left": 0.0,
+                    "top": 0.0,
+                    "right": 0.0,
+                    "bottom": 0.0
+                  }
+                },
+                "autofit": "shrink"
+              },
+              "frame": {
+                "x": 88.0,
+                "y": 56.0,
+                "w": 1128.0,
+                "h": 90.0
+              },
+              "timing": {
+                "start_ms": 0
+              },
+              "initial_state": "normal"
+            },
+            {
+              "id": "content",
+              "name": "First content",
+              "kind": {
+                "type": "text",
+                "text": "Put each tool back as soon as you have finished with it.",
+                "style": {
+                  "font": "Lato",
+                  "size": 27.0,
+                  "color": "#152F38",
+                  "bold": false,
+                  "insets": {
+                    "left": 0.0,
+                    "top": 0.0,
+                    "right": 0.0,
+                    "bottom": 0.0
+                  }
+                },
+                "paragraphs": [
+                  {
+                    "line_spacing": 1.2
+                  }
+                ],
+                "autofit": "shrink"
+              },
+              "frame": {
+                "x": 88.0,
+                "y": 208.0,
+                "w": 528.0,
+                "h": 456.0
+              },
+              "timing": {
+                "start_ms": 0
+              },
+              "initial_state": "normal"
+            },
+            {
+              "id": "content2",
+              "name": "Second content",
+              "kind": {
+                "type": "text",
+                "text": "Wipe up a spill at once, then say what caused it.",
+                "style": {
+                  "font": "Lato",
+                  "size": 27.0,
+                  "color": "#152F38",
+                  "bold": false,
+                  "insets": {
+                    "left": 0.0,
+                    "top": 0.0,
+                    "right": 0.0,
+                    "bottom": 0.0
+                  }
+                },
+                "paragraphs": [
+                  {
+                    "line_spacing": 1.2
+                  }
+                ],
+                "autofit": "shrink"
+              },
+              "frame": {
+                "x": 688.0,
+                "y": 208.0,
+                "w": 528.0,
+                "h": 456.0
+              },
+              "timing": {
+                "start_ms": 0
+              },
+              "initial_state": "normal"
+            }
+          ],
+          "master": "design-two-columns-2",
+          "title_from_slide": false
+        },
+        {
+          "id": "slide6",
+          "uid": "652ed07a-1bb4-8d52-853b-624b030f1be0",
+          "title": "Spills",
+          "duration_ms": 5000,
+          "objects": [
+            {
+              "id": "title",
+              "name": "Title",
+              "kind": {
+                "type": "text",
+                "text": "Spills",
+                "style": {
+                  "font": "Raleway",
+                  "size": 46.0,
+                  "color": "#152F38",
+                  "bold": true,
+                  "valign": "bottom",
+                  "insets": {
+                    "left": 0.0,
+                    "top": 0.0,
+                    "right": 0.0,
+                    "bottom": 0.0
+                  }
+                },
+                "autofit": "shrink"
+              },
+              "frame": {
+                "x": 88.0,
+                "y": 40.0,
+                "w": 547.0,
+                "h": 238.4
+              },
+              "timing": {
+                "start_ms": 0
+              },
+              "initial_state": "normal"
+            },
+            {
+              "id": "content",
+              "name": "Text",
+              "kind": {
+                "type": "text",
+                "text": "Put out the sign, mop it up and keep people clear until the floor is dry.",
+                "style": {
+                  "font": "Lato",
+                  "size": 26.0,
+                  "color": "#456069",
+                  "bold": false,
+                  "insets": {
+                    "left": 0.0,
+                    "top": 0.0,
+                    "right": 0.0,
+                    "bottom": 0.0
+                  }
+                },
+                "autofit": "shrink"
+              },
+              "frame": {
+                "x": 88.0,
+                "y": 334.4,
+                "w": 547.0,
+                "h": 337.6
+              },
+              "timing": {
+                "start_ms": 0
+              },
+              "initial_state": "normal"
+            },
+            {
+              "id": "picture",
+              "name": "Picture",
+              "kind": {
+                "type": "image",
+                "src": "spills.jpg",
+                "alt": "A mop, a bucket and a wet floor sign beside a spill in a corridor.",
+                "crop": {
+                  "x": 0.09111112,
+                  "y": 0.0,
+                  "w": 0.81777775,
+                  "h": 1.0
+                }
+              },
+              "frame": {
+                "x": 691.1,
+                "y": 0.0,
+                "w": 588.8,
+                "h": 720.0
+              },
+              "timing": {
+                "start_ms": 0
+              },
+              "initial_state": "normal"
+            }
+          ],
+          "master": "design-picture-edge-2",
+          "title_from_slide": false
+        },
+        {
+          "id": "slide7",
+          "uid": "43629f0e-d2e5-855e-bd69-63e68cb4a264",
+          "title": "A good rule",
+          "duration_ms": 5000,
+          "objects": [
+            {
+              "id": "quote",
+              "name": "Quote",
+              "kind": {
+                "type": "text",
+                "text": "Leave the place ready for the next person.",
+                "style": {
+                  "font": "Raleway",
+                  "size": 48.0,
+                  "color": "#152F38",
+                  "bold": true,
+                  "valign": "middle",
+                  "insets": {
+                    "left": 0.0,
+                    "top": 0.0,
+                    "right": 0.0,
+                    "bottom": 0.0
+                  }
+                },
+                "autofit": "shrink"
+              },
+              "frame": {
+                "x": 152.0,
+                "y": 192.0,
+                "w": 1000.0,
+                "h": 324.0
+              },
+              "timing": {
+                "start_ms": 0
+              },
+              "initial_state": "normal"
+            },
+            {
+              "id": "name",
+              "name": "Name",
+              "kind": {
+                "type": "text",
+                "text": "A workshop rule of thumb",
+                "style": {
+                  "font": "Lato",
+                  "size": 25.0,
+                  "color": "#0D586A",
+                  "bold": true,
+                  "insets": {
+                    "left": 0.0,
+                    "top": 0.0,
+                    "right": 0.0,
+                    "bottom": 0.0
+                  }
+                },
+                "autofit": "shrink"
+              },
+              "frame": {
+                "x": 152.0,
+                "y": 572.0,
+                "w": 1000.0,
+                "h": 68.0
+              },
+              "timing": {
+                "start_ms": 0
+              },
+              "initial_state": "normal"
+            }
+          ],
+          "master": "design-quote-2",
+          "title_from_slide": false
+        },
+        {
+          "id": "check",
+          "uid": "081c70db-524f-8332-9a52-eaefa734529c",
+          "title": "A quick check",
+          "duration_ms": 5000,
+          "objects": [
+            {
+              "id": "button1",
+              "name": "Submit",
+              "kind": {
+                "type": "button",
+                "label": "Submit",
+                "fill": "#0D586A"
+              },
+              "frame": {
+                "x": 1080.0,
+                "y": 632.0,
+                "w": 160.0,
+                "h": 48.0
+              },
+              "timing": {
+                "start_ms": 0
+              },
+              "initial_state": "normal"
+            }
+          ],
+          "layers": [
+            {
+              "id": "Correct1",
+              "name": "Correct",
+              "duration_ms": 5000,
+              "objects": [
+                {
+                  "id": "feedback_panel1",
+                  "name": "Correct panel",
+                  "kind": {
+                    "type": "shape",
+                    "shape": "rounded_rectangle",
+                    "fill": "#FFFFFF",
+                    "outline": {
+                      "color": "#D7D7D7",
+                      "width": 1.5,
+                      "dash": "solid"
+                    }
+                  },
+                  "frame": {
+                    "x": 360.0,
+                    "y": 200.0,
+                    "w": 560.0,
+                    "h": 320.0
+                  },
+                  "timing": {
+                    "start_ms": 0
+                  },
+                  "initial_state": "normal",
+                  "decorative": true,
+                  "shadow": {
+                    "color": "#00000033",
+                    "offset_x": 0.0,
+                    "offset_y": 8.0,
+                    "blur": 24.0
+                  }
+                },
+                {
+                  "id": "feedback_icon1",
+                  "name": "Correct icon",
+                  "kind": {
+                    "type": "icon",
+                    "name": "check_circle",
+                    "path": "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z",
+                    "fill": "#1B7A34"
+                  },
+                  "frame": {
+                    "x": 392.0,
+                    "y": 232.0,
+                    "w": 36.0,
+                    "h": 36.0
+                  },
+                  "timing": {
+                    "start_ms": 0
+                  },
+                  "initial_state": "normal",
+                  "decorative": true
+                },
+                {
+                  "id": "feedback_heading1",
+                  "name": "Correct heading",
+                  "kind": {
+                    "type": "text",
+                    "text": "Correct!",
+                    "style": {
+                      "font": "Lato",
+                      "size": 24.0,
+                      "color": "#1B7A34",
+                      "bold": true,
+                      "valign": "middle"
+                    },
+                    "autofit": "shrink"
+                  },
+                  "frame": {
+                    "x": 440.0,
+                    "y": 232.0,
+                    "w": 448.0,
+                    "h": 36.0
+                  },
+                  "timing": {
+                    "start_ms": 0
+                  },
+                  "initial_state": "normal"
+                },
+                {
+                  "id": "feedback_text1",
+                  "name": "Correct feedback",
+                  "kind": {
+                    "type": "text",
+                    "text": "Yes. Wipe it up before someone slips.",
+                    "style": {
+                      "font": "Lato",
+                      "size": 18.0,
+                      "color": "#152F38",
+                      "bold": false
+                    },
+                    "autofit": "shrink"
+                  },
+                  "frame": {
+                    "x": 392.0,
+                    "y": 280.0,
+                    "w": 496.0,
+                    "h": 150.0
+                  },
+                  "timing": {
+                    "start_ms": 0
+                  },
+                  "initial_state": "normal"
+                },
+                {
+                  "id": "feedback_button1",
+                  "name": "Correct button",
+                  "kind": {
+                    "type": "button",
+                    "label": "Continue",
+                    "fill": "#0D586A"
+                  },
+                  "frame": {
+                    "x": 740.0,
+                    "y": 444.0,
+                    "w": 148.0,
+                    "h": 44.0
+                  },
+                  "timing": {
+                    "start_ms": 0
+                  },
+                  "states": [
+                    {
+                      "name": "hover",
+                      "fill": "#347382"
+                    },
+                    {
+                      "name": "down",
+                      "fill": "#0B4857"
+                    },
+                    {
+                      "name": "visited",
+                      "fill": "#0E5465"
+                    },
+                    {
+                      "name": "disabled",
+                      "fill": "#92B4BC",
+                      "opacity": 0.55
+                    }
+                  ],
+                  "initial_state": "normal"
+                }
+              ],
+              "triggers": [
+                {
+                  "action": {
+                    "action": "hide_layer"
+                  },
+                  "when": {
+                    "event": "click",
+                    "object": "feedback_button1"
+                  }
+                },
+                {
+                  "action": {
+                    "action": "jump_to_slide",
+                    "target": "next"
+                  },
+                  "when": {
+                    "event": "click",
+                    "object": "feedback_button1"
+                  }
+                }
+              ],
+              "hide_other_layers": true,
+              "pause_base_timeline": true,
+              "prevent_base_clicks": true,
+              "presentation": "dialog",
+              "dialog_label": "feedback_heading1",
+              "dialog_description": "feedback_text1"
+            },
+            {
+              "id": "Incorrect1",
+              "name": "Incorrect",
+              "duration_ms": 5000,
+              "objects": [
+                {
+                  "id": "feedback_panel2",
+                  "name": "Incorrect panel",
+                  "kind": {
+                    "type": "shape",
+                    "shape": "rounded_rectangle",
+                    "fill": "#FFFFFF",
+                    "outline": {
+                      "color": "#D7D7D7",
+                      "width": 1.5,
+                      "dash": "solid"
+                    }
+                  },
+                  "frame": {
+                    "x": 360.0,
+                    "y": 200.0,
+                    "w": 560.0,
+                    "h": 320.0
+                  },
+                  "timing": {
+                    "start_ms": 0
+                  },
+                  "initial_state": "normal",
+                  "decorative": true,
+                  "shadow": {
+                    "color": "#00000033",
+                    "offset_x": 0.0,
+                    "offset_y": 8.0,
+                    "blur": 24.0
+                  }
+                },
+                {
+                  "id": "feedback_icon2",
+                  "name": "Incorrect icon",
+                  "kind": {
+                    "type": "icon",
+                    "name": "cancel",
+                    "path": "M12 2C6.47 2 2 6.47 2 12s4.47 10 10 10 10-4.47 10-10S17.53 2 12 2zm5 13.59L15.59 17 12 13.41 8.41 17 7 15.59 10.59 12 7 8.41 8.41 7 12 10.59 15.59 7 17 8.41 13.41 12 17 15.59z",
+                    "fill": "#AD0012"
+                  },
+                  "frame": {
+                    "x": 392.0,
+                    "y": 232.0,
+                    "w": 36.0,
+                    "h": 36.0
+                  },
+                  "timing": {
+                    "start_ms": 0
+                  },
+                  "initial_state": "normal",
+                  "decorative": true
+                },
+                {
+                  "id": "feedback_heading2",
+                  "name": "Incorrect heading",
+                  "kind": {
+                    "type": "text",
+                    "text": "Not quite",
+                    "style": {
+                      "font": "Lato",
+                      "size": 24.0,
+                      "color": "#AD0012",
+                      "bold": true,
+                      "valign": "middle"
+                    },
+                    "autofit": "shrink"
+                  },
+                  "frame": {
+                    "x": 440.0,
+                    "y": 232.0,
+                    "w": 448.0,
+                    "h": 36.0
+                  },
+                  "timing": {
+                    "start_ms": 0
+                  },
+                  "initial_state": "normal"
+                },
+                {
+                  "id": "feedback_text2",
+                  "name": "Incorrect feedback",
+                  "kind": {
+                    "type": "text",
+                    "text": "Deal with the spill first.",
+                    "style": {
+                      "font": "Lato",
+                      "size": 18.0,
+                      "color": "#152F38",
+                      "bold": false
+                    },
+                    "autofit": "shrink"
+                  },
+                  "frame": {
+                    "x": 392.0,
+                    "y": 280.0,
+                    "w": 496.0,
+                    "h": 150.0
+                  },
+                  "timing": {
+                    "start_ms": 0
+                  },
+                  "initial_state": "normal"
+                },
+                {
+                  "id": "feedback_button2",
+                  "name": "Incorrect button",
+                  "kind": {
+                    "type": "button",
+                    "label": "Continue",
+                    "fill": "#0D586A"
+                  },
+                  "frame": {
+                    "x": 740.0,
+                    "y": 444.0,
+                    "w": 148.0,
+                    "h": 44.0
+                  },
+                  "timing": {
+                    "start_ms": 0
+                  },
+                  "states": [
+                    {
+                      "name": "hover",
+                      "fill": "#347382"
+                    },
+                    {
+                      "name": "down",
+                      "fill": "#0B4857"
+                    },
+                    {
+                      "name": "visited",
+                      "fill": "#0E5465"
+                    },
+                    {
+                      "name": "disabled",
+                      "fill": "#92B4BC",
+                      "opacity": 0.55
+                    }
+                  ],
+                  "initial_state": "normal"
+                }
+              ],
+              "triggers": [
+                {
+                  "action": {
+                    "action": "hide_layer"
+                  },
+                  "when": {
+                    "event": "click",
+                    "object": "feedback_button2"
+                  }
+                },
+                {
+                  "action": {
+                    "action": "jump_to_slide",
+                    "target": "next"
+                  },
+                  "when": {
+                    "event": "click",
+                    "object": "feedback_button2"
+                  }
+                }
+              ],
+              "hide_other_layers": true,
+              "pause_base_timeline": true,
+              "prevent_base_clicks": true,
+              "presentation": "dialog",
+              "dialog_label": "feedback_heading2",
+              "dialog_description": "feedback_text2"
+            }
+          ],
+          "triggers": [
+            {
+              "action": {
+                "action": "submit_question"
+              },
+              "when": {
+                "event": "click",
+                "object": "button1"
+              }
+            }
+          ],
+          "question": {
+            "kind": "multiple_choice",
+            "prompt": "What do you do first when you see a spill?",
+            "choices": [
+              {
+                "id": "a",
+                "text": "Wipe it up",
+                "correct": true
+              },
+              {
+                "id": "b",
+                "text": "Walk around it",
+                "correct": false
+              },
+              {
+                "id": "c",
+                "text": "Leave it for later",
+                "correct": false
+              }
+            ],
+            "points": 10,
+            "attempts": 1,
+            "shuffle": false,
+            "correct_layer": "Correct1",
+            "incorrect_layer": "Incorrect1",
+            "layout_prompt_frame": {
+              "x": 64.0,
+              "y": 64.0,
+              "w": 339.0,
+              "h": 536.0
+            },
+            "answers_frame": {
+              "x": 491.0,
+              "y": 64.0,
+              "w": 725.0,
+              "h": 600.0
+            },
+            "prompt_style": {
+              "font": "Raleway",
+              "size": 44.0,
+              "color": "#FFFFFF",
+              "bold": true,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "answer_style": {
+              "font": "Lato",
+              "size": 27.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            }
+          },
+          "master": "design-margin-title-2"
+        },
+        {
+          "id": "slide8",
+          "uid": "e0d3dc34-ca45-8347-925c-335cb584862d",
+          "title": "That is all",
+          "duration_ms": 5000,
+          "objects": [
+            {
+              "id": "title",
+              "name": "Title",
+              "kind": {
+                "type": "text",
+                "text": "That is all",
+                "style": {
+                  "font": "Raleway",
+                  "size": 62.0,
+                  "color": "#FFFFFF",
+                  "bold": true,
+                  "valign": "bottom",
+                  "insets": {
+                    "left": 0.0,
+                    "top": 0.0,
+                    "right": 0.0,
+                    "bottom": 0.0
+                  }
+                },
+                "autofit": "shrink"
+              },
+              "frame": {
+                "x": 64.0,
+                "y": 64.0,
+                "w": 434.0,
+                "h": 544.0
+              },
+              "timing": {
+                "start_ms": 0
+              },
+              "initial_state": "normal"
+            },
+            {
+              "id": "content",
+              "name": "Takeaways",
+              "kind": {
+                "type": "text",
+                "text": "A tidy workshop is a safer one.",
+                "style": {
+                  "font": "Lato",
+                  "size": 27.0,
+                  "color": "#152F38",
+                  "bold": false,
+                  "insets": {
+                    "left": 0.0,
+                    "top": 0.0,
+                    "right": 0.0,
+                    "bottom": 0.0
+                  }
+                },
+                "paragraphs": [
+                  {
+                    "line_spacing": 1.25
+                  }
+                ],
+                "autofit": "shrink"
+              },
+              "frame": {
+                "x": 594.0,
+                "y": 64.0,
+                "w": 622.0,
+                "h": 422.0
+              },
+              "timing": {
+                "start_ms": 0
+              },
+              "initial_state": "normal"
+            },
+            {
+              "id": "next",
+              "name": "Next step",
+              "kind": {
+                "type": "text",
+                "text": "Next: walk your own floor.",
+                "style": {
+                  "font": "Lato",
+                  "size": 26.0,
+                  "color": "#152F38",
+                  "bold": false,
+                  "valign": "middle",
+                  "insets": {
+                    "left": 0.0,
+                    "top": 0.0,
+                    "right": 0.0,
+                    "bottom": 0.0
+                  }
+                },
+                "autofit": "shrink"
+              },
+              "frame": {
+                "x": 630.0,
+                "y": 538.0,
+                "w": 562.0,
+                "h": 114.0
+              },
+              "timing": {
+                "start_ms": 0
+              },
+              "initial_state": "normal"
+            },
+            {
+              "id": "button1",
+              "name": "Finish",
+              "kind": {
+                "type": "button",
+                "label": "Finish",
+                "fill": "#0D586A"
+              },
+              "frame": {
+                "x": 594.0,
+                "y": 432.0,
+                "w": 160.0,
+                "h": 48.0
+              },
+              "timing": {
+                "start_ms": 0
+              },
+              "initial_state": "normal"
+            }
+          ],
+          "triggers": [
+            {
+              "action": {
+                "action": "submit_results"
+              },
+              "when": {
+                "event": "click",
+                "object": "button1"
+              }
+            },
+            {
+              "action": {
+                "action": "exit_course"
+              },
+              "when": {
+                "event": "click",
+                "object": "button1"
+              }
+            }
+          ],
+          "master": "design-closing-2",
+          "title_from_slide": false
+        }
+      ]
+    }
+  ],
+  "masters": [
+    {
+      "id": "master",
+      "title": "Harbour",
+      "duration_ms": 5000,
+      "background": "#FFFFFF",
+      "objects": [
+        {
+          "id": "pe3dc762a-base-1",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 20.0,
+            "h": 533.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "pe3dc762a-base-2",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 533.0,
+            "w": 20.0,
+            "h": 187.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "pe3dc762a-base-3",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#C49A4A"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 164.0,
+            "w": 64.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "pe3dc762a-base-4",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 686.0,
+            "w": 1128.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "title",
+          "name": "Title",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 42.0,
+              "color": "#152F38",
+              "bold": true,
+              "valign": "bottom",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 56.0,
+            "w": 1128.0,
+            "h": 90.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "content",
+          "name": "Content",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 27.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.25
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 200.0,
+            "w": 1128.0,
+            "h": 464.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "content"
+        }
+      ],
+      "pack": "builtin-harbour|master|96022eb3-32be-8b05-bb0e-92fe4b054d3f"
+    },
+    {
+      "id": "design-cover-block",
+      "title": "Cover block",
+      "duration_ms": 5000,
+      "background": "#FFFFFF",
+      "objects": [
+        {
+          "id": "deco-1",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 691.0,
+            "h": 720.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-2",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 20.0,
+            "h": 720.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-3",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#FFFFFF"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 518.4,
+            "w": 64.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "title",
+          "name": "Title",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 60.0,
+              "color": "#FFFFFF",
+              "bold": true,
+              "valign": "bottom",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 64.0,
+            "w": 539.0,
+            "h": 426.40002
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "subtitle",
+          "name": "Subtitle",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 24.0,
+              "color": "#FFFFFF",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 546.4,
+            "w": 539.0,
+            "h": 133.59998
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "picture",
+          "name": "Picture",
+          "kind": {
+            "type": "image",
+            "src": "",
+            "alt": ""
+          },
+          "frame": {
+            "x": 691.0,
+            "y": 0.0,
+            "w": 589.0,
+            "h": 720.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "picture"
+        }
+      ],
+      "master": "master",
+      "hide_master_graphics": true,
+      "pack": "builtin-harbour|design-cover-block|c6ae08b7-d03e-8d84-98d5-0da5d4c1d272"
+    },
+    {
+      "id": "design-cover-band",
+      "title": "Cover band",
+      "duration_ms": 5000,
+      "background": "#FFFFFF",
+      "objects": [
+        {
+          "id": "deco-1",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 1280.0,
+            "h": 720.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-2",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 446.0,
+            "w": 20.0,
+            "h": 274.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-3",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 446.0,
+            "w": 1280.0,
+            "h": 8.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "title",
+          "name": "Title",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 48.0,
+              "color": "#152F38",
+              "bold": true,
+              "valign": "bottom",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 478.0,
+            "w": 1128.0,
+            "h": 146.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "subtitle",
+          "name": "Subtitle",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 23.0,
+              "color": "#456069",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 640.0,
+            "w": 1128.0,
+            "h": 56.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "picture",
+          "name": "Picture",
+          "kind": {
+            "type": "image",
+            "src": "",
+            "alt": ""
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 1280.0,
+            "h": 446.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "picture"
+        }
+      ],
+      "master": "master",
+      "hide_master_graphics": true,
+      "pack": "builtin-harbour|design-cover-band|fdf0bd4f-f4f2-8045-b89f-5c5119e9516f"
+    },
+    {
+      "id": "design-cover-type-2",
+      "title": "Type cover",
+      "duration_ms": 5000,
+      "background": "#FFFFFF",
+      "objects": [
+        {
+          "id": "deco-1",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 120.0,
+            "y": 504.0,
+            "w": 1160.0,
+            "h": 216.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-2",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 120.0,
+            "h": 720.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-3",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 504.0,
+            "w": 120.0,
+            "h": 216.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-4",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#C49A4A"
+          },
+          "frame": {
+            "x": 192.0,
+            "y": 464.0,
+            "w": 64.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "title",
+          "name": "Title",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 82.0,
+              "color": "#152F38",
+              "bold": true,
+              "valign": "bottom",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 192.0,
+            "y": 80.0,
+            "w": 1024.0,
+            "h": 352.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "subtitle",
+          "name": "Subtitle",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 28.0,
+              "color": "#456069",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 192.0,
+            "y": 548.0,
+            "w": 960.0,
+            "h": 124.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        }
+      ],
+      "master": "master",
+      "hide_master_graphics": true,
+      "pack": "builtin-harbour|design-cover-type|7d5e4174-4ff4-8fc2-b4f1-740663b98754"
+    },
+    {
+      "id": "design-section-fill",
+      "title": "Section colour",
+      "duration_ms": 5000,
+      "background": "#FFFFFF",
+      "objects": [
+        {
+          "id": "deco-1",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 1280.0,
+            "h": 720.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-2",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 40.0,
+            "h": 720.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-3",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#FFFFFF"
+          },
+          "frame": {
+            "x": 112.0,
+            "y": 475.0,
+            "w": 1104.0,
+            "h": 1.5
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "title",
+          "name": "Title",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 68.0,
+              "color": "#FFFFFF",
+              "bold": true,
+              "valign": "bottom",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 112.0,
+            "y": 144.0,
+            "w": 1104.0,
+            "h": 299.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "content",
+          "name": "Text",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 26.0,
+              "color": "#FFFFFF",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 112.0,
+            "y": 507.0,
+            "w": 912.0,
+            "h": 165.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        }
+      ],
+      "master": "master",
+      "hide_master_graphics": true,
+      "pack": "builtin-harbour|design-section-fill|eb1f2e60-d6ef-8c50-a3de-7b1757e6ded6"
+    },
+    {
+      "id": "design-section-number-2",
+      "title": "Section number",
+      "duration_ms": 5000,
+      "background": "#FFFFFF",
+      "objects": [
+        {
+          "id": "deco-1",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 512.0,
+            "h": 720.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-2",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 20.0,
+            "h": 533.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-3",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 533.0,
+            "w": 20.0,
+            "h": 187.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-4",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#C49A4A"
+          },
+          "frame": {
+            "x": 584.0,
+            "y": 381.76,
+            "w": 64.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "number",
+          "name": "Number",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 129.03226,
+              "color": "#0D586A",
+              "bold": true,
+              "align": "center",
+              "valign": "middle",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 64.0,
+            "y": 56.0,
+            "w": 400.0,
+            "h": 608.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "title",
+          "name": "Title",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 54.0,
+              "color": "#152F38",
+              "bold": true,
+              "valign": "bottom",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 584.0,
+            "y": 88.0,
+            "w": 632.0,
+            "h": 265.76
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "content",
+          "name": "Text",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 26.0,
+              "color": "#456069",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 584.0,
+            "y": 413.76,
+            "w": 632.0,
+            "h": 250.23999
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        }
+      ],
+      "master": "master",
+      "hide_master_graphics": true,
+      "pack": "builtin-harbour|design-section-number|766d2689-cbe4-80f6-ab7d-058d10aeac3c"
+    },
+    {
+      "id": "design-margin-title-2",
+      "title": "Side title",
+      "duration_ms": 5000,
+      "background": "#FFFFFF",
+      "objects": [
+        {
+          "id": "deco-1",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 435.0,
+            "h": 720.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-2",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 708.0,
+            "w": 435.0,
+            "h": 12.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-3",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#FFFFFF"
+          },
+          "frame": {
+            "x": 64.0,
+            "y": 44.0,
+            "w": 64.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "title",
+          "name": "Title",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 44.0,
+              "color": "#FFFFFF",
+              "bold": true,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 64.0,
+            "y": 64.0,
+            "w": 339.0,
+            "h": 536.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "content",
+          "name": "Content",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 27.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.35
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 491.0,
+            "y": 64.0,
+            "w": 725.0,
+            "h": 600.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "content"
+        }
+      ],
+      "master": "master",
+      "hide_master_graphics": true,
+      "pack": "builtin-harbour|design-margin-title|90abece0-b6c6-81fa-9c54-3b814de12e2c"
+    },
+    {
+      "id": "design-text-panel-2",
+      "title": "Text panel",
+      "duration_ms": 5000,
+      "background": "#FFFFFF",
+      "objects": [
+        {
+          "id": "deco-1",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 20.0,
+            "h": 533.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-2",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 533.0,
+            "w": 20.0,
+            "h": 187.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-3",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#C49A4A"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 164.0,
+            "w": 64.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-4",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 200.0,
+            "w": 1128.0,
+            "h": 480.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "title",
+          "name": "Title",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 42.0,
+              "color": "#152F38",
+              "bold": true,
+              "valign": "bottom",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 56.0,
+            "w": 1128.0,
+            "h": 90.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "content",
+          "name": "Content",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 27.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.35
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 132.0,
+            "y": 236.0,
+            "w": 1040.0,
+            "h": 412.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "content"
+        }
+      ],
+      "master": "master",
+      "hide_master_graphics": true,
+      "pack": "builtin-harbour|design-text-panel|b860f4d1-268c-81d3-ba10-e302525815b9"
+    },
+    {
+      "id": "design-two-cards",
+      "title": "Two cards",
+      "duration_ms": 5000,
+      "background": "#FFFFFF",
+      "objects": [
+        {
+          "id": "deco-1",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 20.0,
+            "h": 533.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-2",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 533.0,
+            "w": 20.0,
+            "h": 187.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-3",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#C49A4A"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 164.0,
+            "w": 64.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-4",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 200.0,
+            "w": 552.0,
+            "h": 480.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-5",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 200.0,
+            "w": 6.0,
+            "h": 480.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-6",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 664.0,
+            "y": 200.0,
+            "w": 552.0,
+            "h": 480.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-7",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 664.0,
+            "y": 200.0,
+            "w": 6.0,
+            "h": 480.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "title",
+          "name": "Title",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 42.0,
+              "color": "#152F38",
+              "bold": true,
+              "valign": "bottom",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 56.0,
+            "w": 1128.0,
+            "h": 90.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "content",
+          "name": "First content",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 25.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.25
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 124.0,
+            "y": 232.0,
+            "w": 488.0,
+            "h": 424.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "content"
+        },
+        {
+          "id": "content2",
+          "name": "Second content",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 25.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.25
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 700.0,
+            "y": 232.0,
+            "w": 488.0,
+            "h": 424.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "content"
+        }
+      ],
+      "master": "master",
+      "hide_master_graphics": true,
+      "pack": "builtin-harbour|design-two-cards|6b947354-7043-8730-b501-11f41da624ba"
+    },
+    {
+      "id": "design-three-cards",
+      "title": "Three cards",
+      "duration_ms": 5000,
+      "background": "#FFFFFF",
+      "objects": [
+        {
+          "id": "deco-1",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 20.0,
+            "h": 533.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-2",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 533.0,
+            "w": 20.0,
+            "h": 187.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-3",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#C49A4A"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 164.0,
+            "w": 64.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-4",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 200.0,
+            "w": 360.0,
+            "h": 480.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-5",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 200.0,
+            "w": 6.0,
+            "h": 480.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-6",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 472.0,
+            "y": 200.0,
+            "w": 360.0,
+            "h": 480.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-7",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 472.0,
+            "y": 200.0,
+            "w": 6.0,
+            "h": 480.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-8",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 856.0,
+            "y": 200.0,
+            "w": 360.0,
+            "h": 480.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-9",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#C49A4A"
+          },
+          "frame": {
+            "x": 856.0,
+            "y": 200.0,
+            "w": 6.0,
+            "h": 480.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "title",
+          "name": "Title",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 42.0,
+              "color": "#152F38",
+              "bold": true,
+              "valign": "bottom",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 56.0,
+            "w": 1128.0,
+            "h": 90.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "content",
+          "name": "First content",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 25.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.25
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 124.0,
+            "y": 232.0,
+            "w": 296.0,
+            "h": 424.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "content"
+        },
+        {
+          "id": "content2",
+          "name": "Second content",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 25.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.25
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 508.0,
+            "y": 232.0,
+            "w": 296.0,
+            "h": 424.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "content"
+        },
+        {
+          "id": "content3",
+          "name": "Third content",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 25.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.25
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 892.0,
+            "y": 232.0,
+            "w": 296.0,
+            "h": 424.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "content"
+        }
+      ],
+      "master": "master",
+      "hide_master_graphics": true,
+      "pack": "builtin-harbour|design-three-cards|8ee948b8-5270-8559-a8ba-054caf4b9e27"
+    },
+    {
+      "id": "design-two-columns-2",
+      "title": "Two columns",
+      "duration_ms": 5000,
+      "background": "#FFFFFF",
+      "objects": [
+        {
+          "id": "deco-1",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 20.0,
+            "h": 533.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-2",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 533.0,
+            "w": 20.0,
+            "h": 187.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-3",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#C49A4A"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 164.0,
+            "w": 64.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-4",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 651.0,
+            "y": 208.0,
+            "w": 2.0,
+            "h": 456.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "title",
+          "name": "Title",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 42.0,
+              "color": "#152F38",
+              "bold": true,
+              "valign": "bottom",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 56.0,
+            "w": 1128.0,
+            "h": 90.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "content",
+          "name": "First content",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 27.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.3
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 208.0,
+            "w": 528.0,
+            "h": 456.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "content"
+        },
+        {
+          "id": "content2",
+          "name": "Second content",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 27.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.3
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 688.0,
+            "y": 208.0,
+            "w": 528.0,
+            "h": 456.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "content"
+        }
+      ],
+      "master": "master",
+      "hide_master_graphics": true,
+      "pack": "builtin-harbour|design-two-columns|41b1c3c0-0697-82ff-8bb9-a128c488b4d9"
+    },
+    {
+      "id": "design-compare",
+      "title": "Compare",
+      "duration_ms": 5000,
+      "background": "#FFFFFF",
+      "objects": [
+        {
+          "id": "deco-1",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 20.0,
+            "h": 533.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-2",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 533.0,
+            "w": 20.0,
+            "h": 187.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-3",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#C49A4A"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 164.0,
+            "w": 64.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-4",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 200.0,
+            "w": 552.0,
+            "h": 480.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-5",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 200.0,
+            "w": 552.0,
+            "h": 76.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-6",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 664.0,
+            "y": 200.0,
+            "w": 552.0,
+            "h": 480.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-7",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 664.0,
+            "y": 200.0,
+            "w": 552.0,
+            "h": 76.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "title",
+          "name": "Title",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 42.0,
+              "color": "#152F38",
+              "bold": true,
+              "valign": "bottom",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 56.0,
+            "w": 1128.0,
+            "h": 90.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "heading",
+          "name": "First heading",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 30.0,
+              "color": "#FFFFFF",
+              "bold": true,
+              "valign": "middle",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 120.0,
+            "y": 210.0,
+            "w": 488.0,
+            "h": 56.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "content",
+          "name": "First content",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 25.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.25
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 120.0,
+            "y": 304.0,
+            "w": 492.0,
+            "h": 356.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "content"
+        },
+        {
+          "id": "heading2",
+          "name": "Second heading",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 30.0,
+              "color": "#152F38",
+              "bold": true,
+              "valign": "middle",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 696.0,
+            "y": 210.0,
+            "w": 488.0,
+            "h": 56.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "content2",
+          "name": "Second content",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 25.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.25
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 696.0,
+            "y": 304.0,
+            "w": 492.0,
+            "h": 356.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "content"
+        }
+      ],
+      "master": "master",
+      "hide_master_graphics": true,
+      "pack": "builtin-harbour|design-compare|468b8dab-170d-8039-b5b5-fefb1bb0e777"
+    },
+    {
+      "id": "design-picture-edge-2",
+      "title": "Picture edge",
+      "duration_ms": 5000,
+      "background": "#FFFFFF",
+      "objects": [
+        {
+          "id": "deco-1",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 691.0,
+            "y": 0.0,
+            "w": 589.0,
+            "h": 720.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-2",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 20.0,
+            "h": 720.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-3",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#C49A4A"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 302.4,
+            "w": 64.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "title",
+          "name": "Title",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 46.0,
+              "color": "#152F38",
+              "bold": true,
+              "valign": "bottom",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 40.0,
+            "w": 547.0,
+            "h": 238.4
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "content",
+          "name": "Text",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 26.0,
+              "color": "#456069",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.3
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 334.4,
+            "w": 547.0,
+            "h": 337.6
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "picture",
+          "name": "Picture",
+          "kind": {
+            "type": "image",
+            "src": "",
+            "alt": ""
+          },
+          "frame": {
+            "x": 691.0,
+            "y": 0.0,
+            "w": 589.0,
+            "h": 720.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "picture"
+        }
+      ],
+      "master": "master",
+      "hide_master_graphics": true,
+      "pack": "builtin-harbour|design-picture-edge|44467650-eb62-83c7-837f-3c1af8f40c71"
+    },
+    {
+      "id": "design-picture-top",
+      "title": "Picture top",
+      "duration_ms": 5000,
+      "background": "#FFFFFF",
+      "objects": [
+        {
+          "id": "deco-1",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 1280.0,
+            "h": 410.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-2",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 410.0,
+            "w": 20.0,
+            "h": 310.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-3",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 410.0,
+            "w": 1280.0,
+            "h": 8.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-4",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 544.0,
+            "y": 442.0,
+            "w": 704.0,
+            "h": 254.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "title",
+          "name": "Title",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 38.0,
+              "color": "#152F38",
+              "bold": true,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 450.0,
+            "w": 424.0,
+            "h": 194.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "content",
+          "name": "Text",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 24.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.2
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 576.0,
+            "y": 462.0,
+            "w": 640.0,
+            "h": 218.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "picture",
+          "name": "Picture",
+          "kind": {
+            "type": "image",
+            "src": "",
+            "alt": ""
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 1280.0,
+            "h": 410.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "picture"
+        }
+      ],
+      "master": "master",
+      "hide_master_graphics": true,
+      "pack": "builtin-harbour|design-picture-top|0d944917-666a-807a-a2eb-bd012ae58560"
+    },
+    {
+      "id": "design-picture-full",
+      "title": "Full picture",
+      "duration_ms": 5000,
+      "background": "#FFFFFF",
+      "objects": [
+        {
+          "id": "deco-1",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 1280.0,
+            "h": 720.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "picture",
+          "name": "Picture",
+          "kind": {
+            "type": "image",
+            "src": "",
+            "alt": ""
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 1280.0,
+            "h": 720.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "picture"
+        },
+        {
+          "id": "title",
+          "name": "Title",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 50.0,
+              "color": "#FFFFFF",
+              "bold": true,
+              "valign": "bottom",
+              "insets": {
+                "left": 88.0,
+                "top": 40.0,
+                "right": 48.0,
+                "bottom": 16.0
+              }
+            },
+            "autofit": "shrink",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 640.0,
+            "h": 403.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "content",
+          "name": "Text",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 24.0,
+              "color": "#FFFFFF",
+              "bold": false,
+              "insets": {
+                "left": 88.0,
+                "top": 16.0,
+                "right": 48.0,
+                "bottom": 48.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.25
+              }
+            ],
+            "autofit": "shrink",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 403.0,
+            "w": 640.0,
+            "h": 317.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        }
+      ],
+      "master": "master",
+      "hide_master_graphics": true,
+      "pack": "builtin-harbour|design-picture-full|1c709406-48e1-853f-969b-de60e1a1a8f1"
+    },
+    {
+      "id": "design-picture-pair",
+      "title": "Picture pair",
+      "duration_ms": 5000,
+      "background": "#FFFFFF",
+      "objects": [
+        {
+          "id": "deco-1",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 20.0,
+            "h": 533.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-2",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 533.0,
+            "w": 20.0,
+            "h": 187.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-3",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#C49A4A"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 164.0,
+            "w": 64.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-4",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 200.0,
+            "w": 552.0,
+            "h": 488.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-5",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 682.0,
+            "w": 552.0,
+            "h": 6.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-6",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 664.0,
+            "y": 200.0,
+            "w": 552.0,
+            "h": 488.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-7",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 664.0,
+            "y": 682.0,
+            "w": 552.0,
+            "h": 6.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "title",
+          "name": "Title",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 42.0,
+              "color": "#152F38",
+              "bold": true,
+              "valign": "bottom",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 56.0,
+            "w": 1128.0,
+            "h": 90.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "picture",
+          "name": "First picture",
+          "kind": {
+            "type": "image",
+            "src": "",
+            "alt": ""
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 200.0,
+            "w": 552.0,
+            "h": 404.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "picture"
+        },
+        {
+          "id": "caption",
+          "name": "First caption",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 22.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 112.0,
+            "y": 620.0,
+            "w": 504.0,
+            "h": 54.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "picture2",
+          "name": "Second picture",
+          "kind": {
+            "type": "image",
+            "src": "",
+            "alt": ""
+          },
+          "frame": {
+            "x": 664.0,
+            "y": 200.0,
+            "w": 552.0,
+            "h": 404.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "picture"
+        },
+        {
+          "id": "caption2",
+          "name": "Second caption",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 22.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 688.0,
+            "y": 620.0,
+            "w": 504.0,
+            "h": 54.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        }
+      ],
+      "master": "master",
+      "hide_master_graphics": true,
+      "pack": "builtin-harbour|design-picture-pair|1d96a365-7be5-8ef3-b0e9-e15d5d2f312d"
+    },
+    {
+      "id": "design-quote-2",
+      "title": "Quote",
+      "duration_ms": 5000,
+      "background": "#FFFFFF",
+      "objects": [
+        {
+          "id": "deco-1",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 20.0,
+            "h": 533.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-2",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 533.0,
+            "w": 20.0,
+            "h": 187.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-3",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 56.0,
+            "w": 1128.0,
+            "h": 608.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-4",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 56.0,
+            "w": 10.0,
+            "h": 608.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-5",
+          "name": "Shape",
+          "kind": {
+            "type": "path",
+            "points": [
+              {
+                "x": 0.0,
+                "y": 0.69
+              },
+              {
+                "x": 0.005859375,
+                "y": 0.6251953
+              },
+              {
+                "x": 0.0184375,
+                "y": 0.5632813
+              },
+              {
+                "x": 0.037734374,
+                "y": 0.5042578
+              },
+              {
+                "x": 0.06375,
+                "y": 0.448125
+              },
+              {
+                "x": 0.09648438,
+                "y": 0.3948828
+              },
+              {
+                "x": 0.1359375,
+                "y": 0.34453124
+              },
+              {
+                "x": 0.18210937,
+                "y": 0.29707032
+              },
+              {
+                "x": 0.235,
+                "y": 0.2525
+              },
+              {
+                "x": 0.29460937,
+                "y": 0.21082032
+              },
+              {
+                "x": 0.3609375,
+                "y": 0.17203125
+              },
+              {
+                "x": 0.43398434,
+                "y": 0.1361328
+              },
+              {
+                "x": 0.51374996,
+                "y": 0.103125
+              },
+              {
+                "x": 0.6002343,
+                "y": 0.07300781
+              },
+              {
+                "x": 0.69343746,
+                "y": 0.04578125
+              },
+              {
+                "x": 0.7933594,
+                "y": 0.021445312
+              },
+              {
+                "x": 0.9,
+                "y": 0.0
+              },
+              {
+                "x": 0.85909927,
+                "y": 0.020275636
+              },
+              {
+                "x": 0.821397,
+                "y": 0.041102547
+              },
+              {
+                "x": 0.7868933,
+                "y": 0.06248073
+              },
+              {
+                "x": 0.75558805,
+                "y": 0.08441018
+              },
+              {
+                "x": 0.7274814,
+                "y": 0.10689092
+              },
+              {
+                "x": 0.7025732,
+                "y": 0.12992291
+              },
+              {
+                "x": 0.6808635,
+                "y": 0.15350619
+              },
+              {
+                "x": 0.6623524,
+                "y": 0.17764074
+              },
+              {
+                "x": 0.6470397,
+                "y": 0.20232657
+              },
+              {
+                "x": 0.6349256,
+                "y": 0.22756365
+              },
+              {
+                "x": 0.62600994,
+                "y": 0.25335205
+              },
+              {
+                "x": 0.6202929,
+                "y": 0.27969167
+              },
+              {
+                "x": 0.61777425,
+                "y": 0.30658257
+              },
+              {
+                "x": 0.6184542,
+                "y": 0.3340248
+              },
+              {
+                "x": 0.6223326,
+                "y": 0.36201826
+              },
+              {
+                "x": 0.62940955,
+                "y": 0.39056298
+              },
+              {
+                "x": 0.67357016,
+                "y": 0.3992779
+              },
+              {
+                "x": 0.71623963,
+                "y": 0.4104904
+              },
+              {
+                "x": 0.7570514,
+                "y": 0.42410412
+              },
+              {
+                "x": 0.79565483,
+                "y": 0.44000217
+              },
+              {
+                "x": 0.8317183,
+                "y": 0.45804793
+              },
+              {
+                "x": 0.86493206,
+                "y": 0.4780864
+              },
+              {
+                "x": 0.8950106,
+                "y": 0.49994537
+              },
+              {
+                "x": 0.9216957,
+                "y": 0.52343714
+              },
+              {
+                "x": 0.94475806,
+                "y": 0.5483598
+              },
+              {
+                "x": 0.96399945,
+                "y": 0.5744993
+              },
+              {
+                "x": 0.97925466,
+                "y": 0.60163105
+              },
+              {
+                "x": 0.9903926,
+                "y": 0.62952197
+              },
+              {
+                "x": 0.9973177,
+                "y": 0.6579325
+              },
+              {
+                "x": 0.99997026,
+                "y": 0.6866185
+              },
+              {
+                "x": 0.9983276,
+                "y": 0.7153335
+              },
+              {
+                "x": 0.99240386,
+                "y": 0.7438309
+              },
+              {
+                "x": 0.9822499,
+                "y": 0.77186584
+              },
+              {
+                "x": 0.96795297,
+                "y": 0.7991975
+              },
+              {
+                "x": 0.94963586,
+                "y": 0.825591
+              },
+              {
+                "x": 0.9274559,
+                "y": 0.8508197
+              },
+              {
+                "x": 0.90160376,
+                "y": 0.8746668
+              },
+              {
+                "x": 0.87230146,
+                "y": 0.89692736
+              },
+              {
+                "x": 0.8398007,
+                "y": 0.9174103
+              },
+              {
+                "x": 0.8043807,
+                "y": 0.93593955
+              },
+              {
+                "x": 0.76634586,
+                "y": 0.95235586
+              },
+              {
+                "x": 0.7260228,
+                "y": 0.9665184
+              },
+              {
+                "x": 0.68375796,
+                "y": 0.97830534
+              },
+              {
+                "x": 0.6399145,
+                "y": 0.98761547
+              },
+              {
+                "x": 0.594869,
+                "y": 0.9943688
+              },
+              {
+                "x": 0.54900855,
+                "y": 0.99850726
+              },
+              {
+                "x": 0.50272703,
+                "y": 0.99999535
+              },
+              {
+                "x": 0.45642212,
+                "y": 0.99882036
+              },
+              {
+                "x": 0.41049156,
+                "y": 0.99499226
+              },
+              {
+                "x": 0.36533,
+                "y": 0.988544
+              },
+              {
+                "x": 0.32132536,
+                "y": 0.97953093
+              },
+              {
+                "x": 0.27885568,
+                "y": 0.9680306
+              },
+              {
+                "x": 0.23828581,
+                "y": 0.9541416
+              },
+              {
+                "x": 0.1999644,
+                "y": 0.93798345
+              },
+              {
+                "x": 0.16422057,
+                "y": 0.9196949
+              },
+              {
+                "x": 0.13136134,
+                "y": 0.89943296
+              },
+              {
+                "x": 0.10166913,
+                "y": 0.8773719
+              },
+              {
+                "x": 0.07539889,
+                "y": 0.853701
+              },
+              {
+                "x": 0.052776456,
+                "y": 0.8286239
+              },
+              {
+                "x": 0.033996046,
+                "y": 0.80235577
+              },
+              {
+                "x": 0.0192191,
+                "y": 0.77512246
+              },
+              {
+                "x": 0.008572489,
+                "y": 0.7471579
+              },
+              {
+                "x": 0.0021477342,
+                "y": 0.71870226
+              }
+            ],
+            "closed": true,
+            "fill": "#C49A4A",
+            "outline": {
+              "color": "#C49A4A",
+              "width": 0.0,
+              "dash": "solid"
+            }
+          },
+          "frame": {
+            "x": 152.0,
+            "y": 100.0,
+            "w": 42.0,
+            "h": 68.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-6",
+          "name": "Shape",
+          "kind": {
+            "type": "path",
+            "points": [
+              {
+                "x": 0.0,
+                "y": 0.69
+              },
+              {
+                "x": 0.005859375,
+                "y": 0.6251953
+              },
+              {
+                "x": 0.0184375,
+                "y": 0.5632813
+              },
+              {
+                "x": 0.037734374,
+                "y": 0.5042578
+              },
+              {
+                "x": 0.06375,
+                "y": 0.448125
+              },
+              {
+                "x": 0.09648438,
+                "y": 0.3948828
+              },
+              {
+                "x": 0.1359375,
+                "y": 0.34453124
+              },
+              {
+                "x": 0.18210937,
+                "y": 0.29707032
+              },
+              {
+                "x": 0.235,
+                "y": 0.2525
+              },
+              {
+                "x": 0.29460937,
+                "y": 0.21082032
+              },
+              {
+                "x": 0.3609375,
+                "y": 0.17203125
+              },
+              {
+                "x": 0.43398434,
+                "y": 0.1361328
+              },
+              {
+                "x": 0.51374996,
+                "y": 0.103125
+              },
+              {
+                "x": 0.6002343,
+                "y": 0.07300781
+              },
+              {
+                "x": 0.69343746,
+                "y": 0.04578125
+              },
+              {
+                "x": 0.7933594,
+                "y": 0.021445312
+              },
+              {
+                "x": 0.9,
+                "y": 0.0
+              },
+              {
+                "x": 0.85909927,
+                "y": 0.020275636
+              },
+              {
+                "x": 0.821397,
+                "y": 0.041102547
+              },
+              {
+                "x": 0.7868933,
+                "y": 0.06248073
+              },
+              {
+                "x": 0.75558805,
+                "y": 0.08441018
+              },
+              {
+                "x": 0.7274814,
+                "y": 0.10689092
+              },
+              {
+                "x": 0.7025732,
+                "y": 0.12992291
+              },
+              {
+                "x": 0.6808635,
+                "y": 0.15350619
+              },
+              {
+                "x": 0.6623524,
+                "y": 0.17764074
+              },
+              {
+                "x": 0.6470397,
+                "y": 0.20232657
+              },
+              {
+                "x": 0.6349256,
+                "y": 0.22756365
+              },
+              {
+                "x": 0.62600994,
+                "y": 0.25335205
+              },
+              {
+                "x": 0.6202929,
+                "y": 0.27969167
+              },
+              {
+                "x": 0.61777425,
+                "y": 0.30658257
+              },
+              {
+                "x": 0.6184542,
+                "y": 0.3340248
+              },
+              {
+                "x": 0.6223326,
+                "y": 0.36201826
+              },
+              {
+                "x": 0.62940955,
+                "y": 0.39056298
+              },
+              {
+                "x": 0.67357016,
+                "y": 0.3992779
+              },
+              {
+                "x": 0.71623963,
+                "y": 0.4104904
+              },
+              {
+                "x": 0.7570514,
+                "y": 0.42410412
+              },
+              {
+                "x": 0.79565483,
+                "y": 0.44000217
+              },
+              {
+                "x": 0.8317183,
+                "y": 0.45804793
+              },
+              {
+                "x": 0.86493206,
+                "y": 0.4780864
+              },
+              {
+                "x": 0.8950106,
+                "y": 0.49994537
+              },
+              {
+                "x": 0.9216957,
+                "y": 0.52343714
+              },
+              {
+                "x": 0.94475806,
+                "y": 0.5483598
+              },
+              {
+                "x": 0.96399945,
+                "y": 0.5744993
+              },
+              {
+                "x": 0.97925466,
+                "y": 0.60163105
+              },
+              {
+                "x": 0.9903926,
+                "y": 0.62952197
+              },
+              {
+                "x": 0.9973177,
+                "y": 0.6579325
+              },
+              {
+                "x": 0.99997026,
+                "y": 0.6866185
+              },
+              {
+                "x": 0.9983276,
+                "y": 0.7153335
+              },
+              {
+                "x": 0.99240386,
+                "y": 0.7438309
+              },
+              {
+                "x": 0.9822499,
+                "y": 0.77186584
+              },
+              {
+                "x": 0.96795297,
+                "y": 0.7991975
+              },
+              {
+                "x": 0.94963586,
+                "y": 0.825591
+              },
+              {
+                "x": 0.9274559,
+                "y": 0.8508197
+              },
+              {
+                "x": 0.90160376,
+                "y": 0.8746668
+              },
+              {
+                "x": 0.87230146,
+                "y": 0.89692736
+              },
+              {
+                "x": 0.8398007,
+                "y": 0.9174103
+              },
+              {
+                "x": 0.8043807,
+                "y": 0.93593955
+              },
+              {
+                "x": 0.76634586,
+                "y": 0.95235586
+              },
+              {
+                "x": 0.7260228,
+                "y": 0.9665184
+              },
+              {
+                "x": 0.68375796,
+                "y": 0.97830534
+              },
+              {
+                "x": 0.6399145,
+                "y": 0.98761547
+              },
+              {
+                "x": 0.594869,
+                "y": 0.9943688
+              },
+              {
+                "x": 0.54900855,
+                "y": 0.99850726
+              },
+              {
+                "x": 0.50272703,
+                "y": 0.99999535
+              },
+              {
+                "x": 0.45642212,
+                "y": 0.99882036
+              },
+              {
+                "x": 0.41049156,
+                "y": 0.99499226
+              },
+              {
+                "x": 0.36533,
+                "y": 0.988544
+              },
+              {
+                "x": 0.32132536,
+                "y": 0.97953093
+              },
+              {
+                "x": 0.27885568,
+                "y": 0.9680306
+              },
+              {
+                "x": 0.23828581,
+                "y": 0.9541416
+              },
+              {
+                "x": 0.1999644,
+                "y": 0.93798345
+              },
+              {
+                "x": 0.16422057,
+                "y": 0.9196949
+              },
+              {
+                "x": 0.13136134,
+                "y": 0.89943296
+              },
+              {
+                "x": 0.10166913,
+                "y": 0.8773719
+              },
+              {
+                "x": 0.07539889,
+                "y": 0.853701
+              },
+              {
+                "x": 0.052776456,
+                "y": 0.8286239
+              },
+              {
+                "x": 0.033996046,
+                "y": 0.80235577
+              },
+              {
+                "x": 0.0192191,
+                "y": 0.77512246
+              },
+              {
+                "x": 0.008572489,
+                "y": 0.7471579
+              },
+              {
+                "x": 0.0021477342,
+                "y": 0.71870226
+              }
+            ],
+            "closed": true,
+            "fill": "#C49A4A",
+            "outline": {
+              "color": "#C49A4A",
+              "width": 0.0,
+              "dash": "solid"
+            }
+          },
+          "frame": {
+            "x": 206.0,
+            "y": 100.0,
+            "w": 42.0,
+            "h": 68.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-7",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#C49A4A"
+          },
+          "frame": {
+            "x": 152.0,
+            "y": 544.0,
+            "w": 64.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "quote",
+          "name": "Quote",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 48.0,
+              "color": "#152F38",
+              "bold": true,
+              "valign": "middle",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 152.0,
+            "y": 192.0,
+            "w": 1000.0,
+            "h": 324.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "name",
+          "name": "Name",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 25.0,
+              "color": "#0D586A",
+              "bold": true,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 152.0,
+            "y": 572.0,
+            "w": 1000.0,
+            "h": 68.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        }
+      ],
+      "master": "master",
+      "hide_master_graphics": true,
+      "pack": "builtin-harbour|design-quote|9a8c95e9-62c2-86d3-9748-7c96ee48f4a9"
+    },
+    {
+      "id": "design-big-number",
+      "title": "Big number",
+      "duration_ms": 5000,
+      "background": "#FFFFFF",
+      "objects": [
+        {
+          "id": "deco-1",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 20.0,
+            "h": 533.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-2",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 533.0,
+            "w": 20.0,
+            "h": 187.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-3",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 666.0,
+            "y": 0.0,
+            "w": 614.0,
+            "h": 720.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-4",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#C49A4A"
+          },
+          "frame": {
+            "x": 730.0,
+            "y": 414.40002,
+            "w": 64.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "number",
+          "name": "Number",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 181.29033,
+              "color": "#0D586A",
+              "bold": true,
+              "align": "center",
+              "valign": "middle",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 64.0,
+            "y": 88.0,
+            "w": 562.0,
+            "h": 544.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "title",
+          "name": "Title",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 46.0,
+              "color": "#152F38",
+              "bold": true,
+              "valign": "bottom",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 730.0,
+            "y": 88.0,
+            "w": 486.0,
+            "h": 298.40002
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "content",
+          "name": "Text",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 25.0,
+              "color": "#456069",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 730.0,
+            "y": 446.40002,
+            "w": 486.0,
+            "h": 225.59998
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        }
+      ],
+      "master": "master",
+      "hide_master_graphics": true,
+      "pack": "builtin-harbour|design-big-number|80833e43-5ba2-86c8-83eb-f946c5c7c426"
+    },
+    {
+      "id": "design-steps-three",
+      "title": "Three steps",
+      "duration_ms": 5000,
+      "background": "#FFFFFF",
+      "objects": [
+        {
+          "id": "deco-1",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 20.0,
+            "h": 533.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-2",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 533.0,
+            "w": 20.0,
+            "h": 187.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-3",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#C49A4A"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 164.0,
+            "w": 64.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-4",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 200.0,
+            "w": 357.33334,
+            "h": 480.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-5",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 200.0,
+            "w": 357.33334,
+            "h": 8.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-6",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 445.33334,
+            "y": 262.0,
+            "w": 28.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-7",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 473.33334,
+            "y": 200.0,
+            "w": 357.33334,
+            "h": 480.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-8",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 473.33334,
+            "y": 200.0,
+            "w": 357.33334,
+            "h": 8.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-9",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 830.6667,
+            "y": 262.0,
+            "w": 28.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-10",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 858.6667,
+            "y": 200.0,
+            "w": 357.3333,
+            "h": 480.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-11",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 858.6667,
+            "y": 200.0,
+            "w": 357.3333,
+            "h": 8.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "title",
+          "name": "Title",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 42.0,
+              "color": "#152F38",
+              "bold": true,
+              "valign": "bottom",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 56.0,
+            "w": 1128.0,
+            "h": 90.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "heading",
+          "name": "First heading",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 28.0,
+              "color": "#0D586A",
+              "bold": true,
+              "valign": "middle",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 116.0,
+            "y": 236.0,
+            "w": 301.33334,
+            "h": 60.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "content",
+          "name": "First step",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 23.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.25
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 116.0,
+            "y": 320.0,
+            "w": 301.33334,
+            "h": 340.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "heading2",
+          "name": "Second heading",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 28.0,
+              "color": "#0D586A",
+              "bold": true,
+              "valign": "middle",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 501.33334,
+            "y": 236.0,
+            "w": 301.33334,
+            "h": 60.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "content2",
+          "name": "Second step",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 23.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.25
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 501.33334,
+            "y": 320.0,
+            "w": 301.33334,
+            "h": 340.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "heading3",
+          "name": "Third heading",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 28.0,
+              "color": "#0D586A",
+              "bold": true,
+              "valign": "middle",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 886.6667,
+            "y": 236.0,
+            "w": 301.3333,
+            "h": 60.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "content3",
+          "name": "Third step",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 23.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.25
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 886.6667,
+            "y": 320.0,
+            "w": 301.3333,
+            "h": 340.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        }
+      ],
+      "master": "master",
+      "hide_master_graphics": true,
+      "pack": "builtin-harbour|design-steps-three|33853614-de3f-803a-94e3-fc8859da9c4c"
+    },
+    {
+      "id": "design-steps-four",
+      "title": "Four steps",
+      "duration_ms": 5000,
+      "background": "#FFFFFF",
+      "objects": [
+        {
+          "id": "deco-1",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 20.0,
+            "h": 533.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-2",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 533.0,
+            "w": 20.0,
+            "h": 187.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-3",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#C49A4A"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 164.0,
+            "w": 64.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-4",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 200.0,
+            "w": 261.0,
+            "h": 480.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-5",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 200.0,
+            "w": 261.0,
+            "h": 8.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-6",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 349.0,
+            "y": 262.0,
+            "w": 28.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-7",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 377.0,
+            "y": 200.0,
+            "w": 261.0,
+            "h": 480.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-8",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 377.0,
+            "y": 200.0,
+            "w": 261.0,
+            "h": 8.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-9",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 638.0,
+            "y": 262.0,
+            "w": 28.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-10",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 666.0,
+            "y": 200.0,
+            "w": 261.0,
+            "h": 480.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-11",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 666.0,
+            "y": 200.0,
+            "w": 261.0,
+            "h": 8.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-12",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 927.0,
+            "y": 262.0,
+            "w": 28.0,
+            "h": 4.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-13",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 955.0,
+            "y": 200.0,
+            "w": 261.0,
+            "h": 480.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-14",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 955.0,
+            "y": 200.0,
+            "w": 261.0,
+            "h": 8.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "title",
+          "name": "Title",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 42.0,
+              "color": "#152F38",
+              "bold": true,
+              "valign": "bottom",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 88.0,
+            "y": 56.0,
+            "w": 1128.0,
+            "h": 90.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "heading",
+          "name": "First heading",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 28.0,
+              "color": "#0D586A",
+              "bold": true,
+              "valign": "middle",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 108.0,
+            "y": 236.0,
+            "w": 221.0,
+            "h": 60.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "content",
+          "name": "First step",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 23.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.25
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 108.0,
+            "y": 320.0,
+            "w": 221.0,
+            "h": 340.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "heading2",
+          "name": "Second heading",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 28.0,
+              "color": "#0D586A",
+              "bold": true,
+              "valign": "middle",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 397.0,
+            "y": 236.0,
+            "w": 221.0,
+            "h": 60.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "content2",
+          "name": "Second step",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 23.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.25
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 397.0,
+            "y": 320.0,
+            "w": 221.0,
+            "h": 340.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "heading3",
+          "name": "Third heading",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 28.0,
+              "color": "#0D586A",
+              "bold": true,
+              "valign": "middle",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 686.0,
+            "y": 236.0,
+            "w": 221.0,
+            "h": 60.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "content3",
+          "name": "Third step",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 23.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.25
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 686.0,
+            "y": 320.0,
+            "w": 221.0,
+            "h": 340.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "heading4",
+          "name": "Fourth heading",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 28.0,
+              "color": "#0D586A",
+              "bold": true,
+              "valign": "middle",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 975.0,
+            "y": 236.0,
+            "w": 221.0,
+            "h": 60.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "content4",
+          "name": "Fourth step",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 23.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.25
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 975.0,
+            "y": 320.0,
+            "w": 221.0,
+            "h": 340.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        }
+      ],
+      "master": "master",
+      "hide_master_graphics": true,
+      "pack": "builtin-harbour|design-steps-four|61885316-42bb-8661-9251-16c31ca9491f"
+    },
+    {
+      "id": "design-closing-2",
+      "title": "Closing",
+      "duration_ms": 5000,
+      "background": "#FFFFFF",
+      "objects": [
+        {
+          "id": "deco-1",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#0D586A"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 538.0,
+            "h": 720.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-2",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 0.0,
+            "y": 708.0,
+            "w": 538.0,
+            "h": 12.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-3",
+          "name": "Block",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#EBF3F4"
+          },
+          "frame": {
+            "x": 594.0,
+            "y": 518.0,
+            "w": 622.0,
+            "h": 154.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "deco-4",
+          "name": "Rule",
+          "kind": {
+            "type": "shape",
+            "shape": "rectangle",
+            "fill": "#3FA7A3"
+          },
+          "frame": {
+            "x": 594.0,
+            "y": 518.0,
+            "w": 6.0,
+            "h": 154.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "decorative": true,
+          "locked": true
+        },
+        {
+          "id": "title",
+          "name": "Title",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 62.0,
+              "color": "#FFFFFF",
+              "bold": true,
+              "valign": "bottom",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 64.0,
+            "y": 64.0,
+            "w": 434.0,
+            "h": 544.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "content",
+          "name": "Takeaways",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 27.0,
+              "color": "#152F38",
+              "bold": false,
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "paragraphs": [
+              {
+                "line_spacing": 1.35
+              }
+            ],
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 594.0,
+            "y": 64.0,
+            "w": 622.0,
+            "h": 422.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "content"
+        },
+        {
+          "id": "next",
+          "name": "Next step",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 26.0,
+              "color": "#152F38",
+              "bold": false,
+              "valign": "middle",
+              "insets": {
+                "left": 0.0,
+                "top": 0.0,
+                "right": 0.0,
+                "bottom": 0.0
+              }
+            },
+            "autofit": "shrink"
+          },
+          "frame": {
+            "x": 630.0,
+            "y": 538.0,
+            "w": 562.0,
+            "h": 114.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        }
+      ],
+      "master": "master",
+      "hide_master_graphics": true,
+      "pack": "builtin-harbour|design-closing|62a98959-d892-8219-8bb0-52e0956a7b03"
+    },
+    {
+      "id": "master1",
+      "title": "Master 1",
+      "duration_ms": 5000
+    },
+    {
+      "id": "layout1",
+      "title": "Title Slide",
+      "duration_ms": 5000,
+      "objects": [
+        {
+          "id": "title",
+          "name": "Title placeholder",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 44.0,
+              "color": "#152F38",
+              "bold": true,
+              "align": "center"
+            }
+          },
+          "frame": {
+            "x": 102.399994,
+            "y": 201.6,
+            "w": 1075.2,
+            "h": 158.4
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "subtitle",
+          "name": "Text placeholder",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 22.0,
+              "color": "#152F38",
+              "bold": false,
+              "align": "center"
+            }
+          },
+          "frame": {
+            "x": 153.59999,
+            "y": 388.80002,
+            "w": 972.8,
+            "h": 115.2
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        }
+      ],
+      "master": "master1"
+    },
+    {
+      "id": "layout2",
+      "title": "Title and Content",
+      "duration_ms": 5000,
+      "objects": [
+        {
+          "id": "title",
+          "name": "Title placeholder",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 36.0,
+              "color": "#152F38",
+              "bold": true
+            }
+          },
+          "frame": {
+            "x": 76.799995,
+            "y": 43.2,
+            "w": 1126.4,
+            "h": 108.00001
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "content",
+          "name": "Content placeholder",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 20.0,
+              "color": "#152F38",
+              "bold": false
+            }
+          },
+          "frame": {
+            "x": 76.799995,
+            "y": 180.0,
+            "w": 1126.4,
+            "h": 482.40002
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "content"
+        }
+      ],
+      "master": "master1"
+    },
+    {
+      "id": "layout3",
+      "title": "Section Header",
+      "duration_ms": 5000,
+      "objects": [
+        {
+          "id": "title",
+          "name": "Title placeholder",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 42.0,
+              "color": "#152F38",
+              "bold": true
+            }
+          },
+          "frame": {
+            "x": 102.399994,
+            "y": 244.8,
+            "w": 1075.2,
+            "h": 144.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "subtitle",
+          "name": "Text placeholder",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 22.0,
+              "color": "#152F38",
+              "bold": false
+            }
+          },
+          "frame": {
+            "x": 102.399994,
+            "y": 410.4,
+            "w": 1075.2,
+            "h": 115.2
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        }
+      ],
+      "master": "master1"
+    },
+    {
+      "id": "layout4",
+      "title": "Two Content",
+      "duration_ms": 5000,
+      "objects": [
+        {
+          "id": "title",
+          "name": "Title placeholder",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 36.0,
+              "color": "#152F38",
+              "bold": true
+            }
+          },
+          "frame": {
+            "x": 76.799995,
+            "y": 43.2,
+            "w": 1126.4,
+            "h": 108.00001
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "content",
+          "name": "Content placeholder",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 20.0,
+              "color": "#152F38",
+              "bold": false
+            }
+          },
+          "frame": {
+            "x": 76.799995,
+            "y": 180.0,
+            "w": 537.6,
+            "h": 482.40002
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "content"
+        },
+        {
+          "id": "content2",
+          "name": "Content placeholder",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 20.0,
+              "color": "#152F38",
+              "bold": false
+            }
+          },
+          "frame": {
+            "x": 665.6,
+            "y": 180.0,
+            "w": 537.6,
+            "h": 482.40002
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "content"
+        }
+      ],
+      "master": "master1"
+    },
+    {
+      "id": "layout5",
+      "title": "Comparison",
+      "duration_ms": 5000,
+      "objects": [
+        {
+          "id": "title",
+          "name": "Title placeholder",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 36.0,
+              "color": "#152F38",
+              "bold": true
+            }
+          },
+          "frame": {
+            "x": 76.799995,
+            "y": 43.2,
+            "w": 1126.4,
+            "h": 108.00001
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "heading1",
+          "name": "Text placeholder",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 22.0,
+              "color": "#152F38",
+              "bold": true
+            }
+          },
+          "frame": {
+            "x": 76.799995,
+            "y": 172.8,
+            "w": 537.6,
+            "h": 72.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "heading2",
+          "name": "Text placeholder",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 22.0,
+              "color": "#152F38",
+              "bold": true
+            }
+          },
+          "frame": {
+            "x": 665.6,
+            "y": 172.8,
+            "w": 537.6,
+            "h": 72.0
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "content",
+          "name": "Content placeholder",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 20.0,
+              "color": "#152F38",
+              "bold": false
+            }
+          },
+          "frame": {
+            "x": 76.799995,
+            "y": 259.2,
+            "w": 537.6,
+            "h": 403.2
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "content"
+        },
+        {
+          "id": "content2",
+          "name": "Content placeholder",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 20.0,
+              "color": "#152F38",
+              "bold": false
+            }
+          },
+          "frame": {
+            "x": 665.6,
+            "y": 259.2,
+            "w": 537.6,
+            "h": 403.2
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "content"
+        }
+      ],
+      "master": "master1"
+    },
+    {
+      "id": "layout6",
+      "title": "Title Only",
+      "duration_ms": 5000,
+      "objects": [
+        {
+          "id": "title",
+          "name": "Title placeholder",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 36.0,
+              "color": "#152F38",
+              "bold": true
+            }
+          },
+          "frame": {
+            "x": 76.799995,
+            "y": 43.2,
+            "w": 1126.4,
+            "h": 108.00001
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        }
+      ],
+      "master": "master1"
+    },
+    {
+      "id": "layout7",
+      "title": "Blank",
+      "duration_ms": 5000,
+      "master": "master1"
+    },
+    {
+      "id": "layout8",
+      "title": "Content with Caption",
+      "duration_ms": 5000,
+      "objects": [
+        {
+          "id": "title",
+          "name": "Title placeholder",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 30.0,
+              "color": "#152F38",
+              "bold": true
+            }
+          },
+          "frame": {
+            "x": 76.799995,
+            "y": 57.6,
+            "w": 435.2,
+            "h": 129.6
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "caption",
+          "name": "Text placeholder",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 18.0,
+              "color": "#152F38",
+              "bold": false
+            }
+          },
+          "frame": {
+            "x": 76.799995,
+            "y": 216.00002,
+            "w": 435.2,
+            "h": 432.00003
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        },
+        {
+          "id": "content",
+          "name": "Content placeholder",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 20.0,
+              "color": "#152F38",
+              "bold": false
+            }
+          },
+          "frame": {
+            "x": 563.2,
+            "y": 57.6,
+            "w": 640.0,
+            "h": 590.4
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "content"
+        }
+      ],
+      "master": "master1"
+    },
+    {
+      "id": "layout9",
+      "title": "Picture with Caption",
+      "duration_ms": 5000,
+      "objects": [
+        {
+          "id": "picture",
+          "name": "Picture placeholder",
+          "kind": {
+            "type": "image",
+            "src": "",
+            "alt": ""
+          },
+          "frame": {
+            "x": 76.799995,
+            "y": 43.2,
+            "w": 1126.4,
+            "h": 403.2
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "picture"
+        },
+        {
+          "id": "title",
+          "name": "Title placeholder",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Raleway",
+              "size": 28.0,
+              "color": "#152F38",
+              "bold": true
+            }
+          },
+          "frame": {
+            "x": 76.799995,
+            "y": 467.99997,
+            "w": 1126.4,
+            "h": 86.4
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "title"
+        },
+        {
+          "id": "caption",
+          "name": "Text placeholder",
+          "kind": {
+            "type": "text",
+            "text": "",
+            "style": {
+              "font": "Lato",
+              "size": 18.0,
+              "color": "#152F38",
+              "bold": false
+            }
+          },
+          "frame": {
+            "x": 76.799995,
+            "y": 568.8,
+            "w": 1126.4,
+            "h": 108.00001
+          },
+          "timing": {
+            "start_ms": 0
+          },
+          "initial_state": "normal",
+          "placeholder": "text"
+        }
+      ],
+      "master": "master1"
+    }
+  ],
+  "player": {
+    "show_nav": true,
+    "show_menu": true,
+    "show_seekbar": true
+  },
+  "theme": {
+    "accent": "#0D586A",
+    "background": "#FFFFFF",
+    "text": "#152F38",
+    "text_2": "#456069",
+    "background_2": "#EBF3F4",
+    "accent_2": "#3FA7A3",
+    "accent_3": "#C49A4A",
+    "accent_4": "#5C6F9E",
+    "accent_5": "#5E8A62",
+    "accent_6": "#A2605C",
+    "link": "#0B5E7E",
+    "visited_link": "#5A4A82",
+    "font": "Lato",
+    "heading_font": "Raleway",
+    "player": {
+      "bar": "#1B1B1B",
+      "bar_text": "#FFFFFF"
+    }
+  },
+  "fonts": [
+    {
+      "family": "Lato",
+      "style": "regular",
+      "src": "fonts/lato/regular.ttf"
+    },
+    {
+      "family": "Lato",
+      "style": "bold",
+      "src": "fonts/lato/bold.ttf"
+    },
+    {
+      "family": "Lato",
+      "style": "italic",
+      "src": "fonts/lato/italic.ttf"
+    },
+    {
+      "family": "Lato",
+      "style": "bold_italic",
+      "src": "fonts/lato/bold-italic.ttf"
+    },
+    {
+      "family": "Raleway",
+      "style": "regular",
+      "src": "fonts/raleway/regular.ttf"
+    },
+    {
+      "family": "Raleway",
+      "style": "bold",
+      "src": "fonts/raleway/bold.ttf"
+    },
+    {
+      "family": "Raleway",
+      "style": "italic",
+      "src": "fonts/raleway/italic.ttf"
+    },
+    {
+      "family": "Raleway",
+      "style": "bold_italic",
+      "src": "fonts/raleway/bold-italic.ttf"
+    }
+  ],
+  "editor": {
+    "last_publish": {
+      "standard": "scorm12",
+      "output": {
+        "preset": "high",
+        "pictures": {
+          "codec": "jpeg",
+          "quality": 90,
+          "max_side": {
+            "slide_times": 2
+          }
+        },
+        "video": {
+          "codec": "h264",
+          "quality": "high",
+          "max_height": 1080
+        },
+        "audio": {
+          "codec": "aac",
+          "bitrate_kbps": 160,
+          "channels": "keep",
+          "sample_rate": null
+        }
+      }
+    },
+    "retired_ids": [
+      "design-closing",
+      "design-cover-type",
+      "design-margin-title",
+      "design-picture-edge",
+      "design-quote",
+      "design-section-number",
+      "design-text-panel",
+      "design-two-columns",
+      "slide1"
+    ]
+  }
+}

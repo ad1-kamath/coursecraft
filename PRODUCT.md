@@ -47,6 +47,7 @@ Open-source, native and fast (no Electron, no subscription), with one determinis
 ## Evidence on Hand
 
 - Example courses in the app: `examples/healthy-habits`, `examples/safety-basics`, `examples/feature-tour` (with media). Test fixtures: `examples/hello-course`, `examples/showcase`.
+- `examples/slide-designs`: eight slides on eight slide designs in the Harbour theme pack (built by its `build.py`; not opened from inside the app).
 - No screenshots, testimonials, users or metrics exist; none may be invented.
 
 ## Product Principles

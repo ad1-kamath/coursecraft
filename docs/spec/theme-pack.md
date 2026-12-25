@@ -87,6 +87,10 @@ Writing is deterministic (the same pack gives the same bytes), writes only media
 
 **Report.** `{changed, slides_moved: [{slide, design}], slides_kept: [{slide, reason}], designs_added, designs_updated, designs_kept_edited, designs_removed, templates_added, templates_updated, templates_kept_edited, fonts_added, fonts_missing, fitted_inside, colors_changed, contrast_fixes}`.
 
+## From the command line and agents
+
+`coursecraft-cli packs`, `apply-pack` and `save-pack`, and a `{"pack": ...}` form of the two commands above in `run`, `batch`, MCP and the control channel, read and write pack files as the editor does. See [cli.md](../cli.md#slide-designs-and-theme-packs).
+
 ## In the editor
 
 Design › Themes, opened, lists the installed packs under **Theme packs** and offers **Open theme pack…**, **Save theme as pack…** and **Manage theme packs…**. A `.cctheme` opened with File › Open, double-clicked (Windows and Linux), dropped on the window or given at launch shows the pack first; nothing is added before Apply or **Add to my theme packs**. A pack renamed to `.ccraft` is recognised too.

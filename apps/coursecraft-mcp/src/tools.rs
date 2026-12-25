@@ -25,7 +25,7 @@ pub fn all_tools() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "command_run",
-            description: "Execute a single engine command by id with parameters. Media cuts work here as in the editor: media.cut and media.restore take file-time start_ms/end_ms (media.set_trim trims the ends), so cutting ten seconds and putting two back is media.cut 10000..20000 then media.restore 14000..16000. After replacing a media file's bytes, media.fit_to_file {src, file_duration_ms} fits every clip using it to the new length.",
+            description: "Execute a single engine command by id with parameters. Media cuts work here as in the editor: media.cut and media.restore take file-time start_ms/end_ms (media.set_trim trims the ends), so cutting ten seconds and putting two back is media.cut 10000..20000 then media.restore 14000..16000. After replacing a media file's bytes, media.fit_to_file {src, file_duration_ms} fits every clip using it to the new length. Slide designs: design.list, slide.design_fit, slide.set_design. Theme packs: theme.pack_list, theme.pack_preview, theme.apply_pack {pack: \"builtin:<key>\" or a .cctheme path, variant?, colors_only?, templates?}. Change designs or themes only when the author asks; do not rate or suggest them.",
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -144,6 +144,21 @@ pub fn all_tools() -> Vec<ToolDef> {
                     }
                 },
                 "required": ["inputs"]
+            }),
+        },
+        ToolDef {
+            name: "theme_pack_save",
+            description: "Save the course's look (colours, fonts, slide designs, templates) as a .cctheme theme pack file.",
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "Where to write, ending in .cctheme" },
+                    "name": { "type": "string", "description": "Pack name (default: the course title)" },
+                    "author": { "type": "string" },
+                    "licence": { "type": "string" },
+                    "description": { "type": "string" }
+                },
+                "required": ["path"]
             }),
         },
         ToolDef {
@@ -471,6 +486,20 @@ pub fn call_tool(
             }
             backend
                 .call("file.open", Json::Object(params))
+                .map(as_text_content)
+        }
+
+        "theme_pack_save" => {
+            let mut params = serde_json::Map::new();
+            for key in ["path", "name", "author", "licence", "description"] {
+                if let Some(value) = args.get(key)
+                    && !value.is_null()
+                {
+                    params.insert(key.to_string(), value.clone());
+                }
+            }
+            backend
+                .call("pack.save", Json::Object(params))
                 .map(as_text_content)
         }
 

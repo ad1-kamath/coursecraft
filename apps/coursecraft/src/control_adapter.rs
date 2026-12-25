@@ -104,6 +104,15 @@ impl<'a> coursecraft_control::ControlHost for EditorHostAdapter<'a> {
         &self.editor.session.course
     }
 
+    fn add_media(&mut self, files: Vec<(String, Vec<u8>)>) {
+        use coursecraft_ui_egui::coursecraft_render::{MediaFetch, MediaSource as _};
+        for (name, bytes) in files {
+            if !matches!(self.editor.get(&name), MediaFetch::Ready(_)) {
+                self.editor.add_raw_media(name, std::sync::Arc::from(bytes));
+            }
+        }
+    }
+
     fn selection(&self) -> coursecraft_control::Selection {
         coursecraft_control::Selection {
             slide: self.editor.selection.slide.clone(),
