@@ -608,13 +608,12 @@ pub fn show_layers_panel(
             coursecraft_render::CONTROL_COMPACT,
             coursecraft_render::CONTROL_COMPACT,
         );
-        let btn_rect = Rect::from_center_size(
-            pos2(
-                header_rect.right() - 4.0 - btn_size.x * 0.5,
-                header_rect.center().y,
-            ),
-            btn_size,
-        );
+        let btn_x = if crate::i18n::is_rtl() {
+            header_rect.left() + 4.0 + btn_size.x * 0.5
+        } else {
+            header_rect.right() - 4.0 - btn_size.x * 0.5
+        };
+        let btn_rect = Rect::from_center_size(pos2(btn_x, header_rect.center().y), btn_size);
         if ui
             .scope_builder(egui::UiBuilder::new().max_rect(btn_rect), |ui| {
                 crate::widgets::icon_button(
@@ -737,21 +736,32 @@ pub fn show_layers_panel(
 fn painter_header(ui: &Ui, rect: Rect, p: &coursecraft_render::Palette) {
     let painter = ui.painter_at(rect);
     let rtl = crate::i18n::is_rtl();
+    // Leave room for the collapse chevron at the trailing edge.
+    let trailing_reserve = coursecraft_render::CONTROL_COMPACT + 8.0;
+    let max_w = (rect.width() - trailing_reserve - 8.0).max(16.0);
+    let font_id = FontId::new(
+        coursecraft_render::SIZE_CAPTION,
+        FontFamily::Name("ui-semibold".into()),
+    );
+    let line_height = coursecraft_render::ui_line_height(ui.ctx(), font_id.size);
+    let mut job = egui::text::LayoutJob::single_section(
+        crate::tl!("Slide Layers").to_owned(),
+        egui::TextFormat {
+            font_id,
+            color: p.text_secondary,
+            line_height,
+            ..Default::default()
+        },
+    );
+    job.wrap = egui::text::TextWrapping::truncate_at_width(max_w);
+    let galley = painter.layout_job(job);
     let x = if rtl {
-        rect.right() - 8.0
+        rect.right() - 8.0 - galley.size().x
     } else {
         rect.left() + 8.0
     };
-    painter.text(
-        pos2(x, rect.center().y),
-        crate::i18n::start_align2(egui::Align::Center),
-        crate::tl!("Slide Layers"),
-        FontId::new(
-            coursecraft_render::SIZE_CAPTION,
-            FontFamily::Name("ui-semibold".into()),
-        ),
-        p.text_secondary,
-    );
+    let y = rect.center().y - galley.size().y * 0.5;
+    painter.galley(pos2(x, y), galley, p.text_secondary);
 }
 
 fn show_paste_layer_menu_item(editor: &mut Editor, ui: &mut Ui, slide_id: &str) {

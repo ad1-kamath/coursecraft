@@ -800,7 +800,7 @@ fn match_text_score(haystack: &str, query_lc: &str) -> Option<i32> {
     if haystack.is_empty() {
         return None;
     }
-    let hay_lc = haystack.to_lowercase();
+    let hay_lc = crate::i18n::strip_rlm(haystack).to_lowercase();
     if hay_lc == query_lc {
         return Some(1000);
     }
@@ -843,7 +843,7 @@ fn match_help_score(haystack: &str, query_lc: &str) -> Option<i32> {
     if query_lc.is_empty() || haystack.is_empty() {
         return None;
     }
-    let hay_lc = haystack.to_lowercase();
+    let hay_lc = crate::i18n::strip_rlm(haystack).to_lowercase();
     if hay_lc
         .split(|c: char| !c.is_alphanumeric())
         .any(|word| word.starts_with(query_lc))
@@ -1007,7 +1007,7 @@ fn build_results(editor: &mut Editor, query: &str) -> Vec<ScoredEntry> {
     let mut entries = collect_entries(editor);
     push_design_entries(editor, designs, &mut entries);
     push_theme_pack_entries(editor, &mut entries);
-    let query_lc = query.trim().to_lowercase();
+    let query_lc = crate::i18n::strip_rlm(query.trim()).to_lowercase();
     let mut scored: Vec<ScoredEntry> = entries
         .into_iter()
         .filter_map(|entry| {

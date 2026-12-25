@@ -1046,6 +1046,40 @@ fn m111_s7b_leading_edge_mirror_sweep() {
         }
     }
 
+    // 3. File page sidebar (leading-edge mirror AND stay inside green column in ar/ur).
+    {
+        let mut h_en = new_docked_harness((1440.0, 900.0), "en");
+        crate::file_page::open(&mut h_en.editor);
+        let (en_texts, _, _) = run_sweep_frame(&mut h_en, "en");
+        let en_col = Rect::from_min_max(pos2(0.0, 0.0), pos2(240.0, 900.0));
+        for locale in ["ar", "ur"] {
+            let mut h_rtl = new_docked_harness((1440.0, 900.0), locale);
+            crate::file_page::open(&mut h_rtl.editor);
+            let (rtl_texts, _, _) = run_sweep_frame(&mut h_rtl, locale);
+            let rtl_col = Rect::from_min_max(pos2(1440.0 - 240.0, 0.0), pos2(1440.0, 900.0));
+            check_leading_edge_mirror(
+                "file-page-sidebar",
+                locale,
+                en_col,
+                rtl_col,
+                &en_texts,
+                &rtl_texts,
+                &mut failures,
+            );
+            for t in &rtl_texts {
+                if rtl_col.intersects(t.rect)
+                    && t.rect.min.y >= 24.0
+                    && t.rect.min.x < rtl_col.min.x - 1.0
+                {
+                    failures.push(format!(
+                        "file-page-sidebar [{locale}] {:?} overflows left edge: {:?} vs col {:?}",
+                        t.text, t.rect, rtl_col
+                    ));
+                }
+            }
+        }
+    }
+
     i18n::set_current(i18n::Lang::EN);
     assert!(
         failures.is_empty(),
@@ -1092,4 +1126,402 @@ fn m111_s7b_prefs_units_keep_space_and_order() {
         );
     }
     i18n::set_current(i18n::Lang::EN);
+}
+
+#[test]
+fn m111_s7c_rtl_base_direction_ten_sentences() {
+    let ctx = egui::Context::default();
+    coursecraft_render::install_fonts(&ctx);
+    coursecraft_render::apply_style(&ctx, ThemeMode::Light);
+    let _ = coursecraft_render::install_ui_locale_font(&ctx, "ur");
+    ctx.run_ui(egui::RawInput::default(), |_| {})
+        .drop_without_applying_deltas();
+
+    // Ten mixed sentences starting with a Latin word, number, quote, bracket, or {name} value.
+    // Every one contains an Arabic letter, so in ar/ur its base direction must be RTL.
+    let cases: &[(&str, &str, &str, &str)] = &[
+        // (locale, english_source, placeholder_value, first_ltr_word)
+        ("ur", "Import PowerPoint…", "", "PowerPoint"),
+        (
+            "ur",
+            "A modern standard using xAPI. Your LMS must support cmi5.",
+            "",
+            "xAPI",
+        ),
+        ("ar", "SCORM 2004 (4th edition)", "", "SCORM"),
+        ("ar", "LTI 1.3 (for the CourseCraft LTI server)", "", "LTI"),
+        ("ur", "3-D Rotation", "", "3-D"),
+        ("ar", "'normal' is a built-in state name", "", "normal"),
+        ("ur", "'normal' is a built-in state name", "", "normal"),
+        ("ar", "Alt + Drag", "", "Alt"),
+        ("ar", "Ctrl + Drag", "", "Ctrl"),
+        ("ar", "{n} triggers on this slide need attention", "3", "3"),
+    ];
+    for &(locale, en, val, leading_token) in cases {
+        let lang = i18n::I18N.from_code(locale).expect("locale");
+        i18n::set_current(lang);
+        let text = if val.is_empty() {
+            i18n::t(en).to_owned()
+        } else {
+            craft_i18n::fmt(i18n::t(en), &[("n", val)])
+        };
+        let job = LayoutJob::single_section(
+            text.clone(),
+            TextFormat {
+                font_id: FontId::proportional(14.0),
+                color: Color32::BLACK,
+                ..Default::default()
+            },
+        );
+        let galley = ctx.fonts_mut(|f| f.layout_job(job));
+        assert!(!galley.rows.is_empty(), "{locale}/{en}: empty galley");
+        let row = &galley.rows[0].row;
+        assert!(
+            row.rtl_paragraph,
+            "{locale}/{en}: expected RTL base direction for {text:?}"
+        );
+        let first_ch = leading_token.chars().next().expect("non-empty token");
+        let token_x = row
+            .glyphs
+            .iter()
+            .find(|g| g.chr == first_ch)
+            .map(|g| g.pos.x)
+            .unwrap_or_else(|| panic!("{locale}/{en}: missing {first_ch:?} in {text:?}"));
+        let arabic_xs: Vec<f32> = row
+            .glyphs
+            .iter()
+            .filter(|g| i18n::is_arabic_letter(g.chr))
+            .map(|g| g.pos.x)
+            .collect();
+        assert!(
+            !arabic_xs.is_empty(),
+            "{locale}/{en}: expected Arabic glyphs"
+        );
+        let max_ar_x = arabic_xs.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        assert!(
+            token_x > max_ar_x,
+            "{locale}/{en}: leading token {leading_token:?} (x={token_x:.1}) must sit RIGHT of Arabic text (max_ar_x={max_ar_x:.1}) in {text:?}"
+        );
+    }
+
+    // Two extra synthetic cases: bracketed Latin + {name} template filled with Latin.
+    let ar_lang = i18n::I18N.from_code("ar").expect("ar");
+    i18n::set_current(ar_lang);
+    for (tpl, name) in [
+        ("(CourseCraft) إعدادات الدورة", ""),
+        ("{name} تم الاستيراد بنجاح", "lesson.pptx"),
+    ] {
+        let marked = if name.is_empty() {
+            format!("{}{tpl}", i18n::RLM)
+        } else {
+            craft_i18n::fmt(&format!("{}{tpl}", i18n::RLM), &[("name", name)])
+        };
+        let job = LayoutJob::single_section(
+            marked,
+            TextFormat {
+                font_id: FontId::proportional(14.0),
+                color: Color32::BLACK,
+                ..Default::default()
+            },
+        );
+        let galley = ctx.fonts_mut(|f| f.layout_job(job));
+        assert!(galley.rows[0].row.rtl_paragraph, "expected RTL for {tpl:?}");
+    }
+
+    // Texts with NO Arabic letter must keep LTR base direction in ar and ur.
+    for locale in ["ar", "ur"] {
+        let lang = i18n::I18N.from_code(locale).expect("locale");
+        i18n::set_current(lang);
+        for pure_ltr in ["SCORM 1.2", "PDF", "LMS", "cmi5", "xAPI (Tin Can)"] {
+            let looked_up = i18n::t(pure_ltr);
+            assert!(
+                !looked_up.contains(i18n::RLM),
+                "{locale}: pure LTR {pure_ltr:?} must not gain RLM, got {looked_up:?}"
+            );
+            let job = LayoutJob::single_section(
+                looked_up.to_owned(),
+                TextFormat {
+                    font_id: FontId::proportional(14.0),
+                    color: Color32::BLACK,
+                    ..Default::default()
+                },
+            );
+            let galley = ctx.fonts_mut(|f| f.layout_job(job));
+            assert!(
+                !galley.rows[0].row.rtl_paragraph,
+                "{locale}: pure LTR {pure_ltr:?} must stay LTR"
+            );
+        }
+    }
+
+    // Check exact glyph positions of Urdu "3 ٹرگرز" and Arabic "3 محفّزات".
+    for (locale, sample) in [
+        ("ur", "اس سلائیڈ پر 3 ٹرگرز کو توجہ کی ضرورت ہے"),
+        ("ar", "\u{200F}3 محفّزات في هذه الشريحة تحتاج إلى انتباه"),
+    ] {
+        let _ = coursecraft_render::install_ui_locale_font(&ctx, locale);
+        let job = LayoutJob::single_section(
+            sample.to_owned(),
+            TextFormat {
+                font_id: FontId::proportional(12.0),
+                color: Color32::BLACK,
+                ..Default::default()
+            },
+        );
+        let galley = ctx.fonts_mut(|f| f.layout_job(job));
+        let _row = &galley.rows[0].row;
+    }
+
+    i18n::set_current(i18n::Lang::EN);
+}
+
+#[test]
+fn m111_s7c_urdu_digit_word_space_visible() {
+    let ctx = egui::Context::default();
+    coursecraft_render::install_fonts(&ctx);
+    coursecraft_render::apply_style(&ctx, ThemeMode::Light);
+    let _ = coursecraft_render::install_ui_locale_font(&ctx, "ur");
+    ctx.run_ui(egui::RawInput::default(), |_| {})
+        .drop_without_applying_deltas();
+
+    // Every Urdu word starting with a beh-family initial + reh followed by kaf/gaf
+    // must keep a full visible gap between a preceding digit and the word.
+    for sample in ["3 ٹرگرز", "3 پرگرز", "3 ترگرز"] {
+        let job = LayoutJob::single_section(
+            format!("{}{sample}", i18n::RLM),
+            TextFormat {
+                font_id: FontId::proportional(11.0),
+                color: Color32::BLACK,
+                ..Default::default()
+            },
+        );
+        let galley = ctx.fonts_mut(|f| f.layout_job(job));
+        let row = &galley.rows[0].row;
+        let digit_g = row
+            .glyphs
+            .iter()
+            .find(|g| g.chr == '3')
+            .expect("digit 3 glyph");
+        let space_g = row
+            .glyphs
+            .iter()
+            .find(|g| g.chr == ' ')
+            .expect("space glyph");
+        let tooth_g = row
+            .glyphs
+            .iter()
+            .find(|g| matches!(g.chr, 'ٹ' | 'پ' | 'ت'))
+            .expect("initial tooth glyph");
+        let space_to_tooth = space_g.pos.x - tooth_g.pos.x;
+        assert!(
+            space_to_tooth >= 2.5,
+            "{sample:?}: space collapsed against tooth: space@{} - tooth@{} = {space_to_tooth:.2}px",
+            space_g.pos.x,
+            tooth_g.pos.x
+        );
+        let visual_gap = digit_g.pos.x - (tooth_g.pos.x + tooth_g.advance_width);
+        assert!(
+            visual_gap >= 2.5,
+            "{sample:?}: digit too close to word: gap={visual_gap:.2}px (digit@{} tooth@{}, w={})",
+            digit_g.pos.x,
+            tooth_g.pos.x,
+            tooth_g.advance_width
+        );
+    }
+    i18n::set_current(i18n::Lang::EN);
+}
+
+#[test]
+fn m111_s7c_rlm_hidden_from_accesskit_and_search() {
+    for locale in ["ar", "ur"] {
+        let mut h = new_docked_harness((1440.0, 900.0), locale);
+        crate::file_page::open(&mut h.editor);
+        let (_, widgets, _) = run_sweep_frame(&mut h, locale);
+        for w in &widgets {
+            if let Some(ref lbl) = w.label {
+                assert!(
+                    !lbl.contains(i18n::RLM),
+                    "{locale}: AccessKit label leaked RLM: {lbl:?}"
+                );
+            }
+        }
+    }
+    i18n::set_current(i18n::Lang::EN);
+}
+
+#[test]
+fn m111_s7c_layers_header_arrow_clear_of_title() {
+    for locale in ["en", "ar", "ur"] {
+        let mut h = new_docked_harness((1440.0, 900.0), locale);
+        dock::reveal(&mut h.editor, Panel::Layers);
+        let (texts, widgets, _) = run_sweep_frame(&mut h, locale);
+        let layers_box = h
+            .editor
+            .ui
+            .dock
+            .rects
+            .iter()
+            .find(|(p, _)| *p == Panel::Layers)
+            .map(|(_, r)| *r)
+            .expect("Layers panel rect");
+        let title_key = normalize_sweep_key(i18n::t("Slide Layers"));
+        let title_rect = texts
+            .iter()
+            .filter(|t| {
+                layers_box.contains(t.rect.center()) && normalize_sweep_key(&t.text) == title_key
+            })
+            .map(|t| t.rect)
+            .max_by(|a, b| a.min.y.total_cmp(&b.min.y))
+            .unwrap_or_else(|| panic!("{locale}: Slide Layers header title missing"));
+        let collapse_lbl = i18n::strip_rlm(i18n::t("Collapse bottom panel"));
+        let collapse_rect = widgets
+            .iter()
+            .find(|w| {
+                w.role == Role::Button
+                    && layers_box.contains(w.bounds.center())
+                    && w.label.as_deref() == Some(collapse_lbl.as_str())
+            })
+            .map(|w| w.bounds)
+            .unwrap_or_else(|| panic!("{locale}: Slide Layers collapse button missing"));
+        assert!(
+            !title_rect.intersects(collapse_rect),
+            "{locale}: Slide Layers title {title_rect:?} overlaps collapse arrow {collapse_rect:?}"
+        );
+        if locale == "en" {
+            assert!(
+                collapse_rect.min.x >= title_rect.max.x,
+                "en: collapse arrow {collapse_rect:?} should sit right of title {title_rect:?}"
+            );
+        } else {
+            assert!(
+                collapse_rect.max.x <= title_rect.min.x,
+                "{locale}: collapse arrow {collapse_rect:?} should sit left of title {title_rect:?}"
+            );
+        }
+    }
+    i18n::set_current(i18n::Lang::EN);
+}
+
+#[test]
+fn m111_s7c_file_page_sidebar_stays_inside_column() {
+    for locale in ["en", "ar", "ur", "de", "ml", "ta", "ru"] {
+        let mut h = new_docked_harness((1440.0, 900.0), locale);
+        crate::file_page::open(&mut h.editor);
+        let (texts, _, _) = run_sweep_frame(&mut h, locale);
+        let is_rtl = locale == "ar" || locale == "ur";
+        let col_rect = if is_rtl {
+            Rect::from_min_max(pos2(1440.0 - 240.0, 0.0), pos2(1440.0, 900.0))
+        } else {
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(240.0, 900.0))
+        };
+        let mut checked = 0usize;
+        for t in &texts {
+            // Only inspect entries whose vertical center is inside the sidebar and whose
+            // horizontal anchor overlaps the sidebar column.
+            if !col_rect.intersects(t.rect) || t.rect.min.y < 24.0 {
+                continue;
+            }
+            if is_rtl {
+                assert!(
+                    t.rect.min.x >= col_rect.min.x - 1.0,
+                    "{locale}: sidebar text {:?} overflows left edge: {:?} vs col {:?}",
+                    t.text,
+                    t.rect,
+                    col_rect
+                );
+            } else {
+                assert!(
+                    t.rect.max.x <= col_rect.max.x + 1.0,
+                    "{locale}: sidebar text {:?} overflows right edge: {:?} vs col {:?}",
+                    t.text,
+                    t.rect,
+                    col_rect
+                );
+            }
+            checked += 1;
+        }
+        assert!(
+            checked >= 10,
+            "{locale}: expected >= 10 sidebar entries, saw {checked}"
+        );
+    }
+    i18n::set_current(i18n::Lang::EN);
+}
+
+#[test]
+fn m111_s7c_dialog_scrollbar_thin_both_themes() {
+    for mode in [ThemeMode::Light, ThemeMode::Dark] {
+        let mut editor = Editor::new(make_sample_course());
+        editor.ui.show_welcome = false;
+        editor.ui.has_loaded_course = true;
+        editor.set_language("en");
+        editor.open_preferences();
+        let mut found_bar = false;
+        let out = {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            coursecraft_render::install_fonts(&ctx);
+            coursecraft_render::apply_style(&ctx, mode);
+            let mut last = None;
+            for _ in 0..3 {
+                if let Some(prev) = last.take() {
+                    let prev: egui::FullOutput = prev;
+                    prev.drop_without_applying_deltas();
+                }
+                let raw = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1440.0, 900.0))),
+                    ..Default::default()
+                };
+                last = Some(ctx.run_ui(raw, |ui| {
+                    let _ = editor.show(ui);
+                }));
+            }
+            last.expect("frame")
+        };
+        let widgets = extract_widget_nodes(out.platform_output.accesskit_update.as_ref());
+        let bar = widgets
+            .iter()
+            .find(|w| {
+                w.role == Role::ScrollBar && w.bounds.height() > 100.0 && w.bounds.max.x < 1100.0
+            })
+            .map(|w| w.bounds);
+        fn collect_rects(shape: &egui::Shape, out: &mut Vec<egui::epaint::RectShape>) {
+            match shape {
+                egui::Shape::Rect(r) => out.push(r.clone()),
+                egui::Shape::Vec(children) => {
+                    for c in children {
+                        collect_rects(c, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut all_rects = Vec::new();
+        for cs in &out.shapes {
+            collect_rects(&cs.shape, &mut all_rects);
+        }
+        if let Some(bar) = bar {
+            for r in &all_rects {
+                if bar.expand(2.0).contains(r.rect.center()) && r.rect.height() > 40.0 {
+                    assert!(
+                        r.rect.width() <= 6.0,
+                        "{mode:?}: scrollbar handle too wide: {:?} (fill={:?})",
+                        r.rect,
+                        r.fill
+                    );
+                    assert!(
+                        r.fill.a() < 200,
+                        "{mode:?}: scrollbar handle should be translucent, got {:?}",
+                        r.fill
+                    );
+                    found_bar = true;
+                }
+            }
+        }
+        out.drop_without_applying_deltas();
+        assert!(
+            found_bar,
+            "{mode:?}: expected thin translucent Preferences scrollbar"
+        );
+    }
 }

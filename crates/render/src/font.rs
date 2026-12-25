@@ -1071,6 +1071,238 @@ pub fn without_bng2_vatu(bytes: &[u8]) -> Vec<u8> {
     apply_bng2_vatu_patch(bytes, &patch)
 }
 
+/// Zero out strong negative RTL `PairPos` format-2 kerns in the `arab` script's
+/// `kern` feature (e.g. `rehar.fina + kafar.init`, `xp = xa = -140`) inside the
+/// in-memory UI fallback font only.
+///
+/// Workaround for an `epaint`/`harfrust` RTL kerning placement interaction: on
+/// pairs where `XPlacement == XAdvance <= -90`, the preceding initial tooth
+/// (`ٹ`, `پ`, `ت`, etc.) shifts rightward into the space before the word, making
+/// text like `"3 ٹرگرز"` visually collapse to `"3ٹرگرز"`. Every offset is
+/// bounds-checked; malformed or unexpected tables leave `bytes` unchanged.
+#[must_use]
+pub fn without_strong_arab_pair_kern(bytes: &[u8]) -> Vec<u8> {
+    if bytes.len() < 12 {
+        return bytes.to_vec();
+    }
+    let Some(sfnt_tag) = bytes.get(0..4) else {
+        return bytes.to_vec();
+    };
+    if !matches!(sfnt_tag, b"\x00\x01\x00\x00" | b"OTTO" | b"true" | b"typ1") {
+        return bytes.to_vec();
+    }
+    let Some((gpos_dir_entry, gpos_off, gpos_len)) = sfnt_table_entry(bytes, b"GPOS") else {
+        return bytes.to_vec();
+    };
+    let Some(gpos_end) = gpos_off.checked_add(gpos_len) else {
+        return bytes.to_vec();
+    };
+    let Some(gpos) = bytes.get(gpos_off..gpos_end) else {
+        return bytes.to_vec();
+    };
+    let (Some(major), Some(minor)) = (be_u16(gpos, 0), be_u16(gpos, 2)) else {
+        return bytes.to_vec();
+    };
+    if major != 1 || minor > 1 {
+        return bytes.to_vec();
+    }
+    let (Some(sl_off), Some(fl_off), Some(ll_off)) = (
+        be_u16(gpos, 4).map(usize::from),
+        be_u16(gpos, 6).map(usize::from),
+        be_u16(gpos, 8).map(usize::from),
+    ) else {
+        return bytes.to_vec();
+    };
+    let (Some(sl), Some(fl), Some(ll)) =
+        (gpos.get(sl_off..), gpos.get(fl_off..), gpos.get(ll_off..))
+    else {
+        return bytes.to_vec();
+    };
+    let Some(script_count) = be_u16(sl, 0).map(usize::from) else {
+        return bytes.to_vec();
+    };
+    let mut arab_script_off = None;
+    for i in 0..script_count {
+        let rec_off = 2usize.saturating_add(i.saturating_mul(6));
+        if sl.get(rec_off..rec_off.saturating_add(4)) == Some(b"arab") {
+            arab_script_off = be_u16(sl, rec_off.saturating_add(4)).map(usize::from);
+            break;
+        }
+    }
+    let Some(arab_off) = arab_script_off else {
+        return bytes.to_vec();
+    };
+    let Some(arab_tbl) = sl.get(arab_off..) else {
+        return bytes.to_vec();
+    };
+    let Some(def_lang_off) = be_u16(arab_tbl, 0).map(usize::from) else {
+        return bytes.to_vec();
+    };
+    let Some(lang_tbl) = arab_tbl.get(def_lang_off..) else {
+        return bytes.to_vec();
+    };
+    let Some(feat_idx_count) = be_u16(lang_tbl, 4).map(usize::from) else {
+        return bytes.to_vec();
+    };
+    let Some(feature_count) = be_u16(fl, 0).map(usize::from) else {
+        return bytes.to_vec();
+    };
+    let mut kern_lookups = Vec::new();
+    for i in 0..feat_idx_count {
+        let Some(fi) =
+            be_u16(lang_tbl, 6usize.saturating_add(i.saturating_mul(2))).map(usize::from)
+        else {
+            continue;
+        };
+        if fi >= feature_count {
+            continue;
+        }
+        let rec_off = 2usize.saturating_add(fi.saturating_mul(6));
+        if fl.get(rec_off..rec_off.saturating_add(4)) != Some(b"kern") {
+            continue;
+        }
+        let Some(ft_off) = be_u16(fl, rec_off.saturating_add(4)).map(usize::from) else {
+            continue;
+        };
+        let Some(ft) = fl.get(ft_off..) else {
+            continue;
+        };
+        let Some(lcount) = be_u16(ft, 2).map(usize::from) else {
+            continue;
+        };
+        for j in 0..lcount {
+            if let Some(li) =
+                be_u16(ft, 4usize.saturating_add(j.saturating_mul(2))).map(usize::from)
+            {
+                kern_lookups.push(li);
+            }
+        }
+    }
+    let Some(lookup_count) = be_u16(ll, 0).map(usize::from) else {
+        return bytes.to_vec();
+    };
+    let mut patch_offs: Vec<(usize, usize)> = Vec::new();
+    for li in kern_lookups {
+        if li >= lookup_count {
+            continue;
+        }
+        let Some(lk_rel) = be_u16(ll, 2usize.saturating_add(li.saturating_mul(2))).map(usize::from)
+        else {
+            continue;
+        };
+        let Some(lk) = ll.get(lk_rel..) else {
+            continue;
+        };
+        let Some(lk_type) = be_u16(lk, 0) else {
+            continue;
+        };
+        if lk_type != 2 {
+            continue;
+        }
+        let Some(st_count) = be_u16(lk, 4).map(usize::from) else {
+            continue;
+        };
+        for s in 0..st_count {
+            let Some(st_rel) =
+                be_u16(lk, 6usize.saturating_add(s.saturating_mul(2))).map(usize::from)
+            else {
+                continue;
+            };
+            let Some(st) = lk.get(st_rel..) else {
+                continue;
+            };
+            let Some(fmt) = be_u16(st, 0) else {
+                continue;
+            };
+            if fmt != 2 {
+                continue;
+            }
+            let (Some(vf1), Some(vf2), Some(c1_cnt), Some(c2_cnt)) = (
+                be_u16(st, 4),
+                be_u16(st, 6),
+                be_u16(st, 12).map(usize::from),
+                be_u16(st, 14).map(usize::from),
+            ) else {
+                continue;
+            };
+            // Only touch format-2 tables carrying `XPlacement | XAdvance` (+ optional device offsets)
+            // in Value1 and nothing in Value2 (matches `0x05` or `0x55`).
+            if vf2 != 0 || !matches!(vf1, 0x0005 | 0x0055) {
+                continue;
+            }
+            let rec_size = if vf1 == 0x0055 { 8usize } else { 4usize };
+            let Some(total_recs) = c1_cnt.checked_mul(c2_cnt) else {
+                continue;
+            };
+            let Some(bytes_len) = total_recs.checked_mul(rec_size) else {
+                continue;
+            };
+            let Some(table_end) = 16usize.checked_add(bytes_len) else {
+                continue;
+            };
+            if table_end > st.len() {
+                continue;
+            }
+            let Some(base_in_file) = gpos_off
+                .checked_add(ll_off)
+                .and_then(|v| v.checked_add(lk_rel))
+                .and_then(|v| v.checked_add(st_rel))
+                .and_then(|v| v.checked_add(16))
+            else {
+                continue;
+            };
+            for r in 0..total_recs {
+                let rel = 16usize.saturating_add(r.saturating_mul(rec_size));
+                let (Some(xp), Some(xa)) = (
+                    be_u16(st, rel).map(|v| v as i16),
+                    be_u16(st, rel.saturating_add(2)).map(|v| v as i16),
+                ) else {
+                    continue;
+                };
+                if xp == xa
+                    && xa <= -90
+                    && let Some(file_off) = base_in_file.checked_add(r.saturating_mul(rec_size))
+                    && let Some(end) = file_off.checked_add(rec_size)
+                    && end <= gpos_end
+                {
+                    patch_offs.push((file_off, rec_size));
+                }
+            }
+        }
+    }
+    if patch_offs.is_empty() {
+        return bytes.to_vec();
+    }
+    let mut out = bytes.to_vec();
+    for &(off, len) in &patch_offs {
+        if let Some(slot) = out.get_mut(off..off.saturating_add(len)) {
+            slot.fill(0);
+        }
+    }
+    let dir_csum_off = gpos_dir_entry.saturating_add(4);
+    let old_gpos_csum = be_u32(&out, dir_csum_off).unwrap_or(0);
+    let new_gpos_csum = out
+        .get(gpos_off..gpos_end)
+        .map_or(old_gpos_csum, sfnt_checksum);
+    if let Some(slot) = out.get_mut(dir_csum_off..dir_csum_off.saturating_add(4)) {
+        slot.copy_from_slice(&new_gpos_csum.to_be_bytes());
+    }
+    if let Some((_, head_off, head_len)) = sfnt_table_entry(&out, b"head")
+        && head_len >= 12
+        && let Some(adj_start) = head_off.checked_add(8)
+        && let Some(adj_end) = adj_start.checked_add(4)
+        && let Some(slot) = out.get_mut(adj_start..adj_end)
+    {
+        slot.fill(0);
+        let full = sfnt_checksum(&out);
+        let adj = 0xB1B0_AFBA_u32.wrapping_sub(full);
+        if let Some(slot) = out.get_mut(adj_start..adj_end) {
+            slot.copy_from_slice(&adj.to_be_bytes());
+        }
+    }
+    out
+}
+
 #[cfg(all(feature = "ui-fonts", not(target_arch = "wasm32")))]
 const GOOGLE_SANS: &[u8] = include_bytes!("../fonts/GoogleSans.ttf");
 
@@ -1310,9 +1542,10 @@ pub(crate) fn bundled_ui_fallback_blob() -> Option<egui::epaint::text::Blob> {
     #[cfg(all(feature = "ui-fonts", not(target_arch = "wasm32")))]
     {
         static PATCHED: std::sync::OnceLock<egui::epaint::text::Blob> = std::sync::OnceLock::new();
-        Some(Arc::clone(
-            PATCHED.get_or_init(|| Arc::new(without_bng2_vatu(GOOGLE_SANS))),
-        ))
+        Some(Arc::clone(PATCHED.get_or_init(|| {
+            let b = without_bng2_vatu(GOOGLE_SANS);
+            Arc::new(without_strong_arab_pair_kern(&b))
+        })))
     }
     #[cfg(not(all(feature = "ui-fonts", not(target_arch = "wasm32"))))]
     {
@@ -1330,10 +1563,10 @@ pub(crate) fn runtime_ui_fallback_blob(bytes: Arc<[u8]>) -> egui::epaint::text::
     {
         return Arc::clone(blob);
     }
-    let blob: egui::epaint::text::Blob = if let Some(patch) = find_bng2_vatu_patch(&bytes) {
-        Arc::new(apply_bng2_vatu_patch(&bytes, &patch))
-    } else {
-        Arc::new(SharedFontBytes(bytes))
+    let blob: egui::epaint::text::Blob = {
+        let patched = without_bng2_vatu(&bytes);
+        let patched = without_strong_arab_pair_kern(&patched);
+        Arc::new(patched)
     };
     if let Ok(mut guard) = CACHE.lock() {
         *guard = Some((weak, Arc::clone(&blob)));
@@ -4684,5 +4917,21 @@ mod open_sans_compose_tests {
         assert!(!is_legacy_default_font("Open Sans"));
         let _ = crate::compose::compose_authoring(&without, &slide(&without), None);
         assert!(is_legacy_default_font("Open Sans"));
+    }
+
+    #[test]
+    fn m111_s7c_without_strong_arab_pair_kern_hostile_inputs() {
+        assert!(without_strong_arab_pair_kern(&[]).is_empty());
+        let short = b"OTTO\x00\x01";
+        assert_eq!(without_strong_arab_pair_kern(short), short);
+        let junk = vec![0xFFu8; 64];
+        assert_eq!(without_strong_arab_pair_kern(&junk), junk);
+        #[cfg(all(feature = "ui-fonts", not(target_arch = "wasm32")))]
+        {
+            let patched = without_strong_arab_pair_kern(GOOGLE_SANS);
+            assert_eq!(patched.len(), GOOGLE_SANS.len());
+            assert_ne!(patched, GOOGLE_SANS);
+            assert_eq!(without_strong_arab_pair_kern(&patched), patched);
+        }
     }
 }

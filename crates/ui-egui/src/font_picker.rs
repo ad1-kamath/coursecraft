@@ -505,7 +505,10 @@ pub fn show_font_picker(
     font_requests: &mut Vec<crate::EditorRequest>,
 ) -> Option<FontPickerAction> {
     let selected_font = preview_font_for_row(ui.ctx(), shown_font, current_weight);
-    let button_label = if include_weights && !shown_font.is_empty() && shown_font != tl!("Mixed") {
+    let button_label = if include_weights
+        && !shown_font.is_empty()
+        && crate::i18n::strip_rlm(shown_font) != crate::i18n::strip_rlm(tl!("Mixed"))
+    {
         displayed_font_with_weight(shown_font, current_weight)
     } else {
         shown_font.to_owned()

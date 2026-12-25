@@ -259,7 +259,22 @@ fn entry(
             ON_ACCENT,
         );
     }
-    let painter = ui.painter();
+    let painter = ui.painter_at(rect);
+    let text_max_w = (rect.width() - 40.0 - 10.0).max(12.0);
+    let font_id = egui::FontId::proportional(14.0);
+    let line_height = coursecraft_render::ui_line_height(ui.ctx(), font_id.size);
+    let mut job = egui::text::LayoutJob::single_section(
+        label.to_owned(),
+        egui::TextFormat {
+            font_id,
+            color: ink,
+            line_height,
+            ..Default::default()
+        },
+    );
+    job.wrap = egui::text::TextWrapping::truncate_at_width(text_max_w);
+    let galley = painter.layout_job(job);
+    let elided = galley.elided;
     if rtl {
         painter.text(
             rect.right_center() - vec2(12.0, 0.0),
@@ -268,13 +283,11 @@ fn entry(
             egui::FontId::new(16.0, egui::FontFamily::Name("phosphor".into())),
             ink,
         );
-        painter.text(
-            rect.right_center() - vec2(40.0, 0.0),
-            egui::Align2::RIGHT_CENTER,
-            label,
-            egui::FontId::proportional(14.0),
-            ink,
+        let text_pos = egui::pos2(
+            rect.right() - 40.0 - galley.size().x,
+            rect.center().y - galley.size().y * 0.5,
         );
+        painter.galley(text_pos, galley, ink);
     } else {
         painter.text(
             rect.left_center() + vec2(12.0, 0.0),
@@ -283,13 +296,8 @@ fn entry(
             egui::FontId::new(16.0, egui::FontFamily::Name("phosphor".into())),
             ink,
         );
-        painter.text(
-            rect.left_center() + vec2(40.0, 0.0),
-            egui::Align2::LEFT_CENTER,
-            label,
-            egui::FontId::proportional(14.0),
-            ink,
-        );
+        let text_pos = egui::pos2(rect.left() + 40.0, rect.center().y - galley.size().y * 0.5);
+        painter.galley(text_pos, galley, ink);
     }
     // On the accent column the ring is white, like the entry text.
     if resp.has_focus() {
@@ -300,6 +308,11 @@ fn entry(
             egui::StrokeKind::Inside,
         );
     }
+    let resp = if elided {
+        resp.on_hover_text(label)
+    } else {
+        resp
+    };
     crate::widgets::with_pointer(resp, ui.is_enabled())
 }
 

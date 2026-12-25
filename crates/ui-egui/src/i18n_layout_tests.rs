@@ -1471,12 +1471,15 @@ fn has_matching_button(
         return true;
     }
     if let Some(stem) = en.strip_suffix(" options") {
-        let tstem = crate::tl!(stem);
-        let fmt_opt = craft_i18n::fmt(crate::tl!("{label} options"), &[("label", tstem)]);
+        let tstem = crate::i18n::strip_rlm(crate::tl!(stem));
+        let fmt_opt = crate::i18n::strip_rlm(&craft_i18n::fmt(
+            crate::tl!("{label} options"),
+            &[("label", &tstem)],
+        ));
         if loc_btns.keys().any(|k| {
             k == &fmt_opt
                 || k == &format!("{tstem} options")
-                || k.ends_with(" options") && k.starts_with(tstem)
+                || k.ends_with(" options") && k.starts_with(tstem.as_str())
         }) {
             return true;
         }
@@ -1486,22 +1489,26 @@ fn has_matching_button(
         }
     }
     if let Some(group) = en.strip_suffix(" settings") {
-        let tgroup = crate::tl!(group);
+        let tgroup = crate::i18n::strip_rlm(crate::tl!(group));
+        let fmt_settings = crate::i18n::strip_rlm(&craft_i18n::fmt(
+            crate::tl!("{group} settings"),
+            &[("group", &tgroup)],
+        ));
         if loc_btns.keys().any(|k| {
             k == &format!("{tgroup} settings")
-                || k == &craft_i18n::fmt(crate::tl!("{group} settings"), &[("group", tgroup)])
-                || k == tgroup
+                || k == &fmt_settings
+                || k == &tgroup
                 || k == &format!("{tgroup} options")
-                || k.ends_with(" settings") && k.starts_with(tgroup)
+                || k.ends_with(" settings") && k.starts_with(tgroup.as_str())
         }) {
             return true;
         }
     }
     if let Some(tab) = en.strip_prefix("Properties › ") {
-        let t = craft_i18n::fmt(
+        let t = crate::i18n::strip_rlm(&craft_i18n::fmt(
             crate::tl!("Properties › {tab}"),
-            &[("tab", crate::tl!(tab))],
-        );
+            &[("tab", &crate::i18n::strip_rlm(crate::tl!(tab)))],
+        ));
         return loc_btns.get(&t).copied().unwrap_or(0) >= en_count;
     }
     // Dialog launcher / shrunk ribbon group buttons replace their inner buttons when narrow.
@@ -2196,7 +2203,10 @@ fn m111_s6d_text_vertical_center_and_bounds_across_widgets() {
         let find_geom_in = |bounds: Rect, needle: Option<&str>| {
             geoms.iter().find(|g| {
                 let c = g.widget_hint_rect.center();
-                bounds.expand(2.0).contains(c) && needle.is_none_or(|n| g.text.contains(n))
+                bounds.expand(2.0).contains(c)
+                    && g.clip_rect.intersects(bounds)
+                    && g.clip_rect.contains(c)
+                    && needle.is_none_or(|n| g.text.contains(n))
             })
         };
         let mut check = |key: &'static str,
@@ -2284,13 +2294,23 @@ fn m111_s6d_text_vertical_center_and_bounds_across_widgets() {
                 .min_by(|a, b| a.bounds.height().total_cmp(&b.bounds.height())),
             Some("%"),
         );
-        // Combo box "Group by" in Triggers panel
+        // Combo box "Group by" in Triggers panel: match widget label, panel bounds, and label text.
+        let group_lbl = crate::tl!("Group by");
+        let triggers_rect = h
+            .editor
+            .ui
+            .dock
+            .rects
+            .iter()
+            .find(|(p, _)| *p == Panel::Triggers)
+            .map(|(_, r)| *r);
         check(
             "combo_group_by",
             find_widget(egui::Role::ComboBox, &|w| {
-                w.bounds.min.y > 600.0 && w.bounds.min.x > 1000.0
+                w.label.as_deref() == Some(group_lbl)
+                    && triggers_rect.is_some_and(|r| r.contains(w.bounds.center()))
             }),
-            None,
+            Some(group_lbl),
         );
         // Triggers filter field hint text (single-line placeholder stays centred in Indic scripts).
         let filter_hint = crate::tl!("Filter triggers…");
@@ -2695,6 +2715,88 @@ fn m111_s7b_render_review_screenshots() {
                 e.ui.ribbon.collapsed = false;
             });
         }
+    }
+}
+
+#[test]
+#[ignore = "renders s7c RTL review PNGs to target/m111/pics/s7c/"]
+fn m111_s7c_render_review_screenshots() {
+    use coursecraft_render::offscreen::{encode_png, render_ui};
+
+    let out_dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/m111/pics/s7c");
+    std::fs::create_dir_all(&out_dir).expect("create pics/s7c");
+
+    let render_one =
+        |name: &str, locale: &str, w: u32, h: u32, setup: &dyn Fn(&mut crate::Editor)| {
+            let mut editor = crate::Editor::new(make_sample_course());
+            editor.ui.show_welcome = false;
+            editor.ui.has_loaded_course = true;
+            editor.theme_pref = coursecraft_render::ThemePref::Light;
+            editor.set_language(locale);
+            setup(&mut editor);
+            for _ in 0..3 {
+                let _ = render_ui(
+                    w,
+                    h,
+                    1.0,
+                    |ctx| {
+                        coursecraft_render::install_fonts(ctx);
+                        coursecraft_render::apply_style(ctx, ThemeMode::Light);
+                        let _ = coursecraft_render::install_ui_locale_font(ctx, locale);
+                    },
+                    |ctx| {
+                        let mut root = egui::Ui::new(
+                            ctx.clone(),
+                            egui::Id::unique(("m111_s7c_root", name, locale, w, h)),
+                            egui::UiBuilder::new()
+                                .max_rect(ctx.content_rect())
+                                .layer_id(egui::LayerId::background()),
+                        );
+                        let _ = editor.show(&mut root);
+                    },
+                );
+            }
+            let img = render_ui(
+                w,
+                h,
+                1.0,
+                |ctx| {
+                    coursecraft_render::install_fonts(ctx);
+                    coursecraft_render::apply_style(ctx, ThemeMode::Light);
+                    let _ = coursecraft_render::install_ui_locale_font(ctx, locale);
+                },
+                |ctx| {
+                    let mut root = egui::Ui::new(
+                        ctx.clone(),
+                        egui::Id::unique(("m111_s7c_root", name, locale, w, h)),
+                        egui::UiBuilder::new()
+                            .max_rect(ctx.content_rect())
+                            .layer_id(egui::LayerId::background()),
+                    );
+                    let _ = editor.show(&mut root);
+                },
+            )
+            .unwrap_or_else(|e| panic!("render {name} failed: {e}"));
+            let png = encode_png(&img).expect("encode png");
+            std::fs::write(out_dir.join(format!("{name}.png")), png).expect("write png");
+        };
+
+    for locale in ["ar", "ur", "en"] {
+        render_one(&format!("{locale}-1-slide"), locale, 1440, 900, &|e| {
+            e.ui.ribbon.tab = "home";
+            e.ui.properties_tab = PropertiesTab::Slide;
+            crate::dock::reveal(e, Panel::Triggers);
+        });
+        render_one(&format!("{locale}-5-file"), locale, 1440, 900, &|e| {
+            crate::file_page::open(e);
+        });
+        render_one(&format!("{locale}-publish"), locale, 1440, 900, &|e| {
+            e.open_publish_dialog();
+        });
+        render_one(&format!("{locale}-prefs"), locale, 1440, 900, &|e| {
+            e.open_preferences();
+        });
     }
 }
 

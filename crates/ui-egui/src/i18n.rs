@@ -618,6 +618,164 @@ pub(crate) fn record_lookup(context: &str, source: &str) {
     }
 }
 
+/// Right-to-left mark (UAX #9 strong R, zero width).
+pub const RLM: char = '\u{200F}';
+
+/// True when `c` is an Arabic-script letter (excluding digits, spaces, and punctuation).
+#[must_use]
+pub const fn is_arabic_letter(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x0620..=0x064A
+            | 0x066E..=0x06D3
+            | 0x06D5
+            | 0x06EE..=0x06EF
+            | 0x06FA..=0x06FC
+            | 0x06FF
+            | 0x0750..=0x077F
+            | 0x0870..=0x08FF
+            | 0xFB50..=0xFD3D
+            | 0xFD40..=0xFDFF
+            | 0xFE70..=0xFEFC
+    )
+}
+
+/// True when `s` contains at least one Arabic-script letter.
+#[must_use]
+pub fn has_arabic_letter(s: &str) -> bool {
+    s.chars().any(is_arabic_letter)
+}
+
+/// True when `c` is a strong right-to-left script letter (Arabic, Hebrew, Syriac, Thaana, etc.).
+const fn is_rtl_letter(c: char) -> bool {
+    is_arabic_letter(c)
+        || matches!(
+            c as u32,
+            0x0590..=0x05FF | 0x0700..=0x074F | 0x0780..=0x07BF | 0xFB1D..=0xFB4F
+        )
+}
+
+/// True when a paragraph containing an Arabic letter needs a leading RLM so its
+/// base direction is RTL even if it begins with a Latin word, `{name}` placeholder,
+/// quoted/bracketed Latin word, or number followed by a Latin token.
+fn paragraph_needs_rlm(para: &str) -> bool {
+    if para.starts_with(RLM) || !has_arabic_letter(para) {
+        return false;
+    }
+    for c in para.chars() {
+        if c == RLM {
+            return false;
+        }
+        // A leading placeholder may be filled with a strong LTR value later.
+        if c == '{' {
+            return true;
+        }
+        if is_rtl_letter(c) {
+            return false;
+        }
+        if c.is_alphabetic() {
+            return true;
+        }
+    }
+    false
+}
+
+/// Remove RLM marks inserted for interface RTL paragraph direction.
+#[must_use]
+pub fn strip_rlm(s: &str) -> String {
+    if !s.contains(RLM) {
+        return s.to_owned();
+    }
+    s.chars().filter(|&c| c != RLM).collect()
+}
+
+/// Apply leading RLM marks to any paragraph containing an Arabic letter whose
+/// UAX #9 auto direction would otherwise be LTR. Returns `None` when no mark is needed.
+fn apply_rtl_marks_if_needed(s: &str) -> Option<String> {
+    if !is_rtl() || !has_arabic_letter(s) {
+        return None;
+    }
+    if !s.split('\n').any(paragraph_needs_rlm) {
+        return None;
+    }
+    let mut out = String::with_capacity(s.len() + 6);
+    for (idx, para) in s.split('\n').enumerate() {
+        if idx > 0 {
+            out.push('\n');
+        }
+        if paragraph_needs_rlm(para) {
+            out.push(RLM);
+        }
+        out.push_str(para);
+    }
+    Some(out)
+}
+
+fn with_rtl_mark_owned(s: String) -> String {
+    apply_rtl_marks_if_needed(&s).unwrap_or(s)
+}
+
+fn with_rtl_mark_str(s: &str) -> &str {
+    let Some(marked) = apply_rtl_marks_if_needed(s) else {
+        return s;
+    };
+    intern_marked_str(marked)
+}
+
+/// Intern RLM-marked catalog strings (bounded by the small subset of ar/ur rows
+/// that contain Arabic letters and begin with a non-RTL character or `{placeholder}`).
+fn intern_marked_str(s: String) -> &'static str {
+    static INTERN: LazyLock<RwLock<HashMap<String, &'static str>>> =
+        LazyLock::new(|| RwLock::new(HashMap::new()));
+    if let Ok(map) = INTERN.read()
+        && let Some(&cached) = map.get(&s)
+    {
+        return cached;
+    }
+    if let Ok(mut map) = INTERN.write() {
+        if let Some(&cached) = map.get(&s) {
+            return cached;
+        }
+        let leaked: &'static str = Box::leak(s.clone().into_boxed_str());
+        map.insert(s, leaked);
+        return leaked;
+    }
+    Box::leak(s.into_boxed_str())
+}
+
+/// egui plugin that strips RLM marks added for RTL interface text from AccessKit
+/// node labels and non-editable values so screen readers and tests never see them.
+pub(crate) struct StripAccessKitRlmPlugin;
+
+impl egui::Plugin for StripAccessKitRlmPlugin {
+    fn debug_name(&self) -> &'static str {
+        "coursecraft_strip_accesskit_rlm"
+    }
+
+    fn output_hook(&mut self, _ctx: &egui::Context, output: &mut egui::FullOutput) {
+        let Some(update) = output.platform_output.accesskit_update.as_mut() else {
+            return;
+        };
+        for (_, node) in &mut update.nodes {
+            if let Some(label) = node.label()
+                && label.contains(RLM)
+            {
+                let clean = strip_rlm(label);
+                node.set_label(clean);
+            }
+            if !matches!(
+                node.role(),
+                egui::Role::TextInput | egui::Role::MultilineTextInput
+            ) && let Some(value) = node.value()
+                && value.contains(RLM)
+            {
+                let clean = strip_rlm(value);
+                node.set_value(clean);
+            }
+        }
+    }
+}
+
 /// Plain lookup in the current language.
 #[must_use]
 pub fn t(source: &str) -> &str {
@@ -625,9 +783,9 @@ pub fn t(source: &str) -> &str {
     record_lookup("", source);
     let lang = current();
     if let Some(owned) = runtime_lookup(lang, "", source) {
-        return leak_runtime_str(owned);
+        return leak_runtime_str(with_rtl_mark_owned(owned));
     }
-    I18N.t(lang, source)
+    with_rtl_mark_str(I18N.t(lang, source))
 }
 
 /// Disambiguated lookup in the current language.
@@ -637,9 +795,9 @@ pub fn tc<'a>(context: &str, source: &'a str) -> &'a str {
     record_lookup(context, source);
     let lang = current();
     if let Some(owned) = runtime_lookup(lang, context, source) {
-        return leak_runtime_str(owned);
+        return leak_runtime_str(with_rtl_mark_owned(owned));
     }
-    I18N.tc(lang, context, source)
+    with_rtl_mark_str(I18N.tc(lang, context, source))
 }
 
 /// Translate a dynamic engine error or status message using exact match first,
@@ -656,13 +814,13 @@ pub fn t_msg(message: &str) -> String {
         return I18N.t(Lang::PSEUDO, message).to_owned();
     }
     if let Some(exact) = runtime_lookup(lang, "", message) {
-        return exact;
+        return with_rtl_mark_owned(exact);
     }
     if let Some(exact) = I18N.get(lang, "", message) {
-        return exact.to_owned();
+        return with_rtl_mark_owned(exact.to_owned());
     }
     if let Some(exact) = I18N.get(lang, "@msg", message) {
-        return exact.to_owned();
+        return with_rtl_mark_owned(exact.to_owned());
     }
     let code = I18N.code(lang);
     if let Ok(map) = RUNTIME_CATALOGS.read()
@@ -670,14 +828,14 @@ pub fn t_msg(message: &str) -> String {
     {
         for tpl in &cat.msg_templates {
             if let Some(args) = match_msg_template(tpl, message) {
-                return craft_i18n::fmt(&tpl.translation, &args);
+                return with_rtl_mark_owned(craft_i18n::fmt(&tpl.translation, &args));
             }
         }
     }
     if let Some(templates) = EMBEDDED_MSGS.get(code) {
         for tpl in templates {
             if let Some(args) = match_msg_template(tpl, message) {
-                return craft_i18n::fmt(&tpl.translation, &args);
+                return with_rtl_mark_owned(craft_i18n::fmt(&tpl.translation, &args));
             }
         }
     }
@@ -776,12 +934,12 @@ pub fn tid<'a>(id: &str, label: &'a str) -> &'a str {
     }
     let lang = current();
     if let Some(owned) = runtime_lookup(lang, "@id", id) {
-        return leak_runtime_str(owned);
+        return leak_runtime_str(with_rtl_mark_owned(owned));
     }
     if let Some(owned) = runtime_lookup(lang, "", label) {
-        return leak_runtime_str(owned);
+        return leak_runtime_str(with_rtl_mark_owned(owned));
     }
-    I18N.tid(lang, id, label)
+    with_rtl_mark_str(I18N.tid(lang, id, label))
 }
 
 /// `one` or `other` (English, with `{n}` in `other`) by `count`, in the current language.
@@ -796,9 +954,9 @@ pub fn trn_count(count: usize, one: &str, other: &str) -> String {
             .as_ref()
             .map(|i18n| i18n.trn(current(), n, one, other))
     }) {
-        return formatted;
+        return with_rtl_mark_owned(formatted);
     }
-    I18N.trn(current(), n, one, other)
+    with_rtl_mark_owned(I18N.trn(current(), n, one, other))
 }
 
 /// `one` or `other` (English, with `{n}` in `other`) by decimal `count`, in the current language.
@@ -812,9 +970,9 @@ pub fn trn_decimal(count: f64, decimals: usize, one: &str, other: &str) -> Strin
             .as_ref()
             .map(|i18n| i18n.trn_decimal(current(), count, decimals, one, other))
     }) {
-        return formatted;
+        return with_rtl_mark_owned(formatted);
     }
-    I18N.trn_decimal(current(), count, decimals, one, other)
+    with_rtl_mark_owned(I18N.trn_decimal(current(), count, decimals, one, other))
 }
 
 /// The language for a saved setting: [`AUTO`] (or empty) follows the system,

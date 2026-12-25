@@ -5860,6 +5860,14 @@ impl Editor {
         // Strings are looked up on the drawing thread in the saved language.
         let active_lang = i18n::resolve(&self.language);
         i18n::set_current(active_lang);
+        let rlm_plugin_key = egui::Id::unique("coursecraft_strip_accesskit_rlm_installed");
+        if !ui
+            .ctx()
+            .data(|d| d.get_temp::<bool>(rlm_plugin_key).unwrap_or(false))
+        {
+            ui.ctx().add_plugin(i18n::StripAccessKitRlmPlugin);
+            ui.ctx().data_mut(|d| d.insert_temp(rlm_plugin_key, true));
+        }
         let dir = i18n::direction();
         let needs_dir_apply = craft_ui::direction::HasDirection::direction(ui.ctx()) != dir
             || ui.style().right_to_left != (dir == craft_i18n::Direction::Rtl);

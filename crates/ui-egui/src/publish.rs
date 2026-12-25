@@ -663,9 +663,7 @@ pub fn show_publish_dialog(
                     .max_rect(right_rect)
                     .layout(crate::i18n::column_layout()),
             );
-            if rtl {
-                right_ui.spacing_mut().scroll.floating = false;
-            }
+            crate::dialog::apply_thin_scrollbar(&mut right_ui.spacing_mut().scroll);
             let right_width = right_rect.width().max(240.0);
             egui::ScrollArea::vertical()
                 .id_salt("publish_right_scroll")

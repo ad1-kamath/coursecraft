@@ -270,6 +270,22 @@ pub struct DialogUi<'u> {
     fixed_width: bool,
 }
 
+/// Thin, space-reserving scrollbar matching the panels in both light and dark
+/// themes (avoids egui's 10 px solid black/white bar when `floating = false`).
+pub(crate) fn apply_thin_scrollbar(scroll: &mut egui::style::ScrollStyle) {
+    scroll.floating = true;
+    scroll.bar_width = 8.0;
+    scroll.floating_width = 4.0;
+    scroll.floating_allocated_width = 8.0;
+    scroll.foreground_color = true;
+    scroll.dormant_background_opacity = 0.0;
+    scroll.active_background_opacity = 0.12;
+    scroll.interact_background_opacity = 0.2;
+    scroll.dormant_handle_opacity = 0.3;
+    scroll.active_handle_opacity = 0.5;
+    scroll.interact_handle_opacity = 0.75;
+}
+
 impl DialogUi<'_> {
     /// The dialog's scrolling body. It grows with its content up to the dialog's maximum
     /// height, then scrolls.
@@ -277,7 +293,7 @@ impl DialogUi<'_> {
         let fixed_width = self.fixed_width;
         // Whatever the dialog drew above the body (a tab row, say) is not available to it.
         let above = (self.ui.cursor().min.y - self.start_y).max(0.0);
-        self.ui.spacing_mut().scroll.floating = false;
+        apply_thin_scrollbar(&mut self.ui.spacing_mut().scroll);
         // egui sizes a scroll area from the room it has, and a window's room is only what it
         // already is, so give the area its full height up front; it shrinks to its content.
         let height = (self.max_body_height - above).max(60.0);
@@ -317,7 +333,7 @@ impl DialogUi<'_> {
         self.ui
             .scope(|ui| {
                 if crate::i18n::is_rtl() {
-                    ui.spacing_mut().scroll.floating = false;
+                    apply_thin_scrollbar(&mut ui.spacing_mut().scroll);
                 }
                 if ui.available_height() > height {
                     ui.set_max_height(height);

@@ -2277,7 +2277,7 @@ pub(crate) fn show_labels_tab(
         } else {
             (ui.available_height() - reserve).max(120.0)
         };
-        ui.spacing_mut().scroll.floating = false;
+        crate::dialog::apply_thin_scrollbar(&mut ui.spacing_mut().scroll);
         egui::ScrollArea::vertical()
             .id_salt("course_settings_labels_scroll")
             .auto_shrink([false, false])
