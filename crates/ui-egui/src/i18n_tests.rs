@@ -2256,3 +2256,182 @@ fn m111_s4_render_review_screenshots() {
         }
     }
 }
+
+fn parse_guide_language_codes(markdown: &str) -> Vec<String> {
+    let mut in_languages = false;
+    let mut codes = Vec::new();
+    for line in markdown.lines() {
+        let trimmed = line.trim();
+        if trimmed == "## Languages" {
+            in_languages = true;
+            continue;
+        }
+        if in_languages && trimmed.starts_with("## ") {
+            break;
+        }
+        if !in_languages || !trimmed.starts_with('|') {
+            continue;
+        }
+        let mut cols = trimmed.split('|').map(str::trim);
+        let _leading = cols.next();
+        let Some(first_col) = cols.next() else {
+            continue;
+        };
+        if first_col.is_empty() || first_col == "Code" || first_col.starts_with("---") {
+            continue;
+        }
+        if let Some(code) = first_col
+            .strip_prefix('`')
+            .and_then(|rest| rest.strip_suffix('`'))
+            && !code.is_empty()
+        {
+            codes.push(code.to_owned());
+        }
+    }
+    codes
+}
+
+#[test]
+fn m111_s9_guide_languages_equal_offered() {
+    let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let guide_path = repo_root.join(crate::project_links::TRANSLATING_DOC_PATH);
+    let guide = std::fs::read_to_string(&guide_path).expect("read docs/translating.md");
+    let codes = parse_guide_language_codes(&guide);
+    let offered: Vec<String> = i18n::OFFERED.iter().map(|s| (*s).to_owned()).collect();
+    assert_eq!(
+        codes, offered,
+        "docs/translating.md language list must match i18n::OFFERED"
+    );
+    assert!(
+        guide.contains("AI") && guide.to_ascii_lowercase().contains("native speakers"),
+        "docs/translating.md must state plainly that translations used AI and native speakers win"
+    );
+    // Hostile input never panics.
+    assert!(parse_guide_language_codes("").is_empty());
+    assert!(parse_guide_language_codes("## Languages\n|\n| --- |\n| bad |\n").is_empty());
+    assert_eq!(
+        parse_guide_language_codes(
+            "## Languages\n| `de` | German |\n## Next\n| `xx` | Ignored |\n"
+        ),
+        vec!["de".to_owned()]
+    );
+}
+
+#[test]
+fn m111_s9_guide_link_target_and_issue_form_exist() {
+    let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let doc_path = repo_root.join(crate::project_links::TRANSLATING_DOC_PATH);
+    assert!(
+        doc_path.is_file(),
+        "link target {} must exist",
+        doc_path.display()
+    );
+    let url = crate::project_links::translating_url();
+    assert!(
+        url.ends_with(&format!(
+            "/blob/main/{}",
+            crate::project_links::TRANSLATING_DOC_PATH
+        )),
+        "unexpected translating_url: {url}"
+    );
+    let form_path = repo_root.join(".github/ISSUE_TEMPLATE/translation.yml");
+    let form = std::fs::read_to_string(&form_path).expect("read translation.yml issue form");
+    for field in [
+        "id: language",
+        "id: where",
+        "id: text_now",
+        "id: better_text",
+        "id: why",
+    ] {
+        assert!(form.contains(field), "translation.yml missing {field}");
+    }
+    let guide = std::fs::read_to_string(&doc_path).expect("read docs/translating.md");
+    assert!(
+        guide.contains("template=translation.yml"),
+        "docs/translating.md should link to the translation issue form"
+    );
+}
+
+#[test]
+fn m111_s9_improve_link_hidden_for_english_and_shown_for_other_languages() {
+    // Hidden for English.
+    let mut h_en = TestHarness::new_with_size(Session::blank("Course").course, (1280.0, 1200.0));
+    h_en.editor.set_language("en");
+    h_en.editor.open_preferences();
+    h_en.idle_frame();
+    h_en.idle_frame();
+    assert!(
+        h_en.find_text("Improve this translation").is_none(),
+        "Improve this translation link must be hidden for English"
+    );
+
+    // Shown with translated label, accessible name (Role::Link), and opens the guide URL.
+    for (code, expected_label, expected_a11y) in [
+        (
+            "de",
+            "Diese Übersetzung verbessern",
+            "Diese Übersetzung verbessern, öffnet auf GitHub",
+        ),
+        ("ar", "حسّن هذه الترجمة", "حسّن هذه الترجمة، يفتح على GitHub"),
+    ] {
+        let mut h = TestHarness::new_with_size(Session::blank("Course").course, (1280.0, 1200.0));
+        h.editor.set_language(code);
+        h.editor.open_preferences();
+        h.idle_frame();
+        h.idle_frame();
+        let pos = h
+            .find_text_last(expected_label)
+            .unwrap_or_else(|| panic!("{code}: missing {expected_label:?} in Preferences"));
+        let has_link_node = h.last_widgets.iter().any(|w| {
+            w.role == egui::accesskit::Role::Link
+                && w.label.as_deref().is_some_and(|l| {
+                    l.contains(expected_label) && l.contains(expected_a11y.trim_end())
+                })
+        });
+        assert!(
+            has_link_node,
+            "{code}: expected Link accessible node containing {expected_a11y:?}, got {:?}",
+            h.last_widgets
+                .iter()
+                .filter(|w| w.role == egui::accesskit::Role::Link)
+                .collect::<Vec<_>>()
+        );
+        // Clicking the link asks egui to open the translation guide on GitHub.
+        let mut opened_urls = Vec::new();
+        for ev in [
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+            egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ] {
+            let raw = egui::RawInput {
+                events: vec![ev],
+                ..Default::default()
+            };
+            let output = h.ctx.run_ui(raw, |ui| {
+                let _ = h.editor.show(ui);
+            });
+            for cmd in &output.platform_output.commands {
+                if let egui::OutputCommand::OpenUrl(open) = cmd {
+                    opened_urls.push(open.url.clone());
+                }
+            }
+            output.drop_without_applying_deltas();
+        }
+        assert!(
+            opened_urls.contains(&crate::project_links::translating_url()),
+            "{code}: expected clicking link to open {}, got {opened_urls:?}",
+            crate::project_links::translating_url()
+        );
+    }
+    i18n::set_current(Lang::EN);
+}

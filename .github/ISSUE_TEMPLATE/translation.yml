@@ -1,0 +1,74 @@
+name: Improve a translation
+description: Suggest a better word or phrase in the CourseCraft interface
+labels:
+  - translation
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping make CourseCraft read naturally. All 26 interface translations were created and reviewed with AI, and corrections from native speakers always win.
+        Prefer to edit the file directly in your browser? See [docs/translating.md](https://github.com/ad1-kamath/coursecraft/blob/main/docs/translating.md).
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      description: Which interface language is this about?
+      options:
+        - German — Deutsch (de)
+        - Spanish — Español (es)
+        - French — Français (fr)
+        - Indonesian — Bahasa Indonesia (id)
+        - Italian — Italiano (it)
+        - Dutch — Nederlands (nl)
+        - Polish — Polski (pl)
+        - Portuguese (Brazil) — Português (Brasil) (pt-br)
+        - Turkish — Türkçe (tr)
+        - Russian — Русский (ru)
+        - Bengali — বাংলা (bn)
+        - Gujarati — ગુજરાતી (gu)
+        - Hindi — हिन्दी (hi)
+        - Kannada — ಕನ್ನಡ (kn)
+        - Malayalam — മലയാളം (ml)
+        - Marathi — मराठी (mr)
+        - Odia — ଓଡ଼ିଆ (or)
+        - Punjabi — ਪੰਜਾਬੀ (pa)
+        - Tamil — தமிழ் (ta)
+        - Telugu — తెలుగు (te)
+        - Japanese — 日本語 (ja)
+        - Korean — 한국어 (ko)
+        - Simplified Chinese — 简体中文 (zh-hans)
+        - Traditional Chinese — 繁體中文 (zh-hant)
+        - Arabic — العربية (ar)
+        - Urdu — اردو (ur)
+        - Other / new language
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: Which tab, panel, dialog, or message shows this text?
+      placeholder: e.g. Home ribbon, Publish dialog, Triggers panel
+    validations:
+      required: true
+  - type: input
+    id: text_now
+    attributes:
+      label: Text now
+      description: The exact word or phrase you see on screen right now.
+    validations:
+      required: true
+  - type: input
+    id: better_text
+    attributes:
+      label: Better text
+      description: The word or phrase you would use instead.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why (optional)
+      description: Any helpful context, tone note, or example of how people say this in everyday use.
+    validations:
+      required: false

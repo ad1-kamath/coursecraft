@@ -1705,6 +1705,8 @@
 	Imported player settings; skipped: {items}	플레이어 설정을 가져왔습니다(건너뛴 항목: {items})
 	Importing SCORM package…	SCORM 패키지 가져오는 중…
 	Import…	가져오기…
+	Improve this translation	이 번역 개선하기
+	Improve this translation, opens on GitHub	이 번역 개선하기(GitHub에서 열림)
 	In my theme packs	내 테마 팩에 있음
 	In new window	새 창에서
 	In or out	안쪽 또는 바깥쪽
@@ -2474,6 +2476,7 @@
 	Open the question's choices, feedback and scoring.	문제의 보기, 피드백, 채점 설정을 엽니다.
 	Open the slide's notes in the Notes panel	메모 패널에서 슬라이드 메모를 엽니다
 	Open the start screen and recent projects.	시작 화면과 최근 프로젝트 목록을 엽니다.
+	Open the translation guide on GitHub	GitHub에서 번역 안내 열기
 	Open the {panel} panel.	{panel} 패널을 엽니다.
 	Open theme pack…	테마 팩 열기…
 	Open trigger	트리거 열기

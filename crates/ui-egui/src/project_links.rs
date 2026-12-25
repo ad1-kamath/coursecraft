@@ -15,6 +15,9 @@ pub const BUG_TEMPLATE: &str = "bug_report.md";
 /// Issue template file for a feature idea.
 pub const FEATURE_TEMPLATE: &str = "feature_request.md";
 
+/// Repository path of the translation guide.
+pub const TRANSLATING_DOC_PATH: &str = "docs/translating.md";
+
 /// Longest URL, in bytes, a pre-filled issue link may have. Browsers and
 /// GitHub refuse much longer ones.
 pub const MAX_URL_BYTES: usize = 7_000;
@@ -99,6 +102,12 @@ pub fn releases_url() -> String {
     format!("{REPO_URL}/releases")
 }
 
+/// The translation guide page on GitHub.
+#[must_use]
+pub fn translating_url() -> String {
+    format!("{REPO_URL}/blob/main/{TRANSLATING_DOC_PATH}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,5 +152,9 @@ mod tests {
     fn other_links_hang_off_the_repo() {
         assert_eq!(discussions_url(), format!("{REPO_URL}/discussions"));
         assert_eq!(releases_url(), format!("{REPO_URL}/releases"));
+        assert_eq!(
+            translating_url(),
+            format!("{REPO_URL}/blob/main/{TRANSLATING_DOC_PATH}")
+        );
     }
 }

@@ -1705,6 +1705,8 @@
 	Imported player settings; skipped: {items}	已导入播放器设置；已跳过：{items}
 	Importing SCORM package…	正在导入 SCORM 包…
 	Import…	导入…
+	Improve this translation	改进此翻译
+	Improve this translation, opens on GitHub	改进此翻译（将在 GitHub 上打开）
 	In my theme packs	在“我的主题包”中
 	In new window	在新窗口中打开
 	In or out	向内或向外
@@ -2474,6 +2476,7 @@
 	Open the question's choices, feedback and scoring.	打开题目的选项、反馈和计分设置。
 	Open the slide's notes in the Notes panel	在“备注”面板中打开此幻灯片的备注
 	Open the start screen and recent projects.	打开开始界面和最近打开的项目。
+	Open the translation guide on GitHub	在 GitHub 上打开翻译指南
 	Open the {panel} panel.	打开“{panel}”面板。
 	Open theme pack…	打开主题包…
 	Open trigger	打开触发器

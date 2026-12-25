@@ -542,7 +542,8 @@ fn language_picker(ui: &mut egui::Ui, setting: &mut String) {
             |lang| language_name_text(ui.ctx(), lang),
         )
     };
-    let active_code = I18N.code(i18n::resolve(setting)).to_owned();
+    let active = i18n::resolve(setting);
+    let active_code = I18N.code(active).to_owned();
     ui.horizontal_wrapped(|ui| {
         egui::ComboBox::from_id_salt("preferences_language")
             .height(320.0)
@@ -564,6 +565,22 @@ fn language_picker(ui: &mut egui::Ui, setting: &mut String) {
             }
         }
     });
+    if active != i18n::Lang::EN {
+        let url = crate::project_links::translating_url();
+        let label = tl!("Improve this translation");
+        let tip = tl!("Open the translation guide on GitHub");
+        let link = ui.add(egui::Link::new(egui::RichText::new(label).small()));
+        link.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::Role::Link,
+                ui.is_enabled(),
+                tl!("Improve this translation, opens on GitHub"),
+            )
+        });
+        if link.on_hover_text(tip).clicked() {
+            crate::report::open_link(ui.ctx(), &url);
+        }
+    }
     if languages.len() <= 1 {
         ui.small(tl!(
             "This build has no translations yet, so the interface is in English."

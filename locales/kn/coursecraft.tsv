@@ -1705,6 +1705,8 @@
 	Imported player settings; skipped: {items}	ಪ್ಲೇಯರ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳು ಇಂಪೋರ್ಟ್ ಆಗಿವೆ; ಬಿಟ್ಟಿದ್ದು: {items}
 	Importing SCORM package…	SCORM ಪ್ಯಾಕೇಜ್ ಇಂಪೋರ್ಟ್ ಆಗುತ್ತಿದೆ…
 	Import…	ಇಂಪೋರ್ಟ್ ಮಾಡಿ…
+	Improve this translation	ಈ ಅನುವಾದವನ್ನು ಸುಧಾರಿಸಿ
+	Improve this translation, opens on GitHub	ಈ ಅನುವಾದವನ್ನು ಸುಧಾರಿಸಿ, GitHub ನಲ್ಲಿ ತೆರೆಯುತ್ತದೆ
 	In my theme packs	ನನ್ನ ಥೀಮ್ ಪ್ಯಾಕ್‌ಗಳಲ್ಲಿ
 	In new window	ಹೊಸ ವಿಂಡೋದಲ್ಲಿ
 	In or out	ಒಳಗೆ ಅಥವಾ ಹೊರಗೆ
@@ -2474,6 +2476,7 @@
 	Open the question's choices, feedback and scoring.	ಪ್ರಶ್ನೆಯ ಆಯ್ಕೆಗಳು, ಫೀಡ್‌ಬ್ಯಾಕ್ ಮತ್ತು ಸ್ಕೋರಿಂಗ್ ತೆರೆಯಿರಿ.
 	Open the slide's notes in the Notes panel	ನೋಟ್ಸ್ ಪ್ಯಾನೆಲ್‌ನಲ್ಲಿ ಸ್ಲೈಡ್‌ನ ನೋಟ್ಸ್ ತೆರೆಯಿರಿ
 	Open the start screen and recent projects.	ಸ್ಟಾರ್ಟ್ ಸ್ಕ್ರೀನ್ ಮತ್ತು ಇತ್ತೀಚಿನ ಪ್ರಾಜೆಕ್ಟ್‌ಗಳನ್ನು ತೆರೆಯಿರಿ.
+	Open the translation guide on GitHub	GitHub ನಲ್ಲಿ ಅನುವಾದ ಮಾರ್ಗದರ್ಶಿಯನ್ನು ತೆರೆಯಿರಿ
 	Open the {panel} panel.	{panel} ಪ್ಯಾನೆಲ್ ತೆರೆಯಿರಿ.
 	Open theme pack…	ಥೀಮ್ ಪ್ಯಾಕ್ ತೆರೆಯಿರಿ…
 	Open trigger	ಟ್ರಿಗರ್ ತೆರೆಯಿರಿ

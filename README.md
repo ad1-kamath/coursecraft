@@ -59,7 +59,8 @@ Built to the conventions of the [ArtCraft](https://github.com/storytold) Craftin
 
 ## What it does
 
-- **A ribbon editor with panels you arrange:** commands grouped in ribbon tabs, with extra tabs for what you select, and Slides, Timeline, Triggers, States, the inspectors and more as panels you can move, tab, split, float or close. Your layout is saved, and every label is ready for translation.
+- **A ribbon editor with panels you arrange:** commands grouped in ribbon tabs, with extra tabs for what you select, and Slides, Timeline, Triggers, States, the inspectors and more as panels you can move, tab, split, float or close. Your layout is saved.
+- **The editor in 26 languages:** besides English, choose from German, Spanish, French, Indonesian, Italian, Dutch, Polish, Portuguese (Brazil), Turkish, Russian, Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu, Japanese, Korean, Simplified and Traditional Chinese, Arabic and Urdu (right-to-left). They were translated with AI; help fix any word with the [translation guide](docs/translating.md).
 - **A visual editor** on the desktop and in the browser: multi-select, align and distribute, smart guides, grouping, copy and paste, find and replace, image crop, a timeline, a Quick Access Toolbar, Command Search, and number fields that update the slide live while you drag them.
 - **Slide masters and layouts:** masters with their own layouts, placeholders, feedback layouts and working buttons; changes carry to every slide that uses them, and Reset to Master puts a slide back.
 - **Interactive courses:** layers, triggers (written as a plain sentence in the Trigger dialog), variables, animation, and thirteen question types, numeric and word bank included, with feedback, question banks, scoring by choice and results slides. Any slide can become a graded question.

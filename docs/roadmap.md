@@ -1314,3 +1314,7 @@ Plan: `docs/testing/m109-plan.md`. Remove any part of a clip and trim its start 
 ## M110 Slide designs and theme packs ✅
 
 Plan: `docs/testing/m110-plan.md`. Themes that recolour the whole course, 20 slide designs that keep every word when switched, and theme packs in one file. Second part of 0.20.0. Built by Sonnet with Neon reviews; a six-area break-it hunt and all its fixes are in. Released in 0.20.0.
+
+## M111 CourseCraft in your language
+
+Plan: `docs/testing/m111-plan.md`. The editor interface in 26 languages besides English (`locales/<code>/coursecraft.tsv`, built in on desktop and fetched on demand on the web), a language picker with Automatic (system) detection in Preferences and on the start screen, right-to-left layout for Arabic and Urdu, thinner translucent scrollbars in dialogs, layouts and fonts that fit longer and taller scripts (including Indian, Arabic, Cyrillic, Japanese, Chinese and Korean), whole-sentence translations with proper plurals, and a guide for native speakers (`docs/translating.md`) with a GitHub issue form.

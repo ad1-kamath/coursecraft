@@ -1705,6 +1705,8 @@
 	Imported player settings; skipped: {items}	Настройки плеера импортированы; пропущено: {items}
 	Importing SCORM package…	Импорт пакета SCORM…
 	Import…	Импорт…
+	Improve this translation	Улучшить этот перевод
+	Improve this translation, opens on GitHub	Улучшить этот перевод, откроется на GitHub
 	In my theme packs	В моих наборах тем
 	In new window	В новом окне
 	In or out	Внутрь или наружу
@@ -2474,6 +2476,7 @@
 	Open the question's choices, feedback and scoring.	Открыть варианты, обратную связь и оценивание вопроса.
 	Open the slide's notes in the Notes panel	Открыть заметки слайда на панели «Заметки»
 	Open the start screen and recent projects.	Открыть стартовый экран и недавние проекты.
+	Open the translation guide on GitHub	Открыть руководство по переводу на GitHub
 	Open the {panel} panel.	Открыть панель «{panel}».
 	Open theme pack…	Открыть набор тем…
 	Open trigger	Открыть триггер

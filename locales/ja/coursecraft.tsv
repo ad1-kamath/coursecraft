@@ -1705,6 +1705,8 @@
 	Imported player settings; skipped: {items}	プレイヤー設定を読み込みました（スキップ: {items}）
 	Importing SCORM package…	SCORM パッケージを読み込み中…
 	Import…	読み込み…
+	Improve this translation	この翻訳を改善する
+	Improve this translation, opens on GitHub	この翻訳を改善する（GitHub を開きます）
 	In my theme packs	マイテーマパック
 	In new window	新しいウィンドウで開く
 	In or out	イン / アウト
@@ -2474,6 +2476,7 @@
 	Open the question's choices, feedback and scoring.	問題の選択肢、フィードバック、採点設定を開きます。
 	Open the slide's notes in the Notes panel	ノートパネルでスライドのノートを開きます
 	Open the start screen and recent projects.	スタート画面と最近のプロジェクトを開きます。
+	Open the translation guide on GitHub	GitHub で翻訳ガイドを開く
 	Open the {panel} panel.	{panel} パネルを開きます。
 	Open theme pack…	テーマパックを開く…
 	Open trigger	トリガーを開く

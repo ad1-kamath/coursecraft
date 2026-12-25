@@ -1705,6 +1705,8 @@
 	Imported player settings; skipped: {items}	പ്ലെയർ സെറ്റിംഗ്സ് ഇംപോർട്ട് ചെയ്തു; ഒഴിവാക്കിയത്: {items}
 	Importing SCORM package…	SCORM പാക്കേജ് ഇംപോർട്ട് ചെയ്യുന്നു…
 	Import…	ഇംപോർട്ട് ചെയ്യുക…
+	Improve this translation	ഈ പരിഭാഷ മെച്ചപ്പെടുത്തുക
+	Improve this translation, opens on GitHub	ഈ പരിഭാഷ മെച്ചപ്പെടുത്തുക, GitHub-ൽ തുറക്കും
 	In my theme packs	എന്റെ തീം പായ്ക്കുകളിൽ
 	In new window	പുതിയ വിൻഡോയിൽ
 	In or out	അകത്തേക്കോ പുറത്തേക്കോ
@@ -2474,6 +2476,7 @@
 	Open the question's choices, feedback and scoring.	ചോദ്യത്തിന്റെ ഓപ്ഷനുകൾ, ഫീഡ്ബാക്ക്, സ്കോറിംഗ് എന്നിവ തുറക്കുക.
 	Open the slide's notes in the Notes panel	സ്ലൈഡിന്റെ നോട്ടുകൾ 'നോട്ട്സ്' പാനലിൽ തുറക്കുക
 	Open the start screen and recent projects.	സ്റ്റാർട്ട് സ്ക്രീനും അടുത്തിടെയുള്ള പ്രോജക്റ്റുകളും തുറക്കുക.
+	Open the translation guide on GitHub	GitHub-ൽ പരിഭാഷാ സഹായി തുറക്കുക
 	Open the {panel} panel.	{panel} പാനൽ തുറക്കുക.
 	Open theme pack…	തീം പായ്ക്ക് തുറക്കുക…
 	Open trigger	ട്രിഗർ തുറക്കുക

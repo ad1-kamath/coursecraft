@@ -22,10 +22,10 @@
 | Animation, transitions, timeline | 32 | 1 | 1 | 0 |
 | Questions and quizzes | 17 | 0 | 0 | 0 |
 | Player, preview, publish | 31 | 0 | 0 | 1 |
-| Editor shell and panels | 30 | 1 | 0 | 0 |
+| Editor shell and panels | 31 | 1 | 0 | 0 |
 | AI | 8 | 1 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **254** | **7** | **3** | **11** |
+| **Total** | **255** | **7** | **3** | **11** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -336,6 +336,7 @@ All question types with answer rows have built-in, theme-derived states for hove
 | Reset panel layout | View › Panels › Reset Panel Layout | ✅ | — |
 | Slide-flow arrows in the Scenes panel | `slide_flow.rs` + `slides.rs`: thin arrows in the left gutter for jumps and slide links inside a scene (not the plain move to the next slide); a link icon with a tooltip for another scene or an `open_url`; View › Flow arrows (on by default, saved in the preferences); capped at 400 arrows | ✅ | M88 |
 | Work area around the slide (off-slide objects) | `canvas/mod.rs`, `crates/render/src/paint/mod.rs`: objects outside the slide draw and edit in the grey work area (click, marquee, move, resize, rotate, nudge, align, right-click, inline typing, paste, insert and file drops), scrolling reaches them while Fit and the zoom percentages still fit the slide; View › Show objects off the slide (on by default, saved per computer) hides them; Preview, both players, thumbnails, print/PDF/Word and video export stay clipped to the slide and viewport culling skips off-screen media. Objects that rest off the slide and cannot be brought onto it by a motion path, trigger or state get one non-blocking note per slide in Validation and Accessibility (`off-slide-objects`), with a per-object **Jump to this object** button that selects it and scrolls the work area to it | ✅ | M100 |
+| Interface in 26 languages (with language picker and right-to-left layout) | `i18n.rs`, `preferences.rs`, `locales/<code>/coursecraft.tsv`: 26 languages besides English, Automatic (system) detection, native-name picker in Preferences › Language and on the start screen, right-to-left mirroring for Arabic and Urdu, layouts and fonts sized for longer and taller scripts, Latin digits (`0`–`9`), thinner dialog scrollbars, and an "Improve this translation" link to [docs/translating.md](../translating.md) (hidden for English) | ✅ | M111 |
 | Comments panel | View › Comments (`comments_panel.rs`; `comment.set_status`, `comment.reply`, `comment.delete`, `comments.export_csv`): grouped by slide in course order with deleted slides last and per-group counts, replies in thread order, filters (status, reviewer, round) and search, click or Enter jumps to the slide, layer and timeline time and highlights the pin, reply under the name from Preferences › Your name, delete asks first and undoes in one step, Export comments (CSV) round-trips through Import feedback, right-to-left text aligns right; numbered pins on the canvas (shown slide and layer only, coloured by status, overlapping pins stacked, hover shows the text, click selects the comment and opens the panel, never selected or moved like objects and never exported) with matching marks on the timeline ruler at each comment's time, both behind View › Show comments (on by default while the course has open comments) and pin spots that scale with the slide size | ✅ | M105 |
 
 ## AI
