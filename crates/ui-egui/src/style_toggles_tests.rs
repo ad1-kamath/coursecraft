@@ -539,7 +539,7 @@ fn style_buttons_have_tooltips_and_accessible_names_everywhere() {
         ("U", underline_tip.as_str()),
         ("S", "Strikethrough"),
         ("x\u{b2}", "Superscript"),
-        ("x\u{2082}", "Subscript"),
+        ("x2", "Subscript"),
     ] {
         let pos = harness
             .find_text_in(btn_text, panel)

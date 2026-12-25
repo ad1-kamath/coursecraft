@@ -2763,7 +2763,7 @@ fn show_slide_menu_items(
     );
     // Only a question slide can move into a bank.
     if has_question && !banks.is_empty() {
-        ui.menu_button(crate::tl!("Move to bank ▸"), |ui| {
+        ui.menu_button(crate::tl!("Move to bank"), |ui| {
             for (bank_id, title) in banks {
                 if ui.button(title).clicked() {
                     *action_to_run = Some((

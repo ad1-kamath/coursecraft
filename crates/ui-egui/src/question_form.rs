@@ -1147,7 +1147,9 @@ fn feedback_grid(
     let avail_w = ui.available_width();
     let gap = 10.0_f32;
     let mut combo_w: f32 = if avail_w < 820.0 { 104.0 } else { 120.0 };
-    let add_btn_w = button_width(ui, &format!("{} ▾", crate::tl!("Add")));
+    let add_btn_w = button_width(ui, crate::tl!("Add"))
+        + ui.spacing().icon_spacing
+        + crate::glyphs::CARET_WIDTH;
     let any_media = rows.iter().any(|row| {
         row.layer
             .as_deref()
@@ -1618,7 +1620,7 @@ fn insert_menus(
     no_wrap_scope(ui, |ui| {
         if feedback {
             let r = ui
-                .menu_button(format!("{} ▾", crate::tl!("Add")), |ui| {
+                .menu_button((crate::tl!("Add"), crate::glyphs::caret()), |ui| {
                     if ui.button(crate::tl!("Picture…")).clicked() {
                         pick = Some(PickKind::Picture);
                         ui.close();
@@ -1639,7 +1641,7 @@ fn insert_menus(
                 .push(r.rect);
         } else {
             let media = ui
-                .menu_button(format!("{} ▾", crate::tl!("Media")), |ui| {
+                .menu_button((crate::tl!("Media"), crate::glyphs::caret()), |ui| {
                     if ui.button(crate::tl!("Picture…")).clicked() {
                         pick = Some(PickKind::Picture);
                         ui.close();
@@ -1653,7 +1655,7 @@ fn insert_menus(
                 .on_hover_text(crate::tl!("Add a picture or a video to the question slide"));
             editor.ui.question_form.media_menu_rect = Some(media.rect);
             let audio = ui
-                .menu_button(format!("{} ▾", crate::tl!("Audio")), |ui| {
+                .menu_button((crate::tl!("Audio"), crate::glyphs::caret()), |ui| {
                     if ui.button(crate::tl!("Audio clip…")).clicked() {
                         pick = Some(PickKind::Audio);
                         ui.close();

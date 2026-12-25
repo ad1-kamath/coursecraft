@@ -162,7 +162,7 @@ fn u17_check_course_missing_state_media_issue_opens_states_tab_and_previews_stat
     h.idle_frame();
 
     let btn = h
-        .find_text_containing("Picture 1 ▸ State \"hover\"")
+        .find_text_containing("Picture 1 › State \"hover\"")
         .expect("missing state media issue button in Check Course");
     h.click_at(btn);
     h.idle_frame();
@@ -205,7 +205,7 @@ fn u19_used_media_and_media_library_places_include_state_fill_style_picture() {
         "expected Places using this file section"
     );
     let place_btn = h
-        .find_text_containing("Visited Card ▸ State \"visited\"")
+        .find_text_containing("Visited Card › State \"visited\"")
         .expect("place button for state.fill_style");
     h.click_at(place_btn);
     h.idle_frame();
