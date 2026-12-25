@@ -548,17 +548,23 @@ pub fn run(args: &[String]) -> Result<(), String> {
         );
         missing_plurals.extend(locale_missing_plurals);
 
-        // Write `locales/<locale>/coursecraft.tsv` (sorted by context, then source).
+        // Write `locales/<locale>/coursecraft.tsv` (sorted by escaped TSV context, then source,
+        // matching `m111_s4_catalogs_valid_and_in_source_list` and raw line order).
         let out_dir = repo_root.join("locales").join(code);
         std::fs::create_dir_all(&out_dir).map_err(|e| format!("{}: {e}", out_dir.display()))?;
         let out_file = out_dir.join("coursecraft.tsv");
         let mut buf = catalog_header(english_name, code);
-        for ((ctx, src), tr) in &catalog_rows {
-            buf.push_str(&escape_tsv(ctx));
+        let mut escaped_rows: Vec<(String, String, String)> = catalog_rows
+            .iter()
+            .map(|((ctx, src), tr)| (escape_tsv(ctx), escape_tsv(src), escape_tsv(tr)))
+            .collect();
+        escaped_rows.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+        for (ctx, src, tr) in &escaped_rows {
+            buf.push_str(ctx);
             buf.push('\t');
-            buf.push_str(&escape_tsv(src));
+            buf.push_str(src);
             buf.push('\t');
-            buf.push_str(&escape_tsv(tr));
+            buf.push_str(tr);
             buf.push('\n');
         }
         buf.push_str(&format!("# end-of-catalog {}\n", catalog_rows.len()));

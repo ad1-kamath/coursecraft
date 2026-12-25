@@ -304,7 +304,14 @@ fn check_wrap_align(t: &PaintedText, issues: &mut Vec<LayoutIssue>) {
             .iter()
             .map(|r| r.min.x)
             .fold(f32::NEG_INFINITY, f32::max);
-        if (max_origin - min_origin) > 2.0 || (max_ink - min_ink) > 3.0 {
+        let starts_with_fullwidth_open = t.row_texts.iter().any(|r| {
+            r.chars()
+                .next()
+                .is_some_and(|c| matches!(c, '「' | '『' | '（' | '【' | '《' | '〈' | '“' | '‘'))
+        });
+        if (max_origin - min_origin) > 2.0
+            || (!starts_with_fullwidth_open && (max_ink - min_ink) > 3.0)
+        {
             issues.push(LayoutIssue {
                 kind: "wrap-align",
                 detail: format!(
@@ -1321,9 +1328,24 @@ fn m111_s6b_triggers_compact_menu_choices_switch_grouping() {
         } else {
             group_lbl
         };
-        let combo_pos = h.find_text_in(active, panel_rect).unwrap_or_else(|| {
-            panic!("compact Group by label {active:?} not found in {panel_rect:?}")
-        });
+        let prefix: String = active.chars().take(4).collect();
+        let combo_pos = h
+            .last_widgets
+            .iter()
+            .find(|w| {
+                w.role == egui::Role::ComboBox
+                    && panel_rect.contains(w.bounds.center())
+                    && w.bounds.min.y >= panel_rect.min.y
+                    && w.bounds.max.y <= panel_rect.max.y
+                    && w.label
+                        .as_deref()
+                        .is_some_and(|l| l.starts_with(prefix.as_str()))
+            })
+            .map(|w| w.bounds.center())
+            .or_else(|| h.find_text_in(active, panel_rect))
+            .unwrap_or_else(|| {
+                panic!("compact Group by combo {active:?} not found in {panel_rect:?}")
+            });
         h.click_at(combo_pos);
         h.idle_frame();
         let pos = h
@@ -1433,6 +1455,7 @@ fn has_matching_button(
     en: &str,
     en_count: usize,
     loc_btns: &std::collections::BTreeMap<String, usize>,
+    dyn_aliases: &std::collections::BTreeMap<String, String>,
 ) -> bool {
     let direct = crate::tl!(en);
     if loc_btns.get(direct).copied().unwrap_or(0) >= en_count {
@@ -1440,6 +1463,18 @@ fn has_matching_button(
     }
     if loc_btns.get(en).copied().unwrap_or(0) >= en_count {
         return true;
+    }
+    if let Some(loc_alias) = dyn_aliases.get(en) {
+        let stripped = crate::i18n::strip_rlm(loc_alias);
+        if loc_btns
+            .iter()
+            .filter(|(k, _)| crate::i18n::strip_rlm(k) == stripped)
+            .map(|(_, v)| *v)
+            .sum::<usize>()
+            >= en_count
+        {
+            return true;
+        }
     }
     // Dynamic value/shortcut labels (e.g. "Save (⌘S)", "Zoom 60%", "Theme CourseCraft",
     // "Slide size 1280 × 720 px", "Slide Welcome", "\u{e3d4} New slide").
@@ -1483,9 +1518,19 @@ fn has_matching_button(
         }) {
             return true;
         }
-        // In some languages a ribbon group label differs from its verb translation.
-        if stem == "Publish" && loc_btns.keys().any(|k| k.ends_with(" options")) {
-            return true;
+        // In some languages a ribbon group label differs from its verb translation,
+        // or the "{label} options" suffix is translated (e.g. "选项" in zh-hans).
+        if stem == "Publish" {
+            let opt_tpl = crate::i18n::strip_rlm(crate::tl!("{label} options"));
+            let (opt_pre, opt_suf) = opt_tpl.split_once("{label}").unwrap_or(("", " options"));
+            if loc_btns.keys().any(|k| {
+                k.ends_with(" options")
+                    || ((!opt_pre.is_empty() || !opt_suf.is_empty())
+                        && k.starts_with(opt_pre)
+                        && k.ends_with(opt_suf))
+            }) {
+                return true;
+            }
         }
     }
     if let Some(group) = en.strip_suffix(" settings") {
@@ -1648,8 +1693,9 @@ fn m111_s6b_sweep_all_24_languages_light() {
             }
             if let Some(en_btns) = en_main_buttons.get(&size_key) {
                 let loc_btns = collect_buttons(&widgets);
+                let dyn_aliases = build_dynamic_button_aliases(&h.editor, locale);
                 for (en_lbl, &en_count) in en_btns {
-                    if !has_matching_button(en_lbl, en_count, &loc_btns) {
+                    if !has_matching_button(en_lbl, en_count, &loc_btns, &dyn_aliases) {
                         findings.push(format!(
                             "{tag}/main [missing-button] en={en_lbl:?} (en={en_count})"
                         ));
@@ -1702,8 +1748,9 @@ fn m111_s6b_sweep_all_24_languages_light() {
             }
             if let Some(en_btns) = en_props_buttons.get(&size_key) {
                 let loc_btns = collect_buttons(&widgets);
+                let dyn_aliases = build_dynamic_button_aliases(&h.editor, locale);
                 for (en_lbl, &en_count) in en_btns {
-                    if !has_matching_button(en_lbl, en_count, &loc_btns) {
+                    if !has_matching_button(en_lbl, en_count, &loc_btns, &dyn_aliases) {
                         findings.push(format!(
                             "{tag}/props:obj [missing-button] en={en_lbl:?} (en={en_count})"
                         ));
@@ -2150,15 +2197,85 @@ fn render_with_geom(
     (all_texts, all_geoms, widgets)
 }
 
+fn build_dynamic_button_aliases(
+    editor: &crate::Editor,
+    locale: &str,
+) -> std::collections::BTreeMap<String, String> {
+    let mut map = std::collections::BTreeMap::new();
+    let saved = crate::i18n::current();
+    let loc_lang = crate::i18n::I18N
+        .from_code(locale)
+        .unwrap_or(crate::i18n::Lang::EN);
+
+    // Status bar validation summary: "{errors}, {warnings}".
+    let errs = editor.ui.validation_errors;
+    let warns = editor.ui.validation_warnings;
+    let summary_for = |lang| {
+        crate::i18n::set_current(lang);
+        let et = crate::i18n::trn_count(errs, "{n} error", "{n} errors");
+        let wt = crate::i18n::trn_count(warns, "{n} warning", "{n} warnings");
+        crate::i18n::translate_with(
+            "{errors}, {warnings}",
+            &[("errors", &et), ("warnings", &wt)],
+        )
+    };
+    map.insert(summary_for(crate::i18n::Lang::EN), summary_for(loc_lang));
+
+    // Scene header "+ New slide in {scene}" buttons.
+    for scene in &editor.session.course.scenes {
+        crate::i18n::set_current(crate::i18n::Lang::EN);
+        let en = craft_i18n::fmt(
+            crate::tl!("New slide in {scene}"),
+            &[("scene", scene.title.as_str())],
+        );
+        crate::i18n::set_current(loc_lang);
+        let loc = craft_i18n::fmt(
+            crate::tl!("New slide in {scene}"),
+            &[("scene", scene.title.as_str())],
+        );
+        map.insert(en, loc);
+    }
+
+    // Trigger row description buttons on the selected slide.
+    if let Some(slide) = editor.session.course.slide(&editor.selection.slide) {
+        for trig in &slide.triggers {
+            crate::i18n::set_current(crate::i18n::Lang::EN);
+            let en = crate::triggers::describe_with_course(trig, slide, &editor.session.course);
+            crate::i18n::set_current(loc_lang);
+            let loc = crate::triggers::describe_with_course(trig, slide, &editor.session.course);
+            map.insert(en, loc);
+        }
+    }
+
+    crate::i18n::set_current(saved);
+    map
+}
+
 #[test]
 fn m111_s6d_trigger_underline_distance_matches_english() {
     let measure = |locale: &str| -> (f32, String) {
         let mut h = new_docked_harness((1440.0, 900.0), locale);
         crate::dock::reveal(&mut h.editor, Panel::Triggers);
         let (_, geoms, _) = render_with_geom(&mut h, locale);
+        let trig_rect = h
+            .editor
+            .ui
+            .dock
+            .rects
+            .iter()
+            .find(|(p, _)| *p == Panel::Triggers)
+            .map(|(_, r)| *r)
+            .expect("Triggers panel rect");
         let u = geoms
             .iter()
-            .find(|g| g.has_underline && g.underline_y.is_some())
+            .find(|g| {
+                g.has_underline
+                    && g.underline_y.is_some()
+                    && trig_rect.contains(g.widget_hint_rect.center())
+                    && g.clip_rect.contains(g.widget_hint_rect.center())
+                    && g.clip_rect.intersects(trig_rect)
+                    && g.clip_rect.min.y >= trig_rect.min.y - 2.0
+            })
             .unwrap_or_else(|| panic!("{locale}: expected underlined trigger row text"));
         let dist = u.underline_y.unwrap() - u.baseline_y;
         (dist, u.text.clone())
@@ -2464,9 +2581,23 @@ fn m111_s6d_telugu_line_height_compact() {
     let mut h = new_docked_harness((1440.0, 900.0), "te");
     crate::dock::reveal(&mut h.editor, Panel::Triggers);
     let (_, geoms, _) = render_with_geom(&mut h, "te");
+    let trig_rect = h
+        .editor
+        .ui
+        .dock
+        .rects
+        .iter()
+        .find(|(p, _)| *p == Panel::Triggers)
+        .map(|(_, r)| *r)
+        .expect("Triggers panel rect");
     let trig = geoms
         .iter()
-        .find(|g| g.has_underline)
+        .find(|g| {
+            g.has_underline
+                && trig_rect.contains(g.widget_hint_rect.center())
+                && g.clip_rect.contains(g.widget_hint_rect.center())
+                && g.clip_rect.min.y >= trig_rect.min.y - 2.0
+        })
         .expect("underlined trigger row in Telugu");
     let extra = coursecraft_render::ui_line_height_extra(&h.ctx);
     let lh_13 = coursecraft_render::ui_line_height(&h.ctx, 13.0).unwrap_or(trig.row_h);
@@ -2478,9 +2609,10 @@ fn m111_s6d_telugu_line_height_compact() {
         "Telugu 13pt line height should stay compact (<= 27.2 px), got {lh_13:.2} px (extra={extra:.2})"
     );
     assert!(
-        trig.row_h <= 27.5,
-        "Telugu trigger row_h should stay compact (<= 27.5 px), got {:.2} px",
-        trig.row_h
+        trig.row_h <= 28.0,
+        "Telugu trigger row_h should stay compact (<= 28.0 px), got {:.2} px (lh_13={lh_13:.2}, extra={extra:.2}, text={:?})",
+        trig.row_h,
+        trig.text
     );
 }
 

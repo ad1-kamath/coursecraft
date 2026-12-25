@@ -5244,8 +5244,6 @@
 	{item} belongs on {target}	{item} ને {target} પર મૂકવાનું છે
 	{kb} KB	{kb} KB
 	{kind} (reset to restore)	{kind} (પાછું લાવવા રીસેટ કરો)
-	{label}\n{extra}	{label}\n{extra}
-	{label}\n{reason}	{label}\n{reason}
 	{label}  ({px} px)	{label}  ({px} px)
 	{label} (Auto)	{label} (ઑટો)
 	{label} (Hex colour)	{label} (હેક્સ રંગ)
@@ -5254,6 +5252,8 @@
 	{label} options	{label} વિકલ્પો
 	{label} {shown_name}	{label} {shown_name}
 	{label}: {ids}	{label}: {ids}
+	{label}\n{extra}	{label}\n{extra}
+	{label}\n{reason}	{label}\n{reason}
 	{layout} · {mode}	{layout} · {mode}
 	{lead}: a layer is blocking clicks on the slide.	{lead}: કોઈ લેયર સ્લાઇડ પર ક્લિક અટકાવે છે.
 	{lead}: a layer is hiding the base slide.	{lead}: કોઈ લેયર બેઝ સ્લાઇડને ઢાંકે છે.
@@ -5270,8 +5270,6 @@
 	{master_title} — {layout_title}	{master_title} — {layout_title}
 	{matches} on {slides}	{slides} પર {matches}
 	{mb} MB	{mb} MB
-	{name}\n{help_line}	{name}\n{help_line}
-	{name}\n{reason}	{name}\n{reason}
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (બટન ગ્રૂપ)
@@ -5294,6 +5292,8 @@
 	{name} — bullet {number}	{name} — બુલેટ {number}
 	{name}: correct	{name}: સાચો
 	{name}: wrong	{name}: ખોટો
+	{name}\n{help_line}	{name}\n{help_line}
+	{name}\n{reason}	{name}\n{reason}
 	{name}{dirty_marker}	{name}{dirty_marker}
 	{number}.	{number}.
 	{n}	{n}

@@ -298,7 +298,7 @@ pub fn show_document_dialog(
         .resizable(true)
         .show_with_footer(ctx, |dialog| {
             let p = palette(ctx);
-            dialog.body_unscrolled(|ui| {
+            dialog.body(|ui| {
                 ui.set_max_width(640.0);
                 if !ready {
                     if crate::ai_settings::show_ai_not_ready(
@@ -308,10 +308,6 @@ pub fn show_document_dialog(
                         ),
                     ) {
                         open_settings = true;
-                    }
-                    ui.add_space(8.0);
-                    if ui.button(crate::tl!("Cancel")).clicked() {
-                        close_clicked = true;
                     }
                     return;
                 }
@@ -455,7 +451,13 @@ pub fn show_document_dialog(
                     DocumentRequestState::Idle => {}
                 }
             });
-            if ready && !editor.ui.document.is_running() {
+            if !ready {
+                dialog.footer(|ui| {
+                    if ui.button(crate::tl!("Cancel")).clicked() {
+                        close_clicked = true;
+                    }
+                });
+            } else if !editor.ui.document.is_running() {
                 dialog.footer(|ui| {
                     ui.horizontal(|ui| {
                         let can_generate = !editor.ui.document.text.trim().is_empty();

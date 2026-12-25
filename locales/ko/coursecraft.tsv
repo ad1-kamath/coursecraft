@@ -5244,8 +5244,6 @@
 	{item} belongs on {target}	{item}을(를) {target}에 배치
 	{kb} KB	{kb} KB
 	{kind} (reset to restore)	{kind}(복원하려면 재설정)
-	{label}\n{extra}	{label}\n{extra}
-	{label}\n{reason}	{label}\n{reason}
 	{label}  ({px} px)	{label}  ({px} px)
 	{label} (Auto)	{label} (자동)
 	{label} (Hex colour)	{label} (16진수 색상)
@@ -5254,6 +5252,8 @@
 	{label} options	{label} 옵션
 	{label} {shown_name}	{label} {shown_name}
 	{label}: {ids}	{label}: {ids}
+	{label}\n{extra}	{label}\n{extra}
+	{label}\n{reason}	{label}\n{reason}
 	{layout} · {mode}	{layout} · {mode}
 	{lead}: a layer is blocking clicks on the slide.	{lead}: 레이어가 슬라이드 클릭을 차단하고 있습니다.
 	{lead}: a layer is hiding the base slide.	{lead}: 레이어가 기본 슬라이드를 가리고 있습니다.
@@ -5270,8 +5270,6 @@
 	{master_title} — {layout_title}	{master_title} — {layout_title}
 	{matches} on {slides}	{slides}에서 {matches}
 	{mb} MB	{mb} MB
-	{name}\n{help_line}	{name}\n{help_line}
-	{name}\n{reason}	{name}\n{reason}
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (버튼 그룹)
@@ -5294,6 +5292,8 @@
 	{name} — bullet {number}	{name} — 글머리 기호 {number}
 	{name}: correct	{name}: 정답
 	{name}: wrong	{name}: 오답
+	{name}\n{help_line}	{name}\n{help_line}
+	{name}\n{reason}	{name}\n{reason}
 	{name}{dirty_marker}	{name}{dirty_marker}
 	{number}.	{number}.
 	{n}	{n}

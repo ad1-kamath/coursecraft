@@ -5244,8 +5244,6 @@
 	{item} belongs on {target}	{item} 对应 {target}
 	{kb} KB	{kb} KB
 	{kind} (reset to restore)	{kind}（重置即可恢复）
-	{label}\n{extra}	{label}\n{extra}
-	{label}\n{reason}	{label}\n{reason}
 	{label}  ({px} px)	{label}（{px} px）
 	{label} (Auto)	{label}（自动）
 	{label} (Hex colour)	{label}（十六进制颜色）
@@ -5254,6 +5252,8 @@
 	{label} options	{label}选项
 	{label} {shown_name}	{label} {shown_name}
 	{label}: {ids}	{label}：{ids}
+	{label}\n{extra}	{label}\n{extra}
+	{label}\n{reason}	{label}\n{reason}
 	{layout} · {mode}	{layout} · {mode}
 	{lead}: a layer is blocking clicks on the slide.	{lead}：有图层阻止了幻灯片上的点击。
 	{lead}: a layer is hiding the base slide.	{lead}：有图层隐藏了基础幻灯片。
@@ -5270,8 +5270,6 @@
 	{master_title} — {layout_title}	{master_title} — {layout_title}
 	{matches} on {slides}	在 {slides}中找到 {matches}
 	{mb} MB	{mb} MB
-	{name}\n{help_line}	{name}\n{help_line}
-	{name}\n{reason}	{name}\n{reason}
 	{name}   ({kind})	{name} （{kind}）
 	{name}   ({kind}, {builtin})	{name} （{kind}，{builtin}）
 	{name} (button group)	{name}（按钮组）
@@ -5294,6 +5292,8 @@
 	{name} — bullet {number}	{name} — 第 {number} 个列表项
 	{name}: correct	{name}：正确
 	{name}: wrong	{name}：错误
+	{name}\n{help_line}	{name}\n{help_line}
+	{name}\n{reason}	{name}\n{reason}
 	{name}{dirty_marker}	{name}{dirty_marker}
 	{number}.	{number}.
 	{n}	{n}

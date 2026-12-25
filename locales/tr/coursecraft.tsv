@@ -5244,8 +5244,6 @@
 	{item} belongs on {target}	{item}, {target} hedefine aittir
 	{kb} KB	{kb} KB
 	{kind} (reset to restore)	{kind} (geri yüklemek için sıfırlayın)
-	{label}\n{extra}	{label}\n{extra}
-	{label}\n{reason}	{label}\n{reason}
 	{label}  ({px} px)	{label}  ({px} px)
 	{label} (Auto)	{label} (Otomatik)
 	{label} (Hex colour)	{label} (Hex renk)
@@ -5254,6 +5252,8 @@
 	{label} options	{label} seçenekleri
 	{label} {shown_name}	{label} {shown_name}
 	{label}: {ids}	{label}: {ids}
+	{label}\n{extra}	{label}\n{extra}
+	{label}\n{reason}	{label}\n{reason}
 	{layout} · {mode}	{layout} · {mode}
 	{lead}: a layer is blocking clicks on the slide.	{lead}: bir katman slayttaki tıklamaları engelliyor.
 	{lead}: a layer is hiding the base slide.	{lead}: bir katman temel slaytı gizliyor.
@@ -5270,8 +5270,6 @@
 	{master_title} — {layout_title}	{master_title} — {layout_title}
 	{matches} on {slides}	{slides} içinde {matches}
 	{mb} MB	{mb} MB
-	{name}\n{help_line}	{name}\n{help_line}
-	{name}\n{reason}	{name}\n{reason}
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (düğme grubu)
@@ -5294,6 +5292,8 @@
 	{name} — bullet {number}	{name} — madde {number}
 	{name}: correct	{name}: doğru
 	{name}: wrong	{name}: yanlış
+	{name}\n{help_line}	{name}\n{help_line}
+	{name}\n{reason}	{name}\n{reason}
 	{name}{dirty_marker}	{name}{dirty_marker}
 	{number}.	{number}.
 	{n}	{n}

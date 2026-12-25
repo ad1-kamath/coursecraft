@@ -5244,8 +5244,6 @@
 	{item} belongs on {target}	{item}-এর জায়গা {target}-এ
 	{kb} KB	{kb} KB
 	{kind} (reset to restore)	{kind} (রিসেট করলে ফিরে আসবে)
-	{label}\n{extra}	{label}\n{extra}
-	{label}\n{reason}	{label}\n{reason}
 	{label}  ({px} px)	{label}  ({px} px)
 	{label} (Auto)	{label} (অটো)
 	{label} (Hex colour)	{label} (হেক্স রং)
@@ -5254,6 +5252,8 @@
 	{label} options	{label} অপশন
 	{label} {shown_name}	{label} {shown_name}
 	{label}: {ids}	{label}: {ids}
+	{label}\n{extra}	{label}\n{extra}
+	{label}\n{reason}	{label}\n{reason}
 	{layout} · {mode}	{layout} · {mode}
 	{lead}: a layer is blocking clicks on the slide.	{lead}: একটি লেয়ার স্লাইডে ক্লিক আটকাচ্ছে।
 	{lead}: a layer is hiding the base slide.	{lead}: একটি লেয়ার বেস স্লাইড ঢেকে রেখেছে।
@@ -5270,8 +5270,6 @@
 	{master_title} — {layout_title}	{master_title} — {layout_title}
 	{matches} on {slides}	{matches} ({slides})
 	{mb} MB	{mb} MB
-	{name}\n{help_line}	{name}\n{help_line}
-	{name}\n{reason}	{name}\n{reason}
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (বাটন গ্রুপ)
@@ -5294,6 +5292,8 @@
 	{name} — bullet {number}	{name} — বুলেট {number}
 	{name}: correct	{name}: সঠিক
 	{name}: wrong	{name}: ভুল
+	{name}\n{help_line}	{name}\n{help_line}
+	{name}\n{reason}	{name}\n{reason}
 	{name}{dirty_marker}	{name}{dirty_marker}
 	{number}.	{number}.
 	{n}	{n}

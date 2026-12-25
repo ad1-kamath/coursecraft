@@ -1081,11 +1081,121 @@ fn m111_s6d_no_plain_accesskit_or_format_hover_literals() {
             }
         }
     }
+    // Also check `m111_f4_scanner_status_errors_and_menu_categories` below for
+    // error-history/status-bar localization and command-registry menu categories.
     assert!(
         violations.is_empty(),
         "found untranslated accesskit label(s):\n{}",
         violations.join("\n")
     );
+}
+
+#[test]
+fn m111_f4_scanner_status_errors_and_menu_categories() {
+    use std::collections::BTreeSet;
+
+    let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let repo_root = manifest_dir
+        .parent()
+        .and_then(|p| p.parent())
+        .expect("workspace root");
+
+    // 1. Every display of `err_msg` / `error_history` items in `status.rs` must pass through `t_msg(`.
+    let status_src = std::fs::read_to_string(repo_root.join("crates/ui-egui/src/status.rs"))
+        .expect("read status.rs");
+    let status_code = strip_tests_and_comments(&status_src);
+    let mut violations = Vec::new();
+    let has_t_msg_err_loc = status_code.contains("let err_loc = crate::i18n::t_msg(");
+    for (idx, line) in status_code.lines().enumerate() {
+        let is_translated_var = has_t_msg_err_loc && line.contains("err_loc");
+        let displays_raw_err = !is_translated_var
+            && (line.contains("small(&err")
+                || line.contains("small(err")
+                || line.contains("ui.label(err")
+                || line.contains("ui.label(&err")
+                || (line.contains("format!(") && line.contains(", err)")))
+            && !line.contains("t_msg(");
+        if displays_raw_err {
+            violations.push(format!("status.rs:{}: raw error display: {line}", idx + 1));
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "untranslated error displays:\n{}",
+        violations.join("\n")
+    );
+
+    // 2. Every top-level menu bar category from the command registry must have a row in every catalog.
+    let mut categories = BTreeSet::new();
+    for cmd in coursecraft_engine::registry() {
+        if let Some((first, _)) = cmd.menu.split_once('/') {
+            categories.insert(first);
+        }
+    }
+    for fixed in ["File", "Edit", "Slide", "View", "Preview", "Help", "Panels"] {
+        categories.insert(fixed);
+    }
+    assert!(
+        categories.contains("Project"),
+        "expected Project menu category in registry"
+    );
+    for &code in i18n::OFFERED {
+        let path = repo_root.join("locales").join(code).join("coursecraft.tsv");
+        let text = std::fs::read_to_string(&path).expect("read catalog");
+        let mut keys = BTreeSet::new();
+        for line in text.lines() {
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let cols: Vec<&str> = line.split('\t').collect();
+            if let [ctx, src, tr] = cols.as_slice()
+                && ctx.is_empty()
+                && !tr.trim().is_empty()
+            {
+                keys.insert(*src);
+            }
+        }
+        for &cat in &categories {
+            assert!(
+                keys.contains(cat),
+                "{code}: missing menu bar category row for {cat:?}"
+            );
+        }
+    }
+
+    // 3. Status bar validation summary and `@msg` engine error templates translate across review locales.
+    let saved = i18n::current();
+    for code in [
+        "hi", "kn", "ta", "ml", "bn", "ur", "ar", "de", "fr", "ru", "ja", "ko", "zh-hans",
+    ] {
+        let lang = i18n::I18N.from_code(code).expect("locale exists");
+        i18n::set_current(lang);
+        let errs_text = i18n::trn_count(3, "{n} error", "{n} errors");
+        let warns_text = i18n::trn_count(1, "{n} warning", "{n} warnings");
+        let summary = i18n::translate_with(
+            "{errors}, {warnings}",
+            &[("errors", &errs_text), ("warnings", &warns_text)],
+        );
+        assert_ne!(
+            i18n::strip_rlm(&summary),
+            "3 errors, 1 warning",
+            "{code}: status bar summary stayed English"
+        );
+        let msg = i18n::t_msg("slide \"s-intro\" does not exist");
+        assert_ne!(
+            i18n::strip_rlm(&msg),
+            "slide \"s-intro\" does not exist",
+            "{code}: engine error message stayed English"
+        );
+        assert!(
+            msg.contains("s-intro"),
+            "{code}: engine error lost id placeholder: {msg:?}"
+        );
+    }
+    // Hostile inputs never panic.
+    assert_eq!(i18n::t_msg(""), "");
+    assert!(!i18n::t_msg("slide \"\" does not exist").is_empty());
+    i18n::set_current(saved);
 }
 
 fn has_alpha_outside_braces(expr: &str) -> bool {
@@ -2763,26 +2873,28 @@ fn m111_s9_improve_link_hidden_for_english_and_shown_for_other_languages() {
     );
 
     // Shown with translated label, accessible name (Role::Link), and opens the guide URL.
-    for (code, expected_label, expected_a11y) in [
-        (
-            "de",
-            "Diese Übersetzung verbessern",
-            "Diese Übersetzung verbessern, öffnet auf GitHub",
-        ),
-        ("ar", "حسّن هذه الترجمة", "حسّن هذه الترجمة، يفتح على GitHub"),
-    ] {
+    for code in ["de", "ar"] {
         let mut h = TestHarness::new_with_size(Session::blank("Course").course, (1280.0, 1200.0));
         h.editor.set_language(code);
+        i18n::set_current(i18n::I18N.from_code(code).unwrap());
+        let expected_label = i18n::strip_rlm(i18n::t("Improve this translation")).to_owned();
+        let expected_a11y =
+            i18n::strip_rlm(i18n::t("Improve this translation, opens on GitHub")).to_owned();
+        assert_ne!(
+            expected_label, "Improve this translation",
+            "{code}: catalog should translate Improve this translation"
+        );
         h.editor.open_preferences();
         h.idle_frame();
         h.idle_frame();
         let pos = h
-            .find_text_last(expected_label)
+            .find_text_last(&expected_label)
             .unwrap_or_else(|| panic!("{code}: missing {expected_label:?} in Preferences"));
         let has_link_node = h.last_widgets.iter().any(|w| {
             w.role == egui::accesskit::Role::Link
                 && w.label.as_deref().is_some_and(|l| {
-                    l.contains(expected_label) && l.contains(expected_a11y.trim_end())
+                    let l = i18n::strip_rlm(l);
+                    l.contains(&expected_label) && l.contains(expected_a11y.trim_end())
                 })
         });
         assert!(

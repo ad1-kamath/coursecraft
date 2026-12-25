@@ -396,6 +396,9 @@ pub(crate) fn render_trigger_description(
         triggers_state
             .inline_token_rects
             .insert((idx, span.slot_index), first_rect);
+        triggers_state
+            .inline_token_kinds
+            .insert((idx, span.slot_index), span.kind);
 
         if !no_mod_keys {
             continue;

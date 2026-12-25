@@ -3471,8 +3471,8 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
             // Gutter with slide number (vertically centred on the thumbnail)
             let (num_pos, num_align) = if rtl {
                 (
-                    pos2(thumb_rect.max.x + 4.0, thumb_rect.center().y),
-                    Align2::LEFT_CENTER,
+                    pos2(thumb_rect.max.x + GUTTER_WIDTH * 0.5, thumb_rect.center().y),
+                    Align2::CENTER_CENTER,
                 )
             } else {
                 (

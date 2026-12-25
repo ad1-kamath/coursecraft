@@ -444,7 +444,7 @@ fn hunt0210_d_rtl_contextual_tab_click() {
     }
     let widgets = h.last_widgets.clone();
     i18n::set_current(i18n::I18N.from_code("ar").unwrap());
-    let format_lbl = i18n::t("Format").to_owned();
+    let format_lbl = i18n::tc("verb", "Format").to_owned();
     let options_lbl = i18n::t("Options").to_owned();
     i18n::set_current(i18n::Lang::EN);
     let candidates: Vec<_> = widgets

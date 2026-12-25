@@ -1585,6 +1585,10 @@ pub struct TriggersState {
     pub inline_picker: Option<crate::triggers_inline::InlinePickerState>,
     /// Clickable inline value token rects from the last frame (`(trigger_idx, slot_index)`).
     pub inline_token_rects: std::collections::HashMap<(usize, usize), egui::Rect>,
+    /// Semantic identity for each entry in [`Self::inline_token_rects`], so callers match
+    /// tokens by role rather than display order (which changes across translations).
+    pub inline_token_kinds:
+        std::collections::HashMap<(usize, usize), crate::triggers_inline::InlineSlotKind>,
 }
 
 /// Active pointer drag state for reordering triggers in the Triggers list.
@@ -3895,6 +3899,7 @@ pub fn show_triggers_tab(
         editor_ui.triggers.last_display_groups.clear();
         editor_ui.triggers.last_event_headers.clear();
         editor_ui.triggers.inline_token_rects.clear();
+        editor_ui.triggers.inline_token_kinds.clear();
         if editor_ui.trigger_form.is_some() {
             editor_ui.triggers.inline_picker = None;
         }
@@ -4291,8 +4296,27 @@ pub fn show_triggers_tab(
                         + ui.spacing().icon_width
                         + ui.spacing().icon_spacing;
                     let max_menu_w = (panel_width * 0.45).clamp(76.0, 140.0);
-                    let measured_menu_w = text_w(&ui_ctx, active_lbl, body_font) + pad_reserve;
+                    let measured_menu_w =
+                        text_w(&ui_ctx, active_lbl, body_font.clone()) + pad_reserve;
                     let menu_w = measured_menu_w.clamp(68.0, max_menu_w);
+                    let max_label_w = (menu_w - pad_reserve).max(24.0);
+                    let shown_lbl = {
+                        let mut job = egui::text::LayoutJob::simple_singleline(
+                            active_lbl.to_owned(),
+                            body_font,
+                            p.text,
+                        );
+                        job.wrap = egui::text::TextWrapping::truncate_at_width(max_label_w);
+                        let galley = ui.painter().layout_job(job);
+                        if galley.elided {
+                            galley
+                                .rows
+                                .first()
+                                .map_or_else(|| active_lbl.to_owned(), |r| r.text().to_owned())
+                        } else {
+                            active_lbl.to_owned()
+                        }
+                    };
                     let has_clear = !editor_ui.triggers.filter.is_empty();
                     let clear_w = if has_clear {
                         coursecraft_render::CONTROL_COMPACT + item_gap
@@ -4301,7 +4325,7 @@ pub fn show_triggers_tab(
                     };
                     // Account for actual gap + combo box outer width so it keeps right padding.
                     let compact_filter_w =
-                        (panel_width - menu_w - item_gap - clear_w - 4.0).max(56.0);
+                        (panel_width - menu_w - item_gap - clear_w - 6.0).max(56.0);
                     ui.horizontal(|ui| {
                         let hint = tl!("Filter triggers…");
                         ui.add(
@@ -4323,7 +4347,7 @@ pub fn show_triggers_tab(
                         }
                         let combo = egui::ComboBox::from_id_salt("triggers_group_by_menu")
                             .width(menu_w)
-                            .selected_text(active_lbl)
+                            .selected_text(shown_lbl)
                             .show_ui(ui, |ui| {
                                 let is_none = !editor_ui.triggers.group_by_object
                                     && !editor_ui.triggers.group_by_event;

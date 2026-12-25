@@ -236,21 +236,36 @@ pub fn show_variables_tab(
         }
     });
     if !search_fits_same_row {
-        ui.horizontal(|ui| {
-            let state = &mut editor.ui.variables;
-            ui.add_space(4.0);
-            ui.label(coursecraft_render::icon_text(
-                coursecraft_render::Icon::MagnifyingGlass,
-                "",
-            ));
-            let w = (ui.available_width() - 6.0).max(80.0);
-            ui.add(
-                TextEdit::singleline(&mut state.search)
-                    .hint_text(tl!("Search variables"))
-                    .align(crate::i18n::text_edit_align())
-                    .desired_width(w),
-            );
-        });
+        let row_w = ui.available_width().max(80.0);
+        let icon_str = coursecraft_render::icon_text(coursecraft_render::Icon::MagnifyingGlass, "");
+        let icon_w = ui
+            .painter()
+            .layout_no_wrap(
+                icon_str.text().to_owned(),
+                egui::FontId::new(14.0, egui::FontFamily::Name("phosphor".into())),
+                p.text,
+            )
+            .size()
+            .x
+            .max(16.0);
+        let gap = ui.spacing().item_spacing.x;
+        let pad = 6.0;
+        let edit_w = (row_w - icon_w - gap - pad * 2.0).max(60.0);
+        ui.allocate_ui_with_layout(
+            egui::vec2(row_w, coursecraft_render::CONTROL_COMPACT),
+            crate::i18n::row_layout(),
+            |ui| {
+                let state = &mut editor.ui.variables;
+                ui.add_space(pad);
+                ui.label(icon_str);
+                ui.add(
+                    TextEdit::singleline(&mut state.search)
+                        .hint_text(tl!("Search variables"))
+                        .align(crate::i18n::text_edit_align())
+                        .desired_width(edit_w),
+                );
+            },
+        );
     }
     ui.separator();
 
@@ -427,11 +442,16 @@ fn show_course_variables(
                 );
             }
             ValueKind::Number => {
-                ui.add(
-                    DragValue::new(&mut editor.ui.variables.new_val_num)
-                        .speed(1.0)
-                        .prefix(tl!("Value ")),
-                );
+                if crate::i18n::is_rtl() {
+                    ui.label(tl!("Value"));
+                    ui.add(DragValue::new(&mut editor.ui.variables.new_val_num).speed(1.0));
+                } else {
+                    ui.add(
+                        DragValue::new(&mut editor.ui.variables.new_val_num)
+                            .speed(1.0)
+                            .prefix(tl!("Value ")),
+                    );
+                }
             }
             ValueKind::Text => {
                 ui.add(
@@ -530,22 +550,13 @@ fn show_course_variables(
                 return;
             }
 
+            let rtl = crate::i18n::is_rtl();
             egui::Grid::new("variables_grid")
                 .striped(true)
                 .min_col_width(28.0)
                 .spacing([COL_SPACING, 6.0])
                 .show(ui, |ui| {
-                    if cols.actions_first {
-                        ui.label("");
-                    }
-                    ui.label(RichText::new(tl!("Name")).strong());
-                    ui.label(RichText::new(tl!("Type")).strong());
-                    ui.label(RichText::new(tl!("Initial value")).strong());
-                    ui.label(RichText::new(tl!("Uses")).strong())
-                        .on_hover_text(tl!(
-                            "How many triggers, conditions, objects and %references% in text use it"
-                        ));
-                    if !cols.actions_first {
+                    let show_actions_hdr = |ui: &mut Ui| {
                         ui.label(
                             RichText::new(if cols.compact_actions {
                                 ""
@@ -554,6 +565,35 @@ fn show_course_variables(
                             })
                             .strong(),
                         );
+                    };
+                    let show_uses_hdr = |ui: &mut Ui| {
+                        ui.label(RichText::new(tl!("Uses")).strong())
+                            .on_hover_text(tl!(
+                                "How many triggers, conditions, objects and %references% in text use it"
+                            ));
+                    };
+                    if rtl {
+                        if !cols.actions_first {
+                            show_actions_hdr(ui);
+                        }
+                        show_uses_hdr(ui);
+                        ui.label(RichText::new(tl!("Initial value")).strong());
+                        ui.label(RichText::new(tl!("Type")).strong());
+                        ui.label(RichText::new(tl!("Name")).strong());
+                        if cols.actions_first {
+                            ui.label("");
+                        }
+                    } else {
+                        if cols.actions_first {
+                            ui.label("");
+                        }
+                        ui.label(RichText::new(tl!("Name")).strong());
+                        ui.label(RichText::new(tl!("Type")).strong());
+                        ui.label(RichText::new(tl!("Initial value")).strong());
+                        show_uses_hdr(ui);
+                        if !cols.actions_first {
+                            show_actions_hdr(ui);
+                        }
                     }
                     ui.end_row();
 
@@ -575,15 +615,45 @@ fn course_variable_row(
 ) {
     let field_uses = editor.ui.variables.field_uses_of(&var.name);
     let uses = editor.ui.variables.uses_of(&var.name);
+    let rtl = crate::i18n::is_rtl();
 
-    if cols.actions_first {
-        course_variable_actions(ui, actions, &var.name, field_uses, cols);
+    if rtl {
+        if !cols.actions_first {
+            course_variable_actions(ui, actions, &var.name, field_uses, cols);
+        }
+        course_variable_uses_cell(ui, uses, cols);
+        course_variable_initial_cell(editor, ui, actions, var, cols);
+        course_variable_type_cell(ui, actions, var, field_uses, cols);
+        course_variable_name_cell(editor, ui, actions, var, vars, cols);
+        if cols.actions_first {
+            course_variable_actions(ui, actions, &var.name, field_uses, cols);
+        }
+    } else {
+        if cols.actions_first {
+            course_variable_actions(ui, actions, &var.name, field_uses, cols);
+        }
+        course_variable_name_cell(editor, ui, actions, var, vars, cols);
+        course_variable_type_cell(ui, actions, var, field_uses, cols);
+        course_variable_initial_cell(editor, ui, actions, var, cols);
+        course_variable_uses_cell(ui, uses, cols);
+        if !cols.actions_first {
+            course_variable_actions(ui, actions, &var.name, field_uses, cols);
+        }
     }
+}
 
+fn course_variable_name_cell(
+    editor: &mut crate::Editor,
+    ui: &mut Ui,
+    actions: &mut Vec<(&'static str, Json)>,
+    var: &coursecraft_course::VariableDef,
+    vars: &[coursecraft_course::VariableDef],
+    cols: CourseCols,
+) {
     // Name, renamed in place.
     ui.allocate_ui_with_layout(
         egui::vec2(cols.name, coursecraft_render::CONTROL_COMPACT),
-        egui::Layout::left_to_right(egui::Align::Center),
+        crate::i18n::row_layout(),
         |ui| {
             ui.set_max_width(cols.name);
             let renaming_this = editor
@@ -637,7 +707,7 @@ fn course_variable_row(
                 let lbl = ui
                     .allocate_ui_with_layout(
                         egui::vec2(label_w, coursecraft_render::CONTROL_COMPACT),
-                        egui::Layout::left_to_right(egui::Align::Center),
+                        crate::i18n::row_layout(),
                         |ui| {
                             ui.set_max_width(label_w);
                             ui.add(
@@ -665,9 +735,15 @@ fn course_variable_row(
             }
         },
     );
+}
 
-    let state = &mut editor.ui.variables;
-
+fn course_variable_type_cell(
+    ui: &mut Ui,
+    actions: &mut Vec<(&'static str, Json)>,
+    var: &coursecraft_course::VariableDef,
+    field_uses: usize,
+    cols: CourseCols,
+) {
     // Type: changing it is refused while fields depend on it.
     let kind = var.value.kind();
     let mut new_kind = kind;
@@ -690,11 +766,20 @@ fn course_variable_row(
             serde_json::json!({ "name": var.name, "value": default_value(new_kind) }),
         ));
     }
+}
 
+fn course_variable_initial_cell(
+    editor: &mut crate::Editor,
+    ui: &mut Ui,
+    actions: &mut Vec<(&'static str, Json)>,
+    var: &coursecraft_course::VariableDef,
+    cols: CourseCols,
+) {
+    let state = &mut editor.ui.variables;
     // Initial value.
     ui.allocate_ui_with_layout(
         egui::vec2(cols.initial, coursecraft_render::CONTROL_COMPACT),
-        egui::Layout::left_to_right(egui::Align::Center),
+        crate::i18n::row_layout(),
         |ui| {
             ui.set_max_width(cols.initial);
             match &var.value {
@@ -740,18 +825,16 @@ fn course_variable_row(
             }
         },
     );
+}
 
+fn course_variable_uses_cell(ui: &mut Ui, uses: usize, cols: CourseCols) {
     ui.allocate_ui_with_layout(
         egui::vec2(cols.uses, coursecraft_render::CONTROL_COMPACT),
-        egui::Layout::left_to_right(egui::Align::Center),
+        crate::i18n::row_layout(),
         |ui| {
             ui.label(uses.to_string());
         },
     );
-
-    if !cols.actions_first {
-        course_variable_actions(ui, actions, &var.name, field_uses, cols);
-    }
 }
 
 fn course_variable_actions(
@@ -865,20 +948,34 @@ fn show_builtin_variables(editor: &crate::Editor, ui: &mut Ui, p: &coursecraft_r
         .auto_shrink([false, false])
         .show(ui, |ui| {
             let mut rendered = 0usize;
+            let rtl = crate::i18n::is_rtl();
             egui::Grid::new("builtin_variables_grid")
                 .striped(true)
                 .min_col_width(28.0)
                 .spacing([COL_SPACING, 6.0])
                 .show(ui, |ui| {
-                    if cols.copy_first {
-                        ui.label("");
-                    }
-                    ui.label(RichText::new(tl!("Name")).strong());
-                    ui.label(RichText::new(tl!("Type")).strong());
-                    ui.label(RichText::new(tl!("Uses")).strong());
-                    ui.label(RichText::new(tl!("Description")).strong());
-                    if !cols.copy_first {
-                        ui.label("");
+                    if rtl {
+                        if !cols.copy_first {
+                            ui.label("");
+                        }
+                        ui.label(RichText::new(tl!("Description")).strong());
+                        ui.label(RichText::new(tl!("Uses")).strong());
+                        ui.label(RichText::new(tl!("Type")).strong());
+                        ui.label(RichText::new(tl!("Name")).strong());
+                        if cols.copy_first {
+                            ui.label("");
+                        }
+                    } else {
+                        if cols.copy_first {
+                            ui.label("");
+                        }
+                        ui.label(RichText::new(tl!("Name")).strong());
+                        ui.label(RichText::new(tl!("Type")).strong());
+                        ui.label(RichText::new(tl!("Uses")).strong());
+                        ui.label(RichText::new(tl!("Description")).strong());
+                        if !cols.copy_first {
+                            ui.label("");
+                        }
                     }
                     ui.end_row();
                     for group in BuiltinGroup::ALL {
@@ -890,69 +987,113 @@ fn show_builtin_variables(editor: &crate::Editor, ui: &mut Ui, p: &coursecraft_r
                         if members.is_empty() {
                             continue;
                         }
-                        if cols.copy_first {
+                        let show_group_lbl = |ui: &mut Ui| {
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(cols.name, coursecraft_render::CONTROL_COMPACT),
+                                crate::i18n::row_layout(),
+                                |ui| {
+                                    ui.set_max_width(cols.name);
+                                    ui.add(
+                                        egui::Label::new(
+                                            coursecraft_render::caption(tl!(group.label()))
+                                                .color(p.text_secondary),
+                                        )
+                                        .truncate(),
+                                    );
+                                },
+                            );
+                        };
+                        if rtl {
+                            if !cols.copy_first {
+                                ui.label("");
+                            }
                             ui.label("");
+                            ui.label("");
+                            ui.label("");
+                            show_group_lbl(ui);
+                            if cols.copy_first {
+                                ui.label("");
+                            }
+                        } else {
+                            if cols.copy_first {
+                                ui.label("");
+                            }
+                            show_group_lbl(ui);
                         }
-                        ui.allocate_ui_with_layout(
-                            egui::vec2(cols.name, coursecraft_render::CONTROL_COMPACT),
-                            egui::Layout::left_to_right(egui::Align::Center),
-                            |ui| {
-                                ui.set_max_width(cols.name);
-                                ui.add(
-                                    egui::Label::new(
-                                        coursecraft_render::caption(tl!(group.label()))
-                                            .color(p.text_secondary),
-                                    )
-                                    .truncate(),
-                                );
-                            },
-                        );
                         ui.end_row();
                         for b in members {
                             rendered += 1;
-                            if cols.copy_first {
-                                builtin_copy_cell(ui, cols, b.name());
-                            }
-                            ui.allocate_ui_with_layout(
-                                egui::vec2(cols.name, coursecraft_render::CONTROL_COMPACT),
-                                egui::Layout::left_to_right(egui::Align::Center),
-                                |ui| {
-                                    ui.set_max_width(cols.name);
-                                    ui.add(egui::Label::new(b.name()).truncate())
-                                        .on_hover_text(b.name());
-                                },
-                            );
-                            ui.allocate_ui_with_layout(
-                                egui::vec2(cols.kind, coursecraft_render::CONTROL_COMPACT),
-                                egui::Layout::left_to_right(egui::Align::Center),
-                                |ui| {
-                                    ui.label(tl!(value_kind_name(b.kind())));
-                                },
-                            );
-                            ui.allocate_ui_with_layout(
-                                egui::vec2(cols.uses, coursecraft_render::CONTROL_COMPACT),
-                                egui::Layout::left_to_right(egui::Align::Center),
-                                |ui| {
-                                    ui.label(state.uses_of(b.name()).to_string());
-                                },
-                            );
+                            let show_name = |ui: &mut Ui| {
+                                ui.allocate_ui_with_layout(
+                                    egui::vec2(cols.name, coursecraft_render::CONTROL_COMPACT),
+                                    crate::i18n::row_layout(),
+                                    |ui| {
+                                        ui.set_max_width(cols.name);
+                                        ui.add(egui::Label::new(b.name()).truncate())
+                                            .on_hover_text(b.name());
+                                    },
+                                );
+                            };
+                            let show_kind = |ui: &mut Ui| {
+                                ui.allocate_ui_with_layout(
+                                    egui::vec2(cols.kind, coursecraft_render::CONTROL_COMPACT),
+                                    crate::i18n::row_layout(),
+                                    |ui| {
+                                        ui.label(tl!(value_kind_name(b.kind())));
+                                    },
+                                );
+                            };
+                            let show_uses = |ui: &mut Ui| {
+                                ui.allocate_ui_with_layout(
+                                    egui::vec2(cols.uses, coursecraft_render::CONTROL_COMPACT),
+                                    crate::i18n::row_layout(),
+                                    |ui| {
+                                        ui.label(state.uses_of(b.name()).to_string());
+                                    },
+                                );
+                            };
                             let description = tl!(b.description());
-                            ui.allocate_ui_with_layout(
-                                egui::vec2(cols.description, coursecraft_render::CONTROL_COMPACT),
-                                egui::Layout::left_to_right(egui::Align::Center),
-                                |ui| {
-                                    ui.set_max_width(cols.description);
-                                    ui.add(
-                                        egui::Label::new(
-                                            RichText::new(description).color(p.text_secondary),
+                            let show_desc = |ui: &mut Ui| {
+                                ui.allocate_ui_with_layout(
+                                    egui::vec2(
+                                        cols.description,
+                                        coursecraft_render::CONTROL_COMPACT,
+                                    ),
+                                    crate::i18n::row_layout(),
+                                    |ui| {
+                                        ui.set_max_width(cols.description);
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new(description).color(p.text_secondary),
+                                            )
+                                            .truncate(),
                                         )
-                                        .truncate(),
-                                    )
-                                    .on_hover_text(description);
-                                },
-                            );
-                            if !cols.copy_first {
-                                builtin_copy_cell(ui, cols, b.name());
+                                        .on_hover_text(description);
+                                    },
+                                );
+                            };
+                            if rtl {
+                                if !cols.copy_first {
+                                    builtin_copy_cell(ui, cols, b.name());
+                                }
+                                show_desc(ui);
+                                show_uses(ui);
+                                show_kind(ui);
+                                show_name(ui);
+                                if cols.copy_first {
+                                    builtin_copy_cell(ui, cols, b.name());
+                                }
+                            } else {
+                                if cols.copy_first {
+                                    builtin_copy_cell(ui, cols, b.name());
+                                }
+                                show_name(ui);
+                                show_kind(ui);
+                                show_uses(ui);
+                                show_desc(ui);
+                                if !cols.copy_first {
+                                    builtin_copy_cell(ui, cols, b.name());
+                                }
                             }
                             ui.end_row();
                         }

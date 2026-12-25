@@ -5244,8 +5244,6 @@
 	{item} belongs on {target}	{item} относится к {target}
 	{kb} KB	{kb} КБ
 	{kind} (reset to restore)	{kind} (сбросьте для восстановления)
-	{label}\n{extra}	{label}\n{extra}
-	{label}\n{reason}	{label}\n{reason}
 	{label}  ({px} px)	{label}  ({px} px)
 	{label} (Auto)	{label} (Авто)
 	{label} (Hex colour)	{label} (Hex-цвет)
@@ -5254,6 +5252,8 @@
 	{label} options	Параметры: {label}
 	{label} {shown_name}	{label} {shown_name}
 	{label}: {ids}	{label}: {ids}
+	{label}\n{extra}	{label}\n{extra}
+	{label}\n{reason}	{label}\n{reason}
 	{layout} · {mode}	{layout} · {mode}
 	{lead}: a layer is blocking clicks on the slide.	{lead}: слой блокирует нажатия на слайде.
 	{lead}: a layer is hiding the base slide.	{lead}: другой слой скрывает базовый слайд.
@@ -5270,8 +5270,6 @@
 	{master_title} — {layout_title}	{master_title} — {layout_title}
 	{matches} on {slides}	{matches} ({slides})
 	{mb} MB	{mb} МБ
-	{name}\n{help_line}	{name}\n{help_line}
-	{name}\n{reason}	{name}\n{reason}
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (группа кнопок)
@@ -5294,6 +5292,8 @@
 	{name} — bullet {number}	{name} — пункт {number}
 	{name}: correct	{name}: верно
 	{name}: wrong	{name}: неверно
+	{name}\n{help_line}	{name}\n{help_line}
+	{name}\n{reason}	{name}\n{reason}
 	{name}{dirty_marker}	{name}{dirty_marker}
 	{number}.	{number}.
 	{n}	{n}

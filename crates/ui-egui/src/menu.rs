@@ -747,553 +747,13 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
     }
 
     MenuBar::new().ui(ui, |ui| {
-        // 1. File menu (always first, combining shell requests and any File/* commands)
-        ui.menu_button(tl!("File"), |ui| {
-            if menu_button(
-                ui,
-                tl!("New"),
-                Some(shortcut_for_action(ShortcutAction::NewCourse)),
-                true,
-                None,
-            )
-            .clicked()
-            {
-                requests.push(EditorRequest::New);
-                ui.close();
-            }
-
-            let desktop_file_ops = editor.file_ops_available && !cfg!(target_arch = "wasm32");
-
-            if menu_button(
-                ui,
-                crate::tc!("verb", "Open…"),
-                Some(shortcut_for_action(ShortcutAction::OpenCourse)),
-                editor.file_ops_available,
-                Some(tl!(FILE_OPS_DISABLED_MSG)),
-            )
-            .clicked()
-            {
-                requests.push(EditorRequest::Open);
-                ui.close();
-            }
-
-            file_op_item(
-                ui,
-                desktop_file_ops,
-                "Open folder…",
-                "Open a project folder, such as one kept in git",
-                EditorRequest::OpenFolder,
-                requests,
-            );
-
-            if desktop_file_ops {
-                ui.menu_button(tl!("Open recent"), |ui| {
-                    if editor.recent_files.is_empty() {
-                        let p = coursecraft_render::palette(ui.ctx());
-                        ui.label(
-                            coursecraft_render::small(tl!("No recent files"))
-                                .color(p.text_disabled),
-                        );
-                    } else {
-                        for (idx, full_path) in editor.recent_files.iter().enumerate() {
-                            let name = std::path::Path::new(full_path)
-                                .file_name()
-                                .and_then(|n| n.to_str())
-                                .unwrap_or(full_path);
-                            if ui.button(name).on_hover_text(full_path).clicked() {
-                                requests.push(EditorRequest::OpenRecent(idx));
-                                ui.close();
-                            }
-                        }
-                    }
-                });
-            } else {
-                ui.add_enabled(false, Button::new(tl!("Open recent")))
-                    .on_disabled_hover_text(crate::tl!("Recent files are desktop-only"));
-            }
-
-            ui.separator();
-
-            if menu_button(
-                ui,
-                tl!("Save"),
-                Some(shortcut_for_action(ShortcutAction::Save)),
-                editor.file_ops_available,
-                Some(tl!(FILE_OPS_DISABLED_MSG)),
-            )
-            .clicked()
-            {
-                editor.flush_pending_edits();
-                requests.push(EditorRequest::Save);
-                ui.close();
-            }
-
-            if menu_button(
-                ui,
-                tl!("Save as…"),
-                Some(shortcut_for_action(ShortcutAction::SaveAs)),
-                editor.file_ops_available,
-                Some(tl!(FILE_OPS_DISABLED_MSG)),
-            )
-            .clicked()
-            {
-                editor.flush_pending_edits();
-                requests.push(EditorRequest::SaveAs);
-                ui.close();
-            }
-
-            let prev_requests = requests.len();
-            file_op_item(
-                ui,
-                desktop_file_ops,
-                "Save as project folder (for git)…",
-                "Save as a folder of plain files that git can track",
-                EditorRequest::SaveAsFolder,
-                requests,
-            );
-            if requests.len() > prev_requests {
-                editor.flush_pending_edits();
-            }
-
-            let history_ready = desktop_file_ops && editor.ui.versions.has_file;
-            let history = ui.add_enabled(history_ready, Button::new(tl!("Version history…")));
-            let history = if desktop_file_ops {
-                history.on_disabled_hover_text(tl!("Save the course first to start its history."))
-            } else {
-                history.on_disabled_hover_text(tl!(FILE_OPS_DISABLED_MSG))
-            };
-            if history.clicked() {
-                requests.push(EditorRequest::ShowVersionHistory);
-                ui.close();
-            }
-
-            ui.separator();
-
-            if menu_button(
-                ui,
-                tl!("Preferences…"),
-                Some(shortcut_for_action(ShortcutAction::Preferences)),
-                true,
-                None,
-            )
-            .clicked()
-            {
-                editor.open_preferences();
-                ui.close();
-            }
-            if ui.button(tl!("Slide size…")).clicked() {
-                editor.open_slide_size_dialog();
-                ui.close();
-            }
-
-            if ui.button(tl!("Welcome screen")).clicked() {
-                editor.flush_pending_edits();
-                editor.ui.show_welcome = true;
-                // The Start page, not the section of the File page that was open last.
-                editor.ui.file_page.section = crate::file_page::FileSection::Start;
-                ui.close();
-            }
-
-            ui.separator();
-
-            ui.menu_button(tl!("Import"), |ui| {
-                if ui.button(tl!("PowerPoint (.pptx)…")).clicked() {
-                    requests.push(EditorRequest::PickPptx);
-                    ui.close();
-                }
-                if ui.button(tl!("SCORM Package…")).clicked() {
-                    requests.push(EditorRequest::PickScorm);
-                    ui.close();
-                }
-                if ui.button(tl!("Course from document…")).clicked() {
-                    editor.open_document_dialog();
-                    ui.close();
-                }
-                if ui.button(tl!("Slides from outline…")).clicked() {
-                    editor.open_outline_dialog();
-                    ui.close();
-                }
-                if ui
-                    .add_enabled(
-                        desktop_file_ops,
-                        Button::new(crate::tl!("Questions from spreadsheet (CSV)…")),
-                    )
-                    .on_disabled_hover_text(tl!(FILE_OPS_DISABLED_MSG))
-                    .clicked()
-                {
-                    requests.push(EditorRequest::ImportQuestionsCsv);
-                    ui.close();
-                }
-                if ui
-                    .add_enabled(desktop_file_ops, Button::new(tl!("Translation (XLIFF)…")))
-                    .on_disabled_hover_text(tl!(FILE_OPS_DISABLED_MSG))
-                    .clicked()
-                {
-                    requests.push(EditorRequest::ImportTranslation);
-                    ui.close();
-                }
-                if ui
-                    .add_enabled(
-                        desktop_file_ops,
-                        Button::new(crate::tl!("Import feedback…")),
-                    )
-                    .on_disabled_hover_text(tl!(FILE_OPS_DISABLED_MSG))
-                    .clicked()
-                {
-                    requests.push(EditorRequest::ImportFeedbackCsv);
-                    ui.close();
-                }
-                ui.separator();
-                if ui
-                    .add_enabled(desktop_file_ops, Button::new(tl!("Media files…")))
-                    .on_disabled_hover_text(tl!(FILE_OPS_DISABLED_MSG))
-                    .clicked()
-                {
-                    requests.push(EditorRequest::PickMediaFiles);
-                    ui.close();
-                }
-                if ui.button(tl!("Font…")).clicked() {
-                    requests.push(EditorRequest::PickFonts);
-                    ui.close();
-                }
+        if crate::i18n::is_rtl() {
+            ui.with_layout(crate::i18n::row_layout(), |ui| {
+                show_menu_bar_items(editor, ui, &categories, requests, &mut action_to_run);
             });
-
-            ui.menu_button(tl!("Export"), |ui| {
-                if ui.button(tl!("Video (MP4)…")).clicked() {
-                    editor.open_export_dialog();
-                    ui.close();
-                }
-                if ui.button(tl!("PDF for review…")).clicked() {
-                    editor.open_export_review(crate::ReviewFormat::Pdf);
-                    ui.close();
-                }
-                if ui.button(tl!("Word for review…")).clicked() {
-                    editor.open_export_review(crate::ReviewFormat::Word);
-                    ui.close();
-                }
-                if ui
-                    .add_enabled(desktop_file_ops, Button::new(tl!("Translation (XLIFF)…")))
-                    .on_disabled_hover_text(tl!(FILE_OPS_DISABLED_MSG))
-                    .clicked()
-                {
-                    editor.ui.show_export_translation = true;
-                    ui.close();
-                }
-            });
-
-            if ui.button(tl!("Manage fonts…")).clicked() {
-                editor.ui.show_fonts_window = true;
-                ui.close();
-            }
-
-            ui.separator();
-
-            if menu_button(
-                ui,
-                tl!("Publish…"),
-                Some(shortcut_for_action(ShortcutAction::Publish)),
-                editor.file_ops_available,
-                Some(tl!(FILE_OPS_DISABLED_MSG)),
-            )
-            .clicked()
-            {
-                editor.flush_pending_edits();
-                editor.open_publish_dialog();
-                ui.close();
-            }
-
-            ui.separator();
-
-            // Registry items under File/
-            for cmd in registry() {
-                if let Some(sub) = cmd.menu.strip_prefix("File/")
-                    && !sub.starts_with("Import/")
-                {
-                    render_registry_menu_item(
-                        editor,
-                        ui,
-                        cmd,
-                        crate::i18n::tid(cmd.id, sub),
-                        &mut action_to_run,
-                    );
-                }
-            }
-
-            ui.separator();
-            if menu_button(
-                ui,
-                crate::tl!("Close"),
-                Some(shortcut_for_action(ShortcutAction::CloseCourse)),
-                desktop_file_ops && !editor.ui.show_welcome,
-                Some(crate::tl!(
-                    "Close is desktop-only, and needs an open course"
-                )),
-            )
-            .clicked()
-            {
-                editor.flush_pending_edits();
-                requests.push(EditorRequest::Close);
-                ui.close();
-            }
-            if ui
-                .add_enabled(desktop_file_ops, Button::new(crate::tl!("Quit")))
-                .on_disabled_hover_text(crate::tl!(
-                    "Quit is desktop-only — close the browser tab to quit"
-                ))
-                .clicked()
-            {
-                editor.flush_pending_edits();
-                requests.push(EditorRequest::Quit);
-                ui.close();
-            }
-        });
-
-        // 2. Other categories from the registry. Insert lives on the ribbon's
-        // Insert and Slides tabs while the ribbon is on.
-        for category in categories {
-            if category == "File" || (category == "Insert" && editor.ui.ribbon.visible) {
-                continue;
-            }
-            if category == "Edit" {
-                ui.menu_button(tl!("Edit"), |ui| {
-                    show_edit_menu(editor, ui, &mut action_to_run);
-                });
-                continue;
-            }
-            ui.menu_button(tl!(category), |ui| {
-                render_category_menu_items(editor, ui, category, &mut action_to_run, requests);
-            });
+        } else {
+            show_menu_bar_items(editor, ui, &categories, requests, &mut action_to_run);
         }
-
-        // Slide menu
-        ui.menu_button(tl!("Slide"), |ui| {
-            if ui.button(tl!("Slide size…")).clicked() {
-                editor.open_slide_size_dialog();
-                ui.close();
-            }
-        });
-
-        // View menu (Theme preference selection)
-        ui.menu_button(tl!("View"), |ui| {
-            let mut masters_on = editor.ui.master_view;
-            if ui.checkbox(&mut masters_on, tl!("Slide masters")).changed() {
-                editor.toggle_master_view();
-                ui.close();
-            }
-            ui.checkbox(&mut editor.ui.show_media_library, tl!("Media library"));
-            ui.checkbox(&mut editor.ui.ribbon.visible, tl!("Ribbon"))
-                .on_hover_text(tl!(
-                    "Commands in tabs above the slide. Off shows the older toolbar."
-                ));
-            ui.checkbox(&mut editor.ui.dock.enabled, tl!("Docked Panels"))
-                .on_hover_text(tl!(
-                    "Move, tab, float and close the panels. Off keeps them fixed."
-                ));
-            panels_menu(editor, ui);
-            if menu_button(
-                ui,
-                tl!("Course map"),
-                Some(shortcut_for_action(ShortcutAction::CourseMap)),
-                !editor.ui.master_view,
-                Some(tl!("Not available in slide masters")),
-            )
-            .clicked()
-            {
-                editor.flush_pending_edits();
-                editor.ui.story_view = !editor.ui.story_view;
-                ui.close();
-            }
-            ui.separator();
-            if menu_button(
-                ui,
-                tl!("Zoom to fit"),
-                Some(shortcut_for_action(ShortcutAction::ZoomFit)),
-                true,
-                None,
-            )
-            .clicked()
-            {
-                editor.ui.zoom = crate::ZoomLevel::Fit;
-                ui.close();
-            }
-            if menu_button(
-                ui,
-                tl!("Zoom in"),
-                Some(shortcut_for_action(ShortcutAction::ZoomIn)),
-                true,
-                None,
-            )
-            .clicked()
-            {
-                editor.zoom_in();
-                ui.close();
-            }
-            if menu_button(
-                ui,
-                tl!("Zoom out"),
-                Some(shortcut_for_action(ShortcutAction::ZoomOut)),
-                true,
-                None,
-            )
-            .clicked()
-            {
-                editor.zoom_out();
-                ui.close();
-            }
-            ui.separator();
-            ui.menu_button(tl!("Theme"), |ui| {
-                let current = editor.theme_pref;
-                for (pref, label) in [
-                    (coursecraft_render::ThemePref::Dark, "Dark"),
-                    (coursecraft_render::ThemePref::Light, "Light"),
-                    (coursecraft_render::ThemePref::System, "Match system"),
-                ] {
-                    let loc = if label == "Light" {
-                        crate::tc!("theme", "Light")
-                    } else {
-                        tl!(label)
-                    };
-                    if ui.radio(current == pref, loc).clicked() {
-                        editor.theme_pref = pref;
-                        requests.push(EditorRequest::SetTheme(pref));
-                        ui.close();
-                    }
-                }
-            });
-            ui.separator();
-            ui.checkbox(&mut editor.ui.snap_to_guides, tl!("Snap to guides"));
-            let mut flow_arrows = editor.ui.prefs.flow_arrows;
-            if ui
-                .checkbox(&mut flow_arrows, crate::tl!("Flow arrows"))
-                .changed()
-            {
-                editor.set_flow_arrows(flow_arrows);
-                requests.push(EditorRequest::SetFlowArrows(flow_arrows));
-            }
-            let mut show_off_slide = editor.ui.prefs.show_off_slide_objects;
-            if ui
-                .checkbox(
-                    &mut show_off_slide,
-                    crate::tl!("Show objects off the slide"),
-                )
-                .changed()
-            {
-                editor.set_show_off_slide_objects(show_off_slide);
-            }
-            ui.separator();
-            let mut show_rulers = editor.session.course.editor.show_rulers;
-            if ui.checkbox(&mut show_rulers, tl!("Rulers")).changed() {
-                editor.run(
-                    "view.set",
-                    serde_json::json!({ "show_rulers": show_rulers }),
-                );
-            }
-            let mut show_grid = editor.session.course.editor.show_grid;
-            if ui.checkbox(&mut show_grid, tl!("Grid")).changed() {
-                editor.run("view.set", serde_json::json!({ "show_grid": show_grid }));
-            }
-            let mut snap_to_grid = editor.session.course.editor.snap_to_grid;
-            if ui
-                .checkbox(&mut snap_to_grid, tl!("Snap to grid"))
-                .changed()
-            {
-                editor.run(
-                    "view.set",
-                    serde_json::json!({ "snap_to_grid": snap_to_grid }),
-                );
-            }
-            let mut show_guides = editor.session.course.editor.show_guides;
-            if ui.checkbox(&mut show_guides, tl!("Guides")).changed() {
-                editor.run(
-                    "view.set",
-                    serde_json::json!({ "show_guides": show_guides }),
-                );
-            }
-            ui.separator();
-            let (hidden_ids, locked_ids) =
-                crate::timeline::hidden_and_locked_ids(&editor.session.course, &editor.selection);
-            if ui
-                .add_enabled(
-                    !hidden_ids.is_empty(),
-                    Button::new(tl!("Show all hidden objects")),
-                )
-                .on_disabled_hover_text(tl!("No hidden objects on this slide"))
-                .clicked()
-            {
-                let slide_id = editor.selection.slide.clone();
-                editor.run(
-                    "object.hide_in_editor",
-                    serde_json::json!({
-                        "slide": slide_id,
-                        "objects": hidden_ids,
-                        "hidden": false,
-                    }),
-                );
-                ui.close();
-            }
-            if ui
-                .add_enabled(
-                    !locked_ids.is_empty(),
-                    Button::new(tl!("Unlock all objects")),
-                )
-                .on_disabled_hover_text(tl!("No locked objects on this slide"))
-                .clicked()
-            {
-                let slide_id = editor.selection.slide.clone();
-                editor.run(
-                    "object.lock",
-                    serde_json::json!({
-                        "slide": slide_id,
-                        "objects": locked_ids,
-                        "locked": false,
-                    }),
-                );
-                ui.close();
-            }
-        });
-
-        // 3. Preview menu
-        ui.menu_button(tl!("Preview"), |ui| {
-            show_preview_menu_items(editor, ui, requests);
-        });
-
-        // 4. Help menu
-        ui.menu_button(tl!("Help"), |ui| {
-            if menu_button(
-                ui,
-                tl!("Keyboard shortcuts"),
-                Some(shortcut_for_action(ShortcutAction::KeyboardShortcuts)),
-                true,
-                None,
-            )
-            .clicked()
-            {
-                editor.ui.show_shortcuts_dialog = true;
-                ui.close();
-            }
-            if editor.automation_available {
-                ui.separator();
-                let mut enabled = editor.automation_enabled;
-                if ui.checkbox(&mut enabled, tl!("Allow automation")).changed() {
-                    editor.automation_enabled = enabled;
-                    requests.push(EditorRequest::SetAutomation(enabled));
-                }
-            }
-            ui.separator();
-            if ui
-                .add_enabled(
-                    editor.automation_available,
-                    Button::new(crate::tl!("Connect an AI agent…")),
-                )
-                .on_disabled_hover_text(crate::tl!("AI agent connection is desktop-only"))
-                .clicked()
-            {
-                editor.open_agent_settings();
-                ui.close();
-            }
-            ui.separator();
-            show_project_help_items(editor, ui, requests);
-        });
     });
 
     if let Some((cmd, params)) = action_to_run {
@@ -1304,6 +764,562 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
             editor.run(cmd, params);
         }
     }
+}
+
+#[allow(clippy::cognitive_complexity)]
+fn show_menu_bar_items(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    categories: &[&'static str],
+    requests: &mut Vec<EditorRequest>,
+    action_to_run: &mut Option<(&'static str, Json)>,
+) {
+    // 1. File menu (always first, combining shell requests and any File/* commands)
+    ui.menu_button(tl!("File"), |ui| {
+        if menu_button(
+            ui,
+            tl!("New"),
+            Some(shortcut_for_action(ShortcutAction::NewCourse)),
+            true,
+            None,
+        )
+        .clicked()
+        {
+            requests.push(EditorRequest::New);
+            ui.close();
+        }
+
+        let desktop_file_ops = editor.file_ops_available && !cfg!(target_arch = "wasm32");
+
+        if menu_button(
+            ui,
+            crate::tc!("verb", "Open…"),
+            Some(shortcut_for_action(ShortcutAction::OpenCourse)),
+            editor.file_ops_available,
+            Some(tl!(FILE_OPS_DISABLED_MSG)),
+        )
+        .clicked()
+        {
+            requests.push(EditorRequest::Open);
+            ui.close();
+        }
+
+        file_op_item(
+            ui,
+            desktop_file_ops,
+            "Open folder…",
+            "Open a project folder, such as one kept in git",
+            EditorRequest::OpenFolder,
+            requests,
+        );
+
+        if desktop_file_ops {
+            ui.menu_button(tl!("Open recent"), |ui| {
+                if editor.recent_files.is_empty() {
+                    let p = coursecraft_render::palette(ui.ctx());
+                    ui.label(
+                        coursecraft_render::small(tl!("No recent files")).color(p.text_disabled),
+                    );
+                } else {
+                    for (idx, full_path) in editor.recent_files.iter().enumerate() {
+                        let name = std::path::Path::new(full_path)
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or(full_path);
+                        if ui.button(name).on_hover_text(full_path).clicked() {
+                            requests.push(EditorRequest::OpenRecent(idx));
+                            ui.close();
+                        }
+                    }
+                }
+            });
+        } else {
+            ui.add_enabled(false, Button::new(tl!("Open recent")))
+                .on_disabled_hover_text(crate::tl!("Recent files are desktop-only"));
+        }
+
+        ui.separator();
+
+        if menu_button(
+            ui,
+            tl!("Save"),
+            Some(shortcut_for_action(ShortcutAction::Save)),
+            editor.file_ops_available,
+            Some(tl!(FILE_OPS_DISABLED_MSG)),
+        )
+        .clicked()
+        {
+            editor.flush_pending_edits();
+            requests.push(EditorRequest::Save);
+            ui.close();
+        }
+
+        if menu_button(
+            ui,
+            tl!("Save as…"),
+            Some(shortcut_for_action(ShortcutAction::SaveAs)),
+            editor.file_ops_available,
+            Some(tl!(FILE_OPS_DISABLED_MSG)),
+        )
+        .clicked()
+        {
+            editor.flush_pending_edits();
+            requests.push(EditorRequest::SaveAs);
+            ui.close();
+        }
+
+        let prev_requests = requests.len();
+        file_op_item(
+            ui,
+            desktop_file_ops,
+            "Save as project folder (for git)…",
+            "Save as a folder of plain files that git can track",
+            EditorRequest::SaveAsFolder,
+            requests,
+        );
+        if requests.len() > prev_requests {
+            editor.flush_pending_edits();
+        }
+
+        let history_ready = desktop_file_ops && editor.ui.versions.has_file;
+        let history = ui.add_enabled(history_ready, Button::new(tl!("Version history…")));
+        let history = if desktop_file_ops {
+            history.on_disabled_hover_text(tl!("Save the course first to start its history."))
+        } else {
+            history.on_disabled_hover_text(tl!(FILE_OPS_DISABLED_MSG))
+        };
+        if history.clicked() {
+            requests.push(EditorRequest::ShowVersionHistory);
+            ui.close();
+        }
+
+        ui.separator();
+
+        if menu_button(
+            ui,
+            tl!("Preferences…"),
+            Some(shortcut_for_action(ShortcutAction::Preferences)),
+            true,
+            None,
+        )
+        .clicked()
+        {
+            editor.open_preferences();
+            ui.close();
+        }
+        if ui.button(tl!("Slide size…")).clicked() {
+            editor.open_slide_size_dialog();
+            ui.close();
+        }
+
+        if ui.button(tl!("Welcome screen")).clicked() {
+            editor.flush_pending_edits();
+            editor.ui.show_welcome = true;
+            // The Start page, not the section of the File page that was open last.
+            editor.ui.file_page.section = crate::file_page::FileSection::Start;
+            ui.close();
+        }
+
+        ui.separator();
+
+        ui.menu_button(tl!("Import"), |ui| {
+            if ui.button(tl!("PowerPoint (.pptx)…")).clicked() {
+                requests.push(EditorRequest::PickPptx);
+                ui.close();
+            }
+            if ui.button(tl!("SCORM Package…")).clicked() {
+                requests.push(EditorRequest::PickScorm);
+                ui.close();
+            }
+            if ui.button(tl!("Course from document…")).clicked() {
+                editor.open_document_dialog();
+                ui.close();
+            }
+            if ui.button(tl!("Slides from outline…")).clicked() {
+                editor.open_outline_dialog();
+                ui.close();
+            }
+            if ui
+                .add_enabled(
+                    desktop_file_ops,
+                    Button::new(crate::tl!("Questions from spreadsheet (CSV)…")),
+                )
+                .on_disabled_hover_text(tl!(FILE_OPS_DISABLED_MSG))
+                .clicked()
+            {
+                requests.push(EditorRequest::ImportQuestionsCsv);
+                ui.close();
+            }
+            if ui
+                .add_enabled(desktop_file_ops, Button::new(tl!("Translation (XLIFF)…")))
+                .on_disabled_hover_text(tl!(FILE_OPS_DISABLED_MSG))
+                .clicked()
+            {
+                requests.push(EditorRequest::ImportTranslation);
+                ui.close();
+            }
+            if ui
+                .add_enabled(
+                    desktop_file_ops,
+                    Button::new(crate::tl!("Import feedback…")),
+                )
+                .on_disabled_hover_text(tl!(FILE_OPS_DISABLED_MSG))
+                .clicked()
+            {
+                requests.push(EditorRequest::ImportFeedbackCsv);
+                ui.close();
+            }
+            ui.separator();
+            if ui
+                .add_enabled(desktop_file_ops, Button::new(tl!("Media files…")))
+                .on_disabled_hover_text(tl!(FILE_OPS_DISABLED_MSG))
+                .clicked()
+            {
+                requests.push(EditorRequest::PickMediaFiles);
+                ui.close();
+            }
+            if ui.button(tl!("Font…")).clicked() {
+                requests.push(EditorRequest::PickFonts);
+                ui.close();
+            }
+        });
+
+        ui.menu_button(tl!("Export"), |ui| {
+            if ui.button(tl!("Video (MP4)…")).clicked() {
+                editor.open_export_dialog();
+                ui.close();
+            }
+            if ui.button(tl!("PDF for review…")).clicked() {
+                editor.open_export_review(crate::ReviewFormat::Pdf);
+                ui.close();
+            }
+            if ui.button(tl!("Word for review…")).clicked() {
+                editor.open_export_review(crate::ReviewFormat::Word);
+                ui.close();
+            }
+            if ui
+                .add_enabled(desktop_file_ops, Button::new(tl!("Translation (XLIFF)…")))
+                .on_disabled_hover_text(tl!(FILE_OPS_DISABLED_MSG))
+                .clicked()
+            {
+                editor.ui.show_export_translation = true;
+                ui.close();
+            }
+        });
+
+        if ui.button(tl!("Manage fonts…")).clicked() {
+            editor.ui.show_fonts_window = true;
+            ui.close();
+        }
+
+        ui.separator();
+
+        if menu_button(
+            ui,
+            tl!("Publish…"),
+            Some(shortcut_for_action(ShortcutAction::Publish)),
+            editor.file_ops_available,
+            Some(tl!(FILE_OPS_DISABLED_MSG)),
+        )
+        .clicked()
+        {
+            editor.flush_pending_edits();
+            editor.open_publish_dialog();
+            ui.close();
+        }
+
+        ui.separator();
+
+        // Registry items under File/
+        for cmd in registry() {
+            if let Some(sub) = cmd.menu.strip_prefix("File/")
+                && !sub.starts_with("Import/")
+            {
+                render_registry_menu_item(
+                    editor,
+                    ui,
+                    cmd,
+                    crate::i18n::tid(cmd.id, sub),
+                    action_to_run,
+                );
+            }
+        }
+
+        ui.separator();
+        if menu_button(
+            ui,
+            crate::tl!("Close"),
+            Some(shortcut_for_action(ShortcutAction::CloseCourse)),
+            desktop_file_ops && !editor.ui.show_welcome,
+            Some(crate::tl!(
+                "Close is desktop-only, and needs an open course"
+            )),
+        )
+        .clicked()
+        {
+            editor.flush_pending_edits();
+            requests.push(EditorRequest::Close);
+            ui.close();
+        }
+        if ui
+            .add_enabled(desktop_file_ops, Button::new(crate::tl!("Quit")))
+            .on_disabled_hover_text(crate::tl!(
+                "Quit is desktop-only — close the browser tab to quit"
+            ))
+            .clicked()
+        {
+            editor.flush_pending_edits();
+            requests.push(EditorRequest::Quit);
+            ui.close();
+        }
+    });
+
+    // 2. Other categories from the registry. Insert lives on the ribbon's
+    // Insert and Slides tabs while the ribbon is on.
+    for &category in categories {
+        if category == "File" || (category == "Insert" && editor.ui.ribbon.visible) {
+            continue;
+        }
+        if category == "Edit" {
+            ui.menu_button(tl!("Edit"), |ui| {
+                show_edit_menu(editor, ui, action_to_run);
+            });
+            continue;
+        }
+        ui.menu_button(tl!(category), |ui| {
+            render_category_menu_items(editor, ui, category, action_to_run, requests);
+        });
+    }
+
+    // Slide menu
+    ui.menu_button(tl!("Slide"), |ui| {
+        if ui.button(tl!("Slide size…")).clicked() {
+            editor.open_slide_size_dialog();
+            ui.close();
+        }
+    });
+
+    // View menu (Theme preference selection)
+    ui.menu_button(tl!("View"), |ui| {
+        let mut masters_on = editor.ui.master_view;
+        if ui.checkbox(&mut masters_on, tl!("Slide masters")).changed() {
+            editor.toggle_master_view();
+            ui.close();
+        }
+        ui.checkbox(&mut editor.ui.show_media_library, tl!("Media library"));
+        ui.checkbox(&mut editor.ui.ribbon.visible, tl!("Ribbon"))
+            .on_hover_text(tl!(
+                "Commands in tabs above the slide. Off shows the older toolbar."
+            ));
+        ui.checkbox(&mut editor.ui.dock.enabled, tl!("Docked Panels"))
+            .on_hover_text(tl!(
+                "Move, tab, float and close the panels. Off keeps them fixed."
+            ));
+        panels_menu(editor, ui);
+        if menu_button(
+            ui,
+            tl!("Course map"),
+            Some(shortcut_for_action(ShortcutAction::CourseMap)),
+            !editor.ui.master_view,
+            Some(tl!("Not available in slide masters")),
+        )
+        .clicked()
+        {
+            editor.flush_pending_edits();
+            editor.ui.story_view = !editor.ui.story_view;
+            ui.close();
+        }
+        ui.separator();
+        if menu_button(
+            ui,
+            tl!("Zoom to fit"),
+            Some(shortcut_for_action(ShortcutAction::ZoomFit)),
+            true,
+            None,
+        )
+        .clicked()
+        {
+            editor.ui.zoom = crate::ZoomLevel::Fit;
+            ui.close();
+        }
+        if menu_button(
+            ui,
+            tl!("Zoom in"),
+            Some(shortcut_for_action(ShortcutAction::ZoomIn)),
+            true,
+            None,
+        )
+        .clicked()
+        {
+            editor.zoom_in();
+            ui.close();
+        }
+        if menu_button(
+            ui,
+            tl!("Zoom out"),
+            Some(shortcut_for_action(ShortcutAction::ZoomOut)),
+            true,
+            None,
+        )
+        .clicked()
+        {
+            editor.zoom_out();
+            ui.close();
+        }
+        ui.separator();
+        ui.menu_button(tl!("Theme"), |ui| {
+            let current = editor.theme_pref;
+            for (pref, label) in [
+                (coursecraft_render::ThemePref::Dark, "Dark"),
+                (coursecraft_render::ThemePref::Light, "Light"),
+                (coursecraft_render::ThemePref::System, "Match system"),
+            ] {
+                let loc = if label == "Light" {
+                    crate::tc!("theme", "Light")
+                } else {
+                    tl!(label)
+                };
+                if ui.radio(current == pref, loc).clicked() {
+                    editor.theme_pref = pref;
+                    requests.push(EditorRequest::SetTheme(pref));
+                    ui.close();
+                }
+            }
+        });
+        ui.separator();
+        ui.checkbox(&mut editor.ui.snap_to_guides, tl!("Snap to guides"));
+        let mut flow_arrows = editor.ui.prefs.flow_arrows;
+        if ui
+            .checkbox(&mut flow_arrows, crate::tl!("Flow arrows"))
+            .changed()
+        {
+            editor.set_flow_arrows(flow_arrows);
+            requests.push(EditorRequest::SetFlowArrows(flow_arrows));
+        }
+        let mut show_off_slide = editor.ui.prefs.show_off_slide_objects;
+        if ui
+            .checkbox(
+                &mut show_off_slide,
+                crate::tl!("Show objects off the slide"),
+            )
+            .changed()
+        {
+            editor.set_show_off_slide_objects(show_off_slide);
+        }
+        ui.separator();
+        let mut show_rulers = editor.session.course.editor.show_rulers;
+        if ui.checkbox(&mut show_rulers, tl!("Rulers")).changed() {
+            editor.run(
+                "view.set",
+                serde_json::json!({ "show_rulers": show_rulers }),
+            );
+        }
+        let mut show_grid = editor.session.course.editor.show_grid;
+        if ui.checkbox(&mut show_grid, tl!("Grid")).changed() {
+            editor.run("view.set", serde_json::json!({ "show_grid": show_grid }));
+        }
+        let mut snap_to_grid = editor.session.course.editor.snap_to_grid;
+        if ui
+            .checkbox(&mut snap_to_grid, tl!("Snap to grid"))
+            .changed()
+        {
+            editor.run(
+                "view.set",
+                serde_json::json!({ "snap_to_grid": snap_to_grid }),
+            );
+        }
+        let mut show_guides = editor.session.course.editor.show_guides;
+        if ui.checkbox(&mut show_guides, tl!("Guides")).changed() {
+            editor.run(
+                "view.set",
+                serde_json::json!({ "show_guides": show_guides }),
+            );
+        }
+        ui.separator();
+        let (hidden_ids, locked_ids) =
+            crate::timeline::hidden_and_locked_ids(&editor.session.course, &editor.selection);
+        if ui
+            .add_enabled(
+                !hidden_ids.is_empty(),
+                Button::new(tl!("Show all hidden objects")),
+            )
+            .on_disabled_hover_text(tl!("No hidden objects on this slide"))
+            .clicked()
+        {
+            let slide_id = editor.selection.slide.clone();
+            editor.run(
+                "object.hide_in_editor",
+                serde_json::json!({
+                    "slide": slide_id,
+                    "objects": hidden_ids,
+                    "hidden": false,
+                }),
+            );
+            ui.close();
+        }
+        if ui
+            .add_enabled(
+                !locked_ids.is_empty(),
+                Button::new(tl!("Unlock all objects")),
+            )
+            .on_disabled_hover_text(tl!("No locked objects on this slide"))
+            .clicked()
+        {
+            let slide_id = editor.selection.slide.clone();
+            editor.run(
+                "object.lock",
+                serde_json::json!({
+                    "slide": slide_id,
+                    "objects": locked_ids,
+                    "locked": false,
+                }),
+            );
+            ui.close();
+        }
+    });
+
+    // 3. Preview menu
+    ui.menu_button(tl!("Preview"), |ui| {
+        show_preview_menu_items(editor, ui, requests);
+    });
+
+    // 4. Help menu
+    ui.menu_button(tl!("Help"), |ui| {
+        if menu_button(
+            ui,
+            tl!("Keyboard shortcuts"),
+            Some(shortcut_for_action(ShortcutAction::KeyboardShortcuts)),
+            true,
+            None,
+        )
+        .clicked()
+        {
+            editor.ui.show_shortcuts_dialog = true;
+            ui.close();
+        }
+        if editor.automation_available {
+            ui.separator();
+            let mut enabled = editor.automation_enabled;
+            if ui.checkbox(&mut enabled, tl!("Allow automation")).changed() {
+                editor.automation_enabled = enabled;
+                requests.push(EditorRequest::SetAutomation(enabled));
+            }
+        }
+        ui.separator();
+        if ui
+            .add_enabled(
+                editor.automation_available,
+                Button::new(crate::tl!("Connect an AI agent…")),
+            )
+            .on_disabled_hover_text(crate::tl!("AI agent connection is desktop-only"))
+            .clicked()
+        {
+            editor.open_agent_settings();
+            ui.close();
+        }
+        ui.separator();
+        show_project_help_items(editor, ui, requests);
+    });
 }
 
 /// View › Panels: show or hide each docked panel, and reset the arrangement.

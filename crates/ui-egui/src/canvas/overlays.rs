@@ -130,7 +130,7 @@ pub(super) fn show_layer_bar(editor: &mut Editor, ui: &mut Ui) {
         ))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            ui.horizontal_wrapped(|pills_ui| {
+            let render_pills = |pills_ui: &mut Ui| {
                 pills_ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
 
                 let is_base = editor.selection.layer.is_none();
@@ -179,7 +179,15 @@ pub(super) fn show_layer_bar(editor: &mut Editor, ui: &mut Ui) {
                         }
                     }
                 }
-            });
+            };
+            if crate::i18n::is_rtl() {
+                ui.with_layout(
+                    egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true),
+                    render_pills,
+                );
+            } else {
+                ui.horizontal_wrapped(render_pills);
+            }
         });
 
     let rect = frame_resp.response.rect;

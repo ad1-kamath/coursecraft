@@ -1195,8 +1195,18 @@ fn render_timeline_header(
                 }
             }
 
-            if ui.available_width() >= 60.0 {
-                ui.label(coursecraft_render::caption(tl!("Duration")).color(p.text_secondary));
+            let dur_label = tl!("Duration");
+            let dur_w = ui
+                .painter()
+                .layout_no_wrap(
+                    dur_label.to_owned(),
+                    egui::FontId::proportional(coursecraft_render::SIZE_CAPTION),
+                    p.text_secondary,
+                )
+                .size()
+                .x;
+            if ui.available_width() >= dur_w + 10.0 {
+                ui.label(coursecraft_render::caption(dur_label).color(p.text_secondary));
             }
         });
     });
@@ -2749,20 +2759,24 @@ fn render_object_rows(
         } else {
             p.text_secondary
         };
+        let row_pad_x = if crate::i18n::is_rtl() { 8.0 } else { 0.0 };
         let mut text_x = if indented {
             // Members sit under their group's folder row.
             header_row_rect.min.x + GROUP_INDENT
         } else if group.is_some() {
             painter.text(
-                pos2(header_row_rect.min.x, header_row_rect.center().y),
+                pos2(
+                    header_row_rect.min.x + row_pad_x,
+                    header_row_rect.center().y,
+                ),
                 Align2::LEFT_CENTER,
                 coursecraft_render::Icon::Stack.codepoint().to_string(),
                 FontId::new(12.0, egui::FontFamily::Name("phosphor".into())),
                 p.text_tertiary,
             );
-            header_row_rect.min.x + 16.0
+            header_row_rect.min.x + row_pad_x + 16.0
         } else {
-            header_row_rect.min.x
+            header_row_rect.min.x + row_pad_x
         };
         if object.by_paragraph_entrance && !object.bullet_previews.is_empty() {
             let toggle = Rect::from_center_size(

@@ -5244,8 +5244,6 @@
 	{item} belongs on {target}	{item} {target} 'ਤੇ ਆਉਂਦਾ ਹੈ
 	{kb} KB	{kb} KB
 	{kind} (reset to restore)	{kind} (ਮੁੜ ਲਿਆਉਣ ਲਈ ਰੀਸੈੱਟ ਕਰੋ)
-	{label}\n{extra}	{label}\n{extra}
-	{label}\n{reason}	{label}\n{reason}
 	{label}  ({px} px)	{label}  ({px} px)
 	{label} (Auto)	{label} (ਆਟੋ)
 	{label} (Hex colour)	{label} (ਹੈਕਸ ਰੰਗ)
@@ -5254,6 +5252,8 @@
 	{label} options	{label} ਆਪਸ਼ਨ
 	{label} {shown_name}	{label} {shown_name}
 	{label}: {ids}	{label}: {ids}
+	{label}\n{extra}	{label}\n{extra}
+	{label}\n{reason}	{label}\n{reason}
 	{layout} · {mode}	{layout} · {mode}
 	{lead}: a layer is blocking clicks on the slide.	{lead}: ਇੱਕ ਲੇਅਰ ਸਲਾਈਡ 'ਤੇ ਕਲਿੱਕ ਰੋਕ ਰਹੀ ਹੈ।
 	{lead}: a layer is hiding the base slide.	{lead}: ਇੱਕ ਲੇਅਰ ਬੇਸ ਸਲਾਈਡ ਨੂੰ ਲੁਕਾ ਰਹੀ ਹੈ।
@@ -5270,8 +5270,6 @@
 	{master_title} — {layout_title}	{master_title} — {layout_title}
 	{matches} on {slides}	{slides} 'ਤੇ {matches}
 	{mb} MB	{mb} MB
-	{name}\n{help_line}	{name}\n{help_line}
-	{name}\n{reason}	{name}\n{reason}
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (ਬਟਨ ਗਰੁੱਪ)
@@ -5294,6 +5292,8 @@
 	{name} — bullet {number}	{name} — ਬੁਲੇਟ {number}
 	{name}: correct	{name}: ਸਹੀ
 	{name}: wrong	{name}: ਗਲਤ
+	{name}\n{help_line}	{name}\n{help_line}
+	{name}\n{reason}	{name}\n{reason}
 	{name}{dirty_marker}	{name}{dirty_marker}
 	{number}.	{number}.
 	{n}	{n}

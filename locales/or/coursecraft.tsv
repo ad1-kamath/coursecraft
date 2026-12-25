@@ -5244,8 +5244,6 @@
 	{item} belongs on {target}	{item} ର ସ୍ଥାନ {target} ଉପରେ
 	{kb} KB	{kb} KB
 	{kind} (reset to restore)	{kind} (ରିଷ୍ଟୋର କରିବାକୁ ରିସେଟ କରନ୍ତୁ)
-	{label}\n{extra}	{label}\n{extra}
-	{label}\n{reason}	{label}\n{reason}
 	{label}  ({px} px)	{label}  ({px} px)
 	{label} (Auto)	{label} (ସ୍ୱୟଂଚାଳିତ)
 	{label} (Hex colour)	{label} (Hex ରଙ୍ଗ)
@@ -5254,6 +5252,8 @@
 	{label} options	{label} ବିକଳ୍ପ
 	{label} {shown_name}	{label} {shown_name}
 	{label}: {ids}	{label}: {ids}
+	{label}\n{extra}	{label}\n{extra}
+	{label}\n{reason}	{label}\n{reason}
 	{layout} · {mode}	{layout} · {mode}
 	{lead}: a layer is blocking clicks on the slide.	{lead}: ଏକ ଲେୟାର ସ୍ଲାଇଡରେ କ୍ଲିକ ବ୍ଲକ କରୁଛି।
 	{lead}: a layer is hiding the base slide.	{lead}: ଏକ ଲେୟାର ବେସ ସ୍ଲାଇଡକୁ ଲୁଚାଉଛି।
@@ -5270,8 +5270,6 @@
 	{master_title} — {layout_title}	{master_title} — {layout_title}
 	{matches} on {slides}	{slides}ରେ {matches}
 	{mb} MB	{mb} MB
-	{name}\n{help_line}	{name}\n{help_line}
-	{name}\n{reason}	{name}\n{reason}
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (ବଟନ ଗ୍ରୁପ)
@@ -5294,6 +5292,8 @@
 	{name} — bullet {number}	{name} — ବୁଲେଟ {number}
 	{name}: correct	{name}: ସଠିକ
 	{name}: wrong	{name}: ଭୁଲ
+	{name}\n{help_line}	{name}\n{help_line}
+	{name}\n{reason}	{name}\n{reason}
 	{name}{dirty_marker}	{name}{dirty_marker}
 	{number}.	{number}.
 	{n}	{n}

@@ -2919,7 +2919,7 @@
 	Panel	パネル
 	Panel layout updated to the new arrangement. View › Reset Panel Layout restores it any time.	パネルレイアウトを新しい配置に更新しました。「表示 › パネルレイアウトをリセット」でいつでも元に戻せます。
 	Panels	パネル
-	Paragraph	段落記号
+	Paragraph	段落
 	Paragraph start times	段落の開始時間
 	Paragraph {number} start time (seconds)	段落 {number} の開始時間（秒）
 	Parakeet TDT 0.6B v2	Parakeet TDT 0.6B v2
@@ -5244,8 +5244,6 @@
 	{item} belongs on {target}	{item} → {target}
 	{kb} KB	{kb} KB
 	{kind} (reset to restore)	{kind}（リセットで復元）
-	{label}\n{extra}	{label}\n{extra}
-	{label}\n{reason}	{label}\n{reason}
 	{label}  ({px} px)	{label}  ({px} px)
 	{label} (Auto)	{label}（自動）
 	{label} (Hex colour)	{label}（16 進カラー）
@@ -5254,6 +5252,8 @@
 	{label} options	{label} のオプション
 	{label} {shown_name}	{label} {shown_name}
 	{label}: {ids}	{label}: {ids}
+	{label}\n{extra}	{label}\n{extra}
+	{label}\n{reason}	{label}\n{reason}
 	{layout} · {mode}	{layout} · {mode}
 	{lead}: a layer is blocking clicks on the slide.	{lead}: レイヤーがスライド上のクリックをブロックしています。
 	{lead}: a layer is hiding the base slide.	{lead}: レイヤーがベーススライドを隠しています。
@@ -5270,8 +5270,6 @@
 	{master_title} — {layout_title}	{master_title} — {layout_title}
 	{matches} on {slides}	{slides}で {matches}
 	{mb} MB	{mb} MB
-	{name}\n{help_line}	{name}\n{help_line}
-	{name}\n{reason}	{name}\n{reason}
 	{name}   ({kind})	{name}   （{kind}）
 	{name}   ({kind}, {builtin})	{name}   （{kind}、{builtin}）
 	{name} (button group)	{name}（ボタングループ）
@@ -5294,6 +5292,8 @@
 	{name} — bullet {number}	{name} — 箇条書き {number}
 	{name}: correct	{name}: 正解
 	{name}: wrong	{name}: 不正解
+	{name}\n{help_line}	{name}\n{help_line}
+	{name}\n{reason}	{name}\n{reason}
 	{name}{dirty_marker}	{name}{dirty_marker}
 	{number}.	{number}.
 	{n}	{n}

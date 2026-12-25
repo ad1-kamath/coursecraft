@@ -5244,8 +5244,6 @@
 	{item} belongs on {target}	{item} pertence a {target}
 	{kb} KB	{kb} KB
 	{kind} (reset to restore)	{kind} (redefina para restaurar)
-	{label}\n{extra}	{label}\n{extra}
-	{label}\n{reason}	{label}\n{reason}
 	{label}  ({px} px)	{label}  ({px} px)
 	{label} (Auto)	{label} (Automático)
 	{label} (Hex colour)	{label} (cor hexadecimal)
@@ -5254,6 +5252,8 @@
 	{label} options	Opções de {label}
 	{label} {shown_name}	{label} {shown_name}
 	{label}: {ids}	{label}: {ids}
+	{label}\n{extra}	{label}\n{extra}
+	{label}\n{reason}	{label}\n{reason}
 	{layout} · {mode}	{layout} · {mode}
 	{lead}: a layer is blocking clicks on the slide.	{lead}: uma camada está bloqueando os cliques no slide.
 	{lead}: a layer is hiding the base slide.	{lead}: uma camada está escondendo o slide base.
@@ -5270,8 +5270,6 @@
 	{master_title} — {layout_title}	{master_title} — {layout_title}
 	{matches} on {slides}	{matches} em {slides}
 	{mb} MB	{mb} MB
-	{name}\n{help_line}	{name}\n{help_line}
-	{name}\n{reason}	{name}\n{reason}
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (grupo de botões)
@@ -5294,6 +5292,8 @@
 	{name} — bullet {number}	{name} — marcador {number}
 	{name}: correct	{name}: correto
 	{name}: wrong	{name}: errado
+	{name}\n{help_line}	{name}\n{help_line}
+	{name}\n{reason}	{name}\n{reason}
 	{name}{dirty_marker}	{name}{dirty_marker}
 	{number}.	{number}.
 	{n}	{n}

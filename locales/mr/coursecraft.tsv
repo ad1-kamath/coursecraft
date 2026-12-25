@@ -5244,8 +5244,6 @@
 	{item} belongs on {target}	{item} हा {target} वर बसावा
 	{kb} KB	{kb} KB
 	{kind} (reset to restore)	{kind} (रीस्टोर करण्यासाठी रीसेट करा)
-	{label}\n{extra}	{label}\n{extra}
-	{label}\n{reason}	{label}\n{reason}
 	{label}  ({px} px)	{label}  ({px} px)
 	{label} (Auto)	{label} (ऑटो)
 	{label} (Hex colour)	{label} (हेक्स रंग)
@@ -5254,6 +5252,8 @@
 	{label} options	{label} पर्याय
 	{label} {shown_name}	{label} {shown_name}
 	{label}: {ids}	{label}: {ids}
+	{label}\n{extra}	{label}\n{extra}
+	{label}\n{reason}	{label}\n{reason}
 	{layout} · {mode}	{layout} · {mode}
 	{lead}: a layer is blocking clicks on the slide.	{lead}: एक लेयर स्लाइडवरील क्लिक अडवत आहे.
 	{lead}: a layer is hiding the base slide.	{lead}: एक लेयर बेस स्लाइड लपवत आहे.
@@ -5270,8 +5270,6 @@
 	{master_title} — {layout_title}	{master_title} — {layout_title}
 	{matches} on {slides}	{slides}वर {matches}
 	{mb} MB	{mb} MB
-	{name}\n{help_line}	{name}\n{help_line}
-	{name}\n{reason}	{name}\n{reason}
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (बटण ग्रुप)
@@ -5294,6 +5292,8 @@
 	{name} — bullet {number}	{name} — बुलेट {number}
 	{name}: correct	{name}: बरोबर
 	{name}: wrong	{name}: चूक
+	{name}\n{help_line}	{name}\n{help_line}
+	{name}\n{reason}	{name}\n{reason}
 	{name}{dirty_marker}	{name}{dirty_marker}
 	{number}.	{number}.
 	{n}	{n}

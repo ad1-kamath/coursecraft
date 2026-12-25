@@ -5244,8 +5244,6 @@
 	{item} belongs on {target}	{item} {target}కి చెందుతుంది
 	{kb} KB	{kb} KB
 	{kind} (reset to restore)	{kind} (తిరిగి తేవడానికి రీసెట్ చేయండి)
-	{label}\n{extra}	{label}\n{extra}
-	{label}\n{reason}	{label}\n{reason}
 	{label}  ({px} px)	{label}  ({px} px)
 	{label} (Auto)	{label} (ఆటో)
 	{label} (Hex colour)	{label} (హెక్స్ రంగు)
@@ -5254,6 +5252,8 @@
 	{label} options	{label} ఆప్షన్లు
 	{label} {shown_name}	{label} {shown_name}
 	{label}: {ids}	{label}: {ids}
+	{label}\n{extra}	{label}\n{extra}
+	{label}\n{reason}	{label}\n{reason}
 	{layout} · {mode}	{layout} · {mode}
 	{lead}: a layer is blocking clicks on the slide.	{lead}: ఒక లేయర్ స్లైడ్‌పై క్లిక్‌లను అడ్డుకుంటోంది.
 	{lead}: a layer is hiding the base slide.	{lead}: ఒక లేయర్ బేస్ స్లైడ్‌ను కప్పేస్తోంది.
@@ -5270,8 +5270,6 @@
 	{master_title} — {layout_title}	{master_title} — {layout_title}
 	{matches} on {slides}	{matches} ({slides})
 	{mb} MB	{mb} MB
-	{name}\n{help_line}	{name}\n{help_line}
-	{name}\n{reason}	{name}\n{reason}
 	{name}   ({kind})	{name}   ({kind})
 	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
 	{name} (button group)	{name} (బటన్ గ్రూప్)
@@ -5294,6 +5292,8 @@
 	{name} — bullet {number}	{name} — బుల్లెట్ {number}
 	{name}: correct	{name}: సరైనది
 	{name}: wrong	{name}: తప్పు
+	{name}\n{help_line}	{name}\n{help_line}
+	{name}\n{reason}	{name}\n{reason}
 	{name}{dirty_marker}	{name}{dirty_marker}
 	{number}.	{number}.
 	{n}	{n}

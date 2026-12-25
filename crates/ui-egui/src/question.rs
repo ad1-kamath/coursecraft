@@ -717,15 +717,22 @@ pub fn show_question_tab(
     let p = coursecraft_render::palette(ui.ctx());
     let has_question = slide_clone.question.is_some();
     if !has_question {
+        let max_w = (ui.available_width() - 16.0).max(80.0);
         ui.vertical_centered(|ui| {
             ui.add_space(20.0);
-            ui.label(
-                RichText::new(crate::tl!(
-                    "This slide has no question. Insert one from the toolbar."
-                ))
-                .color(p.text_secondary)
-                .size(coursecraft_render::SIZE_BODY),
-            );
+            ui.allocate_ui(egui::vec2(max_w, 0.0), |ui| {
+                ui.set_max_width(max_w);
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(crate::tl!(
+                            "This slide has no question. Insert one from the toolbar."
+                        ))
+                        .color(p.text_secondary)
+                        .size(coursecraft_render::SIZE_BODY),
+                    )
+                    .wrap(),
+                );
+            });
             ui.add_space(12.0);
             if crate::primary_button(ui, crate::tl!("Question")).clicked() {
                 crate::toolbar::insert_question(editor, QuestionKind::MultipleChoice);
@@ -1160,12 +1167,42 @@ fn show_choice_rows(
     (single, list_edit, marks): (bool, bool, bool),
 ) {
     let p = coursecraft_render::palette(ui.ctx());
-    ui.horizontal(|ui| {
-        ui.label(coursecraft_render::caption(crate::tl!("Choices")).color(p.text_secondary));
-        let moved = slide.question.as_ref().is_some_and(layout_is_changed);
+    let avail_w = (ui.clip_rect().max.x - ui.cursor().min.x - 8.0)
+        .max(80.0)
+        .min(ui.available_width());
+    let choices_lbl = crate::tl!("Choices");
+    let reset_lbl = crate::tl!("Reset layout");
+    let add_lbl = crate::tl!("+ Add choice");
+    let moved = slide.question.as_ref().is_some_and(layout_is_changed);
+    let show_add = list_edit && (marks || editor.ui.question.choices.len() < 11);
+    let gap = ui.spacing().item_spacing.x;
+    let measure = |text: &str, size: f32| {
+        ui.painter()
+            .layout_no_wrap(
+                text.to_owned(),
+                egui::FontId::proportional(size),
+                egui::Color32::PLACEHOLDER,
+            )
+            .size()
+            .x
+    };
+    let btn_pad = 2.0 * coursecraft_render::SPACE_MD;
+    let row_w = measure(choices_lbl, coursecraft_render::SIZE_CAPTION)
+        + gap
+        + measure(reset_lbl, coursecraft_render::SIZE_BODY)
+        + btn_pad
+        + if show_add {
+            gap + measure(add_lbl, coursecraft_render::SIZE_BODY) + btn_pad
+        } else {
+            0.0
+        };
+    let stack_add = show_add && row_w > avail_w;
+
+    let draw_choices_and_reset = |ui: &mut Ui, structural: &mut Vec<(&'static str, Json)>| {
+        ui.label(coursecraft_render::caption(choices_lbl).color(p.text_secondary));
         if crate::quiet_button_enabled(
             ui,
-            crate::tl!("Reset layout"),
+            reset_lbl,
             crate::QuietTone::Secondary,
             moved,
             crate::tl!("Nothing has been moved"),
@@ -1180,8 +1217,9 @@ fn show_choice_rows(
                 serde_json::json!({ "slide": slide.id }),
             ));
         }
-        let show_add = list_edit && (marks || editor.ui.question.choices.len() < 11);
-        if show_add && crate::quiet_primary_button(ui, crate::tl!("+ Add choice")).clicked() {
+    };
+    let draw_add = |ui: &mut Ui, editor: &mut crate::Editor, committed: &mut bool| {
+        if crate::quiet_primary_button(ui, add_lbl).clicked() {
             let next_id = next_choice_id(&editor.ui.question.choices);
             let is_first = editor.ui.question.choices.is_empty();
             editor.ui.question.choices.push(Choice {
@@ -1196,7 +1234,19 @@ fn show_choice_rows(
             });
             *committed = true;
         }
+    };
+
+    ui.horizontal(|ui| {
+        draw_choices_and_reset(ui, structural);
+        if show_add && !stack_add {
+            draw_add(ui, editor, committed);
+        }
     });
+    if stack_add {
+        ui.horizontal(|ui| {
+            draw_add(ui, editor, committed);
+        });
+    }
 
     let choices_count = editor.ui.question.choices.len();
     let mut choice_to_remove = None;

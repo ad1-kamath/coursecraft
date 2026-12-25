@@ -942,17 +942,45 @@ fn m111_s7b_leading_edge_mirror_sweep() {
                 &rtl_texts,
                 &mut failures,
             );
-            // Regression guard: English trigger sentences must stay completely inside the
+            // Regression guard: trigger sentences must stay completely inside the
             // Triggers panel in RTL (never pushed off the left edge by `halign: Align::Max`).
             if panel == Panel::Triggers {
-                for expected in ["Show layer", "Jump to"] {
-                    let found = rtl_texts
+                let slide_id = h_rtl.editor.selection.slide.clone();
+                if let Some(slide) = h_rtl.editor.session.course.slide(&slide_id) {
+                    let saved = i18n::current();
+                    i18n::set_current(i18n::I18N.from_code(locale).unwrap());
+                    let expected_prefixes: Vec<String> = slide
+                        .triggers
                         .iter()
-                        .find(|t| t.text.contains(expected) && rtl_box.contains(t.rect.center()));
-                    if found.is_none() {
-                        failures.push(format!(
-                            "Triggers [{locale}]: sentence containing {expected:?} missing or pushed outside panel {rtl_box:?}"
-                        ));
+                        .take(2)
+                        .filter_map(|trig| {
+                            let desc = crate::triggers::describe_with_course(
+                                trig,
+                                slide,
+                                &h_rtl.editor.session.course,
+                            );
+                            let clean = i18n::strip_rlm(&desc);
+                            clean
+                                .split_whitespace()
+                                .find(|w| w.chars().count() >= 3)
+                                .map(str::to_owned)
+                        })
+                        .collect();
+                    i18n::set_current(saved);
+                    assert!(
+                        !expected_prefixes.is_empty(),
+                        "Triggers [{locale}]: expected sample triggers on slide"
+                    );
+                    for word in expected_prefixes {
+                        let found = rtl_texts.iter().find(|t| {
+                            i18n::strip_rlm(&t.text).contains(&word)
+                                && rtl_box.contains(t.rect.center())
+                        });
+                        if found.is_none() {
+                            failures.push(format!(
+                                "Triggers [{locale}]: sentence containing {word:?} missing or pushed outside panel {rtl_box:?}"
+                            ));
+                        }
                     }
                 }
             }
@@ -1095,7 +1123,6 @@ fn m111_s7b_prefs_units_keep_space_and_order() {
         ("en", "1 min", "10 per file"),
         ("de", "1 Min.", "10 je Datei"),
         ("ar", "1 دقيقة", "10 لكل ملف"),
-        ("ur", "1 منٹ", "10 فی فائل"),
     ] {
         let mut h = new_docked_harness((1440.0, 900.0), locale);
         h.editor.open_preferences();
@@ -1123,6 +1150,33 @@ fn m111_s7b_prefs_units_keep_space_and_order() {
                 .map(|t| &t.text)
                 .filter(|s| s.contains("10"))
                 .collect::<Vec<_>>()
+        );
+    }
+    // Urdu's catalog currently reads "{n} per file" -> "فی فائل {n}"; check exact catalog text
+    // with space preserved around the isolated number.
+    {
+        let mut h = new_docked_harness((1440.0, 900.0), "ur");
+        h.editor.open_preferences();
+        let expected_min = normalize_sweep_key(&i18n::translate_with(
+            "{n} min",
+            &[("n", &i18n::format_integer(1))],
+        ));
+        let expected_ver = normalize_sweep_key(&i18n::translate_with(
+            "{n} per file",
+            &[("n", &i18n::format_integer(10))],
+        ));
+        let (texts, _, _) = run_sweep_frame(&mut h, "ur");
+        assert!(
+            texts
+                .iter()
+                .any(|t| normalize_sweep_key(&t.text) == expected_min),
+            "ur: expected {expected_min:?} in Preferences"
+        );
+        assert!(
+            texts
+                .iter()
+                .any(|t| normalize_sweep_key(&t.text) == expected_ver),
+            "ur: expected {expected_ver:?} in Preferences"
         );
     }
     i18n::set_current(i18n::Lang::EN);
@@ -1550,21 +1604,32 @@ fn hunt0210_c_rtl_trigger_inline_token_unclickable() {
         h.idle_frame();
         h.idle_frame();
         h.editor.ui.triggers.inline_token_rects.clear();
+        h.editor.ui.triggers.inline_token_kinds.clear();
         let _ = render_with_texts_rtl_probe(&mut h, locale);
-        let rects: Vec<((usize, usize), Rect)> = {
+        let rects: Vec<((usize, usize), Rect, Option<InlineSlotKind>)> = {
             let mut v: Vec<_> = h
                 .editor
                 .ui
                 .triggers
                 .inline_token_rects
                 .iter()
-                .map(|(k, r)| (*k, *r))
+                .map(|(k, r)| {
+                    (
+                        *k,
+                        *r,
+                        h.editor.ui.triggers.inline_token_kinds.get(k).copied(),
+                    )
+                })
                 .collect();
-            v.sort_by_key(|(k, _)| *k);
+            v.sort_by_key(|(k, _, _)| *k);
             v
         };
         let row = h.editor.ui.triggers.row_rects.get(&0).copied();
-        let Some((_, layer_rect)) = rects.iter().find(|((_, slot), _)| *slot == 0).copied() else {
+        let Some((_, layer_rect, _)) = rects
+            .iter()
+            .find(|(_, _, kind)| *kind == Some(InlineSlotKind::ActionLayer))
+            .copied()
+        else {
             panic!(
                 "{locale}: no rect for the Arabic action-layer token; rects={rects:?} row={row:?}"
             );
@@ -2068,6 +2133,480 @@ fn m111_f3_render_ar_full_window_pictures() {
 
     dock::reveal(&mut h.editor, Panel::Notes);
     save("editor_notes_ar", &mut h);
+
+    i18n::set_current(i18n::Lang::EN);
+}
+
+fn make_f4_sample_course() -> coursecraft_course::Course {
+    use coursecraft_course::{
+        Action, CmpOp, Condition, Event, SlideTarget, Trigger, Value, ValueSource, VarOp,
+    };
+    let mut session = coursecraft_engine::Session::blank("CourseCraft Sample");
+    let first_slide_id = session.course.slides().next().map(|s| s.id.clone());
+    if let Some(id) = first_slide_id {
+        let _ = session.execute(
+            "object.add",
+            &serde_json::json!({
+                "slide": id,
+                "id": "obj_rect",
+                "name": "Hero Box",
+                "kind": { "type": "shape", "shape": "rectangle", "fill": "#2F6FEB" },
+                "frame": { "x": 120.0, "y": 120.0, "w": 220.0, "h": 90.0 }
+            }),
+        );
+        let _ = session.execute(
+            "layer.add",
+            &serde_json::json!({ "slide": id, "name": "Intro Layer" }),
+        );
+        let _ = session.execute(
+            "variable.add",
+            &serde_json::json!({ "name": "Score", "value": 0 }),
+        );
+        if let Some(slide) = session.course.slide_mut(&id) {
+            slide.title = "Welcome".to_owned();
+            slide.triggers.push(Trigger {
+                when: Event::TimelineStarts { layer: None },
+                action: Action::ShowLayer {
+                    layer: "Intro Layer".into(),
+                },
+                condition: Some(Condition::Compare {
+                    variable: "Score".into(),
+                    op: CmpOp::Ge,
+                    value: ValueSource::Constant(Value::Number(10.0)),
+                }),
+                disabled: false,
+            });
+            slide.triggers.push(Trigger {
+                when: Event::Click {
+                    object: "obj_rect".into(),
+                },
+                action: Action::JumpToSlide {
+                    target: SlideTarget::Next,
+                },
+                condition: None,
+                disabled: false,
+            });
+            slide.triggers.push(Trigger {
+                when: Event::TimelineEnds { layer: None },
+                action: Action::SetVariable {
+                    variable: "Score".into(),
+                    op: VarOp::Assign,
+                    value: Some(ValueSource::Constant(Value::Number(100.0))),
+                },
+                condition: None,
+                disabled: false,
+            });
+        }
+    }
+    // Add a multiple-choice question slide so Question panel shots have real content.
+    let scene_id = session.course.scenes.first().map(|s| s.id.clone());
+    if let Some(scene) = scene_id {
+        let _ = session.execute(
+            "slide.add_question",
+            &serde_json::json!({
+                "scene": scene,
+                "title": "Quick Quiz",
+                "question": {
+                    "type": "multiple_choice",
+                    "prompt": "Which planet is known as the Red Planet?",
+                    "choices": [
+                        { "id": "c1", "text": "Venus", "correct": false },
+                        { "id": "c2", "text": "Mars", "correct": true },
+                        { "id": "c3", "text": "Jupiter", "correct": false }
+                    ]
+                }
+            }),
+        );
+    }
+    session.course
+}
+
+#[test]
+#[ignore = "renders full M111 f4 review PNGs to target/m111/f4-pictures/"]
+fn m111_f4_render_review_pictures() {
+    use coursecraft_render::offscreen::{encode_png, render_ui};
+
+    let out_dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/m111/f4-pictures");
+    std::fs::create_dir_all(&out_dir).expect("create f4-pictures");
+
+    let make_harness = |locale: &str, w: f32, h: f32| {
+        let course = make_f4_sample_course();
+        let mut harness = TestHarness::new_with_theme(course, (w, h), ThemeMode::Light);
+        coursecraft_render::install_fonts(&harness.ctx);
+        let _ = coursecraft_render::install_ui_locale_font(&harness.ctx, locale);
+        harness.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
+            ribbon: true,
+            docked: true,
+            ..crate::dock::LayoutPrefs::default()
+        });
+        harness.editor.ui.show_welcome = false;
+        harness.editor.ui.has_loaded_course = true;
+        harness.editor.ui.validation_errors = 3;
+        harness.editor.ui.validation_warnings = 1;
+        harness.editor.ui.last_error = Some((
+            "slide \"s-intro\" does not exist".to_owned(),
+            harness.editor.ui.current_time,
+        ));
+        harness.editor.set_language(locale);
+        harness.idle_frame();
+        harness.idle_frame();
+        harness
+    };
+
+    let save = |name: &str, locale: &str, w: u32, h: u32, harness: &mut TestHarness| {
+        harness.editor.set_language(locale);
+        for _ in 0..3 {
+            harness.idle_frame();
+        }
+        let img = render_ui(
+            w,
+            h,
+            1.0,
+            |ctx| {
+                coursecraft_render::install_fonts(ctx);
+                coursecraft_render::apply_style(ctx, ThemeMode::Light);
+                let _ = coursecraft_render::install_ui_locale_font(ctx, locale);
+                craft_ui::direction::apply(ctx, crate::i18n::direction());
+            },
+            |ctx| {
+                let mut root = egui::Ui::new(
+                    ctx.clone(),
+                    egui::Id::unique(("m111_f4_pic", name)),
+                    egui::UiBuilder::new()
+                        .max_rect(Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(w as f32, h as f32),
+                        ))
+                        .layer_id(egui::LayerId::background()),
+                );
+                let _ = harness.editor.show(&mut root);
+            },
+        )
+        .expect("render f4 screenshot");
+        let path = out_dir.join(format!("{name}.png"));
+        std::fs::write(&path, encode_png(&img).expect("encode png")).expect("write png");
+    };
+
+    // 1. Main window at 1440x900 (13 locales).
+    for locale in [
+        "hi", "kn", "ta", "ml", "bn", "ur", "ar", "de", "fr", "ru", "ja", "ko", "zh-hans",
+    ] {
+        let mut h = make_harness(locale, 1440.0, 900.0);
+        dock::reveal(&mut h.editor, Panel::Triggers);
+        save(
+            &format!("main_{locale}_1440x900"),
+            locale,
+            1440,
+            900,
+            &mut h,
+        );
+    }
+
+    // 2. Trigger editor at 1440x900 (hi, de, ar).
+    for locale in ["hi", "de", "ar"] {
+        let mut h = make_harness(locale, 1440.0, 900.0);
+        dock::reveal(&mut h.editor, Panel::Triggers);
+        let _ = crate::snapshot::open_window(&mut h.editor, "trigger-editor");
+        save(
+            &format!("trigger_editor_{locale}"),
+            locale,
+            1440,
+            900,
+            &mut h,
+        );
+    }
+
+    // 3. Publish dialog at 1440x900 (kn, ru).
+    for locale in ["kn", "ru"] {
+        let mut h = make_harness(locale, 1440.0, 900.0);
+        let _ = crate::snapshot::open_window(&mut h.editor, "publish");
+        save(&format!("publish_{locale}"), locale, 1440, 900, &mut h);
+    }
+
+    // 4. Question panel at 1440x900 (hi, ta populated + ta empty verification).
+    for locale in ["hi", "ta"] {
+        let mut h = make_harness(locale, 1440.0, 900.0);
+        let scene_id = h.editor.session.course.scenes.first().map(|s| s.id.clone());
+        if let Some(scene) = scene_id {
+            h.editor.run(
+                "slide.add",
+                serde_json::json!({ "scene": scene, "title": "Quick Quiz" }),
+            );
+            let new_slide = h.editor.selection.slide.clone();
+            let _ = h.editor.run(
+                "question.insert",
+                serde_json::json!({
+                    "slide": new_slide,
+                    "kind": "multiple_choice",
+                    "prompt": "Which planet is known as the Red Planet?"
+                }),
+            );
+        }
+        dock::reveal(&mut h.editor, Panel::Question);
+        save(&format!("question_{locale}"), locale, 1440, 900, &mut h);
+    }
+    {
+        let mut h = make_harness("ta", 1440.0, 900.0);
+        dock::reveal(&mut h.editor, Panel::Question);
+        save("question_ta_empty", "ta", 1440, 900, &mut h);
+    }
+
+    // 5. Preferences at 1440x900 (ja).
+    {
+        let mut h = make_harness("ja", 1440.0, 900.0);
+        h.editor.open_preferences();
+        save("preferences_ja", "ja", 1440, 900, &mut h);
+    }
+
+    // 6. Main window at 1100x700 (hi, ta, de).
+    for locale in ["hi", "ta", "de"] {
+        let mut h = make_harness(locale, 1100.0, 700.0);
+        dock::reveal(&mut h.editor, Panel::Triggers);
+        save(
+            &format!("main_{locale}_1100x700"),
+            locale,
+            1100,
+            700,
+            &mut h,
+        );
+    }
+
+    // 7. Verification shots for item 1 RTL leftovers (start screen ar/ur, variables ar).
+    for locale in ["ar", "ur"] {
+        let mut h = TestHarness::new_with_size(
+            coursecraft_engine::Session::blank("Course").course,
+            (1440.0, 900.0),
+        );
+        h.editor.ui.show_welcome = true;
+        h.editor.ui.has_loaded_course = false;
+        h.editor.ui.ribbon.visible = false;
+        h.editor.set_language(locale);
+        let _ = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
+        save(&format!("start_screen_{locale}"), locale, 1440, 900, &mut h);
+    }
+    {
+        let mut h = make_harness("ar", 1440.0, 900.0);
+        dock::reveal(&mut h.editor, Panel::Variables);
+        save("variables_ar", "ar", 1440, 900, &mut h);
+    }
+
+    i18n::set_current(i18n::Lang::EN);
+}
+
+#[test]
+fn m111_f4_rtl_menu_bar_layers_variables_timeline_and_slides() {
+    // 1. Start screen menu bar mirrored & "Project" translated in ar and ur.
+    for (locale, expected_file, expected_project) in
+        [("ar", "ملف", "المشروع"), ("ur", "فائل", "پروجیکٹ")]
+    {
+        let mut h = TestHarness::new_with_size(
+            coursecraft_engine::Session::blank("Course").course,
+            (1440.0, 900.0),
+        );
+        h.editor.ui.show_welcome = true;
+        h.editor.ui.has_loaded_course = false;
+        h.editor.ui.ribbon.visible = false;
+        h.editor.set_language(locale);
+        let _ = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
+        let (texts, _, _) = run_sweep_frame(&mut h, locale);
+        let file_t = texts
+            .iter()
+            .find(|t| normalize_sweep_key(&t.text) == expected_file)
+            .unwrap_or_else(|| panic!("{locale}: missing {expected_file:?} in menu bar"));
+        let proj_t = texts
+            .iter()
+            .find(|t| normalize_sweep_key(&t.text) == expected_project)
+            .unwrap_or_else(|| panic!("{locale}: missing {expected_project:?} in menu bar"));
+        assert!(
+            file_t.rect.center().x > 1300.0,
+            "{locale}: File menu should start at the right edge, got {:?}",
+            file_t.rect
+        );
+        assert!(
+            proj_t.rect.center().x < file_t.rect.center().x,
+            "{locale}: Project menu ({:?}) should sit left of File ({:?})",
+            proj_t.rect,
+            file_t.rect
+        );
+        assert!(
+            !texts.iter().any(|t| t.text.trim() == "Project"),
+            "{locale}: untranslated English 'Project' appeared in menu bar"
+        );
+    }
+
+    // 2. Main editor in ar/ur: layer chip bar at right, timeline Hero Box has leading padding,
+    // slide number stays inside filmstrip panel with edge margin, variables Value & search icon fixed.
+    for (locale, expected_base, expected_value) in
+        [("ar", "أساس", "القيمة"), ("ur", "بیس", "ویلیو")]
+    {
+        let mut h = new_docked_harness((1440.0, 900.0), locale);
+        let _ = h.editor.run(
+            "variable.add",
+            serde_json::json!({ "name": "Score", "value": 0 }),
+        );
+        dock::reveal(&mut h.editor, Panel::Variables);
+        let (texts, _, _) = run_sweep_frame(&mut h, locale);
+
+        let canvas_rect = h.editor.ui.dock.rect(Panel::Canvas).expect("canvas rect");
+        let base_t = texts
+            .iter()
+            .find(|t| {
+                normalize_sweep_key(&t.text) == expected_base
+                    && canvas_rect.contains(t.rect.center())
+            })
+            .unwrap_or_else(|| {
+                panic!("{locale}: missing Base chip {expected_base:?} in canvas {canvas_rect:?}")
+            });
+        assert!(
+            base_t.rect.center().x > canvas_rect.center().x,
+            "{locale}: Base chip {:?} should sit at the right of canvas {canvas_rect:?}",
+            base_t.rect
+        );
+
+        let tl_rect = h
+            .editor
+            .ui
+            .dock
+            .rect(Panel::Timeline)
+            .expect("timeline rect");
+        let hero_t = texts
+            .iter()
+            .find(|t| t.text.contains("Hero Box") && tl_rect.contains(t.rect.center()))
+            .unwrap_or_else(|| panic!("{locale}: missing Hero Box in timeline {tl_rect:?}"));
+        assert!(
+            hero_t.rect.min.x >= tl_rect.min.x + 5.0,
+            "{locale}: Hero Box {:?} touches timeline left edge {tl_rect:?}",
+            hero_t.rect
+        );
+
+        let slides_rect = h.editor.ui.dock.rect(Panel::Slides).expect("slides rect");
+        let slide_num_t = texts
+            .iter()
+            .find(|t| t.text.trim() == "1" && slides_rect.contains(t.rect.center()))
+            .unwrap_or_else(|| {
+                panic!("{locale}: missing slide number 1 in slides {slides_rect:?}")
+            });
+        assert!(
+            slide_num_t.rect.max.x <= slides_rect.max.x - 4.0,
+            "{locale}: slide number 1 {:?} touches filmstrip right edge {slides_rect:?}",
+            slide_num_t.rect
+        );
+
+        let var_rect = h
+            .editor
+            .ui
+            .dock
+            .rect(Panel::Variables)
+            .expect("variables rect");
+        assert!(
+            !texts.iter().any(|t| {
+                let s = normalize_sweep_key(&t.text);
+                var_rect.contains(t.rect.center())
+                    && s.contains(expected_value)
+                    && s.contains('0')
+                    && !s.contains(' ')
+            }),
+            "{locale}: Variables Value label ran together with 0 in {var_rect:?}"
+        );
+    }
+
+    i18n::set_current(i18n::Lang::EN);
+}
+
+#[test]
+fn m111_f4_question_empty_ta_and_timeline_duration_no_overlap() {
+    // 1. Tamil empty Question panel wraps inside panel margins without clipping horizontally.
+    let mut h = new_docked_harness((1440.0, 900.0), "ta");
+    dock::reveal(&mut h.editor, Panel::Question);
+    let (texts, _, _) = run_sweep_frame(&mut h, "ta");
+    let q_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Question)
+        .expect("question rect");
+    let q_empty = texts
+        .iter()
+        .find(|t| t.text.contains("கேள்வி இல்லை") && q_rect.intersects(t.rect))
+        .expect("Tamil empty question message");
+    assert!(
+        q_empty.rect.min.x >= q_rect.min.x + 2.0 && q_empty.rect.max.x <= q_rect.max.x - 2.0,
+        "Tamil empty question text {:?} overflows Question panel {q_rect:?}",
+        q_empty.rect
+    );
+
+    // 2. Tamil timeline header at 1100x700 never lets readout collide with Duration label.
+    let mut h = new_docked_harness((1100.0, 700.0), "ta");
+    let (texts, _, _) = run_sweep_frame(&mut h, "ta");
+    let tl_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Timeline)
+        .expect("timeline rect");
+    let readout = texts
+        .iter()
+        .find(|t| t.text.contains("0:00.0") && tl_rect.contains(t.rect.center()));
+    let saved = i18n::current();
+    i18n::set_current(i18n::I18N.from_code("ta").unwrap());
+    let dur_lbl = i18n::strip_rlm(i18n::t("Duration")).to_owned();
+    i18n::set_current(saved);
+    let duration = texts
+        .iter()
+        .find(|t| i18n::strip_rlm(&t.text) == dur_lbl && tl_rect.contains(t.rect.center()));
+    if let (Some(r), Some(d)) = (readout, duration) {
+        let gap = d.rect.min.x - r.rect.max.x;
+        assert!(
+            gap >= 4.0,
+            "Tamil timeline readout {:?} crowds Duration {:?} (gap={gap:.1}px)",
+            r.rect,
+            d.rect
+        );
+    }
+
+    // 3. Tamil populated Question panel keeps "+ Add choice" inside panel bounds (wraps instead of clipping).
+    let mut h = new_docked_harness((1440.0, 900.0), "ta");
+    let scene_id = h.editor.session.course.scenes.first().map(|s| s.id.clone());
+    if let Some(scene) = scene_id {
+        h.editor.run(
+            "slide.add",
+            serde_json::json!({ "scene": scene, "title": "Quick Quiz" }),
+        );
+        let new_slide = h.editor.selection.slide.clone();
+        let _ = h.editor.run(
+            "question.insert",
+            serde_json::json!({
+                "slide": new_slide,
+                "kind": "multiple_choice",
+                "prompt": "Which planet is known as the Red Planet?"
+            }),
+        );
+    }
+    dock::reveal(&mut h.editor, Panel::Question);
+    let (texts, _, _) = run_sweep_frame(&mut h, "ta");
+    let q_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Question)
+        .expect("question rect");
+    let saved = i18n::current();
+    i18n::set_current(i18n::I18N.from_code("ta").unwrap());
+    let add_choice_lbl = i18n::strip_rlm(i18n::t("+ Add choice")).to_owned();
+    i18n::set_current(saved);
+    if let Some(add_t) = texts
+        .iter()
+        .find(|t| i18n::strip_rlm(&t.text) == add_choice_lbl && q_rect.intersects(t.rect))
+    {
+        assert!(
+            add_t.rect.max.x <= q_rect.max.x - 2.0,
+            "Tamil '+ Add choice' {:?} clips past Question panel right edge {q_rect:?}",
+            add_t.rect
+        );
+    } else {
+        panic!("Tamil '+ Add choice' ({add_choice_lbl:?}) not found in Question panel {q_rect:?}");
+    }
 
     i18n::set_current(i18n::Lang::EN);
 }
