@@ -27,6 +27,12 @@ pub fn is_theme_pack_upload(name: &str, bytes: &[u8]) -> bool {
             && coursecraft_format::holds_theme_pack(std::io::Cursor::new(bytes)))
 }
 
+/// Open bytes chosen from "Open theme pack…" (or a dropped theme pack) in the browser.
+/// Strictly parses the bytes as a theme pack and never replaces the open course.
+pub fn open_web_theme_pack_bytes(editor: &mut Editor, bytes: &[u8]) {
+    editor.open_theme_pack(coursecraft_ui_egui::load_pack(bytes), true);
+}
+
 /// Whether the browser `beforeunload` guard should warn about unsaved changes.
 #[must_use]
 pub fn should_warn_before_unload(dirty: bool, showing_welcome_without_course: bool) -> bool {

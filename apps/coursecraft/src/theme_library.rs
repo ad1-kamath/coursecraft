@@ -30,12 +30,15 @@ pub fn theme_packs_dir(config_dir: &Path) -> PathBuf {
 }
 
 fn stamp(path: &Path) -> Option<Stamp> {
-    let meta = std::fs::metadata(path).ok()?;
-    meta.is_file().then(|| (meta.len(), meta.modified().ok()))
+    // `symlink_metadata` follows symlinks in parent folders (such as a synced config
+    // directory) and refuses only a pack file that is itself a symlink.
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    (!meta.file_type().is_symlink() && meta.file_type().is_file())
+        .then(|| (meta.len(), meta.modified().ok()))
 }
 
 /// The path of the library file `key`, which must be a plain pack file name of the
-/// folder that exists.
+/// folder that exists and is not a symbolic link.
 #[must_use]
 pub fn pack_path(config_dir: &Path, key: &str) -> Option<PathBuf> {
     let name = Path::new(key);
@@ -44,7 +47,7 @@ pub fn pack_path(config_dir: &Path, key: &str) -> Option<PathBuf> {
         return None;
     }
     let path = theme_packs_dir(config_dir).join(name);
-    path.is_file().then_some(path)
+    stamp(&path).map(|_| path)
 }
 
 /// Read a pack file, refusing one larger than a pack can be.
@@ -120,6 +123,58 @@ pub fn list(config_dir: &Path, before: &Listed) -> Listed {
     out
 }
 
+fn verify_unchanged(
+    config_dir: &Path,
+    key: &str,
+    expected: Option<Stamp>,
+) -> Result<PathBuf, String> {
+    let path = pack_path(config_dir, key)
+        .ok_or_else(|| tl!("That theme pack is not in the folder any more.").to_owned())?;
+    let Some(then) = expected else {
+        return Err(tl!(
+            "That theme pack changed on disk. Nothing was done; look at the list again."
+        )
+        .to_owned());
+    };
+    if stamp(&path) != Some(then) {
+        return Err(tl!(
+            "That theme pack changed on disk. Nothing was done; look at the list again."
+        )
+        .to_owned());
+    }
+    Ok(path)
+}
+
+fn save_to_library_with_stamp(
+    config_dir: &Path,
+    file_name: &str,
+    bytes: &[u8],
+    replace: Option<(&str, Option<Stamp>)>,
+) -> Result<String, String> {
+    let dir = theme_packs_dir(config_dir);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let (path, key) = match replace {
+        Some((key, expected)) => (verify_unchanged(config_dir, key, expected)?, key.to_owned()),
+        None => {
+            let key = free_name(&dir, file_name)?;
+            (dir.join(&key), key)
+        }
+    };
+    crate::files::write_atomic(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(key)
+}
+
+fn rename_pack_file(path: &Path, name: &str) -> Result<(), String> {
+    let words = |e: &coursecraft_format::PackError| coursecraft_ui_egui::pack_error_words(e);
+    let mut pack =
+        coursecraft_format::read_theme_pack(&read_bytes(path)?).map_err(|e| words(&e))?;
+    name.trim().clone_into(&mut pack.description.name);
+    pack.description.clean();
+    pack.description.name = pack.description.name.trim().to_owned();
+    let bytes = coursecraft_format::write_theme_pack(&pack).map_err(|e| words(&e))?;
+    crate::files::write_atomic(path, &bytes).map_err(|e| e.to_string())
+}
+
 /// Changes to the library, checked against what the author was shown.
 pub struct Library<'a> {
     config_dir: &'a Path,
@@ -127,21 +182,9 @@ pub struct Library<'a> {
 }
 
 impl Library<'_> {
-    /// The file `key`, unless it changed since it was listed.
+    /// The file `key`, unless it was not listed or changed since it was listed.
     fn unchanged(&self, key: &str) -> Result<PathBuf, String> {
-        let path = pack_path(self.config_dir, key)
-            .ok_or_else(|| tl!("That theme pack is not in the folder any more.").to_owned())?;
-        if self
-            .seen
-            .get(key)
-            .is_some_and(|(then, _)| stamp(&path) != Some(*then))
-        {
-            return Err(tl!(
-                "That theme pack changed on disk. Nothing was done; look at the list again."
-            )
-            .to_owned());
-        }
-        Ok(path)
+        verify_unchanged(self.config_dir, key, self.seen.get(key).map(|(s, _)| *s))
     }
 
     /// Write a pack into the folder: over `replace`, or under a new name made from
@@ -155,17 +198,8 @@ impl Library<'_> {
         bytes: &[u8],
         replace: Option<&str>,
     ) -> Result<String, String> {
-        let dir = theme_packs_dir(self.config_dir);
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let (path, key) = match replace {
-            Some(key) => (self.unchanged(key)?, key.to_owned()),
-            None => {
-                let key = free_name(&dir, file_name)?;
-                (dir.join(&key), key)
-            }
-        };
-        crate::files::write_atomic(&path, bytes).map_err(|e| e.to_string())?;
-        Ok(key)
+        let replace = replace.map(|key| (key, self.seen.get(key).map(|(s, _)| *s)));
+        save_to_library_with_stamp(self.config_dir, file_name, bytes, replace)
     }
 
     /// Change the name inside the pack `key`. The file and the pack's id stay.
@@ -174,12 +208,7 @@ impl Library<'_> {
     /// A sentence saying why nothing was changed.
     pub fn rename(&self, key: &str, name: &str) -> Result<(), String> {
         let path = self.unchanged(key)?;
-        let words = |e: &coursecraft_format::PackError| coursecraft_ui_egui::pack_error_words(e);
-        let mut pack =
-            coursecraft_format::read_theme_pack(&read_bytes(&path)?).map_err(|e| words(&e))?;
-        name.trim().clone_into(&mut pack.description.name);
-        let bytes = coursecraft_format::write_theme_pack(&pack).map_err(|e| words(&e))?;
-        crate::files::write_atomic(&path, &bytes).map_err(|e| e.to_string())
+        rename_pack_file(&path, name)
     }
 
     /// Remove the pack file `key`, as the author asked and confirmed.
@@ -194,7 +223,12 @@ impl Library<'_> {
 /// A file name in `dir` that no file has, in any letter case.
 fn free_name(dir: &Path, wanted: &str) -> Result<String, String> {
     // Keep only a name that is safe on every system, whatever was asked for.
-    let safe = pack_file_name(wanted.strip_suffix(".cctheme").unwrap_or(wanted));
+    let base = wanted
+        .len()
+        .checked_sub(8)
+        .filter(|&i| wanted.is_char_boundary(i) && wanted[i..].eq_ignore_ascii_case(".cctheme"))
+        .map_or(wanted, |i| &wanted[..i]);
+    let safe = pack_file_name(base);
     let stem = safe.strip_suffix(".cctheme").unwrap_or(&safe);
     let taken: Vec<String> = std::fs::read_dir(dir)
         .map_err(|e| e.to_string())?
@@ -207,9 +241,35 @@ fn free_name(dir: &Path, wanted: &str) -> Result<String, String> {
         .ok_or_else(|| tl!("Too many theme packs have this name.").to_owned())
 }
 
-/// The reading jobs of the app: pack files being opened, and the folder being listed.
+struct Opening {
+    epoch: Option<u64>,
+    rx: mpsc::Receiver<Result<LoadedPack, String>>,
+    from_file: bool,
+}
+
+/// Outcome of a background write job (save, add-to-library, export, or rename).
+pub enum WriteResult {
+    /// Save from "Save theme as pack": `(result, rescan_library)`.
+    Saved(Result<(), String>, bool),
+    /// Add-to-library from an opened pack dialog.
+    AddedToLibrary(Result<(), String>),
+    /// Export of a library pack to a chosen file.
+    Exported(Result<(), String>),
+    /// Rename of a library pack in place.
+    Renamed(Result<(), String>),
+}
+
+struct WriteJob {
+    rx: mpsc::Receiver<WriteResult>,
+    handle: Option<std::thread::JoinHandle<()>>,
+}
+
+/// The background jobs of the app: pack files being opened, written, and the folder being
+/// listed.
+#[derive(Default)]
 pub struct Jobs {
-    opening: Vec<(mpsc::Receiver<Result<LoadedPack, String>>, bool)>,
+    opening: Option<Opening>,
+    writing: Vec<WriteJob>,
     scanning: Option<mpsc::Receiver<Listed>>,
     /// Another look was asked for while one ran.
     again: Option<PathBuf>,
@@ -218,16 +278,9 @@ pub struct Jobs {
     last_scan: f64,
 }
 
-impl Default for Jobs {
-    fn default() -> Self {
-        Self {
-            opening: Vec::new(),
-            scanning: None,
-            again: None,
-            seen: Listed::new(),
-            scanned_once: false,
-            last_scan: 0.0,
-        }
+impl Drop for Jobs {
+    fn drop(&mut self) {
+        self.wait_for_writes();
     }
 }
 
@@ -241,32 +294,139 @@ impl Jobs {
         }
     }
 
-    /// Read and check `path` on another thread.
-    pub fn open(&mut self, path: PathBuf, from_file: bool) {
+    /// Read and check `path` on another thread, replacing any earlier in-flight read.
+    /// `course_epoch` is `Some(epoch)` when a course is loaded, or `None` on the start page.
+    pub fn open(&mut self, path: PathBuf, from_file: bool, course_epoch: Option<u64>) {
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
-            // The window may be gone by now; there is then nobody to tell.
+            // The window may be gone or a newer open may have replaced this one.
             let _ = tx.send(read_pack(&path));
         });
-        self.opening.push((rx, from_file));
+        self.opening = Some(Opening {
+            epoch: course_epoch,
+            rx,
+            from_file,
+        });
     }
 
-    /// The next pack that has been read.
-    pub fn opened(&mut self) -> Option<(Result<LoadedPack, String>, bool)> {
-        let done =
-            self.opening
-                .iter()
-                .enumerate()
-                .find_map(|(i, (rx, from))| match rx.try_recv() {
-                    Ok(read) => Some((i, read, *from)),
-                    Err(mpsc::TryRecvError::Empty) => None,
-                    Err(mpsc::TryRecvError::Disconnected) => {
-                        Some((i, Err(tl!("The file could not be read.").to_owned()), *from))
-                    }
-                });
-        let (i, read, from_file) = done?;
-        self.opening.remove(i);
+    /// The finished pack read, discarding it when the course switched or closed since
+    /// [`Self::open`] was called.
+    pub fn opened(
+        &mut self,
+        current_epoch: Option<u64>,
+    ) -> Option<(Result<LoadedPack, String>, bool)> {
+        let epoch = self.opening.as_ref()?.epoch;
+        if epoch != current_epoch {
+            self.opening = None;
+            return None;
+        }
+        let read = match self.opening.as_ref()?.rx.try_recv() {
+            Ok(read) => read,
+            Err(mpsc::TryRecvError::Empty) => return None,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                Err(tl!("The file could not be read.").to_owned())
+            }
+        };
+        let from_file = self.opening.take()?.from_file;
         Some((read, from_file))
+    }
+
+    fn spawn_write(&mut self, work: impl FnOnce() -> WriteResult + Send + 'static) {
+        let (tx, rx) = mpsc::channel();
+        let handle = std::thread::spawn(move || {
+            let _ = tx.send(work());
+        });
+        self.writing.push(WriteJob {
+            rx,
+            handle: Some(handle),
+        });
+    }
+
+    /// Save a theme pack into the library folder on a background thread.
+    pub fn save_to_library(
+        &mut self,
+        config_dir: &Path,
+        file_name: String,
+        bytes: Vec<u8>,
+        replace: Option<String>,
+        from_pack_dialog: bool,
+    ) {
+        let dir = config_dir.to_owned();
+        let expected = replace
+            .as_deref()
+            .and_then(|key| self.seen.get(key).map(|(s, _)| *s));
+        self.spawn_write(move || {
+            let replace_arg = replace.as_deref().map(|k| (k, expected));
+            let res = save_to_library_with_stamp(&dir, &file_name, &bytes, replace_arg).map(|_| ());
+            if from_pack_dialog {
+                WriteResult::AddedToLibrary(res)
+            } else {
+                WriteResult::Saved(res, true)
+            }
+        });
+    }
+
+    /// Write a theme pack atomically to a chosen file path on a background thread.
+    pub fn save_to_file(&mut self, path: PathBuf, bytes: Vec<u8>) {
+        self.spawn_write(move || {
+            let res = crate::files::write_atomic(&path, &bytes).map_err(|e| e.to_string());
+            WriteResult::Saved(res, false)
+        });
+    }
+
+    /// Copy a library pack atomically to a chosen destination on a background thread.
+    pub fn export_file(&mut self, from: PathBuf, to: PathBuf) {
+        self.spawn_write(move || {
+            let res = read_bytes(&from).and_then(|bytes| {
+                crate::files::write_atomic(&to, &bytes).map_err(|e| e.to_string())
+            });
+            WriteResult::Exported(res)
+        });
+    }
+
+    /// Rename a library pack in place on a background thread, checking the seen stamp.
+    pub fn rename_in_library(&mut self, config_dir: &Path, key: String, name: String) {
+        let dir = config_dir.to_owned();
+        let expected = self.seen.get(&key).map(|(s, _)| *s);
+        self.spawn_write(move || {
+            let res = verify_unchanged(&dir, &key, expected)
+                .and_then(|path| rename_pack_file(&path, &name));
+            WriteResult::Renamed(res)
+        });
+    }
+
+    /// The next completed background write job, if any.
+    pub fn written(&mut self) -> Option<WriteResult> {
+        let done = self
+            .writing
+            .iter()
+            .enumerate()
+            .find_map(|(i, job)| match job.rx.try_recv() {
+                Ok(res) => Some((i, res)),
+                Err(mpsc::TryRecvError::Empty) => None,
+                Err(mpsc::TryRecvError::Disconnected) => Some((
+                    i,
+                    WriteResult::Saved(
+                        Err(tl!("The file could not be written.").to_owned()),
+                        false,
+                    ),
+                )),
+            });
+        let (i, result) = done?;
+        let mut job = self.writing.remove(i);
+        if let Some(handle) = job.handle.take() {
+            let _ = handle.join();
+        }
+        Some(result)
+    }
+
+    /// Wait for any in-flight atomic write threads to finish cleanly before the app exits.
+    pub fn wait_for_writes(&mut self) {
+        for mut job in self.writing.drain(..) {
+            if let Some(handle) = job.handle.take() {
+                let _ = handle.join();
+            }
+        }
     }
 
     /// List the folder again on another thread.
@@ -321,6 +481,6 @@ impl Jobs {
     /// Whether a job runs.
     #[must_use]
     pub fn busy(&self) -> bool {
-        !self.opening.is_empty() || self.scanning.is_some()
+        self.opening.is_some() || !self.writing.is_empty() || self.scanning.is_some()
     }
 }

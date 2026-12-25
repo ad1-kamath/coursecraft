@@ -3289,10 +3289,12 @@ impl EditorApp {
                 file_name,
                 bytes,
                 target,
-            } => self.save_theme_pack(&file_name, &bytes, target),
+            } => self.save_theme_pack(file_name, bytes, target),
             EditorRequest::ExportThemePack { key } => self.export_theme_pack(&key),
             EditorRequest::RenameThemePack { key, name } => {
-                self.change_theme_library(|library| library.rename(&key, &name));
+                if let Some(dir) = self.config_dir.as_deref() {
+                    self.theme_packs.rename_in_library(dir, key, name);
+                }
             }
             EditorRequest::DeleteThemePack { key } => {
                 self.change_theme_library(|library| library.delete(&key));
@@ -3333,9 +3335,18 @@ impl EditorApp {
         files::pick_theme_pack_save_file(file_name)
     }
 
+    /// Epoch key for background theme pack opens: `Some(epoch)` for a loaded course,
+    /// `None` on the start page.
+    fn theme_pack_epoch(&self) -> Option<u64> {
+        self.editor
+            .has_loaded_course()
+            .then(|| self.editor.course_epoch())
+    }
+
     /// Read and check a pack away from the interface, then show it.
     fn open_theme_pack_file(&mut self, path: PathBuf, from_file: bool) {
-        self.theme_packs.open(path, from_file);
+        self.theme_packs
+            .open(path, from_file, self.theme_pack_epoch());
     }
 
     fn theme_pack_path(&mut self, key: &str) -> Option<PathBuf> {
@@ -3357,7 +3368,7 @@ impl EditorApp {
         }
     }
 
-    /// Rename or delete a library file, then look at the folder again.
+    /// Delete a library file, then look at the folder again.
     fn change_theme_library(
         &mut self,
         change: impl FnOnce(&theme_library::Library<'_>) -> Result<(), String>,
@@ -3366,31 +3377,34 @@ impl EditorApp {
             return;
         };
         if let Err(e) = change(&self.theme_packs.library(dir)) {
-            self.editor.set_status(e);
+            self.editor.show_theme_pack_error(e);
         }
         self.scan_theme_packs();
     }
 
-    fn save_theme_pack(&mut self, file_name: &str, bytes: &[u8], target: PackTarget) {
-        let result = match target {
+    fn save_theme_pack(&mut self, file_name: String, bytes: Vec<u8>, target: PackTarget) {
+        match target {
             PackTarget::Library { replace } => {
                 let Some(dir) = self.config_dir.as_deref() else {
                     return;
                 };
                 self.theme_packs
-                    .library(dir)
-                    .save(file_name, bytes, replace.as_deref())
-                    .map(|_| ())
+                    .save_to_library(dir, file_name, bytes, replace, false);
             }
-            PackTarget::File => {
-                let Some(path) = self.pick_theme_pack_save_path(file_name) else {
+            PackTarget::AddToLibrary { replace } => {
+                let Some(dir) = self.config_dir.as_deref() else {
                     return;
                 };
-                files::write_atomic(&path, bytes).map_err(|e| e.to_string())
+                self.theme_packs
+                    .save_to_library(dir, file_name, bytes, replace, true);
             }
-        };
-        self.editor.theme_pack_saved(result);
-        self.scan_theme_packs();
+            PackTarget::File => {
+                let Some(path) = self.pick_theme_pack_save_path(&file_name) else {
+                    return;
+                };
+                self.theme_packs.save_to_file(path, bytes);
+            }
+        }
     }
 
     fn export_theme_pack(&mut self, key: &str) {
@@ -3400,21 +3414,42 @@ impl EditorApp {
         let Some(to) = self.pick_theme_pack_save_path(key) else {
             return;
         };
-        let copied = theme_library::read_bytes(&from)
-            .and_then(|bytes| files::write_atomic(&to, &bytes).map_err(|e| e.to_string()));
-        match copied {
-            Ok(()) => self
-                .editor
-                .set_status(coursecraft_ui_egui::tl!("Theme pack exported")),
-            Err(e) => self.editor.set_status(e),
-        }
+        self.theme_packs.export_file(from, to);
     }
 
-    /// Hand over what the reading and scanning jobs finished, and keep watching the
-    /// folder while "Manage theme packs" is open.
+    /// Hand over what the reading, writing and scanning jobs finished, and keep watching
+    /// the folder while "Manage theme packs" is open.
     pub(crate) fn poll_theme_packs(&mut self, ctx: &egui::Context) {
-        while let Some((read, from_file)) = self.theme_packs.opened() {
+        let epoch = self.theme_pack_epoch();
+        if let Some((read, from_file)) = self.theme_packs.opened(epoch) {
             self.editor.open_theme_pack(read, from_file);
+        }
+        while let Some(done) = self.theme_packs.written() {
+            match done {
+                theme_library::WriteResult::Saved(result, rescan) => {
+                    self.editor.theme_pack_saved(result);
+                    if rescan {
+                        self.scan_theme_packs();
+                    }
+                }
+                theme_library::WriteResult::AddedToLibrary(result) => {
+                    self.editor.theme_pack_added(result);
+                    self.scan_theme_packs();
+                }
+                theme_library::WriteResult::Exported(Ok(())) => {
+                    self.editor
+                        .set_status(coursecraft_ui_egui::tl!("Theme pack exported"));
+                }
+                theme_library::WriteResult::Exported(Err(e)) => {
+                    self.editor.show_theme_pack_error(e);
+                }
+                theme_library::WriteResult::Renamed(result) => {
+                    if let Err(e) = result {
+                        self.editor.show_theme_pack_error(e);
+                    }
+                    self.scan_theme_packs();
+                }
+            }
         }
         if let Some(entries) = self.theme_packs.scanned() {
             self.editor.set_theme_pack_library(entries);

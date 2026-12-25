@@ -224,6 +224,7 @@ pub(crate) fn run_main() {
         let (document_tx, document_rx) = std::sync::mpsc::channel();
         let (player_preset_tx, player_preset_rx) = std::sync::mpsc::channel();
         let (project_open_tx, project_open_rx) = std::sync::mpsc::channel();
+        let (theme_pack_open_tx, theme_pack_open_rx) = std::sync::mpsc::channel();
         let (pptx_import_tx, pptx_import_rx) = std::sync::mpsc::channel();
         let (scorm_import_tx, scorm_import_rx) = std::sync::mpsc::channel();
         let mut web_unsaved = web_state::WebUnsavedState::new(editor.session.revision);
@@ -254,6 +255,8 @@ pub(crate) fn run_main() {
                         player_preset_rx,
                         project_open_tx,
                         project_open_rx,
+                        theme_pack_open_tx,
+                        theme_pack_open_rx,
                         pptx_import_tx,
                         pptx_import_rx,
                         scorm_import_tx,
@@ -505,8 +508,7 @@ impl EditorApp {
     pub(crate) fn open_web_project_bytes(&mut self, name: &str, bytes: &[u8]) {
         // A theme pack holds a look and no course: show it, leave the course alone.
         if web_state::is_theme_pack_upload(name, bytes) {
-            self.editor
-                .open_theme_pack(coursecraft_ui_egui::load_pack(bytes), true);
+            web_state::open_web_theme_pack_bytes(&mut self.editor, bytes);
             return;
         }
         let lower = name.to_ascii_lowercase();

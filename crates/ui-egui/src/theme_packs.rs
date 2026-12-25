@@ -36,6 +36,10 @@ use crate::{Editor, EditorRequest, MediaStore, MemoryMediaSource};
 const COMPOSE_PER_FRAME: usize = 6;
 /// Lines of one list in the report before "and N more".
 const LIST_LIMIT: usize = 6;
+/// Most credit lines a pack description allows (`docs/spec/theme-pack.md`).
+const MAX_SAVE_CREDITS: usize = 50;
+/// Most characters on one credit line (`docs/spec/theme-pack.md`).
+const MAX_SAVE_CREDIT_CHARS: usize = 200;
 
 /// A pack read from a file, checked and ready to show.
 #[derive(Debug, Clone)]
@@ -137,6 +141,34 @@ fn media_print(media: &[(String, Vec<u8>)]) -> String {
     stable_uid(&parts)
 }
 
+/// Media files needed to draw the pack's first design (its layout, parent master, and
+/// embedded fonts).
+fn first_design_media(pack: &ThemePack) -> Vec<(String, Vec<u8>)> {
+    let Some((first_id, _)) = designs_of(&pack.course).into_iter().next() else {
+        return Vec::new();
+    };
+    let mut needed = BTreeSet::new();
+    for slide in pack.course.master_chain(&first_id) {
+        coursecraft_course::visit_slide_media(slide, &mut |r| {
+            let src = r.src.trim();
+            if !src.is_empty() {
+                needed.insert(src.to_owned());
+            }
+        });
+    }
+    for face in &pack.course.fonts {
+        let src = face.src.trim();
+        if !src.is_empty() {
+            needed.insert(src.to_owned());
+        }
+    }
+    pack.media
+        .iter()
+        .filter(|(name, _)| needed.contains(name))
+        .cloned()
+        .collect()
+}
+
 impl ThemePackEntry {
     /// The entry of the file `key`, from reading it.
     #[must_use]
@@ -151,7 +183,7 @@ impl ThemePackEntry {
                 look: Some(Arc::new(ThemePack {
                     description: loaded.pack.description.clone(),
                     course: loaded.pack.course.clone(),
-                    media: Vec::new(),
+                    media: first_design_media(&loaded.pack),
                 })),
                 key,
             },
@@ -250,10 +282,12 @@ pub fn pack_file_name(name: &str) -> String {
 /// Where a saved pack goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PackTarget {
-    /// The library folder, over the file `replace` when set.
+    /// The library folder, over the file `replace` when set (from "Save theme as pack").
     Library { replace: Option<String> },
     /// A file the author chooses (a download in the browser).
     File,
+    /// The library folder, added from an opened pack file in the pack dialog.
+    AddToLibrary { replace: Option<String> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -279,8 +313,6 @@ struct Pictures {
     media: MediaStore,
     cache: MediaCache,
     thumbs: HashMap<String, Thumb>,
-    /// Composed in the pass `.0`.
-    budget: (u64, usize),
 }
 
 impl std::fmt::Debug for Pictures {
@@ -306,6 +338,8 @@ pub struct PackDialog {
     /// The library file with this pack's id, and whether it holds the same pack.
     installed: Option<(String, bool)>,
     pictures: Pictures,
+    /// Thumbnails composed in the current pass.
+    budget: (u64, usize),
 }
 
 /// One colour variant being edited.
@@ -342,6 +376,8 @@ pub struct SaveDialog {
     pub(crate) variants: Vec<VariantDraft>,
     pub(crate) replace: bool,
     pub(crate) error: Option<String>,
+    /// True once this dialog has sent a `SaveThemePack` request.
+    saving: bool,
     checked: Option<(CheckKey, Checked)>,
 }
 
@@ -359,12 +395,18 @@ pub struct ThemePacksState {
     pub(crate) manager_open: bool,
     /// The pack being renamed and the name typed so far.
     pub(crate) rename: Option<(String, String)>,
+    /// One-shot flag to focus the rename input on the first frame it appears.
+    rename_focus: bool,
+    /// One-shot key to return focus to a row's Rename button when rename ends.
+    return_rename_focus: Option<String>,
     pub(crate) confirm_delete: Option<String>,
     /// Open the Themes list on the next frame (snapshots).
     pub(crate) open_list: bool,
     /// The built-in packs, made the first time a list shows them.
     builtin: Option<Arc<[ThemePackEntry]>>,
     manager_pictures: HashMap<String, Pictures>,
+    /// Shared per-frame thumbnail compose budget across all manager rows.
+    manager_budget: (u64, usize),
 }
 
 impl ThemePacksState {
@@ -378,6 +420,18 @@ impl ThemePacksState {
         if let Some(dialog) = &mut self.dialog {
             dialog.report = None;
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn manager_composed_count(&self) -> usize {
+        self.manager_pictures.values().map(|p| p.thumbs.len()).sum()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn manager_media_has(&self, key: &str, media_key: &str) -> bool {
+        self.manager_pictures
+            .get(key)
+            .is_some_and(|p| p.media.get(media_key).is_some())
     }
 
     /// The library pack with the id of `pack`, and whether it holds the same look.
@@ -473,6 +527,12 @@ impl Editor {
         self.ui.theme_packs.dialog.is_some()
     }
 
+    /// The current theme pack error shown in the problem dialog, if any.
+    #[must_use]
+    pub fn theme_pack_error(&self) -> Option<&str> {
+        self.ui.theme_packs.error.as_deref()
+    }
+
     /// The names of the library's packs, as listed.
     #[must_use]
     pub fn theme_pack_names(&self) -> Vec<&str> {
@@ -511,34 +571,57 @@ impl Editor {
                     from_file,
                     report: None,
                     pictures,
+                    budget: (0, 0),
                 });
             }
             Err(reason) => self.ui.theme_packs.error = Some(reason),
         }
     }
 
-    /// How writing a pack of [`EditorRequest::SaveThemePack`] went. A success closes
-    /// "Save theme as pack"; a failure is shown where the author is. The app calls
-    /// nothing when the author cancels the file chooser.
+    /// How writing a pack from "Save theme as pack" went. A success closes the Save
+    /// dialog; a failure is shown in it (or in the problem dialog if none is open). The
+    /// app calls nothing when the author cancels the file chooser.
     pub fn theme_pack_saved(&mut self, result: Result<(), String>) {
         let state = &mut self.ui.theme_packs;
         match result {
             Ok(()) => {
-                state.save = None;
+                if state.save.as_ref().is_some_and(|s| s.saving) {
+                    state.save = None;
+                }
                 self.set_status(tl!("Theme pack saved"));
             }
             Err(reason) => match &mut state.save {
-                Some(save) => save.error = Some(reason),
-                None => state.error = Some(reason),
+                Some(save) if save.saving => save.error = Some(reason),
+                _ => state.error = Some(reason),
             },
         }
     }
 
+    /// How adding an opened pack to the library from the pack dialog went; never
+    /// touches an open "Save theme as pack" dialog.
+    pub fn theme_pack_added(&mut self, result: Result<(), String>) {
+        match result {
+            Ok(()) => self.set_status(tl!("Theme pack saved")),
+            Err(reason) => self.ui.theme_packs.error = Some(reason),
+        }
+    }
+
+    /// Report a failure from a background library write (export or rename) so it reaches
+    /// the author even when a modal dialog is open.
+    pub fn show_theme_pack_error(&mut self, reason: String) {
+        self.set_status(reason.clone());
+        self.ui.theme_packs.error = Some(reason);
+    }
+
     /// Apply the pack of the open dialog with its choices, in one undo step.
     pub fn apply_open_theme_pack(&mut self) {
+        if blocked(self).is_some() {
+            return;
+        }
         let Some(mut dialog) = self.ui.theme_packs.dialog.take() else {
             return;
         };
+        self.flush_pending_edits();
         match request_params(self, &dialog) {
             Ok((params, files)) => {
                 if self.run("theme.apply_pack", params).is_some() {
@@ -673,7 +756,7 @@ fn blocked(editor: &Editor) -> Option<&'static str> {
         Some("Not available in Feedback Layouts")
     } else if editor.ui.master_view {
         Some(crate::ribbon::MASTER)
-    } else if editor.is_editing_custom_state() {
+    } else if editor.ui.editing_state.is_some() {
         Some(crate::ribbon::STATE)
     } else {
         None
@@ -723,6 +806,7 @@ fn paint_picture(
     variant: Option<&str>,
     layout: &str,
     pictures: &mut Pictures,
+    budget: &mut (u64, usize),
 ) {
     let p = palette(ui.ctx());
     if pictures.course.is_none() || pictures.variant.as_deref() != variant {
@@ -741,15 +825,15 @@ fn paint_picture(
     crate::scroll_audit::record_picture(ui.ctx(), ui.layer_id(), painter.clip_rect());
     if !pictures.thumbs.contains_key(layout) {
         let pass = ui.ctx().cumulative_pass_nr();
-        if pictures.budget.0 != pass {
-            pictures.budget = (pass, 0);
+        if budget.0 != pass {
+            *budget = (pass, 0);
         }
-        if pictures.budget.1 >= COMPOSE_PER_FRAME {
+        if budget.1 >= COMPOSE_PER_FRAME {
             ui.ctx().request_repaint();
             painter.rect_filled(frame, CornerRadius::same(2), p.hover);
             return;
         }
-        pictures.budget.1 = pictures.budget.1.saturating_add(1);
+        budget.1 = budget.1.saturating_add(1);
         if let Some((slide, places)) = crate::design_gallery::sample(&course, layout) {
             let thumb = Thumb {
                 bg: coursecraft_render::parse_color(course.slide_background(&slide))
@@ -1044,6 +1128,11 @@ fn left_out_text(item: &LeftOut) -> String {
         ),
         LeftOut::WebObjects(n) => named("Web objects on “{name}”", n),
         LeftOut::Links(n) => named("Links on “{name}”", n),
+        LeftOut::MasterInputs(n) => named("Input controls bound to variables on “{name}”", n),
+        LeftOut::NextRules(n) => named("Navigation rules tied to variables on “{name}”", n),
+        LeftOut::MissingMedia(n) => named("Pictures or media on “{name}” whose file is missing", n),
+        LeftOut::UnsafeMedia(n) => named("SVG files on “{name}” with scripts or outside links", n),
+        LeftOut::MissingFont(n) => named("Font “{name}”, whose file is missing", n),
         LeftOut::Template(n) => named(
             "The template “{name}”, which cannot work outside this course",
             n,
@@ -1140,6 +1229,7 @@ fn design_grid(ui: &mut Ui, dialog: &mut PackDialog) {
                     dialog.variant.as_deref(),
                     id,
                     &mut dialog.pictures,
+                    &mut dialog.budget,
                 );
             }
             resp.on_hover_text(title);
@@ -1210,6 +1300,7 @@ fn show_pack_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
     Dialog::new(tl!("Theme pack"))
         .id(Id::unique("theme_pack_dialog"))
         .width(780.0)
+        .close_on_escape(editor.ui.theme_packs.error.is_none())
         .open(&mut open)
         .show_with_footer(ctx, |d| {
             d.body(|ui| {
@@ -1298,7 +1389,7 @@ fn show_pack_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
             Ok(bytes) => requests.push(EditorRequest::SaveThemePack {
                 file_name: pack_file_name(&dialog.loaded.pack.description.name),
                 bytes,
-                target: PackTarget::Library { replace },
+                target: PackTarget::AddToLibrary { replace },
             }),
             Err(e) => editor.ui.theme_packs.error = Some(pack_error_words(&e)),
         }
@@ -1412,11 +1503,33 @@ fn build(editor: &Editor, save: &SaveDialog, id: String) -> Result<BuiltPack, St
 }
 
 fn errors_of(pack: &ThemePack) -> Vec<String> {
-    check_theme_pack(pack)
+    let mut out = Vec::new();
+    for issue in check_theme_pack(pack)
         .into_iter()
         .filter(|i| i.severity == Severity::Error)
-        .map(|i| format!("{} ({})", i.message, i.path))
-        .collect()
+    {
+        let text = if issue.path == "/masters" && issue.message.contains("at most") {
+            translate_with(
+                "A pack holds at most {n} slide masters and designs.",
+                &[("n", &coursecraft_course::MAX_PACK_MASTERS.to_string())],
+            )
+        } else if issue.path == "/masters" && issue.message.contains("needs a slide master") {
+            tl!("Choose at least one slide master or design.").to_owned()
+        } else if issue.path == "/templates" && issue.message.contains("at most") {
+            translate_with(
+                "A pack holds at most {n} slide templates.",
+                &[("n", &coursecraft_course::MAX_PACK_TEMPLATES.to_string())],
+            )
+        } else if issue.path.starts_with("/masters/") && issue.path.ends_with("/master") {
+            tl!("A slide design points to a missing slide master.").to_owned()
+        } else {
+            tl!("This look has a problem that stops it being saved as a pack.").to_owned()
+        };
+        if !out.contains(&text) {
+            out.push(text);
+        }
+    }
+    out
 }
 
 /// What would be left out, and whether the look can be a pack, for the current selection.
@@ -1620,6 +1733,12 @@ fn variant_list(ui: &mut Ui, theme: &Theme, save: &mut SaveDialog) {
 /// Why the pack cannot be saved yet.
 fn save_blocker(save: &SaveDialog, checked: &Checked) -> Option<&'static str> {
     let mut names = BTreeSet::new();
+    let credit_lines: Vec<&str> = save
+        .credits
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
     if save.name.trim().is_empty() {
         Some("Give the pack a name")
     } else if save
@@ -1628,6 +1747,13 @@ fn save_blocker(save: &SaveDialog, checked: &Checked) -> Option<&'static str> {
         .any(|v| v.name.trim().is_empty() || !names.insert(v.name.trim().to_lowercase()))
     {
         Some("Each variant needs its own name")
+    } else if credit_lines.len() > MAX_SAVE_CREDITS {
+        Some("Use at most 50 credit lines")
+    } else if credit_lines
+        .iter()
+        .any(|line| line.chars().count() > MAX_SAVE_CREDIT_CHARS)
+    {
+        Some("Keep each credit line under 200 characters")
     } else if !checked.errors.is_empty() {
         Some("Fix the problems listed above first")
     } else {
@@ -1781,6 +1907,7 @@ fn show_save_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
         match save_bytes(editor, ctx, &save, replaced) {
             Ok((file_name, bytes)) => {
                 save.error = None;
+                save.saving = true;
                 requests.push(EditorRequest::SaveThemePack {
                     file_name,
                     bytes,
@@ -1862,6 +1989,8 @@ fn show_manager(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec<Edi
         let state = &mut editor.ui.theme_packs;
         state.manager_open = false;
         state.rename = None;
+        state.rename_focus = false;
+        state.return_rename_focus = None;
         state.confirm_delete = None;
         state.manager_pictures.clear();
     }
@@ -1887,8 +2016,22 @@ fn manager_row(
         });
         if let Some((look, layout)) = first {
             if ui.is_rect_visible(rect) {
-                let pictures = state.manager_pictures.entry(entry.key.clone()).or_default();
-                paint_picture(ui, rect, look, None, &layout, pictures);
+                let pictures = state
+                    .manager_pictures
+                    .entry(entry.key.clone())
+                    .or_insert_with(|| Pictures {
+                        media: pack_media_store(look),
+                        ..Pictures::default()
+                    });
+                paint_picture(
+                    ui,
+                    rect,
+                    look,
+                    None,
+                    &layout,
+                    pictures,
+                    &mut state.manager_budget,
+                );
             }
         } else {
             ui.painter()
@@ -1909,6 +2052,10 @@ fn manager_row(
                         field.widget_info(|| {
                             egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Name"))
                         });
+                        if state.rename_focus {
+                            field.request_focus();
+                            state.rename_focus = false;
+                        }
                         let enter =
                             field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                         if (ui.button(tl!("OK")).clicked() || enter) && !name.trim().is_empty() {
@@ -1927,8 +2074,14 @@ fn manager_row(
                                 name: name.trim().to_owned(),
                             });
                             state.rename = None;
+                            state.rename_focus = false;
+                            state.return_rename_focus = Some(entry.key.clone());
                         }
-                        Some(false) => state.rename = None,
+                        Some(false) => {
+                            state.rename = None;
+                            state.rename_focus = false;
+                            state.return_rename_focus = Some(entry.key.clone());
+                        }
                         None => state.rename = Some((entry.key.clone(), name)),
                     }
                 }
@@ -1954,7 +2107,7 @@ fn manager_row(
                 None => {}
             }
             ui.horizontal_wrapped(|ui| {
-                let button = |ui: &mut Ui, label: &str| {
+                let button_resp = |ui: &mut Ui, label: &str| {
                     let response = ui.button(label);
                     // Which pack the button acts on.
                     response.widget_info(|| {
@@ -1964,36 +2117,42 @@ fn manager_row(
                             format!("{label} {}", entry.name),
                         )
                     });
-                    response.clicked()
+                    response
                 };
                 if fixed {
-                    if button(ui, tl!("Apply")) {
+                    if button_resp(ui, tl!("Apply")).clicked() {
                         *asked = Some((entry.key.clone(), true));
                     }
-                    if button(ui, tl!("Export…")) {
+                    if button_resp(ui, tl!("Export…")).clicked() {
                         *asked = Some((entry.key.clone(), false));
                     }
                     return;
                 }
                 if entry.damaged.is_none() {
-                    if button(ui, tl!("Apply")) {
+                    if button_resp(ui, tl!("Apply")).clicked() {
                         requests.push(EditorRequest::LoadThemePack {
                             key: entry.key.clone(),
                         });
                     }
-                    if button(ui, tl!("Export…")) {
+                    if button_resp(ui, tl!("Export…")).clicked() {
                         requests.push(EditorRequest::ExportThemePack {
                             key: entry.key.clone(),
                         });
                     }
-                    if button(ui, tl!("Rename")) {
+                    let rename_resp = button_resp(ui, tl!("Rename"));
+                    if state.return_rename_focus.as_deref() == Some(entry.key.as_str()) {
+                        rename_resp.request_focus();
+                        state.return_rename_focus = None;
+                    }
+                    if rename_resp.clicked() {
                         state.rename = Some((entry.key.clone(), entry.name.clone()));
+                        state.rename_focus = true;
                     }
                 }
-                if button(ui, tl!("Delete")) {
+                if button_resp(ui, tl!("Delete")).clicked() {
                     state.confirm_delete = Some(entry.key.clone());
                 }
-                if button(ui, tl!("Show in folder")) {
+                if button_resp(ui, tl!("Show in folder")).clicked() {
                     requests.push(EditorRequest::ShowThemePack {
                         key: entry.key.clone(),
                     });
@@ -2027,6 +2186,11 @@ fn show_delete_confirm(
     Dialog::new(tl!("Delete theme pack"))
         .id(Id::unique("theme_pack_delete"))
         .width(380.0)
+        .close_on_escape(
+            editor.ui.theme_packs.save.is_none()
+                && editor.ui.theme_packs.dialog.is_none()
+                && editor.ui.theme_packs.error.is_none(),
+        )
         .open(&mut open)
         .show_with_footer(ctx, |d| {
             d.body(|ui| {

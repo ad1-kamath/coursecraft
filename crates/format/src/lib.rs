@@ -26,6 +26,7 @@ pub use pack::{
     PACK_LIMITS, PackError, ThemePack, check_theme_pack, holds_theme_pack, is_bundled_font,
     is_theme_pack_path, new_pack_id, read_theme_pack, write_theme_pack,
 };
+pub use pack_svg::{check_pack_svg_entry, is_safe_pack_svg_entry};
 pub mod review_csv;
 pub mod xliff;
 

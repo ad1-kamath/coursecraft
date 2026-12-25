@@ -20,32 +20,46 @@ const MAX_SVG_EVENTS: usize = 500_000;
 /// or unreadable/oversized `.svgz` payloads.
 pub(crate) fn check_pack_svg_media(media: &[(String, Vec<u8>)], out: &mut Vec<Issue>) {
     for (name, bytes) in media {
-        let is_svg_ext = ends_with_ascii_ci(name, ".svg");
-        let is_svgz_ext = ends_with_ascii_ci(name, ".svgz");
-        let path = format!("/media/{name}");
-
-        if is_svgz_ext || (is_svg_ext && is_gzip(bytes)) {
-            match decompress_gzip_bounded(bytes, MAX_PACK_SVGZ_BYTES) {
-                Ok(xml) => check_svg_xml(&path, &xml, out),
-                Err(msg) => push_error(out, &path, msg),
-            }
-            continue;
-        }
-        if is_svg_ext {
-            check_svg_xml(&path, bytes, out);
-            continue;
-        }
-        // Sniff non-SVG-extension entries in case an SVG was renamed.
-        if is_gzip(bytes) {
-            if let Ok(xml) = decompress_gzip_bounded(bytes, MAX_PACK_SVGZ_BYTES)
-                && looks_like_svg(&xml)
-            {
-                check_svg_xml(&path, &xml, out);
-            }
-        } else if looks_like_svg(bytes) {
-            check_svg_xml(&path, bytes, out);
-        }
+        check_pack_svg_entry(name, bytes, out);
     }
+}
+
+/// Inspect one media entry `(name, bytes)` using the same SVG safety rules as
+/// [`crate::check_theme_pack`], appending any `Severity::Error` issues to `out`.
+pub fn check_pack_svg_entry(name: &str, bytes: &[u8], out: &mut Vec<Issue>) {
+    let is_svg_ext = ends_with_ascii_ci(name, ".svg");
+    let is_svgz_ext = ends_with_ascii_ci(name, ".svgz");
+    let path = format!("/media/{name}");
+
+    if is_svgz_ext || (is_svg_ext && is_gzip(bytes)) {
+        match decompress_gzip_bounded(bytes, MAX_PACK_SVGZ_BYTES) {
+            Ok(xml) => check_svg_xml(&path, &xml, out),
+            Err(msg) => push_error(out, &path, msg),
+        }
+        return;
+    }
+    if is_svg_ext {
+        check_svg_xml(&path, bytes, out);
+        return;
+    }
+    // Sniff non-SVG-extension entries in case an SVG was renamed.
+    if is_gzip(bytes) {
+        if let Ok(xml) = decompress_gzip_bounded(bytes, MAX_PACK_SVGZ_BYTES)
+            && looks_like_svg(&xml)
+        {
+            check_svg_xml(&path, &xml, out);
+        }
+    } else if looks_like_svg(bytes) {
+        check_svg_xml(&path, bytes, out);
+    }
+}
+
+/// Whether one media entry passes the theme pack SVG safety check.
+#[must_use]
+pub fn is_safe_pack_svg_entry(name: &str, bytes: &[u8]) -> bool {
+    let mut issues = Vec::new();
+    check_pack_svg_entry(name, bytes, &mut issues);
+    issues.is_empty()
 }
 
 fn push_error(out: &mut Vec<Issue>, path: &str, message: impl Into<String>) {

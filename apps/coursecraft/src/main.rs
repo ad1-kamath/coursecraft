@@ -316,6 +316,11 @@ pub(crate) struct EditorApp {
     pub(crate) project_open_tx: std::sync::mpsc::Sender<(String, Vec<u8>)>,
     #[cfg(target_arch = "wasm32")]
     pub(crate) project_open_rx: std::sync::mpsc::Receiver<(String, Vec<u8>)>,
+    /// Chosen `.cctheme` bytes from "Open theme pack…" in the browser (never replaces a course).
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) theme_pack_open_tx: std::sync::mpsc::Sender<Vec<u8>>,
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) theme_pack_open_rx: std::sync::mpsc::Receiver<Vec<u8>>,
     /// Chosen `.pptx` bytes from File -> Import PowerPoint (already guarded for unsaved work).
     #[cfg(target_arch = "wasm32")]
     pub(crate) pptx_import_tx: std::sync::mpsc::Sender<(String, Vec<u8>)>,
@@ -849,6 +854,7 @@ impl eframe::App for EditorApp {
     /// the process has exited.
     #[cfg(not(target_arch = "wasm32"))]
     fn on_exit(&mut self) {
+        self.theme_packs.wait_for_writes();
         self.save_prefs();
         // A normal close leaves no untitled autosave of this window behind.
         if let Some(dir) = self.config_dir.as_deref() {
@@ -1781,7 +1787,7 @@ impl EditorApp {
     ) -> Option<EditorRequest> {
         match req {
             EditorRequest::PickThemePack => {
-                let tx = self.project_open_tx.clone();
+                let tx = self.theme_pack_open_tx.clone();
                 let ctx = ctx.clone();
                 wasm_bindgen_futures::spawn_local(async move {
                     let file = rfd::AsyncFileDialog::new()
@@ -1789,20 +1795,25 @@ impl EditorApp {
                         .pick_file()
                         .await;
                     if let Some(file) = file {
-                        let name = file.file_name();
                         let bytes = file.read().await;
-                        let _ = tx.send((name, bytes));
+                        let _ = tx.send(bytes);
                         ctx.request_repaint();
                     }
                 });
                 None
             }
             EditorRequest::SaveThemePack {
-                file_name, bytes, ..
+                file_name,
+                bytes,
+                target,
             } => {
                 let result =
                     wasm_app::web_download_bytes(&file_name, &bytes, "application/octet-stream");
-                self.editor.theme_pack_saved(result);
+                if matches!(target, coursecraft_ui_egui::PackTarget::AddToLibrary { .. }) {
+                    self.editor.theme_pack_added(result);
+                } else {
+                    self.editor.theme_pack_saved(result);
+                }
                 None
             }
             EditorRequest::NewCourseWithThemePack => {
@@ -1828,6 +1839,10 @@ impl EditorApp {
     fn drain_web_channels(&mut self) {
         while let Ok((name, bytes)) = self.project_open_rx.try_recv() {
             self.open_web_project_bytes(&name, &bytes);
+        }
+
+        while let Ok(bytes) = self.theme_pack_open_rx.try_recv() {
+            web_state::open_web_theme_pack_bytes(&mut self.editor, &bytes);
         }
 
         while let Ok((name, bytes)) = self.pptx_import_rx.try_recv() {
@@ -1865,7 +1880,7 @@ impl EditorApp {
             };
             // A theme pack replaces nothing, so it needs no unsaved-changes prompt.
             if web_state::is_theme_pack_upload(&name, &bytes) {
-                self.open_web_project_bytes(&name, &bytes);
+                web_state::open_web_theme_pack_bytes(&mut self.editor, &bytes);
                 continue;
             }
             let lower = name.to_ascii_lowercase();
