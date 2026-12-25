@@ -455,10 +455,11 @@ fn d11_5_clicking_hits_across_all_10_target_scopes() {
         } else if field.starts_with("scene/") {
             assert_eq!(h.editor.selection.slide, "s1");
         } else if field.starts_with("glossary/") {
-            assert!(h.editor.ui.show_course_settings_window);
-            h.editor.ui.show_course_settings_window = false;
+            let window = h.editor.player_window.take().expect("Player window");
+            assert_eq!(window.category, crate::PlayerCategory::Glossary);
         } else {
-            assert_eq!(h.editor.ui.properties_tab, PropertiesTab::Course);
+            assert!(h.editor.ui.show_course_settings_window, "field={field}");
+            h.editor.ui.show_course_settings_window = false;
         }
         if field.starts_with("question/") {
             assert_eq!(h.editor.ui.bottom_tab, BottomTab::Question);
@@ -944,7 +945,7 @@ fn d12_4_clicking_play_slide_finding_exits_master_and_story_view() {
 }
 
 #[test]
-fn d12_5_clicking_course_level_finding_opens_course_inspector() {
+fn d12_5_clicking_course_level_finding_opens_course_info() {
     let mut course = base_course();
     course.title = String::new();
     let mut h = setup_harness(course);
@@ -960,10 +961,9 @@ fn d12_5_clicking_course_level_finding_opens_course_inspector() {
     h.click_at(pos);
     h.idle_frame();
 
-    assert_eq!(
-        h.editor.ui.properties_tab,
-        PropertiesTab::Course,
-        "BUG-D8: clicking course-level finding must switch to PropertiesTab::Course"
+    assert!(
+        h.editor.ui.show_course_settings_window,
+        "clicking a course-level finding must open Course Info, where the title is"
     );
 }
 

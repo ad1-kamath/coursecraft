@@ -81,7 +81,7 @@ Project commands (below the start actions once a course is open):
 | Translation ▸ Export…, Import…, Translate with AI… | `course.export_xliff`, `course.import_xliff`, `ui:translate.ai` | ✅ | File › Export/Import Translation |
 | Publish… | `ui:publish` | ✅ | toolbar Publish |
 | Export ▸ Video (MP4)…, Word for review…, PDF for review… | `ui:export.*` | ✅ | File › Export |
-| Course Info… | `course.info` | 🟡 | Course settings |
+| Course Info… | `course.info` | 🟡 | the Course Info window (`course_settings.rs`): General, Cover and sound, Output quality, Quiz |
 | Version History… | `ui:versionHistory` | ✅ | `version_history.rs` |
 | Preferences… | `ui:preferences` | ✅ | File › Preferences…; Interface section: Ribbon, Docked Panels, Text size unit (Points by default, or Pixels); Graphics section (desktop): renderer Automatic, DirectX 12, Vulkan, Metal or OpenGL, used from the next start; Transcription section (desktop): offline model manager and the "Use CPU for speech models" checkbox |
 | Close | `ui:file.close` | ✅ | `EditorRequest::Close` (also Ctrl+W, desktop only): asks to save, then shows the start page with no course; disabled with no course open and in the browser |
@@ -127,14 +127,14 @@ Shown when the Course Map view tab is active.
 | | Reset | S | `slide.reset_to_master` | ✅ | also **Reset slide** in the navigator slide menu; disabled with "This slide has no master" when the slide has none. Restores removed placeholders. Clears the slide's background override and hidden-master-graphics flag and restores the frame and formatting of base objects sharing a master object's id (their content stays); filled master placeholders match by id too, including a content placeholder filled with a picture. The Design tab has no layout group, so nothing to wire there |
 | | Duplicate | S | `slide.duplicate` | ✅ | |
 | | Record Screen | LS | — | 🚫 | Not planned (patent watch list: Assima) |
-| Player | Player | L | `ui:player.properties` | ✅ | opens Properties › Course › Player features with its More… open (`properties/course.rs`): the live preview of the player chrome (`player_preview.rs`) at the top, then the player sections Menu, Resources, Glossary, Player colours and effects and Text labels below it, reusing the Course settings rows (`course.set_player`, `course.set_theme`, `course.set_strings`, `slide.update {hide_from_menu}`, `resource.*`, `glossary.*`, `course.export_player`, `course.import_player`). The Player Properties dialog is retired |
+| Player | Player | L | `ui:player.properties` | ✅ | opens the Player window (`player_window.rs`): categories (Features, Menu, Resources, Glossary, Colours, Captions, Text labels) on the left, their rows in the middle, and on the right the learner's own player drawn by the shared renderer around the current slide (`player_preview.rs`), with Slide, Menu, Transcript, Resources, Glossary, Captions and Start screen views. Edits run on a draft; **OK** applies them as one undo step, **Cancel** drops them. **Save Player…** and **Import Player…** work on the draft (`course.set_player`, `course.set_theme`, `course.set_strings`, `slide.update {hide_from_menu}`, `resource.*`, `glossary.*`, `course.export_player`, `course.import_player`) |
 
 **In the tab strip**, at the right end:
 
 | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|
 | Preview | SS | `ui:preview.*` | ✅ | ▾ menu (`menu.rs` `show_preview_menu_items`, shared by the top-level Preview menu and this popup): Preview this slide, Preview this scene, Preview from here, Preview selected slides, Preview whole course; the preview window has a device size and orientation selector, Replay ▾ (Slide, Scene, Course), and Edit Slide. Off with a reason in Master View; on a question-bank slide only the ▾ works, for the whole course |
-| Publish | S | `ui:publish` | ✅ | primary button; opens the two-pane Publish dialog (`publish.rs`): left output list (For review, Web, Video (MP4), Word (.docx), PDF, LMS) and right settings with Properties links (Player, Quality, Publish scope), LMS/Web standards, Tracking, External LRS, Logic Guard pre-flight, and Test course |
+| Publish | S | `ui:publish` | ✅ | primary button; opens the two-pane Publish dialog (`publish.rs`): left output list (For review, Web, Video (MP4), Word (.docx), PDF, LMS) and right settings with the publish scope and links to Player, Quality and Passing score, LMS standard (one list, with a line of help for the chosen one), Tracking and reporting, External LRS, Logic Guard pre-flight, and Test course |
 
 **New Slide ▾** (shared by every tab that has New Slide):
 
@@ -218,7 +218,7 @@ the canvas says beside the pointer what a click and a drag do, as the status bar
 | Media | Picture | LS | `object.add` `{image}` | ✅ | `Ctrl+J` / `Cmd+J` opens the picture picker; ▾ Picture from File… ✅ (PNG, JPEG, WebP, GIF, SVG; EMF and WMF converted to SVG, `coursecraft_media::metafile`; placed on the slide at once, selected and centred, or where you drop the file on the window, GitHub #39), Media Library… ✅ (`media_library.rs`), Screenshot ⛔ |
 | | Shape | LS | `object.add` `{shape}` | ✅ | `shape_gallery.rs` |
 | | Icons | S | `ui:insert.icon`, then `icon.insert` | ✅ | Icons window (`icon_ui.rs`): Material Design icons by Google (Apache-2.0), search by name, category chips, Filled / Outlined / Round / Sharp; a pick inserts a 96×96 vector icon at the slide centre in the theme text colour, selected, and opens Icon Tools › Format |
-| | Audio | LS | `object.add` `{audio}` | 🟡 | ▾ Audio from File… ✅ (placed on the slide at once, centred, or where you drop the file), Media Library… ✅, Record Mic… ✅ (`record_narration.rs`), Text-to-Speech… ✅ (`audio_ai.rs`), AI Audio ▸ ⛔, Background Audio ▸ ⛔ (not in the menu; set it in Course Settings, `course.set_background_audio`), Options… ⛔ |
+| | Audio | LS | `object.add` `{audio}` | 🟡 | ▾ Audio from File… ✅ (placed on the slide at once, centred, or where you drop the file), Media Library… ✅, Record Mic… ✅ (`record_narration.rs`), Text-to-Speech… ✅ (`audio_ai.rs`), AI Audio ▸ ⛔, Background Audio ▸ ⛔ (not in the menu; set it in Course Info, `course.set_background_audio`), Options… ⛔ |
 | | Video | LS | `object.add` `{video}` | ✅ | ▾ Video from File… ✅ (placed on the slide at once, centred, or where you drop the file), From Website (embed) ✅ (`web_insert.rs`), Record Webcam… ✅ (desktop only; disabled on the web), Media Library… ✅ |
 | | Web & Animation | S | menu | ✅ | ▾ Web Object, Animation |
 | | Web Object *(in Web & Animation)* | L | `object.add` `{web}` | ✅ | `web_insert.rs` |
@@ -266,10 +266,10 @@ the canvas says beside the pointer what a click and a drag do, as the status bar
 
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
-| Setup ↘ | Slide Size | L | `course.set_slide_size` | ✅ | `slide_size_dialog.rs`; ↘ opens Properties › Course › General |
-| Themes ↘ | theme gallery | G | `theme.apply` | ✅ | Eight built-in sets fill all 12 slots. Each applies to the whole course in one undo step (objects using the old colours follow) and says how many places changed. The gallery marks the current theme and previews the full set on hover. ↘ opens Properties › Course › Theme. The opened list has the headings **Themes** and **Theme packs** (small tiles in each pack's colours and heading font: the six built-in packs, then, on the desktop, the installed ones; pointing at one previews its colours and fonts), then **Open theme pack…**, **Save theme as pack…** and **Manage theme packs…** (`theme_packs.rs`; command search has the actions and each built-in and installed pack). |
+| Setup ↘ | Slide Size | L | `course.set_slide_size` | ✅ | `slide_size_dialog.rs`; ↘ opens Course Info |
+| Themes ↘ | theme gallery | G | `theme.apply` | ✅ | Eight built-in sets fill all 12 slots. Each applies to the whole course in one undo step (objects using the old colours follow) and says how many places changed. The gallery marks the current theme and previews the full set on hover. ↘ opens the Theme colours window. The opened list has the headings **Themes** and **Theme packs** (small tiles in each pack's colours and heading font: the six built-in packs, then, on the desktop, the installed ones; pointing at one previews its colours and fonts), then **Open theme pack…**, **Save theme as pack…** and **Manage theme packs…** (`theme_packs.rs`; command search has the actions and each built-in and installed pack). |
 | Slide designs | Slide designs | L | `slide.set_design` | ✅ | opens one panel under the ribbon with all twenty built-in designs in a flat grid under plain headings (Titles, Sections, Content, Columns, Pictures, Quotes and numbers, Steps, Closing), each a thumbnail drawn by the shared renderer in the current theme, then **Designs in this course** (the course's own layouts that are not one of them). The design in use is marked. A design with no place for the selected slides' content stays in the grid, disabled, and says why (with several slides, how many do not fit). Hovering shows the open slide in that design (desktop only); a click applies it to every selected slide in one undo step. Arrows, Home and End move, Enter picks, Escape closes and returns focus to the button. Disabled in Master View, Feedback Layouts, state editing and with no slide. Command search lists the panel and each design (`design_gallery.rs`) |
-| Theme options ↘ | Colours | S | `theme.set_color_slot`, `theme.set_palette` | ✅ | Opens Properties › Course › Theme (↘ too). Its More… groups named slots above the free palette and offers optional recolouring with a use count. Colour pickers show named theme swatches before the free palette. |
+| Theme options ↘ | Colours | S | `theme.set_color_slot`, `theme.set_palette` | ✅ | Opens the Theme colours window (↘ too), which has the named slots and the free palette in categories and offers optional recolouring with a use count. Colour pickers show named theme swatches before the free palette. |
 | | Fonts | SS | `UiAction::ThemeFonts` → `theme.apply` `{font, heading_font, font_weight, heading_font_weight}` | ✅ | the main button opens the Create New Theme Fonts window for heading and body families and weights; ▾ lists font pairs with a live hover preview and Create New Theme Fonts… |
 | Background ↘ | Background Styles | SS | `slide.set_background` | ✅ | ▾ the theme's backgrounds, soft tones of its accents, Use theme background, Other colour and More options… (`ribbon/style_menus.rs`). A colour replaces an imported gradient or picture background (`background_fill`); ↘ opens Properties › Slide › Background with More… open |
 | | Hide Background Graphics | K | `slide.update` `{hide_master_graphics}` | ✅ | checkbox, pressed while the slide hides its master's objects (the master's background still applies); disabled with "This slide has no master" when the slide has none (also in Properties › Slide › Background › More…) |
@@ -371,7 +371,7 @@ With the ribbon on, the menu bar is not drawn. File is the File page; the rest:
 | Edit › Delete (object, slide, scene, layer, question) | Delete key and the right-click menus |
 | Insert | Insert and Slides tabs |
 | Arrange | Home › Drawing › Arrange |
-| Project › Course settings, Player Settings, Quiz Settings | Home › Publish › Player; File › Course Info… |
+| Project › Course settings, Player Settings, Quiz Settings | Home › Player; File › Course Info… |
 | Project › Variables | the Variables tab of the timeline panel |
 | Project › Theme… | Design › Themes |
 | Project › AI Settings…, Suggest Alt Text…, Translate with AI… | AI tab; Translate with AI also File › Translation |
@@ -381,6 +381,6 @@ With the ribbon on, the menu bar is not drawn. File is the File page; the rest:
 
 CourseCraft's old **Project** menu items (Course settings, Variables, Glossary, Resources, Audit,
 Accessibility check, Suggest Alt Text…) are grouped by task: Course settings and Player go under
-Home › Publish › Player; Glossary and Resources sit in Properties › Course, Variables in the
+Home › Player; Glossary and Resources sit in the Player window, Variables in the
 Triggers panel; Audit and Accessibility go under Review controls in View until a Review tab is
 decided.

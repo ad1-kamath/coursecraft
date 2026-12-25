@@ -29,18 +29,18 @@ fn sample_course() -> Course {
 }
 
 #[test]
-fn course_menu_settings_items_open_respective_tabs() {
+fn course_menu_settings_items_open_their_windows() {
     let mut h = TestHarness::new_with_size(sample_course(), (1280.0, 800.0));
     h.editor.ui.ribbon.visible = false;
     h.idle_frame();
 
+    // The player's settings have their own window; the others are Course Info tabs.
     for (item_label, expected_tab) in [
-        ("Course settings…", CourseSettingsTab::General),
-        ("Player settings…", CourseSettingsTab::Player),
-        ("Quiz settings…", CourseSettingsTab::Quiz),
+        ("Course settings…", Some(CourseSettingsTab::General)),
+        ("Player settings…", None),
+        ("Quiz settings…", Some(CourseSettingsTab::Quiz)),
     ] {
         h.editor.ui.show_course_settings_window = false;
-        h.editor.ui.course_settings.open_resources = true;
         h.idle_frame();
 
         let project_menu = h.find_text("Project").expect("Project menu");
@@ -52,18 +52,19 @@ fn course_menu_settings_items_open_respective_tabs() {
         h.click_at(item_pos);
         h.idle_frame();
 
-        assert!(
+        assert_eq!(
             h.editor.ui.show_course_settings_window,
-            "{item_label} should open Course settings window"
-        );
-        assert!(
-            !h.editor.ui.course_settings.open_resources,
-            "{item_label} should clear open_resources"
+            expected_tab.is_some(),
+            "{item_label} and the Course Info window"
         );
         assert_eq!(
-            h.editor.ui.course_settings.tab, expected_tab,
-            "{item_label} should select {expected_tab:?}"
+            h.editor.player_window.take().is_some(),
+            expected_tab.is_none(),
+            "{item_label} and the Player window"
         );
+        if let Some(tab) = expected_tab {
+            assert_eq!(h.editor.ui.course_settings.tab, tab, "{item_label}");
+        }
     }
 }
 
@@ -270,11 +271,7 @@ fn ribbon_availability_gates_import_questions_and_connect_agent_and_player_opens
         &h.ctx,
         &mut requests,
     );
-    assert_eq!(h.editor.ui.properties_tab, crate::PropertiesTab::Course);
-    assert_eq!(
-        h.editor.ui.panels.hint,
-        Some(crate::panels::Section::CoursePlayerFeatures)
-    );
+    assert!(h.editor.player_window.is_some(), "Home › Player opens");
 }
 
 #[test]

@@ -263,14 +263,15 @@ fn s9_clipboard_paste_toast_is_singular_for_one_slide_and_plural_for_many() {
 }
 
 #[test]
-fn s9_course_inspector_shows_singular_1_slide() {
+fn s9_course_info_shows_singular_1_slide() {
     let mut h = blank_harness();
-    request_properties_tab(&mut h.editor, PropertiesTab::Course);
+    h.editor
+        .open_course_info(crate::course_settings::CourseSettingsTab::General);
     h.idle_frame();
     h.idle_frame();
     assert!(
         h.find_text("1 slide").is_some(),
-        "expected singular '1 slide' in Course inspector"
+        "expected singular '1 slide' in Course Info"
     );
     assert!(
         h.find_text("1 slides").is_none(),
@@ -355,16 +356,12 @@ fn s9_theme_dialog_draws_through_tl_without_double_wrap() {
     assert_pseudo_labels(
         &mut h,
         &[
-            "Theme",
-            "Colours",
-            "Accent",
+            "Theme colours",
+            "Accents",
             "Slide background",
             "Text colour",
-            "Player chrome",
-            "Preset",
-            "Bar fill",
-            "Bar text",
+            "Reset to defaults",
         ],
-        "Theme dialog",
+        "Theme colours window",
     );
 }
