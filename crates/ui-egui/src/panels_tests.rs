@@ -1541,8 +1541,11 @@ fn assert_s10_ribbon_launchers() {
         find_group("insert.interactive").launcher,
         Some(Action::Ui(UiAction::PanelAt(Panel::Triggers, None)))
     );
+    // In the More menu of Interactive Objects.
     assert_eq!(
-        find_item("insert.variables").action,
+        spec::find_item("insert.variables")
+            .expect("insert.variables")
+            .action,
         Action::Ui(UiAction::PanelAt(Panel::Variables, None))
     );
     assert_eq!(
@@ -1558,17 +1561,11 @@ fn assert_s10_ribbon_launchers() {
     );
     assert_eq!(
         find_item("button_fmt.fill").action,
-        Action::Ui(UiAction::PanelAt(
-            Panel::Properties,
-            Some(Section::ObjectStyle)
-        ))
+        Action::Ui(UiAction::Open(spec::RibbonMenu::Fill))
     );
     assert_eq!(
         find_item("button_fmt.border").action,
-        Action::Ui(UiAction::PanelAt(
-            Panel::Properties,
-            Some(Section::ObjectStyle)
-        ))
+        Action::Ui(UiAction::Open(spec::RibbonMenu::ButtonBorder))
     );
     assert_eq!(
         find_group("picture_styles").launcher,

@@ -365,8 +365,12 @@ fn text_direction_menu_offers_horizontal_and_two_rotations() {
 #[test]
 fn the_case_menu_lists_the_five_choices() {
     let mut h = harness();
+    // The button is drawn by hand, so it is found by its name instead of its glyph.
     let at = h
-        .find_icon_last(coursecraft_render::Icon::TextAa)
+        .last_widgets
+        .iter()
+        .find(|w| w.label.as_deref() == Some("Change Case"))
+        .map(|w| w.bounds.center())
         .expect("the Change Case button");
     h.click_at(at);
     h.idle_frame();

@@ -161,7 +161,7 @@ Tab strip and ribbon
 
 - [ ] The tab strip reads File, Home, Insert, Slides, Design, Transitions, Animations, View, Help, in that order. Pass: same order as `ribbon.md` › Tab strip; no menu bar and no old flat toolbar.
 - [ ] Walk every main tab and compare each group and button with `ribbon.md`. Pass: nothing missing, nothing extra, same order; differences noted in the doc.
-- [ ] Hover every disabled button. Pass: each says "Not available yet: …"; no `NotPlanned` control is drawn; clicking does nothing and changes nothing (undo history unchanged).
+- [ ] Hover every disabled button. Pass: each says what it needs; no `NotYet` or `NotPlanned` control is drawn; clicking does nothing and changes nothing (undo history unchanged).
 - [ ] Hover enabled buttons on each tab. Pass: name, shortcut (if any) and one sentence of help.
 - [ ] Open the Course Map, then a slide. Pass: Home changes between the map variant and the slide variant; Insert, Transitions and Animations are disabled in the map with "Open a slide first".
 - [ ] Narrow the window step by step down to the minimum. Pass: groups shrink to small buttons, then to one group button; nothing clips, nothing wraps to a second row.
