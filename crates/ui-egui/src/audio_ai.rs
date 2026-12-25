@@ -977,7 +977,7 @@ pub fn show_speech_window(
 
                 if let Some(error) = &editor.ui.speech.error {
                     ui.add_space(6.0);
-                    ui.label(RichText::new(error).color(p.danger));
+                    ui.label(RichText::new(crate::tl!(error.as_str())).color(p.danger));
                 }
             });
 
@@ -1422,11 +1422,14 @@ fn audio_extension(bytes: &[u8]) -> &'static str {
 
 fn feature_problem(config: &AiConfig, model: &str, label: &str) -> Option<String> {
     if model.trim().is_empty() {
-        return Some(format!("{label} model isn't set."));
+        return Some(crate::i18n::translate_with(
+            "{feature} model isn't set.",
+            &[("feature", crate::tl!(label))],
+        ));
     }
     check_audio_config(config, model)
         .err()
-        .map(|error| error.to_string())
+        .map(|error| crate::tl!(error.to_string().as_str()).to_owned())
 }
 
 fn consent_line(editor: &Editor) -> String {

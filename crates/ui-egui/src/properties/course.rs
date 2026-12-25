@@ -207,7 +207,7 @@ pub(super) fn show_course_tab(
                 show_quiz_tab(editor, ui, &form, &mut outcome);
                 // The summary stands in for the tracking rows while More… is closed.
                 if !editor.ui.panels.sections.is_more_open(Section::CourseQuiz) {
-                    inspector_row(ui, tl!("Tracking"), |ui| {
+                    inspector_row(ui, "Tracking", |ui| {
                         ui.add(
                             egui::Label::new(crate::tracking_ui::tracking_summary(
                                 &editor.session.course,
@@ -267,7 +267,12 @@ fn show_course_general_rows(
     });
     inspector_row(ui, "Slides", |ui| {
         let count_u64 = u64::try_from(slide_count).unwrap_or(u64::MAX);
-        ui.label(crate::i18n::I18N.trn(crate::i18n::current(), count_u64, "1 slide", "{n} slides"));
+        ui.label(crate::i18n::I18N.trn(
+            crate::i18n::current(),
+            count_u64,
+            "{n} slide",
+            "{n} slides",
+        ));
     });
     let slide_size = editor.session.course.slide_size;
     let ratio = crate::slide_size_dialog::format_aspect_ratio(slide_size.w, slide_size.h);

@@ -585,7 +585,7 @@ pub(super) fn show_marker_label_controls(
     };
 
     ui.push_id((slide, ids.as_slice()), |ui| {
-        inspector_row(ui, tl!("Label width"), |ui| {
+        inspector_row(ui, "Label width", |ui| {
             ui.horizontal(|ui| {
                 let mut auto = width == Some(None);
                 let toggle =
@@ -666,7 +666,7 @@ pub(super) fn show_marker_label_controls(
                 }
             });
         });
-        inspector_row(ui, tl!("Label position"), |ui| {
+        inspector_row(ui, "Label position", |ui| {
             if let Some(side) = marker_label_position(ui, side) {
                 actions.push(command(serde_json::json!({ "label_side": side })));
             }

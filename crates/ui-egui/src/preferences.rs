@@ -338,7 +338,7 @@ pub fn show_preferences_window(
                 } else {
                     PRESETS.iter().find(|p| (p.w, p.h) == prefs.default_slide)
                 };
-                let selected_label = selected_preset.map_or(tl!("Custom"), |p| p.label);
+                let selected_label = selected_preset.map_or(tl!("Custom"), |p| tl!(p.label));
                 crate::widgets::styled_combo(ui, "prefs_default_slide_combo", 240.0)
                     .selected_text(selected_label)
                     .show_ui(ui, |ui| {
@@ -346,7 +346,7 @@ pub fn show_preferences_window(
                             if ui
                                 .selectable_label(
                                     !custom_mode && prefs.default_slide == (preset.w, preset.h),
-                                    preset.label,
+                                    tl!(preset.label),
                                 )
                                 .clicked()
                             {

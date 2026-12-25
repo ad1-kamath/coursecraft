@@ -1110,7 +1110,10 @@ fn show_report(ui: &mut Ui, course: &Course, report: &Json) {
         any = true;
         line(
             ui,
-            translate_with("Fonts added: {fonts}", &[("fonts", &fonts.join(", "))]),
+            translate_with(
+                "Fonts added: {fonts}",
+                &[("fonts", &crate::i18n::join_list(&fonts))],
+            ),
         );
     }
     let missing: Vec<String> = strings(report, "fonts_missing")
@@ -1123,7 +1126,7 @@ fn show_report(ui: &mut Ui, course: &Course, report: &Json) {
             egui::Label::new(
                 RichText::new(translate_with(
                     "Missing fonts, not replaced by others: {fonts}",
-                    &[("fonts", &missing.join(", "))],
+                    &[("fonts", &crate::i18n::join_list(&missing))],
                 ))
                 .color(p.warning),
             )

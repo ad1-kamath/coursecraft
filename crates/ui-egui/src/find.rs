@@ -196,10 +196,11 @@ fn window_body(editor: &mut Editor, ui: &mut egui::Ui) -> Action {
             .filter_map(|hit| hit.slide.as_deref())
             .collect::<BTreeSet<_>>()
             .len();
-        format!(
-            "{} on {}",
-            plural(hits.len(), "match", "matches"),
-            plural(slides, "slide", "slides")
+        let matches_text = crate::i18n::trn_count(hits.len(), "{n} match", "{n} matches");
+        let slides_text = crate::i18n::trn_count(slides, "{n} slide", "{n} slides");
+        crate::i18n::translate_with(
+            "{matches} on {slides}",
+            &[("matches", &matches_text), ("slides", &slides_text)],
         )
     };
     ui.label(RichText::new(summary).color(p.text_secondary));
@@ -514,11 +515,6 @@ fn snippet_job(ui: &egui::Ui, hit: &Hit) -> LayoutJob {
     );
     job.append(after, 0.0, TextFormat::simple(font, p.text));
     job
-}
-
-fn plural(count: usize, one: &str, many: &str) -> String {
-    let noun = if count == 1 { one } else { many };
-    format!("{count} {noun}")
 }
 
 #[cfg(test)]

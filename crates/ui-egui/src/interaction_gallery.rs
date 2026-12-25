@@ -340,14 +340,14 @@ pub fn show_interaction_gallery(
             ui.painter().text(
                 rect.min + vec2(12.0, 68.0),
                 Align2::LEFT_TOP,
-                card.name,
+                crate::tl!(card.name),
                 FontId::proportional(15.0),
                 p.text,
             );
             ui.painter().text(
                 rect.min + vec2(12.0, 92.0),
                 Align2::LEFT_TOP,
-                card.description,
+                crate::tl!(card.description),
                 FontId::proportional(11.0),
                 p.text_secondary,
             );

@@ -845,7 +845,7 @@ pub(crate) fn find_bng2_vatu_patch(bytes: &[u8]) -> Option<Bng2VatuPatch> {
 ///
 /// Applied only to the interface fallback font (never to course fonts,
 /// installed fonts, or published packages). Remove this workaround once a
-/// fixed `harfrust` release ships and test
+/// fixed `harfrust` release ships (fixed in harfrust 0.16.0) and test
 /// `m111_s1d_harfrust_workaround_still_needed` fails telling you to remove it.
 ///
 /// Every offset and length is bounds-checked; anything unexpected (no `GSUB`,

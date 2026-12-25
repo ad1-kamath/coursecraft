@@ -204,7 +204,7 @@ pub fn show_panel(editor: &mut Editor, ui: &mut Ui) {
         let label = if present {
             kind_label(kind)
         } else {
-            format!("{} ({})", kind_label(kind), tl!("reset to restore"))
+            crate::i18n::translate_with("{kind} (reset to restore)", &[("kind", &kind_label(kind))])
         };
         let (rect, resp) =
             ui.allocate_exact_size(egui::vec2(ui.available_width(), 32.0), Sense::click());
@@ -255,14 +255,15 @@ pub fn show_apply_dialog(editor: &mut Editor, ctx: &egui::Context) {
     crate::dialog::Dialog::new(tl!("Apply to existing questions"))
         .open(&mut open)
         .show(ctx, |ui| {
-            ui.label(craft_i18n::fmt(
-                tl!(
-                    "Replace {count} existing {kind} layer(s) with this layout? Their current content is replaced. You can undo this."
-                ),
-                &[
-                    ("count", &count.to_string()),
-                    ("kind", &kind_label(kind)),
-                ],
+            let layers = crate::i18n::trn_count(
+                count,
+                "{n} existing {kind} layer",
+                "{n} existing {kind} layers",
+            );
+            let layers = craft_i18n::fmt(&layers, &[("kind", &kind_label(kind))]);
+            ui.label(crate::i18n::translate_with(
+                "Replace {layers} with this layout? Their current content is replaced. You can undo this.",
+                &[("layers", &layers)],
             ));
             ui.add_space(8.0);
             ui.horizontal(|ui| {

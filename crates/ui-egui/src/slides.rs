@@ -1129,9 +1129,12 @@ pub fn show_slides_panel(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 let caret_w = 24.0;
                 ui.spacing_mut().item_spacing.x = 0.0;
                 let add_btn = egui::Button::new(
-                    coursecraft_render::icon_text(coursecraft_render::Icon::Plus, "New slide")
-                        .color(p.accent_text)
-                        .size(coursecraft_render::SIZE_BODY),
+                    coursecraft_render::icon_text(
+                        coursecraft_render::Icon::Plus,
+                        crate::tl!("New slide"),
+                    )
+                    .color(p.accent_text)
+                    .size(coursecraft_render::SIZE_BODY),
                 )
                 .frame(false)
                 .min_size(vec2(
@@ -2172,12 +2175,10 @@ pub fn show_master_delete_dialog(editor: &mut Editor, ctx: &egui::Context) {
     Dialog::new(crate::tl!("Delete master"))
         .open(&mut open)
         .show(ctx, |ui| {
+            let slides = crate::i18n::trn_count(count, "{n} slide", "{n} slides");
             ui.label(crate::i18n::translate_with(
-                "Delete the master \"{title}\"? {count} slide(s) use it and will draw with no master.",
-                &[
-                    ("title", &title),
-                    ("count", &crate::i18n::format_integer(count)),
-                ],
+                "Delete the master \"{title}\"? {slides} use it and will draw with no master.",
+                &[("title", &title), ("slides", &slides)],
             ));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
@@ -2213,11 +2214,10 @@ pub fn show_delete_unused_masters_dialog(editor: &mut Editor, ctx: &egui::Contex
     Dialog::new(crate::tl!("Delete unused masters"))
         .open(&mut open)
         .show(ctx, |ui| {
-            ui.label(craft_i18n::fmt(
-                crate::tl!(
-                    "Delete {count} unused master(s)? Masters in use and preserved masters stay."
-                ),
-                &[("count", &count.to_string())],
+            ui.label(crate::i18n::trn_count(
+                count,
+                "Delete {n} unused master? Masters in use and preserved masters stay.",
+                "Delete {n} unused masters? Masters in use and preserved masters stay.",
             ));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
@@ -4413,12 +4413,10 @@ pub fn show_scene_delete_dialog(editor: &mut Editor, ctx: &egui::Context) {
                     &[("title", &title)],
                 ));
             } else {
+                let slides = crate::i18n::trn_count(slide_count, "{n} slide", "{n} slides");
                 ui.label(crate::i18n::translate_with(
-                    "Delete the scene \"{title}\"? {count} slide(s) will be deleted.",
-                    &[
-                        ("title", &title),
-                        ("count", &crate::i18n::format_integer(slide_count)),
-                    ],
+                    "Delete the scene \"{title}\"? {slides} will be deleted.",
+                    &[("title", &title), ("slides", &slides)],
                 ));
             }
             ui.add_space(8.0);

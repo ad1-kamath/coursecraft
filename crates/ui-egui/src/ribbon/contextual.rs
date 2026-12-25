@@ -2330,7 +2330,10 @@ pub fn export_captions_menu(editor: &mut Editor, ui: &mut Ui) {
 pub fn margins_menu(editor: &mut Editor, ui: &mut Ui) {
     let current = table(editor).and_then(|t| t.uniform_margin);
     for (label, m) in MARGIN_PRESETS {
-        let text = format!("{}  ({m} px)", crate::tl!(label));
+        let text = crate::i18n::translate_with(
+            "{label}  ({px} px)",
+            &[("label", crate::tl!(label)), ("px", &m.to_string())],
+        );
         let is_current = current.is_some_and(|cur| (cur - m).abs() < 0.01);
         if ui.add(egui::Button::selectable(is_current, text)).clicked() {
             format_cells(

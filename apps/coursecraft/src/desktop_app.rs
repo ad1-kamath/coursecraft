@@ -574,7 +574,7 @@ impl EditorApp {
             ));
         }
         if failed > 0 {
-            let list = failures.join(", ");
+            let list = coursecraft_ui_egui::i18n::join_list(&failures);
             let msg = if failed > failures.len() {
                 coursecraft_ui_egui::i18n::translate_with(
                     "Couldn't read {failed}: {list} and {more} more.",
@@ -599,7 +599,8 @@ impl EditorApp {
             parts.push(coursecraft_ui_egui::tl!("File operations are not undoable.").to_owned());
         }
         if !parts.is_empty() {
-            self.editor.set_status(parts.join(" "));
+            self.editor
+                .set_status(parts.join(coursecraft_ui_egui::tc!("sentence separator", " ")));
         }
     }
 
@@ -2326,16 +2327,11 @@ impl EditorApp {
                 .get("imported")
                 .and_then(serde_json::Value::as_u64)
                 .unwrap_or(0);
-            self.editor
-                .set_status(coursecraft_ui_egui::i18n::translate_with(
-                    "Imported {count} question(s) into the question bank",
-                    &[(
-                        "count",
-                        &coursecraft_ui_egui::i18n::format_integer(
-                            usize::try_from(count).unwrap_or(usize::MAX),
-                        ),
-                    )],
-                ));
+            self.editor.set_status(coursecraft_ui_egui::i18n::trn_count(
+                usize::try_from(count).unwrap_or(usize::MAX),
+                "Imported {n} question into the question bank",
+                "Imported {n} questions into the question bank",
+            ));
         }
     }
 

@@ -1606,17 +1606,17 @@ fn handle_row_drag(
 
 fn seek_label(mode: SeekMode) -> &'static str {
     match mode {
-        SeekMode::Auto => "Automatic",
-        SeekMode::Yes => "Yes",
-        SeekMode::No => "No",
+        SeekMode::Auto => crate::tl!("Automatic"),
+        SeekMode::Yes => crate::tl!("Yes"),
+        SeekMode::No => crate::tl!("No"),
     }
 }
 
 fn revisit_label(mode: RevisitMode) -> &'static str {
     match mode {
-        RevisitMode::Auto => "Automatic",
-        RevisitMode::Reset => "Start over",
-        RevisitMode::Resume => "Resume where it left off",
+        RevisitMode::Auto => crate::tl!("Automatic"),
+        RevisitMode::Reset => crate::tl!("Start over"),
+        RevisitMode::Resume => crate::tl!("Resume where it left off"),
     }
 }
 

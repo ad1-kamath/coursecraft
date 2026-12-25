@@ -112,11 +112,11 @@ Dialog windows keep an id made from the English title, so they keep their place 
   scans `crates/ui-egui/src` and `apps/coursecraft/src` (non-test code) for plain string literals
   passed to egui widgets, dialogs, status messages, and file dialog filters without a lookup, with
   an explicit allow-list where each entry states its reason.
-- **Source-text extraction:** `python3 scripts/extract-i18n.py` writes every extracted lookup,
-  disambiguation context, command id label, plural, and template with one source location to
-  `target/m111/source-texts.tsv`.
-- **Sentences built from pieces:** `target/m111/pieces.md` lists remaining fragment-built
-  sentences (trigger summaries, `(s)` templates, joined lists) queued for step 3.
+- **Source-text extraction:** `cargo xtask i18n-texts` writes every extracted lookup,
+  disambiguation context, command id and label, plural, table label, and template with one source
+  location to `target/m111/source-texts.tsv` (columns: `context`, `source`, `location`). Pass
+  `--check-recorded <path>` after running tests with `COURSECRAFT_I18N_RECORD=<path>` to verify
+  every looked-up string is present in the list.
 - **`I18N.looked_up()`** lists the English source texts the app used; with `CRAFT_I18N_DIR` set,
   the build prints which have no translation and which translations are no longer used. The report
   never fails the build.
@@ -126,7 +126,7 @@ Dialog windows keep an id made from the English title, so they keep their place 
 
 ## Getting translations
 
-1. The English source texts come from the code (`python3 scripts/extract-i18n.py` and the
+1. The English source texts come from the code (`cargo xtask i18n-texts` and the
    `looked_up()` report); there is no English catalog file.
 2. Open a PR in the craft-i18n data repository adding `locales/<locale>/coursecraft.tsv` for each
    language (partial catalogs are welcome), following its `docs/catalog-format.md`. Strings

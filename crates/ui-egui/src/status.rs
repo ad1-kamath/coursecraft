@@ -356,9 +356,12 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
         // Validation summary chip
         let errs = editor.ui.validation_errors;
         let warns = editor.ui.validation_warnings;
-        let err_label = if errs == 1 { "error" } else { "errors" };
-        let warn_label = if warns == 1 { "warning" } else { "warnings" };
-        let summary_text = format!("{errs} {err_label}, {warns} {warn_label}");
+        let errs_text = crate::i18n::trn_count(errs, "{n} error", "{n} errors");
+        let warns_text = crate::i18n::trn_count(warns, "{n} warning", "{n} warnings");
+        let summary_text = crate::i18n::translate_with(
+            "{errors}, {warnings}",
+            &[("errors", &errs_text), ("warnings", &warns_text)],
+        );
 
         let dot_color = if errs > 0 {
             p.danger
@@ -564,7 +567,10 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
                             _ => p.text_secondary,
                         };
                         let path_label = format_issue_path(&editor.session.course, &issue.path);
-                        let label = format!("{path_label} — {}", issue.message);
+                        let label = crate::i18n::translate_with(
+                            "{path} — {message}",
+                            &[("path", &path_label), ("message", &issue.message)],
+                        );
                         if ui
                             .add(egui::Button::new(RichText::new(label).color(color)).wrap())
                             .on_hover_text(tl!("Click to select referenced slide/object"))
@@ -675,12 +681,18 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
 
                 ui.separator();
                 ui.label(
-                    coursecraft_render::small("Automated checks only. These still need a person:")
-                        .color(p.text_secondary),
+                    coursecraft_render::small(tl!(
+                        "Automated checks only. These still need a person:"
+                    ))
+                    .color(p.text_secondary),
                 );
                 for check in &editor.ui.audit_manual_checks {
                     ui.label(
-                        coursecraft_render::small(format!("• {check}")).color(p.text_secondary),
+                        coursecraft_render::small(crate::i18n::translate_with(
+                            "• {check}",
+                            &[("check", tl!(check.as_str()))],
+                        ))
+                        .color(p.text_secondary),
                     );
                 }
                 ui.separator();

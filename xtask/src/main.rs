@@ -29,6 +29,7 @@
     clippy::unreachable
 )]
 
+mod i18n_texts;
 mod icons;
 mod lms_conformance;
 mod mock_ai;
@@ -1317,6 +1318,10 @@ fn main() -> ExitCode {
                 false
             }
         },
+        "i18n-texts" => {
+            let rest: Vec<String> = std::env::args().skip(2).collect();
+            i18n_texts::run(&rest).map_err(|e| eprintln!("{e}")).is_ok()
+        }
         "icons" => match std::env::args().nth(2) {
             Some(checkout) => {
                 let workspace = Path::new(env!("CARGO_MANIFEST_DIR"))

@@ -196,7 +196,7 @@ fn apply_asks_first_with_the_count_and_changes_nothing_until_confirmed() {
     h.idle_frame();
     assert!(h.find_text("Apply to existing questions").is_some());
     assert!(
-        h.find_text_containing("Replace 1 existing Correct layer(s)")
+        h.find_text_containing("Replace 1 existing Correct layer")
             .is_some(),
         "the dialog body shows the count and kind"
     );

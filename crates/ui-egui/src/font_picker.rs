@@ -136,7 +136,10 @@ pub(crate) fn theme_font_rows(heading: &str, body: &str) -> Vec<(String, String)
     for (name, role) in [(heading, tl!("Headings")), (body, tl!("Body"))] {
         let name = name.trim();
         if !name.is_empty() {
-            rows.push((format!("{name} ({role})"), name.to_owned()));
+            rows.push((
+                crate::i18n::translate_with("{name} ({role})", &[("name", name), ("role", role)]),
+                name.to_owned(),
+            ));
         }
     }
     rows

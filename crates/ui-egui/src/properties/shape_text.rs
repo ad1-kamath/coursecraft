@@ -974,11 +974,15 @@ pub(super) fn show_state_extras_list(
             coursecraft_course::StateExtraKind::Text { .. } => tl!("Text"),
             coursecraft_course::StateExtraKind::Path { .. } => tl!("Path"),
         };
-        let label = if extra.name.trim().is_empty() {
-            format!("{} ({kind_tag})", extra.id)
+        let extra_name = if extra.name.trim().is_empty() {
+            extra.id.as_str()
         } else {
-            format!("{} ({kind_tag})", extra.name)
+            extra.name.as_str()
         };
+        let label = crate::i18n::translate_with(
+            "{name} ({kind})",
+            &[("name", extra_name), ("kind", kind_tag)],
+        );
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let del_resp = crate::widgets::icon_button_danger(
@@ -1562,7 +1566,7 @@ fn show_autofit_row(
 ) -> Option<(&'static str, Json)> {
     let mut action_to_run = None;
     let allow_grow = !id_prefix.starts_with("shape");
-    inspector_row(ui, tl!("Autofit"), |ui| {
+    inspector_row(ui, "Autofit", |ui| {
         let selected = match autofit {
             Autofit::None => tl!("Off"),
             Autofit::Shrink => tl!("Shrink text on overflow"),
@@ -1629,7 +1633,7 @@ fn show_text_box_rows(
         // it applies across the selected range; the style's own valign is
         // not the cell's.
     } else {
-        inspector_row(ui, tl!("VAlign"), |ui| {
+        inspector_row(ui, "VAlign", |ui| {
             let cur_valign = style.valign;
             for (valign, name) in [
                 (VAlign::Top, "top"),
@@ -1653,7 +1657,7 @@ fn show_text_box_rows(
         });
     }
 
-    inspector_row(ui, tl!("Wrap"), |ui| {
+    inspector_row(ui, "Wrap", |ui| {
         let mut wrap = style.wrap;
         let resp = ui.checkbox(&mut wrap, tl!("Wrap text"));
         let resp = if point_text {
@@ -1671,7 +1675,7 @@ fn show_text_box_rows(
         }
     });
 
-    inspector_row(ui, tl!("Direction"), |ui| {
+    inspector_row(ui, "Direction", |ui| {
         let cur_dir = style.direction;
         for (dir, name, label) in [
             (
@@ -1699,7 +1703,7 @@ fn show_text_box_rows(
         }
     });
 
-    inspector_row(ui, tl!("Insets"), |ui| {
+    inspector_row(ui, "Insets", |ui| {
         let base_ins = style.insets.unwrap_or_default();
         let mut ins = base_ins;
         let mut changed = false;
@@ -1981,7 +1985,7 @@ fn show_caps_row(
     }
     let selected_text = current_caps.map_or_else(|| tl!("Mixed"), caps_label);
     let mut action = None;
-    inspector_row(ui, tl!("Caps"), |ui| {
+    inspector_row(ui, "Caps", |ui| {
         egui::ComboBox::from_id_salt((id_prefix, "caps"))
             .selected_text(selected_text)
             .show_ui(ui, |ui| {
@@ -2095,7 +2099,7 @@ fn show_underline_row(
         TextStyleTarget::Selection(s, e) => (s, e),
         _ => (0, 0),
     };
-    inspector_row(ui, tl!("Underline"), |ui| {
+    inspector_row(ui, "Underline", |ui| {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             egui::ComboBox::from_id_salt((id_prefix, "underline_style"))
@@ -2255,7 +2259,7 @@ fn show_tab_stops_rows(
         .unwrap_or(coursecraft_course::DEFAULT_TAB_INTERVAL);
     let interval_id =
         ui.make_persistent_id(("prop_tab_interval", id_prefix, slide_id, obj_id, para_start));
-    inspector_row(ui, tl!("Tab interval"), |ui| {
+    inspector_row(ui, "Tab interval", |ui| {
         let (_, committed) = crate::grid_panel::committed_drag(ui, interval_id, interval, |d| {
             d.range(coursecraft_course::MIN_TAB_INTERVAL..=coursecraft_course::MAX_TAB_INTERVAL)
                 .speed(1.0)
@@ -2287,7 +2291,7 @@ fn show_tab_stops_rows(
     let mut stops = current_para.tab_stops.clone();
     let mut stops_changed = false;
     let mut remove_idx: Option<usize> = None;
-    inspector_row(ui, tl!("Tab stops"), |ui| {
+    inspector_row(ui, "Tab stops", |ui| {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
             for (idx, stop) in stops.iter_mut().enumerate() {
@@ -2433,7 +2437,7 @@ fn show_columns_rows(
 ) -> Option<(&'static str, Json)> {
     let mut action = None;
     let cur_cols = style.columns.clamp(1, coursecraft_course::MAX_TEXT_COLUMNS);
-    inspector_row(ui, tl!("Columns"), |ui| {
+    inspector_row(ui, "Columns", |ui| {
         egui::ComboBox::from_id_salt((id_prefix, "columns"))
             .selected_text(format!("{cur_cols}"))
             .show_ui(ui, |ui| {
@@ -2460,7 +2464,7 @@ fn show_columns_rows(
         .column_gap
         .unwrap_or(coursecraft_course::DEFAULT_COLUMN_GAP);
     let gap_id = ui.make_persistent_id(("prop_column_gap", id_prefix, slide_id, obj_id));
-    inspector_row(ui, tl!("Column gap"), |ui| {
+    inspector_row(ui, "Column gap", |ui| {
         let (_, committed) = ui
             .add_enabled_ui(cur_cols > 1, |ui| {
                 crate::grid_panel::committed_drag(ui, gap_id, cur_gap, |d| {
@@ -3957,7 +3961,7 @@ pub(super) fn show_paragraph_controls(
                 *buf = value;
                 *seen = value;
             }
-            inspector_row(ui, tl!(label), |ui| {
+            inspector_row(ui, label, |ui| {
                 let r = ui.add(
                     DragValue::new(buf)
                         .speed(0.5)

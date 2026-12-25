@@ -820,7 +820,7 @@ fn show_button_set_row(
     names.dedup();
     let buffer_id = ui.make_persistent_id(("button_set_edit", obj.id.as_str()));
     let mut commit: Option<String> = None;
-    crate::properties::inspector_row(ui, crate::tl!("Button set"), |ui| {
+    crate::properties::inspector_row(ui, "Button set", |ui| {
         let mut text: String = ui
             .data_mut(|d| d.get_temp::<String>(buffer_id))
             .unwrap_or_else(|| current.clone());
@@ -1854,7 +1854,7 @@ fn show_states_tab_inner(
     let total_states = 1 + obj.states.len();
     let total_u64 = u64::try_from(total_states).unwrap_or(u64::MAX);
     let count_label =
-        crate::i18n::I18N.trn(crate::i18n::current(), total_u64, "1 state", "{n} states");
+        crate::i18n::I18N.trn(crate::i18n::current(), total_u64, "{n} state", "{n} states");
 
     // Header strip (32 pt height, PANEL_MARGIN horizontal padding)
     egui::Frame::new()

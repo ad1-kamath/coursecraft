@@ -1727,7 +1727,7 @@ fn quick_access(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorReque
     ] {
         let params = crate::menu::adapter(editor, id);
         let action_label = match step_name.as_deref() {
-            Some(step) => crate::menu::format_undo_redo_label(tl!(label), step),
+            Some(step) => crate::menu::format_undo_redo_label(label, step),
             None => tl!(label).to_owned(),
         };
         let tip = format!(

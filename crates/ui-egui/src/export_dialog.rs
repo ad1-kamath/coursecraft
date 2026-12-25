@@ -225,9 +225,9 @@ pub fn show_export_dialog(
                 // Same primary button in both builds: disabled (not shrunk) in the browser.
                 if crate::primary_button_enabled(
                     ui,
-                    "Export…",
+                    crate::tl!("Export…"),
                     desktop,
-                    "Available in the desktop app",
+                    crate::tl!("Available in the desktop app"),
                 )
                 .clicked()
                 {
@@ -281,9 +281,9 @@ pub fn show_export_review_dialog(
                 // Same primary button in both builds: disabled (not shrunk) in the browser.
                 if crate::primary_button_enabled(
                     ui,
-                    "Export…",
+                    crate::tl!("Export…"),
                     desktop,
-                    "Available in the desktop app",
+                    crate::tl!("Available in the desktop app"),
                 )
                 .clicked()
                 {

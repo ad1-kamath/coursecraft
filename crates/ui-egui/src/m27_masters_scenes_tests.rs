@@ -270,7 +270,7 @@ fn d9_3_delete_master_in_use_counts_slides_and_templates_and_undoes() {
 
     // Verify confirmation dialog shows accurate usage count (2 slides + 1 template = 3).
     assert!(
-        h.find_text_containing("3 slide(s)").is_some(),
+        h.find_text_containing("3 slides").is_some(),
         "confirmation dialog should report 3 usages (2 slides + 1 template)"
     );
 

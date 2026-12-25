@@ -46,12 +46,101 @@ pub fn set_current(lang: Lang) {
     CURRENT.with(|c| c.set(lang));
 }
 
+/// Record a `(context, source)` lookup when `COURSECRAFT_I18N_RECORD` is set in tests.
+#[cfg(test)]
+pub(crate) fn record_lookup(context: &str, source: &str) {
+    use std::collections::HashSet;
+    use std::io::Write;
+    use std::sync::{Mutex, OnceLock};
+
+    struct Recorder {
+        path: std::path::PathBuf,
+        seen: HashSet<(String, String)>,
+    }
+
+    static RECORDER: OnceLock<Option<Mutex<Recorder>>> = OnceLock::new();
+    let Some(lock) = RECORDER
+        .get_or_init(|| {
+            let path = std::env::var_os("COURSECRAFT_I18N_RECORD")?;
+            if path.is_empty() {
+                return None;
+            }
+            Some(Mutex::new(Recorder {
+                path: std::path::PathBuf::from(path),
+                seen: HashSet::new(),
+            }))
+        })
+        .as_ref()
+    else {
+        return;
+    };
+
+    if source.is_empty() {
+        return;
+    }
+    if let Ok(mut rec) = lock.lock()
+        && rec.seen.insert((context.to_owned(), source.to_owned()))
+        && let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&rec.path)
+    {
+        let esc_ctx = context
+            .replace('\\', "\\\\")
+            .replace('\t', "\\t")
+            .replace('\n', "\\n")
+            .replace('\r', "");
+        let esc_src = source
+            .replace('\\', "\\\\")
+            .replace('\t', "\\t")
+            .replace('\n', "\\n")
+            .replace('\r', "");
+        let _ = writeln!(file, "{esc_ctx}\t{esc_src}");
+    }
+}
+
+/// Plain lookup in the current language.
+#[must_use]
+pub fn t(source: &str) -> &str {
+    #[cfg(test)]
+    record_lookup("", source);
+    I18N.t(current(), source)
+}
+
+/// Disambiguated lookup in the current language.
+#[must_use]
+pub fn tc<'a>(context: &str, source: &'a str) -> &'a str {
+    #[cfg(test)]
+    record_lookup(context, source);
+    I18N.tc(current(), context, source)
+}
+
 /// `template` (English, the catalog key) in the current language, its `{name}` placeholders
 /// filled from `args`. For libraries that take a translate function, such as craft-update's
 /// prompts, whose English stays when the catalogs have no row for it.
 #[must_use]
 pub fn translate_with(template: &str, args: &[(&str, &str)]) -> String {
+    #[cfg(test)]
+    record_lookup("", template);
     craft_i18n::fmt(I18N.t(current(), template), args)
+}
+
+/// List separator for joining items in the current language (`", "` in English).
+#[must_use]
+pub fn list_sep() -> &'static str {
+    crate::tc!("list separator", ", ")
+}
+
+/// Join items using the current language's list separator.
+#[must_use]
+pub fn join_list(items: &[String]) -> String {
+    items.join(list_sep())
+}
+
+/// Join borrowed string slices using the current language's list separator.
+#[must_use]
+pub fn join_list_str(items: &[&str]) -> String {
+    items.join(list_sep())
 }
 
 #[cfg(test)]
@@ -90,12 +179,19 @@ pub fn format_integer(count: usize) -> String {
 /// `label` for engine command `id` in the current language (`@id` row, then plain `label`).
 #[must_use]
 pub fn tid<'a>(id: &str, label: &'a str) -> &'a str {
+    #[cfg(test)]
+    {
+        record_lookup("@id", id);
+        record_lookup("", label);
+    }
     I18N.tid(current(), id, label)
 }
 
 /// `one` or `other` (English, with `{n}` in `other`) by `count`, in the current language.
 #[must_use]
 pub fn trn_count(count: usize, one: &str, other: &str) -> String {
+    #[cfg(test)]
+    record_lookup("@plural", &format!("{one}|{other}"));
     let n = u64::try_from(count).unwrap_or(u64::MAX);
     #[cfg(test)]
     if let Some(formatted) = TEST_I18N.with(|cell| {
@@ -111,6 +207,8 @@ pub fn trn_count(count: usize, one: &str, other: &str) -> String {
 /// `one` or `other` (English, with `{n}` in `other`) by decimal `count`, in the current language.
 #[must_use]
 pub fn trn_decimal(count: f64, decimals: usize, one: &str, other: &str) -> String {
+    #[cfg(test)]
+    record_lookup("@plural", &format!("{one}|{other}"));
     #[cfg(test)]
     if let Some(formatted) = TEST_I18N.with(|cell| {
         cell.borrow()
@@ -155,7 +253,7 @@ pub fn normalize(setting: &str) -> String {
 #[macro_export]
 macro_rules! tl {
     ($source:expr) => {
-        $crate::i18n::I18N.t($crate::i18n::current(), $source)
+        $crate::i18n::t($source)
     };
 }
 
@@ -167,6 +265,6 @@ macro_rules! tl {
 #[macro_export]
 macro_rules! tc {
     ($context:expr, $source:expr) => {
-        $crate::i18n::I18N.tc($crate::i18n::current(), $context, $source)
+        $crate::i18n::tc($context, $source)
     };
 }

@@ -1462,7 +1462,7 @@ fn d6_4_copy_object_with_dropped_on_and_objects_intersect_triggers_bug_d5() {
     h.copy();
     assert_eq!(
         h.editor.ui.status_message.as_ref().map(|(m, _)| m.as_str()),
-        Some("Copied 1 object(s); skipped 3 trigger(s)")
+        Some("Copied 1 object; skipped 3 triggers")
     );
     h.editor.selection.slide = "s2".to_owned();
     clipboard::paste_private(&mut h.editor);

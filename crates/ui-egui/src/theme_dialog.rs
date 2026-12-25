@@ -158,11 +158,7 @@ pub fn show_theme_fonts_window(editor: &mut crate::Editor, ctx: &egui::Context) 
         .show_with_footer(ctx, |dialog| {
             dialog.body(|ui| {
                 for heading in [true, false] {
-                    let label = if heading {
-                        tl!("Heading font")
-                    } else {
-                        tl!("Body font")
-                    };
+                    let label = if heading { "Heading font" } else { "Body font" };
                     let state = &mut editor.ui;
                     let draft = &mut state.course.theme_dialog;
                     let (current, current_weight) = if heading {
@@ -518,7 +514,7 @@ fn show_theme_typography(
     update_theme: &mut Option<serde_json::Value>,
 ) {
     let state = &mut editor.ui;
-    let picked = crate::properties::inspector_row(ui, tl!("Font name"), |ui| {
+    let picked = crate::properties::inspector_row(ui, "Font name", |ui| {
         show_font_picker(
             ui,
             "theme_font",
@@ -632,7 +628,10 @@ fn show_theme_slots(
             if stored.is_some() {
                 ui.label(field_label);
             } else {
-                ui.label(format!("{label} ({})", tl!("Auto")));
+                ui.label(crate::i18n::translate_with(
+                    "{label} (Auto)",
+                    &[("label", label)],
+                ));
             }
             let draft = &mut state.slot_drafts[index];
             let controls = ui.horizontal_wrapped(|ui| {
@@ -642,7 +641,7 @@ fn show_theme_slots(
                     slot.key(),
                     18.0,
                     4,
-                    &format!("{} ({label})", tl!("Pick a colour")),
+                    &crate::i18n::translate_with("Pick a colour ({label})", &[("label", label)]),
                 );
                 if picked && let Some(color) = coursecraft_course::normalize_hex(draft) {
                     *draft = color;
@@ -654,7 +653,10 @@ fn show_theme_slots(
                         .char_limit(9),
                 );
                 ui.ctx().accesskit_node_builder(field.id, |node| {
-                    node.set_label(format!("{label} ({})", tl!("Hex colour")));
+                    node.set_label(crate::i18n::translate_with(
+                        "{label} (Hex colour)",
+                        &[("label", label)],
+                    ));
                 });
                 if slot_hex(draft).is_none() {
                     ui.painter().rect_stroke(
@@ -672,7 +674,10 @@ fn show_theme_slots(
                     tl!("Eyedropper"),
                 )));
                 ui.ctx().accesskit_node_builder(eyedropper.id, |node| {
-                    node.set_label(format!("{} ({label})", tl!("Eyedropper")));
+                    node.set_label(crate::i18n::translate_with(
+                        "Eyedropper ({label})",
+                        &[("label", label)],
+                    ));
                 });
                 if eyedropper.clicked() {
                     let id = crate::properties::color_picker_id(ui, slot.key());
@@ -692,7 +697,10 @@ fn show_theme_slots(
                         tl!("This slot already uses its automatic colour")
                     });
                 ui.ctx().accesskit_node_builder(button.id, |node| {
-                    node.set_label(format!("{} ({label})", tl!("Reset to automatic")));
+                    node.set_label(crate::i18n::translate_with(
+                        "Reset to automatic ({label})",
+                        &[("label", label)],
+                    ));
                 });
                 (picked, committed, button.clicked())
             });

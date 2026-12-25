@@ -45,11 +45,11 @@ impl BottomTab {
     #[must_use]
     pub fn name(&self) -> &'static str {
         match self {
-            Self::Timeline => "Timeline",
-            Self::States => "States",
-            Self::Triggers => "Triggers",
-            Self::Variables => "Variables",
-            Self::Question => "Question",
+            Self::Timeline => tl!("Timeline"),
+            Self::States => tl!("States"),
+            Self::Triggers => tl!("Triggers"),
+            Self::Variables => tl!("Variables"),
+            Self::Question => tl!("Question"),
         }
     }
 }
@@ -2734,7 +2734,7 @@ fn render_object_rows(
             oname.clone()
         };
         let display_name = if object_is_trimmed(editor, oid) {
-            format!("{display_name} (trimmed)")
+            crate::i18n::translate_with("{name} (trimmed)", &[("name", &display_name)])
         } else {
             display_name
         };

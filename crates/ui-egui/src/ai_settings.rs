@@ -62,7 +62,7 @@ impl AiProvider {
             Self::LmStudio => "LM Studio (on this computer)",
             Self::DeepSeek => "DeepSeek",
             Self::OpenAi => "OpenAI",
-            Self::Other => "Other",
+            Self::Other => crate::tl!("Other"),
         }
     }
 
@@ -564,7 +564,10 @@ fn show_features_tab(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
                 let enabled = !option.is_agent() || cli_agents_available;
                 let response = ui
                     .add_enabled_ui(enabled, |ui| {
-                        ui.selectable_label(editor.ui.ai.source == option, source_label(option))
+                        ui.selectable_label(
+                            editor.ui.ai.source == option,
+                            crate::tl!(source_label(option)),
+                        )
                     })
                     .inner
                     .on_disabled_hover_text(crate::tl!(
@@ -768,7 +771,8 @@ fn show_endpoint_settings(editor: &mut Editor, ui: &mut Ui) -> bool {
     ui.add_space(coursecraft_render::SPACE_MD);
     let checked = check_config(&editor.ui.ai.config);
     if let Err(ref reason) = checked {
-        ui.label(RichText::new(reason.to_string()).color(p.danger));
+        let msg = reason.to_string();
+        ui.label(RichText::new(crate::tl!(msg.as_str())).color(p.danger));
         ui.add_space(coursecraft_render::SPACE_SM);
     }
     checked.is_ok()
@@ -1036,7 +1040,7 @@ fn show_agent_row(editor: &mut Editor, ui: &mut Ui, index: usize) -> Option<(Age
                     crate::widgets::spinner(ui);
                 }
                 ui.label(
-                    RichText::new(status.label())
+                    RichText::new(crate::tl!(status.label()))
                         .size(coursecraft_render::SIZE_SMALL)
                         .color(color),
                 );

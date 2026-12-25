@@ -514,7 +514,7 @@ pub(crate) fn option_rows(ui: &mut Ui, exit: bool, fx: &mut AnimEffect) -> bool 
     let p = coursecraft_render::palette(ui.ctx());
     let mut pick = None;
     for option in def.options {
-        crate::properties::inspector_row(ui, tl!(option.label()), |ui| {
+        crate::properties::inspector_row(ui, option.label(), |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(1.0, 1.0);
                 for v in OptionValue::all(option) {
@@ -573,7 +573,7 @@ pub(crate) fn option_rows(ui: &mut Ui, exit: bool, fx: &mut AnimEffect) -> bool 
 /// Duration, in seconds. Returns whether an edit was committed.
 fn duration_row(ui: &mut Ui, duration_ms: &mut u32) -> bool {
     let mut changed = false;
-    crate::properties::inspector_row(ui, tl!("Duration"), |ui| {
+    crate::properties::inspector_row(ui, "Duration", |ui| {
         let r = crate::properties::duration_ms_drag(ui, duration_ms, 1..=60_000, 0.05);
         let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if r.drag_stopped() || r.lost_focus() || enter {
@@ -602,7 +602,7 @@ fn paint_curve(painter: &egui::Painter, rect: Rect, easing: Easing, color: egui:
 fn easing_row(ui: &mut Ui, easing: &mut Easing) -> bool {
     let p = coursecraft_render::palette(ui.ctx());
     let mut changed = false;
-    crate::properties::inspector_row(ui, tl!("Easing"), |ui| {
+    crate::properties::inspector_row(ui, "Easing", |ui| {
         let w = ui.available_width().max(30.0);
         let (rect, resp) = ui.allocate_exact_size(vec2(w, 24.0), Sense::click());
         let label = tl!(easing.label());
@@ -790,7 +790,7 @@ fn emphasis_row(
     let mut done = false;
     let mut seconds_row =
         |ui: &mut Ui, name: &str, ms: &mut u32, range_ms: std::ops::RangeInclusive<u32>| {
-            crate::properties::inspector_row(ui, tl!(name), |ui| {
+            crate::properties::inspector_row(ui, name, |ui| {
                 let r = crate::properties::duration_ms_drag(ui, ms, range_ms, 0.05);
                 let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 editing |= r.dragged() || r.has_focus();
@@ -800,7 +800,7 @@ fn emphasis_row(
     seconds_row(ui, "Start", &mut start_ms, 0..=600_000);
     // The duration is held to 60 s, so the field stops there too.
     seconds_row(ui, "Duration", &mut duration_ms, 50..=60_000);
-    crate::properties::inspector_row(ui, tl!("Repeat"), |ui| {
+    crate::properties::inspector_row(ui, "Repeat", |ui| {
         let mut n = repeat;
         let r = ui.add(
             egui::DragValue::new(&mut n)
@@ -833,7 +833,7 @@ fn sequence_row(
     sequence: &mut coursecraft_course::Sequence,
 ) -> bool {
     let mut changed = false;
-    crate::properties::inspector_row(ui, tl!("Sequence"), |ui| {
+    crate::properties::inspector_row(ui, "Sequence", |ui| {
         let w = ui.available_width().max(30.0);
         crate::widgets::styled_combo(ui, format!("anim_sequence_{which}"), w)
             .selected_text(tl!(sequence.label()))

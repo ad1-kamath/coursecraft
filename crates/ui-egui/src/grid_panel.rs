@@ -41,7 +41,7 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
         "snap_to_grid",
         actions,
     );
-    inspector_row(ui, tl!("Spacing"), |ui| {
+    inspector_row(ui, "Spacing", |ui| {
         let range = EditorSettings::GRID_SPACING_RANGE;
         if let Some(v) = committed_value(
             ui,
@@ -129,7 +129,7 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
         "show_rulers",
         actions,
     );
-    inspector_row(ui, tl!("Units"), |ui| {
+    inspector_row(ui, "Units", |ui| {
         ui.add_enabled_ui(false, |ui| ui.label(tl!("Pixels")))
             .response
             .on_disabled_hover_text(tl!("Not available yet: other ruler units"));

@@ -241,16 +241,21 @@ pub fn object_label(slide: &Slide, obj_id: &str) -> String {
             group.id.as_str()
         };
         return match owner {
-            Some(layer_id) => format!("{base} (button group, {})", layer_name(slide, layer_id)),
-            None => format!("{base} (button group)"),
+            Some(layer_id) => crate::i18n::translate_with(
+                "{name} (button group, {layer})",
+                &[("name", base), ("layer", &layer_name(slide, layer_id))],
+            ),
+            None => crate::i18n::translate_with("{name} (button group)", &[("name", base)]),
         };
     }
     for l in &slide.layers {
         if l.objects.iter().any(|o| o.id == obj_id) {
-            return format!(
-                "{} ({})",
-                object_name(slide, obj_id),
-                layer_name(slide, &l.id)
+            return crate::i18n::translate_with(
+                "{name} ({layer})",
+                &[
+                    ("name", &object_name(slide, obj_id)),
+                    ("layer", &layer_name(slide, &l.id)),
+                ],
             );
         }
     }
@@ -267,21 +272,9 @@ pub fn media_object_label(slide: &Slide, obj_id: &str) -> String {
     }
 }
 
-/// Display name for a media object, including the reserved background track.
-/// "timeline", "slide timeline" or "timeline of layer <name>".
-fn timeline_name(slide: &Slide, timeline: &Option<coursecraft_course::TimelineTarget>) -> String {
-    match timeline {
-        None => "timeline".to_owned(),
-        Some(coursecraft_course::TimelineTarget::Slide) => "slide timeline".to_owned(),
-        Some(coursecraft_course::TimelineTarget::Layer(id)) => {
-            format!("timeline of layer {}", layer_name(slide, id))
-        }
-    }
-}
-
 pub(crate) fn media_object_name(slide: &Slide, obj_id: &str) -> String {
     if obj_id == BACKGROUND_AUDIO_ID {
-        "background audio".to_owned()
+        tl!("background audio").to_owned()
     } else {
         object_name(slide, obj_id)
     }
@@ -291,7 +284,9 @@ pub(crate) fn media_object_name(slide: &Slide, obj_id: &str) -> String {
 #[must_use]
 pub fn slide_label(course: &Course, slide_id: &str) -> String {
     match course.slide(slide_id) {
-        Some(sl) => format!("{} ({})", sl.title, sl.id),
+        Some(sl) => {
+            crate::i18n::translate_with("{title} ({id})", &[("title", &sl.title), ("id", &sl.id)])
+        }
         None => slide_id.to_owned(),
     }
 }
@@ -318,7 +313,8 @@ pub(crate) fn scene_title_or_id(course: &Course, scene_id: &str) -> String {
 #[must_use]
 pub fn describe_value(value: &Value) -> String {
     match value {
-        Value::Bool(b) => format!("{b}"),
+        Value::Bool(true) => tl!("true").to_owned(),
+        Value::Bool(false) => tl!("false").to_owned(),
         Value::Number(n) => {
             if n.fract() == 0.0 && n.abs() < 1e15 {
                 format!("{}", *n as i64)
@@ -336,152 +332,674 @@ pub fn describe_value_source(source: &ValueSource) -> String {
         ValueSource::Constant(v) => describe_value(v),
         ValueSource::Variable { variable } => variable.clone(),
         ValueSource::Random { random } => random.whole_bounds().map_or_else(
-            || "a random number".to_owned(),
-            |(lo, hi)| format!("a random number from {lo} to {hi}"),
+            || tl!("a random number").to_owned(),
+            |(lo, hi)| {
+                crate::i18n::translate_with(
+                    "a random number from {lo} to {hi}",
+                    &[("lo", &lo.to_string()), ("hi", &hi.to_string())],
+                )
+            },
         ),
     }
 }
 
-/// Describe an Action as a human-readable sentence fragment.
-#[must_use]
-pub fn describe_action(action: &Action, slide: &Slide) -> String {
+/// One clickable placeholder span recorded while substituting a trigger sentence template.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RenderedSpan {
+    pub(crate) kind: crate::triggers_inline::InlineSlotKind,
+    pub(crate) byte_range: std::ops::Range<usize>,
+    pub(crate) missing: bool,
+}
+
+/// A rendered trigger sentence fragment with byte ranges of its clickable placeholder values.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RenderedText {
+    pub(crate) text: String,
+    pub(crate) spans: Vec<RenderedSpan>,
+}
+
+pub(crate) enum RenderedArg<'a> {
+    Text(&'a str),
+    Slot {
+        text: &'a str,
+        kind: crate::triggers_inline::InlineSlotKind,
+        missing: bool,
+    },
+    Nested(&'a RenderedText),
+}
+
+/// Substitute `{name}` placeholders in an already-localized template pattern while
+/// recording the exact byte range of every `Slot` and shifting nested spans.
+pub(crate) fn fmt_rendered_pattern(pat: &str, args: &[(&str, RenderedArg<'_>)]) -> RenderedText {
+    let mut text = String::with_capacity(pat.len());
+    let mut spans = Vec::new();
+    let mut rest = pat;
+    while let Some(open) = rest.find('{') {
+        if let Some(before) = rest.get(..open) {
+            text.push_str(before);
+        }
+        let Some(after_open) = rest.get(open + 1..) else {
+            break;
+        };
+        let Some(close) = after_open.find('}') else {
+            if let Some(tail) = rest.get(open..) {
+                text.push_str(tail);
+            }
+            return RenderedText { text, spans };
+        };
+        let Some(name) = after_open.get(..close) else {
+            break;
+        };
+        if let Some((_, arg)) = args.iter().find(|(k, _)| *k == name) {
+            match arg {
+                RenderedArg::Text(s) => text.push_str(s),
+                RenderedArg::Slot {
+                    text: s,
+                    kind,
+                    missing,
+                } => {
+                    let start = text.len();
+                    text.push_str(s);
+                    let end = text.len();
+                    if end > start {
+                        spans.push(RenderedSpan {
+                            kind: *kind,
+                            byte_range: start..end,
+                            missing: *missing,
+                        });
+                    }
+                }
+                RenderedArg::Nested(nested) => {
+                    let offset = text.len();
+                    text.push_str(&nested.text);
+                    for sp in &nested.spans {
+                        spans.push(RenderedSpan {
+                            kind: sp.kind,
+                            byte_range: (sp.byte_range.start + offset)
+                                ..(sp.byte_range.end + offset),
+                            missing: sp.missing,
+                        });
+                    }
+                }
+            }
+        } else {
+            text.push('{');
+            text.push_str(name);
+            text.push('}');
+        }
+        rest = after_open.get(close + 1..).unwrap_or("");
+    }
+    text.push_str(rest);
+    RenderedText { text, spans }
+}
+
+pub(crate) fn fmt_rendered(template: &str, args: &[(&str, RenderedArg<'_>)]) -> RenderedText {
+    fmt_rendered_pattern(tl!(template), args)
+}
+
+fn rendered_plain(template: &str) -> RenderedText {
+    RenderedText {
+        text: tl!(template).to_owned(),
+        spans: Vec::new(),
+    }
+}
+
+pub(crate) fn render_action(
+    action: &Action,
+    slide: &Slide,
+    course: Option<&Course>,
+) -> RenderedText {
+    use crate::triggers_inline::{
+        InlineSlotKind, is_valid_media_target, is_valid_object_or_group, is_valid_timer_target,
+    };
+
     match action {
         Action::JumpToSlide { target } => match target {
-            SlideTarget::Next => "Jump to next slide".to_owned(),
-            SlideTarget::Previous => "Jump to previous slide".to_owned(),
-            SlideTarget::LastVisited => "Jump to last visited slide".to_owned(),
-            SlideTarget::Id(sid) => format!("Jump to slide {sid}"),
-            SlideTarget::Scene(sid) => format!("Jump to scene {sid}"),
+            SlideTarget::Next => fmt_rendered(
+                "Jump to {target}",
+                &[(
+                    "target",
+                    RenderedArg::Slot {
+                        text: tl!("next slide"),
+                        kind: InlineSlotKind::ActionSlide,
+                        missing: false,
+                    },
+                )],
+            ),
+            SlideTarget::Previous => fmt_rendered(
+                "Jump to {target}",
+                &[(
+                    "target",
+                    RenderedArg::Slot {
+                        text: tl!("previous slide"),
+                        kind: InlineSlotKind::ActionSlide,
+                        missing: false,
+                    },
+                )],
+            ),
+            SlideTarget::LastVisited => fmt_rendered(
+                "Jump to {target}",
+                &[(
+                    "target",
+                    RenderedArg::Slot {
+                        text: tl!("last visited slide"),
+                        kind: InlineSlotKind::ActionSlide,
+                        missing: false,
+                    },
+                )],
+            ),
+            SlideTarget::Id(sid) => {
+                let name = course.map_or_else(|| sid.clone(), |c| slide_title_or_id(c, sid));
+                let missing = course.is_some_and(|c| c.play_slide(sid).is_none());
+                fmt_rendered(
+                    "Jump to slide {slide}",
+                    &[(
+                        "slide",
+                        RenderedArg::Slot {
+                            text: &name,
+                            kind: InlineSlotKind::ActionSlide,
+                            missing,
+                        },
+                    )],
+                )
+            }
+            SlideTarget::Scene(sid) => {
+                let name = course.map_or_else(|| sid.clone(), |c| scene_title_or_id(c, sid));
+                let missing = course.is_some_and(|c| !c.scenes.iter().any(|s| s.id == *sid));
+                fmt_rendered(
+                    "Jump to scene {scene}",
+                    &[(
+                        "scene",
+                        RenderedArg::Slot {
+                            text: &name,
+                            kind: InlineSlotKind::ActionSlide,
+                            missing,
+                        },
+                    )],
+                )
+            }
         },
-        Action::ShowLayer { layer } => format!("Show layer {}", layer_name(slide, layer)),
+        Action::ShowLayer { layer } => {
+            let name = layer_name(slide, layer);
+            fmt_rendered(
+                "Show layer {layer}",
+                &[(
+                    "layer",
+                    RenderedArg::Slot {
+                        text: &name,
+                        kind: InlineSlotKind::ActionLayer,
+                        missing: slide.layer(layer).is_none(),
+                    },
+                )],
+            )
+        }
         Action::HideLayer { layer } => match layer {
-            Some(l) => format!("Hide layer {}", layer_name(slide, l)),
-            None => "Hide this layer".to_owned(),
+            Some(l) => {
+                let name = layer_name(slide, l);
+                fmt_rendered(
+                    "Hide layer {layer}",
+                    &[(
+                        "layer",
+                        RenderedArg::Slot {
+                            text: &name,
+                            kind: InlineSlotKind::ActionLayer,
+                            missing: slide.layer(l).is_none(),
+                        },
+                    )],
+                )
+            }
+            None => fmt_rendered(
+                "Hide {layer}",
+                &[(
+                    "layer",
+                    RenderedArg::Slot {
+                        text: tc!("timeline target", "this layer"),
+                        kind: InlineSlotKind::ActionLayer,
+                        missing: false,
+                    },
+                )],
+            ),
         },
         Action::ChangeState { object, state } => {
-            format!(
-                "Set {} state to {state}",
-                target_display_name(slide, object)
+            let obj = target_display_name(slide, object);
+            let state_missing = !available_states_for_target(slide, object)
+                .iter()
+                .any(|s| s == state);
+            fmt_rendered(
+                "Set {object} state to {state}",
+                &[
+                    (
+                        "object",
+                        RenderedArg::Slot {
+                            text: &obj,
+                            kind: InlineSlotKind::ActionObject,
+                            missing: !is_valid_object_or_group(slide, object),
+                        },
+                    ),
+                    (
+                        "state",
+                        RenderedArg::Slot {
+                            text: state,
+                            kind: InlineSlotKind::ActionState,
+                            missing: state_missing,
+                        },
+                    ),
+                ],
             )
         }
         Action::SetVariable {
             variable,
             op,
             value,
-        } => match op {
-            VarOp::Assign => match value {
-                Some(v) => format!("Set {variable} = {}", describe_value_source(v)),
-                None => format!("Set {variable}"),
-            },
-            VarOp::Add => match value {
-                Some(v) => format!("Set {variable} + {}", describe_value_source(v)),
-                None => format!("Set {variable} + 1"),
-            },
-            VarOp::Subtract => match value {
-                Some(v) => format!("Set {variable} - {}", describe_value_source(v)),
-                None => format!("Set {variable} - 1"),
-            },
-            VarOp::Multiply => match value {
-                Some(v) => format!("Set {variable} * {}", describe_value_source(v)),
-                None => format!("Set {variable} * 1"),
-            },
-            VarOp::Divide => match value {
-                Some(v) => format!("Set {variable} / {}", describe_value_source(v)),
-                None => format!("Set {variable} / 1"),
-            },
-            VarOp::Toggle => format!("Toggle {variable}"),
-        },
-        Action::PlayMedia { object } => format!("Play media {}", media_object_name(slide, object)),
+        } => {
+            let var_missing = course.is_some_and(|c| c.variable(variable).is_none());
+            let val_is_const = matches!(value, Some(ValueSource::Constant(_)))
+                || (value.is_none() && *op != VarOp::Assign);
+            let val_text = match value {
+                Some(v) => describe_value_source(v),
+                None => "1".to_owned(),
+            };
+            let val_arg = if val_is_const {
+                RenderedArg::Slot {
+                    text: &val_text,
+                    kind: InlineSlotKind::ActionValue,
+                    missing: false,
+                }
+            } else {
+                RenderedArg::Text(&val_text)
+            };
+            let var_arg = RenderedArg::Slot {
+                text: variable,
+                kind: InlineSlotKind::ActionVariable,
+                missing: var_missing,
+            };
+            match op {
+                VarOp::Assign => match value {
+                    Some(_) => fmt_rendered(
+                        "Set {variable} = {value}",
+                        &[("variable", var_arg), ("value", val_arg)],
+                    ),
+                    None => fmt_rendered("Set {variable}", &[("variable", var_arg)]),
+                },
+                VarOp::Add => fmt_rendered(
+                    "Set {variable} + {value}",
+                    &[("variable", var_arg), ("value", val_arg)],
+                ),
+                VarOp::Subtract => fmt_rendered(
+                    "Set {variable} - {value}",
+                    &[("variable", var_arg), ("value", val_arg)],
+                ),
+                VarOp::Multiply => fmt_rendered(
+                    "Set {variable} * {value}",
+                    &[("variable", var_arg), ("value", val_arg)],
+                ),
+                VarOp::Divide => fmt_rendered(
+                    "Set {variable} / {value}",
+                    &[("variable", var_arg), ("value", val_arg)],
+                ),
+                VarOp::Toggle => fmt_rendered("Toggle {variable}", &[("variable", var_arg)]),
+            }
+        }
+        Action::PlayMedia { object } => {
+            let name = media_object_name(slide, object);
+            let missing = !is_valid_media_target(slide, course, object);
+            fmt_rendered(
+                "Play media {media}",
+                &[(
+                    "media",
+                    RenderedArg::Slot {
+                        text: &name,
+                        kind: InlineSlotKind::ActionObject,
+                        missing,
+                    },
+                )],
+            )
+        }
         Action::PauseMedia { object } => {
-            format!("Pause media {}", media_object_name(slide, object))
+            let name = media_object_name(slide, object);
+            let missing = !is_valid_media_target(slide, course, object);
+            fmt_rendered(
+                "Pause media {media}",
+                &[(
+                    "media",
+                    RenderedArg::Slot {
+                        text: &name,
+                        kind: InlineSlotKind::ActionObject,
+                        missing,
+                    },
+                )],
+            )
         }
         Action::ToggleMedia { object } => {
-            format!("Play/pause media {}", media_object_name(slide, object))
+            let name = media_object_name(slide, object);
+            let missing = !is_valid_media_target(slide, course, object);
+            fmt_rendered(
+                "Play/pause media {media}",
+                &[(
+                    "media",
+                    RenderedArg::Slot {
+                        text: &name,
+                        kind: InlineSlotKind::ActionObject,
+                        missing,
+                    },
+                )],
+            )
         }
-        Action::StopMedia { object } => format!("Stop media {}", media_object_name(slide, object)),
-        Action::PauseTimeline { timeline } => format!("Pause {}", timeline_name(slide, timeline)),
-        Action::ResumeTimeline { timeline } => {
-            format!("Resume {}", timeline_name(slide, timeline))
+        Action::StopMedia { object } => {
+            let name = media_object_name(slide, object);
+            let missing = !is_valid_media_target(slide, course, object);
+            fmt_rendered(
+                "Stop media {media}",
+                &[(
+                    "media",
+                    RenderedArg::Slot {
+                        text: &name,
+                        kind: InlineSlotKind::ActionObject,
+                        missing,
+                    },
+                )],
+            )
         }
-        Action::SubmitQuestion => "Submit question".to_owned(),
-        Action::SubmitResults => "Submit results".to_owned(),
-        Action::RetryQuiz => "Retry quiz".to_owned(),
-        Action::ReviewQuiz => "Review quiz".to_owned(),
-        Action::ExitReview => "Exit review".to_owned(),
-        Action::PrintSlide => "Print slide".to_owned(),
+        Action::PauseTimeline { timeline } => match timeline {
+            Some(coursecraft_course::TimelineTarget::Layer(id)) => {
+                let name = layer_name(slide, id);
+                fmt_rendered(
+                    "Pause timeline of layer {layer}",
+                    &[(
+                        "layer",
+                        RenderedArg::Slot {
+                            text: &name,
+                            kind: InlineSlotKind::ActionLayer,
+                            missing: slide.layer(id).is_none(),
+                        },
+                    )],
+                )
+            }
+            Some(coursecraft_course::TimelineTarget::Slide) => fmt_rendered(
+                "Pause {timeline}",
+                &[(
+                    "timeline",
+                    RenderedArg::Slot {
+                        text: tc!("timeline target", "slide timeline"),
+                        kind: InlineSlotKind::ActionLayer,
+                        missing: false,
+                    },
+                )],
+            ),
+            None => fmt_rendered(
+                "Pause {timeline}",
+                &[(
+                    "timeline",
+                    RenderedArg::Slot {
+                        text: tc!("timeline target", "timeline"),
+                        kind: InlineSlotKind::ActionLayer,
+                        missing: false,
+                    },
+                )],
+            ),
+        },
+        Action::ResumeTimeline { timeline } => match timeline {
+            Some(coursecraft_course::TimelineTarget::Layer(id)) => {
+                let name = layer_name(slide, id);
+                fmt_rendered(
+                    "Resume timeline of layer {layer}",
+                    &[(
+                        "layer",
+                        RenderedArg::Slot {
+                            text: &name,
+                            kind: InlineSlotKind::ActionLayer,
+                            missing: slide.layer(id).is_none(),
+                        },
+                    )],
+                )
+            }
+            Some(coursecraft_course::TimelineTarget::Slide) => fmt_rendered(
+                "Resume {timeline}",
+                &[(
+                    "timeline",
+                    RenderedArg::Slot {
+                        text: tc!("timeline target", "slide timeline"),
+                        kind: InlineSlotKind::ActionLayer,
+                        missing: false,
+                    },
+                )],
+            ),
+            None => fmt_rendered(
+                "Resume {timeline}",
+                &[(
+                    "timeline",
+                    RenderedArg::Slot {
+                        text: tc!("timeline target", "timeline"),
+                        kind: InlineSlotKind::ActionLayer,
+                        missing: false,
+                    },
+                )],
+            ),
+        },
+        Action::SubmitQuestion => rendered_plain("Submit question"),
+        Action::SubmitResults => rendered_plain("Submit results"),
+        Action::RetryQuiz => rendered_plain("Retry quiz"),
+        Action::ReviewQuiz => rendered_plain("Review quiz"),
+        Action::ExitReview => rendered_plain("Exit review"),
+        Action::PrintSlide => rendered_plain("Print slide"),
         Action::CompleteCourse { status } => {
             let s = match status {
-                CompletionStatus::Passed => "passed",
-                CompletionStatus::Failed => "failed",
-                CompletionStatus::Completed => "completed",
-                CompletionStatus::Incomplete => "incomplete",
+                CompletionStatus::Passed => tc!("completion status", "passed"),
+                CompletionStatus::Failed => tc!("completion status", "failed"),
+                CompletionStatus::Completed => tc!("completion status", "completed"),
+                CompletionStatus::Incomplete => tc!("completion status", "incomplete"),
             };
-            format!("Complete course with status {s}")
+            fmt_rendered(
+                "Complete course with status {status}",
+                &[("status", RenderedArg::Text(s))],
+            )
         }
-        Action::ExitCourse => "Exit course".to_owned(),
-        Action::RestartCourse => tl!("Restart course").to_string(),
-        Action::OpenUrl { url } => format!("Open URL {url}"),
+        Action::ExitCourse => rendered_plain("Exit course"),
+        Action::RestartCourse => rendered_plain("Restart course"),
+        Action::OpenUrl { url } => {
+            fmt_rendered("Open URL {url}", &[("url", RenderedArg::Text(url))])
+        }
         Action::MoveOnPath { object, path } => {
-            format!("Move {} along {path}", object_name(slide, object))
+            let name = object_name(slide, object);
+            let missing = !slide
+                .object(object)
+                .is_some_and(|(o, _)| !o.motion_paths.is_empty());
+            fmt_rendered(
+                "Move {object} along {path}",
+                &[
+                    (
+                        "object",
+                        RenderedArg::Slot {
+                            text: &name,
+                            kind: InlineSlotKind::ActionObject,
+                            missing,
+                        },
+                    ),
+                    ("path", RenderedArg::Text(path)),
+                ],
+            )
         }
-        Action::MoveToStart { object, .. } => craft_i18n::fmt(
-            tl!("Move {object} back to start"),
-            &[("object", &object_name(slide, object))],
-        ),
+        Action::MoveToStart { object, .. } => {
+            let name = object_name(slide, object);
+            fmt_rendered(
+                "Move {object} back to start",
+                &[(
+                    "object",
+                    RenderedArg::Slot {
+                        text: &name,
+                        kind: InlineSlotKind::ActionObject,
+                        missing: slide.object(object).is_none(),
+                    },
+                )],
+            )
+        }
         Action::Emphasize { object, emphasis } => {
+            let name = object_name(slide, object);
             let effect = coursecraft_course::emphasis_def(&emphasis.effect.id)
-                .map_or(emphasis.effect.id.as_str(), |d| d.label);
-            format!("Emphasize {} with {effect}", object_name(slide, object))
+                .map_or(emphasis.effect.id.as_str(), |d| tl!(d.label));
+            let missing = slide.object(object).is_none_or(|(o, _)| {
+                matches!(o.kind, coursecraft_course::ObjectKind::Spotlight { .. })
+            });
+            fmt_rendered(
+                "Emphasize {object} with {effect}",
+                &[
+                    (
+                        "object",
+                        RenderedArg::Slot {
+                            text: &name,
+                            kind: InlineSlotKind::ActionObject,
+                            missing,
+                        },
+                    ),
+                    ("effect", RenderedArg::Text(effect)),
+                ],
+            )
         }
         Action::RunJavaScript { code } => {
             let first = code.lines().next().unwrap_or_default().trim();
             if first.is_empty() {
-                "Run JavaScript".to_owned()
+                rendered_plain("Run JavaScript")
             } else {
-                format!("Run JavaScript: {first}")
+                fmt_rendered(
+                    "Run JavaScript: {code}",
+                    &[("code", RenderedArg::Text(first))],
+                )
             }
         }
         Action::LightboxSlide { slide: target } => {
-            format!("Show slide {target} in a lightbox")
+            let name = course.map_or_else(|| target.clone(), |c| slide_title_or_id(c, target));
+            let missing =
+                course.is_some_and(|c| target == &slide.id || c.play_slide(target).is_none());
+            fmt_rendered(
+                "Show slide {slide} in a lightbox",
+                &[(
+                    "slide",
+                    RenderedArg::Slot {
+                        text: &name,
+                        kind: InlineSlotKind::ActionSlide,
+                        missing,
+                    },
+                )],
+            )
         }
-        Action::CloseLightbox => "Close lightbox".to_owned(),
-        Action::StartTimer { timer } => format!("Start timer {}", object_name(slide, timer)),
-        Action::PauseTimer { timer } => format!("Pause timer {}", object_name(slide, timer)),
-        Action::ResetTimer { timer } => format!("Reset timer {}", object_name(slide, timer)),
+        Action::CloseLightbox => rendered_plain("Close lightbox"),
+        Action::StartTimer { timer } => {
+            let name = object_name(slide, timer);
+            fmt_rendered(
+                "Start timer {timer}",
+                &[(
+                    "timer",
+                    RenderedArg::Slot {
+                        text: &name,
+                        kind: InlineSlotKind::ActionObject,
+                        missing: !is_valid_timer_target(slide, timer),
+                    },
+                )],
+            )
+        }
+        Action::PauseTimer { timer } => {
+            let name = object_name(slide, timer);
+            fmt_rendered(
+                "Pause timer {timer}",
+                &[(
+                    "timer",
+                    RenderedArg::Slot {
+                        text: &name,
+                        kind: InlineSlotKind::ActionObject,
+                        missing: !is_valid_timer_target(slide, timer),
+                    },
+                )],
+            )
+        }
+        Action::ResetTimer { timer } => {
+            let name = object_name(slide, timer);
+            fmt_rendered(
+                "Reset timer {timer}",
+                &[(
+                    "timer",
+                    RenderedArg::Slot {
+                        text: &name,
+                        kind: InlineSlotKind::ActionObject,
+                        missing: !is_valid_timer_target(slide, timer),
+                    },
+                )],
+            )
+        }
     }
+}
+
+/// Describe an Action as a human-readable sentence fragment.
+#[must_use]
+pub fn describe_action(action: &Action, slide: &Slide) -> String {
+    render_action(action, slide, None).text
 }
 
 /// Describe an Action with course context so slide and scene ids resolve to titles.
 #[must_use]
 pub fn describe_action_with_course(action: &Action, slide: &Slide, course: &Course) -> String {
-    match action {
-        Action::JumpToSlide {
-            target: SlideTarget::Id(sid),
-        } => format!("Jump to slide {}", slide_title_or_id(course, sid)),
-        Action::JumpToSlide {
-            target: SlideTarget::Scene(sid),
-        } => format!("Jump to scene {}", scene_title_or_id(course, sid)),
-        Action::LightboxSlide { slide: target } => {
-            format!(
-                "Show slide {} in a lightbox",
-                slide_title_or_id(course, target)
-            )
-        }
-        _ => describe_action(action, slide),
-    }
+    render_action(action, slide, Some(course)).text
 }
 
-/// Describe an Event as a human-readable sentence fragment.
-#[must_use]
-pub fn describe_event(event: &Event, slide: &Slide) -> String {
+pub(crate) fn render_event(event: &Event, slide: &Slide, course: Option<&Course>) -> RenderedText {
+    use crate::triggers_inline::{
+        InlineSlotKind, is_valid_marker_target, is_valid_media_target, is_valid_object_or_group,
+        is_valid_timer_target, is_valid_video_with_cues,
+    };
+
     match event {
         Event::TimelineStarts { layer } => match layer {
-            Some(l) => format!("timeline starts on layer {}", layer_name(slide, l)),
-            None => "the timeline starts".to_owned(),
+            Some(l) => {
+                let name = layer_name(slide, l);
+                fmt_rendered(
+                    "timeline starts on layer {layer}",
+                    &[(
+                        "layer",
+                        RenderedArg::Slot {
+                            text: &name,
+                            kind: InlineSlotKind::EventLayer,
+                            missing: slide.layer(l).is_none(),
+                        },
+                    )],
+                )
+            }
+            None => fmt_rendered(
+                "the {timeline} starts",
+                &[(
+                    "timeline",
+                    RenderedArg::Slot {
+                        text: tc!("timeline target", "timeline"),
+                        kind: InlineSlotKind::EventLayer,
+                        missing: false,
+                    },
+                )],
+            ),
         },
         Event::TimelineEnds { layer } => match layer {
-            Some(l) => format!("timeline ends on layer {}", layer_name(slide, l)),
-            None => "the timeline ends".to_owned(),
+            Some(l) => {
+                let name = layer_name(slide, l);
+                fmt_rendered(
+                    "timeline ends on layer {layer}",
+                    &[(
+                        "layer",
+                        RenderedArg::Slot {
+                            text: &name,
+                            kind: InlineSlotKind::EventLayer,
+                            missing: slide.layer(l).is_none(),
+                        },
+                    )],
+                )
+            }
+            None => fmt_rendered(
+                "the {timeline} ends",
+                &[(
+                    "timeline",
+                    RenderedArg::Slot {
+                        text: tc!("timeline target", "timeline"),
+                        kind: InlineSlotKind::EventLayer,
+                        missing: false,
+                    },
+                )],
+            ),
         },
         Event::TimelineReaches { ms, layer, cue } => {
             let cue_label = cue.as_deref().map(|cid| {
@@ -489,68 +1007,219 @@ pub fn describe_event(event: &Event, slide: &Slide) -> String {
                     Some(l) => slide.layer(l).map_or(&[][..], |l| l.cue_points.as_slice()),
                     None => slide.cue_points.as_slice(),
                 };
-                cues.iter()
-                    .find(|c| c.id == cid)
-                    .map_or_else(|| cid.to_owned(), |c| format!("cue \"{}\"", c.name))
+                cues.iter().find(|c| c.id == cid).map_or_else(
+                    || cid.to_owned(),
+                    |c| crate::i18n::translate_with("cue \"{name}\"", &[("name", &c.name)]),
+                )
             });
+            let ms_str = ms.to_string();
             match (layer, cue_label) {
                 (Some(l), Some(c)) => {
-                    format!("timeline reaches {c} on layer {}", layer_name(slide, l))
+                    let name = layer_name(slide, l);
+                    fmt_rendered(
+                        "timeline reaches {cue} on layer {layer}",
+                        &[
+                            ("cue", RenderedArg::Text(&c)),
+                            (
+                                "layer",
+                                RenderedArg::Slot {
+                                    text: &name,
+                                    kind: InlineSlotKind::EventLayer,
+                                    missing: slide.layer(l).is_none(),
+                                },
+                            ),
+                        ],
+                    )
                 }
-                (None, Some(c)) => format!("timeline reaches {c}"),
+                (None, Some(c)) => fmt_rendered(
+                    "{timeline} reaches {cue}",
+                    &[
+                        (
+                            "timeline",
+                            RenderedArg::Slot {
+                                text: tc!("timeline target", "timeline"),
+                                kind: InlineSlotKind::EventLayer,
+                                missing: false,
+                            },
+                        ),
+                        ("cue", RenderedArg::Text(&c)),
+                    ],
+                ),
                 (Some(l), None) => {
-                    format!("timeline reaches {ms}ms on layer {}", layer_name(slide, l))
+                    let name = layer_name(slide, l);
+                    fmt_rendered(
+                        "timeline reaches {ms}ms on layer {layer}",
+                        &[
+                            ("ms", RenderedArg::Text(&ms_str)),
+                            (
+                                "layer",
+                                RenderedArg::Slot {
+                                    text: &name,
+                                    kind: InlineSlotKind::EventLayer,
+                                    missing: slide.layer(l).is_none(),
+                                },
+                            ),
+                        ],
+                    )
                 }
-                (None, None) => format!("timeline reaches {ms}ms"),
+                (None, None) => fmt_rendered(
+                    "{timeline} reaches {ms}ms",
+                    &[
+                        (
+                            "timeline",
+                            RenderedArg::Slot {
+                                text: tc!("timeline target", "timeline"),
+                                kind: InlineSlotKind::EventLayer,
+                                missing: false,
+                            },
+                        ),
+                        ("ms", RenderedArg::Text(&ms_str)),
+                    ],
+                ),
             }
         }
         Event::Click { object } => {
-            format!("the user clicks {}", target_display_name(slide, object))
+            let name = target_display_name(slide, object);
+            fmt_rendered(
+                "the user clicks {object}",
+                &[(
+                    "object",
+                    RenderedArg::Slot {
+                        text: &name,
+                        kind: InlineSlotKind::EventObject,
+                        missing: !is_valid_object_or_group(slide, object),
+                    },
+                )],
+            )
         }
         Event::DoubleClick { object } => {
-            format!(
-                "the user double-clicks {}",
-                target_display_name(slide, object)
+            let name = target_display_name(slide, object);
+            fmt_rendered(
+                "the user double-clicks {object}",
+                &[(
+                    "object",
+                    RenderedArg::Slot {
+                        text: &name,
+                        kind: InlineSlotKind::EventObject,
+                        missing: !is_valid_object_or_group(slide, object),
+                    },
+                )],
             )
         }
         Event::ClickOutside { object } => {
-            format!(
-                "the user clicks outside of {}",
-                target_display_name(slide, object)
+            let name = target_display_name(slide, object);
+            fmt_rendered(
+                "the user clicks outside of {object}",
+                &[(
+                    "object",
+                    RenderedArg::Slot {
+                        text: &name,
+                        kind: InlineSlotKind::EventObject,
+                        missing: !is_valid_object_or_group(slide, object),
+                    },
+                )],
             )
         }
         Event::HoverStart {
             object,
             restore_on_end,
         } => {
-            if *restore_on_end {
-                format!(
-                    "the user hovers over {} (restore when the mouse leaves)",
-                    target_display_name(slide, object)
-                )
+            let name = target_display_name(slide, object);
+            let template = if *restore_on_end {
+                "the user hovers over {object} (restore when the mouse leaves)"
             } else {
-                format!(
-                    "the user hovers over {}",
-                    target_display_name(slide, object)
-                )
-            }
-        }
-        Event::HoverEnd { object } => {
-            format!(
-                "the user stops hovering over {}",
-                target_display_name(slide, object)
+                "the user hovers over {object}"
+            };
+            fmt_rendered(
+                template,
+                &[(
+                    "object",
+                    RenderedArg::Slot {
+                        text: &name,
+                        kind: InlineSlotKind::EventObject,
+                        missing: !is_valid_object_or_group(slide, object),
+                    },
+                )],
             )
         }
-        Event::VariableChanges { variable } => format!("{variable} changes"),
-        Event::StateChanges { object, to } => match to {
-            Some(st) => format!(
-                "{} state changes to {st}",
-                target_display_name(slide, object)
-            ),
-            None => format!("{} state changes", target_display_name(slide, object)),
-        },
+        Event::HoverEnd { object } => {
+            let name = target_display_name(slide, object);
+            fmt_rendered(
+                "the user stops hovering over {object}",
+                &[(
+                    "object",
+                    RenderedArg::Slot {
+                        text: &name,
+                        kind: InlineSlotKind::EventObject,
+                        missing: !is_valid_object_or_group(slide, object),
+                    },
+                )],
+            )
+        }
+        Event::VariableChanges { variable } => {
+            let missing = course.is_some_and(|c| {
+                c.variable(variable).is_none()
+                    && coursecraft_course::builtin_variable_kind(variable).is_none()
+                    && !slide_timer_remaining_vars(slide)
+                        .iter()
+                        .any(|v| v == variable)
+            });
+            fmt_rendered(
+                "{variable} changes",
+                &[(
+                    "variable",
+                    RenderedArg::Slot {
+                        text: variable,
+                        kind: InlineSlotKind::EventVariable,
+                        missing,
+                    },
+                )],
+            )
+        }
+        Event::StateChanges { object, to } => {
+            let name = target_display_name(slide, object);
+            let obj_arg = RenderedArg::Slot {
+                text: &name,
+                kind: InlineSlotKind::EventObject,
+                missing: !is_valid_object_or_group(slide, object),
+            };
+            match to {
+                Some(st) => {
+                    let state_missing = !available_states_for_state_change_event(slide, object)
+                        .iter()
+                        .any(|s| s == st);
+                    fmt_rendered(
+                        "{object} state changes to {state}",
+                        &[
+                            ("object", obj_arg),
+                            (
+                                "state",
+                                RenderedArg::Slot {
+                                    text: st,
+                                    kind: InlineSlotKind::EventState,
+                                    missing: state_missing,
+                                },
+                            ),
+                        ],
+                    )
+                }
+                None => fmt_rendered("{object} state changes", &[("object", obj_arg)]),
+            }
+        }
         Event::MediaEnds { object } => {
-            format!("media ends on {}", media_object_name(slide, object))
+            let name = media_object_name(slide, object);
+            let missing = !is_valid_media_target(slide, course, object);
+            fmt_rendered(
+                "media ends on {media}",
+                &[(
+                    "media",
+                    RenderedArg::Slot {
+                        text: &name,
+                        kind: InlineSlotKind::EventObject,
+                        missing,
+                    },
+                )],
+            )
         }
         Event::CueReached { object, cue } => {
             let cue_label = all_objects(slide)
@@ -564,53 +1233,196 @@ pub fn describe_event(event: &Event, slide: &Slide) -> String {
                 })
                 .filter(|c| !c.name.trim().is_empty())
                 .map_or_else(|| cue.clone(), |c| format!("\"{}\"", c.name));
-            format!(
-                "cue {cue_label} is reached on {}",
-                object_name(slide, object)
+            let name = object_name(slide, object);
+            fmt_rendered(
+                "cue {cue} is reached on {object}",
+                &[
+                    ("cue", RenderedArg::Text(&cue_label)),
+                    (
+                        "object",
+                        RenderedArg::Slot {
+                            text: &name,
+                            kind: InlineSlotKind::EventObject,
+                            missing: !is_valid_video_with_cues(slide, object),
+                        },
+                    ),
+                ],
             )
         }
         Event::KeyPressed { key, object } => match object {
-            Some(obj) => format!(
-                "the user presses key '{key}' on {}",
-                target_display_name(slide, obj)
+            Some(obj) => {
+                let name = target_display_name(slide, obj);
+                fmt_rendered(
+                    "the user presses key '{key}' on {object}",
+                    &[
+                        ("key", RenderedArg::Text(key)),
+                        (
+                            "object",
+                            RenderedArg::Slot {
+                                text: &name,
+                                kind: InlineSlotKind::EventObject,
+                                missing: !is_valid_object_or_group(slide, obj),
+                            },
+                        ),
+                    ],
+                )
+            }
+            None => fmt_rendered(
+                "the user presses key '{key}'",
+                &[("key", RenderedArg::Text(key))],
             ),
-            None => format!("the user presses key '{key}'"),
         },
-        Event::DroppedOn { object, target } => format!(
-            "{} is dropped on {}",
-            object_name(slide, object),
-            object_name(slide, target)
-        ),
-        Event::ObjectsIntersect { a, b } => format!(
-            "{} intersects {}",
-            object_name(slide, a),
-            object_name(slide, b)
-        ),
-        Event::ObjectsStopIntersecting { a, b } => format!(
-            "{} stops intersecting {}",
-            object_name(slide, a),
-            object_name(slide, b)
-        ),
-        Event::Submit => "the user submits".to_owned(),
+        Event::DroppedOn { object, target } => {
+            let obj_name = object_name(slide, object);
+            let tgt_name = object_name(slide, target);
+            let obj_missing = slide.object(object).is_none_or(|(o, _)| o.drag.is_none());
+            fmt_rendered(
+                "{object} is dropped on {target}",
+                &[
+                    (
+                        "object",
+                        RenderedArg::Slot {
+                            text: &obj_name,
+                            kind: InlineSlotKind::EventObject,
+                            missing: obj_missing,
+                        },
+                    ),
+                    (
+                        "target",
+                        RenderedArg::Slot {
+                            text: &tgt_name,
+                            kind: InlineSlotKind::EventSecondObject,
+                            missing: slide.object(target).is_none(),
+                        },
+                    ),
+                ],
+            )
+        }
+        Event::ObjectsIntersect { a, b } => {
+            let a_name = object_name(slide, a);
+            let b_name = object_name(slide, b);
+            fmt_rendered(
+                "{first} intersects {second}",
+                &[
+                    (
+                        "first",
+                        RenderedArg::Slot {
+                            text: &a_name,
+                            kind: InlineSlotKind::EventObject,
+                            missing: slide.object(a).is_none(),
+                        },
+                    ),
+                    (
+                        "second",
+                        RenderedArg::Slot {
+                            text: &b_name,
+                            kind: InlineSlotKind::EventSecondObject,
+                            missing: slide.object(b).is_none(),
+                        },
+                    ),
+                ],
+            )
+        }
+        Event::ObjectsStopIntersecting { a, b } => {
+            let a_name = object_name(slide, a);
+            let b_name = object_name(slide, b);
+            fmt_rendered(
+                "{first} stops intersecting {second}",
+                &[
+                    (
+                        "first",
+                        RenderedArg::Slot {
+                            text: &a_name,
+                            kind: InlineSlotKind::EventObject,
+                            missing: slide.object(a).is_none(),
+                        },
+                    ),
+                    (
+                        "second",
+                        RenderedArg::Slot {
+                            text: &b_name,
+                            kind: InlineSlotKind::EventSecondObject,
+                            missing: slide.object(b).is_none(),
+                        },
+                    ),
+                ],
+            )
+        }
+        Event::Submit => rendered_plain("the user submits"),
         Event::ChoiceSelected { choice } => match choice
             .as_deref()
             .and_then(|id| slide.question.as_ref()?.choices.iter().find(|c| c.id == id))
         {
-            Some(c) => format!("the user selects the choice \"{}\"", c.text),
-            None => "the user selects a choice".to_owned(),
+            Some(c) => fmt_rendered(
+                "the user selects the choice \"{choice}\"",
+                &[("choice", RenderedArg::Text(&c.text))],
+            ),
+            None => rendered_plain("the user selects a choice"),
         },
-        Event::AnimationCompletes { object, path } => match path {
-            Some(p) => format!("{} finishes moving along {p}", object_name(slide, object)),
-            None => format!("{}'s entrance finishes", object_name(slide, object)),
-        },
+        Event::AnimationCompletes { object, path } => {
+            let name = object_name(slide, object);
+            let obj_arg = RenderedArg::Slot {
+                text: &name,
+                kind: InlineSlotKind::EventObject,
+                missing: slide.object(object).is_none(),
+            };
+            match path {
+                Some(p) => fmt_rendered(
+                    "{object} finishes moving along {path}",
+                    &[("object", obj_arg), ("path", RenderedArg::Text(p))],
+                ),
+                None => fmt_rendered("{object}'s entrance finishes", &[("object", obj_arg)]),
+            }
+        }
         Event::MarkerOpened { object } => {
-            format!("{} opens", object_name(slide, object))
+            let name = object_name(slide, object);
+            fmt_rendered(
+                "{object} opens",
+                &[(
+                    "object",
+                    RenderedArg::Slot {
+                        text: &name,
+                        kind: InlineSlotKind::EventObject,
+                        missing: !is_valid_marker_target(slide, object),
+                    },
+                )],
+            )
         }
         Event::MarkerClosed { object } => {
-            format!("{} closes", object_name(slide, object))
+            let name = object_name(slide, object);
+            fmt_rendered(
+                "{object} closes",
+                &[(
+                    "object",
+                    RenderedArg::Slot {
+                        text: &name,
+                        kind: InlineSlotKind::EventObject,
+                        missing: !is_valid_marker_target(slide, object),
+                    },
+                )],
+            )
         }
-        Event::TimerEnds { timer } => format!("timer {} ends", object_name(slide, timer)),
+        Event::TimerEnds { timer } => {
+            let name = object_name(slide, timer);
+            fmt_rendered(
+                "timer {timer} ends",
+                &[(
+                    "timer",
+                    RenderedArg::Slot {
+                        text: &name,
+                        kind: InlineSlotKind::EventObject,
+                        missing: !is_valid_timer_target(slide, timer),
+                    },
+                )],
+            )
+        }
     }
+}
+
+/// Describe an Event as a human-readable sentence fragment.
+#[must_use]
+pub fn describe_event(event: &Event, slide: &Slide) -> String {
+    render_event(event, slide, None).text
 }
 
 /// Describe a Condition as a human-readable sentence fragment.
@@ -622,75 +1434,100 @@ pub fn describe_condition(cond: &Condition, slide: &Slide) -> String {
             op,
             value,
         } => {
-            let op_str = match op {
-                CmpOp::Eq => "equals",
-                CmpOp::Ne => "does not equal",
-                CmpOp::Lt => "<",
-                CmpOp::Le => "<=",
-                CmpOp::Gt => ">",
-                CmpOp::Ge => ">=",
-                CmpOp::Contains => "contains",
-                CmpOp::EqIgnoreCase => "equals (ignore case)",
-                CmpOp::ContainsIgnoreCase => "contains (ignore case)",
+            let template = match op {
+                CmpOp::Eq => "{variable} equals {value}",
+                CmpOp::Ne => "{variable} does not equal {value}",
+                CmpOp::Lt => "{variable} < {value}",
+                CmpOp::Le => "{variable} <= {value}",
+                CmpOp::Gt => "{variable} > {value}",
+                CmpOp::Ge => "{variable} >= {value}",
+                CmpOp::Contains => "{variable} contains {value}",
+                CmpOp::EqIgnoreCase => "{variable} equals (ignore case) {value}",
+                CmpOp::ContainsIgnoreCase => "{variable} contains (ignore case) {value}",
             };
-            format!("{variable} {op_str} {}", describe_value_source(value))
+            crate::i18n::translate_with(
+                template,
+                &[
+                    ("variable", variable),
+                    ("value", &describe_value_source(value)),
+                ],
+            )
         }
         Condition::ObjectState { object, state, is } => {
             let obj = target_display_name(slide, object);
-            if *is {
-                format!("{obj} is {state}")
+            let template = if *is {
+                "{object} is {state}"
             } else {
-                format!("{obj} is not {state}")
-            }
+                "{object} is not {state}"
+            };
+            crate::i18n::translate_with(template, &[("object", &obj), ("state", state)])
         }
         Condition::All(list) => {
             if list.is_empty() {
-                "all()".to_owned()
+                tl!("all()").to_owned()
             } else {
                 list.iter()
                     .map(|c| describe_condition(c, slide))
                     .collect::<Vec<_>>()
-                    .join(" and ")
+                    .join(tc!("condition join", " and "))
             }
         }
         Condition::Any(list) => {
             if list.is_empty() {
-                "any()".to_owned()
+                tl!("any()").to_owned()
             } else {
                 list.iter()
                     .map(|c| describe_condition(c, slide))
                     .collect::<Vec<_>>()
-                    .join(" or ")
+                    .join(tc!("condition join", " or "))
             }
         }
-        Condition::Not(inner) => format!("not ({})", describe_condition(inner, slide)),
+        Condition::Not(inner) => crate::i18n::translate_with(
+            "not ({condition})",
+            &[("condition", &describe_condition(inner, slide))],
+        ),
+    }
+}
+
+pub(crate) fn render_trigger(
+    trigger: &Trigger,
+    slide: &Slide,
+    course: Option<&Course>,
+) -> RenderedText {
+    let act = render_action(&trigger.action, slide, course);
+    let when = render_event(&trigger.when, slide, course);
+    match &trigger.condition {
+        Some(cond) => {
+            let cond_text = describe_condition(cond, slide);
+            fmt_rendered(
+                "{action} when {when} if {condition}",
+                &[
+                    ("action", RenderedArg::Nested(&act)),
+                    ("when", RenderedArg::Nested(&when)),
+                    ("condition", RenderedArg::Text(&cond_text)),
+                ],
+            )
+        }
+        None => fmt_rendered(
+            "{action} when {when}",
+            &[
+                ("action", RenderedArg::Nested(&act)),
+                ("when", RenderedArg::Nested(&when)),
+            ],
+        ),
     }
 }
 
 /// Describe a Trigger as a readable sentence.
 #[must_use]
 pub fn describe(trigger: &Trigger, slide: &Slide) -> String {
-    let act = describe_action(&trigger.action, slide);
-    let when = describe_event(&trigger.when, slide);
-    let mut s = format!("{act} when {when}");
-    if let Some(ref cond) = trigger.condition {
-        s.push_str(" if ");
-        s.push_str(&describe_condition(cond, slide));
-    }
-    s
+    render_trigger(trigger, slide, None).text
 }
 
 /// Describe a Trigger as a readable sentence with course context for slide/scene titles.
 #[must_use]
 pub fn describe_with_course(trigger: &Trigger, slide: &Slide, course: &Course) -> String {
-    let act = describe_action_with_course(&trigger.action, slide, course);
-    let when = describe_event(&trigger.when, slide);
-    let mut s = format!("{act} when {when}");
-    if let Some(ref cond) = trigger.condition {
-        s.push_str(" if ");
-        s.push_str(&describe_condition(cond, slide));
-    }
-    s
+    render_trigger(trigger, slide, Some(course)).text
 }
 
 /// State for the Triggers panel.

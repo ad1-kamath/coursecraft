@@ -9240,9 +9240,10 @@ fn publish_validation_error_disables_publish_and_shows_count() {
     harness.editor.open_publish_dialog();
     harness.idle_frame();
     let count = harness.editor.ui.validation_errors;
+    let problem_word = if count == 1 { "problem" } else { "problems" };
     assert!(
         harness
-            .find_text_containing(&format!("This course has {count} problem(s)"))
+            .find_text_containing(&format!("This course has {count} {problem_word}"))
             .is_some(),
         "the blocking count is painted"
     );

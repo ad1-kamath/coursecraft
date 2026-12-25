@@ -62,7 +62,7 @@ pub(crate) fn slide_override_note(
     if slides.len() > OVERRIDE_NOTE_NAMES {
         names.push("…");
     }
-    let names = names.join(", ");
+    let names = crate::i18n::join_list_str(&names);
     // Where two notes sit side by side (the two swipe directions under one
     // checkbox) each names its setting, so the pair is not two identical
     // unlabelled warnings.
@@ -2142,7 +2142,7 @@ impl crate::Editor {
         } else {
             craft_i18n::fmt(
                 crate::tl!("Imported player settings; skipped: {items}"),
-                &[("items", &skipped.join(", "))],
+                &[("items", &crate::i18n::join_list_str(&skipped))],
             )
         };
         self.set_status(summary.clone());

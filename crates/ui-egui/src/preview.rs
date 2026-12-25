@@ -1742,11 +1742,11 @@ impl Preview {
                                         *show_lms = !*show_lms;
                                     }
                                     if let Some(count) = partial_count {
-                                        let label = if count == 1 {
-                                            "Partial preview (1 slide)".to_owned()
-                                        } else {
-                                            format!("Partial preview ({count} slides)")
-                                        };
+                                        let label = crate::i18n::trn_count(
+                                            count,
+                                            "Partial preview ({n} slide)",
+                                            "Partial preview ({n} slides)",
+                                        );
                                         ui.add_space(6.0);
                                         ui.label(egui::RichText::new(label).small().color(
                                             coursecraft_render::palette(ui.ctx()).text_secondary,
@@ -2370,16 +2370,29 @@ impl Preview {
                                 });
                             });
                             ui.add_space(4.0);
+                            let preview_slides = self
+                                .preview_subset
+                                .as_ref()
+                                .map_or_else(|| self.course.slides().count(), Vec::len);
                             ui.label(
-                                egui::RichText::new(tl!(
-                                    "Partial preview — only the selected slide(s) are included."
+                                egui::RichText::new(crate::i18n::trn_count(
+                                    preview_slides,
+                                    "Partial preview — only the selected slide is included.",
+                                    "Partial preview — only the selected slides are included.",
                                 ))
                                 .small()
                                 .color(p.text_secondary),
                             );
                             ui.add_space(12.0);
                             ui.horizontal(|ui| {
-                                if ui.button(tl!("Replay slide(s)")).clicked() {
+                                if ui
+                                    .button(crate::i18n::trn_count(
+                                        preview_slides,
+                                        "Replay slide",
+                                        "Replay slides",
+                                    ))
+                                    .clicked()
+                                {
                                     popup_replay = true;
                                 }
                                 if ui.button(tl!("Close preview")).clicked() {

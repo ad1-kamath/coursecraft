@@ -216,8 +216,10 @@ fn m51_s4_publish_preflight_shows_logic_guard_warnings_and_opens_check_course() 
     h.idle_frame();
 
     assert!(
-        h.find_text_containing("warning(s). You can still publish.")
-            .is_some(),
+        h.find_text_containing("warning. You can still publish.")
+            .is_some()
+            || h.find_text_containing("warnings. You can still publish.")
+                .is_some(),
         "expected warning summary in Publish pre-flight"
     );
     assert!(

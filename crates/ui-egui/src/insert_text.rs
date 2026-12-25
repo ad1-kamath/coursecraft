@@ -642,14 +642,19 @@ pub fn show_reference_window(editor: &mut crate::Editor, ctx: &egui::Context) {
                             let is_selected =
                                 state.reference_selected.as_deref() == Some(&entry.name);
                             let label = if entry.builtin {
-                                format!(
-                                    "{}   ({}, {})",
-                                    entry.name,
-                                    kind_label(entry.kind),
-                                    tl!("built in")
+                                crate::i18n::translate_with(
+                                    "{name}   ({kind}, {builtin})",
+                                    &[
+                                        ("name", &entry.name),
+                                        ("kind", kind_label(entry.kind)),
+                                        ("builtin", tl!("built in")),
+                                    ],
                                 )
                             } else {
-                                format!("{}   ({})", entry.name, kind_label(entry.kind))
+                                crate::i18n::translate_with(
+                                    "{name}   ({kind})",
+                                    &[("name", &entry.name), ("kind", kind_label(entry.kind))],
+                                )
                             };
                             let mut response = ui.selectable_label(is_selected, label);
                             if let Some(b) = builtin {

@@ -222,7 +222,10 @@ pub fn show_manage_styles_window(editor: &mut crate::Editor, ctx: &Context) {
                         if is_builtin_text_style(&named.id) {
                             // Built-ins keep their name and cannot be deleted;
                             // a changed one can go back to its default look.
-                            ui.add_sized([200.0, 20.0], egui::Label::new(&named.name));
+                            ui.add_sized(
+                                [200.0, 20.0],
+                                egui::Label::new(crate::tl!(named.name.as_str())),
+                            );
                             let changed = course.text_styles.iter().any(|s| s.id == named.id);
                             if ui
                                 .add_enabled(changed, egui::Button::new(crate::tl!("Reset")))
@@ -253,7 +256,7 @@ pub fn show_manage_styles_window(editor: &mut crate::Editor, ctx: &Context) {
                 }
             });
             dialog.footer(|ui| {
-                if crate::primary_button(ui, "Close").clicked() {
+                if crate::primary_button(ui, crate::tl!("Close")).clicked() {
                     close = true;
                 }
             });

@@ -376,27 +376,30 @@ fn compute_impact(
     let scale_pct = (map.factor() * 100.0).round().clamp(0.0, 100_000.0) as u32;
 
     let hint = if same_size {
-        "Current size (no change).".to_owned()
+        crate::tl!("Current size (no change).").to_owned()
     } else if mode == ResizeModeChoice::Keep {
-        "Keeps current object positions and sizes.".to_owned()
+        crate::tl!("Keeps current object positions and sizes.").to_owned()
     } else if same_aspect {
-        format!("Scales cleanly at {scale_pct}% with no cropping or margins.")
+        crate::i18n::translate_with(
+            "Scales cleanly at {percent}% with no cropping or margins.",
+            &[("percent", &scale_pct.to_string())],
+        )
     } else {
         let sx = new_w as f32 / (old_w.max(1)) as f32;
         let sy = new_h as f32 / (old_h.max(1)) as f32;
         match mode {
             ResizeModeChoice::Scale => {
                 if sx < sy {
-                    "Adds top/bottom margins.".to_owned()
+                    crate::tl!("Adds top/bottom margins.").to_owned()
                 } else {
-                    "Adds left/right margins.".to_owned()
+                    crate::tl!("Adds left/right margins.").to_owned()
                 }
             }
             ResizeModeChoice::Fill => {
                 if sx > sy {
-                    "Crops top/bottom edges.".to_owned()
+                    crate::tl!("Crops top/bottom edges.").to_owned()
                 } else {
-                    "Crops left/right edges.".to_owned()
+                    crate::tl!("Crops left/right edges.").to_owned()
                 }
             }
             ResizeModeChoice::Keep => unreachable_hint(),

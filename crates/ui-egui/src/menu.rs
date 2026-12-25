@@ -1009,7 +1009,13 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
                 if let Some(sub) = cmd.menu.strip_prefix("File/")
                     && !sub.starts_with("Import/")
                 {
-                    render_registry_menu_item(editor, ui, cmd, sub, &mut action_to_run);
+                    render_registry_menu_item(
+                        editor,
+                        ui,
+                        cmd,
+                        crate::i18n::tid(cmd.id, sub),
+                        &mut action_to_run,
+                    );
                 }
             }
 
@@ -1485,15 +1491,29 @@ pub(crate) fn format_undo_redo_label(prefix: &str, name: &str) -> String {
         .split(|c: char| !c.is_alphanumeric())
         .next()
         .unwrap_or("");
-    if KEEP_CAPS.contains(&first_word) {
-        return format!("{prefix} {name}");
-    }
-    let mut chars = name.chars();
-    match chars.next() {
-        Some(first) if first.is_ascii_uppercase() => {
-            format!("{prefix} {}{}", first.to_ascii_lowercase(), chars.as_str())
+    let translated = crate::tl!(name);
+    let final_cmd = if crate::i18n::current() == crate::i18n::Lang::EN {
+        if KEEP_CAPS.contains(&first_word) {
+            name.to_owned()
+        } else {
+            let mut chars = name.chars();
+            match chars.next() {
+                Some(first) if first.is_ascii_uppercase() => {
+                    format!("{}{}", first.to_ascii_lowercase(), chars.as_str())
+                }
+                _ => name.to_owned(),
+            }
         }
-        _ => format!("{prefix} {name}"),
+    } else {
+        translated.to_owned()
+    };
+    match prefix {
+        "Undo" => crate::i18n::translate_with("Undo {command}", &[("command", &final_cmd)]),
+        "Redo" => crate::i18n::translate_with("Redo {command}", &[("command", &final_cmd)]),
+        _ => crate::i18n::translate_with(
+            "{prefix} {command}",
+            &[("prefix", prefix), ("command", &final_cmd)],
+        ),
     }
 }
 
@@ -1566,7 +1586,7 @@ fn show_edit_menu(
             let label = match id {
                 "edit.undo" => {
                     if let Some(name) = editor.session.undo_names().first() {
-                        dynamic_label = format_undo_redo_label(tl!("Undo"), name);
+                        dynamic_label = format_undo_redo_label("Undo", name);
                         dynamic_label.as_str()
                     } else {
                         crate::i18n::tid(cmd.id, cmd.label)
@@ -1574,7 +1594,7 @@ fn show_edit_menu(
                 }
                 "edit.redo" => {
                     if let Some(name) = editor.session.redo_names().first() {
-                        dynamic_label = format_undo_redo_label(tl!("Redo"), name);
+                        dynamic_label = format_undo_redo_label("Redo", name);
                         dynamic_label.as_str()
                     } else {
                         crate::i18n::tid(cmd.id, cmd.label)

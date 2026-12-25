@@ -420,7 +420,11 @@ pub fn show_course_map(editor: &mut Editor, ui: &mut Ui) {
                             ui.painter_at(note_rect).text(
                                 note_rect.center(),
                                 Align2::CENTER_CENTER,
-                                crate::i18n::trn_count(scene.slides.len(), "1 slide", "{n} slides"),
+                                crate::i18n::trn_count(
+                                    scene.slides.len(),
+                                    "{n} slide",
+                                    "{n} slides",
+                                ),
                                 FontId::proportional(coursecraft_render::SIZE_SMALL),
                                 p.text_secondary,
                             );
@@ -1560,7 +1564,10 @@ fn draw_arrows(
         let mid = path.get(path.len() / 2).copied().unwrap_or(end);
         let tip_rect = Rect::from_center_size(mid, vec2(14.0, 14.0));
         let tip = match &edge.condition {
-            Some(condition) => format!("{} — if {condition}", edge.via),
+            Some(condition) => crate::i18n::translate_with(
+                "{via} — if {condition}",
+                &[("via", &edge.via), ("condition", condition)],
+            ),
             None => edge.via.clone(),
         };
         ui.interact(
@@ -1596,7 +1603,7 @@ fn draw_arrows(
             ui.painter().text(
                 chip.center(),
                 Align2::CENTER_CENTER,
-                format!("+{extra} more"),
+                crate::i18n::trn_count(extra, "+{n} more", "+{n} more"),
                 FontId::new(
                     coursecraft_render::SIZE_SMALL,
                     egui::FontFamily::Name("ui".into()),

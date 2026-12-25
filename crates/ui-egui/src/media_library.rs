@@ -279,10 +279,14 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
         );
         ui.label(tl!("Kind"));
         crate::widgets::styled_combo(ui, "media_library_kind", 120.0)
-            .selected_text(editor.ui.media_library.kind.label())
+            .selected_text(crate::tl!(editor.ui.media_library.kind.label()))
             .show_ui(ui, |ui| {
                 for kind in MediaKindFilter::ALL {
-                    ui.selectable_value(&mut editor.ui.media_library.kind, *kind, kind.label());
+                    ui.selectable_value(
+                        &mut editor.ui.media_library.kind,
+                        *kind,
+                        crate::tl!(kind.label()),
+                    );
                 }
             });
     });
@@ -381,7 +385,8 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
                                 name_resp.scroll_to_me(Some(egui::Align::Center));
                                 editor.ui.media_library.scroll_to_selected = false;
                             }
-                            let kind_resp = ui.add(Label::new(kind.label()).sense(Sense::click()));
+                            let kind_resp =
+                                ui.add(Label::new(crate::tl!(kind.label())).sense(Sense::click()));
                             let size_resp =
                                 ui.add(Label::new(format_size(*size)).sense(Sense::click()));
                             let used_resp = ui.add(

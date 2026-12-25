@@ -100,7 +100,7 @@ impl ZoomLevel {
     #[must_use]
     pub fn label(&self) -> String {
         match self {
-            Self::Fit => "Fit".to_owned(),
+            Self::Fit => crate::tl!("Fit").to_owned(),
             Self::Percent50 => "50%".to_owned(),
             Self::Percent75 => "75%".to_owned(),
             Self::Percent100 => "100%".to_owned(),

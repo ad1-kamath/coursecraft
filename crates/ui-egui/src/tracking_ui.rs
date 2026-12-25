@@ -264,6 +264,6 @@ pub fn tracking_summary(course: &Course) -> String {
         tl!("Triggers only").to_owned()
     } else {
         parts.push(tl!("Triggers").to_owned());
-        parts.join(", ")
+        crate::i18n::join_list(&parts)
     }
 }

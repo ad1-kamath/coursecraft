@@ -148,7 +148,7 @@ fn show_shape_gallery_inner(
                                 &response,
                             );
                             let response = crate::widgets::with_pointer(response, true)
-                                .on_hover_text(tool.label());
+                                .on_hover_text(crate::tl!(tool.label()));
                             if response.clicked() {
                                 on_pick(GalleryPick::Draw(tool));
                                 if close_on_pick {
@@ -178,7 +178,7 @@ fn show_shape_gallery_inner(
                     continue;
                 }
                 any = true;
-                ui.label(caption(category.label()));
+                ui.label(caption(crate::tl!(category.label())));
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = vec2(ICON_GAP, ICON_GAP);
                     for info in matches {

@@ -532,18 +532,18 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
     let master_view = editor.ui.master_view;
 
     let add_slide_tooltip = if master_view {
-        "Not available in slide masters".to_owned()
+        tl!("Not available in slide masters").to_owned()
     } else {
         tooltip_with_shortcut(
             left_ui.ctx(),
-            "New slide",
+            tl!("New slide"),
             shortcut_for_command("slide.add"),
         )
     };
     let add_slide_resp = widgets::toolbar_button_enabled(
         &mut left_ui,
         Icon::Plus,
-        "New slide",
+        tl!("New slide"),
         false,
         !master_view,
         &add_slide_tooltip,
@@ -583,18 +583,18 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
     left_ui.add_space(coursecraft_render::SPACE_MD);
 
     let preview_tooltip = if master_view {
-        "Not available in slide masters".to_owned()
+        tl!("Not available in slide masters").to_owned()
     } else {
         tooltip_with_shortcut(
             left_ui.ctx(),
-            "Preview this slide",
+            tl!("Preview this slide"),
             Some(shortcut_for_action(ShortcutAction::PreviewThisSlide)),
         )
     };
     let preview_resp = widgets::toolbar_button_enabled(
         &mut left_ui,
         Icon::Play,
-        "Preview",
+        tl!("Preview"),
         false,
         !master_view,
         &preview_tooltip,
@@ -623,14 +623,14 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
     } else {
         tooltip_with_shortcut(
             left_ui.ctx(),
-            "Publish course",
+            tl!("Publish course"),
             Some(shortcut_for_action(ShortcutAction::Publish)),
         )
     };
     let publish_resp = widgets::toolbar_primary_button_enabled(
         &mut left_ui,
         Icon::UploadSimple,
-        "Publish",
+        tl!("Publish"),
         publish_enabled,
         &publish_tooltip,
     );
@@ -641,18 +641,18 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
     // Course map toggle: the course map replaces the slide editor.
     left_ui.add_space(coursecraft_render::SPACE_MD);
     let map_tooltip = if master_view {
-        "Not available in slide masters".to_owned()
+        tl!("Not available in slide masters").to_owned()
     } else {
         tooltip_with_shortcut(
             left_ui.ctx(),
-            "Course map",
+            tl!("Course map"),
             Some(shortcut_for_action(ShortcutAction::CourseMap)),
         )
     };
     if widgets::toolbar_button_enabled(
         &mut left_ui,
         Icon::SquaresFour,
-        "Map",
+        tl!("Map"),
         editor.ui.story_view,
         !master_view,
         &map_tooltip,
@@ -927,7 +927,7 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
     if widgets::toolbar_button_enabled(
         &mut center_ui,
         Icon::CursorClick,
-        "Button",
+        tl!("Button"),
         btn_active,
         !state_edit_locked,
         btn_tooltip,
@@ -956,16 +956,16 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
             .slide(&editor.selection.slide)
             .is_some_and(|slide| slide.question.is_some());
         let question_tooltip = if state_edit_locked {
-            "Not available inside a state"
+            tl!("Not available inside a state")
         } else if master_view {
-            "Not available in slide masters"
+            tl!("Not available in slide masters")
         } else {
-            "Insert question"
+            tl!("Insert question")
         };
         let question_resp = widgets::toolbar_button_enabled(
             &mut center_ui,
             Icon::Question,
-            "Question",
+            tl!("Question"),
             false,
             non_visual_enabled,
             question_tooltip,
@@ -993,16 +993,16 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
 
     // Trigger button
     let trigger_tooltip = if state_edit_locked {
-        "Not available inside a state"
+        tl!("Not available inside a state")
     } else if master_view {
-        "Not available in slide masters"
+        tl!("Not available in slide masters")
     } else {
-        "Insert trigger"
+        tl!("Insert trigger")
     };
     let trigger_resp = widgets::toolbar_button_enabled(
         &mut center_ui,
         Icon::Lightning,
-        "Trigger",
+        tl!("Trigger"),
         false,
         non_visual_enabled,
         trigger_tooltip,

@@ -93,11 +93,11 @@ fn show_lms_status_table(ui: &mut Ui, course: &Course, snapshot: &LmsStatusSnaps
                     .small()
                     .color(p.text_secondary),
             );
-            ui.label(RichText::new(&snapshot.completion).small());
+            ui.label(RichText::new(tl!(snapshot.completion.as_str())).small());
             ui.end_row();
 
             ui.label(RichText::new(tl!("Result")).small().color(p.text_secondary));
-            ui.label(RichText::new(&snapshot.outcome).small());
+            ui.label(RichText::new(tl!(snapshot.outcome.as_str())).small());
             ui.end_row();
 
             ui.label(RichText::new(tl!("Score")).small().color(p.text_secondary));

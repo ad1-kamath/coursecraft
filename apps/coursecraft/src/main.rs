@@ -370,18 +370,19 @@ pub(crate) fn changed_files_message(name: &str, files: &[String]) -> String {
         .map(String::as_str)
         .collect();
     let more = files.len().saturating_sub(shown.len());
-    let mut list = shown.join(", ");
+    let list = coursecraft_ui_egui::i18n::join_list_str(&shown);
     if more > 0 {
-        list.push_str(&coursecraft_ui_egui::i18n::trn_count(
-            more,
-            " and 1 more",
-            " and {n} more",
-        ));
+        let more_text = coursecraft_ui_egui::i18n::trn_count(more, "{n} more", "{n} more");
+        translate_with(
+            "These files in {name} were changed by another app or computer: {list} and {more}. Overwrite them with what you have here, or keep both by saving a copy.",
+            &[("name", &ltr(name)), ("list", &list), ("more", &more_text)],
+        )
+    } else {
+        translate_with(
+            "These files in {name} were changed by another app or computer: {list}. Overwrite them with what you have here, or keep both by saving a copy.",
+            &[("name", &ltr(name)), ("list", &list)],
+        )
     }
-    translate_with(
-        "These files in {name} were changed by another app or computer: {list}. Overwrite them with what you have here, or keep both by saving a copy.",
-        &[("name", &ltr(name)), ("list", &list)],
-    )
 }
 
 impl EditorApp {

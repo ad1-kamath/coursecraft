@@ -619,9 +619,14 @@ fn copy_objects_action(editor: &mut Editor) {
     };
     let count = clipboard.objects.len();
     let message = if skipped == 0 {
-        format!("Copied {count} object(s)")
+        crate::i18n::trn_count(count, "Copied {n} object", "Copied {n} objects")
     } else {
-        format!("Copied {count} object(s); skipped {skipped} trigger(s)")
+        let objects = crate::i18n::trn_count(count, "{n} object", "{n} objects");
+        let skipped_text = crate::i18n::trn_count(skipped, "{n} trigger", "{n} triggers");
+        crate::i18n::translate_with(
+            "Copied {objects}; skipped {skipped}",
+            &[("objects", &objects), ("skipped", &skipped_text)],
+        )
     };
     write(editor, clipboard, message);
 }
@@ -631,11 +636,8 @@ fn copy_slide_action(editor: &mut Editor) {
         editor.set_status(tl!("Select a slide to copy"));
         return;
     };
-    let message = if clipboard.slides.len() > 1 {
-        format!("Copied {} slides", clipboard.slides.len())
-    } else {
-        "Copied slide".to_owned()
-    };
+    let message =
+        crate::i18n::trn_count(clipboard.slides.len(), "Copied slide", "Copied {n} slides");
     write(editor, clipboard, message);
 }
 
@@ -659,9 +661,14 @@ fn cut_objects_action(editor: &mut Editor) {
     };
     let count = clipboard.objects.len();
     let message = if skipped == 0 {
-        format!("Cut {count} object(s)")
+        crate::i18n::trn_count(count, "Cut {n} object", "Cut {n} objects")
     } else {
-        format!("Cut {count} object(s); skipped {skipped} trigger(s)")
+        let objects = crate::i18n::trn_count(count, "{n} object", "{n} objects");
+        let skipped_text = crate::i18n::trn_count(skipped, "{n} trigger", "{n} triggers");
+        crate::i18n::translate_with(
+            "Cut {objects}; skipped {skipped}",
+            &[("objects", &objects), ("skipped", &skipped_text)],
+        )
     };
     write(editor, clipboard, message);
     editor.delete_selection();
@@ -1190,12 +1197,10 @@ fn paste_objects(
     if skipped == 0 {
         editor.set_status(tl!("Pasted"));
     } else {
-        editor.set_status(crate::i18n::translate_with(
-            "Pasted; skipped {skipped} trigger(s)",
-            &[(
-                "skipped",
-                &crate::i18n::format_integer(usize::try_from(skipped).unwrap_or(usize::MAX)),
-            )],
+        editor.set_status(crate::i18n::trn_count(
+            usize::try_from(skipped).unwrap_or(usize::MAX),
+            "Pasted; skipped {n} trigger",
+            "Pasted; skipped {n} triggers",
         ));
     }
     missing_media_note(editor, &imported);

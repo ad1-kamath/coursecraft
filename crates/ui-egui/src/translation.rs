@@ -72,12 +72,10 @@ pub fn import_report_text(report: &serde_json::Value) -> String {
         .get("applied")
         .and_then(serde_json::Value::as_u64)
         .unwrap_or(0);
-    let mut text = crate::i18n::translate_with(
-        "Applied {applied} unit(s).",
-        &[(
-            "applied",
-            &crate::i18n::format_integer(usize::try_from(applied).unwrap_or(usize::MAX)),
-        )],
+    let mut text = crate::i18n::trn_count(
+        usize::try_from(applied).unwrap_or(usize::MAX),
+        "Applied {n} unit.",
+        "Applied {n} units.",
     );
     for (label, key) in [
         ("Missing target", "missing_target"),
@@ -93,7 +91,14 @@ pub fn import_report_text(report: &serde_json::Value) -> String {
             continue;
         }
         let ids: Vec<&str> = list.iter().filter_map(serde_json::Value::as_str).collect();
-        text.push_str(&format!("\n{}: {}", crate::tl!(label), ids.join(", ")));
+        text.push('\n');
+        text.push_str(&crate::i18n::translate_with(
+            "{label}: {ids}",
+            &[
+                ("label", crate::tl!(label)),
+                ("ids", &crate::i18n::join_list_str(&ids)),
+            ],
+        ));
     }
     text
 }

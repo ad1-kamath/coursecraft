@@ -112,10 +112,11 @@ pub fn add(editor: &mut Editor) -> bool {
     editor.ui.show_welcome = false;
     editor.ui.file_page.open = false;
     editor.ui.has_loaded_course = true;
-    editor.set_status(format!(
-        "Added {} in {}",
-        plural(slides, "slide", "slides"),
-        plural(scenes, "scene", "scenes")
+    let slides_text = crate::i18n::trn_count(slides as usize, "{n} slide", "{n} slides");
+    let scenes_text = crate::i18n::trn_count(scenes as usize, "{n} scene", "{n} scenes");
+    editor.set_status(crate::i18n::translate_with(
+        "Added {slides} in {scenes}",
+        &[("slides", &slides_text), ("scenes", &scenes_text)],
     ));
     true
 }
@@ -206,7 +207,7 @@ pub fn show_outline_dialog(editor: &mut Editor, ctx: &egui::Context) {
                     Err(problems) => {
                         for problem in problems {
                             ui.label(
-                                RichText::new(problem.to_string())
+                                RichText::new(crate::tl!(&problem.message))
                                     .size(SIZE_SMALL)
                                     .color(p.danger),
                             );
@@ -248,26 +249,13 @@ fn summary(outline: &CourseOutline) -> String {
         .count() as u64;
     let slides = outline.slides().count() as u64;
     let questions = outline.question_count() as u64;
+    let scenes_text = crate::i18n::trn_count(scenes as usize, "{n} scene", "{n} scenes");
+    let slides_text = crate::i18n::trn_count(slides as usize, "{n} slide", "{n} slides");
     if questions == 0 {
-        format!(
-            "{}, {}",
-            plural(scenes, "scene", "scenes"),
-            plural(slides, "slide", "slides")
-        )
+        crate::i18n::join_list(&[scenes_text, slides_text])
     } else {
-        format!(
-            "{}, {}, {}",
-            plural(scenes, "scene", "scenes"),
-            plural(slides, "slide", "slides"),
-            plural(questions, "question", "questions")
-        )
-    }
-}
-
-fn plural(n: u64, one: &str, many: &str) -> String {
-    if n == 1 {
-        format!("1 {one}")
-    } else {
-        format!("{n} {many}")
+        let questions_text =
+            crate::i18n::trn_count(questions as usize, "{n} question", "{n} questions");
+        crate::i18n::join_list(&[scenes_text, slides_text, questions_text])
     }
 }

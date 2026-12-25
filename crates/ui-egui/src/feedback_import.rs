@@ -337,7 +337,7 @@ fn show_other_course_warning(editor: &mut Editor, ctx: &egui::Context) {
         return;
     };
     let mut open = true;
-    let ids = pending.other_course_ids.join(", ");
+    let ids = crate::i18n::join_list(&pending.other_course_ids);
     Dialog::new(tl!("Comments from another course"))
         .open(&mut open)
         .show_with_footer(ctx, |dialog| {

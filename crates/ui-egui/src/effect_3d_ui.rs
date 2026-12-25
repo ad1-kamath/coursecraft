@@ -175,7 +175,7 @@ pub(crate) fn rows(
         ),
     ];
     for (label, key, value, lo, hi, unit) in numbers {
-        inspector_row(ui, tl!(label), |ui| {
+        inspector_row(ui, label, |ui| {
             let id = egui::Id::unique((command, "effect_3d", object, key));
             if let Some(cmd) = crate::drag_preview::live_committed_number(
                 ui,
@@ -202,7 +202,7 @@ pub(crate) fn rows(
             }
         });
     }
-    inspector_row(ui, tl!("3-D bevel"), |ui| {
+    inspector_row(ui, "3-D bevel", |ui| {
         let selected = now.bevel.map_or(tl!("None"), |b| name_of(b.profile));
         crate::widgets::styled_combo(
             ui,
@@ -239,7 +239,7 @@ pub(crate) fn rows(
             ("3-D bevel width", "width", bevel.width),
             ("3-D bevel height", "height", bevel.height),
         ] {
-            inspector_row(ui, tl!(label), |ui| {
+            inspector_row(ui, label, |ui| {
                 let id = egui::Id::unique((command, "effect_3d_bevel", object, key));
                 if let Some(cmd) = crate::drag_preview::live_committed_number(
                     ui,

@@ -326,9 +326,15 @@ pub fn show_icon_window(editor: &mut crate::Editor, ctx: &egui::Context) {
                 });
                 if hits.len() > MAX_TILES {
                     ui.label(
-                        RichText::new(format!("{} {} {}", MAX_TILES, tl!("of"), hits.len()))
-                            .small()
-                            .weak(),
+                        RichText::new(crate::i18n::translate_with(
+                            "{shown} of {total}",
+                            &[
+                                ("shown", &MAX_TILES.to_string()),
+                                ("total", &hits.len().to_string()),
+                            ],
+                        ))
+                        .small()
+                        .weak(),
                     )
                     .on_hover_text(tl!("Search to narrow the icons shown."));
                 }

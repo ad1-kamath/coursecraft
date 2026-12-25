@@ -661,7 +661,7 @@ pub(crate) fn effect_rows(
     let push = |patch: Json, actions: &mut Vec<(&'static str, Json)>| {
         actions.push(build_cmd(patch));
     };
-    inspector_row(ui, tl!("Soft edge"), |ui| {
+    inspector_row(ui, "Soft edge", |ui| {
         let id = egui::Id::unique((command, "soft_edge", object));
         if let Some(cmd) = crate::drag_preview::live_committed_number(
             ui,
@@ -682,7 +682,7 @@ pub(crate) fn effect_rows(
             actions.push(cmd);
         }
     });
-    inspector_row(ui, tl!("Reflection"), |ui| {
+    inspector_row(ui, "Reflection", |ui| {
         let mut on = reflection.is_some();
         if ui.checkbox(&mut on, tl!("Show reflection")).changed() {
             let next = if on {
@@ -736,7 +736,7 @@ pub(crate) fn effect_rows(
         ),
     ];
     for (label, key, value, lo, hi, unit, divisor) in rows {
-        inspector_row(ui, tl!(label), |ui| {
+        inspector_row(ui, label, |ui| {
             let id = egui::Id::unique((command, "reflection", object, key));
             if let Some(cmd) = crate::drag_preview::live_committed_number(
                 ui,
@@ -785,8 +785,8 @@ pub(crate) fn adjust_rows(
         ));
     };
     for (label, key, value) in [
-        (tl!("Brightness"), "brightness", current.brightness),
-        (tl!("Contrast"), "contrast", current.contrast),
+        ("Brightness", "brightness", current.brightness),
+        ("Contrast", "contrast", current.contrast),
     ] {
         inspector_row(ui, label, |ui| {
             let id = egui::Id::unique(("picture_adjust", object, key));
@@ -822,7 +822,7 @@ pub(crate) fn adjust_rows(
         Recolor::Washout => tl!("Faded"),
         Recolor::Duotone { .. } => tl!("Duotone"),
     };
-    inspector_row(ui, tl!("Recolour"), |ui| {
+    inspector_row(ui, "Recolour", |ui| {
         crate::widgets::styled_combo(ui, "prop_picture_recolor", ui.available_width().max(30.0))
             .selected_text(mode_name(&current.recolor))
             .show_ui(ui, |ui| {
@@ -852,7 +852,7 @@ pub(crate) fn adjust_rows(
             });
     });
     if let Recolor::Duotone { color } = &current.recolor {
-        inspector_row(ui, tl!("Duotone colour"), |ui| {
+        inspector_row(ui, "Duotone colour", |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
                 for (name, hex) in DUOTONES {

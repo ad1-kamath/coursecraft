@@ -334,7 +334,8 @@ fn tile(ui: &mut Ui, style: &Paragraph, selected: bool, hover: &str) -> egui::Re
         egui::StrokeKind::Inside,
     );
     let inner = rect.shrink2(Vec2::new(8.0, 4.0));
-    paint_sample(ui, inner, style, &["Item", "Item", "Item"], 11.0);
+    let item = tl!("Item");
+    paint_sample(ui, inner, style, &[item, item, item], 11.0);
     crate::widgets::with_pointer(response, true).on_hover_text(hover)
 }
 

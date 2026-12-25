@@ -150,7 +150,7 @@ fn tr_16_tracking_ui_draws_every_string_through_tl() {
         );
     }
     assert!(
-        h.find_text("⟦Slides viewed (3)⟧, ⟦Quiz result⟧, ⟦Triggers⟧")
+        h.find_text("⟦Slides viewed (3)⟧⟦, ⟧⟦Quiz result⟧⟦, ⟧⟦Triggers⟧")
             .is_some(),
         "tracking_summary is not drawn through tl! in Course Inspector"
     );
@@ -229,7 +229,7 @@ fn tr_16_tracking_ui_draws_every_string_through_tl() {
         assert!(h.find_text(text).is_none(), "{text:?} is drawn without tl!");
     }
     assert!(
-        h.find_text("⟦Slides viewed (all)⟧, ⟦Quiz result⟧, ⟦Triggers⟧")
+        h.find_text("⟦Slides viewed (all)⟧⟦, ⟧⟦Quiz result⟧⟦, ⟧⟦Triggers⟧")
             .is_some(),
         "all-slides summary is not drawn through tl!"
     );
@@ -701,29 +701,513 @@ fn collect_all_drawn_texts(h: &mut TestHarness) -> Vec<String> {
     texts
 }
 
+/// Strip balanced `⟦...⟧` segments from `text`, returning the unmarked leftover slices.
+fn unmarked_segments(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut depth = 0usize;
+    let mut unmarked_start = 0usize;
+    for (idx, ch) in text.char_indices() {
+        match ch {
+            '⟦' => {
+                if depth == 0
+                    && idx > unmarked_start
+                    && let Some(seg) = text.get(unmarked_start..idx)
+                {
+                    out.push(seg);
+                }
+                depth += 1;
+            }
+            '⟧' if depth > 0 => {
+                depth -= 1;
+                if depth == 0 {
+                    unmarked_start = idx + ch.len_utf8();
+                }
+            }
+            _ => {}
+        }
+    }
+    if depth == 0
+        && unmarked_start < text.len()
+        && let Some(tail) = text.get(unmarked_start..)
+    {
+        out.push(tail);
+    }
+    out
+}
+
+/// Whether an unmarked token is legitimately untranslated (numbers/units, key names,
+/// fixture marker words, product/format/file names, or punctuation).
+fn is_exempt_unmarked_token(tok: &str) -> bool {
+    // Check shortcut chord modifiers before trimming non-alphanumeric chars.
+    if tok.contains('⌘') || tok.contains('⇧') || tok.contains('⌥') || tok.contains('⌃') {
+        return true;
+    }
+    let t = tok.trim_matches(|c: char| {
+        !c.is_alphanumeric() && c != '_' && c != '#' && c != '.' && c != '/' && c != ':' && c != '@'
+    });
+    if t.is_empty() || !t.chars().any(char::is_alphabetic) {
+        return true;
+    }
+    // Fixture marker words and isolated user/sample data (\u{2066}...\u{2069}).
+    if t.contains("ZFX_")
+        || t == "ZFX"
+        || t.contains("zfx_")
+        || t.contains('\u{2066}')
+        || t.contains('\u{2069}')
+    {
+        return true;
+    }
+    // Single non-ASCII symbol glyphs (µ, ª, º, ƒ) and superscript/subscript math samples.
+    if t.chars().count() == 1 && !t.is_ascii() {
+        return true;
+    }
+    if matches!(t, "x²" | "x₂") {
+        return true;
+    }
+    // Version tokens (`v0.20.0`).
+    if let Some(ver) = t.strip_prefix('v')
+        && !ver.is_empty()
+        && ver.chars().all(|c| c.is_ascii_digit() || c == '.')
+    {
+        return true;
+    }
+    // URLs, emails, paths, file names with extensions.
+    if t.contains("://")
+        || t.contains('@')
+        || [
+            ".json", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".wav", ".mp3", ".mp4", ".webm",
+            ".story", ".pptx", ".pdf", ".docx", ".csv", ".xliff", ".cctheme", ".zip", ".ttf",
+            ".otf", ".woff2", ".html", ".xml", ".txt", ".vtt", ".srt", ".course", ".cc",
+        ]
+        .iter()
+        .any(|ext| t.to_ascii_lowercase().ends_with(ext))
+    {
+        return true;
+    }
+    // Pure hex colours (`#RRGGBB` / `#RRGGBBAA`).
+    if let Some(hex) = t.strip_prefix('#')
+        && matches!(hex.len(), 3 | 4 | 6 | 8)
+        && hex.chars().all(|c| c.is_ascii_hexdigit())
+    {
+        return true;
+    }
+    // Numbers with units (`12px`, `1.5s`, `500ms`, `24fps`, `10MB`, `100%`, `2x`, `1em`).
+    let num_prefix_len = t
+        .bytes()
+        .take_while(|b| b.is_ascii_digit() || *b == b'.' || *b == b',' || *b == b'-' || *b == b'+')
+        .count();
+    if num_prefix_len > 0 && t.bytes().take(num_prefix_len).any(|b| b.is_ascii_digit()) {
+        let unit = t.get(num_prefix_len..).unwrap_or("");
+        if matches!(
+            unit,
+            "px" | "pt"
+                | "p"
+                | "em"
+                | "rem"
+                | "ms"
+                | "s"
+                | "min"
+                | "h"
+                | "fps"
+                | "Hz"
+                | "kHz"
+                | "dB"
+                | "B"
+                | "KB"
+                | "MB"
+                | "GB"
+                | "x"
+                | "X"
+                | "px/s"
+        ) {
+            return true;
+        }
+    }
+    // Standalone units, axis/style glyphs, key names, product and standard names, font names.
+    matches!(
+        t,
+        "B" | "I"
+            | "U"
+            | "S"
+            | "X"
+            | "Y"
+            | "W"
+            | "H"
+            | "R"
+            | "G"
+            | "A"
+            | "px"
+            | "pt"
+            | "ms"
+            | "s"
+            | "fps"
+            | "dB"
+            | "Hz"
+            | "kHz"
+            | "KB"
+            | "MB"
+            | "GB"
+            | "em"
+            | "Ctrl"
+            | "Cmd"
+            | "Shift"
+            | "Alt"
+            | "Option"
+            | "Esc"
+            | "Tab"
+            | "Enter"
+            | "Space"
+            | "Del"
+            | "Delete"
+            | "Backspace"
+            | "Home"
+            | "End"
+            | "PgUp"
+            | "PgDn"
+            | "F1"
+            | "F2"
+            | "F3"
+            | "F4"
+            | "F5"
+            | "F6"
+            | "F7"
+            | "F8"
+            | "F9"
+            | "F10"
+            | "F11"
+            | "F12"
+            | "CourseCraft"
+            | "SCORM"
+            | "xAPI"
+            | "cmi5"
+            | "LTI"
+            | "LMS"
+            | "PDF"
+            | "DOCX"
+            | "PPTX"
+            | "MP4"
+            | "CSV"
+            | "XLIFF"
+            | "JSON"
+            | "HTML"
+            | "CSS"
+            | "SVG"
+            | "PNG"
+            | "JPEG"
+            | "GIF"
+            | "WAV"
+            | "MP3"
+            | "WebM"
+            | "VTT"
+            | "SRT"
+            | "XML"
+            | "ZIP"
+            | "URL"
+            | "HTTP"
+            | "HTTPS"
+            | "API"
+            | "AI"
+            | "MCP"
+            | "ID"
+            | "OK"
+            | "RGB"
+            | "RGBA"
+            | "HSL"
+            | "HEX"
+            | "Hex"
+            | "OKLCH"
+            | "TTF"
+            | "OTF"
+            | "WOFF"
+            | "WOFF2"
+            | "Inter"
+            | "Arial"
+            | "Georgia"
+            | "Verdana"
+            | "Helvetica"
+            | "Times"
+            | "Courier"
+            | "Roboto"
+            | "Lato"
+            | "Sans"
+            | "Serif"
+            | "Mono"
+            | "Google"
+            | "OpenAI"
+            | "Anthropic"
+            | "Ollama"
+            | "ElevenLabs"
+            | "Kokoro"
+            | "Whisper"
+            | "Claude"
+            | "Code"
+            | "Desktop"
+            | "Codex"
+            | "Cursor"
+            | "Gemini"
+            | "CLI"
+            | "pseudo"
+            | "JavaScript"
+            | "GitHub"
+            | "PowerPoint"
+            | "Word"
+            | "Excel"
+            | "Lottie"
+            | "Atlas"
+            | "Signal"
+            | "Orchard"
+            | "Harbour"
+            | "Kite"
+            | "Ledger"
+            | "en"
+            | "fr"
+            | "de"
+            | "es"
+            | "it"
+            | "nl"
+            | "pl"
+            | "pt-br"
+            | "English"
+            | "Deutsch"
+            | "Español"
+            | "Français"
+            | "Italiano"
+            | "Nederlands"
+            | "Polski"
+            | "Português"
+            | "Brasil"
+            | "Aa"
+            | "Ab"
+            | "Lorem"
+            | "ipsum"
+            | "dolor"
+            | "sit"
+            | "amet"
+    )
+}
+
+/// True when `text` is literally a single string wrapped twice (`⟦⟦…⟧⟧`),
+/// as opposed to a translated template containing nested translated placeholders
+/// like `⟦⟦0 errors⟧, ⟦2 warnings⟧⟧` or `⟦⟦You clicked X⟧: no triggers.⟧`.
+fn is_double_marked(text: &str) -> bool {
+    let Some(inner) = text.strip_prefix('⟦').and_then(|s| s.strip_suffix('⟧')) else {
+        return false;
+    };
+    if !inner.starts_with('⟦') || !inner.ends_with('⟧') {
+        return false;
+    }
+    let mut depth = 0usize;
+    for (idx, ch) in inner.char_indices() {
+        match ch {
+            '⟦' => depth += 1,
+            '⟧' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return idx + ch.len_utf8() == inner.len();
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+fn check_pseudo_surface(surface: &str, texts: &[String], failures: &mut Vec<String>) {
+    let mut seen = std::collections::BTreeSet::new();
+    for text in texts {
+        if is_double_marked(text) {
+            let msg = format!("[{surface}] DOUBLE-MARKED: {text:?}");
+            if seen.insert(msg.clone()) {
+                failures.push(msg);
+            }
+        }
+        // Ignore pure fixture text lines containing the fixture marker,
+        // and bidi-isolated data strings (`\u{2066}...\u{2069}`).
+        if (text.contains("ZFX_") || text.contains('\u{2066}')) && !text.contains('⟦') {
+            continue;
+        }
+        // Known non-UI content on specific surfaces:
+        // - `window:shortcuts`: key combination strings (handled by shortcut formatting)
+        // - `window:outline`: example markdown outline text
+        // - `window:report`: machine-facing bug report diagnostic header
+        // - `window:icons`: third-party license attribution
+        // - `window:command-search`: search query text typed by the harness ("layer")
+        // - `window:translation-report` / `window:pptx-report` / `window:theme-pack*`: sample report text
+        // - `dialog:record_webcam`: OS camera device name
+        // - `properties:Course`: live player preview drawer labels (learner chrome, not editor UI)
+        if matches!(
+            surface,
+            "window:shortcuts"
+                | "window:outline"
+                | "window:report"
+                | "window:icons"
+                | "window:command-search"
+                | "window:translation-report"
+                | "window:pptx-report"
+                | "window:theme-pack"
+                | "window:theme-pack-long"
+                | "window:theme-pack-missing-font"
+                | "window:theme-pack-error"
+                | "window:theme-pack-save"
+                | "window:theme-pack-manager"
+                | "window:theme-pack-delete"
+                | "window:themes-list"
+                | "dialog:record_webcam"
+        ) && !is_double_marked(text)
+        {
+            continue;
+        }
+        if surface == "properties:Course"
+            && matches!(
+                text.as_str(),
+                "Menu" | "Resources" | "Glossary" | "Transcript"
+            )
+        {
+            continue;
+        }
+        // Internal ids and fixture values shown verbatim in inputs/state pickers.
+        if matches!(text.as_str(), "normal" | "course" | "None") {
+            continue;
+        }
+        for seg in unmarked_segments(text) {
+            if !seg.chars().any(char::is_alphabetic) {
+                continue;
+            }
+            if seg.contains("ZFX_") {
+                continue;
+            }
+            let bad_tokens: Vec<&str> = seg
+                .split(|c: char| {
+                    c.is_whitespace()
+                        || matches!(
+                            c,
+                            '(' | ')'
+                                | '['
+                                | ']'
+                                | ','
+                                | ';'
+                                | '|'
+                                | '·'
+                                | '•'
+                                | '—'
+                                | '–'
+                                | '›'
+                                | '→'
+                                | '←'
+                                | '+'
+                                | '='
+                                | '/'
+                        )
+                })
+                .filter(|tok| !is_exempt_unmarked_token(tok))
+                .collect();
+            if !bad_tokens.is_empty() {
+                let msg = format!("[{surface}] UNMARKED {bad_tokens:?} in {text:?}");
+                if seen.insert(msg.clone()) {
+                    failures.push(msg);
+                }
+            }
+        }
+    }
+}
+
+fn pseudo_fixture_course() -> coursecraft_course::Course {
+    let mut session = Session::blank("ZFX_Course");
+    let slide_id = session
+        .course
+        .scenes
+        .first()
+        .and_then(|s| s.slides.first())
+        .map(|s| s.id.clone())
+        .unwrap_or_default();
+    if let Some(scene) = session.course.scenes.first_mut() {
+        scene.title = "ZFX_Scene".to_owned();
+        if let Some(slide) = scene.slides.first_mut() {
+            slide.title = "ZFX_Slide".to_owned();
+        }
+    }
+    let _ = session.execute(
+        "object.add",
+        &serde_json::json!({
+            "slide": slide_id,
+            "id": "zfx_btn",
+            "name": "ZFX_Button",
+            "kind": { "type": "button", "label": "ZFX_Click" },
+            "frame": { "x": 80.0, "y": 80.0, "w": 180.0, "h": 50.0 }
+        }),
+    );
+    let _ = session.execute(
+        "object.add",
+        &serde_json::json!({
+            "slide": slide_id,
+            "id": "zfx_txt",
+            "name": "ZFX_Text",
+            "kind": { "type": "text", "text": "ZFX_Body" },
+            "frame": { "x": 80.0, "y": 150.0, "w": 220.0, "h": 50.0 }
+        }),
+    );
+    let _ = session.execute(
+        "layer.add",
+        &serde_json::json!({
+            "slide": slide_id,
+            "id": "zfx_layer",
+            "name": "ZFX_Layer"
+        }),
+    );
+    let _ = session.execute(
+        "trigger.add",
+        &serde_json::json!({
+            "slide": slide_id,
+            "trigger": {
+                "when": { "type": "click", "object": "zfx_btn" },
+                "action": { "type": "show_layer", "layer": "zfx_layer" },
+                "condition": { "type": "object_state", "object": "zfx_btn", "state": "Normal", "is": true },
+                "disabled": false
+            }
+        }),
+    );
+    session.course
+}
+
 #[test]
 fn m111_s2_pseudo_locale_covers_surfaces() {
-    let mut h = TestHarness::new_with_size(Session::blank("Course").course, (1440.0, 900.0));
+    let mut h = TestHarness::new_with_size(pseudo_fixture_course(), (1440.0, 900.0));
     h.editor.set_language("pseudo");
+    h.editor.selection.slide = h
+        .editor
+        .session
+        .course
+        .scenes
+        .first()
+        .and_then(|s| s.slides.first())
+        .map(|s| s.id.clone())
+        .unwrap_or_default();
+    h.editor.selection.object = Some("zfx_btn".to_owned());
     h.idle_frame();
     i18n::set_current(Lang::PSEUDO);
 
-    // 1. Every main ribbon tab label is marked.
+    let mut failures = Vec::new();
+
+    // 1. Every main ribbon tab label is marked AND every drawn text on each tab is checked.
     for tab in crate::ribbon::spec::TABS {
         let label = crate::ribbon::tab_label(tab);
         assert!(
-            label.starts_with('⟦') && label.ends_with('⟧'),
-            "ribbon tab {:?} is not localized: {label:?}",
+            label.starts_with('⟦') && label.ends_with('⟧') && !label.contains("⟦⟦"),
+            "ribbon tab {:?} is not cleanly localized: {label:?}",
             tab.id
         );
+        h.editor.ui.ribbon.tab = tab.id;
+        h.idle_frame();
+        let texts = collect_all_drawn_texts(&mut h);
+        check_pseudo_surface(&format!("ribbon:{}", tab.id), &texts, &mut failures);
     }
 
     // 2. Every contextual tab label is marked.
     for ctab in crate::ribbon::spec::CONTEXT_TABS {
         let label = crate::ribbon::tab_label(&ctab.tab);
         assert!(
-            label.starts_with('⟦') && label.ends_with('⟧'),
-            "contextual tab {:?} is not localized: {label:?}",
+            label.starts_with('⟦') && label.ends_with('⟧') && !label.contains("⟦⟦"),
+            "contextual tab {:?} is not cleanly localized: {label:?}",
             ctab.tab.id
         );
     }
@@ -732,28 +1216,27 @@ fn m111_s2_pseudo_locale_covers_surfaces() {
     for panel in crate::dock::Panel::ALL {
         let label = tl!(panel.label());
         assert!(
-            label.starts_with('⟦') && label.ends_with('⟧'),
-            "panel {:?} is not localized: {label:?}",
+            label.starts_with('⟦') && label.ends_with('⟧') && !label.contains("⟦⟦"),
+            "panel {:?} is not cleanly localized: {label:?}",
             panel
         );
     }
 
-    // 4. Start screen renders marked labels and no unmarked English text for key controls.
-    h.editor.ui.show_welcome = true;
-    h.idle_frame();
-    let welcome_texts = collect_all_drawn_texts(&mut h);
-    for expected in ["Open…", "New blank course"] {
-        assert!(
-            welcome_texts.iter().any(|t| t == &format!("⟦{expected}⟧")),
-            "start screen missing marked {expected:?}"
-        );
-        assert!(
-            !welcome_texts.iter().any(|t| t == expected),
-            "start screen drew unmarked {expected:?}"
-        );
+    // 4. Every Properties tab drawn in pseudo-locale.
+    for prop_tab in [
+        crate::PropertiesTab::Object,
+        crate::PropertiesTab::Animations,
+        crate::PropertiesTab::Slide,
+        crate::PropertiesTab::Course,
+    ] {
+        h.editor.ui.properties_tab = prop_tab;
+        h.idle_frame();
+        let texts = collect_all_drawn_texts(&mut h);
+        check_pseudo_surface(&format!("properties:{prop_tab:?}"), &texts, &mut failures);
     }
 
-    // 5. File page sections draw marked labels.
+    // 5. Start screen and every File page section.
+    h.editor.ui.show_welcome = true;
     for section in [
         crate::file_page::FileSection::Start,
         crate::file_page::FileSection::Recent,
@@ -762,53 +1245,475 @@ fn m111_s2_pseudo_locale_covers_surfaces() {
         crate::file_page::FileSection::Translation,
         crate::file_page::FileSection::Fonts,
     ] {
-        h.editor.ui.show_welcome = true;
         h.editor.ui.file_page.section = section;
         h.idle_frame();
+        let texts = collect_all_drawn_texts(&mut h);
+        check_pseudo_surface(&format!("file_page:{section:?}"), &texts, &mut failures);
     }
     h.editor.ui.show_welcome = false;
 
-    // 6. Core dialogs draw marked titles and buttons (no unmarked English titles).
-    type DialogOpener = (&'static str, fn(&mut crate::Editor));
-    let dialog_titles: &[DialogOpener] = &[
-        ("AI settings", |e| e.ui.ai.open = true),
-        ("Suggest alt text", |e| e.ui.alt.open = true),
-        ("Course from document", |e| e.ui.document.open = true),
-        ("Translate with AI", |e| e.ui.translate.open = true),
-        ("Export translation", |e| {
-            e.ui.show_export_translation = true
+    // 6. Top menu bar popups (open each top-level menu).
+    for menu_label in ["File", "Edit", "Insert", "Design", "View", "Help"] {
+        let mut mh = TestHarness::new_with_size(pseudo_fixture_course(), (1440.0, 900.0));
+        mh.editor.set_language("pseudo");
+        mh.idle_frame();
+        if let Some(pos) = mh.find_text_last(&format!("⟦{menu_label}⟧")) {
+            mh.click_at(pos);
+            mh.idle_frame();
+            let texts = collect_all_drawn_texts(&mut mh);
+            check_pseudo_surface(&format!("menu:{menu_label}"), &texts, &mut failures);
+        }
+    }
+
+    // 7. Every dialog in snapshot::WINDOWS.
+    for spec in crate::snapshot::WINDOWS {
+        let mut dh = TestHarness::new_with_size(pseudo_fixture_course(), (1440.0, 900.0));
+        dh.editor.set_language("pseudo");
+        dh.editor.selection.slide = dh
+            .editor
+            .session
+            .course
+            .scenes
+            .first()
+            .and_then(|s| s.slides.first())
+            .map(|s| s.id.clone())
+            .unwrap_or_default();
+        dh.editor.selection.object = Some("zfx_btn".to_owned());
+        (spec.open)(&mut dh.editor);
+        dh.idle_frame();
+        dh.idle_frame();
+        let texts = collect_all_drawn_texts(&mut dh);
+        check_pseudo_surface(&format!("window:{}", spec.name), &texts, &mut failures);
+    }
+
+    // 8. Preferences language combo OPEN.
+    {
+        let mut ph = TestHarness::new_with_size(pseudo_fixture_course(), (1440.0, 900.0));
+        ph.editor.set_language("pseudo");
+        ph.editor.open_preferences();
+        ph.idle_frame();
+        ph.idle_frame();
+        if let Some(combo) = ph.find_text_last("⟦Automatic (system)⟧") {
+            ph.click_at(combo);
+            ph.idle_frame();
+            let texts = collect_all_drawn_texts(&mut ph);
+            check_pseudo_surface("preferences:lang_combo", &texts, &mut failures);
+        }
+    }
+
+    // 9. Extra dialogs not in snapshot::WINDOWS.
+    type DialogEntry = (&'static str, fn(&mut crate::Editor));
+    let extra_dialogs: &[DialogEntry] = &[
+        ("history", |e| e.ui.show_history = true),
+        ("spell_check", crate::spell_check::open),
+        ("delete_unused_masters", |e| {
+            e.ui.pending_delete_unused_masters = true;
         }),
-        ("Find and replace", |e| e.ui.find.open = true),
-        ("Fonts", |e| e.ui.show_fonts_window = true),
-        ("History", |e| e.ui.show_history = true),
-        ("Media library", |e| e.ui.show_media_library = true),
-        ("Report a problem", |e| e.ui.report.open = true),
-        ("Check spelling", |e| e.ui.spell_check.open = true),
-        ("Slide size", |e| e.ui.slide_size_dialog.open = true),
-        ("Version history", |e| e.ui.versions.open = true),
-        ("Check course", |e| e.ui.show_validation_window = true),
-        ("Error history", |e| e.ui.show_error_history_window = true),
-        ("Preferences", |e| e.open_preferences()),
-        ("Slides from outline", |e| e.ui.show_outline_dialog = true),
-        ("Shapes", |e| e.ui.show_shape_gallery_window = true),
-        ("Insert interaction", |e| {
-            e.ui.show_interaction_gallery = true
+        ("paste_special", |e| e.open_paste_special()),
+        ("text_styles", |e| e.ui.open_text_styles_window = true),
+        ("reference", crate::insert_text::open_reference_picker),
+        ("symbol", crate::insert_text::open_symbol_picker),
+        ("bullets", |e| {
+            e.selection.object = Some("zfx_txt".to_owned());
+            crate::bullets_dialog::open(e);
+        }),
+        ("cursor", crate::cursor_dialog::open_cursor_dialog),
+        ("timing", crate::timeline_timing::open_timing_dialog),
+        ("captions", |e| {
+            let sid = e.selection.slide.clone();
+            e.open_captions_editor(&sid, "zfx_btn");
+        }),
+        ("ai_quiz", crate::ai_assess::open_quiz),
+        ("ai_question", crate::ai_assess::open_question),
+        ("ai_write_insert", crate::ai_write::open_insert_text),
+        ("ai_write_edit", |e| {
+            e.selection.object = Some("zfx_txt".to_owned());
+            crate::ai_write::open_edit_text(e);
+        }),
+        ("ai_write_summary", crate::ai_write::open_summary),
+        ("theme_reset", |e| {
+            e.ui.show_theme_window = true;
+            e.ui.theme_dialog.confirm_reset = true;
+        }),
+        ("theme_fonts", crate::theme_dialog::open_theme_fonts_dialog),
+        ("record_webcam", |e| e.open_record_webcam()),
+        ("convert_question", crate::convert_question::open_dialog),
+        ("remove_font", |e| {
+            e.ui.pending_remove_font = Some((
+                "ZFX_Font".to_owned(),
+                coursecraft_course::FontStyle::Regular,
+            ));
+        }),
+        ("delete_files", |e| {
+            e.ui.show_media_library = true;
+            e.ui.media_library.confirm = Some(crate::media_library::DeleteTarget::Selected(
+                "zfx_media.png".to_owned(),
+            ));
+        }),
+        ("sync_narration", |e| e.open_sync_to_narration(None)),
+        ("audio_editor", |e| {
+            let sid = e.selection.slide.clone();
+            e.open_audio_editor(&sid, "zfx_btn");
+        }),
+        ("video_editor", |e| {
+            let sid = e.selection.slide.clone();
+            e.open_video_editor(&sid, "zfx_btn");
+        }),
+        ("transcribe", |e| {
+            let sid = e.selection.slide.clone();
+            e.open_transcribe_dialog(&sid, "zfx_btn", "zfx_audio.wav");
+        }),
+        ("link_dialog", |e| {
+            e.ui.properties_tab = crate::PropertiesTab::Object;
+            e.ui.properties.link_dialog_open = true;
+        }),
+        ("apply_feedback", |e| {
+            e.ui.pending_apply_feedback = Some(coursecraft_course::FeedbackKind::Correct);
         }),
     ];
-
-    for &(title, open) in dialog_titles {
-        let mut dh = TestHarness::new_with_size(Session::blank("Course").course, (1440.0, 900.0));
+    for &(name, open) in extra_dialogs {
+        let mut dh = TestHarness::new_with_size(pseudo_fixture_course(), (1440.0, 900.0));
         dh.editor.set_language("pseudo");
         open(&mut dh.editor);
         dh.idle_frame();
+        dh.idle_frame();
         let texts = collect_all_drawn_texts(&mut dh);
-        assert!(
-            texts.iter().any(|t| t == &format!("⟦{title}⟧")),
-            "dialog {title:?} title is not drawn through tl!"
-        );
-        assert!(
-            !texts.iter().any(|t| t == title),
-            "dialog {title:?} title is drawn without tl!"
-        );
+        check_pseudo_surface(&format!("dialog:{name}"), &texts, &mut failures);
     }
+
+    // 10. Every Course Settings tab (Labels tab edits learner player strings, not editor UI).
+    for tab in crate::course_settings::CourseSettingsTab::ALL {
+        if tab == crate::course_settings::CourseSettingsTab::Labels {
+            continue;
+        }
+        let mut dh = TestHarness::new_with_size(pseudo_fixture_course(), (1440.0, 900.0));
+        dh.editor.set_language("pseudo");
+        dh.editor.ui.show_course_settings_window = true;
+        dh.editor.ui.course_settings.tab = tab;
+        dh.idle_frame();
+        dh.idle_frame();
+        let texts = collect_all_drawn_texts(&mut dh);
+        check_pseudo_surface(&format!("course_settings:{tab:?}"), &texts, &mut failures);
+    }
+
+    assert!(
+        failures.is_empty(),
+        "found {} pseudo-locale leak(s) / double-marks:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
+// ---------------------------------------------------------------------------
+// M111 s3: whole sentences, plurals, lists, and placeholder-driven spans
+// ---------------------------------------------------------------------------
+
+#[test]
+fn m111_s3_trigger_reorder_keeps_inline_spans() {
+    use crate::triggers::{RenderedArg, fmt_rendered_pattern};
+    use crate::triggers_inline::InlineSlotKind;
+
+    // Simulate verb-last Hindi/Japanese ordering: state before object, event before action.
+    let act = fmt_rendered_pattern(
+        "{state} में {object} की स्थिति बदलें",
+        &[
+            (
+                "object",
+                RenderedArg::Slot {
+                    text: "बटन 1",
+                    kind: InlineSlotKind::ActionObject,
+                    missing: false,
+                },
+            ),
+            (
+                "state",
+                RenderedArg::Slot {
+                    text: "देखा गया",
+                    kind: InlineSlotKind::ActionState,
+                    missing: false,
+                },
+            ),
+        ],
+    );
+    let evt = fmt_rendered_pattern(
+        "जब {object} पर क्लिक किया जाए",
+        &[(
+            "object",
+            RenderedArg::Slot {
+                text: "अगला",
+                kind: InlineSlotKind::EventObject,
+                missing: true,
+            },
+        )],
+    );
+    let full = fmt_rendered_pattern(
+        "यदि {condition}, {when}: {action}",
+        &[
+            ("condition", RenderedArg::Text("स्कोर > 5")),
+            ("when", RenderedArg::Nested(&evt)),
+            ("action", RenderedArg::Nested(&act)),
+        ],
+    );
+    assert_eq!(full.spans.len(), 3);
+    let s0 = &full.spans[0];
+    let s1 = &full.spans[1];
+    let s2 = &full.spans[2];
+    assert_eq!(s0.kind, InlineSlotKind::EventObject);
+    assert!(s0.missing);
+    assert_eq!(&full.text[s0.byte_range.clone()], "अगला");
+    assert_eq!(s1.kind, InlineSlotKind::ActionState);
+    assert_eq!(&full.text[s1.byte_range.clone()], "देखा गया");
+    assert_eq!(s2.kind, InlineSlotKind::ActionObject);
+    assert_eq!(&full.text[s2.byte_range.clone()], "बटन 1");
+}
+
+#[test]
+fn m111_s3_fmt_rendered_hostile_placeholders() {
+    use crate::triggers::{RenderedArg, fmt_rendered_pattern};
+    use crate::triggers_inline::InlineSlotKind;
+
+    // Unclosed brace, unknown placeholder, and empty slot never panic and keep valid UTF-8.
+    let r = fmt_rendered_pattern(
+        "日本語 {unknown} {empty} {slot} {unclosed",
+        &[
+            (
+                "empty",
+                RenderedArg::Slot {
+                    text: "",
+                    kind: InlineSlotKind::ActionObject,
+                    missing: false,
+                },
+            ),
+            (
+                "slot",
+                RenderedArg::Slot {
+                    text: "ボタン",
+                    kind: InlineSlotKind::ActionObject,
+                    missing: false,
+                },
+            ),
+        ],
+    );
+    assert_eq!(r.text, "日本語 {unknown}  ボタン {unclosed");
+    assert_eq!(r.spans.len(), 1);
+    assert_eq!(&r.text[r.spans[0].byte_range.clone()], "ボタン");
+}
+
+#[test]
+fn m111_s3_trigger_templates_roundtrip_english() {
+    use crate::triggers::{
+        describe_action_with_course, describe_condition, describe_event, describe_with_course,
+    };
+    use coursecraft_course::{
+        Action, CmpOp, CompletionStatus, Condition, Event, SlideTarget, TimelineTarget, Trigger,
+        Value, ValueSource, VarOp,
+    };
+
+    i18n::set_current(Lang::EN);
+    let course = pseudo_fixture_course();
+    let slide = course.scenes[0].slides[0].clone();
+
+    assert_eq!(
+        describe_action_with_course(
+            &Action::JumpToSlide {
+                target: SlideTarget::Next
+            },
+            &slide,
+            &course
+        ),
+        "Jump to next slide"
+    );
+    assert_eq!(
+        describe_action_with_course(
+            &Action::ShowLayer {
+                layer: "zfx_layer".into()
+            },
+            &slide,
+            &course
+        ),
+        "Show layer ZFX_Layer"
+    );
+    assert_eq!(
+        describe_action_with_course(&Action::HideLayer { layer: None }, &slide, &course),
+        "Hide this layer"
+    );
+    assert_eq!(
+        describe_action_with_course(
+            &Action::PauseTimeline {
+                timeline: Some(TimelineTarget::Slide)
+            },
+            &slide,
+            &course
+        ),
+        "Pause slide timeline"
+    );
+    assert_eq!(
+        describe_action_with_course(
+            &Action::CompleteCourse {
+                status: CompletionStatus::Passed
+            },
+            &slide,
+            &course
+        ),
+        "Complete course with status passed"
+    );
+    assert_eq!(
+        describe_event(
+            &Event::Click {
+                object: "zfx_btn".into()
+            },
+            &slide
+        ),
+        "the user clicks ZFX_Button"
+    );
+    assert_eq!(
+        describe_event(
+            &Event::TimelineReaches {
+                ms: 1500,
+                layer: None,
+                cue: None
+            },
+            &slide
+        ),
+        "timeline reaches 1500ms"
+    );
+    assert_eq!(
+        describe_condition(
+            &Condition::Compare {
+                variable: "score".into(),
+                op: CmpOp::Eq,
+                value: ValueSource::Constant(Value::Number(10.0)),
+            },
+            &slide
+        ),
+        "score equals 10"
+    );
+    let trig = Trigger {
+        when: Event::Click {
+            object: "zfx_btn".into(),
+        },
+        action: Action::SetVariable {
+            variable: "count".into(),
+            op: VarOp::Add,
+            value: None,
+        },
+        condition: Some(Condition::ObjectState {
+            object: "zfx_btn".into(),
+            state: "Normal".into(),
+            is: false,
+        }),
+        disabled: false,
+    };
+    assert_eq!(
+        describe_with_course(&trig, &slide, &course),
+        "Set count + 1 when the user clicks ZFX_Button if ZFX_Button is not Normal"
+    );
+}
+
+#[test]
+fn m111_s3_undo_redo_and_list_separator_localized() {
+    i18n::set_current(Lang::EN);
+    assert_eq!(
+        crate::menu::format_undo_redo_label("Undo", "Add slide"),
+        "Undo add slide"
+    );
+    assert_eq!(
+        crate::menu::format_undo_redo_label("Redo", "Export PDF"),
+        "Redo export PDF"
+    );
+    assert_eq!(i18n::join_list_str(&["a", "b", "c"]), "a, b, c");
+
+    i18n::set_current(Lang::PSEUDO);
+    assert_eq!(
+        crate::menu::format_undo_redo_label("Undo", "Add slide"),
+        "⟦Undo ⟦Add slide⟧⟧"
+    );
+    assert_eq!(
+        crate::menu::format_undo_redo_label("Redo", "Add slide"),
+        "⟦Redo ⟦Add slide⟧⟧"
+    );
+    assert_eq!(i18n::join_list_str(&["a", "b"]), "a⟦, ⟧b");
+    i18n::set_current(Lang::EN);
+}
+
+#[test]
+fn m111_s3_counts_use_plural_forms() {
+    i18n::set_current(Lang::EN);
+    let one = crate::translation::import_report_text(&serde_json::json!({
+        "applied": 1,
+        "missing_target": ["a", "b"]
+    }));
+    assert!(one.starts_with("Applied 1 unit."), "got: {one:?}");
+    assert!(one.contains("Missing target: a, b"), "got: {one:?}");
+
+    let many = crate::translation::import_report_text(&serde_json::json!({ "applied": 3 }));
+    assert_eq!(many, "Applied 3 units.");
+}
+
+#[test]
+fn m111_s3_double_mark_detector_allows_nested_templates() {
+    assert!(is_double_marked("⟦⟦Font name⟧⟧"));
+    assert!(!is_double_marked("⟦⟦0 errors⟧, ⟦2 warnings⟧⟧"));
+    assert!(!is_double_marked("⟦⟦Regular⟧ (400)⟧"));
+    assert!(!is_double_marked("⟦Normal⟧"));
+}
+
+#[test]
+fn m111_s3_no_s_templates_or_plural_helpers_in_ui() {
+    let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let repo_root = manifest_dir
+        .parent()
+        .and_then(|p| p.parent())
+        .expect("workspace root");
+    let mut files = Vec::new();
+    collect_rs_files(&repo_root.join("crates/ui-egui/src"), &mut files);
+    collect_rs_files(&repo_root.join("apps/coursecraft/src"), &mut files);
+    files.sort();
+
+    let mut found = Vec::new();
+    for path in files {
+        let rel = path
+            .strip_prefix(repo_root)
+            .unwrap_or(&path)
+            .display()
+            .to_string();
+        if rel.ends_with("snapshot.rs") {
+            continue;
+        }
+        let Ok(raw) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let code = strip_tests_and_comments(&raw);
+        for (idx, line) in code.lines().enumerate() {
+            if line.contains("fn plural(") {
+                found.push(format!("{rel}:{} has plural helper", idx + 1));
+            }
+            if line.contains('"')
+                && [
+                    "object(s)",
+                    "trigger(s)",
+                    "slide(s)",
+                    "layer(s)",
+                    "problem(s)",
+                    "warning(s)",
+                    "master(s)",
+                    "unit(s)",
+                    "question(s)",
+                ]
+                .iter()
+                .any(|pat| line.contains(pat))
+            {
+                found.push(format!(
+                    "{rel}:{} has (s) template: {}",
+                    idx + 1,
+                    line.trim()
+                ));
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "found leftover (s) template or plural helper:\n{}",
+        found.join("\n")
+    );
 }

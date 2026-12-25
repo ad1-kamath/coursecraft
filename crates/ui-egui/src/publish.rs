@@ -160,12 +160,12 @@ impl PublishStandard {
     pub fn label(self) -> &'static str {
         match self {
             Self::Scorm12 => "SCORM 1.2",
-            Self::Scorm2004 => "SCORM 2004 (4th edition)",
+            Self::Scorm2004 => tl!("SCORM 2004 (4th edition)"),
             Self::Cmi5 => "cmi5",
-            Self::Xapi => "xAPI (Tin Can)",
-            Self::Lti => "LTI 1.3 (for the CourseCraft LTI server)",
+            Self::Xapi => tl!("xAPI (Tin Can)"),
+            Self::Lti => tl!("LTI 1.3 (for the CourseCraft LTI server)"),
             Self::Review => tl!("For review"),
-            Self::Web => "Web (any website, no LMS)",
+            Self::Web => tl!("Web (any website, no LMS)"),
         }
     }
 
@@ -173,15 +173,19 @@ impl PublishStandard {
     #[must_use]
     pub fn help(self) -> &'static str {
         match self {
-            Self::Scorm12 => "Works in almost every LMS. Choose this if you're not sure.",
-            Self::Scorm2004 => "For an LMS that asks for SCORM 2004.",
-            Self::Cmi5 => "A modern standard using xAPI. Your LMS must support cmi5.",
-            Self::Xapi => "Sends results to a Learning Record Store.",
-            Self::Lti => "Launch from an LTI 1.3 platform through your own CourseCraft LTI server.",
+            Self::Scorm12 => tl!("Works in almost every LMS. Choose this if you're not sure."),
+            Self::Scorm2004 => tl!("For an LMS that asks for SCORM 2004."),
+            Self::Cmi5 => tl!("A modern standard using xAPI. Your LMS must support cmi5."),
+            Self::Xapi => tl!("Sends results to a Learning Record Store."),
+            Self::Lti => {
+                tl!("Launch from an LTI 1.3 platform through your own CourseCraft LTI server.")
+            }
             Self::Review => {
                 tl!("Share review.html for offline comments. Earlier comments are included.")
             }
-            Self::Web => "Upload the folder to any web server. Results are not reported to an LMS.",
+            Self::Web => {
+                tl!("Upload the folder to any web server. Results are not reported to an LMS.")
+            }
         }
     }
 
@@ -1202,9 +1206,10 @@ fn show_preflight_checks(
     if validation_errors > 0 {
         ui.add_space(SPACE_SM);
         ui.label(
-            RichText::new(crate::i18n::translate_with(
-                "This course has {count} problem(s) to fix before publishing.",
-                &[("count", &crate::i18n::format_integer(validation_errors))],
+            RichText::new(crate::i18n::trn_count(
+                validation_errors,
+                "This course has {n} problem to fix before publishing.",
+                "This course has {n} problems to fix before publishing.",
             ))
             .color(p.danger),
         );
@@ -1213,12 +1218,12 @@ fn show_preflight_checks(
         }
     } else if warnings > 0 {
         ui.add_space(SPACE_SM);
-        let count_str = warnings.to_string();
         ui.horizontal(|ui| {
             ui.label(
-                small(crate::i18n::translate_with(
-                    "{count} warning(s). You can still publish.",
-                    &[("count", &count_str)],
+                small(crate::i18n::trn_count(
+                    warnings,
+                    "{n} warning. You can still publish.",
+                    "{n} warnings. You can still publish.",
                 ))
                 .color(p.text_secondary),
             );
@@ -1234,14 +1239,21 @@ fn show_preflight_checks(
             .collect();
         for issue in warning_issues.iter().take(3) {
             let path_label = crate::status::format_issue_path(&editor.session.course, &issue.path);
-            ui.label(small(format!("{path_label} — {}", issue.message)).color(p.warning));
-        }
-        if warning_issues.len() > 3 {
-            let extra = (warning_issues.len() - 3).to_string();
             ui.label(
                 small(crate::i18n::translate_with(
-                    "+ {count} more warning(s)",
-                    &[("count", &extra)],
+                    "{path} — {message}",
+                    &[("path", &path_label), ("message", &issue.message)],
+                ))
+                .color(p.warning),
+            );
+        }
+        if warning_issues.len() > 3 {
+            let extra = warning_issues.len() - 3;
+            ui.label(
+                small(crate::i18n::trn_count(
+                    extra,
+                    "+ {n} more warning",
+                    "+ {n} more warnings",
                 ))
                 .color(p.text_secondary),
             );
@@ -1919,9 +1931,12 @@ fn show_success_details(editor: &mut Editor, ui: &mut egui::Ui) {
     if !editor.ui.publish.embedded_fonts.is_empty() {
         ui.add_space(SPACE_SM);
         ui.label(
-            small(format!(
-                "Embedded fonts: {}.",
-                editor.ui.publish.embedded_fonts.join(", ")
+            small(crate::i18n::translate_with(
+                "Embedded fonts: {fonts}.",
+                &[(
+                    "fonts",
+                    &crate::i18n::join_list(&editor.ui.publish.embedded_fonts),
+                )],
             ))
             .color(p.text_secondary),
         );
@@ -2169,11 +2184,12 @@ fn show_autopilot_report(editor: &mut Editor, ui: &mut egui::Ui, report: &Autopi
         ui.label(small(line).color(p.danger));
     }
     if report.lms_violations.len() > 5 {
-        let extra = (report.lms_violations.len() - 5).to_string();
+        let extra = report.lms_violations.len() - 5;
         ui.label(
-            small(crate::i18n::translate_with(
-                "+ {count} more LMS problem(s)",
-                &[("count", &extra)],
+            small(crate::i18n::trn_count(
+                extra,
+                "+ {n} more LMS problem",
+                "+ {n} more LMS problems",
             ))
             .color(p.danger),
         );

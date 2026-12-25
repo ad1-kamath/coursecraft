@@ -8,6 +8,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - Installed system font collections up to 128 MB (such as Chinese and Korean collections on macOS) are now indexed without reading whole files, used on slides, exports, and subsetted publishes, and loaded with both regular and bold faces for the interface while keeping the 15 MB limit for course, SVG, and theme-pack fonts.
 - Bengali letters in the interface (such as প্রকাশ, প্রিভিউ, গ্রুপ, ড্র্যাগ, নম্বর, and স্বয়ংক্রিয়) now join properly in both regular and bold weights by working around a shaping-library fault in memory when loading the interface font; the bundled font file, course fonts, installed fonts, and published packages are unchanged.
 - All editor menus, dialogs, status messages, tooltips, file dialog filters, and engine command labels now go through translation lookups with disambiguation contexts for words that have two meanings (English text is unchanged).
+- Trigger summaries, counts (replacing `(s)` templates such as "3 slide(s)" with proper singular/plural wording like "3 slides"), joined lists, and bracketed labels now translate as whole messages with placeholders, while keeping inline trigger editing aligned by placeholder position across reordered translations.
 
 ## 0.20.0
 

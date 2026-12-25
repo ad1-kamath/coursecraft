@@ -507,7 +507,7 @@ fn masters_panel_delete_unused_asks_with_the_count_then_deletes() {
         "the panel action asks first"
     );
     assert!(
-        h.find_text_containing("1 unused master(s)").is_some(),
+        h.find_text_containing("1 unused master").is_some(),
         "the confirmation lists how many"
     );
     // Nothing deleted yet.

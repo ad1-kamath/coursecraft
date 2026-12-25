@@ -186,8 +186,7 @@ fn m100_s14b_check_course_shows_one_note_with_jump_buttons_and_scrolls_to_each_o
     h.editor.open_publish_dialog();
     h.idle_frame();
     assert!(
-        h.find_text_containing("problem(s) to fix before publishing")
-            .is_none(),
+        h.find_text_containing("to fix before publishing").is_none(),
         "off-slide notes must not block the Publish dialog"
     );
     let publish_btn = h.find_text_last("Publish").expect("Publish button");

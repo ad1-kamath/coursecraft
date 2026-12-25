@@ -699,7 +699,7 @@ fn missing_line(count: usize) -> String {
 
 fn consent_line(editor: &Editor, count: usize) -> String {
     use crate::i18n::translate_with as tw;
-    let images = crate::i18n::trn_count(count, "1 image", "{n} images");
+    let images = crate::i18n::trn_count(count, "{n} image", "{n} images");
     if let Some(destination) = crate::ai_settings::agent_destination(editor.ui.ai.source) {
         return tw(
             "This sends {images} and nearby slide text to {destination}.",
