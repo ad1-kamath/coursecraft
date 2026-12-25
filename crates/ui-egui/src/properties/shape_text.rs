@@ -3540,13 +3540,13 @@ fn show_baseline_toggles(
     let mut action_to_run = None;
     for (label, tip, tri_val, target_base) in [
         (
-            "x\u{b2}",
+            egui::WidgetText::from("x\u{b2}"),
             tl!("Superscript"),
             tri_super,
             coursecraft_course::Baseline::Superscript,
         ),
         (
-            "x\u{2082}",
+            crate::glyphs::subscript_mark().into(),
             tl!("Subscript"),
             tri_sub,
             coursecraft_course::Baseline::Subscript,

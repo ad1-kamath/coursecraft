@@ -123,7 +123,10 @@ fn not_downloaded_shows_the_card_and_the_button_sends_one_download_request() {
     h.editor
         .set_kokoro_status(KokoroInstall::Missing { partial: 0 }, Vec::new());
     h.idle_frame();
-    assert!(h.find_text("Download Kokoro voice (≈330 MB)").is_some());
+    assert!(
+        h.find_text("Download Kokoro voice (about 330 MB)")
+            .is_some()
+    );
     assert!(
         h.find_text("Kokoro-82M · Apache 2.0 · Commercial use: Yes")
             .is_some()
@@ -134,7 +137,7 @@ fn not_downloaded_shows_the_card_and_the_button_sends_one_download_request() {
     // No text box or Generate until the voice is there.
     assert!(h.find_text("Generate").is_none());
     let button = h
-        .find_text("Download Kokoro voice (≈330 MB)")
+        .find_text("Download Kokoro voice (about 330 MB)")
         .expect("button");
     let requests = click(&mut h, button);
     assert_eq!(
@@ -156,7 +159,10 @@ fn downloading_shows_progress_and_cancel() {
         .set_kokoro_download_progress(165_000_000, 330_000_000);
     h.idle_frame();
     assert!(h.find_text("165 of 330 MB").is_some());
-    assert!(h.find_text("Download Kokoro voice (≈330 MB)").is_none());
+    assert!(
+        h.find_text("Download Kokoro voice (about 330 MB)")
+            .is_none()
+    );
     let cancel = h.find_text("Cancel download").expect("cancel");
     let requests = click(&mut h, cancel);
     assert!(
@@ -177,7 +183,7 @@ fn a_stopped_download_offers_to_resume() {
     );
     h.idle_frame();
     assert!(
-        h.find_text("Resume download of the Kokoro voice (≈330 MB)")
+        h.find_text("Resume download of the Kokoro voice (about 330 MB)")
             .is_some()
     );
 }
@@ -193,7 +199,10 @@ fn ready_shows_voices_speed_generate_and_remove() {
     assert!(h.find_text("Generate").is_some());
     assert!(h.find_text("Speed").is_some());
     assert!(h.find_text("Remove voice files").is_some());
-    assert!(h.find_text("Download Kokoro voice (≈330 MB)").is_none());
+    assert!(
+        h.find_text("Download Kokoro voice (about 330 MB)")
+            .is_none()
+    );
 }
 
 #[test]

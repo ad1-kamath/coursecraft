@@ -2770,7 +2770,10 @@ fn deleting_initial_state_is_refused_and_shown() {
         .copied()
         .expect("disabled card rect");
     let menu_pos = harness
-        .find_text_in("⋯", card_rect)
+        .find_text_in(
+            &coursecraft_render::Icon::DotsThree.codepoint().to_string(),
+            card_rect,
+        )
         .expect("disabled card ⋯ menu");
     harness.click_at(menu_pos);
     harness.idle_frame();
@@ -17963,7 +17966,7 @@ fn move_to_bank_moves_a_question_slide() {
     harness.right_click_at(thumb.center());
     harness.idle_frame();
     let submenu = harness
-        .find_text("Move to bank ▸")
+        .find_text("Move to bank")
         .expect("Move to bank submenu");
     harness.click_at(submenu);
     harness.idle_frame();
@@ -18746,9 +18749,18 @@ fn dragging_in_the_color_picker_changes_the_color_in_one_undo_step() {
         "opening the picker changes nothing"
     );
 
-    // The hue and saturation square is the picker's last and largest control.
-    let start = swatch + egui::vec2(-150.0, 240.0);
-    let end = swatch + egui::vec2(-60.0, 300.0);
+    // The spectrum folds under More colours, its square right below that line.
+    let more = harness
+        .find_text_containing("More colours")
+        .expect("More colours");
+    harness.click_at(more);
+    harness.idle_frame();
+    // The taller popup may have moved.
+    let more = harness
+        .find_text_containing("More colours")
+        .expect("More colours");
+    let start = more + egui::vec2(20.0, 40.0);
+    let end = more + egui::vec2(110.0, 100.0);
     harness.frame(vec![Event::PointerMoved(start)]);
     harness.frame(vec![Event::PointerButton {
         pos: start,

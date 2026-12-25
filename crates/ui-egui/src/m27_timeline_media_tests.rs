@@ -1312,7 +1312,7 @@ fn d4_3_bug_d3_media_library_filter_insert_status_and_go_to_exits_story_view() {
     h.editor.ui.media_library.selected = Some(img_src.clone());
     h.idle_frame();
     let go_to_pos = h
-        .find_text_containing("Slide 1 ▸")
+        .find_text_containing("Slide 1 ›")
         .expect("Slide 1 place button in media library");
     h.click_at(go_to_pos);
     h.idle_frame();

@@ -242,9 +242,9 @@ pub fn show_settings(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Kokor
             show_card(ui);
             ui.add_space(8.0);
             let label = if partial > 0 {
-                crate::tl!("Resume download of the Kokoro voice (≈330 MB)").to_string()
+                crate::tl!("Resume download of the Kokoro voice (about 330 MB)").to_string()
             } else {
-                crate::tl!("Download Kokoro voice (≈330 MB)").to_string()
+                crate::tl!("Download Kokoro voice (about 330 MB)").to_string()
             };
             if crate::primary_button(ui, &label).clicked() {
                 actions.download = true;
@@ -292,7 +292,7 @@ pub fn show_settings(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Kokor
             ui.horizontal(|ui| {
                 let confirming = editor.ui.kokoro.confirm_remove;
                 if confirming {
-                    ui.label(crate::tl!("Delete the Kokoro voice files (≈330 MB)?"));
+                    ui.label(crate::tl!("Delete the Kokoro voice files (about 330 MB)?"));
                     if ui
                         .add_enabled(!busy, egui::Button::new(crate::tl!("Delete")))
                         .on_disabled_hover_text(crate::tl!("Wait for the audio to finish first"))

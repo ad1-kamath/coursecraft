@@ -225,15 +225,15 @@ fn the_list_skips_decorative_filled_template_and_missing_images() {
         "{locations:?}"
     );
     assert!(
-        locations.contains(&"Slide 1 ▸ Banner Graphic"),
+        locations.contains(&"Slide 1 › Banner Graphic"),
         "{locations:?}"
     );
     assert!(
-        locations.contains(&"Slide 1 ▸ Overlay ▸ Layer Image"),
+        locations.contains(&"Slide 1 › Overlay › Layer Image"),
         "{locations:?}"
     );
     assert!(
-        locations.contains(&"Master ▸ Brand Master ▸ Master Image"),
+        locations.contains(&"Master › Brand Master › Master Image"),
         "{locations:?}"
     );
     assert!(

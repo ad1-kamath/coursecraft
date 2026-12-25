@@ -409,7 +409,7 @@ fn state_override_fill_toggle_restores_previous_colour() {
     select_object(&mut harness, "s-state");
     harness.editor.ui.bottom_tab = crate::BottomTab::States;
     harness.idle_frame();
-    let hover_pos = harness.find_text("hover").expect("hover state card");
+    let hover_pos = harness.find_text("Hover").expect("hover state card");
     harness.click_at(hover_pos);
     harness.idle_frame();
     let edit_btn = harness.find_text("Edit state").expect("Edit state button");
