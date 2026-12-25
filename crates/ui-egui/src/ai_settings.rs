@@ -684,16 +684,20 @@ fn show_endpoint_settings(editor: &mut Editor, ui: &mut Ui) -> bool {
 
     ui.add_space(coursecraft_render::SPACE_SM);
     form.row(ui, crate::tl!("Base URL"), |ui, width| {
-        ui.add(
+        crate::widgets::text_field(
+            ui,
             TextEdit::singleline(&mut editor.ui.ai.config.base_url)
+                .align(egui::Align2::LEFT_CENTER)
                 .id_salt("ai_base_url")
                 .desired_width(width),
         );
     });
 
     form.row(ui, crate::tl!("Model"), |ui, width| {
-        ui.add(
+        crate::widgets::text_field(
+            ui,
             TextEdit::singleline(&mut editor.ui.ai.config.model)
+                .align(egui::Align2::LEFT_CENTER)
                 .id_salt("ai_model")
                 .desired_width(width),
         );
@@ -712,8 +716,10 @@ fn show_endpoint_settings(editor: &mut Editor, ui: &mut Ui) -> bool {
             if ui.button(label).clicked() {
                 editor.ui.ai.show_key = !editor.ui.ai.show_key;
             }
-            ui.add(
+            crate::widgets::text_field(
+                ui,
                 TextEdit::singleline(&mut editor.ui.ai.config.api_key)
+                    .align(egui::Align2::LEFT_CENTER)
                     .id_salt("ai_api_key")
                     .password(!editor.ui.ai.show_key)
                     .desired_width(ui.available_width()),
@@ -745,28 +751,22 @@ fn show_endpoint_settings(editor: &mut Editor, ui: &mut Ui) -> bool {
                 ],
             );
             audio.row(ui, crate::tl!("Speech-to-text model"), |ui, width| {
-                ui.add(
-                    TextEdit::singleline(&mut editor.ui.ai.config.speech_to_text_model)
+                crate::widgets::text_field(ui, TextEdit::singleline(&mut editor.ui.ai.config.speech_to_text_model).align(egui::Align2::LEFT_CENTER)
                         .id_salt("ai_speech_to_text_model")
                         .hint_text("whisper-1")
-                        .desired_width(width),
-                );
+                        .desired_width(width));
             });
             audio.row(ui, crate::tl!("Text-to-speech model"), |ui, width| {
-                ui.add(
-                    TextEdit::singleline(&mut editor.ui.ai.config.text_to_speech_model)
+                crate::widgets::text_field(ui, TextEdit::singleline(&mut editor.ui.ai.config.text_to_speech_model).align(egui::Align2::LEFT_CENTER)
                         .id_salt("ai_text_to_speech_model")
                         .hint_text("tts-1")
-                        .desired_width(width),
-                );
+                        .desired_width(width));
             });
             audio.row(ui, crate::tl!("Voice"), |ui, width| {
-                ui.add(
-                    TextEdit::singleline(&mut editor.ui.ai.config.voice)
+                crate::widgets::text_field(ui, TextEdit::singleline(&mut editor.ui.ai.config.voice).align(egui::Align2::LEFT_CENTER)
                         .id_salt("ai_voice")
                         .hint_text("alloy")
-                        .desired_width(width),
-                );
+                        .desired_width(width));
             });
         });
 

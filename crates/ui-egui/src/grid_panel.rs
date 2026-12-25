@@ -63,7 +63,7 @@ fn sections(editor: &mut Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, J
         actions,
     );
     // Snapping to guides is a setting of this editor, not of the course.
-    ui.checkbox(&mut editor.ui.snap_to_guides, tl!("Snap to guides"))
+    crate::widgets::checkbox(ui, &mut editor.ui.snap_to_guides, tl!("Snap to guides"))
         .on_hover_text(tl!(
             "Moved and resized objects line up with guides and other objects."
         ));
@@ -145,7 +145,7 @@ fn view_toggle(
     actions: &mut Vec<(&'static str, Json)>,
 ) {
     let mut value = on;
-    if ui.checkbox(&mut value, label).changed() {
+    if crate::widgets::checkbox(ui, &mut value, label).changed() {
         actions.push(("view.set", json!({ key: value })));
     }
 }

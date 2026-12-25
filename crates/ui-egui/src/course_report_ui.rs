@@ -94,7 +94,7 @@ fn report_stem(editor: &Editor) -> String {
 pub fn show_report_actions(editor: &mut Editor, ui: &mut egui::Ui) {
     ui.horizontal_wrapped(|ui| {
         ui.label(egui::RichText::new(tl!("Course report")).strong());
-        ui.checkbox(&mut editor.ui.course_report_by_slide, tl!("By slide"))
+        crate::widgets::checkbox(ui, &mut editor.ui.course_report_by_slide, tl!("By slide"))
             .on_hover_text(tl!("Group the report by slide instead of by issue"));
         let view = if editor.ui.course_report_by_slide {
             ReportView::BySlide

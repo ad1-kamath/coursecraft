@@ -38,8 +38,10 @@ fn buffered_field(ui: &mut Ui, key: Id, current: &str, width: f32) -> (String, b
     let mut text = ui
         .data(|d| d.get_temp::<String>(key))
         .unwrap_or_else(|| current.to_owned());
-    let response = ui.add(
+    let response = crate::widgets::text_field(
+        ui,
         TextEdit::singleline(&mut text)
+            .align(egui::Align2::LEFT_CENTER)
             .id_salt(key)
             .desired_width(width),
     );

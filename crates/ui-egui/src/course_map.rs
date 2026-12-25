@@ -812,8 +812,7 @@ fn show_map_toolbar(editor: &mut Editor, ui: &mut Ui, _map: &CourseMap) {
             fit_map(editor);
         }
         let mut lines = editor.ui.course_map.view.show_branches;
-        if ui
-            .checkbox(&mut lines, crate::tl!("Scene lines"))
+        if crate::widgets::checkbox(ui, &mut lines, crate::tl!("Scene lines"))
             .on_hover_text(crate::tl!(
                 "Show lines between scenes where a trigger jumps across"
             ))
@@ -1008,15 +1007,18 @@ fn show_map_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
     child.spacing_mut().item_spacing = egui::Vec2::ZERO;
-    let mut output = TextEdit::singleline(&mut buffer)
-        .id(edit_id)
-        .font(FontId::new(
-            coursecraft_render::SIZE_CAPTION,
-            egui::FontFamily::Name("ui-bold".into()),
-        ))
-        .desired_width(rect.width())
-        .margin(egui::Margin::same(1))
-        .show(&mut child);
+    let mut output = crate::widgets::text_field_show(
+        &mut child,
+        TextEdit::singleline(&mut buffer)
+            .align(egui::Align2::LEFT_CENTER)
+            .id(edit_id)
+            .font(FontId::new(
+                coursecraft_render::SIZE_CAPTION,
+                egui::FontFamily::Name("ui-bold".into()),
+            ))
+            .desired_width(rect.width())
+            .margin(egui::Margin::same(1)),
+    );
     editor.ui.course_map.rename_edit_rect = ui
         .is_rect_visible(output.response.rect)
         .then_some(output.response.rect);
@@ -1125,16 +1127,19 @@ fn show_map_slide_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
     );
     child.spacing_mut().item_spacing = egui::Vec2::ZERO;
     child.spacing_mut().interact_size.y = rect.height();
-    let mut output = TextEdit::singleline(&mut buffer)
-        .id(edit_id)
-        .font(FontId::new(
-            coursecraft_render::SIZE_SMALL,
-            egui::FontFamily::Name("ui".into()),
-        ))
-        .desired_width(rect.width())
-        .min_size(rect.size())
-        .margin(egui::Margin::same(1))
-        .show(&mut child);
+    let mut output = crate::widgets::text_field_show(
+        &mut child,
+        TextEdit::singleline(&mut buffer)
+            .align(egui::Align2::LEFT_CENTER)
+            .id(edit_id)
+            .font(FontId::new(
+                coursecraft_render::SIZE_SMALL,
+                egui::FontFamily::Name("ui".into()),
+            ))
+            .desired_width(rect.width())
+            .min_size(rect.size())
+            .margin(egui::Margin::same(1)),
+    );
     editor.ui.course_map.slide_rename_edit_rect = ui
         .is_rect_visible(output.response.rect)
         .then_some(output.response.rect);

@@ -508,8 +508,10 @@ pub fn show(editor: &mut crate::Editor, ctx: &egui::Context) {
                 );
             });
             form.row(ui, color_lbl, |ui, _| {
-                ui.add(
+                crate::widgets::text_field(
+                    ui,
                     egui::TextEdit::singleline(&mut draft.color)
+                        .align(egui::Align2::LEFT_CENTER)
                         .hint_text(tl!("Same as text"))
                         .desired_width(110.0),
                 );

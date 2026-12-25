@@ -251,7 +251,7 @@ fn draw_single(
                 .unwrap_or_default();
             ui.add_enabled_ui(!frame_locked, |ui| {
                 inspector_row(ui, "Aspect", |ui| {
-                    ui.checkbox(&mut lock_aspect, tl!("Lock aspect ratio"));
+                    crate::widgets::checkbox(ui, &mut lock_aspect, tl!("Lock aspect ratio"));
                 });
                 inspector_row(ui, "From", |ui| {
                     egui::ComboBox::from_id_salt("properties_size_origin_combo")
@@ -420,7 +420,7 @@ fn state_scale_row(
 
 /// The checkbox that locks the objects against moving, resizing, rotating and editing.
 fn lock_row(ui: &mut Ui, locked: &mut bool) {
-    ui.checkbox(locked, tl!("Lock")).on_hover_text(tl!(
+    crate::widgets::checkbox(ui, locked, tl!("Lock")).on_hover_text(tl!(
         "A locked object can't be moved, resized, rotated, flipped, text-edited or deleted until you unlock it."
     ));
 }
@@ -770,9 +770,7 @@ fn timing_rows(
             }
         });
         inspector_row(ui, "End", |ui| {
-            if ui
-                .checkbox(&mut props.until_end, tl!("Until slide end"))
-                .changed()
+            if crate::widgets::checkbox(ui, &mut props.until_end, tl!("Until slide end")).changed()
             {
                 timing_committed = true;
             }
@@ -929,9 +927,11 @@ fn multi_frame_rows(
 
     inspector_row(ui, "Position", |ui| {
         ui.label(RichText::new("X").color(p.text_secondary));
-        let mut r = ui.add_sized(
+        let mut r = crate::widgets::text_field_sized(
+            ui,
             [44.0, coursecraft_render::CONTROL_COMPACT],
             TextEdit::singleline(&mut props.multi_x)
+                .align(egui::Align2::LEFT_CENTER)
                 .id_salt("prop_multi_x")
                 .hint_text(if props.multi_x_mixed { "–" } else { "" }),
         );
@@ -944,9 +944,11 @@ fn multi_frame_rows(
             set_x = parse_finite(&props.multi_x).map(|value| value.clamp(-MAX_SPAN, MAX_SPAN));
         }
         ui.label(RichText::new("Y").color(p.text_secondary));
-        let mut r = ui.add_sized(
+        let mut r = crate::widgets::text_field_sized(
+            ui,
             [44.0, coursecraft_render::CONTROL_COMPACT],
             TextEdit::singleline(&mut props.multi_y)
+                .align(egui::Align2::LEFT_CENTER)
                 .id_salt("prop_multi_y")
                 .hint_text(if props.multi_y_mixed { "–" } else { "" }),
         );
@@ -961,9 +963,11 @@ fn multi_frame_rows(
 
     inspector_row(ui, "Size", |ui| {
         ui.label(RichText::new("W").color(p.text_secondary));
-        let mut r = ui.add_sized(
+        let mut r = crate::widgets::text_field_sized(
+            ui,
             [44.0, coursecraft_render::CONTROL_COMPACT],
             TextEdit::singleline(&mut props.multi_w)
+                .align(egui::Align2::LEFT_CENTER)
                 .id_salt("prop_multi_w")
                 .hint_text(if props.multi_w_mixed { "–" } else { "" }),
         );
@@ -975,9 +979,11 @@ fn multi_frame_rows(
             set_w = parse_finite(&props.multi_w).map(|value| value.clamp(1.0, MAX_SPAN));
         }
         ui.label(RichText::new("H").color(p.text_secondary));
-        let mut r = ui.add_sized(
+        let mut r = crate::widgets::text_field_sized(
+            ui,
             [44.0, coursecraft_render::CONTROL_COMPACT],
             TextEdit::singleline(&mut props.multi_h)
+                .align(egui::Align2::LEFT_CENTER)
                 .id_salt("prop_multi_h")
                 .hint_text(if props.multi_h_mixed { "–" } else { "" }),
         );

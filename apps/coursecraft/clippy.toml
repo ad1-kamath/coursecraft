@@ -1,0 +1,13 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+
+disallowed-methods = [
+    { path = "egui::Ui::checkbox", reason = "use coursecraft_ui_egui::widgets helpers so the 3:1 control outline is applied" },
+    { path = "egui::Ui::radio", reason = "use coursecraft_ui_egui::widgets helpers so the 3:1 control outline is applied" },
+    { path = "egui::Ui::radio_value", reason = "use coursecraft_ui_egui::widgets helpers so the 3:1 control outline is applied" },
+    { path = "egui::Ui::text_edit_singleline", reason = "use coursecraft_ui_egui::widgets helpers so the 3:1 control outline is applied" },
+    { path = "egui::Ui::text_edit_multiline", reason = "use coursecraft_ui_egui::widgets helpers so the 3:1 control outline is applied" },
+    { path = "egui::Checkbox::new", reason = "use coursecraft_ui_egui::widgets helpers so the 3:1 control outline is applied" },
+    { path = "egui::RadioButton::new", reason = "use coursecraft_ui_egui::widgets helpers so the 3:1 control outline is applied" },
+]

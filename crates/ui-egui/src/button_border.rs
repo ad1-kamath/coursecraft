@@ -149,7 +149,7 @@ pub(crate) fn border_menu(editor: &mut Editor, ui: &mut Ui) {
         let width = t.outline.as_ref().map(|o| o.width);
         for weight in BORDER_WEIGHTS {
             let on = width.is_some_and(|w| (w - weight).abs() < 0.01);
-            if ui.radio(on, format!("{weight} px")).clicked() {
+            if crate::widgets::radio(ui, on, format!("{weight} px")).clicked() {
                 let mut outline = base(&t, &accent);
                 outline["width"] = json!(weight);
                 apply(editor, &t, outline);
@@ -165,7 +165,7 @@ pub(crate) fn border_menu(editor: &mut Editor, ui: &mut Ui) {
             (DashStyle::Dot, tl!("Dotted"), "dot"),
             (DashStyle::DashDot, tl!("Dash and dot"), "dash_dot"),
         ] {
-            if ui.radio(dash == Some(style), name).clicked() {
+            if crate::widgets::radio(ui, dash == Some(style), name).clicked() {
                 let mut outline = base(&t, &accent);
                 outline["dash"] = json!(value);
                 outline["dash_pattern"] = Json::Null;

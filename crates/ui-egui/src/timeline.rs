@@ -4752,12 +4752,15 @@ fn show_object_rename_editor(
             state.just_entered = false;
         }
     }
-    let output = TextEdit::singleline(&mut buffer)
-        .id(edit_id)
-        .font(FontId::proportional(13.0))
-        .desired_width(rect.width())
-        .margin(egui::Margin::same(1))
-        .show(&mut child);
+    let output = crate::widgets::text_field_show(
+        &mut child,
+        TextEdit::singleline(&mut buffer)
+            .align(egui::Align2::LEFT_CENTER)
+            .id(edit_id)
+            .font(FontId::proportional(13.0))
+            .desired_width(rect.width())
+            .margin(egui::Margin::same(1)),
+    );
     if let Some(state) = editor.ui.timeline.object_rename.as_mut() {
         state.buffer = buffer.clone();
     }
@@ -4803,8 +4806,12 @@ fn show_cue_rename_window(
     .show_with_footer(ui.ctx(), |dialog| {
         dialog.body(|ui| {
             ui.label(crate::tl!("Cue name"));
-            let response =
-                ui.add(TextEdit::singleline(&mut rename.text).id_salt("timeline_cue_rename_text"));
+            let response = crate::widgets::text_field(
+                ui,
+                TextEdit::singleline(&mut rename.text)
+                    .align(egui::Align2::LEFT_CENTER)
+                    .id_salt("timeline_cue_rename_text"),
+            );
             if (response.has_focus() || response.lost_focus())
                 && ui.input(|i| i.key_pressed(egui::Key::Enter))
             {
@@ -4869,8 +4876,11 @@ fn show_slide_cue_rename_window(
     .show_with_footer(ui.ctx(), |dialog| {
         dialog.body(|ui| {
             ui.label(crate::tl!("Cue name"));
-            let response = ui.add(
-                TextEdit::singleline(&mut rename.text).id_salt("timeline_slide_cue_rename_text"),
+            let response = crate::widgets::text_field(
+                ui,
+                TextEdit::singleline(&mut rename.text)
+                    .align(egui::Align2::LEFT_CENTER)
+                    .id_salt("timeline_slide_cue_rename_text"),
             );
             if (response.has_focus() || response.lost_focus())
                 && ui.input(|i| i.key_pressed(egui::Key::Enter))

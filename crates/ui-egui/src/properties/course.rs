@@ -252,9 +252,11 @@ fn show_course_general_rows(
 
     inspector_row(ui, "Title", |ui| {
         let rem_w = ui.available_width().max(30.0);
-        let r = ui.add_sized(
+        let r = crate::widgets::text_field_sized(
+            ui,
             [rem_w, coursecraft_render::CONTROL_COMPACT],
             TextEdit::singleline(&mut editor.ui.properties.course_title)
+                .align(egui::Align2::LEFT_CENTER)
                 .id_salt("course_inspector_title"),
         );
         let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));

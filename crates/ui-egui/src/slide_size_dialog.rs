@@ -677,7 +677,7 @@ pub fn show_slide_size_dialog(
 
                 form.row(ui, crate::tl!("Aspect ratio"), |ui, _| {
                     ui.horizontal(|ui| {
-                        let lock_resp = ui.checkbox(
+                        let lock_resp = crate::widgets::checkbox(ui,
                             &mut state.lock_aspect,
                             crate::tl!("Lock aspect ratio"),
                         );
@@ -749,7 +749,7 @@ pub fn show_slide_size_dialog(
                         "Changes only the slide size; objects stay at their current positions and sizes.",
                     ),
                 ] {
-                    ui.radio_value(&mut state.mode, mode, crate::tl!(label));
+                    crate::widgets::radio_value(ui, &mut state.mode, mode, crate::tl!(label));
                     ui.indent(label, |ui| {
                         ui.label(
                             egui::RichText::new(crate::tl!(helper))

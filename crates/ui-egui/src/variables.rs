@@ -239,7 +239,8 @@ fn show_variables_tab_inner(
         if search_fits_same_row {
             let search_w = (ui.available_width() - 28.0).clamp(60.0, 180.0);
             ui.with_layout(crate::i18n::trailing_layout(), |ui| {
-                ui.add(
+                crate::widgets::text_field(
+                    ui,
                     TextEdit::singleline(&mut state.search)
                         .hint_text(tl!("Search variables"))
                         .align(crate::i18n::text_edit_align())
@@ -273,7 +274,8 @@ fn show_variables_tab_inner(
             |ui| {
                 let state = &mut editor.ui.variables;
                 ui.label(icon_str);
-                ui.add(
+                crate::widgets::text_field(
+                    ui,
                     TextEdit::singleline(&mut state.search)
                         .hint_text(tl!("Search variables"))
                         .align(crate::i18n::text_edit_align())
@@ -437,8 +439,10 @@ fn show_course_variables(
     ui.horizontal_wrapped(|ui| {
         ui.label(coursecraft_render::caption(tl!("Add variable")).color(p.text_secondary));
 
-        let name_resp = ui.add(
+        let name_resp = crate::widgets::text_field(
+            ui,
             TextEdit::singleline(&mut editor.ui.variables.new_name)
+                .align(egui::Align2::LEFT_CENTER)
                 .hint_text(tl!("Name"))
                 .desired_width(120.0),
         );
@@ -457,7 +461,8 @@ fn show_course_variables(
 
         match editor.ui.variables.new_kind {
             ValueKind::Bool => {
-                ui.checkbox(
+                crate::widgets::checkbox(
+                    ui,
                     &mut editor.ui.variables.new_val_bool,
                     tl!("Initial: true/false"),
                 );
@@ -475,8 +480,10 @@ fn show_course_variables(
                 }
             }
             ValueKind::Text => {
-                ui.add(
+                crate::widgets::text_field(
+                    ui,
                     TextEdit::singleline(&mut editor.ui.variables.new_val_text)
+                        .align(egui::Align2::LEFT_CENTER)
                         .hint_text(tl!("Initial text"))
                         .desired_width(140.0),
                 );
@@ -698,8 +705,11 @@ fn course_variable_name_cell(
                 let mut commit = None;
                 let state = &mut editor.ui.variables;
                 if let Some((old, buffer)) = state.renaming.as_mut() {
-                    let r = ui.add(
-                        TextEdit::singleline(buffer).desired_width((cols.name - 8.0).max(60.0)),
+                    let r = crate::widgets::text_field(
+                        ui,
+                        TextEdit::singleline(buffer)
+                            .align(egui::Align2::LEFT_CENTER)
+                            .desired_width((cols.name - 8.0).max(60.0)),
                     );
                     if state.rename_focus {
                         r.request_focus();
@@ -832,7 +842,7 @@ fn course_variable_initial_cell(
             match &var.value {
                 Value::Bool(b) => {
                     let mut val = *b;
-                    if ui.checkbox(&mut val, "").changed() && val != *b {
+                    if crate::widgets::checkbox(ui, &mut val, "").changed() && val != *b {
                         actions.push((
                             "variable.set_value",
                             serde_json::json!({ "name": var.name, "value": val }),
@@ -858,8 +868,11 @@ fn course_variable_initial_cell(
                         .edit_text
                         .entry(var.name.clone())
                         .or_insert_with(|| orig_t.clone());
-                    let r = ui.add(
-                        TextEdit::singleline(entry).desired_width((cols.initial - 4.0).max(36.0)),
+                    let r = crate::widgets::text_field(
+                        ui,
+                        TextEdit::singleline(entry)
+                            .align(egui::Align2::LEFT_CENTER)
+                            .desired_width((cols.initial - 4.0).max(36.0)),
                     );
                     let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     if (r.lost_focus() || enter) && entry != orig_t {

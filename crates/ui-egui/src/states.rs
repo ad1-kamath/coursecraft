@@ -209,8 +209,10 @@ fn show_state_color_field(
         let p = coursecraft_render::palette(ui.ctx());
         ui.label(label);
         let picked = color_swatch_picker(ui, color_hex, id_salt, 16.0, 2);
-        let r = ui.add(
+        let r = crate::widgets::text_field(
+            ui,
             TextEdit::singleline(color_hex)
+                .align(egui::Align2::LEFT_CENTER)
                 .id_salt(id_salt)
                 // Wide enough for "#RRGGBB" after the field's own padding.
                 .desired_width(86.0),
@@ -825,16 +827,17 @@ fn show_button_set_row(
             .data_mut(|d| d.get_temp::<String>(buffer_id))
             .unwrap_or_else(|| current.clone());
         let width = (ui.available_width() - 30.0).max(30.0);
-        let response = ui
-            .add(
-                egui::TextEdit::singleline(&mut text)
-                    .desired_width(width)
-                    .char_limit(coursecraft_course::BUTTON_SET_MAX_NAME)
-                    .hint_text(crate::tl!("None")),
-            )
-            .on_hover_text(crate::tl!(
-                "Buttons with the same set name act as radio buttons: choosing one deselects the others."
-            ));
+        let response = crate::widgets::text_field(
+            ui,
+            egui::TextEdit::singleline(&mut text)
+                .align(egui::Align2::LEFT_CENTER)
+                .desired_width(width)
+                .char_limit(coursecraft_course::BUTTON_SET_MAX_NAME)
+                .hint_text(crate::tl!("None")),
+        )
+        .on_hover_text(crate::tl!(
+            "Buttons with the same set name act as radio buttons: choosing one deselects the others."
+        ));
         if response.lost_focus() {
             ui.data_mut(|d| d.remove::<String>(buffer_id));
             if text.trim() != current {
@@ -1407,8 +1410,10 @@ fn show_state_card(
     child.horizontal(|ui| {
         let label_w = if is_initial { 48.0 } else { 88.0 };
         if is_renaming {
-            let r_rename = ui.add(
+            let r_rename = crate::widgets::text_field(
+                ui,
                 TextEdit::singleline(&mut editor.ui.states.rename_buffer)
+                    .align(egui::Align2::LEFT_CENTER)
                     .id_salt(format!("state_card_rename_{state_name}"))
                     .desired_width(label_w),
             );
@@ -1993,8 +1998,10 @@ fn show_states_tab_inner(
             }
             if editor.ui.states.show_new_state_input {
                 ui.horizontal(|ui| {
-                    let r_name = ui.add(
+                    let r_name = crate::widgets::text_field(
+                        ui,
                         TextEdit::singleline(&mut editor.ui.states.new_state_name)
+                            .align(egui::Align2::LEFT_CENTER)
                             .id_salt("states_tab_new_name_edit")
                             .desired_width(140.0)
                             .hint_text(crate::tl!("state name")),
@@ -2265,8 +2272,10 @@ fn show_states_tab_inner(
                     ui.horizontal(|ui| {
                         ui.label(crate::tl!("Text"));
                         let text_w = (ui.available_width() - 56.0).clamp(80.0, 140.0);
-                        let r_text = ui.add(
+                        let r_text = crate::widgets::text_field(
+                            ui,
                             TextEdit::singleline(&mut buf.text_override)
+                                .align(egui::Align2::LEFT_CENTER)
                                 .id_salt(format!("state_tab_text_{active_name}"))
                                 .desired_width(text_w),
                         );

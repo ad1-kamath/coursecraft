@@ -34,7 +34,7 @@ pub(super) fn show_drag_controls(
     }
 
     inspector_row(ui, "Draggable", |ui| {
-        let response = ui.checkbox(&mut props.drag_enabled, "");
+        let response = crate::widgets::checkbox(ui, &mut props.drag_enabled, "");
         props.drag_toggle_rect = Some(response.rect);
         if response.changed() {
             drag_changed = true;
@@ -43,12 +43,12 @@ pub(super) fn show_drag_controls(
 
     if props.drag_enabled {
         inspector_row(ui, "Snap to center", |ui| {
-            if ui.checkbox(&mut props.drag.snap, "").changed() {
+            if crate::widgets::checkbox(ui, &mut props.drag.snap, "").changed() {
                 drag_changed = true;
             }
         });
         inspector_row(ui, "Return on miss", |ui| {
-            if ui.checkbox(&mut props.drag.return_on_miss, "").changed() {
+            if crate::widgets::checkbox(ui, &mut props.drag.return_on_miss, "").changed() {
                 drag_changed = true;
             }
         });
@@ -70,7 +70,7 @@ pub(super) fn show_drag_controls(
                     } else {
                         format!("{} ({})", candidate.name, candidate.id)
                     };
-                    if ui.checkbox(&mut is_target, label).changed() {
+                    if crate::widgets::checkbox(ui, &mut is_target, label).changed() {
                         if is_target {
                             if !props.drag.targets.iter().any(|t| t == &candidate.id) {
                                 props.drag.targets.push(candidate.id.clone());
@@ -274,9 +274,11 @@ pub(super) fn show_input_controls(
         ObjectKind::TextEntry { .. } => {
             inspector_row(ui, "Placeholder", |ui| {
                 let rem_w = ui.available_width().max(30.0);
-                let r = ui.add_sized(
+                let r = crate::widgets::text_field_sized(
+                    ui,
                     [rem_w, coursecraft_render::CONTROL_COMPACT],
                     TextEdit::singleline(&mut props.input_placeholder)
+                        .align(egui::Align2::LEFT_CENTER)
                         .id_salt("prop_input_placeholder"),
                 );
                 if is_committed(&r, ui) {
@@ -284,7 +286,7 @@ pub(super) fn show_input_controls(
                 }
             });
             inspector_row(ui, "Multiline", |ui| {
-                if ui.checkbox(&mut props.input_multiline, "").changed() {
+                if crate::widgets::checkbox(ui, &mut props.input_multiline, "").changed() {
                     commit_input_patch(props, kind, slide_id, object_id, &mut action_to_run);
                 }
             });
@@ -428,9 +430,12 @@ pub(super) fn show_input_controls(
         ObjectKind::Checkbox { .. } => {
             inspector_row(ui, "Label", |ui| {
                 let rem_w = ui.available_width().max(30.0);
-                let r = ui.add_sized(
+                let r = crate::widgets::text_field_sized(
+                    ui,
                     [rem_w, coursecraft_render::CONTROL_COMPACT],
-                    TextEdit::singleline(&mut props.input_label).id_salt("prop_input_label"),
+                    TextEdit::singleline(&mut props.input_label)
+                        .align(egui::Align2::LEFT_CENTER)
+                        .id_salt("prop_input_label"),
                 );
                 if is_committed(&r, ui) {
                     commit_input_patch(props, kind, slide_id, object_id, &mut action_to_run);
@@ -457,9 +462,12 @@ pub(super) fn show_marker_controls(
     show_marker_label_controls(ui, props, slide_id, &[object_id], actions);
     inspector_row(ui, "Title", |ui| {
         let rem_w = ui.available_width().max(30.0);
-        let r = ui.add_sized(
+        let r = crate::widgets::text_field_sized(
+            ui,
             [rem_w, coursecraft_render::CONTROL_COMPACT],
-            TextEdit::singleline(&mut props.marker_title).id_salt("prop_marker_title"),
+            TextEdit::singleline(&mut props.marker_title)
+                .align(egui::Align2::LEFT_CENTER)
+                .id_salt("prop_marker_title"),
         );
         props.marker_title_rect = Some(r.rect);
         if is_committed(&r, ui) {
@@ -475,7 +483,8 @@ pub(super) fn show_marker_controls(
     });
     inspector_row(ui, "Body", |ui| {
         let rem_w = ui.available_width().max(30.0);
-        let r = ui.add_sized(
+        let r = crate::widgets::text_field_sized(
+            ui,
             [rem_w, coursecraft_render::CONTROL_COMPACT * 2.0],
             TextEdit::multiline(&mut props.marker_body).id_salt("prop_marker_body"),
         );
@@ -519,9 +528,12 @@ pub(super) fn show_marker_controls(
         });
     });
     inspector_row(ui, "Theme colour", |ui| {
-        if ui
-            .checkbox(&mut props.marker_use_theme_color, tl!("Use theme accent"))
-            .changed()
+        if crate::widgets::checkbox(
+            ui,
+            &mut props.marker_use_theme_color,
+            tl!("Use theme accent"),
+        )
+        .changed()
         {
             let color = if props.marker_use_theme_color {
                 Json::Null
@@ -589,7 +601,7 @@ pub(super) fn show_marker_label_controls(
             ui.horizontal(|ui| {
                 let mut auto = width == Some(None);
                 let toggle =
-                    ui.add(egui::Checkbox::new(&mut auto, tl!("Auto")).indeterminate(auto_mixed));
+                    crate::widgets::checkbox_indeterminate(ui, &mut auto, tl!("Auto"), auto_mixed);
                 ui.ctx().accesskit_node_builder(toggle.id, |node| {
                     node.set_label(tl!("Automatic marker label width"));
                     if auto_mixed {
@@ -889,7 +901,7 @@ pub(super) fn show_timer_controls(
         });
     });
     inspector_row(ui, "Autostart", |ui| {
-        if ui.checkbox(&mut props.timer_autostart, "").changed() {
+        if crate::widgets::checkbox(ui, &mut props.timer_autostart, "").changed() {
             action_to_run = Some(commit(props));
         }
     });
@@ -1213,7 +1225,7 @@ pub(super) fn show_meter_controls(
         });
     });
     inspector_row(ui, "Show value", |ui| {
-        if ui.checkbox(&mut props.meter_show_value, "").changed() {
+        if crate::widgets::checkbox(ui, &mut props.meter_show_value, "").changed() {
             action_to_run = Some(commit(props));
         }
     });
@@ -1275,8 +1287,7 @@ pub(super) fn show_scroll_panel_controls(
         }
     });
     inspector_row(ui, "Scrollbar", |ui| {
-        if ui
-            .checkbox(&mut props.scroll_bar_visible, tl!("Show scrollbar"))
+        if crate::widgets::checkbox(ui, &mut props.scroll_bar_visible, tl!("Show scrollbar"))
             .changed()
         {
             actions.push((
@@ -1511,16 +1522,20 @@ fn show_radio_options(
                     move_up = Some(index);
                 }
                 let value_w = (ui.available_width() * 0.4).clamp(64.0, 100.0);
-                let value = ui.add_sized(
+                let value = crate::widgets::text_field_sized(
+                    ui,
                     [value_w, coursecraft_render::CONTROL_COMPACT],
                     TextEdit::singleline(&mut option.value)
+                        .align(egui::Align2::LEFT_CENTER)
                         .id_salt(("prop_input_option_value", index))
                         .hint_text(tl!("Value")),
                 );
                 let label_w = ui.available_width().max(40.0);
-                let label = ui.add_sized(
+                let label = crate::widgets::text_field_sized(
+                    ui,
                     [label_w, coursecraft_render::CONTROL_COMPACT],
                     TextEdit::singleline(&mut option.label)
+                        .align(egui::Align2::LEFT_CENTER)
                         .id_salt(("prop_input_option_label", index))
                         .hint_text(tl!("Label")),
                 );

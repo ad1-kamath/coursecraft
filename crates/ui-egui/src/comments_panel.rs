@@ -1059,8 +1059,10 @@ fn filters(editor: &mut Editor, ui: &mut egui::Ui, reviewers: &[String], rounds:
     let state = &mut editor.ui.comments_panel;
     ui.horizontal(|ui| {
         ui.label(tl!("Search"));
-        ui.add(
+        crate::widgets::text_field(
+            ui,
             egui::TextEdit::singleline(&mut state.search)
+                .align(egui::Align2::LEFT_CENTER)
                 .id(egui::Id::unique("comments_panel_search"))
                 .hint_text(tl!("Search comments"))
                 .desired_width(ui.available_width().max(120.0)),
@@ -1362,14 +1364,17 @@ fn reply_form(editor: &mut Editor, ui: &mut egui::Ui, actions: &mut Vec<PanelAct
     let state = &mut editor.ui.comments_panel;
     ui.horizontal(|ui| {
         ui.label(tl!("Your name"));
-        ui.add(
+        crate::widgets::text_field(
+            ui,
             egui::TextEdit::singleline(&mut state.reply_name)
+                .align(egui::Align2::LEFT_CENTER)
                 .id(egui::Id::unique("comments_panel_reply_name"))
                 .hint_text(tl!("Your name"))
                 .desired_width(180.0),
         );
     });
-    ui.add(
+    crate::widgets::text_field(
+        ui,
         egui::TextEdit::multiline(&mut state.reply_draft)
             .id(egui::Id::unique("comments_panel_reply_draft"))
             .hint_text(tl!("Write a reply"))

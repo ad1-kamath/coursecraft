@@ -1454,7 +1454,8 @@ pub(super) fn show_edit_state_banner(editor: &mut Editor, ui: &mut Ui) {
         }
     };
     let show_dim_toggle = |editor: &mut Editor, ui: &mut Ui| {
-        let dim_resp = ui.checkbox(
+        let dim_resp = crate::widgets::checkbox(
+            ui,
             &mut editor.ui.dim_other_objects_in_edit_state,
             tl!("Dim other objects"),
         );

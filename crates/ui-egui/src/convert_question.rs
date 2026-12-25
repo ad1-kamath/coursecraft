@@ -507,7 +507,7 @@ fn body(ui: &mut egui::Ui, state: &mut ConvertDialogState, slide: &Slide) {
             }) {
                 ui.horizontal(|ui| {
                     let mut on = state.answers.contains(&o.id);
-                    if ui.checkbox(&mut on, name_of(o)).changed() {
+                    if crate::widgets::checkbox(ui, &mut on, name_of(o)).changed() {
                         if on {
                             state.answers.insert(o.id.clone());
                         } else {
@@ -517,7 +517,7 @@ fn body(ui: &mut egui::Ui, state: &mut ConvertDialogState, slide: &Slide) {
                     }
                     if on {
                         let mut right = state.correct.contains(&o.id);
-                        if ui.checkbox(&mut right, tl!("Correct")).changed() {
+                        if crate::widgets::checkbox(ui, &mut right, tl!("Correct")).changed() {
                             if right {
                                 state.correct.insert(o.id.clone());
                                 if state.kind == ConvertKind::PickOne {
@@ -554,7 +554,7 @@ fn body(ui: &mut egui::Ui, state: &mut ConvertDialogState, slide: &Slide) {
             }) {
                 ui.horizontal(|ui| {
                     let mut on = state.drag.contains_key(&o.id);
-                    if ui.checkbox(&mut on, name_of(o)).changed() {
+                    if crate::widgets::checkbox(ui, &mut on, name_of(o)).changed() {
                         if on {
                             state.drag.insert(o.id.clone(), None);
                             state.extra_targets.remove(&o.id);
@@ -603,7 +603,7 @@ fn body(ui: &mut egui::Ui, state: &mut ConvertDialogState, slide: &Slide) {
                     continue;
                 }
                 let mut on = state.extra_targets.contains(&o.id);
-                if ui.checkbox(&mut on, name_of(o)).changed() {
+                if crate::widgets::checkbox(ui, &mut on, name_of(o)).changed() {
                     if on {
                         state.extra_targets.insert(o.id.clone());
                     } else {
@@ -641,12 +641,17 @@ fn body(ui: &mut egui::Ui, state: &mut ConvertDialogState, slide: &Slide) {
                     object_combo(ui, "convert_input", &mut state.input, &inputs, None);
                 });
                 ui.label(tl!("Accepted answers, one per line:"));
-                ui.add(
+                crate::widgets::text_field(
+                    ui,
                     egui::TextEdit::multiline(&mut state.accepted)
                         .desired_rows(3)
                         .desired_width(f32::INFINITY),
                 );
-                ui.checkbox(&mut state.case_sensitive, tl!("Match upper and lower case"));
+                crate::widgets::checkbox(
+                    ui,
+                    &mut state.case_sensitive,
+                    tl!("Match upper and lower case"),
+                );
             }
         }
         ConvertKind::Custom => {
@@ -656,7 +661,8 @@ fn body(ui: &mut egui::Ui, state: &mut ConvertDialogState, slide: &Slide) {
         }
     }
     ui.separator();
-    ui.checkbox(
+    crate::widgets::checkbox(
+        ui,
         &mut state.feedback,
         tl!("Add Correct and Incorrect feedback layers"),
     );

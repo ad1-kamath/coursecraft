@@ -42,8 +42,7 @@ pub fn show_tracking_controls(
 
             // Slides viewed
             let mut slides_enabled = next_tracking.slides_viewed.is_some();
-            if ui
-                .checkbox(&mut slides_enabled, tl!("Slides viewed"))
+            if crate::widgets::checkbox(ui, &mut slides_enabled, tl!("Slides viewed"))
                 .changed()
             {
                 next_tracking.slides_viewed = if slides_enabled {
@@ -59,7 +58,7 @@ pub fn show_tracking_controls(
                         tl!("All slides ({total})"),
                         &[("total", &total.to_string())],
                     );
-                    if ui.radio(is_all, all_label).clicked() {
+                    if crate::widgets::radio(ui, is_all, all_label).clicked() {
                         next_tracking.slides_viewed = Some(SlidesViewedTracking::All);
                     }
 
@@ -71,7 +70,7 @@ pub fn show_tracking_controls(
                     };
                     let is_at_least = matches!(sv, SlidesViewedTracking::AtLeast { .. });
                     ui.horizontal(|ui| {
-                        if ui.radio(is_at_least, tl!("At least")).clicked() {
+                        if crate::widgets::radio(ui, is_at_least, tl!("At least")).clicked() {
                             next_tracking.slides_viewed =
                                 Some(SlidesViewedTracking::AtLeast { count });
                         }
@@ -107,7 +106,7 @@ pub fn show_tracking_controls(
 
             // Quiz result
             let mut quiz_enabled = next_tracking.quiz.is_some();
-            if ui.checkbox(&mut quiz_enabled, tl!("Quiz result")).changed() {
+            if crate::widgets::checkbox(ui, &mut quiz_enabled, tl!("Quiz result")).changed() {
                 next_tracking.quiz = if quiz_enabled {
                     let first_slide = results_slides.first().map(|(id, _)| id.clone());
                     Some(QuizTracking { slide: first_slide })

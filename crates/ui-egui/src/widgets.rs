@@ -233,9 +233,162 @@ pub(crate) fn wrapping_checkbox(ui: &mut Ui, checked: &mut bool, text: &str) -> 
             None
         };
         let label = fixed_text.as_deref().unwrap_or(text);
-        ui.add(egui::Checkbox::new(checked, label))
+        checkbox(ui, checked, label)
     })
     .inner
+}
+
+/// Run `f` with `widgets.inactive.bg_stroke` temporarily set to the resting
+/// 3:1 control outline, then restore the previous stroke without `ui.scope`
+/// so widget IDs, focus, tab order, and layout are unchanged.
+fn with_control_border<R>(ui: &mut Ui, f: impl FnOnce(&mut Ui) -> R) -> R {
+    let mode = coursecraft_render::theme_mode(ui.ctx());
+    let prev = ui.visuals_mut().widgets.inactive.bg_stroke;
+    ui.visuals_mut().widgets.inactive.bg_stroke =
+        egui::Stroke::new(1.0, coursecraft_render::design::control_border(mode));
+    let out = f(ui);
+    ui.visuals_mut().widgets.inactive.bg_stroke = prev;
+    out
+}
+
+/// Check box with the resting 3:1 control outline.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "CourseCraft control-outline helper"
+)]
+pub(crate) fn checkbox<'a>(
+    ui: &mut Ui,
+    checked: &'a mut bool,
+    atoms: impl egui::IntoAtoms<'a>,
+) -> Response {
+    with_control_border(ui, |ui| ui.add(egui::Checkbox::new(checked, atoms)))
+}
+
+/// Check box that can be disabled, with the resting 3:1 control outline when enabled.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "CourseCraft control-outline helper"
+)]
+pub(crate) fn checkbox_enabled<'a>(
+    ui: &mut Ui,
+    enabled: bool,
+    checked: &'a mut bool,
+    atoms: impl egui::IntoAtoms<'a>,
+    disabled_reason: &str,
+) -> Response {
+    with_control_border(ui, |ui| {
+        ui.add_enabled(enabled, egui::Checkbox::new(checked, atoms))
+            .on_disabled_hover_text(disabled_reason)
+    })
+}
+
+/// Check box with an indeterminate (mixed) state and the resting 3:1 control outline.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "CourseCraft control-outline helper"
+)]
+pub(crate) fn checkbox_indeterminate<'a>(
+    ui: &mut Ui,
+    checked: &'a mut bool,
+    atoms: impl egui::IntoAtoms<'a>,
+    indeterminate: bool,
+) -> Response {
+    with_control_border(ui, |ui| {
+        ui.add(egui::Checkbox::new(checked, atoms).indeterminate(indeterminate))
+    })
+}
+
+/// Radio button with the resting 3:1 control outline.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "CourseCraft control-outline helper"
+)]
+pub(crate) fn radio<'a>(ui: &mut Ui, selected: bool, atoms: impl egui::IntoAtoms<'a>) -> Response {
+    with_control_border(ui, |ui| ui.add(egui::RadioButton::new(selected, atoms)))
+}
+
+/// Radio button that can be disabled, with the resting 3:1 control outline when enabled.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "CourseCraft control-outline helper"
+)]
+pub(crate) fn radio_enabled<'a>(
+    ui: &mut Ui,
+    enabled: bool,
+    selected: bool,
+    atoms: impl egui::IntoAtoms<'a>,
+    disabled_reason: &str,
+) -> Response {
+    with_control_border(ui, |ui| {
+        ui.add_enabled(enabled, egui::RadioButton::new(selected, atoms))
+            .on_disabled_hover_text(disabled_reason)
+    })
+}
+
+/// Radio value selector with the resting 3:1 control outline.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "CourseCraft control-outline helper"
+)]
+pub(crate) fn radio_value<Value: PartialEq>(
+    ui: &mut Ui,
+    current_value: &mut Value,
+    selected_value: Value,
+    text: impl Into<egui::WidgetText>,
+) -> Response {
+    with_control_border(ui, |ui| ui.radio_value(current_value, selected_value, text))
+}
+
+/// Text field with the resting 3:1 control outline.
+pub(crate) fn text_field(ui: &mut Ui, edit: egui::TextEdit<'_>) -> Response {
+    with_control_border(ui, |ui| ui.add(edit))
+}
+
+/// Sized text field (`ui.add_sized` equivalent) with the resting 3:1 control outline.
+pub(crate) fn text_field_sized(
+    ui: &mut Ui,
+    size: impl Into<egui::Vec2>,
+    edit: egui::TextEdit<'_>,
+) -> Response {
+    with_control_border(ui, |ui| ui.add_sized(size, edit))
+}
+
+/// Enabled/disabled text field (`ui.add_enabled` equivalent) with the resting 3:1 control outline.
+pub(crate) fn text_field_enabled(
+    ui: &mut Ui,
+    enabled: bool,
+    edit: egui::TextEdit<'_>,
+    disabled_reason: &str,
+) -> Response {
+    with_control_border(ui, |ui| {
+        ui.add_enabled(enabled, edit)
+            .on_disabled_hover_text(disabled_reason)
+    })
+}
+
+/// Text field rendered via `TextEdit::show` with the resting 3:1 control outline.
+pub(crate) fn text_field_show(
+    ui: &mut Ui,
+    edit: egui::TextEdit<'_>,
+) -> egui::text_edit::TextEditOutput {
+    with_control_border(ui, |ui| edit.show(ui))
+}
+
+/// Frameless / custom-framed sized text field (`ui.add_sized` without changing `inactive.bg_stroke`).
+pub(crate) fn text_field_bare_sized(
+    ui: &mut Ui,
+    size: impl Into<egui::Vec2>,
+    edit: egui::TextEdit<'_>,
+) -> Response {
+    ui.add_sized(size, edit)
+}
+
+/// Frameless / custom-framed text field rendered via `TextEdit::show`.
+pub(crate) fn text_field_bare_show(
+    ui: &mut Ui,
+    edit: egui::TextEdit<'_>,
+) -> egui::text_edit::TextEditOutput {
+    edit.show(ui)
 }
 
 /// Paint the keyboard focus ring: a 2 px `accent_text` line 1 px outside `rect`.
@@ -1135,6 +1288,494 @@ mod tests {
                 .iter()
                 .any(|n| n.role == egui::accesskit::Role::ProgressIndicator),
             "spinner must emit an AccessKit ProgressIndicator node"
+        );
+    }
+
+    fn collect_shapes_flat<'a>(shape: &'a egui::Shape, out: &mut Vec<&'a egui::Shape>) {
+        match shape {
+            egui::Shape::Vec(v) => {
+                for s in v {
+                    collect_shapes_flat(s, out);
+                }
+            }
+            other => out.push(other),
+        }
+    }
+
+    fn rects_close(a: Rect, b: Rect, tol: f32) -> bool {
+        (a.min.x - b.min.x).abs() <= tol
+            && (a.min.y - b.min.y).abs() <= tol
+            && (a.max.x - b.max.x).abs() <= tol
+            && (a.max.y - b.max.y).abs() <= tol
+    }
+
+    fn is_control_stroke(stroke: egui::Stroke, border: Color32) -> bool {
+        stroke.width > 0.0 && (stroke.width - 1.0).abs() < 0.05 && stroke.color == border
+    }
+
+    #[test]
+    fn m111_f7_control_helpers_outline_and_restore() {
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            let ctx = Context::default();
+            ctx.enable_accesskit();
+            ctx.set_pixels_per_point(1.0);
+            coursecraft_render::apply_style(&ctx, mode);
+            let p = coursecraft_render::Palette::for_mode(mode);
+            let border = coursecraft_render::design::control_border(mode);
+            let raw = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(480.0, 520.0))),
+                ..Default::default()
+            };
+            let mut single = "Welcome".to_owned();
+            let mut multi = "Line 1\nLine 2".to_owned();
+            let mut cb = false;
+            let mut cb_dis = false;
+            let mut rb = 1;
+            let mut tab = 0;
+            let mut num = 5.0_f64;
+            let mut out = egui::FullOutput::default();
+            for _ in 0..3 {
+                out.textures_delta.clear();
+                out = ctx.run_ui(raw.clone(), |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        let _ = checkbox(ui, &mut cb, "Unchecked");
+                        assert_eq!(
+                            ui.visuals().widgets.inactive.bg_stroke,
+                            egui::Stroke::NONE,
+                            "checkbox must restore inactive.bg_stroke"
+                        );
+                        let _ = checkbox_enabled(ui, false, &mut cb_dis, "Disabled", "Disabled");
+                        assert_eq!(
+                            ui.visuals().widgets.inactive.bg_stroke,
+                            egui::Stroke::NONE,
+                            "checkbox_enabled must restore inactive.bg_stroke"
+                        );
+                        let _ = radio_value(ui, &mut rb, 0, "Unselected");
+                        assert_eq!(
+                            ui.visuals().widgets.inactive.bg_stroke,
+                            egui::Stroke::NONE,
+                            "radio_value must restore inactive.bg_stroke"
+                        );
+                        let _ = text_field_sized(
+                            ui,
+                            [160.0, coursecraft_render::CONTROL_COMPACT],
+                            egui::TextEdit::singleline(&mut single)
+                                .align(egui::Align2::LEFT_CENTER),
+                        );
+                        assert_eq!(
+                            ui.visuals().widgets.inactive.bg_stroke,
+                            egui::Stroke::NONE,
+                            "text_field_sized must restore inactive.bg_stroke"
+                        );
+                        let _ =
+                            text_field(ui, egui::TextEdit::multiline(&mut multi).desired_rows(3));
+                        assert_eq!(
+                            ui.visuals().widgets.inactive.bg_stroke,
+                            egui::Stroke::NONE,
+                            "text_field must restore inactive.bg_stroke"
+                        );
+                        let _ = ui.button("Plain button");
+                        let _ = ui.selectable_value(&mut tab, 0, "Selected tab");
+                        let _ = ui.add(egui::DragValue::new(&mut num));
+                        egui::ComboBox::from_id_salt("combo")
+                            .selected_text("Choice")
+                            .show_ui(ui, |_| {});
+                        egui::Frame::new()
+                            .fill(p.raised)
+                            .stroke(egui::Stroke::new(1.0, p.border_strong))
+                            .inner_margin(egui::Margin::same(6))
+                            .show(ui, |ui| {
+                                ui.label("Card");
+                            });
+                    });
+                });
+            }
+            out.textures_delta.clear();
+
+            let mut shapes = Vec::new();
+            for cs in &out.shapes {
+                collect_shapes_flat(&cs.shape, &mut shapes);
+            }
+            let update = out
+                .platform_output
+                .accesskit_update
+                .as_ref()
+                .expect("accesskit update");
+            let mut cb_rect = None;
+            let mut cb_dis_rect = None;
+            let mut rb_rect = None;
+            let mut ti_rects = Vec::new();
+            let mut other_rects = Vec::new();
+            for (_, n) in &update.nodes {
+                let Some(r) = n.bounds() else { continue };
+                let rect = Rect::from_min_max(
+                    egui::pos2(r.x0 as f32, r.y0 as f32),
+                    egui::pos2(r.x1 as f32, r.y1 as f32),
+                );
+                match n.role() {
+                    egui::Role::CheckBox if n.is_disabled() => cb_dis_rect = Some(rect),
+                    egui::Role::CheckBox => cb_rect = Some(rect),
+                    egui::Role::RadioButton => rb_rect = Some(rect),
+                    egui::Role::TextInput | egui::Role::MultilineTextInput => ti_rects.push(rect),
+                    egui::Role::Button
+                    | egui::Role::ComboBox
+                    | egui::Role::SpinButton
+                    | egui::Role::Tab => other_rects.push((n.role(), rect)),
+                    _ => {}
+                }
+            }
+            let cb_r = cb_rect.expect("enabled checkbox");
+            let cb_dis_r = cb_dis_rect.expect("disabled checkbox");
+            let rb_r = rb_rect.expect("radio button");
+            assert_eq!(ti_rects.len(), 2);
+
+            let has_cb = shapes.iter().any(|s| match s {
+                egui::Shape::Rect(r) => {
+                    cb_r.expand(2.0).contains_rect(r.rect)
+                        && (r.rect.width() - r.rect.height()).abs() <= 1.5
+                        && is_control_stroke(r.stroke, border)
+                        && coursecraft_render::contrast_ratio(r.stroke.color, p.panel) >= 3.0
+                }
+                _ => false,
+            });
+            assert!(has_cb, "{mode:?}: enabled checkbox missing 3:1 outline");
+
+            // Disabled checkbox uses noninteractive border, not resting control_border.
+            let disabled_uses_control = shapes.iter().any(|s| match s {
+                egui::Shape::Rect(r) => {
+                    cb_dis_r.expand(2.0).contains_rect(r.rect)
+                        && (r.rect.width() - r.rect.height()).abs() <= 1.5
+                        && is_control_stroke(r.stroke, border)
+                }
+                _ => false,
+            });
+            assert!(
+                !disabled_uses_control,
+                "{mode:?}: disabled checkbox must keep noninteractive border"
+            );
+
+            let has_rb = shapes.iter().any(|s| match s {
+                egui::Shape::Circle(c) => {
+                    rb_r.expand(2.0).contains(c.center)
+                        && is_control_stroke(c.stroke, border)
+                        && coursecraft_render::contrast_ratio(c.stroke.color, p.panel) >= 3.0
+                }
+                _ => false,
+            });
+            assert!(has_rb, "{mode:?}: radio button missing 3:1 outline");
+
+            for ti in &ti_rects {
+                let has_ti = shapes.iter().any(|s| match s {
+                    egui::Shape::Rect(r) => {
+                        rects_close(r.rect, *ti, 2.0)
+                            && is_control_stroke(r.stroke, border)
+                            && coursecraft_render::contrast_ratio(r.stroke.color, p.panel) >= 3.0
+                    }
+                    _ => false,
+                });
+                assert!(has_ti, "{mode:?}: text field {ti:?} missing 3:1 outline");
+            }
+
+            for (role, rect) in &other_rects {
+                let leaked = shapes.iter().any(|s| match s {
+                    egui::Shape::Rect(r) => {
+                        is_control_stroke(r.stroke, border) && rects_close(r.rect, *rect, 2.0)
+                    }
+                    _ => false,
+                });
+                assert!(
+                    !leaked,
+                    "{mode:?}: {role:?} at {rect:?} must not have control_border"
+                );
+            }
+
+            let has_card_border = shapes.iter().any(|s| match s {
+                egui::Shape::Rect(r) => {
+                    r.fill == p.raised && r.stroke == egui::Stroke::new(1.0, p.border_strong)
+                }
+                _ => false,
+            });
+            assert!(has_card_border, "{mode:?}: card border_strong missing");
+
+            let welcome_ti = ti_rects
+                .iter()
+                .find(|r| (r.height() - coursecraft_render::CONTROL_COMPACT).abs() < 0.5)
+                .expect("singleline field");
+            let welcome_text = shapes
+                .iter()
+                .find_map(|s| match s {
+                    egui::Shape::Text(t) if t.galley.job.text == "Welcome" => Some(t),
+                    _ => None,
+                })
+                .expect("Welcome text shape");
+            let gr = welcome_text
+                .galley
+                .rect
+                .translate(welcome_text.pos.to_vec2());
+            assert!(
+                (gr.center().y - welcome_ti.center().y).abs() <= 1.0,
+                "{mode:?}: Welcome galley cy {:.2} != field cy {:.2}",
+                gr.center().y,
+                welcome_ti.center().y
+            );
+        }
+    }
+
+    /// Strip line/block comments and string literals, replacing their bytes with
+    /// spaces so line numbers stay exact when scanning Rust source.
+    fn strip_comments_and_strings(src: &str) -> String {
+        let bytes = src.as_bytes();
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    out.push(b' ');
+                    i += 1;
+                }
+                continue;
+            }
+            if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+                out.extend_from_slice(b"  ");
+                i += 2;
+                let mut depth = 1usize;
+                while i < bytes.len() && depth > 0 {
+                    if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+                        depth += 1;
+                        out.extend_from_slice(b"  ");
+                        i += 2;
+                    } else if bytes[i] == b'*' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+                        depth -= 1;
+                        out.extend_from_slice(b"  ");
+                        i += 2;
+                    } else {
+                        out.push(if bytes[i] == b'\n' { b'\n' } else { b' ' });
+                        i += 1;
+                    }
+                }
+                continue;
+            }
+            // Raw string r#"..."#
+            if bytes[i] == b'r'
+                && (i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_'))
+            {
+                let mut j = i + 1;
+                let mut hashes = 0usize;
+                while j < bytes.len() && bytes[j] == b'#' {
+                    hashes += 1;
+                    j += 1;
+                }
+                if j < bytes.len() && bytes[j] == b'"' {
+                    out.extend(std::iter::repeat_n(b' ', j + 1 - i));
+                    i = j + 1;
+                    while i < bytes.len() {
+                        if bytes[i] == b'"'
+                            && i + hashes < bytes.len()
+                            && bytes[i + 1..=i + hashes].iter().all(|&b| b == b'#')
+                        {
+                            out.extend(std::iter::repeat_n(b' ', hashes + 1));
+                            i += hashes + 1;
+                            break;
+                        }
+                        out.push(if bytes[i] == b'\n' { b'\n' } else { b' ' });
+                        i += 1;
+                    }
+                    continue;
+                }
+            }
+            if bytes[i] == b'"' {
+                out.push(b' ');
+                i += 1;
+                while i < bytes.len() {
+                    if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                        out.push(b' ');
+                        out.push(if bytes[i + 1] == b'\n' { b'\n' } else { b' ' });
+                        i += 2;
+                        continue;
+                    }
+                    let ch = bytes[i];
+                    out.push(if ch == b'\n' { b'\n' } else { b' ' });
+                    i += 1;
+                    if ch == b'"' {
+                        break;
+                    }
+                }
+                continue;
+            }
+            // Char literal
+            if bytes[i] == b'\'' {
+                if i + 3 < bytes.len() && bytes[i + 1] == b'\\' && bytes[i + 3] == b'\'' {
+                    out.extend_from_slice(b"    ");
+                    i += 4;
+                    continue;
+                }
+                if i + 2 < bytes.len() && bytes[i + 2] == b'\'' {
+                    out.extend_from_slice(b"   ");
+                    i += 3;
+                    continue;
+                }
+            }
+            out.push(bytes[i]);
+            i += 1;
+        }
+        String::from_utf8(out).unwrap_or_default()
+    }
+
+    /// Return 1-based line numbers where a `TextEdit::singleline` or `TextEdit::multiline`
+    /// is passed directly to `ui.add…` (or `.show(`) outside the `widgets.rs` helpers.
+    fn find_raw_text_edit_calls(src: &str) -> Vec<usize> {
+        let cleaned = strip_comments_and_strings(src);
+        let bytes = cleaned.as_bytes();
+        let mut hits = Vec::new();
+        let mut i = 0;
+        while i < bytes.len() {
+            let fn_match: Option<&[u8]> = [
+                b".add_enabled(".as_slice(),
+                b".add_visible(".as_slice(),
+                b".add_sized(".as_slice(),
+                b".add(".as_slice(),
+            ]
+            .into_iter()
+            .find(|pat| bytes[i..].starts_with(pat));
+            if let Some(pat) = fn_match {
+                let open = i + pat.len() - 1;
+                let mut depth = 0usize;
+                let mut j = open;
+                while j < bytes.len() {
+                    if bytes[j] == b'(' {
+                        depth += 1;
+                    } else if bytes[j] == b')' {
+                        depth -= 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    j += 1;
+                }
+                let call = &bytes[open..=j.min(bytes.len().saturating_sub(1))];
+                let contains = |pat: &[u8]| call.windows(pat.len()).any(|w| w == pat);
+                // Ignore calls that already route through our widgets helpers.
+                if (contains(b"TextEdit::singleline(") || contains(b"TextEdit::multiline("))
+                    && !contains(b"text_field(")
+                    && !contains(b"text_field_sized(")
+                    && !contains(b"text_field_enabled(")
+                    && !contains(b"text_field_bare")
+                {
+                    let line = bytes[..i].iter().filter(|&&b| b == b'\n').count() + 1;
+                    hits.push(line);
+                }
+            }
+            if bytes[i..].starts_with(b"TextEdit::singleline(")
+                || bytes[i..].starts_with(b"TextEdit::multiline(")
+            {
+                let mut j = i;
+                let mut depth = 0usize;
+                let mut saw_open = false;
+                while j < bytes.len() {
+                    if bytes[j] == b'(' {
+                        depth += 1;
+                        saw_open = true;
+                    } else if bytes[j] == b')' {
+                        depth -= 1;
+                        if saw_open && depth == 0 {
+                            let mut k = j + 1;
+                            while k < bytes.len() && bytes[k].is_ascii_whitespace() {
+                                k += 1;
+                            }
+                            if bytes[k..].starts_with(b".show(") {
+                                let line = bytes[..i].iter().filter(|&&b| b == b'\n').count() + 1;
+                                hits.push(line);
+                            } else if k < bytes.len() && bytes[k] == b'.' {
+                                // Continue following chained builder methods.
+                                saw_open = false;
+                                j = k + 1;
+                                continue;
+                            }
+                            break;
+                        }
+                    } else if !saw_open && (bytes[j] == b';' || bytes[j] == b',') {
+                        break;
+                    }
+                    j += 1;
+                }
+            }
+            i += 1;
+        }
+        hits
+    }
+
+    fn walk_rs_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk_rs_files(&path, out);
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+                out.push(path);
+            }
+        }
+    }
+
+    #[test]
+    fn m111_f7_no_raw_text_edit_add_outside_helpers() {
+        // Sanity check the scanner on hostile & positive inputs.
+        assert!(find_raw_text_edit_calls(r#"// ui.add(TextEdit::singleline(&mut s))"#).is_empty());
+        assert!(
+            find_raw_text_edit_calls(r#"let x = "ui.add(TextEdit::singleline(&mut s))";"#)
+                .is_empty()
+        );
+        assert_eq!(
+            find_raw_text_edit_calls("ui.add(TextEdit::singleline(&mut s));"),
+            vec![1]
+        );
+        assert_eq!(
+            find_raw_text_edit_calls(
+                "ui\n    .add_sized([10.0, 20.0], egui::TextEdit::multiline(&mut s));"
+            ),
+            vec![2]
+        );
+        assert_eq!(
+            find_raw_text_edit_calls(
+                "TextEdit::singleline(&mut s)\n    .desired_width(50.0)\n    .show(ui);"
+            ),
+            vec![1]
+        );
+        assert!(
+            find_raw_text_edit_calls(
+                "crate::widgets::text_field(ui, TextEdit::singleline(&mut s));"
+            )
+            .is_empty()
+        );
+
+        let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let roots = [
+            manifest.join("src"),
+            manifest.join("../../apps/coursecraft/src"),
+        ];
+        let mut violations = Vec::new();
+        for root in roots {
+            let mut files = Vec::new();
+            walk_rs_files(&root, &mut files);
+            files.sort();
+            for path in files {
+                let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                if name == "widgets.rs" || name == "tests.rs" || name.ends_with("_tests.rs") {
+                    continue;
+                }
+                let Ok(src) = std::fs::read_to_string(&path) else {
+                    continue;
+                };
+                for line in find_raw_text_edit_calls(&src) {
+                    violations.push(format!("{}:{line}", path.display()));
+                }
+            }
+        }
+        assert!(
+            violations.is_empty(),
+            "raw TextEdit:: passed to ui.add… or .show() outside widgets.rs:\n{}",
+            violations.join("\n")
         );
     }
 }

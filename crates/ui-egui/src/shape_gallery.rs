@@ -83,8 +83,10 @@ fn show_shape_gallery_inner(
     let mut output = ShapeGalleryOutput::default();
     ui.set_min_width((GALLERY_WIDTH - 24.0).max(220.0));
     ui.set_max_width(GALLERY_WIDTH);
-    let search = ui.add(
+    let search = crate::widgets::text_field(
+        ui,
         TextEdit::singleline(query)
+            .align(egui::Align2::LEFT_CENTER)
             .hint_text(crate::tl!("Search shapes"))
             .desired_width(f32::INFINITY)
             .id_salt("shape_gallery_search"),

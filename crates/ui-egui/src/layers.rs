@@ -1331,11 +1331,14 @@ fn show_rename_editor(
             .max_rect(edit_rect)
             .layout(crate::i18n::column_layout()),
     );
-    let mut output = TextEdit::singleline(&mut buffer)
-        .id(edit_id)
-        .desired_width(edit_rect.width())
-        .margin(egui::Margin::same(1))
-        .show(&mut child);
+    let mut output = crate::widgets::text_field_show(
+        &mut child,
+        TextEdit::singleline(&mut buffer)
+            .align(egui::Align2::LEFT_CENTER)
+            .id(edit_id)
+            .desired_width(edit_rect.width())
+            .margin(egui::Margin::same(1)),
+    );
     editor.ui.layers.rename_edit_rect = Some(output.response.rect);
 
     if rename.just_entered {
@@ -1584,114 +1587,117 @@ fn show_footer(
     };
     let _ = short_add_w;
 
-    let draw_row = |editor: &mut Editor,
-                    footer: &mut Ui,
-                    actions: &mut Vec<(&'static str, Json)>| {
-        if crate::i18n::is_rtl() {
-            footer.spacing_mut().item_spacing.x = 0.0;
-            footer.add_space(4.0);
-        }
-        footer.spacing_mut().item_spacing.x = item_gap;
-
-        let mut add = crate::quiet_button(footer, add_label, crate::QuietTone::Accent, true);
-        if narrow {
-            add = add.on_hover_text(crate::tl!("New layer"));
-        }
-        editor.ui.layers.add_button_rect = Some(add.rect);
-        if add.clicked() {
-            actions.push(("layer.add", serde_json::json!({ "slide": slide_id })));
-        }
-
-        let selected_ids = editor
-            .session
-            .course
-            .slide(slide_id)
-            .map(|slide| {
-                editor
-                    .ui
-                    .layers
-                    .selected_layer_ids_in_authored_order(slide, selected_layer)
-            })
-            .unwrap_or_default();
-        let has_selection = !selected_ids.is_empty();
-
-        let duplicate = crate::widgets::icon_button_enabled(
-            footer,
-            coursecraft_render::Icon::Copy,
-            has_selection,
-            if has_selection {
-                "Duplicate layer"
-            } else {
-                "Select a layer to duplicate"
-            },
-        );
-        editor.ui.layers.duplicate_button_rect = Some(duplicate.rect);
-        if duplicate.clicked() {
-            if selected_ids.len() > 1 {
-                let steps: Vec<(String, Json)> = selected_ids
-                    .iter()
-                    .map(|id| {
-                        (
-                            "layer.duplicate".to_owned(),
-                            serde_json::json!({ "slide": slide_id, "layer": id }),
-                        )
-                    })
-                    .collect();
-                editor.run_batch(&steps);
-            } else if let Some(layer_id) = selected_ids.first() {
-                actions.push((
-                    "layer.duplicate",
-                    serde_json::json!({ "slide": slide_id, "layer": layer_id }),
-                ));
+    let draw_row =
+        |editor: &mut Editor, footer: &mut Ui, actions: &mut Vec<(&'static str, Json)>| {
+            if crate::i18n::is_rtl() {
+                footer.spacing_mut().item_spacing.x = 0.0;
+                footer.add_space(4.0);
             }
-        }
+            footer.spacing_mut().item_spacing.x = item_gap;
 
-        let delete = crate::widgets::icon_button_danger(
-            footer,
-            coursecraft_render::Icon::Trash,
-            has_selection,
-            if has_selection {
-                "Delete layer"
-            } else {
-                "Select a layer to delete"
-            },
-        );
-        editor.ui.layers.delete_button_rect = Some(delete.rect);
-        if delete.clicked() {
-            if selected_ids.len() > 1 {
-                delete_layers_batch(editor, slide_id, &selected_ids);
-            } else if let Some(layer_id) = selected_ids.first() {
-                actions.push((
-                    "layer.delete",
-                    serde_json::json!({ "slide": slide_id, "layer": layer_id }),
-                ));
+            let mut add = crate::quiet_button(footer, add_label, crate::QuietTone::Accent, true);
+            if narrow {
+                add = add.on_hover_text(crate::tl!("New layer"));
             }
-        }
+            editor.ui.layers.add_button_rect = Some(add.rect);
+            if add.clicked() {
+                actions.push(("layer.add", serde_json::json!({ "slide": slide_id })));
+            }
 
-        let settings = crate::widgets::icon_button_enabled(
-            footer,
-            coursecraft_render::Icon::Gear,
-            has_selection,
-            if has_selection {
-                crate::tl!("Layer settings")
-            } else {
-                crate::tl!("Select a layer for settings")
-            },
-        );
-        editor.ui.layers.settings_button_rect = Some(settings.rect);
-        if settings.clicked() && has_selection {
-            open_multi_layer_settings(editor, slide_id, &selected_ids);
-        }
+            let selected_ids = editor
+                .session
+                .course
+                .slide(slide_id)
+                .map(|slide| {
+                    editor
+                        .ui
+                        .layers
+                        .selected_layer_ids_in_authored_order(slide, selected_layer)
+                })
+                .unwrap_or_default();
+            let has_selection = !selected_ids.is_empty();
 
-        if !two_rows {
-            footer.with_layout(crate::i18n::trailing_layout(), |ui| {
-                ui.add_space(coursecraft_render::SPACE_MD);
-                let dim = ui.checkbox(&mut editor.ui.layers.dim_other_layers, crate::tl!("Dim"));
-                editor.ui.layers.dim_rect = Some(dim.rect);
-                dim.on_hover_text(crate::tl!("Dim everything except the focused layer"));
-            });
-        }
-    };
+            let duplicate = crate::widgets::icon_button_enabled(
+                footer,
+                coursecraft_render::Icon::Copy,
+                has_selection,
+                if has_selection {
+                    "Duplicate layer"
+                } else {
+                    "Select a layer to duplicate"
+                },
+            );
+            editor.ui.layers.duplicate_button_rect = Some(duplicate.rect);
+            if duplicate.clicked() {
+                if selected_ids.len() > 1 {
+                    let steps: Vec<(String, Json)> = selected_ids
+                        .iter()
+                        .map(|id| {
+                            (
+                                "layer.duplicate".to_owned(),
+                                serde_json::json!({ "slide": slide_id, "layer": id }),
+                            )
+                        })
+                        .collect();
+                    editor.run_batch(&steps);
+                } else if let Some(layer_id) = selected_ids.first() {
+                    actions.push((
+                        "layer.duplicate",
+                        serde_json::json!({ "slide": slide_id, "layer": layer_id }),
+                    ));
+                }
+            }
+
+            let delete = crate::widgets::icon_button_danger(
+                footer,
+                coursecraft_render::Icon::Trash,
+                has_selection,
+                if has_selection {
+                    "Delete layer"
+                } else {
+                    "Select a layer to delete"
+                },
+            );
+            editor.ui.layers.delete_button_rect = Some(delete.rect);
+            if delete.clicked() {
+                if selected_ids.len() > 1 {
+                    delete_layers_batch(editor, slide_id, &selected_ids);
+                } else if let Some(layer_id) = selected_ids.first() {
+                    actions.push((
+                        "layer.delete",
+                        serde_json::json!({ "slide": slide_id, "layer": layer_id }),
+                    ));
+                }
+            }
+
+            let settings = crate::widgets::icon_button_enabled(
+                footer,
+                coursecraft_render::Icon::Gear,
+                has_selection,
+                if has_selection {
+                    crate::tl!("Layer settings")
+                } else {
+                    crate::tl!("Select a layer for settings")
+                },
+            );
+            editor.ui.layers.settings_button_rect = Some(settings.rect);
+            if settings.clicked() && has_selection {
+                open_multi_layer_settings(editor, slide_id, &selected_ids);
+            }
+
+            if !two_rows {
+                footer.with_layout(crate::i18n::trailing_layout(), |ui| {
+                    ui.add_space(coursecraft_render::SPACE_MD);
+                    let dim = crate::widgets::checkbox(
+                        ui,
+                        &mut editor.ui.layers.dim_other_layers,
+                        crate::tl!("Dim"),
+                    );
+                    editor.ui.layers.dim_rect = Some(dim.rect);
+                    dim.on_hover_text(crate::tl!("Dim everything except the focused layer"));
+                });
+            }
+        };
 
     if two_rows {
         crate::i18n::column(ui, |ui| {
@@ -1937,7 +1943,7 @@ fn multi_checkbox(
     label: &str,
 ) -> egui::Response {
     let mut checked = if *mixed { false } else { *value };
-    let resp = ui.add(egui::Checkbox::new(&mut checked, label).indeterminate(*mixed));
+    let resp = crate::widgets::checkbox_indeterminate(ui, &mut checked, label, *mixed);
     if resp.clicked() {
         if *mixed {
             *mixed = false;
@@ -2027,28 +2033,27 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
             form.row(ui, crate::tl!("Name"), |ui, width| {
                 if is_multi {
                     let mut empty_name = String::new();
-                    let name = ui
-                        .add_enabled(
-                            false,
-                            TextEdit::singleline(&mut empty_name)
-                                .desired_width(width)
-                                .hint_text(crate::tl!("Multiple layers")),
-                        )
-                        .on_disabled_hover_text(crate::tl!("Select one layer to rename it"));
+                    let name = crate::widgets::text_field_enabled(
+                        ui,
+                        false,
+                        TextEdit::singleline(&mut empty_name)
+                            .align(egui::Align2::LEFT_CENTER)
+                            .desired_width(width)
+                            .hint_text(crate::tl!("Multiple layers")),
+                        crate::tl!("Select one layer to rename it"),
+                    );
                     state.name_rect = Some(name.rect);
                 } else {
-                    let name = ui.add(TextEdit::singleline(&mut state.name).desired_width(width));
+                    let name = crate::widgets::text_field(ui, TextEdit::singleline(&mut state.name).align(egui::Align2::LEFT_CENTER).desired_width(width));
                     state.name_rect = Some(name.rect);
                 }
             });
 
             form.row(ui, crate::tl!("Duration"), |ui, width| {
                 if is_multi {
-                    let duration = ui.add(
-                        TextEdit::singleline(&mut state.multi_duration_text)
+                    let duration = crate::widgets::text_field(ui, TextEdit::singleline(&mut state.multi_duration_text).align(egui::Align2::LEFT_CENTER)
                             .desired_width(width)
-                            .hint_text(crate::tl!("Mixed")),
-                    );
+                            .hint_text(crate::tl!("Mixed")));
                     state.duration_rect = Some(duration.rect);
                     if duration.changed() {
                         state.multi_duration_mixed = false;
@@ -2157,7 +2162,7 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                     crate::tl!("Hide other layers"),
                 )
             } else {
-                ui.checkbox(&mut state.hide_other_layers, crate::tl!("Hide other layers"))
+                crate::widgets::checkbox(ui, &mut state.hide_other_layers, crate::tl!("Hide other layers"))
             };
             state.hide_other_rect = Some(hide.rect);
             let hide_base = if is_multi {
@@ -2169,7 +2174,7 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                     crate::tl!("Hide objects on the base layer"),
                 )
             } else {
-                ui.checkbox(
+                crate::widgets::checkbox(ui,
                     &mut state.hide_base_objects,
                     crate::tl!("Hide objects on the base layer"),
                 )
@@ -2177,22 +2182,21 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
             state.hide_base_rect = Some(hide_base.rect);
             if is_dialog {
                 let mut implied = true;
-                let pause = ui
-                    .add_enabled(
-                        false,
-                        egui::Checkbox::new(&mut implied, crate::tl!("Pause the base timeline")),
-                    )
-                    .on_disabled_hover_text(crate::tl!("Always on for a dialog layer"));
+                let pause = crate::widgets::checkbox_enabled(
+                    ui,
+                    false,
+                    &mut implied,
+                    crate::tl!("Pause the base timeline"),
+                    crate::tl!("Always on for a dialog layer"),
+                );
                 state.pause_base_rect = Some(pause.rect);
-                let prevent = ui
-                    .add_enabled(
-                        false,
-                        egui::Checkbox::new(
-                            &mut implied,
-                            crate::tl!("Block clicks on the base layer"),
-                        ),
-                    )
-                    .on_disabled_hover_text(crate::tl!("Always on for a dialog layer"));
+                let prevent = crate::widgets::checkbox_enabled(
+                    ui,
+                    false,
+                    &mut implied,
+                    crate::tl!("Block clicks on the base layer"),
+                    crate::tl!("Always on for a dialog layer"),
+                );
                 state.prevent_clicks_rect = Some(prevent.rect);
             } else if is_multi {
                 let pause = multi_checkbox(
@@ -2212,12 +2216,12 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                 );
                 state.prevent_clicks_rect = Some(prevent.rect);
             } else {
-                let pause = ui.checkbox(
+                let pause = crate::widgets::checkbox(ui,
                     &mut state.pause_base_timeline,
                     crate::tl!("Pause the base timeline"),
                 );
                 state.pause_base_rect = Some(pause.rect);
-                let prevent = ui.checkbox(
+                let prevent = crate::widgets::checkbox(ui,
                     &mut state.prevent_base_clicks,
                     crate::tl!("Block clicks on the base layer"),
                 );
@@ -2240,7 +2244,7 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                     crate::tl!("Hide this layer"),
                 )
             } else {
-                ui.checkbox(&mut state.hide_when_timeline_ends, crate::tl!("Hide this layer"))
+                crate::widgets::checkbox(ui, &mut state.hide_when_timeline_ends, crate::tl!("Hide this layer"))
             };
             state.hide_when_ends_rect = Some(ends.rect);
 

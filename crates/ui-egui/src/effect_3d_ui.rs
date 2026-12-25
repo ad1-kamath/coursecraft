@@ -56,7 +56,7 @@ pub(crate) fn menus(ui: &mut Ui, current: Option<&Effect3d>, apply: &mut dyn FnM
     let now = current.cloned().unwrap_or_default();
     ui.menu_button(tl!("3-D Rotation"), |ui| {
         let flat = now.rot_x == 0.0 && now.rot_y == 0.0;
-        if ui.radio(flat, tl!("No 3-D Rotation")).clicked() {
+        if crate::widgets::radio(ui, flat, tl!("No 3-D Rotation")).clicked() {
             let next = Effect3d {
                 rot_x: 0.0,
                 rot_y: 0.0,
@@ -70,7 +70,7 @@ pub(crate) fn menus(ui: &mut Ui, current: Option<&Effect3d>, apply: &mut dyn FnM
             let on = (now.rot_x - rot_x).abs() < 0.01
                 && (now.rot_y - rot_y).abs() < 0.01
                 && (now.perspective - perspective).abs() < 0.01;
-            if ui.radio(on, tl!(name)).clicked() {
+            if crate::widgets::radio(ui, on, tl!(name)).clicked() {
                 let next = Effect3d {
                     rot_x,
                     rot_y,
@@ -83,7 +83,7 @@ pub(crate) fn menus(ui: &mut Ui, current: Option<&Effect3d>, apply: &mut dyn FnM
         }
     });
     ui.menu_button(tl!("Bevel"), |ui| {
-        if ui.radio(now.bevel.is_none(), tl!("No Bevel")).clicked() {
+        if crate::widgets::radio(ui, now.bevel.is_none(), tl!("No Bevel")).clicked() {
             let next = Effect3d {
                 bevel: None,
                 ..now.clone()
@@ -97,7 +97,7 @@ pub(crate) fn menus(ui: &mut Ui, current: Option<&Effect3d>, apply: &mut dyn FnM
                     && (b.width - width).abs() < 0.01
                     && (b.height - height).abs() < 0.01
             });
-            if ui.radio(on, tl!(name)).clicked() {
+            if crate::widgets::radio(ui, on, tl!(name)).clicked() {
                 let next = Effect3d {
                     bevel: Some(Bevel {
                         profile,
@@ -112,7 +112,7 @@ pub(crate) fn menus(ui: &mut Ui, current: Option<&Effect3d>, apply: &mut dyn FnM
         }
     });
     ui.menu_button(tl!("Depth"), |ui| {
-        if ui.radio(now.depth == 0.0, tl!("No Depth")).clicked() {
+        if crate::widgets::radio(ui, now.depth == 0.0, tl!("No Depth")).clicked() {
             let next = Effect3d {
                 depth: 0.0,
                 ..now.clone()
@@ -121,10 +121,7 @@ pub(crate) fn menus(ui: &mut Ui, current: Option<&Effect3d>, apply: &mut dyn FnM
             ui.close();
         }
         for (name, depth) in DEPTHS {
-            if ui
-                .radio((now.depth - depth).abs() < 0.01, tl!(name))
-                .clicked()
-            {
+            if crate::widgets::radio(ui, (now.depth - depth).abs() < 0.01, tl!(name)).clicked() {
                 let next = Effect3d {
                     depth,
                     ..now.clone()

@@ -169,9 +169,12 @@ pub(super) fn show_image_properties(
     ui.add_enabled_ui(state_ctx.is_none(), |ui| {
         inspector_row(ui, "Alt", |ui| {
             let rem_w = (ui.available_width() - 76.0).max(30.0);
-            let r = ui.add_sized(
+            let r = crate::widgets::text_field_sized(
+                ui,
                 [rem_w, coursecraft_render::CONTROL_COMPACT],
-                TextEdit::singleline(&mut props.image_alt).id_salt("prop_image_alt"),
+                TextEdit::singleline(&mut props.image_alt)
+                    .align(egui::Align2::LEFT_CENTER)
+                    .id_salt("prop_image_alt"),
             );
             if ui.button(tl!("Suggest")).clicked() {
                 *suggest_alt_requested = true;
@@ -570,9 +573,11 @@ pub(crate) fn show_media_trim_row(
     let mut commit = false;
     inspector_row(ui, "Trim start", |ui| {
         let rem_w = ui.available_width().max(30.0);
-        let start = ui.add_sized(
+        let start = crate::widgets::text_field_sized(
+            ui,
             [rem_w, coursecraft_render::CONTROL_COMPACT],
             TextEdit::singleline(&mut props.media_trim_start)
+                .align(egui::Align2::LEFT_CENTER)
                 .id_salt("prop_media_trim_start")
                 .hint_text("0:00.0"),
         );
@@ -581,9 +586,11 @@ pub(crate) fn show_media_trim_row(
     });
     inspector_row(ui, "Trim end", |ui| {
         let rem_w = ui.available_width().max(30.0);
-        let end = ui.add_sized(
+        let end = crate::widgets::text_field_sized(
+            ui,
             [rem_w, coursecraft_render::CONTROL_COMPACT],
             TextEdit::singleline(&mut props.media_trim_end)
+                .align(egui::Align2::LEFT_CENTER)
                 .id_salt("prop_media_trim_end")
                 .hint_text(tl!("end")),
         );
@@ -686,16 +693,20 @@ pub(crate) fn show_media_cuts_row(
             let mut commit = false;
             ui.horizontal(|ui| {
                 let field_w = ((ui.available_width() - 76.0) / 2.0).max(44.0);
-                let start = ui.add_sized(
+                let start = crate::widgets::text_field_sized(
+                    ui,
                     [field_w, coursecraft_render::CONTROL_COMPACT],
                     TextEdit::singleline(&mut edit.0)
+                        .align(egui::Align2::LEFT_CENTER)
                         .id_salt(("prop_media_cut_start", i))
                         .hint_text("0:00.0"),
                 );
                 commit |= is_committed(&start, ui);
-                let end = ui.add_sized(
+                let end = crate::widgets::text_field_sized(
+                    ui,
                     [field_w, coursecraft_render::CONTROL_COMPACT],
                     TextEdit::singleline(&mut edit.1)
+                        .align(egui::Align2::LEFT_CENTER)
                         .id_salt(("prop_media_cut_end", i))
                         .hint_text("0:00.0"),
                 );
@@ -984,7 +995,7 @@ pub(crate) fn show_audio_loop_row(
 ) {
     inspector_row(ui, "Loop", |ui| {
         let mut value = loop_playback;
-        if ui.checkbox(&mut value, "").changed() {
+        if crate::widgets::checkbox(ui, &mut value, "").changed() {
             actions.push((
                 "object.set_media",
                 serde_json::json!({

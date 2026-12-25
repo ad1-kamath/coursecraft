@@ -4528,12 +4528,13 @@ fn more_panels_menu(editor: &mut Editor, ui: &mut Ui) {
             let mut open = crate::panels::is_shown(editor, panel);
             let usable =
                 docked || family.floats_undocked() || panel == crate::dock::Panel::Comments;
-            let resp = ui.add_enabled(usable, egui::Checkbox::new(&mut open, tl!(panel.label())));
-            let resp = if usable {
-                resp
-            } else {
-                resp.on_disabled_hover_text(tl!("Turn on Docked Panels first"))
-            };
+            let resp = crate::widgets::checkbox_enabled(
+                ui,
+                usable,
+                &mut open,
+                tl!(panel.label()),
+                tl!("Turn on Docked Panels first"),
+            );
             if resp.changed() {
                 toggle_panel(editor, panel);
                 ui.close();

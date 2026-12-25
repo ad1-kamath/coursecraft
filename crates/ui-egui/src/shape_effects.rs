@@ -82,7 +82,7 @@ pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
     };
     let accent = editor.session.course.theme.accent.0.clone();
     ui.menu_button(tl!("Shadow"), |ui| {
-        if ui.radio(t.shadow.is_none(), tl!("No Shadow")).clicked() {
+        if crate::widgets::radio(ui, t.shadow.is_none(), tl!("No Shadow")).clicked() {
             run(editor, "object.set_shadow", &t, &t.all, json!({ "shadow": null }));
             ui.close();
         }
@@ -93,7 +93,7 @@ pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
                     && (s.offset_y - y).abs() < 0.01
                     && (s.blur - blur).abs() < 0.01
             });
-            if ui.radio(on, tl!(name)).clicked() {
+            if crate::widgets::radio(ui, on, tl!(name)).clicked() {
                 run(
                     editor,
                     "object.set_shadow",
@@ -106,7 +106,7 @@ pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
         }
     });
     ui.menu_button(tl!("Glow"), |ui| {
-        if ui.radio(t.glow.is_none(), tl!("No Glow")).clicked() {
+        if crate::widgets::radio(ui, t.glow.is_none(), tl!("No Glow")).clicked() {
             run(
                 editor,
                 "object.set_glow",
@@ -121,7 +121,7 @@ pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
                 .glow
                 .as_ref()
                 .is_some_and(|g| (g.size - size).abs() < 0.01);
-            if ui.radio(on, tl!(name)).clicked() {
+            if crate::widgets::radio(ui, on, tl!(name)).clicked() {
                 let color = t
                     .glow
                     .as_ref()
@@ -140,8 +140,7 @@ pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
     let can_fx = !t.with_fx.is_empty();
     ui.add_enabled_ui(can_fx, |ui| {
         ui.menu_button(tl!("Reflection"), |ui| {
-            if ui
-                .radio(t.reflection.is_none(), tl!("No Reflection"))
+            if crate::widgets::radio(ui, t.reflection.is_none(), tl!("No Reflection"))
                 .clicked()
             {
                 run(
@@ -160,7 +159,7 @@ pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
                         && (r.gap - gap).abs() < 0.01
                         && (r.blur - blur).abs() < 0.01
                 });
-                if ui.radio(on, tl!(name)).clicked() {
+                if crate::widgets::radio(ui, on, tl!(name)).clicked() {
                     run(
                         editor,
                         "object.set_effects",
@@ -173,8 +172,7 @@ pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
             }
         });
         ui.menu_button(tl!("Soft Edges"), |ui| {
-            if ui
-                .radio(t.soft_edge.is_none(), tl!("No Soft Edges"))
+            if crate::widgets::radio(ui, t.soft_edge.is_none(), tl!("No Soft Edges"))
                 .clicked()
             {
                 run(
@@ -188,7 +186,7 @@ pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
             }
             for (name, width) in SOFT_EDGES {
                 let on = t.soft_edge.is_some_and(|w| (w - width).abs() < 0.01);
-                if ui.radio(on, tl!(name)).clicked() {
+                if crate::widgets::radio(ui, on, tl!(name)).clicked() {
                     run(
                         editor,
                         "object.set_effects",

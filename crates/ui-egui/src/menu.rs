@@ -1102,16 +1102,15 @@ fn show_menu_bar_items(
     // View menu (Theme preference selection)
     ui.menu_button(tl!("View"), |ui| {
         let mut masters_on = editor.ui.master_view;
-        if ui.checkbox(&mut masters_on, tl!("Slide masters")).changed() {
+        if crate::widgets::checkbox(ui, &mut masters_on, tl!("Slide masters")).changed() {
             editor.toggle_master_view();
             ui.close();
         }
-        ui.checkbox(&mut editor.ui.show_media_library, tl!("Media library"));
-        ui.checkbox(&mut editor.ui.ribbon.visible, tl!("Ribbon"))
-            .on_hover_text(tl!(
-                "Commands in tabs above the slide. Off shows the older toolbar."
-            ));
-        ui.checkbox(&mut editor.ui.dock.enabled, tl!("Docked Panels"))
+        crate::widgets::checkbox(ui, &mut editor.ui.show_media_library, tl!("Media library"));
+        crate::widgets::checkbox(ui, &mut editor.ui.ribbon.visible, tl!("Ribbon")).on_hover_text(
+            tl!("Commands in tabs above the slide. Off shows the older toolbar."),
+        );
+        crate::widgets::checkbox(ui, &mut editor.ui.dock.enabled, tl!("Docked Panels"))
             .on_hover_text(tl!(
                 "Move, tab, float and close the panels. Off keeps them fixed."
             ));
@@ -1179,7 +1178,7 @@ fn show_menu_bar_items(
                 } else {
                     tl!(label)
                 };
-                if ui.radio(current == pref, loc).clicked() {
+                if crate::widgets::radio(ui, current == pref, loc).clicked() {
                     editor.theme_pref = pref;
                     requests.push(EditorRequest::SetTheme(pref));
                     ui.close();
@@ -1187,49 +1186,43 @@ fn show_menu_bar_items(
             }
         });
         ui.separator();
-        ui.checkbox(&mut editor.ui.snap_to_guides, tl!("Snap to guides"));
+        crate::widgets::checkbox(ui, &mut editor.ui.snap_to_guides, tl!("Snap to guides"));
         let mut flow_arrows = editor.ui.prefs.flow_arrows;
-        if ui
-            .checkbox(&mut flow_arrows, crate::tl!("Flow arrows"))
-            .changed()
-        {
+        if crate::widgets::checkbox(ui, &mut flow_arrows, crate::tl!("Flow arrows")).changed() {
             editor.set_flow_arrows(flow_arrows);
             requests.push(EditorRequest::SetFlowArrows(flow_arrows));
         }
         let mut show_off_slide = editor.ui.prefs.show_off_slide_objects;
-        if ui
-            .checkbox(
-                &mut show_off_slide,
-                crate::tl!("Show objects off the slide"),
-            )
-            .changed()
+        if crate::widgets::checkbox(
+            ui,
+            &mut show_off_slide,
+            crate::tl!("Show objects off the slide"),
+        )
+        .changed()
         {
             editor.set_show_off_slide_objects(show_off_slide);
         }
         ui.separator();
         let mut show_rulers = editor.session.course.editor.show_rulers;
-        if ui.checkbox(&mut show_rulers, tl!("Rulers")).changed() {
+        if crate::widgets::checkbox(ui, &mut show_rulers, tl!("Rulers")).changed() {
             editor.run(
                 "view.set",
                 serde_json::json!({ "show_rulers": show_rulers }),
             );
         }
         let mut show_grid = editor.session.course.editor.show_grid;
-        if ui.checkbox(&mut show_grid, tl!("Grid")).changed() {
+        if crate::widgets::checkbox(ui, &mut show_grid, tl!("Grid")).changed() {
             editor.run("view.set", serde_json::json!({ "show_grid": show_grid }));
         }
         let mut snap_to_grid = editor.session.course.editor.snap_to_grid;
-        if ui
-            .checkbox(&mut snap_to_grid, tl!("Snap to grid"))
-            .changed()
-        {
+        if crate::widgets::checkbox(ui, &mut snap_to_grid, tl!("Snap to grid")).changed() {
             editor.run(
                 "view.set",
                 serde_json::json!({ "snap_to_grid": snap_to_grid }),
             );
         }
         let mut show_guides = editor.session.course.editor.show_guides;
-        if ui.checkbox(&mut show_guides, tl!("Guides")).changed() {
+        if crate::widgets::checkbox(ui, &mut show_guides, tl!("Guides")).changed() {
             editor.run(
                 "view.set",
                 serde_json::json!({ "show_guides": show_guides }),
@@ -1300,7 +1293,7 @@ fn show_menu_bar_items(
         if editor.automation_available {
             ui.separator();
             let mut enabled = editor.automation_enabled;
-            if ui.checkbox(&mut enabled, tl!("Allow automation")).changed() {
+            if crate::widgets::checkbox(ui, &mut enabled, tl!("Allow automation")).changed() {
                 editor.automation_enabled = enabled;
                 requests.push(EditorRequest::SetAutomation(enabled));
             }
@@ -1332,7 +1325,7 @@ pub(crate) fn panels_menu(editor: &mut Editor, ui: &mut Ui) {
                     continue;
                 }
                 let mut open = crate::dock::is_open(editor, panel);
-                if ui.checkbox(&mut open, tl!(panel.label())).changed() {
+                if crate::widgets::checkbox(ui, &mut open, tl!(panel.label())).changed() {
                     crate::dock::set_open(editor, panel, open);
                 }
             }
@@ -2005,7 +1998,7 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
             let mut action_to_run: Option<(&'static str, Json)> = None;
             render_align_actions(editor, ui, &mut action_to_run);
             ui.separator();
-            ui.checkbox(&mut editor.ui.align_to_slide, tl!("Align to slide"));
+            crate::widgets::checkbox(ui, &mut editor.ui.align_to_slide, tl!("Align to slide"));
             if let Some((cmd, params)) = action_to_run {
                 editor.run(cmd, params);
             }
@@ -3125,7 +3118,7 @@ fn render_arrange_extras(
     ui.separator();
     render_align_actions(editor, ui, action_to_run);
     ui.separator();
-    ui.checkbox(&mut editor.ui.align_to_slide, tl!("Align to slide"));
+    crate::widgets::checkbox(ui, &mut editor.ui.align_to_slide, tl!("Align to slide"));
 }
 
 fn render_extra_category_items(

@@ -293,14 +293,16 @@ pub fn show(editor: &mut Editor, ui: &mut egui::Ui) {
             }
         });
         ui.add_space(SPACE_SM);
-        ui.add(
+        crate::widgets::text_field(
+            ui,
             TextEdit::multiline(&mut editor.ui.ai_panel.draft)
                 .desired_rows(3)
                 .desired_width(f32::INFINITY)
                 .hint_text(crate::tl!("Ask about your course…")),
         );
         ui.add_space(SPACE_SM);
-        ui.checkbox(
+        crate::widgets::checkbox(
+            ui,
             &mut editor.ui.ai_panel.include_context,
             crate::tl!("Include current slide or selected text"),
         );

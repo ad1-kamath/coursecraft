@@ -244,8 +244,10 @@ pub fn show_icon_window(editor: &mut crate::Editor, ctx: &egui::Context) {
         .show_with_footer(ctx, |dialog| {
             let state = &mut editor.ui.insert_text.icon;
             dialog.body(|ui| {
-                ui.add(
+                crate::widgets::text_field(
+                    ui,
                     egui::TextEdit::singleline(&mut state.query)
+                        .align(egui::Align2::LEFT_CENTER)
                         .id_salt("insert_icon_search")
                         .hint_text(tl!("Search icons by name"))
                         .desired_width(ui.available_width()),
@@ -579,7 +581,7 @@ pub fn inspector_section(
     // Glyph outline.
     let mut has_outline = outline.is_some();
     crate::properties::inspector_row(ui, "Outline", |ui| {
-        if ui.checkbox(&mut has_outline, "").changed() {
+        if crate::widgets::checkbox(ui, &mut has_outline, "").changed() {
             action = Some(set(if has_outline {
                 json!({ "outline": { "color": "#000000", "width": 1.0 } })
             } else {
@@ -674,7 +676,7 @@ pub fn inspector_section(
         });
         let mut has_border = current.outline.is_some();
         crate::properties::inspector_row(ui, "Background Border", |ui| {
-            if ui.checkbox(&mut has_border, "").changed() {
+            if crate::widgets::checkbox(ui, &mut has_border, "").changed() {
                 let mut next = current.clone();
                 next.outline = has_border.then(|| Outline {
                     color: Color("#000000".into()),

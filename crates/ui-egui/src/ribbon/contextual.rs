@@ -909,9 +909,7 @@ pub fn change_shape_menu(editor: &mut Editor, ui: &mut Ui) {
 pub fn spotlight_easing_menu(editor: &mut Editor, ui: &mut Ui, motion: Motion) {
     let current = spotlight_animation(editor, motion).map(|a| a.easing);
     for easing in coursecraft_course::Easing::ALL {
-        if ui
-            .radio(current == Some(easing), crate::tl!(easing.label()))
-            .clicked()
+        if crate::widgets::radio(ui, current == Some(easing), crate::tl!(easing.label())).clicked()
         {
             update_spotlight_animation(editor, motion, |a| a.easing = easing);
             ui.close();

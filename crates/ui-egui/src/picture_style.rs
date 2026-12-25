@@ -469,7 +469,7 @@ pub(crate) fn border_menu(editor: &mut Editor, ui: &mut Ui) {
         let width = t.outline.as_ref().map(|o| o.width);
         for weight in BORDER_WEIGHTS {
             let on = width.is_some_and(|w| (w - weight).abs() < 0.01);
-            if ui.radio(on, format!("{weight} px")).clicked() {
+            if crate::widgets::radio(ui, on, format!("{weight} px")).clicked() {
                 set_border(editor, &t, &accent, |outline| {
                     outline["width"] = json!(weight)
                 });
@@ -489,7 +489,7 @@ pub(crate) fn border_menu(editor: &mut Editor, ui: &mut Ui) {
                 "dash_dot",
             ),
         ] {
-            if ui.radio(dash == Some(style), name).clicked() {
+            if crate::widgets::radio(ui, dash == Some(style), name).clicked() {
                 set_border(editor, &t, &accent, |outline| {
                     outline["dash"] = json!(value);
                     outline["dash_pattern"] = Json::Null;
@@ -541,8 +541,7 @@ pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
     };
     let accent = editor.session.course.theme.accent.0.clone();
     ui.menu_button(tl!("Shadow"), |ui| {
-        if ui
-            .radio(t.shadow.is_none(), tl!("No Shadow"))
+        if crate::widgets::radio(ui, t.shadow.is_none(), tl!("No Shadow"))
             .clicked()
         {
             set_style(editor, &t, json!({ "shadow": null }));
@@ -555,7 +554,7 @@ pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
                     && (s.offset_y - y).abs() < 0.01
                     && (s.blur - blur).abs() < 0.01
             });
-            if ui.radio(on, tl!(name)).clicked() {
+            if crate::widgets::radio(ui, on, tl!(name)).clicked() {
                 set_style(
                     editor,
                     &t,
@@ -566,7 +565,7 @@ pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
         }
     });
     ui.menu_button(tl!("Glow"), |ui| {
-        if ui.radio(t.glow.is_none(), tl!("No Glow")).clicked() {
+        if crate::widgets::radio(ui, t.glow.is_none(), tl!("No Glow")).clicked() {
             set_style(editor, &t, json!({ "glow": null }));
             ui.close();
         }
@@ -575,7 +574,7 @@ pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
                 .glow
                 .as_ref()
                 .is_some_and(|g| (g.size - size).abs() < 0.01);
-            if ui.radio(on, tl!(name)).clicked() {
+            if crate::widgets::radio(ui, on, tl!(name)).clicked() {
                 let color = t
                     .glow
                     .as_ref()
@@ -590,8 +589,7 @@ pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
         }
     });
     ui.menu_button(tl!("Reflection"), |ui| {
-        if ui
-            .radio(t.reflection.is_none(), tl!("No Reflection"))
+        if crate::widgets::radio(ui, t.reflection.is_none(), tl!("No Reflection"))
             .clicked()
         {
             set_style(editor, &t, json!({ "reflection": null }));
@@ -604,7 +602,7 @@ pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
                     && (r.gap - gap).abs() < 0.01
                     && (r.blur - blur).abs() < 0.01
             });
-            if ui.radio(on, tl!(name)).clicked() {
+            if crate::widgets::radio(ui, on, tl!(name)).clicked() {
                 set_style(
                     editor,
                     &t,
@@ -615,16 +613,13 @@ pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
         }
     });
     ui.menu_button(tl!("Soft Edges"), |ui| {
-        if ui
-            .radio(t.soft_edge.is_none(), tl!("No Soft Edges"))
-            .clicked()
-        {
+        if crate::widgets::radio(ui, t.soft_edge.is_none(), tl!("No Soft Edges")).clicked() {
             set_style(editor, &t, json!({ "soft_edge": null }));
             ui.close();
         }
         for (name, width) in SOFT_EDGES {
             let on = t.soft_edge.is_some_and(|w| (w - width).abs() < 0.01);
-            if ui.radio(on, tl!(name)).clicked() {
+            if crate::widgets::radio(ui, on, tl!(name)).clicked() {
                 set_style(editor, &t, json!({ "soft_edge": width }));
                 ui.close();
             }
@@ -684,7 +679,7 @@ pub(crate) fn effect_rows(
     });
     inspector_row(ui, "Reflection", |ui| {
         let mut on = reflection.is_some();
-        if ui.checkbox(&mut on, tl!("Show reflection")).changed() {
+        if crate::widgets::checkbox(ui, &mut on, tl!("Show reflection")).changed() {
             let next = if on {
                 json!({ "size": 0.5, "opacity": 0.5, "gap": 0.0, "blur": 2.0 })
             } else {

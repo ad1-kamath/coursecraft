@@ -537,12 +537,10 @@ pub fn show_captions_window(
                         );
                         let preview = preview_text(&editor.ui.captions.preview);
                         let mut shown = preview;
-                        ui.add(
-                            TextEdit::multiline(&mut shown)
+                        crate::widgets::text_field(ui, TextEdit::multiline(&mut shown)
                                 .id_salt("captions_preview")
                                 .desired_rows(4)
-                                .interactive(false),
-                        );
+                                .interactive(false));
                         ui.add_space(6.0);
                         ui.horizontal(|ui| {
                             let label = if replace {
@@ -804,12 +802,10 @@ pub fn show_speech_window(
                     | SpeechSource::ThisComputer
                     | SpeechSource::Kokoro => MAX_SPEECH_CHARS,
                 };
-                ui.add(
-                    TextEdit::multiline(&mut editor.ui.speech.text)
+                crate::widgets::text_field(ui, TextEdit::multiline(&mut editor.ui.speech.text)
                         .id_salt("narration_text")
                         .desired_rows(6)
-                        .hint_text(crate::tl!("Type the words to speak")),
-                );
+                        .hint_text(crate::tl!("Type the words to speak")));
                 let count_color = if characters > limit {
                     p.danger
                 } else {
@@ -1101,8 +1097,10 @@ fn show_elevenlabs_settings(
 
     ui.horizontal(|ui| {
         ui.label(crate::tl!("API key"));
-        let response = ui.add(
+        let response = crate::widgets::text_field(
+            ui,
             TextEdit::singleline(&mut state.config.api_key)
+                .align(egui::Align2::LEFT_CENTER)
                 .id_salt("elevenlabs_api_key")
                 .password(!state.show_key)
                 .desired_width(260.0),
@@ -1148,8 +1146,10 @@ fn show_elevenlabs_settings(
     if voice_count > 12 {
         ui.horizontal(|ui| {
             ui.label(crate::tl!("Filter"));
-            ui.add(
+            crate::widgets::text_field(
+                ui,
                 TextEdit::singleline(&mut state.voice_filter)
+                    .align(egui::Align2::LEFT_CENTER)
                     .id_salt("elevenlabs_voice_filter")
                     .hint_text(crate::tl!("Filter voices"))
                     .desired_width(220.0),
@@ -1198,8 +1198,10 @@ fn show_elevenlabs_settings(
 
     ui.horizontal(|ui| {
         ui.label(crate::tl!("Or paste a voice ID"));
-        let response = ui.add(
+        let response = crate::widgets::text_field(
+            ui,
             TextEdit::singleline(&mut state.pasted_id)
+                .align(egui::Align2::LEFT_CENTER)
                 .id_salt("elevenlabs_pasted_voice")
                 .hint_text(crate::tl!("From your ElevenLabs voice library"))
                 .desired_width(300.0),

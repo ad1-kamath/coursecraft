@@ -652,8 +652,10 @@ fn font_list_body(
             (false, false)
         };
     // Sticky search field at the top.
-    let search_resp = ui.add(
+    let search_resp = crate::widgets::text_field(
+        ui,
         TextEdit::singleline(search_query)
+            .align(egui::Align2::LEFT_CENTER)
             .hint_text(tl!("Search fonts"))
             .desired_width(f32::INFINITY)
             .id_salt(("font_picker_search", id_prefix)),

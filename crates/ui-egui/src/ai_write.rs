@@ -933,8 +933,12 @@ fn show_insert_text_window(
                 .desired_rows(3)
                 .desired_width(f32::INFINITY)
                 .char_limit(MAX_PROMPT_CHARS);
-            ui.add_enabled(!state.running, prompt_edit)
-                .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"));
+            crate::widgets::text_field_enabled(
+                ui,
+                !state.running,
+                prompt_edit,
+                crate::tl!("Wait for the AI reply to finish"),
+            );
 
             ui.add_space(SPACE_SM);
             ui.horizontal(|ui| {
@@ -978,7 +982,8 @@ fn show_insert_text_window(
                     );
                 }
                 ui.add_space(SPACE_SM);
-                ui.add(
+                crate::widgets::text_field(
+                    ui,
                     TextEdit::multiline(&mut state.reply)
                         .desired_rows(6)
                         .desired_width(f32::INFINITY),
@@ -1077,14 +1082,16 @@ fn show_edit_text_window(
             });
             if state.mode == EditModeChoice::Custom {
                 ui.add_space(SPACE_SM);
-                ui.add_enabled(
+                crate::widgets::text_field_enabled(
+                    ui,
                     !state.running,
                     TextEdit::singleline(&mut state.custom_instruction)
+                        .align(egui::Align2::LEFT_CENTER)
                         .hint_text(crate::tl!("Describe how to rewrite the text…"))
                         .desired_width(f32::INFINITY)
                         .char_limit(MAX_PROMPT_CHARS),
-                )
-                .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"));
+                    crate::tl!("Wait for the AI reply to finish"),
+                );
             }
 
             ui.add_space(SPACE_SM);
@@ -1122,13 +1129,14 @@ fn show_edit_text_window(
                 ui.add_space(SPACE_MD);
                 ui.label(RichText::new(crate::tl!("Before")).strong());
                 let mut before_preview = target.old_plain.clone();
-                ui.add_enabled(
+                crate::widgets::text_field_enabled(
+                    ui,
                     false,
                     TextEdit::multiline(&mut before_preview)
                         .desired_rows(4)
                         .desired_width(f32::INFINITY),
-                )
-                .on_disabled_hover_text(crate::tl!("Original text (read-only)"));
+                    crate::tl!("Original text (read-only)"),
+                );
             }
 
             if state.has_reply {
@@ -1143,7 +1151,8 @@ fn show_edit_text_window(
                         .color(p.text_secondary),
                     );
                 }
-                ui.add(
+                crate::widgets::text_field(
+                    ui,
                     TextEdit::multiline(&mut state.reply)
                         .desired_rows(5)
                         .desired_width(f32::INFINITY),
@@ -1236,12 +1245,14 @@ fn show_summary_window(
             ui.add_space(SPACE_SM);
             ui.horizontal(|ui| {
                 ui.add_enabled_ui(!state.running, |ui| {
-                    ui.radio_value(
+                    crate::widgets::radio_value(
+                        ui,
                         &mut state.scope,
                         SummaryScope::ThisScene,
                         crate::tl!("This scene"),
                     );
-                    ui.radio_value(
+                    crate::widgets::radio_value(
+                        ui,
                         &mut state.scope,
                         SummaryScope::WholeCourse,
                         crate::tl!("Whole course"),
@@ -1293,7 +1304,8 @@ fn show_summary_window(
                     );
                 }
                 ui.add_space(SPACE_SM);
-                ui.add(
+                crate::widgets::text_field(
+                    ui,
                     TextEdit::multiline(&mut state.reply_text)
                         .desired_rows(8)
                         .desired_width(f32::INFINITY),

@@ -1153,9 +1153,12 @@ pub(super) fn show_state_extra_properties(
 
     inspector_row(ui, "Name", |ui| {
         let rem_w = ui.available_width().max(30.0);
-        let r = ui.add_sized(
+        let r = crate::widgets::text_field_sized(
+            ui,
             [rem_w, coursecraft_render::CONTROL_COMPACT],
-            TextEdit::singleline(&mut props.extra_name).id_salt("prop_extra_name"),
+            TextEdit::singleline(&mut props.extra_name)
+                .align(egui::Align2::LEFT_CENTER)
+                .id_salt("prop_extra_name"),
         );
         if is_committed(&r, ui) && props.extra_name != extra.name {
             push_patch(
@@ -1368,7 +1371,7 @@ pub(super) fn show_state_extra_properties(
             });
             let mut has_outline = outline.is_some();
             inspector_row(ui, "Outline", |ui| {
-                if ui.checkbox(&mut has_outline, tl!("Enabled")).changed() {
+                if crate::widgets::checkbox(ui, &mut has_outline, tl!("Enabled")).changed() {
                     let mut new_kind = extra.kind.clone();
                     if let coursecraft_course::StateExtraKind::Shape {
                         outline: ref mut out,
@@ -1408,9 +1411,11 @@ pub(super) fn show_state_extra_properties(
             if coursecraft_course::shape_allows_text(*shape) {
                 inspector_row(ui, "Text", |ui| {
                     let rem_w = ui.available_width().max(30.0);
-                    let r = ui.add_sized(
+                    let r = crate::widgets::text_field_sized(
+                        ui,
                         [rem_w, coursecraft_render::CONTROL_COMPACT],
                         TextEdit::singleline(&mut props.extra_text)
+                            .align(egui::Align2::LEFT_CENTER)
                             .id_salt("prop_extra_shape_text"),
                     );
                     let cur = text.as_ref().map_or("", |t| t.text.as_str());
@@ -1445,7 +1450,8 @@ pub(super) fn show_state_extra_properties(
             inspector_section_header(ui, "Text");
             inspector_row(ui, "Text", |ui| {
                 let rem_w = ui.available_width().max(30.0);
-                let r = ui.add_sized(
+                let r = crate::widgets::text_field_sized(
+                    ui,
                     [rem_w, 56.0],
                     TextEdit::multiline(&mut props.extra_text).id_salt("prop_extra_text_body"),
                 );
@@ -1491,9 +1497,12 @@ pub(super) fn show_state_extra_properties(
             });
             inspector_row(ui, "Alt text", |ui| {
                 let rem_w = ui.available_width().max(30.0);
-                let r = ui.add_sized(
+                let r = crate::widgets::text_field_sized(
+                    ui,
                     [rem_w, coursecraft_render::CONTROL_COMPACT],
-                    TextEdit::singleline(&mut props.extra_alt).id_salt("prop_extra_alt"),
+                    TextEdit::singleline(&mut props.extra_alt)
+                        .align(egui::Align2::LEFT_CENTER)
+                        .id_salt("prop_extra_alt"),
                 );
                 if is_committed(&r, ui) && props.extra_alt != *alt {
                     let mut new_kind = extra.kind.clone();
@@ -1526,7 +1535,7 @@ pub(super) fn show_state_extra_properties(
     inspector_section_header(ui, "Effects");
     let mut has_shadow = extra.shadow.is_some();
     inspector_row(ui, "Shadow", |ui| {
-        if ui.checkbox(&mut has_shadow, tl!("Enabled")).changed() {
+        if crate::widgets::checkbox(ui, &mut has_shadow, tl!("Enabled")).changed() {
             let val = if has_shadow {
                 serde_json::json!({ "color": "#00000044", "offset_x": 0.0, "offset_y": 4.0, "blur": 8.0 })
             } else {
@@ -1537,7 +1546,7 @@ pub(super) fn show_state_extra_properties(
     });
     let mut has_glow = extra.glow.is_some();
     inspector_row(ui, "Glow", |ui| {
-        if ui.checkbox(&mut has_glow, tl!("Enabled")).changed() {
+        if crate::widgets::checkbox(ui, &mut has_glow, tl!("Enabled")).changed() {
             let val = if has_glow {
                 serde_json::json!({ "color": "#1166CC88", "size": 8.0 })
             } else {
@@ -1659,7 +1668,7 @@ fn show_text_box_rows(
 
     inspector_row(ui, "Wrap", |ui| {
         let mut wrap = style.wrap;
-        let resp = ui.checkbox(&mut wrap, tl!("Wrap text"));
+        let resp = crate::widgets::checkbox(ui, &mut wrap, tl!("Wrap text"));
         let resp = if point_text {
             resp.on_hover_text(tl!(
                 "Fits width to text. Turn on wrap or drag a side handle for fixed width."
@@ -3630,11 +3639,13 @@ fn show_text_content_row(
     inspector_row(ui, "Text content", |ui| {
         let rem_w = ui.available_width().max(30.0);
         let added = ui.add_enabled_ui(!content_locked, |ui| {
-            TextEdit::multiline(&mut props.text_body)
-                .id(text_edit_id)
-                .desired_rows(3)
-                .min_size(vec2(rem_w, 60.0))
-                .show(ui)
+            crate::widgets::text_field_show(
+                ui,
+                TextEdit::multiline(&mut props.text_body)
+                    .id(text_edit_id)
+                    .desired_rows(3)
+                    .min_size(vec2(rem_w, 60.0)),
+            )
         });
         added.response.on_disabled_hover_text(tl!(
             "A locked object can't be moved, resized, rotated, flipped, text-edited or deleted until you unlock it."
@@ -4040,8 +4051,10 @@ pub(super) fn show_paragraph_controls(
                         }
                     });
             } else {
-                ui.add(
+                crate::widgets::text_field(
+                    ui,
                     TextEdit::singleline(&mut props.link_url)
+                        .align(egui::Align2::LEFT_CENTER)
                         .hint_text("https://example.com")
                         .desired_width(240.0),
                 );
@@ -4815,7 +4828,7 @@ pub(super) fn show_effect_controls(
             serde_json::json!({ "shadow": null, "clear_shadow": false }),
             actions,
             |ui| {
-                if ui.checkbox(&mut props.shadow_enabled, "").changed() {
+                if crate::widgets::checkbox(ui, &mut props.shadow_enabled, "").changed() {
                     shadow_changed = true;
                 }
             },
@@ -4930,7 +4943,7 @@ pub(super) fn show_effect_controls(
             serde_json::json!({ "glow": null, "clear_glow": false }),
             actions,
             |ui| {
-                if ui.checkbox(&mut props.glow_enabled, "").changed() {
+                if crate::widgets::checkbox(ui, &mut props.glow_enabled, "").changed() {
                     glow_changed = true;
                 }
             },
@@ -5336,7 +5349,7 @@ pub(super) fn shape_fill_rows(
             |ui| {
                 let actions_to_run = &mut row_actions;
                 let mut checked = has_fill;
-                if ui.checkbox(&mut checked, "").changed() {
+                if crate::widgets::checkbox(ui, &mut checked, "").changed() {
                     let base_fill_style = match &obj.kind {
                         ObjectKind::Shape { fill_style, .. } => fill_style.clone(),
                         _ => None,
@@ -5513,7 +5526,7 @@ pub(super) fn shape_outline_rows(
             |ui| {
                 let actions_to_run = &mut row_actions;
                 let mut has_outline = props.shape_outline_enabled;
-                if ui.checkbox(&mut has_outline, "").changed() {
+                if crate::widgets::checkbox(ui, &mut has_outline, "").changed() {
                     props.shape_outline_enabled = has_outline;
                     if let Some(ctx) = state_ctx_ref {
                         let patch = if has_outline {

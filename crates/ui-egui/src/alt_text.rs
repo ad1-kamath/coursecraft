@@ -517,18 +517,15 @@ pub fn show_alt_text_window(
                         }
                         ui.vertical(|ui| {
                             ui.horizontal(|ui| {
-                                ui.checkbox(&mut row.ticked, "");
+                                crate::widgets::checkbox(ui, &mut row.ticked, "");
                                 ui.label(RichText::new(&row.location).strong());
                             });
-                            ui.add_sized(
-                                [
+                            crate::widgets::text_field_sized(ui, [
                                     ui.available_width().max(90.0),
                                     coursecraft_render::CONTROL_COMPACT,
-                                ],
-                                TextEdit::singleline(&mut row.suggestion)
+                                ], TextEdit::singleline(&mut row.suggestion).align(egui::Align2::LEFT_CENTER)
                                     .id_salt(("alt_suggestion", index))
-                                    .hint_text(crate::tl!("A description of the image")),
-                            );
+                                    .hint_text(crate::tl!("A description of the image")));
                             if let Some(error) = &row.error {
                                 ui.label(RichText::new(error).size(SIZE_SMALL).color(p.danger));
                             }

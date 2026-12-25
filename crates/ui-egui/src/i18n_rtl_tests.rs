@@ -2694,6 +2694,7 @@ fn m111_f5_cjk_trigger_underline_below_every_glyph() {
     for locale in ["ja", "zh-hans", "ko"] {
         let mut h =
             TestHarness::new_with_theme(make_f4_sample_course(), (1440.0, 900.0), ThemeMode::Light);
+        h.ctx.enable_accesskit();
         coursecraft_render::install_fonts(&h.ctx);
         let status = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
         if !matches!(status, coursecraft_render::UiLocaleFontStatus::Loaded(_)) {
@@ -3413,6 +3414,7 @@ fn m111_f6_control_outline_sweep_main_and_all_dialogs() {
 
     let run_one = |label: &str, mode: ThemeMode, open: Option<fn(&mut Editor)>| {
         let mut h = TestHarness::new_with_theme(make_f4_sample_course(), (1440.0, 900.0), mode);
+        h.ctx.enable_accesskit();
         coursecraft_render::install_fonts(&h.ctx);
         coursecraft_render::apply_style(&h.ctx, mode);
         h.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
@@ -3473,6 +3475,7 @@ fn m111_f6_singleline_text_vertically_centered() {
         ("de", ThemeMode::Light),
     ] {
         let mut h = TestHarness::new_with_theme(make_f4_sample_course(), (1440.0, 900.0), mode);
+        h.ctx.enable_accesskit();
         coursecraft_render::install_fonts(&h.ctx);
         coursecraft_render::apply_style(&h.ctx, mode);
         let _ = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
@@ -3562,6 +3565,7 @@ fn m111_f6_singleline_text_vertically_centered() {
     for locale in ["ar", "en"] {
         let mut h =
             TestHarness::new_with_theme(make_f4_sample_course(), (1440.0, 900.0), ThemeMode::Light);
+        h.ctx.enable_accesskit();
         coursecraft_render::install_fonts(&h.ctx);
         coursecraft_render::apply_style(&h.ctx, ThemeMode::Light);
         let _ = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
@@ -3647,6 +3651,7 @@ fn m111_f6_variables_panel_padding_and_no_overlap() {
             (panel_w, 500.0),
             ThemeMode::Light,
         );
+        h.ctx.enable_accesskit();
         coursecraft_render::install_fonts(&h.ctx);
         coursecraft_render::apply_style(&h.ctx, ThemeMode::Light);
         let _ = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
@@ -3767,14 +3772,13 @@ fn m111_f6_variables_panel_padding_and_no_overlap() {
     i18n::set_current(i18n::Lang::EN);
 }
 
-#[test]
-#[ignore = "renders M111 f6 review PNGs (en light/dark, hi, ja, ar, de, all dialogs) to target/m111/f6-pictures/"]
-fn m111_f6_render_review_pictures() {
+fn render_f6_review_pictures(dir_name: &str) {
     use coursecraft_render::offscreen::{encode_png, render_ui};
 
-    let out_dir =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/m111/f6-pictures");
-    std::fs::create_dir_all(&out_dir).expect("create f6-pictures");
+    let out_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/m111")
+        .join(dir_name);
+    std::fs::create_dir_all(&out_dir).expect("create review pictures dir");
 
     let make_harness = |locale: &str, w: f32, h: f32, theme: ThemeMode| {
         let course = make_f4_sample_course();
@@ -3933,4 +3937,16 @@ fn m111_f6_render_review_pictures() {
     }
 
     i18n::set_current(i18n::Lang::EN);
+}
+
+#[test]
+#[ignore = "renders M111 f6 review PNGs (en light/dark, hi, ja, ar, de, all dialogs) to target/m111/f6-pictures/"]
+fn m111_f6_render_review_pictures() {
+    render_f6_review_pictures("f6-pictures");
+}
+
+#[test]
+#[ignore = "renders M111 f7 review PNGs (same set as f6) to target/m111/f7-pictures/"]
+fn m111_f7_render_review_pictures() {
+    render_f6_review_pictures("f7-pictures");
 }

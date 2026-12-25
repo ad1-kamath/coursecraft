@@ -4169,12 +4169,10 @@ pub fn show_triggers_tab(
             };
             let draw_filter_input = |ui: &mut Ui, triggers_ui: &mut TriggersState| {
                 let hint = tl!("Filter triggers…");
-                ui.add(
-                    egui::TextEdit::singleline(&mut triggers_ui.filter)
+                crate::widgets::text_field(ui, egui::TextEdit::singleline(&mut triggers_ui.filter)
                         .hint_text(crate::widgets::hint_text(ui, hint))
                         .align(crate::i18n::text_edit_align())
-                        .desired_width(filter_w),
-                )
+                        .desired_width(filter_w))
                 .on_hover_text(hint);
                 if !triggers_ui.filter.is_empty()
                     && crate::widgets::icon_button(
@@ -4328,12 +4326,10 @@ pub fn show_triggers_tab(
                         (panel_width - menu_w - item_gap - clear_w - 6.0).max(56.0);
                     ui.horizontal(|ui| {
                         let hint = tl!("Filter triggers…");
-                        ui.add(
-                            egui::TextEdit::singleline(&mut editor_ui.triggers.filter)
+                        crate::widgets::text_field(ui, egui::TextEdit::singleline(&mut editor_ui.triggers.filter)
                                 .hint_text(crate::widgets::hint_text(ui, hint))
                                 .align(crate::i18n::text_edit_align())
-                                .desired_width(compact_filter_w),
-                        )
+                                .desired_width(compact_filter_w))
                         .on_hover_text(hint);
                         if has_clear
                             && crate::widgets::icon_button(
@@ -5768,7 +5764,7 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
 
             // ---------------- 3. Conditions ----------------
             ui.heading(tl!("3. Conditions (optional)"));
-            ui.checkbox(&mut form.condition_enabled, tl!("Enable condition"));
+            crate::widgets::checkbox(ui, &mut form.condition_enabled, tl!("Enable condition"));
             if form.condition_enabled {
                 ui.indent("condition_tree_indent", |ui| {
                     render_condition_editor(&mut form.condition_root, ui, slide, course, 1);
@@ -6232,13 +6228,17 @@ pub(crate) fn render_action_fields(
                             } else {
                                 tl!("False")
                             };
-                            ui.checkbox(&mut form.set_var_val_bool, label);
+                            crate::widgets::checkbox(ui, &mut form.set_var_val_bool, label);
                         }
                         ValueKind::Number => {
                             ui.add(DragValue::new(&mut form.set_var_val_num).speed(1.0));
                         }
                         ValueKind::Text => {
-                            ui.add(TextEdit::singleline(&mut form.set_var_val_text));
+                            crate::widgets::text_field(
+                                ui,
+                                TextEdit::singleline(&mut form.set_var_val_text)
+                                    .align(egui::Align2::LEFT_CENTER),
+                            );
                         }
                     });
                 }
@@ -6311,7 +6311,12 @@ pub(crate) fn render_action_fields(
         }
         ActionTag::OpenUrl => {
             trigger_row(ui, "URL", |ui| {
-                ui.add(TextEdit::singleline(&mut form.open_url).desired_width(300.0));
+                crate::widgets::text_field(
+                    ui,
+                    TextEdit::singleline(&mut form.open_url)
+                        .align(egui::Align2::LEFT_CENTER)
+                        .desired_width(300.0),
+                );
             });
         }
         ActionTag::MoveOnPath => {
@@ -6481,7 +6486,8 @@ pub(crate) fn render_action_fields(
                 .default_height(160.0)
                 .min_height(80.0)
                 .show(ui, |ui| {
-                    let response = ui.add_sized(
+                    let response = crate::widgets::text_field_sized(
+                        ui,
                         [ui.available_width(), ui.available_height().max(72.0)],
                         TextEdit::multiline(&mut form.javascript_code)
                             .id_salt("trigger_javascript_code")
@@ -6630,7 +6636,8 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
             if form.event_tag == EventKindTag::HoverStart
                 && form.action_tag == ActionTag::ChangeState
             {
-                ui.checkbox(
+                crate::widgets::checkbox(
+                    ui,
                     &mut form.event_hover_restore,
                     tl!("Restore when the mouse leaves"),
                 );
@@ -7333,7 +7340,7 @@ pub(crate) fn render_condition_editor(
                                 _ => false,
                             };
                             let label = if b { tl!("True") } else { tl!("False") };
-                            if ui.checkbox(&mut b, label).changed() {
+                            if crate::widgets::checkbox(ui, &mut b, label).changed() {
                                 *const_val = Value::Bool(b);
                             }
                         }
@@ -7352,9 +7359,13 @@ pub(crate) fn render_condition_editor(
                                 _ => String::new(),
                             };
                             let w = ui.available_width().clamp(80.0, 180.0);
-                            if ui
-                                .add(TextEdit::singleline(&mut t).desired_width(w))
-                                .changed()
+                            if crate::widgets::text_field(
+                                ui,
+                                TextEdit::singleline(&mut t)
+                                    .align(egui::Align2::LEFT_CENTER)
+                                    .desired_width(w),
+                            )
+                            .changed()
                             {
                                 *const_val = Value::Text(t);
                             }

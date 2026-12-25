@@ -136,8 +136,10 @@ fn window_body(editor: &mut Editor, ui: &mut egui::Ui) -> Action {
 
     let form = crate::dialog::Form::new(ui, &[crate::tl!("Find"), crate::tl!("Replace")]);
     form.row(ui, crate::tl!("Find"), |ui, width| {
-        let response = ui.add(
+        let response = crate::widgets::text_field(
+            ui,
             TextEdit::singleline(&mut editor.ui.find.query)
+                .align(egui::Align2::LEFT_CENTER)
                 .hint_text(crate::tl!("Text to find"))
                 .desired_width(width),
         );
@@ -151,22 +153,26 @@ fn window_body(editor: &mut Editor, ui: &mut egui::Ui) -> Action {
         }
     });
     form.row(ui, crate::tl!("Replace"), |ui, width| {
-        ui.add(
+        crate::widgets::text_field(
+            ui,
             TextEdit::singleline(&mut editor.ui.find.replacement)
+                .align(egui::Align2::LEFT_CENTER)
                 .hint_text(crate::tl!("Replacement text"))
                 .desired_width(width),
         );
     });
     ui.horizontal(|ui| {
-        if ui
-            .checkbox(&mut editor.ui.find.case_sensitive, crate::tl!("Match case"))
-            .changed()
+        if crate::widgets::checkbox(
+            ui,
+            &mut editor.ui.find.case_sensitive,
+            crate::tl!("Match case"),
+        )
+        .changed()
         {
             editor.ui.find.message = None;
             editor.ui.find.selected = 0;
         }
-        if ui
-            .checkbox(&mut editor.ui.find.whole_word, crate::tl!("Whole word"))
+        if crate::widgets::checkbox(ui, &mut editor.ui.find.whole_word, crate::tl!("Whole word"))
             .changed()
         {
             editor.ui.find.message = None;

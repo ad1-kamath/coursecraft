@@ -635,7 +635,8 @@ fn edit_question_fields(ui: &mut egui::Ui, draft: &mut DraftQuestion, id_prefix:
     });
     ui.add_space(SPACE_SM);
     ui.label(crate::tl!("Question:"));
-    ui.add(
+    crate::widgets::text_field(
+        ui,
         TextEdit::multiline(&mut draft.stem)
             .id_salt(format!("{id_prefix}_stem"))
             .desired_rows(2)
@@ -652,14 +653,16 @@ fn edit_question_fields(ui: &mut egui::Ui, draft: &mut DraftQuestion, id_prefix:
     for (ci, choice) in draft.choices.iter_mut().enumerate() {
         ui.horizontal(|ui| {
             if single_correct {
-                if ui.radio(choice.correct, "").clicked() {
+                if crate::widgets::radio(ui, choice.correct, "").clicked() {
                     clicked_single = Some(ci);
                 }
             } else {
-                ui.checkbox(&mut choice.correct, "");
+                crate::widgets::checkbox(ui, &mut choice.correct, "");
             }
-            ui.add(
+            crate::widgets::text_field(
+                ui,
                 TextEdit::singleline(&mut choice.text)
+                    .align(egui::Align2::LEFT_CENTER)
                     .id_salt(format!("{id_prefix}_choice_{ci}"))
                     .desired_width(f32::INFINITY)
                     .char_limit(MAX_CHOICE_CHARS),
@@ -678,8 +681,10 @@ fn edit_question_fields(ui: &mut egui::Ui, draft: &mut DraftQuestion, id_prefix:
         ui.label(crate::tl!("Correct feedback:"));
         if has_correct {
             let text = draft.correct_feedback.get_or_insert_with(String::new);
-            ui.add(
+            crate::widgets::text_field(
+                ui,
                 TextEdit::singleline(text)
+                    .align(egui::Align2::LEFT_CENTER)
                     .id_salt(format!("{id_prefix}_fb_ok"))
                     .desired_width(f32::INFINITY)
                     .char_limit(MAX_FEEDBACK_CHARS),
@@ -698,8 +703,10 @@ fn edit_question_fields(ui: &mut egui::Ui, draft: &mut DraftQuestion, id_prefix:
         ui.label(crate::tl!("Incorrect feedback:"));
         if has_incorrect {
             let text = draft.incorrect_feedback.get_or_insert_with(String::new);
-            ui.add(
+            crate::widgets::text_field(
+                ui,
                 TextEdit::singleline(text)
+                    .align(egui::Align2::LEFT_CENTER)
                     .id_salt(format!("{id_prefix}_fb_bad"))
                     .desired_width(f32::INFINITY)
                     .char_limit(MAX_FEEDBACK_CHARS),
@@ -746,11 +753,13 @@ fn show_quiz_window(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
 
             ui.label(crate::tl!("Source scenes:"));
             for scene in &mut state.scenes {
-                ui.add_enabled(
+                crate::widgets::checkbox_enabled(
+                    ui,
                     !state.running,
-                    egui::Checkbox::new(&mut scene.include, &scene.title),
-                )
-                .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"));
+                    &mut scene.include,
+                    &scene.title,
+                    crate::tl!("Wait for the AI reply to finish"),
+                );
             }
 
             ui.add_space(SPACE_SM);
@@ -788,21 +797,27 @@ fn show_quiz_window(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
                 let mc_only = state.allow_mc && !state.allow_mr && !state.allow_tf;
                 let mr_only = !state.allow_mc && state.allow_mr && !state.allow_tf;
                 let tf_only = !state.allow_mc && !state.allow_mr && state.allow_tf;
-                ui.add_enabled(
+                crate::widgets::checkbox_enabled(
+                    ui,
                     !state.running && !mc_only,
-                    egui::Checkbox::new(&mut state.allow_mc, crate::tl!("Multiple choice")),
-                )
-                .on_disabled_hover_text(crate::tl!("Keep at least one question type selected"));
-                ui.add_enabled(
+                    &mut state.allow_mc,
+                    crate::tl!("Multiple choice"),
+                    crate::tl!("Keep at least one question type selected"),
+                );
+                crate::widgets::checkbox_enabled(
+                    ui,
                     !state.running && !mr_only,
-                    egui::Checkbox::new(&mut state.allow_mr, crate::tl!("Multiple response")),
-                )
-                .on_disabled_hover_text(crate::tl!("Keep at least one question type selected"));
-                ui.add_enabled(
+                    &mut state.allow_mr,
+                    crate::tl!("Multiple response"),
+                    crate::tl!("Keep at least one question type selected"),
+                );
+                crate::widgets::checkbox_enabled(
+                    ui,
                     !state.running && !tf_only,
-                    egui::Checkbox::new(&mut state.allow_tf, crate::tl!("True / False")),
-                )
-                .on_disabled_hover_text(crate::tl!("Keep at least one question type selected"));
+                    &mut state.allow_tf,
+                    crate::tl!("True / False"),
+                    crate::tl!("Keep at least one question type selected"),
+                );
             });
 
             ui.add_space(SPACE_SM);
@@ -860,7 +875,8 @@ fn show_quiz_window(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
                 ui.add_space(SPACE_SM);
                 for (qi, item) in state.questions.iter_mut().enumerate() {
                     ui.group(|ui| {
-                        ui.checkbox(
+                        crate::widgets::checkbox(
+                            ui,
                             &mut item.include,
                             craft_i18n::fmt(
                                 crate::tl!("Include question {n}"),
@@ -998,13 +1014,14 @@ fn show_question_window(
                     DraftQuestionKind::MultipleResponse,
                     DraftQuestionKind::TrueFalse,
                 ] {
-                    if ui
-                        .add_enabled(
-                            !state.running,
-                            egui::RadioButton::new(state.kind == kind, kind_label(kind)),
-                        )
-                        .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"))
-                        .clicked()
+                    if crate::widgets::radio_enabled(
+                        ui,
+                        !state.running,
+                        state.kind == kind,
+                        kind_label(kind),
+                        crate::tl!("Wait for the AI reply to finish"),
+                    )
+                    .clicked()
                     {
                         state.kind = kind;
                     }

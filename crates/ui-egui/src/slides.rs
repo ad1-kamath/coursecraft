@@ -2040,15 +2040,18 @@ fn show_master_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
             .layout(crate::i18n::column_layout()),
     );
     child.spacing_mut().item_spacing = egui::Vec2::ZERO;
-    let mut output = TextEdit::singleline(&mut buffer)
-        .id(edit_id)
-        .font(FontId::new(
-            coursecraft_render::SIZE_SMALL,
-            egui::FontFamily::Name("ui".into()),
-        ))
-        .desired_width(rect.width())
-        .margin(egui::Margin::same(1))
-        .show(&mut child);
+    let mut output = crate::widgets::text_field_show(
+        &mut child,
+        TextEdit::singleline(&mut buffer)
+            .align(egui::Align2::LEFT_CENTER)
+            .id(edit_id)
+            .font(FontId::new(
+                coursecraft_render::SIZE_SMALL,
+                egui::FontFamily::Name("ui".into()),
+            ))
+            .desired_width(rect.width())
+            .margin(egui::Margin::same(1)),
+    );
 
     if rename.just_entered {
         output.response.request_focus();
@@ -2114,15 +2117,18 @@ fn show_slide_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
             .layout(crate::i18n::column_layout()),
     );
     child.spacing_mut().item_spacing = egui::Vec2::ZERO;
-    let mut output = TextEdit::singleline(&mut buffer)
-        .id(edit_id)
-        .font(FontId::new(
-            coursecraft_render::SIZE_SMALL,
-            egui::FontFamily::Name("ui".into()),
-        ))
-        .desired_width(rect.width())
-        .margin(egui::Margin::same(1))
-        .show(&mut child);
+    let mut output = crate::widgets::text_field_show(
+        &mut child,
+        TextEdit::singleline(&mut buffer)
+            .align(egui::Align2::LEFT_CENTER)
+            .id(edit_id)
+            .font(FontId::new(
+                coursecraft_render::SIZE_SMALL,
+                egui::FontFamily::Name("ui".into()),
+            ))
+            .desired_width(rect.width())
+            .margin(egui::Margin::same(1)),
+    );
 
     if rename.just_entered {
         output.response.request_focus();
@@ -4367,15 +4373,18 @@ fn show_bank_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
             .layout(crate::i18n::column_layout()),
     );
     child.spacing_mut().item_spacing = egui::Vec2::ZERO;
-    let mut output = TextEdit::singleline(&mut buffer)
-        .id(edit_id)
-        .font(FontId::new(
-            coursecraft_render::SIZE_CAPTION,
-            egui::FontFamily::Name("ui-bold".into()),
-        ))
-        .desired_width(rect.width())
-        .margin(egui::Margin::same(1))
-        .show(&mut child);
+    let mut output = crate::widgets::text_field_show(
+        &mut child,
+        TextEdit::singleline(&mut buffer)
+            .align(egui::Align2::LEFT_CENTER)
+            .id(edit_id)
+            .font(FontId::new(
+                coursecraft_render::SIZE_CAPTION,
+                egui::FontFamily::Name("ui-bold".into()),
+            ))
+            .desired_width(rect.width())
+            .margin(egui::Margin::same(1)),
+    );
 
     if rename.just_entered {
         output.response.request_focus();
@@ -4450,15 +4459,18 @@ fn show_scene_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
             .layout(crate::i18n::column_layout()),
     );
     child.spacing_mut().item_spacing = egui::Vec2::ZERO;
-    let mut output = TextEdit::singleline(&mut buffer)
-        .id(edit_id)
-        .font(FontId::new(
-            coursecraft_render::SIZE_CAPTION,
-            egui::FontFamily::Name("ui-bold".into()),
-        ))
-        .desired_width(rect.width())
-        .margin(egui::Margin::same(1))
-        .show(&mut child);
+    let mut output = crate::widgets::text_field_show(
+        &mut child,
+        TextEdit::singleline(&mut buffer)
+            .align(egui::Align2::LEFT_CENTER)
+            .id(edit_id)
+            .font(FontId::new(
+                coursecraft_render::SIZE_CAPTION,
+                egui::FontFamily::Name("ui-bold".into()),
+            ))
+            .desired_width(rect.width())
+            .margin(egui::Margin::same(1)),
+    );
 
     if rename.just_entered {
         output.response.request_focus();

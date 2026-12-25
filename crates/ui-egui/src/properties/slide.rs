@@ -868,9 +868,11 @@ fn show_slide_options_controls(
 
     inspector_row(ui, "Slide title", |ui| {
         let rem_w = ui.available_width().max(30.0);
-        let r = ui.add_sized(
+        let r = crate::widgets::text_field_sized(
+            ui,
             [rem_w, coursecraft_render::CONTROL_COMPACT],
             TextEdit::singleline(&mut props.slide_title)
+                .align(egui::Align2::LEFT_CENTER)
                 .desired_width(rem_w)
                 .id_salt("prop_slide_title"),
         );
@@ -988,8 +990,7 @@ fn show_title_from_slide_row(
             } else {
                 tl!("Renames this slide when you edit its title box.")
             };
-            let r = ui
-                .checkbox(&mut follow, tl!("Use the title on the slide"))
+            let r = crate::widgets::checkbox(ui, &mut follow, tl!("Use the title on the slide"))
                 .on_hover_text(caption);
             props.slide_title_from_slide_rect = Some(r.rect);
             ui.add(
@@ -1068,17 +1069,18 @@ fn show_hide_master_graphics_row(
     let mut action_to_run = None;
     inspector_row(ui, "", |ui| {
         let mut hide = has_master && slide.hide_master_graphics;
-        let resp = ui.add_enabled(
+        let resp = crate::widgets::checkbox_enabled(
+            ui,
             has_master,
-            egui::Checkbox::new(&mut hide, tl!("Hide background graphics")),
+            &mut hide,
+            tl!("Hide background graphics"),
+            tl!("This slide has no master"),
         );
         let changed = resp.changed();
         if has_master {
             resp.on_hover_text(tl!(
                 "Leaves the master's objects off this slide; its background still applies"
             ));
-        } else {
-            resp.on_disabled_hover_text(tl!("This slide has no master"));
         }
         if changed {
             action_to_run = Some((
@@ -1270,7 +1272,8 @@ fn notes_editor(
             }
         });
     });
-    let r = ui.add_sized(
+    let r = crate::widgets::text_field_sized(
+        ui,
         [ui.available_width(), height.max(52.0)],
         TextEdit::multiline(&mut props.slide_notes)
             .id_salt("prop_slide_notes")
@@ -1490,10 +1493,9 @@ fn show_transition_section(
 
 /// The Auto-preview switch at the top of the Animate panel.
 fn auto_preview_toggle(ui: &mut Ui, auto: &mut bool) {
-    ui.checkbox(auto, crate::tl!("Auto-preview"))
-        .on_hover_text(crate::tl!(
-            "Play an animation on the canvas when you pick it or hover over an effect"
-        ));
+    crate::widgets::checkbox(ui, auto, crate::tl!("Auto-preview")).on_hover_text(crate::tl!(
+        "Play an animation on the canvas when you pick it or hover over an effect"
+    ));
     ui.add_space(6.0);
 }
 
@@ -1681,8 +1683,7 @@ pub fn show_animations_section(
                     // "Move on path" trigger starts it.
                     inspector_row(ui, "On timeline", |ui| {
                         let mut on = path.start_ms.is_some();
-                        if ui
-                            .checkbox(&mut on, "")
+                        if crate::widgets::checkbox(ui, &mut on, "")
                             .on_hover_text(crate::tl!(
                                 "Start the path by itself at its start time. Off: only a trigger starts it."
                             ))
@@ -1731,7 +1732,7 @@ pub fn show_animations_section(
                     // Relative: checkbox.
                     inspector_row(ui, "Relative", |ui| {
                         let mut rel = path.relative;
-                        if ui.checkbox(&mut rel, "").changed() && rel != path.relative {
+                        if crate::widgets::checkbox(ui, &mut rel, "").changed() && rel != path.relative {
                             action_to_run = Some((
                                 "object.update_motion_path",
                                 serde_json::json!({
@@ -1753,7 +1754,7 @@ pub fn show_animations_section(
                     ] {
                         inspector_row(ui, label, |ui| {
                             let mut on = value;
-                            if ui.checkbox(&mut on, "").changed() && on != value {
+                            if crate::widgets::checkbox(ui, &mut on, "").changed() && on != value {
                                 action_to_run = Some((
                                     "object.update_motion_path",
                                     serde_json::json!({

@@ -1444,13 +1444,16 @@ pub fn show_insert_slide_dialog(editor: &mut Editor, ctx: &egui::Context) {
 
                 // Search, "In use" toggle, and Sort controls
                 ui.horizontal(|ui| {
-                    ui.checkbox(
+                    crate::widgets::checkbox(
+                        ui,
                         &mut editor.ui.insert_slide_dialog.in_use_only,
                         tl!("In use"),
                     );
                     ui.add_space(8.0);
-                    ui.add(
+                    crate::widgets::text_field(
+                        ui,
                         TextEdit::singleline(&mut editor.ui.insert_slide_dialog.search)
+                            .align(egui::Align2::LEFT_CENTER)
                             .hint_text(tl!("Search slides & questions…"))
                             .desired_width(240.0),
                     );

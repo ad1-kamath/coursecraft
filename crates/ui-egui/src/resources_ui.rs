@@ -236,8 +236,10 @@ fn show_resource_row(
         (avail - title_w - crate::widgets::COMBO_MIN_WIDTH - 120.0).clamp(80.0, 150.0)
     };
     ui.horizontal_wrapped(|ui| {
-        let title = ui.add(
+        let title = crate::widgets::text_field(
+            ui,
             TextEdit::singleline(&mut row.title)
+                .align(egui::Align2::LEFT_CENTER)
                 .id_salt(("resource_title", index))
                 .desired_width(title_w)
                 .hint_text(crate::tl!("Title")),
@@ -289,8 +291,10 @@ fn show_resource_row(
             if narrow {
                 ui.end_row();
             }
-            let url = ui.add(
+            let url = crate::widgets::text_field(
+                ui,
                 TextEdit::singleline(&mut row.url)
+                    .align(egui::Align2::LEFT_CENTER)
                     .id_salt(("resource_url", index))
                     .desired_width(url_w)
                     .hint_text("https://…"),
@@ -320,8 +324,10 @@ fn show_glossary_row(
     let term_w = avail.min(110.0);
     let def_w = (avail - 8.0).clamp(80.0, 190.0);
     ui.horizontal_wrapped(|ui| {
-        let term = ui.add(
+        let term = crate::widgets::text_field(
+            ui,
             TextEdit::singleline(&mut row.term)
+                .align(egui::Align2::LEFT_CENTER)
                 .id_salt(("glossary_term", index))
                 .desired_width(term_w)
                 .hint_text(crate::tl!("Term")),
@@ -332,7 +338,8 @@ fn show_glossary_row(
                 json!({ "id": row.id, "term": row.term.trim() }),
             ));
         }
-        let definition = ui.add(
+        let definition = crate::widgets::text_field(
+            ui,
             TextEdit::multiline(&mut row.definition)
                 .id_salt(("glossary_definition", index))
                 .desired_width(def_w)

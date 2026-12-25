@@ -2275,9 +2275,11 @@ pub(crate) fn show_color_field(
             ui.spacing_mut().item_spacing.x = 6.0;
             let picked = color_swatch_picker(ui, color_hex, id_salt, 18.0, 4);
             let rem_w = ui.available_width().max(30.0);
-            let mut response = ui.add_sized(
+            let mut response = crate::widgets::text_field_sized(
+                ui,
                 [rem_w, coursecraft_render::CONTROL_COMPACT],
                 TextEdit::singleline(color_hex)
+                    .align(egui::Align2::LEFT_CENTER)
                     .id_salt(id_salt)
                     .desired_width(rem_w),
             );
@@ -4916,8 +4918,7 @@ fn show_multi_properties(
     {
         ui.add_space(coursecraft_render::SPACE_SM);
         let mut interactive = interactive_group.is_some();
-        let cb = ui
-            .checkbox(&mut interactive, tl!("Act as one button"))
+        let cb = crate::widgets::checkbox(ui, &mut interactive, tl!("Act as one button"))
             .on_hover_text(tl!(
                 "Share hover, down, selected, visited, and disabled states across all objects in this group"
             ));
@@ -4937,9 +4938,12 @@ fn show_multi_properties(
 
             inspector_row(ui, "Name", |ui| {
                 let rem_w = ui.available_width().max(30.0);
-                let r = ui.add_sized(
+                let r = crate::widgets::text_field_sized(
+                    ui,
                     [rem_w, coursecraft_render::CONTROL_COMPACT],
-                    TextEdit::singleline(&mut props.group_name).id_salt("prop_group_name"),
+                    TextEdit::singleline(&mut props.group_name)
+                        .align(egui::Align2::LEFT_CENTER)
+                        .id_salt("prop_group_name"),
                 );
                 props.group_name_rect = Some(r.rect);
                 if is_committed(&r, ui) && props.group_name != group.name {
@@ -4982,9 +4986,11 @@ fn show_multi_properties(
 
             inspector_row(ui, "Accessible description", |ui| {
                 let rem_w = ui.available_width().max(30.0);
-                let r = ui.add_sized(
+                let r = crate::widgets::text_field_sized(
+                    ui,
                     [rem_w, coursecraft_render::CONTROL_COMPACT],
                     TextEdit::singleline(&mut props.group_description)
+                        .align(egui::Align2::LEFT_CENTER)
                         .id_salt("prop_group_description"),
                 );
                 props.group_description_rect = Some(r.rect);
@@ -5419,9 +5425,11 @@ fn show_multi_properties(
         inspector_separator(ui);
         inspector_row(ui, "Fill", |ui| {
             let mut checked = props.multi_fill_enabled == Some(true);
-            let r = ui.add(
-                egui::Checkbox::new(&mut checked, "")
-                    .indeterminate(props.multi_fill_enabled.is_none()),
+            let r = crate::widgets::checkbox_indeterminate(
+                ui,
+                &mut checked,
+                "",
+                props.multi_fill_enabled.is_none(),
             );
             if r.changed() {
                 props.multi_fill_enabled = Some(checked);
@@ -5526,9 +5534,11 @@ fn show_multi_properties(
             let mut outline_changed = false;
             inspector_row(ui, "Outline", |ui| {
                 let mut checked = props.multi_outline_enabled == Some(true);
-                let r = ui.add(
-                    egui::Checkbox::new(&mut checked, "")
-                        .indeterminate(props.multi_outline_enabled.is_none()),
+                let r = crate::widgets::checkbox_indeterminate(
+                    ui,
+                    &mut checked,
+                    "",
+                    props.multi_outline_enabled.is_none(),
                 );
                 if r.changed() {
                     props.shape_outline_enabled = checked;
@@ -5722,7 +5732,7 @@ fn show_multi_properties(
     inspector_separator(ui);
     inspector_row(ui, "Decorative", |ui| {
         let mut checked = props.multi_decorative.unwrap_or(false);
-        let response = ui.checkbox(&mut checked, "");
+        let response = crate::widgets::checkbox(ui, &mut checked, "");
         if props.multi_decorative.is_none() {
             ui.label(
                 RichText::new(tl!("Mixed"))
@@ -5991,9 +6001,12 @@ fn show_object_properties(
         inspector_row(ui, "Name", |ui| {
             let icon_w = 16.0 + ui.spacing().item_spacing.x;
             let rem_w = (ui.available_width() - icon_w).max(30.0);
-            let r = ui.add_sized(
+            let r = crate::widgets::text_field_sized(
+                ui,
                 [rem_w, coursecraft_render::CONTROL_COMPACT],
-                TextEdit::singleline(&mut props.name).id_salt("prop_obj_name"),
+                TextEdit::singleline(&mut props.name)
+                    .align(egui::Align2::LEFT_CENTER)
+                    .id_salt("prop_obj_name"),
             );
             ui.label(
                 coursecraft_render::icon(crate::timeline_bars::kind_icon(&obj.kind), 16.0)
@@ -6102,7 +6115,8 @@ fn show_object_properties(
                     |ui| {
                         let actions_to_run = &mut row_actions;
                         let mut has_border = eff_outline.is_some();
-                        let mut changed = ui.checkbox(&mut has_border, "").changed();
+                        let mut changed =
+                            crate::widgets::checkbox(ui, &mut has_border, "").changed();
                         let mut cur =
                             eff_outline
                                 .cloned()
@@ -6686,7 +6700,7 @@ fn show_object_properties(
 
                 inspector_row(ui, "Closed", |ui| {
                     let mut closed = path.closed;
-                    if ui.checkbox(&mut closed, "").changed() {
+                    if crate::widgets::checkbox(ui, &mut closed, "").changed() {
                         props.path_closed = closed;
                         let mut kind = base_kind.clone();
                         kind["closed"] = serde_json::json!(closed);
@@ -6920,9 +6934,11 @@ fn show_object_properties(
                         let actions_to_run = &mut row_actions;
                         let rem_w = ui.available_width().max(30.0);
                         let added = ui.add_enabled_ui(!obj.locked, |ui| {
-                            ui.add_sized(
+                            crate::widgets::text_field_sized(
+                                ui,
                                 [rem_w, coursecraft_render::CONTROL_COMPACT],
                                 TextEdit::singleline(&mut props.button_label)
+                                    .align(egui::Align2::LEFT_CENTER)
                                     .id_salt("prop_btn_label"),
                             )
                         });
@@ -7292,9 +7308,12 @@ fn show_object_properties(
                 let p = coursecraft_render::palette(ui.ctx());
                 inspector_row(ui, "Src", |ui| {
                     let rem_w = ui.available_width().max(30.0);
-                    let r = ui.add_sized(
+                    let r = crate::widgets::text_field_sized(
+                        ui,
                         [rem_w, coursecraft_render::CONTROL_COMPACT],
-                        TextEdit::singleline(&mut props.media_src).id_salt("prop_video_src"),
+                        TextEdit::singleline(&mut props.media_src)
+                            .align(egui::Align2::LEFT_CENTER)
+                            .id_salt("prop_video_src"),
                     );
                     if is_committed(&r, ui)
                         && !props.media_src.trim().is_empty()
@@ -7318,7 +7337,7 @@ fn show_object_properties(
                 }
 
                 inspector_row(ui, "Autoplay", |ui| {
-                    if ui.checkbox(&mut props.media_autoplay, "").changed() {
+                    if crate::widgets::checkbox(ui, &mut props.media_autoplay, "").changed() {
                         actions_to_run.push((
                             "object.set_media",
                             serde_json::json!({
@@ -7332,7 +7351,7 @@ fn show_object_properties(
 
                 inspector_row(ui, "Show in new window", |ui| {
                     let mut show_new_window = *new_window;
-                    if ui.checkbox(&mut show_new_window, "").changed() {
+                    if crate::widgets::checkbox(ui, &mut show_new_window, "").changed() {
                         actions_to_run.push((
                             "object.set_media",
                             serde_json::json!({
@@ -7467,9 +7486,11 @@ fn show_object_properties(
                         let mut name_commit = false;
                         let mut time_commit = false;
                         ui.horizontal(|ui| {
-                            let name = ui.add_sized(
+                            let name = crate::widgets::text_field_sized(
+                                ui,
                                 [ui.available_width() * 0.62, 20.0],
                                 TextEdit::singleline(&mut edit.name)
+                                    .align(egui::Align2::LEFT_CENTER)
                                     .id_salt(("inspector_cue_name", cue.id.as_str())),
                             );
                             let at = ui.add(
@@ -7486,7 +7507,9 @@ fn show_object_properties(
                         let mut pause_changed = false;
                         let mut delete = false;
                         ui.horizontal(|ui| {
-                            pause_changed = ui.checkbox(&mut edit.pause, tl!("Pause")).changed();
+                            pause_changed =
+                                crate::widgets::checkbox(ui, &mut edit.pause, tl!("Pause"))
+                                    .changed();
                             if cue_map.removed_at_f64(cue.at_ms).is_some() {
                                 ui.label(
                                     RichText::new(tl!("Removed part")).color(p.text_secondary),
@@ -7574,9 +7597,12 @@ fn show_object_properties(
                 let p = coursecraft_render::palette(ui.ctx());
                 inspector_row(ui, "Src", |ui| {
                     let rem_w = ui.available_width().max(30.0);
-                    let r = ui.add_sized(
+                    let r = crate::widgets::text_field_sized(
+                        ui,
                         [rem_w, coursecraft_render::CONTROL_COMPACT],
-                        TextEdit::singleline(&mut props.media_src).id_salt("prop_audio_src"),
+                        TextEdit::singleline(&mut props.media_src)
+                            .align(egui::Align2::LEFT_CENTER)
+                            .id_salt("prop_audio_src"),
                     );
                     if is_committed(&r, ui)
                         && !props.media_src.trim().is_empty()
@@ -7600,7 +7626,7 @@ fn show_object_properties(
                 }
 
                 inspector_row(ui, "Autoplay", |ui| {
-                    if ui.checkbox(&mut props.media_autoplay, "").changed() {
+                    if crate::widgets::checkbox(ui, &mut props.media_autoplay, "").changed() {
                         actions_to_run.push((
                             "object.set_media",
                             serde_json::json!({
@@ -7721,9 +7747,12 @@ fn show_object_properties(
                 let p = coursecraft_render::palette(ui.ctx());
                 inspector_row(ui, "Src", |ui| {
                     let rem_w = ui.available_width().max(30.0);
-                    let r = ui.add_sized(
+                    let r = crate::widgets::text_field_sized(
+                        ui,
                         [rem_w, coursecraft_render::CONTROL_COMPACT],
-                        TextEdit::singleline(&mut props.media_src).id_salt("prop_lottie_src"),
+                        TextEdit::singleline(&mut props.media_src)
+                            .align(egui::Align2::LEFT_CENTER)
+                            .id_salt("prop_lottie_src"),
                     );
                     if is_committed(&r, ui)
                         && !props.media_src.trim().is_empty()
@@ -7750,7 +7779,7 @@ fn show_object_properties(
                 }
 
                 inspector_row(ui, "Loop", |ui| {
-                    if ui.checkbox(&mut props.lottie_loop, "").changed() {
+                    if crate::widgets::checkbox(ui, &mut props.lottie_loop, "").changed() {
                         actions_to_run.push((
                             "object.set_lottie",
                             serde_json::json!({
@@ -7763,7 +7792,7 @@ fn show_object_properties(
                 });
 
                 inspector_row(ui, "Autoplay", |ui| {
-                    if ui.checkbox(&mut props.lottie_autoplay, "").changed() {
+                    if crate::widgets::checkbox(ui, &mut props.lottie_autoplay, "").changed() {
                         actions_to_run.push((
                             "object.set_lottie",
                             serde_json::json!({
@@ -7834,9 +7863,11 @@ fn show_object_properties(
                 ui.add_enabled_ui(state_ctx_ref.is_none(), |ui| {
                     inspector_row(ui, "Accessible name", |ui| {
                         let rem_w = ui.available_width().max(30.0);
-                        let r = ui.add_sized(
+                        let r = crate::widgets::text_field_sized(
+                            ui,
                             [rem_w, coursecraft_render::CONTROL_COMPACT],
                             TextEdit::singleline(&mut props.hotspot_label)
+                                .align(egui::Align2::LEFT_CENTER)
                                 .id_salt("prop_hotspot_label"),
                         );
                         if is_committed(&r, ui) && props.hotspot_label != label.as_str() {
@@ -7897,9 +7928,12 @@ fn show_object_properties(
                 if props.web_is_url {
                     inspector_row(ui, "URL", |ui| {
                         let rem_w = ui.available_width().max(30.0);
-                        let r = ui.add_sized(
+                        let r = crate::widgets::text_field_sized(
+                            ui,
                             [rem_w, coursecraft_render::CONTROL_COMPACT],
-                            TextEdit::singleline(&mut props.web_url).id_salt("prop_web_url"),
+                            TextEdit::singleline(&mut props.web_url)
+                                .align(egui::Align2::LEFT_CENTER)
+                                .id_salt("prop_web_url"),
                         );
                         if is_committed(&r, ui)
                             && let Some(url) = coursecraft_course::normalize_web_url(&props.web_url)
@@ -7927,9 +7961,11 @@ fn show_object_properties(
                 } else {
                     inspector_row(ui, "Folder", |ui| {
                         let rem_w = ui.available_width().max(30.0);
-                        let r = ui.add_sized(
+                        let r = crate::widgets::text_field_sized(
+                            ui,
                             [rem_w, coursecraft_render::CONTROL_COMPACT],
                             TextEdit::singleline(&mut props.web_path)
+                                .align(egui::Align2::LEFT_CENTER)
                                 .id_salt("prop_web_folder")
                                 .hint_text("web/<name>"),
                         );
@@ -7939,9 +7975,12 @@ fn show_object_properties(
                     });
                     inspector_row(ui, "Entry", |ui| {
                         let rem_w = ui.available_width().max(30.0);
-                        let r = ui.add_sized(
+                        let r = crate::widgets::text_field_sized(
+                            ui,
                             [rem_w, coursecraft_render::CONTROL_COMPACT],
-                            TextEdit::singleline(&mut props.web_entry).id_salt("prop_web_entry"),
+                            TextEdit::singleline(&mut props.web_entry)
+                                .align(egui::Align2::LEFT_CENTER)
+                                .id_salt("prop_web_entry"),
                         );
                         if is_committed(&r, ui) {
                             commit_web_folder(props, &slide.id, &obj.id, source, actions_to_run);
@@ -7957,8 +7996,7 @@ fn show_object_properties(
                 ) {
                     ui.add_space(coursecraft_render::SPACE_SM);
                     let mut is_trusted = *trusted;
-                    let cb = ui
-                        .checkbox(&mut is_trusted, tl!("Trust this content"))
+                    let cb = crate::widgets::checkbox(ui, &mut is_trusted, tl!("Trust this content"))
                         .on_hover_text(tl!(
                             "Allows saved progress, browser storage, and modern module scripts. The content can also read the learner's LMS session and change scores, so only tick this for content you made or trust."
                         ));
@@ -8141,7 +8179,7 @@ pub(super) fn button_fill_rows(
             |ui| {
                 let actions_to_run = &mut row_actions;
                 let mut checked = has_fill;
-                if ui.checkbox(&mut checked, "").changed() {
+                if crate::widgets::checkbox(ui, &mut checked, "").changed() {
                     let state_name = state_ctx_ref.map(|ctx| ctx.state_name);
                     if !checked {
                         let current_fill_style = if state_ctx_ref.is_some() {

@@ -105,13 +105,7 @@ pub(crate) fn show_video_export_settings(editor: &mut Editor, ui: &mut egui::Ui,
                 .color(p.text_secondary),
         );
         for (label, width) in [("720p", 1280u32), ("1080p", 1920u32)] {
-            if ui
-                .add(egui::RadioButton::new(
-                    editor.ui.export_width == width,
-                    label,
-                ))
-                .clicked()
-            {
+            if crate::widgets::radio(ui, editor.ui.export_width == width, label).clicked() {
                 editor.ui.export_width = width;
             }
         }
@@ -163,19 +157,23 @@ pub(crate) fn show_review_export_settings(
             .color(p.text_secondary),
         );
         ui.add_space(SPACE_SM);
-        ui.checkbox(
+        crate::widgets::checkbox(
+            ui,
             &mut editor.ui.review_options.include_layers,
             crate::tl!("Layers"),
         );
-        ui.checkbox(
+        crate::widgets::checkbox(
+            ui,
             &mut editor.ui.review_options.include_notes,
             crate::tl!("Notes"),
         );
-        ui.checkbox(
+        crate::widgets::checkbox(
+            ui,
             &mut editor.ui.review_options.include_text,
             crate::tl!("Slide text"),
         );
-        ui.checkbox(
+        crate::widgets::checkbox(
+            ui,
             &mut editor.ui.review_options.include_banks,
             crate::tl!("Bank slides"),
         );

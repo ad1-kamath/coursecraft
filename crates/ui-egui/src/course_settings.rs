@@ -954,8 +954,12 @@ fn show_general_tab(
     outcome: &mut CourseSettingsOutcome,
 ) {
     form.row(ui, crate::tl!("Course title"), |ui, width| {
-        let tr =
-            ui.add(TextEdit::singleline(&mut editor.ui.course_settings.title).desired_width(width));
+        let tr = crate::widgets::text_field(
+            ui,
+            TextEdit::singleline(&mut editor.ui.course_settings.title)
+                .align(egui::Align2::LEFT_CENTER)
+                .desired_width(width),
+        );
         let enter = tr.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if (tr.lost_focus() || enter)
             && editor.ui.course_settings.title != editor.session.course.title
@@ -987,8 +991,12 @@ pub(crate) fn show_course_id_language_rows(
     outcome: &mut CourseSettingsOutcome,
 ) {
     form.row(ui, crate::tl!("Course ID"), |ui, width| {
-        let ir =
-            ui.add(TextEdit::singleline(&mut editor.ui.course_settings.id).desired_width(width));
+        let ir = crate::widgets::text_field(
+            ui,
+            TextEdit::singleline(&mut editor.ui.course_settings.id)
+                .align(egui::Align2::LEFT_CENTER)
+                .desired_width(width),
+        );
         let enter = ir.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if (ir.lost_focus() || enter) && editor.ui.course_settings.id != editor.session.course.id {
             outcome.update_course = true;
@@ -997,8 +1005,11 @@ pub(crate) fn show_course_id_language_rows(
 
     let mut language_valid = true;
     form.row(ui, crate::tl!("Language"), |ui, width| {
-        let lr = ui.add(
-            TextEdit::singleline(&mut editor.ui.course_settings.language).desired_width(width),
+        let lr = crate::widgets::text_field(
+            ui,
+            TextEdit::singleline(&mut editor.ui.course_settings.language)
+                .align(egui::Align2::LEFT_CENTER)
+                .desired_width(width),
         );
         let enter = lr.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         let tag = editor.ui.course_settings.language.trim();
@@ -1101,12 +1112,12 @@ pub(crate) fn show_cover_and_media_rows(
                 }
             }
         });
-        if ui
-            .checkbox(
-                &mut editor.ui.course_settings.background_loop,
-                crate::tl!("Loop"),
-            )
-            .changed()
+        if crate::widgets::checkbox(
+            ui,
+            &mut editor.ui.course_settings.background_loop,
+            crate::tl!("Loop"),
+        )
+        .changed()
         {
             outcome.update_background_loop = true;
         }
@@ -1185,12 +1196,12 @@ pub(crate) fn show_player_bar_toggles(
     ui: &mut egui::Ui,
     outcome: &mut CourseSettingsOutcome,
 ) {
-    if ui
-        .checkbox(
-            &mut editor.ui.course_settings.show_bar,
-            crate::tl!("Player bar"),
-        )
-        .changed()
+    if crate::widgets::checkbox(
+        ui,
+        &mut editor.ui.course_settings.show_bar,
+        crate::tl!("Player bar"),
+    )
+    .changed()
     {
         outcome.update_player = true;
     }
@@ -1201,8 +1212,7 @@ pub(crate) fn show_player_bar_toggles(
         None,
     ));
     ui.add_enabled_ui(editor.ui.course_settings.show_bar, |ui| {
-        if ui
-            .checkbox(
+        if crate::widgets::checkbox(ui,
                 &mut editor.ui.course_settings.show_nav,
                 crate::tl!("Show navigation (Previous / Next buttons)"),
             )
@@ -1217,8 +1227,7 @@ pub(crate) fn show_player_bar_toggles(
             PlayerOverrideField::ShowNav,
             None,
         ));
-        if ui
-            .checkbox(
+        if crate::widgets::checkbox(ui,
                 &mut editor.ui.course_settings.show_submit,
                 crate::tl!("Submit button on question slides"),
             )
@@ -1236,8 +1245,7 @@ pub(crate) fn show_player_bar_toggles(
             PlayerOverrideField::ShowSubmit,
             None,
         ));
-        if ui
-            .checkbox(
+        if crate::widgets::checkbox(ui,
                 &mut editor.ui.course_settings.swipe_to_navigate,
                 crate::tl!("Swipe to navigate"),
             )
@@ -1262,8 +1270,7 @@ pub(crate) fn show_player_bar_toggles(
             PlayerOverrideField::SwipeNext,
             Some("Swipe Next"),
         ));
-        if ui
-            .checkbox(
+        if crate::widgets::checkbox(ui,
                 &mut editor.ui.course_settings.show_menu,
                 crate::tl!("Show slide menu (outline)"),
             )
@@ -1278,8 +1285,7 @@ pub(crate) fn show_player_bar_toggles(
             PlayerOverrideField::ShowMenu,
             None,
         ));
-        if ui
-            .checkbox(
+        if crate::widgets::checkbox(ui,
                 &mut editor.ui.course_settings.show_seekbar,
                 crate::tl!("Show seekbar"),
             )
@@ -1306,33 +1312,33 @@ pub(crate) fn show_player_extra_toggles(
     outcome: &mut CourseSettingsOutcome,
 ) {
     ui.add_enabled_ui(editor.ui.course_settings.show_bar, |ui| {
-        if ui
-            .checkbox(
-                &mut editor.ui.course_settings.show_speed,
-                crate::tl!("Show playback speed"),
-            )
-            .on_disabled_hover_text(bar_off_tooltip())
-            .changed()
+        if crate::widgets::checkbox(
+            ui,
+            &mut editor.ui.course_settings.show_speed,
+            crate::tl!("Show playback speed"),
+        )
+        .on_disabled_hover_text(bar_off_tooltip())
+        .changed()
         {
             outcome.update_player = true;
         }
-        if ui
-            .checkbox(
-                &mut editor.ui.course_settings.show_fullscreen,
-                crate::tl!("Show full screen"),
-            )
-            .on_disabled_hover_text(bar_off_tooltip())
-            .changed()
+        if crate::widgets::checkbox(
+            ui,
+            &mut editor.ui.course_settings.show_fullscreen,
+            crate::tl!("Show full screen"),
+        )
+        .on_disabled_hover_text(bar_off_tooltip())
+        .changed()
         {
             outcome.update_player = true;
         }
-        if ui
-            .checkbox(
-                &mut editor.ui.course_settings.show_transcript,
-                crate::tl!("Show notes as transcript"),
-            )
-            .on_disabled_hover_text(bar_off_tooltip())
-            .changed()
+        if crate::widgets::checkbox(
+            ui,
+            &mut editor.ui.course_settings.show_transcript,
+            crate::tl!("Show notes as transcript"),
+        )
+        .on_disabled_hover_text(bar_off_tooltip())
+        .changed()
         {
             outcome.update_player = true;
         }
@@ -1343,8 +1349,7 @@ pub(crate) fn show_player_extra_toggles(
                 (&mut cs.show_volume, crate::tl!("Volume")),
                 (&mut cs.show_captions, crate::tl!("Captions")),
             ] {
-                if ui
-                    .checkbox(flag, label)
+                if crate::widgets::checkbox(ui, flag, label)
                     .on_disabled_hover_text(bar_off_tooltip())
                     .changed()
                 {
@@ -1424,7 +1429,7 @@ pub(crate) fn show_menu_slides(
                 } else {
                     slide.title.as_str()
                 };
-                if ui.checkbox(&mut shown, slide_title).changed() {
+                if crate::widgets::checkbox(ui, &mut shown, slide_title).changed() {
                     outcome.toggle_hide_slide = Some((slide.id.clone(), !shown));
                 }
             }
@@ -1633,12 +1638,12 @@ pub(crate) fn show_quiz_tab(
     form: &Form,
     outcome: &mut CourseSettingsOutcome,
 ) {
-    if ui
-        .checkbox(
-            &mut editor.ui.course_settings.quiz_enabled,
-            crate::tl!("Enable quiz grading and passing percentage"),
-        )
-        .changed()
+    if crate::widgets::checkbox(
+        ui,
+        &mut editor.ui.course_settings.quiz_enabled,
+        crate::tl!("Enable quiz grading and passing percentage"),
+    )
+    .changed()
     {
         outcome.update_quiz = true;
     }
@@ -2239,8 +2244,10 @@ pub(crate) fn show_labels_tab(
 
     let search_w = (ui.available_width() - 110.0).clamp(80.0, 240.0);
     ui.horizontal_wrapped(|ui| {
-        ui.add(
+        crate::widgets::text_field(
+            ui,
             TextEdit::singleline(&mut state.label_search)
+                .align(egui::Align2::LEFT_CENTER)
                 .hint_text(crate::tl!("Search labels…"))
                 .desired_width(search_w),
         );
@@ -2367,8 +2374,10 @@ fn show_labels_grid(
                     ui.set_min_width(input_col_w);
                     ui.set_max_width(input_col_w);
                     let draft = state.label_drafts.entry(key.to_owned()).or_default();
-                    let response = ui.add(
+                    let response = crate::widgets::text_field(
+                        ui,
                         TextEdit::singleline(draft)
+                            .align(egui::Align2::LEFT_CENTER)
                             .hint_text(english)
                             .desired_width(input_col_w),
                     );

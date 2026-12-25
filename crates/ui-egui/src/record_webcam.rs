@@ -646,10 +646,7 @@ fn draw_idle_controls(
     ui.add_space(4.0);
 
     let mut include_audio = state.include_audio;
-    if ui
-        .checkbox(&mut include_audio, tl!("Include microphone audio"))
-        .changed()
-    {
+    if crate::widgets::checkbox(ui, &mut include_audio, tl!("Include microphone audio")).changed() {
         actions.include_audio = Some(include_audio);
     }
 

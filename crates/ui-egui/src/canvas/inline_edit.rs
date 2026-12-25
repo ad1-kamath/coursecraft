@@ -2938,7 +2938,7 @@ pub(super) fn draw_inline_edit(editor: &mut Editor, ui: &mut Ui, t: &SlideTransf
         if live_resize || valign != egui::Align::TOP {
             edit_builder = edit_builder.min_size(text_rect.size());
         }
-        edit_builder.show(child)
+        crate::widgets::text_field_bare_show(child, edit_builder)
     };
     let had_focus_before = ui.memory(|m| m.has_focus(edit_id));
     let os = ui.ctx().os();

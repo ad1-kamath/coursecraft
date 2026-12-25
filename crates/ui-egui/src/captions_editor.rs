@@ -968,13 +968,17 @@ fn draw_cues_table(
                     .inner_margin(4.0)
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.add(
+                            crate::widgets::text_field(
+                                ui,
                                 TextEdit::singleline(&mut row.start)
+                                    .align(egui::Align2::LEFT_CENTER)
                                     .desired_width(84.0)
                                     .id_salt(("caption_cue_start", idx)),
                             );
-                            ui.add(
+                            crate::widgets::text_field(
+                                ui,
                                 TextEdit::singleline(&mut row.end)
+                                    .align(egui::Align2::LEFT_CENTER)
                                     .desired_width(84.0)
                                     .id_salt(("caption_cue_end", idx)),
                             );
@@ -1006,7 +1010,8 @@ fn draw_cues_table(
                                 + 8.0;
                             let reserved_w = remove_btn_w.max(78.0) + removed_badge_w;
                             let text_w = (ui.available_width() - reserved_w).max(120.0);
-                            ui.add(
+                            crate::widgets::text_field(
+                                ui,
                                 TextEdit::multiline(&mut row.text)
                                     .desired_rows(2)
                                     .desired_width(text_w)

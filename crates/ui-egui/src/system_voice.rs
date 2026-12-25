@@ -239,8 +239,10 @@ pub fn show_settings(
     if state.voices.len() > 12 {
         ui.horizontal(|ui| {
             ui.label(crate::tl!("Filter"));
-            ui.add(
+            crate::widgets::text_field(
+                ui,
                 TextEdit::singleline(&mut state.filter)
+                    .align(egui::Align2::LEFT_CENTER)
                     .id_salt("system_voice_filter")
                     .hint_text(crate::tl!("Filter voices"))
                     .desired_width(220.0),

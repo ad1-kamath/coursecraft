@@ -22000,7 +22000,7 @@ fn static_sentence_case_lint_for_dialogs_menus_toolbar_and_slides() {
                 }
             }
             for (needle, arg_idx) in [
-                (".checkbox(", 1),
+                ("widgets::checkbox(", 2),
                 ("quiet_button(", 1),
                 ("primary_button(", 1),
                 ("toolbar_toggle(", 2),

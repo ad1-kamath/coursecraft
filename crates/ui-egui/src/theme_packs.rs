@@ -1287,14 +1287,14 @@ fn choices(ui: &mut Ui, dialog: &mut PackDialog) {
                 }
                 // A long name wraps instead of widening the dialog.
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                if ui.radio(dialog.variant == value, name).clicked() {
+                if crate::widgets::radio(ui, dialog.variant == value, name).clicked() {
                     dialog.variant = value;
                 }
             });
         }
     }
     ui.add_space(coursecraft_render::SPACE_SM);
-    ui.checkbox(&mut dialog.colors_only, tl!("Colours and fonts only"));
+    crate::widgets::checkbox(ui, &mut dialog.colors_only, tl!("Colours and fonts only"));
     if !pack.course.templates.is_empty() {
         let label = trn_count(
             pack.course.templates.len(),
@@ -1302,10 +1302,14 @@ fn choices(ui: &mut Ui, dialog: &mut PackDialog) {
             "Add its {n} slide templates",
         );
         let mut on = dialog.templates && !dialog.colors_only;
-        if ui
-            .add_enabled(!dialog.colors_only, egui::Checkbox::new(&mut on, label))
-            .on_disabled_hover_text(tl!("Colours and fonts only brings no templates"))
-            .changed()
+        if crate::widgets::checkbox_enabled(
+            ui,
+            !dialog.colors_only,
+            &mut on,
+            label,
+            tl!("Colours and fonts only brings no templates"),
+        )
+        .changed()
         {
             dialog.templates = on;
         }
@@ -1630,7 +1634,7 @@ fn include_list(ui: &mut Ui, course: &Course, save: &mut SaveDialog) {
     let p = palette(ui.ctx());
     let tick = |ui: &mut Ui, set: &mut BTreeSet<String>, id: &str, label: &str| {
         let mut on = set.contains(id);
-        if ui.checkbox(&mut on, label).changed() {
+        if crate::widgets::checkbox(ui, &mut on, label).changed() {
             if on {
                 set.insert(id.to_owned());
             } else {
@@ -1691,8 +1695,10 @@ fn variant_list(ui: &mut Ui, theme: &Theme, save: &mut SaveDialog) {
     for (i, variant) in save.variants.iter_mut().enumerate() {
         ui.horizontal(|ui| {
             swatches(ui, &variant.colors);
-            let field = ui.add(
+            let field = crate::widgets::text_field(
+                ui,
                 egui::TextEdit::singleline(&mut variant.name)
+                    .align(egui::Align2::LEFT_CENTER)
                     .char_limit(80)
                     // Room for the three buttons after the name.
                     .desired_width((ui.available_width() - 3.0 * 40.0).max(80.0)),
@@ -1830,10 +1836,13 @@ fn show_save_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
                             let edit = if rows > 1 {
                                 egui::TextEdit::multiline(text).desired_rows(rows)
                             } else {
-                                egui::TextEdit::singleline(text)
+                                egui::TextEdit::singleline(text).align(egui::Align2::LEFT_CENTER)
                             };
-                            ui.add(edit.char_limit(limit).desired_width(f32::INFINITY))
-                                .labelled_by(id);
+                            crate::widgets::text_field(
+                                ui,
+                                edit.char_limit(limit).desired_width(f32::INFINITY),
+                            )
+                            .labelled_by(id);
                         }
                         variant_list(ui, &editor.session.course.theme, &mut save);
                     });
@@ -1849,8 +1858,8 @@ fn show_save_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
                                     &[("name", &ltr(&entry.name))],
                                 ),
                             );
-                            ui.radio_value(&mut save.replace, false, tl!("Keep both"));
-                            ui.radio_value(&mut save.replace, true, tl!("Replace it"));
+                            crate::widgets::radio_value(ui, &mut save.replace, false, tl!("Keep both"));
+                            crate::widgets::radio_value(ui, &mut save.replace, true, tl!("Replace it"));
                         }
                         if !found.left_out.is_empty() {
                             heading(ui, &p, tl!("Left out of the pack"));
@@ -2065,8 +2074,10 @@ fn manager_row(
                     let mut name = name.clone();
                     let mut done = None;
                     ui.horizontal(|ui| {
-                        let field = ui.add(
+                        let field = crate::widgets::text_field(
+                            ui,
                             egui::TextEdit::singleline(&mut name)
+                                .align(egui::Align2::LEFT_CENTER)
                                 .char_limit(80)
                                 .desired_width(220.0),
                         );

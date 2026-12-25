@@ -55,7 +55,7 @@ pub(crate) fn show_live_preview(
     ui.horizontal(|ui| {
         ui.strong(crate::tl!("Live preview"));
         ui.add_space(8.0);
-        ui.checkbox(&mut state.preview_cover, crate::tl!("Start screen"));
+        crate::widgets::checkbox(ui, &mut state.preview_cover, crate::tl!("Start screen"));
     });
 
     ui.scope(|ui| {

@@ -466,7 +466,7 @@ pub(crate) fn show_table_outer_inner_borders(
         }
     };
     inspector_row(ui, "Outer", |ui| {
-        if ui.checkbox(&mut props.table_outer_enabled, "").changed() {
+        if crate::widgets::checkbox(ui, &mut props.table_outer_enabled, "").changed() {
             actions.push((
                 "table.set_borders",
                 serde_json::json!({
@@ -547,7 +547,7 @@ pub(crate) fn show_table_outer_inner_borders(
         });
     }
     inspector_row(ui, "Inner", |ui| {
-        if ui.checkbox(&mut props.table_inner_enabled, "").changed() {
+        if crate::widgets::checkbox(ui, &mut props.table_inner_enabled, "").changed() {
             actions.push((
                 "table.set_borders",
                 serde_json::json!({
@@ -755,7 +755,7 @@ fn show_style_section(
     ];
     for (label, key, mut value) in options {
         inspector_row(ui, label, |ui| {
-            if ui.checkbox(&mut value, "").changed()
+            if crate::widgets::checkbox(ui, &mut value, "").changed()
                 && let Some(t) = table
             {
                 actions.push((

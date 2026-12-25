@@ -27,7 +27,11 @@ fn show_export_prompt(editor: &mut Editor, ctx: &egui::Context, requests: &mut V
         ui.label(crate::tl!(
             "Target language (BCP 47, for example fr or pt-BR)"
         ));
-        ui.text_edit_singleline(&mut editor.ui.translation_target_language);
+        crate::widgets::text_field(
+            ui,
+            egui::TextEdit::singleline(&mut editor.ui.translation_target_language)
+                .align(egui::Align2::LEFT_CENTER),
+        );
         let target = editor.ui.translation_target_language.trim().to_owned();
         let valid = coursecraft_course::is_language_tag_valid(&target);
         if !valid && !target.is_empty() {

@@ -694,8 +694,10 @@ pub fn show_publish_dialog(
                         ui.label(small(tl!("Title")).color(p.text_secondary));
                         let resp = ui
                             .add_enabled_ui(!busy, |ui| {
-                                ui.add(
+                                crate::widgets::text_field(
+                                    ui,
                                     egui::TextEdit::singleline(&mut editor.ui.publish.title_buf)
+                                        .align(egui::Align2::LEFT_CENTER)
                                         .id(egui::Id::unique(("publish_course_title", 0)))
                                         .desired_width(f32::INFINITY),
                                 )
@@ -1683,10 +1685,14 @@ fn show_lms_standards(editor: &mut Editor, ui: &mut egui::Ui, busy: bool) {
     let p = palette(ui.ctx());
     for standard in PublishStandard::LMS {
         let selected = editor.ui.publish.standard == standard;
-        if ui
-            .add_enabled(!busy, egui::RadioButton::new(selected, standard.label()))
-            .on_disabled_hover_text(tl!("Wait for publishing to finish"))
-            .clicked()
+        if crate::widgets::radio_enabled(
+            ui,
+            !busy,
+            selected,
+            standard.label(),
+            tl!("Wait for publishing to finish"),
+        )
+        .clicked()
             && editor.ui.publish.standard != standard
         {
             editor.ui.publish.standard = standard;
@@ -1911,12 +1917,13 @@ fn show_external_lrs_section(editor: &mut Editor, ui: &mut egui::Ui, busy: bool)
     ui.separator();
     ui.add_space(SPACE_SM);
 
-    let toggle = ui
-        .add_enabled(
-            !busy,
-            egui::Checkbox::new(&mut enabled, tl!("Also send xAPI statements to an LRS")),
-        )
-        .on_disabled_hover_text(tl!("Wait for publishing to finish"));
+    let toggle = crate::widgets::checkbox_enabled(
+        ui,
+        !busy,
+        &mut enabled,
+        tl!("Also send xAPI statements to an LRS"),
+        tl!("Wait for publishing to finish"),
+    );
     if toggle.changed() {
         commit_external_lrs_if_changed(editor, enabled);
     }
@@ -1951,8 +1958,10 @@ fn show_external_lrs_section(editor: &mut Editor, ui: &mut egui::Ui, busy: bool)
         let act_lbl = tl!("Activity ID base");
         let form = crate::dialog::Form::new(ui, &[ep_lbl, key_lbl, sec_lbl, act_lbl]);
         form.row(ui, ep_lbl, |ui, w| {
-            let ep_resp = ui.add(
+            let ep_resp = crate::widgets::text_field(
+                ui,
                 egui::TextEdit::singleline(&mut editor.ui.publish.lrs_endpoint)
+                    .align(egui::Align2::LEFT_CENTER)
                     .hint_text(tl!("https://lrs.example.com/xapi/"))
                     .desired_width(w.min(240.0)),
             );
@@ -1961,8 +1970,10 @@ fn show_external_lrs_section(editor: &mut Editor, ui: &mut egui::Ui, busy: bool)
             }
         });
         form.row(ui, key_lbl, |ui, w| {
-            let key_resp = ui.add(
+            let key_resp = crate::widgets::text_field(
+                ui,
                 egui::TextEdit::singleline(&mut editor.ui.publish.lrs_key)
+                    .align(egui::Align2::LEFT_CENTER)
                     .desired_width(w.min(240.0)),
             );
             if key_resp.lost_focus() {
@@ -1970,8 +1981,10 @@ fn show_external_lrs_section(editor: &mut Editor, ui: &mut egui::Ui, busy: bool)
             }
         });
         form.row(ui, sec_lbl, |ui, w| {
-            let sec_resp = ui.add(
+            let sec_resp = crate::widgets::text_field(
+                ui,
                 egui::TextEdit::singleline(&mut editor.ui.publish.lrs_secret)
+                    .align(egui::Align2::LEFT_CENTER)
                     .password(!editor.ui.publish.lrs_show_secret)
                     .desired_width((w - 60.0).clamp(80.0, 180.0)),
             );
@@ -1988,8 +2001,10 @@ fn show_external_lrs_section(editor: &mut Editor, ui: &mut egui::Ui, busy: bool)
             }
         });
         form.row(ui, act_lbl, |ui, w| {
-            let act_resp = ui.add(
+            let act_resp = crate::widgets::text_field(
+                ui,
                 egui::TextEdit::singleline(&mut editor.ui.publish.lrs_activity_id_base)
+                    .align(egui::Align2::LEFT_CENTER)
                     .hint_text(default_activity_id)
                     .desired_width(w.min(240.0)),
             );

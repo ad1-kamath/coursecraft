@@ -601,7 +601,11 @@ fn show_theme_slots(
     actions: &mut Vec<crate::text_styles_ui::Action>,
 ) {
     let mut recolor = !state.keep_matching_uses;
-    ui.checkbox(&mut recolor, tl!("Recolour matching uses across course"));
+    crate::widgets::checkbox(
+        ui,
+        &mut recolor,
+        tl!("Recolour matching uses across course"),
+    );
     state.keep_matching_uses = !recolor;
 
     for (index, slot) in ALL_THEME_COLOR_SLOTS.into_iter().enumerate() {
@@ -647,8 +651,10 @@ fn show_theme_slots(
                 if picked && let Some(color) = coursecraft_course::normalize_hex(draft) {
                     *draft = color;
                 }
-                let mut field = ui.add(
+                let mut field = crate::widgets::text_field(
+                    ui,
                     egui::TextEdit::singleline(draft)
+                        .align(egui::Align2::LEFT_CENTER)
                         .id_salt("hex")
                         .desired_width(86.0)
                         .char_limit(9),

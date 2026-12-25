@@ -834,8 +834,10 @@ fn window_body(
         ui.label(RichText::new(&issue.misspelling.word).strong());
     });
     form.row(ui, crate::tl!("Change to"), |ui, width| {
-        ui.add(
+        crate::widgets::text_field(
+            ui,
             egui::TextEdit::singleline(change_to)
+                .align(egui::Align2::LEFT_CENTER)
                 .hint_text(crate::tl!("Type a replacement"))
                 .desired_width(width),
         );

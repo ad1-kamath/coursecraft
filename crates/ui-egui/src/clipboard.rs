@@ -1523,15 +1523,15 @@ pub fn show_paste_special_window(editor: &mut Editor, ctx: &egui::Context) {
                     PasteFormat::Objects => text_label,
                     PasteFormat::Slides => slides_label,
                 };
-                let response = ui.add_enabled(
+                let response = crate::widgets::radio_enabled(
+                    ui,
                     available.is_ok(),
-                    egui::RadioButton::new(editor.ui.paste_special.format == format, label),
+                    editor.ui.paste_special.format == format,
+                    label,
+                    available.as_ref().err().map_or("", |r| tl!(r)),
                 );
                 if response.clicked() {
                     editor.ui.paste_special.format = format;
-                }
-                if let Err(reason) = available {
-                    response.on_disabled_hover_text(tl!(reason));
                 }
             }
             if editor.ui.paste_special.format == PasteFormat::Objects {
@@ -1547,13 +1547,13 @@ pub fn show_paste_special_window(editor: &mut Editor, ctx: &egui::Context) {
                     (PasteMode::KeepSource, tl!("Keep Source Formatting")),
                 ] {
                     let selected = styled && *mode == value;
-                    let response = ui.add_enabled(styled, egui::RadioButton::new(selected, label));
+                    let response =
+                        crate::widgets::radio_enabled(ui, styled, selected, label, reason);
                     if response.clicked() {
                         *mode = value;
                     }
-                    response.on_disabled_hover_text(reason);
                 }
-                ui.radio_value(mode, PasteMode::TextOnly, tl!("Keep Text Only"));
+                crate::widgets::radio_value(ui, mode, PasteMode::TextOnly, tl!("Keep Text Only"));
             }
         });
         dialog.footer(|ui| {

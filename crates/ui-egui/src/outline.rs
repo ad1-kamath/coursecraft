@@ -167,8 +167,7 @@ pub fn show_outline_dialog(editor: &mut Editor, ctx: &egui::Context) {
                     .min_scrolled_height(field_height)
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
-                        ui.add(
-                            TextEdit::multiline(&mut editor.ui.outline_text)
+                        crate::widgets::text_field(ui, TextEdit::multiline(&mut editor.ui.outline_text)
                                 .id_salt("outline_source")
                                 .hint_text(crate::widgets::hint_text(
                                     ui,
@@ -176,8 +175,7 @@ pub fn show_outline_dialog(editor: &mut Editor, ctx: &egui::Context) {
                                 ))
                                 .align(crate::i18n::text_edit_align())
                                 .desired_width(f32::INFINITY)
-                                .desired_rows(14),
-                        )
+                                .desired_rows(14))
                     })
                     .inner;
                 if editor.ui.outline_focus {

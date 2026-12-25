@@ -639,13 +639,13 @@ fn row_card(
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.add_enabled(
+                crate::widgets::checkbox_enabled(
+                    ui,
                     !locked,
-                    egui::Checkbox::new(&mut row.include, RichText::new(&label).strong()),
-                )
-                .on_disabled_hover_text(tl!(
-                    "Locked objects cannot be synced. Unlock the object to change it."
-                ));
+                    &mut row.include,
+                    RichText::new(&label).strong(),
+                    tl!("Locked objects cannot be synced. Unlock the object to change it."),
+                );
                 if locked {
                     ui.weak(tl!("Locked"));
                 }
@@ -671,17 +671,16 @@ fn row_card(
                 // `lost_focus`, or at Apply): typing is never rewritten
                 // mid-keystroke. This is the string-buffer equivalent of a
                 // numeric field's `.update_while_editing(false)`.
-                let response = ui
-                    .add_enabled(
-                        !locked,
-                        TextEdit::singleline(&mut row.time_input)
-                            .desired_width(90.0)
-                            .hint_text("0:00.0")
-                            .id_salt(("sync_narration_start", idx, row.object_id.clone())),
-                    )
-                    .on_disabled_hover_text(tl!(
-                        "Locked objects cannot be synced. Unlock the object to change it."
-                    ));
+                let response = crate::widgets::text_field_enabled(
+                    ui,
+                    !locked,
+                    TextEdit::singleline(&mut row.time_input)
+                        .align(egui::Align2::LEFT_CENTER)
+                        .desired_width(90.0)
+                        .hint_text("0:00.0")
+                        .id_salt(("sync_narration_start", idx, row.object_id.clone())),
+                    tl!("Locked objects cannot be synced. Unlock the object to change it."),
+                );
                 ui.ctx().accesskit_node_builder(response.id, |node| {
                     node.set_label(craft_i18n::fmt(
                         tl!("Start time for {name}"),

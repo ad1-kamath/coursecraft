@@ -842,7 +842,8 @@ pub fn combo_edit(
                 .max_rect(field_rect),
             |ui| {
                 ui.add_enabled_ui(enabled, |ui| {
-                    ui.add_sized(
+                    crate::widgets::text_field_bare_sized(
+                        ui,
                         field_rect.size(),
                         egui::TextEdit::singleline(text)
                             .id(outer.id.with("field"))

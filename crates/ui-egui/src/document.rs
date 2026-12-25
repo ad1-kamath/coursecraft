@@ -328,13 +328,11 @@ pub fn show_document_dialog(
                     .min_scrolled_height(field_height)
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
-                        ui.add(
-                            TextEdit::multiline(&mut editor.ui.document.text)
+                        crate::widgets::text_field(ui, TextEdit::multiline(&mut editor.ui.document.text)
                                 .id_salt("document_dialog_source")
                                 .hint_text(crate::tl!("Paste your document here"))
                                 .desired_width(f32::INFINITY)
-                                .desired_rows(14),
-                        )
+                                .desired_rows(14))
                     })
                     .inner;
                 if editor.ui.document.focus {
@@ -389,19 +387,17 @@ pub fn show_document_dialog(
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     ui.label(crate::tl!("About how many slides"));
-                    ui.add(
-                        TextEdit::singleline(&mut editor.ui.document.slides)
+                    crate::widgets::text_field(ui, TextEdit::singleline(&mut editor.ui.document.slides).align(egui::Align2::LEFT_CENTER)
                             .id_salt("document_dialog_slides")
                             .hint_text(crate::tl!("Any"))
-                            .desired_width(64.0),
-                    );
+                            .desired_width(64.0));
                     ui.label(
                         RichText::new(crate::tl!("optional, 1 to 100"))
                             .size(SIZE_SMALL)
                             .color(p.text_tertiary),
                     );
                 });
-                ui.checkbox(
+                crate::widgets::checkbox(ui,
                     &mut editor.ui.document.questions,
                     crate::tl!("Include quiz questions"),
                 );

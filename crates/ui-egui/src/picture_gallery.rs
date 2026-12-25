@@ -500,9 +500,7 @@ pub(crate) fn styles_menu(editor: &mut Editor, ui: &mut Ui) {
             let now = t.frame.as_ref().map(|f| f.thickness);
             for value in THICKNESSES {
                 let on = now.is_some_and(|n| (n - value).abs() < 0.01);
-                if ui
-                    .radio(on, format!("{} %", (value * 100.0).round()))
-                    .clicked()
+                if crate::widgets::radio(ui, on, format!("{} %", (value * 100.0).round())).clicked()
                 {
                     set_frame_property(editor, &t, |f| f.thickness = value);
                     ui.close();

@@ -105,7 +105,7 @@ pub fn menu(editor: &mut Editor, ui: &mut Ui) {
     };
     for option in PathOption::ALL {
         let mut on = option.is_on(&path);
-        if ui.checkbox(&mut on, tl!(option.label())).clicked() {
+        if crate::widgets::checkbox(ui, &mut on, tl!(option.label())).clicked() {
             toggle(editor, option);
             ui.close();
         }

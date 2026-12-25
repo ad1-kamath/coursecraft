@@ -411,20 +411,23 @@ fn show_report_window(editor: &mut Editor, ctx: &Context) {
 
 fn report_fields(state: &mut ReportState, ui: &mut egui::Ui) {
     ui.label(crate::tl!("What happened?"));
-    ui.add(
+    crate::widgets::text_field(
+        ui,
         TextEdit::multiline(&mut state.what)
             .desired_rows(3)
             .desired_width(f32::INFINITY),
     );
     ui.add_space(design::SPACE_SM);
     ui.label(crate::tl!("Steps to reproduce"));
-    ui.add(
+    crate::widgets::text_field(
+        ui,
         TextEdit::multiline(&mut state.steps)
             .desired_rows(3)
             .desired_width(f32::INFINITY),
     );
     ui.add_space(design::SPACE_MD);
-    ui.checkbox(
+    crate::widgets::checkbox(
+        ui,
         &mut state.include_details,
         crate::tl!("Include technical details"),
     );
@@ -433,7 +436,8 @@ fn report_fields(state: &mut ReportState, ui: &mut egui::Ui) {
     ));
     let details = state.technical_details();
     ui.add_enabled_ui(state.include_details, |ui| {
-        ui.add(
+        crate::widgets::text_field(
+            ui,
             TextEdit::multiline(&mut details.as_str())
                 .desired_rows(8)
                 .desired_width(f32::INFINITY)

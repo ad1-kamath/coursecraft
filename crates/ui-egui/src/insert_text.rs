@@ -462,8 +462,10 @@ pub fn show_symbol_window(editor: &mut crate::Editor, ctx: &egui::Context) {
                         );
                     }
                 });
-                ui.add(
+                crate::widgets::text_field(
+                    ui,
                     egui::TextEdit::singleline(&mut state.symbol_query)
+                        .align(egui::Align2::LEFT_CENTER)
                         .id_salt("insert_symbol_search")
                         .hint_text(tl!("Search by name"))
                         .desired_width(ui.available_width()),
@@ -482,8 +484,10 @@ pub fn show_symbol_window(editor: &mut crate::Editor, ctx: &egui::Context) {
                     if let Some(font) = font {
                         ui.horizontal(|ui| {
                             ui.label(tl!("Character code (hex)"));
-                            let resp = ui.add(
+                            let resp = crate::widgets::text_field(
+                                ui,
                                 egui::TextEdit::singleline(&mut state.symbol_code)
+                                    .align(egui::Align2::LEFT_CENTER)
                                     .desired_width(60.0),
                             );
                             if resp.changed()
@@ -607,8 +611,10 @@ pub fn show_reference_window(editor: &mut crate::Editor, ctx: &egui::Context) {
         .show_with_footer(ctx, |dialog| {
             dialog.body(|ui| {
                 let state = &mut editor.ui.insert_text;
-                ui.add(
+                crate::widgets::text_field(
+                    ui,
                     egui::TextEdit::singleline(&mut state.reference_filter)
+                        .align(egui::Align2::LEFT_CENTER)
                         .id_salt("insert_reference_filter")
                         .hint_text(tl!("Filter variables"))
                         .desired_width(ui.available_width()),

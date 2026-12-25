@@ -234,18 +234,16 @@ pub fn show_preferences_window(
                 });
                 ui.separator();
                 ui.label(tl!("Writing"));
-                ui.checkbox(
+                crate::widgets::checkbox(ui,
                     &mut prefs.spell_check_as_you_type,
                     tl!("Check spelling as you type"),
                 );
                 ui.horizontal(|ui| {
                     ui.label(tl!("Your name"));
-                    ui.add(
-                        egui::TextEdit::singleline(&mut prefs.author_name)
+                    crate::widgets::text_field(ui, egui::TextEdit::singleline(&mut prefs.author_name).align(egui::Align2::LEFT_CENTER)
                             .id(egui::Id::unique("prefs_author_name"))
                             .hint_text(tl!("Your name"))
-                            .desired_width(200.0),
-                    )
+                            .desired_width(200.0))
                     .on_hover_text(tl!("Used as your name on replies in the Comments panel."));
                 });
                 ui.separator();
@@ -283,7 +281,7 @@ pub fn show_preferences_window(
                         } else {
                             tl!(label)
                         };
-                        if ui.radio(theme == pref, loc).clicked() {
+                        if crate::widgets::radio(ui, theme == pref, loc).clicked() {
                             theme = pref;
                         }
                     }
@@ -296,7 +294,7 @@ pub fn show_preferences_window(
                         (PerformanceMode::Standard, "Standard"),
                         (PerformanceMode::Lite, "Lite"),
                     ] {
-                        if ui.radio(prefs.performance_mode == mode, tl!(label)).clicked() {
+                        if crate::widgets::radio(ui, prefs.performance_mode == mode, tl!(label)).clicked() {
                             prefs.performance_mode = mode;
                         }
                     }
@@ -307,23 +305,23 @@ pub fn show_preferences_window(
                 ui.separator();
                 ui.label(tl!("Interface"));
                 ui.horizontal_wrapped(|ui| {
-                    ui.checkbox(&mut ui_state.ribbon.visible, tl!("Ribbon"))
+                    crate::widgets::checkbox(ui, &mut ui_state.ribbon.visible, tl!("Ribbon"))
                         .on_hover_text(tl!(
                             "Commands in tabs above the slide. Off shows the older toolbar."
                         ));
-                    ui.checkbox(&mut ui_state.dock.enabled, tl!("Docked panels"))
+                    crate::widgets::checkbox(ui, &mut ui_state.dock.enabled, tl!("Docked panels"))
                         .on_hover_text(tl!(
                             "Move, tab, float and close the panels. Off keeps them fixed."
                         ));
                 });
-                ui.checkbox(&mut preview_on_hover, tl!("Preview choices on hover"));
+                crate::widgets::checkbox(ui, &mut preview_on_hover, tl!("Preview choices on hover"));
                 ui.horizontal_wrapped(|ui| {
                     ui.label(tl!("Text size unit"));
                     for (unit, label) in [
                         (crate::text_units::TextUnit::Points, "Points"),
                         (crate::text_units::TextUnit::Pixels, "Pixels"),
                     ] {
-                        if ui.radio(text_unit == unit, tl!(label)).clicked() {
+                        if crate::widgets::radio(ui, text_unit == unit, tl!(label)).clicked() {
                             text_unit = unit;
                         }
                     }
@@ -333,8 +331,7 @@ pub fn show_preferences_window(
                     ui.label(tl!("Graphics"));
                     ui.horizontal_wrapped(|ui| {
                         for choice in crate::renderer::RendererPref::offered() {
-                            if ui
-                                .radio(renderer == choice, tl!(choice.label()))
+                            if crate::widgets::radio(ui, renderer == choice, tl!(choice.label()))
                                 .clicked()
                             {
                                 renderer = choice;
@@ -404,7 +401,7 @@ pub fn show_preferences_window(
                 if updates_available {
                     ui.separator();
                     ui.label(tl!("Updates"));
-                    ui.checkbox(&mut auto_check, tl!("Check for updates automatically"));
+                    crate::widgets::checkbox(ui, &mut auto_check, tl!("Check for updates automatically"));
                     ui.small(tl!(
                         "Checks GitHub each time CourseCraft starts. No personal data is sent."
                     ));

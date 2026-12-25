@@ -518,11 +518,9 @@ pub fn show_translate_window(
 
                 ui.horizontal(|ui| {
                     ui.label(crate::tl!("Translate to"));
-                    ui.add(
-                        TextEdit::singleline(&mut editor.ui.translate.target_language)
+                    crate::widgets::text_field(ui, TextEdit::singleline(&mut editor.ui.translate.target_language).align(egui::Align2::LEFT_CENTER)
                             .desired_width(80.0)
-                            .hint_text("fr"),
-                    );
+                            .hint_text("fr"));
                     crate::widgets::styled_combo(ui, "translate_common_language", 220.0)
                         .selected_text(crate::tl!("Common languages"))
                         .show_ui(ui, |ui| {
@@ -644,7 +642,7 @@ pub fn show_translate_window(
                             ))
                             .strong(),
                         );
-                        ui.checkbox(
+                        crate::widgets::checkbox(ui,
                             &mut editor.ui.translate.only_attention,
                             crate::tl!("Show only those needing attention"),
                         );
@@ -707,12 +705,9 @@ pub fn show_translate_window(
                                                 .truncate(),
                                             );
                                             let width = ui.available_width().max(120.0);
-                                            ui.add_sized(
-                                                [width, CONTROL_COMPACT],
-                                                TextEdit::singleline(&mut row.target)
+                                            crate::widgets::text_field_sized(ui, [width, CONTROL_COMPACT], TextEdit::singleline(&mut row.target).align(egui::Align2::LEFT_CENTER)
                                                     .id_salt(("translate_target", row_index))
-                                                    .hint_text(crate::tl!("Translation")),
-                                            );
+                                                    .hint_text(crate::tl!("Translation")));
                                         });
                                         if let Some(problem) = &row.problem {
                                             ui.label(

@@ -459,8 +459,10 @@ fn effect_gallery(
     let mut picked = None;
     let mut hovered: Option<&'static str> = None;
     ui.set_width(6.0 * 60.0 + 12.0);
-    ui.add(
+    crate::widgets::text_field(
+        ui,
         egui::TextEdit::singleline(&mut pv.search)
+            .align(egui::Align2::LEFT_CENTER)
             .hint_text(tl!("Search effects"))
             .desired_width(f32::INFINITY),
     );

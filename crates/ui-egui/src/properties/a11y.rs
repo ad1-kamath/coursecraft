@@ -36,9 +36,12 @@ pub(super) fn show_object_a11y(
         SectionRows::Common => {
             inspector_row(ui, "Description", |ui| {
                 let rem_w = ui.available_width().max(30.0);
-                let r = ui.add_sized(
+                let r = crate::widgets::text_field_sized(
+                    ui,
                     [rem_w, coursecraft_render::CONTROL_COMPACT],
-                    TextEdit::singleline(&mut props.description).id_salt("prop_description"),
+                    TextEdit::singleline(&mut props.description)
+                        .align(egui::Align2::LEFT_CENTER)
+                        .id_salt("prop_description"),
                 );
                 let current = obj.description.as_deref().unwrap_or("");
                 if is_committed(&r, ui) && props.description.trim() != current {
@@ -54,7 +57,7 @@ pub(super) fn show_object_a11y(
                 }
             });
             inspector_row(ui, "Decorative", |ui| {
-                if ui.checkbox(&mut props.decorative, "").changed() {
+                if crate::widgets::checkbox(ui, &mut props.decorative, "").changed() {
                     actions_to_run.push((
                         "object.update",
                         json!({ "slide": slide.id, "object": obj.id, "decorative": props.decorative }),

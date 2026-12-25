@@ -668,8 +668,7 @@ pub fn show_transcription_settings(
     }
     ui.add_space(4.0);
     let mut force_cpu = editor.ui.prefs.force_cpu_speech;
-    if ui
-        .checkbox(&mut force_cpu, tl!("Use CPU for speech models"))
+    if crate::widgets::checkbox(ui, &mut force_cpu, tl!("Use CPU for speech models"))
         .on_hover_text(tl!(
             "Runs the offline speech models on the CPU instead of the graphics processor. Automatic is faster on most Macs."
         ))
@@ -756,7 +755,9 @@ pub fn show_transcription_settings(
                 if !model.is_aligner {
                     if model_runnable(model, helper_ready) {
                         let is_default = editor.transcription.default_model == id;
-                        if ui.radio(is_default, tl!("Default")).clicked() && !is_default {
+                        if crate::widgets::radio(ui, is_default, tl!("Default")).clicked()
+                            && !is_default
+                        {
                             editor.transcription.default_model.clone_from(&id);
                             requests.push(EditorRequest::SetDefaultTranscribeModel(id.clone()));
                         }
@@ -891,7 +892,7 @@ pub fn show_download_dialog(
                     )
                     ;
                     ui.add_space(6.0);
-                    ui.checkbox(&mut working.include_aligner, offered);
+                    crate::widgets::checkbox(ui, &mut working.include_aligner, offered);
                 }
                 ui.add_space(6.0);
                 ui.label(
@@ -1063,7 +1064,7 @@ pub fn show_transcribe_dialog(
                         }
                     }
                     for model in &installed {
-                        ui.radio_value(
+                        crate::widgets::radio_value(ui,
                             &mut working.model_id,
                             model.id.clone(),
                             model.display_name.clone(),
@@ -1081,18 +1082,18 @@ pub fn show_transcribe_dialog(
                     }
                     ui.add_space(6.0);
                     ui.label(RichText::new(tl!("Script alignment")).strong());
-                    ui.radio_value(
+                    crate::widgets::radio_value(ui,
                         &mut working.script_hint,
                         ScriptHintSource::None,
                         tl!("Audio only"),
                     );
                     ui.add_enabled_ui(helper_ready, |ui| {
-                        ui.radio_value(
+                        crate::widgets::radio_value(ui,
                             &mut working.script_hint,
                             ScriptHintSource::SlideText,
                             tl!("Align to slide text"),
                         );
-                        ui.radio_value(
+                        crate::widgets::radio_value(ui,
                             &mut working.script_hint,
                             ScriptHintSource::SlideNotes,
                             tl!("Align to slide notes"),

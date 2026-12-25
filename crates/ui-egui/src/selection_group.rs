@@ -151,8 +151,10 @@ pub(crate) fn menu(editor: &mut Editor, ui: &mut Ui) {
     ui.label(egui::RichText::new(tl!("Create new")).weak().small());
     let buffer_id = ui.make_persistent_id("selection_group_new_name");
     let mut name: String = ui.data_mut(|d| d.get_temp(buffer_id).unwrap_or_default());
-    let edit = ui.add(
+    let edit = crate::widgets::text_field(
+        ui,
         egui::TextEdit::singleline(&mut name)
+            .align(egui::Align2::LEFT_CENTER)
             .hint_text(tl!("Group name"))
             .char_limit(MAX_NAME)
             .desired_width(160.0),
@@ -178,7 +180,7 @@ pub(crate) fn menu(editor: &mut Editor, ui: &mut Ui) {
         ui.menu_button(tl!("Add to"), |ui| {
             for set in &t.sets {
                 let on = t.current.len() == 1 && t.current.first() == Some(set);
-                if ui.radio(on, set.as_str()).clicked() {
+                if crate::widgets::radio(ui, on, set.as_str()).clicked() {
                     run(editor, &t, Some(set));
                     ui.close();
                 }

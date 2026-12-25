@@ -274,8 +274,10 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
 
     ui.horizontal(|ui| {
         ui.label(tl!("Filter"));
-        ui.add(
+        crate::widgets::text_field(
+            ui,
             TextEdit::singleline(&mut editor.ui.media_library.filter)
+                .align(egui::Align2::LEFT_CENTER)
                 .hint_text(tl!("File name"))
                 .desired_width(240.0),
         );

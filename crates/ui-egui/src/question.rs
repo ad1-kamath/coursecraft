@@ -1025,7 +1025,7 @@ pub(crate) fn show_singleline_text_field(
         if let Some(font) = font {
             edit = edit.font(font);
         }
-        let res = ui.add(edit);
+        let res = crate::widgets::text_field(ui, edit);
         let had_newline = text.contains(['\n', '\r']);
         if had_newline {
             text.retain(|ch| ch != '\n' && ch != '\r');
@@ -1033,12 +1033,13 @@ pub(crate) fn show_singleline_text_field(
         had_newline || singleline_done(ui, &res)
     } else {
         let mut edit = TextEdit::singleline(text)
+            .align(egui::Align2::LEFT_CENTER)
             .desired_width(width)
             .id_salt(id_salt);
         if let Some(font) = font {
             edit = edit.font(font);
         }
-        let res = ui.add(edit);
+        let res = crate::widgets::text_field(ui, edit);
         singleline_done(ui, &res)
     }
 }
@@ -1056,7 +1057,8 @@ fn show_prompt_and_choices(
 ) {
     let mut committed = false;
     ui.label(RichText::new(crate::tl!("Prompt")).strong());
-    let pr = ui.add(
+    let pr = crate::widgets::text_field(
+        ui,
         TextEdit::multiline(&mut editor.ui.question.prompt)
             .desired_rows(2)
             .desired_width(f32::INFINITY)
@@ -1377,8 +1379,7 @@ fn show_choice_rows(
                     ui.spacing_mut().button_padding.x = 4.0;
                 }
                 if single {
-                    if ui
-                        .radio(is_correct, "")
+                    if crate::widgets::radio(ui, is_correct, "")
                         .on_hover_text(crate::tl!("Mark as correct choice"))
                         .clicked()
                         && !is_correct
@@ -1390,8 +1391,7 @@ fn show_choice_rows(
                     }
                 } else {
                     let mut checked = is_correct;
-                    if ui
-                        .checkbox(&mut checked, "")
+                    if crate::widgets::checkbox(ui, &mut checked, "")
                         .on_hover_text(crate::tl!("Mark as correct choice"))
                         .changed()
                     {
@@ -1701,12 +1701,12 @@ pub(crate) fn show_fill_in(
         ));
     }
 
-    if ui
-        .checkbox(
-            &mut editor.ui.question.case_sensitive,
-            crate::tl!("Case sensitive"),
-        )
-        .changed()
+    if crate::widgets::checkbox(
+        ui,
+        &mut editor.ui.question.case_sensitive,
+        crate::tl!("Case sensitive"),
+    )
+    .changed()
     {
         structural.push((
             "question.set_case_sensitive",
@@ -1891,7 +1891,7 @@ pub(crate) fn show_word_bank(
     if let Some(font) = answer_font {
         sentence_edit = sentence_edit.font(font.clone());
     }
-    let response = ui.add(sentence_edit);
+    let response = crate::widgets::text_field(ui, sentence_edit);
     let enter = response.has_focus()
         && ui.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.command);
     if (response.lost_focus() || enter)
@@ -2018,12 +2018,12 @@ pub(crate) fn show_word_bank(
         ));
     }
 
-    if ui
-        .checkbox(
-            &mut editor.ui.question.word_bank_reuse,
-            crate::tl!("Words can be reused"),
-        )
-        .changed()
+    if crate::widgets::checkbox(
+        ui,
+        &mut editor.ui.question.word_bank_reuse,
+        crate::tl!("Words can be reused"),
+    )
+    .changed()
     {
         structural.push((
             "question.set_word_bank_reuse",
@@ -2323,12 +2323,13 @@ pub(crate) fn show_pairs(
                     return;
                 };
                 let mut edit = TextEdit::singleline(&mut pair.left)
+                    .align(egui::Align2::LEFT_CENTER)
                     .desired_width(text_w)
                     .id_salt(format!("pair_left_{pair_id}"));
                 if let Some(font) = answer_font {
                     edit = edit.font(font.clone());
                 }
-                ui.add(edit)
+                crate::widgets::text_field(ui, edit)
             };
             let current = editor.ui.question.pairs.get(idx).map(|p| p.left.as_str());
             let saved = slide
@@ -2344,12 +2345,13 @@ pub(crate) fn show_pairs(
                     return;
                 };
                 let mut edit = TextEdit::singleline(&mut pair.right)
+                    .align(egui::Align2::LEFT_CENTER)
                     .desired_width(text_w)
                     .id_salt(format!("pair_right_{pair_id}"));
                 if let Some(font) = answer_font {
                     edit = edit.font(font.clone());
                 }
-                ui.add(edit)
+                crate::widgets::text_field(ui, edit)
             };
             let current = editor.ui.question.pairs.get(idx).map(|p| p.right.as_str());
             let saved = slide
@@ -2568,15 +2570,15 @@ fn show_hotspot(
         }
     });
     let mut require_all = editor.ui.question.require_all_regions;
-    if ui
-        .checkbox(
-            &mut require_all,
-            crate::tl!("Learner must find every correct area"),
-        )
-        .on_hover_text(crate::tl!(
-            "When off, any marker inside a correct area counts as correct."
-        ))
-        .changed()
+    if crate::widgets::checkbox(
+        ui,
+        &mut require_all,
+        crate::tl!("Learner must find every correct area"),
+    )
+    .on_hover_text(crate::tl!(
+        "When off, any marker inside a correct area counts as correct."
+    ))
+    .changed()
     {
         editor.ui.question.require_all_regions = require_all;
         structural.push((
@@ -2784,15 +2786,14 @@ fn show_hotspot(
                 let mut correct = r.correct;
                 let can_toggle_correct =
                     !correct || regions.iter().filter(|reg| reg.correct).count() > 1;
-                if ui
-                    .add_enabled(
-                        can_toggle_correct,
-                        egui::Checkbox::new(&mut correct, "Correct"),
-                    )
-                    .on_disabled_hover_text(crate::tl!(
-                        "At least one region must be marked correct"
-                    ))
-                    .changed()
+                if crate::widgets::checkbox_enabled(
+                    ui,
+                    can_toggle_correct,
+                    &mut correct,
+                    "Correct",
+                    crate::tl!("At least one region must be marked correct"),
+                )
+                .changed()
                 {
                     structural.push((
                         "question.update_region",
@@ -2868,15 +2869,14 @@ fn show_hotspot(
                 let mut correct = r.correct;
                 let can_toggle_correct =
                     !correct || regions.iter().filter(|reg| reg.correct).count() > 1;
-                if ui
-                    .add_enabled(
-                        can_toggle_correct,
-                        egui::Checkbox::new(&mut correct, "Correct"),
-                    )
-                    .on_disabled_hover_text(crate::tl!(
-                        "At least one region must be marked correct"
-                    ))
-                    .changed()
+                if crate::widgets::checkbox_enabled(
+                    ui,
+                    can_toggle_correct,
+                    &mut correct,
+                    "Correct",
+                    crate::tl!("At least one region must be marked correct"),
+                )
+                .changed()
                 {
                     structural.push((
                         "question.update_region",
@@ -2917,17 +2917,18 @@ fn show_hotspot(
                 .region_label_edits
                 .entry(r.id.clone())
                 .or_insert_with(|| r.label.clone());
-            let res = ui
-                .add(
-                    TextEdit::singleline(buf)
-                        .min_size(egui::vec2(0.0, coursecraft_render::CONTROL_COMPACT))
-                        .desired_width(text_w)
-                        .hint_text(crate::tl!("e.g. Fire extinguisher"))
-                        .id_salt(format!("region_label_{}", r.id)),
-                )
-                .on_hover_text(crate::tl!(
-                    "What a screen-reader user hears for this area. Label some incorrect areas too."
-                ));
+            let res = crate::widgets::text_field(
+                ui,
+                TextEdit::singleline(buf)
+                    .align(egui::Align2::LEFT_CENTER)
+                    .min_size(egui::vec2(0.0, coursecraft_render::CONTROL_COMPACT))
+                    .desired_width(text_w)
+                    .hint_text(crate::tl!("e.g. Fire extinguisher"))
+                    .id_salt(format!("region_label_{}", r.id)),
+            )
+            .on_hover_text(crate::tl!(
+                "What a screen-reader user hears for this area. Label some incorrect areas too."
+            ));
             if singleline_done(ui, &res) {
                 let trimmed: String = buf.trim().chars().take(200).collect();
                 if trimmed != r.label {
@@ -2987,10 +2988,7 @@ fn show_drag_drop(
     // The three option checkboxes
     ui.horizontal_wrapped(|ui| {
         let mut snap = editor.ui.question.snap_to_center;
-        if ui
-            .checkbox(&mut snap, crate::tl!("Snap to center"))
-            .changed()
-        {
+        if crate::widgets::checkbox(ui, &mut snap, crate::tl!("Snap to center")).changed() {
             editor.ui.question.snap_to_center = snap;
             structural.push((
                 "question.set_drag_options",
@@ -3002,10 +3000,7 @@ fn show_drag_drop(
         }
 
         let mut ret = editor.ui.question.return_if_wrong;
-        if ui
-            .checkbox(&mut ret, crate::tl!("Return if wrong"))
-            .changed()
-        {
+        if crate::widgets::checkbox(ui, &mut ret, crate::tl!("Return if wrong")).changed() {
             editor.ui.question.return_if_wrong = ret;
             structural.push((
                 "question.set_drag_options",
@@ -3017,10 +3012,7 @@ fn show_drag_drop(
         }
 
         let mut one = editor.ui.question.one_per_target;
-        if ui
-            .checkbox(&mut one, crate::tl!("One per target"))
-            .changed()
-        {
+        if crate::widgets::checkbox(ui, &mut one, crate::tl!("One per target")).changed() {
             editor.ui.question.one_per_target = one;
             structural.push((
                 "question.set_drag_options",
@@ -3032,12 +3024,12 @@ fn show_drag_drop(
         }
     });
     let mut after_submit = editor.ui.question.drop_states_on_submit;
-    if ui
-        .checkbox(
-            &mut after_submit,
-            crate::tl!("Show right/wrong states only after Submit"),
-        )
-        .changed()
+    if crate::widgets::checkbox(
+        ui,
+        &mut after_submit,
+        crate::tl!("Show right/wrong states only after Submit"),
+    )
+    .changed()
     {
         editor.ui.question.drop_states_on_submit = after_submit;
         structural.push((
@@ -3347,11 +3339,13 @@ fn show_drag_drop(
         let mut is_checked = updated_targets.contains(&o.id);
         let name = if o.name.is_empty() { &o.id } else { &o.name };
 
-        let cb = ui
-            .add_enabled(!is_required, egui::Checkbox::new(&mut is_checked, name))
-            .on_disabled_hover_text(crate::tl!(
-                "Required because a drag item targets this object"
-            ));
+        let cb = crate::widgets::checkbox_enabled(
+            ui,
+            !is_required,
+            &mut is_checked,
+            name,
+            crate::tl!("Required because a drag item targets this object"),
+        );
         if cb.changed() {
             if is_checked && !updated_targets.contains(&o.id) {
                 if updated_targets.len() < 20 {
@@ -3505,12 +3499,12 @@ pub(crate) fn shuffle_ui(editor: &mut crate::Editor, ui: &mut Ui, committed: &mu
             ui.label(crate::tl!("Shuffled each attempt"));
         }
         QuestionKind::MultipleChoice | QuestionKind::MultipleResponse | QuestionKind::TrueFalse => {
-            if ui
-                .checkbox(
-                    &mut editor.ui.question.shuffle,
-                    crate::tl!("Shuffle choices"),
-                )
-                .changed()
+            if crate::widgets::checkbox(
+                ui,
+                &mut editor.ui.question.shuffle,
+                crate::tl!("Shuffle choices"),
+            )
+            .changed()
             {
                 *committed = true;
             }
@@ -3616,15 +3610,15 @@ fn show_settings(
 
 /// "Practice question": answered as usual but left out of the quiz score.
 pub(crate) fn practice_ui(editor: &mut crate::Editor, ui: &mut Ui, committed: &mut bool) {
-    if ui
-        .checkbox(
-            &mut editor.ui.question.practice,
-            crate::tl!("Practice (not scored)"),
-        )
-        .on_hover_text(crate::tl!(
-            "Answered and given feedback as usual, but adds nothing to the quiz score"
-        ))
-        .changed()
+    if crate::widgets::checkbox(
+        ui,
+        &mut editor.ui.question.practice,
+        crate::tl!("Practice (not scored)"),
+    )
+    .on_hover_text(crate::tl!(
+        "Answered and given feedback as usual, but adds nothing to the quiz score"
+    ))
+    .changed()
     {
         *committed = true;
     }

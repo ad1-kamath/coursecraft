@@ -534,24 +534,28 @@ pub fn show_timing_dialog(editor: &mut Editor, ctx: &egui::Context) {
                 let dur_lbl = tl!("Duration (seconds)");
                 let form = crate::dialog::Form::new(ui, &[start_lbl, dur_lbl]);
                 form.row(ui, start_lbl, |ui, _| {
-                    let start = ui
-                        .add_enabled(
-                            !always,
-                            egui::TextEdit::singleline(&mut dialog.start).desired_width(90.0),
-                        )
-                        .on_disabled_hover_text(tl!("Always shows the object for the whole slide"));
+                    let start = crate::widgets::text_field_enabled(
+                        ui,
+                        !always,
+                        egui::TextEdit::singleline(&mut dialog.start)
+                            .align(egui::Align2::LEFT_CENTER)
+                            .desired_width(90.0),
+                        tl!("Always shows the object for the whole slide"),
+                    );
                     start_changed |= start.changed();
                 });
                 form.row(ui, dur_lbl, |ui, _| {
                     let can_edit_length = mode != Some(EndMode::UntilEnd) && !always;
-                    let length = ui
-                        .add_enabled(
-                            can_edit_length,
-                            egui::TextEdit::singleline(&mut dialog.duration).desired_width(90.0),
-                        )
-                        .on_disabled_hover_text(tl!(
+                    let length = crate::widgets::text_field_enabled(
+                        ui,
+                        can_edit_length,
+                        egui::TextEdit::singleline(&mut dialog.duration)
+                            .align(egui::Align2::LEFT_CENTER)
+                            .desired_width(90.0),
+                        tl!(
                             "The object stays until the end of the slide, so it has no set duration"
-                        ));
+                        ),
+                    );
                     if length.changed() {
                         // A typed length means the bar has its own end.
                         new_mode = Some(EndMode::Custom);
@@ -564,12 +568,12 @@ pub fn show_timing_dialog(editor: &mut Editor, ctx: &egui::Context) {
                     (EndMode::Always, tl!("Always")),
                     (EndMode::Custom, tl!("Custom")),
                 ] {
-                    if ui.radio(new_mode == Some(choice), label).clicked() {
+                    if crate::widgets::radio(ui, new_mode == Some(choice), label).clicked() {
                         new_mode = Some(choice);
                     }
                 }
                 ui.add_space(6.0);
-                ui.checkbox(
+                crate::widgets::checkbox(ui,
                     &mut dialog.extend,
                     tl!("Make the slide longer if a bar passes its end"),
                 );

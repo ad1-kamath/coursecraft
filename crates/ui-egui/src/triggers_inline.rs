@@ -1550,8 +1550,10 @@ fn render_value_picker(
         }
         ValueKind::Number => {
             ui.label(coursecraft_render::small(crate::tl!("Number value")).color(p.text_secondary));
-            let resp = ui.add(
+            let resp = crate::widgets::text_field(
+                ui,
                 TextEdit::singleline(&mut picker.num_buf)
+                    .align(egui::Align2::LEFT_CENTER)
                     .desired_width(160.0)
                     .id_salt("inline_num_edit"),
             );
@@ -1590,8 +1592,10 @@ fn render_value_picker(
         }
         ValueKind::Text => {
             ui.label(coursecraft_render::small(crate::tl!("Text value")).color(p.text_secondary));
-            let resp = ui.add(
+            let resp = crate::widgets::text_field(
+                ui,
                 TextEdit::singleline(&mut picker.text_buf)
+                    .align(egui::Align2::LEFT_CENTER)
                     .desired_width(180.0)
                     .id_salt("inline_text_edit"),
             );

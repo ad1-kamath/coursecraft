@@ -97,16 +97,13 @@ pub fn show_web_insert_window(
                 "Plays only in the published course (not on the editor canvas or in Preview). Paste an https:// address, a YouTube, Vimeo, or Google Drive link, or <iframe> embed code."
             ));
             let width = ui.available_width().max(260.0);
-            let response = ui.add_sized(
-                [width, coursecraft_render::CONTROL_COMPACT],
-                TextEdit::singleline(&mut editor.ui.web_url)
+            let response = crate::widgets::text_field_sized(ui, [width, coursecraft_render::CONTROL_COMPACT], TextEdit::singleline(&mut editor.ui.web_url)
                     .id_salt("web_insert_url")
                     .hint_text(crate::widgets::hint_text(
                         ui,
                         crate::tl!("https://… or paste <iframe> embed code"),
                     ))
-                    .align(crate::i18n::text_edit_align()),
-            );
+                    .align(crate::i18n::text_edit_align()));
             let is_empty = editor.ui.web_url.trim().is_empty();
             let normalized = coursecraft_course::normalize_web_url(&editor.ui.web_url);
             let url_valid = normalized.is_some();

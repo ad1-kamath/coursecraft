@@ -1255,9 +1255,11 @@ pub fn show_command_search(
 
                 // Search input runs before build_results so every keystroke updates
                 // the list on the same frame with zero lag.
-                let edit_resp = ui.add_sized(
+                let edit_resp = crate::widgets::text_field_sized(
+                    ui,
                     vec2(inner_w, 32.0),
                     TextEdit::singleline(&mut editor.ui.command_search.query)
+                        .align(egui::Align2::LEFT_CENTER)
                         .id(Id::unique("command_search_input"))
                         .hint_text(tl!("Search commands, slides, objects…"))
                         .font(FontId::proportional(14.0)),

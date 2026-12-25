@@ -564,7 +564,8 @@ pub(crate) fn show(editor: &mut crate::Editor, ui: &mut Ui) {
                     Some(&editor.session.course.theme),
                     15.0,
                 );
-                let pr = ui.add(
+                let pr = crate::widgets::text_field(
+                    ui,
                     TextEdit::multiline(&mut editor.ui.question.prompt)
                         .font(prompt_font)
                         .desired_rows(3)
@@ -850,7 +851,7 @@ fn choices_grid(
                 ui.label(RichText::new(letter(idx)).strong());
                 if marks {
                     let response = if single {
-                        ui.radio(is_correct, "")
+                        crate::widgets::radio(ui, is_correct, "")
                     } else {
                         let mut checked = is_correct;
                         // The only correct choice cannot be unchecked: a
@@ -865,12 +866,15 @@ fn choices_grid(
                                 .count()
                                 == 1;
                         let r = if sole_correct {
-                            ui.add_enabled(false, egui::Checkbox::new(&mut checked, ""))
-                                .on_disabled_hover_text(crate::tl!(
-                                    "At least one choice must be correct"
-                                ))
+                            crate::widgets::checkbox_enabled(
+                                ui,
+                                false,
+                                &mut checked,
+                                "",
+                                crate::tl!("At least one choice must be correct"),
+                            )
                         } else {
-                            ui.checkbox(&mut checked, "")
+                            crate::widgets::checkbox(ui, &mut checked, "")
                         };
                         if r.changed()
                             && let Some(c) = editor.ui.question.choices.get_mut(idx)
@@ -903,8 +907,10 @@ fn choices_grid(
                     let r = ui
                         .vertical(|ui| {
                             ui.set_width(choice_text_w);
-                            ui.add(
+                            crate::widgets::text_field(
+                                ui,
                                 TextEdit::singleline(&mut c.text)
+                                    .align(egui::Align2::LEFT_CENTER)
                                     .font(body_font)
                                     .desired_width(choice_text_w)
                                     .id_salt(("question_form_choice_text", &cid)),
@@ -1382,12 +1388,10 @@ fn text_cell(
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
                     ui.set_width(width);
-                    ui.add(
-                        TextEdit::multiline(&mut draft)
+                    crate::widgets::text_field(ui, TextEdit::multiline(&mut draft)
                             .desired_rows(1)
                             .desired_width(width)
-                            .id_salt(("question_form_feedback_text", n, layer)),
-                    )
+                            .id_salt(("question_form_feedback_text", n, layer)))
                 });
             *buf = draft.0;
             if overlong {
@@ -1746,8 +1750,10 @@ fn media_list(
                     let r = ui
                         .vertical(|ui| {
                             ui.set_width(COMPACT_MEDIA_W);
-                            ui.add(
+                            crate::widgets::text_field(
+                                ui,
                                 TextEdit::singleline(buf)
+                                    .align(egui::Align2::LEFT_CENTER)
                                     .hint_text(crate::tl!("Alt text"))
                                     .desired_width(COMPACT_MEDIA_W)
                                     .id_salt(match row_index {
@@ -1789,8 +1795,10 @@ fn media_list(
                         .media_alt_bufs
                         .entry(item.id.clone())
                         .or_default();
-                    let r = ui.add(
+                    let r = crate::widgets::text_field(
+                        ui,
                         TextEdit::singleline(buf)
+                            .align(egui::Align2::LEFT_CENTER)
                             .hint_text(crate::tl!("Alt text"))
                             .desired_width(alt_w)
                             .id_salt(match row_index {
@@ -1962,8 +1970,10 @@ fn picture_cell(
         let r = ui
             .vertical(|ui| {
                 ui.set_width(COMPACT_MEDIA_W);
-                ui.add(
+                crate::widgets::text_field(
+                    ui,
                     TextEdit::singleline(buf)
+                        .align(egui::Align2::LEFT_CENTER)
                         .hint_text(crate::tl!("Alt text"))
                         .desired_width(COMPACT_MEDIA_W)
                         .id_salt(("question_form_choice_alt", cid)),

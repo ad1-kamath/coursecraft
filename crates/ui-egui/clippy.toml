@@ -1,0 +1,13 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+
+disallowed-methods = [
+    { path = "egui::Ui::checkbox", reason = "use crate::widgets::checkbox so the 3:1 control outline is applied" },
+    { path = "egui::Ui::radio", reason = "use crate::widgets::radio so the 3:1 control outline is applied" },
+    { path = "egui::Ui::radio_value", reason = "use crate::widgets::radio_value so the 3:1 control outline is applied" },
+    { path = "egui::Ui::text_edit_singleline", reason = "use crate::widgets::text_field with egui::TextEdit::singleline(...).align(egui::Align2::LEFT_CENTER)" },
+    { path = "egui::Ui::text_edit_multiline", reason = "use crate::widgets::text_field with egui::TextEdit::multiline(...)" },
+    { path = "egui::Checkbox::new", reason = "use crate::widgets::checkbox / checkbox_enabled / checkbox_indeterminate" },
+    { path = "egui::RadioButton::new", reason = "use crate::widgets::radio / radio_enabled" },
+]
