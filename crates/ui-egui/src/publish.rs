@@ -624,215 +624,225 @@ pub fn show_publish_dialog(
                 return;
             }
 
-            ui.horizontal_top(|ui| {
-                let left_resp = ui.vertical(|ui| {
-                    ui.set_width(LEFT_PANE_WIDTH);
-                    show_left_output_list(editor, ui, busy);
-                });
-                let sep_x = left_resp.response.rect.max.x + SPACE_SM * 0.5;
-                ui.add_space(SPACE_SM);
-                let right_resp = ui.vertical(|ui| {
-                    let right_width = ui.available_width().max(240.0);
-                    ui.set_min_width(right_width);
-                    egui::ScrollArea::vertical()
-                        .id_salt("publish_right_scroll")
-                        .max_height(body_height)
-                        .min_scrolled_height(body_height.min(180.0))
-                        .auto_shrink([false, true])
-                        .show(ui, |ui| {
-                            #[cfg(test)]
-                            crate::scroll_audit::record_scroll(
-                                ui.ctx(),
-                                ui.layer_id(),
-                                ui.clip_rect(),
-                                true,
-                                true,
-                            );
-                            ui.set_max_width(right_width.min(540.0));
-                            sync_title_buffer(editor);
-                            let mut title_escape = false;
-                            let mut title_focus_id = None;
-                            let mut title_blurred = false;
-                            ui.horizontal(|ui| {
-                                ui.label(small(tl!("Title")).color(p.text_secondary));
-                                let resp = ui
-                                    .add_enabled_ui(!busy, |ui| {
-                                        ui.add(
-                                            egui::TextEdit::singleline(
-                                                &mut editor.ui.publish.title_buf,
-                                            )
-                                            .id(egui::Id::unique(("publish_course_title", 0)))
-                                            .desired_width(f32::INFINITY),
-                                        )
-                                    })
-                                    .inner
-                                    .on_disabled_hover_text(tl!("Wait for publishing to finish"));
-                                title_focus_id = Some(resp.id);
-                                if (resp.has_focus() || resp.lost_focus())
-                                    && ui.input_mut(|i| {
-                                        i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
-                                    })
-                                {
-                                    title_escape = true;
-                                } else if resp.lost_focus() {
-                                    title_blurred = true;
-                                }
-                            });
-                            // The title is single-line: pasted newlines and tabs
-                            // become spaces and other control characters go away.
-                            let cleaned = sanitize_publish_title(&editor.ui.publish.title_buf);
-                            editor.ui.publish.title_buf = cleaned;
-                            // An over-long title is refused inline as soon as it
-                            // appears, so the author can shorten it; the error
-                            // clears itself once the title fits again.
-                            if publish_title_is_too_long(editor) {
-                                editor.ui.publish.title_error =
-                                    Some(publish_title_too_long_message());
-                            } else if editor.ui.publish.title_error.as_deref()
-                                == Some(publish_title_too_long_message().as_str())
-                            {
-                                editor.ui.publish.title_error = None;
-                            }
-                            if title_escape {
-                                editor.ui.publish.title_buf = editor.session.course.title.clone();
-                                editor.ui.publish.title_error = None;
-                                if let Some(id) = title_focus_id {
-                                    ui.ctx().memory_mut(|m| m.surrender_focus(id));
-                                }
-                            } else if title_blurred {
-                                // Enter also blurs the field. Only Publish saves the draft.
-                                let trimmed = editor.ui.publish.title_buf.trim().to_owned();
-                                if trimmed.is_empty() {
-                                    editor.ui.publish.title_error =
-                                        Some(publish_title_empty_message());
-                                } else if trimmed.len() > MAX_PUBLISH_TITLE_BYTES {
-                                    editor.ui.publish.title_error =
-                                        Some(publish_title_too_long_message());
-                                } else if editor.ui.publish.title_error.as_deref()
-                                    == Some(publish_title_empty_message().as_str())
-                                {
-                                    editor.ui.publish.title_error = None;
-                                }
-                            }
-                            if let Some(ref err) = editor.ui.publish.title_error {
-                                ui.label(small(err.clone()).color(p.danger));
-                            }
-                            show_properties_card(editor, ui, busy);
-                            ui.add_space(4.0);
+            let rtl = crate::i18n::is_rtl();
+            let raw_w = ui.available_width();
+            let total_w = if raw_w.is_finite() {
+                raw_w
+            } else {
+                (area.width() - 32.0).clamp(420.0, 720.0)
+            }
+            .max(LEFT_PANE_WIDTH + SPACE_SM + 240.0);
+            let row_rect =
+                egui::Rect::from_min_size(ui.cursor().min, egui::vec2(total_w, body_height));
+            let (left_rect, right_rect, sep_x) = if rtl {
+                let side_min_x = (row_rect.max.x - LEFT_PANE_WIDTH).max(row_rect.min.x);
+                let side =
+                    egui::Rect::from_min_max(egui::pos2(side_min_x, row_rect.min.y), row_rect.max);
+                let main_max_x = (side.min.x - SPACE_SM).max(row_rect.min.x);
+                let main =
+                    egui::Rect::from_min_max(row_rect.min, egui::pos2(main_max_x, row_rect.max.y));
+                (side, main, side.min.x - SPACE_SM * 0.5)
+            } else {
+                let side_max_x = (row_rect.min.x + LEFT_PANE_WIDTH).min(row_rect.max.x);
+                let side =
+                    egui::Rect::from_min_max(row_rect.min, egui::pos2(side_max_x, row_rect.max.y));
+                let main_min_x = (side.max.x + SPACE_SM).min(row_rect.max.x);
+                let main =
+                    egui::Rect::from_min_max(egui::pos2(main_min_x, row_rect.min.y), row_rect.max);
+                (side, main, side.max.x + SPACE_SM * 0.5)
+            };
+            ui.horizontal(|_| {});
+            let mut left_ui = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(left_rect)
+                    .layout(egui::Layout::top_down(egui::Align::Min)),
+            );
+            show_left_output_list(editor, &mut left_ui, busy);
+            let right_rect = if rtl {
+                right_rect.shrink2(egui::vec2(SPACE_SM, 0.0))
+            } else {
+                right_rect
+            };
+            let mut right_ui = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(right_rect)
+                    .layout(egui::Layout::top_down(egui::Align::Min)),
+            );
+            let right_width = right_rect.width().max(240.0);
+            egui::ScrollArea::vertical()
+                .id_salt("publish_right_scroll")
+                .max_height(body_height)
+                .min_scrolled_height(body_height.min(180.0))
+                .auto_shrink([false, true])
+                .show(&mut right_ui, |ui| {
+                    #[cfg(test)]
+                    crate::scroll_audit::record_scroll(
+                        ui.ctx(),
+                        ui.layer_id(),
+                        ui.clip_rect(),
+                        true,
+                        true,
+                    );
+                    ui.set_max_width(right_width.min(540.0));
+                    sync_title_buffer(editor);
+                    let mut title_escape = false;
+                    let mut title_focus_id = None;
+                    let mut title_blurred = false;
+                    ui.horizontal(|ui| {
+                        ui.label(small(tl!("Title")).color(p.text_secondary));
+                        let resp = ui
+                            .add_enabled_ui(!busy, |ui| {
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut editor.ui.publish.title_buf)
+                                        .id(egui::Id::unique(("publish_course_title", 0)))
+                                        .desired_width(f32::INFINITY),
+                                )
+                            })
+                            .inner
+                            .on_disabled_hover_text(tl!("Wait for publishing to finish"));
+                        title_focus_id = Some(resp.id);
+                        if (resp.has_focus() || resp.lost_focus())
+                            && ui.input_mut(|i| {
+                                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+                            })
+                        {
+                            title_escape = true;
+                        } else if resp.lost_focus() {
+                            title_blurred = true;
+                        }
+                    });
+                    // The title is single-line: pasted newlines and tabs
+                    // become spaces and other control characters go away.
+                    let cleaned = sanitize_publish_title(&editor.ui.publish.title_buf);
+                    editor.ui.publish.title_buf = cleaned;
+                    // An over-long title is refused inline as soon as it
+                    // appears, so the author can shorten it; the error
+                    // clears itself once the title fits again.
+                    if publish_title_is_too_long(editor) {
+                        editor.ui.publish.title_error = Some(publish_title_too_long_message());
+                    } else if editor.ui.publish.title_error.as_deref()
+                        == Some(publish_title_too_long_message().as_str())
+                    {
+                        editor.ui.publish.title_error = None;
+                    }
+                    if title_escape {
+                        editor.ui.publish.title_buf = editor.session.course.title.clone();
+                        editor.ui.publish.title_error = None;
+                        if let Some(id) = title_focus_id {
+                            ui.ctx().memory_mut(|m| m.surrender_focus(id));
+                        }
+                    } else if title_blurred {
+                        // Enter also blurs the field. Only Publish saves the draft.
+                        let trimmed = editor.ui.publish.title_buf.trim().to_owned();
+                        if trimmed.is_empty() {
+                            editor.ui.publish.title_error = Some(publish_title_empty_message());
+                        } else if trimmed.len() > MAX_PUBLISH_TITLE_BYTES {
+                            editor.ui.publish.title_error = Some(publish_title_too_long_message());
+                        } else if editor.ui.publish.title_error.as_deref()
+                            == Some(publish_title_empty_message().as_str())
+                        {
+                            editor.ui.publish.title_error = None;
+                        }
+                    }
+                    if let Some(ref err) = editor.ui.publish.title_error {
+                        ui.label(small(err.clone()).color(p.danger));
+                    }
+                    show_properties_card(editor, ui, busy);
+                    ui.add_space(4.0);
 
-                            match editor.ui.publish.destination {
-                                PublishDestination::Lms => {
-                                    show_lms_standards(editor, ui, busy);
-                                    ui.separator();
-                                    ui.add_space(SPACE_SM);
-                                    ui.label(
-                                        RichText::new(tl!("Tracking"))
-                                            .size(SIZE_BODY)
-                                            .strong()
-                                            .color(p.text),
-                                    );
-                                    crate::tracking_ui::show_tracking_controls(
-                                        editor,
-                                        ui,
-                                        !busy,
-                                        "publish_tracking",
-                                    );
-                                    show_preflight_checks(
-                                        editor,
-                                        ui,
-                                        validation_errors,
-                                        &missing_media,
-                                        available,
-                                    );
-                                    show_external_lrs_section(editor, ui, busy);
-                                    show_autopilot_section(
-                                        editor,
-                                        ui,
-                                        ctx,
-                                        validation_errors,
-                                        busy,
-                                    );
-                                }
-                                PublishDestination::Review => {
-                                    ui.label(PublishStandard::Review.help());
-                                    show_preflight_checks(
-                                        editor,
-                                        ui,
-                                        validation_errors,
-                                        &missing_media,
-                                        available,
-                                    );
-                                }
-                                PublishDestination::Web => {
-                                    ui.label(
-                                        RichText::new(PublishStandard::Web.label())
-                                            .size(SIZE_BODY)
-                                            .strong()
-                                            .color(p.text),
-                                    );
-                                    ui.add_space(2.0);
-                                    ui.label(
-                                        small(PublishStandard::Web.help()).color(p.text_secondary),
-                                    );
-                                    ui.add_space(SPACE_SM);
-                                    ui.separator();
-                                    ui.add_space(SPACE_SM);
-                                    ui.label(
-                                        small(tl!(
-                                            "Web packages do not report completion to an LMS."
-                                        ))
-                                        .color(p.text_secondary),
-                                    );
-                                    show_preflight_checks(
-                                        editor,
-                                        ui,
-                                        validation_errors,
-                                        &missing_media,
-                                        available,
-                                    );
-                                    show_external_lrs_section(editor, ui, busy);
-                                    show_autopilot_section(
-                                        editor,
-                                        ui,
-                                        ctx,
-                                        validation_errors,
-                                        busy,
-                                    );
-                                }
-                                PublishDestination::Video => {
-                                    crate::export_dialog::show_video_export_settings(
-                                        editor, ui, !busy,
-                                    );
-                                }
-                                PublishDestination::Word => {
-                                    crate::export_dialog::show_review_export_settings(
-                                        editor,
-                                        ui,
-                                        crate::ReviewFormat::Word,
-                                        !busy,
-                                    );
-                                }
-                                PublishDestination::Pdf => {
-                                    crate::export_dialog::show_review_export_settings(
-                                        editor,
-                                        ui,
-                                        crate::ReviewFormat::Pdf,
-                                        !busy,
-                                    );
-                                }
-                            }
-                        });
+                    match editor.ui.publish.destination {
+                        PublishDestination::Lms => {
+                            show_lms_standards(editor, ui, busy);
+                            ui.separator();
+                            ui.add_space(SPACE_SM);
+                            ui.label(
+                                RichText::new(tl!("Tracking"))
+                                    .size(SIZE_BODY)
+                                    .strong()
+                                    .color(p.text),
+                            );
+                            crate::tracking_ui::show_tracking_controls(
+                                editor,
+                                ui,
+                                !busy,
+                                "publish_tracking",
+                            );
+                            show_preflight_checks(
+                                editor,
+                                ui,
+                                validation_errors,
+                                &missing_media,
+                                available,
+                            );
+                            show_external_lrs_section(editor, ui, busy);
+                            show_autopilot_section(editor, ui, ctx, validation_errors, busy);
+                        }
+                        PublishDestination::Review => {
+                            ui.label(PublishStandard::Review.help());
+                            show_preflight_checks(
+                                editor,
+                                ui,
+                                validation_errors,
+                                &missing_media,
+                                available,
+                            );
+                        }
+                        PublishDestination::Web => {
+                            ui.label(
+                                RichText::new(PublishStandard::Web.label())
+                                    .size(SIZE_BODY)
+                                    .strong()
+                                    .color(p.text),
+                            );
+                            ui.add_space(2.0);
+                            ui.label(small(PublishStandard::Web.help()).color(p.text_secondary));
+                            ui.add_space(SPACE_SM);
+                            ui.separator();
+                            ui.add_space(SPACE_SM);
+                            ui.label(
+                                small(tl!("Web packages do not report completion to an LMS."))
+                                    .color(p.text_secondary),
+                            );
+                            show_preflight_checks(
+                                editor,
+                                ui,
+                                validation_errors,
+                                &missing_media,
+                                available,
+                            );
+                            show_external_lrs_section(editor, ui, busy);
+                            show_autopilot_section(editor, ui, ctx, validation_errors, busy);
+                        }
+                        PublishDestination::Video => {
+                            crate::export_dialog::show_video_export_settings(editor, ui, !busy);
+                        }
+                        PublishDestination::Word => {
+                            crate::export_dialog::show_review_export_settings(
+                                editor,
+                                ui,
+                                crate::ReviewFormat::Word,
+                                !busy,
+                            );
+                        }
+                        PublishDestination::Pdf => {
+                            crate::export_dialog::show_review_export_settings(
+                                editor,
+                                ui,
+                                crate::ReviewFormat::Pdf,
+                                !busy,
+                            );
+                        }
+                    }
                 });
-                let top_y = left_resp.response.rect.min.y;
-                let bot_y = left_resp
-                    .response
-                    .rect
-                    .max
-                    .y
-                    .max(right_resp.response.rect.max.y);
-                ui.painter()
-                    .vline(sep_x, top_y..=bot_y, egui::Stroke::new(1.0, p.border));
-            });
+            let used_h = (left_ui.min_rect().max.y.max(right_ui.min_rect().max.y) - row_rect.min.y)
+                .clamp(1.0, body_height);
+            let used_rect = egui::Rect::from_min_size(row_rect.min, egui::vec2(total_w, used_h));
+            ui.allocate_rect(used_rect, egui::Sense::hover());
+            ui.painter().vline(
+                sep_x,
+                used_rect.min.y..=used_rect.max.y,
+                egui::Stroke::new(1.0, p.border),
+            );
         });
 
         // The action buttons stay put below the scrolling body.
@@ -948,7 +958,7 @@ fn show_left_output_list(editor: &mut Editor, ui: &mut egui::Ui, busy: bool) {
                 }
                 let inner_rect = rect.shrink2(egui::vec2(8.0, 4.0));
                 ui.scope_builder(egui::UiBuilder::new().max_rect(inner_rect), |ui| {
-                    ui.horizontal_centered(|ui| {
+                    ui.with_layout(crate::i18n::row_layout(), |ui| {
                         let color = if !busy { p.text } else { p.text_disabled };
                         ui.add(
                             egui::Label::new(
@@ -1467,7 +1477,7 @@ fn show_publish_progress(editor: &mut Editor, ui: &mut egui::Ui) {
         ui.set_max_width(PROGRESS_WIDTH);
         // One line of text and the bar, so the dialog grows as little as possible while busy.
         ui.horizontal(|ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                 if ui
                     .add_enabled(!cancelling, egui::Button::new(tl!("Cancel")))
                     .on_hover_text(tl!("Stop publishing. Nothing is written."))
@@ -1476,7 +1486,7 @@ fn show_publish_progress(editor: &mut Editor, ui: &mut egui::Ui) {
                 {
                     editor.request_publish_cancel();
                 }
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.with_layout(crate::i18n::row_layout(), |ui| {
                     ui.label(RichText::new(heading).size(SIZE_BODY).color(p.text));
                     if let Some(info) = info.as_ref().filter(|i| i.total_files > 0) {
                         let n = info

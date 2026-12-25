@@ -1987,12 +1987,12 @@ fn m111_s4_catalogs_valid_and_in_source_list() {
 #[test]
 fn m111_s4_offered_languages_and_region_fallback() {
     let offered = i18n::OFFERED;
-    assert_eq!(offered.len(), 24, "26 locales minus ar and ur");
-    assert!(!offered.contains(&"ar"), "ar waits for step 7 RTL");
-    assert!(!offered.contains(&"ur"), "ur waits for step 7 RTL");
+    assert_eq!(offered.len(), 26, "all 26 locales including ar and ur");
+    assert!(offered.contains(&"ar"), "ar enabled in step 7 RTL");
+    assert!(offered.contains(&"ur"), "ur enabled in step 7 RTL");
     let picker = i18n::picker_languages();
     assert_eq!(picker.first(), Some(&Lang::EN));
-    assert_eq!(picker.len(), 25, "English plus 24 offered languages");
+    assert_eq!(picker.len(), 27, "English plus 26 offered languages");
 
     // Region fallback rules.
     assert_eq!(I18N.match_tag("pt").map(|l| I18N.code(l)), Some("pt-br"));
@@ -2109,6 +2109,8 @@ fn m111_s4_picker_lists_all_offered_and_start_screen_button() {
         "한국어",
         "简体中文",
         "繁體中文",
+        "العربية",
+        "اردو",
     ];
     let scroll_pos = h.find_text_last("Deutsch").expect("Deutsch in popup");
     for _ in 0..8 {
@@ -2117,14 +2119,6 @@ fn m111_s4_picker_lists_all_offered_and_start_screen_button() {
                 seen.insert(*name);
             }
         }
-        assert!(
-            h.find_text_last("العربية").is_none(),
-            "ar must wait for step 7"
-        );
-        assert!(
-            h.find_text_last("اردو").is_none(),
-            "ur must wait for step 7"
-        );
         h.scroll_over(scroll_pos, -180.0);
         h.idle_frame();
     }

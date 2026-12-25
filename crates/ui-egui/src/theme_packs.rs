@@ -1399,7 +1399,7 @@ fn show_pack_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
                             }
                         }
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                         let label = if new_course {
                             tl!("New course with this pack")
                         } else {
@@ -1468,7 +1468,7 @@ fn show_error(editor: &mut Editor, ctx: &egui::Context) {
             });
             d.footer(|ui| {
                 ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                         close = crate::primary_button(ui, tl!("Close")).clicked();
                     });
                 });
@@ -1890,7 +1890,7 @@ fn show_save_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
             });
             d.footer(|ui| {
                 ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                         let primary = if library {
                             tl!("Save to my theme packs")
                         } else {
@@ -2003,7 +2003,7 @@ fn show_manager(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec<Edi
             d.footer(|ui| {
                 ui.horizontal(|ui| {
                     import = ui.button(tl!("Open theme pack…")).clicked();
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                         close = crate::primary_button(ui, tl!("Close")).clicked();
                     });
                 });
@@ -2244,7 +2244,7 @@ fn show_delete_confirm(
             });
             d.footer(|ui| {
                 ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                         if ui.button(tl!("Delete")).clicked() {
                             done = Some(true);
                         }

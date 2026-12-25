@@ -174,10 +174,20 @@ fn properties_tabs(editor: &mut crate::Editor, ui: &mut Ui) {
         } else {
             egui::Align::Center
         };
-        ui.with_layout(egui::Layout::right_to_left(align), |ui| {
+        let trailing = if crate::i18n::is_rtl() {
+            egui::Layout::left_to_right(align)
+        } else {
+            egui::Layout::right_to_left(align)
+        };
+        let leading = if crate::i18n::is_rtl() {
+            egui::Layout::right_to_left(egui::Align::Min)
+        } else {
+            egui::Layout::left_to_right(egui::Align::Min)
+        };
+        ui.with_layout(trailing, |ui| {
             if crate::widgets::icon_button(
                 ui,
-                coursecraft_render::Icon::CaretRight,
+                crate::i18n::mirror_icon(coursecraft_render::Icon::CaretRight),
                 tl!("Collapse Properties panel"),
             )
             .clicked()
@@ -187,7 +197,7 @@ fn properties_tabs(editor: &mut crate::Editor, ui: &mut Ui) {
             if wraps {
                 ui.allocate_ui_with_layout(
                     vec2(available, tab_h),
-                    egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true),
+                    leading.with_main_wrap(true),
                     |ui| draw_tabs(editor, ui),
                 );
             } else {

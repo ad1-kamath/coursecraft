@@ -11,10 +11,7 @@ use coursecraft_render::{
     RADIUS_SM, RADIUS_XL, SIZE_BODY, SIZE_CAPTION, SIZE_HEADING, SIZE_SMALL, dialog_shadow,
     palette, theme_mode,
 };
-use egui::{
-    Align, Area, CornerRadius, Id, Key, Layout, Modifiers, Rect, RichText, Sense, Stroke, Ui, pos2,
-    vec2,
-};
+use egui::{Area, CornerRadius, Id, Key, Modifiers, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 
 use crate::menu::shortcut_label;
 use crate::{
@@ -202,7 +199,7 @@ pub fn show_shortcuts_dialog(editor: &mut Editor, ctx: &egui::Context) {
                             .color(p.text),
                     );
 
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                         if crate::widgets::icon_button(
                             ui,
                             coursecraft_render::Icon::X,
@@ -290,27 +287,55 @@ pub fn show_shortcuts_dialog(editor: &mut Editor, ctx: &egui::Context) {
                                         egui::text::TextWrapping::wrap_at_width(action_max_w);
                                     ui.painter().layout_job(action_job)
                                 };
-                                let row_h = if single_w <= action_max_w {
+                                let ink_h = action_galley.mesh_bounds.height();
+                                let needs_extra_h = ui.spacing().extra_text_line_spacing > 0.0
+                                    || crate::i18n::is_rtl();
+                                let row_h = if single_w <= action_max_w
+                                    && (!needs_extra_h || ink_h <= SHORTCUT_ROW_HEIGHT - 2.0)
+                                {
                                     SHORTCUT_ROW_HEIGHT
                                 } else {
-                                    (action_galley.size().y + 6.0).max(SHORTCUT_ROW_HEIGHT)
+                                    (action_galley.size().y.max(ink_h) + 6.0)
+                                        .max(SHORTCUT_ROW_HEIGHT)
                                 };
                                 let (row_rect, _) = ui.allocate_exact_size(
                                     vec2(ui.available_width(), row_h),
                                     Sense::hover(),
                                 );
                                 if ui.is_rect_visible(row_rect) {
-                                    // Action name on the left, wrapped cleanly so it never touches the keycap.
-                                    let text_pos = pos2(
-                                        row_rect.min.x,
-                                        row_rect.center().y - action_galley.size().y * 0.5,
-                                    );
+                                    let rtl = crate::i18n::is_rtl();
+                                    let text_pos = if rtl {
+                                        pos2(
+                                            row_rect.max.x - action_galley.size().x,
+                                            row_rect.center().y - action_galley.size().y * 0.5,
+                                        )
+                                    } else {
+                                        pos2(
+                                            row_rect.min.x,
+                                            row_rect.center().y - action_galley.size().y * 0.5,
+                                        )
+                                    };
                                     ui.painter().galley(text_pos, action_galley, p.text);
 
-                                    // Formatted keycap chip on the right
+                                    // Formatted keycap chip at the reading end (right in LTR, left in RTL).
+                                    let chip_right_x = if rtl {
+                                        let chip_w = ui
+                                            .painter()
+                                            .layout_no_wrap(
+                                                formatted_key.clone(),
+                                                egui::FontId::proportional(SIZE_SMALL),
+                                                p.text,
+                                            )
+                                            .size()
+                                            .x
+                                            + 16.0;
+                                        row_rect.min.x + chip_w
+                                    } else {
+                                        row_rect.max.x
+                                    };
                                     draw_keycap_chip(
                                         ui,
-                                        row_rect.max.x,
+                                        chip_right_x,
                                         row_rect.center().y,
                                         &formatted_key,
                                     );

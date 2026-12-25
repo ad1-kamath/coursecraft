@@ -12,7 +12,7 @@ use coursecraft_render::ThemeMode;
 use egui::epaint::{ClippedShape, Shape};
 use egui::{FontFamily, Pos2, Rect, pos2, vec2};
 
-const SWEEP_LOCALES: &[&str] = &["de", "ru", "ta", "kn", "ja"];
+const SWEEP_LOCALES: &[&str] = &["de", "ru", "ta", "kn", "ja", "ar", "ur"];
 const SWEEP_SIZES: &[(f32, f32)] = &[(1440.0, 900.0), (1280.0, 720.0)];
 
 #[derive(Debug, Clone)]
@@ -179,7 +179,7 @@ fn render_with_texts(
     (texts, widgets)
 }
 
-fn make_sample_course() -> coursecraft_course::Course {
+pub(super) fn make_sample_course() -> coursecraft_course::Course {
     let mut session = Session::blank("CourseCraft Sample");
     let first_slide_id = session.course.slides().next().map(|s| s.id.clone());
     if let Some(id) = first_slide_id {
@@ -228,7 +228,7 @@ fn make_sample_course() -> coursecraft_course::Course {
     session.course
 }
 
-fn new_docked_harness(size: (f32, f32), locale: &str) -> TestHarness {
+pub(super) fn new_docked_harness(size: (f32, f32), locale: &str) -> TestHarness {
     let course = make_sample_course();
     let mut h = TestHarness::new_with_theme(course, size, ThemeMode::Light);
     coursecraft_render::install_fonts(&h.ctx);
@@ -251,6 +251,75 @@ fn new_docked_harness(size: (f32, f32), locale: &str) -> TestHarness {
 struct LayoutIssue {
     kind: &'static str,
     detail: String,
+}
+
+fn check_wrap_align(t: &PaintedText, issues: &mut Vec<LayoutIssue>) {
+    let rtl_para = t
+        .row_texts
+        .first()
+        .is_some_and(|s| craft_i18n::base_direction(s) == Some(craft_i18n::Direction::Rtl));
+    if rtl_para {
+        let min_ink = t
+            .row_glyph_boxes
+            .iter()
+            .map(|r| r.max.x)
+            .fold(f32::INFINITY, f32::min);
+        let max_ink = t
+            .row_glyph_boxes
+            .iter()
+            .map(|r| r.max.x)
+            .fold(f32::NEG_INFINITY, f32::max);
+        if (max_ink - min_ink) > 4.0 {
+            issues.push(LayoutIssue {
+                kind: "wrap-align",
+                detail: format!(
+                    "{:?} wrapped right edges drift (max_xs={:?}, rows={:?})",
+                    t.text,
+                    t.row_glyph_boxes
+                        .iter()
+                        .map(|r| r.max.x)
+                        .collect::<Vec<_>>(),
+                    t.row_texts,
+                ),
+            });
+        }
+    } else {
+        let min_origin = t
+            .row_origin_xs
+            .iter()
+            .copied()
+            .fold(f32::INFINITY, f32::min);
+        let max_origin = t
+            .row_origin_xs
+            .iter()
+            .copied()
+            .fold(f32::NEG_INFINITY, f32::max);
+        let min_ink = t
+            .row_glyph_boxes
+            .iter()
+            .map(|r| r.min.x)
+            .fold(f32::INFINITY, f32::min);
+        let max_ink = t
+            .row_glyph_boxes
+            .iter()
+            .map(|r| r.min.x)
+            .fold(f32::NEG_INFINITY, f32::max);
+        if (max_origin - min_origin) > 2.0 || (max_ink - min_ink) > 3.0 {
+            issues.push(LayoutIssue {
+                kind: "wrap-align",
+                detail: format!(
+                    "{:?} wrapped left edges drift (origins={:?}, ink_xs={:?}, rows={:?})",
+                    t.text,
+                    t.row_origin_xs,
+                    t.row_glyph_boxes
+                        .iter()
+                        .map(|r| r.min.x)
+                        .collect::<Vec<_>>(),
+                    t.row_texts,
+                ),
+            });
+        }
+    }
 }
 
 fn check_frame_texts(
@@ -335,43 +404,10 @@ fn check_frame_texts(
                     detail: format!("{:?} rect={:?}", t.text, t.rect),
                 });
             }
-            // Left-aligned wrapped lines must share one left edge.
+            // Reading-start-aligned wrapped lines must share one start edge
+            // (left in LTR, right in RTL).
             if t.halign == egui::Align::LEFT && t.row_glyph_boxes.len() >= 2 {
-                let min_origin = t
-                    .row_origin_xs
-                    .iter()
-                    .copied()
-                    .fold(f32::INFINITY, f32::min);
-                let max_origin = t
-                    .row_origin_xs
-                    .iter()
-                    .copied()
-                    .fold(f32::NEG_INFINITY, f32::max);
-                let min_ink = t
-                    .row_glyph_boxes
-                    .iter()
-                    .map(|r| r.min.x)
-                    .fold(f32::INFINITY, f32::min);
-                let max_ink = t
-                    .row_glyph_boxes
-                    .iter()
-                    .map(|r| r.min.x)
-                    .fold(f32::NEG_INFINITY, f32::max);
-                if (max_origin - min_origin) > 2.0 || (max_ink - min_ink) > 3.0 {
-                    issues.push(LayoutIssue {
-                        kind: "wrap-align",
-                        detail: format!(
-                            "{:?} wrapped left edges drift (origins={:?}, ink_xs={:?}, rows={:?})",
-                            t.text,
-                            t.row_origin_xs,
-                            t.row_glyph_boxes
-                                .iter()
-                                .map(|r| r.min.x)
-                                .collect::<Vec<_>>(),
-                            t.row_texts,
-                        ),
-                    });
-                }
+                check_wrap_align(t, &mut issues);
             }
         }
         // Elided text must have an accessible widget / hover label covering it.
@@ -1436,8 +1472,11 @@ fn has_matching_button(
     }
     if let Some(stem) = en.strip_suffix(" options") {
         let tstem = crate::tl!(stem);
+        let fmt_opt = craft_i18n::fmt(crate::tl!("{label} options"), &[("label", tstem)]);
         if loc_btns.keys().any(|k| {
-            k == &format!("{tstem} options") || k.ends_with(" options") && k.starts_with(tstem)
+            k == &fmt_opt
+                || k == &format!("{tstem} options")
+                || k.ends_with(" options") && k.starts_with(tstem)
         }) {
             return true;
         }
@@ -2253,6 +2292,17 @@ fn m111_s6d_text_vertical_center_and_bounds_across_widgets() {
             }),
             None,
         );
+        // Triggers filter field hint text (single-line placeholder stays centred in Indic scripts).
+        let filter_hint = crate::tl!("Filter triggers…");
+        check(
+            "field_triggers_filter_hint",
+            find_widget(egui::Role::TextInput, &|w| {
+                w.bounds.min.y > 600.0
+                    && w.bounds.min.x > 1000.0
+                    && find_geom_in(w.bounds, Some(filter_hint)).is_some()
+            }),
+            Some(filter_hint),
+        );
 
         // Publish dialog: left nav "LMS" and dialog buttons
         let mut h_pub = new_docked_harness((1440.0, 900.0), locale);
@@ -2412,6 +2462,114 @@ fn m111_s6d_telugu_line_height_compact() {
         "Telugu trigger row_h should stay compact (<= 27.5 px), got {:.2} px",
         trig.row_h
     );
+}
+
+#[test]
+#[ignore = "renders s7 RTL review PNGs to target/m111/pics/s7/"]
+fn m111_s7_render_review_screenshots() {
+    use coursecraft_render::offscreen::{encode_png, render_ui};
+
+    let out_dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/m111/pics/s7");
+    std::fs::create_dir_all(&out_dir).expect("create pics/s7");
+
+    let render_one =
+        |name: &str, locale: &str, w: u32, h: u32, setup: &dyn Fn(&mut crate::Editor)| {
+            let mut editor = crate::Editor::new(make_sample_course());
+            editor.ui.show_welcome = false;
+            editor.ui.has_loaded_course = true;
+            editor.set_language(locale);
+            setup(&mut editor);
+            // Warm one frame so fonts, vertical metrics, and direction settle.
+            let mut warm = |ctx: &egui::Context| {
+                let mut root = egui::Ui::new(
+                    ctx.clone(),
+                    egui::Id::unique(("m111_s7_root", name, locale, w, h)),
+                    egui::UiBuilder::new()
+                        .max_rect(ctx.content_rect())
+                        .layer_id(egui::LayerId::background()),
+                );
+                let _ = editor.show(&mut root);
+            };
+            let _ = render_ui(
+                w,
+                h,
+                1.0,
+                |ctx| {
+                    coursecraft_render::install_fonts(ctx);
+                    coursecraft_render::apply_style(ctx, ThemeMode::Light);
+                    let _ = coursecraft_render::install_ui_locale_font(ctx, locale);
+                },
+                &mut warm,
+            );
+            let img = render_ui(
+                w,
+                h,
+                1.0,
+                |ctx| {
+                    coursecraft_render::install_fonts(ctx);
+                    coursecraft_render::apply_style(ctx, ThemeMode::Light);
+                    let _ = coursecraft_render::install_ui_locale_font(ctx, locale);
+                },
+                |ctx| {
+                    let mut root = egui::Ui::new(
+                        ctx.clone(),
+                        egui::Id::unique(("m111_s7_root", name, locale, w, h)),
+                        egui::UiBuilder::new()
+                            .max_rect(ctx.content_rect())
+                            .layer_id(egui::LayerId::background()),
+                    );
+                    let _ = editor.show(&mut root);
+                },
+            )
+            .unwrap_or_else(|e| panic!("render {name} failed: {e}"));
+            let png = encode_png(&img).expect("encode png");
+            std::fs::write(out_dir.join(format!("{name}.png")), png).expect("write png");
+        };
+
+    for locale in ["ar", "ur"] {
+        // 1. Slide view (Home + Properties + Triggers)
+        render_one(&format!("{locale}-1-slide"), locale, 1440, 900, &|e| {
+            e.ui.ribbon.tab = "home";
+            e.ui.properties_tab = PropertiesTab::Slide;
+            crate::dock::reveal(e, Panel::Triggers);
+        });
+        // 2. Course Map (Story) view
+        render_one(&format!("{locale}-2-map"), locale, 1440, 900, &|e| {
+            e.ui.story_view = true;
+        });
+        // 3. Master view
+        render_one(&format!("{locale}-3-master"), locale, 1440, 900, &|e| {
+            e.ui.master_view = true;
+        });
+        // 4. States / Timeline view
+        render_one(&format!("{locale}-4-states"), locale, 1440, 900, &|e| {
+            e.ui.properties_tab = PropertiesTab::Object;
+            crate::dock::reveal(e, Panel::States);
+        });
+        // 5. File page view
+        render_one(&format!("{locale}-5-file"), locale, 1440, 900, &|e| {
+            crate::file_page::open(e);
+        });
+        // Insert tab at 1280x720
+        render_one(&format!("{locale}-insert-1280"), locale, 1280, 720, &|e| {
+            e.ui.ribbon.visible = true;
+            e.ui.ribbon.tab = "insert";
+            e.ui.ribbon.collapsed = false;
+        });
+        // Publish dialog
+        render_one(&format!("{locale}-publish"), locale, 1440, 900, &|e| {
+            e.open_publish_dialog();
+        });
+        // Preferences dialog
+        render_one(&format!("{locale}-prefs"), locale, 1440, 900, &|e| {
+            e.open_preferences();
+        });
+    }
+    // Also render Telugu Triggers so we can visually verify leftover item 7.
+    render_one("te-triggers-check", "te", 1440, 900, &|e| {
+        crate::dock::reveal(e, Panel::Triggers);
+    });
 }
 
 #[test]

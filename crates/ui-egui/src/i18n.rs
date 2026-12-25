@@ -20,9 +20,7 @@ include!(concat!(env!("OUT_DIR"), "/craft_i18n.rs"));
 /// adding them here is a single line.
 pub const OFFERED: &[&str] = &[
     "de", "es", "fr", "id", "it", "nl", "pl", "pt-br", "tr", "ru", "bn", "gu", "hi", "kn", "ml",
-    "mr", "or", "pa", "ta", "te", "ja", "ko", "zh-hans",
-    "zh-hant",
-    // M111 step 7 (RTL): "ar", "ur",
+    "mr", "or", "pa", "ta", "te", "ja", "ko", "zh-hans", "zh-hant", "ar", "ur",
 ];
 
 /// The saved language setting that follows the system language.
@@ -188,6 +186,103 @@ pub fn current() -> Lang {
 /// Draw in `lang` on this thread from now on.
 pub fn set_current(lang: Lang) {
     CURRENT.with(|c| c.set(lang));
+}
+
+/// Interface direction for the current language (reads `craft_i18n::direction`
+/// through `craft_ui::direction::resolve`, so `CRAFT_UI_DIRECTION=rtl|ltr`
+/// overrides for testing).
+#[must_use]
+pub fn direction() -> craft_i18n::Direction {
+    let code = I18N.code(current());
+    craft_ui::direction::resolve(code, craft_ui::direction::Setting::Language)
+}
+
+/// True when the editor interface is drawn right to left (`ar`, `ur`, …).
+#[must_use]
+pub fn is_rtl() -> bool {
+    direction() == craft_i18n::Direction::Rtl
+}
+
+/// A vertically centred horizontal row in reading order.
+#[must_use]
+pub fn row_layout() -> egui::Layout {
+    if is_rtl() {
+        egui::Layout::right_to_left(egui::Align::Center)
+    } else {
+        egui::Layout::left_to_right(egui::Align::Center)
+    }
+}
+
+/// A vertically centred horizontal row pinned to the reading end (dialog footer
+/// buttons, status bar zoom/info strip, panel collapse buttons).
+#[must_use]
+pub fn trailing_layout() -> egui::Layout {
+    if is_rtl() {
+        egui::Layout::left_to_right(egui::Align::Center)
+    } else {
+        egui::Layout::right_to_left(egui::Align::Center)
+    }
+}
+
+/// Horizontal alignment at the reading start (`Min` in LTR, `Max` in RTL).
+#[must_use]
+pub fn start_align() -> egui::Align {
+    if is_rtl() {
+        egui::Align::Max
+    } else {
+        egui::Align::Min
+    }
+}
+
+/// Single-line text edit alignment at the reading start, vertically centred.
+#[must_use]
+pub fn text_edit_align() -> egui::Align2 {
+    if is_rtl() {
+        egui::Align2::RIGHT_CENTER
+    } else {
+        egui::Align2::LEFT_CENTER
+    }
+}
+
+/// `1.0` in LTR or `-1.0` in RTL, for reading-order offsets.
+#[must_use]
+pub fn forward() -> f32 {
+    if is_rtl() { -1.0 } else { 1.0 }
+}
+
+/// Breadcrumb chevron separator in reading order (`›` in LTR, `‹` in RTL).
+#[must_use]
+pub fn dir_sep() -> &'static str {
+    if is_rtl() { "‹" } else { "›" }
+}
+
+/// Replace LTR breadcrumb chevrons (`›`) with `‹` when drawing right to left.
+#[must_use]
+pub fn mirror_breadcrumbs(text: &str) -> String {
+    if is_rtl() && text.contains('›') {
+        text.replace('›', "‹")
+    } else {
+        text.to_owned()
+    }
+}
+
+/// Mirror a directional interface icon (back/next, collapse/expand, undo/redo,
+/// indent/outdent) when drawing right to left. Never call this for media
+/// transport, canvas rotation, dials, refresh, alignment pictures, or brand marks.
+#[must_use]
+pub fn mirror_icon(icon: coursecraft_render::Icon) -> coursecraft_render::Icon {
+    if !is_rtl() {
+        return icon;
+    }
+    match icon {
+        coursecraft_render::Icon::ArrowLeft => coursecraft_render::Icon::ArrowRight,
+        coursecraft_render::Icon::ArrowRight => coursecraft_render::Icon::ArrowLeft,
+        coursecraft_render::Icon::CaretLeft => coursecraft_render::Icon::CaretRight,
+        coursecraft_render::Icon::CaretRight => coursecraft_render::Icon::CaretLeft,
+        coursecraft_render::Icon::ArrowCounterClockwise => coursecraft_render::Icon::ArrowClockwise,
+        coursecraft_render::Icon::ArrowClockwise => coursecraft_render::Icon::ArrowCounterClockwise,
+        other => other,
+    }
 }
 
 /// Offered languages in picker display order (English first, then [`OFFERED`]).

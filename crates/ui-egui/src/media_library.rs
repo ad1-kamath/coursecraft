@@ -7,8 +7,8 @@ use crate::dialog::Dialog;
 use coursecraft_course::{MediaReference, media_references};
 use coursecraft_render::{Icon, MediaView, RADIUS_SM, SIZE_SMALL, icon, palette};
 use egui::{
-    Align, Align2, Button, Color32, Context, FontFamily, FontId, Grid, Label, Layout, Rect,
-    RichText, ScrollArea, Sense, TextEdit, Ui, pos2, vec2,
+    Align2, Button, Color32, Context, FontFamily, FontId, Grid, Label, Rect, RichText, ScrollArea,
+    Sense, TextEdit, Ui, pos2, vec2,
 };
 
 use crate::{Editor, EditorRequest, MemoryMediaSource};
@@ -132,7 +132,7 @@ pub fn show_media_library(editor: &mut Editor, ctx: &Context) {
             });
             dialog.footer(|ui| {
                 ui.horizontal(|ui| {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                         if crate::primary_button(ui, crate::tl!("Close")).clicked() {
                             close = true;
                         }
@@ -537,7 +537,7 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
             "{n} file",
             "{n} files",
         ));
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.with_layout(crate::i18n::trailing_layout(), |ui| {
             ui.label(crate::i18n::translate_with(
                 "Total {size}",
                 &[("size", &format_size_usize(total))],

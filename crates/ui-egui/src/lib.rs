@@ -327,6 +327,8 @@ mod huntm109_a_tests;
 #[cfg(test)]
 mod i18n_layout_tests;
 #[cfg(test)]
+mod i18n_rtl_tests;
+#[cfg(test)]
 mod i18n_tests;
 #[cfg(test)]
 mod idle_tests;
@@ -5858,6 +5860,12 @@ impl Editor {
         // Strings are looked up on the drawing thread in the saved language.
         let active_lang = i18n::resolve(&self.language);
         i18n::set_current(active_lang);
+        let dir = i18n::direction();
+        let needs_dir_apply = craft_ui::direction::HasDirection::direction(ui.ctx()) != dir
+            || ui.style().right_to_left != (dir == craft_i18n::Direction::Rtl);
+        if needs_dir_apply {
+            craft_ui::direction::apply(ui.ctx(), dir);
+        }
         let active_code = i18n::I18N.code(active_lang);
         let _ = coursecraft_render::install_ui_locale_font(ui.ctx(), active_code);
         Self::sync_ui_vertical_metrics(ui.ctx(), active_code);
@@ -6256,11 +6264,11 @@ impl Editor {
                 }
             }
 
-            // 4. Left slides panel (or slim rail)
+            // 4. Left slides panel (or slim rail); mirrors to the right in RTL.
             let slides_rect = if self.ui.dock.collapsed.left {
                 dock::show_collapsed_left_rail(self, ui)
             } else {
-                Panel::left("editor_slides_panel")
+                craft_ui::direction::start_panel(ui, "editor_slides_panel")
                     .default_size(220.0)
                     .size_range(180.0..=320.0)
                     .resizable(true)
@@ -6271,11 +6279,11 @@ impl Editor {
                     .rect
             };
 
-            // 5. Right Properties panel (Object, Animations, Slide, Course), or slim rail
+            // 5. Right Properties panel (Object, Animations, Slide, Course), or slim rail; mirrors to the left in RTL.
             let properties_rect = if self.ui.dock.collapsed.right {
                 dock::show_collapsed_right_rail(self, ui)
             } else {
-                Panel::right("editor_properties_panel")
+                craft_ui::direction::end_panel(ui, "editor_properties_panel")
                     .default_size(PROPERTIES_PANEL_WIDTH)
                     .size_range(260.0..=400.0)
                     .resizable(true)

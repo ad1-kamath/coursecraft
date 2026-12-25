@@ -316,16 +316,22 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
     let scroll_w = (full_avail_w - arrow_w * 2.0).max(40.0);
 
     let row_h = row_height(ui.ctx());
+    let rtl = crate::i18n::is_rtl();
     let mut scroll_output = None;
-    ui.horizontal_centered(|ui| {
+    ui.with_layout(crate::i18n::row_layout(), |ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
+        let (start_glyph, start_tip, start_delta) = if rtl {
+            ("›", tl!("Scroll tabs right"), -TAB_SCROLL_STEP)
+        } else {
+            ("‹", tl!("Scroll tabs left"), TAB_SCROLL_STEP)
+        };
         if overflows
             && ui
-                .add_sized(vec2(18.0, 20.0), egui::Button::new("‹"))
-                .on_hover_text(tl!("Scroll tabs left"))
+                .add_sized(vec2(18.0, 20.0), egui::Button::new(start_glyph))
+                .on_hover_text(start_tip)
                 .clicked()
         {
-            click_scroll_delta += TAB_SCROLL_STEP;
+            click_scroll_delta += start_delta;
         }
 
         let out = ui
@@ -339,7 +345,7 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
                         if total_delta != 0.0 {
                             ui.scroll_with_delta(vec2(total_delta, 0.0));
                         }
-                        ui.horizontal_centered(|ui| {
+                        ui.with_layout(crate::i18n::row_layout(), |ui| {
                             ui.spacing_mut().item_spacing.x = 2.0;
                             let map_active = editor.ui.story_view && !editor.ui.master_view;
                             ui.label(coursecraft_render::icon(Icon::SquaresFour, 14.0));
@@ -392,13 +398,18 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
             .inner;
         scroll_output = Some(out.content_size.x);
 
+        let (end_glyph, end_tip, end_delta) = if rtl {
+            ("‹", tl!("Scroll tabs left"), TAB_SCROLL_STEP)
+        } else {
+            ("›", tl!("Scroll tabs right"), -TAB_SCROLL_STEP)
+        };
         if overflows
             && ui
-                .add_sized(vec2(18.0, 20.0), egui::Button::new("›"))
-                .on_hover_text(tl!("Scroll tabs right"))
+                .add_sized(vec2(18.0, 20.0), egui::Button::new(end_glyph))
+                .on_hover_text(end_tip)
                 .clicked()
         {
-            click_scroll_delta -= TAB_SCROLL_STEP;
+            click_scroll_delta += end_delta;
         }
     });
 

@@ -10,7 +10,7 @@
 //! open the entries that need one are drawn disabled.
 
 use coursecraft_render::Icon;
-use egui::{Align, Button, Layout, RichText, Ui, vec2};
+use egui::{Button, Layout, RichText, Ui, vec2};
 
 use crate::{Editor, EditorRequest, ReviewFormat};
 
@@ -133,20 +133,29 @@ pub fn show(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorRequest>)
         return;
     }
     let p = coursecraft_render::palette(ui.ctx());
+    let rtl = crate::i18n::is_rtl();
     let rect = ui.available_rect_before_wrap();
-    let column = egui::Rect::from_min_size(rect.min, vec2(COLUMN_W, rect.height()));
+    let (column, detail_outer) = if rtl {
+        let col_min_x = (rect.max.x - COLUMN_W).max(rect.min.x);
+        (
+            egui::Rect::from_min_max(egui::pos2(col_min_x, rect.min.y), rect.max),
+            egui::Rect::from_min_max(rect.min, egui::pos2(col_min_x, rect.max.y)),
+        )
+    } else {
+        let col = egui::Rect::from_min_size(rect.min, vec2(COLUMN_W, rect.height()));
+        (
+            col,
+            egui::Rect::from_min_max(egui::pos2(col.max.x, rect.min.y), rect.max),
+        )
+    };
     ui.painter().rect_filled(column, 0.0, p.accent);
-    ui.painter().rect_filled(
-        egui::Rect::from_min_max(egui::pos2(column.max.x, rect.min.y), rect.max),
-        0.0,
-        p.app,
-    );
+    ui.painter().rect_filled(detail_outer, 0.0, p.app);
 
     let mut pick: Option<Pick> = None;
     let mut column_ui = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(column.shrink2(vec2(10.0, 12.0)))
-            .layout(Layout::top_down_justified(Align::Min)),
+            .layout(Layout::top_down_justified(crate::i18n::start_align())),
     );
     egui::ScrollArea::vertical()
         .id_salt("file_page_column")
@@ -154,12 +163,11 @@ pub fn show(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorRequest>)
             column_entries(editor, ui, ON_ACCENT, &mut pick);
         });
 
-    let detail = egui::Rect::from_min_max(egui::pos2(column.max.x, rect.min.y), rect.max)
-        .shrink2(vec2(32.0, 24.0));
+    let detail = detail_outer.shrink2(vec2(32.0, 24.0));
     let mut detail_ui = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(detail)
-            .layout(Layout::top_down(Align::Min)),
+            .layout(Layout::top_down(crate::i18n::start_align())),
     );
     let asked = requests.len();
     egui::ScrollArea::vertical()
@@ -242,28 +250,47 @@ fn entry(
         ui.painter()
             .rect_filled(rect, 4.0, egui::Color32::WHITE.gamma_multiply(alpha));
     }
+    let rtl = crate::i18n::is_rtl();
     if selected {
+        let bar_x = if rtl { rect.max.x - 2.0 } else { rect.min.x };
         ui.painter().rect_filled(
-            egui::Rect::from_min_size(rect.min, vec2(2.0, rect.height())),
+            egui::Rect::from_min_size(egui::pos2(bar_x, rect.min.y), vec2(2.0, rect.height())),
             0.0,
             ON_ACCENT,
         );
     }
     let painter = ui.painter();
-    painter.text(
-        rect.left_center() + vec2(12.0, 0.0),
-        egui::Align2::LEFT_CENTER,
-        icon.codepoint().to_string(),
-        egui::FontId::new(16.0, egui::FontFamily::Name("phosphor".into())),
-        ink,
-    );
-    painter.text(
-        rect.left_center() + vec2(40.0, 0.0),
-        egui::Align2::LEFT_CENTER,
-        label,
-        egui::FontId::proportional(14.0),
-        ink,
-    );
+    if rtl {
+        painter.text(
+            rect.right_center() - vec2(12.0, 0.0),
+            egui::Align2::RIGHT_CENTER,
+            icon.codepoint().to_string(),
+            egui::FontId::new(16.0, egui::FontFamily::Name("phosphor".into())),
+            ink,
+        );
+        painter.text(
+            rect.right_center() - vec2(40.0, 0.0),
+            egui::Align2::RIGHT_CENTER,
+            label,
+            egui::FontId::proportional(14.0),
+            ink,
+        );
+    } else {
+        painter.text(
+            rect.left_center() + vec2(12.0, 0.0),
+            egui::Align2::LEFT_CENTER,
+            icon.codepoint().to_string(),
+            egui::FontId::new(16.0, egui::FontFamily::Name("phosphor".into())),
+            ink,
+        );
+        painter.text(
+            rect.left_center() + vec2(40.0, 0.0),
+            egui::Align2::LEFT_CENTER,
+            label,
+            egui::FontId::proportional(14.0),
+            ink,
+        );
+    }
     // On the accent column the ring is white, like the entry text.
     if resp.has_focus() {
         ui.painter().rect_stroke(
@@ -292,7 +319,13 @@ fn column_entries(editor: &mut Editor, ui: &mut Ui, ink: egui::Color32, pick: &m
     };
     let resp = ui
         .add_enabled_ui(!no_course, |ui| {
-            entry(ui, ink, Icon::ArrowLeft, back, false)
+            entry(
+                ui,
+                ink,
+                crate::i18n::mirror_icon(Icon::ArrowLeft),
+                back,
+                false,
+            )
         })
         .inner
         .on_disabled_hover_text(needs);

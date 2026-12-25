@@ -1876,16 +1876,23 @@ fn quick_access(
     strip_h: f32,
     requests: &mut Vec<EditorRequest>,
 ) -> f32 {
+    let rtl = crate::i18n::is_rtl();
     let top = ui.max_rect().min;
+    let max_x = ui.max_rect().max.x;
     let pinned = resolved_quick_access(editor);
     let button_count = 4 + pinned.len() + 1;
     let desired_w = (button_count as f32) * 28.0 + 10.0;
     let max_w = (ui.available_width() * 0.42).max(160.0);
-    let rect = Rect::from_min_size(top, vec2(desired_w.min(max_w), strip_h));
+    let bar_w = desired_w.min(max_w);
+    let rect = if rtl {
+        Rect::from_min_size(pos2(max_x - bar_w, top.y), vec2(bar_w, strip_h))
+    } else {
+        Rect::from_min_size(top, vec2(bar_w, strip_h))
+    };
     let mut bar = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(rect)
-            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            .layout(crate::i18n::row_layout()),
     );
     bar.spacing_mut().item_spacing.x = 2.0;
     let save_tip = format!(
@@ -1940,7 +1947,7 @@ fn quick_access(
         );
         if crate::widgets::icon_button_enabled_reason(
             &mut bar,
-            icon,
+            crate::i18n::mirror_icon(icon),
             params.is_some(),
             &tip,
             disabled_reason,
@@ -1967,22 +1974,36 @@ fn quick_access(
     );
     widgets::split_popup(&customize_resp, &customize_resp, true)
         .show(|ui| show_customize_menu(editor, ui));
-    let right = bar.min_rect().max.x + 6.0;
-    ui.painter().line_segment(
-        [
-            pos2(right - 3.0, top.y + 6.0),
-            pos2(right - 3.0, top.y + strip_h - 6.0),
-        ],
-        egui::Stroke::new(1.0, coursecraft_render::palette(ui.ctx()).border),
-    );
-    right
+    if rtl {
+        let left = bar.min_rect().min.x - 6.0;
+        ui.painter().line_segment(
+            [
+                pos2(left + 3.0, top.y + 6.0),
+                pos2(left + 3.0, top.y + strip_h - 6.0),
+            ],
+            egui::Stroke::new(1.0, coursecraft_render::palette(ui.ctx()).border),
+        );
+        left
+    } else {
+        let right = bar.min_rect().max.x + 6.0;
+        ui.painter().line_segment(
+            [
+                pos2(right - 3.0, top.y + 6.0),
+                pos2(right - 3.0, top.y + strip_h - 6.0),
+            ],
+            egui::Stroke::new(1.0, coursecraft_render::palette(ui.ctx()).border),
+        );
+        right
+    }
 }
 
 fn tab_strip(editor: &mut Editor, ui: &mut Ui, strip_h: f32, requests: &mut Vec<EditorRequest>) {
+    let rtl = crate::i18n::is_rtl();
     let p = coursecraft_render::palette(ui.ctx());
     let font = FontId::proportional(13.0);
     let top = ui.max_rect().min;
-    let mut x = quick_access(editor, ui, strip_h, requests) + 4.0;
+    let qa_edge = quick_access(editor, ui, strip_h, requests);
+    let mut x = if rtl { qa_edge - 4.0 } else { qa_edge + 4.0 };
     let tab_layout = |ui: &Ui, x: &mut f32, label: &str| {
         let galley = ui
             .painter()
@@ -1991,8 +2012,15 @@ fn tab_strip(editor: &mut Editor, ui: &mut Ui, strip_h: f32, requests: &mut Vec<
         let left_overhang = (-bounds.min.x).max(0.0);
         let visual_w = galley.size().x.max(bounds.width()) + left_overhang;
         let w = visual_w + 20.0;
-        let r = Rect::from_min_size(pos2(*x, top.y + 1.0), vec2(w, strip_h - 2.0));
-        *x += w + 2.0;
+        let r = if rtl {
+            let r = Rect::from_min_size(pos2(*x - w, top.y + 1.0), vec2(w, strip_h - 2.0));
+            *x -= w + 2.0;
+            r
+        } else {
+            let r = Rect::from_min_size(pos2(*x, top.y + 1.0), vec2(w, strip_h - 2.0));
+            *x += w + 2.0;
+            r
+        };
         (r, left_overhang)
     };
 
@@ -2051,14 +2079,49 @@ fn tab_strip(editor: &mut Editor, ui: &mut Ui, strip_h: f32, requests: &mut Vec<
             .size()
             .x
             + 12.0;
-        let block_min = x + 2.0;
-        x = block_min + caption_w;
-        let mut rects = Vec::new();
-        for t in &tabs {
-            rects.push(tab_layout(ui, &mut x, tl!(t.tab.label)));
-        }
-        let block =
-            Rect::from_min_max(pos2(block_min, top.y + 1.0), pos2(x, top.y + strip_h - 1.0));
+        let block = if rtl {
+            let block_max = x - 2.0;
+            x = block_max - caption_w;
+            let mut rects = Vec::new();
+            for t in &tabs {
+                rects.push(tab_layout(ui, &mut x, tl!(t.tab.label)));
+            }
+            let block =
+                Rect::from_min_max(pos2(x, top.y + 1.0), pos2(block_max, top.y + strip_h - 1.0));
+            ui.painter().rect_filled(
+                block,
+                egui::CornerRadius::same(coursecraft_render::RADIUS_SM as u8),
+                color.gamma_multiply(0.16),
+            );
+            ui.painter().rect_filled(
+                Rect::from_min_size(block.min, vec2(block.width(), 2.0)),
+                egui::CornerRadius::same(1),
+                color,
+            );
+            ui.painter().text(
+                pos2(block.max.x - 6.0, block.center().y),
+                Align2::RIGHT_CENTER,
+                caption,
+                caption_font,
+                color,
+            );
+            for (t, (r, overhang)) in tabs.iter().zip(rects) {
+                strip_tab(editor, ui, r, overhang, &t.tab, Some(caption));
+            }
+            x -= 2.0;
+            continue;
+        } else {
+            let block_min = x + 2.0;
+            x = block_min + caption_w;
+            let mut rects = Vec::new();
+            for t in &tabs {
+                rects.push(tab_layout(ui, &mut x, tl!(t.tab.label)));
+            }
+            let block =
+                Rect::from_min_max(pos2(block_min, top.y + 1.0), pos2(x, top.y + strip_h - 1.0));
+            (block, rects)
+        };
+        let (block, rects) = block;
         ui.painter().rect_filled(
             block,
             egui::CornerRadius::same(coursecraft_render::RADIUS_SM as u8),
@@ -2085,13 +2148,19 @@ fn tab_strip(editor: &mut Editor, ui: &mut Ui, strip_h: f32, requests: &mut Vec<
     tab_strip_search_button(editor, ui, x, strip_h);
 }
 
-/// Compact Command Search button at the right end of the ribbon tab strip.
-/// Shrinks to icon-only or hides when the strip is narrow so it never overlaps tabs.
-fn tab_strip_search_button(editor: &mut Editor, ui: &mut Ui, tabs_right_x: f32, strip_h: f32) {
+/// Compact Command Search button at the trailing end of the ribbon tab strip
+/// (right in LTR, left in RTL). Shrinks to icon-only or hides when narrow.
+fn tab_strip_search_button(editor: &mut Editor, ui: &mut Ui, tabs_edge_x: f32, strip_h: f32) {
+    let rtl = crate::i18n::is_rtl();
     let p = coursecraft_render::palette(ui.ctx());
     let top = ui.max_rect().min;
+    let min_x = ui.max_rect().min.x + 6.0;
     let max_x = ui.max_rect().max.x - 6.0;
-    let avail = (max_x - (tabs_right_x + 8.0)).max(0.0);
+    let avail = if rtl {
+        ((tabs_edge_x - 8.0) - min_x).max(0.0)
+    } else {
+        (max_x - (tabs_edge_x + 8.0)).max(0.0)
+    };
 
     let icon_font = FontId::new(13.0, egui::FontFamily::Name("phosphor".into()));
     let label_font = FontId::proportional(12.0);
@@ -2131,8 +2200,11 @@ fn tab_strip_search_button(editor: &mut Editor, ui: &mut Ui, tabs_right_x: f32, 
         return;
     };
 
-    let btn_rect =
-        Rect::from_min_size(pos2(max_x - btn_w, top.y + 3.0), vec2(btn_w, strip_h - 6.0));
+    let btn_rect = if rtl {
+        Rect::from_min_size(pos2(min_x, top.y + 3.0), vec2(btn_w, strip_h - 6.0))
+    } else {
+        Rect::from_min_size(pos2(max_x - btn_w, top.y + 3.0), vec2(btn_w, strip_h - 6.0))
+    };
     let resp = ui.interact(
         btn_rect,
         ui.scope_id().with("ribbon_command_search"),
@@ -2157,30 +2229,54 @@ fn tab_strip_search_button(editor: &mut Editor, ui: &mut Ui, tabs_right_x: f32, 
 
     let cy = btn_rect.center().y;
     if show_label {
-        let mut cursor_x = btn_rect.min.x + pad_x;
-        ui.painter().galley(
-            pos2(cursor_x, cy - icon_galley.size().y * 0.5),
-            icon_galley,
-            p.text_secondary,
-        );
-        cursor_x += icon_w + gap;
         let label_color = if resp.hovered() {
             p.text
         } else {
             p.text_secondary
         };
-        ui.painter().galley(
-            pos2(cursor_x, cy - label_galley.size().y * 0.5),
-            label_galley,
-            label_color,
-        );
-        if show_hint {
-            let hint_x = btn_rect.max.x - pad_x - hint_galley.size().x;
+        if rtl {
+            let mut cursor_x = btn_rect.max.x - pad_x;
+            cursor_x -= icon_w;
             ui.painter().galley(
-                pos2(hint_x, cy - hint_galley.size().y * 0.5),
-                hint_galley,
-                p.text_tertiary,
+                pos2(cursor_x, cy - icon_galley.size().y * 0.5),
+                icon_galley,
+                p.text_secondary,
             );
+            cursor_x -= gap + label_galley.size().x;
+            ui.painter().galley(
+                pos2(cursor_x, cy - label_galley.size().y * 0.5),
+                label_galley,
+                label_color,
+            );
+            if show_hint {
+                let hint_x = btn_rect.min.x + pad_x;
+                ui.painter().galley(
+                    pos2(hint_x, cy - hint_galley.size().y * 0.5),
+                    hint_galley,
+                    p.text_tertiary,
+                );
+            }
+        } else {
+            let mut cursor_x = btn_rect.min.x + pad_x;
+            ui.painter().galley(
+                pos2(cursor_x, cy - icon_galley.size().y * 0.5),
+                icon_galley,
+                p.text_secondary,
+            );
+            cursor_x += icon_w + gap;
+            ui.painter().galley(
+                pos2(cursor_x, cy - label_galley.size().y * 0.5),
+                label_galley,
+                label_color,
+            );
+            if show_hint {
+                let hint_x = btn_rect.max.x - pad_x - hint_galley.size().x;
+                ui.painter().galley(
+                    pos2(hint_x, cy - hint_galley.size().y * 0.5),
+                    hint_galley,
+                    p.text_tertiary,
+                );
+            }
         }
     } else {
         let icon_pos = pos2(
@@ -2322,8 +2418,34 @@ fn show_tab(
     let visible_groups: Vec<&'static Group> =
         groups.iter().filter(|g| g.has_visible_items()).collect();
     let shrunk = shrunk_groups_for(ui.ctx(), &editor.ui.ribbon, &visible_groups, available);
+    let mut pairs: Vec<(&'static Group, bool)> = visible_groups.into_iter().zip(shrunk).collect();
+    if crate::i18n::is_rtl() {
+        pairs.reverse();
+        let gap = ui.spacing().item_spacing.x;
+        let total_w: f32 = pairs
+            .iter()
+            .map(|(group, shrink)| {
+                if *shrink {
+                    shrunk_group_width(ui.ctx(), group)
+                } else {
+                    editor
+                        .ui
+                        .ribbon
+                        .group_widths
+                        .iter()
+                        .find(|(id, _)| *id == group.id)
+                        .map_or_else(|| estimate_group_width(ui.ctx(), group), |(_, w)| *w)
+                }
+            })
+            .sum::<f32>()
+            + gap * pairs.len().saturating_sub(1) as f32;
+        let lead = (available - total_w).max(0.0);
+        if lead > 0.0 {
+            ui.add_space(lead);
+        }
+    }
     let mut grew = false;
-    for (group, shrink) in visible_groups.into_iter().zip(shrunk) {
+    for (group, shrink) in pairs {
         if shrink {
             if !editor
                 .ui
@@ -2849,6 +2971,16 @@ pub(crate) fn item_icon(editor: &Editor, item: &Item) -> Icon {
     ) && let Some(icon) = contextual::media_volume_icon(editor)
     {
         return icon;
+    }
+    if matches!(
+        item.id,
+        "paragraph.indent_less"
+            | "paragraph.indent_more"
+            | "paragraph.reading_direction"
+            | "edit.undo"
+            | "edit.redo"
+    ) {
+        return crate::i18n::mirror_icon(item.icon);
     }
     item.icon
 }

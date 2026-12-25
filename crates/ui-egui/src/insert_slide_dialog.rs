@@ -1448,7 +1448,7 @@ pub fn show_insert_slide_dialog(editor: &mut Editor, ctx: &egui::Context) {
                             .hint_text(tl!("Search slides & questions…"))
                             .desired_width(240.0),
                     );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                         let current_sort = editor.ui.insert_slide_dialog.sort;
                         egui::ComboBox::from_id_salt("insert_slide_sort")
                             .selected_text(tl!(current_sort.label()))
@@ -1571,7 +1571,7 @@ pub fn show_insert_slide_dialog(editor: &mut Editor, ctx: &egui::Context) {
                 };
                 ui.label(RichText::new(summary).color(p.text_secondary));
 
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                     let insert_label = if selected_tiles.len() > 1 {
                         craft_i18n::fmt(
                             tl!("Insert {n} slides"),

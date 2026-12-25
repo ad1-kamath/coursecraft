@@ -465,6 +465,7 @@ fn style(ui: &Ui) -> DockStyle {
     }
     style.side_edge_zones = true;
     style.new_dock_zones = false;
+    style.right_to_left = crate::i18n::is_rtl();
     // craft-ui shrinks tabs that do not fit to a common width and cuts their names ("Pro…").
     // No tab narrower than the Properties panel's name: the tabs that still do not fit go to
     // craft-ui's "…" overflow menu, where every name is whole.
@@ -987,7 +988,7 @@ pub(crate) fn show_bottom_collapse_header(editor: &mut Editor, ui: &mut Ui) {
         ))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                     show_bottom_collapse_button(editor, ui);
                 });
             });
@@ -1059,6 +1060,149 @@ impl DockContent<Panel> for Content<'_> {
     }
 }
 
+/// Flip a horizontal [`SplitSize`] when mirroring a split between LTR and RTL.
+#[cfg_attr(test, allow(dead_code))]
+pub(crate) fn mirror_split_size(size: SplitSize) -> SplitSize {
+    match size {
+        SplitSize::Ratio(r) => SplitSize::Ratio((1.0 - r).clamp(0.05, 0.95)),
+        SplitSize::FixedFirst(px) => SplitSize::FixedSecond(px),
+        SplitSize::FixedSecond(px) => SplitSize::FixedFirst(px),
+    }
+}
+
+/// Mirror horizontal splits in a dock tree so `Slides` moves to the right and
+/// `Properties` / `Triggers` move to the left in RTL, while leaving the saved
+/// canonical layout untouched.
+fn mirror_node(node: &Node<Panel>) -> Node<Panel> {
+    match node {
+        Node::Split {
+            axis: SplitAxis::Horizontal,
+            size,
+            first,
+            second,
+        } => Node::Split {
+            axis: SplitAxis::Horizontal,
+            size: mirror_split_size(*size),
+            first: Box::new(mirror_node(second)),
+            second: Box::new(mirror_node(first)),
+        },
+        Node::Split {
+            axis: SplitAxis::Vertical,
+            size,
+            first,
+            second,
+        } => Node::Split {
+            axis: SplitAxis::Vertical,
+            size: *size,
+            first: Box::new(mirror_node(first)),
+            second: Box::new(mirror_node(second)),
+        },
+        other => other.clone(),
+    }
+}
+
+pub(crate) fn mirror_layout(layout: &Layout<Panel>) -> Layout<Panel> {
+    Layout {
+        root: layout.root.as_ref().map(mirror_node),
+        floating: layout.floating.clone(),
+    }
+}
+
+fn mirror_zone(zone: craft_ui::docking::Zone) -> craft_ui::docking::Zone {
+    use craft_ui::docking::Zone;
+    match zone {
+        Zone::Left => Zone::Right,
+        Zone::Right => Zone::Left,
+        other => other,
+    }
+}
+
+fn mirror_placement(
+    placement: craft_ui::docking::Placement<Panel>,
+) -> craft_ui::docking::Placement<Panel> {
+    use craft_ui::docking::Placement;
+    match placement {
+        Placement::Split(zone) => Placement::Split(mirror_zone(zone)),
+        Placement::SplitSized { zone, size, outer } => Placement::SplitSized {
+            zone: mirror_zone(zone),
+            size: mirror_split_size(size),
+            outer: mirror_split_size(outer),
+        },
+        Placement::Edge(zone) => Placement::Edge(mirror_zone(zone)),
+        other => other,
+    }
+}
+
+/// Translate `ResizeSplit` paths and horizontal `Zone`s back from the mirrored
+/// RTL view to the canonical saved layout.
+pub(crate) fn unmirror_actions(
+    actions: Vec<Action<Panel>>,
+    canonical: &Layout<Panel>,
+) -> Vec<Action<Panel>> {
+    actions
+        .into_iter()
+        .map(|action| match action {
+            Action::ResizeSplit { path, size } => {
+                let mut unmirrored_path = Vec::with_capacity(path.len());
+                let mut node = canonical.root.as_ref();
+                for step in path {
+                    match node {
+                        Some(Node::Split {
+                            axis,
+                            first,
+                            second,
+                            ..
+                        }) => {
+                            let is_h = *axis == SplitAxis::Horizontal;
+                            let real_step = if is_h { !step } else { step };
+                            unmirrored_path.push(real_step);
+                            node = Some(if real_step { second } else { first });
+                        }
+                        _ => {
+                            unmirrored_path.push(step);
+                            node = None;
+                        }
+                    }
+                }
+                let size = if matches!(
+                    node,
+                    Some(Node::Split {
+                        axis: SplitAxis::Horizontal,
+                        ..
+                    })
+                ) {
+                    mirror_split_size(size)
+                } else {
+                    size
+                };
+                Action::ResizeSplit {
+                    path: unmirrored_path,
+                    size,
+                }
+            }
+            Action::Move {
+                panel,
+                anchor,
+                placement,
+            } => Action::Move {
+                panel,
+                anchor,
+                placement: mirror_placement(placement),
+            },
+            Action::OpenAt {
+                panel,
+                anchor,
+                placement,
+            } => Action::OpenAt {
+                panel,
+                anchor,
+                placement: mirror_placement(placement),
+            },
+            other => other,
+        })
+        .collect()
+}
+
 /// Draw the docked panels into `ui` (the space between the top and bottom bars)
 /// and apply the user's layout changes.
 pub fn show(editor: &mut Editor, ui: &mut Ui) {
@@ -1066,7 +1210,13 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
     reveal_bottom_tab(editor);
     crate::panels::follow_work(editor);
     let style = style(ui);
-    let layout = editor.ui.dock.workspace.layout.clone();
+    let canonical = &editor.ui.dock.workspace.layout;
+    let layout = if style.right_to_left {
+        mirror_layout(canonical)
+    } else {
+        canonical.clone()
+    };
+    let canonical_for_actions = style.right_to_left.then(|| canonical.clone());
     let mut content = Content {
         editor,
         rects: Vec::new(),
@@ -1080,15 +1230,18 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
     let Content { editor, rects } = content;
     editor.ui.dock.rects = rects;
     editor.ui.dock.forwarded.extend(output.forwarded_events);
-    if output
-        .actions
+    let actions = match canonical_for_actions {
+        Some(ref canon) => unmirror_actions(output.actions, canon),
+        None => output.actions,
+    };
+    if actions
         .iter()
         .any(|a| matches!(a, Action::Activate { .. } | Action::Close { .. }))
     {
         editor.flush_pending_edits();
     }
-    follow_activated_bottom_tab(editor, &output.actions);
-    apply(editor, output.actions);
+    follow_activated_bottom_tab(editor, &actions);
+    apply(editor, actions);
     if let Some(err) = output.error {
         log::debug!("dock gesture refused: {err:?}");
     }
@@ -1367,10 +1520,10 @@ pub fn show_collapsed_bottom_bar(editor: &mut Editor, ui: &mut Ui) -> Rect {
         .rect
 }
 
-/// Draw the collapsed left slim rail with an expand chevron and Scenes button.
+/// Draw the collapsed left slim rail with an expand chevron and Scenes button (mirrors to right in RTL).
 pub fn show_collapsed_left_rail(editor: &mut Editor, ui: &mut Ui) -> Rect {
     let p = coursecraft_render::palette(ui.ctx());
-    egui::Panel::left("editor_collapsed_left")
+    craft_ui::direction::start_panel(ui, "editor_collapsed_left")
         .exact_size(COLLAPSED_BAR_SIZE)
         .resizable(false)
         .frame(
@@ -1384,7 +1537,7 @@ pub fn show_collapsed_left_rail(editor: &mut Editor, ui: &mut Ui) -> Rect {
                 ui.spacing_mut().item_spacing.y = 4.0;
                 if crate::widgets::icon_button(
                     ui,
-                    coursecraft_render::Icon::CaretRight,
+                    crate::i18n::mirror_icon(coursecraft_render::Icon::CaretRight),
                     tl!("Expand Scenes panel"),
                 )
                 .clicked()
@@ -1406,10 +1559,10 @@ pub fn show_collapsed_left_rail(editor: &mut Editor, ui: &mut Ui) -> Rect {
         .rect
 }
 
-/// Draw the collapsed right slim rail with an expand chevron and Properties tab buttons.
+/// Draw the collapsed right slim rail with an expand chevron and Properties tab buttons (mirrors to left in RTL).
 pub fn show_collapsed_right_rail(editor: &mut Editor, ui: &mut Ui) -> Rect {
     let p = coursecraft_render::palette(ui.ctx());
-    egui::Panel::right("editor_collapsed_right")
+    craft_ui::direction::end_panel(ui, "editor_collapsed_right")
         .exact_size(COLLAPSED_BAR_SIZE)
         .resizable(false)
         .frame(
@@ -1423,7 +1576,7 @@ pub fn show_collapsed_right_rail(editor: &mut Editor, ui: &mut Ui) -> Rect {
                 ui.spacing_mut().item_spacing.y = 4.0;
                 if crate::widgets::icon_button(
                     ui,
-                    coursecraft_render::Icon::CaretLeft,
+                    crate::i18n::mirror_icon(coursecraft_render::Icon::CaretLeft),
                     tl!("Expand Properties panel"),
                 )
                 .clicked()
@@ -1444,8 +1597,10 @@ pub fn show_collapsed_right_rail(editor: &mut Editor, ui: &mut Ui) -> Rect {
                     ),
                 ];
                 for (tab, icon) in tabs {
-                    let tip =
-                        craft_i18n::fmt(tl!("Properties › {tab}"), &[("tab", tl!(tab.name()))]);
+                    let tip = crate::i18n::mirror_breadcrumbs(&craft_i18n::fmt(
+                        tl!("Properties › {tab}"),
+                        &[("tab", tl!(tab.name()))],
+                    ));
                     if crate::widgets::icon_button(ui, icon, &tip).clicked() {
                         set_edge_collapsed(editor, CollapseEdge::Right, false);
                         request_properties_tab(editor, tab);

@@ -391,7 +391,7 @@ pub fn show_preferences_window(
             });
             dialog.footer(|ui| {
                 ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                         if crate::primary_button(ui, tl!("Close")).clicked() {
                             close = true;
                         }

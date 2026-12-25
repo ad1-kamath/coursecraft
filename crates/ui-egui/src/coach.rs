@@ -9,8 +9,7 @@ use coursecraft_render::{
     CONTROL_COMPACT, RADIUS_LG, SIZE_BODY, SIZE_SMALL, palette, popover_shadow, theme_mode,
 };
 use egui::{
-    Align, Area, Color32, Context, Id, Key, Layout, Modifiers, Pos2, Rect, RichText, Stroke, Ui,
-    pos2, vec2,
+    Area, Color32, Context, Id, Key, Modifiers, Pos2, Rect, RichText, Stroke, Ui, pos2, vec2,
 };
 
 use crate::{Editor, tl};
@@ -202,7 +201,7 @@ pub fn show_coach_marks(editor: &mut Editor, ui: &mut Ui) {
                         skip = true;
                     }
 
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                         let label = if step == 3 { tl!("Done") } else { tl!("Next") };
                         let resp = crate::primary_button_sized(
                             ui,

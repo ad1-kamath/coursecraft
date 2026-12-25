@@ -383,12 +383,20 @@ impl Form {
         self.label_width
     }
 
-    /// One row: `label` in the label column, then `field`, which is given the width left to
-    /// the right edge.
+    /// One row: `label` in the label column (left in LTR, right in RTL), then `field`,
+    /// which is given the remaining width.
     pub fn row<R>(&self, ui: &mut Ui, label: &str, field: impl FnOnce(&mut Ui, f32) -> R) -> R {
         let label_width = self.label_width;
         let row_height = coursecraft_render::CONTROL_COMPACT;
-        ui.horizontal(|ui| {
+        let rtl = crate::i18n::is_rtl();
+        let avail = ui.available_width();
+        let row_w = if avail.is_finite() {
+            avail.max(label_width + 60.0)
+        } else {
+            label_width + 160.0
+        };
+        let row_size = egui::vec2(row_w, row_height);
+        ui.allocate_ui_with_layout(row_size, crate::i18n::row_layout(), |ui| {
             ui.spacing_mut().item_spacing.x = Self::LABEL_GAP;
             let (rect, _) =
                 ui.allocate_exact_size(egui::vec2(label_width, row_height), egui::Sense::hover());
@@ -396,8 +404,13 @@ impl Form {
                 let color = coursecraft_render::palette(ui.ctx()).text_secondary;
                 let font = egui::TextStyle::Body.resolve(ui.style());
                 let galley = ui.painter().layout_no_wrap(label.to_owned(), font, color);
+                let x = if rtl {
+                    rect.max.x - galley.size().x
+                } else {
+                    rect.min.x
+                };
                 ui.painter().galley(
-                    pos2(rect.min.x, rect.center().y - galley.size().y * 0.5),
+                    pos2(x, rect.center().y - galley.size().y * 0.5),
                     galley,
                     color,
                 );

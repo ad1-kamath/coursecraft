@@ -20,6 +20,21 @@ pub enum IconTone {
     Danger,
 }
 
+/// Single-line placeholder text that keeps the base font's line height so
+/// extra inter-line spacing (used for tall Indic scripts) never shifts hint
+/// text upward inside a `TextEdit`.
+#[must_use]
+pub(crate) fn hint_text(ui: &Ui, text: impl Into<String>) -> egui::RichText {
+    let text = egui::RichText::new(text);
+    if ui.spacing().extra_text_line_spacing > 0.0 {
+        let font_id = egui::TextStyle::Body.resolve(ui.style());
+        let base_row_h = ui.fonts_mut(|f| f.row_height(&font_id));
+        text.line_height(Some(base_row_h))
+    } else {
+        text
+    }
+}
+
 /// Whether `ui`'s layer is the topmost layer under `pos`.
 ///
 /// Panels that read raw pointer presses (the canvas, rulers, timeline rows,

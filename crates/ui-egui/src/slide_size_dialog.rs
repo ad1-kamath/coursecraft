@@ -874,7 +874,7 @@ pub fn show_slide_size_dialog(
 
             dialog.footer(|ui| {
                 ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                         let apply_resp = if can_apply {
                             crate::primary_button(ui, crate::tl!("Apply"))
                         } else {

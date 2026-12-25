@@ -358,7 +358,8 @@ pub(crate) fn painter_hint(kind: crate::format_painter::PainterKind, sticky: boo
 
 pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crate::EditorRequest>) {
     let p = coursecraft_render::palette(ui.ctx());
-    ui.horizontal(|ui| {
+    let rtl = crate::i18n::is_rtl();
+    ui.with_layout(crate::i18n::row_layout(), |ui| {
         // Placement mode prompt
         if let Some(ref tool) = editor.ui.placement_tool {
             let tool_name = tool.name();
@@ -458,12 +459,21 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
         );
         crate::widgets::paint_focus_ring(ui, rect, 12, &resp);
         let resp = crate::widgets::with_pointer(resp, true);
-        let dot_center = egui::pos2(rect.min.x + 8.0 + 3.0, rect.center().y);
+        let (dot_center, text_pos) = if rtl {
+            (
+                egui::pos2(rect.max.x - 8.0 - 3.0, rect.center().y),
+                egui::pos2(rect.min.x + 8.0, rect.center().y - galley.size().y / 2.0),
+            )
+        } else {
+            (
+                egui::pos2(rect.min.x + 8.0 + 3.0, rect.center().y),
+                egui::pos2(
+                    rect.min.x + 8.0 + 6.0 + 6.0,
+                    rect.center().y - galley.size().y / 2.0,
+                ),
+            )
+        };
         ui.painter().circle_filled(dot_center, 3.0, dot_color);
-        let text_pos = egui::pos2(
-            rect.min.x + 8.0 + 6.0 + 6.0,
-            rect.center().y - galley.size().y / 2.0,
-        );
         ui.painter().galley(text_pos, galley, p.text);
 
         if resp
@@ -565,10 +575,10 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
                 ));
         }
 
-        // Right-aligned status strip: zoom controls (Fit, %, slider), slide size,
+        // Trailing status strip: zoom controls (Fit, %, slider), slide size,
         // theme name, and slide n of m, each guarded by available_width so
-        // narrow windows degrade cleanly without clipping left-side items.
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        // narrow windows degrade cleanly without clipping start-side items.
+        ui.with_layout(crate::i18n::trailing_layout(), |ui| {
             show_status_right_strip(editor, ui, &p, requests);
         });
     });
@@ -866,7 +876,7 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
                 });
                 dialog.footer(|ui| {
                     ui.horizontal(|ui| {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                             if ui.button(tl!("Dismiss")).clicked() {
                                 dismissed = true;
                             }

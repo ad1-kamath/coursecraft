@@ -95,12 +95,30 @@ let title = tl!("Preferences");
 
 ## Languages and scripts
 
-- **Offered list** (`OFFERED` in `i18n.rs`): 24 languages besides English (Latin, Cyrillic,
-  Indian scripts, and East Asian): `de`, `es`, `fr`, `id`, `it`, `nl`, `pl`, `pt-br`, `tr`, `ru`,
-  `bn`, `gu`, `hi`, `kn`, `ml`, `mr`, `or`, `pa`, `ta`, `te`, `ja`, `ko`, `zh-hans`, `zh-hant`.
-- **Right-to-left** (`ar`, `ur`): catalogs exist in `locales/`, commented out in `OFFERED` on
-  one line until the editor mirrors its layout (M111 step 7). `I18n::rtl(lang)` is the switch to
-  check.
+- **Offered list** (`OFFERED` in `i18n.rs`): 26 languages besides English (Latin, Cyrillic,
+  Indian scripts, East Asian, and Arabic/Urdu right-to-left): `de`, `es`, `fr`, `id`, `it`, `nl`,
+  `pl`, `pt-br`, `tr`, `ru`, `bn`, `gu`, `hi`, `kn`, `ml`, `mr`, `or`, `pa`, `ta`, `te`, `ja`,
+  `ko`, `zh-hans`, `zh-hant`, `ar`, `ur`.
+- **Right-to-left** (`ar`, `ur`): `i18n::is_rtl()` reads `craft_i18n::direction` through
+  `craft_ui::direction::resolve` (so `CRAFT_UI_DIRECTION=rtl|ltr` overrides for testing).
+  `Editor::show` calls `craft_ui::direction::apply(ctx, dir)` (which sets `Style::right_to_left`
+  on every theme so egui mirrors menus, submenus, popups, combo boxes, checkboxes, scroll bars,
+  and window title bars). `dock.rs` sets `DockStyle::right_to_left` and mirrors horizontal dock
+  splits for display while unmirroring resize/move actions back onto the canonical saved layout.
+  Shared helpers in `i18n.rs` (`row_layout`, `trailing_layout`, `start_align`, `text_edit_align`,
+  `dir_sep`, `mirror_breadcrumbs`, `mirror_icon`) mirror the ribbon tab strip and groups, document
+  tabs, status bar, File page, dialogs, form label columns, and directional interface icons
+  (back/next, collapse/expand, undo/redo, indent/outdent). The timeline, ruler, slide canvas,
+  media transport, alignment icons, and brand marks stay left-to-right.
+- **Text direction & epaint limits:** The patched `epaint` fork shapes Arabic and Urdu with
+  `harfrust`, reorders mixed lines via `unicode_bidi` (keeping `"SCORM 1.2"`, numbers, and `ltr()`
+  file names left-to-right inside RTL text), places overflow `…` at the visual left end of RTL
+  rows, and steps the caret leftward through logical RTL characters. Known limits: `egui::TextEdit`
+  uses `TextDirection::Auto` rather than inheriting `Style::right_to_left` (so neutral or
+  ASCII-leading input in an RTL UI keeps an LTR base direction unless isolated); `egui::Grid`
+  inside `Layout::top_down(Align::Max)` can panic on `NaN` width in `ui.horizontal` (dialogs keep
+  `top_down(Align::Min)` around grids); and `ScrollArea::horizontal` with `Layout::right_to_left`
+  piles children at `x = 0` (the ribbon reverses groups and prepends leading space instead).
 - **Other scripts**: Indian scripts and Cyrillic are covered by the bundled Google Sans fallback
   font behind Inter. Japanese, Chinese and Korean load installed system fonts lazily on desktop
   (`install_ui_locale_font`), and dedicated preview fonts (`install_ui_picker_fonts`) load when

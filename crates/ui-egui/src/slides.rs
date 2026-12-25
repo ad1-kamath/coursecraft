@@ -1207,11 +1207,11 @@ fn show_left_panel_header(editor: &mut Editor, ui: &mut Ui, with_scene_combo: bo
         )
         .show_separator_line(false)
         .show(ui, |ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 if crate::widgets::icon_button(
                     ui,
-                    coursecraft_render::Icon::CaretLeft,
+                    crate::i18n::mirror_icon(coursecraft_render::Icon::CaretLeft),
                     crate::tl!("Collapse Scenes panel"),
                 )
                 .clicked()
@@ -1220,7 +1220,7 @@ fn show_left_panel_header(editor: &mut Editor, ui: &mut Ui, with_scene_combo: bo
                 }
                 if with_scene_combo {
                     let combo_w = ui.available_width().max(40.0);
-                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.with_layout(crate::i18n::row_layout(), |ui| {
                         show_scene_combo(editor, ui, combo_w);
                     });
                 }

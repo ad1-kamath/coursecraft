@@ -146,7 +146,7 @@ pub fn show_version_history_window(
             });
             dialog.footer(|ui| {
                 ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                         if crate::primary_button(ui, crate::tl!("Close")).clicked() {
                             close = true;
                         }

@@ -3550,11 +3550,16 @@ pub fn show_triggers_tab(
 
         let p = coursecraft_render::palette(ui.ctx());
         // Inset the panel body so text never touches the dock divider.
+        let top_pad = if ui.spacing().extra_text_line_spacing > 0.0 {
+            coursecraft_render::SPACE_XS as i8
+        } else {
+            0
+        };
         egui::Frame::NONE
             .inner_margin(egui::Margin {
                 left: coursecraft_render::SPACE_6 as i8,
                 right: coursecraft_render::SPACE_SM as i8,
-                top: 0,
+                top: top_pad,
                 bottom: 0,
             })
             .show(ui, |ui| {
@@ -3628,7 +3633,7 @@ pub fn show_triggers_tab(
         if header_fits_one_row {
             ui.horizontal(|ui| {
                 ui.label(coursecraft_render::caption(&header).color(p.text_secondary));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                     draw_header_actions(ui);
                 });
             });
@@ -3778,7 +3783,8 @@ pub fn show_triggers_tab(
                 let hint = tl!("Filter triggers…");
                 ui.add(
                     egui::TextEdit::singleline(&mut triggers_ui.filter)
-                        .hint_text(hint)
+                        .hint_text(crate::widgets::hint_text(ui, hint))
+                        .align(crate::i18n::text_edit_align())
                         .desired_width(filter_w),
                 )
                 .on_hover_text(hint);
@@ -3917,7 +3923,8 @@ pub fn show_triggers_tab(
                         let hint = tl!("Filter triggers…");
                         ui.add(
                             egui::TextEdit::singleline(&mut editor_ui.triggers.filter)
-                                .hint_text(hint)
+                                .hint_text(crate::widgets::hint_text(ui, hint))
+                                .align(crate::i18n::text_edit_align())
                                 .desired_width(compact_filter_w),
                         )
                         .on_hover_text(hint);
