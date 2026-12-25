@@ -195,16 +195,7 @@ fn picking_a_text_box_in_the_panel_links_it_and_none_clears_it() {
     assert!(!combos.is_empty(), "a picker per answer");
     h.click_at(combos[0]);
     h.idle_frame();
-    let name = slide_of(&h, &sid)
-        .object(&text)
-        .map(|(o, _)| {
-            if o.name.is_empty() {
-                o.id.clone()
-            } else {
-                o.name.clone()
-            }
-        })
-        .expect("object");
+    let name = crate::object_names::display_name(slide_of(&h, &sid), &text).expect("object");
     let item = h.find_text_last(&name).expect("the text box is listed");
     h.click_at(item);
     h.idle_frame();

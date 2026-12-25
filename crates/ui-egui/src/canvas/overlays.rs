@@ -1449,15 +1449,11 @@ pub(super) fn show_edit_state_banner(editor: &mut Editor, ui: &mut Ui) {
         .session
         .course
         .slide(&session.slide_id)
-        .and_then(|s| s.object(&session.object_id))
+        .and_then(|slide| Some((slide, slide.object(&session.object_id)?.0)))
         .map_or_else(
             || (session.object_id.clone(), false),
-            |(obj, _)| {
-                let label = if obj.name.trim().is_empty() {
-                    obj.id.clone()
-                } else {
-                    obj.name.clone()
-                };
+            |(slide, obj)| {
+                let label = crate::triggers::object_name(slide, &obj.id);
                 let has = session.is_custom()
                     && obj
                         .states
@@ -1470,14 +1466,10 @@ pub(super) fn show_edit_state_banner(editor: &mut Editor, ui: &mut Ui) {
 
     let mut do_reset = false;
     let mut do_done = false;
-    let display_state = if session.is_normal() {
-        tl!("Normal")
-    } else {
-        session.state_name.as_str()
-    };
+    let display_state = crate::states::state_label(&session.state_name);
     let banner_title = craft_i18n::fmt(
         tl!("Editing state \u{201c}{state}\u{201d} of {object}"),
-        &[("state", display_state), ("object", &object_label)],
+        &[("state", &display_state), ("object", &object_label)],
     );
     let show_title = |ui: &mut Ui| {
         ui.label(

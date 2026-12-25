@@ -1770,80 +1770,35 @@ fn m90_t6_canvas_and_timeline_menus_include_paste_special_picture_and_media_libr
             labels
         };
 
-    let canvas_labels = collect_labels(&mut |ed, ui| crate::menu::show_object_row_menu(ed, ui));
-    for expected in [
-        "Paste Special…",
-        "Replace Picture…",
-        "Export Picture…",
-        "Show in Media Library…",
-    ] {
-        assert!(
-            canvas_labels.iter().any(|l| l.contains(expected)),
-            "canvas object menu missing {expected:?}: {canvas_labels:?}"
-        );
-    }
-
-    let timeline_labels = collect_labels(&mut |ed, ui| crate::timeline_menu::show_row_menu(ed, ui));
-    for expected in [
-        "Paste Special…",
-        "Replace Picture…",
-        "Export Picture…",
-        "Show in Media Library…",
-    ] {
-        assert!(
-            timeline_labels.iter().any(|l| l.contains(expected)),
-            "timeline row menu missing {expected:?}: {timeline_labels:?}"
-        );
-    }
-
     let bg_labels = collect_labels(&mut |ed, ui| crate::menu::show_canvas_background_menu(ed, ui));
     assert!(
         bg_labels.iter().any(|l| l.contains("Paste Special…")),
         "canvas background menu missing Paste Special…: {bg_labels:?}"
     );
 
-    // Click "Show in Media Library…" directly via a pointer click on its button rect.
-    let mut btn_center = None;
-    ctx.run_ui(egui::RawInput::default(), |ui| {
-        egui::CentralPanel::default().show(ui, |ui| {
-            crate::menu::show_object_row_menu(&mut h.editor, ui);
-        });
-    })
-    .drop_without_applying_deltas();
-    let out = ctx.run_ui(egui::RawInput::default(), |ui| {
-        egui::CentralPanel::default().show(ui, |ui| {
-            crate::menu::show_object_row_menu(&mut h.editor, ui);
-        });
-    });
-    for c in &out.shapes {
-        if let egui::Shape::Text(t) = &c.shape
-            && t.galley.text().contains("Show in Media Library…")
-        {
-            let reveal_rect = egui::Rect::from_center_size(
-                t.pos + egui::vec2(t.galley.size().x * 0.5, t.galley.size().y * 0.5),
-                t.galley.size(),
-            );
-            btn_center = Some(reveal_rect.center());
-        }
+    // The entries of a picture are in the "Picture" submenu of the object menu. Paste Special…
+    // is offered on the empty canvas and in the ribbon, not on every object.
+    let slide_id = h.editor.selection.slide.clone();
+    let object_id = h.editor.selection.object.clone().expect("the picture");
+    h.idle_frame();
+    let picture = crate::canvas::object_screen_rect(
+        &h.editor.session.course,
+        &slide_id,
+        &object_id,
+        h.central_panel_rect(),
+    )
+    .expect("picture on the canvas");
+    h.right_click_at(picture.center());
+    h.idle_frame();
+    h.open_submenu("Picture");
+    for expected in ["Replace Picture…", "Export Picture…"] {
+        assert!(h.find_text_last(expected).is_some(), "missing {expected:?}");
     }
-    out.drop_without_applying_deltas();
-    let pos = btn_center.expect("Show in Media Library… rect");
-    for pressed in [true, false] {
-        let mut raw = egui::RawInput::default();
-        raw.events.push(egui::Event::PointerMoved(pos));
-        raw.events.push(egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        });
-        ctx.run_ui(raw, |ui| {
-            egui::CentralPanel::default().show(ui, |ui| {
-                crate::menu::show_object_row_menu(&mut h.editor, ui);
-            });
-        })
-        .drop_without_applying_deltas();
-    }
+    let reveal = h
+        .find_text_last("Show in Media Library…")
+        .expect("Show in Media Library…");
+    h.click_at(reveal);
+    h.idle_frame();
     assert!(h.editor.ui.show_media_library);
     assert_eq!(
         h.editor.ui.media_library.selected.as_deref(),

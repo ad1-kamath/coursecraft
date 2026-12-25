@@ -553,11 +553,10 @@ fn t8_3_non_question_slide_shows_empty_state_guidance_and_action() {
         "Non-question slide must show clear explanation"
     );
     assert!(
-        h.find_text("Add question")
-            .or_else(|| h.find_text("Question"))
-            .is_some(),
-        "Non-question slide must offer a single quiet/primary action to add a question"
+        h.find_text("Add a question slide").is_some(),
+        "the button says that the question goes on a slide of its own"
     );
+    assert!(h.find_text("Convert to Custom Question…").is_some());
 }
 
 #[test]

@@ -3,9 +3,18 @@
 
 use crate::{Course, Object, Slide};
 
+/// What to call an object of a slide or master.
+type ObjectNamer<'a> = &'a dyn Fn(&Slide, &Object) -> String;
+
 /// Format a validation issue JSON pointer into a human-readable location label.
 #[must_use]
 pub fn format_issue_path(course: &Course, path: &str) -> String {
+    format_issue_path_with(course, path, &|_, object| object_label(object))
+}
+
+/// [`format_issue_path`] with the caller's own names for objects.
+#[must_use]
+pub fn format_issue_path_with(course: &Course, path: &str, name: ObjectNamer) -> String {
     if !path.starts_with('/') {
         return path.to_owned();
     }
@@ -39,7 +48,7 @@ pub fn format_issue_path(course: &Course, path: &str) -> String {
                         format!("Slide {slide_num} ({})", slide.title.trim())
                     };
                     parts.push(slide_label);
-                    push_slide_subpath(slide, &segments[4..], &mut parts);
+                    push_slide_subpath(slide, &segments[4..], &mut parts, name);
                 } else if scene.title.trim().is_empty() {
                     parts.push(format!("Scene {}", si.saturating_add(1)));
                 } else {
@@ -71,7 +80,7 @@ pub fn format_issue_path(course: &Course, path: &str) -> String {
                         slide.title.trim().to_owned()
                     };
                     parts.push(slide_label);
-                    push_slide_subpath(slide, &segments[4..], &mut parts);
+                    push_slide_subpath(slide, &segments[4..], &mut parts, name);
                 }
             }
         }
@@ -89,7 +98,7 @@ pub fn format_issue_path(course: &Course, path: &str) -> String {
                     && let Some(oi) = segments.get(3).and_then(|s| s.parse::<usize>().ok())
                     && let Some(obj) = master.objects.get(oi)
                 {
-                    parts.push(object_label(obj));
+                    parts.push(name(master, obj));
                 }
             }
         }
@@ -129,7 +138,7 @@ fn object_label(obj: &Object) -> String {
     }
 }
 
-fn push_slide_subpath(slide: &Slide, rest: &[&str], parts: &mut Vec<String>) {
+fn push_slide_subpath(slide: &Slide, rest: &[&str], parts: &mut Vec<String>, name: ObjectNamer) {
     match rest.first().copied() {
         Some("layers") => {
             if let Some(lyi) = rest.get(1).and_then(|s| s.parse::<usize>().ok())
@@ -146,7 +155,7 @@ fn push_slide_subpath(slide: &Slide, rest: &[&str], parts: &mut Vec<String>) {
                         if let Some(oi) = rest.get(3).and_then(|s| s.parse::<usize>().ok())
                             && let Some(obj) = layer.objects.get(oi)
                         {
-                            parts.push(object_label(obj));
+                            parts.push(name(slide, obj));
                             push_object_subpath(obj, &rest[4..], parts);
                         }
                     }
@@ -159,7 +168,7 @@ fn push_slide_subpath(slide: &Slide, rest: &[&str], parts: &mut Vec<String>) {
             if let Some(oi) = rest.get(1).and_then(|s| s.parse::<usize>().ok())
                 && let Some(obj) = slide.objects.get(oi)
             {
-                parts.push(object_label(obj));
+                parts.push(name(slide, obj));
                 push_object_subpath(obj, &rest[2..], parts);
             }
         }
@@ -173,7 +182,7 @@ fn push_slide_subpath(slide: &Slide, rest: &[&str], parts: &mut Vec<String>) {
                     .cue_points
                     .get(ci)
                     .map(|c| c.name.trim())
-                    .filter(|name| !name.is_empty())
+                    .filter(|cue| !cue.is_empty())
                     .map_or_else(|| format!("Cue {}", ci.saturating_add(1)), str::to_owned);
                 parts.push(label);
             } else {
