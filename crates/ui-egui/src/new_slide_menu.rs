@@ -163,9 +163,11 @@ fn gallery(
     for (entry, rect) in entries.iter().zip(&layout.tiles) {
         let id = ui.scope_id().with(("new_slide_layout", &entry.id));
         let rect = rect.translate(all.min.to_vec2());
-        if crate::design_gallery::draw_tile(editor, ui, rect, id, entry, TileLook::default())
-            .clicked()
-        {
+        let look = TileLook {
+            schematic: true,
+            ..TileLook::default()
+        };
+        if crate::design_gallery::draw_tile(editor, ui, rect, id, entry, look).clicked() {
             picked = Some(entry.id.clone());
         }
     }

@@ -40,6 +40,7 @@ pub mod connect_agent;
 mod content_region;
 pub mod convert_question;
 pub mod course_map;
+pub mod course_map_lines;
 pub mod course_map_view;
 pub mod course_report_ui;
 pub mod course_settings;
@@ -134,6 +135,7 @@ pub use theme_packs::{
 pub mod audio_editor;
 pub mod captions_editor;
 pub mod focus_order;
+mod layout_schematic;
 pub mod menu;
 mod new_slide_menu;
 pub mod object_names;
@@ -7121,5 +7123,7 @@ fn log_failed_for_test(id: &str, params: &Json, msg: &str) {
     }
 }
 
+#[cfg(test)]
+mod ui_polish_map_tests;
 #[cfg(test)]
 mod ui_polish_triggers_tests;

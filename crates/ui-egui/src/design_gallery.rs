@@ -21,6 +21,7 @@ use egui::{
 };
 
 use crate::hover_preview::HoverTarget;
+use crate::layout_schematic::{self, Block};
 use crate::{Editor, tl};
 
 /// The prefix a design's id carries in commands.
@@ -92,6 +93,8 @@ struct Thumb {
     items: Arc<[DrawItem]>,
     /// Picture and video places, drawn with a small mark so they read as such.
     pictures: Arc<[coursecraft_course::Rect]>,
+    /// The places as signs, in a schematic thumbnail.
+    blocks: Arc<[Block]>,
 }
 
 #[derive(Debug, Default)]
@@ -99,7 +102,8 @@ pub(crate) struct Thumbnails {
     revision: Option<(u64, crate::i18n::Lang)>,
     stamp: u64,
     use_tick: u64,
-    map: HashMap<(String, String), (Thumb, u64)>,
+    /// By family, layout and whether it is the schematic.
+    map: HashMap<(String, String, bool), (Thumb, u64)>,
     /// Composed in the pass `.0`.
     budget: (u64, usize),
 }
@@ -616,6 +620,7 @@ fn thumbnail(
     course: &Course,
     family: &Family,
     layout: &str,
+    schematic: bool,
 ) -> Option<Thumb> {
     let lang = crate::i18n::current();
     if thumbs.revision != Some((revision, lang)) {
@@ -626,7 +631,7 @@ fn thumbnail(
         }
         thumbs.revision = Some((revision, lang));
     }
-    let key = (family.key.clone(), layout.to_owned());
+    let key = (family.key.clone(), layout.to_owned(), schematic);
     if let Some((found, used)) = thumbs.map.get_mut(&key) {
         thumbs.use_tick = thumbs.use_tick.saturating_add(1);
         *used = thumbs.use_tick;
@@ -641,7 +646,13 @@ fn thumbnail(
         return None;
     }
     thumbs.budget.1 = thumbs.budget.1.saturating_add(1);
-    let (slide, pictures) = sample(&family.probe, layout)?;
+    let (mut slide, mut pictures) = sample(&family.probe, layout)?;
+    let mut blocks = Vec::new();
+    if schematic {
+        slide.objects.clear();
+        pictures.clear();
+        blocks = layout_schematic::blocks(&family.probe, layout);
+    }
     let items: Arc<[DrawItem]> =
         coursecraft_render::compose_authoring(&family.probe, &slide, None).into();
     let bg = coursecraft_render::parse_color(family.probe.slide_background(&slide))
@@ -650,6 +661,7 @@ fn thumbnail(
         bg,
         items,
         pictures: pictures.into(),
+        blocks: blocks.into(),
     };
     if thumbs.map.len() >= MAX_THUMBS
         && let Some(oldest) = thumbs
@@ -704,15 +716,32 @@ pub(crate) fn picture_mark(painter: &egui::Painter, rect: Rect, color: Color32) 
 }
 
 /// Draw the slide thumbnail of `layout` in `area`, on the family of the open slide.
-fn paint_layout(editor: &mut Editor, ui: &Ui, area: Rect, layout: &str) {
+fn paint_layout(editor: &mut Editor, ui: &Ui, area: Rect, layout: &str, schematic: bool) {
     let ctx = ui.ctx().clone();
     let revision = editor.session.revision;
     let size = editor.session.course.slide_size;
     let frame = slide_box(area, size);
     if let Some(slug) = layout.strip_prefix(BASIC) {
         let p = palette(&ctx);
+        if schematic {
+            let course = &editor.session.course;
+            let paper =
+                coursecraft_render::parse_color(&course.theme.background).unwrap_or(Color32::WHITE);
+            let painter = ui.painter_at(frame.expand(2.0));
+            painter.rect_filled(frame, CornerRadius::ZERO, paper);
+            if let Some(t) = SlideTransform::fit(frame, size) {
+                layout_schematic::draw(&painter, &t, &layout_schematic::basic_blocks(course, slug));
+            }
+            painter.rect_stroke(
+                frame,
+                CornerRadius::ZERO,
+                Stroke::new(1.0, p.border),
+                StrokeKind::Outside,
+            );
+            return;
+        }
         crate::insert_slide_dialog::draw_builtin_layout_preview(
-            &ui.painter_at(frame.expand(1.0)),
+            &ui.painter_at(frame.expand(2.0)),
             frame.expand(3.0),
             slug,
             &p,
@@ -733,8 +762,9 @@ fn paint_layout(editor: &mut Editor, ui: &Ui, area: Rect, layout: &str) {
         &editor.session.course,
         family,
         layout,
+        schematic,
     );
-    let painter = ui.painter_at(frame.expand(1.0));
+    let painter = ui.painter_at(frame.expand(2.0));
     let p = palette(ui.ctx());
     let Some(thumb) = thumb else {
         painter.rect_filled(frame, CornerRadius::same(2), p.hover);
@@ -759,6 +789,7 @@ fn paint_layout(editor: &mut Editor, ui: &Ui, area: Rect, layout: &str) {
             ));
             picture_mark(&painter, r, p.text_secondary);
         }
+        layout_schematic::draw(&painter, &t, &thumb.blocks);
     }
     painter.rect_stroke(
         frame,
@@ -775,6 +806,8 @@ pub(crate) struct TileLook<'a> {
     pub current: bool,
     pub selected: bool,
     pub blocked: Option<&'a str>,
+    /// Bars, lines and boxes in place of sample words.
+    pub schematic: bool,
 }
 
 /// What a screen reader is told about a tile.
@@ -816,7 +849,7 @@ pub(crate) fn draw_tile(
         ui.painter()
             .rect_filled(rect.expand(4.0), CornerRadius::same(6), p.hover_raised);
     }
-    paint_layout(editor, ui, thumb.shrink(2.0), &entry.layout);
+    paint_layout(editor, ui, thumb.shrink(2.0), &entry.layout, look.schematic);
     if !enabled {
         ui.painter()
             .rect_filled(thumb, CornerRadius::same(2), p.panel.gamma_multiply(0.5));
@@ -1146,6 +1179,7 @@ pub(crate) fn show(editor: &mut Editor, ctx: &egui::Context) {
                                     current: current == Some(i),
                                     selected: false,
                                     blocked: blocked.get(i).and_then(Option::as_deref),
+                                    schematic: false,
                                 };
                                 let response = draw_tile(editor, ui, rect, id, entry, look);
                                 if editor.ui.design_gallery.cursor == i
@@ -1307,7 +1341,7 @@ pub(crate) fn paint_design(editor: &mut Editor, ui: &Ui, area: Rect, id: &str) {
         .and_then(|d| d.entries.iter().find(|e| e.id == id))
         .map(|e| e.layout.clone());
     if let Some(layout) = layout {
-        paint_layout(editor, ui, area, &layout);
+        paint_layout(editor, ui, area, &layout, false);
     }
 }
 

@@ -12,7 +12,7 @@ use std::hash::{Hash, Hasher};
 
 use coursecraft_course::{Hit, course_strings};
 use coursecraft_spell::{Misspelling, Speller};
-use egui::text::{CCursor, LayoutJob, TextFormat};
+use egui::text::{LayoutJob, TextFormat};
 use egui::{Color32, Galley, Painter, Pos2, Rect, RichText, Stroke, Ui, pos2};
 use serde_json::{Value as Json, json};
 
@@ -50,8 +50,8 @@ pub struct SpellCache {
     /// Suggestions per word. Working them out is the slow part of spell
     /// checking, so it happens only when a menu or the window needs them.
     suggestions: Vec<(String, Vec<String>)>,
-    /// Whether the course as a whole does not look English, at a course revision.
-    foreign_course: Option<(u64, bool)>,
+    /// What the course as a whole says about its language, at a course revision.
+    course_language: Option<(u64, CourseLanguage)>,
 }
 
 impl SpellCache {
@@ -93,7 +93,7 @@ impl SpellCache {
     /// Forget cached per-text misspelling lists while preserving word suggestions.
     pub fn clear_entries(&mut self) {
         self.entries.clear();
-        self.foreign_course = None;
+        self.course_language = None;
     }
 
     /// Forget everything: personal dictionary edits can change both misspellings
@@ -116,8 +116,9 @@ fn hash_text(text: &str, judge: bool) -> u64 {
 /// Compute the underline rects for `misspellings` from a text edit's galley.
 ///
 /// Byte ranges from [`Speller::misspellings`] are converted to character
-/// indices, which is what egui's cursor API uses. For a word split by wrapping,
-/// the intersection with each row is underlined separately.
+/// indices, which is what egui's cursor API uses. `galley_pos` is the text
+/// edit's `galley_pos`: where the left edge of the text is, whatever its
+/// alignment. A word split by wrapping is underlined on each row separately.
 #[must_use]
 pub fn underline_rects(
     galley: &Galley,
@@ -145,27 +146,13 @@ pub fn underline_rects(
             continue;
         }
 
-        let mut row_start = 0usize;
-        let mut rects = Vec::new();
-        for row in &galley.rows {
-            let with_newline = row.char_count_including_newline().0;
-            let without_newline = row.char_count_excluding_newline().0.min(with_newline);
-            let segment_start = first.max(row_start);
-            let segment_end = last.min(row_start.saturating_add(without_newline));
-            if segment_start < segment_end {
-                let left = galley.pos_from_cursor(CCursor::new(segment_start)).left();
-                let right = galley.pos_from_cursor(CCursor::new(segment_end)).right();
-                if right > left {
-                    let rect =
-                        Rect::from_min_max(pos2(left, row.min_y()), pos2(right, row.max_y()))
-                            .translate(galley_pos.to_vec2());
-                    if rect.is_finite() {
-                        rects.push(rect);
-                    }
-                }
-            }
-            row_start = row_start.saturating_add(with_newline);
-        }
+        // The galley of centred, right-aligned or justified text does not start at its own
+        // x = 0; the selection's rects account for that, for wrapping and for right-to-left
+        // runs, so the underline goes where the selection would.
+        let rects: Vec<Rect> = coursecraft_render::selection_rects(galley, galley_pos, first, last)
+            .into_iter()
+            .filter(Rect::is_finite)
+            .collect();
         if !rects.is_empty() {
             out.push(WordRects {
                 start: miss.start,
@@ -339,31 +326,46 @@ impl Editor {
             .collect()
     }
 
-    /// Whether the course's own words, taken together, do not look English. Worked out once
+    /// What the course's own words, taken together, say about its language. Worked out once
     /// per course revision from its first few hundred words.
-    fn course_looks_foreign(&mut self) -> bool {
+    fn course_language(&mut self) -> CourseLanguage {
         let revision = self.session.revision;
-        if let Some((at, foreign)) = self.spell_cache.foreign_course
+        if let Some((at, language)) = self.spell_cache.course_language
             && at == revision
         {
-            return foreign;
+            return language;
         }
-        let strings = course_strings(&self.session.course);
-        let foreign = self.speller().is_some_and(|speller| {
-            let (mut unknown, mut words) = (0usize, 0usize);
-            for item in &strings {
-                let (missed, checked) = speller.check(&item.text);
-                unknown = unknown.saturating_add(missed.len());
-                words = words.saturating_add(checked);
-                if words >= 300 {
-                    break;
-                }
-            }
-            // Two in five here: names such as "Slide 3" are English in any course.
-            words >= MIN_COURSE_WORDS && unknown.saturating_mul(5) >= words.saturating_mul(2)
+        // The prompts of the layouts ("Click to add title") are the program's, not the author's.
+        let mut strings = course_strings(&self.session.course);
+        strings.retain(|item| {
+            let slide = item.location.slide.as_deref();
+            slide.is_none_or(|id| self.session.course.master(id).is_none())
         });
-        self.spell_cache.foreign_course = Some((revision, foreign));
-        foreign
+        let language = self
+            .speller()
+            .map(|speller| {
+                let (mut unknown, mut words) = (0usize, 0usize);
+                let mut english_text = false;
+                for item in &strings {
+                    let (missed, checked) = speller.check(&item.text);
+                    unknown = unknown.saturating_add(missed.len());
+                    words = words.saturating_add(checked);
+                    english_text |= shows_english(missed.len(), checked);
+                    if words >= 300 {
+                        break;
+                    }
+                }
+                // Two in five here: names such as "Slide 3" are English in any course.
+                let foreign = words >= MIN_COURSE_WORDS
+                    && unknown.saturating_mul(5) >= words.saturating_mul(2);
+                CourseLanguage {
+                    foreign,
+                    english: english_text && !foreign,
+                }
+            })
+            .unwrap_or_default();
+        self.spell_cache.course_language = Some((revision, language));
+        language
     }
 
     /// Misspellings for `text`, or none when as-you-type checking is off, the course language
@@ -382,7 +384,7 @@ impl Editor {
         // Short texts were judged with the course as it was: judge them again after an edit.
         if self
             .spell_cache
-            .foreign_course
+            .course_language
             .is_some_and(|(at, _)| at != self.session.revision)
         {
             self.spell_cache.clear_entries();
@@ -404,7 +406,7 @@ impl Editor {
         let words = if !found.is_empty()
             && judge
             && (looks_foreign(found.len(), checked)
-                || (checked < MIN_JUDGED_WORDS && self.course_looks_foreign()))
+                || short_text_is_foreign(found.len(), checked, || self.course_language()))
         {
             Vec::new()
         } else {
@@ -594,6 +596,35 @@ pub(crate) fn looks_foreign(unknown: usize, words: usize) -> bool {
     words >= MIN_JUDGED_WORDS && unknown.saturating_mul(2) >= words
 }
 
+/// What a course without a set language shows about it.
+#[derive(Debug, Clone, Copy, Default)]
+struct CourseLanguage {
+    /// Its words, taken together, do not look English.
+    foreign: bool,
+    /// At least one of its texts reads as English.
+    english: bool,
+}
+
+/// Whether a text says that its author writes English: three words or more, two in three of
+/// them known. Names a new course starts with ("Slide 1", "Untitled course") are shorter.
+fn shows_english(unknown: usize, words: usize) -> bool {
+    words >= 3 && unknown.saturating_mul(3) <= words
+}
+
+/// Whether a text too short to judge by itself is in another language: the course is, or not
+/// one of its two or more words is English and nothing in the course is English yet.
+fn short_text_is_foreign(
+    unknown: usize,
+    words: usize,
+    course: impl FnOnce() -> CourseLanguage,
+) -> bool {
+    if words >= MIN_JUDGED_WORDS {
+        return false;
+    }
+    let course = course();
+    course.foreign || (words >= 2 && unknown == words && !course.english)
+}
+
 /// Walk every author-visible string, skipping ignored words and occurrences.
 /// The Check Spelling window uses this; it does not depend on the as-you-type
 /// preference.
@@ -608,7 +639,11 @@ fn collect(editor: &mut Editor) -> (Vec<SpellingIssue>, usize) {
         return (Vec::new(), 0);
     }
     let judge = !language_is_set(editor.session.course.language.as_deref());
-    let foreign_course = judge && editor.course_looks_foreign();
+    let course_language = if judge {
+        editor.course_language()
+    } else {
+        CourseLanguage::default()
+    };
     let strings = course_strings(&editor.session.course);
     let ignored_words = editor.ui.spell_ignored.clone();
     let ignored_at = editor.ui.spell_ignored_at.clone();
@@ -626,7 +661,7 @@ fn collect(editor: &mut Editor) -> (Vec<SpellingIssue>, usize) {
         if judge
             && !found.is_empty()
             && (looks_foreign(found.len(), checked)
-                || (checked < MIN_JUDGED_WORDS && foreign_course))
+                || short_text_is_foreign(found.len(), checked, || course_language))
         {
             skipped = skipped.saturating_add(1);
             continue;
