@@ -1972,6 +1972,7 @@ pub fn borders_menu(editor: &mut Editor, ui: &mut Ui) {
         .iter()
         .copied()
         .chain(std::iter::once(("No Border", NO_BORDER)));
+    super::widgets::menu_heading(ui, crate::tl!("Draw borders"));
     for (label, set) in sets {
         let on = editor.ui.table_pen.last_border == set;
         let button = egui::Button::selectable(on, (border_atom(set), crate::tl!(label)));
@@ -1982,7 +1983,7 @@ pub fn borders_menu(editor: &mut Editor, ui: &mut Ui) {
             ui.close();
         }
     }
-    ui.separator();
+    super::widgets::menu_heading(ui, crate::tl!("Pen"));
     let pen_dash = editor.ui.table_pen.dash;
     ui.menu_button(crate::tl!("Pen Weight"), |ui| {
         for w in PEN_WEIGHTS {

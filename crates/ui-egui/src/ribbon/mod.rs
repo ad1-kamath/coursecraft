@@ -811,7 +811,8 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         }
         // Shape Effect and Button Effects write the base object, never a state.
         UiAction::EffectOptions if state => Err(STATE),
-        UiAction::PanelAt(..) | UiAction::EffectOptions => Ok(()),
+        UiAction::PanelAt(..) => Ok(()),
+        UiAction::EffectOptions => crate::shape_effects::available(editor),
         UiAction::Context(op) => contextual::available(editor, op),
         UiAction::Gallery(g) => gallery::available(editor, g),
         UiAction::InsertMaster => Ok(()),
@@ -3414,7 +3415,14 @@ fn numbering_menu(
     st: &crate::text_format::TextState,
     picked: &mut Option<crate::text_format::Change>,
 ) {
+    use coursecraft_course::NumberScheme as N;
     for scheme in NUMBER_SCHEMES {
+        match scheme {
+            N::ArabicPeriod => widgets::menu_heading(ui, tl!("Numbers")),
+            N::AlphaLcPeriod => widgets::menu_heading(ui, tl!("Letters")),
+            N::RomanLcPeriod => widgets::menu_heading(ui, tl!("Roman numerals")),
+            _ => {}
+        }
         let on = st.number_scheme == Some(scheme);
         if ui
             .add(egui::Button::selectable(on, scheme_sample(scheme)))

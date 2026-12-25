@@ -201,28 +201,28 @@ Shown when the Course Map view tab is active.
 
 ## Insert
 
-The controls used most are in view; the rest of each group is in its **More** menu. Rows marked
-*(in More)* are there. All of them are in Ctrl+K search. While a tool that places an object is armed,
+The controls used most are in view; the rest of each group is in a menu named after what it
+holds; rows marked *(in …)* say which. All of them are in Ctrl+K search. While a tool that places an object is armed,
 the canvas says beside the pointer what a click and a drag do, as the status bar does.
 
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
 | Text | Text Box | LS | `object.add` `{text}` | ✅ | `Ctrl+T` / `Cmd+T` inserts a text box at the canvas pointer (or slide centre) and starts typing |
 | | Table | LS | `object.add` `{table}` | ✅ | opens a grid of rows and columns (up to 8 × 10, `ribbon/table_grid.rs`); a click inserts the table at that size |
-| | More | S | menu | ✅ | ▾ Slide Number, Slide Number of Total, Reference, Symbol, Hyperlink |
-| | Slide Number *(in More)* | LS | `ui:insertSlideNumber` | ✅ | ▾ Slide Number, Slide Number of Total; `%Course.SlideNumber%` at the caret or in a new text box |
-| | Reference *(in More)* | S | `ui:insertReference` | ✅ | Reference window: the course's variables, then the built-ins under their group headings (descriptions as tooltips), inserted as `%Name%`; in Master View the built-ins only |
-| | Symbol *(in More)* | S | `ui:insertSymbol` | ✅ | Symbol window (`insert_text.rs`; bullet mode adds the symbol-font tabs; 60 symbols across Common, Arrows, Shapes and check marks, Maths); the set is limited to the bundled fonts' glyphs |
-| | Hyperlink *(in More)* | S | `text.set_link` | ✅ | Hyperlink window (`ribbon/text_link.rs`): a web address or a slide, for the selected characters or the whole selected text; Remove Link; one undo step |
+| | Special Text | S | menu | ✅ | ▾ Caption, Slide Number, Slide Number of Total, Reference, Symbol, Hyperlink |
+| | Caption *(in Special Text)* | LS | `object.add` `{shape: callout}` | ✅ | opens the shape gallery filtered to Callouts (`shape_gallery.rs`) |
+| | Slide Number *(in Special Text)* | LS | `ui:insertSlideNumber` | ✅ | ▾ Slide Number, Slide Number of Total; `%Course.SlideNumber%` at the caret or in a new text box |
+| | Reference *(in Special Text)* | S | `ui:insertReference` | ✅ | Reference window: the course's variables, then the built-ins under their group headings (descriptions as tooltips), inserted as `%Name%`; in Master View the built-ins only |
+| | Symbol *(in Special Text)* | S | `ui:insertSymbol` | ✅ | Symbol window (`insert_text.rs`; bullet mode adds the symbol-font tabs; 60 symbols across Common, Arrows, Shapes and check marks, Maths); the set is limited to the bundled fonts' glyphs |
+| | Hyperlink *(in Special Text)* | S | `text.set_link` | ✅ | Hyperlink window (`ribbon/text_link.rs`): a web address or a slide, for the selected characters or the whole selected text; Remove Link; one undo step |
 | Media | Picture | LS | `object.add` `{image}` | ✅ | `Ctrl+J` / `Cmd+J` opens the picture picker; ▾ Picture from File… ✅ (PNG, JPEG, WebP, GIF, SVG; EMF and WMF converted to SVG, `coursecraft_media::metafile`; placed on the slide at once, selected and centred, or where you drop the file on the window, GitHub #39), Media Library… ✅ (`media_library.rs`), Screenshot ⛔ |
 | | Shape | LS | `object.add` `{shape}` | ✅ | `shape_gallery.rs` |
 | | Icons | S | `ui:insert.icon`, then `icon.insert` | ✅ | Icons window (`icon_ui.rs`): Material Design icons by Google (Apache-2.0), search by name, category chips, Filled / Outlined / Round / Sharp; a pick inserts a 96×96 vector icon at the slide centre in the theme text colour, selected, and opens Icon Tools › Format |
 | | Audio | LS | `object.add` `{audio}` | 🟡 | ▾ Audio from File… ✅ (placed on the slide at once, centred, or where you drop the file), Media Library… ✅, Record Mic… ✅ (`record_narration.rs`), Text-to-Speech… ✅ (`audio_ai.rs`), AI Audio ▸ ⛔, Background Audio ▸ ⛔ (not in the menu; set it in Course Settings, `course.set_background_audio`), Options… ⛔ |
 | | Video | LS | `object.add` `{video}` | ✅ | ▾ Video from File… ✅ (placed on the slide at once, centred, or where you drop the file), From Website (embed) ✅ (`web_insert.rs`), Record Webcam… ✅ (desktop only; disabled on the web), Media Library… ✅ |
-| | More | S | menu | ✅ | ▾ Caption, Web Object, Animation |
-| | Caption *(in More)* | LS | `object.add` `{shape: callout}` | ✅ | opens the shape gallery filtered to Callouts (`shape_gallery.rs`) |
-| | Web Object *(in More)* | L | `object.add` `{web}` | ✅ | `web_insert.rs` |
-| | Animation (Lottie) *(in More)* | L | `object.set_lottie` | ✅ | CourseCraft extra; place after Web Object |
+| | Web & Animation | S | menu | ✅ | ▾ Web Object, Animation |
+| | Web Object *(in Web & Animation)* | L | `object.add` `{web}` | ✅ | `web_insert.rs` |
+| | Animation (Lottie) *(in Web & Animation)* | L | `object.set_lottie` | ✅ | CourseCraft extra; place after Web Object |
 | | 360° Image | LS | — | 🚫 | Not planned: 360° images |
 | Library (not drawn) | Characters | L | — | 🚫 | Not planned: characters |
 | | Photos | L | — | 🚫 | Not planned: stock asset library |
@@ -233,17 +233,17 @@ the canvas says beside the pointer what a click and a drag do, as the status bar
 | | Hotspot | LS | `object.add` `{hotspot}` | ✅ | split button (`PlacementTool::Hotspot`): Rectangle, Oval and Freeform (click vertices, Backspace removes last, double-click / Enter / click near start finishes with 3+ vertices); Properties › Object edits shape and accessible name (`object.set_hotspot`) |
 | | Interaction | L | `interaction.insert` | ✅ | CourseCraft extra (`interaction_gallery.rs`) |
 | | Trigger | S | `trigger.add` | ✅ | |
-| | More | S | menu | ✅ | ▾ Slider, Dial, Marker, Spotlight, Scrolling Panel, Variables |
-| | Slider *(in More)* | LS | `object.add` `{slider}` | ✅ | `input_insert.rs`. The handle fits within the slider frame. |
-| | Dial *(in More)* | LS | `object.add` `{dial}` | ✅ | |
-| | Marker *(in More)* | LS | `object.set_marker` | ✅ | |
-| | Spotlight *(in More)* | L | `object.add` `{spotlight}` | ✅ | With objects selected it inserts a spotlight linked to them at once (a wholly selected group by its group id); with none it opens the shape gallery without the draw tools and the pick draws a standalone spotlight (`toolbar::insert_spotlight`, `PlacementTool::Spotlight`). While editing (playhead at 0, paused) the canvas draws no veil; on the timeline (Play, or the playhead scrubbed past 0) the veil shows only inside the spotlight's timing, with its entrance and exit, holes following their targets (`spotlight_timed_sample`), and it never takes a click; a selected spotlight's holes show a dashed outline with a thin connector to each target, and a click on that outline outside the target picks the spotlight (in drawing order, so an object above it wins); otherwise the spotlight is selected from the timeline or the Selection pane |
-| | Scrolling Panel *(in More)* | S | `object.set_scroll_panel` | ✅ | |
-| | Variables *(in More)* | S | `UiAction::PanelAt(Variables)` | ✅ | opens Variables panel |
+| | Sliders & Markers | S | menu | ✅ | ▾ Slider, Dial, Marker, Spotlight, Scrolling Panel, Variables |
+| | Slider *(in Sliders & Markers)* | LS | `object.add` `{slider}` | ✅ | `input_insert.rs`. The handle fits within the slider frame. |
+| | Dial *(in Sliders & Markers)* | LS | `object.add` `{dial}` | ✅ | |
+| | Marker *(in Sliders & Markers)* | LS | `object.set_marker` | ✅ | |
+| | Spotlight *(in Sliders & Markers)* | L | `object.add` `{spotlight}` | ✅ | With objects selected it inserts a spotlight linked to them at once (a wholly selected group by its group id); with none it opens the shape gallery without the draw tools and the pick draws a standalone spotlight (`toolbar::insert_spotlight`, `PlacementTool::Spotlight`). While editing (playhead at 0, paused) the canvas draws no veil; on the timeline (Play, or the playhead scrubbed past 0) the veil shows only inside the spotlight's timing, with its entrance and exit, holes following their targets (`spotlight_timed_sample`), and it never takes a click; a selected spotlight's holes show a dashed outline with a thin connector to each target, and a click on that outline outside the target picks the spotlight (in drawing order, so an object above it wins); otherwise the spotlight is selected from the timeline or the Selection pane |
+| | Scrolling Panel *(in Sliders & Markers)* | S | `object.set_scroll_panel` | ✅ | |
+| | Variables *(in Sliders & Markers)* | S | `UiAction::PanelAt(Variables)` | ✅ | opens Variables panel |
 | Slide | Slide Layer | L | `layer.add` | ✅ | `toolbar::add_new_layer`. **Insert is built in `spec.rs`**; the menu bar's Insert menu is hidden while the ribbon is on |
-| | More | S | menu | ✅ | ▾ Convert to Custom Question, Mouse |
-| | Convert to Custom Question *(in More)* | L | `question.convert_slide` | ✅ | dialog (`convert_question.rs`): pick one, pick many, drag and drop, hotspot, text entry or custom; disabled with a reason in Master View, inside a state, and on a slide that has a question or is not a normal slide |
-| | Mouse *(in More)* | SS | `slide.update` `{cursor}` | ✅ | Mouse dialog (`cursor_dialog.rs`): built-in choices (Default, Pointer, Hand, Crosshair, Text, Help, Wait, Not allowed, Hidden) plus a picture section (pick a PNG/SVG from the course media or Import picture…, then click the preview or type to place the hotspot, in picture pixels); also the Properties › Slide › General "Mouse cursor" row (current setting + Change… opens the same dialog). Disabled in Master View and inside a state. The editor canvas keeps the authoring cursor; Preview and the players show the slide's |
+| | Question & Mouse | S | menu | ✅ | ▾ Convert to Custom Question, Mouse |
+| | Convert to Custom Question *(in Question & Mouse)* | L | `question.convert_slide` | ✅ | dialog (`convert_question.rs`): pick one, pick many, drag and drop, hotspot, text entry or custom; disabled with a reason in Master View, inside a state, and on a slide that has a question or is not a normal slide |
+| | Mouse *(in Question & Mouse)* | SS | `slide.update` `{cursor}` | ✅ | Mouse dialog (`cursor_dialog.rs`): built-in choices (Default, Pointer, Hand, Crosshair, Text, Help, Wait, Not allowed, Hidden) plus a picture section (pick a PNG/SVG from the course media or Import picture…, then click the preview or type to place the hotspot, in picture pixels); also the Properties › Slide › General "Mouse cursor" row (current setting + Change… opens the same dialog). Disabled in Master View and inside a state. The editor canvas keeps the authoring cursor; Preview and the players show the slide's |
 | | Camera Zoom | L | — | ⛔ | camera zoom on part of the slide; left out 2026-12-09, no milestone |
 | AI | Insert Text, Edit Text, Insert Image, Insert Audio, Quiz, Question, Summary | | on the AI tab | | |
 

@@ -1,4 +1,4 @@
-//! Insert › Text › More ▾ › Hyperlink…: link the selected text to a web address or a slide.
+//! Insert › Text › Special Text ▾ › Hyperlink…: link the selected text to a web address or a slide.
 //!
 //! The window works on the text that was selected when it opened (the whole text when nothing
 //! was) and changes it with one `text.set_link`, as Properties › Object › Text › Link… does.

@@ -185,7 +185,7 @@ pub fn large(
     };
     let w = (text_w + 10.0)
         .max(if lines.len() >= 2 {
-            line2_w + 22.0
+            line2_w + 28.0
         } else {
             0.0
         })
@@ -238,7 +238,7 @@ pub fn large(
     let text_y = rect.min.y + 36.0;
     painter.galley(pos2(text_center, text_y), galley, col);
     if lines.len() >= 2 {
-        let chevron_x = text_center + line2_w * 0.5 + 5.0;
+        let chevron_x = text_center + line2_w * 0.5 + 9.0;
         let chevron_y = rect.min.y + 56.0;
         chevron(&painter, pos2(chevron_x, chevron_y), 3.0, col);
     } else {
@@ -692,6 +692,15 @@ pub fn launcher(ui: &mut Ui, rect: Rect, name: &str, enabled: bool) -> Response 
     ui.painter()
         .line_segment([r.right_bottom(), pos2(r.max.x, r.max.y - 4.0)], stroke);
     finish(ui, resp, rect, radius, enabled)
+}
+
+/// The heading of a group of entries in a menu. A menu gets headings from about eight
+/// entries on; the space above it parts the groups, without a line.
+pub(crate) fn menu_heading(ui: &mut Ui, text: &str) {
+    if ui.min_rect().height() > 1.0 {
+        ui.add_space(coursecraft_render::SPACE_SM);
+    }
+    ui.label(coursecraft_render::small(text).strong());
 }
 
 /// One popup for both halves of a split control, anchored under the whole control.

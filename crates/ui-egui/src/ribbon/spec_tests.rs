@@ -954,24 +954,20 @@ fn insert_caption_opens_callout_shapes_and_arms_placement() {
     h.editor.ui.ribbon.tab = "insert";
     h.idle_frame();
 
-    let media = spec::find_item("insert.more_media").expect("Insert › Media › More");
-    assert_eq!(media.label, "More");
     let ribbon = h.editor.ui.ribbon.rect;
-    let mut more: Vec<egui::Pos2> = h
+    let more = h
         .last_widgets
         .iter()
-        .filter(|w| {
-            w.label.as_deref() == Some("More options") && ribbon.contains(w.bounds.center())
+        .find(|w| {
+            w.label.as_deref() == Some("Special Text options") && ribbon.contains(w.bounds.center())
         })
         .map(|w| w.bounds.center())
-        .collect();
-    more.sort_by(|a, b| a.x.total_cmp(&b.x));
-    let more = *more.get(1).expect("the More button of Media");
+        .expect("the Special Text button");
     h.click_at(more);
     h.idle_frame();
     let pos = h
         .find_text("Caption")
-        .expect("Insert › Media › More › Caption");
+        .expect("Insert › Text › Special Text › Caption");
     h.click_at(pos);
     h.idle_frame();
 

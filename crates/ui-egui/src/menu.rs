@@ -1664,6 +1664,7 @@ pub(crate) fn arrange_menu_items(
     action_to_run: &mut Option<(&'static str, serde_json::Value)>,
     requests: &mut Vec<EditorRequest>,
 ) {
+    crate::ribbon::widgets::menu_heading(ui, tl!("Order and group"));
     render_category_menu_items(editor, ui, "Arrange", action_to_run, requests);
 }
 
@@ -3016,7 +3017,7 @@ fn render_align_actions(
             action_to_run,
         );
     }
-    ui.separator();
+    crate::ribbon::widgets::menu_heading(ui, tl!("Distribute"));
     for (label, axis) in [
         ("Distribute horizontally", "horizontal"),
         ("Distribute vertically", "vertical"),
@@ -3030,7 +3031,7 @@ fn render_align_actions(
             action_to_run,
         );
     }
-    ui.separator();
+    crate::ribbon::widgets::menu_heading(ui, tl!("Same size"));
     for (label, dimension) in [("Match width", "width"), ("Match height", "height")] {
         arrange_menu_item(
             ui,
@@ -3066,7 +3067,7 @@ fn render_arrange_extras(
             ui.close();
         }
     }
-    ui.separator();
+    crate::ribbon::widgets::menu_heading(ui, tl!("Align"));
     render_align_actions(editor, ui, action_to_run);
     ui.separator();
     ui.checkbox(&mut editor.ui.align_to_slide, "Align to slide");

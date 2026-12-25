@@ -396,7 +396,7 @@ fn controls_of_missing_features_are_kept_in_the_spec_and_not_drawn() {
 // ---------------------------------------------------------------- Insert
 
 #[test]
-fn insert_shows_the_main_controls_and_keeps_the_rest_in_more() {
+fn insert_shows_the_main_controls_and_names_the_menus_with_the_rest() {
     let insert = spec::tab("insert").expect("insert");
     let shown: Vec<&str> = insert
         .groups
@@ -410,28 +410,28 @@ fn insert_shows_the_main_controls_and_keeps_the_rest_in_more() {
         [
             "Text Box",
             "Table",
-            "More",
+            "Special Text",
             "Picture",
             "Shape",
             "Icons",
             "Audio",
             "Video",
-            "More",
+            "Web & Animation",
             "Button",
             "Input",
             "Hotspot",
             "Interaction",
             "Trigger",
-            "More",
+            "Sliders & Markers",
             "Slide Layer",
-            "More",
+            "Question & Mouse",
         ]
     );
     let in_more: Vec<&str> = insert
         .groups
         .iter()
         .flat_map(|g| g.items)
-        .filter(|i| i.label == "More")
+        .filter(|i| i.id.starts_with("insert.more_"))
         .flat_map(|i| match i.menu {
             Menu::Items(entries) => entries.iter(),
             _ => panic!("{} has a menu of items", i.id),
@@ -466,7 +466,17 @@ fn a_control_in_more_runs_from_its_menu_and_from_search() {
     let mut more = h
         .last_widgets
         .iter()
-        .filter(|w| w.label.as_deref() == Some("More options"))
+        .filter(|w| {
+            w.label.as_deref().is_some_and(|l| {
+                [
+                    "Special Text options",
+                    "Web & Animation options",
+                    "Sliders & Markers options",
+                    "Question & Mouse options",
+                ]
+                .contains(&l)
+            })
+        })
         .map(|w| w.bounds)
         .filter(|r| h.editor.ui.ribbon.rect.contains(r.center()))
         .collect::<Vec<_>>();
@@ -607,7 +617,7 @@ fn shape_outline_and_button_fill_and_border_open_palettes() {
         let before = kind(&h, "b1");
         click_control(&mut h, name);
         assert!(h.find_text("More options…").is_some(), "{name}");
-        let swatch = swatches(&mut h)[5];
+        let swatch = swatches(&mut h)[3];
         let undo = undo_len(&h);
         click(&mut h, swatch);
         assert_ne!(kind(&h, "b1"), before, "{name}");
@@ -636,7 +646,7 @@ fn a_palette_edits_the_open_state() {
     });
     open_tab(&mut h, "button_format");
     click_control(&mut h, "Button Fill");
-    let swatch = swatches(&mut h)[5];
+    let swatch = swatches(&mut h)[3];
     click(&mut h, swatch);
     assert_eq!(kind(&h, "b1"), base, "the button itself keeps its fill");
     let slide = h.editor.session.course.slide("sl1").expect("slide");
@@ -821,4 +831,38 @@ fn appear_has_no_duration_in_the_ribbon_nor_in_properties() {
         "no number is shown"
     );
     assert!(h.find_texts("—").len() >= 2, "a dash in both places");
+}
+
+// ---------------------------------------------------------------- busy screens
+
+#[test]
+fn no_ribbon_menu_is_called_just_more() {
+    for item in spec::all_items().filter(|i| !i.is_hidden()) {
+        assert!(!matches!(item.label, "More" | "More…"), "{}", item.id);
+    }
+}
+
+#[test]
+fn long_menus_have_headings() {
+    let mut h = harness();
+    select(&mut h, &["sh1", "sh2"]);
+    click_control(&mut h, "Arrange");
+    for heading in ["Order and group", "Align", "Distribute", "Same size"] {
+        assert!(h.find_text(heading).is_some(), "{heading}");
+    }
+}
+
+#[test]
+fn shape_effect_is_off_with_a_reason_without_a_shape() {
+    let mut h = harness();
+    h.editor.selection.clear_objects();
+    assert_eq!(
+        super::ui_available(&h.editor, UiAction::EffectOptions),
+        Err("Select a shape or a button")
+    );
+    h.editor.selection.set_many(["sh1".to_owned()]);
+    assert_eq!(
+        super::ui_available(&h.editor, UiAction::EffectOptions),
+        Ok(())
+    );
 }

@@ -7,14 +7,14 @@
 use super::spec;
 
 const HELP_ENTRIES: &[(&str, &str)] = &[
-    // Insert › More menus
+    // Insert: the menus with the less used controls
     (
         "insert.more_text",
-        "Insert a slide number, a variable reference, a symbol or a hyperlink.",
+        "Insert a caption, a slide number, a variable reference, a symbol or a hyperlink.",
     ),
     (
         "insert.more_media",
-        "Insert a caption, a web object or an animation.",
+        "Insert a web page, a website video or an animation.",
     ),
     (
         "insert.more_interactive",

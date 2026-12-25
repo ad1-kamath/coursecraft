@@ -135,8 +135,15 @@ fn rel0190_f6_text_fill_colour_wheel_drag_applies_dragged_colour() {
         undo_before,
         "opening the picker changes nothing"
     );
-    let start = swatch + egui::vec2(-150.0, 240.0);
-    let end = swatch + egui::vec2(-60.0, 300.0);
+    // The spectrum folds under More colours, its square right below that line. The taller
+    // popup may move, so the line is found again.
+    let line = "More colours";
+    let more = h.find_text_containing(line).expect("More colours");
+    h.click_at(more);
+    frames(&mut h, 2);
+    let more = h.find_text_containing(line).expect("More colours");
+    let start = more + egui::vec2(20.0, 40.0);
+    let end = more + egui::vec2(110.0, 100.0);
     h.frame(vec![Event::PointerMoved(start)]);
     h.frame(vec![Event::PointerButton {
         pos: start,

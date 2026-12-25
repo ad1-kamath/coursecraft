@@ -423,7 +423,7 @@ pub enum UiAction {
     ApplyLayout,
     /// A gallery's options: effect direction, duration, apply to all.
     Effect(EffectOp),
-    /// Insert › Text › More › Hyperlink…: link the selected text to a web address or a slide.
+    /// Insert › Text › Special Text › Hyperlink…: link the selected text to a web address or a slide.
     Hyperlink,
     /// A control that opens one of the ribbon's own menus from anywhere on it. Run on its
     /// own (from command search) it opens the matching settings in Properties.
@@ -449,7 +449,7 @@ pub enum RibbonMenu {
     PlayVideo,
     /// Insert › Table ▾: the rows × columns grid.
     TableGrid,
-    /// More ▾: the less used controls of a group (their own entries hold the actions).
+    /// A menu with the less used controls of a group (their own entries hold the actions).
     More,
 }
 
@@ -809,12 +809,12 @@ const fn opens(
     )
 }
 
-/// The More ▾ of a group: its less used controls.
-const fn more(id: &'static str, entries: &'static [Item]) -> Item {
+/// A menu with the less used controls of a group, named after what is in it.
+const fn more(id: &'static str, label: &'static str, icon: Icon, entries: &'static [Item]) -> Item {
     split(
         id,
-        "More",
-        Icon::DotsThree,
+        label,
+        icon,
         LargeSplit,
         Ui(UiAction::Open(RibbonMenu::More)),
         Menu::Items(entries),
@@ -1455,7 +1455,18 @@ const PICTURE_MENU: &[Item] = &[
     ),
 ];
 
-const MORE_TEXT_MENU: &[Item] = &[
+const SPECIAL_TEXT_MENU: &[Item] = &[
+    helped(
+        split(
+            "insert.caption",
+            "Caption",
+            Icon::Subtitles,
+            SmallSplit,
+            Ui(UiAction::Caption),
+            Menu::Ui(UiMenu::Callouts),
+        ),
+        "Pick a callout shape, then drag on the slide.",
+    ),
     helped(
         item(
             "insert.slide_number",
@@ -1508,18 +1519,7 @@ const MORE_TEXT_MENU: &[Item] = &[
     ),
 ];
 
-const MORE_MEDIA_MENU: &[Item] = &[
-    helped(
-        split(
-            "insert.caption",
-            "Caption",
-            Icon::Subtitles,
-            SmallSplit,
-            Ui(UiAction::Caption),
-            Menu::Ui(UiMenu::Callouts),
-        ),
-        "Pick a callout shape, then drag on the slide.",
-    ),
+const WEB_MENU: &[Item] = &[
     helped(
         item(
             "insert.web_object",
@@ -1542,7 +1542,7 @@ const MORE_MEDIA_MENU: &[Item] = &[
     ),
 ];
 
-const MORE_INTERACTIVE_MENU: &[Item] = &[
+const SLIDERS_MENU: &[Item] = &[
     item(
         "insert.slider",
         "Slider",
@@ -1593,7 +1593,7 @@ const MORE_INTERACTIVE_MENU: &[Item] = &[
     ),
 ];
 
-const MORE_SLIDE_MENU: &[Item] = &[
+const QUESTION_MOUSE_MENU: &[Item] = &[
     helped(
         item(
             "insert.convert_question",
@@ -1759,7 +1759,7 @@ const INPUT_MENU: &[Item] = &[
     ),
 ];
 
-// The everyday controls are in view; the rest are in the More ▾ of their group.
+// The everyday controls are in view; the rest are in a named menu of their group.
 const INSERT: &[Group] = &[
     Group {
         id: "insert.text",
@@ -1787,7 +1787,12 @@ const INSERT: &[Group] = &[
                 ),
                 "Pick how many rows and columns the table has.",
             ),
-            more("insert.more_text", MORE_TEXT_MENU),
+            more(
+                "insert.more_text",
+                "Special Text",
+                Icon::BracketsCurly,
+                SPECIAL_TEXT_MENU,
+            ),
         ],
     },
     Group {
@@ -1851,7 +1856,12 @@ const INSERT: &[Group] = &[
                 Large,
                 NotPlanned("360° images"),
             ),
-            more("insert.more_media", MORE_MEDIA_MENU),
+            more(
+                "insert.more_media",
+                "Web & Animation",
+                Icon::Sparkle,
+                WEB_MENU,
+            ),
         ],
     },
     Group {
@@ -1947,7 +1957,12 @@ const INSERT: &[Group] = &[
                 ),
                 "Add a trigger to the selected object or the slide.",
             ),
-            more("insert.more_interactive", MORE_INTERACTIVE_MENU),
+            more(
+                "insert.more_interactive",
+                "Sliders & Markers",
+                Icon::SlidersHorizontal,
+                SLIDERS_MENU,
+            ),
         ],
     },
     Group {
@@ -1965,7 +1980,12 @@ const INSERT: &[Group] = &[
                 ),
                 "Add a layer to the current slide.",
             ),
-            more("insert.more_slide", MORE_SLIDE_MENU),
+            more(
+                "insert.more_slide",
+                "Question & Mouse",
+                Icon::Cursor,
+                QUESTION_MOUSE_MENU,
+            ),
         ],
     },
 ];
@@ -2500,7 +2520,7 @@ const TRANSITIONS: &[Group] = &[
                     "transitions.pick",
                     "Transitions",
                     Icon::FilmStrip,
-                    Kind::Gallery { tiles: 4 },
+                    Kind::Gallery { tiles: 10 },
                     Ui(UiAction::Gallery(Gallery::Transitions)),
                 ),
                 "How this slide comes in.",
