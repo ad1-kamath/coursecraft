@@ -254,6 +254,60 @@ Spacing runs on a 4 pt base: 2, 4, 6, 8, 12, 16, 20, 24, 32, 48. Panels use a 12
 
 The learner player puts the slide letterboxed at the course aspect ratio, using the full window, on the player ground. The strip floats 12 px above the bottom, centred and fitted to its content. On a phone in portrait the slide sits in the middle with bands above and below. The strip fits from 320 pt up, dropping `n / N`, then the volume slider, the time label and Replay as width falls. Play, the slide seek bar and Next stay the longest.
 
+## The Three Rules of a Busy Screen
+
+Decided by the owner on 2026-12-25. They hold for every place with many elements: dialogs, panels,
+ribbon tabs, menus, galleries and the start page. A place with three controls needs none of this:
+do not add structure to something that is already simple.
+
+### 1. The right things in view
+
+- Show what most authors use every time. Everything else is one click away, under a name that says
+  what is there ("More colours", "Advanced"), never under a bare "More…" when a better name exists.
+- One place per setting. A second way in opens the same place; it does not draw a second copy.
+- What cannot be used now is hidden when the whole group makes no sense here, and disabled with its
+  reason when the author could make it work (select an object, save the course).
+- A feature that is not built is not drawn.
+- Folded content says when it holds something that is set: a count, or the value in short.
+- No technical words, ids or counters. "2 things to check", not "0 errors, 2 warnings".
+
+### 2. Well organised
+
+- Group by the author's task, not by how the program is built. The most used group comes first.
+- From about eight choices on, a list gets headings. From three groups of settings on, a dialog gets
+  **side categories**: names at the left, content at the right, the same window size for all.
+- A group has one heading and about seven rows at most. More than that is two groups.
+- Labels in one column, fields in the next, aligned from top to bottom of the dialog.
+- Actions stay in one place: the footer, at the right, Cancel and then the primary action last. One
+  primary button per window, with a verb ("Publish", "Delete scene").
+- The same thing has the same name, icon and position everywhere.
+
+### 3. Well spaced
+
+| Where | Space |
+|---|---|
+| Label to its field, icon to its text | 8 |
+| Between rows of a form | 8 |
+| Field to its help text | 4 |
+| Heading to its first row | 8 |
+| Between groups | 24, without a line; a line only where space alone does not separate |
+| Panel inner margin | 12 |
+| Dialog inner margin | 20 |
+| Side categories | 180–200 wide, rows 32 high |
+
+- Wide before tall. A dialog that scrolls while half the screen is empty at its sides is wrong.
+  Widths: small 420, medium 600, large 820; the Player window is larger.
+- Text is never cut without a tooltip, and never touches an edge or another control.
+- Dialogs and floating panels have 4 px corners. They are work surfaces, not cards.
+
+### Check before a screen is done
+
+1. Can a new author name the purpose of the screen in five seconds?
+2. Is the most common action visible without scrolling or opening anything?
+3. Can a setting be found by reading only the headings or the categories?
+4. Does it hold at 1366×768 and 1920×1080, dark and light, with nothing cut or overlapping?
+5. Is there anything on it that could go away without anyone missing it?
+
 ## Elevation & Depth
 
 The system is mostly flat with tonal layering: app ground, then canvas, panel, raised, from darker to lighter in dark mode. Shadows mark things that float above the work.

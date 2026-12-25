@@ -53,6 +53,12 @@ Read `docs/contributing.md` › Clean-room rules first. For the editor UI it mea
   Question**, **On Click**, **Feedback Layouts**, **Camera Zoom**, **Selection Group**, **Start
   Section**, **Library**, **For review**, **Trigger**, **AI**, and **CourseCraft**.
 
+## Style
+
+Every busy screen follows [The Three Rules of a Busy Screen](../../DESIGN.md#the-three-rules-of-a-busy-screen):
+the right things in view, well organised, well spaced. Go through its five checks before a UI change
+is done.
+
 ## How to add or wire a button
 
 1. Find the control in [ribbon.md](ribbon.md) or [contextual-tabs.md](contextual-tabs.md).
