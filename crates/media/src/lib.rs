@@ -32,10 +32,11 @@ pub use animation::{
     MIN_FRAME_DELAY_MS, TINY_FRAME_DELAY_MS, clamp_frame_delay_ms, decode_animation,
 };
 pub use font::{
-    FontFileStyle, FontInfo, MAX_FONT_BYTES, MAX_SYSTEM_FONT_BYTES, baseline_shift_fraction,
-    extract_single_face, font_collection_info, font_covers_char, font_covers_chars,
-    font_face_drawable, font_info, font_info_at, system_font_baseline_shift_fraction,
-    system_font_covers_chars, system_font_face_drawable, system_font_info_at,
+    FaceVerticalAlignMetrics, FontFileStyle, FontInfo, MAX_FONT_BYTES, MAX_SYSTEM_FONT_BYTES,
+    baseline_shift_fraction, extract_single_face, font_collection_info, font_covers_char,
+    font_covers_chars, font_face_drawable, font_info, font_info_at, font_vertical_align_metrics,
+    system_font_baseline_shift_fraction, system_font_covers_chars, system_font_face_drawable,
+    system_font_info_at, system_font_vertical_align_metrics,
 };
 pub use metafile::{
     BundledFonts, MAX_METAFILE_BYTES, MetafileFonts, MetafileSvg, is_metafile, is_metafile_name,

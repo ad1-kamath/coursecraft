@@ -867,6 +867,9 @@ pub fn combo_edit(
         )
         .inner;
     field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, enabled, name));
+    // `scope_builder` above advances the parent cursor to `field_rect`, which
+    // stops short of `arrow_rect`; restore the cursor past the full control rect.
+    ui.advance_cursor_after_rect(rect);
     let arrow = ui.interact(arrow_rect, outer.id.with("arrow"), sense(enabled));
     arrow.widget_info(|| {
         egui::WidgetInfo::labeled(

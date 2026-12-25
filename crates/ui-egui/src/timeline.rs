@@ -2759,7 +2759,7 @@ fn render_object_rows(
         } else {
             p.text_secondary
         };
-        let row_pad_x = if crate::i18n::is_rtl() { 8.0 } else { 0.0 };
+        let row_pad_x = coursecraft_render::SPACE_MD;
         let mut text_x = if indented {
             // Members sit under their group's folder row.
             header_row_rect.min.x + GROUP_INDENT

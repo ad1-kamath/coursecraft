@@ -399,6 +399,109 @@ fn baseline_shift_fraction_with_limit(bytes: &[u8], face_index: u32, max_bytes: 
     ((win_ascent - metrics.ascent).clamp(0.0, gap) / upem).clamp(0.0, 0.5)
 }
 
+/// Unscaled vertical layout metrics and sampled glyph ink centre (in em
+/// fractions, y-up from the baseline) for aligning fallback interface fonts
+/// vertically against the primary Latin face.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FaceVerticalAlignMetrics {
+    /// Ascent above the baseline in ems.
+    pub ascent_em: f32,
+    /// Full line height (`ascent - descent + leading`) in ems.
+    pub row_height_em: f32,
+    /// Average vertical ink centre of the sampled glyphs in ems above the baseline.
+    pub ink_center_em: f32,
+}
+
+/// Compute [`FaceVerticalAlignMetrics`] for a face in `bytes` using `sample_chars`.
+/// Returns `None` on empty, oversized, unparseable, or non-scalable input.
+#[must_use]
+pub fn font_vertical_align_metrics(
+    bytes: &[u8],
+    face_index: u32,
+    sample_chars: &[char],
+) -> Option<FaceVerticalAlignMetrics> {
+    face_vertical_align_metrics_with_limit(bytes, face_index, sample_chars, MAX_FONT_BYTES)
+}
+
+/// Like [`font_vertical_align_metrics`], accepting installed system font files
+/// up to [`MAX_SYSTEM_FONT_BYTES`].
+#[must_use]
+pub fn system_font_vertical_align_metrics(
+    bytes: &[u8],
+    face_index: u32,
+    sample_chars: &[char],
+) -> Option<FaceVerticalAlignMetrics> {
+    face_vertical_align_metrics_with_limit(bytes, face_index, sample_chars, MAX_SYSTEM_FONT_BYTES)
+}
+
+fn face_vertical_align_metrics_with_limit(
+    bytes: &[u8],
+    face_index: u32,
+    sample_chars: &[char],
+    max_bytes: usize,
+) -> Option<FaceVerticalAlignMetrics> {
+    if bytes.is_empty() || bytes.len() > max_bytes {
+        return None;
+    }
+    let font = skrifa::FontRef::from_index(bytes, face_index).ok()?;
+    let metrics = font.metrics(
+        skrifa::instance::Size::unscaled(),
+        skrifa::instance::LocationRef::default(),
+    );
+    let upem = f32::from(metrics.units_per_em);
+    if upem <= 0.0
+        || !upem.is_finite()
+        || !metrics.ascent.is_finite()
+        || !metrics.descent.is_finite()
+        || !metrics.leading.is_finite()
+    {
+        return None;
+    }
+    let row_height_em = (metrics.ascent - metrics.descent + metrics.leading) / upem;
+    if row_height_em <= 0.0 || !row_height_em.is_finite() {
+        return None;
+    }
+    let ascent_em = metrics.ascent / upem;
+    let charmap = font.charmap();
+    let glyph_metrics = font.glyph_metrics(
+        skrifa::instance::Size::unscaled(),
+        skrifa::instance::LocationRef::default(),
+    );
+    let mut sum = 0.0_f32;
+    let mut count = 0u32;
+    for &ch in sample_chars {
+        let Some(gid) = charmap.map(ch) else {
+            continue;
+        };
+        if let Some(bbox) = glyph_metrics.bounds(gid)
+            && bbox.y_min.is_finite()
+            && bbox.y_max.is_finite()
+            && bbox.y_max > bbox.y_min
+        {
+            sum += 0.5 * (bbox.y_min + bbox.y_max) / upem;
+            count = count.saturating_add(1);
+        }
+    }
+    let ink_center_em = if count > 0 {
+        sum / (count as f32)
+    } else if let Some(cap) = metrics.cap_height
+        && cap.is_finite()
+        && cap > 0.0
+    {
+        0.5 * cap / upem
+    } else {
+        return None;
+    };
+    if !ink_center_em.is_finite() {
+        return None;
+    }
+    Some(FaceVerticalAlignMetrics {
+        ascent_em,
+        row_height_em,
+        ink_center_em,
+    })
+}
+
 /// True when the face at `face_index` in `bytes` parses with usable scale
 /// metrics, so a text layouter can scale its glyphs. A bitmap-only face
 /// reports no units per em; handing it to a layouter divides by that zero

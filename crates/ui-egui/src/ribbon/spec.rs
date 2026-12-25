@@ -968,7 +968,7 @@ const HOME_SLIDE: &[Group] = &[
                 "font.family",
                 "Font",
                 Icon::TextT,
-                Combo { width: 128.0 },
+                Combo { width: 112.0 },
                 Text(TextOp::Font),
             ),
             item(

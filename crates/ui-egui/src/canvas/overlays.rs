@@ -181,8 +181,9 @@ pub(super) fn show_layer_bar(editor: &mut Editor, ui: &mut Ui) {
                 }
             };
             if crate::i18n::is_rtl() {
-                ui.with_layout(
-                    egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true),
+                ui.allocate_ui_with_layout(
+                    vec2(ui.available_width(), 24.0),
+                    egui::Layout::right_to_left(egui::Align::Min).with_main_wrap(true),
                     render_pills,
                 );
             } else {

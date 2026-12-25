@@ -616,6 +616,17 @@ pub const fn button_rest_fill_raised(mode: ThemeMode) -> Color32 {
     }
 }
 
+/// Resting outline colour for unchecked check boxes, unselected radio buttons,
+/// and unfocused text fields. Guarantees at least 3:1 contrast against `panel`,
+/// `raised`, and `app` surfaces in both themes.
+#[must_use]
+pub const fn control_border(mode: ThemeMode) -> Color32 {
+    match mode {
+        ThemeMode::Dark => Color32::from_rgb(0x7E, 0x7E, 0x88),
+        ThemeMode::Light => Color32::from_rgb(0x82, 0x82, 0x8A),
+    }
+}
+
 /// Adjust widget visuals for content drawn on a `raised` surface (a dialog or card):
 /// the button rest fill and the hover fill use the raised variants, so both stay visible.
 pub fn raised_widget_visuals(visuals: &mut egui::Visuals) {
@@ -655,12 +666,12 @@ pub fn apply_style(ctx: &egui::Context, mode: ThemeMode) {
                 fg_stroke: Stroke::new(1.0, palette.text_secondary),
                 expansion: 0.0,
             },
-            // Buttons step up monotonically: rest < hover (+ 1 px strong border) < pressed
-            // (+ 1 px accent ring). Keyboard focus uses the `active` look too.
+            // Shared resting outline for unchecked check boxes, unselected radio
+            // buttons, and unfocused text fields (>= 3:1 on panel, raised, and app).
             inactive: egui::style::WidgetVisuals {
                 bg_fill: palette.input,
                 weak_bg_fill: button_rest_fill(mode),
-                bg_stroke: Stroke::NONE,
+                bg_stroke: Stroke::new(1.0, control_border(mode)),
                 corner_radius: CornerRadius::same(RADIUS_MD as u8),
                 fg_stroke: Stroke::new(1.0, palette.text),
                 expansion: 0.0,
@@ -1067,5 +1078,44 @@ mod tests {
             style.visuals.selection.bg_fill,
             Palette::light().accent_subtle
         );
+    }
+
+    #[test]
+    fn m111_f5_control_borders_contrast_light_and_dark() {
+        let ctx = egui::Context::default();
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            apply_style(&ctx, mode);
+            let p = Palette::for_mode(mode);
+            let theme = if mode == ThemeMode::Dark {
+                egui::Theme::Dark
+            } else {
+                egui::Theme::Light
+            };
+            let style = ctx.style_of(theme);
+            let stroke = style.visuals.widgets.inactive.bg_stroke;
+            assert!(
+                (stroke.width - 1.0).abs() < 0.01,
+                "{mode:?}: inactive control border width should be 1.0, got {}",
+                stroke.width
+            );
+            for (surface_name, surface) in
+                [("panel", p.panel), ("raised", p.raised), ("app", p.app)]
+            {
+                let cr = contrast_ratio(stroke.color, surface);
+                assert!(
+                    cr >= 3.0,
+                    "{mode:?}: inactive control border {:?} vs {surface_name} {:?} contrast {cr:.2} < 3.0",
+                    stroke.color,
+                    surface
+                );
+            }
+            let mut raised = style.visuals.clone();
+            raised_widget_visuals(&mut raised);
+            let raised_cr = contrast_ratio(raised.widgets.inactive.bg_stroke.color, p.raised);
+            assert!(
+                raised_cr >= 3.0,
+                "{mode:?}: raised inactive control border contrast {raised_cr:.2} < 3.0"
+            );
+        }
     }
 }

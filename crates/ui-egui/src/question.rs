@@ -747,7 +747,20 @@ pub fn show_question_tab(
         // Rows below the fold are reached by scrolling; show the bar so that is visible.
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
         .show(ui, |ui| {
-            show_question_editor_body(editor, ui, slide_clone, actions, "bottom_question_panel");
+            egui::Frame::NONE
+                .inner_margin(egui::Margin::symmetric(
+                    coursecraft_render::SPACE_MD as i8,
+                    4,
+                ))
+                .show(ui, |ui| {
+                    show_question_editor_body(
+                        editor,
+                        ui,
+                        slide_clone,
+                        actions,
+                        "bottom_question_panel",
+                    );
+                });
         });
     editor.ui.question.scroll_offset_y = scroll_out.state.clamped_offset().y;
     editor.ui.question.scroll_inner_rect = scroll_out.inner_rect;

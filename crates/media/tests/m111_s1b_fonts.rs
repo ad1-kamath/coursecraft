@@ -244,3 +244,15 @@ fn m111_s1b_macos_scan_covers_cjk_and_prefers_locale_faces() {
         );
     }
 }
+
+#[test]
+fn m111_f5_vertical_align_metrics_rejects_hostile_input() {
+    assert!(coursecraft_media::font_vertical_align_metrics(&[], 0, &['H']).is_none());
+    assert!(coursecraft_media::font_vertical_align_metrics(b"not a font", 0, &['H']).is_none());
+    assert!(
+        coursecraft_media::system_font_vertical_align_metrics(b"\x00\x01\x00\x00", 0, &['中'])
+            .is_none()
+    );
+    let oversized = vec![0u8; coursecraft_media::MAX_FONT_BYTES + 1];
+    assert!(coursecraft_media::font_vertical_align_metrics(&oversized, 0, &['H']).is_none());
+}

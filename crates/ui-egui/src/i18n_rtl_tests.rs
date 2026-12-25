@@ -2610,3 +2610,562 @@ fn m111_f4_question_empty_ta_and_timeline_duration_no_overlap() {
 
     i18n::set_current(i18n::Lang::EN);
 }
+
+#[test]
+fn m111_f5_all_26_languages_slide_visible_and_no_chip_overlap() {
+    let mut locales: Vec<&str> = i18n::OFFERED.to_vec();
+    assert_eq!(locales.len(), 26, "expected 26 offered languages");
+    locales.push("en");
+
+    for locale in locales {
+        let mut h = new_docked_harness((1440.0, 900.0), locale);
+        h.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
+            ribbon: true,
+            docked: true,
+            ..crate::dock::LayoutPrefs::default()
+        });
+        h.editor.ui.show_welcome = false;
+        h.editor.ui.has_loaded_course = true;
+        dock::reveal(&mut h.editor, Panel::Triggers);
+        let (texts, _, _) = run_sweep_frame(&mut h, locale);
+        let canvas_rect = h
+            .editor
+            .ui
+            .dock
+            .rect(Panel::Canvas)
+            .unwrap_or_else(|| panic!("{locale}: missing canvas panel rect"));
+        let slide_rect = h
+            .editor
+            .ui
+            .last_slide_rect
+            .unwrap_or_else(|| panic!("{locale}: slide rect missing from editor"));
+        assert!(
+            slide_rect.width() >= canvas_rect.width() * 0.40,
+            "{locale}: slide width {:.1} < 40% of canvas width {:.1} (slide={slide_rect:?}, canvas={canvas_rect:?})",
+            slide_rect.width(),
+            canvas_rect.width()
+        );
+        assert!(
+            slide_rect.height() >= 80.0,
+            "{locale}: slide height {:.1} too small ({slide_rect:?})",
+            slide_rect.height()
+        );
+        let saved = i18n::current();
+        if let Some(lang) = i18n::I18N.from_code(locale) {
+            i18n::set_current(lang);
+        } else {
+            i18n::set_current(i18n::Lang::EN);
+        }
+        let base_lbl = i18n::strip_rlm(i18n::t("Base")).to_owned();
+        i18n::set_current(saved);
+        if let Some(base_chip) = texts
+            .iter()
+            .find(|t| i18n::strip_rlm(&t.text) == base_lbl && canvas_rect.contains(t.rect.center()))
+        {
+            assert!(
+                base_chip.rect.max.y <= slide_rect.min.y + 0.5,
+                "{locale}: layer chip {base_chip:?} overlaps or sits below slide top {:.1}",
+                slide_rect.min.y
+            );
+            assert!(
+                base_chip.rect.min.y <= canvas_rect.min.y + 44.0,
+                "{locale}: layer chip {:?} should sit at top of canvas {canvas_rect:?}",
+                base_chip.rect
+            );
+        } else {
+            panic!("{locale}: Base layer chip ({base_lbl:?}) not found in canvas {canvas_rect:?}");
+        }
+        let hud = h
+            .editor
+            .ui
+            .last_zoom_hud_rect
+            .unwrap_or_else(|| panic!("{locale}: zoom HUD missing"));
+        assert!(
+            canvas_rect.intersects(hud) && hud.max.y <= canvas_rect.max.y + 1.0,
+            "{locale}: zoom HUD {hud:?} not visible inside canvas {canvas_rect:?}"
+        );
+    }
+
+    i18n::set_current(i18n::Lang::EN);
+}
+
+#[test]
+fn m111_f5_cjk_trigger_underline_below_every_glyph() {
+    for locale in ["ja", "zh-hans", "ko"] {
+        let mut h =
+            TestHarness::new_with_theme(make_f4_sample_course(), (1440.0, 900.0), ThemeMode::Light);
+        coursecraft_render::install_fonts(&h.ctx);
+        let status = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
+        if !matches!(status, coursecraft_render::UiLocaleFontStatus::Loaded(_)) {
+            eprintln!("skipping {locale}: no installed CJK system font ({status:?})");
+            continue;
+        }
+        h.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
+            ribbon: true,
+            docked: true,
+            ..crate::dock::LayoutPrefs::default()
+        });
+        h.editor.ui.show_welcome = false;
+        h.editor.ui.has_loaded_course = true;
+        h.editor.set_language(locale);
+        dock::reveal(&mut h.editor, Panel::Triggers);
+        let (_, _, shapes) = run_sweep_frame(&mut h, locale);
+        let tr_rect = h
+            .editor
+            .ui
+            .dock
+            .rect(Panel::Triggers)
+            .expect("triggers rect");
+        for token in ["Intro Layer", "Hero Box"] {
+            // Find the exact Text shape containing this token, then locate the
+            // token's glyph span within its row (not the full multi-line galley).
+            let mut checked = false;
+            for clip_shape in &shapes {
+                let egui::Shape::Text(ts) = &clip_shape.shape else {
+                    continue;
+                };
+                if !tr_rect.intersects(ts.galley.rect.translate(ts.pos.to_vec2())) {
+                    continue;
+                }
+                let text = ts.galley.text();
+                let Some(byte_start) = text.find(token) else {
+                    continue;
+                };
+                let char_start = text[..byte_start].chars().count();
+                let char_end = char_start + token.chars().count();
+                let mut idx = 0usize;
+                let mut tok_min_x = f32::INFINITY;
+                let mut tok_max_x = f32::NEG_INFINITY;
+                let mut tok_top_y = f32::INFINITY;
+                let mut tok_bottom_y = f32::NEG_INFINITY;
+                for placed in &ts.galley.rows {
+                    let row_y = ts.pos.y + placed.pos.y;
+                    let row_x = ts.pos.x + placed.pos.x;
+                    for g in &placed.row.glyphs {
+                        let in_span = idx >= char_start && idx < char_end;
+                        idx += 1;
+                        if !in_span {
+                            continue;
+                        }
+                        let gx0 = row_x + g.pos.x;
+                        let gx1 = gx0 + g.advance_width;
+                        tok_min_x = tok_min_x.min(gx0);
+                        tok_max_x = tok_max_x.max(gx1);
+                        if g.uv_rect.size.y > 0.0 {
+                            let gy0 = row_y + g.pos.y + g.uv_rect.offset.y;
+                            let gy1 = gy0 + g.uv_rect.size.y;
+                            tok_top_y = tok_top_y.min(gy0);
+                            tok_bottom_y = tok_bottom_y.max(gy1);
+                        }
+                    }
+                }
+                if !tok_min_x.is_finite() || !tok_bottom_y.is_finite() {
+                    continue;
+                }
+                let mid_x = 0.5 * (tok_min_x + tok_max_x);
+                let mut found_underline = false;
+                for ul_clip in &shapes {
+                    if let egui::Shape::LineSegment { points: [a, b], .. } = &ul_clip.shape
+                        && (a.y - b.y).abs() < 0.5
+                        && a.x.min(b.x) <= mid_x
+                        && a.x.max(b.x) >= mid_x
+                        && a.y >= tok_top_y - 2.0
+                        && a.y <= tok_bottom_y + 8.0
+                    {
+                        found_underline = true;
+                        assert!(
+                            a.y >= tok_bottom_y - 0.5,
+                            "{locale}: underline y={:.2} runs through '{token}' (glyph y={tok_top_y:.2}..{tok_bottom_y:.2})",
+                            a.y
+                        );
+                    }
+                }
+                assert!(
+                    found_underline,
+                    "{locale}: expected underline under '{token}' (x={tok_min_x:.1}..{tok_max_x:.1}, y={tok_top_y:.1}..{tok_bottom_y:.1})"
+                );
+                checked = true;
+                break;
+            }
+            assert!(
+                checked,
+                "{locale}: token '{token}' not found in Triggers text shapes"
+            );
+        }
+    }
+
+    i18n::set_current(i18n::Lang::EN);
+}
+
+#[test]
+fn m111_f5_timeline_and_question_panel_have_8px_padding() {
+    for locale in ["en", "hi"] {
+        let mut h = new_docked_harness((1440.0, 900.0), locale);
+        let course = make_f4_sample_course();
+        h.editor.session = coursecraft_engine::Session::new(course);
+        h.editor.selection.repair(&h.editor.session.course);
+        h.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
+            ribbon: true,
+            docked: true,
+            ..crate::dock::LayoutPrefs::default()
+        });
+        h.editor.ui.show_welcome = false;
+        h.editor.ui.has_loaded_course = true;
+        let (texts, _, _) = run_sweep_frame(&mut h, locale);
+        let tl_rect = h
+            .editor
+            .ui
+            .dock
+            .rect(Panel::Timeline)
+            .expect("timeline rect");
+        let hero = texts
+            .iter()
+            .find(|t| t.text.contains("Hero Box") && tl_rect.contains(t.rect.center()))
+            .unwrap_or_else(|| panic!("{locale}: Hero Box not found in timeline {tl_rect:?}"));
+        assert!(
+            hero.rect.min.x >= tl_rect.min.x + 7.5,
+            "{locale}: timeline 'Hero Box' ({:?}) touches left edge of panel {tl_rect:?}",
+            hero.rect
+        );
+    }
+
+    // Question panel padding (en and hi).
+    for (locale, expected_labels) in [
+        ("en", ["Kind", "Prompt", "Choices"]),
+        ("hi", ["Kind", "Prompt", "Choices"]),
+    ] {
+        let mut h = new_docked_harness((1440.0, 900.0), locale);
+        let scene_id = h.editor.session.course.scenes.first().map(|s| s.id.clone());
+        if let Some(scene) = scene_id {
+            h.editor.run(
+                "slide.add",
+                serde_json::json!({ "scene": scene, "title": "Quick Quiz" }),
+            );
+            let new_slide = h.editor.selection.slide.clone();
+            let _ = h.editor.run(
+                "question.insert",
+                serde_json::json!({
+                    "slide": new_slide,
+                    "kind": "multiple_choice",
+                    "prompt": "Which planet is known as the Red Planet?"
+                }),
+            );
+        }
+        dock::reveal(&mut h.editor, Panel::Question);
+        let (texts, _, _) = run_sweep_frame(&mut h, locale);
+        let q_rect = h
+            .editor
+            .ui
+            .dock
+            .rect(Panel::Question)
+            .expect("question rect");
+        let saved = i18n::current();
+        if let Some(lang) = i18n::I18N.from_code(locale) {
+            i18n::set_current(lang);
+        } else {
+            i18n::set_current(i18n::Lang::EN);
+        }
+        let localized: Vec<String> = expected_labels
+            .iter()
+            .map(|l| i18n::strip_rlm(i18n::t(l)).to_owned())
+            .collect();
+        i18n::set_current(saved);
+        for lbl in localized {
+            let t = texts
+                .iter()
+                .find(|t| i18n::strip_rlm(&t.text) == lbl && q_rect.intersects(t.rect))
+                .unwrap_or_else(|| {
+                    panic!("{locale}: label {lbl:?} not found in question panel {q_rect:?}")
+                });
+            // Devanagari shaping/feathering can overhang the galley origin by ~1 px;
+            // the laid-out origin sits at the full 8 px inset.
+            let min_x = if locale == "en" {
+                q_rect.min.x + 7.5
+            } else {
+                q_rect.min.x + 6.5
+            };
+            assert!(
+                t.rect.min.x >= min_x,
+                "{locale}: question label {lbl:?} ({:?}) touches left edge of panel {q_rect:?}",
+                t.rect
+            );
+        }
+    }
+
+    i18n::set_current(i18n::Lang::EN);
+}
+
+#[test]
+fn m111_f5_ribbon_font_size_does_not_overlap_grow_button() {
+    for locale in ["en", "hi", "ar"] {
+        let mut h = new_docked_harness((1440.0, 900.0), locale);
+        h.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
+            ribbon: true,
+            docked: true,
+            ..crate::dock::LayoutPrefs::default()
+        });
+        h.editor.ui.show_welcome = false;
+        h.editor.ui.has_loaded_course = true;
+        let (_, widgets, _) = run_sweep_frame(&mut h, locale);
+        let ribbon_rect = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1440.0, 160.0));
+        let saved = i18n::current();
+        if let Some(lang) = i18n::I18N.from_code(locale) {
+            i18n::set_current(lang);
+        } else {
+            i18n::set_current(i18n::Lang::EN);
+        }
+        let size_lbl = i18n::strip_rlm(i18n::t("Font size")).to_owned();
+        let size_opts_lbl = i18n::strip_rlm(&craft_i18n::fmt(
+            i18n::t("{label} options"),
+            &[("label", &size_lbl)],
+        ))
+        .to_owned();
+        let grow_lbl = i18n::strip_rlm(i18n::t("Grow Font")).to_owned();
+        i18n::set_current(saved);
+
+        let size_arrow = widgets
+            .iter()
+            .find(|w| {
+                w.label.as_deref().map(i18n::strip_rlm).as_deref() == Some(size_opts_lbl.as_str())
+                    && ribbon_rect.contains(w.bounds.center())
+            })
+            .unwrap_or_else(|| {
+                panic!("{locale}: Font size options arrow ({size_opts_lbl:?}) not found in ribbon")
+            });
+        let grow_btn = widgets
+            .iter()
+            .find(|w| {
+                w.label.as_deref().map(i18n::strip_rlm).as_deref() == Some(grow_lbl.as_str())
+                    && ribbon_rect.contains(w.bounds.center())
+            })
+            .unwrap_or_else(|| {
+                panic!("{locale}: Grow Font button ({grow_lbl:?}) not found in ribbon")
+            });
+        assert!(
+            !size_arrow
+                .bounds
+                .shrink(0.5)
+                .intersects(grow_btn.bounds.shrink(0.5)),
+            "{locale}: Font size arrow {:?} overlaps Grow Font {:?}",
+            size_arrow.bounds,
+            grow_btn.bounds
+        );
+    }
+
+    i18n::set_current(i18n::Lang::EN);
+}
+
+#[test]
+#[ignore = "renders full M111 f5 review PNGs for all 26 languages + dialogs to target/m111/f5-pictures/"]
+fn m111_f5_render_review_pictures() {
+    use coursecraft_render::offscreen::{encode_png, render_ui};
+
+    let out_dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/m111/f5-pictures");
+    std::fs::create_dir_all(&out_dir).expect("create f5-pictures");
+
+    let make_harness = |locale: &str, w: f32, h: f32, theme: ThemeMode| {
+        let course = make_f4_sample_course();
+        let mut harness = TestHarness::new_with_theme(course, (w, h), theme);
+        coursecraft_render::install_fonts(&harness.ctx);
+        let _ = coursecraft_render::install_ui_locale_font(&harness.ctx, locale);
+        harness.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
+            ribbon: true,
+            docked: true,
+            ..crate::dock::LayoutPrefs::default()
+        });
+        harness.editor.ui.show_welcome = false;
+        harness.editor.ui.has_loaded_course = true;
+        harness.editor.ui.validation_errors = 3;
+        harness.editor.ui.validation_warnings = 1;
+        harness.editor.ui.last_error = Some((
+            "slide \"s-intro\" does not exist".to_owned(),
+            harness.editor.ui.current_time,
+        ));
+        harness.editor.set_language(locale);
+        harness.idle_frame();
+        harness.idle_frame();
+        harness
+    };
+
+    let save =
+        |name: &str, locale: &str, w: u32, h: u32, theme: ThemeMode, harness: &mut TestHarness| {
+            harness.editor.set_language(locale);
+            for _ in 0..3 {
+                harness.idle_frame();
+            }
+            let img = render_ui(
+                w,
+                h,
+                1.0,
+                |ctx| {
+                    coursecraft_render::install_fonts(ctx);
+                    coursecraft_render::apply_style(ctx, theme);
+                    let _ = coursecraft_render::install_ui_locale_font(ctx, locale);
+                    craft_ui::direction::apply(ctx, crate::i18n::direction());
+                },
+                |ctx| {
+                    let mut root = egui::Ui::new(
+                        ctx.clone(),
+                        egui::Id::unique(("m111_f5_pic", name)),
+                        egui::UiBuilder::new()
+                            .max_rect(Rect::from_min_size(
+                                egui::Pos2::ZERO,
+                                egui::vec2(w as f32, h as f32),
+                            ))
+                            .layer_id(egui::LayerId::background()),
+                    );
+                    let _ = harness.editor.show(&mut root);
+                },
+            )
+            .expect("render f5 screenshot");
+            let path = out_dir.join(format!("{name}.png"));
+            std::fs::write(&path, encode_png(&img).expect("encode png")).expect("write png");
+        };
+
+    // 1. Main window at 1440x900 for ALL 26 offered languages.
+    for &locale in i18n::OFFERED {
+        let mut h = make_harness(locale, 1440.0, 900.0, ThemeMode::Light);
+        dock::reveal(&mut h.editor, Panel::Triggers);
+        save(
+            &format!("main_{locale}_1440x900"),
+            locale,
+            1440,
+            900,
+            ThemeMode::Light,
+            &mut h,
+        );
+    }
+
+    // 2. Trigger editor at 1440x900 (hi, de, ar).
+    for locale in ["hi", "de", "ar"] {
+        let mut h = make_harness(locale, 1440.0, 900.0, ThemeMode::Light);
+        dock::reveal(&mut h.editor, Panel::Triggers);
+        let _ = crate::snapshot::open_window(&mut h.editor, "trigger-editor");
+        save(
+            &format!("trigger_editor_{locale}"),
+            locale,
+            1440,
+            900,
+            ThemeMode::Light,
+            &mut h,
+        );
+    }
+
+    // 3. Publish dialog at 1440x900 (kn, ru).
+    for locale in ["kn", "ru"] {
+        let mut h = make_harness(locale, 1440.0, 900.0, ThemeMode::Light);
+        let _ = crate::snapshot::open_window(&mut h.editor, "publish");
+        save(
+            &format!("publish_{locale}"),
+            locale,
+            1440,
+            900,
+            ThemeMode::Light,
+            &mut h,
+        );
+    }
+
+    // 4. Question panel at 1440x900 (hi, ta populated + ta empty).
+    for locale in ["hi", "ta"] {
+        let mut h = make_harness(locale, 1440.0, 900.0, ThemeMode::Light);
+        let scene_id = h.editor.session.course.scenes.first().map(|s| s.id.clone());
+        if let Some(scene) = scene_id {
+            h.editor.run(
+                "slide.add",
+                serde_json::json!({ "scene": scene, "title": "Quick Quiz" }),
+            );
+            let new_slide = h.editor.selection.slide.clone();
+            let _ = h.editor.run(
+                "question.insert",
+                serde_json::json!({
+                    "slide": new_slide,
+                    "kind": "multiple_choice",
+                    "prompt": "Which planet is known as the Red Planet?"
+                }),
+            );
+        }
+        dock::reveal(&mut h.editor, Panel::Question);
+        save(
+            &format!("question_{locale}"),
+            locale,
+            1440,
+            900,
+            ThemeMode::Light,
+            &mut h,
+        );
+    }
+    {
+        let mut h = make_harness("ta", 1440.0, 900.0, ThemeMode::Light);
+        dock::reveal(&mut h.editor, Panel::Question);
+        save(
+            "question_ta_empty",
+            "ta",
+            1440,
+            900,
+            ThemeMode::Light,
+            &mut h,
+        );
+    }
+
+    // 5. Preferences at 1440x900 (ja light + en dark to verify control borders in both themes).
+    {
+        let mut h = make_harness("ja", 1440.0, 900.0, ThemeMode::Light);
+        h.editor.open_preferences();
+        save("preferences_ja", "ja", 1440, 900, ThemeMode::Light, &mut h);
+    }
+    {
+        let mut h = make_harness("en", 1440.0, 900.0, ThemeMode::Dark);
+        h.editor.open_preferences();
+        save(
+            "preferences_en_dark",
+            "en",
+            1440,
+            900,
+            ThemeMode::Dark,
+            &mut h,
+        );
+    }
+
+    // 6. Main window at 1100x700 (hi, ta, de).
+    for locale in ["hi", "ta", "de"] {
+        let mut h = make_harness(locale, 1100.0, 700.0, ThemeMode::Light);
+        dock::reveal(&mut h.editor, Panel::Triggers);
+        save(
+            &format!("main_{locale}_1100x700"),
+            locale,
+            1100,
+            700,
+            ThemeMode::Light,
+            &mut h,
+        );
+    }
+
+    // 7. Start screen (ar, ur) and Variables (ar).
+    for locale in ["ar", "ur"] {
+        let mut h = TestHarness::new_with_size(
+            coursecraft_engine::Session::blank("Course").course,
+            (1440.0, 900.0),
+        );
+        h.editor.ui.show_welcome = true;
+        h.editor.ui.has_loaded_course = false;
+        h.editor.ui.ribbon.visible = false;
+        h.editor.set_language(locale);
+        let _ = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
+        save(
+            &format!("start_screen_{locale}"),
+            locale,
+            1440,
+            900,
+            ThemeMode::Light,
+            &mut h,
+        );
+    }
+    {
+        let mut h = make_harness("ar", 1440.0, 900.0, ThemeMode::Light);
+        dock::reveal(&mut h.editor, Panel::Variables);
+        save("variables_ar", "ar", 1440, 900, ThemeMode::Light, &mut h);
+    }
+
+    i18n::set_current(i18n::Lang::EN);
+}

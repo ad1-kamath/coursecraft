@@ -2269,6 +2269,32 @@ pub fn install_ui_locale_font(ctx: &egui::Context, locale: &str) -> UiLocaleFont
     }
 }
 
+fn cjk_fallback_tweak(
+    bytes: &[u8],
+    face_index: u32,
+    sample_chars: &[char],
+) -> egui::epaint::text::FontTweak {
+    let mut tweak = egui::epaint::text::FontTweak::default();
+    // Use FallbackAlign::Center so CJK fonts with large lineGap (e.g. 0.5 em)
+    // do not inflate row height or create per-section baseline mismatches with
+    // Inter spans in mixed lines.
+    tweak.set_baseline_fallback(false);
+    if let (Some(primary), Some(fallback)) = (
+        coursecraft_media::font_vertical_align_metrics(INTER_MEDIUM, 0, &['H', 'E', 'M']),
+        coursecraft_media::system_font_vertical_align_metrics(bytes, face_index, sample_chars),
+    ) {
+        let fallback_baseline_em =
+            fallback.ascent_em + 0.5 * (primary.row_height_em - fallback.row_height_em);
+        let primary_center_em = primary.ascent_em - primary.ink_center_em;
+        let fallback_center_em = fallback_baseline_em - fallback.ink_center_em;
+        let offset = primary_center_em - fallback_center_em;
+        if offset.is_finite() {
+            tweak.y_offset_factor = offset.clamp(-0.5, 0.5);
+        }
+    }
+    tweak
+}
+
 /// Like [`install_ui_locale_font`], using an explicit [`SystemFontProvider`]
 /// (or `None` when none is available). Exposed for testing missing/present CJK
 /// fonts without depending on the host machine's installed font folders.
@@ -2304,9 +2330,11 @@ pub fn install_ui_locale_font_with_provider(
         return UiLocaleFontStatus::Missing;
     };
     let mut font_data = shared_font_data(&face.data.bytes, face.data.face_index);
-    let mut tweak = egui::epaint::text::FontTweak::default();
-    tweak.set_baseline_fallback(true);
-    font_data = font_data.tweak(tweak);
+    font_data = font_data.tweak(cjk_fallback_tweak(
+        &face.data.bytes,
+        face.data.face_index,
+        &sample_chars,
+    ));
 
     // Load a bold face (weight >= 600) for ui-semibold / ui-bold / ui-bold-italic
     // when one is installed for this locale. Share the underlying blob when both
@@ -2333,9 +2361,11 @@ pub fn install_ui_locale_font_with_provider(
         })
         .map(|bold| {
             let mut b = shared_font_data(&bold.data.bytes, bold.data.face_index);
-            let mut b_tweak = egui::epaint::text::FontTweak::default();
-            b_tweak.set_baseline_fallback(true);
-            b = b.tweak(b_tweak);
+            b = b.tweak(cjk_fallback_tweak(
+                &bold.data.bytes,
+                bold.data.face_index,
+                &sample_chars,
+            ));
             Arc::new(b)
         });
 

@@ -950,4 +950,110 @@ mod m111_s6c_tests {
             "GoogleSans-LanguageNames.ttf missing glyphs: {missing:?}"
         );
     }
+
+    #[test]
+    fn m111_f5_cjk_fallback_vertical_center_agrees_with_latin() {
+        use crate::{UiLocaleFontStatus, install_fonts, install_ui_locale_font};
+        use egui::{Color32, FontFamily, FontId, epaint::text::LayoutJob};
+
+        let samples: &[(&str, &str)] = &[
+            ("ja", "タ"),
+            ("zh-hans", "中"),
+            ("zh-hant", "繁"),
+            ("ko", "한"),
+        ];
+        let mut failures: Vec<String> = Vec::new();
+
+        for &(locale, cjk) in samples {
+            let ctx = egui::Context::default();
+            install_fonts(&ctx);
+            let status = install_ui_locale_font(&ctx, locale);
+            let family_name = match status {
+                UiLocaleFontStatus::Loaded(name) => name,
+                UiLocaleFontStatus::Missing | UiLocaleFontStatus::NotNeeded => {
+                    eprintln!("skipping {locale}: no installed CJK system font ({status:?})");
+                    continue;
+                }
+            };
+            ctx.set_pixels_per_point(2.0);
+            let out = ctx.run_ui(egui::RawInput::default(), |_| {});
+            out.drop_without_applying_deltas();
+
+            // Verify slide font family never receives the CJK UI locale font.
+            let slide_chain = ctx.fonts_mut(|f| {
+                f.definitions()
+                    .families
+                    .get(&FontFamily::Name("slide-inter".into()))
+                    .cloned()
+            });
+            if let Some(chain) = slide_chain {
+                assert!(
+                    !chain.iter().any(|k| k.starts_with("ui_locale_cjk")),
+                    "{locale}: slide family must not contain ui_locale_cjk"
+                );
+            }
+
+            for size in [11.0_f32, 13.0, 16.0] {
+                let font_id = FontId::new(size, FontFamily::Proportional);
+                let (cjk_center, latin_center, mixed_row_h, latin_row_h) = ctx.fonts_mut(|f| {
+                    let g_latin = f.layout_job(LayoutJob::simple_singleline(
+                        "H".to_owned(),
+                        font_id.clone(),
+                        Color32::WHITE,
+                    ));
+                    let g_cjk = f.layout_job(LayoutJob::simple_singleline(
+                        cjk.to_owned(),
+                        font_id.clone(),
+                        Color32::WHITE,
+                    ));
+                    let g_mixed = f.layout_job(LayoutJob::simple_singleline(
+                        format!("{cjk}H"),
+                        font_id.clone(),
+                        Color32::WHITE,
+                    ));
+                    let mut cjk_bounds = egui::Rect::NOTHING;
+                    let mut latin_bounds = egui::Rect::NOTHING;
+                    let mut cursor = 0usize;
+                    if let Some(placed) = g_mixed.rows.first() {
+                        for glyph in &placed.row.glyphs {
+                            let y0 = placed.pos.y + glyph.pos.y + glyph.uv_rect.offset.y;
+                            let h = glyph.uv_rect.size.y;
+                            let r = egui::Rect::from_min_max(
+                                egui::pos2(0.0, y0),
+                                egui::pos2(1.0, y0 + h),
+                            );
+                            if cursor == 0 {
+                                cjk_bounds = r;
+                            } else {
+                                latin_bounds = r;
+                            }
+                            cursor += 1;
+                        }
+                    }
+                    let cc = if cjk_bounds.is_positive() {
+                        cjk_bounds.center().y
+                    } else {
+                        g_cjk.mesh_bounds.center().y
+                    };
+                    let lc = if latin_bounds.is_positive() {
+                        latin_bounds.center().y
+                    } else {
+                        g_latin.mesh_bounds.center().y
+                    };
+                    (cc, lc, g_mixed.size().y, g_latin.size().y)
+                });
+                let diff = (cjk_center - latin_center).abs();
+                if diff > 0.75 || (mixed_row_h - latin_row_h).abs() > 0.5 {
+                    failures.push(format!(
+                        "{locale} ({family_name}) at {size}px: CJK centre {cjk_center:.2} vs Latin 'H' centre {latin_center:.2} diff={diff:.2}px; row_h mixed={mixed_row_h:.2} latin={latin_row_h:.2}"
+                    ));
+                }
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "CJK vertical alignment failures:\n{}",
+            failures.join("\n")
+        );
+    }
 }

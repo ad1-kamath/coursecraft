@@ -373,15 +373,31 @@ pub(crate) fn render_trigger_description(
             if let Some(placed) = galley.rows.iter().find(|r| {
                 let rr = r.rect().translate(galley_origin.to_vec2());
                 rect.center().y >= rr.min.y - 0.5 && rect.center().y <= rr.max.y + 0.5
-            }) && let Some(glyph) = placed
-                .row
-                .glyphs
-                .iter()
-                .find(|g| g.font_face_align == egui::epaint::text::FallbackAlign::Baseline)
-                .or_else(|| placed.row.glyphs.first())
+            }) && let Some(ref_glyph) = placed.row.glyphs.first()
             {
-                let baseline_y = galley_origin.y + placed.pos.y + glyph.pos.y;
-                let mut y = baseline_y + (base_row_h - glyph.font_ascent).max(2.0);
+                let row_y = galley_origin.y + placed.pos.y;
+                // Anchor the baseline to Inter's ascent (ignoring FallbackAlign::Center
+                // offsets on CJK fallback glyphs), then push below any rendered glyph
+                // in this fragment so underlines never cross text.
+                let baseline_y = row_y
+                    + ref_glyph.font_ascent
+                    + 0.5 * (ref_glyph.line_height - ref_glyph.font_height);
+                let mut y = baseline_y + (base_row_h - ref_glyph.font_ascent).max(2.0);
+                for g in &placed.row.glyphs {
+                    let gx0 = galley_origin.x + placed.pos.x + g.pos.x;
+                    let gx1 = gx0 + g.advance_width;
+                    if gx1 < rect.min.x - 0.5 || gx0 > rect.max.x + 0.5 {
+                        continue;
+                    }
+                    if g.font_face_align == egui::epaint::text::FallbackAlign::Center
+                        && g.uv_rect.size.y > 0.0
+                        && g.uv_rect.offset.y.is_finite()
+                        && g.uv_rect.size.y.is_finite()
+                    {
+                        let g_bottom = row_y + g.pos.y + g.uv_rect.offset.y + g.uv_rect.size.y;
+                        y = y.max(g_bottom + 0.5);
+                    }
+                }
                 // Match epaint's `Stroke::round_center_to_pixel` (half-pixel center at 1px).
                 y = ((y * ppp).floor() + 0.5) / ppp;
                 ui.painter().line_segment(
