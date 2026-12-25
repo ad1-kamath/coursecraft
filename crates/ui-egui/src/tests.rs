@@ -5076,7 +5076,9 @@ fn course_settings_background_audio_choose_pick_and_remove() {
     let mut harness = TestHarness::new(course);
     // The window grew with the player options; give it room so nothing scrolls.
     harness.screen_rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 1100.0));
-    harness.editor.ui.show_course_settings_window = true;
+    harness
+        .editor
+        .open_course_info(crate::course_settings::CourseSettingsTab::Media);
     for _ in 0..5 {
         harness.idle_frame();
     }
@@ -5128,7 +5130,9 @@ fn course_settings_background_volume_and_loop_commit() {
         looping: true,
     });
     let mut harness = TestHarness::new(course);
-    harness.editor.ui.show_course_settings_window = true;
+    harness
+        .editor
+        .open_course_info(crate::course_settings::CourseSettingsTab::Media);
     // The Navigation row made the window taller; give it room so nothing scrolls.
     harness.screen_rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 1100.0));
     for _ in 0..8 {
@@ -9431,6 +9435,11 @@ fn m55b_b42_publish_note_lists_untrusted_folder_web_objects_and_clears_when_trus
     let mut harness = TestHarness::new(course);
     harness.editor.open_publish_dialog();
     harness.idle_frame();
+    // The notes are below the choices.
+    let over = harness.find_text("LMS standard").expect("the options pane");
+    for _ in 0..12 {
+        harness.scroll_over(over, -200.0);
+    }
     assert!(
         harness
             .find_text("Scene Widget (Welcome): runs locked down. Tick \"Trust this content\" if it needs saved progress.")
@@ -10927,7 +10936,7 @@ fn hotspot_panel_asks_for_an_image_that_is_not_in_media_and_opens_the_picker() {
 }
 
 #[test]
-fn course_settings_offers_to_report_the_score_when_missing() {
+fn publish_offers_to_report_the_score_when_missing() {
     use coursecraft_course::Action;
 
     let mut session = coursecraft_engine::Session::blank("Quiz");
@@ -10937,8 +10946,7 @@ fn course_settings_offers_to_report_the_score_when_missing() {
     let mut harness = TestHarness::new(session.course);
     // The window grew with the player options; give it room so nothing scrolls.
     harness.screen_rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 1100.0));
-    harness.editor.ui.show_course_settings_window = true;
-    harness.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Quiz;
+    harness.editor.open_publish_dialog();
     for _ in 0..5 {
         harness.idle_frame();
     }
@@ -23227,7 +23235,7 @@ fn gb_13_layer_group_labels_and_toolbar_insert_trigger() {
 }
 
 #[test]
-fn tr_15_tracking_ui_course_settings_and_inspector() {
+fn tr_15_tracking_ui_banner_and_warnings() {
     use coursecraft_course::{QuizTracking, SlidesViewedTracking};
 
     let mut session = Session::blank("Course");
@@ -23240,9 +23248,8 @@ fn tr_15_tracking_ui_course_settings_and_inspector() {
         .expect("add slide 2");
     let mut h = TestHarness::new_with_size(session.course, (1280.0, 1200.0));
 
-    // 1. Course Settings: initially no tracking and no triggers -> banner is visible.
-    h.editor.ui.show_course_settings_window = true;
-    h.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Quiz;
+    // 1. Publish › LMS: initially no tracking and no triggers -> banner is visible.
+    h.editor.open_publish_dialog();
     for _ in 0..3 {
         h.idle_frame();
     }
@@ -23315,7 +23322,7 @@ fn tr_15_tracking_ui_course_settings_and_inspector() {
     h.scroll_over(pos, -150.0);
     h.idle_frame();
     assert!(
-        h.find_text("No passing score is set in Quiz settings.")
+        h.find_text("No passing score is set in Course Info, Quiz.")
             .is_some(),
         "warning must render when no passing score is set"
     );
@@ -23356,9 +23363,8 @@ fn tr_15_tracking_ui_results_combo_publish_undo_and_web() {
         .map(|s| s.title.clone())
         .expect("results slide");
 
-    // 1. Toggle Quiz result on in Course Settings -> automatically picks the first results slide.
-    h.editor.ui.show_course_settings_window = true;
-    h.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Quiz;
+    // 1. Toggle Quiz result on in Publish -> automatically picks the first results slide.
+    h.editor.open_publish_dialog();
     for _ in 0..3 {
         h.idle_frame();
     }
@@ -23392,8 +23398,7 @@ fn tr_15_tracking_ui_results_combo_publish_undo_and_web() {
         Some(QuizTracking { slide: None })
     );
 
-    // 2. Publish window reflects the same state, edits directly, and undoes/redoes in 1 step.
-    h.editor.ui.show_course_settings_window = false;
+    // 2. Publish shows the same state when it is opened again, and undoes in 1 step.
     h.editor.open_publish_dialog();
     for _ in 0..3 {
         h.idle_frame();
@@ -23405,7 +23410,7 @@ fn tr_15_tracking_ui_results_combo_publish_undo_and_web() {
     h.idle_frame();
     assert!(
         h.find_text("Course quiz (all graded questions)").is_some(),
-        "Publish dialog must reflect Quiz result state set in Course Settings"
+        "Publish dialog must reflect Quiz result state"
     );
 
     let sv_pos = h
@@ -23465,8 +23470,7 @@ fn tr_15_tracking_ui_custom_and_missing_quiz_slide_labels() {
         "course.set_tracking",
         serde_json::json!({ "quiz": { "slide": custom_slide_id } }),
     );
-    h.editor.ui.show_course_settings_window = true;
-    h.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Quiz;
+    h.editor.open_publish_dialog();
     for _ in 0..3 {
         h.idle_frame();
     }

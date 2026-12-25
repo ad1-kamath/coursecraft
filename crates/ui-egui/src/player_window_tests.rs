@@ -484,7 +484,7 @@ fn text_labels_search_reset_and_unknown_keys() {
     );
     assert!(nested.is_empty(), "{nested:?}");
     assert!(
-        h.find_text(coursecraft_course::CHROME_STRINGS[0].0)
+        h.find_text(coursecraft_course::CHROME_STRINGS[0].1)
             .is_some()
     );
     h.editor
@@ -494,8 +494,9 @@ fn text_labels_search_reset_and_unknown_keys() {
         .settings
         .label_search = "scrollPanel".to_owned();
     frames(&mut h, 1);
-    assert!(h.find_text("scrollPanel").is_some());
-    assert!(h.find_text("playTooltip").is_none());
+    let english = |key: &str| coursecraft_course::chrome_string_default(key).expect("a label");
+    assert!(h.find_text(english("scrollPanel")).is_some());
+    assert!(h.find_text(english("playTooltip")).is_none());
     footer(&mut h, "Reset All");
     let strings = &window(&h).course().strings;
     assert!(!strings.contains_key("nextSlide"));

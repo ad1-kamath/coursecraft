@@ -26,6 +26,7 @@ use crate::course_settings::{
     seekbar_label, show_labels_grid, slide_override_note,
 };
 use crate::dialog::{Dialog, Form};
+use crate::dialog_panes::{self as panes, group, heading, help};
 use crate::font_picker::{FontPickerAction, show_font_picker};
 use crate::player_preview::{PlayerPreview, PreviewPane};
 use crate::{Editor, EditorRequest, PlayerImage};
@@ -334,8 +335,7 @@ enum Close {
     Cancel,
 }
 
-/// Width of the category list, and of the options beside it.
-const CATEGORY_WIDTH: f32 = 140.0;
+/// Width of the options beside the category list.
 const OPTIONS_WIDTH: f32 = 390.0;
 
 /// Draw the Player window while it is open.
@@ -353,7 +353,6 @@ pub fn show_player_window(editor: &mut Editor, ctx: &egui::Context) {
 
     let mut open = true;
     let mut close = None;
-    let area = crate::dialog::dialog_area(ctx);
     // A press on Escape must not throw changes away: then only Cancel and × close.
     let untouched = window.steps.is_empty();
     Dialog::new(crate::tl!("Player"))
@@ -361,33 +360,20 @@ pub fn show_player_window(editor: &mut Editor, ctx: &egui::Context) {
         .open(&mut open)
         .resizable(true)
         .close_on_escape(untouched)
-        .default_size(vec2(
-            1140.0_f32.min(area.width() - 24.0),
-            700.0_f32.min(area.height() - 24.0),
-        ))
+        .default_size(panes::window_size(ctx, 1160.0, 700.0))
         .show_with_footer(ctx, |dialog| {
-            const FOOTER: f32 = 64.0;
-            let inner = dialog.ui().available_height();
-            let height = (inner - FOOTER)
-                .min(area.height() - 84.0 - FOOTER)
-                .max(160.0);
+            let height = panes::panes_height(dialog);
             dialog.body_unscrolled(|ui| {
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing.x = SPACE_MD;
-                    ui.allocate_ui_with_layout(
-                        vec2(CATEGORY_WIDTH, height),
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| show_categories(ui, &mut window),
-                    );
-                    divider(ui, height);
+                    panes::categories(ui, height, |ui| show_categories(ui, &mut window));
                     // A narrow window keeps the options readable and shrinks the preview.
                     let options_w = OPTIONS_WIDTH.min(ui.available_width() - 40.0).max(240.0);
-                    ui.allocate_ui_with_layout(
-                        vec2(options_w, height),
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| show_options(editor, ui, &mut window, options_w, height),
-                    );
-                    divider(ui, height);
+                    let name = window.category.label();
+                    panes::rows(ui, name, options_w, height, |ui| {
+                        show_options(editor, ui, &mut window);
+                    });
+                    panes::divider(ui, height);
                     let preview_w = ui.available_width();
                     if preview_w > 60.0 {
                         ui.allocate_ui_with_layout(
@@ -419,16 +405,6 @@ pub fn show_player_window(editor: &mut Editor, ctx: &egui::Context) {
         editor.ui.publish.open = true;
         editor.refresh_validation();
     }
-}
-
-fn divider(ui: &mut Ui, height: f32) {
-    let (rect, _) = ui.allocate_exact_size(vec2(1.0, height), egui::Sense::hover());
-    let color = palette(ui.ctx()).border;
-    ui.painter().vline(
-        rect.center().x,
-        rect.y_range(),
-        egui::Stroke::new(1.0, color),
-    );
 }
 
 /// Take out the files this window added, unless something uses them by now.
@@ -487,52 +463,10 @@ fn apply(editor: &mut Editor, window: &mut PlayerWindow) -> bool {
 }
 
 fn show_categories(ui: &mut Ui, window: &mut PlayerWindow) {
-    ui.set_width(CATEGORY_WIDTH);
-    ui.spacing_mut().item_spacing.y = 4.0;
-    let p = palette(ui.ctx());
     for category in PlayerCategory::ALL {
         let selected = window.category == category;
         let name = crate::tl!(category.label());
-        let (rect, response) =
-            ui.allocate_exact_size(vec2(CATEGORY_WIDTH, 32.0), egui::Sense::click());
-        let fill = if selected {
-            p.accent.gamma_multiply(0.16)
-        } else if response.hovered() {
-            p.hover_raised
-        } else {
-            egui::Color32::TRANSPARENT
-        };
-        ui.painter().rect_filled(rect, 4.0, fill);
-        if selected || response.has_focus() {
-            ui.painter().rect_stroke(
-                rect,
-                4.0,
-                egui::Stroke::new(1.0, p.accent),
-                egui::StrokeKind::Inside,
-            );
-        }
-        ui.scope_builder(
-            egui::UiBuilder::new().max_rect(rect.shrink2(vec2(8.0, 4.0))),
-            |ui| {
-                ui.horizontal_centered(|ui| {
-                    ui.add(
-                        egui::Label::new(
-                            coursecraft_render::icon(category.icon(), 16.0).color(p.text),
-                        )
-                        .selectable(false),
-                    );
-                    ui.add(
-                        egui::Label::new(RichText::new(name).color(p.text))
-                            .selectable(false)
-                            .truncate(),
-                    );
-                });
-            },
-        );
-        response.widget_info(|| {
-            egui::WidgetInfo::selected(egui::Role::Button, true, selected, name.to_owned())
-        });
-        if response.clicked() && !selected {
+        if panes::category(ui, category.icon(), name, selected, true).clicked() && !selected {
             window.flush();
             window.category = category;
             window.pane = category.pane();
@@ -540,50 +474,16 @@ fn show_categories(ui: &mut Ui, window: &mut PlayerWindow) {
     }
 }
 
-fn show_options(
-    editor: &mut Editor,
-    ui: &mut Ui,
-    window: &mut PlayerWindow,
-    width: f32,
-    height: f32,
-) {
-    ui.set_width(width);
-    ui.spacing_mut().scroll.floating = false;
-    egui::ScrollArea::vertical()
-        .id_salt(("player_window_options", window.category.label()))
-        .max_height(height)
-        .min_scrolled_height(height)
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            #[cfg(test)]
-            crate::scroll_audit::record_scroll(ui.ctx(), ui.layer_id(), ui.clip_rect(), true, true);
-            // Room for the scroll bar's edge.
-            ui.set_max_width((ui.available_width() - 6.0).max(200.0));
-            ui.heading(crate::tl!(window.category.label()));
-            ui.add_space(SPACE_XS);
-            match window.category {
-                PlayerCategory::Features => show_features(editor, ui, window),
-                PlayerCategory::Menu => show_menu(ui, window),
-                PlayerCategory::Resources => show_resources(editor, ui, window),
-                PlayerCategory::Glossary => show_glossary(ui, window),
-                PlayerCategory::Colours => show_colours(ui, window),
-                PlayerCategory::Captions => show_captions(editor, ui, window),
-                PlayerCategory::Labels => show_labels(ui, window),
-            }
-            ui.add_space(SPACE_MD);
-        });
-}
-
-fn help(ui: &mut Ui, text: &str) {
-    let color = palette(ui.ctx()).text_secondary;
-    ui.label(RichText::new(text).size(SIZE_SMALL).color(color));
-}
-
-/// A group title with space above it.
-fn group(ui: &mut Ui, title: &str) {
-    ui.add_space(SPACE_MD);
-    ui.strong(title);
-    ui.add_space(2.0);
+fn show_options(editor: &mut Editor, ui: &mut Ui, window: &mut PlayerWindow) {
+    match window.category {
+        PlayerCategory::Features => show_features(editor, ui, window),
+        PlayerCategory::Menu => show_menu(ui, window),
+        PlayerCategory::Resources => show_resources(editor, ui, window),
+        PlayerCategory::Glossary => show_glossary(ui, window),
+        PlayerCategory::Colours => show_colours(ui, window),
+        PlayerCategory::Captions => show_captions(editor, ui, window),
+        PlayerCategory::Labels => show_labels(ui, window),
+    }
 }
 
 /// The indent that puts a help line under its check box's text.
@@ -600,7 +500,11 @@ fn switch(ui: &mut Ui, on: &mut bool, label: &str, text: &str) -> bool {
         .checkbox(on, label)
         .on_disabled_hover_text(crate::tl!("Turn the player bar on to use this"))
         .changed();
-    under_check(ui, |ui| help(ui, text));
+    ui.add_space(-panes::ROW_GAP * 0.5);
+    under_check(ui, |ui| {
+        let color = palette(ui.ctx()).text_secondary;
+        ui.label(RichText::new(text).size(SIZE_SMALL).color(color));
+    });
     changed
 }
 
@@ -610,8 +514,7 @@ fn show_features(editor: &mut Editor, ui: &mut Ui, window: &mut PlayerWindow) {
     let course = &window.draft.course;
     let state = &mut window.settings;
 
-    ui.strong(crate::tl!("Layout"));
-    ui.add_space(SPACE_XS);
+    heading(ui, crate::tl!("Layout"));
     if let Some(layout) = layout_picker(ui, state.layout) {
         run = Some(json!({ "layout": layout }));
     }
@@ -909,7 +812,7 @@ fn show_menu(ui: &mut Ui, window: &mut PlayerWindow) {
 }
 
 fn show_resources(editor: &mut Editor, ui: &mut Ui, window: &mut PlayerWindow) {
-    help(
+    panes::intro(
         ui,
         crate::tl!("Links and files the learner can open from the player's Resources tab."),
     );
@@ -928,7 +831,7 @@ fn show_resources(editor: &mut Editor, ui: &mut Ui, window: &mut PlayerWindow) {
 }
 
 fn show_glossary(ui: &mut Ui, window: &mut PlayerWindow) {
-    help(
+    panes::intro(
         ui,
         crate::tl!("Words and what they mean, in the player's Glossary tab."),
     );
@@ -945,8 +848,7 @@ fn show_colours(ui: &mut Ui, window: &mut PlayerWindow) {
     let mut patch: Option<Json> = None;
     let theme = &window.draft.course.theme;
 
-    ui.strong(crate::tl!("Background and menu"));
-    ui.add_space(SPACE_XS);
+    heading(ui, crate::tl!("Background and menu"));
     ui.horizontal(|ui| {
         for (mode, label, bar, bar_text) in [
             (
@@ -1019,7 +921,7 @@ fn show_colours(ui: &mut Ui, window: &mut PlayerWindow) {
 }
 
 fn show_captions(editor: &mut Editor, ui: &mut Ui, window: &mut PlayerWindow) {
-    help(
+    panes::intro(
         ui,
         crate::tl!(
             "How captions look by default. Learners can still make them larger from the Aa button in the player."
@@ -1098,8 +1000,9 @@ fn show_captions(editor: &mut Editor, ui: &mut Ui, window: &mut PlayerWindow) {
             patch = Some(json!({ "size_permille": permille }));
         }
     });
+    ui.add_space(-panes::ROW_GAP * 0.5);
     form.row(ui, "", |ui, _| {
-        help(ui, crate::tl!("A share of the slide's height."));
+        panes::intro(ui, crate::tl!("A share of the slide's height."));
     });
     let saved = &window.draft.course.player.caption_style;
     for (label, key, id, buffer, saved) in [
@@ -1169,7 +1072,7 @@ fn number_committed(response: &egui::Response) -> bool {
 }
 
 fn show_labels(ui: &mut Ui, window: &mut PlayerWindow) {
-    help(
+    panes::intro(
         ui,
         crate::tl!("The player's own words. Change one to match your course or its language."),
     );

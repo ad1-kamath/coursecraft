@@ -879,8 +879,7 @@ fn m101_media_panel_and_ribbon_video_controls_edit_undo_and_guards() {
     h.editor.ui.editing_state = None;
 
     // Player › Text labels lists videoPlay and videoPosition.
-    // Assert both the grid key (>= 2 occurrences: search box + grid row) and the
-    // English label so the search box text alone cannot satisfy the check.
+    // A search by key finds the row, which shows the English label and not the key.
     h.editor
         .open_player_window_at(crate::PlayerCategory::Labels, false);
     assert_text_label_listed(&mut h, "videoPlay", "Play video");
@@ -895,9 +894,10 @@ fn assert_text_label_listed(h: &mut TestHarness, key: &str, english: &str) {
         .settings
         .label_search = key.into();
     frames(h, 2);
-    assert!(
-        h.find_texts(key).len() >= 2,
-        "{key} row missing in Text labels grid"
+    assert_eq!(
+        h.find_texts(key).len(),
+        1,
+        "{key} is only in the search box"
     );
     assert!(
         h.find_text(english).is_some(),

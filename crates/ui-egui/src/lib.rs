@@ -47,6 +47,7 @@ pub mod crop;
 pub mod cursor_dialog;
 mod design_gallery;
 pub mod dialog;
+mod dialog_panes;
 pub mod document;
 pub mod elevenlabs;
 pub mod export_dialog;

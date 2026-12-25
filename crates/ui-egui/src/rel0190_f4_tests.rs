@@ -318,15 +318,14 @@ fn rel0190_f4_section_applies_false_for_parent_sections_of_selected_extra() {
     );
 }
 
-/// C17: Publish's Quality link opens Course Info scrolled to Output quality, once.
+/// C17: Publish's Quality link opens Course Info at Output quality.
 #[test]
-fn rel0190_f4_course_info_consumes_the_output_quality_scroll() {
+fn rel0190_f4_output_quality_link_opens_its_category() {
     let mut h = hello_harness();
     h.editor.open_output_quality();
-    assert!(h.editor.ui.course_settings.scroll_to_output);
     h.idle_frame();
     h.idle_frame();
-    assert!(!h.editor.ui.course_settings.scroll_to_output);
+    assert!(h.find_text("Preset").is_some());
 }
 
 /// C2 follow-up: a panel opened with no anchor must actually be drawn with a

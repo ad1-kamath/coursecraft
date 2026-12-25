@@ -112,39 +112,20 @@ fn tr_16_tracking_ui_draws_every_string_through_tl() {
     );
     h.editor.set_language("pseudo");
 
-    // 1. Course Info › Quiz and tracking
+    // 1. Course Info › Quiz
     h.editor
         .open_course_info(crate::course_settings::CourseSettingsTab::Quiz);
     for _ in 0..3 {
         h.idle_frame();
     }
-    if let Some(pos) = h.find_text_last("⟦Slides viewed⟧") {
-        h.scroll_over(pos, -250.0);
-        h.idle_frame();
-    }
-
     for text in [
-        "Quiz and tracking",
-        "Report completion to the LMS when any selected option is met.",
-        "Slides viewed",
-        "All slides (1)",
-        "At least",
-        "slides",
-        "Exceeds course slide count (1); completes when all slides are viewed.",
-        "Quiz result",
-        "Results slide",
-        "Course quiz (all graded questions)",
-        "No passing score is set in Quiz settings.",
-        "This course has no graded questions or results slide.",
-        "Completion triggers are always active",
+        "Enable quiz grading and passing percentage",
+        "Reporting to an LMS",
+        "Open Publish…",
     ] {
         assert!(
             h.find_text(&format!("⟦{text}⟧")).is_some(),
             "{text:?} is not drawn through tl! in Course Info"
-        );
-        assert!(
-            h.find_text(text).is_none(),
-            "{text:?} is drawn without tl! in Course Info"
         );
     }
 
@@ -155,10 +136,22 @@ fn tr_16_tracking_ui_draws_every_string_through_tl() {
         h.idle_frame();
     }
 
+    let heading = h.find_text("⟦Tracking and reporting⟧").expect("heading");
+    h.scroll_over(heading, -250.0);
+
     for text in [
         "Tracking and reporting",
+        "Report completion to the LMS when any selected option is met.",
         "Slides viewed",
+        "All slides (1)",
+        "At least",
+        "slides",
+        "Exceeds course slide count (1); completes when all slides are viewed.",
         "Quiz result",
+        "Results slide",
+        "Course quiz (all graded questions)",
+        "No passing score is set in Course Info, Quiz.",
+        "This course has no graded questions or results slide.",
         "Completion triggers are always active",
     ] {
         assert!(
@@ -197,7 +190,9 @@ fn tr_16_tracking_ui_draws_every_string_through_tl() {
             "quiz": { "slide": "gone" }
         }),
     );
-    h.editor.ui.show_course_settings_window = true;
+    h.editor.open_publish_dialog();
+    h.editor.ui.publish.destination = crate::publish::PublishDestination::Lms;
+    h.editor.ui.publish.standard = crate::publish::PublishStandard::Scorm12;
     for _ in 0..3 {
         h.idle_frame();
     }
@@ -207,7 +202,7 @@ fn tr_16_tracking_ui_draws_every_string_through_tl() {
     }
     for text in [
         "Missing slide (gone)",
-        "Passing score is 80% in Quiz settings.",
+        "Passing score is 80% in Course Info, Quiz.",
         "Selected results slide no longer exists.",
     ] {
         assert!(

@@ -104,10 +104,13 @@ a tab of it: each has one window, opened from the command that names it.
 | Settings | Window |
 |---|---|
 | Layout, player bar, controls, navigation, swipe, Next unlocks, seekbar, logo, menu, menu access, slides in the menu, transcript, resources, glossary, player colours, captions, text labels, Save Player…, Import Player… | **Player** (Home › Player; the Player link in Publish) |
-| Theme colour slots, recolouring, free palette, Reset to defaults | **Theme colours** (Design › Colours; the status bar theme pill) |
+| Theme colour slots, recolouring, free palette, Reset to defaults | **Theme colours** (Design › Colours; the status bar theme pill): Text and background, Accents, Links, Palette |
 | Theme fonts and weights | **Create New Theme Fonts** (Design › Fonts) |
-| Title, slide count, slide size, course ID, language, cover image, background audio, output quality | **Course Info** › General (File › Course Info…; Design › Setup ↘) |
-| Quiz grading, passing score, tracking and reporting | **Publish** › LMS, and **Course Info** › Quiz and tracking for a course that is not being published now: the same rows, drawn by one function |
+| Title, course ID, language, slide count, slide size | **Course Info** › General (File › Course Info…; Design › Setup ↘) |
+| Cover image, background audio | **Course Info** › Cover and sound |
+| Output quality | **Course Info** › Output quality; the Quality link in Publish opens it |
+| Quiz grading, passing score | **Course Info** › Quiz; the Passing score link in Publish › LMS opens it |
+| Tracking and reporting | **Publish** › LMS; **Open Publish…** in Course Info › Quiz leads there |
 
 The former Course tab's section ids may still be in saved preferences: they are ignored.
 

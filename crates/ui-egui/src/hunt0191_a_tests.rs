@@ -499,7 +499,7 @@ fn hunt0191_a_course_id_lost_on_tab_click() {
     h.press(Key::A, Modifiers::COMMAND);
     h.type_text("new-id");
     h.idle_frame();
-    let quiz = h.find_text("Quiz and tracking").expect("the other tab");
+    let quiz = h.find_text("Quiz").expect("the other tab");
     h.click_at(quiz);
     frames(&mut h, 4);
     assert_eq!(h.editor.ui.course_settings.tab, CourseSettingsTab::Quiz);
@@ -523,18 +523,18 @@ fn course_info_field(h: &mut TestHarness, label: &str) -> egui::Pos2 {
 fn hunt0191_a_theme_slot_hex_lost_on_click_outside_the_window() {
     let mut h = harness(two_shape_course());
     h.editor.ui.show_theme_window = true;
+    h.editor.ui.theme_dialog.category = crate::theme_dialog::ThemeCategory::Accents;
     frames(&mut h, 4);
     let panel = properties_rect(&h);
     let accent = h.find_text("Accent 1").expect("Accent 1 slot label");
     h.idle_frame();
-    // The slot row puts its label above the swatch and hex field.
     let field = h
         .last_widgets
         .iter()
         .filter(|w| {
             w.role == egui::accesskit::Role::TextInput
-                && w.bounds.center().y >= accent.y
-                && w.bounds.center().y < accent.y + 70.0
+                && w.bounds.left() > accent.x
+                && (w.bounds.center().y - accent.y).abs() < 20.0
         })
         .min_by_key(|w| (w.bounds.center().y - accent.y).abs() as i32)
         .map(|w| w.bounds.center())

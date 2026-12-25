@@ -1,13 +1,14 @@
 //! File › Course Info: a window with the course's own data (title, ID, language,
 //! slide size, cover, background audio, output quality) and its quiz grading and
 //! tracking. The quiz and tracking rows are the Publish window's own
-//! ([`show_quiz_and_tracking`]). How the player looks is set in the Player window
+//! ([`show_tracking`]). How the player looks is set in the Player window
 //! (`player_window.rs`), which shares the field buffers and a few rows from here.
 
 #[path = "course_settings_output.rs"]
 pub mod output;
 
 use crate::dialog::{Dialog, Form};
+use crate::dialog_panes as panes;
 use coursecraft_course::{
     Course, NavMode, NextRequirement, PlayerLayout, PlayerOverrideField, SeekbarBehaviour,
     ValueKind,
@@ -244,6 +245,7 @@ pub(crate) fn image_picker(
 
 /// A small secondary note lined up with the form's fields.
 fn hint(ui: &mut egui::Ui, form: &Form, text: &str) {
+    ui.add_space(-ui.spacing().item_spacing.y * 0.5);
     ui.horizontal_wrapped(|ui| {
         ui.add_space(form.label_width() + Form::LABEL_GAP);
         ui.label(
@@ -479,23 +481,39 @@ pub(crate) fn seekbar_hint(mode: SeekbarBehaviour) -> &'static str {
 /// The tabs of the Course Info window, in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CourseSettingsTab {
-    /// Title, id, language, slide size, cover image, background audio, output quality.
+    /// Title, id, language and slide size.
     #[default]
     General,
-    /// Quiz grading, the passing score, and when the course reports completion.
+    /// The cover image and the background audio.
+    Media,
+    /// How pictures, video and audio are written when the course is published.
+    Output,
+    /// Quiz grading and the passing score.
     Quiz,
 }
 
 impl CourseSettingsTab {
     /// Every tab, in the order the window shows them.
-    pub const ALL: [Self; 2] = [Self::General, Self::Quiz];
+    pub const ALL: [Self; 4] = [Self::General, Self::Media, Self::Output, Self::Quiz];
 
     /// The tab's title.
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             Self::General => crate::tl!("General"),
-            Self::Quiz => crate::tl!("Quiz and tracking"),
+            Self::Media => crate::tl!("Cover and sound"),
+            Self::Output => crate::tl!("Output quality"),
+            Self::Quiz => crate::tl!("Quiz"),
+        }
+    }
+
+    fn icon(self) -> coursecraft_render::Icon {
+        use coursecraft_render::Icon;
+        match self {
+            Self::General => Icon::Info,
+            Self::Media => Icon::Image,
+            Self::Output => Icon::SlidersHorizontal,
+            Self::Quiz => Icon::ListChecks,
         }
     }
 }
@@ -551,8 +569,6 @@ pub struct CourseSettingsState {
     pub background_volume_rect: Option<egui::Rect>,
     pub label_search: String,
     pub label_drafts: std::collections::BTreeMap<String, String>,
-    /// Scroll the General tab to Output quality on the next frame.
-    pub scroll_to_output: bool,
 }
 
 impl crate::Editor {
@@ -562,11 +578,9 @@ impl crate::Editor {
         self.ui.show_course_settings_window = true;
     }
 
-    /// Open Course Info › General and scroll to Output quality.
+    /// Open Course Info › Output quality.
     pub fn open_output_quality(&mut self) {
-        self.ui.course_settings.tab = CourseSettingsTab::General;
-        self.ui.course_settings.scroll_to_output = true;
-        self.ui.show_course_settings_window = true;
+        self.open_course_info(CourseSettingsTab::Output);
     }
 }
 
@@ -713,8 +727,6 @@ fn show_general_tab(
             }
         });
     });
-
-    show_cover_and_media_rows(editor, ui, form, outcome);
 }
 
 /// Course ID and Language, with the language note (or its error) under them.
@@ -749,6 +761,7 @@ fn show_course_id_language_rows(
         }
     });
     // The note, or the error that replaces it, lines up with the fields.
+    ui.add_space(-panes::ROW_GAP * 0.5);
     ui.horizontal_wrapped(|ui| {
         ui.add_space(form.label_width() + Form::LABEL_GAP);
         let p = coursecraft_render::palette(ui.ctx());
@@ -766,7 +779,7 @@ fn show_course_id_language_rows(
     });
 }
 
-/// The cover image, background audio and output quality rows.
+/// The cover image and background audio rows.
 fn show_cover_and_media_rows(
     editor: &mut crate::Editor,
     ui: &mut egui::Ui,
@@ -789,9 +802,7 @@ fn show_cover_and_media_rows(
         crate::tl!("Shown behind the Play button before the published course starts."),
     );
 
-    ui.add_space(8.0);
-    ui.separator();
-    ui.heading(crate::tl!("Background audio"));
+    panes::group(ui, crate::tl!("Background audio"));
     if let Some(src) = editor.ui.course_settings.background_audio_src.clone() {
         ui.horizontal_wrapped(|ui| {
             ui.label(src);
@@ -850,41 +861,27 @@ fn show_cover_and_media_rows(
         if crate::quiet_primary_button(ui, crate::tl!("Choose…")).clicked() {
             outcome.pick_background_audio = true;
         }
-        ui.label(
-            egui::RichText::new(crate::tl!("Plays under every slide."))
-                .color(coursecraft_render::palette(ui.ctx()).text_secondary)
-                .size(coursecraft_render::SIZE_SMALL),
-        );
+        panes::help(ui, crate::tl!("Plays under every slide."));
     }
-
-    ui.add_space(8.0);
-    ui.separator();
-    outcome.new_output = output::output_quality_section(ui, form, editor, true);
 }
 
-/// The quiz grading, passing score and completion rows of Publish › LMS and of
-/// Course Info › Quiz and tracking. Each change is one undo step.
-pub(crate) fn show_quiz_and_tracking(
+/// When the course reports completion (Publish › LMS). Each change is one undo step.
+pub(crate) fn show_tracking(
     editor: &mut crate::Editor,
     ui: &mut egui::Ui,
     enabled: bool,
     id_salt: &str,
 ) {
-    editor
-        .ui
-        .course_settings
-        .sync(&editor.session.course, editor.session.revision);
     if !editor.session.course.reports_result() {
         show_never_completes(editor, ui, enabled);
-        ui.add_space(coursecraft_render::SPACE_SM);
     }
     crate::tracking_ui::show_tracking_controls(editor, ui, enabled, id_salt);
-    ui.add_space(coursecraft_render::SPACE_MD);
-    ui.strong(crate::tl!("Quiz settings"));
+}
+
+/// Course Info › Quiz: grading, the passing score, and the way to completion tracking.
+fn show_quiz_tab(editor: &mut crate::Editor, ui: &mut egui::Ui) {
     let mut update_quiz = false;
-    ui.add_enabled_ui(enabled, |ui| show_quiz_rows(editor, ui, &mut update_quiz))
-        .response
-        .on_disabled_hover_text(crate::tl!("Wait for publishing to finish"));
+    show_quiz_rows(editor, ui, &mut update_quiz);
     if update_quiz {
         let state = &editor.ui.course_settings;
         let percent = state.quiz_enabled.then_some(state.passing_percent);
@@ -892,6 +889,21 @@ pub(crate) fn show_quiz_and_tracking(
             "course.set_quiz",
             serde_json::json!({ "passing_percent": percent }),
         );
+    }
+    panes::group(ui, crate::tl!("Reporting to an LMS"));
+    ui.label(crate::tl!(
+        "When the course counts as complete is set where you publish it."
+    ));
+    if ui
+        .add_enabled(
+            editor.file_ops_available,
+            egui::Button::new(crate::tl!("Open Publish…")),
+        )
+        .on_disabled_hover_text(crate::tl!("Not available here"))
+        .clicked()
+    {
+        editor.ui.show_course_settings_window = false;
+        editor.open_publish_dialog();
     }
 }
 
@@ -1062,29 +1074,46 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
         .id(egui::Id::unique(("coursecraft_dialog", "Course settings")))
         .open(&mut open)
         .resizable(true)
-        .default_size(egui::vec2(600.0, 560.0))
+        .default_size(panes::window_size(ctx, 820.0, 520.0))
         .show_with_footer(ctx, |dialog| {
-            let tabs = dialog.ui();
-            let shown = editor.ui.course_settings.tab;
-            tabs.horizontal_wrapped(|ui| {
-                for tab in CourseSettingsTab::ALL {
-                    ui.selectable_value(&mut editor.ui.course_settings.tab, tab, tab.label());
-                }
-            });
-            if editor.ui.course_settings.tab != shown {
-                // The fields of the tab left behind are not drawn again to commit themselves.
-                editor.flush_panel_edits();
-            }
-            tabs.add_space(coursecraft_render::SPACE_SM);
-            dialog.body(|ui| match editor.ui.course_settings.tab {
-                CourseSettingsTab::General => {
-                    // One label column for the whole tab, so every field starts at the same x.
-                    let form = course_settings_form(ui);
-                    show_general_tab(editor, ui, &form, &mut outcome);
-                }
-                CourseSettingsTab::Quiz => {
-                    show_quiz_and_tracking(editor, ui, true, "course_info_tracking");
-                }
+            let height = panes::panes_height(dialog);
+            dialog.body_unscrolled(|ui| {
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = coursecraft_render::SPACE_MD;
+                    panes::categories(ui, height, |ui| {
+                        for tab in CourseSettingsTab::ALL {
+                            let selected = editor.ui.course_settings.tab == tab;
+                            if panes::category(ui, tab.icon(), tab.label(), selected, true)
+                                .clicked()
+                                && !selected
+                            {
+                                // The fields left behind are not drawn again to commit
+                                // themselves.
+                                editor.flush_panel_edits();
+                                editor.ui.course_settings.tab = tab;
+                            }
+                        }
+                    });
+                    let tab = editor.ui.course_settings.tab;
+                    let width = ui.available_width();
+                    panes::rows(ui, tab.label(), width, height, |ui| {
+                        // One label column for every category, so the fields never move.
+                        let form = course_settings_form(ui);
+                        match tab {
+                            CourseSettingsTab::General => {
+                                show_general_tab(editor, ui, &form, &mut outcome);
+                            }
+                            CourseSettingsTab::Media => {
+                                show_cover_and_media_rows(editor, ui, &form, &mut outcome);
+                            }
+                            CourseSettingsTab::Output => {
+                                outcome.new_output =
+                                    output::output_quality_section(ui, &form, editor);
+                            }
+                            CourseSettingsTab::Quiz => show_quiz_tab(editor, ui),
+                        }
+                    });
+                });
             });
             dialog.footer(|ui| {
                 ui.add_space(coursecraft_render::SPACE_SM);
@@ -1280,7 +1309,6 @@ pub(crate) fn show_labels_grid(
     egui::Grid::new("course_settings_labels_grid")
         .num_columns(3)
         .spacing([8.0, 6.0])
-        .striped(true)
         .show(ui, |ui| {
             ui.strong(crate::tl!("Label"));
             ui.strong(crate::tl!("Course text"));
@@ -1305,12 +1333,9 @@ pub(crate) fn show_labels_grid(
                 ui.vertical(|ui| {
                     ui.set_min_width(label_col_w);
                     ui.set_max_width(label_col_w);
+                    // Level with the text of the field beside it.
+                    ui.add_space(4.0);
                     ui.label(english);
-                    ui.label(
-                        egui::RichText::new(key)
-                            .color(p.text_secondary)
-                            .size(coursecraft_render::SIZE_SMALL),
-                    );
                 });
 
                 ui.vertical(|ui| {

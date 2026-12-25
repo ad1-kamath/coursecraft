@@ -542,7 +542,7 @@ fn m90_t5_publish_dialog_property_links_open_player_quality_and_set_scope() {
     assert!(harness.editor.ui.show_course_settings_window);
     assert_eq!(
         harness.editor.ui.course_settings.tab,
-        CourseSettingsTab::General
+        CourseSettingsTab::Output
     );
     harness.editor.ui.show_course_settings_window = false;
     harness.idle_frame();
@@ -741,10 +741,9 @@ fn m90_t5_publish_dialog_resizes_vertically_without_clipping_footer() {
         rect_video.contains(video_cancel),
         "Video tab footer Cancel {video_cancel:?} must stay inside dialog {rect_video:?}"
     );
-    let used_height = video_cancel.y - rect_video.min.y;
     assert!(
-        rect_video.height() < 440.0 && used_height < 420.0,
-        "Video tab dialog and footer should stay compact: rect={rect_video:?}, used_height={used_height}"
+        (rect_video.size() - rect_settled.size()).length() <= 4.0,
+        "the window keeps its size and place whatever is published"
     );
 }
 

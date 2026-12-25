@@ -2,12 +2,55 @@
 //! and Design › Fonts: the theme font pairs and the Create New Theme Fonts window.
 
 use crate::EditorRequest;
-use crate::dialog::Dialog;
+use crate::dialog::{Dialog, Form};
+use crate::dialog_panes as panes;
 use crate::font_picker::{FontPickerAction, show_font_picker};
 use crate::properties::is_committed;
 use coursecraft_course::{
     ALL_THEME_COLOR_SLOTS, Course, OPTIONAL_THEME_COLOR_SLOTS, Theme, ThemeColorSlot as Slot,
 };
+
+/// A category of the Theme colours window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum ThemeCategory {
+    #[default]
+    Text,
+    Accents,
+    Links,
+    /// The course's own colours, beside the theme's slots.
+    Palette,
+}
+
+impl ThemeCategory {
+    const ALL: [Self; 4] = [Self::Text, Self::Accents, Self::Links, Self::Palette];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Text => tl!("Text and background"),
+            Self::Accents => tl!("Accents"),
+            Self::Links => tl!("Links"),
+            Self::Palette => tl!("Palette"),
+        }
+    }
+
+    fn icon(self) -> coursecraft_render::Icon {
+        use coursecraft_render::Icon;
+        match self {
+            Self::Text => Icon::TextT,
+            Self::Accents => Icon::Drop,
+            Self::Links => Icon::Link,
+            Self::Palette => Icon::Palette,
+        }
+    }
+
+    fn holds(self, slot: Slot) -> bool {
+        match slot {
+            Slot::Text | Slot::Background | Slot::Text2 | Slot::Background2 => self == Self::Text,
+            Slot::Link | Slot::VisitedLink => self == Self::Links,
+            _ => self == Self::Accents,
+        }
+    }
+}
 
 /// Local buffers for editing the Course Theme.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -16,7 +59,8 @@ pub struct ThemeDialogState {
     pub(crate) slot_drafts: [String; ALL_THEME_COLOR_SLOTS.len()],
     slot_use_counts: [Option<usize>; ALL_THEME_COLOR_SLOTS.len()],
     keep_matching_uses: bool,
-    pub(crate) scroll_to_palette: bool,
+    /// The category on show.
+    pub(crate) category: ThemeCategory,
     /// The Create New Theme Fonts dialog is open.
     pub fonts_open: bool,
     /// Heading and body font chosen in that dialog, not yet saved.
@@ -307,30 +351,18 @@ fn show_theme_body(
     ui: &mut egui::Ui,
     palette_actions: &mut Vec<(&'static str, serde_json::Value)>,
 ) {
-    show_theme_slots(
-        ui,
-        &editor.session.course,
-        &mut editor.ui.theme_dialog,
-        palette_actions,
-    );
-    ui.add_space(8.0);
-    ui.separator();
-    let palette_top = ui.cursor().min;
-    palette_actions.extend(crate::text_styles_ui::show_palette_section(
-        ui,
-        &editor.session.course,
-    ));
-    if editor.ui.theme_dialog.scroll_to_palette && !ui.is_sizing_pass() {
-        let heading = egui::Rect::from_min_size(palette_top, egui::vec2(1.0, 28.0));
-        if ui.clip_rect().contains_rect(heading) {
-            editor.ui.theme_dialog.scroll_to_palette = false;
-        } else {
-            ui.scroll_to_rect_animation(
-                heading,
-                Some(egui::Align::TOP),
-                egui::style::ScrollAnimation::none(),
-            );
-        }
+    if editor.ui.theme_dialog.category == ThemeCategory::Palette {
+        palette_actions.extend(crate::text_styles_ui::show_palette_section(
+            ui,
+            &editor.session.course,
+        ));
+    } else {
+        show_theme_slots(
+            ui,
+            &editor.session.course,
+            &mut editor.ui.theme_dialog,
+            palette_actions,
+        );
     }
 }
 
@@ -361,18 +393,16 @@ fn show_theme_slots(
     ui.checkbox(&mut recolor, tl!("Recolour matching uses across course"));
     state.keep_matching_uses = !recolor;
 
+    let labels: Vec<String> = ALL_THEME_COLOR_SLOTS
+        .into_iter()
+        .map(|slot| format!("{} ({})", slot_label(slot), tl!("Auto")))
+        .collect();
+    // One label column for every category, so the colours never move.
+    let form = Form::new(ui, &labels.iter().map(String::as_str).collect::<Vec<_>>());
+
     for (index, slot) in ALL_THEME_COLOR_SLOTS.into_iter().enumerate() {
-        match slot {
-            Slot::Text => {
-                ui.heading(tl!("Text and background"));
-            }
-            Slot::Accent => {
-                ui.heading(tl!("Accents"));
-            }
-            Slot::Link => {
-                ui.heading(tl!("Links"));
-            }
-            _ => {}
+        if !state.category.holds(slot) {
+            continue;
         }
         let label = slot_label(slot);
         let field_label = match slot {
@@ -383,13 +413,15 @@ fn show_theme_slots(
         let stored = course.theme.slot(slot);
         let effective = course.theme.effective_slot(slot);
         ui.push_id(slot.key(), |ui| {
-            if stored.is_some() {
-                ui.label(field_label);
+            let row_label = if stored.is_some() {
+                field_label.to_owned()
             } else {
-                ui.label(format!("{label} ({})", tl!("Auto")));
-            }
+                format!("{label} ({})", tl!("Auto"))
+            };
             let draft = &mut state.slot_drafts[index];
-            let controls = ui.horizontal_wrapped(|ui| {
+            let controls = ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = panes::ROW_GAP;
+                form.row(ui, &row_label, |_, _| {});
                 let picked = crate::properties::named_color_swatch_picker(
                     ui,
                     draft,
@@ -421,10 +453,12 @@ fn show_theme_slots(
                         .on_hover_text(tl!("Invalid hex colour (expected #RRGGBB or #RRGGBBAA)"));
                 }
                 let committed = is_committed(&field, ui);
-                let eyedropper = ui.add(egui::Button::new(coursecraft_render::icon_text(
-                    coursecraft_render::Icon::Target,
-                    tl!("Eyedropper"),
-                )));
+                let eyedropper = ui
+                    .add(egui::Button::new(coursecraft_render::icon(
+                        coursecraft_render::Icon::Target,
+                        16.0,
+                    )))
+                    .on_hover_text(tl!("Eyedropper"));
                 ui.ctx().accesskit_node_builder(eyedropper.id, |node| {
                     node.set_label(format!("{} ({label})", tl!("Eyedropper")));
                 });
@@ -476,16 +510,21 @@ fn show_theme_slots(
                 if count.is_none() && ui.is_rect_visible(controls.response.rect) {
                     *count = coursecraft_course::count_color_uses(course, &old.0).ok();
                 }
-                ui.small(
-                    tl!("{} uses").replace(
-                        "{}",
-                        &if recolor {
-                            count.unwrap_or_default()
-                        } else {
-                            0
-                        }
-                        .to_string(),
-                    ),
+                let uses = if recolor {
+                    count.unwrap_or_default()
+                } else {
+                    0
+                };
+                let row = controls.response.rect;
+                let place = egui::Rect::from_min_max(
+                    egui::pos2(row.right() + panes::ROW_GAP, row.top()),
+                    egui::pos2(ui.max_rect().right(), row.bottom()),
+                );
+                ui.scope_builder(
+                    egui::UiBuilder::new()
+                        .max_rect(place)
+                        .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                    |ui| ui.small(tl!("{} uses").replace("{}", &uses.to_string())),
                 );
                 if recolor && slot_color_is_shared(&course.theme, slot, &old.0) {
                     ui.small(tl!(
@@ -493,7 +532,6 @@ fn show_theme_slots(
                     ));
                 }
             }
-            ui.add_space(4.0);
         });
     }
 }
@@ -582,16 +620,38 @@ pub fn show_theme_dialog_window(editor: &mut crate::Editor, ctx: &egui::Context)
         .id(egui::Id::unique("theme_dialog"))
         .open(&mut open)
         .close_on_escape(!has_confirm)
-        .width(420.0)
-        .pinned_top()
+        .resizable(true)
+        .default_size(panes::window_size(ctx, 820.0, 520.0))
         .show_with_footer(ctx, |dialog| {
-            dialog.ui().horizontal(|ui| {
-                if ui.button(tl!("Go to palette")).clicked() {
-                    editor.ui.theme_dialog.scroll_to_palette = true;
-                }
-            });
-            dialog.body(|ui| {
-                show_theme_body(editor, ui, &mut palette_actions);
+            let height = panes::panes_height(dialog);
+            dialog.body_unscrolled(|ui| {
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = coursecraft_render::SPACE_MD;
+                    panes::categories(ui, height, |ui| {
+                        for category in ThemeCategory::ALL {
+                            let selected = editor.ui.theme_dialog.category == category;
+                            if panes::category(
+                                ui,
+                                category.icon(),
+                                category.label(),
+                                selected,
+                                true,
+                            )
+                            .clicked()
+                                && !selected
+                            {
+                                // A colour typed and not entered is kept, not dropped.
+                                editor.flush_panel_edits();
+                                editor.ui.theme_dialog.category = category;
+                            }
+                        }
+                    });
+                    let name = editor.ui.theme_dialog.category.label();
+                    let width = ui.available_width();
+                    panes::rows(ui, name, width, height, |ui| {
+                        show_theme_body(editor, ui, &mut palette_actions);
+                    });
+                });
             });
             dialog.footer(|ui| {
                 ui.horizontal(|ui| {
@@ -627,7 +687,6 @@ pub fn show_theme_dialog_window(editor: &mut crate::Editor, ctx: &egui::Context)
     if close || !open {
         editor.ui.show_theme_window = false;
         editor.ui.theme_dialog.confirm_reset = false;
-        editor.ui.theme_dialog.scroll_to_palette = false;
         // Draft edits that were never applied must not come back on the next open (`N103`).
         editor.ui.theme_dialog.last_synced_revision = crate::SyncRevision::default();
     }

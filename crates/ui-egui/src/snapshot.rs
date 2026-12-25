@@ -209,6 +209,13 @@ pub const WINDOWS: &[WindowSpec] = &[
     window!("course-settings", "Course Info", |e| {
         e.ui.show_course_settings_window = true;
     }),
+    window!("course-cover", "Cover image", |e| {
+        e.open_course_info(crate::course_settings::CourseSettingsTab::Media);
+    }),
+    window!("course-quality", "Preset", Editor::open_output_quality),
+    window!("course-quiz", "Reporting to an LMS", |e| {
+        e.open_course_info(crate::course_settings::CourseSettingsTab::Quiz);
+    }),
     window!("player", "Import Player…", Editor::open_player_window),
     window!("player-menu", "Import Player…", |e| {
         e.open_player_window_at(crate::PlayerCategory::Menu, false);
@@ -231,7 +238,7 @@ pub const WINDOWS: &[WindowSpec] = &[
     window!("theme", "Theme colours", |e| e.ui.show_theme_window = true),
     window!("palette", "Palette", |e| {
         e.ui.show_theme_window = true;
-        e.ui.theme_dialog.scroll_to_palette = true;
+        e.ui.theme_dialog.category = crate::theme_dialog::ThemeCategory::Palette;
     }),
     window!("icons", "Icons", crate::icon_ui::open_picker),
     window!("text-styles", "Text styles", |e| {

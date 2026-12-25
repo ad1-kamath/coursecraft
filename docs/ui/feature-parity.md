@@ -273,15 +273,15 @@ All question types with answer rows have built-in, theme-derived states for hove
 | Player: title, logo, sidebar, seekbar modes, controls | Player › Features | ✅ | — |
 | Player colours light/dark, accent from theme | Player › Colours: Dark and Light presets (`theme.player.mode`, ground, menu, end card) with a matching bar; bar and bar text colours stay free; accent from the theme | ✅ | — |
 | Player layouts: classic, fixed side menu (phones fall back to classic) | `course.set_player {layout}` (Player › Features) | ✅ | — |
-| Course image behind the Play button before the course starts | `course.set_player {cover}` (Course Info › General, Add… picks a file) | ✅ | — |
-| Publish quality: pictures (Original, JPEG, WebP, PNG; quality; longest side) with presets Original, High, Standard, Light, Custom and a package size estimate | `course.set_publish_settings {output}` (Course Info › General › Output quality) | ✅ | — |
+| Course image behind the Play button before the course starts | `course.set_player {cover}` (Course Info › Cover and sound, Add… picks a file) | ✅ | — |
+| Publish quality: pictures (Original, JPEG, WebP, PNG; quality; longest side) with presets Original, High, Standard, Light, Custom and a package size estimate | `course.set_publish_settings {output}` (Course Info › Output quality) | ✅ | — |
 | Navigation modes (free, restricted, locked) | `course.set_player` (Player › Menu › Menu access) | ✅ | — |
 | Caption look: author defaults (font, size as a share of the slide height, text and box colour, box opacity, top or bottom) and a learner menu (Aa button: Small to Extra large, box Course default, Solid or None; kept per course in the browser, or in the desktop player's prefs file; while the menu is open Left, Right and M are held back and a screen reader hears the highlighted row) | `course.set_player {caption_style}` (Player › Captions); player `Aa` button and menu in `player_frame/caption_menu.rs` | ✅ | M88 |
 | Slides that override a course player setting, named under it, with Use on all slides | Player window; `course.clear_slide_player_overrides` | ✅ | — |
 | Preview slide, scene, selected slides, course | `menu.rs` (`show_preview_menu_items`): Preview this slide, Preview this scene, Preview from here, Preview selected slides, Preview whole course | ✅ | M102 |
 | Publish web | `publish.rs` | ✅ | — |
 | Publish LMS: SCORM 1.2, SCORM 2004, cmi5, xAPI, LTI | `publish.rs` | ✅ | — |
-| Tracking by slides viewed / quiz | `course.set_tracking` (Publish › LMS and Course Info › Quiz and tracking); SCORM 1.2 Report status as offers Automatic (quiz result wins) and Automatic (completion stays) | ✅ | — |
+| Tracking by slides viewed / quiz | `course.set_tracking` (Publish › LMS); SCORM 1.2 Report status as offers Automatic (quiz result wins) and Automatic (completion stays) | ✅ | — |
 | Publish video (MP4), Word, PDF | Export | ✅ | — |
 | Notes as learner transcript | player | ✅ | — |
 | Text labels (edit the player's own strings) | `course.set_strings` (Player › Text labels) | ✅ | M43 |
@@ -297,7 +297,7 @@ All question types with answer rows have built-in, theme-derived states for hove
 | Course Autopilot automated learner proof (pass, fail, resume, bank draws) | Publish › Test course (`publish.rs`), `coursecraft-cli prove`, MCP `prove` | ✅ | M51 |
 | Course report: every publish check and the Test course results in three buckets (Fix before publishing, Check in Preview, Nothing to do), by issue or by slide, as Markdown or JSON | Check Course › Course report (`course_report_ui.rs`: Copy report, Save report…, Save JSON…), `coursecraft-cli report`, `course.report`, MCP `course_report` (`coursecraft_engine::course_report`) | ✅ | — |
 | Swipe in player | touch swipe left/right in the published/native player (`apps/coursecraft-player`); the runtime gates it exactly like the Next/Previous buttons (`swipe_next`/`swipe_previous` inputs in `coursecraft-logic`) | ✅ | — |
-| Publish quality setting: video (H.264, VP9, AV1; quality; max resolution) and audio (AAC, MP3, Opus; bitrate; channels; sample rate) | `course.set_publish_settings {output}` (Course Info › General › Output quality; the web editor draws the video row disabled: video re-encodes in the desktop app and the CLI) | ✅ | M43 |
+| Publish quality setting: video (H.264, VP9, AV1; quality; max resolution) and audio (AAC, MP3, Opus; bitrate; channels; sample rate) | `course.set_publish_settings {output}` (Course Info › Output quality; the web editor draws the video row disabled: video re-encodes in the desktop app and the CLI) | ✅ | M43 |
 | Report to external LRS alongside LMS | `ExternalLrsBridge`, `publish.rs` | ✅ | M43 |
 | For review with comments | File › Publish › For review | ✅ | M105, offline HTML and CSV |
 | Hosted cloud delivery | — | — | — |

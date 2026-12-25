@@ -1,4 +1,4 @@
-//! File › Course Info: its two tabs, the cover image and output quality (presets,
+//! File › Course Info: its categories, the cover image and output quality (presets,
 //! codec knobs, estimate).
 
 use crate::course_settings::CourseSettingsTab;
@@ -20,23 +20,35 @@ fn open() -> TestHarness {
     h
 }
 
+fn open_at(tab: CourseSettingsTab) -> TestHarness {
+    let mut h = open();
+    h.editor.open_course_info(tab);
+    h.idle_frame();
+    h.idle_frame();
+    h
+}
+
 #[test]
 fn the_dialog_opens_on_general_and_lists_every_tab() {
     let mut h = open();
-    for label in ["Course Info", "General", "Quiz and tracking"] {
+    for label in [
+        "Course Info",
+        "General",
+        "Cover and sound",
+        "Output quality",
+        "Quiz",
+    ] {
         assert!(h.find_text(label).is_some(), "tab {label:?} is missing");
     }
     assert!(h.find_text("Course title").is_some());
     assert!(h.find_text("1280 × 720 px (16:9)").is_some());
-    assert!(h.find_text("Cover image").is_some());
-    assert!(h.find_text("Background audio").is_some());
     assert!(h.find_text("Output quality").is_some());
 
-    let tab = h.find_text("Quiz and tracking").expect("tab");
+    let tab = h.find_text("Quiz").expect("tab");
     h.click_at(tab);
     h.idle_frame();
     assert_eq!(h.editor.ui.course_settings.tab, CourseSettingsTab::Quiz);
-    assert!(h.find_text("Slides viewed").is_some());
+    assert!(h.find_text("Open Publish…").is_some());
     assert!(
         h.find_text("Enable quiz grading and passing percentage")
             .is_some()
@@ -46,7 +58,7 @@ fn the_dialog_opens_on_general_and_lists_every_tab() {
 
 #[test]
 fn the_add_button_asks_the_shell_for_a_cover_image() {
-    let mut h = open();
+    let mut h = open_at(CourseSettingsTab::Media);
     let add = h.find_text("Add…").expect("course image Add button");
     let requests = h.click_at_requests(add);
     assert!(
@@ -72,7 +84,7 @@ fn open_with(publish: PublishSettings) -> TestHarness {
     course.editor.last_publish = Some(publish);
     // Tall enough that every knob row is on screen without scrolling.
     let mut h = TestHarness::new_with_size(course, (1280.0, 1200.0));
-    h.editor.ui.show_course_settings_window = true;
+    h.editor.open_output_quality();
     h.idle_frame();
     h.idle_frame();
     h
@@ -80,7 +92,7 @@ fn open_with(publish: PublishSettings) -> TestHarness {
 
 #[test]
 fn output_quality_preset_dispatches_command() {
-    let mut h = open();
+    let mut h = open_at(CourseSettingsTab::Output);
     // The topmost "Original" is the preset combo.
     let preset = *h.find_texts("Original").first().expect("preset combo");
     h.click_at(preset);
@@ -115,7 +127,7 @@ fn editing_a_knob_switches_to_custom() {
 
 #[test]
 fn original_codec_hides_knobs() {
-    let mut h = open();
+    let mut h = open_at(CourseSettingsTab::Output);
     assert_eq!(h.find_texts("Original files").len(), 3);
     for knob in [
         "Quality",
@@ -146,7 +158,7 @@ fn original_codec_hides_knobs() {
 
 #[test]
 fn estimate_is_cached_not_recomputed_every_frame() {
-    let mut h = open();
+    let mut h = open_at(CourseSettingsTab::Output);
     let first = h.editor.ui.course_settings.estimate.computed;
     assert!(first >= 1);
     for _ in 0..5 {
@@ -187,4 +199,42 @@ fn format_bytes_uses_kb_mb_gb() {
     assert_eq!(format_bytes(512), "0.5 KB");
     assert_eq!(format_bytes(3 * 1024 * 1024 / 2), "1.5 MB");
     assert_eq!(format_bytes(1_932_735_283), "1.8 GB");
+}
+
+/// Each setting has one home: completion is set in Publish, grading in Course Info, and
+/// each window only leads to the other.
+#[test]
+fn completion_and_grading_each_have_one_home() {
+    let mut h = open_at(CourseSettingsTab::Quiz);
+    assert!(h.find_text("Slides viewed").is_none());
+    let to_publish = h.find_text("Open Publish…").expect("the way to Publish");
+    h.click_at(to_publish);
+    h.idle_frame();
+    h.idle_frame();
+    assert!(h.editor.ui.publish.open);
+    assert!(!h.editor.ui.show_course_settings_window);
+    assert!(h.find_text("Tracking and reporting").is_some());
+    assert!(
+        h.find_text("Enable quiz grading and passing percentage")
+            .is_none()
+    );
+    let score = h.find_text("Not graded").expect("the passing score link");
+    h.click_at(score);
+    h.idle_frame();
+    assert!(h.editor.ui.show_course_settings_window);
+    assert_eq!(h.editor.ui.course_settings.tab, CourseSettingsTab::Quiz);
+}
+
+/// A title typed and not entered is kept when another category is picked.
+#[test]
+fn changing_category_keeps_what_was_typed() {
+    let mut h = open();
+    let field = h.find_text("Course title").expect("title") + egui::vec2(160.0, 0.0);
+    h.click_at(field);
+    h.press(egui::Key::A, egui::Modifiers::COMMAND);
+    h.type_text("Renamed");
+    let quiz = h.find_text("Quiz").expect("Quiz category");
+    h.click_at(quiz);
+    h.idle_frame();
+    assert_eq!(h.editor.session.course.title, "Renamed");
 }
