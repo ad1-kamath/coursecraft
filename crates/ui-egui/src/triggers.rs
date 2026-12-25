@@ -2805,6 +2805,91 @@ pub fn show_triggers_tab(
     column_panel_frame(editor).show(ui, |ui| show_triggers(editor, ui, actions));
 }
 
+/// The line over the list that says how many triggers have a problem. A narrow panel says it
+/// shortly, so the button fits on the same line.
+fn problem_note(on_layer: bool, count: usize, narrow: bool) -> String {
+    let n = count.to_string();
+    match (on_layer, count) {
+        (_, 1) if narrow => tl!("1 needs attention").to_string(),
+        (_, _) if narrow => craft_i18n::fmt(tl!("{n} need attention"), &[("n", &n)]),
+        (true, 1) => tl!("1 trigger on this layer needs attention").to_string(),
+        (false, 1) => tl!("1 trigger on this slide needs attention").to_string(),
+        (true, _) => craft_i18n::fmt(
+            tl!("{n} triggers on this layer need attention"),
+            &[("n", &n)],
+        ),
+        (false, _) => craft_i18n::fmt(
+            tl!("{n} triggers on this slide need attention"),
+            &[("n", &n)],
+        ),
+    }
+}
+
+/// Where a row's action buttons go, and the part of the row that answers clicks.
+fn row_action_rects(
+    row: egui::Rect,
+    actions_beside: bool,
+    show_actions: bool,
+) -> (egui::Rect, egui::Rect) {
+    let actions = if actions_beside {
+        row.with_min_x((row.max.x - ROW_ACTIONS_WIDTH).max(row.min.x))
+    } else {
+        row.with_min_y(row.max.y - coursecraft_render::CONTROL_COMPACT)
+    };
+    let interact = if !show_actions {
+        row
+    } else if actions_beside {
+        row.with_max_x(actions.min.x)
+    } else {
+        row.with_max_y(actions.min.y)
+    };
+    (actions, interact)
+}
+
+impl TriggersState {
+    /// Forget what the last frame recorded about the drawn rows.
+    fn clear_frame_records(&mut self) {
+        self.row_rects.clear();
+        self.row_ids.clear();
+        self.last_display_order.clear();
+        self.last_display_groups.clear();
+        self.last_event_headers.clear();
+        self.inline_token_rects.clear();
+    }
+
+    /// A click on a row: alone it selects the row, with Shift the range from the anchor, with
+    /// Ctrl/Cmd it adds or removes the row.
+    fn select_clicked_row(
+        &mut self,
+        modifiers: egui::Modifiers,
+        idx: usize,
+        display_order: &[usize],
+    ) {
+        self.selection_cursor = Some(idx);
+        if modifiers.command && !modifiers.shift {
+            if !self.selected_rows.remove(&idx) {
+                self.selected_rows.insert(idx);
+                self.selection_anchor = Some(idx);
+            }
+            return;
+        }
+        if modifiers.shift {
+            let anchor = self.selection_anchor.unwrap_or(idx);
+            if let (Some(a), Some(b)) = (
+                display_order.iter().position(|&i| i == anchor),
+                display_order.iter().position(|&i| i == idx),
+            ) {
+                self.selected_rows = display_order[a.min(b)..=a.max(b)].iter().copied().collect();
+                self.selection_anchor = Some(anchor);
+                return;
+            }
+        }
+        self.selected_rows.clear();
+        self.selected_rows.insert(idx);
+        self.selection_anchor = Some(idx);
+    }
+}
+
 fn show_triggers(editor: &mut crate::Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, Json)>) {
     let tab_rect = ui.max_rect();
     let slide_id = editor.selection.slide.clone();
@@ -2839,12 +2924,7 @@ fn show_triggers(editor: &mut crate::Editor, ui: &mut Ui, actions: &mut Vec<(&'s
         editor_ui
             .triggers
             .sync_selection(&owner_key, triggers.len());
-        editor_ui.triggers.row_rects.clear();
-        editor_ui.triggers.row_ids.clear();
-        editor_ui.triggers.last_display_order.clear();
-        editor_ui.triggers.last_display_groups.clear();
-        editor_ui.triggers.last_event_headers.clear();
-        editor_ui.triggers.inline_token_rects.clear();
+        editor_ui.triggers.clear_frame_records();
         if editor_ui.trigger_form.is_some() {
             editor_ui.triggers.inline_picker = None;
         }
@@ -2958,22 +3038,7 @@ fn show_triggers(editor: &mut crate::Editor, ui: &mut Ui, actions: &mut Vec<(&'s
             let note_color = if has_error { p.danger } else { p.warning };
             // A narrow panel says it shortly, so the button fits on the same line.
             let narrow = ui.available_width() < 480.0;
-            let note = match (selected_layer.is_some(), problem_indices.len()) {
-                (_, 1) if narrow => tl!("1 needs attention").to_string(),
-                (_, n) if narrow => {
-                    craft_i18n::fmt(tl!("{n} need attention"), &[("n", &n.to_string())])
-                }
-                (true, 1) => tl!("1 trigger on this layer needs attention").to_string(),
-                (false, 1) => tl!("1 trigger on this slide needs attention").to_string(),
-                (true, n) => craft_i18n::fmt(
-                    tl!("{n} triggers on this layer need attention"),
-                    &[("n", &n.to_string())],
-                ),
-                (false, n) => craft_i18n::fmt(
-                    tl!("{n} triggers on this slide need attention"),
-                    &[("n", &n.to_string())],
-                ),
-            };
+            let note = problem_note(selected_layer.is_some(), problem_indices.len(), narrow);
             let fix_first = |ui: &mut Ui| {
                 crate::quiet_button(ui, tl!("Fix the first one"), crate::QuietTone::Accent, true)
                     .clicked()
@@ -3354,30 +3419,8 @@ fn show_triggers(editor: &mut crate::Editor, ui: &mut Ui, actions: &mut Vec<(&'s
                                 && crate::widgets::pointer_reaches(ui, pos)
                         });
                         let show_actions = is_active || (hovered && geometry.actions_beside);
-                        let actions_rect = if geometry.actions_beside {
-                            egui::Rect::from_min_max(
-                                egui::pos2(
-                                    (row_rect.max.x - ROW_ACTIONS_WIDTH).max(row_rect.min.x),
-                                    row_rect.min.y,
-                                ),
-                                row_rect.max,
-                            )
-                        } else {
-                            egui::Rect::from_min_max(
-                                egui::pos2(
-                                    row_rect.min.x,
-                                    row_rect.max.y - coursecraft_render::CONTROL_COMPACT,
-                                ),
-                                row_rect.max,
-                            )
-                        };
-                        let interact_rect = if !show_actions {
-                            row_rect
-                        } else if geometry.actions_beside {
-                            row_rect.with_max_x(actions_rect.min.x)
-                        } else {
-                            row_rect.with_max_y(actions_rect.min.y)
-                        };
+                        let (actions_rect, interact_rect) =
+                            row_action_rects(row_rect, geometry.actions_beside, show_actions);
                         // Registered before the row's widgets so the buttons win clicks over the row.
                         let row_resp = ui.interact(
                             interact_rect,
@@ -3445,36 +3488,10 @@ fn show_triggers(editor: &mut crate::Editor, ui: &mut Ui, actions: &mut Vec<(&'s
                             }
                             editor_ui.triggers.list_focused = true;
                             let modifiers = ui.input(|i| i.modifiers);
-                            if modifiers.shift {
-                                let anchor = editor_ui.triggers.selection_anchor.unwrap_or(idx);
-                                if let (Some(a_pos), Some(b_pos)) = (
-                                    display_order.iter().position(|&i| i == anchor),
-                                    display_order.iter().position(|&i| i == idx),
-                                ) {
-                                    let lo = a_pos.min(b_pos);
-                                    let hi = a_pos.max(b_pos);
-                                    editor_ui.triggers.selected_rows =
-                                        display_order[lo..=hi].iter().copied().collect();
-                                    editor_ui.triggers.selection_anchor = Some(anchor);
-                                } else {
-                                    editor_ui.triggers.selected_rows.clear();
-                                    editor_ui.triggers.selected_rows.insert(idx);
-                                    editor_ui.triggers.selection_anchor = Some(idx);
-                                }
-                                editor_ui.triggers.selection_cursor = Some(idx);
-                            } else if modifiers.command {
-                                if editor_ui.triggers.selected_rows.contains(&idx) {
-                                    editor_ui.triggers.selected_rows.remove(&idx);
-                                } else {
-                                    editor_ui.triggers.selected_rows.insert(idx);
-                                    editor_ui.triggers.selection_anchor = Some(idx);
-                                }
-                                editor_ui.triggers.selection_cursor = Some(idx);
-                            } else {
-                                editor_ui.triggers.selected_rows.clear();
-                                editor_ui.triggers.selected_rows.insert(idx);
-                                editor_ui.triggers.selection_anchor = Some(idx);
-                                editor_ui.triggers.selection_cursor = Some(idx);
+                            editor_ui
+                                .triggers
+                                .select_clicked_row(modifiers, idx, &display_order);
+                            if !modifiers.shift && !modifiers.command {
                                 ui.data_mut(|d| {
                                     d.insert_temp(active_id.with("show_strip"), idx);
                                 });
