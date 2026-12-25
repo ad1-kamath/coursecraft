@@ -1311,6 +1311,6 @@ Plan: `docs/testing/m108-plan.md`. Tests on Windows for every change, a gate tha
 
 Plan: `docs/testing/m109-plan.md`. Remove any part of a clip and trim its start and end on the slide's timeline; the course keeps the whole file, and publishing renders the clip without the removed parts. First part of 0.20.0.
 
-## M110 Slide designs and theme packs (current)
+## M110 Slide designs and theme packs ✅
 
-Plan: `docs/testing/m110-plan.md`. Themes that recolour the whole course, 20 slide designs that keep every word when switched, and theme packs in one file. Second part of 0.20.0.
+Plan: `docs/testing/m110-plan.md`. Themes that recolour the whole course, 20 slide designs that keep every word when switched, and theme packs in one file. Second part of 0.20.0. Built by Sonnet with Neon reviews; a six-area break-it hunt and all its fixes are in. Released in 0.20.0.
