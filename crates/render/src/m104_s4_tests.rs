@@ -639,8 +639,13 @@ fn m108_b11_bold_installed_font_does_not_inherit_proportional_regular_coverage()
         .drop_without_applying_deltas();
     crate::set_system_font_provider(&ctx, Some(Arc::new(LatinAndCyrillicProvider)));
 
+    // Use a Cyrillic codepoint covered by both Liberation Sans faces but absent
+    // from Google Sans (bundled into Proportional when `ui-fonts` is enabled) so
+    // step 1 always installs a regular covering face onto Proportional.
+    const TEST_CHAR: &str = "Ѡ";
+
     // 1. Probe Proportional first, installing a 400 Cyrillic coverage face.
-    ensure_family_coverage(&ctx, &FontFamily::Proportional, "Ж");
+    ensure_family_coverage(&ctx, &FontFamily::Proportional, TEST_CHAR);
     let after_prop = coverage_faces(&ctx);
     assert_eq!(after_prop.len(), 1);
     assert_eq!(after_prop[0].weight, 400);
@@ -648,7 +653,7 @@ fn m108_b11_bold_installed_font_does_not_inherit_proportional_regular_coverage()
 
     // 2. Lazily install a bold Latin-only system font and ensure Cyrillic coverage.
     let bold_font = crate::font::slide_font_weighted(&ctx, Some("LatinOnly"), 700, false, 16.0);
-    ensure_family_coverage(&ctx, &bold_font.family, "Ж");
+    ensure_family_coverage(&ctx, &bold_font.family, TEST_CHAR);
     let faces = coverage_faces(&ctx);
     let bold_key = faces
         .iter()
