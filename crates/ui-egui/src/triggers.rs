@@ -22,6 +22,30 @@ pub fn object_name(slide: &Slide, obj_id: &str) -> String {
         .unwrap_or_else(|| obj_id.to_owned())
 }
 
+/// The place of a motion path among its object's paths, from 1, when it has several. A path
+/// has no name of its own, and its id says nothing to an author.
+fn motion_path_number(slide: &Slide, object: &str, path: &str) -> Option<usize> {
+    let (object, _) = slide.object(object)?;
+    let index = object.motion_paths.iter().position(|p| p.id == path)?;
+    (object.motion_paths.len() > 1).then_some(index + 1)
+}
+
+/// A motion path inside a trigger sentence: "a motion path", or "motion path 2".
+fn motion_path_phrase(slide: &Slide, object: &str, path: &str) -> String {
+    match motion_path_number(slide, object, path) {
+        Some(n) => craft_i18n::fmt(tl!("motion path {n}"), &[("n", &n.to_string())]),
+        None => tl!("a motion path").to_owned(),
+    }
+}
+
+/// A motion path in a list to choose from: "Motion path", or "Motion path 2".
+fn motion_path_label(slide: &Slide, object: &str, path: &str) -> String {
+    match motion_path_number(slide, object, path) {
+        Some(n) => craft_i18n::fmt(tl!("Motion path {n}"), &[("n", &n.to_string())]),
+        None => tl!("Motion path").to_owned(),
+    }
+}
+
 /// Every object on the slide, base layer first then layers in authored order.
 pub(crate) fn all_objects(slide: &Slide) -> Vec<&coursecraft_course::Object> {
     slide
@@ -449,9 +473,13 @@ pub fn describe_action(action: &Action, slide: &Slide) -> String {
         Action::ExitCourse => "Exit course".to_owned(),
         Action::RestartCourse => tl!("Restart course").to_string(),
         Action::OpenUrl { url } => format!("Open URL {url}"),
-        Action::MoveOnPath { object, path } => {
-            format!("Move {} along {path}", object_name(slide, object))
-        }
+        Action::MoveOnPath { object, path } => craft_i18n::fmt(
+            tl!("Move {object} along {path}"),
+            &[
+                ("object", &object_name(slide, object)),
+                ("path", &motion_path_phrase(slide, object, path)),
+            ],
+        ),
         Action::MoveToStart { object, .. } => craft_i18n::fmt(
             tl!("Move {object} back to start"),
             &[("object", &object_name(slide, object))],
@@ -629,7 +657,13 @@ pub fn describe_event(event: &Event, slide: &Slide) -> String {
             None => "the user selects a choice".to_owned(),
         },
         Event::AnimationCompletes { object, path } => match path {
-            Some(p) => format!("{} finishes moving along {p}", object_name(slide, object)),
+            Some(path) => craft_i18n::fmt(
+                tl!("{object} finishes moving along {path}"),
+                &[
+                    ("object", &object_name(slide, object)),
+                    ("path", &motion_path_phrase(slide, object, path)),
+                ],
+            ),
             None => format!("{}'s entrance finishes", object_name(slide, object)),
         },
         Event::MarkerOpened { object } => {
@@ -5129,13 +5163,14 @@ pub(crate) fn render_action_fields(
                 let current_text = if form.move_path_id.is_empty() {
                     tl!("Select path").to_string()
                 } else {
-                    form.move_path_id.clone()
+                    motion_path_label(slide, &form.move_path_object, &form.move_path_id)
                 };
                 field_combo(ui, "action_move_path_id_combo")
                     .selected_text(current_text)
                     .show_ui(ui, |ui| {
                         for p in paths {
-                            ui.selectable_value(&mut form.move_path_id, p.clone(), p);
+                            let label = motion_path_label(slide, &form.move_path_object, &p);
+                            ui.selectable_value(&mut form.move_path_id, p, label);
                         }
                     });
             });
@@ -5881,7 +5916,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                     for p in &o.motion_paths {
                         options.push((
                             p.id.clone(),
-                            craft_i18n::fmt(tl!("Path: {id}"), &[("id", p.id.as_str())]),
+                            motion_path_label(slide, &form.anim_complete_object, &p.id),
                         ));
                     }
                 }
@@ -5897,10 +5932,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                 {
                     tl!("Entrance").to_string()
                 } else {
-                    craft_i18n::fmt(
-                        tl!("Path: {id}"),
-                        &[("id", form.anim_complete_which.as_str())],
-                    )
+                    motion_path_label(slide, &form.anim_complete_object, &form.anim_complete_which)
                 };
                 field_combo(ui, "event_anim_complete_which_combo")
                     .selected_text(current_text)

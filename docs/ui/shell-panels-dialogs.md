@@ -12,7 +12,7 @@ Top to bottom:
 3. **Ribbon** (one row of groups, about 95 px; can be collapsed to the tab strip).
 4. **View tabs row**: Course Map tab, pinned slide tabs (closable ×), at most one italic preview tab for the currently selected slide (pinned on double-click or edit, not undo/redo or new/duplicated slides), horizontal scroll with ‹ › buttons on overflow, and breadcrumb tabs for sub-editors. Right side: preview device toggles and a settings gear.
 5. **Work area** (layout: [panels.md](panels.md) › Default layout): Slides panel (left), canvas (centre), one tab group with Properties, Triggers and, on a question slide, Question (right column) over Slide Layers, and Timeline, States and Notes under the whole canvas. In the Course Map the map takes the room, with Properties at the right. The canvas has a work area around the slide:
-   objects outside the slide draw and edit there, View › Show objects off the slide hides them,
+   objects outside the slide draw faded (about a quarter of their strength, also the part of an object that crosses the edge) and edit there, View › Show objects off the slide hides them,
    and learners, Preview, thumbnails and exports stay clipped to the slide.
 6. **Status bar**.
 

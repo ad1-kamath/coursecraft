@@ -822,9 +822,15 @@ impl TimelineState {
 }
 
 /// A 1 px hairline across the whole bottom panel, bleeding through its horizontal inner margin.
-fn bleed_separator(ui: &mut Ui) {
+/// `compact` keeps it close to its neighbours, so a low window shows one more row.
+fn bleed_separator(ui: &mut Ui, compact: bool) {
+    let space = if compact {
+        0.0
+    } else {
+        ui.spacing().item_spacing.y
+    };
     let p = coursecraft_render::palette(ui.ctx());
-    ui.add_space(ui.spacing().item_spacing.y);
+    ui.add_space(space);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
     let bleed = coursecraft_render::PANEL_MARGIN;
     ui.painter().line_segment(
@@ -834,7 +840,7 @@ fn bleed_separator(ui: &mut Ui) {
         ],
         Stroke::new(1.0, p.border),
     );
-    ui.add_space(ui.spacing().item_spacing.y);
+    ui.add_space(space);
 }
 
 /// Hidden and locked object IDs on the active slide: its own objects and those
@@ -5310,7 +5316,7 @@ pub(crate) fn show_timeline_content(
         actions,
     );
 
-    bleed_separator(ui);
+    bleed_separator(ui, editor.ui.dock.enabled && editor.ui.dock.compact);
 
     // Docked, the other bottom tabs are dock panels of their own.
     if editor.ui.bottom_tab != BottomTab::Timeline && !editor.ui.dock.enabled {

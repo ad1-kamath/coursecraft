@@ -3507,6 +3507,15 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 } else {
                     p.text_secondary
                 };
+                // The link icon stands at the end of this row: the title stops before it.
+                let linked = flow_on
+                    && !editor
+                        .ui
+                        .navigator_index
+                        .flow(revision, &editor.session.course)
+                        .links_of(&slide.id)
+                        .is_empty();
+                let title_width = title_rect.width() - if linked { 18.0 } else { 0.0 };
                 let painter = ui.painter_at(title_rect);
                 let mut job = egui::text::LayoutJob::simple_singleline(
                     slide.title.clone(),
@@ -3516,8 +3525,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     ),
                     title_color,
                 );
-                job.wrap =
-                    egui::text::TextWrapping::truncate_at_width(title_rect.width().max(16.0));
+                job.wrap = egui::text::TextWrapping::truncate_at_width(title_width.max(16.0));
                 let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
                 let elided = galley.elided;
                 painter.galley(title_rect.left_top(), galley, title_color);

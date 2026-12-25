@@ -3082,14 +3082,14 @@ fn describe_covers_all_action_and_event_variants() {
                 object: "btn-start".into(),
                 state: "visited".into(),
             },
-            "Set btn-start state to visited",
+            "Set Start state to Visited",
         ),
         (
             Action::ChangeState {
                 object: "obj2".into(),
                 state: "hidden".into(),
             },
-            "Set Custom Name state to hidden",
+            "Set Custom Name state to Hidden",
         ),
         (
             Action::SetVariable {
@@ -3143,19 +3143,19 @@ fn describe_covers_all_action_and_event_variants() {
             Action::PlayMedia {
                 object: "btn-start".into(),
             },
-            "Play media btn-start",
+            "Play media Start",
         ),
         (
             Action::PauseMedia {
                 object: "btn-start".into(),
             },
-            "Pause media btn-start",
+            "Pause media Start",
         ),
         (
             Action::StopMedia {
                 object: "btn-start".into(),
             },
-            "Stop media btn-start",
+            "Stop media Start",
         ),
         (Action::PauseTimeline { timeline: None }, "Pause timeline"),
         (Action::ResumeTimeline { timeline: None }, "Resume timeline"),
@@ -3198,7 +3198,7 @@ fn describe_covers_all_action_and_event_variants() {
                 object: "btn-start".into(),
                 path: "path1".into(),
             },
-            "Move btn-start along path1",
+            "Move Start along a motion path",
         ),
     ];
 
@@ -3260,7 +3260,7 @@ fn describe_covers_all_action_and_event_variants() {
             CourseEvent::Click {
                 object: "btn-start".into(),
             },
-            "the user clicks btn-start",
+            "the user clicks Start",
         ),
         (
             CourseEvent::Click {
@@ -3273,13 +3273,13 @@ fn describe_covers_all_action_and_event_variants() {
                 object: "btn-start".into(),
                 restore_on_end: false,
             },
-            "the user hovers over btn-start",
+            "the user hovers over Start",
         ),
         (
             CourseEvent::HoverEnd {
                 object: "btn-start".into(),
             },
-            "the user stops hovering over btn-start",
+            "the user stops hovering over Start",
         ),
         (
             CourseEvent::VariableChanges {
@@ -3292,20 +3292,20 @@ fn describe_covers_all_action_and_event_variants() {
                 object: "btn-start".into(),
                 to: None,
             },
-            "btn-start state changes",
+            "Start state changes",
         ),
         (
             CourseEvent::StateChanges {
                 object: "btn-start".into(),
                 to: Some("visited".into()),
             },
-            "btn-start state changes to visited",
+            "Start state changes to Visited",
         ),
         (
             CourseEvent::MediaEnds {
                 object: "btn-start".into(),
             },
-            "media ends on btn-start",
+            "media ends on Start",
         ),
         (
             CourseEvent::KeyPressed {
@@ -3320,14 +3320,14 @@ fn describe_covers_all_action_and_event_variants() {
                 object: "btn-start".into(),
                 path: None,
             },
-            "btn-start's entrance finishes",
+            "Start's entrance finishes",
         ),
         (
             CourseEvent::AnimationCompletes {
                 object: "btn-start".into(),
                 path: Some("path1".into()),
             },
-            "btn-start finishes moving along path1",
+            "Start finishes moving along a motion path",
         ),
     ];
 
@@ -3360,7 +3360,7 @@ fn describe_covers_all_action_and_event_variants() {
     };
     assert_eq!(
         describe(&trig_cond, &slide),
-        "Jump to next slide when the user clicks btn-start if btn-start is not visited"
+        "Jump to next slide when the user clicks Start if Start is not Visited"
     );
 }
 

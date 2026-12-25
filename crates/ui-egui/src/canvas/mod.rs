@@ -223,6 +223,9 @@ pub fn canvas_rect(central_rect: Rect) -> Rect {
     )
 }
 
+/// The space around a fitted slide in a low window.
+const COMPACT_FIT_MARGIN: f32 = 8.0;
+
 /// Compute the canvas fit rect: the slide keeps the same small margin top and
 /// bottom.
 #[must_use]
@@ -365,6 +368,7 @@ pub(crate) fn canvas_layout(
     slide_size: coursecraft_course::Size,
     zoom: ZoomLevel,
     bounds: Rect,
+    compact: bool,
 ) -> Option<CanvasLayout> {
     if !available.x.is_finite()
         || !available.y.is_finite()
@@ -378,7 +382,12 @@ pub(crate) fn canvas_layout(
     if !sw.is_finite() || !sh.is_finite() || sw <= 0.0 || sh <= 0.0 {
         return None;
     }
-    let fit_rect = canvas_fit_rect(Rect::from_min_size(pos2(0.0, 0.0), available));
+    let viewport = Rect::from_min_size(pos2(0.0, 0.0), available);
+    let fit_rect = if compact {
+        viewport.shrink(COMPACT_FIT_MARGIN)
+    } else {
+        canvas_fit_rect(viewport)
+    };
     let fit = SlideTransform::fit(fit_rect, slide_size)?.scale();
     let is_fit = matches!(zoom, ZoomLevel::Fit);
     let scale = if is_fit {
@@ -507,7 +516,13 @@ fn pinch_canvas_zoom(
     editor.ui.zoom = ZoomLevel::Custom(scale);
 
     let in_slide = (pointer - slide_rect.min) / current;
-    let layout = canvas_layout(available, slide_size, editor.ui.zoom, bounds)?;
+    let layout = canvas_layout(
+        available,
+        slide_size,
+        editor.ui.zoom,
+        bounds,
+        editor.ui.dock.enabled && editor.ui.dock.compact,
+    )?;
     Some(layout.origin + in_slide * scale - (pointer - viewport.min))
 }
 
@@ -618,6 +633,44 @@ pub(crate) fn missing_images_as_placeholders(
                 };
             }
         }
+    }
+}
+
+/// How much of the canvas colour covers what lies outside the slide: objects there show at
+/// about a quarter of their strength.
+const OFF_SLIDE_VEIL: f32 = 0.75;
+
+/// Fade everything painted outside the slide, so its edge is plain where an object crosses
+/// it. Only paint changes: the objects stay selectable and draggable.
+fn fade_off_slide(
+    painter: &egui::Painter,
+    slide: Rect,
+    canvas: Color32,
+    shadow: egui::epaint::Shadow,
+) {
+    let clip = painter.clip_rect();
+    let veil = canvas.gamma_multiply(OFF_SLIDE_VEIL);
+    let sides = [
+        Rect::from_min_max(clip.min, pos2(clip.max.x, slide.min.y)),
+        Rect::from_min_max(pos2(clip.min.x, slide.max.y), clip.max),
+        Rect::from_min_max(
+            pos2(clip.min.x, slide.min.y),
+            pos2(slide.min.x, slide.max.y),
+        ),
+        Rect::from_min_max(
+            pos2(slide.max.x, slide.min.y),
+            pos2(clip.max.x, slide.max.y),
+        ),
+    ];
+    for side in sides {
+        let side = side.intersect(clip);
+        if !side.is_positive() {
+            continue;
+        }
+        let painter = painter.with_clip_rect(side);
+        painter.rect_filled(side, CornerRadius::ZERO, veil);
+        // The slide's own shadow was under the veil.
+        painter.add(shadow.as_shape(slide, CornerRadius::ZERO));
     }
 }
 
@@ -951,7 +1004,13 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
         .zoom_drawn
         .is_some_and(|drawn| drawn != editor.ui.zoom);
     editor.ui.zoom_drawn = Some(editor.ui.zoom);
-    let Some(layout) = canvas_layout(available_size, slide_size, editor.ui.zoom, bounds) else {
+    let Some(layout) = canvas_layout(
+        available_size,
+        slide_size,
+        editor.ui.zoom,
+        bounds,
+        editor.ui.dock.enabled && editor.ui.dock.compact,
+    ) else {
         return;
     };
     let default_scroll = layout.default_scroll();
@@ -1577,6 +1636,14 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                 slide_bg,
                 PaintClip::Painter,
             );
+            if bounds != slide_work_bounds(slide_size, &[], false) {
+                fade_off_slide(
+                    &painter,
+                    t.slide_rect(),
+                    p.canvas,
+                    coursecraft_render::slide_shadow(shadow_mode),
+                );
+            }
         } else {
             paint(
                 &painter,
