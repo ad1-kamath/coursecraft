@@ -442,6 +442,19 @@ impl TestHarness {
         );
     }
 
+    /// Leave the bottom panel `width` points: the default layout gives it the whole width
+    /// under the canvas, and an author may drag the right column over it.
+    pub fn narrow_bottom_panel(&mut self, width: f32) {
+        let right = self.screen_rect.width() - 220.0 - width;
+        crate::dock::apply(
+            &mut self.editor,
+            vec![craft_ui::docking::Action::ResizeSplit {
+                path: vec![true],
+                size: craft_ui::layout::SplitSize::FixedSecond(right),
+            }],
+        );
+    }
+
     /// Open the menu of the States tab's add tile.
     pub fn open_add_state_menu(&mut self) {
         let tile = self
@@ -726,10 +739,23 @@ impl TestHarness {
             .filter(|_| self.editor.ui.dock.enabled)
             .unwrap_or_else(|| self.right_panel_rect());
         let clear = |p: Pos2| p.y > panel.top() + 30.0 && p.y < panel.bottom() - 40.0;
-        if let Some(p) = self.find_text_in(label, panel)
-            && clear(p)
-        {
-            return Some(p);
+        // A row scrolled under the panel's tab row is painted but cut away: not in view.
+        let in_view = |h: &mut Self| {
+            h.find_texts_clipped(label)
+                .into_iter()
+                .find(|(p, clip)| panel.contains(*p) && clear(*p) && clip.contains(*p))
+                .map(|(p, _)| p)
+        };
+        if let Some(mut at) = in_view(self) {
+            // A launcher may still be scrolling its section into view: wait for the row to rest.
+            for _ in 0..30 {
+                self.idle_frame();
+                match in_view(self) {
+                    Some(now) if now == at => return Some(at),
+                    Some(now) => at = now,
+                    None => break,
+                }
+            }
         }
         // Start from the top, so a row above the current scroll is found too.
         let mut top = self.find_texts_in_rect(panel);
@@ -741,11 +767,11 @@ impl TestHarness {
             }
             top = now;
         }
+        // A short panel shows few rows at a time: smaller steps skip none.
+        let step = if panel.height() < 300.0 { 48.0 } else { 120.0 };
         let mut last_seen = None;
-        for _ in 0..60 {
-            if let Some(p) = self.find_text_in(label, panel)
-                && clear(p)
-            {
+        for _ in 0..90 {
+            if let Some(p) = in_view(self) {
                 // Let the scroll settle, so hover tooltips show again.
                 self.advance_time(1.0);
                 self.idle_frame();
@@ -756,7 +782,7 @@ impl TestHarness {
                 break;
             }
             last_seen = Some(probe);
-            self.scroll_over(panel.center(), -120.0);
+            self.scroll_over(panel.center(), -step);
         }
         self.find_text_in(label, panel)
     }

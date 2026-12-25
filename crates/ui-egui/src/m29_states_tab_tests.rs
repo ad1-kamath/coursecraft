@@ -910,6 +910,7 @@ fn a_narrow_panel_keeps_the_header_controls_whole() {
     h.editor
         .set_layout_prefs(&crate::dock::LayoutPrefs::default());
     crate::dock::reveal(&mut h.editor, crate::dock::Panel::States);
+    h.narrow_bottom_panel(240.0);
     h.editor.selection.object = Some("btn1".to_owned());
     h.idle_frame();
     h.idle_frame();
@@ -925,7 +926,7 @@ fn a_narrow_panel_keeps_the_header_controls_whole() {
         .filter(|w| {
             panel.contains(w.bounds.left_center())
                 && (w.role == egui::accesskit::Role::ComboBox
-                    || w.label.as_deref() == Some("Collapse bottom panel"))
+                    || w.label.as_deref() == Some("Edit state"))
         })
         .map(|w| w.bounds)
         .collect();
@@ -942,6 +943,7 @@ fn a_narrow_panel_adds_states_from_the_card_menu() {
     h.editor
         .set_layout_prefs(&crate::dock::LayoutPrefs::default());
     crate::dock::reveal(&mut h.editor, crate::dock::Panel::States);
+    h.narrow_bottom_panel(240.0);
     h.editor.selection.object = Some("btn1".to_owned());
     h.editor.enter_edit_state("s1", "btn1", "hover");
     for _ in 0..30 {

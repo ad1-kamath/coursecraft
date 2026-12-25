@@ -136,6 +136,8 @@ fn m52_b03_dock_tab_switch_flushes_dirty_notes_and_question() {
     let mut h = TestHarness::new(question_and_states_course());
     h.editor.ui.properties_tab = PropertiesTab::Slide;
     h.editor.selection.slide = "s1".to_owned();
+    h.editor.ui.dock.enabled = true;
+    h.frame(vec![]);
     h.show_question_panel();
 
     h.editor.ui.properties.slide_notes = "Buffered notes before dock switch".to_owned();

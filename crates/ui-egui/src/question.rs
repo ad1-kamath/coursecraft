@@ -772,7 +772,6 @@ fn question_panel(
     };
     let slide_clone: &Slide = &slide_arc;
 
-    let p = coursecraft_render::palette(ui.ctx());
     let has_question = slide_clone.question.is_some();
     if !has_question {
         show_no_question(editor, ui);

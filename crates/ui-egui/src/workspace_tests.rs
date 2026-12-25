@@ -99,10 +99,25 @@ fn selecting_an_object_or_editing_text_keeps_the_triggers_tab() {
         .course
         .slide(&h.editor.selection.slide)
         .expect("slide");
-    let object = slide.objects.first().expect("an object").id.clone();
-    h.editor.selection.object = Some(object);
+    let object = slide.objects.first().expect("an object").clone();
+    h.editor.selection.object = Some(object.id.clone());
     settle(&mut h);
     assert!(visible(&h, Panel::Triggers), "a selection changes no tab");
+
+    let drawn = h.editor.ui.last_slide_rect.expect("slide drawn");
+    let scale = drawn.width() / h.editor.session.course.slide_size.w as f32;
+    let centre = egui::vec2(
+        object.frame.x + object.frame.w / 2.0,
+        object.frame.y + object.frame.h / 2.0,
+    );
+    h.double_click_at(drawn.min + centre * scale);
+    settle(&mut h);
+    assert!(
+        h.editor.ui.inline_edit.is_some(),
+        "the title is being edited"
+    );
+    assert!(visible(&h, Panel::Triggers), "typing changes no tab");
+    assert_eq!(h.editor.ui.properties_tab, PropertiesTab::Object);
 }
 
 #[test]

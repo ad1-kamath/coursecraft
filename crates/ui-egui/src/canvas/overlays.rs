@@ -117,14 +117,24 @@ fn draw_spacing_guides(
 }
 
 pub(super) fn show_layer_bar(editor: &mut Editor, ui: &mut Ui) {
-    // Without layers there is nothing to switch between: the first one is added from the
-    // Slide Layers panel or the Insert tab. A master never has any.
     let has_layers = editor
         .session
         .course
         .slide(&editor.selection.slide)
         .is_some_and(|slide| !slide.layers.is_empty());
-    if editor.ui.master_view || !has_layers {
+    if editor.ui.master_view {
+        return;
+    }
+    // Without layers there is nothing to switch between: the first one is added from the
+    // Slide Layers panel or the Insert tab. The room stays, so the slide keeps its size and
+    // place from slide to slide and when it gets its first layer.
+    if !has_layers {
+        let fill = coursecraft_render::palette(ui.ctx()).canvas;
+        let (rect, _) = ui.allocate_exact_size(
+            vec2(ui.available_width(), super::LAYER_BAR_MIN_H),
+            egui::Sense::hover(),
+        );
+        ui.painter().rect_filled(rect, 0.0, fill);
         return;
     }
     let p = coursecraft_render::palette(ui.ctx());

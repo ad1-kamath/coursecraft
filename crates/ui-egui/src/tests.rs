@@ -4828,7 +4828,12 @@ fn quiz_question_harness(w: f32, h: f32, ppp: f32) -> TestHarness {
 /// Scroll the Question tab until the painted text `label` is inside its scroll
 /// area, and return where it is.
 pub(crate) fn scroll_question_to_text(harness: &mut TestHarness, label: &str) -> egui::Pos2 {
-    for _ in 0..12 {
+    // From the top, so a row above the current scroll is found too.
+    let inner = harness.editor.ui.question.scroll_inner_rect;
+    for _ in 0..4 {
+        harness.scroll_over(inner.center(), 600.0);
+    }
+    for _ in 0..30 {
         let inner = harness.editor.ui.question.scroll_inner_rect;
         if let Some(pos) = harness.find_text_containing(label)
             && inner.shrink(12.0).contains(pos)
@@ -7615,13 +7620,14 @@ fn switching_question_kind_to_word_bank_shows_the_word_bank_form() {
     assert!(!q.word_bank_reuse);
     scroll_question_to_text(&mut harness, "Sentence");
     scroll_question_to_text(&mut harness, "Insert blank");
-    assert!(harness.find_text("Blank 1: sat").is_some());
-    assert!(harness.find_text("Extra bank words").is_some());
-    assert!(harness.find_text("+ Add word").is_some());
-    assert!(
-        harness.find_text("Shuffled each attempt").is_some(),
-        "bank order note shows"
-    );
+    for row in [
+        "Blank 1: sat",
+        "Extra bank words",
+        "+ Add word",
+        "Shuffled each attempt",
+    ] {
+        scroll_question_to_text(&mut harness, row);
+    }
     scroll_question_to_text(&mut harness, "Words can be reused");
     assert!(harness.find_text("Words can be reused").is_some());
     assert!(harness.find_text("+ Add choice").is_none());
@@ -7697,11 +7703,9 @@ fn freeform_question_shows_the_condition_builder_and_applies_a_change() {
     scroll_question_to_text(&mut harness, "Points");
     assert!(harness.find_text("+ Add choice").is_none());
 
-    let panel = harness.editor.ui.timeline.panel_rect.expect("panel rect");
-    let scroll_pos = egui::pos2(panel.center().x, panel.max.y - 30.0);
-    harness.scroll_over(scroll_pos, -160.0);
-
     scroll_question_to_text(&mut harness, "Compare variable");
+    harness.advance_time(1.0);
+    harness.idle_frame();
     harness.pick_combo("Compare variable", "Not");
     harness.idle_frame();
     harness.idle_frame();

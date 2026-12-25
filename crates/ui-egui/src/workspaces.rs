@@ -138,6 +138,8 @@ pub(crate) fn follow_question(editor: &mut Editor) {
         }
         editor.ui.dock.question.follows = true;
     } else {
+        // The panel goes with the text typed in it.
+        editor.flush_panel_edits();
         dock::set_open_raw(editor, Panel::Question, false);
     }
     if saved {

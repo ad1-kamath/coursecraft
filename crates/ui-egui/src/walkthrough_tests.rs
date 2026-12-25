@@ -1085,21 +1085,13 @@ fn build_quiz_slide(harness: &mut TestHarness) {
     harness.click_at(b_label + vec2(15.0, 0.0));
     harness.idle_frame();
 
-    // Scroll down to reveal attempts and layer combos, a step at a time so the
-    // attempts row stays in view above them.
+    // Scroll down to reveal the feedback layers, a step at a time.
     for _ in 0..10 {
         if harness.find_text("Incorrect layer").is_some() {
             break;
         }
         harness.scroll_over(pos2(600.0, 750.0), -60.0);
     }
-
-    // Attempts: 2
-    let att_pos = harness
-        .find_text("Attempts (0 = unlimited)")
-        .map(|p| p + vec2(100.0, 0.0))
-        .expect("Attempts field");
-    harness.set_field(att_pos, "2");
 
     // Correct layer: Correct (first (None))
     let first_none = harness.find_text("(None)").expect("Correct layer combo");
@@ -1120,6 +1112,10 @@ fn build_quiz_slide(harness: &mut TestHarness) {
         .expect("Incorrect layer item");
     harness.click_at(incorr_item);
     harness.idle_frame();
+
+    // Attempts: 2, below the feedback.
+    let att_pos = crate::tests::scroll_question_to_text(harness, "Attempts") + vec2(100.0, 0.0);
+    harness.set_field(att_pos, "2");
 
     // The submit_question trigger on btn-submit was created with the question.
 }
