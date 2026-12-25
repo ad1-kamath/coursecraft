@@ -92,8 +92,18 @@ From Neon's check of 2026-12-24 (research, not legal advice). All five parts are
 - **Words:** "Slide designs", "Themes", "Colour variants", "Theme pack", "Preview". Not Designer, Design Ideas,
   Live Preview, Quick Styles, Brand Kit or Magic anything. No theme strip with a small box of variants beside it.
 
-**Still unread:** the check worked from summaries of the claims. The owner chose to go ahead on 2026-12-24 because
-DeckCraft, a sister open-source app, ships comparable themes, variants, layouts and theme files. That is not a
-patent clearance; these first claims are still worth reading in full before 0.20.0 is tagged: US12182912B2, US12412320B2, US12333635B2, US12614325B2, US12784303B2,
-US10423713B1, US9032300B2 and US9361280B2. US12412320B2 (recolouring) matters most, because objects here store
-plain colours and s1 replaces the ones that equal a theme colour, as **Recolour the course** already does.
+**First claims read in full on 2026-12-25** (Google Patents; research, not legal advice). Each needs steps M110
+does not have, so the limits above stay as they are:
+
+| Patent | What its first claim needs that M110 leaves out |
+|---|---|
+| US12412320B2 | several recolouring solutions, a score for each, the best one chosen |
+| US12182912B2 | the author gives an element a content role, and an element is added to the new design to fit |
+| US12333635B2 | a new element's colour is picked from the colours of the elements already there |
+| US12614325B2 | elements sorted and grouped by overlap, then arranged |
+| US10423713B1 | a cloud server that offers to push an edit on a slide back to its master |
+| US9032300B2 | templates of shot placeholders filled with video clips |
+| US9361280B2 | a web application showing live previews of the open activity in several themes; keep the web rule above |
+| US12784303B2 | one picture swapped for another across a found set of designs. Not part of M110, but `batch --replace-media` (since 0.1.0) is near this subject: it writes new bytes to one path in the folder it is given |
+
+Only claims of the US patents were read; other countries and pending applications were not checked.
