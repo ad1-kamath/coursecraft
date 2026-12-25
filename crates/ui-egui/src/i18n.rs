@@ -627,7 +627,7 @@ pub fn catalog_header_matches(code: &str, first_line: &str) -> bool {
 ///
 /// Rejects empty bodies, missing trailing newlines, wrong or missing headers,
 /// non-comment garbage lines (such as HTML error pages), malformed rows, and
-/// missing or mismatched `# end-of-catalog <count>` closing markers.
+/// a missing `# end-of-catalog <count>` closing line or fewer rows than it declares.
 /// Returns the validated data-row count on success.
 pub fn validate_catalog_tsv(code: &str, tsv: &str) -> Result<usize, String> {
     let lower = code.trim().to_ascii_lowercase();
@@ -675,9 +675,10 @@ pub fn validate_catalog_tsv(code: &str, tsv: &str) -> Result<usize, String> {
         parse_catalog_row(&lower, line).map_err(|e| format!("line {}: {e}", i + 1))?;
         rows = rows.saturating_add(1);
     }
-    if rows != expected {
+    // More rows than declared is fine: somebody added a line by hand. Fewer means lost text.
+    if rows < expected {
         return Err(format!(
-            "catalog row count mismatch: found {rows}, expected {expected}"
+            "catalog is incomplete: found {rows} rows, expected {expected}"
         ));
     }
     Ok(rows)

@@ -31,7 +31,7 @@
   from `./locales/<code>/coursecraft.tsv` when a language is picked or auto-detected and saved in
   `localStorage`. Generated catalogs start with `# <Language> (<code>) interface catalog for CourseCraft.`
   and end with `# end-of-catalog <count>` followed by a newline. On the web, the loader checks
-  the header, every data row, the trailing newline, and the exact row count in the closing marker;
+  the header, every data row, the trailing newline, and that no fewer rows arrived than the closing marker declares;
   only the response to the newest request is applied. The current language stays shown until the
   new catalog passes those checks. If fetching or parsing fails, the editor stays in the current
   language, shows an English status message, and never persists a language it could not load.

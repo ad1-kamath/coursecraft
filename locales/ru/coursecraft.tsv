@@ -12,11 +12,30 @@
 # consulted or copied; add entries the same way.
 # Reused rows credited to craft-i18n (Apache-2.0): https://github.com/storytold/craft-i18n
 
+	 and 	 и 
+	 ms	 мс
+	 or 	 или 
 	 pt	 пт
+	 pts	 б.
 	 px	 пикс.
+	 s	 с
+	 {id}	 {id}
+	 {n}	 {n}
+	 {word}	 {word}
+	"{family}" is used by text in this course. Removing it leaves that text in Inter. Remove it anyway?	Шрифт «{family}» используется в тексте этого курса. После удаления этот текст переключится на Inter. Всё равно удалить?
+	"{t}"	«{t}»
+	# Safety\n## Welcome\n- Keep exits clear\n- Know the alarm sound\n> Point at the nearest exit.\n## Quiz\n? What do you do when the alarm sounds?\n[x] Leave by the nearest exit\n[ ] Wait for an email	# Безопасность\n## Добро пожаловать\n- Не загромождайте выходы\n- Знайте звук тревоги\n> Укажите на ближайший выход.\n## Тест\n? Что делать при звуке тревоги?\n[x] Выйти через ближайший выход\n[ ] Ждать электронного письма
+	%Course.SlideNumber%	%Course.SlideNumber%
+	%Course.SlideNumber% / %Course.TotalSlides%	%Course.SlideNumber% / %Course.TotalSlides%
+	%name% references are read aloud literally, because speech is made once.	Ссылки вида %name% читаются вслух буквально, так как речь генерируется один раз.
+	%{name}%	%{name}%
 	'normal' is a built-in state name	«normal» — встроенное имя состояния
+	(A) (B) (C)	(A) (B) (C)
+	(I) (II) (III)	(I) (II) (III)
 	(No caption at playhead)	(Нет субтитров на указателе времени)
 	(None)	(Нет)
+	(a) (b) (c)	(a) (b) (c)
+	(i) (ii) (iii)	(i) (ii) (iii)
 	(none)	(нет)
 	+ Add	+ Добавить
 	+ Add answer	+ Добавить ответ
@@ -42,6 +61,12 @@
 	+ New state	+ Новое состояние
 	+ Selected	+ Выбрано
 	+ Visited	+ Посещено
+	+ {n} more LMS problem	+ ещё {n} проблема LMS
+	+ {n} more LMS problems	+ ещё проблем LMS: {n}
+	+ {n} more warning	+ ещё {n} предупреждение
+	+ {n} more warnings	+ ещё предупреждений: {n}
+	+{percent} %	+{percent} %
+	.docx, .txt or .md	.docx, .txt или .md
 	0 outside	0 за пределами
 	0 outside, 0 clipped	0 за пределами, 0 обрезано
 	0 s jumps back immediately	0 с — мгновенный возврат
@@ -51,15 +76,26 @@
 	1 spoke	1 спица
 	1 trigger on this layer needs attention	1 триггер на этом слое требует внимания
 	1 trigger on this slide needs attention	1 триггер на этом слайде требует внимания
+	1 trigger points at objects not on this slide	1 триггер ссылается на объекты, которых нет на этом слайде
 	1 trigger selected	Выбран 1 триггер
 	1 trigger uses "{name}". Deleting this cue also removes that trigger.	1 триггер использует «{name}». Удаление этой метки также удалит этот триггер.
 	1. Action	1. Действие
+	10-point star	10-конечная звезда
+	100%	100%
+	12-point star	12-конечная звезда
+	16-point star	16-конечная звезда
 	16:10 Widescreen (1280 × 800)	16:10 Широкоэкранный (1280 × 800)
+	16:9	16:9
 	16:9 Full HD (1920 × 1080)	16:9 Full HD (1920 × 1080)
+	16:9 HD (1280 × 720)	16:9 HD (1280 × 720)
+	1:1	1:1
 	1:1 Square (1080 × 1080)	1:1 Квадрат (1080 × 1080)
+	1x	1x
 	1× (Standard)	1× (Стандарт)
 	2 attempts	2 попытки
 	2. When	2. Когда
+	24-point star	24-конечная звезда
+	25%	25%
 	2× (High — default)	2× (Высокое — по умолчанию)
 	3 attempts	3 попытки
 	3-D Rotation	Поворот объёмной фигуры
@@ -72,17 +108,30 @@
 	3-D tilt	Наклон 3-D
 	3-D turn	Поворот 3-D
 	3. Conditions (optional)	3. Условия (необязательно)
+	32-point star	32-конечная звезда
 	360° Image	Изображение 360°
 	360° images	изображения 360°
+	4-point star	4-конечная звезда
+	4:3	4:3
 	4:3 Classic (1024 × 768)	4:3 Классический (1024 × 768)
 	4:3 Standard (960 × 720)	4:3 Стандартный (960 × 720)
 	4× (Ultra)	4× (Ультра)
 	5 attempts	5 попыток
+	5-point star	5-конечная звезда
+	50%	50%
+	6-point star	6-конечная звезда
+	7-point star	7-конечная звезда
+	75%	75%
+	8-point star	8-конечная звезда
 	9:16 Portrait (1080 × 1920)	9:16 Вертикальный (1080 × 1920)
 	A PNG or SVG picture, drawn at most 64×64 over the slide. Over a clickable object the hand cursor still shows, unless this slide's cursor is Hidden.	Рисунок PNG или SVG размером не более 64×64 поверх слайда. Над кликабельными объектами по-прежнему показывается курсор-рука, если на слайде курсор не скрыт.
 	A SCORM import is already running.	Импорт SCORM уже выполняется.
+	A balanced Whisper size; rough word times that the helper then sharpens.	Сбалансированная модель Whisper; грубые тайминги слов, которые затем уточняет помощник.
 	A bar or ring bound to a variable.	Полоса или кольцо, связанные с переменной.
+	A bold technical look: near black, one vivid accent, thick bars and square corners.	Смелый технический стиль: почти чёрный фон, один яркий акцент, широкие полосы и прямые углы.
 	A built-in look for the whole table. It replaces the cells' own fills and borders.	Готовый стиль для всей таблицы. Он заменяет собственные заливки и границы ячеек.
+	A calm corporate look: deep blue green, a slim side rail and quiet panels.	Спокойный деловой стиль: глубокий сине-зелёный, узкая боковая полоса и сдержанные панели.
+	A calm look for long courses. 	Спокойное оформление для длинных курсов. 
 	A calm look for short courses.	Спокойный стиль для коротких курсов.
 	A click trigger on a video turns off its built-in click-to-pause. Use Play/pause media to keep it.	Триггер нажатия на видео отключает встроенную паузу по нажатию. Используйте «Воспроизвести / пауза медиа», чтобы сохранить её.
 	A countdown that fires triggers.	Таймер обратного отсчёта, запускающий триггеры.
@@ -99,6 +148,8 @@
 	A draw slide has no question.	У слайда выборки нет вопроса.
 	A failed quiz shows as failed, even after the course was completed.	Если тест не сдан, статус будет «Не пройдено», даже если курс уже завершён.
 	A file is kept as it is when re-encoding would not make it smaller. Resources are never re-encoded.	Файл остаётся без изменений, если перекодирование не уменьшает его размер. Ресурсы не перекодируются.
+	A free, natural-sounding voice that runs on this computer, with no account and no internet once downloaded. It makes audio slower than real time.	Бесплатный естественно звучащий голос, который работает на этом компьютере — без учётной записи и интернета после скачивания. Аудио создаётся медленнее реального времени.
+	A friendly look: cream pages, soft rounded shapes and two warm accents.	Дружелюбный стиль: кремовые страницы, мягкие скруглённые формы и два тёплых акцента.
 	A labelled dot with a short note.	Точка с подписью и короткой заметкой.
 	A lightbox cannot show the slide it is on	Лайтбокс не может показывать слайд, на котором открыт
 	A linked spotlight's holes follow its objects	Вырезы связанного прожектора следуют за его объектами
@@ -111,10 +162,12 @@
 	A panel for long content.	Панель для длинного содержимого.
 	A picture area paired with a text column.	Область рисунка рядом со столбцом текста.
 	A picture is not shown for an answer drawn by an object on the slide. Reset the layout to add one.	Рисунок не показывается для ответа, отображаемого объектом на слайде. Сбросьте макет, чтобы добавить его.
+	A playful look: triangles and slanted fields in three bright colours on white.	Игривый стиль: треугольники и скошенные блоки в трёх ярких цветах на белом фоне.
 	A pre-styled multiple-choice question slide.	Готовый оформленный слайд вопроса с одним вариантом ответа.
 	A random number	Случайное число
 	A short course with tabs, a hotspot and a quiz	Короткий курс со вкладками, активной областью и тестом
 	A slide design points to a missing slide master.	Оформление слайда ссылается на отсутствующий образец слайдов.
+	A sober, compact look for compliance courses: ruled lines and one quiet accent.	Строгий компактный стиль для обязательных курсов: тонкие линии-разделители и один сдержанный акцент.
 	A spotlight has no emphasis effects	Для прожектора нет эффектов выделения
 	A spotlight plays only Appear, Fade, Grow and Shrink	Для прожектора доступны только эффекты «Появление», «Выцветание», «Увеличение» и «Уменьшение»
 	A standalone spotlight uses Change Shape	Для отдельного прожектора используйте «Изменить фигуру»
@@ -127,20 +180,29 @@
 	A vector graphic is moved and resized by its frame	Векторная графика перемещается и масштабируется по своей рамке
 	A whole number, both ends included, picked each time the trigger runs	Целое число, включая обе границы — выбирается при каждом запуске триггера
 	A wrong answer: it is right only when it stays off every target	Неверный вариант: считается правильным, только если не попадает ни на одну цель
+	A) B) C)	A) B) C)
+	A. B. C.	A. B. C.
 	AAC (M4A)	AAC (M4A)
+	AI	AI
 	AI Audio	AI-аудио
 	AI Chat	Чат с AI
 	AI Panel	Панель AI
 	AI Settings…	Настройки AI…
 	AI agent connection is desktop-only	Подключение AI-агента доступно только в настольном приложении
 	AI features	Функции AI
+	AI isn't set up yet. CourseCraft can chat with an AI assistant once an AI is set up in AI settings.	AI пока не настроен. CourseCraft сможет общаться с AI-помощником после настройки в разделе «Настройки AI».
+	AI isn't set up yet. CourseCraft can suggest alt text once an AI is set up in AI settings.	AI пока не настроен. CourseCraft сможет предлагать замещающий текст после настройки в разделе «Настройки AI».
+	AI isn't set up yet. CourseCraft can translate this course once an AI is set up in AI settings.	AI пока не настроен. CourseCraft сможет перевести этот курс после настройки в разделе «Настройки AI».
+	AI isn't set up yet. CourseCraft can turn a document into a course once an AI is set up in AI settings.	AI пока не настроен. CourseCraft сможет превратить документ в курс после настройки в разделе «Настройки AI».
 	AI media generation	Генерация медиа с AI
 	AI provider	AI-провайдер
+	AI settings	Настройки AI
 	AI settings…	Настройки AI…
 	AI sound effects and music	Звуковые эффекты и музыка с AI
 	API key	Ключ API
 	AV1 (MP4)	AV1 (MP4)
 	AV1 files are small but slow to encode	Файлы AV1 компактнее, но кодируются медленнее
+	Aa	Аа
 	About	О программе
 	About CourseCraft	О CourseCraft
 	About how many slides	Примерное число слайдов
@@ -165,6 +227,7 @@
 	Accordion	Аккордеон
 	Act as one button	Работать как одна кнопка
 	Action	Действие
+	Action Buttons	Управляющие кнопки
 	Actions	Действия
 	Activity ID base	Базовый ID активности
 	Add	Добавить
@@ -186,6 +249,7 @@
 	Add a fill to see the glow.	Добавьте заливку, чтобы увидеть свечение.
 	Add a fill to see the shadow.	Добавьте заливку, чтобы увидеть тень.
 	Add a layer to the current slide.	Добавить слой на текущий слайд.
+	Add a layout under the selected master: it draws on top of the master and holds its own placeholders.	Добавить макет в выбранный образец: он отображается поверх образца и имеет собственные заполнители.
 	Add a new, empty slide master.	Добавить новый пустой образец слайдов.
 	Add a picture or a video to the question slide	Добавить рисунок или видео на слайд с вопросом
 	Add a picture or an audio clip to this feedback layer	Добавить рисунок или аудиоклип на этот слой обратной связи
@@ -224,6 +288,7 @@
 	Add guide	Добавить направляющую
 	Add horizontal guide	Добавить горизонтальную направляющую
 	Add hotspot region	Добавить активную область
+	Add its {n} slide template	Добавить {n} шаблон слайда
 	Add its {n} slide templates	Добавить его шаблоны слайдов ({n})
 	Add layer	Добавить слой
 	Add match pair	Добавить пару соответствия
@@ -266,15 +331,20 @@
 	Added {n} states from pictures.	Добавлено состояний из рисунков: {n}.
 	Added {n} states from pictures. Skipped 1 file (reached the {max} state limit).	Добавлено состояний из рисунков: {n}. Пропущен 1 файл (достигнут лимит состояний: {max}).
 	Added {n} states from pictures. Skipped {skipped} files (reached the {max} state limit).	Добавлено состояний из рисунков: {n}. Пропущено файлов: {skipped} (достигнут лимит состояний: {max}).
+	Added {slides} in {scenes}	Добавлено: {slides} ({scenes})
 	Added “{src}”. File operations are not undoable.	Добавлено «{src}». Операции с файлами нельзя отменить.
 	Added “{src}”. {note} File operations are not undoable.	Добавлено «{src}». {note} Операции с файлами нельзя отменить.
+	Adds left/right margins.	Добавляет поля слева и справа.
+	Adds top/bottom margins.	Добавляет поля сверху и снизу.
 	Add…	Добавить…
 	Adjust	Настройка
 	Adjust the horizontal spacing between characters.	Настроить горизонтальный интервал между символами.
 	Adjust the vertical spacing between lines in a paragraph.	Настроить вертикальный интервал между строками абзаца.
 	Advanced	Дополнительно
 	After	После
+	Agent	Агент
 	Agents	Агенты
+	Alert	Предупреждения
 	Align	Выровнять
 	Align Bottom	По нижнему краю
 	Align Icon	Выровнять значок
@@ -302,7 +372,9 @@
 	Align to slide notes	Привязать к заметкам слайда
 	Align to slide text	Привязать к тексту слайда
 	Align top	Выровнять по верху
+	Aligning an exact script gives about 27-41 ms median word-onset error on test narrations.	Привязка по точному тексту даёт медианную ошибку начала слова около 27–41 мс на тестовых озвучках.
 	Alignment	Выравнивание
+	Aligns known words to the audio; downloaded automatically with a Whisper model.	Привязывает известный текст к аудио; скачивается автоматически вместе с моделью Whisper.
 	All	Все
 	All Borders	Все границы
 	All answer choices must have text.	У всех вариантов ответа должен быть текст.
@@ -354,11 +426,13 @@
 	Alt	Alt
 	Alt + Drag	Alt + перетаскивание
 	Alt text	Замещающий текст
+	Alternate process	Альтернативный процесс
 	Always	Всегда
 	Always on for a dialog layer	Всегда включено для слоя-диалога
 	Always shows the object for the whole slide	Всегда показывает объект на протяжении всего слайда
 	Amber	Янтарный
 	An API endpoint	Адрес API
+	An editorial look: serif headings, warm paper, fine rules and wide margins.	Журнальный стиль: заголовки с засечками, тёплая бумага, тонкие линии и широкие поля.
 	An empty slide with no placeholders.	Пустой слайд без заполнителей.
 	An object inside a scrolling panel cannot be linked	Объект внутри панели прокрутки нельзя связать
 	Angle	Угол
@@ -409,6 +483,8 @@
 	Apply to Existing Questions	Применить к существующим вопросам
 	Apply to existing questions	Применить к существующим вопросам
 	Apply transition to all slides	Применить переход ко всем слайдам
+	Apply {count}	Применить ({count})
+	Arc	Дуга
 	Around	Вокруг
 	Arrange	Упорядочить
 	Arrange and Align	Упорядочить и выровнять
@@ -416,6 +492,8 @@
 	Arrange/	Упорядочить/
 	Arrow	Стрелка
 	Arrows	Стрелки
+	Artwork part {n}, drawn for this pack	Элемент оформления {n}, нарисованный для этого набора
+	As one object	Как один объект
 	As:	Как:
 	Ask a question or draft ideas for your slide.	Задайте вопрос или набросайте идеи для слайда.
 	Ask about your course…	Спросите что-нибудь о курсе…
@@ -424,6 +502,7 @@
 	Assess	Оценка
 	Assign (=)	Присвоить (=)
 	Assistant	Помощник
+	At	В
 	At least	Минимум
 	At least one answer is required	Нужен хотя бы один ответ
 	At least one choice is required	Нужен хотя бы один вариант
@@ -444,6 +523,7 @@
 	Audio Options	Параметры аудио
 	Audio Tools	Инструменты аудио
 	Audio Volume	Громкость аудио
+	Audio and Video	Аудио и видео
 	Audio clip…	Аудиоклип…
 	Audio editor	Аудиоредактор
 	Audio edits saved	Правки аудио сохранены
@@ -452,6 +532,7 @@
 	Audio file not found in the media library	Аудиофайл не найден в медиатеке
 	Audio file not found in the media library.	Аудиофайл не найден в медиатеке.
 	Audio from File…	Аудио из файла…
+	Audio is ready ({size} KB).	Аудио готово ({size} КБ).
 	Audio only	Только аудио
 	Audio options…	Параметры аудио…
 	Audio…	Аудио…
@@ -475,7 +556,10 @@
 	Autostart	Автозапуск
 	Available in the desktop app	Доступно в настольном приложении
 	Awards a printable completion certificate.	Выдаёт сертификат о прохождении, который можно распечатать.
+	B	Ж
+	BRIDGE-WARNING	BRIDGE-WARNING
 	Back	Назад
+	Back action button	Кнопка «Назад»
 	Back to course	Вернуться к курсу
 	Back to the slide canvas	Вернуться на холст слайда
 	Back to the slide canvas.	Вернуться на холст слайда.
@@ -498,10 +582,17 @@
 	Base layer objects	Объекты базового слоя
 	Base slide	Базовый слайд
 	Basic	Базовые
+	Basic Shapes	Основные фигуры
+	Basic mock-xapi-token	Basic mock-xapi-token
+	Batch {number} of {total}	Пакет {number} из {total}
 	Becomes a {kind} question.	Станет вопросом типа «{kind}».
 	Before	До
 	Begin	Начало
+	Beginning action button	Кнопка «В начало»
 	Behaviour	Поведение
+	Bent arrow	Изогнутая стрелка
+	Bent line callout	Выноска с ломаной линией
+	Bent-up arrow	Изогнутая стрелка вверх
 	Berry	Ягода
 	Best for drafts. For published courses use a voice you have rights to.	Лучше всего для черновиков. Для опубликованных курсов используйте голос, на который у вас есть права.
 	Between	Между
@@ -512,9 +603,12 @@
 	Black circle	Чёрный круг
 	Black star	Чёрная звезда
 	Blank	Пустой
+	Blank action button	Пустая кнопка
 	Blank {n}: {word}	Пропуск {n}: {word}
 	Blinds	Жалюзи
 	Blink	Мигание
+	Block Arrows	Фигурные стрелки
+	Block arc	Толстая дуга
 	Block clicks on the base layer	Блокировать нажатия на базовом слое
 	Blue	Синий
 	Blur	Размытие
@@ -523,6 +617,7 @@
 	Body text	Основной текст
 	Body text sample	Пример основного текста
 	Bold	Полужирный
+	Book	Книга
 	Boolean	Логический
 	Border diagram	Схема границ
 	Borders	Границы
@@ -530,10 +625,14 @@
 	Bottom Border	Нижняя граница
 	Bottom left	Внизу слева
 	Bottom right	Внизу справа
+	Bounce	Отскок
 	Bounce in	Отскок (вход)
 	Bounce out	Отскок (выход)
+	Box	Прямоугольник
 	Box colour	Цвет подложки
 	Box opacity	Непрозрачность подложки
+	Brace pair	Фигурные скобки
+	Bracket pair	Квадратные скобки
 	Branching Scenario	Разветвлённый сценарий
 	Break the selected group back into individual objects.	Разделить выбранную группу обратно на отдельные объекты.
 	Bright Green	Ярко-зелёный
@@ -574,17 +673,24 @@
 	Button text style is shared by all states	Стиль текста кнопки общий для всех состояний
 	Buttons with the same set name act as radio buttons: choosing one deselects the others.	Кнопки с одинаковым названием набора работают как переключатели: выбор одной снимает выбор с остальных.
 	By choice	По вариантам
+	By letter	По буквам
+	By paragraph	По абзацам
 	By question	По вопросу
 	By slide	По слайдам
 	By {author}	Автор: {author}
 	Bézier	Безье
+	C	C
 	CC	Субт.
+	CC BY 4.0	CC BY 4.0
 	CLI agents are only available in the desktop app.	CLI-агенты доступны только в настольном приложении.
+	CSV	CSV
+	Callouts	Выноски
 	Camera	Камера
 	Camera Zoom	Масштаб камеры
 	Camera access was denied. Allow camera access in your system settings and try again.	Доступ к камере запрещён. Разрешите доступ к камере в системных настройках и попробуйте снова.
 	Camera error: {msg}	Ошибка камеры: {msg}
 	Camera stream error: {msg}	Ошибка видеопотока камеры: {msg}
+	Can	Цилиндр
 	Can't cut the only slide	Нельзя вырезать единственный слайд
 	Cancel	Отмена
 	Cancel download	Отменить скачивание
@@ -646,6 +752,7 @@
 	Change the capitalisation of the selected text.	Изменить регистр выделенного текста.
 	Change the colour of the button icon.	Изменить цвет значка кнопки.
 	Change the colour of the dimmed veil around the spotlight.	Изменить цвет затемнения вокруг прожектора.
+	Change the colour of the selected text.	Изменить цвет выделенного текста.
 	Change the cutout shape of a standalone spotlight.	Изменить форму выреза у отдельного прожектора.
 	Change the order first	Сначала измените порядок
 	Change the reading and flow direction of the text.	Изменить направление чтения и письма.
@@ -664,6 +771,7 @@
 	Chat only — this panel never edits your course. Use Connect an AI Agent… for automated edits.	Только чат — эта панель не меняет ваш курс. Для автоматического редактирования используйте «Подключить AI-агента…».
 	Check "Include technical details" above to preview or share them	Отметьте «Включить технические сведения» выше, чтобы посмотреть или отправить их
 	Check Course	Проверить курс
+	Check circle	Галочка в круге
 	Check contrast	Проверить контрастность
 	Check course	Проверить курс
 	Check for Updates	Проверить обновления
@@ -673,6 +781,12 @@
 	Check spelling	Проверить орфографию
 	Check spelling as you type	Проверять орфографию при вводе
 	Check spelling…	Проверить орфографию…
+	Check that alt text and descriptions say what matters on each slide.	Проверьте, что замещающий текст и описания передают главное на каждом слайде.
+	Check that captions are accurate and include important sounds.	Проверьте, что субтитры точны и включают важные звуки.
+	Check that instructions do not rely on shape or position alone.	Проверьте, что инструкции не опираются только на форму или расположение.
+	Check that nothing relies on colour alone.	Проверьте, что смысл не передаётся только цветом.
+	Check that the reading order makes sense when the slide is read aloud.	Проверьте, что порядок чтения логичен, когда слайд читается вслух.
+	Check that timed content can be paused or extended.	Проверьте, что контент с ограничением по времени можно поставить на паузу или продлить.
 	Check the CLI	Проверить CLI
 	Check the correct answer: this question type is experimental.	Проверьте правильный ответ: этот тип вопроса экспериментальный.
 	Check the spelling of the whole course.	Проверить орфографию во всём курсе.
@@ -685,6 +799,7 @@
 	Checking for updates…	Проверка обновлений…
 	Checking…	Проверка…
 	Checks GitHub each time CourseCraft starts. No personal data is sent.	Проверяет GitHub при каждом запуске CourseCraft. Личные данные не отправляются.
+	Chevron	Шеврон
 	Chiselled	Гранёный
 	Choice	Вариант
 	Choice text	Текст варианта
@@ -695,7 +810,9 @@
 	Choose PDF file…	Выбрать PDF-файл…
 	Choose a .ccraft or course.json file to open.	Выберите файл .ccraft или course.json для открытия.
 	Choose a file…	Выбрать файл…
+	Choose a font family for the selected text.	Выбрать шрифт для выделенного текста.
 	Choose a hotspot image.	Выберите изображение активной области.
+	Choose a model.	Выберите модель.
 	Choose a picture file and add it to the project	Выберите файл рисунка и добавьте его в проект
 	Choose a shape	Выберите фигуру
 	Choose a slide…	Выбрать слайд…
@@ -713,6 +830,7 @@
 	Choose or create heading and body font pairs for this theme.	Выбрать или создать пары шрифтов для заголовков и основного текста темы.
 	Choose or customise the colour palette for this theme.	Выбрать или настроить цветовую палитру для этой темы.
 	Choose or customise the theme colour palette.	Выбрать или настроить цветовую палитру темы.
+	Choose or customise the theme font pair.	Выбрать или настроить пару шрифтов темы.
 	Choose publish compression for this clip, or follow the course setting.	Выбрать сжатие при публикации для этого клипа или использовать настройку курса.
 	Choose start page	Выбрать стартовую страницу
 	Choose the direction or variant for the entrance animation.	Выбрать направление или вариант анимации входа.
@@ -732,12 +850,15 @@
 	Choose whether the video plays automatically or when clicked.	Выбрать, запускается ли видео автоматически или по нажатию.
 	Choose which results slide scores this question.	Выбрать слайд результатов, который учитывает этот вопрос.
 	Choose…	Выбрать…
+	Chord	Хорда
 	Chrome mode	Оформление плеера
 	Circle	Круг
+	Circular arrow	Круговая стрелка
 	Classic	Классический
 	Claude Code	Claude Code
 	Claude Code (your Claude plan)	Claude Code (ваш тариф Claude)
 	Claude Code on this computer, which sends it to Anthropic under your plan	Claude Code на этом компьютере — отправляет данные в Anthropic по вашему тарифу
+	Claude Desktop	Claude Desktop
 	Clear	Очистить
 	Clear Formatting	Очистить форматирование
 	Clear filter	Очистить фильтр
@@ -747,6 +868,7 @@
 	Click a cell to edit its text and fill	Нажмите на ячейку, чтобы изменить её текст и заливку
 	Click an object to copy the animations onto it (Esc to cancel)	Нажмите на объект, чтобы скопировать на него анимации (Esc — отмена)
 	Click an object to copy the format onto it (Esc to cancel)	Нажмите на объект, чтобы перенести на него формат (Esc — отмена)
+	Click for the default size, or drag to draw {tool}	Нажмите для размера по умолчанию или протяните, чтобы нарисовать {tool}
 	Click objects to copy the animations onto them (Esc to cancel)	Нажимайте на объекты, чтобы скопировать на них анимации (Esc — отмена)
 	Click objects to copy the format onto them (Esc to cancel)	Нажимайте на объекты, чтобы перенести на них формат (Esc — отмена)
 	Click on the slide to add a single-line label, or drag to draw a fixed-width text box.	Нажмите на слайд, чтобы добавить однострочную надпись, или протяните для поля фиксированной ширины.
@@ -769,12 +891,14 @@
 	Clipboard	Буфер обмена
 	Clipboard is too large to paste	Содержимое буфера обмена слишком велико для вставки
 	Clipboard text	Текст из буфера обмена
+	Clock	Часовая стрелка
 	Close	Закрыть
 	Close (Esc)	Закрыть (Esc)
 	Close Feedback Layouts	Закрыть макеты обратной связи
 	Close Master View	Закрыть режим образца
 	Close and reopen	Закрыть и открыть снова
 	Close feedback layouts	Закрыть макеты обратной связи
+	Close in	Сужение
 	Close is desktop-only, and needs an open course	Закрытие доступно только в настольном приложении при открытом курсе
 	Close lightbox	Закрыть лайтбокс
 	Close popup	Закрыть окно
@@ -789,12 +913,16 @@
 	Closed Captions	Субтитры
 	Closed captions	Субтитры
 	Closing	Завершение
+	Cloud	Облако
+	Cloud callout	Выноска-облако
 	Cmd	Cmd
 	Code	Код
 	Codec	Кодек
 	Codex	Codex
 	Codex (your ChatGPT plan)	Codex (ваш тариф ChatGPT)
 	Codex on this computer, which sends it to OpenAI under your plan	Codex на этом компьютере — отправляет данные в OpenAI по вашему тарифу
+	Cohere Transcribe 2	Cohere Transcribe 2
+	Cohere Transcribe 2 Nano	Cohere Transcribe 2 Nano
 	Collapse All	Свернуть всё
 	Collapse Properties panel	Свернуть панель «Свойства»
 	Collapse Scenes panel	Свернуть панель «Сцены»
@@ -805,6 +933,7 @@
 	Collapse scene	Свернуть сцену
 	Collapse section	Свернуть раздел
 	Collapse weights for {family}	Свернуть начертания {family}
+	Collate	Сопоставление
 	Color	Цвет
 	Colour	Цвет
 	Colour pulse	Цветовая пульсация
@@ -833,9 +962,11 @@
 	Commercial use: Check Microsoft's terms before publishing	Коммерческое использование: проверьте условия Microsoft перед публикацией
 	Commercial use: Depends on your ElevenLabs plan	Коммерческое использование: зависит от вашего тарифа ElevenLabs
 	Commercial use: Depends on your provider's terms	Коммерческое использование: зависит от условий вашего провайдера
+	Commercial use: No — Apple allows system voices for personal, non-commercial use only	Коммерческое использование: нет — Apple разрешает системные голоса только для личного некоммерческого использования
 	Commercial use: Yes	Коммерческое использование: да
 	Common	Основные
 	Common languages	Популярные языки
+	Communication	Общение
 	Community	Сообщество
 	Compare	Сравнение
 	Compare variable	Сравнить переменную
@@ -843,9 +974,11 @@
 	Complete a sentence by filling blanks from a word bank.	Дополните предложение, вставив слова из списка в пропуски.
 	Complete course	Завершить курс
 	Complete course and Submit results triggers always report to the LMS.	Триггеры «Завершить курс» и «Отправить результаты» всегда передают данные в LMS.
+	Complete course with status {status}	Завершить курс со статусом «{status}»
 	Completed	Завершено
 	Completed / Failed	Завершено / Не пройдено
 	Completed / Incomplete	Завершено / Не завершено
+	CompletedOrPassed	CompletedOrPassed
 	Completion	Завершение
 	Completion triggers are always active	Триггеры завершения активны всегда
 	Compression	Сжатие
@@ -853,10 +986,15 @@
 	Configure AI in Settings first	Сначала настройте AI в настройках
 	Configure an AI provider or local agent connection.	Настроить AI-провайдера или подключение локального агента.
 	Configure playback and volume settings for the selected audio.	Настроить параметры воспроизведения и громкости выбранного аудио.
+	Confirm	Подтвердить
 	Connect	Подключить
 	Connect an AI Agent…	Подключить AI-агента…
 	Connect an AI agent…	Подключить AI-агента…
+	Connected	Подключено
+	Connected to {host}.	Подключено к {host}.
 	Connected.	Подключено.
+	Connected. Restart Claude Desktop to pick it up.	Подключено. Перезапустите Claude Desktop, чтобы изменения вступили в силу.
+	Connected. Restart Cursor to pick it up.	Подключено. Перезапустите Cursor, чтобы изменения вступили в силу.
 	Connector	Соединитель
 	Content	Контент
 	Content height	Высота содержимого
@@ -870,10 +1008,13 @@
 	Convert to custom question	Преобразовать в произвольный вопрос
 	Copied	Скопировано
 	Copied 1 trigger	Скопирован 1 триггер
+	Copied layer	Слой скопирован
 	Copied system info	Сведения о системе скопированы
 	Copied system info. The emulation check is still running: click again in a moment.	Сведения о системе скопированы. Проверка эмуляции ещё идёт — нажмите снова через мгновение.
 	Copied {count} triggers	Скопировано триггеров: {count}
+	Copied {n} layers	Скопировано слоёв: {n}
 	Copied {n} triggers	Скопировано триггеров: {n}
+	Copied {objects}; skipped {skipped}	Скопировано: {objects}; пропущено: {skipped}
 	Copy	Копировать
 	Copy %reference% for text	Скопировать %ссылку% для текста
 	Copy System Info	Копировать сведения о системе
@@ -894,6 +1035,7 @@
 	Copy the selected slides to the clipboard.	Скопировать выбранные слайды в буфер обмена.
 	Copy to clipboard	Копировать в буфер обмена
 	Copyright	Знак авторского права
+	Corner	Уголок
 	Corner Left	Угол влево
 	Corner Right	Угол вправо
 	Corner brackets	Угловые скобки
@@ -930,12 +1072,17 @@
 	Could not sync to narration.	Не удалось синхронизировать с озвучкой.
 	Could not update the selected text.	Не удалось обновить выбранный текст.
 	Couldn't add the audio. Nothing was changed.	Не удалось добавить аудио. Ничего не изменено.
+	Couldn't build the package: {other}	Не удалось собрать пакет: {other}
+	Couldn't create the zip file: {e}	Не удалось создать ZIP-архив: {e}
+	Couldn't download {file_name}: {err}	Не удалось скачать «{file_name}»: {err}
 	Couldn't download {name}: {error}	Не удалось скачать {name}: {error}
 	Couldn't find the media file '{src}' used by object {object}. It may have been moved or deleted.	Не найден медиафайл «{src}», используемый объектом {object}. Возможно, он перемещён или удалён.
 	Couldn't import player settings	Не удалось импортировать настройки плеера
 	Couldn't insert the web object.	Не удалось вставить веб-объект.
 	Couldn't keep a version of this file	Не удалось сохранить версию этого файла
+	Couldn't open {name}: {err}	Не удалось открыть «{name}»: {err}
 	Couldn't paste the image	Не удалось вставить изображение
+	Couldn't prepare the course for publishing: {e}	Не удалось подготовить курс к публикации: {e}
 	Couldn't read {failed}: {list} and {more} more.	Не удалось прочитать {failed}: {list} и ещё {more}.
 	Couldn't read {failed}: {list}.	Не удалось прочитать {failed}: {list}.
 	Couldn't read {name} to replace {src}: {error}	Не удалось прочитать {name} для замены {src}: {error}
@@ -943,9 +1090,11 @@
 	Couldn't read {name}: {error}. Skipped 1 file (reached the {max} state limit).	Не удалось прочитать {name}: {error}. Пропущен 1 файл (достигнут лимит состояний: {max}).
 	Couldn't read {name}: {error}. Skipped {skipped} files (reached the {max} state limit).	Не удалось прочитать {name}: {error}. Пропущено файлов: {skipped} (достигнут лимит состояний: {max}).
 	Couldn't remove the cut parts from '{src}' on {slide}: {reason}. Remove the cuts from that clip or replace its file, then publish again.	Не удалось удалить вырезанные фрагменты из «{src}» на слайде {slide}: {reason}. Уберите вырезы из клипа или замените файл, затем опубликуйте снова.
+	Couldn't save project: {err}	Не удалось сохранить проект: {err}
 	Couldn't save the captions. Nothing was changed.	Не удалось сохранить субтитры. Ничего не изменено.
 	Couldn't update the images. Nothing was changed.	Не удалось обновить изображения. Ничего не изменено.
 	Couldn't write player settings: {error}	Не удалось сохранить настройки плеера: {error}
+	Couldn't write the report: {error}	Не удалось записать отчёт: {error}
 	Count	Количество
 	Course	Курс
 	Course ({n})	Курс ({n})
@@ -955,6 +1104,7 @@
 	Course accent	Акцент курса
 	Course default	По умолчанию для курса
 	Course from Document…	Курс из документа…
+	Course from document	Курс из документа
 	Course from document…	Курс из документа…
 	Course ids: {ids}	ID курсов: {ids}
 	Course image	Изображение курса
@@ -968,6 +1118,7 @@
 	Course setting	Настройка курса
 	Course setting (default)	Настройка курса (по умолчанию)
 	Course settings	Настройки курса
+	Course settings…	Настройки курса…
 	Course start slide	Начальный слайд курса
 	Course test stopped unexpectedly.	Проверка курса неожиданно прервалась.
 	Course text	Текст курса
@@ -975,23 +1126,30 @@
 	Course title cannot be empty.	Название курса не может быть пустым.
 	Course title is too long (4096 bytes maximum). Shorten the title before publishing.	Название курса слишком длинное (максимум 4096 байт). Сократите название перед публикацией.
 	Course validation errors	Ошибки проверки курса
+	CourseCraft	CourseCraft
 	CourseCraft Player	Плеер CourseCraft
 	CourseCraft Player (*.ccplayer.json)	Плеер CourseCraft (*.ccplayer.json)
 	CourseCraft Project (*.ccraft)	Проект CourseCraft (*.ccraft)
 	CourseCraft Project (*.ccraft, *.json)	Проект CourseCraft (*.ccraft, *.json)
+	CourseCraft closed unexpectedly	CourseCraft неожиданно закрылся
 	CourseCraft closed unexpectedly last time. Report it?	В прошлый раз CourseCraft закрылся неожиданно. Отправить отчёт?
 	CourseCraft could not read your saved settings, so it kept what it could and set the rest to their defaults. Automation is turned off.	CourseCraft не удалось прочитать сохранённые настройки — сохранено всё, что удалось восстановить, остальное сброшено по умолчанию. Автоматизация выключена.
 	CourseCraft could not read your saved settings, so it kept what it could and set the rest to their defaults. Automation is turned off. The damaged file was kept as {path}.	CourseCraft не удалось прочитать сохранённые настройки — сохранено всё, что удалось восстановить, остальное сброшено по умолчанию. Автоматизация выключена. Повреждённый файл сохранён как {path}.
 	CourseCraft could not use this theme pack. Nothing was changed.	CourseCraft не удалось применить этот набор тем. Ничего не изменено.
+	CourseCraft fills the exported XLIFF for you. Nothing changes until Apply, and Apply is the normal translation import.	CourseCraft заполняет экспортированный XLIFF за вас. Ничего не изменится, пока вы не нажмёте «Применить» — кнопка запускает обычный импорт перевода.
 	CourseCraft included the full {family} font because it could not create a subset.	CourseCraft включил полный шрифт {family}, так как не удалось создать подмножество символов.
 	CourseCraft included the full {family} font to preserve text shaping.	CourseCraft включил полный шрифт {family}, чтобы сохранить правильное отображение текста.
 	CourseCraft objects	Объекты CourseCraft
 	CourseCraft on GitHub	CourseCraft на GitHub
+	CourseCraft sends each image with a little of its slide's text, then shows the suggestion here. Nothing changes until Apply.	CourseCraft отправляет каждое изображение с небольшим фрагментом текста слайда и показывает вариант здесь. Ничего не изменится, пока вы не нажмёте «Применить».
+	CourseCraft sends the file as it is and turns the answer into WebVTT captions. Nothing changes until you use them.	CourseCraft отправляет файл как есть и превращает ответ в субтитры WebVTT. Ничего не изменится, пока вы их не примените.
 	CourseCraft slides	Слайды CourseCraft
 	CourseCraft uses your plan through this app. Nothing is sent until you ask.	CourseCraft использует ваш тариф через это приложение. Ничего не отправляется без вашего запроса.
+	Cover	Наплыв
 	Cover band	Обложка с полосой
 	Cover block	Обложка с блоком
 	Cover image	Обложка
+	Cover, our way	Обложка по-своему
 	Create	Создать
 	Create New Theme Fonts	Создание шрифтов темы
 	Create New Theme Fonts…	Создать новые шрифты темы…
@@ -1014,12 +1172,16 @@
 	Crop size	Размер обрезки
 	Crop to fit	Обрезать по рамке
 	Crop top	Обрезка сверху
+	Crops left/right edges.	Обрезает левый и правый края.
+	Crops top/bottom edges.	Обрезает верхний и нижний края.
+	Cross circle	Крестик в круге
 	Cross mark	Крестик
 	Crosshair	Перекрестие
 	Ctrl	Ctrl
 	Ctrl + Drag	Ctrl + перетаскивание
 	Ctrl-click the objects to light up, then press: the spotlight gets a hole for each.	Удерживая Ctrl, выберите объекты, которые нужно подсветить, затем нажмите кнопку: прожектор сделает вырез для каждого.
 	Ctrl-click the objects to link as well as the spotlight	Удерживая Ctrl, выберите прожектор и объекты, которые нужно связать
+	Cube	Куб
 	Cue	Метка времени
 	Cue cannot be empty	Метка не может быть пустой
 	Cue name	Название метки
@@ -1032,10 +1194,18 @@
 	Cue: {name} ({ms} ms)	Метка: {name} ({ms} мс)
 	Cues	Метки времени
 	Currency sign	Знак валюты
+	Current size (no change).	Текущий размер (без изменений).
+	Cursor	Cursor
 	Cursor picture	Рисунок курсора
 	Curve	Кривая
 	Curved	Изогнутая
 	Curved connector	Изогнутый соединитель
+	Curved down arrow	Закруглённая стрелка вниз
+	Curved left arrow	Закруглённая стрелка влево
+	Curved ribbon down	Изогнутая лента вниз
+	Curved ribbon up	Изогнутая лента вверх
+	Curved right arrow	Закруглённая стрелка вправо
+	Curved up arrow	Закруглённая стрелка вверх
 	Custom	Свой
 	Custom interactive question graded by slide triggers.	Произвольный интерактивный вопрос, оцениваемый триггерами слайда.
 	Custom question (graded by a condition)	Произвольный вопрос (оценивается по условию)
@@ -1046,10 +1216,13 @@
 	Cut the picture to a shape.	Обрезать рисунок по фигуре.
 	Cut the selected objects or text to the clipboard.	Вырезать выбранные объекты или текст в буфер обмена.
 	Cut the selected slides to the clipboard.	Вырезать выбранные слайды в буфер обмена.
+	Cut {objects}; skipped {skipped}	Вырезано: {objects}; пропущено: {skipped}
 	Dagger	Типографский крестик
 	Damaged	Повреждено
 	Damaged: {reason}	Повреждён: {reason}
 	Dark	Тёмная
+	Dark 1	Тёмный 1
+	Dark 2	Тёмный 2
 	Darken	Затемнение
 	Darkens and back	Затемняется и возвращается
 	Dash	Штрих
@@ -1059,7 +1232,9 @@
 	Dashed	Штриховая
 	Dashed border	Штриховая рамка
 	Dashes	Штрихи
+	Decagon	Десятиугольник
 	Decimal	По разделителю
+	Decision	Решение
 	Decision point, two outcomes and debrief	Точка выбора, два исхода и разбор
 	Decorative	Декоративный
 	Decrease	Уменьшить
@@ -1069,6 +1244,7 @@
 	Decrease the indentation level of the selected paragraphs.	Уменьшить уровень отступа выбранных абзацев.
 	Deep	Глубокий
 	Deep Round	Глубокое скругление
+	DeepSeek	DeepSeek
 	Default	По умолчанию
 	Default (arrow)	По умолчанию (стрелка)
 	Default shape	Фигура по умолчанию
@@ -1076,6 +1252,7 @@
 	Definition	Определение
 	Degree	Градус
 	Del	Del
+	Delay	Задержка
 	Delete	Удалить
 	Delete Captions	Удалить субтитры
 	Delete Column	Удалить столбец
@@ -1086,6 +1263,7 @@
 	Delete cue point	Удалить метку времени
 	Delete cue?	Удалить метку?
 	Delete extra	Удалить лишнее
+	Delete files	Удалить файлы
 	Delete is only available for files nothing uses	Удалять можно только файлы, которые нигде не используются
 	Delete layer	Удалить слой
 	Delete master	Удалить образец
@@ -1106,9 +1284,13 @@
 	Delete text style	Удалить стиль текста
 	Delete the Kokoro voice files (≈330 MB)?	Удалить файлы голоса Kokoro (≈330 МБ)?
 	Delete the downloaded model files?	Удалить скачанные файлы модели?
+	Delete the master "{title}"? {slides} use it and will draw with no master.	Удалить образец «{title}»? Он применён ({slides}). После удаления содержимое будет отображаться без образца.
+	Delete the scene "{title}"?	Удалить сцену «{title}»?
+	Delete the scene "{title}"? {slides} will be deleted.	Удалить сцену «{title}»? Будет удалено: {slides}.
 	Delete the selected column from the table.	Удалить выбранный столбец из таблицы.
 	Delete the selected master or layout.	Удалить выбранный образец или макет.
 	Delete the selected row from the table.	Удалить выбранную строку из таблицы.
+	Delete the version from {when}	Удалить версию от {when}
 	Delete theme pack	Удалить набор тем
 	Delete this comment?	Удалить этот комментарий?
 	Delete this version? It is removed from the version history and cannot be restored.	Удалить эту версию? Она исчезнет из истории версий и не сможет быть восстановлена.
@@ -1119,9 +1301,11 @@
 	Delete unused masters ({count})	Удалить неиспользуемые образцы ({count})
 	Delete variable	Удалить переменную
 	Delete version	Удалить версию
+	Delete {n} file? This cannot be undone.	Удалить {n} файл? Это действие нельзя отменить.
 	Delete {n} files? This cannot be undone.	Удалить файлы ({n})? Это действие нельзя отменить.
 	Delete “{name}” from your theme packs? The file is removed. Courses that use this look keep it.	Удалить «{name}» из ваших наборов тем? Файл будет удалён. В курсах, которые уже используют это оформление, оно сохранится.
 	Deleted template from My library.	Шаблон удалён из «Моей библиотеки».
+	Deleted {n} file. File operations are not undoable.	Удалён {n} файл. Операции с файлами нельзя отменить.
 	Deleted {n} files. File operations are not undoable.	Удалено файлов: {n}. Операции с файлами нельзя отменить.
 	Depth	Глубина
 	Describe how to rewrite the text…	Опишите, как переписать текст…
@@ -1133,6 +1317,10 @@
 	Designs	Оформление
 	Designs in this course	Варианты оформления в этом курсе
 	Desktop	Компьютер
+	Device	Устройства
+	Diagonal line down	Диагональная линия вниз
+	Diagonal line up	Диагональная линия вверх
+	Diagonal stripe	Диагональная полоса
 	Dial	Регулятор
 	Dialog	Диалоговое окно
 	Dialog description	Описание окна
@@ -1143,6 +1331,7 @@
 	Dim other objects	Затемнить другие объекты
 	Dim the slide around the selected objects, or draw a spotlight shape.	Затемнить слайд вокруг выбранных объектов или нарисовать фигуру прожектора.
 	Dimensions	Размеры
+	Direct access	Прямой доступ
 	DirectX 12	DirectX 12
 	Direction	Направление
 	Disable	Выключить
@@ -1154,6 +1343,7 @@
 	Display	Отображение
 	Display and scoring	Отображение и оценка
 	Displays quiz score, pass/fail status, and review controls.	Показывает баллы теста, статус прохождения и кнопки просмотра ответов.
+	Dissolve	Растворение
 	Dissolve in	Растворение (вход)
 	Dissolve out	Растворение (выход)
 	Distance	Расстояние
@@ -1164,34 +1354,49 @@
 	Distribute objects	Распределить объекты
 	Distribute rows	Выровнять высоту строк
 	Distribute vertically	Распределить по вертикали
+	Divide	Разделить
 	Divide (/)	Разделить (/)
 	Division	Деление
+	Do a real screen reader and keyboard pass before publishing.	Перед публикацией проверьте курс с реальным скринридером и с клавиатуры.
 	Docked Panels	Открепляемые панели
 	Docked panels	Открепляемые панели
+	Document	Документ
+	Document action button	Кнопка «Документ»
 	Documents	Документы
 	Documents (*.docx, *.txt, *.md)	Документы (*.docx, *.txt, *.md)
+	Dodecagon	Двенадцатиугольник
 	Don't Save	Не сохранять
 	Don't ask again	Больше не спрашивать
 	Done	Готово
 	Done editing	Завершить правку
+	Donut	Кольцо
 	Dot	Точка
 	Dotted	Пунктирная
 	Double	Двойной
 	Double dagger	Двойной крестик
 	Double line	Двойная линия
+	Double line arrow	Двусторонняя стрелка-линия
 	Double low-9 quote	Нижняя двойная кавычка
+	Double vertical line arrow	Вертикальная двусторонняя стрелка
+	Double wave	Двойная волна
+	Double-bent line callout	Выноска с двойным изгибом
 	Down arrow	Стрелка вниз
+	Down arrow callout	Выноска со стрелкой вниз
+	Down line arrow	Стрелка-линия вниз
 	Download	Скачать
 	Download Kokoro voice (≈330 MB)	Скачать голос Kokoro (≈330 МБ)
 	Download a model once; transcription then runs offline on this computer.	Скачайте модель один раз — дальше расшифровка работает офлайн на этом компьютере.
+	Download cancelled.	Скачивание отменено.
 	Download file	Скачать файл
 	Download the Kokoro voice first.	Сначала скачайте голос Kokoro.
 	Download the word-timing helper (wav2vec2) below to use this model.	Скачайте помощник тайминга слов (wav2vec2) ниже, чтобы использовать эту модель.
 	Download the word-timing helper first (Preferences › Transcription)	Сначала скачайте помощник тайминга слов («Настройки › Расшифровка речи»)
 	Download the word-timing helper first.	Сначала скачайте помощник тайминга слов.
 	Download {name}	Скачать {name}
+	Downloaded {file_name}	Скачано: {file_name}
 	Downloaded {name}	Скачано: {name}
 	Downloading…	Скачивание…
+	Downloads once from huggingface.co and is kept on this computer. Nothing is sent except the request for the files.	Скачивается один раз с huggingface.co и хранится на этом компьютере. Кроме запроса на скачивание файлов, ничего не отправляется.
 	Drafting question…	Создание черновика вопроса…
 	Drafting quiz…	Создание черновика теста…
 	Drafting text…	Создание текста…
@@ -1244,6 +1449,9 @@
 	Each save keeps the file it replaced. 0 turns versions off.	При каждом сохранении остаётся копия прежнего файла. 0 отключает хранение версий.
 	Each save keeps the file it replaced. Open as copy never changes your project.	Каждое сохранение оставляет заменённый файл. «Открыть как копию» не меняет ваш проект.
 	Each variant needs its own name	У каждого варианта должно быть своё название
+	Ease in	Плавное начало
+	Ease in and out	Плавное начало и завершение
+	Ease out	Плавное завершение
 	Easing	Плавность
 	Edit	Редактирование
 	Edit Layout	Изменить макет
@@ -1273,15 +1481,19 @@
 	Edit video…	Редактировать видео…
 	Edit/	Правка/
 	Editing state “{state}” of {object}	Редактирование состояния «{state}» объекта {object}
+	Editor	Редактор
 	Editor view settings	Настройки вида редактора
 	Edit…	Изменить…
 	Effect	Эффект
 	Effect Options	Параметры эффекта
 	Effect log	Журнал эффектов
+	Effect log (F2)	Журнал эффектов (F2)
 	Effect log / Variables / Why? / LMS / Full screen	Журнал эффектов / Переменные / Почему? / LMS / Полный экран
 	Effects	Эффекты
+	Elastic	Пружина
 	Elbow	Ломаная
 	Elbow connector	Ломаный соединитель
+	ElevenLabs	ElevenLabs
 	Ellipse	Эллипс
 	Ellipsis	Многоточие
 	Em dash	Длинное тире
@@ -1289,10 +1501,12 @@
 	Embed a font file in the course.	Встроить файл шрифта в курс.
 	Embed a web page or a video from a website.	Встроить веб-страницу или видео с сайта.
 	Embed an online video using a web address.	Встроить онлайн-видео по веб-адресу.
+	Embedded fonts: {fonts}.	Встроенные шрифты: {fonts}.
 	Ember	Угли
 	Emphasis	Выделение
 	Emphasis Animations	Анимации выделения
 	Emphasize	Выделить
+	Emphasize {object} with {effect}	Выделить «{object}» эффектом «{effect}»
 	En dash	Короткое тире
 	Enable	Включить
 	Enable condition	Включить условие
@@ -1300,6 +1514,7 @@
 	Enabled	Включено
 	End	Конец
 	End (ms)	Конец (мс)
+	End action button	Кнопка «В конец»
 	End angle	Конечный угол
 	End empty = to the end of the file	Если «Конец» пусто — до конца файла
 	End here	Закончить здесь
@@ -1323,19 +1538,24 @@
 	Enter search text with at least one match	Введите текст поиска хотя бы с одним совпадением
 	Enter some text before inserting.	Введите текст перед вставкой.
 	Enter some text before replacing.	Введите текст перед заменой.
+	Enter the endpoint's base URL.	Введите базовый адрес API.
 	Enter your ElevenLabs API key.	Введите ваш ключ API ElevenLabs.
 	Entire course	Весь курс
 	Entrance	Вход
 	Entrance Animations	Анимации входа
 	Entrance animation	Анимация входа
 	Entry	Запись
+	Equal	Равно
 	Equal to	Равно
 	Equals	Равно
+	Equation Shapes	Знаки формул
 	Error	Ошибка
+	Error history	Журнал ошибок
 	Esc	Esc
 	Escape	Escape
 	Essay	Эссе
 	Euro	Евро
+	Event	Событие
 	Every file is used	Все файлы используются
 	Every file is used.	Все файлы используются.
 	Every object on the slide is already a drag item or a drop target	Каждый объект на слайде уже является перетаскиваемым элементом или целевой областью
@@ -1366,8 +1586,11 @@
 	Expand scene	Развернуть сцену
 	Expand section	Развернуть раздел
 	Expand weights for {family}	Развернуть начертания {family}
+	Expected slide '{expected_slide}', got '{restored_slide}' (variables match: {variables_match}, answers match: {answers_match}).	Ожидался слайд «{expected_slide}», получен «{restored_slide}» (переменные совпадают: {variables_match}, ответы совпадают: {answers_match}).
 	Explore an example	Посмотреть пример
 	Explore built-in sample courses	Изучить встроенные примеры курсов
+	Explosion 1	Взрыв 1
+	Explosion 2	Взрыв 2
 	Export	Экспорт
 	Export Audio	Экспорт аудио
 	Export Captions	Экспорт субтитров
@@ -1383,15 +1606,24 @@
 	Export review comments	Экспорт комментариев проверки
 	Export translation	Экспорт перевода
 	Export video	Экспорт видео
+	Exporting video: slide {current} of {total}	Экспорт видео: слайд {current} из {total}
 	Export…	Экспортировать…
 	Extra Bold	Сверхжирный
 	Extra Light	Сверхтонкий
 	Extra bank words	Лишние слова в банке
 	Extra targets that no item belongs on (optional):	Лишние целевые области без элементов (необязательно):
+	Extract	Извлечение
 	Eyedropper	Пипетка
+	Eyedropper ({label})	Пипетка ({label})
+	F12	F12
+	F2	F2
+	F2 / F3 / F4 / F6 / F11	F2 / F3 / F4 / F6 / F11
+	F7	F7
 	FS	Экран
+	Fade	Выцветание
 	Fade in	Нарастание
 	Fade out	Затухание
+	Fade through black	Через чёрный
 	Faded	Выцветший
 	Fades halfway and back	Наполовину бледнеет и возвращается
 	Fail	Не пройдено
@@ -1399,11 +1631,18 @@
 	Failed to import SCORM package: {error}	Не удалось импортировать пакет SCORM: {error}
 	Failed to read SCORM package: {error}	Не удалось прочитать пакет SCORM: {error}
 	Failed to read player preset: {error}	Не удалось прочитать пресет плеера: {error}
+	Failed to read the questions file: {error}	Не удалось прочитать файл с вопросами: {error}
+	Failed to read translation: {error}	Не удалось прочитать перевод: {error}
+	Failed to save image: {error}	Не удалось сохранить изображение: {error}
+	Failed to save {file_name}: {error}	Не удалось сохранить «{file_name}»: {error}
 	Failed to save {name}: {error}	Не удалось сохранить {name}: {error}
 	Failed to start SCORM import: {error}	Не удалось запустить импорт SCORM: {error}
 	Failed to start the save: {error}	Не удалось начать сохранение: {error}
+	Failed to write translation: {error}	Не удалось записать перевод: {error}
 	Faint reflection	Лёгкое отражение
 	False	Ложь
+	Fast native timing at a moderate download size.	Быстрые встроенные тайминги при умеренном размере загрузки.
+	Fastest Whisper; rough word times that the helper then sharpens.	Самая быстрая модель Whisper; грубые тайминги слов, которые затем уточняет помощник.
 	Feature tour	Обзор возможностей
 	Feedback	Обратная связь
 	Feedback Layouts	Макеты обратной связи
@@ -1451,6 +1690,7 @@
 	Find	Найти
 	Find / Replace	Найти / Заменить
 	Find and replace	Найти и заменить
+	Find and replace…	Найти и заменить…
 	Find text in the course and replace it.	Найти текст в курсе и заменить его.
 	Finish the inline suggestion first	Сначала завершите текущее предложение
 	Finishing video…	Завершение видео…
@@ -1475,6 +1715,7 @@
 	Fix validation problems before testing	Исправьте найденные ошибки перед проверкой
 	Fixed	Исправлено
 	Fixed side menu	Закреплённое боковое меню
+	Flag	Флаг
 	Flashes off and on	Мигает (исчезает и появляется)
 	Flip	Отразить
 	Flip H	Отразить Г
@@ -1493,12 +1734,14 @@
 	Float out	Уплывание
 	Florin	Флорин
 	Flow arrows	Стрелки переходов
+	Flowchart	Блок-схема
 	Fly in	Вылет
 	Fly out	Вылет за край
 	Focus Order	Порядок фокуса
 	Focus Order closed because the slide changed	Окно «Порядок фокуса» закрыто, так как слайд изменился
 	Focus a bullet row first	Сначала выберите строку пункта
 	Focus order	Порядок фокуса
+	Folded corner	Загнутый угол
 	Folder	Папка
 	Follow label colour	Как цвет подписи
 	Font	Шрифт
@@ -1507,6 +1750,7 @@
 	Font name	Название шрифта
 	Font size	Размер шрифта
 	Font {name}	Шрифт {name}
+	Font “{name}”, whose file is missing	Шрифт «{name}» (файл отсутствует)
 	Fonts	Шрифты
 	Fonts (*.ttf, *.otf)	Шрифты (*.ttf, *.otf)
 	Fonts added: {fonts}	Добавлены шрифты: {fonts}
@@ -1524,6 +1768,9 @@
 	Format table cells	Форматировать ячейки таблицы
 	Format the first row as a header.	Оформить первую строку как заголовок.
 	Formatting:	Форматирование:
+	Forward action button	Кнопка «Вперёд»
+	Found {n} cue.	Найдена {n} реплика.
+	Found {n} cues.	Найдено реплик: {n}.
 	Four steps	Четыре шага
 	Four steps joined to buttons by a variable.	Четыре шага, связанные с кнопками через переменную.
 	Frame	Рамка
@@ -1542,6 +1789,8 @@
 	Full picture	Рисунок во весь слайд
 	Gallery mat	Паспарту
 	Gap	Отступ
+	Gear	Шестерёнка
+	Gemini CLI	Gemini CLI
 	General	Общие
 	Generate	Создать
 	Generate a course outline from a document.	Создать структуру курса из документа.
@@ -1553,6 +1802,7 @@
 	Generate a summary slide from the course content.	Создать слайд со сводкой по содержимому курса.
 	Generate and insert an image with AI.	Создать и вставить изображение с помощью AI.
 	Generate background music with AI.	Создать фоновую музыку с помощью AI.
+	Generate captions	Создать субтитры
 	Generate new slide text with AI and insert it.	Создать новый текст слайда с AI и вставить его.
 	Generate outline	Создать структуру
 	Generate question with AI	Создать вопрос с AI
@@ -1565,6 +1815,7 @@
 	Generate text first	Сначала создайте текст
 	Generate…	Создать…
 	Generating summary…	Создание сводки…
+	Generating…	Создание…
 	Get a key	Получить ключ
 	Give every column the same width.	Задать одинаковую ширину для всех столбцов.
 	Give every row the same height.	Задать одинаковую высоту для всех строк.
@@ -1581,8 +1832,10 @@
 	Go to palette	Перейти к палитре
 	Go to slide "{title}" — {reason}	Перейти к слайду «{title}» — {reason}
 	Go to this comment	Перейти к этому комментарию
+	Good text accuracy; sharpened word times land near 45 ms median error on test narrations.	Хорошая точность текста; после уточнения медианная ошибка таймингов слов около 45 мс на тестовых озвучках.
 	Got it	Понятно
 	Graded	Оцениваемые
+	Graduation cap	Академическая шапочка
 	Graphics	Графика
 	Greater than	Больше
 	Greater than or equal to	Больше или равно
@@ -1593,10 +1846,13 @@
 	Grid	Сетка
 	Grid and Guides	Сетка и направляющие
 	Group	Сгруппировать
+	Group ({member_count})	Группа ({member_count})
 	Group animation	Анимация группы
+	Group by	Группировка
 	Group by event	Группировать по событию
 	Group by object	Группировать по объекту
 	Group name	Имя группы
+	Group of {n} object	Группа из {n} объекта
 	Group of {n} objects	Группа из {n} объектов
 	Group the report by slide instead of by issue	Группировать отчёт по слайдам, а не по проблемам
 	Group the selected objects into a single movable unit.	Объединить выбранные объекты в одну группу.
@@ -1608,18 +1864,26 @@
 	Grows by a quarter and back	Увеличивается на четверть и возвращается
 	Guide	Руководство
 	Guides	Направляющие
+	H	В
+	H 	В 
 	H.264 (MP4)	H.264 (MP4)
 	HTML (*.html, *.htm)	HTML (*.html, *.htm)
 	HTML files, PDFs, and folders can be added in the desktop editor.	Файлы HTML, PDF и папки можно добавлять в настольном редакторе.
+	Half frame	Полурамка
 	Half reflection	Половинное отражение
 	Half reflection, apart	Половинное отражение с отступом
 	Hand	Рука
 	Handle size	Размер ручки
 	Harbour	Harbour
 	Hard	Жёсткий
+	Hardware	Оборудование
 	Header Row	Строка заголовка
 	Header row	Строка заголовка
 	Heading	Заголовок
+	Heading 1	Заголовок 1
+	Heading 2	Заголовок 2
+	Heading 3	Заголовок 3
+	Heading 4	Заголовок 4
 	Heading font	Шрифт заголовков
 	Headings	Заголовки
 	Healthy Habits at Work	Полезные привычки на работе
@@ -1627,6 +1891,8 @@
 	Heartbeat	Сердцебиение
 	Height	Высота
 	Help	Справка
+	Help action button	Кнопка «Справка»
+	Heptagon	Семиугольник
 	Hexagon	Шестиугольник
 	Hidden	Скрытый
 	Hidden is built in — choose it in Initial or a trigger	«Скрыто» — встроенное состояние: выберите его в «Начальном» или в триггере
@@ -1637,6 +1903,7 @@
 	Hide background graphics	Скрыть фоновые рисунки
 	Hide group (editor and player)	Скрыть группу (в редакторе и плеере)
 	Hide layer	Скрыть слой
+	Hide layer {layer}	Скрыть слой «{layer}»
 	Hide master background graphics on this layout.	Скрыть фоновые рисунки образца на этом макете.
 	Hide object in editor	Скрыть объект в редакторе
 	Hide objects inherited from the slide master on this slide.	Скрыть на этом слайде объекты, унаследованные от образца слайдов.
@@ -1646,25 +1913,44 @@
 	Hide slide from navigation	Скрыть слайд из навигации
 	Hide this layer	Скрыть этот слой
 	Hide while this layer shows	Скрыть, пока показан этот слой
+	Hide {layer}	Скрыть {layer}
 	High	Высокое
 	Highlight	Выделение цветом
 	Highlight colours	Цвета выделения
 	History	История
+	History…	История…
 	Hole	Вырез
 	Home	Главная
+	Home action button	Кнопка «Домой»
 	Hops up and lands	Подпрыгивает и приземляется
 	Horiz	Гориз.
 	Horizontal	Горизонтально
+	Horizontal line	Горизонтальная линия
+	Horizontal scroll	Горизонтальный свиток
 	Hotspot	Активная область
 	Hotspot image	Изображение активной области
 	Hotspot reveal	Активные области
 	How captions look by default. Learners can still make them larger from the Aa button in the player.	Как субтитры выглядят по умолчанию. Учащиеся всё равно могут увеличить их кнопкой Aa в плеере.
+	How many of the course's slides the learner has viewed.	Сколько слайдов курса просмотрел учащийся.
+	How many of the current scene's slides the learner has viewed.	Сколько слайдов текущей сцены просмотрел учащийся.
+	How many of the menu's slides the learner has viewed.	Сколько слайдов из меню просмотрел учащийся.
+	How many scenes the course has.	Сколько сцен в курсе.
+	How many scenes the learner has visited.	Сколько сцен посетил учащийся.
+	How many slides the course plays.	Сколько слайдов воспроизводится в курсе.
+	How many slides the current scene plays.	Сколько слайдов воспроизводится в текущей сцене.
+	How many slides the menu lists.	Сколько слайдов указано в меню.
+	How many times the learner has submitted the quiz this session.	Сколько раз учащийся отправлял тест за эту сессию.
+	How many times the question on the current slide has been submitted.	Сколько раз отправлялся ответ на вопрос на текущем слайде.
 	How many triggers, conditions, objects and %references% in text use it	Сколько триггеров, условий, объектов и %ссылок% в тексте её используют
 	How the selected objects come in.	Как появляются выбранные объекты.
 	How the selected objects go out.	Как исчезают выбранные объекты.
 	How this slide comes in.	Как появляется этот слайд.
 	How to install	Как установить
 	Hyperlink	Гиперссылка
+	I	К
+	I) II) III)	I) II) III)
+	I. II. III.	I. II. III.
+	ID	ID
 	Icon	Значок
 	Icon Bullet	Значок-маркер
 	Icon Colour	Цвет значка
@@ -1681,6 +1967,7 @@
 	Illustrations	Иллюстрации
 	Image	Изображение
 	Image shape	Форма изображения
+	Image {number} of {total}	Изображение {number} из {total}
 	Images	Изображения
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)	Изображения (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)	Изображения (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)
@@ -1697,16 +1984,19 @@
 	Import player settings	Импорт настроек плеера
 	Import questions from CSV	Импорт вопросов из CSV
 	Import quiz questions from a CSV spreadsheet.	Импортировать вопросы теста из таблицы CSV.
+	Import report	Отчёт об импорте
 	Import review comments	Импорт комментариев проверки
 	Import slides from a PowerPoint presentation.	Импортировать слайды из презентации PowerPoint.
 	Import slides, questions, or packages from another source.	Импортировать слайды, вопросы или пакеты из другого источника.
 	Import translation	Импорт перевода
+	Import/	Импорт/
 	Imported player settings (player, theme, labels)	Настройки плеера импортированы (плеер, тема, подписи)
 	Imported player settings; skipped: {items}	Настройки плеера импортированы; пропущено: {items}
 	Importing SCORM package…	Импорт пакета SCORM…
 	Import…	Импорт…
-	Improve this translation	Улучшить этот перевод
-	Improve this translation, opens on GitHub	Улучшить этот перевод, откроется на GitHub
+	Improve this translation	Улучшить перевод
+	Improve this translation, opens on GitHub	Улучшить перевод, откроется на GitHub
+	In	Внутрь
 	In my theme packs	В моих наборах тем
 	In new window	В новом окне
 	In or out	Внутрь или наружу
@@ -1730,6 +2020,8 @@
 	Increase the indentation level of the selected paragraphs.	Увеличить уровень отступа выбранных абзацев.
 	Indent	Отступ
 	Info	Информация
+	Info circle	Информация в круге
+	Information action button	Кнопка «Информация»
 	Initial	Начальное
 	Initial state	Начальное состояние
 	Initial text	Начальный текст
@@ -1740,6 +2032,7 @@
 	Inner width	Внутренняя толщина
 	Input	Ввод
 	Input controls bound to variables on “{name}”	Элементы ввода, связанные с переменными, на «{name}»
+	Input or output	Ввод или вывод
 	Insert	Вставка
 	Insert Above	Вставить сверху
 	Insert Audio	Вставить аудио
@@ -1801,6 +2094,7 @@
 	Insert dynamic tokens showing the current slide and total count.	Вставить динамические поля с номером текущего слайда и общим числом слайдов.
 	Insert icon	Вставить значок
 	Insert image	Вставить изображение
+	Insert interaction	Вставить интерактив
 	Insert layout	Вставить макет
 	Insert left	Вставить слева
 	Insert media	Вставить медиа
@@ -1824,6 +2118,7 @@
 	Insert web object	Вставить веб-объект
 	Insert word bank blank	Вставить пропуск банка слов
 	Insert {n} slides	Вставить слайды ({n})
+	Inserted “{src}”.	Вставлено: «{src}».
 	Insets	Поля
 	Inside	Внутри
 	Inside Borders	Внутренние границы
@@ -1837,6 +2132,7 @@
 	Installed	Установлено
 	Installed (word-timing helper required)	Установлена (нужен помощник тайминга слов)
 	Installed Whisper models need the word-timing helper (wav2vec2).	Для установленных моделей Whisper нужен помощник тайминга слов (wav2vec2).
+	Installed, not connected	Установлено, не подключено
 	Instant	Мгновенно
 	Instant print	Мгновенное фото
 	Inter	Inter
@@ -1847,6 +2143,7 @@
 	Interaction…	Интерактив…
 	Interactive Objects	Интерактивные объекты
 	Interface	Интерфейс
+	Internal storage	Внутренняя память
 	Intro, two quiz questions and results	Вступление, два вопроса теста и результаты
 	Invalid	Недопустимо
 	Invalid hex colour (expected #RGB, #RRGGBB, or #RRGGBBAA)	Неверный hex-цвет (ожидается #RGB, #RRGGBB или #RRGGBBAA)
@@ -1866,8 +2163,11 @@
 	JavaScript cannot be empty	Поле JavaScript не может быть пустым
 	Jump	Переход
 	Jump to cue	Перейти к метке
+	Jump to scene {scene}	Перейти к сцене «{scene}»
 	Jump to slide	Перейти к слайду
+	Jump to slide {slide}	Перейти к слайду «{slide}»
 	Jump to this object	Перейти к этому объекту
+	Jump to {target}	Перейти к {target}
 	Justify	По ширине
 	Keep	Оставить
 	Keep Source Formatting	Сохранить исходное форматирование
@@ -1881,6 +2181,7 @@
 	Keep picture's shape	Сохранить пропорции рисунка
 	Keep proportions while resizing	Сохранять пропорции при изменении размера
 	Keep this master from being removed when unused.	Не удалять этот образец, даже если он не используется.
+	Keeps current object positions and sizes.	Сохраняет текущие положения и размеры объектов.
 	Kept as they are, because you edited them:	Оставлены без изменений, так как вы их редактировали:
 	Kept for this session only.	Хранится только в этом сеансе.
 	Kept up to date by the player. Use them in conditions, “variable changes” triggers and %Name% text; triggers cannot set them.	Обновляются плеером автоматически. Используйте их в условиях, триггерах «переменная меняется» и тексте %Имя%; триггеры не могут их изменять.
@@ -1896,11 +2197,13 @@
 	Kokoro-82M model page	Страница модели Kokoro-82M
 	Kokoro-82M · Apache 2.0	Kokoro-82M · Apache 2.0
 	Kokoro-82M · Apache 2.0 · Commercial use: Yes	Kokoro-82M · Apache 2.0 · Коммерческое использование: да
+	L	Л
 	LM Studio (on this computer)	LM Studio (на этом компьютере)
 	LMS	LMS
 	LMS (F6)	LMS (F6)
 	LMS rule problems	Проблемы правил LMS
 	LRS reporting will not run until fixed: {reason}.	Отправка в LRS не будет работать, пока не исправлено: {reason}.
+	LTI	LTI
 	LTI 1.3 (for the CourseCraft LTI server)	LTI 1.3 (для сервера LTI CourseCraft)
 	Label	Метка
 	Label position	Положение подписи
@@ -1908,8 +2211,11 @@
 	Lagoon	Лагуна
 	Language	Язык
 	Laptop	Ноутбук
+	Large download and slower; rough word times that the helper then sharpens.	Большой размер загрузки и медленнее в работе; грубые тайминги слов, которые затем уточняет помощник.
+	Large download; fast for its size, with rough word times the helper sharpens.	Большой размер загрузки; быстрая для своего объёма, с грубыми таймингами слов, которые уточняет помощник.
 	Large glow	Большое свечение
 	Large media library detected. Consider saving as a project folder or switching Preferences to Lite mode.	Обнаружена большая медиатека. Рекомендуем сохранить проект как папку или переключить настройки в облегчённый режим.
+	Largest download and heaviest memory use; 16 GB of RAM or more is recommended.	Самый большой размер загрузки и высокое потребление памяти; рекомендуется от 16 ГБ ОЗУ.
 	Last column	Последний столбец
 	Last visited	Последний посещённый
 	Last visited slide	Последний посещённый слайд
@@ -1922,6 +2228,7 @@
 	Layer properties	Свойства слоя
 	Layer settings	Настройки слоя
 	Layer settings ({n} layers)	Настройки слоёв ({n})
+	Layer settings: {name}	Настройки слоя: {name}
 	Layer settings…	Настройки слоя…
 	Layer to show cannot be empty	Слой для показа не может быть пустым
 	Layer {layer} started.	Слой «{layer}» запущен.
@@ -1936,6 +2243,7 @@
 	Leads to {target}	Ведёт на {target}
 	Lean Back	Наклон назад
 	Lean Forward	Наклон вперёд
+	Learner	Учащийся
 	Learner enters a number matched by exact value or range.	Учащийся вводит число, которое проверяется по точному значению или диапазону.
 	Learner must find every correct area	Учащийся должен найти все правильные области
 	Learner seeking	Перемотка учащимся
@@ -1946,6 +2254,8 @@
 	Learners click {picture}; edit the regions in the Question panel.	Учащиеся нажимают на {picture}; области можно настроить на панели «Вопрос».
 	Learners type their own answer. It is not graded.	Учащиеся вводят собственный ответ. Вопрос не оценивается.
 	Learners without {family} will see Inter.	Учащиеся без шрифта {family} увидят Inter.
+	Learning	Обучение
+	Least accurate Whisper on test narrations; about 150 ms median word-onset error before sharpening.	Наименее точная модель Whisper на тестовых озвучках; до уточнения медианная ошибка начала слова — около 150 мс.
 	Leave empty for a local server	Оставьте пустым для локального сервера
 	Leaves the master's objects off this slide; its background still applies	Скрывает объекты образца на этом слайде; его фон при этом сохраняется
 	Leaves the slide out of the player's slide menu; it still plays in order	Убирает слайд из меню слайдов плеера; по порядку он всё равно воспроизводится
@@ -1953,12 +2263,21 @@
 	Left	Слева
 	Left Border	Левая граница
 	Left arrow	Стрелка влево
+	Left arrow callout	Выноска со стрелкой влево
+	Left brace	Левая фигурная скобка
+	Left bracket	Левая квадратная скобка
 	Left double angle quote	Левая двойная ёлочка
 	Left double quote	Левая двойная кавычка
+	Left line arrow	Стрелка-линия влево
 	Left of label	Слева от подписи
 	Left out of the pack	Не вошло в набор
 	Left single angle quote	Левая одинарная ёлочка
 	Left single quote	Левая одинарная кавычка
+	Left to right	Слева направо
+	Left-right arrow	Стрелка влево-вправо
+	Left-right arrow callout	Выноска со стрелкой влево-вправо
+	Left-right-up arrow	Тройная стрелка
+	Left-up arrow	Стрелка влево и вверх
 	Legacy course setting; choose Stay at the end or Start over to replace it.	Устаревшая настройка курса; выберите «Остаться в конце» или «Начать заново».
 	Less	Меньше
 	Less than	Меньше
@@ -1968,17 +2287,25 @@
 	Licence: {licence}	Лицензия: {licence}
 	Lifted	Приподнятый
 	Light	Светлая
+	Light 1	Светлый 1
+	Light 2	Светлый 2
+	Light 3	Светлый 3
 	Light Gray	Светло-серый
 	Lightbox	Лайтбокс
 	Lightbox slide	Показать слайд в лайтбоксе
 	Lightbox slide cannot be empty	Слайд лайтбокса не может быть пустым
+	Lightbulb	Лампочка
 	Lighten	Осветление
 	Lightens and back	Осветляется и возвращается
+	Lightning bolt	Молния
 	Likert scale	Шкала Лайкерта
 	Line	Линия
 	Line Spacing	Межстрочный интервал
+	Line callout	Выноска с линией
+	Linear	Линейная
 	Linear Lesson	Линейный урок
 	Linear gradient	Линейный градиент
+	Lines	Линии
 	Link	Ссылка
 	Link Selected	Связать выбранные
 	Link spotlight	Связать прожектор
@@ -1999,6 +2326,7 @@
 	Loading preview…	Загрузка предпросмотра…
 	Local HTML, folder, or PDF	Локальный HTML, папка или PDF
 	Location	Расположение
+	Location pin	Метка на карте
 	Lock	Заблокировать
 	Lock aspect ratio	Сохранять пропорции
 	Lock group	Заблокировать группу
@@ -2017,7 +2345,11 @@
 	Lottie…	Lottie…
 	Low	Низкое
 	MP3	MP3
+	MP4	MP4
 	MP4 video (*.mp4)	Видео MP4 (*.mp4)
+	Made Up Grotesk	Вымышленный гротеск
+	Magnetic disk	Магнитный диск
+	Magnifier	Лупа
 	Make an edit first	Сначала внесите правку
 	Make button from group	Сделать группу кнопкой
 	Make the light and dark parts of the picture more or less different.	Увеличить или уменьшить разницу между светлыми и тёмными участками рисунка.
@@ -2031,7 +2363,10 @@
 	Manage styles…	Управление стилями…
 	Manage theme packs	Управление наборами тем
 	Manage theme packs…	Управление наборами тем…
+	Manual input	Ручной ввод
+	Manual operation	Ручная операция
 	Map	Карта
+	Maps	Карты
 	Margin bottom	Поле снизу
 	Margin left	Поле слева
 	Margin right	Поле справа
@@ -2083,6 +2418,7 @@
 	Maximum number of options reached	Достигнуто максимальное число вариантов
 	Maximum of {max} cues reached.	Достигнут максимум реплик ({max}).
 	Meadow	Луг
+	Medal	Медаль
 	Media	Медиа
 	Media (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.mov, *.m4v, *.json, *.lottie, *.vtt, *.srt, *.ttf, *.otf)	Медиа (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.mov, *.m4v, *.json, *.lottie, *.vtt, *.srt, *.ttf, *.otf)
 	Media Library…	Медиатека…
@@ -2095,6 +2431,9 @@
 	Media object	Медиаобъект
 	Media placeholder	Заполнитель медиа
 	Medium	Среднее
+	Medium 1	Средний 1
+	Medium 2	Средний 2
+	Medium 3	Средний 3
 	Medium glow	Среднее свечение
 	Menu	Меню
 	Menu access	Доступ к меню
@@ -2113,10 +2452,14 @@
 	Middle	По центру
 	Middle dot	Средняя точка
 	Midnight	Полночь
+	Milliseconds the learner has spent in the course this session.	Сколько миллисекунд учащийся провёл в курсе за эту сессию.
+	Milliseconds the learner has spent in the current scene this session.	Сколько миллисекунд учащийся провёл в текущей сцене за эту сессию.
+	Milliseconds the learner has spent on the current slide this session, over all visits.	Сколько миллисекунд учащийся провёл на текущем слайде за эту сессию (за все посещения).
 	Min	Мин.
 	Minus	Минус
 	Missing column: {column}	Отсутствует столбец: {column}
 	Missing fonts, not replaced by others: {fonts}	Отсутствующие шрифты, не заменённые другими: {fonts}
+	Missing media: {src}	Отсутствует медиафайл: {src}
 	Missing object	Отсутствующий объект
 	Missing slide ({id})	Отсутствующий слайд ({id})
 	Missing target — click to choose a valid one	Цель отсутствует — нажмите, чтобы выбрать существующую
@@ -2130,13 +2473,16 @@
 	Moderate	Средние
 	Mono	Моно
 	Mono when voice	Моно для голоса
+	Moon	Луна
 	More Formal	Более официально
 	More actions	Другие действия
 	More panels	Ещё панели
 	More preview options	Другие параметры предпросмотра
 	More slide options	Другие параметры слайда
+	More tabs	Другие вкладки
 	More trigger actions	Другие действия триггера
 	More…	Ещё…
+	Most accurate native word times measured: about 12-15 ms median error on test narrations.	Самые точные измеренные встроенные тайминги слов: медианная ошибка около 12–15 мс на тестовых озвучках.
 	Most used	Часто используемые
 	Motion Paths	Пути перемещения
 	Motion paths	Пути перемещения
@@ -2171,16 +2517,20 @@
 	Move trigger down	Опустить триггер
 	Move trigger up	Поднять триггер
 	Move up	Переместить вверх
+	Move {object} along {path}	Переместить «{object}» по пути «{path}»
 	Move {object} back to start	Вернуть {object} в начало
 	Move, tab, float and close the panels. Off keeps them fixed.	Перетаскивайте, группируйте во вкладки, открепляйте и закрывайте панели. Если выключено, панели зафиксированы.
 	Move/resize object	Переместить / изменить размер объекта
 	Moved and resized objects line up with guides and other objects.	Перемещаемые и изменяемые по размеру объекты выравниваются по направляющим и другим объектам.
+	Movie action button	Кнопка «Видео»
+	Multidocument	Несколько документов
 	Multiline	Многострочное
 	Multiple choice	Один вариант
 	Multiple choice and True / False questions must have exactly one correct answer.	В вопросах с одним вариантом и «Верно / Неверно» должен быть ровно один правильный ответ.
 	Multiple layers	Несколько слоёв
 	Multiple response	Несколько вариантов
 	Multiplication	Умножение
+	Multiply	Умножить
 	Multiply (*)	Умножить (*)
 	Music	Музыка
 	Must start with https://	Должно начинаться с https://
@@ -2188,12 +2538,17 @@
 	Name	Имя
 	Name (A–Z)	Имя (А–Я)
 	Narrate…	Озвучить…
+	Narration	Озвучка
 	Narration added	Озвучка добавлена
 	Narration captions	Субтитры озвучки
 	Narration from Text…	Озвучка из текста…
+	Narration from text	Озвучка из текста
 	Narration from text…	Озвучка из текста…
 	Narration needs an API endpoint or ElevenLabs	Для озвучки нужен адрес API или ElevenLabs
 	Narrow	Узкие
+	Native word times near 16-19 ms median error on test narrations, like Nano.	Встроенные тайминги слов с медианной ошибкой около 16–19 мс на тестовых озвучках, как у Nano.
+	Native word times near 35-75 ms median error on test narrations.	Встроенные тайминги слов с медианной ошибкой около 35–75 мс на тестовых озвучках.
+	Navigation	Навигация
 	Navigation buttons	Кнопки навигации
 	Navigation is blocked while a lightbox is open.	Навигация заблокирована, пока открыт лайтбокс.
 	Navigation is disabled on this slide.	Навигация на этом слайде отключена.
@@ -2220,6 +2575,7 @@
 	New slide after	Новый слайд после
 	New slide from layout	Новый слайд из макета
 	New slide from template	Новый слайд из шаблона
+	New slide in {scene}	Новый слайд в сцене «{scene}»
 	New slide layout	Новый макет слайда
 	New slide with layout	Новый слайд с макетом
 	New state	Новое состояние
@@ -2233,6 +2589,7 @@
 	Next slide	Следующий слайд
 	Next unlocks	Кнопка «Далее» доступна
 	Night	Ночь
+	No	Нет
 	No 3-D Rotation	Без поворота 3-D
 	No Background	Без фона
 	No Bevel	Без скоса
@@ -2296,6 +2653,7 @@
 	No linked objects	Нет связанных объектов
 	No locked objects on this slide	На этом слайде нет заблокированных объектов
 	No masters yet.	Образцов пока нет.
+	No matches	Совпадений нет
 	No matching commands	Нет подходящих команд
 	No matching fonts	Нет подходящих шрифтов
 	No matching objects on this slide	На этом слайде нет подходящих объектов
@@ -2318,6 +2676,7 @@
 	No recolour	Без перекраски
 	No removed parts. Use Split at playhead on the timeline, then Remove, to cut this clip.	Удалённых фрагментов нет. Используйте «Разделить на указателе времени» на шкале времени, а затем «Удалить», чтобы вырезать часть клипа.
 	No resources	Нет ресурсов
+	No saved templates yet.	Сохранённых шаблонов пока нет.
 	No scenes yet.	Сцен пока нет.
 	No selection groups on this layer yet	На этом слое пока нет групп выбора
 	No shapes match	Подходящих фигур нет
@@ -2326,6 +2685,7 @@
 	No style	Без стиля
 	No styles yet	Стилей пока нет
 	No suggestions	Нет вариантов
+	No symbol	Знак запрета
 	No symbol matches the search.	Подходящие символы не найдены.
 	No target (distractor)	Без цели (лишний элемент)
 	No text found to summarize.	Не найден текст для создания сводки.
@@ -2351,6 +2711,7 @@
 	No voices came back. Paste a voice ID instead.	Голоса не загрузились. Вставьте ID голоса вручную.
 	None	Нет
 	Normal	Обычный
+	Normal Text	Обычный текст
 	Normal arrow	Обычная стрелка
 	Not	Не
 	Not allowed	Не разрешено
@@ -2365,8 +2726,10 @@
 	Not available yet: {reason}	Пока недоступно: {reason}
 	Not checked yet	Ещё не проверялось
 	Not downloaded	Не скачана
+	Not equal	Не равно
 	Not equal to	Не равно
 	Not graded	Не оценивается
+	Not installed	Не установлено
 	Not matched	Не совпало
 	Not now	Не сейчас
 	Not planned: {reason}	Не запланировано: {reason}
@@ -2376,6 +2739,7 @@
 	Not shown: an object on the slide draws this answer	Не отображается: этот ответ выводит объект на слайде
 	Not supported: 	Не поддерживается: 
 	Not supported: {detail}	Не поддерживается: {detail}
+	Notched right arrow	Стрелка с вырезом вправо
 	Notes	Заметки
 	Nothing copied yet	Пока ничего не скопировано
 	Nothing has been moved	Ничего не перемещено
@@ -2386,6 +2750,7 @@
 	Nothing to undo	Нечего отменить
 	Nothing uses this file yet.	Этот файл пока нигде не используется.
 	Nothing would change: the course already has this look.	Ничего не изменится: в курсе уже используется это оформление.
+	Notification	Уведомления
 	Now	Сейчас
 	Nudge / move clip parts (Shift: larger)	Сдвиг / перемещение частей клипа (с Shift — больше)
 	Number	Число
@@ -2402,6 +2767,7 @@
 	Object A	Объект A
 	Object B	Объект B
 	Object cannot be empty	Объект не может быть пустым
+	Object has no text to check.	У объекта нет текста для проверки.
 	Object is already at the back	Объект уже на заднем плане
 	Object is already at the front	Объект уже на переднем плане
 	Object not found	Объект не найден
@@ -2415,12 +2781,15 @@
 	Ocean	Океан
 	Octagon	Восьмиугольник
 	Off	Выключено
+	Off-page connector	Межстраничная ссылка
 	Offline transcription models	Офлайн-модели расшифровки
 	Offset X	Смещение X
 	Offset Y	Смещение Y
 	Offset block	Смещённый блок
 	Older Safari versions may not play Opus	Старые версии Safari могут не воспроизводить Opus
+	Older steps were removed (CourseCraft keeps the last {max}).	Более ранние шаги удалены (CourseCraft хранит последние {max}).
 	Ollama (on this computer)	Ollama (на этом компьютере)
+	On	Включено
 	On Click	По нажатию
 	On deleted slides: {n}	На удалённых слайдах: {n}
 	On hover	При наведении
@@ -2451,6 +2820,7 @@
 	Open States tab ({n})	Открыть вкладку «Состояния» ({n})
 	Open Theme settings	Открыть настройки темы
 	Open URL	Открыть URL
+	Open URL {url}	Открыть URL {url}
 	Open a project folder, such as one kept in git	Открыть папку проекта, например хранящуюся в git
 	Open a slide first	Сначала откройте слайд
 	Open a slide to draft a question.	Откройте слайд, чтобы создать черновик вопроса.
@@ -2477,21 +2847,30 @@
 	Open the slide's notes in the Notes panel	Открыть заметки слайда на панели «Заметки»
 	Open the start screen and recent projects.	Открыть стартовый экран и недавние проекты.
 	Open the translation guide on GitHub	Открыть руководство по переводу на GitHub
+	Open the version from {when} as a new copy	Открыть версию от {when} как новую копию
 	Open the {panel} panel.	Открыть панель «{panel}».
 	Open theme pack…	Открыть набор тем…
 	Open trigger	Открыть триггер
 	Open {group} in Properties.	Открыть «{group}» на панели «Свойства».
+	OpenAI	OpenAI
+	OpenGL	OpenGL
 	Opened	Открыто
+	Opened {name}	Открыто: {name}
 	Opening and saving files is desktop-only in this version	Открытие и сохранение файлов доступны только в настольной версии
+	Opening slide	Титульный слайд
 	Open…	Открыть…
 	Operator	Оператор
 	Opt	Opt
 	Opt+	Opt+
 	Option 1	Вариант 1
 	Option 2	Вариант 2
+	Option {n}	Вариант {n}
+	Optional. CourseCraft works fully without this. Your content is only sent when you ask for an AI feature.	Необязательно. CourseCraft полноценно работает и без этого. Ваши данные отправляются только при запуске AI-функций.
+	Optional. Each audio feature uses its own model; leave one empty and that feature stays off.	Необязательно. Каждая аудиофункция использует свою модель; если поле пустое, функция отключена.
 	Options	Параметры
 	Options…	Параметры…
 	Opus (Ogg)	Opus (Ogg)
+	Or	Или
 	Or paste a voice ID	Или вставьте ID голоса
 	Orange	Оранжевый
 	Orchard	Orchard
@@ -2506,6 +2885,7 @@
 	Original text (read-only)	Исходный текст (только для чтения)
 	Original video file is missing.	Исходный видеофайл отсутствует.
 	Other	Другое
+	Our own master	Собственный образец
 	Out	Наружу
 	Outer	Внешняя
 	Outer width	Внешняя толщина
@@ -2519,8 +2899,10 @@
 	Outside Borders	Внешние границы
 	Oval	Овал
 	Oval border	Овальная рамка
+	Oval callout	Овальная выноска
 	Oval with soft edge	Овал с мягким краем
 	Overridden in “{state}”	Изменено в «{state}»
+	Overshoot	Перелёт
 	Overwrite	Перезаписать
 	PDF	PDF
 	PDF (*.pdf)	PDF (*.pdf)
@@ -2540,6 +2922,8 @@
 	Paragraph	Абзац
 	Paragraph start times	Время появления абзацев
 	Paragraph {number} start time (seconds)	Время начала абзаца {number} (сек.)
+	Parakeet TDT 0.6B v2	Parakeet TDT 0.6B v2
+	Parallelogram	Параллелограмм
 	Part removed	Фрагмент удалён
 	Part restored	Фрагмент восстановлен
 	Part {done} of {total}	Часть {done} из {total}
@@ -2557,6 +2941,7 @@
 	Paste Special	Специальная вставка
 	Paste Special…	Специальная вставка…
 	Paste a document first	Сначала вставьте документ
+	Paste an outline: `#` starts a scene, `##` a slide, `-` a body line, `>` speaker notes, `?` a question and `[x]` / `[ ]` its choices.	Вставьте структуру: `#` начинает сцену, `##` — слайд, `-` — строку текста, `>` — заметки докладчика, `?` — вопрос, а `[x]` / `[ ]` — варианты ответа.
 	Paste clipboard items using the destination theme formatting.	Вставить элементы из буфера обмена с форматированием целевой темы.
 	Paste clipboard items while keeping their original formatting.	Вставить элементы из буфера обмена с сохранением их исходного форматирования.
 	Paste copied slides into the selected scene.	Вставить скопированные слайды в выбранную сцену.
@@ -2565,6 +2950,7 @@
 	Paste only the plain text from the clipboard without formatting.	Вставить из буфера обмена только обычный текст без форматирования.
 	Paste slide	Вставить слайд
 	Paste the contents of the clipboard onto the current slide.	Вставить содержимое буфера обмена на текущий слайд.
+	Paste the document, or choose a .docx, .txt or .md file. You'll review the outline before anything is added to the course.	Вставьте текст документа или выберите файл .docx, .txt или .md. Вы сможете проверить структуру курса, прежде чем что-либо будет добавлено.
 	Paste triggers	Вставить триггеры
 	Paste your document here	Вставьте ваш документ сюда
 	Paste your outline here	Вставьте вашу структуру сюда
@@ -2574,6 +2960,8 @@
 	Pasted 1 trigger onto {objects} objects	Вставлен 1 триггер на объекты ({objects})
 	Pasted 1 trigger onto {objects} objects; skipped {skipped} that do not fit here	Вставлен 1 триггер на объекты ({objects}); пропущено неподходящих: {skipped}
 	Pasted as a text box	Вставлено как текстовое поле
+	Pasted layer	Слой вставлен
+	Pasted {n} layers	Вставлено слоёв: {n}
 	Pasted {pasted} trigger; skipped {skipped} that do not fit here	Вставлен {pasted} триггер; пропущено неподходящих: {skipped}
 	Pasted {pasted} triggers onto 1 object	Вставлено триггеров ({pasted}) на 1 объект
 	Pasted {pasted} triggers onto 1 object; skipped {skipped} that do not fit here	Вставлено триггеров ({pasted}) на 1 объект; пропущено неподходящих: {skipped}
@@ -2585,11 +2973,16 @@
 	Path: {id}	Путь: {id}
 	Pattern	Узор
 	Pause	Пауза
+	Pause circle	Пауза в круге
 	Pause media	Приостановить медиа
+	Pause media {media}	Приостановить медиа {media}
 	Pause the base timeline	Приостановить базовую шкалу времени
 	Pause timeline	Приостановить шкалу времени
 	Pause timeline (Space)	Приостановить шкалу (Пробел)
+	Pause timeline of layer {layer}	Приостановить шкалу времени слоя «{layer}»
 	Pause timer	Приостановить таймер
+	Pause timer {timer}	Приостановить таймер «{timer}»
+	Pause {timeline}	Приостановить: {timeline}
 	Peak resume data: {peak} / {limit} chars	Пик данных возобновления: {peak} / {limit} симв.
 	Peek in	Выдвижение
 	Peek out	Задвигание
@@ -2600,9 +2993,12 @@
 	Pen dash	Штрих пера
 	Pen width	Толщина пера
 	Pentagon	Пятиугольник
+	Pentagon arrow	Пятиугольная стрелка
+	People	Люди
 	Per mille	Промилле
 	Percent	Проценты
 	Performance	Производительность
+	Person	Человек
 	Phone	Телефон
 	Phone (Landscape)	Телефон (горизонтально)
 	Phone (Portrait)	Телефон (вертикально)
@@ -2610,6 +3006,7 @@
 	Photos	Фото
 	Pick a callout shape, then drag on the slide.	Выберите фигуру выноски, затем растяните её на слайде.
 	Pick a colour	Выбрать цвет
+	Pick a colour ({label})	Выбрать цвет ({label})
 	Pick a colour from anywhere in the window (Esc cancels)	Выберите цвет в любом месте окна (Esc — отмена)
 	Pick a designer style first	Сначала выберите дизайнерский стиль
 	Pick a feedback layout first	Сначала выберите макет обратной связи
@@ -2647,6 +3044,7 @@
 	Pictures or media on “{name}” whose file is missing	Рисунки или медиа на «{name}», файлы которых отсутствуют
 	Pictures with transparency never become JPEG	Рисунки с прозрачностью никогда не конвертируются в JPEG
 	Picture…	Рисунок…
+	Pie	Сектор
 	Pin	Булавка
 	Pink	Розовый
 	Pixels	Пиксели
@@ -2657,16 +3055,20 @@
 	Place the selected icon inside a rounded square badge.	Поместить выбранный значок в скруглённую квадратную подложку.
 	Place the selected icon inside a square badge.	Поместить выбранный значок в квадратную подложку.
 	Placeholder	Подсказка ввода
+	Places	Места
 	Places using this file	Где используется этот файл
 	Plain JSON files cannot store imported media; save as a .ccraft project instead.	Обычные файлы JSON не хранят импортированные медиа; сохраните как проект .ccraft.
 	Plain header	Обычный заголовок
 	Plan narration sync	Настроить синхронизацию озвучки
+	Plaque	Табличка
 	Play	Воспроизвести
 	Play Back to Start	Вернуть в начало
 	Play Video	Воспроизвести видео
 	Play an animation on the canvas when you pick it or hover over an effect	Проигрывать анимацию на холсте при выборе или наведении на эффект
 	Play back to start	Вернуть в начало
+	Play circle	Воспроизведение в круге
 	Play media	Воспроизвести медиа
+	Play media {media}	Воспроизвести медиа {media}
 	Play selection	Воспроизвести выделенное
 	Play the current slide as a learner sees it.	Воспроизвести текущий слайд так, как его видит учащийся.
 	Play the video on the slide or in a larger overlay window.	Воспроизводить видео на слайде или в увеличенном окне поверх него.
@@ -2674,6 +3076,7 @@
 	Play this emphasis on the canvas	Показать это выделение на холсте
 	Play timeline (Space)	Воспроизвести шкалу (Пробел)
 	Play/pause media	Воспроизвести / пауза медиа
+	Play/pause media {media}	Воспроизвести или приостановить медиа {media}
 	Player	Плеер
 	Player bar	Панель плеера
 	Player bundle is not available in this build	Пакет плеера отсутствует в этой сборке
@@ -2688,6 +3091,7 @@
 	Player preset exceeds {bytes} bytes	Пресет плеера превышает {bytes} байт
 	Player preset is not valid UTF-8: {error}	Пресет плеера не в кодировке UTF-8: {error}
 	Player settings	Настройки плеера
+	Player settings…	Настройки плеера…
 	Player text labels	Текстовые подписи плеера
 	Plays only in the published course (not on the editor canvas or in Preview). Paste an https:// address, a YouTube, Vimeo, or Google Drive link, or <iframe> embed code.	Работает только в опубликованном курсе (не на холсте редактора и не в предпросмотре). Вставьте адрес https://, ссылку на YouTube, Vimeo или Google Drive либо код <iframe>.
 	Plays under every slide.	Играет на фоне всех слайдов.
@@ -2700,17 +3104,21 @@
 	Points per answer	Баллы за ответ
 	Pop in	Всплытие
 	Pop out	Схлопывание
+	Port {port}	Порт {port}
 	Position	Положение
 	Position & size	Положение и размер
 	Postage stamp	Почтовая марка
 	Pound	Фунт
+	PowerPoint	PowerPoint
 	PowerPoint (*.pptx)	PowerPoint (*.pptx)
 	PowerPoint (.pptx)…	PowerPoint (.pptx)…
 	PowerPoint Presentation (*.pptx)	Презентация PowerPoint (*.pptx)
 	PowerPoint…	PowerPoint…
 	Practice (not scored)	Тренировка (без баллов)
+	Predefined process	Предопределённый процесс
 	Preferences	Настройки
 	Preferences…	Настройки…
+	Preparation	Подготовка
 	Preparing…	Подготовка…
 	Preserve	Сохранять
 	Preserved master	Сохраняемый образец
@@ -2736,8 +3144,11 @@
 	Previous	Назад
 	Previous slide	Предыдущий слайд
 	Print slide	Печать слайда
+	Problem	Проблема
+	Process	Процесс
 	Process steps	Шаги процесса
 	Progress meter	Индикатор прогресса
+	Project	Проект
 	Projects (*.ccraft, *.json, *.story)	Проекты (*.ccraft, *.json, *.story)
 	Prompt	Текст вопроса
 	Properties	Свойства
@@ -2750,16 +3161,23 @@
 	Publish settings	Настройки публикации
 	Publish the course for the web or an LMS.	Опубликовать курс для веба или LMS.
 	Publish this folder to the CourseCraft LTI server, then launch it from your platform.	Опубликуйте эту папку на сервер LTI CourseCraft, затем запустите с вашей платформы.
+	Published to {file_name}	Опубликовано в «{file_name}»
 	Publishing is not available in this build	Публикация недоступна в этой сборке
+	Publishing stopped unexpectedly. Try again.	Публикация неожиданно прервалась. Попробуйте ещё раз.
 	Publishing was cancelled.	Публикация отменена.
 	Publishing…	Публикация…
 	Publish…	Опубликовать…
 	Pulse	Пульсация
+	Punched tape	Перфолента
+	Push	Сдвиг
 	Put a translated XLIFF file back.	Загрузить переведённый файл XLIFF обратно в курс.
 	Put every panel back where it starts.	Вернуть все панели в исходное положение.
 	Put the question text and the answers back in their places	Вернуть текст вопроса и варианты ответов на свои места
 	Put the selected layout back to the built-in design.	Вернуть выбранному макету встроенное оформление.
+	Put this slide back to its master: objects sharing a master object's id get their master frame and formatting back (their content stays), and the slide's background override is cleared.	Вернуть слайд к его образцу: объекты с теми же идентификаторами, что в образце, получат исходное положение и оформление (их содержимое сохранится), а собственный фон слайда будет сброшен.
 	Put ungrouped objects back into their former group.	Вернуть разгруппированные объекты обратно в прежнюю группу.
+	Quad arrow	Четырёхсторонняя стрелка
+	Quad arrow callout	Выноска с четырёхсторонней стрелкой
 	Quality	Качество
 	Question	Вопрос
 	Question Banks	Банки вопросов
@@ -2769,6 +3187,7 @@
 	Question bank slides can't be previewed directly	Слайды банка вопросов нельзя просмотреть напрямую
 	Question bank {title}	Банк вопросов «{title}»
 	Question banks	Банки вопросов
+	Question circle	Вопрос в круге
 	Question slides from a spreadsheet.	Слайды с вопросами из таблицы.
 	Question text	Текст вопроса
 	Question type:	Тип вопроса:
@@ -2789,8 +3208,10 @@
 	Quiz & tracking	Тесты и отслеживание
 	Quiz result	Результат теста
 	Quiz settings	Настройки теста
+	Quiz settings…	Настройки теста…
 	Quote	Цитата
 	Quotes and numbers	Цитаты и числа
+	R	П
 	Radial gradient	Радиальный градиент
 	Radio Buttons	Переключатели
 	Radio buttons	Переключатели
@@ -2804,6 +3225,7 @@
 	Re-transcribe…	Расшифровать заново…
 	Read-only variables the player keeps up to date	Переменные только для чтения, которые плеер обновляет сам
 	Reading direction	Направление чтения
+	Reading part {part} of {total}	Чтение части {part} из {total}
 	Ready-made frames and looks for the picture.	Готовые рамки и стили для рисунка.
 	Recent	Последние
 	Recent courses	Недавние курсы
@@ -2825,8 +3247,11 @@
 	Records from the microphone into this slide as narration.	Записывает звук с микрофона на этот слайд как озвучку.
 	Rectangle	Прямоугольник
 	Rectangle (no shape)	Прямоугольник (без формы)
+	Rectangles	Прямоугольники
+	Rectangular callout	Прямоугольная выноска
 	Red	Красный
 	Redo	Повторить
+	Redo {command}	Повторить: {command}
 	Reference	Ссылка на переменную
 	Reflected	Зеркальный
 	Reflection	Отражение
@@ -2835,6 +3260,7 @@
 	Reflection gap	Отступ отражения
 	Reflection opacity	Непрозрачность отражения
 	Reflection size	Размер отражения
+	Refresh voices	Обновить голоса
 	Regenerate	Создать заново
 	Regions	Области
 	Registered trademark	Зарегистрированный товарный знак
@@ -2860,6 +3286,7 @@
 	Remove drag item	Удалить перетаскиваемый элемент
 	Remove emphasis	Удалить выделение
 	Remove font	Удалить шрифт
+	Remove font?	Удалить шрифт?
 	Remove from Quick Access Toolbar	Удалить с панели быстрого доступа
 	Remove from group	Убрать из группы
 	Remove from set	Убрать из набора
@@ -2895,6 +3322,7 @@
 	Remove word	Удалить слово
 	Remove word bank blank	Удалить пропуск банка слов
 	Remove word bank word	Удалить слово из банка слов
+	Remove {family} ({style})	Удалить {family} ({style})
 	Removed part	Удалённый фрагмент
 	Removed part end, {time}	Конец удалённого фрагмента, {time}
 	Removed part start, {time}	Начало удалённого фрагмента, {time}
@@ -2903,10 +3331,12 @@
 	Removed parts, trim and split points that no longer fit the new file were cleared or shortened.	Удалённые фрагменты, подрезка и точки разделения, не подходящие к новому файлу, были очищены или сокращены.
 	Rename	Переименовать
 	Rename built-in state?	Переименовать встроенное состояние?
+	Rename cue	Переименовать метку
 	Rename everywhere it is used	Переименовать везде, где используется
 	Rename slide or state	Переименовать слайд или состояние
 	Rename state	Переименовать состояние
 	Rename the selected master or layout.	Переименовать выбранный образец или макет.
+	Rename timeline cue	Переименовать метку времени
 	Rename variable	Переименовать переменную
 	Renames this slide when you edit its question text.	Переименовывает этот слайд при изменении текста вопроса.
 	Renames this slide when you edit its title box.	Переименовывает этот слайд при изменении его заголовка.
@@ -2936,6 +3366,7 @@
 	Replace video…	Заменить видео…
 	Replace with Picture…	Заменить на рисунок…
 	Replace with picture	Заменить на рисунок
+	Replace {layers} with this layout? Their current content is replaced. You can undo this.	Заменить {layers} этим макетом? Текущее содержимое будет заменено. Это действие можно отменить.
 	Replaced with picture; custom state text or fill formatting could not be kept.	Заменено на рисунок; оформление текста или заливки пользовательских состояний сохранить не удалось.
 	Replaced with picture; text and custom state formatting could not be kept.	Заменено на рисунок; текст и оформление пользовательских состояний сохранить не удалось.
 	Replaced with picture; the object's text could not be kept.	Заменено на рисунок; текст объекта сохранить не удалось.
@@ -2943,6 +3374,7 @@
 	Replaced {src} with {name}. {note} File operations are not undoable.	{src} заменён на {name}. {note} Операции с файлами нельзя отменить.
 	Replaced “{src}”. File operations are not undoable.	Заменено «{src}». Операции с файлами нельзя отменить.
 	Replaced “{src}”. {note} File operations are not undoable.	Заменено «{src}». {note} Операции с файлами нельзя отменить.
+	Replacement exceeds {max} bytes.	Текст для замены превышает {max} байт.
 	Replacement text	Текст для замены
 	Replacement text is too long	Текст для замены слишком длинный
 	Replaces every match in this text	Заменяет все совпадения в этом тексте
@@ -2958,6 +3390,7 @@
 	Reply with OK.	Ответь «ОК».
 	Report a Problem…	Сообщить о проблеме…
 	Report a bug or problem with CourseCraft.	Сообщить об ошибке или проблеме в CourseCraft.
+	Report a problem	Сообщить о проблеме
 	Report a problem…	Сообщить о проблеме…
 	Report completion to the LMS when any selected option is met.	Передавать завершение в LMS при выполнении любого из выбранных условий.
 	Report status as	Передавать статус как
@@ -2990,7 +3423,9 @@
 	Reset theme	Сбросить тему
 	Reset this layout first	Сначала сбросьте этот макет
 	Reset timer	Сбросить таймер
+	Reset timer {timer}	Сбросить таймер «{timer}»
 	Reset to automatic	Сбросить к авто
+	Reset to automatic ({label})	Сбросить на автоматический ({label})
 	Reset to default order	Сбросить порядок по умолчанию
 	Reset to defaults	Сбросить к значениям по умолчанию
 	Reset to even spacing	Распределить равномерно
@@ -3024,10 +3459,14 @@
 	Resume download	Продолжить скачивание
 	Resume download of the Kokoro voice (≈330 MB)	Продолжить скачивание голоса Kokoro (≈330 МБ)
 	Resume timeline	Продолжить шкалу времени
+	Resume timeline of layer {layer}	Возобновить шкалу времени слоя «{layer}»
 	Resume where it left off	Продолжить с места остановки
+	Resume {timeline}	Возобновить: {timeline}
+	Resumed on slide {restored_slide} with matching variables and answers.	Возобновлено на слайде {restored_slide}; переменные и ответы совпадают.
 	Resumed on the same slide with answers and variables restored.	Возобновлено на том же слайде с восстановленными ответами и переменными.
 	Retake	Переснять
 	Retry quiz	Повторить тест
+	Return action button	Кнопка «Возврат»
 	Return if wrong	Возвращать при ошибке
 	Return on miss	Возвращать при промахе
 	Return this built-in style to its default look	Вернуть этому встроенному стилю вид по умолчанию
@@ -3044,14 +3483,22 @@
 	Rewrite, shorten, or adjust the selected text with AI.	Переписать, сократить или подправить выделенный текст с помощью AI.
 	Rewriting text…	Переписывание текста…
 	Ribbon	Лента
+	Ribbon down	Лента вниз
+	Ribbon up	Лента вверх
 	Right	Справа
 	Right Border	Правая граница
 	Right arrow	Стрелка вправо
+	Right arrow callout	Выноска со стрелкой вправо
+	Right brace	Правая фигурная скобка
+	Right bracket	Правая квадратная скобка
 	Right double angle quote	Правая двойная ёлочка
 	Right double quote	Правая двойная кавычка
+	Right line arrow	Стрелка-линия вправо
 	Right of label	Справа от подписи
 	Right single angle quote	Правая одинарная ёлочка
 	Right single quote	Правая одинарная кавычка
+	Right to left	Справа налево
+	Right triangle	Прямоугольный треугольник
 	Ring	Кольцо
 	Rise up	Подъём
 	Rocks from side to side	Покачивается из стороны в сторону
@@ -3063,11 +3510,15 @@
 	Rotate or flip the selected objects.	Повернуть или отразить выбранные объекты.
 	Rotation	Поворот
 	Round	Скруглённый
+	Round diagonal	Скруглённые углы по диагонали
+	Round same side	Скруглённые углы на одной стороне
+	Round single corner	Скруглённый один угол
 	Round {round}	Раунд {round}
 	Rounded	Скруглённый
 	Rounded Rectangle	Скруглённый прямоугольник
 	Rounded Square	Скруглённый квадрат
 	Rounded border	Скруглённая рамка
+	Rounded callout	Скруглённая выноска
 	Rounded rectangle	Скруглённый прямоугольник
 	Rounded with reflection	Скругление с отражением
 	Row	Строка
@@ -3076,9 +3527,15 @@
 	Rows & Columns	Строки и столбцы
 	Rulers	Линейки
 	Run JavaScript	Запустить JavaScript
+	Run JavaScript: {code}	Выполнить JavaScript: {code}
 	Run Publish › Test course to add its results.	Запустите «Опубликовать › Проверить курс», чтобы добавить его результаты.
+	Run a line once in your terminal. After that, your agent can work on the course whenever this app is open.	Выполните одну команду в терминале. После этого агент сможет работать с курсом, пока открыто приложение.
 	Runs in the published web and desktop players, not in Preview (window and document are web-only)	Работает в опубликованном веб-плеере и настольном плеере, но не в предпросмотре (window и document доступны только в вебе)
 	Runs the offline speech models on the CPU instead of the graphics processor. Automatic is faster on most Macs.	Запускает офлайн-модели речи на CPU вместо видеокарты. Режим «Автоматически» быстрее на большинстве Mac.
+	S	З
+	SCORM	SCORM
+	SCORM 1.2	SCORM 1.2
+	SCORM 2004	SCORM 2004
 	SCORM 2004 (4th edition)	SCORM 2004 (4-я редакция)
 	SCORM Package…	Пакет SCORM…
 	SCORM import stopped unexpectedly. Try again.	Импорт SCORM неожиданно прервался. Попробуйте снова.
@@ -3088,6 +3545,7 @@
 	SVG files on “{name}” with scripts or outside links	Файлы SVG на «{name}» со скриптами или внешними ссылками
 	Same as normal	Как в обычном
 	Same as text	Как у текста
+	Sample author	Пример автора
 	Sample closed caption text	Пример текста субтитров
 	Sample rate	Частота дискретизации
 	Save	Сохранить
@@ -3118,15 +3576,18 @@
 	Save theme as pack	Сохранить тему как набор
 	Save theme as pack…	Сохранить тему как набор…
 	Save to disk…	Сохранить на диск…
+	Save to my library	Сохранить в мою библиотеку
 	Save to my theme packs	Сохранить в мои наборы тем
 	Saved	Сохранено
 	Saved as a download	Сохранено как скачанный файл
 	Saved as a download. In the browser, this downloaded .ccraft file is your only copy — keep it safe.	Сохранено как скачанный файл. В браузере этот файл .ccraft — ваша единственная копия, сохраните его надёжно.
 	Saved as default	Сохранено по умолчанию
 	Saved as the default shape for new shapes.	Сохранено как фигура по умолчанию для новых фигур.
+	Saved captions as “{saved}”.	Субтитры сохранены как «{saved}».
 	Saved slide template in this course.	Сохранённый шаблон слайда в этом курсе.
 	Saved template from your shared library.	Сохранённый шаблон из вашей общей библиотеки.
 	Saved {path}	Сохранено: {path}
+	Saved “{title}” to My library.	«{title}» сохранено в «Мою библиотеку».
 	Saving files is desktop-only in this version	Сохранение файлов доступно только в настольной версии
 	Saving video…	Сохранение видео…
 	Saving…	Сохранение…
@@ -3134,6 +3595,7 @@
 	Scale height	Масштаб по высоте
 	Scale to fit	Вписать по размеру
 	Scale width	Масштаб по ширине
+	Scales cleanly at {percent}% with no cropping or margins.	Аккуратно масштабирует до {percent}% без обрезки и полей.
 	Scenario choice	Выбор в сценарии
 	Scene	Сцена
 	Scene (the mouse wheel switches scenes)	Сцена (колёсико мыши переключает сцены)
@@ -3316,6 +3778,7 @@
 	Sentence case	Как в предложении
 	Sepia	Сепия
 	Sequence	Последовательность
+	Sequential access	Последовательный доступ
 	Set Lottie playback	Настроить воспроизведение Lottie
 	Set Markers to at least {n}, or the learner can never mark every correct area.	Задайте количество маркеров не меньше {n}, иначе учащийся не сможет отметить все правильные области.
 	Set an answer picture	Задать рисунок ответа
@@ -3391,6 +3854,7 @@
 	Set the playback volume for the selected audio clip.	Задать громкость воспроизведения выбранного аудиоклипа.
 	Set the playback volume for the selected video.	Задать громкость воспроизведения для выбранного видео.
 	Set the reading direction of the selected paragraphs: automatic, left to right, or right to left.	Задать направление чтения выбранных абзацев: автоматически, слева направо или справа налево.
+	Set the size of the selected text in points.	Задать размер выделенного текста в пунктах.
 	Set the vertical position of the selected icon in pixels.	Задать положение выбранного значка по вертикали в пикселях.
 	Set the vertical position of the selected object in pixels.	Задать положение выбранного объекта по вертикали в пикселях.
 	Set the vertical position of the selected picture in pixels.	Задать положение выбранного рисунка по вертикали в пикселях.
@@ -3416,8 +3880,16 @@
 	Set web trust	Настроить доверие веб-объекту
 	Set word bank reuse	Настроить повтор слов банка
 	Set word bank sentence	Задать предложение банка слов
+	Set {object} state to {state}	Задать для «{object}» состояние «{state}»
+	Set {variable}	Задать {variable}
+	Set {variable} * {value}	Умножить {variable} на {value}
+	Set {variable} + {value}	Увеличить {variable} на {value}
+	Set {variable} - {value}	Уменьшить {variable} на {value}
+	Set {variable} / {value}	Разделить {variable} на {value}
+	Set {variable} = {value}	Задать {variable} = {value}
 	Settings	Настройки
 	Setup	Настройка
+	Sh	Т
 	Shade every other body row.	Выделить цветом каждую вторую строку таблицы.
 	Shading	Заливка
 	Shadow	Тень
@@ -3433,12 +3905,15 @@
 	Shape {name}	Фигура {name}
 	Shapes	Фигуры
 	Shapes and check marks	Фигуры и галочки
+	Shapes drawn for this pack	Фигуры, нарисованные для этого набора
 	Share button states and triggers across every object in the selected group.	Сделать состояния и триггеры кнопки общими для всех объектов выбранной группы.
 	Share hover, down, selected, visited, and disabled states across all objects in this group	Синхронизировать состояния наведения, нажатия, выбора, посещения и отключения для всех объектов в этой группе
 	Share review.html for offline comments. Earlier comments are included.	Отправьте review.html для офлайн-комментариев. Предыдущие комментарии уже включены.
 	Shared across all states — exit state editing to change	Общее для всех состояний — выйдите из редактирования состояний, чтобы изменить
 	Shared with another colour; only course objects change	Общий с другим цветом; меняются только объекты курса
 	Sharp	Резкий
+	Sharpened word times land near 45 ms median error on test narrations.	После уточнения медианная ошибка таймингов слов около 45 мс на тестовых озвучках.
+	Shield	Щит
 	Shift	Shift
 	Short answer	Краткий ответ
 	Short reflection	Короткое отражение
@@ -3450,6 +3925,7 @@
 	Show Until End	Показывать до конца
 	Show Video	Показать видео
 	Show a picture with this answer	Показывать рисунок рядом с этим ответом
+	Show all ({n})	Показать все ({n})
 	Show all hidden objects	Показать все скрытые объекты
 	Show all hidden objects on this slide	Показать все скрытые объекты на этом слайде
 	Show as	Показывать как
@@ -3463,6 +3939,7 @@
 	Show in folder	Показать в папке
 	Show in new window	Показывать в новом окне
 	Show layer	Показать слой
+	Show layer {layer}	Показать слой «{layer}»
 	Show lines between scenes where a trigger jumps across	Показывать линии между сценами, где триггер переходит в другую сцену
 	Show navigation (Previous / Next buttons)	Показывать навигацию (кнопки «Назад» / «Далее»)
 	Show notes as transcript	Показывать заметки как расшифровку
@@ -3486,11 +3963,13 @@
 	Show scrollbar	Показывать полосу прокрутки
 	Show seekbar	Показывать полосу перемотки
 	Show slide menu (outline)	Показывать меню слайдов (структуру)
+	Show slide {slide} in a lightbox	Показать слайд «{slide}» в лайтбоксе
 	Show the choices in a new order each time.	Показывать варианты в новом порядке каждый раз.
 	Show value	Показывать значение
 	Show warnings	Показать предупреждения
 	Show while this layer shows	Показать, пока показан этот слой
 	Showing properties for the focused slide.	Показаны свойства активного слайда.
+	Showing the first {max} matches.	Показаны первые {max} совпадений.
 	Showing {shown} of {total} comments	Показано {shown} из {total} комментариев
 	Shown behind the Play button before the published course starts.	Показывается за кнопкой «Воспроизвести» до начала опубликованного курса.
 	Shrink	Уменьшение
@@ -3514,11 +3993,13 @@
 	Size and position match Normal	Размер и положение совпадают с «Обычным»
 	Skip	Пропустить
 	Skipped 1 file (reached the {max} state limit).	Пропущен 1 файл (достигнут лимит состояний: {max}).
+	Skipped {n} image that changed or no longer exists.	Пропущено {n} изображение, которое изменилось или было удалено.
 	Skipped {n} images that changed or no longer exist.	Пропущено изображений, которые изменились или были удалены: {n}.
 	Skipped {skipped} files (reached the {max} state limit).	Пропущено файлов: {skipped} (достигнут лимит состояний: {max}).
 	Slate	Сланец
 	Slide	Слайд
 	Slide 1	Слайд 1
+	Slide Base	Базовый слой слайда
 	Slide Layer	Слой слайда
 	Slide Layers	Слои слайда
 	Slide Master	Образец слайдов
@@ -3558,6 +4039,7 @@
 	Slide text	Текст слайда
 	Slide title	Заголовок слайда
 	Slide transition	Переход слайда
+	Slide {number}	Слайд {number}
 	Slide {n} of {m}	Слайд {n} из {m}
 	Slide {n}: {name}	Слайд {n}: {name}
 	Slide {slide} started.	Слайд «{slide}» запущен.
@@ -3578,7 +4060,9 @@
 	Slides viewed ({count})	Просмотрено слайдов ({count})
 	Small caps	Малые прописные
 	Small changes to the course's theme.	Небольшие изменения темы курса.
+	Small download; rough word times that the helper then sharpens.	Небольшой размер загрузки; грубые тайминги слов, которые затем уточняет помощник.
 	Small glow	Малое свечение
+	Smiley face	Смайлик
 	Snap moved and resized objects to guides and other objects.	Привязывать перемещаемые и изменяемые объекты к направляющим и другим объектам.
 	Snap moved and resized objects to the grid.	Привязывать перемещаемые и изменяемые объекты к сетке.
 	Snap to Grid	Привязать к сетке
@@ -3586,6 +4070,11 @@
 	Snap to center	Привязывать к центру
 	Snap to grid	Привязать к сетке
 	Snap to guides	Привязать к направляющим
+	Snip diagonal	Срезанные углы по диагонали
+	Snip round	Срезанный и скруглённый углы
+	Snip same side	Срезанные углы на одной стороне
+	Snip single corner	Срезанный один угол
+	Social	Социальные
 	Soft	Мягкий
 	Soft Edges	Мягкий край
 	Soft Round	Мягкое скругление
@@ -3600,12 +4089,15 @@
 	Soft-edge rectangle	Прямоугольник с мягким краем
 	Solid	Сплошная
 	Some invalid items were skipped ({count}):	Пропущено некорректных элементов ({count}):
+	Some of these comments were exported from another course. They can still be added to this course: their pins follow slide ids, so a pin whose slide is not here shows as on a deleted slide.	Часть этих комментариев была экспортирована из другого курса. Их всё равно можно добавить сюда: метки привязаны к идентификаторам слайдов, поэтому комментарий к отсутствующему слайду отобразится как относящийся к удалённому слайду.
 	Some transcript captions were shortened or left out at the 100-hour caption limit.	Часть субтитров из расшифровки была сокращена или пропущена из-за лимита в 100 часов.
+	Sort	Сортировка
 	Sort A–Z	Сортировать А–Я
 	Sort glossary	Сортировать глоссарий
 	Sort glossary terms alphabetically (A–Z)	Отсортировать термины глоссария по алфавиту (А–Я)
 	Sort:	Сортировка:
 	Sound Effect	Звуковой эффект
+	Sound action button	Кнопка «Звук»
 	Sounds whose channels carry the same signal become mono	Звук с одинаковым сигналом в обоих каналах становится моно
 	Source	Источник
 	Source scenes:	Исходные сцены:
@@ -3617,9 +4109,11 @@
 	Spacing	Интервал
 	Specific slide	Конкретный слайд
 	Specific time (ms)	Конкретное время (мс)
+	Speech bubble	Облако речи
 	Speech-to-text	Речь в текст
 	Speech-to-text model	Модель распознавания речи
 	Speed	Скорость
+	Spell check unavailable: {error}	Проверка орфографии недоступна: {error}
 	Spelling	Орфография
 	Spelling check complete.	Проверка орфографии завершена.
 	Spelling is checked in English only. This course's language is {lang}.	Орфография проверяется только на английском. Язык этого курса: {lang}.
@@ -3645,6 +4139,8 @@
 	Standard colours	Стандартные цвета
 	Standard layer	Обычный слой
 	Star	Звезда
+	Star badge	Значок со звездой
+	Stars and Banners	Звёзды и ленты
 	Start	Начало
 	Start "{name}" here	Начать «{name}» здесь
 	Start (ms)	Начало (мс)
@@ -3663,6 +4159,7 @@
 	Start this bullet here	Начать этот пункт здесь
 	Start time for {name}	Время начала для «{name}»
 	Start timer	Запустить таймер
+	Start timer {timer}	Запустить таймер «{timer}»
 	Starting camera preview…	Запуск предпросмотра камеры…
 	Starting in {secs}…	Начало через {secs}…
 	Starts hidden	Скрыто изначально
@@ -3688,21 +4185,27 @@
 	Sticker	Наклейка
 	Stop	Стоп
 	Stop media	Остановить медиа
+	Stop media {media}	Остановить медиа {media}
 	Stop playback	Остановить воспроизведение
 	Stop preview	Остановить предпросмотр
 	Stop publishing. Nothing is written.	Остановить публикацию. Ничего не будет записано.
 	Stop timeline: back to where Play started	Остановить шкалу: вернуться к месту начала воспроизведения
 	Stopping the previous transcription… Wait for it to finish before starting another.	Остановка предыдущей расшифровки… Дождитесь завершения перед запуском новой.
 	Stopping the publish…	Остановка публикации…
+	Stored data	Сохранённые данные
 	Storyline Project, experimental (*.story)	Проект Storyline, экспериментально (*.story)
 	Straight	Прямая
 	Stretch	Растянуть
 	Strikethrough	Зачёркнутый
+	Striped right arrow	Полосатая стрелка вправо
 	Strips	Полосы
 	Stroke	Обводка
+	Strong text accuracy; word times still rely on the helper for precision.	Высокая точность текста; для точных таймингов слов по-прежнему нужен помощник.
+	Strongest Whisper text accuracy; word times still rely on the helper for precision.	Самая высокая точность текста среди моделей Whisper; для точных таймингов слов по-прежнему нужен помощник.
 	Style	Стиль
 	Style colour	Цвет стиля
 	Style text range	Оформить фрагмент текста
+	Style {n}	Стиль {n}
 	Submit button	Кнопка «Отправить»
 	Submit button on question slides	Кнопка «Отправить» на слайдах с вопросами
 	Submit question	Отправить вопрос
@@ -3715,11 +4218,14 @@
 	Suggest a Feature…	Предложить функцию…
 	Suggest a feature…	Предложить функцию…
 	Suggest a new feature or improvement.	Предложить новую функцию или улучшение.
+	Suggest alt text	Предложить замещающий текст
 	Suggest alt text…	Предложить замещающий текст…
 	Suggestions	Варианты
 	Summary	Сводка
 	Summary Slide with AI	Слайд со сводкой (AI)
 	Summary text is too long (maximum 4,096 bytes). Shorten it before inserting.	Текст сводки слишком длинный (максимум 4096 байт). Сократите его перед вставкой.
+	Summing junction	Узел суммирования
+	Sun	Солнце
 	Superscript	Надстрочный
 	Superscript one	Надстрочная единица
 	Superscript three	Надстрочная тройка
@@ -3747,6 +4253,7 @@
 	Synced to narration	Синхронизировано с озвучкой
 	Sync…	Синхронизация…
 	System	Системные
+	T	В
 	Tab interval	Шаг табуляции
 	Tab stops	Позиции табуляции
 	Tab visits these in order. Drag a row, or use Move Up and Move Down.	Клавиша Tab проходит по ним в этом порядке. Перетащите строку или используйте «Переместить вверх» и «Переместить вниз».
@@ -3777,13 +4284,17 @@
 	Target slide no longer exists.	Целевой слайд больше не существует.
 	Target state cannot be empty	Целевое состояние не может быть пустым
 	Targets	Цели
+	Teardrop	Капля
 	Technical details (this is everything that would be shared besides your text)	Технические сведения (это всё, что будет передано помимо вашего текста)
 	Teeter	Качание
 	Tell any agent	Подключить любого агента
+	Tell your learners this voice is AI-generated, if your provider's terms require it.	Предупредите учащихся, что голос сгенерирован AI, если этого требуют условия провайдера.
 	Template	Шаблон
 	Templates	Шаблоны
 	Term	Термин
+	Terminator	Терминатор
 	Test	Проверить
+	Test Learner	Тестовый учащийся
 	Test connection	Проверить подключение
 	Test course	Проверить курс
 	Testing course…	Проверка курса…
@@ -3814,6 +4325,7 @@
 	Text starts at	Текст начинается с
 	Text style	Стиль текста
 	Text style options	Параметры стиля текста
+	Text styles	Стили текста
 	Text styles apply to text boxes	Стили текста применяются к текстовым полям
 	Text to find	Текст для поиска
 	Text value	Текстовое значение
@@ -3827,14 +4339,18 @@
 	That destination is the course file itself. Choose another file.	Указан сам файл курса. Выберите другой файл.
 	That file is used; remove its references first.	Этот файл используется; сначала уберите ссылки на него.
 	That name is reserved for a built-in variable	Это имя зарезервировано для встроенной переменной
+	That search is too long.	Поисковый запрос слишком длинный.
 	That theme pack changed on disk. Nothing was done; look at the list again.	Этот набор тем изменился на диске. Ничего не сделано — посмотрите список ещё раз.
 	That theme pack is not in the folder any more.	Этого набора тем больше нет в папке.
 	That version no longer exists.	Эта версия больше не существует.
 	That's too much text for this model ({characters} of {limit} characters).	Слишком много текста для этой модели ({characters} из {limit} символов).
 	The AI reply did not contain a valid question.	Ответ AI не содержит корректного вопроса.
 	The AI returned an empty reply.	AI вернул пустой ответ.
+	The AI returned no summary bullet points.	AI не вернул пункты сводки.
+	The CLI and the MCP connection run the same commands. If one fails, an agent can use the other. Both need this app open to change the open course.	CLI и подключение MCP выполняют одни и те же команды. Если одно не сработает, агент может использовать другое. Для изменения открытого курса приложение должно быть запущено.
 	The LRS key and secret are stored inside the published package and can be read by anyone with access to it. Use a scoped, write-only key that can only send statements for this course, never your account or admin key.	Ключ и секрет LRS хранятся внутри опубликованного пакета и доступны любому, кто его откроет. Используйте ограниченный ключ только на запись для этого курса — никогда не указывайте ключ аккаунта или администратора.
 	The answers of this kind are edited on the slide. Switch to Slide View.	Ответы этого типа редактируются на слайде. Переключитесь в режим слайда.
+	The bundled player is missing its index.html. Run `cargo xtask build-player` and rebuild the editor.	Во встроенном плеере отсутствует файл index.html. Запустите `cargo xtask build-player` и пересоберите редактор.
 	The button has no border	У кнопки нет границы
 	The caption file for this clip is missing.	Файл субтитров для этого клипа отсутствует.
 	The clipboard has nothing of this kind	В буфере обмена нет ничего подходящего
@@ -3849,14 +4365,27 @@
 	The course has ended.	Курс завершён.
 	The course has no slide master of its own, so the pack gets the standard slide designs in the course's colours.	У курса нет собственного образца слайдов, поэтому набор получит стандартные варианты оформления слайдов в цветах курса.
 	The course has not started yet.	Курс ещё не начат.
+	The course identifier, as reported to the LMS or LRS.	Идентификатор курса, передаваемый в LMS или LRS.
 	The course itself is not changed.	Сам курс не изменяется.
+	The course language code, such as en or it-IT.	Код языка курса, например en или ru-RU.
 	The course text as XLIFF for a translator.	Текст курса в формате XLIFF для переводчика.
+	The course title.	Название курса.
 	The course's colours are the pack's own. A variant keeps the colours the course has when you add it.	Цвета курса становятся основными цветами набора. Вариант сохраняет цвета, которые были у курса в момент добавления.
 	The course's embedded fonts.	Встроенные шрифты курса.
+	The current scene's position in the course (1 is the first scene).	Номер текущей сцены в курсе (1 — первая сцена).
+	The current scene's title.	Название текущей сцены.
+	The current slide's identifier.	Идентификатор текущего слайда.
+	The current slide's number in the menu (0 when it is hidden from the menu).	Номер текущего слайда в меню (0, если он скрыт из меню).
+	The current slide's position in its scene.	Номер текущего слайда в его сцене.
+	The current slide's position in the course (1 is the first slide).	Номер текущего слайда в курсе (1 — первый слайд).
+	The current slide's scene and slide number, such as 2.3.	Номер сцены и слайда, например 2.3.
+	The current slide's timeline position in milliseconds.	Позиция шкалы времени текущего слайда в миллисекундах.
+	The current slide's title.	Название текущего слайда.
 	The document follows the linear path. Questions are shown unanswered.	Документ идёт по линейному порядку. Вопросы показаны без ответов.
 	The endpoint returned no usable description.	Сервер API не вернул подходящего описания.
 	The endpoint returned the wrong kind of answer.	Сервер API вернул ответ неверного формата.
 	The export follows the linear path. Questions are shown unanswered.	Экспорт идёт по линейному порядку. Вопросы показаны без ответов.
+	The fewest points that pass.	Минимальное количество баллов для прохождения.
 	The file could not be read.	Не удалось прочитать файл.
 	The file could not be read: {error}	Не удалось прочитать файл: {error}
 	The file could not be written.	Не удалось записать файл.
@@ -3865,18 +4394,30 @@
 	The file is not UTF-8 or UTF-16 text	Файл не в кодировке UTF-8 или UTF-16
 	The file is too big to be a theme pack.	Файл слишком большой для набора тем.
 	The focused layer stays visible	Активный слой остаётся видимым
+	The following CC BY audio was part of the dataset used to train Kokoro v1.0: Koniwa tnc (CC BY 3.0) and SIWIS (CC BY 4.0).	Следующее аудио под лицензией CC BY входило в набор данных для обучения Kokoro v1.0: Koniwa tnc (CC BY 3.0) и SIWIS (CC BY 4.0).
+	The image couldn't be prepared.	Не удалось подготовить изображение.
+	The image couldn't be read.	Не удалось прочитать изображение.
 	The image file is missing.	Файл изображения отсутствует.
+	The learner's name from the LMS (empty when unknown).	Имя учащегося из LMS (пусто, если неизвестно).
+	The learner's score as a percentage (0 to 100).	Баллы учащегося в процентах (от 0 до 100).
+	The learner's score in points.	Баллы учащегося.
 	The licence for {family} requires the full font.	Лицензия для {family} требует встраивания полного шрифта.
 	The menu column needs the player bar and the slide menu: turn them on below.	Для колонки меню нужны панель плеера и меню слайдов — включите их ниже.
 	The menu column needs the player bar and the slide menu: turn them on in Player settings.	Для колонки меню нужны панель плеера и меню слайдов — включите их в настройках плеера.
 	The menu stays open at the left and the slide sits beside it. The bar has no menu button. Phones and small windows use the classic layout.	Меню остаётся открытым слева, а слайд расположен рядом. На панели нет кнопки меню. На телефонах и в узких окнах используется классический макет.
+	The most points the quiz can award.	Максимальное количество баллов, которое можно набрать в тесте.
 	The new picture has another shape. Drag the box to choose the part that fills the frame, or keep the whole picture and change the frame's shape.	У нового рисунка другие пропорции. Перетащите рамку, чтобы выбрать часть, которая заполнит область, или сохраните весь рисунок и измените форму рамки.
 	The object stays until the end of the slide, so it has no set duration	Объект остаётся до конца слайда, поэтому у него нет заданной длительности
 	The object that asks the question cannot also be used as an answer.	Объект с текстом вопроса не может одновременно быть вариантом ответа.
+	The outline has no scenes.	В структуре нет ни одной сцены.
 	The pack has a problem that stops it being used: {detail}	В наборе есть проблема, мешающая его использовать: {detail}
 	The pack's description cannot be used: {detail}	Описание набора не может быть использовано: {detail}
 	The pack's own colours	Собственные цвета набора
+	The passing score as a percentage.	Проходной балл в процентах.
 	The path '{src}' used by object {object} can't be included in a published package.	Путь «{src}», используемый объектом {object}, нельзя включить в опубликованный пакет.
+	The percentage of the course's slides the learner has viewed (0 to 100).	Процент слайдов курса, просмотренных учащимся (от 0 до 100).
+	The percentage of the current scene's slides the learner has viewed (0 to 100).	Процент слайдов текущей сцены, просмотренных учащимся (от 0 до 100).
+	The percentage of the menu's slides the learner has viewed (0 to 100).	Процент слайдов меню, просмотренных учащимся (от 0 до 100).
 	The picture has no border	У рисунка нет границы
 	The picture has no style	К рисунку не применён стиль
 	The picture is gone; nothing was replaced	Рисунок удалён; ничего не заменено
@@ -3884,6 +4425,7 @@
 	The player uses Accent 1 from the theme	Плеер использует «Акцент 1» из темы
 	The playhead is in a removed part	Указатель времени находится в удалённом фрагменте
 	The playhead is too close to another mark at {edge}	Указатель времени слишком близко к другой отметке у {edge}
+	The points awarded for the question on the current slide.	Баллы за вопрос на текущем слайде.
 	The question is graded by a condition. Edit it in the Question panel after converting.	Вопрос оценивается по условию. После преобразования настройте его на панели «Вопрос».
 	The question prompt overlaps "{name}". Move it or remove it.	Текст вопроса перекрывает «{name}». Переместите или удалите его.
 	The reply was shortened to fit the maximum length.	Ответ был сокращён, чтобы уложиться в максимальную длину.
@@ -3930,6 +4472,7 @@
 	There is no exported file to show.	Нет экспортированного файла для показа.
 	These feedback files are too large to import	Эти файлы обратной связи слишком велики для импорта
 	These feedback files are too large to import at {file}	Файлы обратной связи слишком велики для импорта на файле {file}
+	These files in {name} were changed by another app or computer: {list} and {more}. Overwrite them with what you have here, or keep both by saving a copy.	Эти файлы в «{name}» были изменены другим приложением или на другом компьютере: {list} и {more}. Перезаписать их текущей версией или оставить обе, сохранив копию?
 	These files in {name} were changed by another app or computer: {list}. Overwrite them with what you have here, or keep both by saving a copy.	Эти файлы в {name} были изменены другим приложением или на другом компьютере: {list}. Перезаписать их вашей версией или сохранить копию, чтобы оставить оба варианта?
 	These slides use their own setting: {slides}	Эти слайды используют собственную настройку: {slides}
 	These tools can work on the open course while this app is running.	Эти инструменты могут работать с открытым курсом, пока запущено приложение.
@@ -3953,6 +4496,8 @@
 	This course has no masters	В этом курсе нет образцов
 	This course has no text to translate	В этом курсе нет текста для перевода
 	This course has no text to translate.	В этом курсе нет текста для перевода.
+	This course has {n} problem to fix before publishing.	В курсе есть {n} проблема, которую нужно исправить перед публикацией.
+	This course has {n} problems to fix before publishing.	В курсе есть проблемы ({n}), которые нужно исправить перед публикацией.
 	This course never reports a result to the LMS: add a Finish button on the last slide	Этот курс нигде не отправляет результат в LMS: добавьте кнопку «Завершить» на последний слайд
 	This design has no place for some of the content	В этом оформлении нет места для части содержимого
 	This effect can't come from this side	Этот эффект не может появляться с этой стороны
@@ -3962,9 +4507,11 @@
 	This file is not a theme pack.	Этот файл не является набором тем.
 	This folder changed since you opened it	Эта папка изменилась с момента открытия
 	This folder has no index.html. Choose which HTML file to open:	В этой папке нет index.html. Выберите HTML-файл для открытия:
+	This format can't be sent.	Этот формат нельзя отправить.
 	This icon has no such style	У этого значка нет такого стиля
 	This is a theme pack, not a course. Open it from Design, Themes, Open theme pack.	Это набор тем, а не курс. Откройте его через «Дизайн» — «Темы» — «Открыть набор тем».
 	This is the end of the preview	Конец предпросмотра
+	This language uses a script the bundled font may not draw. The translation will still be saved.	В этом языке используется письменность, которую встроенный шрифт может не отображать. Перевод всё равно будет сохранён.
 	This layer	Этот слой
 	This layer (owner)	Этот слой (владелец)
 	This layer has no text box	На этом слое нет текстового поля
@@ -3973,14 +4520,20 @@
 	This object already has the maximum of {max} states. Skipped {skipped} files.	У этого объекта уже максимум состояний ({max}). Пропущено файлов: {skipped}.
 	This object already has the maximum of {n} states.	У этого объекта уже максимум состояний ({n}).
 	This object isn't in a group	Этот объект не входит в группу
+	This opens GitHub in your browser. Nothing is sent until you submit it there. You need a free GitHub account; if you don't have one, use Copy.	Откроет GitHub в браузере. Ничего не будет отправлено, пока вы сами не подтвердите отправку. Потребуется бесплатная учётная запись GitHub; если её нет, нажмите «Копировать».
 	This pack has no slide designs.	В этом наборе нет вариантов оформления слайдов.
 	This pack is already in your theme packs	Этот набор уже есть в ваших наборах тем
 	This part is already removed; Restore it instead	Этот фрагмент уже удалён; используйте «Восстановить»
+	This project is a folder, so git is its history. CourseCraft keeps no versions of it. Use git to see or restore earlier states.	Этот проект — папка, поэтому его история хранится в git. CourseCraft не сохраняет отдельные версии. Используйте git, чтобы посмотреть или восстановить прежние состояния.
 	This question is not graded	Этот вопрос не оценивается
 	This question is not scored	За этот вопрос не начисляются баллы
 	This scene	Эта сцена
 	This section is not available here yet	Этот раздел здесь пока недоступен
 	This sends images and nearby slide text to the AI endpoint.	Изображения и текст рядом на слайде будут отправлены по адресу API.
+	This sends {characters} characters of text to the AI endpoint.	По адресу API будет отправлено символов текста: {characters}.
+	This sends {characters} characters of text to {host}, on this computer.	На {host} (на этом компьютере) будет отправлено символов текста: {characters}.
+	This sends {characters} characters of text to {host}.	На {host} будет отправлено символов текста: {characters}.
+	This sends {characters} characters to ElevenLabs, which uses your account's credits.	В ElevenLabs будет отправлено символов: {characters} — это расходует кредиты вашей учётной записи.
 	This sends {images} and nearby slide text to {destination}.	{images} и текст рядом на слайде будут отправлены в {destination}.
 	This sends {images} and nearby slide text to {host}, on this computer.	{images} и текст рядом на слайде будут отправлены на {host} (на этом компьютере).
 	This sends {images} and nearby slide text to {host}.	{images} и текст рядом на слайде будут отправлены на {host}.
@@ -4007,6 +4560,7 @@
 	This timeline has no cue points	На этой шкале времени нет меток времени
 	This version of the app does not carry the pack's fonts, so its text shows in Inter.	В этой версии приложения нет шрифтов набора, поэтому текст отображается шрифтом Inter.
 	This video has no audio track.	В этом видео нет звуковой дорожки.
+	Thought bubble	Облако мысли
 	Three cards	Три карточки
 	Three cards that turn over when clicked.	Три карточки, которые переворачиваются при нажатии.
 	Three choices show feedback.	Три варианта показывают обратную связь.
@@ -4014,6 +4568,7 @@
 	Three sample courses to explore	Три примера курсов для знакомства
 	Three steps	Три шага
 	Through your AI settings.	Через ваши настройки AI.
+	Thumbs up	Палец вверх
 	Tick at least one drag item.	Отметьте хотя бы один перетаскиваемый элемент.
 	Tick at least one row with a suggestion	Отметьте хотя бы одну строку с предложением
 	Tick at least one suggestion to apply.	Отметьте хотя бы одно предложение для применения.
@@ -4041,13 +4596,17 @@
 	Title placeholder	Заполнитель заголовка
 	Titles	Заголовки
 	To state	В состояние
+	Today's date (YYYY-MM-DD), set by the player.	Сегодняшняя дата (ГГГГ-ММ-ДД), задаётся плеером.
 	Toggle	Переключить
 	Toggle a bulleted list on the selected paragraphs.	Включить или выключить маркированный список для выбранных абзацев.
+	Toggle a drop shadow on the selected text.	Включить или выключить тень для выделенного текста.
 	Toggle a line through the middle of the selected text.	Включить или выключить зачёркивание выделенного текста.
 	Toggle a numbered list on the selected paragraphs.	Включить или выключить нумерованный список для выбранных абзацев.
 	Toggle an underline on the selected text.	Включить или выключить подчёркивание выделенного текста.
+	Toggle bold formatting on the selected text.	Включить или выключить полужирное начертание выделенного текста.
 	Toggle button group	Переключить группу кнопок
 	Toggle italic formatting on the selected text.	Включить или выключить курсив для выделенного текста.
+	Toggle {variable}	Переключить {variable}
 	Too large to send.	Слишком большой файл для отправки.
 	Too many bullets to sync.	Слишком много пунктов для синхронизации.
 	Too many cues (maximum {max}).	Слишком много реплик (максимум {max}).
@@ -4066,6 +4625,8 @@
 	Trademark	Товарный знак
 	Transcribe	Расшифровать
 	Transcribe an audio or video clip on this slide first.	Сначала расшифруйте аудио- или видеоклип на этом слайде.
+	TranscribeClip	TranscribeClip
+	TranscribeDownload	TranscribeDownload
 	Transcribe…	Расшифровать…
 	Transcribing on this computer…	Расшифровка на этом компьютере…
 	Transcribing…	Расшифровка…
@@ -4080,11 +4641,15 @@
 	Transitions	Переходы
 	Translate	Перевести
 	Translate to	Перевести на
+	Translate with AI	Перевести с AI
 	Translate with AI…	Перевести с AI…
 	Translation	Перевод
 	Translation (XLIFF)…	Перевод (XLIFF)…
 	Translation file saved	Файл перевода сохранён
+	Translation import report	Отчёт об импорте перевода
+	Translation is not valid UTF-8: {error}	Перевод не в кодировке UTF-8: {error}
 	Transparency	Прозрачность
+	Trapezoid	Трапеция
 	Triangle	Треугольник
 	Trigger	Триггер
 	Trigger summary	Сводка триггера
@@ -4108,10 +4673,16 @@
 	Trim to selection	Подрезать по выделению
 	Trim, cut, crop or adjust the video's audio.	Подрезать, вырезать, обрезать кадр или настроить звук видео.
 	Trim, cut, fade, adjust volume or insert silence.	Подрезать, вырезать, сделать нарастание/затухание, изменить громкость или вставить тишину.
+	Trophy	Кубок
 	True	Истина
 	True / False	Верно / Неверно
 	True / False questions must have 2 choices.	В вопросе «Верно / Неверно» должно быть 2 варианта.
 	True / false	Верно / неверно
+	True once the question on the current slide has been submitted.	Истина после отправки ответа на вопрос на текущем слайде.
+	True when the course language reads right to left.	Истина, если язык курса читается справа налево.
+	True when the last answer to the question on the current slide was correct.	Истина, если последний ответ на вопрос на текущем слайде был верным.
+	True when the learner's score reaches the passing score.	Истина, если баллы учащегося достигли проходного балла.
+	True while the learner is reviewing the quiz answers.	Истина, пока учащийся просматривает ответы теста.
 	True/false	Верно/неверно
 	Trust this content	Доверять этому содержимому
 	Try Again	Попробовать снова
@@ -4139,15 +4710,22 @@
 	Type at least one accepted answer.	Введите хотя бы один допустимый ответ.
 	Type at most 50 accepted answers.	Введите не более 50 допустимых ответов.
 	Type cover	Типографская обложка
+	Type here	Введите текст
 	Type some text first.	Сначала введите текст.
 	Type the words to speak	Введите текст для озвучки
 	Type the words to speak first	Сначала введите текст для озвучки
 	Type the words to speak.	Введите текст для озвучки.
+	Type to search every string in the course.	Введите текст для поиска по всем строкам курса.
 	Typography	Типографика
+	U	Ч
+	U-turn arrow	Стрелка разворота
+	UPPERCASE	ВСЕ ПРОПИСНЫЕ
 	URL	URL
+	Uncover	Открытие
 	Underline	Подчёркнутый
 	Undo	Отменить
 	Undo History…	История действий…
+	Undo {command}	Отменить: {command}
 	Unfilled placeholders are never shown to learners, so removing them is optional.	Пустые заполнители не показываются учащимся, поэтому удалять их необязательно.
 	Unfilled placeholders are never shown to learners, so removing them is optional. Click the border to select, or right-click to delete.	Пустые заполнители не показываются учащимся, поэтому удалять их необязательно. Нажмите на рамку, чтобы выделить, или правой кнопкой — чтобы удалить.
 	Ungraded multi-line written survey response.	Неоцениваемый многострочный текстовый ответ опроса.
@@ -4163,6 +4741,7 @@
 	Unlink	Разъединить
 	Unlink this spotlight from its target objects so it stands alone.	Отвязать этот прожектор от целевых объектов, чтобы он стал отдельным.
 	Unlock	Разблокировать
+	Unlock all ({n})	Разблокировать все ({n})
 	Unlock all locked objects on this slide	Разблокировать все заблокированные объекты на этом слайде
 	Unlock all objects	Разблокировать все объекты
 	Unlock group	Разблокировать группу
@@ -4178,6 +4757,9 @@
 	Unzip and upload the folder to any web server. Results are not reported to an LMS.	Распакуйте и загрузите папку на любой веб-сервер. Результаты не передаются в LMS.
 	Unzip the review copy and keep the media folder beside review.html.	Распакуйте копию для проверки и держите папку media рядом с review.html.
 	Up arrow	Стрелка вверх
+	Up arrow callout	Выноска со стрелкой вверх
+	Up line arrow	Стрелка-линия вверх
+	Up-down arrow	Стрелка вверх-вниз
 	Update accepted answer	Обновить допустимый ответ
 	Update comment	Обновить комментарий
 	Update drag item	Обновить перетаскиваемый элемент
@@ -4194,6 +4776,7 @@
 	Update trigger	Обновить триггер
 	Update word bank blank	Обновить пропуск банка слов
 	Update word bank word	Обновить слово из банка слов
+	Updated {n} image.	Обновлено {n} изображение.
 	Updated {n} images.	Обновлено изображений: {n}.
 	Updates	Обновления
 	Upload the folder to any web server. Results are not reported to an LMS.	Загрузите папку на любой веб-сервер. Результаты не передаются в LMS.
@@ -4219,6 +4802,7 @@
 	Use player font	Использовать шрифт плеера
 	Use recording	Использовать запись
 	Use rounded strokes for the selected icon.	Использовать скруглённые линии для выбранного значка.
+	Use sharp corners for the selected icon.	Использовать острые углы для выбранного значка.
 	Use text box…	Из текстового поля…
 	Use text box… (add one first)	Из текстового поля… (сначала добавьте его)
 	Use the dark editor appearance.	Включить тёмную тему редактора.
@@ -4234,6 +4818,7 @@
 	Used by	Используется в
 	Used by screen readers. For example en, fr or pt-BR.	Используется скринридерами. Например, ru, en или pt-BR.
 	Used by triggers, conditions or objects; remove those uses to change its type	Используется в триггерах, условиях или объектах; уберите эти упоминания, чтобы сменить тип
+	Used by {count}	Используется: {count}
 	Used {n} times by triggers, conditions or objects; remove those uses first	Используется в триггерах, условиях или объектах ({n}); сначала уберите эти упоминания
 	User clicks	Пользователь нажимает
 	User clicks outside of	Пользователь нажимает вне
@@ -4253,6 +4838,7 @@
 	Variable name must be 128 characters or fewer	Имя переменной должно содержать не более 128 символов
 	Variable {name}	Переменная {name}
 	Variables	Переменные
+	Variables (F3)	Переменные (F3)
 	Variables you create for this course	Переменные, созданные вами для этого курса
 	Variant 1	Вариант 1
 	Variant name	Название варианта
@@ -4260,12 +4846,16 @@
 	Veil	Затемнение
 	Veil Color	Цвет затемнения
 	Version History…	История версий…
+	Version history	История версий
 	Version history…	История версий…
 	Versions to keep	Сколько версий хранить
 	Vert 270	Верт. 270°
 	Vert 90	Верт. 90°
 	Vertical	Вертикально
 	Vertical align	Выравнивание по вертикали
+	Vertical line	Вертикальная линия
+	Vertical scroll	Вертикальный свиток
+	Very fast native timing; a large download.	Очень быстрые встроенные тайминги; большой размер загрузки.
 	Video	Видео
 	Video (*.mp4, *.webm, *.mov, *.m4v)	Видео (*.mp4, *.webm, *.mov, *.m4v)
 	Video (MP4)	Видео (MP4)
@@ -4306,6 +4896,10 @@
 	Vol	Звук
 	Volume	Громкость
 	Vulkan	Vulkan
+	W	Ш
+	W 	Ш 
+	W / H	Ш / В
+	WAVE	WAVE
 	Wait	Ожидание
 	Wait for publishing to finish	Дождитесь завершения публикации
 	Wait for the AI reply to finish	Дождитесь ответа AI
@@ -4315,8 +4909,10 @@
 	Wait for the current transcription to finish or cancel it first	Дождитесь завершения текущей расшифровки или отмените её
 	Wait for translation to finish	Дождитесь завершения перевода
 	Warm paper	Тёплая бумага
+	Warning	Предупреждение
 	Warnings about this pack	Предупреждения об этом наборе
 	Washes with gold and back	Заливается золотистым светом и возвращается
+	Wave	Волна
 	Wavy	Волнистое
 	Web	Веб
 	Web (any website, no LMS)	Веб (любой сайт, без LMS)
@@ -4354,6 +4950,11 @@
 	Where this colour sits along the gradient	Положение этого цвета на градиенте
 	Which slides the learner can open from the slide menu. Next is set by "Next unlocks".	Какие слайды учащийся может открыть из меню слайдов. Переход «Далее» задаётся параметром «Кнопка „Далее“ доступна».
 	While this layer shows	Пока показан этот слой
+	Whisper Base (English)	Whisper Base (английский)
+	Whisper Large v3 Turbo	Whisper Large v3 Turbo
+	Whisper Medium (English)	Whisper Medium (английский)
+	Whisper Small (English)	Whisper Small (английский)
+	Whisper Tiny (English)	Whisper Tiny (английский)
 	Whisper models need the word-timing helper (wav2vec2). Download it in Preferences › Transcription to use them.	Моделям Whisper нужен помощник тайминга слов (wav2vec2). Скачайте его в «Настройки › Расшифровка речи».
 	White	Белый
 	White border	Белая рамка
@@ -4366,6 +4967,8 @@
 	Wide	Широкие
 	Width	Ширина
 	Width must be 100 to 7680 px and height 100 to 4320 px.	Ширина должна быть от 100 до 7680 пикс., а высота — от 100 до 4320 пикс.
+	Will be sent in {count} parts.	Будет отправлено частями ({count}).
+	Wipe	Вытирание
 	Wipe in	Вытирание (вход)
 	Wipe out	Вытирание (выход)
 	Won't fix	Не исправлять
@@ -4382,6 +4985,7 @@
 	Workplace Safety Basics	Основы безопасности на рабочем месте
 	Works in almost every LMS. Choose this if you're not sure.	Работает почти во всех LMS. Выберите этот вариант, если не уверены.
 	Workspace	Рабочая среда
+	Worth {n} points	Баллов: {n}
 	Wrap	Перенос
 	Wrap Text	Перенос текста
 	Wrap text	Перенос текста
@@ -4392,8 +4996,14 @@
 	Write each blank's correct word between braces.	Напишите правильное слово для каждого пропуска в фигурных скобках.
 	Writing	Текст и правописание
 	Writing package…	Запись пакета…
+	X	X
+	X 	X 
+	X / Y	X / Y
+	XLIFF	XLIFF
 	XLIFF Translation (*.xlf)	Перевод XLIFF (*.xlf)
 	XLIFF Translation (*.xlf, *.xliff)	Перевод XLIFF (*.xlf, *.xliff)
+	Y	Y
+	Y 	Y 
 	Yellow	Жёлтый
 	Yen	Иена
 	Yes	Да
@@ -4439,52 +5049,212 @@
 	Zoom to fit	Вписать в окно
 	Zoom {pct}	Масштаб {pct}
 	[Logo]	[Логотип]
+	a random number	случайное число
 	a random number (not allowed in a condition)	случайное число (недопустимо в условии)
+	a random number from {lo} to {hi}	случайное число от {lo} до {hi}
+	a stock asset library	библиотека стоковых ресурсов
+	a) b) c)	a) b) c)
+	a. b. c.	a. b. c.
+	accepted_{idx}	accepted_{idx}
+	all()	all()
+	an About window	окно «О программе»
 	and	и
+	and {n} more	и ещё {n}
+	anim_sequence_{which}	anim_sequence_{which}
+	any()	any()
+	at most	не более
+	background audio	фоновое аудио
 	belongs on	относится к
 	built in	встроенная
+	builtin:	builtin:
+	camera zoom	масштабирование камеры
+	choice_layer_combo_{i}	choice_layer_combo_{i}
+	choice_text_box_{choice}	choice_text_box_{choice}
+	choice_text_{cid}	choice_text_{cid}
+	comment status	статус комментария
+	completion status	статус завершения
+	condition join	связка условий
 	contains	содержит
 	contains (ignore case)	содержит (без учёта регистра)
+	coursecraft-video-ui-{pid}-{nanos}-{seq}.{ext}	coursecraft-video-ui-{pid}-{nanos}-{seq}.{ext}
+	cue "{name}"	метки «{name}»
+	cue {cue} is reached on {object}	в «{object}» достигается метка {cue}
 	custom	своя
 	custom 	свой 
 	dash	штрих
 	dash-dot	штрихпунктир
+	disabled	отключено
 	dot	точка
+	down	нажатие
 	e.g. Fire extinguisher	напр., Огнетушитель
+	effect `{id}` does not allow this `{field}`	эффект `{id}` не допускает такое значение `{field}`
+	effect `{id}` takes no `{field}`	эффект `{id}` не принимает параметр `{field}`
 	end	конец
 	equals (ignore case)	равно (без учёта регистра)
+	exceeds limit	превышает лимит
+	f-{launch_seq}	f-{launch_seq}
+	false	ложь
+	font weight	насыщенность шрифта
 	from the neighbouring cell	из соседней ячейки
 	from the table style	из стиля таблицы
 	from the table's inner border	из внутренней границы таблицы
 	from the table's outer border	из внешней границы таблицы
+	hidden	скрыто
+	hover	наведение
 	https://lrs.example.com/xapi/	https://lrs.example.com/xapi/
 	https://… or paste <iframe> embed code	https://… или вставьте код <iframe>
+	i) ii) iii)	i) ii) iii)
+	i. ii. iii.	i. ii. iii.
+	in progress	в процессе
 	in use	используется
 	is	равно
 	is not	не равно
 	it uses a slide master of its own	он использует собственный образец слайдов
 	large text	крупный текст
+	last visited slide	последнему посещённому слайду
+	layout:{slug}	layout:{slug}
+	master:	master:
+	master:{layout_id}	master:{layout_id}
+	master:{master_id}	master:{master_id}
+	media ends on {media}	завершается воспроизведение медиа {media}
 	mm:ss	мм:сс
+	narration-{counter}.{extension}	narration-{counter}.{extension}
+	needs a slide master	требуется образец слайдов
+	next slide	следующему слайду
+	normal	обычное
 	normal text	обычный текст
+	not ({condition})	не ({condition})
+	not attempted	не начато
+	not decided	не определено
+	not reported	не передано
+	numeric_condition_{idx}	numeric_condition_{idx}
+	object position	положение объекта
+	object state	состояние объекта
+	optional, 1 to 100	необязательно, от 1 до 100
+	option{n}	option{n}
+	pair_left_{pair_id}	pair_left_{pair_id}
+	pair_right_{pair_id}	pair_right_{pair_id}
+	playing one media object in the editor	воспроизведение одного медиаобъекта в редакторе
+	previous slide	предыдущему слайду
+	progress body	данные прогресса
+	question bank	банк вопросов
+	question:Freeform	question:Freeform
+	quiz_q_{qi}	quiz_q_{qi}
 	restricted	ограничен
+	ribbon wiring (use Properties › Object)	кнопка на ленте (используйте Свойства › Объект)
+	ribbon wiring (use Properties › Slide)	кнопка на ленте (используйте Свойства › Слайд)
+	ribbon wiring (use Question banks in the slides panel)	кнопка на ленте (используйте «Банки вопросов» на панели слайдов)
+	ribbon wiring (use the media rows in Properties › Object)	кнопка на ленте (используйте строки медиа в Свойства › Объект)
+	saved panel layout ignored: it does not load in this version	Сохранённая раскладка панелей проигнорирована: она не поддерживается в этой версии
+	saved panel layout ignored: its dock columns don't convert	Сохранённая раскладка панелей проигнорирована: не удалось преобразовать её колонки
+	screen recording	запись экрана
+	selected	выбрано
+	seq_text_{cid}	seq_text_{cid}
+	sess-{launch_seq}	sess-{launch_seq}
+	slide timeline	шкала времени слайда
 	slides	слайдов
+	slide{n}	slide{n}
 	solid	сплошная
+	special:certificate	special:certificate
+	special:results	special:results
 	state name	имя состояния
+	state_card_rename_{state_name}	state_card_rename_{state_name}
+	state_tab_fill_{active_name}	state_tab_fill_{active_name}
+	state_tab_text_{active_name}	state_tab_text_{active_name}
+	style missing	стиль отсутствует
+	tOGGLE cASE	иЗМЕНИТЬ рЕГИСТР
+	text box	текстовое поле
+	text boxes	текстовые поля
+	text is hard to read on the background	текст плохо читается на этом фоне
+	the course audio options	параметры аудио курса
 	the following	следующее
 	the pack has no design with the same name or places	в наборе нет оформления с таким же названием или заполнителями
+	the style gallery in the ribbon	галерея стилей на ленте
+	the user clicks outside of {object}	пользователь нажимает за пределами «{object}»
+	the user clicks {object}	пользователь нажимает на «{object}»
+	the user double-clicks {object}	пользователь дважды нажимает на «{object}»
+	the user hovers over {object}	пользователь наводит курсор на «{object}»
+	the user hovers over {object} (restore when the mouse leaves)	пользователь наводит курсор на «{object}» (с возвратом при уводе курсора)
+	the user presses key '{key}'	пользователь нажимает клавишу «{key}»
+	the user presses key '{key}' on {object}	пользователь нажимает клавишу «{key}» при фокусе на «{object}»
+	the user selects a choice	пользователь выбирает вариант
+	the user selects the choice "{choice}"	пользователь выбирает вариант «{choice}»
+	the user stops hovering over {object}	пользователь убирает курсор с «{object}»
+	the user submits	пользователь отправляет ответ
+	the whole course	весь курс
+	the {timeline} ends	завершается {timeline}
+	the {timeline} starts	начинается {timeline}
+	this layer	этот слой
+	this scene	эта сцена
+	timeline ends on layer {layer}	завершается шкала времени слоя «{layer}»
+	timeline reaches {cue} on layer {layer}	шкала времени слоя «{layer}» достигает {cue}
+	timeline reaches {ms}ms on layer {layer}	шкала времени слоя «{layer}» достигает {ms} мс
+	timeline starts on layer {layer}	начинается шкала времени слоя «{layer}»
+	timeline target	цель шкалы времени
+	timer {timer} ends	завершается таймер «{timer}»
+	true	истина
+	video_editor_thumb_{idx}_{ms}	video_editor_thumb_{idx}_{ms}
+	visited	посещено
+	web/<name>	web/<name>
+	word_bank_distractor_{idx}	word_bank_distractor_{idx}
+	xAPI (Tin Can)	xAPI (Tin Can)
+	x²	x²
+	x₂	x₂
+	{action} when {when}	{action}, когда {when}
 	{action} when {when} ({missing})	{action}, когда {when} ({missing})
+	{action} when {when} if {condition}	{action}, когда {when}, если {condition}
 	{action}: {name}	{action}: {name}
+	{audit_errors} accessibility findings. You can still publish.	Замечаний по доступности: {audit_errors}. Вы всё равно можете опубликовать курс.
+	{base} ({formatted})	{base} ({formatted})
+	{base}-item	{base}-item
+	{base}-{n}	{base}-{n}
+	{base}2	{base}2
+	{base}{n}	{base}{n}
+	{category}/	{category}/
+	{characters} of {limit} characters	{characters} из {limit} символов
+	{cid}.	{cid}.
+	{collected}…	{collected}…
+	{count}	{count}
 	{count} triggers use "{name}". Deleting this cue also removes those triggers.	Триггеры ({count}) используют «{name}». Удаление этой метки также удалит их.
+	{count} uses	Использований: {count}
+	{cur_cols}	{cur_cols}
+	{done} of {total}	{done} из {total}
 	{done} of {total} MB	{done} из {total} МБ
 	{edge}: none	{edge}: нет
 	{edge}: {width} px {color}, {dash}	{edge}: {width} пикс. {color}, {dash}
 	{element} — {message}	{element} — {message}
+	{errors}, {warnings}	{errors}, {warnings}
 	{family} {weight}	{family} {weight}
+	{feature} model isn't set.	Модель для «{feature}» не задана.
+	{first}	{first}
+	{first} intersects {second}	«{first}» пересекается с «{second}»
+	{first} stops intersecting {second}	«{first}» перестаёт пересекаться с «{second}»
+	{format} document (*.{extension})	Документ {format} (*.{extension})
 	{format} document for reviewers	Документ {format} для рецензентов
+	{fps} fps	{fps} fps
 	{group} settings	Параметры: {group}
+	{h} / {b}	{h} / {b}
+	{id_prefix}_choice_{ci}	{id_prefix}_choice_{ci}
+	{id_prefix}_corners	{id_prefix}_corners
+	{id_prefix}_dash	{id_prefix}_dash
+	{id_prefix}_fb_bad	{id_prefix}_fb_bad
+	{id_prefix}_fb_ok	{id_prefix}_fb_ok
+	{id_prefix}_stem	{id_prefix}_stem
+	{id_salt}_variable	{id_salt}_variable
 	{item} belongs on {target}	{item} относится к {target}
 	{kb} KB	{kb} КБ
+	{kind} (reset to restore)	{kind} (сбросьте для восстановления)
+	{label}\n{extra}	{label}\n{extra}
+	{label}\n{reason}	{label}\n{reason}
+	{label}  ({px} px)	{label}  ({px} px)
+	{label} (Auto)	{label} (Авто)
+	{label} (Hex colour)	{label} (Hex-цвет)
+	{label} ({hex})	{label} ({hex})
 	{label} ({n})	{label} ({n})
+	{label} options	Параметры: {label}
+	{label} {shown_name}	{label} {shown_name}
+	{label}: {ids}	{label}: {ids}
+	{layout} · {mode}	{layout} · {mode}
 	{lead}: a layer is blocking clicks on the slide.	{lead}: слой блокирует нажатия на слайде.
 	{lead}: a layer is hiding the base slide.	{lead}: другой слой скрывает базовый слайд.
 	{lead}: it has no triggers.	{lead}: у него нет триггеров.
@@ -4497,46 +5267,168 @@
 	{lead}: the object is missing.	{lead}: объект отсутствует.
 	{len} of 4,096 chars (SCORM 1.2 limit)	{len} из 4096 симв. (лимит SCORM 1.2)
 	{len} of {limit} chars	{len} из {limit} симв.
+	{master_title} — {layout_title}	{master_title} — {layout_title}
+	{matches} on {slides}	{matches} ({slides})
 	{mb} MB	{mb} МБ
+	{name}\n{help_line}	{name}\n{help_line}
+	{name}\n{reason}	{name}\n{reason}
+	{name}   ({kind})	{name}   ({kind})
+	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
+	{name} (button group)	{name} (группа кнопок)
+	{name} (button group, {layer})	{name} (группа кнопок, {layer})
 	{name} (missing)	{name} (отсутствует)
+	{name} (trimmed)	{name} (подрезано)
+	{name} ({kind})	{name} ({kind})
+	{name} ({layer})	{name} ({layer})
 	{name} ({ms} ms)	{name} ({ms} мс)
+	{name} ({role})	{name} ({role})
 	{name} ({slide}): This PDF's folder has other files; the PDF is shown locked down and may not display in Chrome or Edge.	{name} ({slide}): в папке этого PDF есть другие файлы; PDF открывается в ограниченном режиме и может не отображаться в Chrome или Edge.
 	{name} ({slide}): runs locked down. Tick "Trust this content" if it needs saved progress.	{name} ({slide}): запускается в ограниченном режиме. Отметьте «Доверять этому содержимому», если нужно сохранение прогресса.
 	{name} ({time})	{name} ({time})
 	{name} ({weight})	{name} ({weight})
 	{name} finished playing.	Воспроизведение «{name}» завершено.
+	{name} is not a picture CourseCraft can show.	«{name}» — не изображение, которое может показать CourseCraft.
 	{name} state	Состояние «{name}»
 	{name} was changed by another app or computer. Overwrite it with what you have here, or keep both by saving a copy.	Файл {name} был изменён другим приложением или на другом компьютере. Перезаписать его вашей версией или сохранить копию, чтобы оставить оба варианта?
+	{name} · {category}	{name} · {category}
 	{name} — bullet {number}	{name} — пункт {number}
 	{name}: correct	{name}: верно
 	{name}: wrong	{name}: неверно
+	{name}{dirty_marker}	{name}{dirty_marker}
 	{number}.	{number}.
+	{n}	{n}
+	{n} clipped ({n} objects will extend past an edge)	{n} обрезано (объектов, выходящих за край: {n})
 	{n} comments. Activate to cycle through them.	Комментариев: {n}. Нажмите, чтобы переходить между ними.
+	{n} design is added.	Будет добавлен {n} вариант оформления.
+	{n} design is updated.	Будет обновлён {n} вариант оформления.
+	{n} design nothing uses is removed.	Будет удалён {n} неиспользуемый вариант оформления.
+	{n} designs are added.	Будет добавлено вариантов оформления: {n}.
+	{n} designs are updated.	Будет обновлено вариантов оформления: {n}.
+	{n} designs nothing uses are removed.	Будет удалено неиспользуемых вариантов оформления: {n}.
+	{n} error	{n} ошибка
+	{n} errors	{n} ошибок
+	{n} file	{n} файл
+	{n} files	{n} файлов
+	{n} image	{n} изображение
+	{n} image has no file yet.	У {n} изображения пока нет файла.
+	{n} images	{n} изображений
+	{n} images have no file yet.	У {n} изображений пока нет файла.
 	{n} kHz	{n} кГц
 	{n} kbit/s	{n} кбит/с
+	{n} media file the look does not use	{n} медиафайл, который не используется этим оформлением
+	{n} media files the look does not use	Медиафайлов, не используемых этим оформлением: {n}
 	{n} min	{n} мин
+	{n} object selected	Выбран {n} объект
+	{n} objects selected	Выбрано объектов: {n}
 	{n} of {total}	{n} из {total}
+	{n} outside ({n} objects will sit outside the slide)	{n} за пределами (объектов за пределами слайда: {n})
 	{n} per file	{n} на файл
+	{n} picture, this design has room for {room}	{n} рисунок (мест в этом оформлении: {room})
+	{n} pictures, this design has room for {room}	Рисунков: {n} (мест в этом оформлении: {room})
+	{n} px	{n} px
+	{n} question	{n} вопрос
+	{n} questions	{n} вопросов
+	{n} s	{n} с
+	{n} scene	{n} сцена
+	{n} scenes	{n} сцен
+	{n} slide	{n} слайд
+	{n} slide keeps its layout:	{n} слайд сохраняет свой макет:
+	{n} slide moves to a design of the pack.	{n} слайд переходит на оформление из набора.
+	{n} slide template is added.	Будет добавлен {n} шаблон слайда.
+	{n} slide template is updated.	Будет обновлён {n} шаблон слайда.
+	{n} slide templates are added.	Будет добавлено шаблонов слайдов: {n}.
+	{n} slide templates are updated.	Будет обновлено шаблонов слайдов: {n}.
+	{n} slides	{n} слайдов
+	{n} slides keep their layout:	Слайды ({n}) сохраняют свой макет:
+	{n} slides move to a design of the pack.	Слайды ({n}) переходят на оформление из набора.
 	{n} slides selected	Выбрано слайдов: {n}
+	{n} spokes	Спицы: {n}
+	{n} state	{n} состояние
+	{n} states	{n} состояний
+	{n} text box, this design has room for {room}	{n} текстовое поле (мест в этом оформлении: {room})
+	{n} text boxes, this design has room for {room}	Текстовых полей: {n} (мест в этом оформлении: {room})
+	{n} text changes colour so it stays readable.	{n} фрагмент текста меняет цвет, чтобы оставаться читаемым.
+	{n} texts change colour so they stay readable.	Фрагменты текста ({n}) меняют цвет, чтобы оставаться читаемыми.
 	{n} triggers on this layer need attention	Триггеры на этом слое ({n}) требуют внимания
 	{n} triggers on this slide need attention	Триггеры на этом слайде ({n}) требуют внимания
+	{n} triggers point at objects not on this slide	Триггеры ({n}) ссылаются на объекты, которых нет на этом слайде
 	{n} triggers selected	Выбрано триггеров: {n}
+	{n} video, this design has room for {room}	{n} видео (мест в этом оформлении: {room})
+	{n} videos, this design has room for {room}	Видео: {n} (мест в этом оформлении: {room})
+	{n} warning	{n} предупреждение
+	{n} warning. You can still publish.	{n} предупреждение. Вы всё равно можете опубликовать курс.
+	{n} warnings	{n} предупреждений
+	{n} warnings. You can still publish.	Предупреждений: {n}. Вы всё равно можете опубликовать курс.
+	{n}p	{n}p
+	{n}°	{n}°
 	{n}× slide	{n}× слайд
+	{object} closes	закрывается «{object}»
+	{object} finishes moving along {path}	«{object}» завершает движение по пути «{path}»
+	{object} is dropped on {target}	объект «{object}» перетащен на «{target}»
+	{object} is not {state}	«{object}» не в состоянии «{state}»
+	{object} is {state}	«{object}» в состоянии «{state}»
+	{object} opens	открывается «{object}»
+	{object} state changes	меняется состояние «{object}»
+	{object} state changes to {state}	состояние «{object}» меняется на «{state}»
+	{object}'s entrance finishes	завершается анимация входа «{object}»
+	{para_text}\n	{para_text}\n
+	{path} — {message}	{path} — {message}
+	{path}/	{path}/
+	{percent} %	{percent} %
 	{percent}%	{percent}%
+	{place} ▸ {label}	{place} ▸ {label}
+	{place} ▸ {layer} ▸ {label}	{place} ▸ {layer} ▸ {label}
+	{prefix} {command}	{prefix} {command}
+	{prefix}/{idx}	{prefix}/{idx}
+	{prefix}{n}	{prefix}{n}
+	{prefix}{start}	{prefix}{start}
 	{reason} — needs a manual test	{reason} — требуется ручная проверка
 	{seconds} s	{seconds} с
 	{setting}: these slides use their own setting: {slides}	{setting}: эти слайды используют собственную настройку: {slides}
+	{shown} of {total}	{shown} из {total}
+	{size_val}	{size_val}
 	{size} MB	{size} МБ
+	{slide_path}/layers/{lyi}/triggers	{slide_path}/layers/{lyi}/triggers
+	{slide_path}/triggers	{slide_path}/triggers
+	{start} – {end} (drag to move the whole group)	{start} – {end} (перетащите, чтобы сдвинуть всю группу)
 	{step} of 3	{step} из 3
+	{s}	{s}
 	{tag} · {n} used	{tag} · использовано: {n}
 	{target} is in an interactive group, so items dropped on it are never counted. Ungroup it or turn the group's interactivity off.	Объект {target} находится в интерактивной группе, поэтому перетащенные на него элементы не засчитываются. Разгруппируйте его или отключите интерактивность группы.
+	{timeline} reaches {cue}	{timeline} достигает {cue}
+	{timeline} reaches {ms}ms	{timeline} достигает {ms} мс
+	{title} ({id})	{title} ({id})
 	{title}: {reason} — needs a manual test	{title}: {reason} — требуется ручная проверка
+	{translated} translated, {attention} need attention.	Переведено: {translated}, требует внимания: {attention}.
+	{upper} file (*.{ext})	Файл {upper} (*.{ext})
+	{value}\n{tip}	{value}\n{tip}
+	{value}x	{value}x
+	{variable} < {value}	{variable} < {value}
+	{variable} <= {value}	{variable} <= {value}
+	{variable} > {value}	{variable} > {value}
+	{variable} >= {value}	{variable} >= {value}
+	{variable} changes	меняется переменная {variable}
+	{variable} contains (ignore case) {value}	{variable} содержит {value} (без учёта регистра)
+	{variable} contains {value}	{variable} содержит {value}
+	{variable} does not equal {value}	{variable} не равно {value}
+	{variable} equals (ignore case) {value}	{variable} равно {value} (без учёта регистра)
+	{variable} equals {value}	{variable} равно {value}
+	{via} — if {condition}	{via} — если {condition}
+	{weight} px	{weight} px
 	{what}; clip length unknown	{what}; длина клипа неизвестна
 	{what}; clip length {length}	{what}; длина клипа {length}
 	{words} words	Слов: {words}
+	{word}	{word}
+	{w} px	{w} px
+	{zoom_pct}%	{zoom_pct}%
+	{{{t}}}	{{{t}}}
 	“{name}” was {from_w}×{from_h} px, more than CourseCraft shows; scaled it to {to_w}×{to_h} px	Размер «{name}» был {from_w}×{from_h} пикс., что больше лимита CourseCraft; уменьшено до {to_w}×{to_h} пикс.
 	“{src}” has no file to save	У «{src}» нет файла для сохранения
+	• {check}	• {check}
+	• {item}	• {item}
+	• {note}	• {note}
 	↑↓ Enter  Esc	↑↓ Enter  Esc
+	▸ State "	▸ Состояние "
 	⚠ Missing placeholder: {tokens}	⚠ Отсутствует заполнитель: {tokens}
 @id	animation.effects	Список эффектов анимации
 @id	bank.add_question	Новый вопрос в банке
@@ -4826,15 +5718,143 @@
 @id	view.guides.move	Переместить направляющую
 @id	view.guides.remove	Удалить направляющую
 @id	view.set	Настройки вида редактора
+@msg	"{category}" is not an icon category	«{category}» — не категория значков
+@msg	"{layout}" is not a layout	«{layout}» — не макет
+@msg	"{name}" is not in the icon library	«{name}» нет в библиотеке значков
+@msg	`{key}` is too long	Значение `{key}` слишком длинное
+@msg	`{key}` must be a colour like #RRGGBB	Значение `{key}` должно быть цветом в формате #RRGGBB
+@msg	`{key}` must be a finite number	Значение `{key}` должно быть конечным числом
+@msg	`{key}` must be at most {max}	Значение `{key}` должно быть не больше {max}
+@msg	a comment with id "{id}" already exists	Комментарий с ID «{id}» уже существует
+@msg	bad params for {cmd}: {detail}	Неверные параметры для {cmd}: {detail}
+@msg	bank "{id}" does not exist	Нет банка вопросов «{id}»
+@msg	bank "{id}" is drawn from; remove those draws first	Банк вопросов «{id}» используется в выборках — сначала удалите их
+@msg	color "{color}" is not #RRGGBB or #RRGGBBAA	Цвет «{color}» должен быть в формате #RRGGBB или #RRGGBBAA
+@msg	comment "{id}" does not exist	Нет комментария «{id}»
+@msg	comment cannot be written: {error}	Не удалось записать комментарий: {error}
+@msg	comments cannot be exported: {error}	Не удалось экспортировать комментарии: {error}
+@msg	cue "{cue}" is not defined	Метка времени «{cue}» не задана
+@msg	cue "{cue}" is not defined on "{object}"	На объекте «{object}» не задана метка времени «{cue}»
+@msg	cue "{cue}" is not on "{object}"	На объекте «{object}» нет метки времени «{cue}»
+@msg	cue "{cue}" not found	Метка времени «{cue}» не найдена
+@msg	effect "{effect}" is only for a spotlight	Эффект «{effect}» доступен только для прожектора
+@msg	glossary entry "{id}" does not exist	Нет термина глоссария «{id}»
+@msg	group "{group}" is not on slide "{slide}"	На слайде «{slide}» нет группы «{group}»
+@msg	id "{id}" must contain only [A-Za-z0-9_-]	Идентификатор «{id}» может содержать только символы [A-Za-z0-9_-]
+@msg	invalid animation: {error}	Некорректная анимация: {error}
+@msg	invalid color hex "{hex}"	Неверный hex-код цвета «{hex}»
+@msg	invalid player preset JSON: {error}	Некорректный JSON настроек плеера: {error}
+@msg	layer "{layer}" is not on slide "{slide}"	На слайде «{slide}» нет слоя «{layer}»
+@msg	layer "{layer}" is not on this slide	На этом слайде нет слоя «{layer}»
+@msg	master "{id}" does not exist	Нет образца «{id}»
+@msg	missing `{key}`	Отсутствует `{key}`
+@msg	no table cell {row},{column}	В таблице нет ячейки {row},{column}
+@msg	no table column {index}	В таблице нет столбца {index}
+@msg	no table row {index}	В таблице нет строки {index}
+@msg	object "{id}" has text, and the new shape cannot hold text	В объекте «{id}» есть текст, а новая фигура не поддерживает текст
+@msg	object "{id}" is not a Lottie object	Объект «{id}» — не анимация Lottie
+@msg	object "{id}" is not a button	Объект «{id}» — не кнопка
+@msg	object "{id}" is not a hotspot	Объект «{id}» — не активная область
+@msg	object "{id}" is not a marker	Объект «{id}» — не маркер
+@msg	object "{id}" is not a path	Объект «{id}» — не путь перемещения
+@msg	object "{id}" is not a progress meter	Объект «{id}» — не индикатор прогресса
+@msg	object "{id}" is not a scrolling panel	Объект «{id}» — не панель прокрутки
+@msg	object "{id}" is not a shape	Объект «{id}» — не фигура
+@msg	object "{id}" is not a shape or a button	Объект «{id}» — не фигура и не кнопка
+@msg	object "{id}" is not a timer	Объект «{id}» — не таймер
+@msg	object "{id}" is not a web object	Объект «{id}» — не веб-объект
+@msg	object "{id}" is not an icon	Объект «{id}» — не значок
+@msg	object "{id}" is not an image	Объект «{id}» — не изображение
+@msg	object "{id}" is not an input	Объект «{id}» — не поле ввода
+@msg	object "{id}" is not audio or video	Объект «{id}» — не аудио и не видео
+@msg	object "{id}" is not on slide	Объекта «{id}» нет на слайде
+@msg	object "{id}" is not on slide "{slide}"	Объекта «{id}» нет на слайде «{slide}»
+@msg	object "{id}" is not on this slide	Объекта «{id}» нет на этом слайде
+@msg	palette colour "{id}" does not exist	В палитре нет цвета «{id}»
+@msg	resource "{id}" does not exist	Нет ресурса «{id}»
+@msg	scene "{id}" does not exist	Нет сцены «{id}»
+@msg	scrolling panel "{id}" cannot be inside another panel	Панель прокрутки «{id}» нельзя поместить внутрь другой панели
+@msg	slide "{id}" does not exist	Нет слайда «{id}»
+@msg	state "{state}" already exists	Состояние «{state}» уже существует
+@msg	state "{state}" is not defined on group "{group}"	У группы «{group}» не задано состояние «{state}»
+@msg	state "{state}" not found on object "{id}"	У объекта «{id}» нет состояния «{state}»
+@msg	state '{state}' already exists	Состояние «{state}» уже существует
+@msg	status "{status}" is not open, fixed, or won't fix	Статус «{status}» должен быть open, fixed или won't fix
+@msg	text style "{id}" does not exist	Нет стиля текста «{id}»
+@msg	trigger "{id}" does not exist	Нет триггера «{id}»
+@msg	unknown command "{cmd}"	Неизвестная команда «{cmd}»
+@msg	unknown parameter `{key}`	Неизвестный параметр `{key}`
+@msg	unknown player string key "{key}"	Неизвестный ключ строки плеера «{key}»
+@msg	variable "{name}" already exists	Переменная «{name}» уже существует
+@msg	variable "{name}" does not exist	Нет переменной «{name}»
+@msg	variable "{name}" is not true/false	Переменная «{name}» не логического типа (истина/ложь)
+@msg	web URL "{url}" must be an https:// address or iframe embed code	Адрес «{url}» должен начинаться с https:// или быть кодом <iframe>
+@msg	which must be 'entrance' or 'exit', got "{which}"	Параметр which должен быть 'entrance' или 'exit', получено «{which}»
+@plural	+ {n} more LMS problem|+ {n} more LMS problems	+ ещё {n} проблема LMS|+ ещё {n} проблемы LMS|+ ещё {n} проблем LMS
+@plural	+ {n} more warning|+ {n} more warnings	+ ещё {n} предупреждение|+ ещё {n} предупреждения|+ ещё {n} предупреждений
+@plural	+{n} more|+{n} more	+ ещё {n}|+ ещё {n}|+ ещё {n}
+@plural	Add its {n} slide template|Add its {n} slide templates	Добавить {n} шаблон слайда|Добавить {n} шаблона слайда|Добавить {n} шаблонов слайдов
+@plural	Applied {n} unit.|Applied {n} units.	Применён {n} фрагмент.|Применено {n} фрагмента.|Применено {n} фрагментов.
+@plural	Copied {n} object|Copied {n} objects	Скопирован {n} объект|Скопировано {n} объекта|Скопировано {n} объектов
+@plural	Copied {n} slide|Copied {n} slides	Скопирован {n} слайд|Скопировано {n} слайда|Скопировано {n} слайдов
+@plural	Cut {n} object|Cut {n} objects	Вырезан {n} объект|Вырезано {n} объекта|Вырезано {n} объектов
+@plural	Delete {n} file? This cannot be undone.|Delete {n} files? This cannot be undone.	Удалить {n} файл? Это действие нельзя отменить.|Удалить {n} файла? Это действие нельзя отменить.|Удалить {n} файлов? Это действие нельзя отменить.
+@plural	Delete {n} unused master? Masters in use and preserved masters stay.|Delete {n} unused masters? Masters in use and preserved masters stay.	Удалить {n} неиспользуемый образец? Используемые и сохраняемые образцы останутся.|Удалить {n} неиспользуемых образца? Используемые и сохраняемые образцы останутся.|Удалить {n} неиспользуемых образцов? Используемые и сохраняемые образцы останутся.
+@plural	Deleted {n} file. File operations are not undoable.|Deleted {n} files. File operations are not undoable.	Удалён {n} файл. Операции с файлами нельзя отменить.|Удалено {n} файла. Операции с файлами нельзя отменить.|Удалено {n} файлов. Операции с файлами нельзя отменить.
+@plural	Deleted, with {n} trigger that used it (Undo brings it back)|Deleted, with {n} triggers that used it (Undo brings them back)	Удалено вместе с {n} связанным триггером (Отмена вернёт всё назад)|Удалено вместе с {n} связанными триггерами (Отмена вернёт всё назад)|Удалено вместе с {n} связанными триггерами (Отмена вернёт всё назад)
+@plural	Found {n} cue.|Found {n} cues.	Найдена {n} реплика.|Найдено {n} реплики.|Найдено {n} реплик.
+@plural	Group of {n} object|Group of {n} objects	Группа из {n} объекта|Группа из {n} объектов|Группа из {n} объектов
 @plural	Imported {n} file.|Imported {n} files.	Импортирован {n} файл.|Импортировано {n} файла.|Импортировано {n} файлов.
+@plural	Imported {n} question into the question bank|Imported {n} questions into the question bank	Импортирован {n} вопрос в банк вопросов|Импортировано {n} вопроса в банк вопросов|Импортировано {n} вопросов в банк вопросов
+@plural	Partial preview ({n} slide)|Partial preview ({n} slides)	Частичный предпросмотр ({n} слайд)|Частичный предпросмотр ({n} слайда)|Частичный предпросмотр ({n} слайдов)
+@plural	Partial preview — only the selected slide is included.|Partial preview — only the selected slides are included.	Частичный предпросмотр — включён только выбранный слайд.|Частичный предпросмотр — включены только выбранные слайды.|Частичный предпросмотр — включены только выбранные слайды.
 @plural	Pasted 1 slide; skipped {n} trigger|Pasted 1 slide; skipped {n} triggers	Вставлен 1 слайд; пропущен {n} триггер|Вставлен 1 слайд; пропущено {n} триггера|Вставлен 1 слайд; пропущено {n} триггеров
+@plural	Pasted {n} slide|Pasted {n} slides	Вставлен {n} слайд|Вставлено {n} слайда|Вставлено {n} слайдов
 @plural	Pasted {slides} slides; skipped {n} trigger|Pasted {slides} slides; skipped {n} triggers	Вставлено слайдов: {slides}; пропущен {n} триггер|Вставлено слайдов: {slides}; пропущено {n} триггера|Вставлено слайдов: {slides}; пропущено {n} триггеров
 @plural	Pasted, but {n} media file could not be copied from the other project|Pasted, but {n} media files could not be copied from the other project	Вставлено, но не удалось скопировать {n} медиафайл из другого проекта|Вставлено, но не удалось скопировать {n} медиафайла из другого проекта|Вставлено, но не удалось скопировать {n} медиафайлов из другого проекта
+@plural	Pasted; skipped {n} trigger|Pasted; skipped {n} triggers	Вставлено; пропущен {n} триггер|Вставлено; пропущено {n} триггера|Вставлено; пропущено {n} триггеров
 @plural	Replaced {n}.|Replaced {n}.	Заменено: {n}.|Заменено: {n}.|Заменено: {n}.
+@plural	Replay slide|Replay slides	Повторить слайд|Повторить слайды|Повторить слайды
+@plural	Skipped {n} image that changed or no longer exists.|Skipped {n} images that changed or no longer exist.	Пропущено {n} изображение, которое изменилось или было удалено.|Пропущено {n} изображения, которые изменились или были удалены.|Пропущено {n} изображений, которые изменились или были удалены.
 @plural	Skipped {n} inside a variable reference.|Skipped {n} inside variable references.	Пропущено {n} совпадение внутри ссылки на переменную.|Пропущено {n} совпадения внутри ссылок на переменные.|Пропущено {n} совпадений внутри ссылок на переменные.
 @plural	Skipped {n} text that would be left empty, such as a glossary term or a title.|Skipped {n} texts that would be left empty, such as a glossary term or a title.	Пропущен {n} текст, который остался бы пустым (например, термин глоссария или заголовок).|Пропущено {n} текста, которые остались бы пустыми (например, термин глоссария или заголовок).|Пропущено {n} текстов, которые остались бы пустыми (например, термин глоссария или заголовок).
+@plural	Theme applied: {n} place changed|Theme applied: {n} places changed	Тема применена: {n} изменение|Тема применена: {n} изменения|Тема применена: {n} изменений
+@plural	This course has {n} problem to fix before publishing.|This course has {n} problems to fix before publishing.	В курсе есть {n} проблема, которую нужно исправить перед публикацией.|В курсе есть {n} проблемы, которые нужно исправить перед публикацией.|В курсе есть {n} проблем, которые нужно исправить перед публикацией.
+@plural	Updated {n} image.|Updated {n} images.	Обновлено {n} изображение.|Обновлено {n} изображения.|Обновлено {n} изображений.
 @plural	and {n} more|and {n} more	и ещё {n}|и ещё {n}|и ещё {n}
+@plural	{n} clipped ({n} objects will extend past an edge)|{n} clipped ({n} objects will extend past an edge)	{n} обрезан ({n} объект выйдет за край слайда)|{n} обрезано ({n} объекта выйдут за край слайда)|{n} обрезано ({n} объектов выйдут за край слайда)
+@plural	{n} cue|{n} cues	{n} реплика|{n} реплики|{n} реплик
+@plural	{n} design is added.|{n} designs are added.	Будет добавлен {n} вариант оформления.|Будет добавлено {n} варианта оформления.|Будет добавлено {n} вариантов оформления.
+@plural	{n} design is updated.|{n} designs are updated.	Будет обновлён {n} вариант оформления.|Будет обновлено {n} варианта оформления.|Будет обновлено {n} вариантов оформления.
+@plural	{n} design nothing uses is removed.|{n} designs nothing uses are removed.	Будет удалён {n} неиспользуемый вариант оформления.|Будет удалено {n} неиспользуемых варианта оформления.|Будет удалено {n} неиспользуемых вариантов оформления.
+@plural	{n} error|{n} errors	{n} ошибка|{n} ошибки|{n} ошибок
+@plural	{n} existing {kind} layer|{n} existing {kind} layers	{n} существующий слой «{kind}»|{n} существующих слоя «{kind}»|{n} существующих слоёв «{kind}»
+@plural	{n} file|{n} files	{n} файл|{n} файла|{n} файлов
+@plural	{n} image has no file yet.|{n} images have no file yet.	У {n} изображения пока нет файла.|У {n} изображений пока нет файла.|У {n} изображений пока нет файла.
+@plural	{n} image|{n} images	{n} изображение|{n} изображения|{n} изображений
+@plural	{n} match|{n} matches	{n} совпадение|{n} совпадения|{n} совпадений
+@plural	{n} media file the look does not use|{n} media files the look does not use	{n} медиафайл, который не используется этим оформлением|{n} медиафайла, которые не используются этим оформлением|{n} медиафайлов, которые не используются этим оформлением
+@plural	{n} more|{n} more	ещё {n}|ещё {n}|ещё {n}
+@plural	{n} object has no place in this layout and stayed where it was|{n} objects have no place in this layout and stayed where they were	{n} объект не поместился в этом макете и остался на прежнем месте|{n} объекта не поместились в этом макете и остались на прежних местах|{n} объектов не поместились в этом макете и остались на прежних местах
+@plural	{n} object selected|{n} objects selected	Выбран {n} объект|Выбрано {n} объекта|Выбрано {n} объектов
+@plural	{n} object|{n} objects	{n} объект|{n} объекта|{n} объектов
 @plural	{n} of {total} selected slides does not fit: {reason}|{n} of {total} selected slides do not fit: {reason}	{n} из {total} выбранных слайдов не подходит: {reason}|{n} из {total} выбранных слайдов не подходят: {reason}|{n} из {total} выбранных слайдов не подходят: {reason}
+@plural	{n} outside ({n} objects will sit outside the slide)|{n} outside ({n} objects will sit outside the slide)	{n} за пределами ({n} объект окажется за пределами слайда)|{n} за пределами ({n} объекта окажутся за пределами слайда)|{n} за пределами ({n} объектов окажутся за пределами слайда)
+@plural	{n} picture, this design has room for {room}|{n} pictures, this design has room for {room}	{n} рисунок (мест в этом оформлении: {room})|{n} рисунка (мест в этом оформлении: {room})|{n} рисунков (мест в этом оформлении: {room})
+@plural	{n} question|{n} questions	{n} вопрос|{n} вопроса|{n} вопросов
+@plural	{n} scene|{n} scenes	{n} сцена|{n} сцены|{n} сцен
+@plural	{n} slide keeps its layout:|{n} slides keep their layout:	{n} слайд сохраняет свой макет:|{n} слайда сохраняют свой макет:|{n} слайдов сохраняют свой макет:
+@plural	{n} slide moves to a design of the pack.|{n} slides move to a design of the pack.	{n} слайд переходит на оформление из набора.|{n} слайда переходят на оформление из набора.|{n} слайдов переходят на оформление из набора.
+@plural	{n} slide template is added.|{n} slide templates are added.	Будет добавлен {n} шаблон слайда.|Будет добавлено {n} шаблона слайда.|Будет добавлено {n} шаблонов слайдов.
+@plural	{n} slide template is updated.|{n} slide templates are updated.	Будет обновлён {n} шаблон слайда.|Будет обновлено {n} шаблона слайда.|Будет обновлено {n} шаблонов слайдов.
+@plural	{n} slide|{n} slides	{n} слайд|{n} слайда|{n} слайдов
+@plural	{n} state|{n} states	{n} состояние|{n} состояния|{n} состояний
+@plural	{n} text box, this design has room for {room}|{n} text boxes, this design has room for {room}	{n} текстовое поле (мест в этом оформлении: {room})|{n} текстовых поля (мест в этом оформлении: {room})|{n} текстовых полей (мест в этом оформлении: {room})
+@plural	{n} text changes colour so it stays readable.|{n} texts change colour so they stay readable.	{n} фрагмент текста меняет цвет, чтобы оставаться читаемым.|{n} фрагмента текста меняют цвет, чтобы оставаться читаемыми.|{n} фрагментов текста меняют цвет, чтобы оставаться читаемыми.
+@plural	{n} trigger|{n} triggers	{n} триггер|{n} триггера|{n} триггеров
+@plural	{n} video, this design has room for {room}|{n} videos, this design has room for {room}	{n} видео (мест в этом оформлении: {room})|{n} видео (мест в этом оформлении: {room})|{n} видео (мест в этом оформлении: {room})
+@plural	{n} warning. You can still publish.|{n} warnings. You can still publish.	{n} предупреждение. Вы всё равно можете опубликовать курс.|{n} предупреждения. Вы всё равно можете опубликовать курс.|{n} предупреждений. Вы всё равно можете опубликовать курс.
+@plural	{n} warning|{n} warnings	{n} предупреждение|{n} предупреждения|{n} предупреждений
 colour	Black	Чёрный
 colour	Blue	Синий
 colour	Green	Зелёный
@@ -4844,27 +5864,42 @@ colour	Red	Красный
 colour	White	Белый
 comment status	All	Все
 comment status	Fixed	Исправлено
-comment status	Open	Открыть
+comment status	Open	Открыто
+comment status	Resolved	Решено
 comment status	Won't fix	Не исправлять
-compression	Light	Светлая
-font weight	Black	Чёрный
+completion status	completed	завершено
+completion status	failed	не пройдено
+completion status	incomplete	не завершено
+completion status	passed	пройдено
+compression	Light	Лёгкое
+condition join	 and 	 и 
+condition join	 or 	 или 
+font weight	Black	Ультражирный
 font weight	Bold	Полужирный
 font weight	Extra Bold	Сверхжирный
-font weight	Light	Светлая
-font weight	Medium	Среднее
+font weight	ExtraBold	Сверхжирный
+font weight	ExtraLight	Сверхтонкий
+font weight	Light	Светлый
+font weight	Medium	Средний
 font weight	Regular	Обычный
+font weight	SemiBold	Среднежирный
 font weight	Semibold	Среднежирный
 font weight	Thin	Тонкий
+list separator	, 	, 
 noun	Format	Формат
 object position	Position	Положение
-object state	Normal	Обычный
+object state	Normal	Обычное
 object state	State	Состояние
-pen	Draw	Рисование
+pen	Draw	Рисовать
 people	Characters	Персонажи
-question bank	Draw	Рисование
+question bank	Draw	Выборка
+sentence separator	 	 · 
 spacing	Normal	Обычный
 theme	Light	Светлая
 timeline	Cue	Метка времени
-verb	Format	Формат
+timeline target	slide timeline	шкала времени слайда
+timeline target	this layer	шкала времени этого слоя
+timeline target	timeline	шкала времени
+verb	Format	Форматировать
 verb	Open…	Открыть…
-# end-of-catalog 4855
+# end-of-catalog 5890

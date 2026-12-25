@@ -12,11 +12,30 @@
 # consulted or copied; add entries the same way.
 # Reused rows credited to craft-i18n (Apache-2.0): https://github.com/storytold/craft-i18n
 
+	 and 	 و
+	 ms	 ms
+	 or 	 أو 
 	 pt	 نقطة
+	 pts	 نقطة
 	 px	 بكسل
+	 s	 s
+	 {id}	 {id}
+	 {n}	 {n}
+	 {word}	 {word}
+	"{family}" is used by text in this course. Removing it leaves that text in Inter. Remove it anyway?	الخط «{family}» مستخدم في نصوص هذه الدورة. عند إزالته سيعود ذلك النص إلى خط Inter. هل تريد إزالته على أي حال؟
+	"{t}"	"{t}"
+	# Safety\n## Welcome\n- Keep exits clear\n- Know the alarm sound\n> Point at the nearest exit.\n## Quiz\n? What do you do when the alarm sounds?\n[x] Leave by the nearest exit\n[ ] Wait for an email	# السلامة\n## مرحباً\n- أبقِ المخارج خالية\n- تعرّف على صوت الإنذار\n> أشِر إلى أقرب مخرج.\n## اختبار\n? ماذا تفعل عند سماع صوت الإنذار؟\n[x] أغادر من أقرب مخرج\n[ ] أنتظر رسالة بريد إلكتروني
+	%Course.SlideNumber%	%Course.SlideNumber%
+	%Course.SlideNumber% / %Course.TotalSlides%	%Course.SlideNumber% / %Course.TotalSlides%
+	%name% references are read aloud literally, because speech is made once.	تُقرأ مراجع %name% حرفياً بصوت عالٍ، لأن الصوت يُنشأ مرة واحدة.
+	%{name}%	%{name}%
 	'normal' is a built-in state name	'normal' هو اسم حالة مدمجة
+	(A) (B) (C)	(A) (B) (C)
+	(I) (II) (III)	(I) (II) (III)
 	(No caption at playhead)	(لا يوجد شرح نصي عند مؤشر التشغيل)
 	(None)	(بلا)
+	(a) (b) (c)	(a) (b) (c)
+	(i) (ii) (iii)	(i) (ii) (iii)
 	(none)	(لا شيء)
 	+ Add	+ إضافة
 	+ Add answer	+ إضافة إجابة
@@ -42,6 +61,12 @@
 	+ New state	+ حالة جديدة
 	+ Selected	+ محدد
 	+ Visited	+ تمت زيارته
+	+ {n} more LMS problem	+ {n} مشكلة LMS إضافية
+	+ {n} more LMS problems	+ {n} مشكلات LMS إضافية
+	+ {n} more warning	+ {n} تحذير إضافي
+	+ {n} more warnings	+ {n} تحذيرات إضافية
+	+{percent} %	+{percent} %
+	.docx, .txt or .md	.docx أو .txt أو .md
 	0 outside	0 بالخارج
 	0 outside, 0 clipped	0 بالخارج، 0 مقصوص
 	0 s jumps back immediately	0 ث تعود فوراً إلى البداية
@@ -51,15 +76,26 @@
 	1 spoke	شعاع واحد
 	1 trigger on this layer needs attention	محفّز واحد في هذه الطبقة يحتاج إلى انتباه
 	1 trigger on this slide needs attention	محفّز واحد في هذه الشريحة يحتاج إلى انتباه
+	1 trigger points at objects not on this slide	محفّز واحد يشير إلى عناصر ليست على هذه الشريحة
 	1 trigger selected	تم تحديد محفّز واحد
 	1 trigger uses "{name}". Deleting this cue also removes that trigger.	محفّز واحد يستخدم «{name}». حذف نقطة التوقيت هذه سيزيل ذلك المحفّز أيضاً.
 	1. Action	1. الإجراء
+	10-point star	نجمة 10 رؤوس
+	100%	100%
+	12-point star	نجمة 12 رأساً
+	16-point star	نجمة 16 رأساً
 	16:10 Widescreen (1280 × 800)	16:10 شاشة عريضة (1280 × 800)
+	16:9	16:9
 	16:9 Full HD (1920 × 1080)	16:9 كامل الدقة (1920 × 1080)
+	16:9 HD (1280 × 720)	16:9 HD (1280 × 720)
+	1:1	1:1
 	1:1 Square (1080 × 1080)	1:1 مربع (1080 × 1080)
+	1x	1x
 	1× (Standard)	1× (قياسي)
 	2 attempts	محاولتان
 	2. When	2. عندما
+	24-point star	نجمة 24 رأساً
+	25%	25%
 	2× (High — default)	2× (عالي — افتراضي)
 	3 attempts	3 محاولات
 	3-D Rotation	تدوير ثلاثي الأبعاد
@@ -72,17 +108,30 @@
 	3-D tilt	إمالة ثلاثية الأبعاد
 	3-D turn	استدارة ثلاثية الأبعاد
 	3. Conditions (optional)	3. الشروط (اختياري)
+	32-point star	نجمة 32 رأساً
 	360° Image	صورة 360°
 	360° images	صور 360°
+	4-point star	نجمة 4 رؤوس
+	4:3	4:3
 	4:3 Classic (1024 × 768)	4:3 كلاسيكي (1024 × 768)
 	4:3 Standard (960 × 720)	4:3 قياسي (960 × 720)
 	4× (Ultra)	4× (فائق)
 	5 attempts	5 محاولات
+	5-point star	نجمة 5 رؤوس
+	50%	50%
+	6-point star	نجمة 6 رؤوس
+	7-point star	نجمة 7 رؤوس
+	75%	75%
+	8-point star	نجمة 8 رؤوس
 	9:16 Portrait (1080 × 1920)	9:16 عمودي (1080 × 1920)
 	A PNG or SVG picture, drawn at most 64×64 over the slide. Over a clickable object the hand cursor still shows, unless this slide's cursor is Hidden.	صورة PNG أو SVG تُرسم بحجم لا يتجاوز 64×64 فوق الشريحة. فوق العناصر القابلة للنقر يظهر مؤشر اليد، ما لم يكن مؤشر هذه الشريحة مخفياً.
 	A SCORM import is already running.	يوجد استيراد SCORM قيد التشغيل حالياً.
+	A balanced Whisper size; rough word times that the helper then sharpens.	حجم متوازن من Whisper؛ يعطي أوقات كلمات تقريبية يدقّقها المساعد لاحقاً.
 	A bar or ring bound to a variable.	شريط أو حلقة مرتبطة بمتغير.
+	A bold technical look: near black, one vivid accent, thick bars and square corners.	مظهر تقني جريء: قريب من الأسود مع لون تمييز بارز وأشرطة سميكة وزوايا حادة.
 	A built-in look for the whole table. It replaces the cells' own fills and borders.	مظهر جاهز للجدول بالكامل. يستبدل تعبئة الخلايا وحدودها الخاصة.
+	A calm corporate look: deep blue green, a slim side rail and quiet panels.	مظهر مؤسسي هادئ: أزرق مخضرّ داكن وشريط جانبي نحيف ولوحات مريحة.
+	A calm look for long courses. 	مظهر هادئ للدورات الطويلة. 
 	A calm look for short courses.	مظهر هادئ للدورات القصيرة.
 	A click trigger on a video turns off its built-in click-to-pause. Use Play/pause media to keep it.	إضافة محفّز نقر على الفيديو تعطل ميزة النقر للإيقاف المؤقت المدمجة. استخدم «تشغيل/إيقاف الوسائط مؤقتاً» للإبقاء عليها.
 	A countdown that fires triggers.	عد تنازلي يشغّل المحفّزات.
@@ -99,6 +148,8 @@
 	A draw slide has no question.	شريحة سحب الأسئلة ليس لها سؤال.
 	A failed quiz shows as failed, even after the course was completed.	الاختبار الراسب يظهر كراسب، حتى بعد إكمال الدورة.
 	A file is kept as it is when re-encoding would not make it smaller. Resources are never re-encoded.	يُحتفظ بالملف كما هو إذا لم تجعله إعادة الترميز أصغر. ولا يُعاد ترميز الموارد أبداً.
+	A free, natural-sounding voice that runs on this computer, with no account and no internet once downloaded. It makes audio slower than real time.	صوت مجاني وطبيعي يعمل على هذا الكمبيوتر دون حساب ودون إنترنت بعد التنزيل. يستغرق توليد الصوت وقتاً أطول قليلاً من مدته الفعلية.
+	A friendly look: cream pages, soft rounded shapes and two warm accents.	مظهر ودود: صفحات كريمية وأشكال ناعمة مستديرة ولونا تمييز دافئان.
 	A labelled dot with a short note.	نقطة مسمّاة مع ملاحظة قصيرة.
 	A lightbox cannot show the slide it is on	لا يمكن للنافذة المنبثقة عرض الشريحة التي تعمل عليها
 	A linked spotlight's holes follow its objects	فتحات تسليط الضوء المرتبط تتبع عناصرها تلقائياً
@@ -111,10 +162,12 @@
 	A panel for long content.	لوحة للمحتوى الطويل.
 	A picture area paired with a text column.	مساحة صورة بجانب عمود نصي.
 	A picture is not shown for an answer drawn by an object on the slide. Reset the layout to add one.	لا تظهر الصورة لإجابة تُعرض عبر عنصر على الشريحة. أعد تعيين التخطيط لإضافة صورة.
+	A playful look: triangles and slanted fields in three bright colours on white.	مظهر مرح: مثلثات ومساحات مائلة بثلاثة ألوان مشرقة على خلفية بيضاء.
 	A pre-styled multiple-choice question slide.	شريحة سؤال اختيار من متعدد منسّقة مسبقاً.
 	A random number	رقم عشوائي
 	A short course with tabs, a hotspot and a quiz	دورة قصيرة بتبويبات ونقطة تفاعلية واختبار
 	A slide design points to a missing slide master.	يشير تصميم شريحة إلى شريحة رئيسية مفقودة.
+	A sober, compact look for compliance courses: ruled lines and one quiet accent.	مظهر رصين ومرتّب لدورات الامتثال: خطوط مسطّرة ولون تمييز هادئ واحد.
 	A spotlight has no emphasis effects	لا يدعم تسليط الضوء تأثيرات التوكيد
 	A spotlight plays only Appear, Fade, Grow and Shrink	يدعم تسليط الضوء فقط تأثيرات الظهور والتلاشي والتكبير والتصغير
 	A standalone spotlight uses Change Shape	تسليط الضوء المستقل يستخدم «تغيير الشكل»
@@ -127,20 +180,29 @@
 	A vector graphic is moved and resized by its frame	يُحرَّك الرسم المتجه ويُغيَّر حجمه عبر إطاره
 	A whole number, both ends included, picked each time the trigger runs	عدد صحيح، شاملاً الطرفين، يُختار في كل مرة يعمل فيها المحفّز
 	A wrong answer: it is right only when it stays off every target	إجابة خاطئة: تكون صحيحة فقط إذا بقيت خارج كل الأهداف
+	A) B) C)	A) B) C)
+	A. B. C.	A. B. C.
 	AAC (M4A)	AAC (M4A)
+	AI	AI
 	AI Audio	صوت AI
 	AI Chat	محادثة AI
 	AI Panel	لوحة AI
 	AI Settings…	إعدادات AI…
 	AI agent connection is desktop-only	توصيل وكيل AI متاح في تطبيق سطح المكتب فقط
 	AI features	ميزات AI
+	AI isn't set up yet. CourseCraft can chat with an AI assistant once an AI is set up in AI settings.	لم يتم إعداد AI بعد. يمكن لـ CourseCraft الدردشة مع مساعد AI بمجرد إعداده في إعدادات AI.
+	AI isn't set up yet. CourseCraft can suggest alt text once an AI is set up in AI settings.	لم يتم إعداد AI بعد. يمكن لـ CourseCraft اقتراح نص بديل بمجرد إعداده في إعدادات AI.
+	AI isn't set up yet. CourseCraft can translate this course once an AI is set up in AI settings.	لم يتم إعداد AI بعد. يمكن لـ CourseCraft ترجمة هذه الدورة بمجرد إعداده في إعدادات AI.
+	AI isn't set up yet. CourseCraft can turn a document into a course once an AI is set up in AI settings.	لم يتم إعداد AI بعد. يمكن لـ CourseCraft تحويل مستند إلى دورة بمجرد إعداده في إعدادات AI.
 	AI media generation	توليد الوسائط باستخدام AI
 	AI provider	مزوّد AI
+	AI settings	إعدادات AI
 	AI settings…	إعدادات AI…
 	AI sound effects and music	مؤثرات صوتية وموسيقى باستخدام AI
 	API key	مفتاح API
 	AV1 (MP4)	AV1 (MP4)
 	AV1 files are small but slow to encode	ملفات AV1 صغيرة الحجم لكن ترميزها بطيء
+	Aa	Aa
 	About	حول
 	About CourseCraft	حول CourseCraft
 	About how many slides	عدد الشرائح التقريبي
@@ -165,6 +227,7 @@
 	Accordion	قائمة قابلة للطي
 	Act as one button	التصرف كزر واحد
 	Action	إجراء
+	Action Buttons	أزرار إجراءات
 	Actions	الإجراءات
 	Activity ID base	معرّف النشاط الأساسي
 	Add	إضافة
@@ -186,6 +249,7 @@
 	Add a fill to see the glow.	أضف تعبئة لرؤية التوهج.
 	Add a fill to see the shadow.	أضف تعبئة لرؤية الظل.
 	Add a layer to the current slide.	أضف طبقة إلى الشريحة الحالية.
+	Add a layout under the selected master: it draws on top of the master and holds its own placeholders.	إضافة تخطيط تحت الشريحة الرئيسية المحددة: يُرسم فوق الشريحة الرئيسية ويحمل عناصره النائبة الخاصة.
 	Add a new, empty slide master.	أضف شريحة رئيسية جديدة وفارغة.
 	Add a picture or a video to the question slide	إضافة صورة أو فيديو إلى شريحة السؤال
 	Add a picture or an audio clip to this feedback layer	إضافة صورة أو مقطع صوت إلى طبقة التغذية الراجعة هذه
@@ -224,6 +288,7 @@
 	Add guide	إضافة خط إرشاد
 	Add horizontal guide	إضافة خط إرشاد أفقي
 	Add hotspot region	إضافة منطقة تفاعلية
+	Add its {n} slide template	إضافة {n} قالب شريحة خاص بها
 	Add its {n} slide templates	إضافة {n} قوالب شرائح خاصة بها
 	Add layer	إضافة طبقة
 	Add match pair	إضافة زوج مطابقة
@@ -266,15 +331,20 @@
 	Added {n} states from pictures.	تمت إضافة {n} حالات من صور.
 	Added {n} states from pictures. Skipped 1 file (reached the {max} state limit).	تمت إضافة {n} حالات من صور. تم تخطي ملف واحد (تم الوصول للحد الأقصى البالغ {max} حالة).
 	Added {n} states from pictures. Skipped {skipped} files (reached the {max} state limit).	تمت إضافة {n} حالات من صور. تم تخطي {skipped} ملفات (تم الوصول للحد الأقصى البالغ {max} حالة).
+	Added {slides} in {scenes}	تمت إضافة {slides} في {scenes}
 	Added “{src}”. File operations are not undoable.	تمت إضافة «{src}». لا يمكن التراجع عن عمليات الملفات.
 	Added “{src}”. {note} File operations are not undoable.	تمت إضافة «{src}». {note} لا يمكن التراجع عن عمليات الملفات.
+	Adds left/right margins.	يضيف هوامش يمنى ويسرى.
+	Adds top/bottom margins.	يضيف هوامش علوية وسفلية.
 	Add…	إضافة…
 	Adjust	ضبط
 	Adjust the horizontal spacing between characters.	ضبط التباعد الأفقي بين الأحرف.
 	Adjust the vertical spacing between lines in a paragraph.	ضبط التباعد العمودي بين الأسطر في الفقرة.
 	Advanced	متقدم
 	After	بعد
+	Agent	Agent
 	Agents	الوكلاء
+	Alert	تنبيه
 	Align	محاذاة
 	Align Bottom	محاذاة للأسفل
 	Align Icon	محاذاة الأيقونة
@@ -302,7 +372,9 @@
 	Align to slide notes	محاذاة مع ملاحظات الشريحة
 	Align to slide text	محاذاة مع نص الشريحة
 	Align top	محاذاة للأعلى
+	Aligning an exact script gives about 27-41 ms median word-onset error on test narrations.	مطابقة نص دقيق تعطي متوسط خطأ نحو 27-41 ms في بداية الكلمة بالتعليقات الصوتية التجريبية.
 	Alignment	المحاذاة
+	Aligns known words to the audio; downloaded automatically with a Whisper model.	يطابق الكلمات المعروفة مع الصوت؛ يُنزّل تلقائياً مع نماذج Whisper.
 	All	الكل
 	All Borders	كل الحدود
 	All answer choices must have text.	يجب أن يحتوي كل خيار إجابة على نص.
@@ -354,11 +426,13 @@
 	Alt	Alt
 	Alt + Drag	Alt + سحب
 	Alt text	نص بديل
+	Alternate process	عملية بديلة
 	Always	دائماً
 	Always on for a dialog layer	مفعّل دائماً لطبقة مربع الحوار
 	Always shows the object for the whole slide	يعرض العنصر دائماً طوال الشريحة
 	Amber	كهرماني
 	An API endpoint	نقطة نهاية API
+	An editorial look: serif headings, warm paper, fine rules and wide margins.	مظهر تحريري أنيق: عناوين بخطوط كلاسيكية، وخلفية ورقية دافئة، وفواصل رفيعة، وهوامش واسعة.
 	An empty slide with no placeholders.	شريحة فارغة بلا عناصر نائبة.
 	An object inside a scrolling panel cannot be linked	لا يمكن ربط عنصر داخل لوحة تمرير
 	Angle	الزاوية
@@ -409,6 +483,8 @@
 	Apply to Existing Questions	تطبيق على الأسئلة الحالية
 	Apply to existing questions	تطبيق على الأسئلة الحالية
 	Apply transition to all slides	تطبيق الانتقال على كل الشرائح
+	Apply {count}	تطبيق {count}
+	Arc	قوس
 	Around	محيط
 	Arrange	ترتيب
 	Arrange and Align	الترتيب والمحاذاة
@@ -416,6 +492,8 @@
 	Arrange/	ترتيب/
 	Arrow	سهم
 	Arrows	أسهم
+	Artwork part {n}, drawn for this pack	الجزء الفني {n}، مرسوم لهذه الحزمة
+	As one object	كعنصر واحد
 	As:	بصيغة:
 	Ask a question or draft ideas for your slide.	اطرح سؤالاً أو اطلب مسودة أفكار لشريحتك.
 	Ask about your course…	اسأل عن دورتك…
@@ -424,6 +502,7 @@
 	Assess	التقييم
 	Assign (=)	تعيين (=)
 	Assistant	المساعد
+	At	عند
 	At least	على الأقل
 	At least one answer is required	يلزم وجود إجابة واحدة على الأقل
 	At least one choice is required	يلزم وجود خيار واحد على الأقل
@@ -444,6 +523,7 @@
 	Audio Options	خيارات الصوت
 	Audio Tools	أدوات الصوت
 	Audio Volume	مستوى الصوت
+	Audio and Video	صوت وفيديو
 	Audio clip…	مقطع صوت…
 	Audio editor	محرر الصوت
 	Audio edits saved	تم حفظ تعديلات الصوت
@@ -452,6 +532,7 @@
 	Audio file not found in the media library	ملف الصوت غير موجود في مكتبة الوسائط
 	Audio file not found in the media library.	ملف الصوت غير موجود في مكتبة الوسائط.
 	Audio from File…	صوت من ملف…
+	Audio is ready ({size} KB).	الصوت جاهز ({size} KB).
 	Audio only	الصوت فقط
 	Audio options…	خيارات الصوت…
 	Audio…	الصوت…
@@ -475,7 +556,10 @@
 	Autostart	بدء تلقائي
 	Available in the desktop app	متاح في تطبيق سطح المكتب
 	Awards a printable completion certificate.	تمنح شهادة إكمال قابلة للطباعة.
+	B	B
+	BRIDGE-WARNING	BRIDGE-WARNING
 	Back	رجوع
+	Back action button	زر السابق
 	Back to course	العودة إلى الدورة
 	Back to the slide canvas	العودة إلى مساحة رسم الشريحة
 	Back to the slide canvas.	العودة إلى مساحة رسم الشريحة.
@@ -498,10 +582,17 @@
 	Base layer objects	عناصر الطبقة الأساسية
 	Base slide	الشريحة الأساسية
 	Basic	أساسي
+	Basic Shapes	أشكال أساسية
+	Basic mock-xapi-token	Basic mock-xapi-token
+	Batch {number} of {total}	الدفعة {number} من {total}
 	Becomes a {kind} question.	يتحول إلى سؤال من نوع {kind}.
 	Before	قبل
 	Begin	البداية
+	Beginning action button	زر البداية
 	Behaviour	السلوك
+	Bent arrow	سهم منثنٍ
+	Bent line callout	وسيلة شرح بخط منكسر
+	Bent-up arrow	سهم منثنٍ لأعلى
 	Berry	توتي
 	Best for drafts. For published courses use a voice you have rights to.	أنسب للمسودات. للدورات المنشورة استخدم صوتاً تملك حقوق استخدامه.
 	Between	بين
@@ -512,9 +603,12 @@
 	Black circle	دائرة سوداء
 	Black star	نجمة سوداء
 	Blank	فارغ
+	Blank action button	زر إجراء فارغ
 	Blank {n}: {word}	الفراغ {n}: {word}
 	Blinds	ستائر
 	Blink	وميض
+	Block Arrows	أسهم ممتلئة
+	Block arc	قوس ممتلئ
 	Block clicks on the base layer	منع النقر على الطبقة الأساسية
 	Blue	أزرق
 	Blur	ضبابية
@@ -523,6 +617,7 @@
 	Body text	نص أساسي
 	Body text sample	نموذج للنص الأساسي
 	Bold	غامق
+	Book	كتاب
 	Boolean	منطقي
 	Border diagram	مخطط الحدود
 	Borders	الحدود
@@ -530,10 +625,14 @@
 	Bottom Border	الحد السفلي
 	Bottom left	أسفل اليسار
 	Bottom right	أسفل اليمين
+	Bounce	ارتداد
 	Bounce in	دخول بالارتداد
 	Bounce out	خروج بالارتداد
+	Box	مربع
 	Box colour	لون الصندوق
 	Box opacity	عتامة الصندوق
+	Brace pair	قوسان معقوفان
+	Bracket pair	قوسان مربعان
 	Branching Scenario	سيناريو متشعّب
 	Break the selected group back into individual objects.	فك المجموعة المحددة إلى عناصر فردية.
 	Bright Green	أخضر ساطع
@@ -574,17 +673,24 @@
 	Button text style is shared by all states	نمط نص الزر مشترك بين جميع الحالات
 	Buttons with the same set name act as radio buttons: choosing one deselects the others.	تعمل الأزرار التي تحمل نفس اسم المجموعة كأزرار اختيار: اختيار أحدها يُلغي تحديد البقية.
 	By choice	حسب الخيار
+	By letter	حسب الحرف
+	By paragraph	حسب الفقرة
 	By question	حسب السؤال
 	By slide	حسب الشريحة
 	By {author}	بواسطة {author}
 	Bézier	بيزييه
+	C	C
 	CC	CC
+	CC BY 4.0	CC BY 4.0
 	CLI agents are only available in the desktop app.	وكلاء CLI متاحون في تطبيق سطح المكتب فقط.
+	CSV	CSV
+	Callouts	وسائل شرح
 	Camera	كاميرا
 	Camera Zoom	تكبير الكاميرا
 	Camera access was denied. Allow camera access in your system settings and try again.	تم رفض الوصول إلى الكاميرا. اسمح بالوصول للكاميرا في إعدادات النظام وحاول مرة أخرى.
 	Camera error: {msg}	خطأ في الكاميرا: {msg}
 	Camera stream error: {msg}	خطأ في بث الكاميرا: {msg}
+	Can	أسطوانة
 	Can't cut the only slide	لا يمكن قص الشريحة الوحيدة
 	Cancel	إلغاء
 	Cancel download	إلغاء التنزيل
@@ -646,6 +752,7 @@
 	Change the capitalisation of the selected text.	تغيير حالة أحرف النص المحدد.
 	Change the colour of the button icon.	تغيير لون أيقونة الزر.
 	Change the colour of the dimmed veil around the spotlight.	تغيير لون التعتيم المحيط بتسليط الضوء.
+	Change the colour of the selected text.	تغيير لون النص المحدد.
 	Change the cutout shape of a standalone spotlight.	تغيير شكل الفتحة في تسليط الضوء المستقل.
 	Change the order first	غيّر الترتيب أولاً
 	Change the reading and flow direction of the text.	تغيير اتجاه القراءة وتدفق النص.
@@ -664,6 +771,7 @@
 	Chat only — this panel never edits your course. Use Connect an AI Agent… for automated edits.	للمحادثة فقط — هذه اللوحة لا تعدّل دورتك أبداً. استخدم «توصيل وكيل AI…» للتعديلات التلقائية.
 	Check "Include technical details" above to preview or share them	فعّل «تضمين التفاصيل التقنية» أعلاه لمعاينتها أو مشاركتها
 	Check Course	فحص الدورة
+	Check circle	دائرة صح
 	Check contrast	فحص التباين
 	Check course	فحص الدورة
 	Check for Updates	البحث عن تحديثات
@@ -673,6 +781,12 @@
 	Check spelling	تدقيق إملائي
 	Check spelling as you type	تدقيق الإملاء أثناء الكتابة
 	Check spelling…	تدقيق إملائي…
+	Check that alt text and descriptions say what matters on each slide.	تحقّق من أن النص البديل والأوصاف توضّح ما يهم في كل شريحة.
+	Check that captions are accurate and include important sounds.	تحقّق من أن الشرح النصي دقيق ويتضمن الأصوات المهمة.
+	Check that instructions do not rely on shape or position alone.	تحقّق من أن التعليمات لا تعتمد على الشكل أو الموضع وحدهما.
+	Check that nothing relies on colour alone.	تحقّق من أنه لا يوجد ما يعتمد على اللون وحده.
+	Check that the reading order makes sense when the slide is read aloud.	تحقّق من أن ترتيب القراءة منطقي عند قراءة الشريحة بصوت عالٍ.
+	Check that timed content can be paused or extended.	تحقّق من إمكانية إيقاف المحتوى المحدد بوقت مؤقتاً أو تمديد مدته.
 	Check the CLI	فحص CLI
 	Check the correct answer: this question type is experimental.	تحقق من الإجابة الصحيحة: هذا النوع من الأسئلة تجريبي.
 	Check the spelling of the whole course.	دقّق إملاء الدورة بالكامل.
@@ -685,6 +799,7 @@
 	Checking for updates…	جارٍ التحقق من وجود تحديثات…
 	Checking…	جارٍ التحقق…
 	Checks GitHub each time CourseCraft starts. No personal data is sent.	يتحقق من GitHub في كل مرة يعمل فيها CourseCraft. لا تُرسل أي بيانات شخصية.
+	Chevron	سهم زاوي
 	Chiselled	منحوت
 	Choice	خيار
 	Choice text	نص الخيار
@@ -695,7 +810,9 @@
 	Choose PDF file…	اختيار ملف PDF…
 	Choose a .ccraft or course.json file to open.	اختر ملف .ccraft أو course.json لفتحه.
 	Choose a file…	اختيار ملف…
+	Choose a font family for the selected text.	اختر عائلة الخط للنص المحدد.
 	Choose a hotspot image.	اختر صورة للنقطة التفاعلية.
+	Choose a model.	اختر نموذجاً.
 	Choose a picture file and add it to the project	اختر ملف صورة وأضفه إلى المشروع
 	Choose a shape	اختر شكلاً
 	Choose a slide…	اختر شريحة…
@@ -713,6 +830,7 @@
 	Choose or create heading and body font pairs for this theme.	اختيار أو إنشاء أزواج خطوط للعناوين والنص الأساسي لهذه السمة.
 	Choose or customise the colour palette for this theme.	اختيار لوحة الألوان لهذه السمة أو تخصيصها.
 	Choose or customise the theme colour palette.	اختيار لوحة ألوان السمة أو تخصيصها.
+	Choose or customise the theme font pair.	اختر زوج خطوط السمة أو خصّصه.
 	Choose publish compression for this clip, or follow the course setting.	اختر ضغط النشر لهذا المقطع، أو اتبع إعداد الدورة.
 	Choose start page	اختيار صفحة البداية
 	Choose the direction or variant for the entrance animation.	اختيار اتجاه أو نمط حركة الدخول.
@@ -732,12 +850,15 @@
 	Choose whether the video plays automatically or when clicked.	اختيار ما إذا كان الفيديو يعمل تلقائياً أم عند النقر.
 	Choose which results slide scores this question.	اختيار شريحة النتائج التي تحسب درجة هذا السؤال.
 	Choose…	اختيار…
+	Chord	وتر دائري
 	Chrome mode	وضع إطار المشغّل
 	Circle	دائرة
+	Circular arrow	سهم دائري
 	Classic	كلاسيكي
 	Claude Code	Claude Code
 	Claude Code (your Claude plan)	Claude Code (باقة Claude الخاصة بك)
 	Claude Code on this computer, which sends it to Anthropic under your plan	Claude Code على هذا الكمبيوتر، ويرسل الطلب إلى Anthropic ضمن باقتك
+	Claude Desktop	Claude Desktop
 	Clear	مسح
 	Clear Formatting	مسح التنسيق
 	Clear filter	مسح التصفية
@@ -747,6 +868,7 @@
 	Click a cell to edit its text and fill	انقر على خلية لتعديل نصها وتعبئتها
 	Click an object to copy the animations onto it (Esc to cancel)	انقر على عنصر لنسخ الحركات إليه (Esc للإلغاء)
 	Click an object to copy the format onto it (Esc to cancel)	انقر على عنصر لنسخ التنسيق إليه (Esc للإلغاء)
+	Click for the default size, or drag to draw {tool}	انقر للحجم الافتراضي، أو اسحب لرسم {tool}
 	Click objects to copy the animations onto them (Esc to cancel)	انقر على العناصر لنسخ الحركات إليها (Esc للإلغاء)
 	Click objects to copy the format onto them (Esc to cancel)	انقر على العناصر لنسخ التنسيق إليها (Esc للإلغاء)
 	Click on the slide to add a single-line label, or drag to draw a fixed-width text box.	انقر على الشريحة لإضافة تسمية من سطر واحد، أو اسحب لرسم مربع نص بعرض ثابت.
@@ -769,12 +891,14 @@
 	Clipboard	الحافظة
 	Clipboard is too large to paste	محتوى الحافظة كبير جداً ولا يمكن لصقه
 	Clipboard text	نص الحافظة
+	Clock	ساعة
 	Close	إغلاق
 	Close (Esc)	إغلاق (Esc)
 	Close Feedback Layouts	إغلاق تخطيطات التغذية الراجعة
 	Close Master View	إغلاق عرض الشريحة الرئيسية
 	Close and reopen	إغلاق وإعادة فتح
 	Close feedback layouts	إغلاق تخطيطات التغذية الراجعة
+	Close in	إغلاق للداخل
 	Close is desktop-only, and needs an open course	الإغلاق متاح في تطبيق سطح المكتب فقط ويتطلب دورة مفتوحة
 	Close lightbox	إغلاق النافذة المنبثقة
 	Close popup	إغلاق النافذة المنبثقة
@@ -789,12 +913,16 @@
 	Closed Captions	الشرح النصي
 	Closed captions	الشرح النصي
 	Closing	ختام
+	Cloud	سحابة
+	Cloud callout	وسيلة شرح سحابية
 	Cmd	Cmd
 	Code	الرمز البرمجي
 	Codec	الترميز
 	Codex	Codex
 	Codex (your ChatGPT plan)	Codex (باقة ChatGPT الخاصة بك)
 	Codex on this computer, which sends it to OpenAI under your plan	Codex على هذا الكمبيوتر، ويرسل الطلب إلى OpenAI ضمن باقتك
+	Cohere Transcribe 2	Cohere Transcribe 2
+	Cohere Transcribe 2 Nano	Cohere Transcribe 2 Nano
 	Collapse All	طي الكل
 	Collapse Properties panel	طي لوحة الخصائص
 	Collapse Scenes panel	طي لوحة المشاهد
@@ -805,6 +933,7 @@
 	Collapse scene	طي المشهد
 	Collapse section	طي القسم
 	Collapse weights for {family}	طي أوزان {family}
+	Collate	ترتيب وتجميع
 	Color	اللون
 	Colour	اللون
 	Colour pulse	نبض لوني
@@ -833,9 +962,11 @@
 	Commercial use: Check Microsoft's terms before publishing	الاستخدام التجاري: راجع شروط Microsoft قبل النشر
 	Commercial use: Depends on your ElevenLabs plan	الاستخدام التجاري: يعتمد على باقة ElevenLabs الخاصة بك
 	Commercial use: Depends on your provider's terms	الاستخدام التجاري: يعتمد على شروط المزوّد الخاص بك
+	Commercial use: No — Apple allows system voices for personal, non-commercial use only	الاستخدام التجاري: لا — تسمح Apple بأصوات النظام للاستخدام الشخصي غير التجاري فقط
 	Commercial use: Yes	الاستخدام التجاري: نعم
 	Common	شائع
 	Common languages	اللغات الشائعة
+	Communication	تواصل
 	Community	المجتمع
 	Compare	مقارنة
 	Compare variable	مقارنة متغير
@@ -843,9 +974,11 @@
 	Complete a sentence by filling blanks from a word bank.	إكمال جملة بملء الفراغات من بنك كلمات.
 	Complete course	إكمال الدورة
 	Complete course and Submit results triggers always report to the LMS.	محفّزات «إكمال الدورة» و«إرسال النتائج» تبلّغ LMS دائماً.
+	Complete course with status {status}	إكمال الدورة بحالة {status}
 	Completed	مكتمل
 	Completed / Failed	مكتمل / راسب
 	Completed / Incomplete	مكتمل / غير مكتمل
+	CompletedOrPassed	CompletedOrPassed
 	Completion	الإكمال
 	Completion triggers are always active	محفّزات الإكمال نشطة دائماً
 	Compression	الضغط
@@ -853,10 +986,15 @@
 	Configure AI in Settings first	اضبط AI في الإعدادات أولاً
 	Configure an AI provider or local agent connection.	إعداد مزوّد AI أو اتصال وكيل محلي.
 	Configure playback and volume settings for the selected audio.	ضبط إعدادات التشغيل ومستوى الصوت للصوت المحدد.
+	Confirm	تأكيد
 	Connect	توصيل
 	Connect an AI Agent…	توصيل وكيل AI…
 	Connect an AI agent…	توصيل وكيل AI…
+	Connected	متصل
+	Connected to {host}.	متصل بـ {host}.
 	Connected.	متصل.
+	Connected. Restart Claude Desktop to pick it up.	تم التوصيل. أعد تشغيل Claude Desktop ليتعرّف عليه.
+	Connected. Restart Cursor to pick it up.	تم التوصيل. أعد تشغيل Cursor ليتعرّف عليه.
 	Connector	موصّل
 	Content	محتوى
 	Content height	ارتفاع المحتوى
@@ -870,10 +1008,13 @@
 	Convert to custom question	تحويل إلى سؤال مخصص
 	Copied	تم النسخ
 	Copied 1 trigger	تم نسخ محفّز واحد
+	Copied layer	تم نسخ الطبقة
 	Copied system info	تم نسخ معلومات النظام
 	Copied system info. The emulation check is still running: click again in a moment.	تم نسخ معلومات النظام. لا يزال فحص المحاكاة قيد التشغيل: انقر مرة أخرى بعد لحظة.
 	Copied {count} triggers	تم نسخ {count} محفّزات
+	Copied {n} layers	تم نسخ {n} طبقات
 	Copied {n} triggers	تم نسخ {n} محفّزات
+	Copied {objects}; skipped {skipped}	تم نسخ {objects}؛ وتم تخطي {skipped}
 	Copy	نسخ
 	Copy %reference% for text	نسخ %reference% للنص
 	Copy System Info	نسخ معلومات النظام
@@ -894,6 +1035,7 @@
 	Copy the selected slides to the clipboard.	نسخ الشرائح المحددة إلى الحافظة.
 	Copy to clipboard	نسخ إلى الحافظة
 	Copyright	حقوق النشر
+	Corner	زاوية
 	Corner Left	زاوية يسار
 	Corner Right	زاوية يمين
 	Corner brackets	أقواس الزوايا
@@ -930,12 +1072,17 @@
 	Could not sync to narration.	تعذّرت المزامنة مع التعليق الصوتي.
 	Could not update the selected text.	تعذّر تحديث النص المحدد.
 	Couldn't add the audio. Nothing was changed.	تعذّرت إضافة الصوت. لم يتغير شيء.
+	Couldn't build the package: {other}	تعذّر بناء الحزمة: {other}
+	Couldn't create the zip file: {e}	تعذّر إنشاء ملف zip: {e}
+	Couldn't download {file_name}: {err}	تعذّر تنزيل {file_name}: {err}
 	Couldn't download {name}: {error}	تعذّر تنزيل {name}: {error}
 	Couldn't find the media file '{src}' used by object {object}. It may have been moved or deleted.	تعذّر العثور على ملف الوسائط '{src}' المستخدم في العنصر {object}. ربما نُقل أو حُذف.
 	Couldn't import player settings	تعذّر استيراد إعدادات المشغّل
 	Couldn't insert the web object.	تعذّر إدراج عنصر الويب.
 	Couldn't keep a version of this file	تعذّر الاحتفاظ بنسخة من هذا الملف
+	Couldn't open {name}: {err}	تعذّر فتح {name}: {err}
 	Couldn't paste the image	تعذّر لصق الصورة
+	Couldn't prepare the course for publishing: {e}	تعذّر تجهيز الدورة للنشر: {e}
 	Couldn't read {failed}: {list} and {more} more.	تعذّرت قراءة {failed}: {list} و{more} أخرى.
 	Couldn't read {failed}: {list}.	تعذّرت قراءة {failed}: {list}.
 	Couldn't read {name} to replace {src}: {error}	تعذّرت قراءة {name} لاستبدال {src}: {error}
@@ -943,9 +1090,11 @@
 	Couldn't read {name}: {error}. Skipped 1 file (reached the {max} state limit).	تعذّرت قراءة {name}: {error}. تم تخطي ملف واحد (تم الوصول للحد الأقصى البالغ {max} حالة).
 	Couldn't read {name}: {error}. Skipped {skipped} files (reached the {max} state limit).	تعذّرت قراءة {name}: {error}. تم تخطي {skipped} ملفات (تم الوصول للحد الأقصى البالغ {max} حالة).
 	Couldn't remove the cut parts from '{src}' on {slide}: {reason}. Remove the cuts from that clip or replace its file, then publish again.	تعذّرت إزالة الأجزاء المقصوصة من '{src}' في {slide}: {reason}. أزل القص من ذلك المقطع أو استبدل ملفه، ثم انشر مرة أخرى.
+	Couldn't save project: {err}	تعذّر حفظ المشروع: {err}
 	Couldn't save the captions. Nothing was changed.	تعذّر حفظ الشرح النصي. لم يتغير شيء.
 	Couldn't update the images. Nothing was changed.	تعذّر تحديث الصور. لم يتغير شيء.
 	Couldn't write player settings: {error}	تعذّرت كتابة إعدادات المشغّل: {error}
+	Couldn't write the report: {error}	تعذّرت كتابة التقرير: {error}
 	Count	العدد
 	Course	الدورة
 	Course ({n})	الدورة ({n})
@@ -955,6 +1104,7 @@
 	Course accent	لون تمييز الدورة
 	Course default	الافتراضي للدورة
 	Course from Document…	دورة من مستند…
+	Course from document	دورة من مستند
 	Course from document…	دورة من مستند…
 	Course ids: {ids}	معرّفات الدورة: {ids}
 	Course image	صورة الدورة
@@ -968,6 +1118,7 @@
 	Course setting	إعداد الدورة
 	Course setting (default)	إعداد الدورة (افتراضي)
 	Course settings	إعدادات الدورة
+	Course settings…	إعدادات الدورة…
 	Course start slide	شريحة بداية الدورة
 	Course test stopped unexpectedly.	توقف اختبار الدورة بشكل غير متوقع.
 	Course text	نصوص الدورة
@@ -975,23 +1126,30 @@
 	Course title cannot be empty.	لا يمكن أن يكون عنوان الدورة فارغاً.
 	Course title is too long (4096 bytes maximum). Shorten the title before publishing.	عنوان الدورة طويل جداً (الحد الأقصى 4096 بايت). اختصر العنوان قبل النشر.
 	Course validation errors	أخطاء التحقق من الدورة
+	CourseCraft	CourseCraft
 	CourseCraft Player	مشغّل CourseCraft
 	CourseCraft Player (*.ccplayer.json)	مشغّل CourseCraft (*.ccplayer.json)
 	CourseCraft Project (*.ccraft)	مشروع CourseCraft (*.ccraft)
 	CourseCraft Project (*.ccraft, *.json)	مشروع CourseCraft (*.ccraft, *.json)
+	CourseCraft closed unexpectedly	أُغلق CourseCraft بشكل غير متوقع
 	CourseCraft closed unexpectedly last time. Report it?	أُغلق CourseCraft بشكل غير متوقع في المرة السابقة. هل تريد الإبلاغ عن ذلك؟
 	CourseCraft could not read your saved settings, so it kept what it could and set the rest to their defaults. Automation is turned off.	تعذّر على CourseCraft قراءة إعداداتك المحفوظة، لذا احتفظ بما أمكنه وأعاد الباقي إلى الافتراضي. تم إيقاف الأتمتة.
 	CourseCraft could not read your saved settings, so it kept what it could and set the rest to their defaults. Automation is turned off. The damaged file was kept as {path}.	تعذّر على CourseCraft قراءة إعداداتك المحفوظة، لذا احتفظ بما أمكنه وأعاد الباقي إلى الافتراضي. تم إيقاف الأتمتة. تم حفظ الملف التالف في {path}.
 	CourseCraft could not use this theme pack. Nothing was changed.	لم يتمكن CourseCraft من استخدام حزمة السمات هذه. لم يتغير شيء.
+	CourseCraft fills the exported XLIFF for you. Nothing changes until Apply, and Apply is the normal translation import.	يملأ CourseCraft ملف XLIFF المُصدَّر نيابةً عنك. لن يتغيّر شيء حتى تضغط «تطبيق»، و«تطبيق» هو استيراد الترجمة المعتاد.
 	CourseCraft included the full {family} font because it could not create a subset.	ضمّن CourseCraft خط {family} بالكامل لأنه تعذّر إنشاء نسخة مصغّرة منه.
 	CourseCraft included the full {family} font to preserve text shaping.	ضمّن CourseCraft خط {family} بالكامل للحفاظ على ترابط الحروف ورسمها.
 	CourseCraft objects	عناصر CourseCraft
 	CourseCraft on GitHub	CourseCraft على GitHub
+	CourseCraft sends each image with a little of its slide's text, then shows the suggestion here. Nothing changes until Apply.	يرسل CourseCraft كل صورة مع جزء بسيط من نص شريحتها، ثم يعرض الاقتراح هنا. لن يتغيّر شيء حتى تضغط «تطبيق».
+	CourseCraft sends the file as it is and turns the answer into WebVTT captions. Nothing changes until you use them.	يرسل CourseCraft الملف كما هو ويحوّل النتيجة إلى شرح نصي بصيغة WebVTT. لن يتغيّر شيء حتى تستخدمه.
 	CourseCraft slides	شرائح CourseCraft
 	CourseCraft uses your plan through this app. Nothing is sent until you ask.	يستخدم CourseCraft باقتك عبر هذا التطبيق. لا يُرسل أي شيء حتى تطلب ذلك.
+	Cover	تغطية
 	Cover band	شريط غلاف
 	Cover block	كتلة غلاف
 	Cover image	صورة الغلاف
+	Cover, our way	غلاف بأسلوبنا
 	Create	إنشاء
 	Create New Theme Fonts	إنشاء خطوط سمة جديدة
 	Create New Theme Fonts…	إنشاء خطوط سمة جديدة…
@@ -1014,12 +1172,16 @@
 	Crop size	حجم الاقتصاص
 	Crop to fit	اقتصاص للملاءمة
 	Crop top	اقتصاص من الأعلى
+	Crops left/right edges.	يقصّ الحافتين اليمنى واليسرى.
+	Crops top/bottom edges.	يقصّ الحافتين العلوية والسفلية.
+	Cross circle	دائرة خطأ
 	Cross mark	علامة خطأ
 	Crosshair	تقاطع
 	Ctrl	Ctrl
 	Ctrl + Drag	Ctrl + سحب
 	Ctrl-click the objects to light up, then press: the spotlight gets a hole for each.	انقر مع الضغط على Ctrl على العناصر المراد إضاءتها ثم اضغط: سيحصل تسليط الضوء على فتحة لكل عنصر.
 	Ctrl-click the objects to link as well as the spotlight	انقر مع الضغط على Ctrl على العناصر المراد ربطها مع تسليط الضوء
+	Cube	مكعب
 	Cue	نقطة توقيت
 	Cue cannot be empty	لا يمكن أن تكون نقطة التوقيت فارغة
 	Cue name	اسم نقطة التوقيت
@@ -1032,10 +1194,18 @@
 	Cue: {name} ({ms} ms)	نقطة التوقيت: {name} ({ms} مللي ثانية)
 	Cues	نقاط التوقيت
 	Currency sign	رمز العملة
+	Current size (no change).	الحجم الحالي (دون تغيير).
+	Cursor	Cursor
 	Cursor picture	صورة المؤشر
 	Curve	منحنى
 	Curved	منحنٍ
 	Curved connector	موصّل منحنٍ
+	Curved down arrow	سهم منحنٍ لأسفل
+	Curved left arrow	سهم منحنٍ لليسار
+	Curved ribbon down	شريط لافتة منحنٍ لأسفل
+	Curved ribbon up	شريط لافتة منحنٍ لأعلى
+	Curved right arrow	سهم منحنٍ لليمين
+	Curved up arrow	سهم منحنٍ لأعلى
 	Custom	مخصص
 	Custom interactive question graded by slide triggers.	سؤال تفاعلي مخصص يُقيّم بواسطة محفّزات الشريحة.
 	Custom question (graded by a condition)	سؤال مخصص (يُقيّم وفق شرط)
@@ -1046,10 +1216,13 @@
 	Cut the picture to a shape.	قص الصورة لتأخذ شكلاً محدداً.
 	Cut the selected objects or text to the clipboard.	قص العناصر أو النص المحدد إلى الحافظة.
 	Cut the selected slides to the clipboard.	قص الشرائح المحددة إلى الحافظة.
+	Cut {objects}; skipped {skipped}	تم قص {objects}؛ وتم تخطي {skipped}
 	Dagger	خنجر
 	Damaged	تالف
 	Damaged: {reason}	تالف: {reason}
 	Dark	داكن
+	Dark 1	داكن 1
+	Dark 2	داكن 2
 	Darken	تغميق
 	Darkens and back	يغمق ثم يعود
 	Dash	شرطة
@@ -1059,7 +1232,9 @@
 	Dashed	متقطع
 	Dashed border	حد متقطع
 	Dashes	شرطات
+	Decagon	عشاري
 	Decimal	عشري
+	Decision	قرار
 	Decision point, two outcomes and debrief	نقطة قرار ونتيجتان وخلاصة
 	Decorative	زخرفي
 	Decrease	إنقاص
@@ -1069,6 +1244,7 @@
 	Decrease the indentation level of the selected paragraphs.	إنقاص مستوى المسافة البادئة للفقرات المحددة.
 	Deep	عميق
 	Deep Round	مستدير عميق
+	DeepSeek	DeepSeek
 	Default	افتراضي
 	Default (arrow)	افتراضي (سهم)
 	Default shape	الشكل الافتراضي
@@ -1076,6 +1252,7 @@
 	Definition	التعريف
 	Degree	درجة
 	Del	Del
+	Delay	تأخير
 	Delete	حذف
 	Delete Captions	حذف الشرح النصي
 	Delete Column	حذف العمود
@@ -1086,6 +1263,7 @@
 	Delete cue point	حذف نقطة التوقيت
 	Delete cue?	هل تريد حذف نقطة التوقيت؟
 	Delete extra	حذف الإضافية
+	Delete files	حذف الملفات
 	Delete is only available for files nothing uses	الحذف متاح فقط للملفات التي لا يستخدمها شيء
 	Delete layer	حذف الطبقة
 	Delete master	حذف الشريحة الرئيسية
@@ -1106,9 +1284,13 @@
 	Delete text style	حذف نمط النص
 	Delete the Kokoro voice files (≈330 MB)?	هل تريد حذف ملفات صوت Kokoro (≈330 MB)؟
 	Delete the downloaded model files?	هل تريد حذف ملفات النموذج المنزّلة؟
+	Delete the master "{title}"? {slides} use it and will draw with no master.	هل تريد حذف الشريحة الرئيسية "{title}"؟ تستخدمها {slides} وستُعرض دون شريحة رئيسية.
+	Delete the scene "{title}"?	هل تريد حذف المشهد "{title}"؟
+	Delete the scene "{title}"? {slides} will be deleted.	هل تريد حذف المشهد "{title}"؟ سيتم حذف {slides}.
 	Delete the selected column from the table.	حذف العمود المحدد من الجدول.
 	Delete the selected master or layout.	حذف الشريحة الرئيسية أو التخطيط المحدد.
 	Delete the selected row from the table.	حذف الصف المحدد من الجدول.
+	Delete the version from {when}	حذف الإصدار من {when}
 	Delete theme pack	حذف حزمة السمات
 	Delete this comment?	هل تريد حذف هذا التعليق؟
 	Delete this version? It is removed from the version history and cannot be restored.	هل تريد حذف هذا الإصدار؟ سيُزال من سجل الإصدارات ولا يمكن استعادته.
@@ -1119,9 +1301,11 @@
 	Delete unused masters ({count})	حذف الشرائح الرئيسية غير المستخدمة ({count})
 	Delete variable	حذف المتغير
 	Delete version	حذف الإصدار
+	Delete {n} file? This cannot be undone.	هل تريد حذف {n} ملف؟ لا يمكن التراجع عن ذلك.
 	Delete {n} files? This cannot be undone.	هل تريد حذف {n} ملفات؟ لا يمكن التراجع عن ذلك.
 	Delete “{name}” from your theme packs? The file is removed. Courses that use this look keep it.	هل تريد حذف «{name}» من حزم السمات الخاصة بك؟ سيُحذف الملف، بينما تحتفظ الدورات التي تستخدم هذا المظهر به.
 	Deleted template from My library.	تم حذف القالب من مكتبتي.
+	Deleted {n} file. File operations are not undoable.	تم حذف {n} ملف. لا يمكن التراجع عن عمليات الملفات.
 	Deleted {n} files. File operations are not undoable.	تم حذف {n} ملفات. لا يمكن التراجع عن عمليات الملفات.
 	Depth	العمق
 	Describe how to rewrite the text…	صف كيف تريد إعادة كتابة النص…
@@ -1133,6 +1317,10 @@
 	Designs	التصميمات
 	Designs in this course	التصميمات في هذه الدورة
 	Desktop	سطح المكتب
+	Device	أجهزة
+	Diagonal line down	خط مائل لأسفل
+	Diagonal line up	خط مائل لأعلى
+	Diagonal stripe	شريط مائل
 	Dial	قرص دوّار
 	Dialog	مربع حوار
 	Dialog description	وصف مربع الحوار
@@ -1143,6 +1331,7 @@
 	Dim other objects	تعتيم العناصر الأخرى
 	Dim the slide around the selected objects, or draw a spotlight shape.	عتّم الشريحة حول العناصر المحددة، أو ارسم شكل تسليط ضوء.
 	Dimensions	الأبعاد
+	Direct access	وصول مباشر
 	DirectX 12	DirectX 12
 	Direction	الاتجاه
 	Disable	تعطيل
@@ -1154,6 +1343,7 @@
 	Display	عرض
 	Display and scoring	العرض والدرجات
 	Displays quiz score, pass/fail status, and review controls.	تعرض درجة الاختبار وحالة النجاح/الرسوب وعناصر المراجعة.
+	Dissolve	ذوبان
 	Dissolve in	ذوبان للداخل
 	Dissolve out	ذوبان للخارج
 	Distance	المسافة
@@ -1164,34 +1354,49 @@
 	Distribute objects	توزيع العناصر
 	Distribute rows	توزيع الصفوف
 	Distribute vertically	توزيع عمودي
+	Divide	قسمة
 	Divide (/)	قسمة (/)
 	Division	قسمة
+	Do a real screen reader and keyboard pass before publishing.	جرّب الدورة بقارئ شاشة حقيقي وبلوحة المفاتيح قبل النشر.
 	Docked Panels	اللوحات المثبّتة
 	Docked panels	اللوحات المثبّتة
+	Document	مستند
+	Document action button	زر المستند
 	Documents	المستندات
 	Documents (*.docx, *.txt, *.md)	مستندات (*.docx, *.txt, *.md)
+	Dodecagon	اثنا عشري
 	Don't Save	عدم الحفظ
 	Don't ask again	عدم السؤال مرة أخرى
 	Done	تم
 	Done editing	إنهاء التحرير
+	Donut	حلقة
 	Dot	نقطة
 	Dotted	منقط
 	Double	مزدوج
 	Double dagger	خنجر مزدوج
 	Double line	خط مزدوج
+	Double line arrow	سهم خطي مزدوج
 	Double low-9 quote	علامة اقتباس مزدوجة سفلية
+	Double vertical line arrow	سهم خطي عمودي مزدوج
+	Double wave	موجة مزدوجة
+	Double-bent line callout	وسيلة شرح بخط مزدوج الانكسار
 	Down arrow	سهم لأسفل
+	Down arrow callout	وسيلة شرح بسهم لأسفل
+	Down line arrow	سهم خطي لأسفل
 	Download	تنزيل
 	Download Kokoro voice (≈330 MB)	تنزيل صوت Kokoro (≈330 MB)
 	Download a model once; transcription then runs offline on this computer.	نزّل نموذجاً مرة واحدة؛ وبعدها يعمل التفريغ الصوتي دون إنترنت على هذا الكمبيوتر.
+	Download cancelled.	تم إلغاء التنزيل.
 	Download file	تنزيل الملف
 	Download the Kokoro voice first.	نزّل صوت Kokoro أولاً.
 	Download the word-timing helper (wav2vec2) below to use this model.	نزّل مساعد توقيت الكلمات (wav2vec2) أدناه لاستخدام هذا النموذج.
 	Download the word-timing helper first (Preferences › Transcription)	نزّل مساعد توقيت الكلمات أولاً (التفضيلات › التفريغ الصوتي)
 	Download the word-timing helper first.	نزّل مساعد توقيت الكلمات أولاً.
 	Download {name}	تنزيل {name}
+	Downloaded {file_name}	تم تنزيل {file_name}
 	Downloaded {name}	تم تنزيل {name}
 	Downloading…	جارٍ التنزيل…
+	Downloads once from huggingface.co and is kept on this computer. Nothing is sent except the request for the files.	يُنزّل مرة واحدة من huggingface.co ويُحفظ على هذا الكمبيوتر. لا يُرسل أي شيء سوى طلب الملفات.
 	Drafting question…	جارٍ إعداد السؤال…
 	Drafting quiz…	جارٍ إعداد الاختبار…
 	Drafting text…	جارٍ صياغة النص…
@@ -1244,6 +1449,9 @@
 	Each save keeps the file it replaced. 0 turns versions off.	كل عملية حفظ تحتفظ بالملف الذي استبدلته. القيمة 0 توقف سجل الإصدارات.
 	Each save keeps the file it replaced. Open as copy never changes your project.	كل عملية حفظ تحتفظ بالملف الذي استبدلته. «فتح كنسخة» لا يغيّر مشروعك أبداً.
 	Each variant needs its own name	تحتاج كل تنويعة إلى اسم خاص بها
+	Ease in	تسارع في البداية
+	Ease in and out	سلاسة في البداية والنهاية
+	Ease out	تباطؤ في النهاية
 	Easing	تخفيف
 	Edit	تحرير
 	Edit Layout	تحرير التخطيط
@@ -1273,15 +1481,19 @@
 	Edit video…	تحرير الفيديو…
 	Edit/	تحرير/
 	Editing state “{state}” of {object}	تحرير حالة «{state}» للعنصر {object}
+	Editor	التحرير
 	Editor view settings	إعدادات عرض المحرر
 	Edit…	تحرير…
 	Effect	تأثير
 	Effect Options	خيارات التأثير
 	Effect log	سجل التأثيرات
+	Effect log (F2)	سجل التأثيرات (F2)
 	Effect log / Variables / Why? / LMS / Full screen	سجل التأثيرات / المتغيرات / لماذا؟ / LMS / ملء الشاشة
 	Effects	التأثيرات
+	Elastic	مرن
 	Elbow	منكسر
 	Elbow connector	موصّل منكسر
+	ElevenLabs	ElevenLabs
 	Ellipse	شكل بيضاوي
 	Ellipsis	علامة الحذف
 	Em dash	شرطة طويلة
@@ -1289,10 +1501,12 @@
 	Embed a font file in the course.	تضمين ملف خط في الدورة.
 	Embed a web page or a video from a website.	ضمّن صفحة ويب أو فيديو من موقع إلكتروني.
 	Embed an online video using a web address.	تضمين فيديو عبر الإنترنت باستخدام رابط ويب.
+	Embedded fonts: {fonts}.	الخطوط المضمّنة: {fonts}.
 	Ember	جمري
 	Emphasis	توكيد
 	Emphasis Animations	حركات التوكيد
 	Emphasize	توكيد
+	Emphasize {object} with {effect}	توكيد {object} بتأثير {effect}
 	En dash	شرطة متوسطة
 	Enable	تمكين
 	Enable condition	تفعيل الشرط
@@ -1300,6 +1514,7 @@
 	Enabled	ممكّن
 	End	النهاية
 	End (ms)	النهاية (مللي ثانية)
+	End action button	زر النهاية
 	End angle	زاوية النهاية
 	End empty = to the end of the file	ترك النهاية فارغة = حتى نهاية الملف
 	End here	إنهاء هنا
@@ -1323,19 +1538,24 @@
 	Enter search text with at least one match	أدخل نص بحث يطابق نتيجة واحدة على الأقل
 	Enter some text before inserting.	أدخل بعض النص قبل الإدراج.
 	Enter some text before replacing.	أدخل بعض النص قبل الاستبدال.
+	Enter the endpoint's base URL.	أدخل عنوان URL الأساسي لنقطة النهاية.
 	Enter your ElevenLabs API key.	أدخل مفتاح ElevenLabs API الخاص بك.
 	Entire course	الدورة بالكامل
 	Entrance	دخول
 	Entrance Animations	حركات الدخول
 	Entrance animation	حركة الدخول
 	Entry	إدخال
+	Equal	يساوي
 	Equal to	يساوي
 	Equals	يساوي
+	Equation Shapes	أشكال المعادلات
 	Error	خطأ
+	Error history	سجل الأخطاء
 	Esc	Esc
 	Escape	Escape
 	Essay	مقالي
 	Euro	يورو
+	Event	حدث
 	Every file is used	كل الملفات مستخدمة
 	Every file is used.	كل الملفات مستخدمة.
 	Every object on the slide is already a drag item or a drop target	كل عنصر على الشريحة هو بالفعل عنصر سحب أو هدف إفلات
@@ -1366,8 +1586,11 @@
 	Expand scene	توسيع المشهد
 	Expand section	توسيع القسم
 	Expand weights for {family}	توسيع أوزان {family}
+	Expected slide '{expected_slide}', got '{restored_slide}' (variables match: {variables_match}, answers match: {answers_match}).	المتوقع الشريحة '{expected_slide}'، لكن ظهرت '{restored_slide}' (تطابق المتغيرات: {variables_match}، تطابق الإجابات: {answers_match}).
 	Explore an example	استكشف مثالاً
 	Explore built-in sample courses	استكشف الدورات التجريبية المدمجة
+	Explosion 1	انفجار 1
+	Explosion 2	انفجار 2
 	Export	تصدير
 	Export Audio	تصدير الصوت
 	Export Captions	تصدير الشرح النصي
@@ -1383,15 +1606,24 @@
 	Export review comments	تصدير تعليقات المراجعة
 	Export translation	تصدير الترجمة
 	Export video	تصدير الفيديو
+	Exporting video: slide {current} of {total}	جارٍ تصدير الفيديو: الشريحة {current} من {total}
 	Export…	تصدير…
 	Extra Bold	عريض جداً
 	Extra Light	رفيع جداً
 	Extra bank words	كلمات إضافية في البنك
 	Extra targets that no item belongs on (optional):	أهداف إضافية لا ينتمي إليها أي عنصر (اختياري):
+	Extract	استخراج
 	Eyedropper	القطارة
+	Eyedropper ({label})	القطّارة ({label})
+	F12	F12
+	F2	F2
+	F2 / F3 / F4 / F6 / F11	F2 / F3 / F4 / F6 / F11
+	F7	F7
 	FS	كامل
+	Fade	تلاشي
 	Fade in	تلاشي الدخول
 	Fade out	تلاشي الخروج
+	Fade through black	تلاشي عبر الأسود
 	Faded	باهت
 	Fades halfway and back	يتلاشى للنصف ثم يعود
 	Fail	فشل
@@ -1399,11 +1631,18 @@
 	Failed to import SCORM package: {error}	تعذّر استيراد حزمة SCORM: {error}
 	Failed to read SCORM package: {error}	تعذّرت قراءة حزمة SCORM: {error}
 	Failed to read player preset: {error}	تعذّرت قراءة الإعداد المسبق للمشغّل: {error}
+	Failed to read the questions file: {error}	تعذّرت قراءة ملف الأسئلة: {error}
+	Failed to read translation: {error}	تعذّرت قراءة الترجمة: {error}
+	Failed to save image: {error}	تعذّر حفظ الصورة: {error}
+	Failed to save {file_name}: {error}	تعذّر حفظ {file_name}: {error}
 	Failed to save {name}: {error}	تعذّر حفظ {name}: {error}
 	Failed to start SCORM import: {error}	تعذّر بدء استيراد SCORM: {error}
 	Failed to start the save: {error}	تعذّر بدء الحفظ: {error}
+	Failed to write translation: {error}	تعذّرت كتابة الترجمة: {error}
 	Faint reflection	انعكاس خافت
 	False	خطأ
+	Fast native timing at a moderate download size.	توقيت مباشر سريع بحجم تنزيل متوسط.
+	Fastest Whisper; rough word times that the helper then sharpens.	أسرع نموذج Whisper؛ يعطي أوقات كلمات تقريبية يدقّقها المساعد لاحقاً.
 	Feature tour	جولة في الميزات
 	Feedback	التغذية الراجعة
 	Feedback Layouts	تخطيطات التغذية الراجعة
@@ -1451,6 +1690,7 @@
 	Find	بحث
 	Find / Replace	بحث / استبدال
 	Find and replace	بحث واستبدال
+	Find and replace…	بحث واستبدال…
 	Find text in the course and replace it.	ابحث عن نص في الدورة واستبدله.
 	Finish the inline suggestion first	أنهِ الاقتراح المباشر أولاً
 	Finishing video…	جارٍ إنهاء الفيديو…
@@ -1475,6 +1715,7 @@
 	Fix validation problems before testing	أصلح مشكلات التحقق قبل الاختبار
 	Fixed	تم إصلاحه
 	Fixed side menu	قائمة جانبية ثابتة
+	Flag	علم
 	Flashes off and on	يومض بالاختفاء والظهور
 	Flip	قلب
 	Flip H	قلب أفقي
@@ -1493,12 +1734,14 @@
 	Float out	طفو للخارج
 	Florin	فلورين
 	Flow arrows	أسهم التدفق
+	Flowchart	مخطط انسيابي
 	Fly in	دخول طائر
 	Fly out	خروج طائر
 	Focus Order	ترتيب التركيز
 	Focus Order closed because the slide changed	أُغلق «ترتيب التركيز» لأن الشريحة تغيّرت
 	Focus a bullet row first	حدّد صف نقطة أولاً
 	Focus order	ترتيب التركيز
+	Folded corner	زاوية مطوية
 	Folder	مجلد
 	Follow label colour	اتباع لون التسمية
 	Font	الخط
@@ -1507,6 +1750,7 @@
 	Font name	اسم الخط
 	Font size	حجم الخط
 	Font {name}	خط {name}
+	Font “{name}”, whose file is missing	الخط «{name}» (ملفه مفقود)
 	Fonts	الخطوط
 	Fonts (*.ttf, *.otf)	خطوط (*.ttf, *.otf)
 	Fonts added: {fonts}	الخطوط المضافة: {fonts}
@@ -1524,6 +1768,9 @@
 	Format table cells	تنسيق خلايا الجدول
 	Format the first row as a header.	نسّق الصف الأول كصف رأس.
 	Formatting:	التنسيق:
+	Forward action button	زر التالي
+	Found {n} cue.	تم العثور على {n} مقطع.
+	Found {n} cues.	تم العثور على {n} مقاطع.
 	Four steps	أربع خطوات
 	Four steps joined to buttons by a variable.	أربع خطوات مرتبطة بأزرار عبر متغير.
 	Frame	إطار
@@ -1542,6 +1789,8 @@
 	Full picture	صورة كاملة
 	Gallery mat	إطار معرض
 	Gap	فجوة
+	Gear	ترس
+	Gemini CLI	Gemini CLI
 	General	عام
 	Generate	توليد
 	Generate a course outline from a document.	إنشاء مخطط تفصيلي للدورة من مستند.
@@ -1553,6 +1802,7 @@
 	Generate a summary slide from the course content.	إنشاء شريحة ملخص من محتوى الدورة.
 	Generate and insert an image with AI.	توليد صورة وإدراجها باستخدام AI.
 	Generate background music with AI.	توليد موسيقى خلفية باستخدام AI.
+	Generate captions	إنشاء شرح نصي
 	Generate new slide text with AI and insert it.	توليد نص شريحة جديد باستخدام AI وإدراجه.
 	Generate outline	إنشاء مخطط تفصيلي
 	Generate question with AI	إنشاء سؤال باستخدام AI
@@ -1565,6 +1815,7 @@
 	Generate text first	أنشئ النص أولاً
 	Generate…	توليد…
 	Generating summary…	جارٍ إنشاء الملخص…
+	Generating…	جارٍ التوليد…
 	Get a key	الحصول على مفتاح
 	Give every column the same width.	أعطِ كل الأعمدة نفس العرض.
 	Give every row the same height.	أعطِ كل الصفوف نفس الارتفاع.
@@ -1581,8 +1832,10 @@
 	Go to palette	الانتقال إلى اللوحة
 	Go to slide "{title}" — {reason}	الانتقال إلى الشريحة «{title}» — {reason}
 	Go to this comment	الانتقال إلى هذا التعليق
+	Good text accuracy; sharpened word times land near 45 ms median error on test narrations.	دقة نصية جيدة؛ وتصل أوقات الكلمات بعد التدقيق إلى متوسط خطأ يقارب 45 ms في التعليقات الصوتية التجريبية.
 	Got it	حسناً
 	Graded	مُقيّم
+	Graduation cap	قبعة تخرج
 	Graphics	الرسومات
 	Greater than	أكبر من
 	Greater than or equal to	أكبر من أو يساوي
@@ -1593,10 +1846,13 @@
 	Grid	الشبكة
 	Grid and Guides	الشبكة وخطوط الإرشاد
 	Group	تجميع
+	Group ({member_count})	مجموعة ({member_count})
 	Group animation	حركة المجموعة
+	Group by	تجميع حسب
 	Group by event	تجميع حسب الحدث
 	Group by object	تجميع حسب العنصر
 	Group name	اسم المجموعة
+	Group of {n} object	مجموعة من {n} عنصر
 	Group of {n} objects	مجموعة من {n} عناصر
 	Group the report by slide instead of by issue	تجميع التقرير حسب الشريحة بدلاً من المشكلة
 	Group the selected objects into a single movable unit.	تجميع العناصر المحددة في وحدة واحدة قابلة للتحريك.
@@ -1608,18 +1864,26 @@
 	Grows by a quarter and back	يكبر بمقدار الربع ثم يعود
 	Guide	الدليل
 	Guides	خطوط الإرشاد
+	H	H
+	H 	H 
 	H.264 (MP4)	H.264 (MP4)
 	HTML (*.html, *.htm)	HTML (*.html, *.htm)
 	HTML files, PDFs, and folders can be added in the desktop editor.	يمكن إضافة ملفات HTML وPDF والمجلدات في محرر سطح المكتب.
+	Half frame	نصف إطار
 	Half reflection	نصف انعكاس
 	Half reflection, apart	نصف انعكاس متباعد
 	Hand	يد
 	Handle size	حجم المقبض
 	Harbour	Harbour
 	Hard	صلب
+	Hardware	معدّات
 	Header Row	صف الرأس
 	Header row	صف الرأس
 	Heading	عنوان
+	Heading 1	عنوان 1
+	Heading 2	عنوان 2
+	Heading 3	عنوان 3
+	Heading 4	عنوان 4
 	Heading font	خط العناوين
 	Headings	العناوين
 	Healthy Habits at Work	عادات صحية في العمل
@@ -1627,6 +1891,8 @@
 	Heartbeat	نبض القلب
 	Height	الارتفاع
 	Help	مساعدة
+	Help action button	زر المساعدة
+	Heptagon	سباعي
 	Hexagon	سداسي
 	Hidden	مخفي
 	Hidden is built in — choose it in Initial or a trigger	حالة «مخفي» مدمجة — اخترها في «أولية» أو في محفّز
@@ -1637,6 +1903,7 @@
 	Hide background graphics	إخفاء رسومات الخلفية
 	Hide group (editor and player)	إخفاء المجموعة (المحرر والمشغّل)
 	Hide layer	إخفاء الطبقة
+	Hide layer {layer}	إخفاء الطبقة {layer}
 	Hide master background graphics on this layout.	إخفاء رسومات خلفية الشريحة الرئيسية في هذا التخطيط.
 	Hide object in editor	إخفاء العنصر في المحرر
 	Hide objects inherited from the slide master on this slide.	إخفاء العناصر الموروثة من الشريحة الرئيسية في هذه الشريحة.
@@ -1646,25 +1913,44 @@
 	Hide slide from navigation	إخفاء الشريحة من التنقل
 	Hide this layer	إخفاء هذه الطبقة
 	Hide while this layer shows	إخفاء أثناء عرض هذه الطبقة
+	Hide {layer}	إخفاء {layer}
 	High	عالٍ
 	Highlight	تمييز
 	Highlight colours	ألوان التمييز
 	History	السجل
+	History…	السجل…
 	Hole	الفتحة
 	Home	الرئيسية
+	Home action button	زر الرئيسية
 	Hops up and lands	يقفز للأعلى ثم يهبط
 	Horiz	أفقي
 	Horizontal	أفقي
+	Horizontal line	خط أفقي
+	Horizontal scroll	لفافة أفقية
 	Hotspot	نقطة تفاعلية
 	Hotspot image	صورة النقطة التفاعلية
 	Hotspot reveal	كشف بالنقاط التفاعلية
 	How captions look by default. Learners can still make them larger from the Aa button in the player.	كيف يظهر الشرح النصي افتراضياً. لا يزال بإمكان المتعلّمين تكبيره من زر Aa في المشغّل.
+	How many of the course's slides the learner has viewed.	عدد شرائح الدورة التي شاهدها المتعلّم.
+	How many of the current scene's slides the learner has viewed.	عدد شرائح المشهد الحالي التي شاهدها المتعلّم.
+	How many of the menu's slides the learner has viewed.	عدد شرائح القائمة التي شاهدها المتعلّم.
+	How many scenes the course has.	عدد المشاهد في الدورة.
+	How many scenes the learner has visited.	عدد المشاهد التي زارها المتعلّم.
+	How many slides the course plays.	عدد الشرائح التي تعرضها الدورة.
+	How many slides the current scene plays.	عدد الشرائح التي يعرضها المشهد الحالي.
+	How many slides the menu lists.	عدد الشرائح المدرجة في القائمة.
+	How many times the learner has submitted the quiz this session.	عدد المرات التي أرسل فيها المتعلّم الاختبار في هذه الجلسة.
+	How many times the question on the current slide has been submitted.	عدد المرات التي أُرسل فيها السؤال في الشريحة الحالية.
 	How many triggers, conditions, objects and %references% in text use it	عدد المحفّزات والشروط والعناصر ومراجع %references% النصية التي تستخدمه
 	How the selected objects come in.	كيف تدخل العناصر المحددة.
 	How the selected objects go out.	كيف تخرج العناصر المحددة.
 	How this slide comes in.	كيف تظهر هذه الشريحة.
 	How to install	طريقة التثبيت
 	Hyperlink	رابط تشعبي
+	I	I
+	I) II) III)	I) II) III)
+	I. II. III.	I. II. III.
+	ID	المعرّف
 	Icon	الأيقونة
 	Icon Bullet	تعداد بالأيقونة
 	Icon Colour	لون الأيقونة
@@ -1681,6 +1967,7 @@
 	Illustrations	الرسومات التوضيحية
 	Image	صورة
 	Image shape	شكل الصورة
+	Image {number} of {total}	الصورة {number} من {total}
 	Images	صور
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)	الصور (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)	الصور (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)
@@ -1697,16 +1984,19 @@
 	Import player settings	استيراد إعدادات المشغّل
 	Import questions from CSV	استيراد أسئلة من CSV
 	Import quiz questions from a CSV spreadsheet.	استيراد أسئلة اختبار من جدول بيانات CSV.
+	Import report	تقرير الاستيراد
 	Import review comments	استيراد تعليقات المراجعة
 	Import slides from a PowerPoint presentation.	استيراد شرائح من عرض تقديمي PowerPoint.
 	Import slides, questions, or packages from another source.	استيراد شرائح أو أسئلة أو حزم من مصدر آخر.
 	Import translation	استيراد الترجمة
+	Import/	استيراد/
 	Imported player settings (player, theme, labels)	تم استيراد إعدادات المشغّل (المشغّل، السمة، التسميات)
 	Imported player settings; skipped: {items}	تم استيراد إعدادات المشغّل؛ وتم تخطي: {items}
 	Importing SCORM package…	جارٍ استيراد حزمة SCORM…
 	Import…	استيراد…
-	Improve this translation	حسّن هذه الترجمة
-	Improve this translation, opens on GitHub	حسّن هذه الترجمة، يفتح على GitHub
+	Improve this translation	تحسين هذه الترجمة
+	Improve this translation, opens on GitHub	تحسين هذه الترجمة، يُفتح على GitHub
+	In	داخل
 	In my theme packs	في حزم السمات الخاصة بي
 	In new window	في نافذة جديدة
 	In or out	للداخل أو للخارج
@@ -1730,6 +2020,8 @@
 	Increase the indentation level of the selected paragraphs.	زيادة مستوى المسافة البادئة للفقرات المحددة.
 	Indent	مسافة بادئة
 	Info	معلومات
+	Info circle	دائرة معلومات
+	Information action button	زر المعلومات
 	Initial	أولية
 	Initial state	الحالة الأولية
 	Initial text	النص الأولي
@@ -1740,6 +2032,7 @@
 	Inner width	سماكة الحد الداخلي
 	Input	الإدخال
 	Input controls bound to variables on “{name}”	عناصر الإدخال المرتبطة بمتغيرات في «{name}»
+	Input or output	إدخال أو إخراج
 	Insert	إدراج
 	Insert Above	إدراج أعلى
 	Insert Audio	إدراج صوت
@@ -1801,6 +2094,7 @@
 	Insert dynamic tokens showing the current slide and total count.	إدراج رموز ديناميكية تعرض رقم الشريحة الحالية والعدد الإجمالي.
 	Insert icon	إدراج أيقونة
 	Insert image	إدراج صورة
+	Insert interaction	إدراج تفاعل
 	Insert layout	إدراج تخطيط
 	Insert left	إدراج لليسار
 	Insert media	إدراج وسائط
@@ -1824,6 +2118,7 @@
 	Insert web object	إدراج عنصر ويب
 	Insert word bank blank	إدراج فراغ بنك الكلمات
 	Insert {n} slides	إدراج {n} شرائح
+	Inserted “{src}”.	تم إدراج «{src}».
 	Insets	هوامش داخلية
 	Inside	داخل
 	Inside Borders	الحدود الداخلية
@@ -1837,6 +2132,7 @@
 	Installed	مثبّت
 	Installed (word-timing helper required)	مثبّت (يتطلب مساعد توقيت الكلمات)
 	Installed Whisper models need the word-timing helper (wav2vec2).	تحتاج نماذج Whisper المثبّتة إلى مساعد توقيت الكلمات (wav2vec2).
+	Installed, not connected	مثبّت، غير متصل
 	Instant	فوري
 	Instant print	صورة فورية
 	Inter	Inter
@@ -1847,6 +2143,7 @@
 	Interaction…	تفاعل…
 	Interactive Objects	العناصر التفاعلية
 	Interface	الواجهة
+	Internal storage	تخزين داخلي
 	Intro, two quiz questions and results	مقدمة وسؤالا اختبار ونتائج
 	Invalid	غير صالح
 	Invalid hex colour (expected #RGB, #RRGGBB, or #RRGGBBAA)	لون Hex غير صالح (المتوقع #RGB أو #RRGGBB أو #RRGGBBAA)
@@ -1866,8 +2163,11 @@
 	JavaScript cannot be empty	لا يمكن أن يكون كود JavaScript فارغاً
 	Jump	انتقال
 	Jump to cue	الانتقال إلى نقطة التوقيت
+	Jump to scene {scene}	الانتقال إلى المشهد {scene}
 	Jump to slide	الانتقال إلى شريحة
+	Jump to slide {slide}	الانتقال إلى الشريحة {slide}
 	Jump to this object	الانتقال إلى هذا العنصر
+	Jump to {target}	الانتقال إلى {target}
 	Justify	ضبط
 	Keep	احتفاظ
 	Keep Source Formatting	الاحتفاظ بالتنسيق الأصلي
@@ -1881,6 +2181,7 @@
 	Keep picture's shape	الاحتفاظ بشكل الصورة
 	Keep proportions while resizing	الحفاظ على النسب أثناء تغيير الحجم
 	Keep this master from being removed when unused.	الاحتفاظ بهذه الشريحة الرئيسية وعدم حذفها عند عدم استخدامها.
+	Keeps current object positions and sizes.	يحافظ على مواضع العناصر وأحجامها الحالية.
 	Kept as they are, because you edited them:	أُبقيت كما هي لأنك عدّلتها:
 	Kept for this session only.	يُحفظ لهذه الجلسة فقط.
 	Kept up to date by the player. Use them in conditions, “variable changes” triggers and %Name% text; triggers cannot set them.	يحدّثها المشغّل باستمرار. استخدمها في الشروط ومحفّزات «تغيّر المتغير» ونصوص %Name%؛ لا يمكن للمحفّزات تعديلها.
@@ -1896,11 +2197,13 @@
 	Kokoro-82M model page	صفحة نموذج Kokoro-82M
 	Kokoro-82M · Apache 2.0	Kokoro-82M · Apache 2.0
 	Kokoro-82M · Apache 2.0 · Commercial use: Yes	Kokoro-82M · Apache 2.0 · الاستخدام التجاري: نعم
+	L	L
 	LM Studio (on this computer)	LM Studio (على هذا الكمبيوتر)
 	LMS	LMS
 	LMS (F6)	LMS (F6)
 	LMS rule problems	مشكلات قواعد LMS
 	LRS reporting will not run until fixed: {reason}.	لن يعمل الإبلاغ إلى LRS حتى يُصلح: {reason}.
+	LTI	LTI
 	LTI 1.3 (for the CourseCraft LTI server)	LTI 1.3 (لخادم CourseCraft LTI)
 	Label	التسمية
 	Label position	موضع التسمية
@@ -1908,8 +2211,11 @@
 	Lagoon	بحيري
 	Language	اللغة
 	Laptop	لابتوب
+	Large download and slower; rough word times that the helper then sharpens.	تنزيل كبير وأبطأ؛ يعطي أوقات كلمات تقريبية يدقّقها المساعد لاحقاً.
+	Large download; fast for its size, with rough word times the helper sharpens.	تنزيل كبير؛ سريع مقارنة بحجمه، مع أوقات كلمات تقريبية يدقّقها المساعد.
 	Large glow	توهج كبير
 	Large media library detected. Consider saving as a project folder or switching Preferences to Lite mode.	تم اكتشاف مكتبة وسائط كبيرة. يُنصح بالحفظ كمجلد مشروع أو التبديل إلى الوضع الخفيف في التفضيلات.
+	Largest download and heaviest memory use; 16 GB of RAM or more is recommended.	أكبر حجم تنزيل وأعلى استهلاك للذاكرة؛ يُوصى بذاكرة 16 GB من RAM أو أكثر.
 	Last column	العمود الأخير
 	Last visited	آخر شريحة تمت زيارتها
 	Last visited slide	آخر شريحة تمت زيارتها
@@ -1922,6 +2228,7 @@
 	Layer properties	خصائص الطبقة
 	Layer settings	إعدادات الطبقة
 	Layer settings ({n} layers)	إعدادات الطبقة ({n} طبقات)
+	Layer settings: {name}	إعدادات الطبقة: {name}
 	Layer settings…	إعدادات الطبقة…
 	Layer to show cannot be empty	لا يمكن أن تكون الطبقة المراد إظهارها فارغة
 	Layer {layer} started.	بدأت الطبقة {layer}.
@@ -1936,6 +2243,7 @@
 	Leads to {target}	يؤدي إلى {target}
 	Lean Back	ميل للخلف
 	Lean Forward	ميل للأمام
+	Learner	المتعلّم
 	Learner enters a number matched by exact value or range.	يدخل المتعلّم رقماً يُطابق بقيمة محددة أو نطاق.
 	Learner must find every correct area	يجب أن يجد المتعلّم كل منطقة صحيحة
 	Learner seeking	تحكم المتعلّم بالتقدم
@@ -1946,6 +2254,8 @@
 	Learners click {picture}; edit the regions in the Question panel.	ينقر المتعلّمون على {picture}؛ عدّل المناطق في لوحة «السؤال».
 	Learners type their own answer. It is not graded.	يكتب المتعلّمون إجابتهم بأنفسهم. لا يُقيّم هذا السؤال.
 	Learners without {family} will see Inter.	سيرى المتعلّمون الذين لا يملكون الخط {family} الخط Inter.
+	Learning	التعلّم
+	Least accurate Whisper on test narrations; about 150 ms median word-onset error before sharpening.	أقل نماذج Whisper دقة في التعليقات الصوتية التجريبية؛ بمتوسط خطأ نحو 150 ms في بداية الكلمة قبل التدقيق.
 	Leave empty for a local server	اتركه فارغاً للخادم المحلي
 	Leaves the master's objects off this slide; its background still applies	يخفي عناصر الشريحة الرئيسية في هذه الشريحة مع بقاء خلفيتها
 	Leaves the slide out of the player's slide menu; it still plays in order	يخفي الشريحة من قائمة الشرائح في المشغّل مع استمرار عرضها بالترتيب
@@ -1953,12 +2263,21 @@
 	Left	يسار
 	Left Border	الحد الأيسر
 	Left arrow	سهم لليسار
+	Left arrow callout	وسيلة شرح بسهم لليسار
+	Left brace	قوس معقوف يسار
+	Left bracket	قوس مربع يسار
 	Left double angle quote	علامة اقتباس زاوية مزدوجة يسرى
 	Left double quote	علامة اقتباس مزدوجة يسرى
+	Left line arrow	سهم خطي لليسار
 	Left of label	يسار التسمية
 	Left out of the pack	مستبعد من الحزمة
 	Left single angle quote	علامة اقتباس زاوية مفردة يسرى
 	Left single quote	علامة اقتباس مفردة يسرى
+	Left to right	من اليسار إلى اليمين
+	Left-right arrow	سهم يمين ويسار
+	Left-right arrow callout	وسيلة شرح بسهم يمين ويسار
+	Left-right-up arrow	سهم يمين ويسار وأعلى
+	Left-up arrow	سهم يسار وأعلى
 	Legacy course setting; choose Stay at the end or Start over to replace it.	إعداد دورة قديم؛ اختر «البقاء عند النهاية» أو «البدء من جديد» لاستبداله.
 	Less	أقل
 	Less than	أصغر من
@@ -1968,17 +2287,25 @@
 	Licence: {licence}	الترخيص: {licence}
 	Lifted	مرفوع
 	Light	فاتح
+	Light 1	فاتح 1
+	Light 2	فاتح 2
+	Light 3	فاتح 3
 	Light Gray	رمادي فاتح
 	Lightbox	نافذة منبثقة
 	Lightbox slide	عرض شريحة كنافذة منبثقة
 	Lightbox slide cannot be empty	لا يمكن أن تكون شريحة النافذة المنبثقة فارغة
+	Lightbulb	مصباح
 	Lighten	تفتيح
 	Lightens and back	يصبح أفتح ثم يعود
+	Lightning bolt	صاعقة برق
 	Likert scale	مقياس ليكرت
 	Line	خط
 	Line Spacing	تباعد الأسطر
+	Line callout	وسيلة شرح بخط
+	Linear	خطي
 	Linear Lesson	درس خطي
 	Linear gradient	تدرج خطي
+	Lines	خطوط
 	Link	رابط
 	Link Selected	ربط المحدد
 	Link spotlight	ربط تسليط الضوء
@@ -1999,6 +2326,7 @@
 	Loading preview…	جارٍ تحميل المعاينة…
 	Local HTML, folder, or PDF	ملف HTML محلي أو مجلد أو PDF
 	Location	الموقع
+	Location pin	دبوس موقع
 	Lock	قفل
 	Lock aspect ratio	قفل نسبة العرض للارتفاع
 	Lock group	قفل المجموعة
@@ -2017,7 +2345,11 @@
 	Lottie…	Lottie…
 	Low	منخفض
 	MP3	MP3
+	MP4	MP4
 	MP4 video (*.mp4)	فيديو MP4 (*.mp4)
+	Made Up Grotesk	Made Up Grotesk
+	Magnetic disk	قرص مغناطيسي
+	Magnifier	عدسة مكبّرة
 	Make an edit first	أجرِ تعديلاً أولاً
 	Make button from group	تحويل المجموعة إلى زر
 	Make the light and dark parts of the picture more or less different.	زد أو قلّل الفرق بين الأجزاء الفاتحة والداكنة في الصورة.
@@ -2031,7 +2363,10 @@
 	Manage styles…	إدارة الأنماط…
 	Manage theme packs	إدارة حزم السمات
 	Manage theme packs…	إدارة حزم السمات…
+	Manual input	إدخال يدوي
+	Manual operation	عملية يدوية
 	Map	الخريطة
+	Maps	خرائط
 	Margin bottom	الهامش السفلي
 	Margin left	الهامش الأيسر
 	Margin right	الهامش الأيمن
@@ -2083,6 +2418,7 @@
 	Maximum number of options reached	تم الوصول للحد الأقصى لعدد الخيارات
 	Maximum of {max} cues reached.	تم الوصول للحد الأقصى البالغ {max} مقطع.
 	Meadow	عشبي
+	Medal	ميدالية
 	Media	الوسائط
 	Media (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.mov, *.m4v, *.json, *.lottie, *.vtt, *.srt, *.ttf, *.otf)	الوسائط (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.mov, *.m4v, *.json, *.lottie, *.vtt, *.srt, *.ttf, *.otf)
 	Media Library…	مكتبة الوسائط…
@@ -2095,6 +2431,9 @@
 	Media object	عنصر الوسائط
 	Media placeholder	عنصر نائب للوسائط
 	Medium	متوسط
+	Medium 1	متوسط 1
+	Medium 2	متوسط 2
+	Medium 3	متوسط 3
 	Medium glow	توهج متوسط
 	Menu	القائمة
 	Menu access	الوصول للقائمة
@@ -2113,10 +2452,14 @@
 	Middle	المنتصف
 	Middle dot	نقطة وسطى
 	Midnight	منتصف الليل
+	Milliseconds the learner has spent in the course this session.	الوقت بالمللي ثانية الذي قضاه المتعلّم في الدورة خلال هذه الجلسة.
+	Milliseconds the learner has spent in the current scene this session.	الوقت بالمللي ثانية الذي قضاه المتعلّم في المشهد الحالي خلال هذه الجلسة.
+	Milliseconds the learner has spent on the current slide this session, over all visits.	الوقت بالمللي ثانية الذي قضاه المتعلّم في الشريحة الحالية خلال هذه الجلسة عبر جميع الزيارات.
 	Min	الحد الأدنى
 	Minus	ناقص
 	Missing column: {column}	عمود مفقود: {column}
 	Missing fonts, not replaced by others: {fonts}	خطوط مفقودة لم تُستبدل بغيرها: {fonts}
+	Missing media: {src}	وسائط مفقودة: {src}
 	Missing object	عنصر مفقود
 	Missing slide ({id})	شريحة مفقودة ({id})
 	Missing target — click to choose a valid one	الهدف مفقود — انقر لاختيار هدف صالح
@@ -2130,13 +2473,16 @@
 	Moderate	متوسط
 	Mono	أحادي
 	Mono when voice	أحادي عند الصوت البشري
+	Moon	قمر
 	More Formal	أكثر رسمية
 	More actions	إجراءات إضافية
 	More panels	المزيد من اللوحات
 	More preview options	خيارات معاينة إضافية
 	More slide options	خيارات شريحة إضافية
+	More tabs	تبويبات إضافية
 	More trigger actions	إجراءات محفّز إضافية
 	More…	المزيد…
+	Most accurate native word times measured: about 12-15 ms median error on test narrations.	أدق توقيت كلمات مباشر تم قياسه: بمتوسط خطأ نحو 12-15 ms في التعليقات الصوتية التجريبية.
 	Most used	الأكثر استخداماً
 	Motion Paths	مسارات الحركة
 	Motion paths	مسارات الحركة
@@ -2171,16 +2517,20 @@
 	Move trigger down	نقل المحفّز لأسفل
 	Move trigger up	نقل المحفّز لأعلى
 	Move up	نقل لأعلى
+	Move {object} along {path}	تحريك {object} على {path}
 	Move {object} back to start	إعادة {object} إلى نقطة البداية
 	Move, tab, float and close the panels. Off keeps them fixed.	حرّك اللوحات ورتّبها في تبويبات أو نوافذ عائمة أو أغلقها. إيقاف الخيار يبقيها ثابتة.
 	Move/resize object	نقل/تغيير حجم العنصر
 	Moved and resized objects line up with guides and other objects.	تصطف العناصر المنقولة أو المعدّل حجمها مع خطوط الإرشاد والعناصر الأخرى.
+	Movie action button	زر الفيديو
+	Multidocument	مستندات متعددة
 	Multiline	متعدد الأسطر
 	Multiple choice	اختيار من متعدد
 	Multiple choice and True / False questions must have exactly one correct answer.	يجب أن تحتوي أسئلة الاختيار من متعدد وصح / خطأ على إجابة صحيحة واحدة فقط.
 	Multiple layers	عدة طبقات
 	Multiple response	إجابات متعددة
 	Multiplication	ضرب
+	Multiply	ضرب
 	Multiply (*)	ضرب (*)
 	Music	موسيقى
 	Must start with https://	يجب أن يبدأ بـ https://
@@ -2188,12 +2538,17 @@
 	Name	الاسم
 	Name (A–Z)	الاسم (أ–ي)
 	Narrate…	تعليق صوتي…
+	Narration	التعليق الصوتي
 	Narration added	تمت إضافة التعليق الصوتي
 	Narration captions	الشرح النصي للتعليق الصوتي
 	Narration from Text…	تعليق صوتي من النص…
+	Narration from text	تعليق صوتي من النص
 	Narration from text…	تعليق صوتي من النص…
 	Narration needs an API endpoint or ElevenLabs	يحتاج التعليق الصوتي إلى نقطة نهاية API أو ElevenLabs
 	Narrow	ضيق
+	Native word times near 16-19 ms median error on test narrations, like Nano.	توقيت كلمات مباشر بمتوسط خطأ يقارب 16-19 ms في التعليقات الصوتية التجريبية، مثل Nano.
+	Native word times near 35-75 ms median error on test narrations.	توقيت كلمات مباشر بمتوسط خطأ يقارب 35-75 ms في التعليقات الصوتية التجريبية.
+	Navigation	التنقل
 	Navigation buttons	أزرار التنقل
 	Navigation is blocked while a lightbox is open.	التنقل محجوب أثناء فتح نافذة منبثقة.
 	Navigation is disabled on this slide.	التنقل معطّل في هذه الشريحة.
@@ -2220,6 +2575,7 @@
 	New slide after	شريحة جديدة بعدها
 	New slide from layout	شريحة جديدة من تخطيط
 	New slide from template	شريحة جديدة من قالب
+	New slide in {scene}	شريحة جديدة في {scene}
 	New slide layout	تخطيط شريحة جديد
 	New slide with layout	شريحة جديدة بتخطيط
 	New state	حالة جديدة
@@ -2233,6 +2589,7 @@
 	Next slide	الشريحة التالية
 	Next unlocks	فتح زر التالي
 	Night	ليلي
+	No	لا
 	No 3-D Rotation	بلا تدوير ثلاثي الأبعاد
 	No Background	بلا خلفية
 	No Bevel	بلا شطف
@@ -2296,6 +2653,7 @@
 	No linked objects	لا توجد عناصر مرتبطة
 	No locked objects on this slide	لا توجد عناصر مقفلة في هذه الشريحة
 	No masters yet.	لا توجد شرائح رئيسية بعد.
+	No matches	لا توجد نتائج مطابقة
 	No matching commands	لا توجد أوامر مطابقة
 	No matching fonts	لا خطوط مطابقة
 	No matching objects on this slide	لا توجد عناصر مطابقة في هذه الشريحة
@@ -2318,6 +2676,7 @@
 	No recolour	بلا إعادة تلوين
 	No removed parts. Use Split at playhead on the timeline, then Remove, to cut this clip.	لا توجد أجزاء محذوفة. استخدم «تقسيم عند مؤشر التشغيل» على الخط الزمني ثم «إزالة» لقص هذا المقطع.
 	No resources	لا توجد موارد
+	No saved templates yet.	لا توجد قوالب محفوظة بعد.
 	No scenes yet.	لا توجد مشاهد بعد.
 	No selection groups on this layer yet	لا توجد مجموعات تحديد في هذه الطبقة بعد
 	No shapes match	لا توجد أشكال مطابقة
@@ -2326,6 +2685,7 @@
 	No style	بلا نمط
 	No styles yet	لا توجد أنماط بعد
 	No suggestions	لا توجد اقتراحات
+	No symbol	رمز ممنوع
 	No symbol matches the search.	لا يوجد رمز يطابق البحث.
 	No target (distractor)	بلا هدف (مشتّت)
 	No text found to summarize.	لم يُعثر على نص لتلخيصه.
@@ -2351,6 +2711,7 @@
 	No voices came back. Paste a voice ID instead.	لم تصل أي أصوات. الصق معرّف الصوت بدلاً من ذلك.
 	None	بلا
 	Normal	عادي
+	Normal Text	نص عادي
 	Normal arrow	سهم عادي
 	Not	ليس
 	Not allowed	غير مسموح
@@ -2365,8 +2726,10 @@
 	Not available yet: {reason}	غير متاح بعد: {reason}
 	Not checked yet	لم يُفحص بعد
 	Not downloaded	غير منزّل
+	Not equal	لا يساوي
 	Not equal to	لا يساوي
 	Not graded	غير مُقيّم
+	Not installed	غير مثبّت
 	Not matched	غير مطابق
 	Not now	ليس الآن
 	Not planned: {reason}	غير مخطط له: {reason}
@@ -2376,6 +2739,7 @@
 	Not shown: an object on the slide draws this answer	غير ظاهر: هناك عنصر على الشريحة يعرض هذه الإجابة
 	Not supported: 	غير مدعوم: 
 	Not supported: {detail}	غير مدعوم: {detail}
+	Notched right arrow	سهم محزوز لليمين
 	Notes	ملاحظات
 	Nothing copied yet	لم يُنسخ شيء بعد
 	Nothing has been moved	لم يتحرك أي عنصر
@@ -2386,6 +2750,7 @@
 	Nothing to undo	لا شيء للتراجع عنه
 	Nothing uses this file yet.	لا يوجد شيء يستخدم هذا الملف بعد.
 	Nothing would change: the course already has this look.	لن يتغير شيء: الدورة تحمل هذا المظهر بالفعل.
+	Notification	إشعارات
 	Now	الآن
 	Nudge / move clip parts (Shift: larger)	تحريك / نقل أجزاء المقطع (Shift: خطوة أكبر)
 	Number	رقم
@@ -2402,6 +2767,7 @@
 	Object A	العنصر A
 	Object B	العنصر B
 	Object cannot be empty	لا يمكن أن يكون العنصر فارغاً
+	Object has no text to check.	لا يحتوي هذا العنصر على نص لفحصه.
 	Object is already at the back	العنصر في الخلف بالفعل
 	Object is already at the front	العنصر في الأمام بالفعل
 	Object not found	العنصر غير موجود
@@ -2415,12 +2781,15 @@
 	Ocean	محيطي
 	Octagon	ثماني
 	Off	إيقاف
+	Off-page connector	رابط خارج الصفحة
 	Offline transcription models	نماذج التفريغ الصوتي دون إنترنت
 	Offset X	الإزاحة X
 	Offset Y	الإزاحة Y
 	Offset block	كتلة مزاحة
 	Older Safari versions may not play Opus	قد لا تشغّل إصدارات Safari الأقدم صيغة Opus
+	Older steps were removed (CourseCraft keeps the last {max}).	تمت إزالة الخطوات الأقدم (يحتفظ CourseCraft بآخر {max} خطوة).
 	Ollama (on this computer)	Ollama (على هذا الكمبيوتر)
+	On	تشغيل
 	On Click	عند النقر
 	On deleted slides: {n}	على شرائح محذوفة: {n}
 	On hover	عند التمرير
@@ -2451,6 +2820,7 @@
 	Open States tab ({n})	فتح تبويب الحالات ({n})
 	Open Theme settings	فتح إعدادات السمة
 	Open URL	فتح رابط URL
+	Open URL {url}	فتح الرابط {url}
 	Open a project folder, such as one kept in git	فتح مجلد مشروع، مثل مجلد محفوظ في git
 	Open a slide first	افتح شريحة أولاً
 	Open a slide to draft a question.	افتح شريحة لإعداد سؤال.
@@ -2476,22 +2846,31 @@
 	Open the question's choices, feedback and scoring.	افتح خيارات السؤال والتغذية الراجعة والدرجات.
 	Open the slide's notes in the Notes panel	فتح ملاحظات الشريحة في لوحة الملاحظات
 	Open the start screen and recent projects.	فتح شاشة البداية والمشاريع الأخيرة.
-	Open the translation guide on GitHub	افتح دليل الترجمة على GitHub
+	Open the translation guide on GitHub	فتح دليل الترجمة على GitHub
+	Open the version from {when} as a new copy	فتح الإصدار من {when} كنسخة جديدة
 	Open the {panel} panel.	فتح لوحة {panel}.
 	Open theme pack…	فتح حزمة سمات…
 	Open trigger	فتح المحفّز
 	Open {group} in Properties.	فتح {group} في الخصائص.
+	OpenAI	OpenAI
+	OpenGL	OpenGL
 	Opened	تم الفتح
+	Opened {name}	تم فتح {name}
 	Opening and saving files is desktop-only in this version	فتح الملفات وحفظها متاحان في تطبيق سطح المكتب فقط في هذا الإصدار
+	Opening slide	شريحة افتتاحية
 	Open…	فتح…
 	Operator	المعامل
 	Opt	Opt
 	Opt+	Opt+
 	Option 1	الخيار 1
 	Option 2	الخيار 2
+	Option {n}	الخيار {n}
+	Optional. CourseCraft works fully without this. Your content is only sent when you ask for an AI feature.	اختياري. يعمل CourseCraft بالكامل دون ذلك. ولا يُرسل محتواك إلا عندما تطلب ميزة AI.
+	Optional. Each audio feature uses its own model; leave one empty and that feature stays off.	اختياري. لكل ميزة صوت نموذجها الخاص؛ اترك أي حقل فارغاً لتبقى ميزته متوقفة.
 	Options	الخيارات
 	Options…	خيارات…
 	Opus (Ogg)	Opus (Ogg)
+	Or	أو
 	Or paste a voice ID	أو الصق معرّف الصوت
 	Orange	برتقالي
 	Orchard	Orchard
@@ -2506,6 +2885,7 @@
 	Original text (read-only)	النص الأصلي (للقراءة فقط)
 	Original video file is missing.	ملف الفيديو الأصلي مفقود.
 	Other	أخرى
+	Our own master	شريحتنا الرئيسية الخاصة
 	Out	خارج
 	Outer	خارجي
 	Outer width	سماكة الحد الخارجي
@@ -2519,8 +2899,10 @@
 	Outside Borders	الحدود الخارجية
 	Oval	شكل بيضاوي
 	Oval border	حد بيضاوي
+	Oval callout	وسيلة شرح بيضاوية
 	Oval with soft edge	بيضاوي بحافة ناعمة
 	Overridden in “{state}”	معدّل في «{state}»
+	Overshoot	تجاوز وارتداد
 	Overwrite	استبدال
 	PDF	PDF
 	PDF (*.pdf)	PDF (*.pdf)
@@ -2540,6 +2922,8 @@
 	Paragraph	فقرة
 	Paragraph start times	أوقات بدء الفقرات
 	Paragraph {number} start time (seconds)	وقت بدء الفقرة {number} (ثوانٍ)
+	Parakeet TDT 0.6B v2	Parakeet TDT 0.6B v2
+	Parallelogram	متوازي أضلاع
 	Part removed	تمت إزالة الجزء
 	Part restored	تمت استعادة الجزء
 	Part {done} of {total}	الجزء {done} من {total}
@@ -2557,6 +2941,7 @@
 	Paste Special	لصق خاص
 	Paste Special…	لصق خاص…
 	Paste a document first	الصق مستنداً أولاً
+	Paste an outline: `#` starts a scene, `##` a slide, `-` a body line, `>` speaker notes, `?` a question and `[x]` / `[ ]` its choices.	الصق مخططاً تفصيلياً: `#` يبدأ مشهداً، و`##` شريحة، و`-` سطر نص، و`>` ملاحظات المتحدث، و`?` سؤالاً، و`[x]` / `[ ]` خياراته.
 	Paste clipboard items using the destination theme formatting.	لصق عناصر الحافظة باستخدام تنسيق سمة الوجهة.
 	Paste clipboard items while keeping their original formatting.	لصق عناصر الحافظة مع الاحتفاظ بتنسيقها الأصلي.
 	Paste copied slides into the selected scene.	لصق الشرائح المنسوخة في المشهد المحدد.
@@ -2565,6 +2950,7 @@
 	Paste only the plain text from the clipboard without formatting.	لصق النص العادي فقط من الحافظة دون تنسيق.
 	Paste slide	لصق الشريحة
 	Paste the contents of the clipboard onto the current slide.	لصق محتويات الحافظة على الشريحة الحالية.
+	Paste the document, or choose a .docx, .txt or .md file. You'll review the outline before anything is added to the course.	الصق المستند، أو اختر ملف .docx أو .txt أو .md. ستراجع المخطط التفصيلي قبل إضافة أي شيء إلى الدورة.
 	Paste triggers	لصق المحفّزات
 	Paste your document here	الصق مستندك هنا
 	Paste your outline here	الصق مخططك التفصيلي هنا
@@ -2574,6 +2960,8 @@
 	Pasted 1 trigger onto {objects} objects	تم لصق محفّز واحد على {objects} عناصر
 	Pasted 1 trigger onto {objects} objects; skipped {skipped} that do not fit here	تم لصق محفّز واحد على {objects} عناصر؛ وتم تخطي {skipped} لا تناسب هذا الموضع
 	Pasted as a text box	تم اللصق كمربع نص
+	Pasted layer	تم لصق الطبقة
+	Pasted {n} layers	تم لصق {n} طبقات
 	Pasted {pasted} trigger; skipped {skipped} that do not fit here	تم لصق {pasted} محفّز؛ وتم تخطي {skipped} لا تناسب هذا الموضع
 	Pasted {pasted} triggers onto 1 object	تم لصق {pasted} محفّزات على عنصر واحد
 	Pasted {pasted} triggers onto 1 object; skipped {skipped} that do not fit here	تم لصق {pasted} محفّزات على عنصر واحد؛ وتم تخطي {skipped} لا تناسب هذا الموضع
@@ -2585,11 +2973,16 @@
 	Path: {id}	المسار: {id}
 	Pattern	نقش
 	Pause	إيقاف مؤقت
+	Pause circle	دائرة إيقاف مؤقت
 	Pause media	إيقاف الوسائط مؤقتاً
+	Pause media {media}	إيقاف {media} مؤقتاً
 	Pause the base timeline	إيقاف الخط الزمني الأساسي مؤقتاً
 	Pause timeline	إيقاف الخط الزمني مؤقتاً
 	Pause timeline (Space)	إيقاف الخط الزمني مؤقتاً (Space)
+	Pause timeline of layer {layer}	إيقاف الخط الزمني للطبقة {layer} مؤقتاً
 	Pause timer	إيقاف المؤقّت مؤقتاً
+	Pause timer {timer}	إيقاف المؤقّت {timer} مؤقتاً
+	Pause {timeline}	إيقاف {timeline} مؤقتاً
 	Peak resume data: {peak} / {limit} chars	ذروة بيانات الاستئناف: {peak} / {limit} حرف
 	Peek in	إطلالة للداخل
 	Peek out	إطلالة للخارج
@@ -2600,9 +2993,12 @@
 	Pen dash	تقطع القلم
 	Pen width	سماكة القلم
 	Pentagon	خماسي
+	Pentagon arrow	سهم خماسي
+	People	أشخاص
 	Per mille	في الألف
 	Percent	نسبة مئوية
 	Performance	الأداء
+	Person	شخص
 	Phone	الهاتف
 	Phone (Landscape)	الهاتف (أفقي)
 	Phone (Portrait)	الهاتف (عمودي)
@@ -2610,6 +3006,7 @@
 	Photos	صور فوتوغرافية
 	Pick a callout shape, then drag on the slide.	اختر شكل وسيلة شرح، ثم اسحب على الشريحة.
 	Pick a colour	اختر لوناً
+	Pick a colour ({label})	اختر لوناً ({label})
 	Pick a colour from anywhere in the window (Esc cancels)	اختر لوناً من أي مكان في النافذة (Esc للإلغاء)
 	Pick a designer style first	اختر نمط تصميم أولاً
 	Pick a feedback layout first	اختر تخطيط تغذية راجعة أولاً
@@ -2647,6 +3044,7 @@
 	Pictures or media on “{name}” whose file is missing	صور أو وسائط في «{name}» ملفاتها مفقودة
 	Pictures with transparency never become JPEG	الصور ذات الشفافية لا تتحول أبداً إلى JPEG
 	Picture…	صورة…
+	Pie	قطاع دائري
 	Pin	دبوس
 	Pink	وردي
 	Pixels	بكسل
@@ -2657,16 +3055,20 @@
 	Place the selected icon inside a rounded square badge.	وضع الأيقونة المحددة داخل شارة مربعة مستديرة الزوايا.
 	Place the selected icon inside a square badge.	وضع الأيقونة المحددة داخل شارة مربعة.
 	Placeholder	نص توضيحي
+	Places	أماكن
 	Places using this file	الأماكن التي تستخدم هذا الملف
 	Plain JSON files cannot store imported media; save as a .ccraft project instead.	لا يمكن لملفات JSON العادية تخزين الوسائط المستوردة؛ احفظ كمشروع .ccraft بدلاً من ذلك.
 	Plain header	رأس عادي
 	Plan narration sync	تخطيط مزامنة التعليق الصوتي
+	Plaque	لوحة مزخرفة
 	Play	تشغيل
 	Play Back to Start	العودة إلى نقطة البداية
 	Play Video	تشغيل الفيديو
 	Play an animation on the canvas when you pick it or hover over an effect	تشغيل الحركة على مساحة الرسم عند اختيارها أو التمرير فوق تأثير
 	Play back to start	العودة إلى نقطة البداية
+	Play circle	دائرة تشغيل
 	Play media	تشغيل الوسائط
+	Play media {media}	تشغيل {media}
 	Play selection	تشغيل التحديد
 	Play the current slide as a learner sees it.	شغّل الشريحة الحالية كما يراها المتعلّم.
 	Play the video on the slide or in a larger overlay window.	شغّل الفيديو على الشريحة أو في نافذة عائمة أكبر.
@@ -2674,6 +3076,7 @@
 	Play this emphasis on the canvas	تشغيل هذا التوكيد على مساحة الرسم
 	Play timeline (Space)	تشغيل الخط الزمني (Space)
 	Play/pause media	تشغيل/إيقاف الوسائط مؤقتاً
+	Play/pause media {media}	تشغيل أو إيقاف {media} مؤقتاً
 	Player	المشغّل
 	Player bar	شريط المشغّل
 	Player bundle is not available in this build	حزمة المشغّل غير متاحة في هذا الإصدار
@@ -2688,6 +3091,7 @@
 	Player preset exceeds {bytes} bytes	يتجاوز إعداد المشغّل المسبق {bytes} بايت
 	Player preset is not valid UTF-8: {error}	الإعداد المسبق للمشغّل ليس بترميز UTF-8 صالح: {error}
 	Player settings	إعدادات المشغّل
+	Player settings…	إعدادات المشغّل…
 	Player text labels	التسميات النصية للمشغّل
 	Plays only in the published course (not on the editor canvas or in Preview). Paste an https:// address, a YouTube, Vimeo, or Google Drive link, or <iframe> embed code.	يعمل في الدورة المنشورة فقط (وليس على مساحة رسم المحرر أو في المعاينة). الصق عنوان https:// أو رابط YouTube أو Vimeo أو Google Drive أو كود تضمين <iframe>.
 	Plays under every slide.	يعمل في خلفية كل شريحة.
@@ -2700,17 +3104,21 @@
 	Points per answer	النقاط لكل إجابة
 	Pop in	ظهور مفاجئ
 	Pop out	خروج مفاجئ
+	Port {port}	المنفذ {port}
 	Position	الموضع
 	Position & size	الموضع والحجم
 	Postage stamp	طابع بريد
 	Pound	جنيه
+	PowerPoint	PowerPoint
 	PowerPoint (*.pptx)	PowerPoint (*.pptx)
 	PowerPoint (.pptx)…	PowerPoint (.pptx)…
 	PowerPoint Presentation (*.pptx)	عرض PowerPoint (*.pptx)
 	PowerPoint…	PowerPoint…
 	Practice (not scored)	تدريب (بلا درجات)
+	Predefined process	عملية معرّفة مسبقاً
 	Preferences	التفضيلات
 	Preferences…	التفضيلات…
+	Preparation	تجهيز
 	Preparing…	جارٍ التجهيز…
 	Preserve	الاحتفاظ
 	Preserved master	شريحة رئيسية محفوظة
@@ -2736,8 +3144,11 @@
 	Previous	السابق
 	Previous slide	الشريحة السابقة
 	Print slide	طباعة الشريحة
+	Problem	مشكلة
+	Process	عملية
 	Process steps	خطوات العملية
 	Progress meter	مقياس التقدم
+	Project	المشروع
 	Projects (*.ccraft, *.json, *.story)	المشاريع (*.ccraft, *.json, *.story)
 	Prompt	نص السؤال
 	Properties	الخصائص
@@ -2750,16 +3161,23 @@
 	Publish settings	إعدادات النشر
 	Publish the course for the web or an LMS.	انشر الدورة للويب أو لمنصة LMS.
 	Publish this folder to the CourseCraft LTI server, then launch it from your platform.	انشر هذا المجلد على خادم CourseCraft LTI، ثم شغّله من منصتك.
+	Published to {file_name}	تم النشر إلى {file_name}
 	Publishing is not available in this build	النشر غير متاح في هذا الإصدار
+	Publishing stopped unexpectedly. Try again.	توقّف النشر بشكل غير متوقع. حاول مرة أخرى.
 	Publishing was cancelled.	تم إلغاء النشر.
 	Publishing…	جارٍ النشر…
 	Publish…	نشر…
 	Pulse	نبض
+	Punched tape	شريط مثقّب
+	Push	دفع
 	Put a translated XLIFF file back.	إعادة استيراد ملف XLIFF مترجم.
 	Put every panel back where it starts.	أعد كل لوحة إلى مكانها الأصلي.
 	Put the question text and the answers back in their places	إعادة نص السؤال والإجابات إلى مواضعها
 	Put the selected layout back to the built-in design.	أعد التخطيط المحدد إلى التصميم المدمج.
+	Put this slide back to its master: objects sharing a master object's id get their master frame and formatting back (their content stays), and the slide's background override is cleared.	إعادة هذه الشريحة إلى شريحتها الرئيسية: تستعيد العناصر المرتبطة بالشريحة الرئيسية موضعها وتنسيقها الأصليين (مع بقاء محتواها)، وتُزال خلفية الشريحة المخصّصة.
 	Put ungrouped objects back into their former group.	إعادة العناصر المفكوكة إلى مجموعتها السابقة.
+	Quad arrow	سهم رباعي
+	Quad arrow callout	وسيلة شرح بسهم رباعي
 	Quality	الجودة
 	Question	السؤال
 	Question Banks	بنوك الأسئلة
@@ -2769,6 +3187,7 @@
 	Question bank slides can't be previewed directly	لا يمكن معاينة شرائح بنك الأسئلة مباشرة
 	Question bank {title}	بنك الأسئلة {title}
 	Question banks	بنوك الأسئلة
+	Question circle	دائرة سؤال
 	Question slides from a spreadsheet.	شرائح أسئلة من جدول بيانات.
 	Question text	نص السؤال
 	Question type:	نوع السؤال:
@@ -2789,8 +3208,10 @@
 	Quiz & tracking	الاختبار والتتبع
 	Quiz result	نتيجة الاختبار
 	Quiz settings	إعدادات الاختبار
+	Quiz settings…	إعدادات الاختبار…
 	Quote	اقتباس
 	Quotes and numbers	اقتباسات وأرقام
+	R	R
 	Radial gradient	تدرج شعاعي
 	Radio Buttons	أزرار اختيار
 	Radio buttons	أزرار اختيار
@@ -2804,6 +3225,7 @@
 	Re-transcribe…	إعادة التفريغ الصوتي…
 	Read-only variables the player keeps up to date	متغيرات للقراءة فقط يحدّثها المشغّل باستمرار
 	Reading direction	اتجاه القراءة
+	Reading part {part} of {total}	جارٍ قراءة الجزء {part} من {total}
 	Ready-made frames and looks for the picture.	إطارات ومظاهر جاهزة للصورة.
 	Recent	الأخيرة
 	Recent courses	الدورات الأخيرة
@@ -2825,8 +3247,11 @@
 	Records from the microphone into this slide as narration.	يسجّل من الميكروفون مباشرة في هذه الشريحة كتعليق صوتي.
 	Rectangle	مستطيل
 	Rectangle (no shape)	مستطيل (بلا شكل)
+	Rectangles	مستطيلات
+	Rectangular callout	وسيلة شرح مستطيلة
 	Red	أحمر
 	Redo	إعادة
+	Redo {command}	إعادة {command}
 	Reference	مرجع
 	Reflected	منعكس
 	Reflection	انعكاس
@@ -2835,6 +3260,7 @@
 	Reflection gap	فجوة الانعكاس
 	Reflection opacity	عتامة الانعكاس
 	Reflection size	حجم الانعكاس
+	Refresh voices	تحديث الأصوات
 	Regenerate	إعادة التوليد
 	Regions	المناطق
 	Registered trademark	علامة تجارية مسجّلة
@@ -2860,6 +3286,7 @@
 	Remove drag item	إزالة عنصر السحب
 	Remove emphasis	إزالة التوكيد
 	Remove font	إزالة الخط
+	Remove font?	هل تريد إزالة الخط؟
 	Remove from Quick Access Toolbar	إزالة من شريط أدوات الوصول السريع
 	Remove from group	إزالة من المجموعة
 	Remove from set	إزالة من المجموعة
@@ -2895,6 +3322,7 @@
 	Remove word	إزالة الكلمة
 	Remove word bank blank	إزالة فراغ بنك الكلمات
 	Remove word bank word	إزالة كلمة من بنك الكلمات
+	Remove {family} ({style})	إزالة {family} ({style})
 	Removed part	جزء محذوف
 	Removed part end, {time}	نهاية الجزء المحذوف، {time}
 	Removed part start, {time}	بداية الجزء المحذوف، {time}
@@ -2903,10 +3331,12 @@
 	Removed parts, trim and split points that no longer fit the new file were cleared or shortened.	تم مسح أو تقصير الأجزاء المحذوفة ونقاط التقليم والتقسيم التي لم تعد تناسب الملف الجديد.
 	Rename	إعادة تسمية
 	Rename built-in state?	هل تريد إعادة تسمية حالة مدمجة؟
+	Rename cue	إعادة تسمية نقطة التوقيت
 	Rename everywhere it is used	إعادة التسمية في كل مكان يُستخدم فيه
 	Rename slide or state	إعادة تسمية شريحة أو حالة
 	Rename state	إعادة تسمية الحالة
 	Rename the selected master or layout.	إعادة تسمية الشريحة الرئيسية أو التخطيط المحدد.
+	Rename timeline cue	إعادة تسمية نقطة التوقيت في الخط الزمني
 	Rename variable	إعادة تسمية المتغير
 	Renames this slide when you edit its question text.	يعيد تسمية هذه الشريحة عند تعديل نص سؤالها.
 	Renames this slide when you edit its title box.	يعيد تسمية هذه الشريحة عند تعديل مربع عنوانها.
@@ -2936,6 +3366,7 @@
 	Replace video…	استبدال الفيديو…
 	Replace with Picture…	الاستبدال بصورة…
 	Replace with picture	الاستبدال بصورة
+	Replace {layers} with this layout? Their current content is replaced. You can undo this.	هل تريد استبدال {layers} بهذا التخطيط؟ سيتم استبدال محتواها الحالي. يمكنك التراجع عن ذلك.
 	Replaced with picture; custom state text or fill formatting could not be kept.	تم الاستبدال بصورة؛ لم يُحتفظ بتنسيق النص أو التعبئة للحالات المخصصة.
 	Replaced with picture; text and custom state formatting could not be kept.	تم الاستبدال بصورة؛ لم يُحتفظ بالنص وتنسيق الحالات المخصصة.
 	Replaced with picture; the object's text could not be kept.	تم الاستبدال بصورة؛ لم يُحتفظ بنص العنصر.
@@ -2943,6 +3374,7 @@
 	Replaced {src} with {name}. {note} File operations are not undoable.	تم استبدال {src} بـ {name}. {note} لا يمكن التراجع عن عمليات الملفات.
 	Replaced “{src}”. File operations are not undoable.	تم استبدال «{src}». لا يمكن التراجع عن عمليات الملفات.
 	Replaced “{src}”. {note} File operations are not undoable.	تم استبدال «{src}». {note} لا يمكن التراجع عن عمليات الملفات.
+	Replacement exceeds {max} bytes.	يتجاوز نص الاستبدال {max} بايت.
 	Replacement text	نص الاستبدال
 	Replacement text is too long	نص الاستبدال طويل جداً
 	Replaces every match in this text	يستبدل كل تطابق في هذا النص
@@ -2958,6 +3390,7 @@
 	Reply with OK.	أجب بكلمة موافق.
 	Report a Problem…	الإبلاغ عن مشكلة…
 	Report a bug or problem with CourseCraft.	الإبلاغ عن خطأ أو مشكلة في CourseCraft.
+	Report a problem	الإبلاغ عن مشكلة
 	Report a problem…	الإبلاغ عن مشكلة…
 	Report completion to the LMS when any selected option is met.	الإبلاغ عن الإكمال إلى LMS عند تحقق أي خيار محدد.
 	Report status as	الإبلاغ عن الحالة كـ
@@ -2990,7 +3423,9 @@
 	Reset theme	إعادة تعيين السمة
 	Reset this layout first	أعد تعيين هذا التخطيط أولاً
 	Reset timer	إعادة تعيين المؤقّت
+	Reset timer {timer}	إعادة تعيين المؤقّت {timer}
 	Reset to automatic	إعادة تعيين إلى تلقائي
+	Reset to automatic ({label})	إعادة للتلقائي ({label})
 	Reset to default order	إعادة تعيين للترتيب الافتراضي
 	Reset to defaults	إعادة تعيين إلى الافتراضيات
 	Reset to even spacing	إعادة التوزيع المتساوي
@@ -3024,10 +3459,14 @@
 	Resume download	استئناف التنزيل
 	Resume download of the Kokoro voice (≈330 MB)	استئناف تنزيل صوت Kokoro (≈330 MB)
 	Resume timeline	استئناف الخط الزمني
+	Resume timeline of layer {layer}	استئناف الخط الزمني للطبقة {layer}
 	Resume where it left off	الاستئناف من حيث توقف
+	Resume {timeline}	استئناف {timeline}
+	Resumed on slide {restored_slide} with matching variables and answers.	تم الاستئناف عند الشريحة {restored_slide} مع تطابق المتغيرات والإجابات.
 	Resumed on the same slide with answers and variables restored.	تم الاستئناف من نفس الشريحة مع استعادة الإجابات والمتغيرات.
 	Retake	إعادة التصوير
 	Retry quiz	إعادة محاولة الاختبار
+	Return action button	زر العودة
 	Return if wrong	العودة عند الخطأ
 	Return on miss	العودة عند الخطأ
 	Return this built-in style to its default look	إعادة هذا النمط المدمج إلى مظهره الافتراضي
@@ -3044,14 +3483,22 @@
 	Rewrite, shorten, or adjust the selected text with AI.	إعادة كتابة النص المحدد أو اختصاره أو تعديله باستخدام AI.
 	Rewriting text…	جارٍ إعادة كتابة النص…
 	Ribbon	الشريط
+	Ribbon down	شريط لافتة لأسفل
+	Ribbon up	شريط لافتة لأعلى
 	Right	يمين
 	Right Border	الحد الأيمن
 	Right arrow	سهم لليمين
+	Right arrow callout	وسيلة شرح بسهم لليمين
+	Right brace	قوس معقوف يمين
+	Right bracket	قوس مربع يمين
 	Right double angle quote	علامة اقتباس زاوية مزدوجة يمنى
 	Right double quote	علامة اقتباس مزدوجة يمنى
+	Right line arrow	سهم خطي لليمين
 	Right of label	يمين التسمية
 	Right single angle quote	علامة اقتباس زاوية مفردة يمنى
 	Right single quote	علامة اقتباس مفردة يمنى
+	Right to left	من اليمين إلى اليسار
+	Right triangle	مثلث قائم الزاوية
 	Ring	حلقة
 	Rise up	صعود
 	Rocks from side to side	يتمايل من جانب لآخر
@@ -3063,11 +3510,15 @@
 	Rotate or flip the selected objects.	تدوير العناصر المحددة أو قلبها.
 	Rotation	التدوير
 	Round	مستدير
+	Round diagonal	مستطيل مستدير قطرياً
+	Round same side	مستطيل مستدير من نفس الجانب
+	Round single corner	مستطيل بزاوية مستديرة
 	Round {round}	الجولة {round}
 	Rounded	مستدير
 	Rounded Rectangle	مستطيل مستدير الزوايا
 	Rounded Square	مربع مستدير الزوايا
 	Rounded border	حد مستدير
+	Rounded callout	وسيلة شرح مستديرة الزوايا
 	Rounded rectangle	مستطيل مستدير الزوايا
 	Rounded with reflection	مستدير مع انعكاس
 	Row	صف
@@ -3076,9 +3527,15 @@
 	Rows & Columns	الصفوف والأعمدة
 	Rulers	المساطر
 	Run JavaScript	تشغيل JavaScript
+	Run JavaScript: {code}	تشغيل JavaScript: {code}
 	Run Publish › Test course to add its results.	شغّل نشر › اختبار الدورة لإضافة نتائجه.
+	Run a line once in your terminal. After that, your agent can work on the course whenever this app is open.	شغّل السطر مرة واحدة في الطرفية. بعد ذلك، سيتمكن وكيلك من العمل على الدورة كلما كان هذا التطبيق مفتوحاً.
 	Runs in the published web and desktop players, not in Preview (window and document are web-only)	يعمل في مشغّلي الويب وسطح المكتب المنشورين، وليس في المعاينة (window وdocument للويب فقط)
 	Runs the offline speech models on the CPU instead of the graphics processor. Automatic is faster on most Macs.	يشغّل نماذج الكلام دون إنترنت على المعالج CPU بدلاً من بطاقة الرسومات. الخيار التلقائي أسرع على معظم أجهزة Mac.
+	S	S
+	SCORM	SCORM
+	SCORM 1.2	SCORM 1.2
+	SCORM 2004	SCORM 2004
 	SCORM 2004 (4th edition)	SCORM 2004 (الإصدار الرابع)
 	SCORM Package…	حزمة SCORM…
 	SCORM import stopped unexpectedly. Try again.	توقف استيراد SCORM بشكل غير متوقع. حاول مرة أخرى.
@@ -3088,6 +3545,7 @@
 	SVG files on “{name}” with scripts or outside links	ملفات SVG في «{name}» تحتوي على نصوص برمجية أو روابط خارجية
 	Same as normal	مثل الحالة العادية
 	Same as text	مثل النص
+	Sample author	مؤلف تجريبي
 	Sample closed caption text	نص تجريبي للشرح النصي
 	Sample rate	معدل العيّنات
 	Save	حفظ
@@ -3118,15 +3576,18 @@
 	Save theme as pack	حفظ السمة كحزمة
 	Save theme as pack…	حفظ السمة كحزمة…
 	Save to disk…	حفظ على القرص…
+	Save to my library	حفظ في مكتبتي
 	Save to my theme packs	حفظ في حزم السمات الخاصة بي
 	Saved	محفوظ
 	Saved as a download	تم الحفظ كتنزيل
 	Saved as a download. In the browser, this downloaded .ccraft file is your only copy — keep it safe.	تم الحفظ كتنزيل. في المتصفح، ملف .ccraft المنزّل هذا هو نسختك الوحيدة — احفظه في مكان آمن.
 	Saved as default	تم الحفظ كافتراضي
 	Saved as the default shape for new shapes.	تم الحفظ كشكل افتراضي للأشكال الجديدة.
+	Saved captions as “{saved}”.	تم حفظ الشرح النصي باسم «{saved}».
 	Saved slide template in this course.	قالب شريحة محفوظ في هذه الدورة.
 	Saved template from your shared library.	قالب محفوظ من مكتبتك المشتركة.
 	Saved {path}	تم الحفظ في {path}
+	Saved “{title}” to My library.	تم حفظ «{title}» في مكتبتي.
 	Saving files is desktop-only in this version	حفظ الملفات متاح في تطبيق سطح المكتب فقط في هذا الإصدار
 	Saving video…	جارٍ حفظ الفيديو…
 	Saving…	جارٍ الحفظ…
@@ -3134,6 +3595,7 @@
 	Scale height	تحجيم الارتفاع
 	Scale to fit	تحجيم للملاءمة
 	Scale width	تحجيم العرض
+	Scales cleanly at {percent}% with no cropping or margins.	يغيّر الحجم بدقة بنسبة {percent}% دون اقتصاص أو هوامش.
 	Scenario choice	اختيار سيناريو
 	Scene	المشهد
 	Scene (the mouse wheel switches scenes)	المشهد (عجلة الفأرة تبدّل المشاهد)
@@ -3316,6 +3778,7 @@
 	Sentence case	حالة الجملة
 	Sepia	سيبيا
 	Sequence	تسلسل
+	Sequential access	وصول متسلسل
 	Set Lottie playback	ضبط تشغيل Lottie
 	Set Markers to at least {n}, or the learner can never mark every correct area.	اضبط «العلامات» على {n} على الأقل، وإلا فلن يتمكن المتعلّم من تحديد كل منطقة صحيحة.
 	Set an answer picture	ضبط صورة إجابة
@@ -3391,6 +3854,7 @@
 	Set the playback volume for the selected audio clip.	ضبط مستوى صوت التشغيل لمقطع الصوت المحدد.
 	Set the playback volume for the selected video.	ضبط مستوى صوت التشغيل للفيديو المحدد.
 	Set the reading direction of the selected paragraphs: automatic, left to right, or right to left.	ضبط اتجاه قراءة الفقرات المحددة: تلقائي، من اليسار لليمين، أو من اليمين لليسار.
+	Set the size of the selected text in points.	اضبط حجم النص المحدد بالنقاط.
 	Set the vertical position of the selected icon in pixels.	ضبط الموضع العمودي للأيقونة المحددة بالبكسل.
 	Set the vertical position of the selected object in pixels.	ضبط الموضع العمودي للعنصر المحدد بالبكسل.
 	Set the vertical position of the selected picture in pixels.	ضبط الموضع العمودي للصورة المحددة بالبكسل.
@@ -3416,8 +3880,16 @@
 	Set web trust	ضبط ثقة محتوى الويب
 	Set word bank reuse	ضبط إعادة استخدام بنك الكلمات
 	Set word bank sentence	ضبط جملة بنك الكلمات
+	Set {object} state to {state}	تغيير حالة {object} إلى {state}
+	Set {variable}	تعيين {variable}
+	Set {variable} * {value}	ضرب {variable} في {value}
+	Set {variable} + {value}	إضافة {value} إلى {variable}
+	Set {variable} - {value}	طرح {value} من {variable}
+	Set {variable} / {value}	قسمة {variable} على {value}
+	Set {variable} = {value}	تعيين {variable} = {value}
 	Settings	الإعدادات
 	Setup	الإعداد
+	Sh	ظل
 	Shade every other body row.	تظليل صف بعد صف من صفوف المحتوى.
 	Shading	التظليل
 	Shadow	الظل
@@ -3433,12 +3905,15 @@
 	Shape {name}	شكل {name}
 	Shapes	الأشكال
 	Shapes and check marks	الأشكال وعلامات الصح
+	Shapes drawn for this pack	أشكال مرسومة لهذه الحزمة
 	Share button states and triggers across every object in the selected group.	شارك حالات الزر ومحفّزاته بين كل العناصر في المجموعة المحددة.
 	Share hover, down, selected, visited, and disabled states across all objects in this group	مشاركة حالات التمرير والضغط والتحديد والزيارة والتعطيل بين كل عناصر هذه المجموعة
 	Share review.html for offline comments. Earlier comments are included.	شارك review.html للتعليقات دون إنترنت. التعليقات السابقة مضمّنة.
 	Shared across all states — exit state editing to change	مشترك في جميع الحالات — اخرج من تحرير الحالة لتعديله
 	Shared with another colour; only course objects change	مشترك مع لون آخر؛ تتغير عناصر الدورة فقط
 	Sharp	حاد
+	Sharpened word times land near 45 ms median error on test narrations.	تصل أوقات الكلمات بعد التدقيق إلى متوسط خطأ يقارب 45 ms في التعليقات الصوتية التجريبية.
+	Shield	درع
 	Shift	Shift
 	Short answer	إجابة قصيرة
 	Short reflection	انعكاس قصير
@@ -3450,6 +3925,7 @@
 	Show Until End	إظهار حتى النهاية
 	Show Video	إظهار الفيديو
 	Show a picture with this answer	إظهار صورة مع هذه الإجابة
+	Show all ({n})	إظهار الكل ({n})
 	Show all hidden objects	إظهار كل العناصر المخفية
 	Show all hidden objects on this slide	إظهار كل العناصر المخفية في هذه الشريحة
 	Show as	عرض كـ
@@ -3463,6 +3939,7 @@
 	Show in folder	إظهار في المجلد
 	Show in new window	عرض في نافذة جديدة
 	Show layer	إظهار الطبقة
+	Show layer {layer}	إظهار الطبقة {layer}
 	Show lines between scenes where a trigger jumps across	إظهار الخطوط بين المشاهد حيث ينتقل محفّز من مشهد لآخر
 	Show navigation (Previous / Next buttons)	إظهار أزرار التنقل (السابق / التالي)
 	Show notes as transcript	إظهار الملاحظات كنص منطوق
@@ -3486,11 +3963,13 @@
 	Show scrollbar	إظهار شريط التمرير
 	Show seekbar	إظهار شريط التقدم
 	Show slide menu (outline)	إظهار قائمة الشرائح (الفهرس)
+	Show slide {slide} in a lightbox	عرض الشريحة {slide} في نافذة منبثقة
 	Show the choices in a new order each time.	اعرض الخيارات بترتيب جديد في كل مرة.
 	Show value	إظهار القيمة
 	Show warnings	إظهار التحذيرات
 	Show while this layer shows	إظهار أثناء عرض هذه الطبقة
 	Showing properties for the focused slide.	عرض خصائص الشريحة النشطة.
+	Showing the first {max} matches.	عرض أول {max} نتيجة مطابقة.
 	Showing {shown} of {total} comments	عرض {shown} من أصل {total} تعليق
 	Shown behind the Play button before the published course starts.	تظهر خلف زر التشغيل قبل بدء الدورة المنشورة.
 	Shrink	تصغير
@@ -3514,11 +3993,13 @@
 	Size and position match Normal	الحجم والموضع يطابقان الحالة العادية
 	Skip	تخطي
 	Skipped 1 file (reached the {max} state limit).	تم تخطي ملف واحد (تم الوصول للحد الأقصى البالغ {max} حالة).
+	Skipped {n} image that changed or no longer exists.	تم تخطي {n} صورة تغيّرت أو لم تعد موجودة.
 	Skipped {n} images that changed or no longer exist.	تم تخطي {n} صور تغيّرت أو لم تعد موجودة.
 	Skipped {skipped} files (reached the {max} state limit).	تم تخطي {skipped} ملفات (تم الوصول للحد الأقصى البالغ {max} حالة).
 	Slate	رمادي صخري
 	Slide	شريحة
 	Slide 1	الشريحة 1
+	Slide Base	الطبقة الأساسية للشريحة
 	Slide Layer	طبقة الشريحة
 	Slide Layers	طبقات الشريحة
 	Slide Master	الشريحة الرئيسية
@@ -3558,6 +4039,7 @@
 	Slide text	نص الشريحة
 	Slide title	عنوان الشريحة
 	Slide transition	انتقال الشريحة
+	Slide {number}	الشريحة {number}
 	Slide {n} of {m}	الشريحة {n} من {m}
 	Slide {n}: {name}	الشريحة {n}: {name}
 	Slide {slide} started.	بدأت الشريحة {slide}.
@@ -3578,7 +4060,9 @@
 	Slides viewed ({count})	الشرائح المعروضة ({count})
 	Small caps	أحرف كبيرة مصغّرة
 	Small changes to the course's theme.	تعديلات بسيطة على سمة الدورة.
+	Small download; rough word times that the helper then sharpens.	تنزيل صغير؛ يعطي أوقات كلمات تقريبية يدقّقها المساعد لاحقاً.
 	Small glow	توهج صغير
+	Smiley face	وجه مبتسم
 	Snap moved and resized objects to guides and other objects.	محاذاة العناصر المنقولة أو المعدّل حجمها مع خطوط الإرشاد والعناصر الأخرى.
 	Snap moved and resized objects to the grid.	محاذاة العناصر المنقولة أو المعدّل حجمها مع الشبكة.
 	Snap to Grid	المحاذاة للشبكة
@@ -3586,6 +4070,11 @@
 	Snap to center	المحاذاة للمركز
 	Snap to grid	المحاذاة للشبكة
 	Snap to guides	المحاذاة لخطوط الإرشاد
+	Snip diagonal	مستطيل مقصوص قطرياً
+	Snip round	مستطيل بزاوية مقصوصة وأخرى مستديرة
+	Snip same side	مستطيل مقصوص من نفس الجانب
+	Snip single corner	مستطيل مقصوص الزاوية
+	Social	اجتماعي
 	Soft	ناعم
 	Soft Edges	حواف ناعمة
 	Soft Round	مستدير ناعم
@@ -3600,12 +4089,15 @@
 	Soft-edge rectangle	مستطيل بحافة ناعمة
 	Solid	مصمت
 	Some invalid items were skipped ({count}):	تم تخطي بعض العناصر غير الصالحة ({count}):
+	Some of these comments were exported from another course. They can still be added to this course: their pins follow slide ids, so a pin whose slide is not here shows as on a deleted slide.	بعض هذه التعليقات مُصدَّرة من دورة أخرى. لا يزال بإمكانك إضافتها إلى هذه الدورة: تتبع دبابيسها معرّفات الشرائح، لذا فإن الدبوس الذي لا توجد شريحته هنا سيظهر كما لو كان على شريحة محذوفة.
 	Some transcript captions were shortened or left out at the 100-hour caption limit.	تم تقصير أو حذف بعض مقاطع الشرح النصي عند حد 100 ساعة.
+	Sort	فرز
 	Sort A–Z	فرز أ–ي
 	Sort glossary	فرز المسرد
 	Sort glossary terms alphabetically (A–Z)	فرز مصطلحات المسرد أبجدياً (أ–ي)
 	Sort:	الفرز:
 	Sound Effect	مؤثر صوتي
+	Sound action button	زر الصوت
 	Sounds whose channels carry the same signal become mono	تتحول الأصوات التي تحمل قنواتها نفس الإشارة إلى صوت أحادي
 	Source	المصدر
 	Source scenes:	مشاهد المصدر:
@@ -3617,9 +4109,11 @@
 	Spacing	التباعد
 	Specific slide	شريحة محددة
 	Specific time (ms)	وقت محدد (مللي ثانية)
+	Speech bubble	فقاعة كلام
 	Speech-to-text	تحويل الكلام إلى نص
 	Speech-to-text model	نموذج تحويل الكلام إلى نص
 	Speed	السرعة
+	Spell check unavailable: {error}	التدقيق الإملائي غير متاح: {error}
 	Spelling	الإملاء
 	Spelling check complete.	اكتمل التدقيق الإملائي.
 	Spelling is checked in English only. This course's language is {lang}.	يعمل التدقيق الإملائي للإنجليزية فقط. لغة هذه الدورة هي {lang}.
@@ -3645,6 +4139,8 @@
 	Standard colours	الألوان القياسية
 	Standard layer	طبقة عادية
 	Star	نجمة
+	Star badge	شارة نجمة
+	Stars and Banners	نجوم ولافتات
 	Start	البداية
 	Start "{name}" here	بدء «{name}» هنا
 	Start (ms)	البداية (مللي ثانية)
@@ -3663,6 +4159,7 @@
 	Start this bullet here	بدء هذه النقطة هنا
 	Start time for {name}	وقت البدء لـ {name}
 	Start timer	بدء المؤقّت
+	Start timer {timer}	بدء المؤقّت {timer}
 	Starting camera preview…	جارٍ تشغيل معاينة الكاميرا…
 	Starting in {secs}…	يبدأ خلال {secs}…
 	Starts hidden	يبدأ مخفياً
@@ -3688,21 +4185,27 @@
 	Sticker	ملصق
 	Stop	إيقاف
 	Stop media	إيقاف الوسائط
+	Stop media {media}	إيقاف {media}
 	Stop playback	إيقاف التشغيل
 	Stop preview	إيقاف المعاينة
 	Stop publishing. Nothing is written.	إيقاف النشر. لن يُكتب أي شيء.
 	Stop timeline: back to where Play started	إيقاف الخط الزمني: العودة إلى نقطة بدء التشغيل
 	Stopping the previous transcription… Wait for it to finish before starting another.	جارٍ إيقاف التفريغ الصوتي السابق… انتظر حتى ينتهي قبل بدء آخر.
 	Stopping the publish…	جارٍ إيقاف النشر…
+	Stored data	بيانات مخزّنة
 	Storyline Project, experimental (*.story)	مشروع Storyline، تجريبي (*.story)
 	Straight	مستقيم
 	Stretch	تمديد
 	Strikethrough	شطب
+	Striped right arrow	سهم لليمين بخطوط
 	Strips	شرائط
 	Stroke	حد
+	Strong text accuracy; word times still rely on the helper for precision.	دقة نصية قوية؛ ولا تزال أوقات الكلمات تعتمد على المساعد لتحقيق الدقة.
+	Strongest Whisper text accuracy; word times still rely on the helper for precision.	أعلى دقة نصية في Whisper؛ ولا تزال أوقات الكلمات تعتمد على المساعد لتحقيق الدقة.
 	Style	النمط
 	Style colour	لون النمط
 	Style text range	تنسيق نطاق نص
+	Style {n}	النمط {n}
 	Submit button	زر الإرسال
 	Submit button on question slides	زر الإرسال في شرائح الأسئلة
 	Submit question	إرسال السؤال
@@ -3715,11 +4218,14 @@
 	Suggest a Feature…	اقتراح ميزة…
 	Suggest a feature…	اقتراح ميزة…
 	Suggest a new feature or improvement.	اقتراح ميزة جديدة أو تحسين.
+	Suggest alt text	اقتراح نص بديل
 	Suggest alt text…	اقتراح نص بديل…
 	Suggestions	الاقتراحات
 	Summary	الملخص
 	Summary Slide with AI	شريحة ملخص باستخدام AI
 	Summary text is too long (maximum 4,096 bytes). Shorten it before inserting.	نص الملخص طويل جداً (الحد الأقصى 4,096 بايت). اختصره قبل الإدراج.
+	Summing junction	نقطة تجميع
+	Sun	شمس
 	Superscript	نص مرتفع
 	Superscript one	واحد مرتفع
 	Superscript three	ثلاثة مرتفع
@@ -3747,6 +4253,7 @@
 	Synced to narration	تمت المزامنة مع التعليق الصوتي
 	Sync…	مزامنة…
 	System	النظام
+	T	T
 	Tab interval	فاصل الجدولة
 	Tab stops	مواضع الجدولة
 	Tab visits these in order. Drag a row, or use Move Up and Move Down.	ينتقل مفتاح Tab بين هذه العناصر بالترتيب. اسحب صفاً، أو استخدم «نقل لأعلى» و«نقل لأسفل».
@@ -3777,13 +4284,17 @@
 	Target slide no longer exists.	الشريحة المستهدفة لم تعد موجودة.
 	Target state cannot be empty	لا يمكن أن تكون الحالة المستهدفة فارغة
 	Targets	الأهداف
+	Teardrop	قطرة
 	Technical details (this is everything that would be shared besides your text)	التفاصيل التقنية (هذا كل ما ستتم مشاركته إلى جانب نصك)
 	Teeter	تأرجح
 	Tell any agent	أخبر أي وكيل
+	Tell your learners this voice is AI-generated, if your provider's terms require it.	أخبر المتعلّمين أن هذا الصوت مولّد بالذكاء الاصطناعي إذا كانت شروط مزوّد الخدمة تتطلب ذلك.
 	Template	قالب
 	Templates	قوالب
 	Term	المصطلح
+	Terminator	بداية أو نهاية
 	Test	اختبار
+	Test Learner	متعلّم تجريبي
 	Test connection	اختبار الاتصال
 	Test course	اختبار الدورة
 	Testing course…	جارٍ اختبار الدورة…
@@ -3814,6 +4325,7 @@
 	Text starts at	يبدأ النص عند
 	Text style	نمط النص
 	Text style options	خيارات نمط النص
+	Text styles	أنماط النص
 	Text styles apply to text boxes	تُطبّق أنماط النص على مربعات النص
 	Text to find	النص المراد البحث عنه
 	Text value	قيمة نصية
@@ -3827,14 +4339,18 @@
 	That destination is the course file itself. Choose another file.	هذه الوجهة هي ملف الدورة نفسه. اختر ملفاً آخر.
 	That file is used; remove its references first.	هذا الملف مستخدم؛ أزل مواضع استخدامه أولاً.
 	That name is reserved for a built-in variable	هذا الاسم محجوز لمتغير مدمج
+	That search is too long.	نص البحث طويل جداً.
 	That theme pack changed on disk. Nothing was done; look at the list again.	تغيّرت حزمة السمات هذه على القرص. لم يُتخذ أي إجراء؛ راجع القائمة مجدداً.
 	That theme pack is not in the folder any more.	لم تعد حزمة السمات هذه موجودة في المجلد.
 	That version no longer exists.	لم تعد تلك النسخة موجودة.
 	That's too much text for this model ({characters} of {limit} characters).	النص طويل جداً لهذا النموذج ({characters} من {limit} حرف).
 	The AI reply did not contain a valid question.	لم يحتوِ رد AI على سؤال صالح.
 	The AI returned an empty reply.	أرجع AI رداً فارغاً.
+	The AI returned no summary bullet points.	لم يُرجع AI أي نقاط للملخّص.
+	The CLI and the MCP connection run the same commands. If one fails, an agent can use the other. Both need this app open to change the open course.	ينفّذ كل من CLI واتصال MCP الأوامر نفسها. إذا تعذّر أحدهما، يمكن للوكيل استخدام الآخر. وكلاهما يحتاج أن يكون هذا التطبيق مفتوحاً لتعديل الدورة المفتوحة.
 	The LRS key and secret are stored inside the published package and can be read by anyone with access to it. Use a scoped, write-only key that can only send statements for this course, never your account or admin key.	يُحفظ مفتاح LRS والرمز السري داخل الحزمة المنشورة ويمكن لأي شخص لديه وصول إليها قراءتهما. استخدم مفتاحاً محدود النطاق للكتابة فقط يرسل عبارات لهذه الدورة فقط، وليس مفتاح حسابك أو المدير أبداً.
 	The answers of this kind are edited on the slide. Switch to Slide View.	تُحرّر إجابات هذا النوع على الشريحة. بدّل إلى «عرض الشريحة».
+	The bundled player is missing its index.html. Run `cargo xtask build-player` and rebuild the editor.	يفتقد المشغّل المدمج ملف index.html. شغّل `cargo xtask build-player` وأعد بناء المحرر.
 	The button has no border	الزر بلا حدود
 	The caption file for this clip is missing.	ملف الشرح النصي لهذا المقطع مفقود.
 	The clipboard has nothing of this kind	لا تحتوي الحافظة على شيء من هذا النوع
@@ -3849,14 +4365,27 @@
 	The course has ended.	انتهت الدورة.
 	The course has no slide master of its own, so the pack gets the standard slide designs in the course's colours.	لا تحتوي الدورة على شريحة رئيسية خاصة بها، لذا ستحصل الحزمة على تصميمات الشرائح القياسية بألوان الدورة.
 	The course has not started yet.	لم تبدأ الدورة بعد.
+	The course identifier, as reported to the LMS or LRS.	معرّف الدورة كما يُرسل إلى LMS أو LRS.
 	The course itself is not changed.	لن تتغير الدورة نفسها.
+	The course language code, such as en or it-IT.	رمز لغة الدورة، مثل ar أو en أو it-IT.
 	The course text as XLIFF for a translator.	نصوص الدورة بصيغة XLIFF للمترجم.
+	The course title.	عنوان الدورة.
 	The course's colours are the pack's own. A variant keeps the colours the course has when you add it.	ألوان الدورة هي ألوان الحزمة نفسها. تحتفظ كل تنويعة بالألوان التي كانت للدورة عند إضافتها.
 	The course's embedded fonts.	الخطوط المضمّنة في الدورة.
+	The current scene's position in the course (1 is the first scene).	ترتيب المشهد الحالي في الدورة (1 للمشهد الأول).
+	The current scene's title.	عنوان المشهد الحالي.
+	The current slide's identifier.	معرّف الشريحة الحالية.
+	The current slide's number in the menu (0 when it is hidden from the menu).	رقم الشريحة الحالية في القائمة (0 عندما تكون مخفية من القائمة).
+	The current slide's position in its scene.	ترتيب الشريحة الحالية داخل مشهدها.
+	The current slide's position in the course (1 is the first slide).	ترتيب الشريحة الحالية في الدورة (1 للشريحة الأولى).
+	The current slide's scene and slide number, such as 2.3.	رقم المشهد والشريحة للشريحة الحالية، مثل 2.3.
+	The current slide's timeline position in milliseconds.	موضع الخط الزمني للشريحة الحالية بالمللي ثانية.
+	The current slide's title.	عنوان الشريحة الحالية.
 	The document follows the linear path. Questions are shown unanswered.	يتبع المستند المسار الخطي، وتُعرض الأسئلة دون إجابة.
 	The endpoint returned no usable description.	لم تُرجع نقطة النهاية وصفاً صالحاً للاستخدام.
 	The endpoint returned the wrong kind of answer.	أرجعت نقطة النهاية نوعاً خاطئاً من الإجابات.
 	The export follows the linear path. Questions are shown unanswered.	يتبع التصدير المسار الخطي، وتُعرض الأسئلة دون إجابة.
+	The fewest points that pass.	أقل عدد نقاط للنجاح.
 	The file could not be read.	تعذّرت قراءة الملف.
 	The file could not be read: {error}	تعذّرت قراءة الملف: {error}
 	The file could not be written.	تعذّرت كتابة الملف.
@@ -3865,18 +4394,30 @@
 	The file is not UTF-8 or UTF-16 text	الملف ليس نصاً بترميز UTF-8 أو UTF-16
 	The file is too big to be a theme pack.	الملف كبير جداً ليكون حزمة سمات.
 	The focused layer stays visible	تبقى الطبقة المركّز عليها ظاهرة
+	The following CC BY audio was part of the dataset used to train Kokoro v1.0: Koniwa tnc (CC BY 3.0) and SIWIS (CC BY 4.0).	تضمّنت مجموعة البيانات المستخدمة لتدريب Kokoro v1.0 المقاطع الصوتية التالية بترخيص CC BY: Koniwa tnc (CC BY 3.0) وSIWIS (CC BY 4.0).
+	The image couldn't be prepared.	تعذّر تجهيز الصورة.
+	The image couldn't be read.	تعذّرت قراءة الصورة.
 	The image file is missing.	ملف الصورة مفقود.
+	The learner's name from the LMS (empty when unknown).	اسم المتعلّم من LMS (فارغ إذا كان غير معروف).
+	The learner's score as a percentage (0 to 100).	درجة المتعلّم كنسبة مئوية (من 0 إلى 100).
+	The learner's score in points.	درجة المتعلّم بالنقاط.
 	The licence for {family} requires the full font.	يتطلب ترخيص {family} تضمين الخط بالكامل.
 	The menu column needs the player bar and the slide menu: turn them on below.	يحتاج عمود القائمة إلى شريط المشغّل وقائمة الشرائح: فعّلهما أدناه.
 	The menu column needs the player bar and the slide menu: turn them on in Player settings.	يحتاج عمود القائمة إلى شريط المشغّل وقائمة الشرائح: فعّلهما في إعدادات المشغّل.
 	The menu stays open at the left and the slide sits beside it. The bar has no menu button. Phones and small windows use the classic layout.	تبقى القائمة مفتوحة على اليسار وتظهر الشريحة بجانبها، دون زر قائمة في الشريط. وتستخدم الهواتف والنوافذ الصغيرة التخطيط الكلاسيكي.
+	The most points the quiz can award.	أعلى عدد نقاط يمكن أن يمنحها الاختبار.
 	The new picture has another shape. Drag the box to choose the part that fills the frame, or keep the whole picture and change the frame's shape.	للصورة الجديدة شكل مختلف. اسحب المربع لاختيار الجزء الذي يملأ الإطار، أو احتفظ بالصورة كاملة وغيّر شكل الإطار.
 	The object stays until the end of the slide, so it has no set duration	يبقى العنصر حتى نهاية الشريحة، لذا ليس له مدة محددة
 	The object that asks the question cannot also be used as an answer.	لا يمكن استخدام العنصر الذي يعرض السؤال كإجابة أيضاً.
+	The outline has no scenes.	لا يحتوي المخطط التفصيلي على أي مشاهد.
 	The pack has a problem that stops it being used: {detail}	توجد مشكلة في الحزمة تمنع استخدامها: {detail}
 	The pack's description cannot be used: {detail}	لا يمكن استخدام وصف الحزمة: {detail}
 	The pack's own colours	ألوان الحزمة نفسها
+	The passing score as a percentage.	درجة النجاح كنسبة مئوية.
 	The path '{src}' used by object {object} can't be included in a published package.	لا يمكن تضمين المسار '{src}' المستخدم في العنصر {object} ضمن الحزمة المنشورة.
+	The percentage of the course's slides the learner has viewed (0 to 100).	النسبة المئوية لشرائح الدورة التي شاهدها المتعلّم (من 0 إلى 100).
+	The percentage of the current scene's slides the learner has viewed (0 to 100).	النسبة المئوية لشرائح المشهد الحالي التي شاهدها المتعلّم (من 0 إلى 100).
+	The percentage of the menu's slides the learner has viewed (0 to 100).	النسبة المئوية لشرائح القائمة التي شاهدها المتعلّم (من 0 إلى 100).
 	The picture has no border	الصورة بلا حدود
 	The picture has no style	الصورة بلا نمط
 	The picture is gone; nothing was replaced	لم تعد الصورة موجودة؛ لم يُستبدل شيء
@@ -3884,6 +4425,7 @@
 	The player uses Accent 1 from the theme	يستخدم المشغّل لون التمييز 1 من السمة
 	The playhead is in a removed part	مؤشر التشغيل داخل جزء محذوف
 	The playhead is too close to another mark at {edge}	مؤشر التشغيل قريب جداً من علامة أخرى عند {edge}
+	The points awarded for the question on the current slide.	النقاط الممنوحة للسؤال في الشريحة الحالية.
 	The question is graded by a condition. Edit it in the Question panel after converting.	يُقيّم السؤال وفق شرط. يمكنك تعديله في لوحة «السؤال» بعد التحويل.
 	The question prompt overlaps "{name}". Move it or remove it.	يتداخل نص السؤال مع «{name}». انقله أو أزِله.
 	The reply was shortened to fit the maximum length.	تم اختصار الرد ليناسب الحد الأقصى للطول.
@@ -3930,6 +4472,7 @@
 	There is no exported file to show.	لا يوجد ملف مصدّر لإظهاره.
 	These feedback files are too large to import	ملفات الملاحظات هذه كبيرة جداً للاستيراد
 	These feedback files are too large to import at {file}	ملفات الملاحظات هذه كبيرة جداً للاستيراد عند {file}
+	These files in {name} were changed by another app or computer: {list} and {more}. Overwrite them with what you have here, or keep both by saving a copy.	تغيّرت هذه الملفات في {name} عبر تطبيق أو كمبيوتر آخر: {list} و{more}. هل تريد استبدالها بما لديك هنا، أم الاحتفاظ بالنسختين عبر حفظ نسخة جديدة؟
 	These files in {name} were changed by another app or computer: {list}. Overwrite them with what you have here, or keep both by saving a copy.	تم تعديل هذه الملفات في {name} بواسطة تطبيق أو جهاز آخر: {list}. هل تريد استبدالها بما لديك هنا، أم الاحتفاظ بالاثنين بحفظ نسخة؟
 	These slides use their own setting: {slides}	تستخدم هذه الشرائح إعدادها الخاص: {slides}
 	These tools can work on the open course while this app is running.	يمكن لهذه الأدوات العمل على الدورة المفتوحة أثناء تشغيل التطبيق.
@@ -3953,6 +4496,8 @@
 	This course has no masters	لا تحتوي هذه الدورة على شرائح رئيسية
 	This course has no text to translate	لا تحتوي هذه الدورة على نص لترجمته
 	This course has no text to translate.	لا تحتوي هذه الدورة على نص لترجمته.
+	This course has {n} problem to fix before publishing.	تحتوي هذه الدورة على {n} مشكلة يجب حلها قبل النشر.
+	This course has {n} problems to fix before publishing.	تحتوي هذه الدورة على {n} مشكلات يجب حلها قبل النشر.
 	This course never reports a result to the LMS: add a Finish button on the last slide	هذه الدورة لا ترسل نتيجة أبداً إلى LMS: أضف زر إنهاء في الشريحة الأخيرة
 	This design has no place for some of the content	لا يوجد في هذا التصميم مكان لبعض المحتوى
 	This effect can't come from this side	لا يمكن أن يأتي هذا التأثير من هذا الجانب
@@ -3962,9 +4507,11 @@
 	This file is not a theme pack.	هذا الملف ليس حزمة سمات.
 	This folder changed since you opened it	تغيّر هذا المجلد منذ فتحه
 	This folder has no index.html. Choose which HTML file to open:	لا يحتوي هذا المجلد على index.html. اختر ملف HTML المراد فتحه:
+	This format can't be sent.	لا يمكن إرسال هذه الصيغة.
 	This icon has no such style	هذه الأيقونة لا تدعم هذا النمط
 	This is a theme pack, not a course. Open it from Design, Themes, Open theme pack.	هذه حزمة سمات وليست دورة. افتحها من التصميم › السمات › فتح حزمة سمات.
 	This is the end of the preview	هذه نهاية المعاينة
+	This language uses a script the bundled font may not draw. The translation will still be saved.	تستخدم هذه اللغة نظام كتابة قد لا يعرضه الخط المدمج، لكن الترجمة ستُحفظ على أي حال.
 	This layer	هذه الطبقة
 	This layer (owner)	هذه الطبقة (المالكة)
 	This layer has no text box	لا تحتوي هذه الطبقة على مربع نص
@@ -3973,14 +4520,20 @@
 	This object already has the maximum of {max} states. Skipped {skipped} files.	وصل هذا العنصر بالفعل إلى الحد الأقصى البالغ {max} حالة. تم تخطي {skipped} ملفات.
 	This object already has the maximum of {n} states.	وصل هذا العنصر بالفعل إلى الحد الأقصى البالغ {n} حالة.
 	This object isn't in a group	هذا العنصر ليس ضمن مجموعة
+	This opens GitHub in your browser. Nothing is sent until you submit it there. You need a free GitHub account; if you don't have one, use Copy.	يفتح هذا GitHub في متصفحك. لن يُرسل شيء حتى ترسله من هناك. تحتاج إلى حساب GitHub مجاني؛ وإذا لم يكن لديك حساب، استخدم «نسخ».
 	This pack has no slide designs.	لا تحتوي هذه الحزمة على تصميمات شرائح.
 	This pack is already in your theme packs	هذه الحزمة موجودة بالفعل في حزم السمات الخاصة بك
 	This part is already removed; Restore it instead	هذا الجزء محذوف بالفعل؛ اختر «استعادة» بدلاً من ذلك
+	This project is a folder, so git is its history. CourseCraft keeps no versions of it. Use git to see or restore earlier states.	هذا المشروع عبارة عن مجلد، لذا فإن git هو سجله. لا يحتفظ CourseCraft بإصدارات له؛ استخدم git لعرض الحالات السابقة أو استعادتها.
 	This question is not graded	هذا السؤال غير مُقيّم
 	This question is not scored	هذا السؤال بلا درجات
 	This scene	هذا المشهد
 	This section is not available here yet	هذا القسم غير متاح هنا بعد
 	This sends images and nearby slide text to the AI endpoint.	سيتم إرسال الصور والنص القريب في الشريحة إلى نقطة نهاية AI.
+	This sends {characters} characters of text to the AI endpoint.	سيتم إرسال {characters} حرف من النص إلى نقطة نهاية AI.
+	This sends {characters} characters of text to {host}, on this computer.	سيتم إرسال {characters} حرف من النص إلى {host} على هذا الكمبيوتر.
+	This sends {characters} characters of text to {host}.	سيتم إرسال {characters} حرف من النص إلى {host}.
+	This sends {characters} characters to ElevenLabs, which uses your account's credits.	سيتم إرسال {characters} حرف إلى ElevenLabs، مما يستهلك من رصيد حسابك.
 	This sends {images} and nearby slide text to {destination}.	سيتم إرسال {images} والنص القريب في الشريحة إلى {destination}.
 	This sends {images} and nearby slide text to {host}, on this computer.	سيتم إرسال {images} والنص القريب في الشريحة إلى {host} على هذا الكمبيوتر.
 	This sends {images} and nearby slide text to {host}.	سيتم إرسال {images} والنص القريب في الشريحة إلى {host}.
@@ -4007,6 +4560,7 @@
 	This timeline has no cue points	لا يحتوي هذا الخط الزمني على نقاط توقيت
 	This version of the app does not carry the pack's fonts, so its text shows in Inter.	لا يحمل هذا الإصدار من التطبيق خطوط الحزمة، لذا سيظهر نصها بخط Inter.
 	This video has no audio track.	لا يحتوي هذا الفيديو على مسار صوتي.
+	Thought bubble	فقاعة تفكير
 	Three cards	ثلاث بطاقات
 	Three cards that turn over when clicked.	ثلاث بطاقات تنقلب عند النقر عليها.
 	Three choices show feedback.	ثلاثة خيارات تعرض تغذية راجعة.
@@ -4014,6 +4568,7 @@
 	Three sample courses to explore	ثلاث دورات تجريبية للاستكشاف
 	Three steps	ثلاث خطوات
 	Through your AI settings.	عبر إعدادات AI الخاصة بك.
+	Thumbs up	إعجاب
 	Tick at least one drag item.	حدّد عنصر سحب واحداً على الأقل.
 	Tick at least one row with a suggestion	حدّد صفاً واحداً على الأقل يحتوي على اقتراح
 	Tick at least one suggestion to apply.	حدّد اقتراحاً واحداً على الأقل لتطبيقه.
@@ -4041,13 +4596,17 @@
 	Title placeholder	عنصر نائب للعنوان
 	Titles	العناوين
 	To state	إلى حالة
+	Today's date (YYYY-MM-DD), set by the player.	تاريخ اليوم (YYYY-MM-DD)، يحدده المشغّل.
 	Toggle	تبديل
 	Toggle a bulleted list on the selected paragraphs.	تفعيل أو إلغاء القائمة النقطية للفقرات المحددة.
+	Toggle a drop shadow on the selected text.	تبديل ظل النص المحدد.
 	Toggle a line through the middle of the selected text.	تفعيل أو إلغاء خط يتوسط النص المحدد.
 	Toggle a numbered list on the selected paragraphs.	تفعيل أو إلغاء القائمة المرقّمة للفقرات المحددة.
 	Toggle an underline on the selected text.	تفعيل أو إلغاء التسطير على النص المحدد.
+	Toggle bold formatting on the selected text.	تبديل التنسيق الغامق على النص المحدد.
 	Toggle button group	تبديل مجموعة الأزرار
 	Toggle italic formatting on the selected text.	تفعيل أو إلغاء الخط المائل على النص المحدد.
+	Toggle {variable}	تبديل {variable}
 	Too large to send.	أكبر من اللازم للإرسال.
 	Too many bullets to sync.	عدد النقاط كبير جداً للمزامنة.
 	Too many cues (maximum {max}).	مقاطع كثيرة جداً (الحد الأقصى {max}).
@@ -4066,6 +4625,8 @@
 	Trademark	علامة تجارية
 	Transcribe	تفريغ صوتي
 	Transcribe an audio or video clip on this slide first.	قم بالتفريغ الصوتي لمقطع صوت أو فيديو في هذه الشريحة أولاً.
+	TranscribeClip	TranscribeClip
+	TranscribeDownload	TranscribeDownload
 	Transcribe…	تفريغ صوتي…
 	Transcribing on this computer…	جارٍ التفريغ الصوتي على هذا الكمبيوتر…
 	Transcribing…	جارٍ التفريغ الصوتي…
@@ -4080,11 +4641,15 @@
 	Transitions	الانتقالات
 	Translate	ترجمة
 	Translate to	الترجمة إلى
+	Translate with AI	الترجمة باستخدام AI
 	Translate with AI…	الترجمة باستخدام AI…
 	Translation	الترجمة
 	Translation (XLIFF)…	الترجمة (XLIFF)…
 	Translation file saved	تم حفظ ملف الترجمة
+	Translation import report	تقرير استيراد الترجمة
+	Translation is not valid UTF-8: {error}	ملف الترجمة ليس بترميز UTF-8 صالح: {error}
 	Transparency	شفافية
+	Trapezoid	شبه منحرف
 	Triangle	مثلث
 	Trigger	محفّز
 	Trigger summary	ملخص المحفّز
@@ -4108,10 +4673,16 @@
 	Trim to selection	تقليم إلى التحديد
 	Trim, cut, crop or adjust the video's audio.	قلّم أو قص أو اقتصّ الفيديو أو عدّل صوته.
 	Trim, cut, fade, adjust volume or insert silence.	قلّم أو قص أو أضف تلاشياً أو اضبط مستوى الصوت أو أدرج صمتاً.
+	Trophy	كأس
 	True	صحيح
 	True / False	صح / خطأ
 	True / False questions must have 2 choices.	يجب أن تحتوي أسئلة صح / خطأ على خيارين.
 	True / false	صح / خطأ
+	True once the question on the current slide has been submitted.	«صح» بعد إرسال السؤال في الشريحة الحالية.
+	True when the course language reads right to left.	«صح» عندما تُقرأ لغة الدورة من اليمين إلى اليسار.
+	True when the last answer to the question on the current slide was correct.	«صح» عندما تكون آخر إجابة على سؤال الشريحة الحالية صحيحة.
+	True when the learner's score reaches the passing score.	«صح» عندما تصل درجة المتعلّم إلى درجة النجاح.
+	True while the learner is reviewing the quiz answers.	«صح» أثناء مراجعة المتعلّم لإجابات الاختبار.
 	True/false	صح / خطأ
 	Trust this content	الوثوق بهذا المحتوى
 	Try Again	حاول مرة أخرى
@@ -4139,15 +4710,22 @@
 	Type at least one accepted answer.	اكتب إجابة مقبولة واحدة على الأقل.
 	Type at most 50 accepted answers.	اكتب 50 إجابة مقبولة على الأكثر.
 	Type cover	غلاف نصي
+	Type here	اكتب هنا
 	Type some text first.	اكتب بعض النص أولاً.
 	Type the words to speak	اكتب الكلام المراد نطقه
 	Type the words to speak first	اكتب الكلام المراد نطقه أولاً
 	Type the words to speak.	اكتب الكلام المراد نطقه.
+	Type to search every string in the course.	اكتب للبحث في كل النصوص داخل الدورة.
 	Typography	الخطوط والنصوص
+	U	U
+	U-turn arrow	سهم التفاف للخلف
+	UPPERCASE	أحرف كبيرة
 	URL	URL
+	Uncover	كشف
 	Underline	تسطير
 	Undo	تراجع
 	Undo History…	سجل التراجع…
+	Undo {command}	تراجع عن {command}
 	Unfilled placeholders are never shown to learners, so removing them is optional.	العناصر النائبة الفارغة لا تظهر للمتعلّمين أبداً، لذا فإن إزالتها اختيارية.
 	Unfilled placeholders are never shown to learners, so removing them is optional. Click the border to select, or right-click to delete.	العناصر النائبة الفارغة لا تظهر للمتعلّمين أبداً، لذا إزالتها اختيارية. انقر على الحد لتحديدها، أو بالزر الأيمن لحذفها.
 	Ungraded multi-line written survey response.	إجابة استبيان كتابية غير مُقيّمة متعددة الأسطر.
@@ -4163,6 +4741,7 @@
 	Unlink	إلغاء الربط
 	Unlink this spotlight from its target objects so it stands alone.	فك ارتباط تسليط الضوء هذا بعناصره المستهدفة ليصبح مستقلاً.
 	Unlock	إلغاء القفل
+	Unlock all ({n})	إلغاء قفل الكل ({n})
 	Unlock all locked objects on this slide	إلغاء قفل كل العناصر المقفلة في هذه الشريحة
 	Unlock all objects	إلغاء قفل كل العناصر
 	Unlock group	إلغاء قفل المجموعة
@@ -4178,6 +4757,9 @@
 	Unzip and upload the folder to any web server. Results are not reported to an LMS.	فك الضغط وارفع المجلد إلى أي خادم ويب. لا تُرسل النتائج إلى LMS.
 	Unzip the review copy and keep the media folder beside review.html.	فك ضغط نسخة المراجعة وأبقِ مجلد الوسائط بجانب review.html.
 	Up arrow	سهم لأعلى
+	Up arrow callout	وسيلة شرح بسهم لأعلى
+	Up line arrow	سهم خطي لأعلى
+	Up-down arrow	سهم أعلى وأسفل
 	Update accepted answer	تحديث الإجابة المقبولة
 	Update comment	تحديث التعليق
 	Update drag item	تحديث عنصر السحب
@@ -4194,6 +4776,7 @@
 	Update trigger	تحديث المحفّز
 	Update word bank blank	تحديث فراغ بنك الكلمات
 	Update word bank word	تحديث كلمة بنك الكلمات
+	Updated {n} image.	تم تحديث {n} صورة.
 	Updated {n} images.	تم تحديث {n} صور.
 	Updates	التحديثات
 	Upload the folder to any web server. Results are not reported to an LMS.	ارفع المجلد إلى أي خادم ويب. لا تُرسل النتائج إلى LMS.
@@ -4219,6 +4802,7 @@
 	Use player font	استخدام خط المشغّل
 	Use recording	استخدام التسجيل
 	Use rounded strokes for the selected icon.	استخدام خطوط مستديرة للأيقونة المحددة.
+	Use sharp corners for the selected icon.	استخدام زوايا حادة للأيقونة المحددة.
 	Use text box…	استخدام مربع نص…
 	Use text box… (add one first)	استخدام مربع نص… (أضف واحداً أولاً)
 	Use the dark editor appearance.	استخدام المظهر الداكن للمحرر.
@@ -4234,6 +4818,7 @@
 	Used by	مستخدم في
 	Used by screen readers. For example en, fr or pt-BR.	تستخدمه قارئات الشاشة. مثلاً en أو fr أو pt-BR.
 	Used by triggers, conditions or objects; remove those uses to change its type	مستخدم في محفّزات أو شروط أو عناصر؛ أزل تلك الاستخدامات لتغيير نوعه
+	Used by {count}	مستخدم في {count}
 	Used {n} times by triggers, conditions or objects; remove those uses first	مستخدم {n} مرات في محفّزات أو شروط أو عناصر؛ أزل تلك الاستخدامات أولاً
 	User clicks	ينقر المستخدم
 	User clicks outside of	ينقر المستخدم خارج
@@ -4253,6 +4838,7 @@
 	Variable name must be 128 characters or fewer	يجب أن يكون اسم المتغير 128 حرفاً أو أقل
 	Variable {name}	المتغير {name}
 	Variables	متغيرات
+	Variables (F3)	المتغيرات (F3)
 	Variables you create for this course	المتغيرات التي تنشئها لهذه الدورة
 	Variant 1	التنويعة 1
 	Variant name	اسم التنويعة
@@ -4260,12 +4846,16 @@
 	Veil	التعتيم
 	Veil Color	لون التعتيم
 	Version History…	سجل الإصدارات…
+	Version history	سجل الإصدارات
 	Version history…	سجل الإصدارات…
 	Versions to keep	الإصدارات المحفوظة
 	Vert 270	عمودي 270
 	Vert 90	عمودي 90
 	Vertical	عمودي
 	Vertical align	محاذاة عمودية
+	Vertical line	خط عمودي
+	Vertical scroll	لفافة عمودية
+	Very fast native timing; a large download.	توقيت مباشر سريع جداً؛ تنزيل كبير الحجم.
 	Video	فيديو
 	Video (*.mp4, *.webm, *.mov, *.m4v)	فيديو (*.mp4, *.webm, *.mov, *.m4v)
 	Video (MP4)	فيديو (MP4)
@@ -4306,6 +4896,10 @@
 	Vol	الصوت
 	Volume	مستوى الصوت
 	Vulkan	Vulkan
+	W	W
+	W 	W 
+	W / H	W / H
+	WAVE	WAVE
 	Wait	انتظار
 	Wait for publishing to finish	انتظر حتى ينتهي النشر
 	Wait for the AI reply to finish	انتظر حتى يكتمل رد AI
@@ -4315,8 +4909,10 @@
 	Wait for the current transcription to finish or cancel it first	انتظر حتى ينتهي التفريغ الصوتي الحالي أو ألغِه أولاً
 	Wait for translation to finish	انتظر حتى تنتهي الترجمة
 	Warm paper	ورق دافئ
+	Warning	تحذير
 	Warnings about this pack	تحذيرات حول هذه الحزمة
 	Washes with gold and back	يتوهج بالذهبي ثم يعود
+	Wave	موجة
 	Wavy	متموج
 	Web	الويب
 	Web (any website, no LMS)	ويب (أي موقع إلكتروني، بدون LMS)
@@ -4354,6 +4950,11 @@
 	Where this colour sits along the gradient	موضع هذا اللون على امتداد التدرج
 	Which slides the learner can open from the slide menu. Next is set by "Next unlocks".	الشرائح التي يمكن للمتعلّم فتحها من قائمة الشرائح. أما زر «التالي» فيُضبط من «فتح زر التالي».
 	While this layer shows	أثناء عرض هذه الطبقة
+	Whisper Base (English)	Whisper Base (الإنجليزية)
+	Whisper Large v3 Turbo	Whisper Large v3 Turbo
+	Whisper Medium (English)	Whisper Medium (الإنجليزية)
+	Whisper Small (English)	Whisper Small (الإنجليزية)
+	Whisper Tiny (English)	Whisper Tiny (الإنجليزية)
 	Whisper models need the word-timing helper (wav2vec2). Download it in Preferences › Transcription to use them.	تحتاج نماذج Whisper إلى مساعد توقيت الكلمات (wav2vec2). نزّله من التفضيلات › التفريغ الصوتي لاستخدامها.
 	White	أبيض
 	White border	حد أبيض
@@ -4366,6 +4967,8 @@
 	Wide	عريض
 	Width	العرض
 	Width must be 100 to 7680 px and height 100 to 4320 px.	يجب أن يكون العرض بين 100 و7680 بكسل والارتفاع بين 100 و4320 بكسل.
+	Will be sent in {count} parts.	سيُرسل على {count} أجزاء.
+	Wipe	مسح
 	Wipe in	مسح للداخل
 	Wipe out	مسح للخارج
 	Won't fix	لن يُصلح
@@ -4382,6 +4985,7 @@
 	Workplace Safety Basics	أساسيات السلامة في مكان العمل
 	Works in almost every LMS. Choose this if you're not sure.	يعمل في معظم منصات LMS تقريباً. اختره إذا لم تكن متأكداً.
 	Workspace	مساحة العمل
+	Worth {n} points	بقيمة {n} نقطة
 	Wrap	التفاف
 	Wrap Text	التفاف النص
 	Wrap text	التفاف النص
@@ -4392,8 +4996,14 @@
 	Write each blank's correct word between braces.	اكتب الكلمة الصحيحة لكل فراغ بين قوسين معقوفين.
 	Writing	الكتابة
 	Writing package…	جارٍ كتابة الحزمة…
+	X	X
+	X 	X 
+	X / Y	X / Y
+	XLIFF	XLIFF
 	XLIFF Translation (*.xlf)	ترجمة XLIFF (*.xlf)
 	XLIFF Translation (*.xlf, *.xliff)	ترجمة XLIFF (*.xlf, *.xliff)
+	Y	Y
+	Y 	Y 
 	Yellow	أصفر
 	Yen	ين
 	Yes	نعم
@@ -4439,52 +5049,212 @@
 	Zoom to fit	تكبير للملاءمة
 	Zoom {pct}	التكبير {pct}
 	[Logo]	[الشعار]
+	a random number	رقم عشوائي
 	a random number (not allowed in a condition)	رقم عشوائي (غير مسموح في الشرط)
+	a random number from {lo} to {hi}	رقم عشوائي من {lo} إلى {hi}
+	a stock asset library	مكتبة وسائط جاهزة
+	a) b) c)	a) b) c)
+	a. b. c.	a. b. c.
+	accepted_{idx}	accepted_{idx}
+	all()	الكل()
+	an About window	نافذة «حول»
 	and	و
+	and {n} more	و{n} أخرى
+	anim_sequence_{which}	anim_sequence_{which}
+	any()	أي()
+	at most	على الأكثر
+	background audio	صوت الخلفية
 	belongs on	ينتمي إلى
 	built in	مضمّن
+	builtin:	builtin:
+	camera zoom	تكبير الكاميرا
+	choice_layer_combo_{i}	choice_layer_combo_{i}
+	choice_text_box_{choice}	choice_text_box_{choice}
+	choice_text_{cid}	choice_text_{cid}
+	comment status	حالة التعليق
+	completion status	حالة الإكمال
+	condition join	رابط الشرط
 	contains	يحتوي على
 	contains (ignore case)	يحتوي على (تجاهل حالة الأحرف)
+	coursecraft-video-ui-{pid}-{nanos}-{seq}.{ext}	coursecraft-video-ui-{pid}-{nanos}-{seq}.{ext}
+	cue "{name}"	نقطة التوقيت "{name}"
+	cue {cue} is reached on {object}	يصل {object} إلى نقطة التوقيت {cue}
 	custom	مخصص
 	custom 	مخصص 
 	dash	متقطع
 	dash-dot	شرطة-نقطة
+	disabled	معطّل
 	dot	منقّط
+	down	عند الضغط
 	e.g. Fire extinguisher	مثلاً: طفاية حريق
+	effect `{id}` does not allow this `{field}`	التأثير `{id}` لا يسمح بهذه القيمة لـ `{field}`
+	effect `{id}` takes no `{field}`	التأثير `{id}` لا يقبل `{field}`
 	end	النهاية
 	equals (ignore case)	يساوي (تجاهل حالة الأحرف)
+	exceeds limit	يتجاوز الحد
+	f-{launch_seq}	f-{launch_seq}
+	false	خطأ
+	font weight	سماكة الخط
 	from the neighbouring cell	من الخلية المجاورة
 	from the table style	من نمط الجدول
 	from the table's inner border	من الحد الداخلي للجدول
 	from the table's outer border	من الحد الخارجي للجدول
+	hidden	مخفي
+	hover	عند التمرير
 	https://lrs.example.com/xapi/	https://lrs.example.com/xapi/
 	https://… or paste <iframe> embed code	https://… أو الصق كود تضمين <iframe>
+	i) ii) iii)	i) ii) iii)
+	i. ii. iii.	i. ii. iii.
+	in progress	قيد التقدم
 	in use	قيد الاستخدام
 	is	يساوي
 	is not	لا يساوي
 	it uses a slide master of its own	تستخدم شريحة رئيسية خاصة بها
 	large text	نص كبير
+	last visited slide	آخر شريحة تمت زيارتها
+	layout:{slug}	layout:{slug}
+	master:	master:
+	master:{layout_id}	master:{layout_id}
+	master:{master_id}	master:{master_id}
+	media ends on {media}	ينتهي تشغيل {media}
 	mm:ss	mm:ss
+	narration-{counter}.{extension}	narration-{counter}.{extension}
+	needs a slide master	يحتاج إلى شريحة رئيسية
+	next slide	الشريحة التالية
+	normal	عادي
 	normal text	نص عادي
+	not ({condition})	عدم تحقق ({condition})
+	not attempted	دون محاولة
+	not decided	غير محدد
+	not reported	لم يُبلّغ عنه
+	numeric_condition_{idx}	numeric_condition_{idx}
+	object position	موضع العنصر
+	object state	حالة العنصر
+	optional, 1 to 100	اختياري، من 1 إلى 100
+	option{n}	option{n}
+	pair_left_{pair_id}	pair_left_{pair_id}
+	pair_right_{pair_id}	pair_right_{pair_id}
+	playing one media object in the editor	تشغيل عنصر وسائط واحد في المحرر
+	previous slide	الشريحة السابقة
+	progress body	محتوى التقدم
+	question bank	بنك الأسئلة
+	question:Freeform	question:Freeform
+	quiz_q_{qi}	quiz_q_{qi}
 	restricted	مقيّد
+	ribbon wiring (use Properties › Object)	تفعيل الزر في الشريط (استخدم الخصائص › العنصر)
+	ribbon wiring (use Properties › Slide)	تفعيل الزر في الشريط (استخدم الخصائص › الشريحة)
+	ribbon wiring (use Question banks in the slides panel)	تفعيل الزر في الشريط (استخدم بنوك الأسئلة في لوحة الشرائح)
+	ribbon wiring (use the media rows in Properties › Object)	تفعيل الزر في الشريط (استخدم صفوف الوسائط في الخصائص › العنصر)
+	saved panel layout ignored: it does not load in this version	تم تجاهل تخطيط اللوحات المحفوظ: لا يعمل في هذا الإصدار
+	saved panel layout ignored: its dock columns don't convert	تم تجاهل تخطيط اللوحات المحفوظ: أعمدته لا تقبل التحويل
+	screen recording	تسجيل الشاشة
+	selected	محدد
+	seq_text_{cid}	seq_text_{cid}
+	sess-{launch_seq}	sess-{launch_seq}
+	slide timeline	الخط الزمني للشريحة
 	slides	شرائح
+	slide{n}	slide{n}
 	solid	مصمت
+	special:certificate	special:certificate
+	special:results	special:results
 	state name	اسم الحالة
+	state_card_rename_{state_name}	state_card_rename_{state_name}
+	state_tab_fill_{active_name}	state_tab_fill_{active_name}
+	state_tab_text_{active_name}	state_tab_text_{active_name}
+	style missing	النمط مفقود
+	tOGGLE cASE	عكس حالة الأحرف
+	text box	مربع نص
+	text boxes	مربعات نص
+	text is hard to read on the background	يصعب قراءة النص على الخلفية
+	the course audio options	خيارات صوت الدورة
 	the following	ما يلي
 	the pack has no design with the same name or places	لا تحتوي الحزمة على تصميم بنفس الاسم أو المواضع
+	the style gallery in the ribbon	معرض الأنماط في الشريط
+	the user clicks outside of {object}	ينقر المستخدم خارج {object}
+	the user clicks {object}	ينقر المستخدم على {object}
+	the user double-clicks {object}	ينقر المستخدم نقراً مزدوجاً على {object}
+	the user hovers over {object}	يمرّر المستخدم المؤشر فوق {object}
+	the user hovers over {object} (restore when the mouse leaves)	يمرّر المستخدم المؤشر فوق {object} (مع الاستعادة عند ابتعاد المؤشر)
+	the user presses key '{key}'	يضغط المستخدم المفتاح '{key}'
+	the user presses key '{key}' on {object}	يضغط المستخدم المفتاح '{key}' في {object}
+	the user selects a choice	يختار المستخدم خياراً
+	the user selects the choice "{choice}"	يختار المستخدم الخيار "{choice}"
+	the user stops hovering over {object}	يُبعد المستخدم المؤشر عن {object}
+	the user submits	يُرسل المستخدم الإجابة
+	the whole course	الدورة بالكامل
+	the {timeline} ends	ينتهي {timeline}
+	the {timeline} starts	يبدأ {timeline}
+	this layer	هذه الطبقة
+	this scene	هذا المشهد
+	timeline ends on layer {layer}	ينتهي الخط الزمني للطبقة {layer}
+	timeline reaches {cue} on layer {layer}	يصل الخط الزمني إلى {cue} في الطبقة {layer}
+	timeline reaches {ms}ms on layer {layer}	يصل الخط الزمني إلى {ms} ms في الطبقة {layer}
+	timeline starts on layer {layer}	يبدأ الخط الزمني للطبقة {layer}
+	timeline target	هدف الخط الزمني
+	timer {timer} ends	ينتهي المؤقّت {timer}
+	true	صح
+	video_editor_thumb_{idx}_{ms}	video_editor_thumb_{idx}_{ms}
+	visited	تمت زيارته
+	web/<name>	web/<name>
+	word_bank_distractor_{idx}	word_bank_distractor_{idx}
+	xAPI (Tin Can)	xAPI (Tin Can)
+	x²	x²
+	x₂	x₂
+	{action} when {when}	{action} عندما {when}
 	{action} when {when} ({missing})	{action} عندما {when} ({missing})
+	{action} when {when} if {condition}	{action} عندما {when}، بشرط: {condition}
 	{action}: {name}	{action}: {name}
+	{audit_errors} accessibility findings. You can still publish.	{audit_errors} ملاحظات في إمكانية الوصول. لا يزال بإمكانك النشر.
+	{base} ({formatted})	{base} ({formatted})
+	{base}-item	{base}-item
+	{base}-{n}	{base}-{n}
+	{base}2	{base}2
+	{base}{n}	{base}{n}
+	{category}/	{category}/
+	{characters} of {limit} characters	{characters} من {limit} حرف
+	{cid}.	{cid}.
+	{collected}…	{collected}…
+	{count}	{count}
 	{count} triggers use "{name}". Deleting this cue also removes those triggers.	{count} محفّزات تستخدم «{name}». حذف نقطة التوقيت هذه سيزيل تلك المحفّزات أيضاً.
+	{count} uses	مستخدم: {count}
+	{cur_cols}	{cur_cols}
+	{done} of {total}	{done} من {total}
 	{done} of {total} MB	{done} من {total} MB
 	{edge}: none	{edge}: بلا
 	{edge}: {width} px {color}, {dash}	{edge}: {width} بكسل {color}، {dash}
 	{element} — {message}	{element} — {message}
+	{errors}, {warnings}	{errors}، {warnings}
 	{family} {weight}	{family} {weight}
+	{feature} model isn't set.	لم يتم تعيين نموذج {feature}.
+	{first}	{first}
+	{first} intersects {second}	يتقاطع {first} مع {second}
+	{first} stops intersecting {second}	يتوقف تقاطع {first} مع {second}
+	{format} document (*.{extension})	مستند {format} (*.{extension})
 	{format} document for reviewers	مستند {format} للمراجعين
+	{fps} fps	{fps} fps
 	{group} settings	إعدادات {group}
+	{h} / {b}	{h} / {b}
+	{id_prefix}_choice_{ci}	{id_prefix}_choice_{ci}
+	{id_prefix}_corners	{id_prefix}_corners
+	{id_prefix}_dash	{id_prefix}_dash
+	{id_prefix}_fb_bad	{id_prefix}_fb_bad
+	{id_prefix}_fb_ok	{id_prefix}_fb_ok
+	{id_prefix}_stem	{id_prefix}_stem
+	{id_salt}_variable	{id_salt}_variable
 	{item} belongs on {target}	{item} ينتمي إلى {target}
 	{kb} KB	{kb} KB
+	{kind} (reset to restore)	{kind} (أعد التعيين للاستعادة)
+	{label}\n{extra}	{label}\n{extra}
+	{label}\n{reason}	{label}\n{reason}
+	{label}  ({px} px)	{label}  ({px} px)
+	{label} (Auto)	{label} (تلقائي)
+	{label} (Hex colour)	{label} (لون Hex)
+	{label} ({hex})	{label} ({hex})
 	{label} ({n})	{label} ({n})
+	{label} options	خيارات {label}
+	{label} {shown_name}	{label} {shown_name}
+	{label}: {ids}	{label}: {ids}
+	{layout} · {mode}	{layout} · {mode}
 	{lead}: a layer is blocking clicks on the slide.	{lead}: هناك طبقة تمنع النقر على الشريحة.
 	{lead}: a layer is hiding the base slide.	{lead}: هناك طبقة تخفي الشريحة الأساسية.
 	{lead}: it has no triggers.	{lead}: ليس لديه محفّزات.
@@ -4497,46 +5267,168 @@
 	{lead}: the object is missing.	{lead}: العنصر مفقود.
 	{len} of 4,096 chars (SCORM 1.2 limit)	{len} من 4,096 حرف (حد SCORM 1.2)
 	{len} of {limit} chars	{len} من {limit} حرف
+	{master_title} — {layout_title}	{master_title} — {layout_title}
+	{matches} on {slides}	{matches} في {slides}
 	{mb} MB	{mb} MB
+	{name}\n{help_line}	{name}\n{help_line}
+	{name}\n{reason}	{name}\n{reason}
+	{name}   ({kind})	{name}   ({kind})
+	{name}   ({kind}, {builtin})	{name}   ({kind}، {builtin})
+	{name} (button group)	{name} (مجموعة أزرار)
+	{name} (button group, {layer})	{name} (مجموعة أزرار، {layer})
 	{name} (missing)	{name} (مفقود)
+	{name} (trimmed)	{name} (مُقلّم)
+	{name} ({kind})	{name} ({kind})
+	{name} ({layer})	{name} ({layer})
 	{name} ({ms} ms)	{name} ({ms} مللي ثانية)
+	{name} ({role})	{name} ({role})
 	{name} ({slide}): This PDF's folder has other files; the PDF is shown locked down and may not display in Chrome or Edge.	{name} ({slide}): يحتوي مجلد ملف PDF هذا على ملفات أخرى؛ يُعرض PDF بوضع مقيّد وقد لا يظهر في Chrome أو Edge.
 	{name} ({slide}): runs locked down. Tick "Trust this content" if it needs saved progress.	{name} ({slide}): يعمل بوضع مقيّد. فعّل «الوثوق بهذا المحتوى» إذا احتاج لحفظ التقدم.
 	{name} ({time})	{name} ({time})
 	{name} ({weight})	{name} ({weight})
 	{name} finished playing.	انتهى تشغيل {name}.
+	{name} is not a picture CourseCraft can show.	{name} ليس صورة يمكن لـ CourseCraft عرضها.
 	{name} state	حالة {name}
 	{name} was changed by another app or computer. Overwrite it with what you have here, or keep both by saving a copy.	تم تعديل {name} بواسطة تطبيق أو جهاز آخر. هل تريد استبداله بما لديك هنا، أم الاحتفاظ بالاثنين بحفظ نسخة؟
+	{name} · {category}	{name} · {category}
 	{name} — bullet {number}	{name} — النقطة {number}
 	{name}: correct	{name}: صحيح
 	{name}: wrong	{name}: خطأ
+	{name}{dirty_marker}	{name}{dirty_marker}
 	{number}.	{number}.
+	{n}	{n}
+	{n} clipped ({n} objects will extend past an edge)	{n} مقصوصة ({n} عناصر ستمتد خارج الحافة)
 	{n} comments. Activate to cycle through them.	{n} تعليقات. فعّل للتنقل بينها.
+	{n} design is added.	يُضاف {n} تصميم.
+	{n} design is updated.	يُحدّث {n} تصميم.
+	{n} design nothing uses is removed.	يُحذف {n} تصميم غير مستخدم.
+	{n} designs are added.	تُضاف {n} تصميمات.
+	{n} designs are updated.	تُحدّث {n} تصميمات.
+	{n} designs nothing uses are removed.	تُحذف {n} تصميمات غير مستخدمة.
+	{n} error	{n} خطأ
+	{n} errors	{n} أخطاء
+	{n} file	{n} ملف
+	{n} files	{n} ملفات
+	{n} image	{n} صورة
+	{n} image has no file yet.	{n} صورة ليس لها ملف بعد.
+	{n} images	{n} صور
+	{n} images have no file yet.	{n} صور ليس لها ملف بعد.
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/s
+	{n} media file the look does not use	{n} ملف وسائط لا يستخدمه المظهر
+	{n} media files the look does not use	{n} ملفات وسائط لا يستخدمها المظهر
 	{n} min	{n} دقيقة
+	{n} object selected	تم تحديد {n} عنصر
+	{n} objects selected	تم تحديد {n} عناصر
 	{n} of {total}	{n} من {total}
+	{n} outside ({n} objects will sit outside the slide)	{n} بالخارج ({n} عناصر ستقع خارج الشريحة)
 	{n} per file	{n} لكل ملف
+	{n} picture, this design has room for {room}	{n} صورة، وهذا التصميم يتسع لـ {room}
+	{n} pictures, this design has room for {room}	{n} صور، وهذا التصميم يتسع لـ {room}
+	{n} px	{n} px
+	{n} question	{n} سؤال
+	{n} questions	{n} أسئلة
+	{n} s	{n} ث
+	{n} scene	{n} مشهد
+	{n} scenes	{n} مشاهد
+	{n} slide	{n} شريحة
+	{n} slide keeps its layout:	تحتفظ {n} شريحة بتخطيطها:
+	{n} slide moves to a design of the pack.	تنتقل {n} شريحة إلى تصميم من الحزمة.
+	{n} slide template is added.	يُضاف {n} قالب شريحة.
+	{n} slide template is updated.	يُحدّث {n} قالب شريحة.
+	{n} slide templates are added.	تُضاف {n} قوالب شرائح.
+	{n} slide templates are updated.	تُحدّث {n} قوالب شرائح.
+	{n} slides	{n} شرائح
+	{n} slides keep their layout:	تحتفظ {n} شرائح بتخطيطها:
+	{n} slides move to a design of the pack.	تنتقل {n} شرائح إلى تصميم من الحزمة.
 	{n} slides selected	تم تحديد {n} شرائح
+	{n} spokes	{n} أشعة
+	{n} state	{n} حالة
+	{n} states	{n} حالات
+	{n} text box, this design has room for {room}	{n} مربع نص، وهذا التصميم يتسع لـ {room}
+	{n} text boxes, this design has room for {room}	{n} مربعات نص، وهذا التصميم يتسع لـ {room}
+	{n} text changes colour so it stays readable.	يتغيّر لون {n} نص ليبقى مقروءاً.
+	{n} texts change colour so they stay readable.	يتغيّر لون {n} نصوص لتبقى مقروءة.
 	{n} triggers on this layer need attention	{n} محفّزات في هذه الطبقة تحتاج إلى انتباه
 	{n} triggers on this slide need attention	{n} محفّزات في هذه الشريحة تحتاج إلى انتباه
+	{n} triggers point at objects not on this slide	{n} محفّزات تشير إلى عناصر ليست على هذه الشريحة
 	{n} triggers selected	تم تحديد {n} محفّزات
+	{n} video, this design has room for {room}	{n} فيديو، وهذا التصميم يتسع لـ {room}
+	{n} videos, this design has room for {room}	{n} مقاطع فيديو، وهذا التصميم يتسع لـ {room}
+	{n} warning	{n} تحذير
+	{n} warning. You can still publish.	{n} تحذير. لا يزال بإمكانك النشر.
+	{n} warnings	{n} تحذيرات
+	{n} warnings. You can still publish.	{n} تحذيرات. لا يزال بإمكانك النشر.
+	{n}p	{n}p
+	{n}°	{n}°
 	{n}× slide	{n}× الشريحة
+	{object} closes	يتم إغلاق {object}
+	{object} finishes moving along {path}	ينتهي تحرّك {object} على {path}
+	{object} is dropped on {target}	يتم إفلات {object} على {target}
+	{object} is not {state}	{object} ليس في حالة {state}
+	{object} is {state}	{object} في حالة {state}
+	{object} opens	يتم فتح {object}
+	{object} state changes	تتغيّر حالة {object}
+	{object} state changes to {state}	تتغيّر حالة {object} إلى {state}
+	{object}'s entrance finishes	ينتهي دخول {object}
+	{para_text}\n	{para_text}\n
+	{path} — {message}	{path} — {message}
+	{path}/	{path}/
+	{percent} %	{percent} %
 	{percent}%	{percent}%
+	{place} ▸ {label}	{place} ▸ {label}
+	{place} ▸ {layer} ▸ {label}	{place} ▸ {layer} ▸ {label}
+	{prefix} {command}	{prefix} {command}
+	{prefix}/{idx}	{prefix}/{idx}
+	{prefix}{n}	{prefix}{n}
+	{prefix}{start}	{prefix}{start}
 	{reason} — needs a manual test	{reason} — يحتاج إلى اختبار يدوي
 	{seconds} s	{seconds} ث
 	{setting}: these slides use their own setting: {slides}	{setting}: تستخدم هذه الشرائح إعدادها الخاص: {slides}
+	{shown} of {total}	{shown} من {total}
+	{size_val}	{size_val}
 	{size} MB	{size} MB
+	{slide_path}/layers/{lyi}/triggers	{slide_path}/layers/{lyi}/triggers
+	{slide_path}/triggers	{slide_path}/triggers
+	{start} – {end} (drag to move the whole group)	{start} – {end} (اسحب لتحريك المجموعة بأكملها)
 	{step} of 3	{step} من 3
+	{s}	{s}
 	{tag} · {n} used	{tag} · مستخدم: {n}
 	{target} is in an interactive group, so items dropped on it are never counted. Ungroup it or turn the group's interactivity off.	{target} موجود داخل مجموعة تفاعلية، لذا لا تُحتسب العناصر المُفلتة عليه أبداً. فك تجميعه أو أوقف تفاعل المجموعة.
+	{timeline} reaches {cue}	يصل {timeline} إلى {cue}
+	{timeline} reaches {ms}ms	يصل {timeline} إلى {ms} ms
+	{title} ({id})	{title} ({id})
 	{title}: {reason} — needs a manual test	{title}: {reason} — يحتاج إلى اختبار يدوي
+	{translated} translated, {attention} need attention.	تمت ترجمة {translated}، و{attention} تحتاج إلى مراجعة.
+	{upper} file (*.{ext})	ملف {upper} (*.{ext})
+	{value}\n{tip}	{value}\n{tip}
+	{value}x	{value}x
+	{variable} < {value}	{variable} < {value}
+	{variable} <= {value}	{variable} <= {value}
+	{variable} > {value}	{variable} > {value}
+	{variable} >= {value}	{variable} >= {value}
+	{variable} changes	تتغيّر قيمة {variable}
+	{variable} contains (ignore case) {value}	{variable} يحتوي على {value} (دون تمييز حالة الأحرف)
+	{variable} contains {value}	{variable} يحتوي على {value}
+	{variable} does not equal {value}	{variable} لا يساوي {value}
+	{variable} equals (ignore case) {value}	{variable} يساوي {value} (دون تمييز حالة الأحرف)
+	{variable} equals {value}	{variable} يساوي {value}
+	{via} — if {condition}	{via} — بشرط: {condition}
+	{weight} px	{weight} px
 	{what}; clip length unknown	{what}؛ مدة المقطع غير معروفة
 	{what}; clip length {length}	{what}؛ مدة المقطع {length}
 	{words} words	الكلمات: {words}
+	{word}	{word}
+	{w} px	{w} px
+	{zoom_pct}%	{zoom_pct}%
+	{{{t}}}	{{{t}}}
 	“{name}” was {from_w}×{from_h} px, more than CourseCraft shows; scaled it to {to_w}×{to_h} px	كان حجم «{name}» هو {from_w}×{from_h} بكسل، وهو أكبر مما يعرضه CourseCraft؛ تم تحجيمه إلى {to_w}×{to_h} بكسل
 	“{src}” has no file to save	لا يوجد ملف لحفظ «{src}»
+	• {check}	• {check}
+	• {item}	• {item}
+	• {note}	• {note}
 	↑↓ Enter  Esc	↑↓ Enter  Esc
+	▸ State "	▸ الحالة "
 	⚠ Missing placeholder: {tokens}	⚠ عنصر نائب مفقود: {tokens}
 @id	animation.effects	عرض تأثيرات التحريك
 @id	bank.add_question	سؤال جديد في البنك
@@ -4826,15 +5718,143 @@
 @id	view.guides.move	نقل خط الإرشاد
 @id	view.guides.remove	إزالة خط الإرشاد
 @id	view.set	إعدادات عرض المحرر
-@plural	Imported {n} file.|Imported {n} files.	لم يُستورد أي ملف.|تم استيراد ملف واحد.|تم استيراد ملفين.|تم استيراد {n} ملفات.|تم استيراد {n} ملف.|تم استيراد {n} ملف.
-@plural	Pasted 1 slide; skipped {n} trigger|Pasted 1 slide; skipped {n} triggers	تم لصق شريحة واحدة؛ ولم يتم تخطي أي محفّز|تم لصق شريحة واحدة؛ وتم تخطي محفّز واحد|تم لصق شريحة واحدة؛ وتم تخطي محفّزين|تم لصق شريحة واحدة؛ وتم تخطي {n} محفّزات|تم لصق شريحة واحدة؛ وتم تخطي {n} محفّز|تم لصق شريحة واحدة؛ وتم تخطي {n} محفّز
-@plural	Pasted {slides} slides; skipped {n} trigger|Pasted {slides} slides; skipped {n} triggers	تم لصق {slides} شرائح؛ ولم يتم تخطي أي محفّز|تم لصق {slides} شرائح؛ وتم تخطي محفّز واحد|تم لصق {slides} شرائح؛ وتم تخطي محفّزين|تم لصق {slides} شرائح؛ وتم تخطي {n} محفّزات|تم لصق {slides} شرائح؛ وتم تخطي {n} محفّز|تم لصق {slides} شرائح؛ وتم تخطي {n} محفّز
-@plural	Pasted, but {n} media file could not be copied from the other project|Pasted, but {n} media files could not be copied from the other project	تم اللصق، ولم يتعذّر نسخ أي ملف وسائط من المشروع الآخر|تم اللصق، لكن تعذّر نسخ ملف وسائط واحد من المشروع الآخر|تم اللصق، لكن تعذّر نسخ ملفي وسائط من المشروع الآخر|تم اللصق، لكن تعذّر نسخ {n} ملفات وسائط من المشروع الآخر|تم اللصق، لكن تعذّر نسخ {n} ملف وسائط من المشروع الآخر|تم اللصق، لكن تعذّر نسخ {n} ملف وسائط من المشروع الآخر
-@plural	Replaced {n}.|Replaced {n}.	لم يُستبدل أي تطابق.|تم استبدال تطابق واحد.|تم استبدال تطابقين.|تم استبدال {n} تطابقات.|تم استبدال {n} تطابق.|تم استبدال {n} تطابق.
-@plural	Skipped {n} inside a variable reference.|Skipped {n} inside variable references.	لم يتم تخطي أي تطابق داخل مرجع متغير.|تم تخطي تطابق واحد داخل مرجع متغير.|تم تخطي تطابقين داخل مراجع متغيرات.|تم تخطي {n} تطابقات داخل مراجع متغيرات.|تم تخطي {n} تطابق داخل مراجع متغيرات.|تم تخطي {n} تطابق داخل مراجع متغيرات.
-@plural	Skipped {n} text that would be left empty, such as a glossary term or a title.|Skipped {n} texts that would be left empty, such as a glossary term or a title.	لم يتم تخطي أي نص كان سيبقى فارغاً.|تم تخطي نص واحد كان سيبقى فارغاً، مثل مصطلح في المسرد أو عنوان.|تم تخطي نصين كانا سيبقيان فارغين، مثل مصطلح في المسرد أو عنوان.|تم تخطي {n} نصوص كانت ستبقى فارغة، مثل مصطلح في المسرد أو عنوان.|تم تخطي {n} نصاً كان سيبقى فارغاً، مثل مصطلح في المسرد أو عنوان.|تم تخطي {n} نص كان سيبقى فارغاً، مثل مصطلح في المسرد أو عنوان.
-@plural	and {n} more|and {n} more	و0 غيرها|وواحد آخر|واثنان آخران|و{n} أخرى|و{n} آخر|و{n} آخر
-@plural	{n} of {total} selected slides does not fit: {reason}|{n} of {total} selected slides do not fit: {reason}	0 من أصل {total} من الشرائح المحددة لا تناسب التصميم: {reason}|شريحة واحدة من أصل {total} من الشرائح المحددة لا تناسب التصميم: {reason}|شريحتان من أصل {total} من الشرائح المحددة لا تناسبان التصميم: {reason}|{n} من أصل {total} من الشرائح المحددة لا تناسب التصميم: {reason}|{n} من أصل {total} من الشرائح المحددة لا تناسب التصميم: {reason}|{n} من أصل {total} من الشرائح المحددة لا تناسب التصميم: {reason}
+@msg	"{category}" is not an icon category	"{category}" ليست فئة أيقونات
+@msg	"{layout}" is not a layout	"{layout}" ليس تخطيطاً
+@msg	"{name}" is not in the icon library	"{name}" غير موجود في مكتبة الأيقونات
+@msg	`{key}` is too long	`{key}` طويل جداً
+@msg	`{key}` must be a colour like #RRGGBB	يجب أن يكون `{key}` لوناً بصيغة #RRGGBB
+@msg	`{key}` must be a finite number	يجب أن يكون `{key}` رقماً محدوداً
+@msg	`{key}` must be at most {max}	يجب ألا يتجاوز `{key}` القيمة {max}
+@msg	a comment with id "{id}" already exists	يوجد تعليق بالفعل بالمعرّف "{id}"
+@msg	bad params for {cmd}: {detail}	معاملات غير صالحة للأمر {cmd}: {detail}
+@msg	bank "{id}" does not exist	لا يوجد بنك أسئلة بالمعرّف "{id}"
+@msg	bank "{id}" is drawn from; remove those draws first	بنك الأسئلة "{id}" مستخدم في عمليات سحب؛ أزل عمليات السحب تلك أولاً
+@msg	color "{color}" is not #RRGGBB or #RRGGBBAA	اللون "{color}" ليس بصيغة #RRGGBB أو #RRGGBBAA
+@msg	comment "{id}" does not exist	لا يوجد تعليق بالمعرّف "{id}"
+@msg	comment cannot be written: {error}	تعذّرت كتابة التعليق: {error}
+@msg	comments cannot be exported: {error}	تعذّر تصدير التعليقات: {error}
+@msg	cue "{cue}" is not defined	نقطة التوقيت "{cue}" غير معرّفة
+@msg	cue "{cue}" is not defined on "{object}"	نقطة التوقيت "{cue}" غير معرّفة في "{object}"
+@msg	cue "{cue}" is not on "{object}"	نقطة التوقيت "{cue}" غير موجودة في "{object}"
+@msg	cue "{cue}" not found	لم يُعثر على نقطة التوقيت "{cue}"
+@msg	effect "{effect}" is only for a spotlight	التأثير "{effect}" مخصص لتسليط الضوء فقط
+@msg	glossary entry "{id}" does not exist	لا يوجد مصطلح في المسرد بالمعرّف "{id}"
+@msg	group "{group}" is not on slide "{slide}"	المجموعة "{group}" ليست على الشريحة "{slide}"
+@msg	id "{id}" must contain only [A-Za-z0-9_-]	يجب أن يحتوي المعرّف "{id}" على أحرف إنجليزية وأرقام و_ و- فقط [A-Za-z0-9_-]
+@msg	invalid animation: {error}	حركة غير صالحة: {error}
+@msg	invalid color hex "{hex}"	لون Hex غير صالح "{hex}"
+@msg	invalid player preset JSON: {error}	ملف JSON للإعداد المسبق للمشغّل غير صالح: {error}
+@msg	layer "{layer}" is not on slide "{slide}"	الطبقة "{layer}" ليست على الشريحة "{slide}"
+@msg	layer "{layer}" is not on this slide	الطبقة "{layer}" ليست على هذه الشريحة
+@msg	master "{id}" does not exist	لا توجد شريحة رئيسية بالمعرّف "{id}"
+@msg	missing `{key}`	المعامل `{key}` مفقود
+@msg	no table cell {row},{column}	لا توجد خلية جدول في الموضع {row},{column}
+@msg	no table column {index}	لا يوجد عمود جدول بالرقم {index}
+@msg	no table row {index}	لا يوجد صف جدول بالرقم {index}
+@msg	object "{id}" has text, and the new shape cannot hold text	يحتوي العنصر "{id}" على نص، والشكل الجديد لا يقبل نصاً
+@msg	object "{id}" is not a Lottie object	العنصر "{id}" ليس عنصر Lottie
+@msg	object "{id}" is not a button	العنصر "{id}" ليس زراً
+@msg	object "{id}" is not a hotspot	العنصر "{id}" ليس نقطة تفاعلية
+@msg	object "{id}" is not a marker	العنصر "{id}" ليس علامة
+@msg	object "{id}" is not a path	العنصر "{id}" ليس مساراً
+@msg	object "{id}" is not a progress meter	العنصر "{id}" ليس مقياس تقدم
+@msg	object "{id}" is not a scrolling panel	العنصر "{id}" ليس لوحة تمرير
+@msg	object "{id}" is not a shape	العنصر "{id}" ليس شكلاً
+@msg	object "{id}" is not a shape or a button	العنصر "{id}" ليس شكلاً أو زراً
+@msg	object "{id}" is not a timer	العنصر "{id}" ليس مؤقّتاً
+@msg	object "{id}" is not a web object	العنصر "{id}" ليس عنصر ويب
+@msg	object "{id}" is not an icon	العنصر "{id}" ليس أيقونة
+@msg	object "{id}" is not an image	العنصر "{id}" ليس صورة
+@msg	object "{id}" is not an input	العنصر "{id}" ليس حقل إدخال
+@msg	object "{id}" is not audio or video	العنصر "{id}" ليس صوتاً أو فيديو
+@msg	object "{id}" is not on slide	العنصر "{id}" ليس على الشريحة
+@msg	object "{id}" is not on slide "{slide}"	العنصر "{id}" ليس على الشريحة "{slide}"
+@msg	object "{id}" is not on this slide	العنصر "{id}" ليس على هذه الشريحة
+@msg	palette colour "{id}" does not exist	لا يوجد لون في لوحة الألوان بالمعرّف "{id}"
+@msg	resource "{id}" does not exist	لا يوجد مورد بالمعرّف "{id}"
+@msg	scene "{id}" does not exist	لا يوجد مشهد بالمعرّف "{id}"
+@msg	scrolling panel "{id}" cannot be inside another panel	لا يمكن وضع لوحة التمرير "{id}" داخل لوحة أخرى
+@msg	slide "{id}" does not exist	لا توجد شريحة بالمعرّف "{id}"
+@msg	state "{state}" already exists	الحالة "{state}" موجودة بالفعل
+@msg	state "{state}" is not defined on group "{group}"	الحالة "{state}" غير معرّفة في المجموعة "{group}"
+@msg	state "{state}" not found on object "{id}"	لم يُعثر على الحالة "{state}" في العنصر "{id}"
+@msg	state '{state}' already exists	الحالة '{state}' موجودة بالفعل
+@msg	status "{status}" is not open, fixed, or won't fix	الحالة "{status}" يجب أن تكون open أو fixed أو won't fix
+@msg	text style "{id}" does not exist	لا يوجد نمط نص بالمعرّف "{id}"
+@msg	trigger "{id}" does not exist	لا يوجد محفّز بالمعرّف "{id}"
+@msg	unknown command "{cmd}"	أمر غير معروف "{cmd}"
+@msg	unknown parameter `{key}`	معامل غير معروف `{key}`
+@msg	unknown player string key "{key}"	مفتاح نص غير معروف في المشغّل: "{key}"
+@msg	variable "{name}" already exists	المتغير "{name}" موجود بالفعل
+@msg	variable "{name}" does not exist	لا يوجد متغير باسم "{name}"
+@msg	variable "{name}" is not true/false	المتغير "{name}" ليس من نوع صح/خطأ
+@msg	web URL "{url}" must be an https:// address or iframe embed code	يجب أن يكون رابط الويب "{url}" عنوان https:// أو كود تضمين iframe
+@msg	which must be 'entrance' or 'exit', got "{which}"	يجب أن تكون قيمة which هي 'entrance' أو 'exit'، وليس "{which}"
+@plural	+ {n} more LMS problem|+ {n} more LMS problems	+ {n} مشكلات LMS إضافية|+ {n} مشكلة LMS إضافية|+ {n} من مشكلات LMS الإضافية|+ {n} مشكلات LMS إضافية|+ {n} مشكلة LMS إضافية|+ {n} مشكلة LMS إضافية
+@plural	+ {n} more warning|+ {n} more warnings	+ {n} تحذيرات إضافية|+ {n} تحذير إضافي|+ {n} من التحذيرات الإضافية|+ {n} تحذيرات إضافية|+ {n} تحذيراً إضافياً|+ {n} تحذير إضافي
+@plural	+{n} more|+{n} more	+{n} أخرى|+{n} آخر|+{n} آخران|+{n} أخرى|+{n} آخر|+{n} آخر
+@plural	Add its {n} slide template|Add its {n} slide templates	إضافة {n} قوالب شرائح خاصة بها|إضافة {n} قالب شريحة خاص بها|إضافة {n} من قوالب الشرائح الخاصة بها|إضافة {n} قوالب شرائح خاصة بها|إضافة {n} قالب شريحة خاص بها|إضافة {n} قالب شريحة خاص بها
+@plural	Applied {n} unit.|Applied {n} units.	تم تطبيق {n} وحدات.|تم تطبيق {n} وحدة.|تم تطبيق {n} من الوحدات.|تم تطبيق {n} وحدات.|تم تطبيق {n} وحدة.|تم تطبيق {n} وحدة.
+@plural	Copied {n} object|Copied {n} objects	تم نسخ {n} عناصر|تم نسخ {n} عنصر|تم نسخ {n} من العناصر|تم نسخ {n} عناصر|تم نسخ {n} عنصراً|تم نسخ {n} عنصر
+@plural	Copied {n} slide|Copied {n} slides	تم نسخ {n} شرائح|تم نسخ {n} شريحة|تم نسخ {n} من الشرائح|تم نسخ {n} شرائح|تم نسخ {n} شريحة|تم نسخ {n} شريحة
+@plural	Cut {n} object|Cut {n} objects	تم قص {n} عناصر|تم قص {n} عنصر|تم قص {n} من العناصر|تم قص {n} عناصر|تم قص {n} عنصراً|تم قص {n} عنصر
+@plural	Delete {n} file? This cannot be undone.|Delete {n} files? This cannot be undone.	هل تريد حذف {n} ملفات؟ لا يمكن التراجع عن ذلك.|هل تريد حذف {n} ملف؟ لا يمكن التراجع عن ذلك.|هل تريد حذف {n} من الملفات؟ لا يمكن التراجع عن ذلك.|هل تريد حذف {n} ملفات؟ لا يمكن التراجع عن ذلك.|هل تريد حذف {n} ملفاً؟ لا يمكن التراجع عن ذلك.|هل تريد حذف {n} ملف؟ لا يمكن التراجع عن ذلك.
+@plural	Delete {n} unused master? Masters in use and preserved masters stay.|Delete {n} unused masters? Masters in use and preserved masters stay.	هل تريد حذف {n} شرائح رئيسية غير مستخدمة؟ ستبقى الشرائح الرئيسية المستخدمة والمحفوظة.|هل تريد حذف {n} شريحة رئيسية غير مستخدمة؟ ستبقى الشرائح الرئيسية المستخدمة والمحفوظة.|هل تريد حذف {n} من الشرائح الرئيسية غير المستخدمة؟ ستبقى الشرائح الرئيسية المستخدمة والمحفوظة.|هل تريد حذف {n} شرائح رئيسية غير مستخدمة؟ ستبقى الشرائح الرئيسية المستخدمة والمحفوظة.|هل تريد حذف {n} شريحة رئيسية غير مستخدمة؟ ستبقى الشرائح الرئيسية المستخدمة والمحفوظة.|هل تريد حذف {n} شريحة رئيسية غير مستخدمة؟ ستبقى الشرائح الرئيسية المستخدمة والمحفوظة.
+@plural	Deleted {n} file. File operations are not undoable.|Deleted {n} files. File operations are not undoable.	تم حذف {n} ملفات. لا يمكن التراجع عن عمليات الملفات.|تم حذف {n} ملف. لا يمكن التراجع عن عمليات الملفات.|تم حذف {n} من الملفات. لا يمكن التراجع عن عمليات الملفات.|تم حذف {n} ملفات. لا يمكن التراجع عن عمليات الملفات.|تم حذف {n} ملفاً. لا يمكن التراجع عن عمليات الملفات.|تم حذف {n} ملف. لا يمكن التراجع عن عمليات الملفات.
+@plural	Deleted, with {n} trigger that used it (Undo brings it back)|Deleted, with {n} triggers that used it (Undo brings them back)	تم الحذف، مع {n} محفّزات كانت تستخدمه (التراجع يعيدها)|تم الحذف، مع {n} محفّز كان يستخدمه (التراجع يعيده)|تم الحذف، مع {n} من المحفّزات كانا يستخدمانه (التراجع يعيدهما)|تم الحذف، مع {n} محفّزات كانت تستخدمه (التراجع يعيدها)|تم الحذف، مع {n} محفّزاً كان يستخدمه (التراجع يعيدها)|تم الحذف، مع {n} محفّز كان يستخدمه (التراجع يعيدها)
+@plural	Found {n} cue.|Found {n} cues.	تم العثور على {n} مقاطع.|تم العثور على {n} مقطع.|تم العثور على {n} من المقاطع.|تم العثور على {n} مقاطع.|تم العثور على {n} مقطعاً.|تم العثور على {n} مقطع.
+@plural	Group of {n} object|Group of {n} objects	مجموعة من {n} عناصر|مجموعة من {n} عنصر|مجموعة تضم {n} من العناصر|مجموعة من {n} عناصر|مجموعة من {n} عنصراً|مجموعة من {n} عنصر
+@plural	Imported {n} file.|Imported {n} files.	تم استيراد {n} ملفات.|تم استيراد {n} ملف.|تم استيراد {n} من الملفات.|تم استيراد {n} ملفات.|تم استيراد {n} ملفاً.|تم استيراد {n} ملف.
+@plural	Imported {n} question into the question bank|Imported {n} questions into the question bank	تم استيراد {n} أسئلة إلى بنك الأسئلة|تم استيراد {n} سؤال إلى بنك الأسئلة|تم استيراد {n} من الأسئلة إلى بنك الأسئلة|تم استيراد {n} أسئلة إلى بنك الأسئلة|تم استيراد {n} سؤالاً إلى بنك الأسئلة|تم استيراد {n} سؤال إلى بنك الأسئلة
+@plural	Partial preview ({n} slide)|Partial preview ({n} slides)	معاينة جزئية ({n} شرائح)|معاينة جزئية ({n} شريحة)|معاينة جزئية ({n} من الشرائح)|معاينة جزئية ({n} شرائح)|معاينة جزئية ({n} شريحة)|معاينة جزئية ({n} شريحة)
+@plural	Partial preview — only the selected slide is included.|Partial preview — only the selected slides are included.	معاينة جزئية — لا توجد شرائح محددة.|معاينة جزئية — تشمل الشريحة المحددة فقط.|معاينة جزئية — تشمل الشريحتين المحددتين فقط.|معاينة جزئية — تشمل الشرائح المحددة فقط.|معاينة جزئية — تشمل الشرائح المحددة فقط.|معاينة جزئية — تشمل الشرائح المحددة فقط.
+@plural	Pasted 1 slide; skipped {n} trigger|Pasted 1 slide; skipped {n} triggers	تم لصق شريحة واحدة؛ وتم تخطي {n} محفّزات|تم لصق شريحة واحدة؛ وتم تخطي {n} محفّز|تم لصق شريحة واحدة؛ وتم تخطي {n} من المحفّزات|تم لصق شريحة واحدة؛ وتم تخطي {n} محفّزات|تم لصق شريحة واحدة؛ وتم تخطي {n} محفّزاً|تم لصق شريحة واحدة؛ وتم تخطي {n} محفّز
+@plural	Pasted {n} slide|Pasted {n} slides	تم لصق {n} شرائح|تم لصق {n} شريحة|تم لصق {n} من الشرائح|تم لصق {n} شرائح|تم لصق {n} شريحة|تم لصق {n} شريحة
+@plural	Pasted {slides} slides; skipped {n} trigger|Pasted {slides} slides; skipped {n} triggers	تم لصق {slides} شرائح؛ وتم تخطي {n} محفّزات|تم لصق {slides} شرائح؛ وتم تخطي {n} محفّز|تم لصق {slides} شرائح؛ وتم تخطي {n} من المحفّزات|تم لصق {slides} شرائح؛ وتم تخطي {n} محفّزات|تم لصق {slides} شرائح؛ وتم تخطي {n} محفّزاً|تم لصق {slides} شرائح؛ وتم تخطي {n} محفّز
+@plural	Pasted, but {n} media file could not be copied from the other project|Pasted, but {n} media files could not be copied from the other project	تم اللصق، لكن تعذّر نسخ {n} ملفات وسائط من المشروع الآخر|تم اللصق، لكن تعذّر نسخ {n} ملف وسائط من المشروع الآخر|تم اللصق، لكن تعذّر نسخ {n} من ملفات الوسائط من المشروع الآخر|تم اللصق، لكن تعذّر نسخ {n} ملفات وسائط من المشروع الآخر|تم اللصق، لكن تعذّر نسخ {n} ملف وسائط من المشروع الآخر|تم اللصق، لكن تعذّر نسخ {n} ملف وسائط من المشروع الآخر
+@plural	Pasted; skipped {n} trigger|Pasted; skipped {n} triggers	تم اللصق؛ وتم تخطي {n} محفّزات|تم اللصق؛ وتم تخطي {n} محفّز|تم اللصق؛ وتم تخطي {n} من المحفّزات|تم اللصق؛ وتم تخطي {n} محفّزات|تم اللصق؛ وتم تخطي {n} محفّزاً|تم اللصق؛ وتم تخطي {n} محفّز
+@plural	Replaced {n}.|Replaced {n}.	تم استبدال {n} تطابقات.|تم استبدال {n} تطابق.|تم استبدال {n} من التطابقات.|تم استبدال {n} تطابقات.|تم استبدال {n} تطابقاً.|تم استبدال {n} تطابق.
+@plural	Replay slide|Replay slides	إعادة تشغيل الشرائح|إعادة تشغيل الشريحة|إعادة تشغيل الشريحتين|إعادة تشغيل الشرائح|إعادة تشغيل الشرائح|إعادة تشغيل الشرائح
+@plural	Skipped {n} image that changed or no longer exists.|Skipped {n} images that changed or no longer exist.	تم تخطي {n} صور تغيّرت أو لم تعد موجودة.|تم تخطي {n} صورة تغيّرت أو لم تعد موجودة.|تم تخطي {n} من الصور تغيّرتا أو لم تعودا موجودتين.|تم تخطي {n} صور تغيّرت أو لم تعد موجودة.|تم تخطي {n} صورة تغيّرت أو لم تعد موجودة.|تم تخطي {n} صورة تغيّرت أو لم تعد موجودة.
+@plural	Skipped {n} inside a variable reference.|Skipped {n} inside variable references.	تم تخطي {n} تطابقات داخل مراجع متغيرات.|تم تخطي {n} تطابق داخل مرجع متغير.|تم تخطي {n} من التطابقات داخل مراجع متغيرات.|تم تخطي {n} تطابقات داخل مراجع متغيرات.|تم تخطي {n} تطابقاً داخل مراجع متغيرات.|تم تخطي {n} تطابق داخل مراجع متغيرات.
+@plural	Skipped {n} text that would be left empty, such as a glossary term or a title.|Skipped {n} texts that would be left empty, such as a glossary term or a title.	تم تخطي {n} نصوص كانت ستبقى فارغة، مثل مصطلح في المسرد أو عنوان.|تم تخطي {n} نص كان سيبقى فارغاً، مثل مصطلح في المسرد أو عنوان.|تم تخطي {n} من النصوص كانا سيبقيان فارغين، مثل مصطلح في المسرد أو عنوان.|تم تخطي {n} نصوص كانت ستبقى فارغة، مثل مصطلح في المسرد أو عنوان.|تم تخطي {n} نصاً كان سيبقى فارغاً، مثل مصطلح في المسرد أو عنوان.|تم تخطي {n} نص كان سيبقى فارغاً، مثل مصطلح في المسرد أو عنوان.
+@plural	Theme applied: {n} place changed|Theme applied: {n} places changed	تم تطبيق السمة: تغيّرت {n} مواضع|تم تطبيق السمة: تغيّر {n} موضع|تم تطبيق السمة: تغيّر {n} من المواضع|تم تطبيق السمة: تغيّرت {n} مواضع|تم تطبيق السمة: تغيّر {n} موضعاً|تم تطبيق السمة: تغيّر {n} موضع
+@plural	This course has {n} problem to fix before publishing.|This course has {n} problems to fix before publishing.	تحتوي هذه الدورة على {n} مشكلات يجب حلها قبل النشر.|تحتوي هذه الدورة على {n} مشكلة يجب حلها قبل النشر.|تحتوي هذه الدورة على {n} من المشكلات يجب حلها قبل النشر.|تحتوي هذه الدورة على {n} مشكلات يجب حلها قبل النشر.|تحتوي هذه الدورة على {n} مشكلة يجب حلها قبل النشر.|تحتوي هذه الدورة على {n} مشكلة يجب حلها قبل النشر.
+@plural	Updated {n} image.|Updated {n} images.	تم تحديث {n} صور.|تم تحديث {n} صورة.|تم تحديث {n} من الصور.|تم تحديث {n} صور.|تم تحديث {n} صورة.|تم تحديث {n} صورة.
+@plural	and {n} more|and {n} more	و{n} أخرى|و{n} آخر|و{n} آخران|و{n} أخرى|و{n} آخر|و{n} آخر
+@plural	{n} clipped ({n} objects will extend past an edge)|{n} clipped ({n} objects will extend past an edge)	{n} مقصوصة ({n} عناصر ستمتد خارج الحافة)|{n} مقصوص ({n} عنصر سيمتد خارج الحافة)|{n} مقصوصان ({n} من العناصر سيمتدان خارج الحافة)|{n} مقصوصة ({n} عناصر ستمتد خارج الحافة)|{n} مقصوصاً ({n} عنصراً سيمتد خارج الحافة)|{n} مقصوص ({n} عنصر سيمتد خارج الحافة)
+@plural	{n} cue|{n} cues	{n} مقاطع|{n} مقطع|{n} من المقاطع|{n} مقاطع|{n} مقطعاً|{n} مقطع
+@plural	{n} design is added.|{n} designs are added.	تُضاف {n} تصميمات.|يُضاف {n} تصميم.|يُضاف {n} من التصميمات.|تُضاف {n} تصميمات.|يُضاف {n} تصميماً.|يُضاف {n} تصميم.
+@plural	{n} design is updated.|{n} designs are updated.	تُحدّث {n} تصميمات.|يُحدّث {n} تصميم.|يُحدّث {n} من التصميمات.|تُحدّث {n} تصميمات.|يُحدّث {n} تصميماً.|يُحدّث {n} تصميم.
+@plural	{n} design nothing uses is removed.|{n} designs nothing uses are removed.	تُحذف {n} تصميمات غير مستخدمة.|يُحذف {n} تصميم غير مستخدم.|يُحذف {n} من التصميمات غير المستخدمة.|تُحذف {n} تصميمات غير مستخدمة.|يُحذف {n} تصميماً غير مستخدم.|يُحذف {n} تصميم غير مستخدم.
+@plural	{n} error|{n} errors	{n} أخطاء|{n} خطأ|{n} من الأخطاء|{n} أخطاء|{n} خطأً|{n} خطأ
+@plural	{n} existing {kind} layer|{n} existing {kind} layers	{n} طبقات {kind} حالية|{n} طبقة {kind} حالية|{n} من طبقات {kind} الحالية|{n} طبقات {kind} حالية|{n} طبقة {kind} حالية|{n} طبقة {kind} حالية
+@plural	{n} file|{n} files	{n} ملفات|{n} ملف|{n} من الملفات|{n} ملفات|{n} ملفاً|{n} ملف
+@plural	{n} image has no file yet.|{n} images have no file yet.	{n} صور ليس لها ملف بعد.|{n} صورة ليس لها ملف بعد.|{n} من الصور ليس لهما ملف بعد.|{n} صور ليس لها ملف بعد.|{n} صورة ليس لها ملف بعد.|{n} صورة ليس لها ملف بعد.
+@plural	{n} image|{n} images	{n} صور|{n} صورة|{n} من الصور|{n} صور|{n} صورة|{n} صورة
+@plural	{n} match|{n} matches	{n} تطابقات|{n} تطابق|{n} من التطابقات|{n} تطابقات|{n} تطابقاً|{n} تطابق
+@plural	{n} media file the look does not use|{n} media files the look does not use	{n} ملفات وسائط لا يستخدمها المظهر|{n} ملف وسائط لا يستخدمه المظهر|{n} من ملفات الوسائط لا يستخدمها المظهر|{n} ملفات وسائط لا يستخدمها المظهر|{n} ملف وسائط لا يستخدمه المظهر|{n} ملف وسائط لا يستخدمه المظهر
+@plural	{n} more|{n} more	{n} ملفات أخرى|{n} ملف آخر|{n} من الملفات الأخرى|{n} ملفات أخرى|{n} ملفاً آخر|{n} ملف آخر
+@plural	{n} object has no place in this layout and stayed where it was|{n} objects have no place in this layout and stayed where they were	لا يوجد مكان لـ {n} عناصر في هذا التخطيط وبقيت في مواضعها|لا يوجد مكان لـ {n} عنصر في هذا التخطيط وبقي في موضعه|لا يوجد مكان لـ {n} من العناصر في هذا التخطيط وبقيا في موضعهما|لا يوجد مكان لـ {n} عناصر في هذا التخطيط وبقيت في مواضعها|لا يوجد مكان لـ {n} عنصراً في هذا التخطيط وبقي في موضعه|لا يوجد مكان لـ {n} عنصر في هذا التخطيط وبقي في موضعه
+@plural	{n} object selected|{n} objects selected	تم تحديد {n} عناصر|تم تحديد {n} عنصر|تم تحديد {n} من العناصر|تم تحديد {n} عناصر|تم تحديد {n} عنصراً|تم تحديد {n} عنصر
+@plural	{n} object|{n} objects	{n} عناصر|{n} عنصر|{n} من العناصر|{n} عناصر|{n} عنصراً|{n} عنصر
+@plural	{n} of {total} selected slides does not fit: {reason}|{n} of {total} selected slides do not fit: {reason}	{n} من أصل {total} من الشرائح المحددة لا تناسب التصميم: {reason}|{n} من أصل {total} من الشرائح المحددة لا تناسب التصميم: {reason}|{n} من أصل {total} من الشرائح المحددة لا تناسبان التصميم: {reason}|{n} من أصل {total} من الشرائح المحددة لا تناسب التصميم: {reason}|{n} من أصل {total} من الشرائح المحددة لا تناسب التصميم: {reason}|{n} من أصل {total} من الشرائح المحددة لا تناسب التصميم: {reason}
+@plural	{n} outside ({n} objects will sit outside the slide)|{n} outside ({n} objects will sit outside the slide)	{n} بالخارج ({n} عناصر ستقع خارج الشريحة)|{n} بالخارج ({n} عنصر سيقع خارج الشريحة)|{n} بالخارج ({n} من العناصر سيقعان خارج الشريحة)|{n} بالخارج ({n} عناصر ستقع خارج الشريحة)|{n} بالخارج ({n} عنصراً سيقع خارج الشريحة)|{n} بالخارج ({n} عنصر سيقع خارج الشريحة)
+@plural	{n} picture, this design has room for {room}|{n} pictures, this design has room for {room}	{n} صور، وهذا التصميم يتسع لـ {room}|{n} صورة، وهذا التصميم يتسع لـ {room}|{n} من الصور، وهذا التصميم يتسع لـ {room}|{n} صور، وهذا التصميم يتسع لـ {room}|{n} صورة، وهذا التصميم يتسع لـ {room}|{n} صورة، وهذا التصميم يتسع لـ {room}
+@plural	{n} question|{n} questions	{n} أسئلة|{n} سؤال|{n} من الأسئلة|{n} أسئلة|{n} سؤالاً|{n} سؤال
+@plural	{n} scene|{n} scenes	{n} مشاهد|{n} مشهد|{n} من المشاهد|{n} مشاهد|{n} مشهداً|{n} مشهد
+@plural	{n} slide keeps its layout:|{n} slides keep their layout:	تحتفظ {n} شرائح بتخطيطها:|تحتفظ {n} شريحة بتخطيطها:|تحتفظ {n} من الشرائح بتخطيطها:|تحتفظ {n} شرائح بتخطيطها:|تحتفظ {n} شريحة بتخطيطها:|تحتفظ {n} شريحة بتخطيطها:
+@plural	{n} slide moves to a design of the pack.|{n} slides move to a design of the pack.	تنتقل {n} شرائح إلى تصميم من الحزمة.|تنتقل {n} شريحة إلى تصميم من الحزمة.|تنتقل {n} من الشرائح إلى تصميم من الحزمة.|تنتقل {n} شرائح إلى تصميم من الحزمة.|تنتقل {n} شريحة إلى تصميم من الحزمة.|تنتقل {n} شريحة إلى تصميم من الحزمة.
+@plural	{n} slide template is added.|{n} slide templates are added.	تُضاف {n} قوالب شرائح.|يُضاف {n} قالب شريحة.|يُضاف {n} من قوالب الشرائح.|تُضاف {n} قوالب شرائح.|يُضاف {n} قالب شريحة.|يُضاف {n} قالب شريحة.
+@plural	{n} slide template is updated.|{n} slide templates are updated.	تُحدّث {n} قوالب شرائح.|يُحدّث {n} قالب شريحة.|يُحدّث {n} من قوالب الشرائح.|تُحدّث {n} قوالب شرائح.|يُحدّث {n} قالب شريحة.|يُحدّث {n} قالب شريحة.
+@plural	{n} slide|{n} slides	{n} شرائح|{n} شريحة|{n} من الشرائح|{n} شرائح|{n} شريحة|{n} شريحة
+@plural	{n} state|{n} states	{n} حالات|{n} حالة|{n} من الحالات|{n} حالات|{n} حالة|{n} حالة
+@plural	{n} text box, this design has room for {room}|{n} text boxes, this design has room for {room}	{n} مربعات نص، وهذا التصميم يتسع لـ {room}|{n} مربع نص، وهذا التصميم يتسع لـ {room}|{n} من مربعات النص، وهذا التصميم يتسع لـ {room}|{n} مربعات نص، وهذا التصميم يتسع لـ {room}|{n} مربع نص، وهذا التصميم يتسع لـ {room}|{n} مربع نص، وهذا التصميم يتسع لـ {room}
+@plural	{n} text changes colour so it stays readable.|{n} texts change colour so they stay readable.	يتغيّر لون {n} نصوص لتبقى مقروءة.|يتغيّر لون {n} نص ليبقى مقروءاً.|يتغيّر لون {n} من النصوص ليبقيا مقروءين.|يتغيّر لون {n} نصوص لتبقى مقروءة.|يتغيّر لون {n} نصاً ليبقى مقروءاً.|يتغيّر لون {n} نص ليبقى مقروءاً.
+@plural	{n} trigger|{n} triggers	{n} محفّزات|{n} محفّز|{n} من المحفّزات|{n} محفّزات|{n} محفّزاً|{n} محفّز
+@plural	{n} video, this design has room for {room}|{n} videos, this design has room for {room}	{n} مقاطع فيديو، وهذا التصميم يتسع لـ {room}|{n} فيديو، وهذا التصميم يتسع لـ {room}|{n} من مقاطع الفيديو، وهذا التصميم يتسع لـ {room}|{n} مقاطع فيديو، وهذا التصميم يتسع لـ {room}|{n} فيديو، وهذا التصميم يتسع لـ {room}|{n} فيديو، وهذا التصميم يتسع لـ {room}
+@plural	{n} warning. You can still publish.|{n} warnings. You can still publish.	{n} تحذيرات. لا يزال بإمكانك النشر.|{n} تحذير. لا يزال بإمكانك النشر.|{n} من التحذيرات. لا يزال بإمكانك النشر.|{n} تحذيرات. لا يزال بإمكانك النشر.|{n} تحذيراً. لا يزال بإمكانك النشر.|{n} تحذير. لا يزال بإمكانك النشر.
+@plural	{n} warning|{n} warnings	{n} تحذيرات|{n} تحذير|{n} من التحذيرات|{n} تحذيرات|{n} تحذيراً|{n} تحذير
 colour	Black	أسود
 colour	Blue	أزرق
 colour	Green	أخضر
@@ -4845,26 +5865,41 @@ colour	White	أبيض
 comment status	All	الكل
 comment status	Fixed	تم إصلاحه
 comment status	Open	مفتوح
+comment status	Resolved	تم حله
 comment status	Won't fix	لن يُصلح
-compression	Light	فاتح
-font weight	Black	أسود
+completion status	completed	مكتمل
+completion status	failed	راسب
+completion status	incomplete	غير مكتمل
+completion status	passed	ناجح
+compression	Light	خفيف
+condition join	 and 	 و
+condition join	 or 	 أو 
+font weight	Black	فائق السماكة
 font weight	Bold	غامق
-font weight	Extra Bold	عريض جداً
-font weight	Light	فاتح
+font weight	Extra Bold	غامق جداً
+font weight	ExtraBold	غامق جداً
+font weight	ExtraLight	خفيف جداً
+font weight	Light	خفيف
 font weight	Medium	متوسط
 font weight	Regular	عادي
+font weight	SemiBold	شبه غامق
 font weight	Semibold	شبه غامق
 font weight	Thin	رفيع
+list separator	, 	، 
 noun	Format	التنسيق
 object position	Position	الموضع
 object state	Normal	عادي
 object state	State	الحالة
 pen	Draw	رسم
 people	Characters	الشخصيات
-question bank	Draw	رسم
+question bank	Draw	سحب أسئلة
+sentence separator	 	 ‏
 spacing	Normal	عادي
 theme	Light	فاتح
 timeline	Cue	نقطة توقيت
-verb	Format	التنسيق
+timeline target	slide timeline	الخط الزمني للشريحة
+timeline target	this layer	الخط الزمني لهذه الطبقة
+timeline target	timeline	الخط الزمني
+verb	Format	تنسيق
 verb	Open…	فتح…
-# end-of-catalog 4855
+# end-of-catalog 5890

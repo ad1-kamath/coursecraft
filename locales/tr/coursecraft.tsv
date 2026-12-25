@@ -12,11 +12,30 @@
 # consulted or copied; add entries the same way.
 # Reused rows credited to craft-i18n (Apache-2.0): https://github.com/storytold/craft-i18n
 
+	 and 	 ve 
+	 ms	 ms
+	 or 	 veya 
 	 pt	 pt
+	 pts	 puan
 	 px	 px
+	 s	 sn
+	 {id}	 {id}
+	 {n}	 {n}
+	 {word}	 {word}
+	"{family}" is used by text in this course. Removing it leaves that text in Inter. Remove it anyway?	"{family}" bu kurstaki metinlerde kullanılıyor. Kaldırıldığında bu metinler Inter ile görünür. Yine de kaldırılsın mı?
+	"{t}"	"{t}"
+	# Safety\n## Welcome\n- Keep exits clear\n- Know the alarm sound\n> Point at the nearest exit.\n## Quiz\n? What do you do when the alarm sounds?\n[x] Leave by the nearest exit\n[ ] Wait for an email	# Güvenlik\n## Hoş geldiniz\n- Çıkışları açık tutun\n- Alarm sesini tanıyın\n> En yakın çıkışı gösterin.\n## Sınav\n? Alarm çaldığında ne yaparsınız?\n[x] En yakın çıkıştan çıkın\n[ ] E-posta bekleyin
+	%Course.SlideNumber%	%Course.SlideNumber%
+	%Course.SlideNumber% / %Course.TotalSlides%	%Course.SlideNumber% / %Course.TotalSlides%
+	%name% references are read aloud literally, because speech is made once.	Konuşma tek seferde üretildiği için %ad% referansları olduğu gibi okunur.
+	%{name}%	%{name}%
 	'normal' is a built-in state name	'normal' yerleşik bir durum adıdır
+	(A) (B) (C)	(A) (B) (C)
+	(I) (II) (III)	(I) (II) (III)
 	(No caption at playhead)	(Oynatma imlecinde altyazı yok)
 	(None)	(Yok)
+	(a) (b) (c)	(a) (b) (c)
+	(i) (ii) (iii)	(i) (ii) (iii)
 	(none)	(yok)
 	+ Add	+ Ekle
 	+ Add answer	+ Yanıt ekle
@@ -42,6 +61,12 @@
 	+ New state	+ Yeni durum
 	+ Selected	+ Seçili
 	+ Visited	+ Ziyaret edildi
+	+ {n} more LMS problem	+ {n} LMS sorunu daha
+	+ {n} more LMS problems	+ {n} LMS sorunu daha
+	+ {n} more warning	+ {n} uyarı daha
+	+ {n} more warnings	+ {n} uyarı daha
+	+{percent} %	+%{percent}
+	.docx, .txt or .md	.docx, .txt veya .md
 	0 outside	0 dışarıda
 	0 outside, 0 clipped	0 dışarıda, 0 kesilmiş
 	0 s jumps back immediately	0 sn anında başa döner
@@ -51,15 +76,26 @@
 	1 spoke	1 dilim
 	1 trigger on this layer needs attention	Bu katmandaki 1 tetikleyici kontrol gerektiriyor
 	1 trigger on this slide needs attention	Bu slayttaki 1 tetikleyici kontrol gerektiriyor
+	1 trigger points at objects not on this slide	1 tetikleyici bu slaytta olmayan nesneleri hedefliyor
 	1 trigger selected	1 tetikleyici seçildi
 	1 trigger uses "{name}". Deleting this cue also removes that trigger.	1 tetikleyici "{name}" işaret noktasını kullanıyor. Bu işaret noktasını silmek o tetikleyiciyi de kaldırır.
 	1. Action	1. Eylem
+	10-point star	10 köşeli yıldız
+	100%	%100
+	12-point star	12 köşeli yıldız
+	16-point star	16 köşeli yıldız
 	16:10 Widescreen (1280 × 800)	16:10 Geniş ekran (1280 × 800)
+	16:9	16:9
 	16:9 Full HD (1920 × 1080)	16:9 Full HD (1920 × 1080)
+	16:9 HD (1280 × 720)	16:9 HD (1280 × 720)
+	1:1	1:1
 	1:1 Square (1080 × 1080)	1:1 Kare (1080 × 1080)
+	1x	1x
 	1× (Standard)	1× (Standart)
 	2 attempts	2 deneme
 	2. When	2. Ne zaman
+	24-point star	24 köşeli yıldız
+	25%	%25
 	2× (High — default)	2× (Yüksek — varsayılan)
 	3 attempts	3 deneme
 	3-D Rotation	3B Döndürme
@@ -72,17 +108,30 @@
 	3-D tilt	3B eğme
 	3-D turn	3B çevirme
 	3. Conditions (optional)	3. Koşullar (isteğe bağlı)
+	32-point star	32 köşeli yıldız
 	360° Image	360° Resim
 	360° images	360° resimler
+	4-point star	4 köşeli yıldız
+	4:3	4:3
 	4:3 Classic (1024 × 768)	4:3 Klasik (1024 × 768)
 	4:3 Standard (960 × 720)	4:3 Standart (960 × 720)
 	4× (Ultra)	4× (Ultra)
 	5 attempts	5 deneme
+	5-point star	5 köşeli yıldız
+	50%	%50
+	6-point star	6 köşeli yıldız
+	7-point star	7 köşeli yıldız
+	75%	%75
+	8-point star	8 köşeli yıldız
 	9:16 Portrait (1080 × 1920)	9:16 Dikey (1080 × 1920)
 	A PNG or SVG picture, drawn at most 64×64 over the slide. Over a clickable object the hand cursor still shows, unless this slide's cursor is Hidden.	Slayt üzerinde en fazla 64×64 boyutunda çizilen bir PNG veya SVG resim. Tıklanabilir bir nesnenin üzerinde, bu slaytın imleci Gizli değilse el imleci görünmeye devam eder.
 	A SCORM import is already running.	Zaten çalışan bir SCORM içe aktarma işlemi var.
+	A balanced Whisper size; rough word times that the helper then sharpens.	Dengeli bir Whisper boyutu; kaba sözcük zamanlamaları verir, yardımcı bunlara ince ayar yapar.
 	A bar or ring bound to a variable.	Bir değişkene bağlı çubuk veya halka.
+	A bold technical look: near black, one vivid accent, thick bars and square corners.	Güçlü bir teknik görünüm: siyaha yakın ton, tek bir canlı vurgu rengi, kalın çubuklar ve keskin köşeler.
 	A built-in look for the whole table. It replaces the cells' own fills and borders.	Tüm tablo için yerleşik bir görünüm. Hücrelerin kendi dolgularını ve kenarlıklarını değiştirir.
+	A calm corporate look: deep blue green, a slim side rail and quiet panels.	Sakin bir kurumsal görünüm: koyu mavi-yeşil, ince yan şerit ve sade paneller.
+	A calm look for long courses. 	Uzun kurslar için sakin bir görünüm. 
 	A calm look for short courses.	Kısa kurslar için sakin bir görünüm.
 	A click trigger on a video turns off its built-in click-to-pause. Use Play/pause media to keep it.	Bir videodaki tıklama tetikleyicisi, yerleşik tıklayıp duraklatma özelliğini kapatır. Bunu korumak için Medyayı oynat/duraklat eylemini kullanın.
 	A countdown that fires triggers.	Tetikleyicileri çalıştıran bir geri sayım.
@@ -99,6 +148,8 @@
 	A draw slide has no question.	Soru çekimi slaytının sorusu yoktur.
 	A failed quiz shows as failed, even after the course was completed.	Kurs tamamlandıktan sonra bile başarısız bir sınav başarısız olarak görünür.
 	A file is kept as it is when re-encoding would not make it smaller. Resources are never re-encoded.	Yeniden kodlama dosyayı küçültmeyecekse dosya olduğu gibi korunur. Kaynaklar asla yeniden kodlanmaz.
+	A free, natural-sounding voice that runs on this computer, with no account and no internet once downloaded. It makes audio slower than real time.	Bu bilgisayarda çalışan, indirildikten sonra hesap ve internet gerektirmeyen ücretsiz, doğal bir ses. Sesi gerçek zamandan daha yavaş üretir.
+	A friendly look: cream pages, soft rounded shapes and two warm accents.	Samimi bir görünüm: krem sayfalar, yumuşak yuvarlatılmış şekiller ve iki sıcak vurgu rengi.
 	A labelled dot with a short note.	Kısa notlu etiketli bir nokta.
 	A lightbox cannot show the slide it is on	Bir açılır pencere kendi bulunduğu slaytı gösteremez
 	A linked spotlight's holes follow its objects	Bağlı bir spot ışığının boşlukları nesnelerini takip eder
@@ -111,10 +162,12 @@
 	A panel for long content.	Uzun içerikler için bir panel.
 	A picture area paired with a text column.	Bir metin sütunuyla eşleştirilmiş resim alanı.
 	A picture is not shown for an answer drawn by an object on the slide. Reset the layout to add one.	Slayttaki bir nesne ile gösterilen bir yanıt için resim gösterilmez. Eklemek için düzeni sıfırlayın.
+	A playful look: triangles and slanted fields in three bright colours on white.	Eğlenceli bir görünüm: beyaz üzerinde üç parlak renkte üçgenler ve eğik alanlar.
 	A pre-styled multiple-choice question slide.	Önceden biçimlendirilmiş çoktan seçmeli soru slaytı.
 	A random number	Rastgele bir sayı
 	A short course with tabs, a hotspot and a quiz	Sekmeler, bir etkin alan ve bir sınav içeren kısa bir kurs
 	A slide design points to a missing slide master.	Bir slayt tasarımı eksik bir ana slayta işaret ediyor.
+	A sober, compact look for compliance courses: ruled lines and one quiet accent.	Uyum kursları için sade ve derli toplu bir görünüm: satır çizgileri ve tek bir sakin vurgu rengi.
 	A spotlight has no emphasis effects	Spot ışığında vurgu efekti yoktur
 	A spotlight plays only Appear, Fade, Grow and Shrink	Spot ışığı yalnızca Görün, Solma, Büyüt ve Küçült efektlerini oynatır
 	A standalone spotlight uses Change Shape	Bağımsız bir spot ışığında Şekli Değiştir kullanılır
@@ -127,20 +180,29 @@
 	A vector graphic is moved and resized by its frame	Vektör grafik çerçevesinden taşınır ve yeniden boyutlandırılır
 	A whole number, both ends included, picked each time the trigger runs	Tetikleyici her çalıştığında seçilen, iki uç dahil bir tam sayı
 	A wrong answer: it is right only when it stays off every target	Yanlış yanıt: yalnızca tüm hedeflerin dışında kaldığında doğrudur
+	A) B) C)	A) B) C)
+	A. B. C.	A. B. C.
 	AAC (M4A)	AAC (M4A)
+	AI	AI
 	AI Audio	AI Ses
 	AI Chat	AI Sohbeti
 	AI Panel	AI Paneli
 	AI Settings…	AI Ayarları…
 	AI agent connection is desktop-only	AI ajanı bağlantısı yalnızca masaüstünde kullanılabilir
 	AI features	AI özellikleri
+	AI isn't set up yet. CourseCraft can chat with an AI assistant once an AI is set up in AI settings.	AI henüz ayarlanmadı. AI ayarlarında bir AI yapılandırdığınızda CourseCraft bir AI asistanıyla sohbet edebilir.
+	AI isn't set up yet. CourseCraft can suggest alt text once an AI is set up in AI settings.	AI henüz ayarlanmadı. AI ayarlarında bir AI yapılandırdığınızda CourseCraft alternatif metin önerebilir.
+	AI isn't set up yet. CourseCraft can translate this course once an AI is set up in AI settings.	AI henüz ayarlanmadı. AI ayarlarında bir AI yapılandırdığınızda CourseCraft bu kursu çevirebilir.
+	AI isn't set up yet. CourseCraft can turn a document into a course once an AI is set up in AI settings.	AI henüz ayarlanmadı. AI ayarlarında bir AI yapılandırdığınızda CourseCraft bir belgeyi kursa dönüştürebilir.
 	AI media generation	AI medya üretimi
 	AI provider	AI sağlayıcısı
+	AI settings	AI ayarları
 	AI settings…	AI ayarları…
 	AI sound effects and music	AI ses efektleri ve müzik
 	API key	API anahtarı
 	AV1 (MP4)	AV1 (MP4)
 	AV1 files are small but slow to encode	AV1 dosyaları küçüktür ancak kodlaması yavaştır
+	Aa	Aa
 	About	Hakkında
 	About CourseCraft	CourseCraft Hakkında
 	About how many slides	Yaklaşık kaç slayt
@@ -165,6 +227,7 @@
 	Accordion	Akordeon
 	Act as one button	Tek düğme gibi davran
 	Action	Eylem
+	Action Buttons	Eylem Düğmeleri
 	Actions	Eylemler
 	Activity ID base	Etkinlik kimliği tabanı
 	Add	Ekle
@@ -186,6 +249,7 @@
 	Add a fill to see the glow.	Parıltıyı görmek için bir dolgu ekleyin.
 	Add a fill to see the shadow.	Gölgeyi görmek için bir dolgu ekleyin.
 	Add a layer to the current slide.	Geçerli slayta bir katman ekleyin.
+	Add a layout under the selected master: it draws on top of the master and holds its own placeholders.	Seçili ana slaytın altına bir düzen ekleyin: ana slaytın üzerinde görünür ve kendi yer tutucularını içerir.
 	Add a new, empty slide master.	Yeni, boş bir ana slayt ekleyin.
 	Add a picture or a video to the question slide	Soru slaytına bir resim veya video ekleyin
 	Add a picture or an audio clip to this feedback layer	Bu geri bildirim katmanına bir resim veya ses klibi ekleyin
@@ -224,6 +288,7 @@
 	Add guide	Kılavuz ekle
 	Add horizontal guide	Yatay kılavuz ekle
 	Add hotspot region	Etkin alan bölgesi ekle
+	Add its {n} slide template	{n} slayt şablonunu ekle
 	Add its {n} slide templates	{n} slayt şablonunu ekle
 	Add layer	Katman ekle
 	Add match pair	Eşleştirme çifti ekle
@@ -266,15 +331,20 @@
 	Added {n} states from pictures.	Resimlerden {n} durum eklendi.
 	Added {n} states from pictures. Skipped 1 file (reached the {max} state limit).	Resimlerden {n} durum eklendi. 1 dosya atlandı ({max} durum sınırına ulaşıldı).
 	Added {n} states from pictures. Skipped {skipped} files (reached the {max} state limit).	Resimlerden {n} durum eklendi. {skipped} dosya atlandı ({max} durum sınırına ulaşıldı).
+	Added {slides} in {scenes}	{slides} eklendi ({scenes})
 	Added “{src}”. File operations are not undoable.	“{src}” eklendi. Dosya işlemleri geri alınamaz.
 	Added “{src}”. {note} File operations are not undoable.	“{src}” eklendi. {note} Dosya işlemleri geri alınamaz.
+	Adds left/right margins.	Sol/sağ kenar boşlukları ekler.
+	Adds top/bottom margins.	Üst/alt kenar boşlukları ekler.
 	Add…	Ekle…
 	Adjust	Ayarla
 	Adjust the horizontal spacing between characters.	Karakterler arasındaki yatay aralığı ayarlayın.
 	Adjust the vertical spacing between lines in a paragraph.	Bir paragraftaki satırlar arasındaki dikey aralığı ayarlayın.
 	Advanced	Gelişmiş
 	After	Sonra
+	Agent	Agent
 	Agents	Ajanlar
+	Alert	Uyarı
 	Align	Hizala
 	Align Bottom	Alta Hizala
 	Align Icon	Simgeyi Hizala
@@ -302,7 +372,9 @@
 	Align to slide notes	Slayt notlarına hizala
 	Align to slide text	Slayt metnine hizala
 	Align top	Üste hizala
+	Aligning an exact script gives about 27-41 ms median word-onset error on test narrations.	Tam bir metni hizalamak test seslendirmelerinde yaklaşık 27-41 ms medyan sözcük başlangıcı hatası verir.
 	Alignment	Hizalama
+	Aligns known words to the audio; downloaded automatically with a Whisper model.	Bilinen sözcükleri sesle hizalar; bir Whisper modeliyle birlikte otomatik indirilir.
 	All	Tümü
 	All Borders	Tüm Kenarlıklar
 	All answer choices must have text.	Tüm yanıt seçeneklerinde metin olmalıdır.
@@ -354,11 +426,13 @@
 	Alt	Alt metin
 	Alt + Drag	Alt + Sürükle
 	Alt text	Alternatif metin
+	Alternate process	Alternatif işlem
 	Always	Her zaman
 	Always on for a dialog layer	İletişim penceresi katmanı için her zaman açık
 	Always shows the object for the whole slide	Nesneyi tüm slayt boyunca her zaman gösterir
 	Amber	Kehribar
 	An API endpoint	Bir API uç noktası
+	An editorial look: serif headings, warm paper, fine rules and wide margins.	Editoryal bir görünüm: tırnaklı başlıklar, sıcak kâğıt tonu, ince çizgiler ve geniş kenar boşlukları.
 	An empty slide with no placeholders.	Yer tutucusu olmayan boş bir slayt.
 	An object inside a scrolling panel cannot be linked	Kaydırma paneli içindeki bir nesne bağlanamaz
 	Angle	Açı
@@ -409,6 +483,8 @@
 	Apply to Existing Questions	Mevcut Sorulara Uygula
 	Apply to existing questions	Mevcut sorulara uygula
 	Apply transition to all slides	Geçişi tüm slaytlara uygula
+	Apply {count}	Uygula ({count})
+	Arc	Yay
 	Around	Çevrede
 	Arrange	Yerleştir
 	Arrange and Align	Yerleştir ve Hizala
@@ -416,6 +492,8 @@
 	Arrange/	Yerleştir/
 	Arrow	Ok
 	Arrows	Oklar
+	Artwork part {n}, drawn for this pack	Bu paket için çizilen görsel parçası {n}
+	As one object	Tek nesne olarak
 	As:	Biçim:
 	Ask a question or draft ideas for your slide.	Slaytınız için soru sorun veya fikir taslakları oluşturun.
 	Ask about your course…	Kursunuz hakkında soru sorun…
@@ -424,6 +502,7 @@
 	Assess	Değerlendir
 	Assign (=)	Ata (=)
 	Assistant	Asistan
+	At	Zaman
 	At least	En az
 	At least one answer is required	En az bir yanıt gerekir
 	At least one choice is required	En az bir seçenek gerekir
@@ -444,6 +523,7 @@
 	Audio Options	Ses Seçenekleri
 	Audio Tools	Ses Araçları
 	Audio Volume	Ses Düzeyi
+	Audio and Video	Ses ve Video
 	Audio clip…	Ses klibi…
 	Audio editor	Ses düzenleyici
 	Audio edits saved	Ses düzenlemeleri kaydedildi
@@ -452,6 +532,7 @@
 	Audio file not found in the media library	Ses dosyası medya kütüphanesinde bulunamadı
 	Audio file not found in the media library.	Ses dosyası medya kütüphanesinde bulunamadı.
 	Audio from File…	Dosyadan Ses…
+	Audio is ready ({size} KB).	Ses hazır ({size} KB).
 	Audio only	Yalnızca ses
 	Audio options…	Ses seçenekleri…
 	Audio…	Ses…
@@ -475,7 +556,10 @@
 	Autostart	Otomatik başlat
 	Available in the desktop app	Masaüstü uygulamasında kullanılabilir
 	Awards a printable completion certificate.	Yazdırılabilir bir tamamlama sertifikası verir.
+	B	K
+	BRIDGE-WARNING	BRIDGE-WARNING
 	Back	Geri
+	Back action button	Geri eylem düğmesi
 	Back to course	Kursa dön
 	Back to the slide canvas	Slayt kanvasına dön
 	Back to the slide canvas.	Slayt kanvasına geri dönün.
@@ -498,10 +582,17 @@
 	Base layer objects	Temel katman nesneleri
 	Base slide	Temel slayt
 	Basic	Temel
+	Basic Shapes	Temel Şekiller
+	Basic mock-xapi-token	Basic mock-xapi-token
+	Batch {number} of {total}	Grup {number} / {total}
 	Becomes a {kind} question.	Bir {kind} sorusuna dönüşür.
 	Before	Önce
 	Begin	Başla
+	Beginning action button	Başlangıç eylem düğmesi
 	Behaviour	Davranış
+	Bent arrow	Kıvrık ok
+	Bent line callout	Kıvrık çizgili açıklama balonu
+	Bent-up arrow	Yukarı kıvrık ok
 	Berry	Böğürtlen
 	Best for drafts. For published courses use a voice you have rights to.	Taslaklar için uygundur. Yayınlanan kurslar için kullanım hakkınız olan bir ses kullanın.
 	Between	Arasında
@@ -512,9 +603,12 @@
 	Black circle	Siyah daire
 	Black star	Siyah yıldız
 	Blank	Boş
+	Blank action button	Boş eylem düğmesi
 	Blank {n}: {word}	Boşluk {n}: {word}
 	Blinds	Panjur
 	Blink	Yanıp sön
+	Block Arrows	Blok Oklar
+	Block arc	Kalın yay
 	Block clicks on the base layer	Temel katmandaki tıklamaları engelle
 	Blue	Mavi
 	Blur	Bulanıklaştırma
@@ -523,6 +617,7 @@
 	Body text	Gövde metni
 	Body text sample	Gövde metni örneği
 	Bold	Kalın
+	Book	Kitap
 	Boolean	Mantıksal
 	Border diagram	Kenarlık şeması
 	Borders	Kenarlıklar
@@ -530,10 +625,14 @@
 	Bottom Border	Alt Kenarlık
 	Bottom left	Sol alt
 	Bottom right	Sağ alt
+	Bounce	Zıplamalı
 	Bounce in	Zıplayarak gir
 	Bounce out	Zıplayarak çık
+	Box	Kutu
 	Box colour	Kutu rengi
 	Box opacity	Kutu opaklığı
+	Brace pair	Süslü parantez çifti
+	Bracket pair	Köşeli parantez çifti
 	Branching Scenario	Dallanan Senaryo
 	Break the selected group back into individual objects.	Seçili grubu yeniden tek tek nesnelere ayırın.
 	Bright Green	Parlak Yeşil
@@ -574,17 +673,24 @@
 	Button text style is shared by all states	Düğme metin stili tüm durumlar tarafından paylaşılır
 	Buttons with the same set name act as radio buttons: choosing one deselects the others.	Aynı küme adına sahip düğmeler seçenek düğmesi gibi davranır: birini seçmek diğerlerinin seçimini kaldırır.
 	By choice	Seçeneğe göre
+	By letter	Harfe göre
+	By paragraph	Paragrafa göre
 	By question	Soruya göre
 	By slide	Slayta göre
 	By {author}	Yazar: {author}
 	Bézier	Bézier
+	C	C
 	CC	CC
+	CC BY 4.0	CC BY 4.0
 	CLI agents are only available in the desktop app.	CLI ajanları yalnızca masaüstü uygulamasında kullanılabilir.
+	CSV	CSV
+	Callouts	Açıklama Balonları
 	Camera	Kamera
 	Camera Zoom	Kamera Yakınlaştırma
 	Camera access was denied. Allow camera access in your system settings and try again.	Kamera erişimi reddedildi. Sistem ayarlarınızdan kamera erişimine izin verin ve tekrar deneyin.
 	Camera error: {msg}	Kamera hatası: {msg}
 	Camera stream error: {msg}	Kamera akışı hatası: {msg}
+	Can	Silindir
 	Can't cut the only slide	Tek kalan slayt kesilemez
 	Cancel	İptal
 	Cancel download	İndirmeyi iptal et
@@ -646,6 +752,7 @@
 	Change the capitalisation of the selected text.	Seçili metnin büyük/küçük harf biçimini değiştirin.
 	Change the colour of the button icon.	Düğme simgesinin rengini değiştirin.
 	Change the colour of the dimmed veil around the spotlight.	Spot ışığının etrafındaki karartma perdesinin rengini değiştirin.
+	Change the colour of the selected text.	Seçili metnin rengini değiştirin.
 	Change the cutout shape of a standalone spotlight.	Bağımsız bir spot ışığının kesim şeklini değiştirin.
 	Change the order first	Önce sırayı değiştirin
 	Change the reading and flow direction of the text.	Metnin okuma ve akış yönünü değiştirin.
@@ -664,6 +771,7 @@
 	Chat only — this panel never edits your course. Use Connect an AI Agent… for automated edits.	Yalnızca sohbet — bu panel kursunuzu asla düzenlemez. Otomatik düzenlemeler için Bir AI Ajanı Bağla… seçeneğini kullanın.
 	Check "Include technical details" above to preview or share them	Önizlemek veya paylaşmak için yukarıdaki "Teknik ayrıntıları dahil et" seçeneğini işaretleyin
 	Check Course	Kursu Denetle
+	Check circle	Onay dairesi
 	Check contrast	Kontrastı denetle
 	Check course	Kursu denetle
 	Check for Updates	Güncellemeleri Denetle
@@ -673,6 +781,12 @@
 	Check spelling	Yazım denetimi yap
 	Check spelling as you type	Yazarken yazımı denetle
 	Check spelling…	Yazım denetimi…
+	Check that alt text and descriptions say what matters on each slide.	Alternatif metin ve açıklamaların her slayttaki önemli bilgileri aktardığını kontrol edin.
+	Check that captions are accurate and include important sounds.	Altyazıların doğru olduğunu ve önemli sesleri içerdiğini kontrol edin.
+	Check that instructions do not rely on shape or position alone.	Yönergelerin yalnızca şekil veya konuma dayanmadığını kontrol edin.
+	Check that nothing relies on colour alone.	Hiçbir öğenin yalnızca renge dayanmadığını kontrol edin.
+	Check that the reading order makes sense when the slide is read aloud.	Slayt sesli okunduğunda okuma sırasının anlamlı olduğunu kontrol edin.
+	Check that timed content can be paused or extended.	Süreli içeriğin duraklatılabildiğini veya süresinin uzatılabildiğini kontrol edin.
 	Check the CLI	CLI'yı denetle
 	Check the correct answer: this question type is experimental.	Doğru yanıtı kontrol edin: bu soru türü deneyseldir.
 	Check the spelling of the whole course.	Tüm kursun yazım denetimini yapın.
@@ -685,6 +799,7 @@
 	Checking for updates…	Güncellemeler denetleniyor…
 	Checking…	Denetleniyor…
 	Checks GitHub each time CourseCraft starts. No personal data is sent.	CourseCraft her başladığında GitHub'ı denetler. Hiçbir kişisel veri gönderilmez.
+	Chevron	Şerit ok
 	Chiselled	Yontulmuş
 	Choice	Seçenek
 	Choice text	Seçenek metni
@@ -695,7 +810,9 @@
 	Choose PDF file…	PDF dosyası seç…
 	Choose a .ccraft or course.json file to open.	Açmak için bir .ccraft veya course.json dosyası seçin.
 	Choose a file…	Dosya seç…
+	Choose a font family for the selected text.	Seçili metin için bir yazı tipi ailesi seçin.
 	Choose a hotspot image.	Bir etkin alan resmi seçin.
+	Choose a model.	Bir model seçin.
 	Choose a picture file and add it to the project	Bir resim dosyası seçip projeye ekleyin
 	Choose a shape	Bir şekil seçin
 	Choose a slide…	Bir slayt seçin…
@@ -713,6 +830,7 @@
 	Choose or create heading and body font pairs for this theme.	Bu tema için başlık ve gövde yazı tipi çiftleri seçin veya oluşturun.
 	Choose or customise the colour palette for this theme.	Bu tema için renk paletini seçin veya özelleştirin.
 	Choose or customise the theme colour palette.	Tema renk paletini seçin veya özelleştirin.
+	Choose or customise the theme font pair.	Tema yazı tipi çiftini seçin veya özelleştirin.
 	Choose publish compression for this clip, or follow the course setting.	Bu klip için yayınlama sıkıştırmasını seçin veya kurs ayarını izleyin.
 	Choose start page	Başlangıç sayfası seç
 	Choose the direction or variant for the entrance animation.	Giriş animasyonu için yönü veya çeşidi seçin.
@@ -732,12 +850,15 @@
 	Choose whether the video plays automatically or when clicked.	Videonun otomatik olarak mı yoksa tıklandığında mı oynatılacağını seçin.
 	Choose which results slide scores this question.	Bu soruyu hangi sonuç slaytının puanlayacağını seçin.
 	Choose…	Seç…
+	Chord	Kiriş
 	Chrome mode	Arayüz modu
 	Circle	Daire
+	Circular arrow	Dairesel ok
 	Classic	Klasik
 	Claude Code	Claude Code
 	Claude Code (your Claude plan)	Claude Code (Claude planınız)
 	Claude Code on this computer, which sends it to Anthropic under your plan	Bu bilgisayardaki Claude Code, planınız kapsamında Anthropic'e gönderir
+	Claude Desktop	Claude Desktop
 	Clear	Temizle
 	Clear Formatting	Biçimlendirmeyi Temizle
 	Clear filter	Filtreyi temizle
@@ -747,6 +868,7 @@
 	Click a cell to edit its text and fill	Metnini ve dolgusunu düzenlemek için bir hücreye tıklayın
 	Click an object to copy the animations onto it (Esc to cancel)	Animasyonları kopyalamak için bir nesneye tıklayın (iptal için Esc)
 	Click an object to copy the format onto it (Esc to cancel)	Biçimi kopyalamak için bir nesneye tıklayın (iptal için Esc)
+	Click for the default size, or drag to draw {tool}	Varsayılan boyut için tıklayın veya {tool} çizmek için sürükleyin
 	Click objects to copy the animations onto them (Esc to cancel)	Animasyonları kopyalamak için nesnelere tıklayın (iptal için Esc)
 	Click objects to copy the format onto them (Esc to cancel)	Biçimi kopyalamak için nesnelere tıklayın (iptal için Esc)
 	Click on the slide to add a single-line label, or drag to draw a fixed-width text box.	Tek satırlık etiket eklemek için slayta tıklayın veya sabit genişlikte metin kutusu çizmek için sürükleyin.
@@ -769,12 +891,14 @@
 	Clipboard	Pano
 	Clipboard is too large to paste	Pano yapıştırılamayacak kadar büyük
 	Clipboard text	Pano metni
+	Clock	Saat
 	Close	Kapat
 	Close (Esc)	Kapat (Esc)
 	Close Feedback Layouts	Geri Bildirim Düzenlerini Kapat
 	Close Master View	Ana Slayt Görünümünü Kapat
 	Close and reopen	Kapat ve yeniden aç
 	Close feedback layouts	Geri bildirim düzenlerini kapat
+	Close in	İçe kapanma
 	Close is desktop-only, and needs an open course	Kapat yalnızca masaüstünde kullanılabilir ve açık bir kurs gerektirir
 	Close lightbox	Açılır pencereyi kapat
 	Close popup	Açılır pencereyi kapat
@@ -789,12 +913,16 @@
 	Closed Captions	Altyazılar
 	Closed captions	Altyazılar
 	Closing	Kapanış
+	Cloud	Bulut
+	Cloud callout	Bulut açıklama balonu
 	Cmd	Cmd
 	Code	Kod
 	Codec	Kodek
 	Codex	Codex
 	Codex (your ChatGPT plan)	Codex (ChatGPT planınız)
 	Codex on this computer, which sends it to OpenAI under your plan	Bu bilgisayardaki Codex, planınız kapsamında OpenAI'ye gönderir
+	Cohere Transcribe 2	Cohere Transcribe 2
+	Cohere Transcribe 2 Nano	Cohere Transcribe 2 Nano
 	Collapse All	Tümünü Daralt
 	Collapse Properties panel	Özellikler panelini daralt
 	Collapse Scenes panel	Sahneler panelini daralt
@@ -805,6 +933,7 @@
 	Collapse scene	Sahneyi daralt
 	Collapse section	Bölümü daralt
 	Collapse weights for {family}	{family} kalınlıklarını daralt
+	Collate	Harmanla
 	Color	Renk
 	Colour	Renk
 	Colour pulse	Renk nabzı
@@ -833,9 +962,11 @@
 	Commercial use: Check Microsoft's terms before publishing	Ticari kullanım: Yayınlamadan önce Microsoft'un koşullarını kontrol edin
 	Commercial use: Depends on your ElevenLabs plan	Ticari kullanım: ElevenLabs planınıza bağlıdır
 	Commercial use: Depends on your provider's terms	Ticari kullanım: Sağlayıcınızın koşullarına bağlıdır
+	Commercial use: No — Apple allows system voices for personal, non-commercial use only	Ticari kullanım: Hayır — Apple sistem seslerine yalnızca kişisel, ticari olmayan kullanım için izin verir
 	Commercial use: Yes	Ticari kullanım: Evet
 	Common	Yaygın
 	Common languages	Yaygın diller
+	Communication	İletişim
 	Community	Topluluk
 	Compare	Karşılaştır
 	Compare variable	Değişkeni karşılaştır
@@ -843,9 +974,11 @@
 	Complete a sentence by filling blanks from a word bank.	Sözcük bankasından boşlukları doldurarak cümleyi tamamlayın.
 	Complete course	Kursu tamamla
 	Complete course and Submit results triggers always report to the LMS.	Kursu tamamla ve Sonuçları gönder tetikleyicileri her zaman LMS'ye bildirir.
+	Complete course with status {status}	Kursu "{status}" durumuyla tamamla
 	Completed	Tamamlandı
 	Completed / Failed	Tamamlandı / Başarısız
 	Completed / Incomplete	Tamamlandı / Tamamlanmadı
+	CompletedOrPassed	CompletedOrPassed
 	Completion	Tamamlama
 	Completion triggers are always active	Tamamlama tetikleyicileri her zaman etkindir
 	Compression	Sıkıştırma
@@ -853,10 +986,15 @@
 	Configure AI in Settings first	Önce Ayarlar'dan AI yapılandırmasını yapın
 	Configure an AI provider or local agent connection.	Bir AI sağlayıcısı veya yerel ajan bağlantısı yapılandırın.
 	Configure playback and volume settings for the selected audio.	Seçili ses için oynatma ve ses düzeyi ayarlarını yapılandırın.
+	Confirm	Onayla
 	Connect	Bağlan
 	Connect an AI Agent…	Bir AI Ajanı Bağla…
 	Connect an AI agent…	Bir AI ajanı bağla…
+	Connected	Bağlı
+	Connected to {host}.	{host} adresine bağlandı.
 	Connected.	Bağlandı.
+	Connected. Restart Claude Desktop to pick it up.	Bağlandı. Algılaması için Claude Desktop uygulamasını yeniden başlatın.
+	Connected. Restart Cursor to pick it up.	Bağlandı. Algılaması için Cursor uygulamasını yeniden başlatın.
 	Connector	Bağlayıcı
 	Content	İçerik
 	Content height	İçerik yüksekliği
@@ -870,10 +1008,13 @@
 	Convert to custom question	Özel soruya dönüştür
 	Copied	Kopyalandı
 	Copied 1 trigger	1 tetikleyici kopyalandı
+	Copied layer	Katman kopyalandı
 	Copied system info	Sistem bilgileri kopyalandı
 	Copied system info. The emulation check is still running: click again in a moment.	Sistem bilgileri kopyalandı. Emülasyon denetimi hâlâ çalışıyor: birazdan tekrar tıklayın.
 	Copied {count} triggers	{count} tetikleyici kopyalandı
+	Copied {n} layers	{n} katman kopyalandı
 	Copied {n} triggers	{n} tetikleyici kopyalandı
+	Copied {objects}; skipped {skipped}	{objects} kopyalandı; {skipped} atlandı
 	Copy	Kopyala
 	Copy %reference% for text	Metin için %referans% kopyala
 	Copy System Info	Sistem Bilgilerini Kopyala
@@ -894,6 +1035,7 @@
 	Copy the selected slides to the clipboard.	Seçili slaytları panoya kopyalayın.
 	Copy to clipboard	Panoya kopyala
 	Copyright	Telif hakkı
+	Corner	Köşe
 	Corner Left	Sol Köşe
 	Corner Right	Sağ Köşe
 	Corner brackets	Köşe parantezleri
@@ -930,12 +1072,17 @@
 	Could not sync to narration.	Seslendirmeye eşitlenemedi.
 	Could not update the selected text.	Seçili metin güncellenemedi.
 	Couldn't add the audio. Nothing was changed.	Ses eklenemedi. Hiçbir değişiklik yapılmadı.
+	Couldn't build the package: {other}	Paket oluşturulamadı: {other}
+	Couldn't create the zip file: {e}	Zip dosyası oluşturulamadı: {e}
+	Couldn't download {file_name}: {err}	{file_name} indirilemedi: {err}
 	Couldn't download {name}: {error}	{name} indirilemedi: {error}
 	Couldn't find the media file '{src}' used by object {object}. It may have been moved or deleted.	{object} nesnesinin kullandığı '{src}' medya dosyası bulunamadı. Taşınmış veya silinmiş olabilir.
 	Couldn't import player settings	Oynatıcı ayarları içe aktarılamadı
 	Couldn't insert the web object.	Web nesnesi eklenemedi.
 	Couldn't keep a version of this file	Bu dosyanın bir sürümü saklanamadı
+	Couldn't open {name}: {err}	{name} açılamadı: {err}
 	Couldn't paste the image	Resim yapıştırılamadı
+	Couldn't prepare the course for publishing: {e}	Kurs yayınlanmaya hazırlanamadı: {e}
 	Couldn't read {failed}: {list} and {more} more.	{failed} okunamadı: {list} ve {more} dosya daha.
 	Couldn't read {failed}: {list}.	{failed} okunamadı: {list}.
 	Couldn't read {name} to replace {src}: {error}	{src} yerine geçecek {name} okunamadı: {error}
@@ -943,9 +1090,11 @@
 	Couldn't read {name}: {error}. Skipped 1 file (reached the {max} state limit).	{name} okunamadı: {error}. 1 dosya atlandı ({max} durum sınırına ulaşıldı).
 	Couldn't read {name}: {error}. Skipped {skipped} files (reached the {max} state limit).	{name} okunamadı: {error}. {skipped} dosya atlandı ({max} durum sınırına ulaşıldı).
 	Couldn't remove the cut parts from '{src}' on {slide}: {reason}. Remove the cuts from that clip or replace its file, then publish again.	{slide} slaytındaki '{src}' dosyasından kesilen bölümler kaldırılamadı: {reason}. Bu klipteki kesimleri kaldırın veya dosyasını değiştirin, ardından tekrar yayınlayın.
+	Couldn't save project: {err}	Proje kaydedilemedi: {err}
 	Couldn't save the captions. Nothing was changed.	Altyazılar kaydedilemedi. Hiçbir değişiklik yapılmadı.
 	Couldn't update the images. Nothing was changed.	Resimler güncellenemedi. Hiçbir değişiklik yapılmadı.
 	Couldn't write player settings: {error}	Oynatıcı ayarları yazılamadı: {error}
+	Couldn't write the report: {error}	Rapor yazılamadı: {error}
 	Count	Sayı
 	Course	Kurs
 	Course ({n})	Kurs ({n})
@@ -955,6 +1104,7 @@
 	Course accent	Kurs vurgusu
 	Course default	Kurs varsayılanı
 	Course from Document…	Belgeden Kurs…
+	Course from document	Belgeden kurs
 	Course from document…	Belgeden kurs…
 	Course ids: {ids}	Kurs kimlikleri: {ids}
 	Course image	Kurs resmi
@@ -968,6 +1118,7 @@
 	Course setting	Kurs ayarı
 	Course setting (default)	Kurs ayarı (varsayılan)
 	Course settings	Kurs ayarları
+	Course settings…	Kurs ayarları…
 	Course start slide	Kurs başlangıç slaytı
 	Course test stopped unexpectedly.	Kurs testi beklenmedik şekilde durdu.
 	Course text	Kurs metni
@@ -975,23 +1126,30 @@
 	Course title cannot be empty.	Kurs başlığı boş olamaz.
 	Course title is too long (4096 bytes maximum). Shorten the title before publishing.	Kurs başlığı çok uzun (en fazla 4096 bayt). Yayınlamadan önce başlığı kısaltın.
 	Course validation errors	Kurs doğrulama hataları
+	CourseCraft	CourseCraft
 	CourseCraft Player	CourseCraft Oynatıcısı
 	CourseCraft Player (*.ccplayer.json)	CourseCraft Oynatıcısı (*.ccplayer.json)
 	CourseCraft Project (*.ccraft)	CourseCraft Projesi (*.ccraft)
 	CourseCraft Project (*.ccraft, *.json)	CourseCraft Projesi (*.ccraft, *.json)
+	CourseCraft closed unexpectedly	CourseCraft beklenmedik şekilde kapandı
 	CourseCraft closed unexpectedly last time. Report it?	CourseCraft geçen sefer beklenmedik şekilde kapandı. Bildirmek ister misiniz?
 	CourseCraft could not read your saved settings, so it kept what it could and set the rest to their defaults. Automation is turned off.	CourseCraft kayıtlı ayarlarınızı okuyamadı; okuyabildiklerini koruyup kalanları varsayılanlara sıfırladı. Otomasyon kapatıldı.
 	CourseCraft could not read your saved settings, so it kept what it could and set the rest to their defaults. Automation is turned off. The damaged file was kept as {path}.	CourseCraft kayıtlı ayarlarınızı okuyamadı; okuyabildiklerini koruyup kalanları varsayılanlara sıfırladı. Otomasyon kapatıldı. Hasarlı dosya {path} olarak saklandı.
 	CourseCraft could not use this theme pack. Nothing was changed.	CourseCraft bu tema paketini kullanamadı. Hiçbir değişiklik yapılmadı.
+	CourseCraft fills the exported XLIFF for you. Nothing changes until Apply, and Apply is the normal translation import.	CourseCraft dışa aktarılan XLIFF dosyasını sizin için doldurur. Uygula'ya basana kadar hiçbir şey değişmez; Uygula normal çeviri içe aktarma işlemidir.
 	CourseCraft included the full {family} font because it could not create a subset.	CourseCraft alt küme oluşturamadığı için tam {family} yazı tipini dahil etti.
 	CourseCraft included the full {family} font to preserve text shaping.	CourseCraft, metin biçimlendirmesini korumak için tam {family} yazı tipini dahil etti.
 	CourseCraft objects	CourseCraft nesneleri
 	CourseCraft on GitHub	GitHub'da CourseCraft
+	CourseCraft sends each image with a little of its slide's text, then shows the suggestion here. Nothing changes until Apply.	CourseCraft her resmi slaytındaki metnin bir kısmıyla birlikte gönderir, ardından öneriyi burada gösterir. Uygula'ya basana kadar hiçbir şey değişmez.
+	CourseCraft sends the file as it is and turns the answer into WebVTT captions. Nothing changes until you use them.	CourseCraft dosyayı olduğu gibi gönderir ve yanıtı WebVTT altyazılarına dönüştürür. Siz kullanana kadar hiçbir şey değişmez.
 	CourseCraft slides	CourseCraft slaytları
 	CourseCraft uses your plan through this app. Nothing is sent until you ask.	CourseCraft planınızı bu uygulama üzerinden kullanır. Siz istemedikçe hiçbir şey gönderilmez.
+	Cover	Örtme
 	Cover band	Kapak şeridi
 	Cover block	Kapak bloğu
 	Cover image	Kapak resmi
+	Cover, our way	Kapak, bizim tarzımız
 	Create	Oluştur
 	Create New Theme Fonts	Yeni Tema Yazı Tipleri Oluştur
 	Create New Theme Fonts…	Yeni Tema Yazı Tipleri Oluştur…
@@ -1014,12 +1172,16 @@
 	Crop size	Kırpma boyutu
 	Crop to fit	Sığdırarak kırp
 	Crop top	Üstten kırp
+	Crops left/right edges.	Sol/sağ kenarları kırpar.
+	Crops top/bottom edges.	Üst/alt kenarları kırpar.
+	Cross circle	Çarpı dairesi
 	Cross mark	Çarpı işareti
 	Crosshair	Artı işareti
 	Ctrl	Ctrl
 	Ctrl + Drag	Ctrl + Sürükle
 	Ctrl-click the objects to light up, then press: the spotlight gets a hole for each.	Aydınlatılacak nesnelere Ctrl tuşuyla tıklayın, ardından bu düğmeye basın: spot ışığı her biri için bir kesim açar.
 	Ctrl-click the objects to link as well as the spotlight	Spot ışığıyla birlikte bağlanacak nesnelere Ctrl tuşuyla tıklayın
+	Cube	Küp
 	Cue	İşaret noktası
 	Cue cannot be empty	İşaret noktası boş olamaz
 	Cue name	İşaret noktası adı
@@ -1032,10 +1194,18 @@
 	Cue: {name} ({ms} ms)	İşaret noktası: {name} ({ms} ms)
 	Cues	İşaret noktaları
 	Currency sign	Para birimi işareti
+	Current size (no change).	Mevcut boyut (değişiklik yok).
+	Cursor	Cursor
 	Cursor picture	İmleç resmi
 	Curve	Eğri
 	Curved	Eğri
 	Curved connector	Eğri bağlayıcı
+	Curved down arrow	Aşağı kavisli ok
+	Curved left arrow	Sola kavisli ok
+	Curved ribbon down	Aşağı kavisli kurdele
+	Curved ribbon up	Yukarı kavisli kurdele
+	Curved right arrow	Sağa kavisli ok
+	Curved up arrow	Yukarı kavisli ok
 	Custom	Özel
 	Custom interactive question graded by slide triggers.	Slayt tetikleyicileriyle puanlanan özel etkileşimli soru.
 	Custom question (graded by a condition)	Özel soru (bir koşula göre puanlanır)
@@ -1046,10 +1216,13 @@
 	Cut the picture to a shape.	Resmi bir şekle göre kırpın.
 	Cut the selected objects or text to the clipboard.	Seçili nesneleri veya metni panoya kesin.
 	Cut the selected slides to the clipboard.	Seçili slaytları panoya kesin.
+	Cut {objects}; skipped {skipped}	{objects} kesildi; {skipped} atlandı
 	Dagger	Hançer
 	Damaged	Hasarlı
 	Damaged: {reason}	Hasarlı: {reason}
 	Dark	Koyu
+	Dark 1	Koyu 1
+	Dark 2	Koyu 2
 	Darken	Koyulaştır
 	Darkens and back	Koyulaşır ve geri döner
 	Dash	Kesikli
@@ -1059,7 +1232,9 @@
 	Dashed	Kesikli
 	Dashed border	Kesikli kenarlık
 	Dashes	Kesik stili
+	Decagon	Ongen
 	Decimal	Ondalık
+	Decision	Karar
 	Decision point, two outcomes and debrief	Karar noktası, iki sonuç ve değerlendirme
 	Decorative	Dekoratif
 	Decrease	Azalt
@@ -1069,6 +1244,7 @@
 	Decrease the indentation level of the selected paragraphs.	Seçili paragrafların girinti düzeyini azaltın.
 	Deep	Derin
 	Deep Round	Derin Yuvarlak
+	DeepSeek	DeepSeek
 	Default	Varsayılan
 	Default (arrow)	Varsayılan (ok)
 	Default shape	Varsayılan şekil
@@ -1076,6 +1252,7 @@
 	Definition	Tanım
 	Degree	Derece
 	Del	Del
+	Delay	Gecikme
 	Delete	Sil
 	Delete Captions	Altyazıları Sil
 	Delete Column	Sütunu Sil
@@ -1086,6 +1263,7 @@
 	Delete cue point	İşaret noktasını sil
 	Delete cue?	İşaret noktası silinsin mi?
 	Delete extra	Ek öğeyi sil
+	Delete files	Dosyaları sil
 	Delete is only available for files nothing uses	Silme yalnızca hiçbir şeyin kullanmadığı dosyalar için kullanılabilir
 	Delete layer	Katmanı sil
 	Delete master	Ana slaytı sil
@@ -1106,9 +1284,13 @@
 	Delete text style	Metin stilini sil
 	Delete the Kokoro voice files (≈330 MB)?	Kokoro ses dosyaları (≈330 MB) silinsin mi?
 	Delete the downloaded model files?	İndirilen model dosyaları silinsin mi?
+	Delete the master "{title}"? {slides} use it and will draw with no master.	"{title}" ana slaytı silinsin mi? {slides} bunu kullanıyor ve ana slaytsız görünecek.
+	Delete the scene "{title}"?	"{title}" sahnesi silinsin mi?
+	Delete the scene "{title}"? {slides} will be deleted.	"{title}" sahnesi silinsin mi? {slides} silinecek.
 	Delete the selected column from the table.	Seçili sütunu tablodan silin.
 	Delete the selected master or layout.	Seçili ana slaytı veya düzeni silin.
 	Delete the selected row from the table.	Seçili satırı tablodan silin.
+	Delete the version from {when}	{when} tarihli sürümü sil
 	Delete theme pack	Tema paketini sil
 	Delete this comment?	Bu yorum silinsin mi?
 	Delete this version? It is removed from the version history and cannot be restored.	Bu sürüm silinsin mi? Sürüm geçmişinden kaldırılır ve geri yüklenemez.
@@ -1119,9 +1301,11 @@
 	Delete unused masters ({count})	Kullanılmayan ana slaytları sil ({count})
 	Delete variable	Değişkeni sil
 	Delete version	Sürümü sil
+	Delete {n} file? This cannot be undone.	{n} dosya silinsin mi? Bu işlem geri alınamaz.
 	Delete {n} files? This cannot be undone.	{n} dosya silinsin mi? Bu işlem geri alınamaz.
 	Delete “{name}” from your theme packs? The file is removed. Courses that use this look keep it.	“{name}” tema paketlerinizden silinsin mi? Dosya kaldırılır. Bu görünümü kullanan kurslar görünümünü korur.
 	Deleted template from My library.	Şablon Kitaplığım'dan silindi.
+	Deleted {n} file. File operations are not undoable.	{n} dosya silindi. Dosya işlemleri geri alınamaz.
 	Deleted {n} files. File operations are not undoable.	{n} dosya silindi. Dosya işlemleri geri alınamaz.
 	Depth	Derinlik
 	Describe how to rewrite the text…	Metnin nasıl yeniden yazılacağını açıklayın…
@@ -1133,6 +1317,10 @@
 	Designs	Tasarımlar
 	Designs in this course	Bu kurstaki tasarımlar
 	Desktop	Masaüstü
+	Device	Cihaz
+	Diagonal line down	Aşağı çapraz çizgi
+	Diagonal line up	Yukarı çapraz çizgi
+	Diagonal stripe	Çapraz şerit
 	Dial	Kadran
 	Dialog	İletişim penceresi
 	Dialog description	Pencere açıklaması
@@ -1143,6 +1331,7 @@
 	Dim other objects	Diğer nesneleri karart
 	Dim the slide around the selected objects, or draw a spotlight shape.	Seçili nesnelerin etrafındaki slaytı karartın veya bir spot ışığı şekli çizin.
 	Dimensions	Boyutlar
+	Direct access	Doğrudan erişim
 	DirectX 12	DirectX 12
 	Direction	Yön
 	Disable	Devre dışı bırak
@@ -1154,6 +1343,7 @@
 	Display	Görünüm
 	Display and scoring	Görünüm ve puanlama
 	Displays quiz score, pass/fail status, and review controls.	Sınav puanını, geçme/kalma durumunu ve inceleme denetimlerini gösterir.
+	Dissolve	Erime
 	Dissolve in	Eriyerek gir
 	Dissolve out	Eriyerek çık
 	Distance	Uzaklık
@@ -1164,34 +1354,49 @@
 	Distribute objects	Nesneleri dağıt
 	Distribute rows	Satırları eşit dağıt
 	Distribute vertically	Dikey olarak dağıt
+	Divide	Bölme
 	Divide (/)	Böl (/)
 	Division	Bölme
+	Do a real screen reader and keyboard pass before publishing.	Yayınlamadan önce gerçek bir ekran okuyucu ve klavye kontrolü yapın.
 	Docked Panels	Sabitlenmiş Paneller
 	Docked panels	Sabitlenmiş paneller
+	Document	Belge
+	Document action button	Belge eylem düğmesi
 	Documents	Belgeler
 	Documents (*.docx, *.txt, *.md)	Belgeler (*.docx, *.txt, *.md)
+	Dodecagon	Onikigen
 	Don't Save	Kaydetme
 	Don't ask again	Bir daha sorma
 	Done	Bitti
 	Done editing	Düzenlemeyi bitir
+	Donut	Halka
 	Dot	Nokta
 	Dotted	Noktalı
 	Double	Çift
 	Double dagger	Çift hançer
 	Double line	Çift çizgi
+	Double line arrow	Çift yönlü ok çizgisi
 	Double low-9 quote	Alt çift tırnak
+	Double vertical line arrow	Dikey çift yönlü ok çizgisi
+	Double wave	Çift dalga
+	Double-bent line callout	Çift kıvrık çizgili açıklama balonu
 	Down arrow	Aşağı ok
+	Down arrow callout	Aşağı ok balonu
+	Down line arrow	Aşağı ok çizgisi
 	Download	İndir
 	Download Kokoro voice (≈330 MB)	Kokoro sesini indir (≈330 MB)
 	Download a model once; transcription then runs offline on this computer.	Bir modeli bir kez indirin; metne dönüştürme ardından bu bilgisayarda çevrimdışı çalışır.
+	Download cancelled.	İndirme iptal edildi.
 	Download file	Dosyayı indir
 	Download the Kokoro voice first.	Önce Kokoro sesini indirin.
 	Download the word-timing helper (wav2vec2) below to use this model.	Bu modeli kullanmak için aşağıdan sözcük zamanlama yardımcısını (wav2vec2) indirin.
 	Download the word-timing helper first (Preferences › Transcription)	Önce sözcük zamanlama yardımcısını indirin (Tercihler › Metne dönüştürme)
 	Download the word-timing helper first.	Önce sözcük zamanlama yardımcısını indirin.
 	Download {name}	{name} indir
+	Downloaded {file_name}	{file_name} indirildi
 	Downloaded {name}	{name} indirildi
 	Downloading…	İndiriliyor…
+	Downloads once from huggingface.co and is kept on this computer. Nothing is sent except the request for the files.	huggingface.co üzerinden bir kez indirilir ve bu bilgisayarda saklanır. Dosya isteği dışında hiçbir veri gönderilmez.
 	Drafting question…	Soru taslağı hazırlanıyor…
 	Drafting quiz…	Sınav taslağı hazırlanıyor…
 	Drafting text…	Metin taslağı hazırlanıyor…
@@ -1244,6 +1449,9 @@
 	Each save keeps the file it replaced. 0 turns versions off.	Her kayıt, değiştirdiği dosyayı saklar. 0 yazarsanız sürümler kapanır.
 	Each save keeps the file it replaced. Open as copy never changes your project.	Her kayıt, değiştirdiği dosyayı saklar. Kopya olarak aç projenizi asla değiştirmez.
 	Each variant needs its own name	Her çeşidin ayrı bir adı olmalıdır
+	Ease in	Yavaş başla
+	Ease in and out	Yavaş başla ve bitir
+	Ease out	Yavaş bitir
 	Easing	Yumuşatma
 	Edit	Düzen
 	Edit Layout	Düzeni Düzenle
@@ -1273,15 +1481,19 @@
 	Edit video…	Videoyu düzenle…
 	Edit/	Düzen/
 	Editing state “{state}” of {object}	{object} nesnesinin “{state}” durumu düzenleniyor
+	Editor	Düzenleyici
 	Editor view settings	Düzenleyici görünüm ayarları
 	Edit…	Düzenle…
 	Effect	Efekt
 	Effect Options	Efekt Seçenekleri
 	Effect log	Efekt günlüğü
+	Effect log (F2)	Efekt günlüğü (F2)
 	Effect log / Variables / Why? / LMS / Full screen	Efekt günlüğü / Değişkenler / Neden? / LMS / Tam ekran
 	Effects	Efektler
+	Elastic	Esnek
 	Elbow	Dirsek
 	Elbow connector	Dirsekli bağlayıcı
+	ElevenLabs	ElevenLabs
 	Ellipse	Elips
 	Ellipsis	Üç Nokta
 	Em dash	Uzun tire
@@ -1289,10 +1501,12 @@
 	Embed a font file in the course.	Kursa bir yazı tipi dosyası gömün.
 	Embed a web page or a video from a website.	Bir web sayfası veya web sitesinden video gömün.
 	Embed an online video using a web address.	Bir web adresi kullanarak çevrimiçi video gömün.
+	Embedded fonts: {fonts}.	Gömülü yazı tipleri: {fonts}.
 	Ember	Kor
 	Emphasis	Vurgu
 	Emphasis Animations	Vurgu Animasyonları
 	Emphasize	Vurgula
+	Emphasize {object} with {effect}	{object} nesnesini {effect} ile vurgula
 	En dash	Kısa tire
 	Enable	Etkinleştir
 	Enable condition	Koşulu etkinleştir
@@ -1300,6 +1514,7 @@
 	Enabled	Etkin
 	End	Bitiş
 	End (ms)	Bitiş (ms)
+	End action button	Son eylem düğmesi
 	End angle	Bitiş açısı
 	End empty = to the end of the file	Bitiş boş = dosyanın sonuna kadar
 	End here	Burada bitir
@@ -1323,19 +1538,24 @@
 	Enter search text with at least one match	En az bir eşleşmesi olan bir arama metni girin
 	Enter some text before inserting.	Eklemeden önce biraz metin girin.
 	Enter some text before replacing.	Değiştirmeden önce biraz metin girin.
+	Enter the endpoint's base URL.	Uç noktanın temel URL'sini girin.
 	Enter your ElevenLabs API key.	ElevenLabs API anahtarınızı girin.
 	Entire course	Tüm kurs
 	Entrance	Giriş
 	Entrance Animations	Giriş Animasyonları
 	Entrance animation	Giriş animasyonu
 	Entry	Girdi
+	Equal	Eşittir
 	Equal to	Eşittir
 	Equals	Eşittir
+	Equation Shapes	Denklem Şekilleri
 	Error	Hata
+	Error history	Hata geçmişi
 	Esc	Esc
 	Escape	Esc
 	Essay	Kompozisyon
 	Euro	Avro
+	Event	Olay
 	Every file is used	Tüm dosyalar kullanılıyor
 	Every file is used.	Tüm dosyalar kullanılıyor.
 	Every object on the slide is already a drag item or a drop target	Slayttaki her nesne zaten bir sürüklenen öğe veya bırakma hedefi
@@ -1366,8 +1586,11 @@
 	Expand scene	Sahneyi genişlet
 	Expand section	Bölümü genişlet
 	Expand weights for {family}	{family} kalınlıklarını genişlet
+	Expected slide '{expected_slide}', got '{restored_slide}' (variables match: {variables_match}, answers match: {answers_match}).	'{expected_slide}' slaytı bekleniyordu, '{restored_slide}' geldi (değişkenler eşleşiyor: {variables_match}, yanıtlar eşleşiyor: {answers_match}).
 	Explore an example	Bir örnek keşfedin
 	Explore built-in sample courses	Yerleşik örnek kursları keşfedin
+	Explosion 1	Patlama 1
+	Explosion 2	Patlama 2
 	Export	Dışa Aktar
 	Export Audio	Sesi Dışa Aktar
 	Export Captions	Altyazıları Dışa Aktar
@@ -1383,15 +1606,24 @@
 	Export review comments	İnceleme yorumlarını dışa aktar
 	Export translation	Çeviriyi dışa aktar
 	Export video	Videoyu dışa aktar
+	Exporting video: slide {current} of {total}	Video dışa aktarılıyor: slayt {current} / {total}
 	Export…	Dışa Aktar…
 	Extra Bold	Ekstra Kalın
 	Extra Light	Ekstra İnce
 	Extra bank words	Ek banka sözcükleri
 	Extra targets that no item belongs on (optional):	Hiçbir öğenin ait olmadığı ek hedefler (isteğe bağlı):
+	Extract	Ayıkla
 	Eyedropper	Damlalık
+	Eyedropper ({label})	Damlalık ({label})
+	F12	F12
+	F2	F2
+	F2 / F3 / F4 / F6 / F11	F2 / F3 / F4 / F6 / F11
+	F7	F7
 	FS	TE
+	Fade	Solma
 	Fade in	Yavaşça aç
 	Fade out	Yavaşça kıs
+	Fade through black	Siyaha solma
 	Faded	Soluk
 	Fades halfway and back	Yarıya kadar solar ve geri döner
 	Fail	Başarısız
@@ -1399,11 +1631,18 @@
 	Failed to import SCORM package: {error}	SCORM paketi içe aktarılamadı: {error}
 	Failed to read SCORM package: {error}	SCORM paketi okunamadı: {error}
 	Failed to read player preset: {error}	Oynatıcı ön ayarı okunamadı: {error}
+	Failed to read the questions file: {error}	Soru dosyası okunamadı: {error}
+	Failed to read translation: {error}	Çeviri okunamadı: {error}
+	Failed to save image: {error}	Resim kaydedilemedi: {error}
+	Failed to save {file_name}: {error}	{file_name} kaydedilemedi: {error}
 	Failed to save {name}: {error}	{name} kaydedilemedi: {error}
 	Failed to start SCORM import: {error}	SCORM içe aktarma başlatılamadı: {error}
 	Failed to start the save: {error}	Kaydetme başlatılamadı: {error}
+	Failed to write translation: {error}	Çeviri yazılamadı: {error}
 	Faint reflection	Hafif yansıma
 	False	Yanlış
+	Fast native timing at a moderate download size.	Orta boyutlu indirme ile hızlı yerleşik zamanlama.
+	Fastest Whisper; rough word times that the helper then sharpens.	En hızlı Whisper; kaba sözcük zamanlamaları verir, yardımcı bunlara ince ayar yapar.
 	Feature tour	Özellik turu
 	Feedback	Geri bildirim
 	Feedback Layouts	Geri Bildirim Düzenleri
@@ -1451,6 +1690,7 @@
 	Find	Bul
 	Find / Replace	Bul / Değiştir
 	Find and replace	Bul ve değiştir
+	Find and replace…	Bul ve değiştir…
 	Find text in the course and replace it.	Kursta metin bulun ve değiştirin.
 	Finish the inline suggestion first	Önce satır içi öneriyi tamamlayın
 	Finishing video…	Video tamamlanıyor…
@@ -1475,6 +1715,7 @@
 	Fix validation problems before testing	Test etmeden önce doğrulama sorunlarını düzeltin
 	Fixed	Düzeltildi
 	Fixed side menu	Sabit yan menü
+	Flag	Bayrak
 	Flashes off and on	Yanıp söner
 	Flip	Çevir
 	Flip H	Yatay çevir
@@ -1493,12 +1734,14 @@
 	Float out	Süzülerek çık
 	Florin	Florin
 	Flow arrows	Akış okları
+	Flowchart	Akış Şeması
 	Fly in	Uçarak gir
 	Fly out	Uçarak çık
 	Focus Order	Odak Sırası
 	Focus Order closed because the slide changed	Slayt değiştiği için Odak Sırası kapatıldı
 	Focus a bullet row first	Önce bir madde satırına odaklanın
 	Focus order	Odak sırası
+	Folded corner	Kıvrık köşe
 	Folder	Klasör
 	Follow label colour	Etiket rengini izle
 	Font	Yazı Tipi
@@ -1507,6 +1750,7 @@
 	Font name	Yazı tipi adı
 	Font size	Yazı tipi boyutu
 	Font {name}	Yazı tipi {name}
+	Font “{name}”, whose file is missing	Dosyası eksik olan “{name}” yazı tipi
 	Fonts	Yazı Tipleri
 	Fonts (*.ttf, *.otf)	Yazı tipleri (*.ttf, *.otf)
 	Fonts added: {fonts}	Eklenen yazı tipleri: {fonts}
@@ -1524,6 +1768,9 @@
 	Format table cells	Tablo hücrelerini biçimlendir
 	Format the first row as a header.	İlk satırı başlık olarak biçimlendirin.
 	Formatting:	Biçimlendirme:
+	Forward action button	İleri eylem düğmesi
+	Found {n} cue.	{n} altyazı satırı bulundu.
+	Found {n} cues.	{n} altyazı satırı bulundu.
 	Four steps	Dört adım
 	Four steps joined to buttons by a variable.	Bir değişkenle düğmelere bağlı dört adım.
 	Frame	Çerçeve
@@ -1542,6 +1789,8 @@
 	Full picture	Tam resim
 	Gallery mat	Galeri paspartusu
 	Gap	Boşluk
+	Gear	Dişli
+	Gemini CLI	Gemini CLI
 	General	Genel
 	Generate	Oluştur
 	Generate a course outline from a document.	Bir belgeden kurs ana hattı oluşturun.
@@ -1553,6 +1802,7 @@
 	Generate a summary slide from the course content.	Kurs içeriğinden bir özet slaytı oluşturun.
 	Generate and insert an image with AI.	AI ile bir resim oluşturup ekleyin.
 	Generate background music with AI.	AI ile arka plan müziği oluşturun.
+	Generate captions	Altyazı oluştur
 	Generate new slide text with AI and insert it.	AI ile yeni slayt metni oluşturup ekleyin.
 	Generate outline	Ana hat oluştur
 	Generate question with AI	AI ile soru oluştur
@@ -1565,6 +1815,7 @@
 	Generate text first	Önce metin oluşturun
 	Generate…	Oluştur…
 	Generating summary…	Özet oluşturuluyor…
+	Generating…	Oluşturuluyor…
 	Get a key	Anahtar al
 	Give every column the same width.	Her sütuna aynı genişliği verin.
 	Give every row the same height.	Her satıra aynı yüksekliği verin.
@@ -1581,8 +1832,10 @@
 	Go to palette	Palete git
 	Go to slide "{title}" — {reason}	"{title}" slaytına git — {reason}
 	Go to this comment	Bu yoruma git
+	Good text accuracy; sharpened word times land near 45 ms median error on test narrations.	İyi metin doğruluğu; ince ayarlı sözcük zamanlamaları test seslendirmelerinde yaklaşık 45 ms medyan hataya ulaşır.
 	Got it	Anladım
 	Graded	Puanlı
+	Graduation cap	Mezuniyet kepi
 	Graphics	Grafik
 	Greater than	Büyüktür
 	Greater than or equal to	Büyük veya eşittir
@@ -1593,10 +1846,13 @@
 	Grid	Izgara
 	Grid and Guides	Izgara ve Kılavuzlar
 	Group	Grup
+	Group ({member_count})	Grup ({member_count})
 	Group animation	Grup animasyonu
+	Group by	Gruplama ölçütü
 	Group by event	Olaya göre grupla
 	Group by object	Nesneye göre grupla
 	Group name	Grup adı
+	Group of {n} object	{n} nesnelik grup
 	Group of {n} objects	{n} nesneli grup
 	Group the report by slide instead of by issue	Raporu soruna göre değil slayta göre grupla
 	Group the selected objects into a single movable unit.	Seçili nesneleri tek bir taşınabilir birimde gruplayın.
@@ -1608,18 +1864,26 @@
 	Grows by a quarter and back	Çeyrek oranında büyür ve geri döner
 	Guide	Kılavuz
 	Guides	Kılavuzlar
+	H	Y
+	H 	Y 
 	H.264 (MP4)	H.264 (MP4)
 	HTML (*.html, *.htm)	HTML (*.html, *.htm)
 	HTML files, PDFs, and folders can be added in the desktop editor.	HTML dosyaları, PDF'ler ve klasörler masaüstü düzenleyicisinde eklenebilir.
+	Half frame	Yarım çerçeve
 	Half reflection	Yarım yansıma
 	Half reflection, apart	Yarım yansıma, aralıklı
 	Hand	El
 	Handle size	Tutamak boyutu
 	Harbour	Harbour
 	Hard	Sert
+	Hardware	Donanım
 	Header Row	Başlık Satırı
 	Header row	Başlık satırı
 	Heading	Başlık
+	Heading 1	Başlık 1
+	Heading 2	Başlık 2
+	Heading 3	Başlık 3
+	Heading 4	Başlık 4
 	Heading font	Başlık yazı tipi
 	Headings	Başlıklar
 	Healthy Habits at Work	İş Yerinde Sağlıklı Alışkanlıklar
@@ -1627,6 +1891,8 @@
 	Heartbeat	Kalp atışı
 	Height	Yükseklik
 	Help	Yardım
+	Help action button	Yardım eylem düğmesi
+	Heptagon	Yedigen
 	Hexagon	Altıgen
 	Hidden	Gizli
 	Hidden is built in — choose it in Initial or a trigger	Gizli yerleşiktir — bunu Başlangıç'ta veya bir tetikleyicide seçin
@@ -1637,6 +1903,7 @@
 	Hide background graphics	Arka plan grafiklerini gizle
 	Hide group (editor and player)	Grubu gizle (düzenleyici ve oynatıcı)
 	Hide layer	Katmanı gizle
+	Hide layer {layer}	{layer} katmanını gizle
 	Hide master background graphics on this layout.	Bu düzende ana slayt arka plan grafiklerini gizleyin.
 	Hide object in editor	Nesneyi düzenleyicide gizle
 	Hide objects inherited from the slide master on this slide.	Bu slaytta ana slayttan devralınan nesneleri gizleyin.
@@ -1646,25 +1913,44 @@
 	Hide slide from navigation	Slaytı gezinmeden gizle
 	Hide this layer	Bu katmanı gizle
 	Hide while this layer shows	Bu katman gösterilirken gizle
+	Hide {layer}	{layer} gizle
 	High	Yüksek
 	Highlight	Vurgula
 	Highlight colours	Vurgu renkleri
 	History	Geçmiş
+	History…	Geçmiş…
 	Hole	Kesim
 	Home	Giriş
+	Home action button	Ana sayfa eylem düğmesi
 	Hops up and lands	Zıplar ve iner
 	Horiz	Yatay
 	Horizontal	Yatay
+	Horizontal line	Yatay çizgi
+	Horizontal scroll	Yatay parşömen
 	Hotspot	Etkin alan
 	Hotspot image	Etkin alan resmi
 	Hotspot reveal	Etkin alan gösterimi
 	How captions look by default. Learners can still make them larger from the Aa button in the player.	Altyazıların varsayılan görünümü. Öğrenciler oynatıcıdaki Aa düğmesinden yine de büyütebilir.
+	How many of the course's slides the learner has viewed.	Öğrencinin kurstaki slaytlardan kaçını görüntülediği.
+	How many of the current scene's slides the learner has viewed.	Öğrencinin mevcut sahnedeki slaytlardan kaçını görüntülediği.
+	How many of the menu's slides the learner has viewed.	Öğrencinin menüdeki slaytlardan kaçını görüntülediği.
+	How many scenes the course has.	Kursta kaç sahne olduğu.
+	How many scenes the learner has visited.	Öğrencinin kaç sahneyi ziyaret ettiği.
+	How many slides the course plays.	Kursun kaç slayt oynattığı.
+	How many slides the current scene plays.	Mevcut sahnenin kaç slayt oynattığı.
+	How many slides the menu lists.	Menüde kaç slayt listelendiği.
+	How many times the learner has submitted the quiz this session.	Öğrencinin bu oturumda sınavı kaç kez gönderdiği.
+	How many times the question on the current slide has been submitted.	Mevcut slayttaki sorunun kaç kez gönderildiği.
 	How many triggers, conditions, objects and %references% in text use it	Kaç tetikleyici, koşul, nesne ve metin içi %referans% öğesinin bunu kullandığı
 	How the selected objects come in.	Seçili nesnelerin nasıl geleceği.
 	How the selected objects go out.	Seçili nesnelerin nasıl çıkacağı.
 	How this slide comes in.	Bu slaytın nasıl geleceği.
 	How to install	Nasıl kurulur
 	Hyperlink	Bağlantı
+	I	İ
+	I) II) III)	I) II) III)
+	I. II. III.	I. II. III.
+	ID	Kimlik
 	Icon	Simge
 	Icon Bullet	Simge Madde İşareti
 	Icon Colour	Simge Rengi
@@ -1681,6 +1967,7 @@
 	Illustrations	Çizimler
 	Image	Resim
 	Image shape	Resim şekli
+	Image {number} of {total}	Resim {number} / {total}
 	Images	Resimler
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)	Resimler (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)
 	Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)	Resimler (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)
@@ -1697,16 +1984,19 @@
 	Import player settings	Oynatıcı ayarlarını içe aktar
 	Import questions from CSV	CSV'den soruları içe aktar
 	Import quiz questions from a CSV spreadsheet.	CSV elektronik tablosundan sınav soruları içe aktarın.
+	Import report	İçe aktarma raporu
 	Import review comments	İnceleme yorumlarını içe aktar
 	Import slides from a PowerPoint presentation.	Bir PowerPoint sunusundan slaytlar içe aktarın.
 	Import slides, questions, or packages from another source.	Başka bir kaynaktan slaytlar, sorular veya paketler içe aktarın.
 	Import translation	Çeviriyi içe aktar
+	Import/	İçe Aktar/
 	Imported player settings (player, theme, labels)	Oynatıcı ayarları içe aktarıldı (oynatıcı, tema, etiketler)
 	Imported player settings; skipped: {items}	Oynatıcı ayarları içe aktarıldı; atlananlar: {items}
 	Importing SCORM package…	SCORM paketi içe aktarılıyor…
 	Import…	İçe aktar…
-	Improve this translation	Bu çeviriyi iyileştir
-	Improve this translation, opens on GitHub	Bu çeviriyi iyileştir, GitHub'da açılır
+	Improve this translation	Bu çeviriyi geliştir
+	Improve this translation, opens on GitHub	Bu çeviriyi geliştir, GitHub'da açılır
+	In	İçeri
 	In my theme packs	Tema paketlerimde
 	In new window	Yeni pencerede
 	In or out	İçeri veya dışarı
@@ -1730,6 +2020,8 @@
 	Increase the indentation level of the selected paragraphs.	Seçili paragrafların girinti düzeyini artırın.
 	Indent	Girinti
 	Info	Bilgi
+	Info circle	Bilgi dairesi
+	Information action button	Bilgi eylem düğmesi
 	Initial	Başlangıç
 	Initial state	Başlangıç durumu
 	Initial text	Başlangıç metni
@@ -1740,6 +2032,7 @@
 	Inner width	İç genişlik
 	Input	Giriş
 	Input controls bound to variables on “{name}”	“{name}” üzerinde değişkenlere bağlı giriş denetimleri
+	Input or output	Giriş veya çıkış
 	Insert	Ekle
 	Insert Above	Üste Ekle
 	Insert Audio	Ses Ekle
@@ -1801,6 +2094,7 @@
 	Insert dynamic tokens showing the current slide and total count.	Geçerli slaytı ve toplam sayıyı gösteren dinamik belirteçler ekleyin.
 	Insert icon	Simge ekle
 	Insert image	Resim ekle
+	Insert interaction	Etkileşim ekle
 	Insert layout	Düzen ekle
 	Insert left	Sola ekle
 	Insert media	Medya ekle
@@ -1824,6 +2118,7 @@
 	Insert web object	Web nesnesi ekle
 	Insert word bank blank	Sözcük bankası boşluğu ekle
 	Insert {n} slides	{n} slayt ekle
+	Inserted “{src}”.	“{src}” eklendi.
 	Insets	İç boşluklar
 	Inside	İçeride
 	Inside Borders	İç Kenarlıklar
@@ -1837,6 +2132,7 @@
 	Installed	Kurulu
 	Installed (word-timing helper required)	Kurulu (sözcük zamanlama yardımcısı gerekir)
 	Installed Whisper models need the word-timing helper (wav2vec2).	Kurulu Whisper modelleri için sözcük zamanlama yardımcısı (wav2vec2) gerekir.
+	Installed, not connected	Kurulu, bağlı değil
 	Instant	Anında
 	Instant print	Şipşak baskı
 	Inter	Inter
@@ -1847,6 +2143,7 @@
 	Interaction…	Etkileşim…
 	Interactive Objects	Etkileşimli Nesneler
 	Interface	Arayüz
+	Internal storage	Dahili depolama
 	Intro, two quiz questions and results	Giriş, iki sınav sorusu ve sonuçlar
 	Invalid	Geçersiz
 	Invalid hex colour (expected #RGB, #RRGGBB, or #RRGGBBAA)	Geçersiz hex renk (#RGB, #RRGGBB veya #RRGGBBAA bekleniyordu)
@@ -1866,8 +2163,11 @@
 	JavaScript cannot be empty	JavaScript boş olamaz
 	Jump	Atla
 	Jump to cue	İşaret noktasına atla
+	Jump to scene {scene}	{scene} sahnesine atla
 	Jump to slide	Slayta atla
+	Jump to slide {slide}	{slide} slaytına atla
 	Jump to this object	Bu nesneye atla
+	Jump to {target}	{target} atla
 	Justify	İki Yana Yasla
 	Keep	Koru
 	Keep Source Formatting	Kaynak Biçimlendirmesini Koru
@@ -1881,6 +2181,7 @@
 	Keep picture's shape	Resmin şeklini koru
 	Keep proportions while resizing	Boyutlandırırken oranları koru
 	Keep this master from being removed when unused.	Kullanılmadığında bu ana slaytın kaldırılmasını önleyin.
+	Keeps current object positions and sizes.	Mevcut nesne konumlarını ve boyutlarını korur.
 	Kept as they are, because you edited them:	Düzenlediğiniz için olduğu gibi korundu:
 	Kept for this session only.	Yalnızca bu oturum boyunca saklanır.
 	Kept up to date by the player. Use them in conditions, “variable changes” triggers and %Name% text; triggers cannot set them.	Oynatıcı tarafından güncel tutulur. Bunları koşullarda, “değişken değiştiğinde” tetikleyicilerinde ve %Ad% metinlerinde kullanın; tetikleyiciler bunları değiştiremez.
@@ -1896,11 +2197,13 @@
 	Kokoro-82M model page	Kokoro-82M model sayfası
 	Kokoro-82M · Apache 2.0	Kokoro-82M · Apache 2.0
 	Kokoro-82M · Apache 2.0 · Commercial use: Yes	Kokoro-82M · Apache 2.0 · Ticari kullanım: Evet
+	L	Sol
 	LM Studio (on this computer)	LM Studio (bu bilgisayarda)
 	LMS	LMS
 	LMS (F6)	LMS (F6)
 	LMS rule problems	LMS kural sorunları
 	LRS reporting will not run until fixed: {reason}.	Şu düzeltilene kadar LRS raporlaması çalışmayacak: {reason}.
+	LTI	LTI
 	LTI 1.3 (for the CourseCraft LTI server)	LTI 1.3 (CourseCraft LTI sunucusu için)
 	Label	Etiket
 	Label position	Etiket konumu
@@ -1908,8 +2211,11 @@
 	Lagoon	Lagün
 	Language	Dil
 	Laptop	Dizüstü bilgisayar
+	Large download and slower; rough word times that the helper then sharpens.	Büyük indirme ve daha yavaş; kaba sözcük zamanlamaları verir, yardımcı bunlara ince ayar yapar.
+	Large download; fast for its size, with rough word times the helper sharpens.	Büyük indirme; boyutuna göre hızlı, kaba sözcük zamanlamalarına yardımcı ince ayar yapar.
 	Large glow	Büyük parıltı
 	Large media library detected. Consider saving as a project folder or switching Preferences to Lite mode.	Büyük medya kütüphanesi algılandı. Proje klasörü olarak kaydetmeyi veya Tercihler'den Hafif moda geçmeyi düşünebilirsiniz.
+	Largest download and heaviest memory use; 16 GB of RAM or more is recommended.	En büyük indirme ve en yüksek bellek kullanımı; 16 GB veya daha fazla RAM önerilir.
 	Last column	Son sütun
 	Last visited	Son ziyaret edilen
 	Last visited slide	Son ziyaret edilen slayt
@@ -1922,6 +2228,7 @@
 	Layer properties	Katman özellikleri
 	Layer settings	Katman ayarları
 	Layer settings ({n} layers)	Katman ayarları ({n} katman)
+	Layer settings: {name}	Katman ayarları: {name}
 	Layer settings…	Katman ayarları…
 	Layer to show cannot be empty	Gösterilecek katman boş olamaz
 	Layer {layer} started.	{layer} katmanı başladı.
@@ -1936,6 +2243,7 @@
 	Leads to {target}	Hedef: {target}
 	Lean Back	Arkaya Eğik
 	Lean Forward	Öne Eğik
+	Learner	Öğrenci
 	Learner enters a number matched by exact value or range.	Öğrenci, tam değer veya aralıkla eşleştirilen bir sayı girer.
 	Learner must find every correct area	Öğrenci her doğru alanı bulmalıdır
 	Learner seeking	Öğrenci ilerleme kontrolü
@@ -1946,6 +2254,8 @@
 	Learners click {picture}; edit the regions in the Question panel.	Öğrenciler {picture} üzerine tıklar; bölgeleri Soru panelinde düzenleyin.
 	Learners type their own answer. It is not graded.	Öğrenciler kendi yanıtlarını yazar. Puanlanmaz.
 	Learners without {family} will see Inter.	{family} yazı tipine sahip olmayan öğrenciler Inter görecektir.
+	Learning	Öğrenme
+	Least accurate Whisper on test narrations; about 150 ms median word-onset error before sharpening.	Test seslendirmelerinde en düşük doğruluklu Whisper; ince ayar öncesi yaklaşık 150 ms medyan sözcük başlangıcı hatası.
 	Leave empty for a local server	Yerel sunucu için boş bırakın
 	Leaves the master's objects off this slide; its background still applies	Ana slaytın nesnelerini bu slaytta göstermez; arka planı yine uygulanır
 	Leaves the slide out of the player's slide menu; it still plays in order	Slaytı oynatıcının slayt menüsünden çıkarır; yine de sırayla oynatılır
@@ -1953,12 +2263,21 @@
 	Left	Sol
 	Left Border	Sol Kenarlık
 	Left arrow	Sol ok
+	Left arrow callout	Sol ok balonu
+	Left brace	Sol süslü parantez
+	Left bracket	Sol köşeli parantez
 	Left double angle quote	Sol çift açılı tırnak
 	Left double quote	Sol çift tırnak
+	Left line arrow	Sol ok çizgisi
 	Left of label	Etiketin solunda
 	Left out of the pack	Paketin dışında bırakılanlar
 	Left single angle quote	Sol tek açılı tırnak
 	Left single quote	Sol tek tırnak
+	Left to right	Soldan sağa
+	Left-right arrow	Sol-sağ ok
+	Left-right arrow callout	Sol-sağ ok balonu
+	Left-right-up arrow	Sol-sağ-yukarı ok
+	Left-up arrow	Sol-yukarı ok
 	Legacy course setting; choose Stay at the end or Start over to replace it.	Eski kurs ayarı; değiştirmek için Sonda kal veya Baştan başla seçeneğini seçin.
 	Less	Daha az
 	Less than	Küçüktür
@@ -1968,17 +2287,25 @@
 	Licence: {licence}	Lisans: {licence}
 	Lifted	Yükseltilmiş
 	Light	Açık
+	Light 1	Açık 1
+	Light 2	Açık 2
+	Light 3	Açık 3
 	Light Gray	Açık Gri
 	Lightbox	Açılır pencere
 	Lightbox slide	Slaytı açılır pencerede aç
 	Lightbox slide cannot be empty	Açılır pencere slaytı boş olamaz
+	Lightbulb	Ampul
 	Lighten	Açıklaştır
 	Lightens and back	Açıklaşır ve geri döner
+	Lightning bolt	Şimşek
 	Likert scale	Likert ölçeği
 	Line	Çizgi
 	Line Spacing	Satır Aralığı
+	Line callout	Çizgili açıklama balonu
+	Linear	Doğrusal
 	Linear Lesson	Doğrusal Ders
 	Linear gradient	Doğrusal gradyan
+	Lines	Çizgiler
 	Link	Bağlantı
 	Link Selected	Seçilenleri Bağla
 	Link spotlight	Spot ışığını bağla
@@ -1999,6 +2326,7 @@
 	Loading preview…	Önizleme yükleniyor…
 	Local HTML, folder, or PDF	Yerel HTML, klasör veya PDF
 	Location	Konum
+	Location pin	Konum iğnesi
 	Lock	Kilit
 	Lock aspect ratio	En boy oranını kilitle
 	Lock group	Grubu kilitle
@@ -2017,7 +2345,11 @@
 	Lottie…	Lottie…
 	Low	Düşük
 	MP3	MP3
+	MP4	MP4
 	MP4 video (*.mp4)	MP4 video (*.mp4)
+	Made Up Grotesk	Made Up Grotesk
+	Magnetic disk	Manyetik disk
+	Magnifier	Büyüteç
 	Make an edit first	Önce bir düzenleme yapın
 	Make button from group	Gruptan düğme yap
 	Make the light and dark parts of the picture more or less different.	Resmin açık ve koyu bölümlerini birbirinden daha az veya daha çok ayırın.
@@ -2031,7 +2363,10 @@
 	Manage styles…	Stilleri yönet…
 	Manage theme packs	Tema paketlerini yönet
 	Manage theme packs…	Tema paketlerini yönet…
+	Manual input	Elle giriş
+	Manual operation	Elle işlem
 	Map	Harita
+	Maps	Haritalar
 	Margin bottom	Alt boşluk
 	Margin left	Sol boşluk
 	Margin right	Sağ boşluk
@@ -2083,6 +2418,7 @@
 	Maximum number of options reached	Maksimum seçenek sayısına ulaşıldı
 	Maximum of {max} cues reached.	{max} satır sınırına ulaşıldı.
 	Meadow	Çayır
+	Medal	Madalya
 	Media	Medya
 	Media (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.mov, *.m4v, *.json, *.lottie, *.vtt, *.srt, *.ttf, *.otf)	Medya (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.mov, *.m4v, *.json, *.lottie, *.vtt, *.srt, *.ttf, *.otf)
 	Media Library…	Medya Kütüphanesi…
@@ -2095,6 +2431,9 @@
 	Media object	Medya nesnesi
 	Media placeholder	Medya yer tutucusu
 	Medium	Orta
+	Medium 1	Orta 1
+	Medium 2	Orta 2
+	Medium 3	Orta 3
 	Medium glow	Orta parıltı
 	Menu	Menü
 	Menu access	Menü erişimi
@@ -2113,10 +2452,14 @@
 	Middle	Orta
 	Middle dot	Orta nokta
 	Midnight	Gece yarısı
+	Milliseconds the learner has spent in the course this session.	Öğrencinin bu oturumda kursta geçirdiği süre (milisaniye).
+	Milliseconds the learner has spent in the current scene this session.	Öğrencinin bu oturumda mevcut sahnede geçirdiği süre (milisaniye).
+	Milliseconds the learner has spent on the current slide this session, over all visits.	Öğrencinin bu oturumda tüm ziyaretlerde mevcut slaytta geçirdiği süre (milisaniye).
 	Min	En düşük
 	Minus	Eksi
 	Missing column: {column}	Eksik sütun: {column}
 	Missing fonts, not replaced by others: {fonts}	Başkalarıyla değiştirilmeyen eksik yazı tipleri: {fonts}
+	Missing media: {src}	Eksik medya: {src}
 	Missing object	Eksik nesne
 	Missing slide ({id})	Eksik slayt ({id})
 	Missing target — click to choose a valid one	Eksik hedef — geçerli bir tane seçmek için tıklayın
@@ -2130,13 +2473,16 @@
 	Moderate	Orta
 	Mono	Mono
 	Mono when voice	Konuşmada mono
+	Moon	Ay
 	More Formal	Daha resmi
 	More actions	Diğer eylemler
 	More panels	Daha fazla panel
 	More preview options	Diğer önizleme seçenekleri
 	More slide options	Diğer slayt seçenekleri
+	More tabs	Diğer sekmeler
 	More trigger actions	Diğer tetikleyici eylemleri
 	More…	Daha fazla…
+	Most accurate native word times measured: about 12-15 ms median error on test narrations.	Ölçülen en doğru yerleşik sözcük zamanlamaları: test seslendirmelerinde yaklaşık 12-15 ms medyan hata.
 	Most used	En çok kullanılan
 	Motion Paths	Hareket Yolları
 	Motion paths	Hareket yolları
@@ -2171,16 +2517,20 @@
 	Move trigger down	Tetikleyiciyi aşağı taşı
 	Move trigger up	Tetikleyiciyi yukarı taşı
 	Move up	Yukarı taşı
+	Move {object} along {path}	{object} nesnesini {path} boyunca taşı
 	Move {object} back to start	{object} nesnesini başlangıca geri taşı
 	Move, tab, float and close the panels. Off keeps them fixed.	Panelleri taşıyın, sekmelere ayırın, yüzdürün ve kapatın. Kapalı olduğunda sabit kalırlar.
 	Move/resize object	Nesneyi taşı/boyutlandır
 	Moved and resized objects line up with guides and other objects.	Taşınan ve yeniden boyutlandırılan nesneler kılavuzlara ve diğer nesnelere hizalanır.
+	Movie action button	Video eylem düğmesi
+	Multidocument	Çoklu belge
 	Multiline	Çok satırlı
 	Multiple choice	Çoktan seçmeli
 	Multiple choice and True / False questions must have exactly one correct answer.	Çoktan seçmeli ve Doğru / Yanlış sorularında tam olarak bir doğru yanıt olmalıdır.
 	Multiple layers	Birden fazla katman
 	Multiple response	Çoklu seçim
 	Multiplication	Çarpma
+	Multiply	Çarpma
 	Multiply (*)	Çarp (*)
 	Music	Müzik
 	Must start with https://	https:// ile başlamalıdır
@@ -2188,12 +2538,17 @@
 	Name	Ad
 	Name (A–Z)	Ad (A–Z)
 	Narrate…	Seslendir…
+	Narration	Seslendirme
 	Narration added	Seslendirme eklendi
 	Narration captions	Seslendirme altyazıları
 	Narration from Text…	Metinden Seslendirme…
+	Narration from text	Metinden seslendirme
 	Narration from text…	Metinden seslendirme…
 	Narration needs an API endpoint or ElevenLabs	Seslendirme için bir API uç noktası veya ElevenLabs gerekir
 	Narrow	Dar
+	Native word times near 16-19 ms median error on test narrations, like Nano.	Test seslendirmelerinde Nano gibi yaklaşık 16-19 ms medyan hata ile yerleşik sözcük zamanlamaları.
+	Native word times near 35-75 ms median error on test narrations.	Test seslendirmelerinde yerleşik sözcük zamanlamaları yaklaşık 35-75 ms medyan hata verir.
+	Navigation	Gezinme
 	Navigation buttons	Gezinme düğmeleri
 	Navigation is blocked while a lightbox is open.	Bir açılır pencere açıkken gezinme engellenir.
 	Navigation is disabled on this slide.	Bu slaytta gezinme devre dışı.
@@ -2220,6 +2575,7 @@
 	New slide after	Sonrasına yeni slayt
 	New slide from layout	Düzenden yeni slayt
 	New slide from template	Şablondan yeni slayt
+	New slide in {scene}	{scene} içinde yeni slayt
 	New slide layout	Yeni slayt düzeni
 	New slide with layout	Düzen seçerek yeni slayt
 	New state	Yeni durum
@@ -2233,6 +2589,7 @@
 	Next slide	Sonraki slayt
 	Next unlocks	Sonraki ne zaman açılır
 	Night	Gece
+	No	Hayır
 	No 3-D Rotation	3B Döndürme Yok
 	No Background	Arka Plan Yok
 	No Bevel	Eğim Yok
@@ -2296,6 +2653,7 @@
 	No linked objects	Bağlı nesne yok
 	No locked objects on this slide	Bu slaytta kilitli nesne yok
 	No masters yet.	Henüz ana slayt yok.
+	No matches	Eşleşme yok
 	No matching commands	Eşleşen komut yok
 	No matching fonts	Eşleşen yazı tipi yok
 	No matching objects on this slide	Bu slaytta eşleşen nesne yok
@@ -2318,6 +2676,7 @@
 	No recolour	Renklendirme yok
 	No removed parts. Use Split at playhead on the timeline, then Remove, to cut this clip.	Kaldırılan bölüm yok. Bu klibi kesmek için zaman çizelgesinde Oynatma imlecinde böl, ardından Kaldır'ı kullanın.
 	No resources	Kaynak yok
+	No saved templates yet.	Henüz kayıtlı şablon yok.
 	No scenes yet.	Henüz sahne yok.
 	No selection groups on this layer yet	Bu katmanda henüz seçim grubu yok
 	No shapes match	Eşleşen şekil yok
@@ -2326,6 +2685,7 @@
 	No style	Stil yok
 	No styles yet	Henüz stil yok
 	No suggestions	Öneri yok
+	No symbol	Yasak işareti
 	No symbol matches the search.	Aramayla eşleşen sembol yok.
 	No target (distractor)	Hedef yok (çeldirici)
 	No text found to summarize.	Özetlenecek metin bulunamadı.
@@ -2351,6 +2711,7 @@
 	No voices came back. Paste a voice ID instead.	Hiç ses gelmedi. Bunun yerine bir ses kimliği yapıştırın.
 	None	Yok
 	Normal	Normal
+	Normal Text	Normal Metin
 	Normal arrow	Normal ok
 	Not	Değil
 	Not allowed	İzin verilmiyor
@@ -2365,8 +2726,10 @@
 	Not available yet: {reason}	Henüz kullanılamıyor: {reason}
 	Not checked yet	Henüz denetlenmedi
 	Not downloaded	İndirilmedi
+	Not equal	Eşit değil
 	Not equal to	Eşit değildir
 	Not graded	Puanlanmaz
+	Not installed	Kurulu değil
 	Not matched	Eşleşmedi
 	Not now	Şimdi değil
 	Not planned: {reason}	Planlanmadı: {reason}
@@ -2376,6 +2739,7 @@
 	Not shown: an object on the slide draws this answer	Gösterilmiyor: bu yanıtı slayttaki bir nesne gösteriyor
 	Not supported: 	Desteklenmiyor: 
 	Not supported: {detail}	Desteklenmiyor: {detail}
+	Notched right arrow	Çentikli sağ ok
 	Notes	Notlar
 	Nothing copied yet	Henüz hiçbir şey kopyalanmadı
 	Nothing has been moved	Hiçbir şey taşınmadı
@@ -2386,6 +2750,7 @@
 	Nothing to undo	Geri alınacak bir şey yok
 	Nothing uses this file yet.	Bu dosyayı henüz hiçbir şey kullanmıyor.
 	Nothing would change: the course already has this look.	Hiçbir şey değişmeyecek: kurs zaten bu görünüme sahip.
+	Notification	Bildirim
 	Now	Şimdi
 	Nudge / move clip parts (Shift: larger)	Hafifçe kaydır / klip parçalarını taşı (Shift: daha büyük adım)
 	Number	Sayı
@@ -2402,6 +2767,7 @@
 	Object A	Nesne A
 	Object B	Nesne B
 	Object cannot be empty	Nesne boş olamaz
+	Object has no text to check.	Nesnede kontrol edilecek metin yok.
 	Object is already at the back	Nesne zaten en arkada
 	Object is already at the front	Nesne zaten en önde
 	Object not found	Nesne bulunamadı
@@ -2415,12 +2781,15 @@
 	Ocean	Okyanus
 	Octagon	Sekizgen
 	Off	Kapalı
+	Off-page connector	Sayfa dışı bağlayıcı
 	Offline transcription models	Çevrimdışı metne dönüştürme modelleri
 	Offset X	Kaydırma X
 	Offset Y	Kaydırma Y
 	Offset block	Kaydırmalı blok
 	Older Safari versions may not play Opus	Eski Safari sürümleri Opus oynatamayabilir
+	Older steps were removed (CourseCraft keeps the last {max}).	Daha eski adımlar kaldırıldı (CourseCraft son {max} adımı saklar).
 	Ollama (on this computer)	Ollama (bu bilgisayarda)
+	On	Açık
 	On Click	Tıklayınca
 	On deleted slides: {n}	Silinen slaytlarda: {n}
 	On hover	Üzerine gelindiğinde
@@ -2451,6 +2820,7 @@
 	Open States tab ({n})	Durumlar sekmesini aç ({n})
 	Open Theme settings	Tema ayarlarını aç
 	Open URL	URL aç
+	Open URL {url}	{url} adresini aç
 	Open a project folder, such as one kept in git	Örneğin git içinde tutulan bir proje klasörünü açın
 	Open a slide first	Önce bir slayt açın
 	Open a slide to draft a question.	Soru taslağı oluşturmak için bir slayt açın.
@@ -2476,22 +2846,31 @@
 	Open the question's choices, feedback and scoring.	Sorunun seçeneklerini, geri bildirimini ve puanlamasını açın.
 	Open the slide's notes in the Notes panel	Slaytın notlarını Notlar panelinde açın
 	Open the start screen and recent projects.	Başlangıç ekranını ve son projeleri açın.
-	Open the translation guide on GitHub	GitHub'daki çeviri kılavuzunu aç
+	Open the translation guide on GitHub	Çeviri kılavuzunu GitHub'da aç
+	Open the version from {when} as a new copy	{when} tarihli sürümü yeni bir kopya olarak aç
 	Open the {panel} panel.	{panel} panelini açın.
 	Open theme pack…	Tema paketi aç…
 	Open trigger	Tetikleyiciyi aç
 	Open {group} in Properties.	Özellikler'de {group} bölümünü açın.
+	OpenAI	OpenAI
+	OpenGL	OpenGL
 	Opened	Açıldı
+	Opened {name}	{name} açıldı
 	Opening and saving files is desktop-only in this version	Bu sürümde dosya açma ve kaydetme yalnızca masaüstünde kullanılabilir
+	Opening slide	Açılış slaytı
 	Open…	Aç…
 	Operator	Operatör
 	Opt	Opt
 	Opt+	Opt+
 	Option 1	Seçenek 1
 	Option 2	Seçenek 2
+	Option {n}	Seçenek {n}
+	Optional. CourseCraft works fully without this. Your content is only sent when you ask for an AI feature.	İsteğe bağlıdır. CourseCraft bunsuz eksiksiz çalışır. İçeriğiniz yalnızca bir AI özelliği istediğinizde gönderilir.
+	Optional. Each audio feature uses its own model; leave one empty and that feature stays off.	İsteğe bağlıdır. Her ses özelliği kendi modelini kullanır; birini boş bırakırsanız o özellik kapalı kalır.
 	Options	Seçenekler
 	Options…	Seçenekler…
 	Opus (Ogg)	Opus (Ogg)
+	Or	Veya
 	Or paste a voice ID	Veya bir ses kimliği yapıştırın
 	Orange	Turuncu
 	Orchard	Orchard
@@ -2506,6 +2885,7 @@
 	Original text (read-only)	Orijinal metin (salt okunur)
 	Original video file is missing.	Orijinal video dosyası eksik.
 	Other	Diğer
+	Our own master	Kendi ana slaytımız
 	Out	Dışarı
 	Outer	Dış
 	Outer width	Dış genişlik
@@ -2519,8 +2899,10 @@
 	Outside Borders	Dış Kenarlıklar
 	Oval	Oval
 	Oval border	Oval kenarlık
+	Oval callout	Oval açıklama balonu
 	Oval with soft edge	Yumuşak kenarlı oval
 	Overridden in “{state}”	“{state}” durumunda geçersiz kılındı
+	Overshoot	Taşmalı
 	Overwrite	Üzerine yaz
 	PDF	PDF
 	PDF (*.pdf)	PDF (*.pdf)
@@ -2540,6 +2922,8 @@
 	Paragraph	Paragraf
 	Paragraph start times	Paragraf başlangıç zamanları
 	Paragraph {number} start time (seconds)	Paragraf {number} başlangıç zamanı (saniye)
+	Parakeet TDT 0.6B v2	Parakeet TDT 0.6B v2
+	Parallelogram	Paralelkenar
 	Part removed	Bölüm kaldırıldı
 	Part restored	Bölüm geri yüklendi
 	Part {done} of {total}	Bölüm {done} / {total}
@@ -2557,6 +2941,7 @@
 	Paste Special	Özel Yapıştır
 	Paste Special…	Özel Yapıştır…
 	Paste a document first	Önce bir belge yapıştırın
+	Paste an outline: `#` starts a scene, `##` a slide, `-` a body line, `>` speaker notes, `?` a question and `[x]` / `[ ]` its choices.	Bir ana hat yapıştırın: `#` sahneyi, `##` slaytı, `-` gövde satırını, `>` konuşmacı notlarını, `?` soruyu ve `[x]` / `[ ]` seçeneklerini başlatır.
 	Paste clipboard items using the destination theme formatting.	Pano öğelerini hedef tema biçimlendirmesini kullanarak yapıştırın.
 	Paste clipboard items while keeping their original formatting.	Pano öğelerini orijinal biçimlendirmelerini koruyarak yapıştırın.
 	Paste copied slides into the selected scene.	Kopyalanan slaytları seçili sahneye yapıştırın.
@@ -2565,6 +2950,7 @@
 	Paste only the plain text from the clipboard without formatting.	Panodan yalnızca düz metni biçimlendirme olmadan yapıştırın.
 	Paste slide	Slaytı yapıştır
 	Paste the contents of the clipboard onto the current slide.	Pano içeriğini geçerli slayta yapıştırın.
+	Paste the document, or choose a .docx, .txt or .md file. You'll review the outline before anything is added to the course.	Belgeyi yapıştırın veya bir .docx, .txt ya da .md dosyası seçin. Kursa hiçbir şey eklenmeden önce ana hattı gözden geçirebilirsiniz.
 	Paste triggers	Tetikleyicileri yapıştır
 	Paste your document here	Belgenizi buraya yapıştırın
 	Paste your outline here	Ana hattınızı buraya yapıştırın
@@ -2574,6 +2960,8 @@
 	Pasted 1 trigger onto {objects} objects	{objects} nesneye 1 tetikleyici yapıştırıldı
 	Pasted 1 trigger onto {objects} objects; skipped {skipped} that do not fit here	{objects} nesneye 1 tetikleyici yapıştırıldı; buraya uymayan {skipped} tanesi atlandı
 	Pasted as a text box	Metin kutusu olarak yapıştırıldı
+	Pasted layer	Katman yapıştırıldı
+	Pasted {n} layers	{n} katman yapıştırıldı
 	Pasted {pasted} trigger; skipped {skipped} that do not fit here	{pasted} tetikleyici yapıştırıldı; buraya uymayan {skipped} tanesi atlandı
 	Pasted {pasted} triggers onto 1 object	1 nesneye {pasted} tetikleyici yapıştırıldı
 	Pasted {pasted} triggers onto 1 object; skipped {skipped} that do not fit here	1 nesneye {pasted} tetikleyici yapıştırıldı; buraya uymayan {skipped} tanesi atlandı
@@ -2585,11 +2973,16 @@
 	Path: {id}	Yol: {id}
 	Pattern	Desen
 	Pause	Duraklat
+	Pause circle	Duraklat dairesi
 	Pause media	Medyayı duraklat
+	Pause media {media}	Medyayı duraklat: {media}
 	Pause the base timeline	Temel zaman çizelgesini duraklat
 	Pause timeline	Zaman çizelgesini duraklat
 	Pause timeline (Space)	Zaman çizelgesini duraklat (Boşluk)
+	Pause timeline of layer {layer}	{layer} katmanının zaman çizelgesini duraklat
 	Pause timer	Zamanlayıcıyı duraklat
+	Pause timer {timer}	{timer} zamanlayıcısını duraklat
+	Pause {timeline}	Duraklat: {timeline}
 	Peak resume data: {peak} / {limit} chars	En yüksek devam verisi: {peak} / {limit} karakter
 	Peek in	Kenardan gir
 	Peek out	Kenardan çık
@@ -2600,9 +2993,12 @@
 	Pen dash	Kalem kesik stili
 	Pen width	Kalem genişliği
 	Pentagon	Beşgen
+	Pentagon arrow	Beşgen ok
+	People	Kişiler
 	Per mille	Binde
 	Percent	Yüzde
 	Performance	Performans
+	Person	Kişi
 	Phone	Telefon
 	Phone (Landscape)	Telefon (Yatay)
 	Phone (Portrait)	Telefon (Dikey)
@@ -2610,6 +3006,7 @@
 	Photos	Fotoğraflar
 	Pick a callout shape, then drag on the slide.	Bir açıklama balonu şekli seçin, ardından slaytta sürükleyin.
 	Pick a colour	Bir renk seçin
+	Pick a colour ({label})	Renk seç ({label})
 	Pick a colour from anywhere in the window (Esc cancels)	Pencerenin herhangi bir yerinden renk seçin (Esc iptal eder)
 	Pick a designer style first	Önce bir tasarımcı stili seçin
 	Pick a feedback layout first	Önce bir geri bildirim düzeni seçin
@@ -2647,6 +3044,7 @@
 	Pictures or media on “{name}” whose file is missing	“{name}” üzerinde dosyası eksik olan resimler veya medya
 	Pictures with transparency never become JPEG	Şeffaflık içeren resimler asla JPEG olmaz
 	Picture…	Resim…
+	Pie	Pasta dilimi
 	Pin	İğne
 	Pink	Pembe
 	Pixels	Piksel
@@ -2657,16 +3055,20 @@
 	Place the selected icon inside a rounded square badge.	Seçili simgeyi yuvarlatılmış kare bir rozetin içine yerleştirin.
 	Place the selected icon inside a square badge.	Seçili simgeyi kare bir rozetin içine yerleştirin.
 	Placeholder	Yer tutucu
+	Places	Yerler
 	Places using this file	Bu dosyayı kullanan yerler
 	Plain JSON files cannot store imported media; save as a .ccraft project instead.	Düz JSON dosyaları içe aktarılan medyayı saklayamaz; bunun yerine .ccraft projesi olarak kaydedin.
 	Plain header	Düz başlık
 	Plan narration sync	Seslendirme eşitlemesini planla
+	Plaque	Plaket
 	Play	Oynat
 	Play Back to Start	Başlangıca Geri Oynat
 	Play Video	Videoyu Oynat
 	Play an animation on the canvas when you pick it or hover over an effect	Bir efekti seçtiğinizde veya üzerine geldiğinizde animasyonu kanvasta oynatın
 	Play back to start	Başlangıca geri oynat
+	Play circle	Oynat dairesi
 	Play media	Medyayı oynat
+	Play media {media}	Medyayı oynat: {media}
 	Play selection	Seçimi oynat
 	Play the current slide as a learner sees it.	Geçerli slaytı bir öğrencinin göreceği şekilde oynatın.
 	Play the video on the slide or in a larger overlay window.	Videoyu slaytta veya daha büyük bir üst pencerede oynatın.
@@ -2674,6 +3076,7 @@
 	Play this emphasis on the canvas	Bu vurguyu kanvasta oynat
 	Play timeline (Space)	Zaman çizelgesini oynat (Boşluk)
 	Play/pause media	Medyayı oynat/duraklat
+	Play/pause media {media}	Medyayı oynat/duraklat: {media}
 	Player	Oynatıcı
 	Player bar	Oynatıcı çubuğu
 	Player bundle is not available in this build	Oynatıcı paketi bu derlemede mevcut değil
@@ -2688,6 +3091,7 @@
 	Player preset exceeds {bytes} bytes	Oynatıcı ön ayarı {bytes} baytı aşıyor
 	Player preset is not valid UTF-8: {error}	Oynatıcı ön ayarı geçerli UTF-8 değil: {error}
 	Player settings	Oynatıcı ayarları
+	Player settings…	Oynatıcı ayarları…
 	Player text labels	Oynatıcı metin etiketleri
 	Plays only in the published course (not on the editor canvas or in Preview). Paste an https:// address, a YouTube, Vimeo, or Google Drive link, or <iframe> embed code.	Yalnızca yayınlanan kursta oynatılır (düzenleyici kanvasında veya Önizlemede değil). Bir https:// adresi, YouTube, Vimeo veya Google Drive bağlantısı ya da <iframe> gömme kodu yapıştırın.
 	Plays under every slide.	Her slaytın arka planında çalar.
@@ -2700,17 +3104,21 @@
 	Points per answer	Yanıt başına puan
 	Pop in	Fırlayarak gir
 	Pop out	Fırlayarak çık
+	Port {port}	Port {port}
 	Position	Konum
 	Position & size	Konum ve boyut
 	Postage stamp	Posta pulu
 	Pound	Sterlin
+	PowerPoint	PowerPoint
 	PowerPoint (*.pptx)	PowerPoint (*.pptx)
 	PowerPoint (.pptx)…	PowerPoint (.pptx)…
 	PowerPoint Presentation (*.pptx)	PowerPoint Sunusu (*.pptx)
 	PowerPoint…	PowerPoint…
 	Practice (not scored)	Alıştırma (puanlanmaz)
+	Predefined process	Önceden tanımlı işlem
 	Preferences	Tercihler
 	Preferences…	Tercihler…
+	Preparation	Hazırlık
 	Preparing…	Hazırlanıyor…
 	Preserve	Koru
 	Preserved master	Korunan ana slayt
@@ -2736,8 +3144,11 @@
 	Previous	Önceki
 	Previous slide	Önceki slayt
 	Print slide	Slaytı yazdır
+	Problem	Sorun
+	Process	İşlem
 	Process steps	Süreç adımları
 	Progress meter	İlerleme göstergesi
+	Project	Proje
 	Projects (*.ccraft, *.json, *.story)	Projeler (*.ccraft, *.json, *.story)
 	Prompt	Soru metni
 	Properties	Özellikler
@@ -2750,16 +3161,23 @@
 	Publish settings	Yayınlama ayarları
 	Publish the course for the web or an LMS.	Kursu web veya bir LMS için yayınlayın.
 	Publish this folder to the CourseCraft LTI server, then launch it from your platform.	Bu klasörü CourseCraft LTI sunucusuna yayınlayın, ardından platformunuzdan başlatın.
+	Published to {file_name}	{file_name} olarak yayınlandı
 	Publishing is not available in this build	Bu derlemede yayınlama kullanılamıyor
+	Publishing stopped unexpectedly. Try again.	Yayınlama beklenmedik şekilde durdu. Tekrar deneyin.
 	Publishing was cancelled.	Yayınlama iptal edildi.
 	Publishing…	Yayınlanıyor…
 	Publish…	Yayınla…
 	Pulse	Nabız
+	Punched tape	Delikli şerit
+	Push	İtme
 	Put a translated XLIFF file back.	Çevrilmiş bir XLIFF dosyasını geri yükleyin.
 	Put every panel back where it starts.	Tüm panelleri başlangıç yerlerine geri koyun.
 	Put the question text and the answers back in their places	Soru metnini ve yanıtları yerlerine geri koyun
 	Put the selected layout back to the built-in design.	Seçili düzeni yerleşik tasarıma geri döndürün.
+	Put this slide back to its master: objects sharing a master object's id get their master frame and formatting back (their content stays), and the slide's background override is cleared.	Bu slaytı ana slaytına döndürün: ana slayt nesnesiyle aynı kimliği paylaşan nesneler ana slayt çerçeve ve biçimlendirmelerini geri alır (içerikleri kalır) ve slaytın özel arka plan ayarı temizlenir.
 	Put ungrouped objects back into their former group.	Grubu çözülen nesneleri eski gruplarına geri alın.
+	Quad arrow	Dört yönlü ok
+	Quad arrow callout	Dört yönlü ok balonu
 	Quality	Kalite
 	Question	Soru
 	Question Banks	Soru Bankaları
@@ -2769,6 +3187,7 @@
 	Question bank slides can't be previewed directly	Soru bankası slaytları doğrudan önizlenemez
 	Question bank {title}	Soru bankası {title}
 	Question banks	Soru bankaları
+	Question circle	Soru dairesi
 	Question slides from a spreadsheet.	Bir elektronik tablodan soru slaytları.
 	Question text	Soru metni
 	Question type:	Soru türü:
@@ -2789,8 +3208,10 @@
 	Quiz & tracking	Sınav ve takip
 	Quiz result	Sınav sonucu
 	Quiz settings	Sınav ayarları
+	Quiz settings…	Sınav ayarları…
 	Quote	Alıntı
 	Quotes and numbers	Alıntılar ve sayılar
+	R	Sağ
 	Radial gradient	Dairesel gradyan
 	Radio Buttons	Seçenek Düğmeleri
 	Radio buttons	Seçenek düğmeleri
@@ -2804,6 +3225,7 @@
 	Re-transcribe…	Yeniden metne dönüştür…
 	Read-only variables the player keeps up to date	Oynatıcının güncel tuttuğu salt okunur değişkenler
 	Reading direction	Okuma yönü
+	Reading part {part} of {total}	Bölüm {part} / {total} okunuyor
 	Ready-made frames and looks for the picture.	Resim için hazır çerçeveler ve görünümler.
 	Recent	Son Kullanılanlar
 	Recent courses	Son kurslar
@@ -2825,8 +3247,11 @@
 	Records from the microphone into this slide as narration.	Mikrofondan bu slayta seslendirme olarak kaydeder.
 	Rectangle	Dikdörtgen
 	Rectangle (no shape)	Dikdörtgen (şekil yok)
+	Rectangles	Dikdörtgenler
+	Rectangular callout	Dikdörtgen açıklama balonu
 	Red	Kırmızı
 	Redo	Yinele
+	Redo {command}	Yinele: {command}
 	Reference	Referans
 	Reflected	Yansıyan
 	Reflection	Yansıma
@@ -2835,6 +3260,7 @@
 	Reflection gap	Yansıma boşluğu
 	Reflection opacity	Yansıma opaklığı
 	Reflection size	Yansıma boyutu
+	Refresh voices	Sesleri yenile
 	Regenerate	Yeniden oluştur
 	Regions	Bölgeler
 	Registered trademark	Tescilli ticari marka
@@ -2860,6 +3286,7 @@
 	Remove drag item	Sürüklenen öğeyi kaldır
 	Remove emphasis	Vurguyu kaldır
 	Remove font	Yazı tipini kaldır
+	Remove font?	Yazı tipi kaldırılsın mı?
 	Remove from Quick Access Toolbar	Hızlı Erişim Araç Çubuğundan Kaldır
 	Remove from group	Gruptan çıkar
 	Remove from set	Kümeden çıkar
@@ -2895,6 +3322,7 @@
 	Remove word	Sözcüğü kaldır
 	Remove word bank blank	Sözcük bankası boşluğunu kaldır
 	Remove word bank word	Sözcük bankası sözcüğünü kaldır
+	Remove {family} ({style})	{family} ({style}) yazı tipini kaldır
 	Removed part	Kaldırılan bölüm
 	Removed part end, {time}	Kaldırılan bölüm sonu, {time}
 	Removed part start, {time}	Kaldırılan bölüm başlangıcı, {time}
@@ -2903,10 +3331,12 @@
 	Removed parts, trim and split points that no longer fit the new file were cleared or shortened.	Yeni dosyaya artık uymayan kaldırılan bölümler, kısaltma ve bölme noktaları temizlendi veya kısaltıldı.
 	Rename	Yeniden adlandır
 	Rename built-in state?	Yerleşik durum yeniden adlandırılsın mı?
+	Rename cue	İşaret noktasını yeniden adlandır
 	Rename everywhere it is used	Kullanıldığı her yerde yeniden adlandır
 	Rename slide or state	Slaytı veya durumu yeniden adlandır
 	Rename state	Durumu yeniden adlandır
 	Rename the selected master or layout.	Seçili ana slaytı veya düzeni yeniden adlandırın.
+	Rename timeline cue	Zaman çizelgesi işaret noktasını yeniden adlandır
 	Rename variable	Değişkeni yeniden adlandır
 	Renames this slide when you edit its question text.	Soru metnini düzenlediğinizde bu slaytı yeniden adlandırır.
 	Renames this slide when you edit its title box.	Başlık kutusunu düzenlediğinizde bu slaytı yeniden adlandırır.
@@ -2936,6 +3366,7 @@
 	Replace video…	Videoyu değiştir…
 	Replace with Picture…	Resimle Değiştir…
 	Replace with picture	Resimle değiştir
+	Replace {layers} with this layout? Their current content is replaced. You can undo this.	{layers} bu düzenle değiştirilsin mi? Şu anki içerikleri değiştirilir. Bu işlemi geri alabilirsiniz.
 	Replaced with picture; custom state text or fill formatting could not be kept.	Resimle değiştirildi; özel durum metin veya dolgu biçimlendirmesi korunamadı.
 	Replaced with picture; text and custom state formatting could not be kept.	Resimle değiştirildi; metin ve özel durum biçimlendirmesi korunamadı.
 	Replaced with picture; the object's text could not be kept.	Resimle değiştirildi; nesnenin metni korunamadı.
@@ -2943,6 +3374,7 @@
 	Replaced {src} with {name}. {note} File operations are not undoable.	{src}, {name} ile değiştirildi. {note} Dosya işlemleri geri alınamaz.
 	Replaced “{src}”. File operations are not undoable.	“{src}” değiştirildi. Dosya işlemleri geri alınamaz.
 	Replaced “{src}”. {note} File operations are not undoable.	“{src}” değiştirildi. {note} Dosya işlemleri geri alınamaz.
+	Replacement exceeds {max} bytes.	Yeni metin {max} baytı aşıyor.
 	Replacement text	Yeni metin
 	Replacement text is too long	Yeni metin çok uzun
 	Replaces every match in this text	Bu metindeki tüm eşleşmeleri değiştirir
@@ -2958,6 +3390,7 @@
 	Reply with OK.	Tamam yazarak yanıtla.
 	Report a Problem…	Sorun Bildir…
 	Report a bug or problem with CourseCraft.	CourseCraft ile ilgili bir hata veya sorun bildirin.
+	Report a problem	Sorun bildir
 	Report a problem…	Sorun bildir…
 	Report completion to the LMS when any selected option is met.	Seçili seçeneklerden herhangi biri karşılandığında LMS'ye tamamlama bildir.
 	Report status as	Durumu şöyle bildir
@@ -2990,7 +3423,9 @@
 	Reset theme	Temayı sıfırla
 	Reset this layout first	Önce bu düzeni sıfırlayın
 	Reset timer	Zamanlayıcıyı sıfırla
+	Reset timer {timer}	{timer} zamanlayıcısını sıfırla
 	Reset to automatic	Otomatiğe sıfırla
+	Reset to automatic ({label})	Otomatiğe sıfırla ({label})
 	Reset to default order	Varsayılan sıraya sıfırla
 	Reset to defaults	Varsayılanlara sıfırla
 	Reset to even spacing	Eşit aralığa sıfırla
@@ -3024,10 +3459,14 @@
 	Resume download	İndirmeye devam et
 	Resume download of the Kokoro voice (≈330 MB)	Kokoro sesini indirmeye devam et (≈330 MB)
 	Resume timeline	Zaman çizelgesini devam ettir
+	Resume timeline of layer {layer}	{layer} katmanının zaman çizelgesini devam ettir
 	Resume where it left off	Kaldığı yerden devam et
+	Resume {timeline}	Devam ettir: {timeline}
+	Resumed on slide {restored_slide} with matching variables and answers.	Değişkenler ve yanıtlar eşleşerek {restored_slide} slaytından devam edildi.
 	Resumed on the same slide with answers and variables restored.	Yanıtlar ve değişkenler geri yüklenerek aynı slaytta devam edildi.
 	Retake	Yeniden çek
 	Retry quiz	Sınavı yeniden dene
+	Return action button	Dönüş eylem düğmesi
 	Return if wrong	Yanlışsa geri dön
 	Return on miss	Boşa bırakılınca geri dön
 	Return this built-in style to its default look	Bu yerleşik stili varsayılan görünümüne döndür
@@ -3044,14 +3483,22 @@
 	Rewrite, shorten, or adjust the selected text with AI.	Seçili metni AI ile yeniden yazın, kısaltın veya uyarlayın.
 	Rewriting text…	Metin yeniden yazılıyor…
 	Ribbon	Şerit
+	Ribbon down	Aşağı kurdele
+	Ribbon up	Yukarı kurdele
 	Right	Sağ
 	Right Border	Sağ Kenarlık
 	Right arrow	Sağ ok
+	Right arrow callout	Sağ ok balonu
+	Right brace	Sağ süslü parantez
+	Right bracket	Sağ köşeli parantez
 	Right double angle quote	Sağ çift açılı tırnak
 	Right double quote	Sağ çift tırnak
+	Right line arrow	Sağ ok çizgisi
 	Right of label	Etiketin sağında
 	Right single angle quote	Sağ tek açılı tırnak
 	Right single quote	Sağ tek tırnak
+	Right to left	Sağdan sola
+	Right triangle	Dik üçgen
 	Ring	Halka
 	Rise up	Yüksel
 	Rocks from side to side	İki yana sallanır
@@ -3063,11 +3510,15 @@
 	Rotate or flip the selected objects.	Seçili nesneleri döndürün veya çevirin.
 	Rotation	Döndürme
 	Round	Yuvarlak
+	Round diagonal	Çapraz köşeleri yuvarlatılmış
+	Round same side	Aynı kenarı yuvarlatılmış
+	Round single corner	Tek köşesi yuvarlatılmış
 	Round {round}	Tur {round}
 	Rounded	Yuvarlatılmış
 	Rounded Rectangle	Yuvarlatılmış Dikdörtgen
 	Rounded Square	Yuvarlatılmış Kare
 	Rounded border	Yuvarlatılmış kenarlık
+	Rounded callout	Yuvarlatılmış açıklama balonu
 	Rounded rectangle	Yuvarlatılmış dikdörtgen
 	Rounded with reflection	Yansımalı yuvarlatılmış
 	Row	Satır
@@ -3076,9 +3527,15 @@
 	Rows & Columns	Satırlar ve Sütunlar
 	Rulers	Cetveller
 	Run JavaScript	JavaScript çalıştır
+	Run JavaScript: {code}	JavaScript çalıştır: {code}
 	Run Publish › Test course to add its results.	Sonuçlarını eklemek için Yayınla › Kursu test et komutunu çalıştırın.
+	Run a line once in your terminal. After that, your agent can work on the course whenever this app is open.	Terminalinizde tek bir satırı bir kez çalıştırın. Bundan sonra bu uygulama açık olduğu sürece ajanınız kurs üzerinde çalışabilir.
 	Runs in the published web and desktop players, not in Preview (window and document are web-only)	Önizlemede değil, yayınlanan web ve masaüstü oynatıcılarında çalışır (window ve document yalnızca web içindir)
 	Runs the offline speech models on the CPU instead of the graphics processor. Automatic is faster on most Macs.	Çevrimdışı konuşma modellerini grafik işlemcisi yerine CPU üzerinde çalıştırır. Otomatik ayarı çoğu Mac'te daha hızlıdır.
+	S	Ü
+	SCORM	SCORM
+	SCORM 1.2	SCORM 1.2
+	SCORM 2004	SCORM 2004
 	SCORM 2004 (4th edition)	SCORM 2004 (4. sürüm)
 	SCORM Package…	SCORM Paketi…
 	SCORM import stopped unexpectedly. Try again.	SCORM içe aktarma beklenmedik şekilde durdu. Tekrar deneyin.
@@ -3088,6 +3545,7 @@
 	SVG files on “{name}” with scripts or outside links	“{name}” üzerinde betik veya dış bağlantı içeren SVG dosyaları
 	Same as normal	Normal ile aynı
 	Same as text	Metinle aynı
+	Sample author	Örnek yazar
 	Sample closed caption text	Örnek altyazı metni
 	Sample rate	Örnekleme hızı
 	Save	Kaydet
@@ -3118,15 +3576,18 @@
 	Save theme as pack	Temayı paket olarak kaydet
 	Save theme as pack…	Temayı paket olarak kaydet…
 	Save to disk…	Diske kaydet…
+	Save to my library	Kitaplığıma kaydet
 	Save to my theme packs	Tema paketlerime kaydet
 	Saved	Kaydedildi
 	Saved as a download	İndirme olarak kaydedildi
 	Saved as a download. In the browser, this downloaded .ccraft file is your only copy — keep it safe.	İndirme olarak kaydedildi. Tarayıcıda bu indirilen .ccraft dosyası tek kopyanızdır — güvende tutun.
 	Saved as default	Varsayılan olarak kaydedildi
 	Saved as the default shape for new shapes.	Yeni şekiller için varsayılan şekil olarak kaydedildi.
+	Saved captions as “{saved}”.	Altyazılar “{saved}” olarak kaydedildi.
 	Saved slide template in this course.	Bu kursta kayıtlı slayt şablonu.
 	Saved template from your shared library.	Paylaşılan kitaplığınızdaki kayıtlı şablon.
 	Saved {path}	{path} kaydedildi
+	Saved “{title}” to My library.	“{title}” Kitaplığım'a kaydedildi.
 	Saving files is desktop-only in this version	Bu sürümde dosya kaydetme yalnızca masaüstünde kullanılabilir
 	Saving video…	Video kaydediliyor…
 	Saving…	Kaydediliyor…
@@ -3134,6 +3595,7 @@
 	Scale height	Yükseklik ölçeği
 	Scale to fit	Sığacak şekilde ölçekle
 	Scale width	Genişlik ölçeği
+	Scales cleanly at {percent}% with no cropping or margins.	Kırpma veya kenar boşluğu olmadan %{percent} oranında sorunsuz ölçeklenir.
 	Scenario choice	Senaryo seçimi
 	Scene	Sahne
 	Scene (the mouse wheel switches scenes)	Sahne (fare tekerleği sahneleri değiştirir)
@@ -3316,6 +3778,7 @@
 	Sentence case	Cümle düzeni
 	Sepia	Sepya
 	Sequence	Sıra
+	Sequential access	Sıralı erişim
 	Set Lottie playback	Lottie oynatmayı ayarla
 	Set Markers to at least {n}, or the learner can never mark every correct area.	İşaretçi sayısını en az {n} yapın; yoksa öğrenci tüm doğru alanları asla işaretleyemez.
 	Set an answer picture	Bir yanıt resmi ayarla
@@ -3391,6 +3854,7 @@
 	Set the playback volume for the selected audio clip.	Seçili ses klibi için oynatma ses düzeyini ayarlayın.
 	Set the playback volume for the selected video.	Seçili video için oynatma ses düzeyini ayarlayın.
 	Set the reading direction of the selected paragraphs: automatic, left to right, or right to left.	Seçili paragrafların okuma yönünü ayarlayın: otomatik, soldan sağa veya sağdan sola.
+	Set the size of the selected text in points.	Seçili metnin boyutunu punto cinsinden ayarlayın.
 	Set the vertical position of the selected icon in pixels.	Seçili simgenin dikey konumunu piksel cinsinden ayarlayın.
 	Set the vertical position of the selected object in pixels.	Seçili nesnenin dikey konumunu piksel cinsinden ayarlayın.
 	Set the vertical position of the selected picture in pixels.	Seçili resmin dikey konumunu piksel cinsinden ayarlayın.
@@ -3416,8 +3880,16 @@
 	Set web trust	Web güvenini ayarla
 	Set word bank reuse	Sözcük bankası yeniden kullanımını ayarla
 	Set word bank sentence	Sözcük bankası cümlesini ayarla
+	Set {object} state to {state}	{object} durumunu "{state}" yap
+	Set {variable}	{variable} değerini ayarla
+	Set {variable} * {value}	{variable} değerini {value} ile çarp
+	Set {variable} + {value}	{variable} değerine {value} ekle
+	Set {variable} - {value}	{variable} değerinden {value} çıkar
+	Set {variable} / {value}	{variable} değerini {value} ile böl
+	Set {variable} = {value}	{variable} değerini {value} yap
 	Settings	Ayarlar
 	Setup	Kurulum
+	Sh	G
 	Shade every other body row.	Her iki gövde satırından birini gölgelendirin.
 	Shading	Gölgelendirme
 	Shadow	Gölge
@@ -3433,12 +3905,15 @@
 	Shape {name}	Şekil {name}
 	Shapes	Şekiller
 	Shapes and check marks	Şekiller ve onay işaretleri
+	Shapes drawn for this pack	Bu paket için çizilen şekiller
 	Share button states and triggers across every object in the selected group.	Seçili gruptaki tüm nesnelerde düğme durumlarını ve tetikleyicilerini paylaşın.
 	Share hover, down, selected, visited, and disabled states across all objects in this group	Üzerine gelme, basılı, seçili, ziyaret edildi ve devre dışı durumlarını bu gruptaki tüm nesnelerde paylaşın
 	Share review.html for offline comments. Earlier comments are included.	Çevrimdışı yorumlar için review.html dosyasını paylaşın. Önceki yorumlar dahildir.
 	Shared across all states — exit state editing to change	Tüm durumlarda paylaşılır — değiştirmek için durum düzenlemeden çıkın
 	Shared with another colour; only course objects change	Başka bir renkle paylaşılıyor; yalnızca kurs nesneleri değişir
 	Sharp	Keskin
+	Sharpened word times land near 45 ms median error on test narrations.	İnce ayarlı sözcük zamanlamaları test seslendirmelerinde yaklaşık 45 ms medyan hataya ulaşır.
+	Shield	Kalkan
 	Shift	Shift
 	Short answer	Kısa yanıt
 	Short reflection	Kısa yansıma
@@ -3450,6 +3925,7 @@
 	Show Until End	Sona Kadar Göster
 	Show Video	Videoyu Göster
 	Show a picture with this answer	Bu yanıtla birlikte bir resim göster
+	Show all ({n})	Tümünü göster ({n})
 	Show all hidden objects	Tüm gizli nesneleri göster
 	Show all hidden objects on this slide	Bu slayttaki tüm gizli nesneleri göster
 	Show as	Görünüm biçimi
@@ -3463,6 +3939,7 @@
 	Show in folder	Klasörde göster
 	Show in new window	Yeni pencerede göster
 	Show layer	Katmanı göster
+	Show layer {layer}	{layer} katmanını göster
 	Show lines between scenes where a trigger jumps across	Bir tetikleyicinin başka sahneye atladığı yerlerde sahneler arası çizgileri göster
 	Show navigation (Previous / Next buttons)	Gezinmeyi göster (Önceki / Sonraki düğmeleri)
 	Show notes as transcript	Notları metin dökümü olarak göster
@@ -3486,11 +3963,13 @@
 	Show scrollbar	Kaydırma çubuğunu göster
 	Show seekbar	İlerleme çubuğunu göster
 	Show slide menu (outline)	Slayt menüsünü (ana hat) göster
+	Show slide {slide} in a lightbox	{slide} slaytını açılır pencerede göster
 	Show the choices in a new order each time.	Seçenekleri her seferinde yeni bir sırada gösterin.
 	Show value	Değeri göster
 	Show warnings	Uyarıları göster
 	Show while this layer shows	Bu katman gösterilirken göster
 	Showing properties for the focused slide.	Odaklanılan slaytın özellikleri gösteriliyor.
+	Showing the first {max} matches.	İlk {max} eşleşme gösteriliyor.
 	Showing {shown} of {total} comments	{total} yorumdan {shown} tanesi gösteriliyor
 	Shown behind the Play button before the published course starts.	Yayınlanan kurs başlamadan önce Oynat düğmesinin arkasında gösterilir.
 	Shrink	Küçült
@@ -3514,11 +3993,13 @@
 	Size and position match Normal	Boyut ve konum Normal ile eşleşiyor
 	Skip	Atla
 	Skipped 1 file (reached the {max} state limit).	1 dosya atlandı ({max} durum sınırına ulaşıldı).
+	Skipped {n} image that changed or no longer exists.	Değişen veya artık bulunmayan {n} resim atlandı.
 	Skipped {n} images that changed or no longer exist.	Değişen veya artık var olmayan {n} resim atlandı.
 	Skipped {skipped} files (reached the {max} state limit).	{skipped} dosya atlandı ({max} durum sınırına ulaşıldı).
 	Slate	Arduvaz
 	Slide	Slayt
 	Slide 1	Slayt 1
+	Slide Base	Slayt Temel Katmanı
 	Slide Layer	Slayt Katmanı
 	Slide Layers	Slayt Katmanları
 	Slide Master	Ana Slayt
@@ -3558,6 +4039,7 @@
 	Slide text	Slayt metni
 	Slide title	Slayt başlığı
 	Slide transition	Slayt geçişi
+	Slide {number}	Slayt {number}
 	Slide {n} of {m}	Slayt {n} / {m}
 	Slide {n}: {name}	Slayt {n}: {name}
 	Slide {slide} started.	{slide} slaytı başladı.
@@ -3578,7 +4060,9 @@
 	Slides viewed ({count})	Görüntülenen slaytlar ({count})
 	Small caps	Küçük büyük harf
 	Small changes to the course's theme.	Kursun temasında küçük değişiklikler.
+	Small download; rough word times that the helper then sharpens.	Küçük indirme; kaba sözcük zamanlamaları verir, yardımcı bunlara ince ayar yapar.
 	Small glow	Küçük parıltı
+	Smiley face	Gülen yüz
 	Snap moved and resized objects to guides and other objects.	Taşınan ve yeniden boyutlandırılan nesneleri kılavuzlara ve diğer nesnelere yaslayın.
 	Snap moved and resized objects to the grid.	Taşınan ve yeniden boyutlandırılan nesneleri ızgaraya yaslayın.
 	Snap to Grid	Izgaraya Yasla
@@ -3586,6 +4070,11 @@
 	Snap to center	Ortaya yasla
 	Snap to grid	Izgaraya yasla
 	Snap to guides	Kılavuzlara yasla
+	Snip diagonal	Çapraz köşeleri kesik
+	Snip round	Kesik ve yuvarlatılmış
+	Snip same side	Aynı kenarı kesik
+	Snip single corner	Tek köşesi kesik
+	Social	Sosyal
 	Soft	Yumuşak
 	Soft Edges	Yumuşak Kenarlar
 	Soft Round	Yumuşak Yuvarlak
@@ -3600,12 +4089,15 @@
 	Soft-edge rectangle	Yumuşak kenarlı dikdörtgen
 	Solid	Düz
 	Some invalid items were skipped ({count}):	Bazı geçersiz öğeler atlandı ({count}):
+	Some of these comments were exported from another course. They can still be added to this course: their pins follow slide ids, so a pin whose slide is not here shows as on a deleted slide.	Bu yorumlardan bazıları başka bir kurstan dışa aktarılmış. Yine de bu kursa eklenebilir: iğneleri slayt kimliklerini izler; bu nedenle slaytı burada olmayan bir iğne, silinmiş bir slayttaymış gibi görünür.
 	Some transcript captions were shortened or left out at the 100-hour caption limit.	100 saatlik altyazı sınırı nedeniyle bazı metin dökümü altyazıları kısaltıldı veya atlandı.
+	Sort	Sırala
 	Sort A–Z	A–Z sırala
 	Sort glossary	Sözlüğü sırala
 	Sort glossary terms alphabetically (A–Z)	Sözlük terimlerini alfabetik olarak sırala (A–Z)
 	Sort:	Sırala:
 	Sound Effect	Ses Efekti
+	Sound action button	Ses eylem düğmesi
 	Sounds whose channels carry the same signal become mono	Kanalları aynı sinyali taşıyan sesler mono olur
 	Source	Kaynak
 	Source scenes:	Kaynak sahneler:
@@ -3617,9 +4109,11 @@
 	Spacing	Aralık
 	Specific slide	Belirli slayt
 	Specific time (ms)	Belirli zaman (ms)
+	Speech bubble	Konuşma balonu
 	Speech-to-text	Sesten metne
 	Speech-to-text model	Sesten metne modeli
 	Speed	Hız
+	Spell check unavailable: {error}	Yazım denetimi kullanılamıyor: {error}
 	Spelling	Yazım
 	Spelling check complete.	Yazım denetimi tamamlandı.
 	Spelling is checked in English only. This course's language is {lang}.	Yazım denetimi yalnızca İngilizce olarak yapılır. Bu kursun dili: {lang}.
@@ -3645,6 +4139,8 @@
 	Standard colours	Standart renkler
 	Standard layer	Standart katman
 	Star	Yıldız
+	Star badge	Yıldız rozeti
+	Stars and Banners	Yıldızlar ve Şeritler
 	Start	Başlangıç
 	Start "{name}" here	"{name}" öğesini burada başlat
 	Start (ms)	Başlangıç (ms)
@@ -3663,6 +4159,7 @@
 	Start this bullet here	Bu maddeyi burada başlat
 	Start time for {name}	{name} için başlangıç zamanı
 	Start timer	Zamanlayıcıyı başlat
+	Start timer {timer}	{timer} zamanlayıcısını başlat
 	Starting camera preview…	Kamera önizlemesi başlatılıyor…
 	Starting in {secs}…	{secs} sn içinde başlıyor…
 	Starts hidden	Gizli başlar
@@ -3688,21 +4185,27 @@
 	Sticker	Çıkartma
 	Stop	Durdur
 	Stop media	Medyayı durdur
+	Stop media {media}	Medyayı durdur: {media}
 	Stop playback	Oynatmayı durdur
 	Stop preview	Önizlemeyi durdur
 	Stop publishing. Nothing is written.	Yayınlamayı durdurun. Hiçbir şey yazılmaz.
 	Stop timeline: back to where Play started	Zaman çizelgesini durdur: Oynat'ın başladığı yere dön
 	Stopping the previous transcription… Wait for it to finish before starting another.	Önceki metne dönüştürme durduruluyor… Başka bir tane başlatmadan önce bitmesini bekleyin.
 	Stopping the publish…	Yayınlama durduruluyor…
+	Stored data	Depolanan veri
 	Storyline Project, experimental (*.story)	Storyline Projesi, deneysel (*.story)
 	Straight	Düz
 	Stretch	Uzat
 	Strikethrough	Üstü Çizili
+	Striped right arrow	Çizgili sağ ok
 	Strips	Şeritler
 	Stroke	Kontur
+	Strong text accuracy; word times still rely on the helper for precision.	Güçlü metin doğruluğu; hassas sözcük zamanlamaları için yine yardımcıya dayanır.
+	Strongest Whisper text accuracy; word times still rely on the helper for precision.	En güçlü Whisper metin doğruluğu; hassas sözcük zamanlamaları için yine yardımcıya dayanır.
 	Style	Stil
 	Style colour	Stil rengi
 	Style text range	Metin aralığını biçimlendir
+	Style {n}	Stil {n}
 	Submit button	Gönder düğmesi
 	Submit button on question slides	Soru slaytlarında Gönder düğmesi
 	Submit question	Soruyu gönder
@@ -3715,11 +4218,14 @@
 	Suggest a Feature…	Özellik Öner…
 	Suggest a feature…	Özellik öner…
 	Suggest a new feature or improvement.	Yeni bir özellik veya iyileştirme önerin.
+	Suggest alt text	Alternatif metin öner
 	Suggest alt text…	Alternatif metin öner…
 	Suggestions	Öneriler
 	Summary	Özet
 	Summary Slide with AI	AI ile Özet Slaytı
 	Summary text is too long (maximum 4,096 bytes). Shorten it before inserting.	Özet metni çok uzun (en fazla 4.096 bayt). Eklemeden önce kısaltın.
+	Summing junction	Toplama kavşağı
+	Sun	Güneş
 	Superscript	Üst simge
 	Superscript one	Üst simge bir
 	Superscript three	Üst simge üç
@@ -3747,6 +4253,7 @@
 	Synced to narration	Seslendirmeye eşitlendi
 	Sync…	Eşitle…
 	System	Sistem
+	T	Üst
 	Tab interval	Sekme aralığı
 	Tab stops	Sekme durakları
 	Tab visits these in order. Drag a row, or use Move Up and Move Down.	Tab tuşu bunları sırayla gezer. Bir satırı sürükleyin veya Yukarı taşı ve Aşağı taşı düğmelerini kullanın.
@@ -3777,13 +4284,17 @@
 	Target slide no longer exists.	Hedef slayt artık mevcut değil.
 	Target state cannot be empty	Hedef durum boş olamaz
 	Targets	Hedefler
+	Teardrop	Damla
 	Technical details (this is everything that would be shared besides your text)	Teknik ayrıntılar (metniniz dışında paylaşılacak her şey budur)
 	Teeter	Sallan
 	Tell any agent	Herhangi bir ajana söyle
+	Tell your learners this voice is AI-generated, if your provider's terms require it.	Sağlayıcınızın koşulları gerektiriyorsa öğrencilerinize bu sesin AI ile üretildiğini bildirin.
 	Template	Şablon
 	Templates	Şablonlar
 	Term	Terim
+	Terminator	Sonlandırıcı
 	Test	Test et
+	Test Learner	Test Öğrencisi
 	Test connection	Bağlantıyı test et
 	Test course	Kursu test et
 	Testing course…	Kurs test ediliyor…
@@ -3814,6 +4325,7 @@
 	Text starts at	Metin başlangıcı
 	Text style	Metin stili
 	Text style options	Metin stili seçenekleri
+	Text styles	Metin stilleri
 	Text styles apply to text boxes	Metin stilleri metin kutularına uygulanır
 	Text to find	Aranacak metin
 	Text value	Metin değeri
@@ -3827,14 +4339,18 @@
 	That destination is the course file itself. Choose another file.	Bu hedef kurs dosyasının kendisidir. Başka bir dosya seçin.
 	That file is used; remove its references first.	Bu dosya kullanılıyor; önce referanslarını kaldırın.
 	That name is reserved for a built-in variable	Bu ad yerleşik bir değişken için ayrılmış
+	That search is too long.	Bu arama çok uzun.
 	That theme pack changed on disk. Nothing was done; look at the list again.	Bu tema paketi diskte değişti. Hiçbir işlem yapılmadı; listeye tekrar bakın.
 	That theme pack is not in the folder any more.	Bu tema paketi artık klasörde değil.
 	That version no longer exists.	Bu sürüm artık mevcut değil.
 	That's too much text for this model ({characters} of {limit} characters).	Bu model için çok fazla metin ({characters} / {limit} karakter).
 	The AI reply did not contain a valid question.	AI yanıtı geçerli bir soru içermiyordu.
 	The AI returned an empty reply.	AI boş bir yanıt döndürdü.
+	The AI returned no summary bullet points.	AI özet maddesi döndürmedi.
+	The CLI and the MCP connection run the same commands. If one fails, an agent can use the other. Both need this app open to change the open course.	CLI ve MCP bağlantısı aynı komutları çalıştırır. Biri başarısız olursa ajan diğerini kullanabilir. Açık kursu değiştirmek için her ikisinde de bu uygulamanın açık olması gerekir.
 	The LRS key and secret are stored inside the published package and can be read by anyone with access to it. Use a scoped, write-only key that can only send statements for this course, never your account or admin key.	LRS anahtarı ve gizli anahtarı yayınlanan paketin içinde saklanır ve pakete erişen herkes tarafından okunabilir. Hesap veya yönetici anahtarınızı asla kullanmayın; yalnızca bu kurs için bildirim gönderebilen kısıtlı, salt yazılır bir anahtar kullanın.
 	The answers of this kind are edited on the slide. Switch to Slide View.	Bu türdeki yanıtlar slaytta düzenlenir. Slayt Görünümü'ne geçin.
+	The bundled player is missing its index.html. Run `cargo xtask build-player` and rebuild the editor.	Yerleşik oynatıcıda index.html eksik. `cargo xtask build-player` komutunu çalıştırıp düzenleyiciyi yeniden derleyin.
 	The button has no border	Düğmenin kenarlığı yok
 	The caption file for this clip is missing.	Bu klibin altyazı dosyası eksik.
 	The clipboard has nothing of this kind	Panoda bu türden bir öğe yok
@@ -3849,14 +4365,27 @@
 	The course has ended.	Kurs sona erdi.
 	The course has no slide master of its own, so the pack gets the standard slide designs in the course's colours.	Kursun kendi ana slaytı olmadığı için paket, kursun renklerindeki standart slayt tasarımlarını alır.
 	The course has not started yet.	Kurs henüz başlamadı.
+	The course identifier, as reported to the LMS or LRS.	LMS veya LRS'ye bildirilen kurs kimliği.
 	The course itself is not changed.	Kursun kendisi değiştirilmez.
+	The course language code, such as en or it-IT.	Kursun dil kodu (örneğin en veya it-IT).
 	The course text as XLIFF for a translator.	Bir çevirmen için XLIFF biçiminde kurs metni.
+	The course title.	Kurs başlığı.
 	The course's colours are the pack's own. A variant keeps the colours the course has when you add it.	Kursun renkleri paketin kendi renkleridir. Bir çeşit, eklediğiniz anda kursun sahip olduğu renkleri saklar.
 	The course's embedded fonts.	Kursun gömülü yazı tipleri.
+	The current scene's position in the course (1 is the first scene).	Mevcut sahnenin kurstaki sırası (1 ilk sahnedir).
+	The current scene's title.	Mevcut sahnenin başlığı.
+	The current slide's identifier.	Mevcut slaytın kimliği.
+	The current slide's number in the menu (0 when it is hidden from the menu).	Mevcut slaytın menüdeki numarası (menüden gizliyse 0).
+	The current slide's position in its scene.	Mevcut slaytın kendi sahnesindeki sırası.
+	The current slide's position in the course (1 is the first slide).	Mevcut slaytın kurstaki sırası (1 ilk slayttır).
+	The current slide's scene and slide number, such as 2.3.	Mevcut slaytın sahne ve slayt numarası (örneğin 2.3).
+	The current slide's timeline position in milliseconds.	Mevcut slaytın milisaniye cinsinden zaman çizelgesi konumu.
+	The current slide's title.	Mevcut slaytın başlığı.
 	The document follows the linear path. Questions are shown unanswered.	Belge doğrusal yolu izler. Sorular yanıtlanmamış olarak gösterilir.
 	The endpoint returned no usable description.	Uç nokta kullanılabilir bir açıklama döndürmedi.
 	The endpoint returned the wrong kind of answer.	Uç nokta yanlış türde bir yanıt döndürdü.
 	The export follows the linear path. Questions are shown unanswered.	Dışa aktarma doğrusal yolu izler. Sorular yanıtlanmamış olarak gösterilir.
+	The fewest points that pass.	Geçmek için gereken en düşük puan.
 	The file could not be read.	Dosya okunamadı.
 	The file could not be read: {error}	Dosya okunamadı: {error}
 	The file could not be written.	Dosya yazılamadı.
@@ -3865,18 +4394,30 @@
 	The file is not UTF-8 or UTF-16 text	Dosya UTF-8 veya UTF-16 metin değil
 	The file is too big to be a theme pack.	Dosya bir tema paketi olmak için çok büyük.
 	The focused layer stays visible	Odaklanılan katman görünür kalır
+	The following CC BY audio was part of the dataset used to train Kokoro v1.0: Koniwa tnc (CC BY 3.0) and SIWIS (CC BY 4.0).	Aşağıdaki CC BY sesleri Kokoro v1.0 modelini eğitmek için kullanılan veri kümesinin bir parçasıydı: Koniwa tnc (CC BY 3.0) ve SIWIS (CC BY 4.0).
+	The image couldn't be prepared.	Resim hazırlanamadı.
+	The image couldn't be read.	Resim okunamadı.
 	The image file is missing.	Resim dosyası eksik.
+	The learner's name from the LMS (empty when unknown).	LMS'den gelen öğrenci adı (bilinmiyorsa boş).
+	The learner's score as a percentage (0 to 100).	Öğrencinin yüzde cinsinden puanı (0 ile 100 arası).
+	The learner's score in points.	Öğrencinin aldığı puan.
 	The licence for {family} requires the full font.	{family} lisansı tam yazı tipini gerektirir.
 	The menu column needs the player bar and the slide menu: turn them on below.	Menü sütunu için oynatıcı çubuğu ve slayt menüsü gerekir: aşağıdan ikisini de açın.
 	The menu column needs the player bar and the slide menu: turn them on in Player settings.	Menü sütunu için oynatıcı çubuğu ve slayt menüsü gerekir: Oynatıcı ayarlarından ikisini de açın.
 	The menu stays open at the left and the slide sits beside it. The bar has no menu button. Phones and small windows use the classic layout.	Menü solda açık kalır ve slayt yanında yer alır. Çubukta menü düğmesi bulunmaz. Telefonlar ve küçük pencereler klasik düzeni kullanır.
+	The most points the quiz can award.	Sınavın verebileceği en yüksek puan.
 	The new picture has another shape. Drag the box to choose the part that fills the frame, or keep the whole picture and change the frame's shape.	Yeni resmin şekli farklı. Çerçeveyi dolduracak bölümü seçmek için kutuyu sürükleyin ya da resmin tamamını koruyup çerçevenin şeklini değiştirin.
 	The object stays until the end of the slide, so it has no set duration	Nesne slaytın sonuna kadar kaldığı için sabit bir süresi yoktur
 	The object that asks the question cannot also be used as an answer.	Soruyu soran nesne aynı zamanda yanıt olarak kullanılamaz.
+	The outline has no scenes.	Ana hatta hiç sahne yok.
 	The pack has a problem that stops it being used: {detail}	Pakette kullanılmasını engelleyen bir sorun var: {detail}
 	The pack's description cannot be used: {detail}	Paketin açıklaması kullanılamıyor: {detail}
 	The pack's own colours	Paketin kendi renkleri
+	The passing score as a percentage.	Yüzde cinsinden geçme puanı.
 	The path '{src}' used by object {object} can't be included in a published package.	{object} nesnesinin kullandığı '{src}' yolu yayınlanan bir pakete dahil edilemez.
+	The percentage of the course's slides the learner has viewed (0 to 100).	Öğrencinin kurstaki slaytların yüzde kaçını görüntülediği (0 ile 100 arası).
+	The percentage of the current scene's slides the learner has viewed (0 to 100).	Öğrencinin mevcut sahnedeki slaytların yüzde kaçını görüntülediği (0 ile 100 arası).
+	The percentage of the menu's slides the learner has viewed (0 to 100).	Öğrencinin menüdeki slaytların yüzde kaçını görüntülediği (0 ile 100 arası).
 	The picture has no border	Resmin kenarlığı yok
 	The picture has no style	Resmin stili yok
 	The picture is gone; nothing was replaced	Resim artık yok; hiçbir şey değiştirilmedi
@@ -3884,6 +4425,7 @@
 	The player uses Accent 1 from the theme	Oynatıcı temadaki Vurgu 1 rengini kullanır
 	The playhead is in a removed part	Oynatma imleci kaldırılan bir bölümde
 	The playhead is too close to another mark at {edge}	Oynatma imleci {edge} konumundaki başka bir işarete çok yakın
+	The points awarded for the question on the current slide.	Mevcut slayttaki soru için verilen puan.
 	The question is graded by a condition. Edit it in the Question panel after converting.	Soru bir koşula göre puanlanır. Dönüştürdükten sonra Soru panelinde düzenleyin.
 	The question prompt overlaps "{name}". Move it or remove it.	Soru metni "{name}" ile çakışıyor. Taşıyın veya kaldırın.
 	The reply was shortened to fit the maximum length.	Yanıt, maksimum uzunluğa sığması için kısaltıldı.
@@ -3930,6 +4472,7 @@
 	There is no exported file to show.	Gösterilecek dışa aktarılmış dosya yok.
 	These feedback files are too large to import	Bu geri bildirim dosyaları içe aktarılamayacak kadar büyük
 	These feedback files are too large to import at {file}	{file} konumundaki bu geri bildirim dosyaları içe aktarılamayacak kadar büyük
+	These files in {name} were changed by another app or computer: {list} and {more}. Overwrite them with what you have here, or keep both by saving a copy.	{name} içindeki şu dosyalar başka bir uygulama veya bilgisayar tarafından değiştirildi: {list} ve {more}. Buradaki sürümle üzerine yazın veya bir kopya kaydederek ikisini de saklayın.
 	These files in {name} were changed by another app or computer: {list}. Overwrite them with what you have here, or keep both by saving a copy.	{name} içindeki şu dosyalar başka bir uygulama veya bilgisayar tarafından değiştirildi: {list}. Buradaki içerikle üzerine yazın ya da bir kopyasını kaydederek ikisini de saklayın.
 	These slides use their own setting: {slides}	Bu slaytlar kendi ayarını kullanıyor: {slides}
 	These tools can work on the open course while this app is running.	Bu araçlar, uygulama çalışırken açık olan kurs üzerinde işlem yapabilir.
@@ -3953,6 +4496,8 @@
 	This course has no masters	Bu kursta ana slayt yok
 	This course has no text to translate	Bu kursta çevrilecek metin yok
 	This course has no text to translate.	Bu kursta çevrilecek metin yok.
+	This course has {n} problem to fix before publishing.	Yayınlamadan önce bu kursta düzeltilmesi gereken {n} sorun var.
+	This course has {n} problems to fix before publishing.	Yayınlamadan önce bu kursta düzeltilmesi gereken {n} sorun var.
 	This course never reports a result to the LMS: add a Finish button on the last slide	Bu kurs LMS'ye hiç sonuç bildirmiyor: son slayta bir Bitir düğmesi ekleyin
 	This design has no place for some of the content	Bu tasarımda içeriğin bir kısmı için yer yok
 	This effect can't come from this side	Bu efekt bu yönden gelemez
@@ -3962,9 +4507,11 @@
 	This file is not a theme pack.	Bu dosya bir tema paketi değil.
 	This folder changed since you opened it	Bu klasör açtığınızdan beri değişti
 	This folder has no index.html. Choose which HTML file to open:	Bu klasörde index.html yok. Hangi HTML dosyasının açılacağını seçin:
+	This format can't be sent.	Bu biçim gönderilemez.
 	This icon has no such style	Bu simgede böyle bir stil yok
 	This is a theme pack, not a course. Open it from Design, Themes, Open theme pack.	Bu bir kurs değil, tema paketidir. Tasarım, Temalar, Tema paketi aç yolundan açın.
 	This is the end of the preview	Önizlemenin sonu
+	This language uses a script the bundled font may not draw. The translation will still be saved.	Bu dil, yerleşik yazı tipinin gösteremeyebileceği bir yazı sistemi kullanıyor. Çeviri yine de kaydedilir.
 	This layer	Bu katman
 	This layer (owner)	Bu katman (sahip)
 	This layer has no text box	Bu katmanda metin kutusu yok
@@ -3973,14 +4520,20 @@
 	This object already has the maximum of {max} states. Skipped {skipped} files.	Bu nesne zaten maksimum {max} durum sınırına ulaşmış. {skipped} dosya atlandı.
 	This object already has the maximum of {n} states.	Bu nesne zaten maksimum {n} durum sınırına ulaşmış.
 	This object isn't in a group	Bu nesne bir grupta değil
+	This opens GitHub in your browser. Nothing is sent until you submit it there. You need a free GitHub account; if you don't have one, use Copy.	Bu işlem tarayıcınızda GitHub'ı açar. Orada gönderene kadar hiçbir şey iletilmez. Ücretsiz bir GitHub hesabı gerekir; hesabınız yoksa Kopyala'yı kullanın.
 	This pack has no slide designs.	Bu pakette slayt tasarımı yok.
 	This pack is already in your theme packs	Bu paket zaten tema paketlerinizde var
 	This part is already removed; Restore it instead	Bu bölüm zaten kaldırılmış; bunun yerine Geri yükle'yi kullanın
+	This project is a folder, so git is its history. CourseCraft keeps no versions of it. Use git to see or restore earlier states.	Bu proje bir klasör olduğu için geçmişi git tarafından tutulur. CourseCraft bu proje için sürüm saklamaz. Önceki sürümleri görmek veya geri yüklemek için git kullanın.
 	This question is not graded	Bu soru notlandırılmıyor
 	This question is not scored	Bu soru puanlanmıyor
 	This scene	Bu sahne
 	This section is not available here yet	Bu bölüm burada henüz kullanılamıyor
 	This sends images and nearby slide text to the AI endpoint.	Bu işlem resimleri ve yakındaki slayt metnini AI uç noktasına gönderir.
+	This sends {characters} characters of text to the AI endpoint.	Bu işlem AI uç noktasına {characters} karakterlik metin gönderir.
+	This sends {characters} characters of text to {host}, on this computer.	Bu işlem bu bilgisayardaki {host} adresine {characters} karakterlik metin gönderir.
+	This sends {characters} characters of text to {host}.	Bu işlem {host} adresine {characters} karakterlik metin gönderir.
+	This sends {characters} characters to ElevenLabs, which uses your account's credits.	Bu işlem ElevenLabs'e {characters} karakter gönderir ve hesabınızın kredilerini kullanır.
 	This sends {images} and nearby slide text to {destination}.	Bu işlem {images} ve yakındaki slayt metnini {destination} hedefine gönderir.
 	This sends {images} and nearby slide text to {host}, on this computer.	Bu işlem {images} ve yakındaki slayt metnini bu bilgisayardaki {host} adresine gönderir.
 	This sends {images} and nearby slide text to {host}.	Bu işlem {images} ve yakındaki slayt metnini {host} adresine gönderir.
@@ -4007,6 +4560,7 @@
 	This timeline has no cue points	Bu zaman çizelgesinde işaret noktası yok
 	This version of the app does not carry the pack's fonts, so its text shows in Inter.	Uygulamanın bu sürümü paketin yazı tiplerini taşımadığı için metinleri Inter ile gösterilir.
 	This video has no audio track.	Bu videoda ses parçası yok.
+	Thought bubble	Düşünce balonu
 	Three cards	Üç kart
 	Three cards that turn over when clicked.	Tıklandığında dönen üç kart.
 	Three choices show feedback.	Üç seçenek geri bildirim gösterir.
@@ -4014,6 +4568,7 @@
 	Three sample courses to explore	Keşfedilecek üç örnek kurs
 	Three steps	Üç adım
 	Through your AI settings.	AI ayarlarınız üzerinden.
+	Thumbs up	Beğeni
 	Tick at least one drag item.	En az bir sürüklenen öğe işaretleyin.
 	Tick at least one row with a suggestion	Önerisi olan en az bir satırı işaretleyin
 	Tick at least one suggestion to apply.	Uygulamak için en az bir öneriyi işaretleyin.
@@ -4041,13 +4596,17 @@
 	Title placeholder	Başlık yer tutucusu
 	Titles	Başlıklar
 	To state	Hedef durum
+	Today's date (YYYY-MM-DD), set by the player.	Oynatıcı tarafından ayarlanan bugünün tarihi (YYYY-AA-GG).
 	Toggle	Aç/Kapat
 	Toggle a bulleted list on the selected paragraphs.	Seçili paragraflarda madde işaretli listeyi açıp kapatın.
+	Toggle a drop shadow on the selected text.	Seçili metinde alt gölgeyi açıp kapatın.
 	Toggle a line through the middle of the selected text.	Seçili metnin ortasından geçen çizgiyi açıp kapatın.
 	Toggle a numbered list on the selected paragraphs.	Seçili paragraflarda numaralı listeyi açıp kapatın.
 	Toggle an underline on the selected text.	Seçili metinde altı çizili biçimlendirmeyi açıp kapatın.
+	Toggle bold formatting on the selected text.	Seçili metinde kalın biçimlendirmeyi açıp kapatın.
 	Toggle button group	Düğme grubunu aç/kapat
 	Toggle italic formatting on the selected text.	Seçili metinde italik biçimlendirmeyi açıp kapatın.
+	Toggle {variable}	{variable} değişkenini aç/kapat
 	Too large to send.	Gönderilemeyecek kadar büyük.
 	Too many bullets to sync.	Eşitlenecek çok fazla madde var.
 	Too many cues (maximum {max}).	Çok fazla satır (en fazla {max}).
@@ -4066,6 +4625,8 @@
 	Trademark	Ticari Marka
 	Transcribe	Metne dönüştür
 	Transcribe an audio or video clip on this slide first.	Önce bu slaytta bir ses veya video klibini metne dönüştürün.
+	TranscribeClip	TranscribeClip
+	TranscribeDownload	TranscribeDownload
 	Transcribe…	Metne dönüştür…
 	Transcribing on this computer…	Bu bilgisayarda metne dönüştürülüyor…
 	Transcribing…	Metne dönüştürülüyor…
@@ -4080,11 +4641,15 @@
 	Transitions	Geçişler
 	Translate	Çevir
 	Translate to	Hedef dil
+	Translate with AI	AI ile çevir
 	Translate with AI…	AI ile Çevir…
 	Translation	Çeviri
 	Translation (XLIFF)…	Çeviri (XLIFF)…
 	Translation file saved	Çeviri dosyası kaydedildi
+	Translation import report	Çeviri içe aktarma raporu
+	Translation is not valid UTF-8: {error}	Çeviri geçerli UTF-8 değil: {error}
 	Transparency	Şeffaflık
+	Trapezoid	Yamuk
 	Triangle	Üçgen
 	Trigger	Tetikleyici
 	Trigger summary	Tetikleyici özeti
@@ -4108,10 +4673,16 @@
 	Trim to selection	Seçime göre kısalt
 	Trim, cut, crop or adjust the video's audio.	Videoyu kısaltın, kesin, kırpın veya sesini ayarlayın.
 	Trim, cut, fade, adjust volume or insert silence.	Kısaltın, kesin, yavaşça açın/kısın, ses düzeyini ayarlayın veya sessizlik ekleyin.
+	Trophy	Kupa
 	True	Doğru
 	True / False	Doğru / Yanlış
 	True / False questions must have 2 choices.	Doğru / Yanlış sorularında 2 seçenek olmalıdır.
 	True / false	Doğru / yanlış
+	True once the question on the current slide has been submitted.	Mevcut slayttaki soru gönderildiğinde doğru olur.
+	True when the course language reads right to left.	Kurs dili sağdan sola okunuyorsa doğru olur.
+	True when the last answer to the question on the current slide was correct.	Mevcut slayttaki soruya verilen son yanıt doğruysa doğru olur.
+	True when the learner's score reaches the passing score.	Öğrencinin puanı geçme puanına ulaştığında doğru olur.
+	True while the learner is reviewing the quiz answers.	Öğrenci sınav yanıtlarını gözden geçirirken doğru olur.
 	True/false	Doğru/yanlış
 	Trust this content	Bu içeriğe güven
 	Try Again	Tekrar Dene
@@ -4139,15 +4710,22 @@
 	Type at least one accepted answer.	En az bir kabul edilen yanıt yazın.
 	Type at most 50 accepted answers.	En fazla 50 kabul edilen yanıt yazın.
 	Type cover	Tipografik kapak
+	Type here	Buraya yazın
 	Type some text first.	Önce biraz metin yazın.
 	Type the words to speak	Seslendirilecek metni yazın
 	Type the words to speak first	Önce seslendirilecek metni yazın
 	Type the words to speak.	Seslendirilecek metni yazın.
+	Type to search every string in the course.	Kurstaki tüm metinlerde aramak için yazın.
 	Typography	Tipografi
+	U	A
+	U-turn arrow	U dönüşü oku
+	UPPERCASE	BÜYÜK HARF
 	URL	URL
+	Uncover	Açma
 	Underline	Altı Çizili
 	Undo	Geri Al
 	Undo History…	Geri Alma Geçmişi…
+	Undo {command}	Geri al: {command}
 	Unfilled placeholders are never shown to learners, so removing them is optional.	Doldurulmamış yer tutucular öğrencilere asla gösterilmez; bu nedenle bunları kaldırmak isteğe bağlıdır.
 	Unfilled placeholders are never shown to learners, so removing them is optional. Click the border to select, or right-click to delete.	Doldurulmamış yer tutucular öğrencilere asla gösterilmez; bu nedenle bunları kaldırmak isteğe bağlıdır. Seçmek için kenarlığa tıklayın veya silmek için sağ tıklayın.
 	Ungraded multi-line written survey response.	Puanlanmayan çok satırlı yazılı anket yanıtı.
@@ -4163,6 +4741,7 @@
 	Unlink	Bağlantıyı Kaldır
 	Unlink this spotlight from its target objects so it stands alone.	Bağımsız kalması için bu spot ışığının hedef nesneleriyle bağlantısını kaldırın.
 	Unlock	Kilidi aç
+	Unlock all ({n})	Tümünün kilidini aç ({n})
 	Unlock all locked objects on this slide	Bu slayttaki tüm kilitli nesnelerin kilidini aç
 	Unlock all objects	Tüm nesnelerin kilidini aç
 	Unlock group	Grubun kilidini aç
@@ -4178,6 +4757,9 @@
 	Unzip and upload the folder to any web server. Results are not reported to an LMS.	Zip'ten çıkarın ve klasörü herhangi bir web sunucusuna yükleyin. Sonuçlar bir LMS'ye bildirilmez.
 	Unzip the review copy and keep the media folder beside review.html.	İnceleme kopyasını zip'ten çıkarın ve media klasörünü review.html yanında tutun.
 	Up arrow	Yukarı ok
+	Up arrow callout	Yukarı ok balonu
+	Up line arrow	Yukarı ok çizgisi
+	Up-down arrow	Yukarı-aşağı ok
 	Update accepted answer	Kabul edilen yanıtı güncelle
 	Update comment	Yorumu güncelle
 	Update drag item	Sürüklenen öğeyi güncelle
@@ -4194,6 +4776,7 @@
 	Update trigger	Tetikleyiciyi güncelle
 	Update word bank blank	Sözcük bankası boşluğunu güncelle
 	Update word bank word	Sözcük bankası sözcüğünü güncelle
+	Updated {n} image.	{n} resim güncellendi.
 	Updated {n} images.	{n} resim güncellendi.
 	Updates	Güncellemeler
 	Upload the folder to any web server. Results are not reported to an LMS.	Klasörü herhangi bir web sunucusuna yükleyin. Sonuçlar bir LMS'ye bildirilmez.
@@ -4219,6 +4802,7 @@
 	Use player font	Oynatıcı yazı tipini kullan
 	Use recording	Kaydı kullan
 	Use rounded strokes for the selected icon.	Seçili simge için yuvarlatılmış çizgiler kullanın.
+	Use sharp corners for the selected icon.	Seçili simge için keskin köşeleri kullanın.
 	Use text box…	Metin kutusu kullan…
 	Use text box… (add one first)	Metin kutusu kullan… (önce bir tane ekleyin)
 	Use the dark editor appearance.	Koyu düzenleyici görünümünü kullanın.
@@ -4234,6 +4818,7 @@
 	Used by	Kullanan
 	Used by screen readers. For example en, fr or pt-BR.	Ekran okuyucular tarafından kullanılır. Örneğin en, fr veya pt-BR.
 	Used by triggers, conditions or objects; remove those uses to change its type	Tetikleyiciler, koşullar veya nesneler tarafından kullanılıyor; türünü değiştirmek için önce bu kullanımları kaldırın
+	Used by {count}	{count} yerde kullanılıyor
 	Used {n} times by triggers, conditions or objects; remove those uses first	Tetikleyiciler, koşullar veya nesneler tarafından {n} kez kullanılıyor; önce bu kullanımları kaldırın
 	User clicks	Kullanıcı tıkladığında
 	User clicks outside of	Kullanıcı dışına tıkladığında
@@ -4253,6 +4838,7 @@
 	Variable name must be 128 characters or fewer	Değişken adı en fazla 128 karakter olabilir
 	Variable {name}	Değişken {name}
 	Variables	Değişkenler
+	Variables (F3)	Değişkenler (F3)
 	Variables you create for this course	Bu kurs için oluşturduğunuz değişkenler
 	Variant 1	Çeşit 1
 	Variant name	Çeşit adı
@@ -4260,12 +4846,16 @@
 	Veil	Perde
 	Veil Color	Perde Rengi
 	Version History…	Sürüm Geçmişi…
+	Version history	Sürüm geçmişi
 	Version history…	Sürüm geçmişi…
 	Versions to keep	Saklanacak sürüm sayısı
 	Vert 270	Dikey 270
 	Vert 90	Dikey 90
 	Vertical	Dikey
 	Vertical align	Dikey hizalama
+	Vertical line	Dikey çizgi
+	Vertical scroll	Dikey parşömen
+	Very fast native timing; a large download.	Çok hızlı yerleşik zamanlama; büyük bir indirme.
 	Video	Video
 	Video (*.mp4, *.webm, *.mov, *.m4v)	Video (*.mp4, *.webm, *.mov, *.m4v)
 	Video (MP4)	Video (MP4)
@@ -4306,6 +4896,10 @@
 	Vol	Ses
 	Volume	Ses düzeyi
 	Vulkan	Vulkan
+	W	G
+	W 	G 
+	W / H	G / Y
+	WAVE	WAVE
 	Wait	Bekleme
 	Wait for publishing to finish	Yayınlamanın bitmesini bekleyin
 	Wait for the AI reply to finish	AI yanıtının tamamlanmasını bekleyin
@@ -4315,8 +4909,10 @@
 	Wait for the current transcription to finish or cancel it first	Önce mevcut metne dönüştürmenin bitmesini bekleyin veya iptal edin
 	Wait for translation to finish	Çevirinin bitmesini bekleyin
 	Warm paper	Sıcak kağıt
+	Warning	Uyarı
 	Warnings about this pack	Bu paket hakkında uyarılar
 	Washes with gold and back	Altın tonuna bürünür ve geri döner
+	Wave	Dalga
 	Wavy	Dalgalı
 	Web	Web
 	Web (any website, no LMS)	Web (herhangi bir web sitesi, LMS yok)
@@ -4354,6 +4950,11 @@
 	Where this colour sits along the gradient	Bu rengin gradyan üzerindeki yeri
 	Which slides the learner can open from the slide menu. Next is set by "Next unlocks".	Öğrencinin slayt menüsünden hangi slaytları açabileceği. Sonraki düğmesi "Sonraki ne zaman açılır" ayarıyla belirlenir.
 	While this layer shows	Bu katman gösterilirken
+	Whisper Base (English)	Whisper Base (İngilizce)
+	Whisper Large v3 Turbo	Whisper Large v3 Turbo
+	Whisper Medium (English)	Whisper Medium (İngilizce)
+	Whisper Small (English)	Whisper Small (İngilizce)
+	Whisper Tiny (English)	Whisper Tiny (İngilizce)
 	Whisper models need the word-timing helper (wav2vec2). Download it in Preferences › Transcription to use them.	Whisper modelleri için sözcük zamanlama yardımcısı (wav2vec2) gerekir. Kullanmak için Tercihler › Metne dönüştürme bölümünden indirin.
 	White	Beyaz
 	White border	Beyaz kenarlık
@@ -4366,6 +4967,8 @@
 	Wide	Geniş
 	Width	Genişlik
 	Width must be 100 to 7680 px and height 100 to 4320 px.	Genişlik 100 ile 7680 px, yükseklik 100 ile 4320 px arasında olmalıdır.
+	Will be sent in {count} parts.	{count} bölüm halinde gönderilecek.
+	Wipe	Silme
 	Wipe in	Silerek gir
 	Wipe out	Silerek çık
 	Won't fix	Düzeltilmeyecek
@@ -4382,6 +4985,7 @@
 	Workplace Safety Basics	İş Güvenliği Temelleri
 	Works in almost every LMS. Choose this if you're not sure.	Neredeyse tüm LMS'lerde çalışır. Emin değilseniz bunu seçin.
 	Workspace	Çalışma alanı
+	Worth {n} points	{n} puan değerinde
 	Wrap	Kaydır
 	Wrap Text	Metni Kaydır
 	Wrap text	Metni kaydır
@@ -4392,8 +4996,14 @@
 	Write each blank's correct word between braces.	Her boşluğun doğru sözcüğünü süslü parantez içine yazın.
 	Writing	Yazma
 	Writing package…	Paket yazılıyor…
+	X	X
+	X 	X 
+	X / Y	X / Y
+	XLIFF	XLIFF
 	XLIFF Translation (*.xlf)	XLIFF Çeviri (*.xlf)
 	XLIFF Translation (*.xlf, *.xliff)	XLIFF Çeviri (*.xlf, *.xliff)
+	Y	Y
+	Y 	Y 
 	Yellow	Sarı
 	Yen	Yen
 	Yes	Evet
@@ -4439,52 +5049,212 @@
 	Zoom to fit	Pencereye sığdır
 	Zoom {pct}	Yakınlaştırma {pct}
 	[Logo]	[Logo]
+	a random number	rastgele bir sayı
 	a random number (not allowed in a condition)	rastgele bir sayı (bir koşulda kullanılamaz)
+	a random number from {lo} to {hi}	{lo} ile {hi} arasında rastgele bir sayı
+	a stock asset library	hazır öğe kütüphanesi
+	a) b) c)	a) b) c)
+	a. b. c.	a. b. c.
+	accepted_{idx}	accepted_{idx}
+	all()	tümü()
+	an About window	Hakkında penceresi
 	and	ve
+	and {n} more	ve {n} tane daha
+	anim_sequence_{which}	anim_sequence_{which}
+	any()	herhangi biri()
+	at most	en fazla
+	background audio	arka plan sesi
 	belongs on	hedefi:
 	built in	yerleşik
+	builtin:	builtin:
+	camera zoom	kamera yakınlaştırması
+	choice_layer_combo_{i}	choice_layer_combo_{i}
+	choice_text_box_{choice}	choice_text_box_{choice}
+	choice_text_{cid}	choice_text_{cid}
+	comment status	yorum durumu
+	completion status	tamamlanma durumu
+	condition join	koşul bağlacı
 	contains	içerir
 	contains (ignore case)	içerir (büyük/küçük harf duyarsız)
+	coursecraft-video-ui-{pid}-{nanos}-{seq}.{ext}	coursecraft-video-ui-{pid}-{nanos}-{seq}.{ext}
+	cue "{name}"	"{name}" işaret noktasına
+	cue {cue} is reached on {object}	{object} üzerinde {cue} işaret noktasına ulaşıldığında
 	custom	özel
 	custom 	özel 
 	dash	kesikli
 	dash-dot	çizgi-nokta
+	disabled	devre dışı
 	dot	noktalı
+	down	basılı
 	e.g. Fire extinguisher	ör. Yangın söndürücü
+	effect `{id}` does not allow this `{field}`	`{id}` efekti bu `{field}` değerine izin vermez
+	effect `{id}` takes no `{field}`	`{id}` efekti `{field}` almaz
 	end	son
 	equals (ignore case)	eşittir (büyük/küçük harf duyarsız)
+	exceeds limit	sınırı aşıyor
+	f-{launch_seq}	f-{launch_seq}
+	false	yanlış
+	font weight	yazı tipi kalınlığı
 	from the neighbouring cell	komşu hücreden
 	from the table style	tablo stilinden
 	from the table's inner border	tablonun iç kenarlığından
 	from the table's outer border	tablonun dış kenarlığından
+	hidden	gizli
+	hover	üzerinde
 	https://lrs.example.com/xapi/	https://lrs.example.com/xapi/
 	https://… or paste <iframe> embed code	https://… veya <iframe> gömme kodu yapıştırın
+	i) ii) iii)	i) ii) iii)
+	i. ii. iii.	i. ii. iii.
+	in progress	devam ediyor
 	in use	kullanımda
 	is	eşittir
 	is not	değildir
 	it uses a slide master of its own	kendi ana slaytını kullanıyor
 	large text	büyük metin
+	last visited slide	Son ziyaret edilen slayta
+	layout:{slug}	layout:{slug}
+	master:	master:
+	master:{layout_id}	master:{layout_id}
+	master:{master_id}	master:{master_id}
+	media ends on {media}	{media} oynatımı bittiğinde
 	mm:ss	dk:sn
+	narration-{counter}.{extension}	narration-{counter}.{extension}
+	needs a slide master	bir ana slayt gerektirir
+	next slide	Sonraki slayta
+	normal	normal
 	normal text	normal metin
+	not ({condition})	({condition}) değil
+	not attempted	denenmedi
+	not decided	karar verilmedi
+	not reported	bildirilmedi
+	numeric_condition_{idx}	numeric_condition_{idx}
+	object position	nesne konumu
+	object state	nesne durumu
+	optional, 1 to 100	isteğe bağlı, 1 ile 100 arası
+	option{n}	option{n}
+	pair_left_{pair_id}	pair_left_{pair_id}
+	pair_right_{pair_id}	pair_right_{pair_id}
+	playing one media object in the editor	düzenleyicide tek bir medya nesnesini oynatma
+	previous slide	Önceki slayta
+	progress body	ilerleme gövdesi
+	question bank	soru bankası
+	question:Freeform	question:Freeform
+	quiz_q_{qi}	quiz_q_{qi}
 	restricted	kısıtlı
+	ribbon wiring (use Properties › Object)	şerit bağlantısı (Özellikler › Nesne bölümünü kullanın)
+	ribbon wiring (use Properties › Slide)	şerit bağlantısı (Özellikler › Slayt bölümünü kullanın)
+	ribbon wiring (use Question banks in the slides panel)	şerit bağlantısı (slaytlar panelindeki Soru bankaları bölümünü kullanın)
+	ribbon wiring (use the media rows in Properties › Object)	şerit bağlantısı (Özellikler › Nesne altındaki medya satırlarını kullanın)
+	saved panel layout ignored: it does not load in this version	Kaydedilen panel düzeni yok sayıldı: bu sürümde yüklenemiyor
+	saved panel layout ignored: its dock columns don't convert	Kaydedilen panel düzeni yok sayıldı: sabitlenmiş sütunları dönüştürülemiyor
+	screen recording	ekran kaydı
+	selected	seçili
+	seq_text_{cid}	seq_text_{cid}
+	sess-{launch_seq}	sess-{launch_seq}
+	slide timeline	Slayt zaman çizelgesi
 	slides	slayt
+	slide{n}	slide{n}
 	solid	düz
+	special:certificate	special:certificate
+	special:results	special:results
 	state name	durum adı
+	state_card_rename_{state_name}	state_card_rename_{state_name}
+	state_tab_fill_{active_name}	state_tab_fill_{active_name}
+	state_tab_text_{active_name}	state_tab_text_{active_name}
+	style missing	stil eksik
+	tOGGLE cASE	bÜYÜK/kÜÇÜK dEĞİŞTİR
+	text box	metin kutusu
+	text boxes	metin kutuları
+	text is hard to read on the background	metin arka planda zor okunuyor
+	the course audio options	kurs ses seçenekleri
 	the following	aşağıdakiler
 	the pack has no design with the same name or places	pakette aynı ada veya alanlara sahip tasarım yok
+	the style gallery in the ribbon	şeritteki stil galerisi
+	the user clicks outside of {object}	Kullanıcı {object} nesnesinin dışına tıkladığında
+	the user clicks {object}	Kullanıcı {object} nesnesine tıkladığında
+	the user double-clicks {object}	Kullanıcı {object} nesnesine çift tıkladığında
+	the user hovers over {object}	Kullanıcı {object} nesnesinin üzerine geldiğinde
+	the user hovers over {object} (restore when the mouse leaves)	Kullanıcı {object} nesnesinin üzerine geldiğinde (fare ayrılınca geri yükle)
+	the user presses key '{key}'	Kullanıcı '{key}' tuşuna bastığında
+	the user presses key '{key}' on {object}	Kullanıcı {object} üzerinde '{key}' tuşuna bastığında
+	the user selects a choice	Kullanıcı bir seçenek seçtiğinde
+	the user selects the choice "{choice}"	Kullanıcı "{choice}" seçeneğini seçtiğinde
+	the user stops hovering over {object}	Kullanıcı {object} nesnesinin üzerinden ayrıldığında
+	the user submits	Kullanıcı gönderdiğinde
+	the whole course	tüm kurs
+	the {timeline} ends	{timeline} bittiğinde
+	the {timeline} starts	{timeline} başladığında
+	this layer	Bu katmanı
+	this scene	bu sahne
+	timeline ends on layer {layer}	{layer} katmanında zaman çizelgesi bittiğinde
+	timeline reaches {cue} on layer {layer}	{layer} katmanında zaman çizelgesi {cue} ulaştığında
+	timeline reaches {ms}ms on layer {layer}	{layer} katmanında zaman çizelgesi {ms} ms noktasına ulaştığında
+	timeline starts on layer {layer}	{layer} katmanında zaman çizelgesi başladığında
+	timeline target	zaman çizelgesi hedefi
+	timer {timer} ends	{timer} zamanlayıcısı bittiğinde
+	true	doğru
+	video_editor_thumb_{idx}_{ms}	video_editor_thumb_{idx}_{ms}
+	visited	ziyaret edildi
+	web/<name>	web/<name>
+	word_bank_distractor_{idx}	word_bank_distractor_{idx}
+	xAPI (Tin Can)	xAPI (Tin Can)
+	x²	x²
+	x₂	x₂
+	{action} when {when}	{when} — {action}
 	{action} when {when} ({missing})	{action} — {when} ({missing})
+	{action} when {when} if {condition}	{when}, {condition} ise — {action}
 	{action}: {name}	{action}: {name}
+	{audit_errors} accessibility findings. You can still publish.	{audit_errors} erişilebilirlik bulgusu. Yine de yayınlayabilirsiniz.
+	{base} ({formatted})	{base} ({formatted})
+	{base}-item	{base}-item
+	{base}-{n}	{base}-{n}
+	{base}2	{base}2
+	{base}{n}	{base}{n}
+	{category}/	{category}/
+	{characters} of {limit} characters	{characters} / {limit} karakter
+	{cid}.	{cid}.
+	{collected}…	{collected}…
+	{count}	{count}
 	{count} triggers use "{name}". Deleting this cue also removes those triggers.	{count} tetikleyici "{name}" işaret noktasını kullanıyor. Bu işaret noktasını silmek o tetikleyicileri de kaldırır.
+	{count} uses	{count} kullanım
+	{cur_cols}	{cur_cols}
+	{done} of {total}	{done} / {total}
 	{done} of {total} MB	{done} / {total} MB
 	{edge}: none	{edge}: yok
 	{edge}: {width} px {color}, {dash}	{edge}: {width} px {color}, {dash}
 	{element} — {message}	{element} — {message}
+	{errors}, {warnings}	{errors}, {warnings}
 	{family} {weight}	{family} {weight}
+	{feature} model isn't set.	{feature} modeli ayarlanmadı.
+	{first}	{first}
+	{first} intersects {second}	{first}, {second} ile kesiştiğinde
+	{first} stops intersecting {second}	{first}, {second} ile kesişmeyi bıraktığında
+	{format} document (*.{extension})	{format} belgesi (*.{extension})
 	{format} document for reviewers	İnceleyenler için {format} belgesi
+	{fps} fps	{fps} fps
 	{group} settings	{group} ayarları
+	{h} / {b}	{h} / {b}
+	{id_prefix}_choice_{ci}	{id_prefix}_choice_{ci}
+	{id_prefix}_corners	{id_prefix}_corners
+	{id_prefix}_dash	{id_prefix}_dash
+	{id_prefix}_fb_bad	{id_prefix}_fb_bad
+	{id_prefix}_fb_ok	{id_prefix}_fb_ok
+	{id_prefix}_stem	{id_prefix}_stem
+	{id_salt}_variable	{id_salt}_variable
 	{item} belongs on {target}	{item}, {target} hedefine aittir
 	{kb} KB	{kb} KB
+	{kind} (reset to restore)	{kind} (geri yüklemek için sıfırlayın)
+	{label}\n{extra}	{label}\n{extra}
+	{label}\n{reason}	{label}\n{reason}
+	{label}  ({px} px)	{label}  ({px} px)
+	{label} (Auto)	{label} (Otomatik)
+	{label} (Hex colour)	{label} (Hex renk)
+	{label} ({hex})	{label} ({hex})
 	{label} ({n})	{label} ({n})
+	{label} options	{label} seçenekleri
+	{label} {shown_name}	{label} {shown_name}
+	{label}: {ids}	{label}: {ids}
+	{layout} · {mode}	{layout} · {mode}
 	{lead}: a layer is blocking clicks on the slide.	{lead}: bir katman slayttaki tıklamaları engelliyor.
 	{lead}: a layer is hiding the base slide.	{lead}: bir katman temel slaytı gizliyor.
 	{lead}: it has no triggers.	{lead}: tetikleyicisi yok.
@@ -4497,46 +5267,168 @@
 	{lead}: the object is missing.	{lead}: nesne eksik.
 	{len} of 4,096 chars (SCORM 1.2 limit)	{len} / 4.096 karakter (SCORM 1.2 sınırı)
 	{len} of {limit} chars	{len} / {limit} karakter
+	{master_title} — {layout_title}	{master_title} — {layout_title}
+	{matches} on {slides}	{slides} içinde {matches}
 	{mb} MB	{mb} MB
+	{name}\n{help_line}	{name}\n{help_line}
+	{name}\n{reason}	{name}\n{reason}
+	{name}   ({kind})	{name}   ({kind})
+	{name}   ({kind}, {builtin})	{name}   ({kind}, {builtin})
+	{name} (button group)	{name} (düğme grubu)
+	{name} (button group, {layer})	{name} (düğme grubu, {layer})
 	{name} (missing)	{name} (eksik)
+	{name} (trimmed)	{name} (kısaltılmış)
+	{name} ({kind})	{name} ({kind})
+	{name} ({layer})	{name} ({layer})
 	{name} ({ms} ms)	{name} ({ms} ms)
+	{name} ({role})	{name} ({role})
 	{name} ({slide}): This PDF's folder has other files; the PDF is shown locked down and may not display in Chrome or Edge.	{name} ({slide}): Bu PDF'nin klasöründe başka dosyalar var; PDF kısıtlı modda gösterilir ve Chrome veya Edge'de görüntülenmeyebilir.
 	{name} ({slide}): runs locked down. Tick "Trust this content" if it needs saved progress.	{name} ({slide}): kısıtlı modda çalışır. Kaydedilmiş ilerleme gerekiyorsa "Bu içeriğe güven" seçeneğini işaretleyin.
 	{name} ({time})	{name} ({time})
 	{name} ({weight})	{name} ({weight})
 	{name} finished playing.	{name} oynatımı bitti.
+	{name} is not a picture CourseCraft can show.	{name}, CourseCraft'ın gösterebileceği bir resim değil.
 	{name} state	{name} durumu
 	{name} was changed by another app or computer. Overwrite it with what you have here, or keep both by saving a copy.	{name} başka bir uygulama veya bilgisayar tarafından değiştirildi. Buradaki içerikle üzerine yazın ya da bir kopyasını kaydederek ikisini de saklayın.
+	{name} · {category}	{name} · {category}
 	{name} — bullet {number}	{name} — madde {number}
 	{name}: correct	{name}: doğru
 	{name}: wrong	{name}: yanlış
+	{name}{dirty_marker}	{name}{dirty_marker}
 	{number}.	{number}.
+	{n}	{n}
+	{n} clipped ({n} objects will extend past an edge)	{n} kesilmiş ({n} nesne bir kenardan taşacak)
 	{n} comments. Activate to cycle through them.	{n} yorum. Aralarında geçiş yapmak için etkinleştirin.
+	{n} design is added.	{n} tasarım ekleniyor.
+	{n} design is updated.	{n} tasarım güncelleniyor.
+	{n} design nothing uses is removed.	Kullanılmayan {n} tasarım kaldırılıyor.
+	{n} designs are added.	{n} tasarım ekleniyor.
+	{n} designs are updated.	{n} tasarım güncelleniyor.
+	{n} designs nothing uses are removed.	Kullanılmayan {n} tasarım kaldırılıyor.
+	{n} error	{n} hata
+	{n} errors	{n} hata
+	{n} file	{n} dosya
+	{n} files	{n} dosya
+	{n} image	{n} resim
+	{n} image has no file yet.	{n} resmin henüz dosyası yok.
+	{n} images	{n} resim
+	{n} images have no file yet.	{n} resmin henüz dosyası yok.
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/sn
+	{n} media file the look does not use	görünümün kullanmadığı {n} medya dosyası
+	{n} media files the look does not use	görünümün kullanmadığı {n} medya dosyası
 	{n} min	{n} dk
+	{n} object selected	{n} nesne seçili
+	{n} objects selected	{n} nesne seçili
 	{n} of {total}	{n} / {total}
-	{n} per file	{n} dosya başına
+	{n} outside ({n} objects will sit outside the slide)	{n} dışarıda ({n} nesne slaytın dışında kalacak)
+	{n} per file	dosya başına {n}
+	{n} picture, this design has room for {room}	{n} resim (bu tasarımda {room} alan var)
+	{n} pictures, this design has room for {room}	{n} resim (bu tasarımda {room} alan var)
+	{n} px	{n} px
+	{n} question	{n} soru
+	{n} questions	{n} soru
+	{n} s	{n} sn
+	{n} scene	{n} sahne
+	{n} scenes	{n} sahne
+	{n} slide	{n} slayt
+	{n} slide keeps its layout:	{n} slayt düzenini koruyor:
+	{n} slide moves to a design of the pack.	{n} slayt paketin bir tasarımına geçiyor.
+	{n} slide template is added.	{n} slayt şablonu ekleniyor.
+	{n} slide template is updated.	{n} slayt şablonu güncelleniyor.
+	{n} slide templates are added.	{n} slayt şablonu ekleniyor.
+	{n} slide templates are updated.	{n} slayt şablonu güncelleniyor.
+	{n} slides	{n} slayt
+	{n} slides keep their layout:	{n} slayt düzenini koruyor:
+	{n} slides move to a design of the pack.	{n} slayt paketin bir tasarımına geçiyor.
 	{n} slides selected	{n} slayt seçildi
+	{n} spokes	{n} dilim
+	{n} state	{n} durum
+	{n} states	{n} durum
+	{n} text box, this design has room for {room}	{n} metin kutusu (bu tasarımda {room} alan var)
+	{n} text boxes, this design has room for {room}	{n} metin kutusu (bu tasarımda {room} alan var)
+	{n} text changes colour so it stays readable.	Okunabilir kalması için {n} metnin rengi değişiyor.
+	{n} texts change colour so they stay readable.	Okunabilir kalması için {n} metnin rengi değişiyor.
 	{n} triggers on this layer need attention	Bu katmandaki {n} tetikleyici kontrol gerektiriyor
 	{n} triggers on this slide need attention	Bu slayttaki {n} tetikleyici kontrol gerektiriyor
+	{n} triggers point at objects not on this slide	{n} tetikleyici bu slaytta olmayan nesneleri hedefliyor
 	{n} triggers selected	{n} tetikleyici seçildi
+	{n} video, this design has room for {room}	{n} video (bu tasarımda {room} alan var)
+	{n} videos, this design has room for {room}	{n} video (bu tasarımda {room} alan var)
+	{n} warning	{n} uyarı
+	{n} warning. You can still publish.	{n} uyarı. Yine de yayınlayabilirsiniz.
+	{n} warnings	{n} uyarı
+	{n} warnings. You can still publish.	{n} uyarı. Yine de yayınlayabilirsiniz.
+	{n}p	{n}p
+	{n}°	{n}°
 	{n}× slide	{n}× slayt
+	{object} closes	{object} kapandığında
+	{object} finishes moving along {path}	{object}, {path} boyunca hareketini tamamladığında
+	{object} is dropped on {target}	{object}, {target} üzerine bırakıldığında
+	{object} is not {state}	{object} "{state}" durumunda değil
+	{object} is {state}	{object} "{state}" durumunda
+	{object} opens	{object} açıldığında
+	{object} state changes	{object} durumu değiştiğinde
+	{object} state changes to {state}	{object} durumu "{state}" olduğunda
+	{object}'s entrance finishes	{object} nesnesinin giriş animasyonu bittiğinde
+	{para_text}\n	{para_text}\n
+	{path} — {message}	{path} — {message}
+	{path}/	{path}/
+	{percent} %	%{percent}
 	{percent}%	%{percent}
+	{place} ▸ {label}	{place} ▸ {label}
+	{place} ▸ {layer} ▸ {label}	{place} ▸ {layer} ▸ {label}
+	{prefix} {command}	{prefix} {command}
+	{prefix}/{idx}	{prefix}/{idx}
+	{prefix}{n}	{prefix}{n}
+	{prefix}{start}	{prefix}{start}
 	{reason} — needs a manual test	{reason} — elle test gerekir
 	{seconds} s	{seconds} sn
 	{setting}: these slides use their own setting: {slides}	{setting}: bu slaytlar kendi ayarını kullanıyor: {slides}
+	{shown} of {total}	{shown} / {total}
+	{size_val}	{size_val}
 	{size} MB	{size} MB
+	{slide_path}/layers/{lyi}/triggers	{slide_path}/layers/{lyi}/triggers
+	{slide_path}/triggers	{slide_path}/triggers
+	{start} – {end} (drag to move the whole group)	{start} – {end} (tüm grubu taşımak için sürükleyin)
 	{step} of 3	{step} / 3
+	{s}	{s}
 	{tag} · {n} used	{tag} · {n} kez kullanıldı
 	{target} is in an interactive group, so items dropped on it are never counted. Ungroup it or turn the group's interactivity off.	{target} etkileşimli bir grupta olduğu için üzerine bırakılan öğeler asla sayılmaz. Grubu çözün veya grubun etkileşimini kapatın.
+	{timeline} reaches {cue}	{timeline} {cue} ulaştığında
+	{timeline} reaches {ms}ms	{timeline} {ms} ms noktasına ulaştığında
+	{title} ({id})	{title} ({id})
 	{title}: {reason} — needs a manual test	{title}: {reason} — elle test gerekir
+	{translated} translated, {attention} need attention.	{translated} çevrildi, {attention} kontrol gerektiriyor.
+	{upper} file (*.{ext})	{upper} dosyası (*.{ext})
+	{value}\n{tip}	{value}\n{tip}
+	{value}x	{value}x
+	{variable} < {value}	{variable} < {value}
+	{variable} <= {value}	{variable} <= {value}
+	{variable} > {value}	{variable} > {value}
+	{variable} >= {value}	{variable} >= {value}
+	{variable} changes	{variable} değiştiğinde
+	{variable} contains (ignore case) {value}	{variable} içinde {value} geçiyor (büyük/küçük harf duyarsız)
+	{variable} contains {value}	{variable} içinde {value} geçiyor
+	{variable} does not equal {value}	{variable} ≠ {value}
+	{variable} equals (ignore case) {value}	{variable} = {value} (büyük/küçük harf duyarsız)
+	{variable} equals {value}	{variable} = {value}
+	{via} — if {condition}	{via} — {condition} ise
+	{weight} px	{weight} px
 	{what}; clip length unknown	{what}; klip uzunluğu bilinmiyor
 	{what}; clip length {length}	{what}; klip uzunluğu {length}
 	{words} words	{words} sözcük
+	{word}	{word}
+	{w} px	{w} px
+	{zoom_pct}%	%{zoom_pct}
+	{{{t}}}	{{{t}}}
 	“{name}” was {from_w}×{from_h} px, more than CourseCraft shows; scaled it to {to_w}×{to_h} px	“{name}” {from_w}×{from_h} px boyutundaydı, CourseCraft'ın gösterebileceğinden büyük; {to_w}×{to_h} px olarak ölçeklendi
 	“{src}” has no file to save	“{src}” için kaydedilecek dosya yok
+	• {check}	• {check}
+	• {item}	• {item}
+	• {note}	• {note}
 	↑↓ Enter  Esc	↑↓ Enter  Esc
+	▸ State "	▸ State "
 	⚠ Missing placeholder: {tokens}	⚠ Eksik yer tutucu: {tokens}
 @id	animation.effects	Animasyon efektlerini listele
 @id	bank.add_question	Yeni banka sorusu
@@ -4826,16 +5718,144 @@
 @id	view.guides.move	Kılavuzu taşı
 @id	view.guides.remove	Kılavuzu kaldır
 @id	view.set	Düzenleyici görünüm ayarları
+@msg	"{category}" is not an icon category	"{category}" bir simge kategorisi değil
+@msg	"{layout}" is not a layout	"{layout}" bir düzen değil
+@msg	"{name}" is not in the icon library	"{name}" simge kütüphanesinde yok
+@msg	`{key}` is too long	`{key}` çok uzun
+@msg	`{key}` must be a colour like #RRGGBB	`{key}` değeri #RRGGBB gibi bir renk olmalıdır
+@msg	`{key}` must be a finite number	`{key}` sonlu bir sayı olmalıdır
+@msg	`{key}` must be at most {max}	`{key}` en fazla {max} olabilir
+@msg	a comment with id "{id}" already exists	"{id}" kimlikli bir yorum zaten var
+@msg	bad params for {cmd}: {detail}	{cmd} için geçersiz parametreler: {detail}
+@msg	bank "{id}" does not exist	"{id}" soru bankası bulunamadı
+@msg	bank "{id}" is drawn from; remove those draws first	"{id}" soru bankasından soru çekiliyor; önce bu soru çekimlerini kaldırın
+@msg	color "{color}" is not #RRGGBB or #RRGGBBAA	"{color}" rengi #RRGGBB veya #RRGGBBAA biçiminde değil
+@msg	comment "{id}" does not exist	"{id}" yorumu bulunamadı
+@msg	comment cannot be written: {error}	Yorum yazılamadı: {error}
+@msg	comments cannot be exported: {error}	Yorumlar dışa aktarılamadı: {error}
+@msg	cue "{cue}" is not defined	"{cue}" işaret noktası tanımlı değil
+@msg	cue "{cue}" is not defined on "{object}"	"{object}" üzerinde "{cue}" işaret noktası tanımlı değil
+@msg	cue "{cue}" is not on "{object}"	"{cue}" işaret noktası "{object}" üzerinde değil
+@msg	cue "{cue}" not found	"{cue}" işaret noktası bulunamadı
+@msg	effect "{effect}" is only for a spotlight	"{effect}" efekti yalnızca spot ışığı için kullanılabilir
+@msg	glossary entry "{id}" does not exist	"{id}" sözlük girdisi bulunamadı
+@msg	group "{group}" is not on slide "{slide}"	"{group}" grubu "{slide}" slaytında değil
+@msg	id "{id}" must contain only [A-Za-z0-9_-]	"{id}" kimliği yalnızca [A-Za-z0-9_-] karakterlerini içerebilir
+@msg	invalid animation: {error}	Geçersiz animasyon: {error}
+@msg	invalid color hex "{hex}"	Geçersiz hex renk: "{hex}"
+@msg	invalid player preset JSON: {error}	Geçersiz oynatıcı ön ayar JSON verisi: {error}
+@msg	layer "{layer}" is not on slide "{slide}"	"{layer}" katmanı "{slide}" slaytında değil
+@msg	layer "{layer}" is not on this slide	"{layer}" katmanı bu slaytta değil
+@msg	master "{id}" does not exist	"{id}" ana slaytı bulunamadı
+@msg	missing `{key}`	`{key}` eksik
+@msg	no table cell {row},{column}	{row},{column} konumunda tablo hücresi yok
+@msg	no table column {index}	{index} numaralı tablo sütunu yok
+@msg	no table row {index}	{index} numaralı tablo satırı yok
+@msg	object "{id}" has text, and the new shape cannot hold text	"{id}" nesnesinde metin var, yeni şekil ise metin içeremez
+@msg	object "{id}" is not a Lottie object	"{id}" nesnesi bir Lottie nesnesi değil
+@msg	object "{id}" is not a button	"{id}" nesnesi bir düğme değil
+@msg	object "{id}" is not a hotspot	"{id}" nesnesi bir etkin alan değil
+@msg	object "{id}" is not a marker	"{id}" nesnesi bir işaretçi değil
+@msg	object "{id}" is not a path	"{id}" nesnesi bir yol değil
+@msg	object "{id}" is not a progress meter	"{id}" nesnesi bir ilerleme göstergesi değil
+@msg	object "{id}" is not a scrolling panel	"{id}" nesnesi bir kaydırma paneli değil
+@msg	object "{id}" is not a shape	"{id}" nesnesi bir şekil değil
+@msg	object "{id}" is not a shape or a button	"{id}" nesnesi bir şekil veya düğme değil
+@msg	object "{id}" is not a timer	"{id}" nesnesi bir zamanlayıcı değil
+@msg	object "{id}" is not a web object	"{id}" nesnesi bir web nesnesi değil
+@msg	object "{id}" is not an icon	"{id}" nesnesi bir simge değil
+@msg	object "{id}" is not an image	"{id}" nesnesi bir resim değil
+@msg	object "{id}" is not an input	"{id}" nesnesi bir giriş denetimi değil
+@msg	object "{id}" is not audio or video	"{id}" nesnesi ses veya video değil
+@msg	object "{id}" is not on slide	"{id}" nesnesi slaytta değil
+@msg	object "{id}" is not on slide "{slide}"	"{id}" nesnesi "{slide}" slaytında değil
+@msg	object "{id}" is not on this slide	"{id}" nesnesi bu slaytta değil
+@msg	palette colour "{id}" does not exist	"{id}" palet rengi bulunamadı
+@msg	resource "{id}" does not exist	"{id}" kaynağı bulunamadı
+@msg	scene "{id}" does not exist	"{id}" sahnesi bulunamadı
+@msg	scrolling panel "{id}" cannot be inside another panel	"{id}" kaydırma paneli başka bir panelin içinde olamaz
+@msg	slide "{id}" does not exist	"{id}" slaytı bulunamadı
+@msg	state "{state}" already exists	"{state}" durumu zaten var
+@msg	state "{state}" is not defined on group "{group}"	"{state}" durumu "{group}" grubunda tanımlı değil
+@msg	state "{state}" not found on object "{id}"	"{id}" nesnesinde "{state}" durumu bulunamadı
+@msg	state '{state}' already exists	'{state}' durumu zaten var
+@msg	status "{status}" is not open, fixed, or won't fix	"{status}" durumu open, fixed veya won't fix değil
+@msg	text style "{id}" does not exist	"{id}" metin stili bulunamadı
+@msg	trigger "{id}" does not exist	"{id}" tetikleyicisi bulunamadı
+@msg	unknown command "{cmd}"	Bilinmeyen komut: "{cmd}"
+@msg	unknown parameter `{key}`	Bilinmeyen parametre: `{key}`
+@msg	unknown player string key "{key}"	Bilinmeyen oynatıcı metin anahtarı: "{key}"
+@msg	variable "{name}" already exists	"{name}" değişkeni zaten var
+@msg	variable "{name}" does not exist	"{name}" değişkeni bulunamadı
+@msg	variable "{name}" is not true/false	"{name}" değişkeni doğru/yanlış türünde değil
+@msg	web URL "{url}" must be an https:// address or iframe embed code	"{url}" web URL'si bir https:// adresi veya iframe gömme kodu olmalıdır
+@msg	which must be 'entrance' or 'exit', got "{which}"	which değeri 'entrance' veya 'exit' olmalıdır; gelen: "{which}"
+@plural	+ {n} more LMS problem|+ {n} more LMS problems	+ {n} LMS sorunu daha|+ {n} LMS sorunu daha
+@plural	+ {n} more warning|+ {n} more warnings	+ {n} uyarı daha|+ {n} uyarı daha
+@plural	+{n} more|+{n} more	+{n} daha|+{n} daha
+@plural	Add its {n} slide template|Add its {n} slide templates	{n} slayt şablonunu ekle|{n} slayt şablonunu ekle
+@plural	Applied {n} unit.|Applied {n} units.	{n} birim uygulandı.|{n} birim uygulandı.
+@plural	Copied {n} object|Copied {n} objects	{n} nesne kopyalandı|{n} nesne kopyalandı
+@plural	Copied {n} slide|Copied {n} slides	{n} slayt kopyalandı|{n} slayt kopyalandı
+@plural	Cut {n} object|Cut {n} objects	{n} nesne kesildi|{n} nesne kesildi
+@plural	Delete {n} file? This cannot be undone.|Delete {n} files? This cannot be undone.	{n} dosya silinsin mi? Bu işlem geri alınamaz.|{n} dosya silinsin mi? Bu işlem geri alınamaz.
+@plural	Delete {n} unused master? Masters in use and preserved masters stay.|Delete {n} unused masters? Masters in use and preserved masters stay.	Kullanılmayan {n} ana slayt silinsin mi? Kullanımdaki ve korunan ana slaytlar kalır.|Kullanılmayan {n} ana slayt silinsin mi? Kullanımdaki ve korunan ana slaytlar kalır.
+@plural	Deleted {n} file. File operations are not undoable.|Deleted {n} files. File operations are not undoable.	{n} dosya silindi. Dosya işlemleri geri alınamaz.|{n} dosya silindi. Dosya işlemleri geri alınamaz.
+@plural	Deleted, with {n} trigger that used it (Undo brings it back)|Deleted, with {n} triggers that used it (Undo brings them back)	Silindi; bunu kullanan {n} tetikleyici de kaldırıldı (Geri Al ile geri gelir)|Silindi; bunu kullanan {n} tetikleyici de kaldırıldı (Geri Al ile geri gelir)
+@plural	Found {n} cue.|Found {n} cues.	{n} altyazı satırı bulundu.|{n} altyazı satırı bulundu.
+@plural	Group of {n} object|Group of {n} objects	{n} nesnelik grup|{n} nesnelik grup
 @plural	Imported {n} file.|Imported {n} files.	{n} dosya içe aktarıldı.|{n} dosya içe aktarıldı.
+@plural	Imported {n} question into the question bank|Imported {n} questions into the question bank	Soru bankasına {n} soru içe aktarıldı|Soru bankasına {n} soru içe aktarıldı
+@plural	Partial preview ({n} slide)|Partial preview ({n} slides)	Kısmi önizleme ({n} slayt)|Kısmi önizleme ({n} slayt)
+@plural	Partial preview — only the selected slide is included.|Partial preview — only the selected slides are included.	Kısmi önizleme — yalnızca seçili slayt dahildir.|Kısmi önizleme — yalnızca seçili slaytlar dahildir.
 @plural	Pasted 1 slide; skipped {n} trigger|Pasted 1 slide; skipped {n} triggers	1 slayt yapıştırıldı; {n} tetikleyici atlandı|1 slayt yapıştırıldı; {n} tetikleyici atlandı
+@plural	Pasted {n} slide|Pasted {n} slides	{n} slayt yapıştırıldı|{n} slayt yapıştırıldı
 @plural	Pasted {slides} slides; skipped {n} trigger|Pasted {slides} slides; skipped {n} triggers	{slides} slayt yapıştırıldı; {n} tetikleyici atlandı|{slides} slayt yapıştırıldı; {n} tetikleyici atlandı
 @plural	Pasted, but {n} media file could not be copied from the other project|Pasted, but {n} media files could not be copied from the other project	Yapıştırıldı, ancak diğer projeden {n} medya dosyası kopyalanamadı|Yapıştırıldı, ancak diğer projeden {n} medya dosyası kopyalanamadı
+@plural	Pasted; skipped {n} trigger|Pasted; skipped {n} triggers	Yapıştırıldı; {n} tetikleyici atlandı|Yapıştırıldı; {n} tetikleyici atlandı
 @plural	Replaced {n}.|Replaced {n}.	{n} öğe değiştirildi.|{n} öğe değiştirildi.
-@plural	Skipped {n} inside a variable reference.|Skipped {n} inside variable references.	Bir değişken referansı içindeki {n} eşleşme atlandı.|Değişken referansları içindeki {n} eşleşme atlandı.
+@plural	Replay slide|Replay slides	Slaytı yeniden oynat|Slaytları yeniden oynat
+@plural	Skipped {n} image that changed or no longer exists.|Skipped {n} images that changed or no longer exist.	Değişen veya artık bulunmayan {n} resim atlandı.|Değişen veya artık bulunmayan {n} resim atlandı.
+@plural	Skipped {n} inside a variable reference.|Skipped {n} inside variable references.	Bir değişken referansı içindeki {n} öğe atlandı.|Değişken referansları içindeki {n} öğe atlandı.
 @plural	Skipped {n} text that would be left empty, such as a glossary term or a title.|Skipped {n} texts that would be left empty, such as a glossary term or a title.	Sözlük terimi veya başlık gibi boş kalacak {n} metin atlandı.|Sözlük terimi veya başlık gibi boş kalacak {n} metin atlandı.
+@plural	Theme applied: {n} place changed|Theme applied: {n} places changed	Tema uygulandı: {n} yer değişti|Tema uygulandı: {n} yer değişti
+@plural	This course has {n} problem to fix before publishing.|This course has {n} problems to fix before publishing.	Yayınlamadan önce bu kursta düzeltilmesi gereken {n} sorun var.|Yayınlamadan önce bu kursta düzeltilmesi gereken {n} sorun var.
+@plural	Updated {n} image.|Updated {n} images.	{n} resim güncellendi.|{n} resim güncellendi.
 @plural	and {n} more|and {n} more	ve {n} tane daha|ve {n} tane daha
+@plural	{n} clipped ({n} objects will extend past an edge)|{n} clipped ({n} objects will extend past an edge)	{n} kesilmiş ({n} nesne bir kenardan taşacak)|{n} kesilmiş ({n} nesne bir kenardan taşacak)
+@plural	{n} cue|{n} cues	{n} satır|{n} satır
+@plural	{n} design is added.|{n} designs are added.	{n} tasarım ekleniyor.|{n} tasarım ekleniyor.
+@plural	{n} design is updated.|{n} designs are updated.	{n} tasarım güncelleniyor.|{n} tasarım güncelleniyor.
+@plural	{n} design nothing uses is removed.|{n} designs nothing uses are removed.	Kullanılmayan {n} tasarım kaldırılıyor.|Kullanılmayan {n} tasarım kaldırılıyor.
+@plural	{n} error|{n} errors	{n} hata|{n} hata
+@plural	{n} existing {kind} layer|{n} existing {kind} layers	Mevcut {n} {kind} katmanı|Mevcut {n} {kind} katmanı
+@plural	{n} file|{n} files	{n} dosya|{n} dosya
+@plural	{n} image has no file yet.|{n} images have no file yet.	{n} resmin henüz dosyası yok.|{n} resmin henüz dosyası yok.
+@plural	{n} image|{n} images	{n} resim|{n} resim
+@plural	{n} match|{n} matches	{n} eşleşme|{n} eşleşme
+@plural	{n} media file the look does not use|{n} media files the look does not use	görünümün kullanmadığı {n} medya dosyası|görünümün kullanmadığı {n} medya dosyası
+@plural	{n} more|{n} more	{n} dosya daha|{n} dosya daha
+@plural	{n} object has no place in this layout and stayed where it was|{n} objects have no place in this layout and stayed where they were	{n} nesnenin bu düzende yeri yok ve olduğu yerde kaldı|{n} nesnenin bu düzende yeri yok ve olduğu yerde kaldı
+@plural	{n} object selected|{n} objects selected	{n} nesne seçili|{n} nesne seçili
+@plural	{n} object|{n} objects	{n} nesne|{n} nesne
 @plural	{n} of {total} selected slides does not fit: {reason}|{n} of {total} selected slides do not fit: {reason}	Seçili {total} slayttan {n} tanesi sığmıyor: {reason}|Seçili {total} slayttan {n} tanesi sığmıyor: {reason}
-colour	Black	Ultra Kalın
+@plural	{n} outside ({n} objects will sit outside the slide)|{n} outside ({n} objects will sit outside the slide)	{n} dışarıda ({n} nesne slaytın dışında kalacak)|{n} dışarıda ({n} nesne slaytın dışında kalacak)
+@plural	{n} picture, this design has room for {room}|{n} pictures, this design has room for {room}	{n} resim (bu tasarımda {room} alan var)|{n} resim (bu tasarımda {room} alan var)
+@plural	{n} question|{n} questions	{n} soru|{n} soru
+@plural	{n} scene|{n} scenes	{n} sahne|{n} sahne
+@plural	{n} slide keeps its layout:|{n} slides keep their layout:	{n} slayt düzenini koruyor:|{n} slayt düzenini koruyor:
+@plural	{n} slide moves to a design of the pack.|{n} slides move to a design of the pack.	{n} slayt paketin bir tasarımına geçiyor.|{n} slayt paketin bir tasarımına geçiyor.
+@plural	{n} slide template is added.|{n} slide templates are added.	{n} slayt şablonu ekleniyor.|{n} slayt şablonu ekleniyor.
+@plural	{n} slide template is updated.|{n} slide templates are updated.	{n} slayt şablonu güncelleniyor.|{n} slayt şablonu güncelleniyor.
+@plural	{n} slide|{n} slides	{n} slayt|{n} slayt
+@plural	{n} state|{n} states	{n} durum|{n} durum
+@plural	{n} text box, this design has room for {room}|{n} text boxes, this design has room for {room}	{n} metin kutusu (bu tasarımda {room} alan var)|{n} metin kutusu (bu tasarımda {room} alan var)
+@plural	{n} text changes colour so it stays readable.|{n} texts change colour so they stay readable.	Okunabilir kalması için {n} metnin rengi değişiyor.|Okunabilir kalması için {n} metnin rengi değişiyor.
+@plural	{n} trigger|{n} triggers	{n} tetikleyici|{n} tetikleyici
+@plural	{n} video, this design has room for {room}|{n} videos, this design has room for {room}	{n} video (bu tasarımda {room} alan var)|{n} video (bu tasarımda {room} alan var)
+@plural	{n} warning. You can still publish.|{n} warnings. You can still publish.	{n} uyarı. Yine de yayınlayabilirsiniz.|{n} uyarı. Yine de yayınlayabilirsiniz.
+@plural	{n} warning|{n} warnings	{n} uyarı|{n} uyarı
+colour	Black	Siyah
 colour	Blue	Mavi
 colour	Green	Yeşil
 colour	Grey	Gri
@@ -4845,26 +5865,41 @@ colour	White	Beyaz
 comment status	All	Tümü
 comment status	Fixed	Düzeltildi
 comment status	Open	Açık
+comment status	Resolved	Çözüldü
 comment status	Won't fix	Düzeltilmeyecek
-compression	Light	Açık
+completion status	completed	tamamlandı
+completion status	failed	başarısız
+completion status	incomplete	tamamlanmadı
+completion status	passed	geçti
+compression	Light	Hafif
+condition join	 and 	 ve 
+condition join	 or 	 veya 
 font weight	Black	Ultra Kalın
 font weight	Bold	Kalın
 font weight	Extra Bold	Ekstra Kalın
-font weight	Light	Açık
+font weight	ExtraBold	Ekstra Kalın
+font weight	ExtraLight	Ekstra Hafif
+font weight	Light	Hafif
 font weight	Medium	Orta
 font weight	Regular	Normal
+font weight	SemiBold	Yarı Kalın
 font weight	Semibold	Yarı Kalın
 font weight	Thin	İnce
+list separator	, 	, 
 noun	Format	Biçim
 object position	Position	Konum
 object state	Normal	Normal
 object state	State	Durum
-pen	Draw	Soru çekimi
+pen	Draw	Çiz
 people	Characters	Karakterler
 question bank	Draw	Soru çekimi
+sentence separator	 	 · 
 spacing	Normal	Normal
 theme	Light	Açık
 timeline	Cue	İşaret noktası
-verb	Format	Biçim
+timeline target	slide timeline	Slayt zaman çizelgesi
+timeline target	this layer	Bu katman
+timeline target	timeline	Zaman çizelgesi
+verb	Format	Biçimlendir
 verb	Open…	Aç…
-# end-of-catalog 4855
+# end-of-catalog 5890
