@@ -1299,7 +1299,8 @@ fn m110_r6_timeline_arabic_labels_ensure_coverage() {
         "timeline must paint the Arabic object label"
     );
     // Timeline labels draw with `FontFamily::Proportional`; after rendering the
-    // Arabic timeline, `Proportional` must have a covering Arabic face installed.
+    // Arabic timeline, `Proportional` must cover Arabic (via the bundled
+    // interface fallback font in M111, or an installed coverage face otherwise).
     let prop_chain = h.ctx.fonts(|f| {
         f.definitions()
             .families
@@ -1310,7 +1311,7 @@ fn m110_r6_timeline_arabic_labels_ensure_coverage() {
     assert!(
         prop_chain
             .iter()
-            .any(|k| k.starts_with("coursecraft-coverage:")),
-        "Proportional family must gain a covering face for Arabic timeline labels, chain={prop_chain:?}"
+            .any(|k| k == "ui_fallback_regular" || k.starts_with("coursecraft-coverage:")),
+        "Proportional family must cover Arabic timeline labels, chain={prop_chain:?}"
     );
 }

@@ -370,7 +370,7 @@ pub fn draw_canvas_pins(
             } else {
                 pin.number.to_string()
             },
-            egui::FontId::new(10.0, egui::FontFamily::Name("inter-bold".into())),
+            egui::FontId::new(10.0, egui::FontFamily::Name("ui-bold".into())),
             ink,
         );
         if interactive && resp.clicked() {

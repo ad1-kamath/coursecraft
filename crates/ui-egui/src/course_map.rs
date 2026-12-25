@@ -976,7 +976,7 @@ fn show_scene_header(editor: &mut Editor, ui: &mut Ui, scene_id: &str, title: &s
             title.to_owned(),
             FontId::new(
                 coursecraft_render::SIZE_CAPTION,
-                egui::FontFamily::Name("inter-bold".into()),
+                egui::FontFamily::Name("ui-bold".into()),
             ),
             title_color,
         );
@@ -1008,7 +1008,7 @@ fn show_map_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
         .id(edit_id)
         .font(FontId::new(
             coursecraft_render::SIZE_CAPTION,
-            egui::FontFamily::Name("inter-bold".into()),
+            egui::FontFamily::Name("ui-bold".into()),
         ))
         .desired_width(rect.width())
         .margin(egui::Margin::same(1))
@@ -1125,7 +1125,7 @@ fn show_map_slide_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
         .id(edit_id)
         .font(FontId::new(
             coursecraft_render::SIZE_SMALL,
-            egui::FontFamily::Name("inter".into()),
+            egui::FontFamily::Name("ui".into()),
         ))
         .desired_width(rect.width())
         .min_size(rect.size())
@@ -1335,7 +1335,7 @@ fn show_map_thumbnail(
             "!",
             FontId::new(
                 coursecraft_render::SIZE_SMALL,
-                egui::FontFamily::Name("inter-bold".into()),
+                egui::FontFamily::Name("ui-bold".into()),
             ),
             p.app,
         );
@@ -1412,7 +1412,7 @@ fn show_map_thumbnail(
             slide_title,
             FontId::new(
                 coursecraft_render::SIZE_SMALL,
-                egui::FontFamily::Name("inter".into()),
+                egui::FontFamily::Name("ui".into()),
             ),
             title_color,
         );
@@ -1599,7 +1599,7 @@ fn draw_arrows(
                 format!("+{extra} more"),
                 FontId::new(
                     coursecraft_render::SIZE_SMALL,
-                    egui::FontFamily::Name("inter".into()),
+                    egui::FontFamily::Name("ui".into()),
                 ),
                 p.text_secondary,
             );

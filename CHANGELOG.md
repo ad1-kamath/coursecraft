@@ -4,6 +4,8 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
+- Bundled a variable interface fallback font behind Inter for Indian, Arabic, Cyrillic, and other scripts (editor only; slides, published courses, and the learner player are unchanged), with on-demand loading for the web editor and lazy installed-font loading for Japanese, Chinese, and Korean.
+
 ## 0.20.0
 
 Cut any part out of a video or sound right on the timeline, and give a whole course a finished look: twenty slide designs that keep your content when you switch, themes that recolour everything in one step, and six theme packs, with your own to save and share. A deliberate attempt to break it all found about 50 more bugs before release; all of them are fixed. Built in M109 and M110.

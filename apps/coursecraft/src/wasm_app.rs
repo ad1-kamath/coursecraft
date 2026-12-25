@@ -159,6 +159,33 @@ fn install_web_beforeunload_guard(
 }
 
 #[cfg(target_arch = "wasm32")]
+#[allow(dead_code)] // Called by M111 s5 when a non-Latin interface language or picker opens.
+pub(crate) fn fetch_ui_fallback_font(ctx: egui::Context) {
+    static FETCH_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if coursecraft_ui_egui::coursecraft_render::ui_fallback_font_installed(&ctx)
+        || FETCH_STARTED.swap(true, std::sync::atomic::Ordering::Relaxed)
+    {
+        return;
+    }
+    let request = ehttp::Request::get("./GoogleSans.ttf");
+    ehttp::fetch(request, move |result| {
+        if let Ok(response) = result
+            && response.ok
+        {
+            let installed = coursecraft_ui_egui::coursecraft_render::install_ui_fallback_font(
+                &ctx,
+                std::sync::Arc::from(response.bytes),
+            );
+            if !installed {
+                FETCH_STARTED.store(false, std::sync::atomic::Ordering::Relaxed);
+            }
+        } else {
+            FETCH_STARTED.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+    });
+}
+
+#[cfg(target_arch = "wasm32")]
 pub(crate) fn run_main() {
     use eframe::wasm_bindgen::JsCast as _;
 

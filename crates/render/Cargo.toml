@@ -6,6 +6,12 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[features]
+# Bundles Google Sans (variable 400..=700) as an interface-only fallback behind
+# Inter for non-Latin scripts. Off by default so the learner's player and CLI
+# binaries do not grow.
+ui-fonts = []
+
 [dependencies]
 craft-text.workspace = true
 unicode-general-category = "1.1"

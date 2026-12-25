@@ -734,10 +734,10 @@ pub fn apply_style(ctx: &egui::Context, mode: ThemeMode) {
         ..egui::Spacing::default()
     };
 
-    let inter_regular = FontFamily::Name("inter".into());
+    let inter_regular = FontFamily::Name("ui".into());
     // Chrome uses medium and semibold; bold stays for slide text, where authors ask for it.
-    let inter_medium = FontFamily::Name("inter-medium".into());
-    let inter_semibold = FontFamily::Name("inter-semibold".into());
+    let inter_medium = FontFamily::Name("ui-medium".into());
+    let inter_semibold = FontFamily::Name("ui-semibold".into());
 
     let mut text_styles = BTreeMap::new();
     text_styles.insert(

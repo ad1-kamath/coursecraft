@@ -1498,7 +1498,7 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
                 "Close slide masters",
                 FontId::new(
                     coursecraft_render::SIZE_BODY,
-                    egui::FontFamily::Name("inter-bold".into()),
+                    egui::FontFamily::Name("ui-bold".into()),
                 ),
                 p.accent_text,
             );
@@ -1520,7 +1520,7 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
                 crate::tl!("Masters"),
                 FontId::new(
                     coursecraft_render::SIZE_CAPTION,
-                    egui::FontFamily::Name("inter-bold".into()),
+                    egui::FontFamily::Name("ui-bold".into()),
                 ),
                 p.text_secondary,
             );
@@ -1572,7 +1572,7 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
                 unused_label,
                 FontId::new(
                     coursecraft_render::SIZE_BODY,
-                    egui::FontFamily::Name("inter-bold".into()),
+                    egui::FontFamily::Name("ui-bold".into()),
                 ),
                 if unused_count == 0 {
                     p.text_secondary
@@ -1605,7 +1605,7 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
                     crate::tl!("No masters yet."),
                     FontId::new(
                         coursecraft_render::SIZE_SMALL,
-                        egui::FontFamily::Name("inter".into()),
+                        egui::FontFamily::Name("ui".into()),
                     ),
                     p.text_secondary,
                 );
@@ -1632,7 +1632,7 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
                     crate::tl!("+ New master"),
                     FontId::new(
                         coursecraft_render::SIZE_BODY,
-                        egui::FontFamily::Name("inter-bold".into()),
+                        egui::FontFamily::Name("ui-bold".into()),
                     ),
                     p.accent_text,
                 );
@@ -1861,7 +1861,7 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
                         master_title.clone(),
                         FontId::new(
                             coursecraft_render::SIZE_SMALL,
-                            egui::FontFamily::Name("inter".into()),
+                            egui::FontFamily::Name("ui".into()),
                         ),
                         title_color,
                     );
@@ -2006,7 +2006,7 @@ fn show_master_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
         .id(edit_id)
         .font(FontId::new(
             coursecraft_render::SIZE_SMALL,
-            egui::FontFamily::Name("inter".into()),
+            egui::FontFamily::Name("ui".into()),
         ))
         .desired_width(rect.width())
         .margin(egui::Margin::same(1))
@@ -2080,7 +2080,7 @@ fn show_slide_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
         .id(edit_id)
         .font(FontId::new(
             coursecraft_render::SIZE_SMALL,
-            egui::FontFamily::Name("inter".into()),
+            egui::FontFamily::Name("ui".into()),
         ))
         .desired_width(rect.width())
         .margin(egui::Margin::same(1))
@@ -3312,7 +3312,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     scene.title.clone(),
                     FontId::new(
                         coursecraft_render::SIZE_CAPTION,
-                        egui::FontFamily::Name("inter-bold".into()),
+                        egui::FontFamily::Name("ui-bold".into()),
                     ),
                     title_color,
                 );
@@ -3415,7 +3415,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     global_slide_idx.to_string(),
                     FontId::new(
                         coursecraft_render::SIZE_SMALL,
-                        egui::FontFamily::Name("inter-bold".into()),
+                        egui::FontFamily::Name("ui-bold".into()),
                     ),
                     p.accent_text,
                 );
@@ -3426,7 +3426,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     global_slide_idx.to_string(),
                     FontId::new(
                         coursecraft_render::SIZE_SMALL,
-                        egui::FontFamily::Name("inter".into()),
+                        egui::FontFamily::Name("ui".into()),
                     ),
                     p.text_tertiary,
                 );
@@ -3758,7 +3758,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     slide.title.clone(),
                     FontId::new(
                         coursecraft_render::SIZE_SMALL,
-                        egui::FontFamily::Name("inter".into()),
+                        egui::FontFamily::Name("ui".into()),
                     ),
                     title_color,
                 );
@@ -3787,7 +3787,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
             crate::tl!("Question banks"),
             FontId::new(
                 coursecraft_render::SIZE_CAPTION,
-                egui::FontFamily::Name("inter-bold".into()),
+                egui::FontFamily::Name("ui-bold".into()),
             ),
             p.text_secondary,
         );
@@ -3813,7 +3813,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
             "+",
             FontId::new(
                 coursecraft_render::SIZE_BODY,
-                egui::FontFamily::Name("inter-bold".into()),
+                egui::FontFamily::Name("ui-bold".into()),
             ),
             p.accent_text,
         );
@@ -3907,7 +3907,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     &bank.title,
                     FontId::new(
                         coursecraft_render::SIZE_CAPTION,
-                        egui::FontFamily::Name("inter-bold".into()),
+                        egui::FontFamily::Name("ui-bold".into()),
                     ),
                     header_color,
                 );
@@ -3917,7 +3917,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     format!("{} questions", bank.slides.len()),
                     FontId::new(
                         coursecraft_render::SIZE_SMALL,
-                        egui::FontFamily::Name("inter".into()),
+                        egui::FontFamily::Name("ui".into()),
                     ),
                     p.text_tertiary,
                 );
@@ -4048,7 +4048,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     &slide.title,
                     FontId::new(
                         coursecraft_render::SIZE_SMALL,
-                        egui::FontFamily::Name("inter".into()),
+                        egui::FontFamily::Name("ui".into()),
                     ),
                     title_color,
                 );
@@ -4247,7 +4247,7 @@ fn show_bank_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
         .id(edit_id)
         .font(FontId::new(
             coursecraft_render::SIZE_CAPTION,
-            egui::FontFamily::Name("inter-bold".into()),
+            egui::FontFamily::Name("ui-bold".into()),
         ))
         .desired_width(rect.width())
         .margin(egui::Margin::same(1))
@@ -4330,7 +4330,7 @@ fn show_scene_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
         .id(edit_id)
         .font(FontId::new(
             coursecraft_render::SIZE_CAPTION,
-            egui::FontFamily::Name("inter-bold".into()),
+            egui::FontFamily::Name("ui-bold".into()),
         ))
         .desired_width(rect.width())
         .margin(egui::Margin::same(1))

@@ -20,3 +20,5 @@ To add an icon, add its name to `phosphor-icons.txt`, look up its codepoint in t
 python3 -m fontTools.subset node_modules/@phosphor-icons/web/src/regular/Phosphor.ttf --unicodes="U+E2C2,..." --no-hinting --layout-features='' --output-file=Phosphor.ttf
 python3 -m fontTools.subset node_modules/@phosphor-icons/web/src/fill/Phosphor-Fill.ttf --unicodes="U+E2C2,..." --no-hinting --layout-features='' --output-file=Phosphor-Fill.ttf
 ```
+
+Google Sans (SIL Open Font License 1.1, see `OFL-GoogleSans.txt`; trademark notice in `TRADEMARKS-GoogleSans.md`), by The Google Sans Project Authors (https://github.com/googlefonts/googlesans). `GoogleSans.ttf` is a variable font (weights 400–700) bundled behind the `ui-fonts` Cargo feature as an interface-only fallback behind Inter for scripts Inter does not cover (Indian scripts, Arabic, Cyrillic, and others). It is never used for slide text, never appears in the font picker, and is never embedded in published courses or the learner's player. Its name is credited solely to acknowledge the font and never implies affiliation with or sponsorship by Google LLC.

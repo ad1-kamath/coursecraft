@@ -5,6 +5,7 @@ Third-party assets shipped with CourseCraft. Every asset added must get a row he
 | Path | Title | Author | Source | License |
 |---|---|---|---|---|
 | `crates/render/fonts/Inter-*.ttf` | Inter, subset | The Inter Project Authors | https://github.com/rsms/inter | SIL Open Font License 1.1, in `crates/render/fonts/OFL.txt` |
+| `crates/render/fonts/GoogleSans.ttf` | Google Sans (variable, weights 400–700; editor interface fallback only, behind the `ui-fonts` feature) | The Google Sans Project Authors | https://github.com/googlefonts/googlesans | SIL Open Font License 1.1, in `crates/render/fonts/OFL-GoogleSans.txt`; trademark notice in `crates/render/fonts/TRADEMARKS-GoogleSans.md` (credit does not imply affiliation with or sponsorship by Google LLC) |
 | `crates/render/fonts/Phosphor*.ttf` | Phosphor Icons, subset | Phosphor Icons | https://github.com/phosphor-icons/homepage | MIT, in `crates/render/fonts/LICENSE-Phosphor.txt` |
 | `crates/media/fonts/SymbolsFallback.ttf` | CourseCraft Symbols, a 39-glyph subset of DejaVu Sans (renamed, as its licence requires) | Bitstream, Inc., Tavmjong Bah and the DejaVu contributors | https://dejavu-fonts.github.io | Bitstream Vera licence, in `crates/media/fonts/LICENSE-DejaVu.txt` |
 | `crates/media/fonts/SymbolsUnicode.ttf` | Unicode symbol font, a 815-character subset of Noto Sans Symbols 2 | The Noto Project Authors | https://github.com/notofonts/symbols | SIL OFL 1.1, in `crates/media/fonts/OFL-NotoSansSymbols2.txt` |

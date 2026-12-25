@@ -2282,7 +2282,7 @@ fn draw_numbered_cue_marker(
         center,
         Align2::CENTER_CENTER,
         number.to_string(),
-        FontId::new(10.0, egui::FontFamily::Name("inter-bold".into())),
+        FontId::new(10.0, egui::FontFamily::Name("ui-bold".into())),
         ink,
     );
     rect

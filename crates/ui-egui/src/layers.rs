@@ -720,7 +720,7 @@ fn painter_header(ui: &Ui, rect: Rect, p: &coursecraft_render::Palette) {
         crate::tl!("Slide Layers"),
         FontId::new(
             coursecraft_render::SIZE_CAPTION,
-            FontFamily::Name("inter-semibold".into()),
+            FontFamily::Name("ui-semibold".into()),
         ),
         p.text_secondary,
     );
