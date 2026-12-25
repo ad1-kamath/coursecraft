@@ -98,10 +98,10 @@ fn m98_m1_inline_state_picker_omits_undefined_builtin_states() {
     h.click_at(token_center(&h, 0, 1));
     assert!(h.editor.ui.triggers.inline_picker.is_some());
     assert!(
-        h.find_text("visited").is_none(),
+        h.find_text("Visited").is_none(),
         "plain shape without visited state should not offer visited"
     );
-    assert!(h.find_text("hidden").is_some());
+    assert!(h.find_text("Hidden").is_some());
 }
 
 #[test]

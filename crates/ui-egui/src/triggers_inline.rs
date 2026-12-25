@@ -251,7 +251,7 @@ pub fn extract_inline_spans(
                     0,
                     act_end,
                     " state to ",
-                    state,
+                    &crate::states::state_label(state),
                     InlineSlotKind::ActionState,
                     state_missing,
                 ),
@@ -754,7 +754,7 @@ pub fn extract_inline_spans(
                             evt_start,
                             evt_end,
                             " state changes to ",
-                            st,
+                            &crate::states::state_label(st),
                             InlineSlotKind::EventState,
                             state_missing,
                         ),
@@ -1561,10 +1561,13 @@ fn render_action_state_picker(
     if let Action::ChangeState { object, state } = &trig.action {
         let states = available_states_for_target(slide, object);
         if !states.iter().any(|s| s == state) {
-            missing_header(ui, state, p);
+            missing_header(ui, &crate::states::state_label(state), p);
         }
         for s in states {
-            if ui.selectable_label(*state == s, &s).clicked() {
+            if ui
+                .selectable_label(*state == s, crate::states::state_label(&s))
+                .clicked()
+            {
                 let mut next = trig.clone();
                 next.action = Action::ChangeState {
                     object: object.clone(),
@@ -1588,7 +1591,7 @@ fn render_event_state_picker(
         if let Some(st) = to
             && !states.iter().any(|s| s == st)
         {
-            missing_header(ui, st, p);
+            missing_header(ui, &crate::states::state_label(st), p);
         }
         if ui
             .selectable_label(to.is_none(), crate::tl!("Any state"))
@@ -1603,7 +1606,10 @@ fn render_event_state_picker(
         }
         for s in states {
             if ui
-                .selectable_label(to.as_deref() == Some(s.as_str()), &s)
+                .selectable_label(
+                    to.as_deref() == Some(s.as_str()),
+                    crate::states::state_label(&s),
+                )
                 .clicked()
             {
                 let mut next = trig.clone();

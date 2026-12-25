@@ -190,11 +190,9 @@ fn add_button_with_visited(
     // Add state "visited" in BottomTab::States
     let prev_bottom_tab = harness.editor.ui.bottom_tab;
     harness.editor.ui.bottom_tab = crate::BottomTab::States;
-    harness.editor.ui.states.show_new_state_input = true;
     harness.idle_frame();
 
-    let vis_chip = harness.find_text("+ Visited").expect("+ Visited");
-    harness.click_at(vis_chip);
+    // A new button already has its Visited state.
     harness.editor.ui.preview_state = Some("visited".to_owned());
     harness.idle_frame();
 
@@ -420,7 +418,7 @@ fn build_intro_slide(harness: &mut TestHarness) {
         .event_object
         .clone();
     pick_object(harness, "slide1", &current_obj, "btn-close (About)");
-    let ok_btn = harness.find_text_last("OK").expect("OK button");
+    let ok_btn = harness.find_text_last("Add").expect("Add button");
     harness.click_at(ok_btn);
     harness.idle_frame();
 
@@ -447,7 +445,7 @@ fn build_intro_slide(harness: &mut TestHarness) {
         .event_object
         .clone();
     pick_object(harness, "slide1", &current_obj, "btn-start");
-    let ok_btn = harness.find_text_last("OK").expect("OK button");
+    let ok_btn = harness.find_text_last("Add").expect("Add button");
     harness.click_at(ok_btn);
     harness.idle_frame();
 
@@ -467,7 +465,7 @@ fn build_intro_slide(harness: &mut TestHarness) {
         .event_object
         .clone();
     pick_object(harness, "slide1", &current_obj, "btn-about");
-    let ok_btn = harness.find_text_last("OK").expect("OK button");
+    let ok_btn = harness.find_text_last("Add").expect("Add button");
     harness.click_at(ok_btn);
     harness.idle_frame();
 }
@@ -579,11 +577,9 @@ fn build_tabs_slide(harness: &mut TestHarness) {
 
     let prev_bottom_tab = harness.editor.ui.bottom_tab;
     harness.editor.ui.bottom_tab = crate::BottomTab::States;
-    harness.editor.ui.states.show_new_state_input = true;
     harness.idle_frame();
 
-    let dis_chip = harness.find_text("+ Disabled").expect("+ Disabled");
-    harness.click_at(dis_chip);
+    // A new button already has its Disabled state.
     harness.editor.ui.preview_state = Some("disabled".to_owned());
     harness.idle_frame();
 
@@ -595,7 +591,10 @@ fn build_tabs_slide(harness: &mut TestHarness) {
         .get("disabled")
         .copied()
         .expect("disabled card rect");
-    let mut menu_pos = harness.find_text_in("⋯", disabled_card);
+    let mut menu_pos = harness.find_text_in(
+        &coursecraft_render::Icon::DotsThree.codepoint().to_string(),
+        disabled_card,
+    );
     if menu_pos.is_none()
         && let Some(normal_card) = harness
             .editor
@@ -623,7 +622,10 @@ fn build_tabs_slide(harness: &mut TestHarness) {
                 .get("disabled")
                 .copied()
                 .expect("disabled card rect");
-            menu_pos = harness.find_text_in("⋯", disabled_card);
+            menu_pos = harness.find_text_in(
+                &coursecraft_render::Icon::DotsThree.codepoint().to_string(),
+                disabled_card,
+            );
             if menu_pos.is_some() {
                 break;
             }
@@ -745,7 +747,7 @@ fn build_tabs_slide(harness: &mut TestHarness) {
         };
         pick_object(harness, &slide2_id, &cur_cond_obj, tab);
 
-        let ok_btn = harness.find_text_last("OK").expect("OK button");
+        let ok_btn = harness.find_text_last("Add").expect("Add button");
         harness.click_at(ok_btn);
         harness.idle_frame();
     }
@@ -784,7 +786,7 @@ fn build_tabs_slide(harness: &mut TestHarness) {
             .clone();
         pick_object(harness, &slide2_id, &cur_obj, tab);
 
-        let ok_btn = harness.find_text_last("OK").expect("OK button");
+        let ok_btn = harness.find_text_last("Add").expect("Add button");
         harness.click_at(ok_btn);
         harness.idle_frame();
     }
@@ -826,7 +828,7 @@ fn build_tabs_slide(harness: &mut TestHarness) {
         .expect("compare value DragValue");
     harness.set_field(zero, "3");
 
-    let ok_btn = harness.find_text_last("OK").expect("OK button");
+    let ok_btn = harness.find_text_last("Add").expect("Add button");
     harness.click_at(ok_btn);
     harness.idle_frame();
 
@@ -847,7 +849,7 @@ fn build_tabs_slide(harness: &mut TestHarness) {
         .clone();
     pick_object(harness, &slide2_id, &cur_obj, "btn-next");
 
-    let ok_btn = harness.find_text_last("OK").expect("OK button");
+    let ok_btn = harness.find_text_last("Add").expect("Add button");
     harness.click_at(ok_btn);
     harness.idle_frame();
 }
@@ -911,7 +913,7 @@ fn build_quiz_slide(harness: &mut TestHarness) {
         .event_object
         .clone();
     pick_object(harness, &slide3_id, &cur_obj, "btn-continue-ok (Correct)");
-    let ok_btn = harness.find_text_last("OK").expect("OK button");
+    let ok_btn = harness.find_text_last("Add").expect("Add button");
     harness.click_at(ok_btn);
     harness.idle_frame();
 
@@ -945,7 +947,7 @@ fn build_quiz_slide(harness: &mut TestHarness) {
         .event_object
         .clone();
     pick_object(harness, &slide3_id, &cur_obj, "btn-try-again (Incorrect)");
-    let ok_btn = harness.find_text_last("OK").expect("OK button");
+    let ok_btn = harness.find_text_last("Add").expect("Add button");
     harness.click_at(ok_btn);
     harness.idle_frame();
 
@@ -954,9 +956,6 @@ fn build_quiz_slide(harness: &mut TestHarness) {
     harness.click_at(q_tab);
     harness.idle_frame();
 
-    let add_q_btn = harness
-        .find_text_last("Question")
-        .expect("Add Question button");
     let layers_before: Vec<String> = harness
         .editor
         .session
@@ -964,7 +963,15 @@ fn build_quiz_slide(harness: &mut TestHarness) {
         .slide(&slide3_id)
         .map(|slide| slide.layers.iter().map(|layer| layer.id.clone()).collect())
         .unwrap_or_default();
-    harness.click_at(add_q_btn);
+    // The insert button puts a question on a slide of its own. This slide already has its
+    // feedback layers, so the question goes on it with the command.
+    harness
+        .editor
+        .run(
+            "question.insert",
+            serde_json::json!({ "slide": slide3_id.clone(), "kind": "multiple_choice" }),
+        )
+        .expect("question.insert");
     harness.idle_frame();
 
     // `question.insert` now seeds its own Correct/Incorrect feedback layers.
@@ -1169,7 +1176,7 @@ fn build_results_slide(harness: &mut TestHarness) {
         "Timeline starts",
     );
 
-    let ok_btn = harness.find_text_last("OK").expect("OK button");
+    let ok_btn = harness.find_text_last("Add").expect("Add button");
     harness.click_at(ok_btn);
     harness.idle_frame();
 }

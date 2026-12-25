@@ -1291,6 +1291,7 @@ fn choices(ui: &mut Ui, dialog: &mut PackDialog) {
                 }
                 // A long name wraps instead of widening the dialog.
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                coursecraft_render::outline_toggles(ui.visuals_mut());
                 if ui.radio(dialog.variant == value, name).clicked() {
                     dialog.variant = value;
                 }
@@ -1858,8 +1859,11 @@ fn show_save_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
                                     &[("name", &ltr(&entry.name))],
                                 ),
                             );
-                            ui.radio_value(&mut save.replace, false, tl!("Keep both"));
-                            ui.radio_value(&mut save.replace, true, tl!("Replace it"));
+                            ui.scope(|ui| {
+                                coursecraft_render::outline_toggles(ui.visuals_mut());
+                                ui.radio_value(&mut save.replace, false, tl!("Keep both"));
+                                ui.radio_value(&mut save.replace, true, tl!("Replace it"));
+                            });
                         }
                         if !found.left_out.is_empty() {
                             heading(ui, &p, tl!("Left out of the pack"));

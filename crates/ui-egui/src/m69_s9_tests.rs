@@ -218,7 +218,7 @@ fn s9_states_tab_draws_through_tl() {
 
     assert_pseudo_labels(
         &mut h,
-        &["Normal", "Initial", "+ Add state", "+ Hover", "1 state"],
+        &["Normal", "Initial", "+ Add state", "1 state"],
         "States tab",
     );
 }

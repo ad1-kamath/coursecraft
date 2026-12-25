@@ -38,7 +38,7 @@ pub struct AltRow {
     pub object: String,
     /// Media key of the picture.
     pub src: String,
-    /// Human-readable place, such as `Slide 3 ▸ Banner Graphic`.
+    /// Human-readable place, such as `Slide 3 › Banner Graphic`.
     pub location: String,
     /// The editable suggestion.
     pub suggestion: String,
@@ -747,13 +747,13 @@ fn collect(course: &Course, media: &[(String, Arc<[u8]>)]) -> (Vec<AltRow>, Vec<
         collector.collect_slide(slide, &format!("Slide {number}"));
     }
     for master in &course.masters {
-        collector.collect_slide(master, &format!("Master ▸ {}", master.title.trim()));
+        collector.collect_slide(master, &format!("Master › {}", master.title.trim()));
     }
     for bank in &course.banks {
         for slide in &bank.slides {
             collector.collect_slide(
                 slide,
-                &format!("Bank ▸ {} ▸ {}", bank.title.trim(), slide.title.trim()),
+                &format!("Bank › {} › {}", bank.title.trim(), slide.title.trim()),
             );
         }
     }
@@ -806,8 +806,8 @@ impl Collector<'_> {
 
         let label = object_label(object);
         let location = match layer {
-            Some(layer) => format!("{place} ▸ {layer} ▸ {label}"),
-            None => format!("{place} ▸ {label}"),
+            Some(layer) => format!("{place} › {layer} › {label}"),
+            None => format!("{place} › {label}"),
         };
         let index = self.rows.len();
         self.rows.push(AltRow {

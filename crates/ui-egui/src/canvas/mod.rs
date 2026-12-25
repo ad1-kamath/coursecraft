@@ -57,7 +57,7 @@ use self::overlays::{
     draw_connector_sites, draw_crop_overlay, draw_draw_preview, draw_empty_slide_hint,
     draw_handles_and_outline, draw_hotspot_regions, draw_marquee, draw_placeholder_choice,
     draw_placeholder_hints, draw_placement_preview, draw_snap_guides, draw_spotlight_outlines,
-    show_edit_state_banner, show_layer_bar,
+    show_edit_state_banner, show_layer_bar, slide_invites_content,
 };
 use self::path_edit::process_draw_tool;
 use crate::{Editor, PlacementTool};
@@ -1671,7 +1671,11 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                 Some(lid) => slide.layer(lid).is_some_and(|l| l.objects.is_empty()),
                 None => slide.objects.is_empty(),
             };
-            if layer_is_empty && editor.ui.placement_tool.is_none() {
+            if layer_is_empty
+                && editor.ui.placement_tool.is_none()
+                && (editor.selection.layer.is_some()
+                    || !slide_invites_content(&editor.session.course, slide))
+            {
                 draw_empty_slide_hint(editor, ui, &t);
             }
         }

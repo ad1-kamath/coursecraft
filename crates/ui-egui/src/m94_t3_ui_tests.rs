@@ -207,7 +207,7 @@ fn assert_object_picker_and_round_trip(
         describe_with_course(&built, &slide, &h.editor.session.course).contains(expected_phrase)
     );
 
-    let ok_pos = h.find_text("OK").expect("OK button");
+    let ok_pos = h.find_text("Add").expect("Add button");
     h.click_at(ok_pos);
     h.idle_frame();
     assert!(

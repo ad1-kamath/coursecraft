@@ -251,7 +251,7 @@ fn d1_1_trigger_full_lifecycle_default_object_and_undo_redo() {
 
     // Edit the trigger row via row click + Edit button
     let row_pos = harness
-        .find_text_containing("state to visited")
+        .find_text_containing("state to Visited")
         .expect("trigger row text");
     harness.click_at(row_pos);
     let edit_pos = harness
@@ -1245,10 +1245,10 @@ fn d2_1_builtin_preset_states_no_duplicates_and_undo() {
     harness.editor.selection.object = Some("btn-start".to_owned());
     open_states_panel(&mut harness);
 
-    for label in ["+ Hover", "+ Down", "+ Selected", "+ Visited", "+ Disabled"] {
-        let pos = harness.find_text(label).expect(label);
-        harness.click_at(pos);
-        harness.idle_frame();
+    harness.editor.ui.states.show_new_state_input = false;
+    harness.idle_frame();
+    for label in ["Hover", "Down", "Selected", "Visited", "Disabled"] {
+        harness.add_state_from_menu(label);
     }
     harness.editor.ui.states.show_new_state_input = true;
     harness.idle_frame();
@@ -1269,15 +1269,13 @@ fn d2_1_builtin_preset_states_no_duplicates_and_undo() {
         assert!(states.iter().any(|s| s.name == expected));
     }
 
-    let hover_pos = harness.find_text("+ Hover").expect("+ Hover");
-    harness.click_at(hover_pos);
-    harness.idle_frame();
-    assert_eq!(
-        harness.editor.session.course.slide("s1").unwrap().objects[0]
-            .states
-            .len(),
-        6
+    harness.open_add_state_menu();
+    assert!(
+        harness.menu_entry("Hover").is_none(),
+        "no built-in state is offered twice"
     );
+    harness.press(Key::Escape, Modifiers::NONE);
+    harness.idle_frame();
 
     for _ in 0..6 {
         undo_key(&mut harness);
@@ -1325,6 +1323,13 @@ fn d2_2_custom_state_name_validation_and_enter_errors() {
     harness.editor.ui.last_error = None;
     harness.editor.ui.states.show_new_state_input = true;
     harness.idle_frame();
+    // The tile sits after the cards, so a new card moves it.
+    let name_rect = harness
+        .editor
+        .ui
+        .states
+        .new_state_name_rect
+        .expect("new_state_name_rect");
     harness.set_field(name_rect.center(), "glow_1");
     harness.idle_frame();
     assert_eq!(harness.editor.session.revision, rev_before + 1);
@@ -1517,7 +1522,10 @@ fn d2_5_bug_d2_deleting_previewed_state_clears_preview_state() {
     assert_eq!(harness.editor.ui.preview_state.as_deref(), Some("custom1"));
 
     let menu_pos = harness
-        .find_text_in("⋯", custom_card)
+        .find_text_in(
+            &coursecraft_render::Icon::DotsThree.codepoint().to_string(),
+            custom_card,
+        )
         .expect("custom1 ⋯ menu");
     harness.click_at(menu_pos);
     harness.idle_frame();
@@ -1574,7 +1582,10 @@ fn d2_6_bug_d2_deleting_initial_or_trigger_referenced_state_refused_with_hint() 
         .copied()
         .expect("custom1 card rect");
     let menu_pos = harness
-        .find_text_in("⋯", custom_card)
+        .find_text_in(
+            &coursecraft_render::Icon::DotsThree.codepoint().to_string(),
+            custom_card,
+        )
         .expect("custom1 ⋯ menu");
     harness.click_at(menu_pos);
     harness.idle_frame();
@@ -1606,7 +1617,10 @@ fn d2_6_bug_d2_deleting_initial_or_trigger_referenced_state_refused_with_hint() 
         .copied()
         .expect("custom1 card rect");
     let menu_pos = harness
-        .find_text_in("⋯", custom_card)
+        .find_text_in(
+            &coursecraft_render::Icon::DotsThree.codepoint().to_string(),
+            custom_card,
+        )
         .expect("custom1 ⋯ menu");
     harness.click_at(menu_pos);
     harness.idle_frame();
@@ -1643,7 +1657,10 @@ fn d2_7_set_initial_state_toggle_and_undo() {
         .copied()
         .expect("disabled card rect");
     let menu_pos = harness
-        .find_text_in("⋯", disabled_card)
+        .find_text_in(
+            &coursecraft_render::Icon::DotsThree.codepoint().to_string(),
+            disabled_card,
+        )
         .expect("disabled ⋯ menu");
     harness.click_at(menu_pos);
     harness.idle_frame();
@@ -1664,7 +1681,10 @@ fn d2_7_set_initial_state_toggle_and_undo() {
         .copied()
         .expect("normal card rect");
     let normal_menu_pos = harness
-        .find_text_in("⋯", normal_card)
+        .find_text_in(
+            &coursecraft_render::Icon::DotsThree.codepoint().to_string(),
+            normal_card,
+        )
         .expect("normal ⋯ menu");
     harness.click_at(normal_menu_pos);
     harness.idle_frame();

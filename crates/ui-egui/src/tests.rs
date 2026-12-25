@@ -2770,7 +2770,10 @@ fn deleting_initial_state_is_refused_and_shown() {
         .copied()
         .expect("disabled card rect");
     let menu_pos = harness
-        .find_text_in("⋯", card_rect)
+        .find_text_in(
+            &coursecraft_render::Icon::DotsThree.codepoint().to_string(),
+            card_rect,
+        )
         .expect("disabled card ⋯ menu");
     harness.click_at(menu_pos);
     harness.idle_frame();
@@ -10169,12 +10172,12 @@ fn toolbar_question_popup_inserts_and_opens_question_tab() {
     harness.click_at(kind);
     harness.idle_frame();
 
-    let slide = harness
-        .editor
-        .session
-        .course
-        .slide("s-intro")
-        .expect("slide");
+    // The question gets a slide of its own; the content slide stays as it was.
+    let course = &harness.editor.session.course;
+    assert!(course.slide("s-intro").expect("slide").question.is_none());
+    let slide = course
+        .slide(&harness.editor.selection.slide)
+        .expect("the question's slide");
     assert!(slide.question.is_some());
     assert_eq!(harness.editor.ui.bottom_tab, BottomTab::Question);
     assert!(slide.objects.iter().any(|object| {
@@ -10185,13 +10188,18 @@ fn toolbar_question_popup_inserts_and_opens_question_tab() {
             && matches!(trigger.when, coursecraft_course::Event::Click { .. })
     }));
 
-    // A slide that already has a question just opens the panel.
+    // On a slide that already has a question the menu adds another question slide.
+    let slides = harness.editor.session.course.slides().count();
     harness.editor.ui.bottom_tab = BottomTab::Timeline;
     let question_btn = harness
         .find_text_in("Question", toolbar_rect)
         .expect("Question toolbar button");
     harness.click_at(question_btn);
     harness.idle_frame();
+    let kind = harness.find_text("True / false").expect("True / false");
+    harness.click_at(kind);
+    harness.idle_frame();
+    assert_eq!(harness.editor.session.course.slides().count(), slides + 1);
     assert_eq!(harness.editor.ui.bottom_tab, BottomTab::Question);
 }
 
@@ -13340,6 +13348,13 @@ fn the_layout_popup_lists_templates_and_can_remove_one() {
         .expect("toolbar caret");
     harness.click_at(caret);
     harness.idle_frame();
+    let templates = harness
+        .find_text_containing_last("My templates")
+        .expect("My templates submenu");
+    harness.click_at(templates);
+    for _ in 0..3 {
+        harness.idle_frame();
+    }
     assert!(harness.find_text("Your templates").is_some());
     assert!(harness.find_text("Intro template").is_some());
     assert_eq!(harness.editor.session.course.templates.len(), 1);
@@ -17958,7 +17973,7 @@ fn move_to_bank_moves_a_question_slide() {
     harness.right_click_at(thumb.center());
     harness.idle_frame();
     let submenu = harness
-        .find_text("Move to bank ▸")
+        .find_text("Move to bank")
         .expect("Move to bank submenu");
     harness.click_at(submenu);
     harness.idle_frame();
@@ -18741,9 +18756,18 @@ fn dragging_in_the_color_picker_changes_the_color_in_one_undo_step() {
         "opening the picker changes nothing"
     );
 
-    // The hue and saturation square is the picker's last and largest control.
-    let start = swatch + egui::vec2(-150.0, 240.0);
-    let end = swatch + egui::vec2(-60.0, 300.0);
+    // The spectrum folds under More colours, its square right below that line.
+    let more = harness
+        .find_text_containing("More colours")
+        .expect("More colours");
+    harness.click_at(more);
+    harness.idle_frame();
+    // The taller popup may have moved.
+    let more = harness
+        .find_text_containing("More colours")
+        .expect("More colours");
+    let start = more + egui::vec2(20.0, 40.0);
+    let end = more + egui::vec2(110.0, 100.0);
     harness.frame(vec![Event::PointerMoved(start)]);
     harness.frame(vec![Event::PointerButton {
         pos: start,
@@ -23082,7 +23106,7 @@ fn gb_13_interactive_group_authoring_ui_end_to_end() {
         group_id,
         "default event target should be the interactive group id"
     );
-    let ok_pos = h.find_text("OK").expect("Trigger Editor OK button");
+    let ok_pos = h.find_text("Add").expect("Trigger Editor Add button");
     h.click_at(ok_pos);
     h.idle_frame();
     h.idle_frame();
@@ -24141,7 +24165,7 @@ fn m92b_t2_trigger_editor_move_to_start_reachable_at_laptop_sizes() {
             "layout findings at {size:?}: {:?}",
             report.findings
         );
-        for label in ["Object", "Duration", "Easing", "OK"] {
+        for label in ["Object", "Duration", "Easing", "Add"] {
             assert!(
                 h.find_text(label).is_some(),
                 "{label} must be reachable at {size:?}"

@@ -89,7 +89,7 @@ Built-in button states (checked in M88, M93 & M96): a button has Normal as its o
 newly inserted button starts with theme-derived Hover, Down, Visited and Disabled states
 (`coursecraft_course::default_button_states`); the Submit and Finish buttons the editor adds for
 questions and results start without states. The States tab adds any further state on request
-(`+ Hover` and so on). Each state draws its own fill,
+(**+ Add state**). Each state draws its own fill,
 border, text and opacity, switches as `docs/spec/triggers.md` says (Selected toggles, Visited sticks,
 Disabled swallows clicks, Hidden does not draw) and returns to the initial state on a slide reset.
 

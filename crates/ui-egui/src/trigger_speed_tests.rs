@@ -112,8 +112,9 @@ fn esc_closes_trigger_editor_without_saving() {
     harness.idle_frame();
     assert!(harness.editor.ui.trigger_form.is_some());
 
-    // Open the action combo popup first; Esc should close only the popup, not the dialog.
-    let combo_pos = harness.find_text("Jump to slide").expect("action combo");
+    // Open the event combo popup first; Esc should close only the popup, not the dialog.
+    // The actions are a list at the side, without a popup.
+    let combo_pos = harness.find_text("User clicks").expect("event combo");
     harness.click_at(combo_pos);
     harness.idle_frame();
     assert!(egui::Popup::is_any_open(&harness.ctx));
@@ -366,7 +367,7 @@ fn m90_t4_trigger_dialog_opens_for_new_and_edit_with_live_summary() {
         "Live summary should reflect {expected_start:?}"
     );
 
-    let ok_btn = harness.find_text("OK").expect("OK button");
+    let ok_btn = harness.find_text("Add").expect("primary button");
     harness.click_at(ok_btn);
     harness.idle_frame();
     assert!(harness.editor.ui.trigger_form.is_none());
@@ -430,7 +431,7 @@ fn m90_t4_trigger_dialog_opens_for_new_and_edit_with_live_summary() {
         "Live summary should update to {expected_end:?}"
     );
 
-    let ok_btn = harness.find_text("OK").expect("OK button");
+    let ok_btn = harness.find_text("Save").expect("primary button");
     harness.click_at(ok_btn);
     harness.idle_frame();
     let updated = &harness
@@ -518,7 +519,7 @@ fn m90_t4_trigger_dialog_pause_timeline_target_round_trip() {
     harness.click_at(layer_choice);
     harness.idle_frame();
 
-    let ok_btn = harness.find_text("OK").expect("OK button");
+    let ok_btn = harness.find_text("Add").expect("primary button");
     harness.click_at(ok_btn);
     harness.idle_frame();
     assert!(harness.editor.ui.trigger_form.is_none());
@@ -664,7 +665,7 @@ fn m90_t4_trigger_dialog_close_button_and_conditions_work() {
     }
     harness.idle_frame();
 
-    let ok_btn = harness.find_text("OK").expect("OK button");
+    let ok_btn = harness.find_text("Add").expect("primary button");
     harness.click_at(ok_btn);
     harness.idle_frame();
     assert!(
@@ -757,7 +758,7 @@ fn m90_t4_trigger_dialog_layer_pause_timeline_owner_and_slide_target() {
     harness.click_at(base_slide_choice);
     harness.idle_frame();
 
-    let ok_btn = harness.find_text("OK").expect("OK button");
+    let ok_btn = harness.find_text("Add").expect("primary button");
     harness.click_at(ok_btn);
     harness.idle_frame();
     assert!(harness.editor.ui.trigger_form.is_none());
@@ -815,8 +816,9 @@ fn m90_t4_trigger_dialog_pseudo_locale_localizes_dialog_and_background_audio() {
     for text in [
         "New trigger",
         "Trigger summary",
-        "Action",
+        "Event",
         "When",
+        "Condition",
         "Enable condition",
         "Background audio",
     ] {

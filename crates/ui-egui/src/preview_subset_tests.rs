@@ -138,7 +138,7 @@ fn single_slide_preview_shows_end_popup_on_next_prev_button_and_complete_and_dis
 
     let preview = harness.editor.preview.as_ref().expect("preview open");
     assert!(preview.is_partial_preview());
-    assert!(harness.find_text("Partial preview (1 slide)").is_some());
+    assert!(harness.find_text("Previewing this slide only").is_some());
     assert!(harness.find_text("1 / 1").is_some());
 
     // Click player Next button -> end-of-preview popup appears, stays on s1.
@@ -250,7 +250,7 @@ fn multi_slide_preview_jumps_between_selected_slides_and_replay_resets_vars() {
     harness.idle_frame();
     harness.idle_frame();
 
-    assert!(harness.find_text("Partial preview (2 slides)").is_some());
+    assert!(harness.find_text("Previewing 2 slides only").is_some());
     assert!(harness.find_text("1 / 2").is_some());
     assert!(harness.find_text("Slide One Score: 0").is_some());
 

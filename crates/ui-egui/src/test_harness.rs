@@ -432,6 +432,50 @@ impl TestHarness {
         );
     }
 
+    /// Open the menu of the States tab's add tile.
+    pub fn open_add_state_menu(&mut self) {
+        let tile = self
+            .find_text_last("+ Add state")
+            .expect("the + Add state tile");
+        self.click_at(tile);
+        self.idle_frame();
+    }
+
+    /// The entry `label` of the open menu.
+    pub fn menu_entry(&self, label: &str) -> Option<Pos2> {
+        self.menu_entries()
+            .into_iter()
+            .find(|(entry, _)| entry == label)
+            .map(|(_, pos)| pos)
+    }
+
+    /// The buttons drawn above the panels, with their centres, from the top: the entries of an open menu.
+    pub fn menu_entries(&self) -> Vec<(String, Pos2)> {
+        let mut entries: Vec<(String, Pos2)> = self
+            .last_widgets
+            .iter()
+            .filter(|w| w.role == egui::accesskit::Role::Button)
+            .filter(|w| {
+                self.ctx
+                    .layer_id_at(w.bounds.center())
+                    .is_some_and(|l| l.order == egui::Order::Foreground)
+            })
+            .filter_map(|w| Some((w.label.clone()?, w.bounds.center())))
+            .collect();
+        entries.sort_by(|a, b| a.1.y.total_cmp(&b.1.y));
+        entries
+    }
+
+    /// Add a state from the States tab's add menu, by the label it shows.
+    pub fn add_state_from_menu(&mut self, label: &str) {
+        self.open_add_state_menu();
+        let entry = self
+            .menu_entry(label)
+            .unwrap_or_else(|| panic!("missing add-state entry {label}"));
+        self.click_at(entry);
+        self.idle_frame();
+    }
+
     pub fn idle_frame(&mut self) -> Vec<EditorRequest> {
         self.frame(Vec::new())
     }

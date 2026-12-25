@@ -557,7 +557,7 @@ fn m102_s2_preview_this_scene_menu_item_previews_only_current_scene_slides() {
     );
     let preview_rect = preview.window_rect.expect("preview window rect");
     assert!(
-        h.find_text_in("Partial preview (2 slides)", preview_rect)
+        h.find_text_in("Previewing 2 slides only", preview_rect)
             .is_some(),
         "scene 2 has exactly two slides"
     );

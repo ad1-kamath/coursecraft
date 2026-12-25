@@ -136,7 +136,7 @@ fn unnamed_objects_never_show_their_id() {
     let slide = c.slide("s1").expect("slide");
     assert_eq!(
         describe(&slide.triggers[0], slide),
-        "Set Start state to hidden when the user clicks Picture 1"
+        "Set Start state to Hidden when the user clicks Picture 1"
     );
     let mut h = TestHarness::new_with_size(c, (1400.0, 900.0));
     h.editor.selection.slide = "s1".into();
@@ -258,9 +258,9 @@ fn trigger_rows_wrap_and_show_action_event_and_condition() {
                     .unwrap_or_else(|| panic!("{text:?} at {size:?}/{width}: {texts:?}"))
                     .1
             };
-            let action = line("Set Second button state to disabled");
+            let action = line("Set Second button state to Disabled");
             let event = line("When the user clicks A button with quite a long name to read");
-            let condition = line("If Second button is visited");
+            let condition = line("If Second button is Visited");
             assert!(action.max.y <= event.min.y + 1.0 && event.max.y <= condition.min.y + 1.0);
             assert!(event.min.x > action.min.x && (condition.min.x - event.min.x).abs() < 0.5);
         }
@@ -368,15 +368,15 @@ fn a_new_trigger_without_a_selection_asks_for_its_object() {
     h.idle_frame();
     h.editor.ui.trigger_form.as_mut().expect("open").event_tag = EventKindTag::Click;
     h.idle_frame();
-    let ok = h.find_text("OK").expect("OK");
+    let ok = h.find_text("Add").expect("Add");
     let cancel = h.find_text("Cancel").expect("Cancel");
-    assert!(ok.x > cancel.x, "OK is last on the right");
+    assert!(ok.x > cancel.x, "Add is last on the right");
     let tip = h.probe_tooltip(ok);
     let node = h.last_widgets.iter().find(|n| n.bounds.contains(ok));
     assert_eq!(tip.as_deref(), Some("Choose an object"), "{ok:?} {node:?}");
     h.click_at(ok);
     h.idle_frame();
-    assert!(h.editor.ui.trigger_form.is_some(), "OK is off");
+    assert!(h.editor.ui.trigger_form.is_some(), "Add is off");
     let field = h.find_texts("Choose an object");
     let field = field
         .into_iter()
@@ -387,7 +387,7 @@ fn a_new_trigger_without_a_selection_asks_for_its_object() {
     let choice = h.find_text_last("Second button").expect("choice");
     h.click_at(choice);
     h.idle_frame();
-    let ok = h.find_text("OK").expect("OK");
+    let ok = h.find_text("Add").expect("Add");
     h.click_at(ok);
     h.idle_frame();
     assert!(h.editor.ui.trigger_form.is_none(), "saved");
@@ -424,13 +424,13 @@ fn a_pick_list_opens_at_its_current_choice() {
     let add = h.find_text("+ Add trigger").expect("add");
     h.click_at(add);
     for (tag, name) in [
-        (ActionTag::RunJavaScript, "Run JavaScript"),
-        (ActionTag::JumpToSlide, "Jump to slide"),
+        (EventKindTag::ChoiceSelected, "User selects a choice"),
+        (EventKindTag::Click, "User clicks"),
     ] {
-        h.editor.ui.trigger_form.as_mut().expect("open").action_tag = tag;
+        h.editor.ui.trigger_form.as_mut().expect("open").event_tag = tag;
         h.idle_frame();
         h.idle_frame();
-        let combo = h.find_text_last(name).expect("the Action field");
+        let combo = h.find_text_last(name).expect("the Event field");
         h.click_at(combo);
         h.idle_frame();
         h.idle_frame();
@@ -439,6 +439,33 @@ fn a_pick_list_opens_at_its_current_choice() {
         assert_eq!(seen, 2, "{name}: the field and the choice in the list");
         h.press(egui::Key::Escape, Modifiers::NONE);
         h.idle_frame();
+    }
+}
+
+#[test]
+fn the_dialog_lists_the_actions_at_the_side_and_keeps_its_size() {
+    for size in [(1920.0, 1080.0), (1366.0, 768.0)] {
+        let (mut h, _) = docked(many_triggers(), size, Panel::Triggers, 346.0);
+        let add = h.find_text("+ Add trigger").expect("add");
+        h.click_at(add);
+        for _ in 0..6 {
+            h.idle_frame();
+        }
+        let ok = h.find_text("Add").expect("Add");
+        // The most used actions are in view, and one click sets one.
+        let show_layer = h.find_text_last("Show layer").expect("the side list");
+        h.click_at(show_layer);
+        h.idle_frame();
+        let form = h.editor.ui.trigger_form.as_ref().expect("open");
+        assert_eq!(form.action_tag, ActionTag::ShowLayer);
+        let summary = h.find_text("Trigger summary").expect("summary");
+        for tag in ActionTag::ALL {
+            h.editor.ui.trigger_form.as_mut().expect("open").action_tag = tag;
+            h.idle_frame();
+            h.idle_frame();
+            assert_eq!(h.find_text("Add"), Some(ok), "{tag:?} moves the footer");
+            assert_eq!(h.find_text("Trigger summary"), Some(summary), "{tag:?}");
+        }
     }
 }
 

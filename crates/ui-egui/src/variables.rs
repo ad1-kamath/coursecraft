@@ -220,9 +220,16 @@ pub fn show_variables_tab(
                 RichText::new(tl!("The variables are open in their own window."))
                     .color(p.text_secondary),
             );
-            if crate::quiet_button(ui, tl!("Show here"), crate::QuietTone::Accent, true).clicked() {
-                editor.ui.variables.window_open = false;
-            }
+            // At the right: the window opens over the canvas and may cover the left edge.
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if crate::quiet_button(ui, tl!("Show here"), crate::QuietTone::Accent, true)
+                        .clicked()
+                    {
+                        editor.ui.variables.window_open = false;
+                    }
+                });
+            });
         } else {
             show_variables(editor, ui, actions, false);
         }
@@ -241,7 +248,7 @@ pub(crate) fn show_variables_window(editor: &mut crate::Editor, ctx: &egui::Cont
     crate::dialog::Dialog::new(tl!("Variables"))
         .id(egui::Id::unique(("coursecraft_dialog", "variables")))
         .open(&mut open)
-        .default_size([680.0, 520.0])
+        .default_size([820.0, 520.0])
         .resizable(true)
         .close_on_escape(!editing)
         .show_with_footer(ctx, |dialog| {

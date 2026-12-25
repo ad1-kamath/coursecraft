@@ -236,6 +236,11 @@ fn tall_combo<'a>(ui: &Ui, id_salt: impl egui::AsIdSalt) -> egui::ComboBox<'a> {
     crate::widgets::styled_combo(ui, id_salt, 140.0).height(combo_popup_height(ui.ctx()))
 }
 
+/// The combo of a trigger dialog row: every field of the dialog is as wide.
+fn field_combo<'a>(ui: &Ui, id_salt: impl egui::AsIdSalt) -> egui::ComboBox<'a> {
+    tall_combo(ui, id_salt).width(260.0)
+}
+
 /// Display name of a layer on `slide` (its name if non-empty, otherwise its id).
 #[must_use]
 pub fn layer_name(slide: &Slide, layer_id: &str) -> String {
@@ -373,8 +378,9 @@ pub fn describe_action(action: &Action, slide: &Slide) -> String {
         },
         Action::ChangeState { object, state } => {
             format!(
-                "Set {} state to {state}",
-                target_display_name(slide, object)
+                "Set {} state to {}",
+                target_display_name(slide, object),
+                crate::states::state_label(state)
             )
         }
         Action::SetVariable {
@@ -557,8 +563,9 @@ pub fn describe_event(event: &Event, slide: &Slide) -> String {
         Event::VariableChanges { variable } => format!("{variable} changes"),
         Event::StateChanges { object, to } => match to {
             Some(st) => format!(
-                "{} state changes to {st}",
-                target_display_name(slide, object)
+                "{} state changes to {}",
+                target_display_name(slide, object),
+                crate::states::state_label(st)
             ),
             None => format!("{} state changes", target_display_name(slide, object)),
         },
@@ -650,6 +657,7 @@ pub fn describe_condition(cond: &Condition, slide: &Slide) -> String {
         }
         Condition::ObjectState { object, state, is } => {
             let obj = target_display_name(slide, object);
+            let state = crate::states::state_label(state);
             if *is {
                 format!("{obj} is {state}")
             } else {
@@ -4382,6 +4390,75 @@ impl TriggerRowGeometry {
     }
 }
 
+/// The trigger dialog: a wide form, the same size for every action.
+const TRIGGER_DIALOG_WIDTH: f32 = 820.0;
+/// Tallest body, and what stays free under it: the dialog hangs below the top edge.
+const TRIGGER_DIALOG_BODY_HEIGHT: f32 = 560.0;
+const TRIGGER_DIALOG_FREE_HEIGHT: f32 = 48.0;
+const ACTION_LIST_WIDTH: f32 = 200.0;
+
+/// One side of the trigger dialog, scrolling by itself.
+fn pane(ui: &mut Ui, salt: &str, height: f32, add: impl FnOnce(&mut Ui)) {
+    ScrollArea::vertical()
+        .id_salt(salt)
+        .auto_shrink([false, false])
+        .max_height(height)
+        .show(ui, |ui| {
+            #[cfg(test)]
+            crate::scroll_audit::record_scroll(ui.ctx(), ui.layer_id(), ui.clip_rect(), true, true);
+            add(ui);
+        });
+}
+
+/// The settings of the chosen action, then when it happens and under which condition.
+fn render_trigger_settings(
+    form: &mut TriggerFormState,
+    ui: &mut Ui,
+    slide: &Slide,
+    course: &Course,
+) {
+    let section = |ui: &mut Ui, title: &'static str| {
+        ui.label(coursecraft_render::heading(tl!(title)));
+        ui.add_space(coursecraft_render::SPACE_SM);
+    };
+    section(ui, form.action_tag.name());
+    let top = ui.cursor().min.y;
+    render_action_fields(form, ui, slide, course);
+    if ui.cursor().min.y <= top + 0.5 {
+        let p = coursecraft_render::palette(ui.ctx());
+        ui.label(
+            coursecraft_render::small(tl!("This action has no settings.")).color(p.text_secondary),
+        );
+    }
+    ui.add_space(coursecraft_render::SPACE_24);
+
+    section(ui, "When");
+    trigger_row(ui, "Event", |ui| {
+        field_combo(ui, "trigger_event_combo")
+            .selected_text(tl!(form.event_tag.name()))
+            .show_ui(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                grouped_choices(
+                    ui,
+                    &mut form.event_tag,
+                    EVENT_GROUPS,
+                    |tag| tag.name(),
+                    |_| true,
+                );
+            });
+    });
+    render_event_fields(form, ui, slide, course);
+    ui.add_space(coursecraft_render::SPACE_24);
+
+    section(ui, "Condition");
+    ui.checkbox(&mut form.condition_enabled, tl!("Enable condition"));
+    if form.condition_enabled {
+        ui.indent("condition_tree_indent", |ui| {
+            render_condition_editor(&mut form.condition_root, ui, slide, course, 1);
+        });
+    }
+}
+
 /// Render the Trigger Editor window dialog.
 pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Context) {
     let Some(mut form) = editor.ui.trigger_form.take() else {
@@ -4430,8 +4507,7 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
     Dialog::new(title)
         .id(egui::Id::unique(("coursecraft_dialog", "trigger_editor")))
         .open(&mut open)
-        .default_size([550.0, 600.0])
-        .resizable(true)
+        .width(TRIGGER_DIALOG_WIDTH)
         .pinned_top()
         .show_with_footer(ctx, |dialog| {
             let p = coursecraft_render::palette(ctx);
@@ -4441,56 +4517,48 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
                 ui.separator();
             }
 
-            dialog.body(|ui| {
+            dialog.body_unscrolled(|ui| {
                 render_live_summary_banner(ui, &form, slide, course);
-
-                trigger_row(ui, "Action", |ui| {
-                    tall_combo(ui, "trigger_action_combo")
-                        .selected_text(tl!(form.action_tag.name()))
-                        .show_ui(ui, |ui| {
-                            ui.spacing_mut().item_spacing.y = 4.0;
-                            let options = ActionTag::options(owner_is_master);
-                            grouped_choices(
-                                ui,
-                                &mut form.action_tag,
-                                ACTION_GROUPS,
-                                |tag| tag.name(),
-                                |tag| options.contains(&tag),
-                            );
-                        });
+                ui.add_space(coursecraft_render::SPACE_MD);
+                let height = (ui.available_height() - TRIGGER_DIALOG_FREE_HEIGHT)
+                    .clamp(60.0, TRIGGER_DIALOG_BODY_HEIGHT);
+                let options = ActionTag::options(owner_is_master);
+                ui.horizontal_top(|ui| {
+                    // The actions at the side, the settings of the chosen one beside them.
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(ACTION_LIST_WIDTH, height),
+                        egui::Layout::top_down_justified(egui::Align::Min),
+                        |ui| {
+                            pane(ui, "trigger_actions", height, |ui| {
+                                ui.spacing_mut().item_spacing.y = coursecraft_render::SPACE_XS;
+                                grouped_choices(
+                                    ui,
+                                    &mut form.action_tag,
+                                    ACTION_GROUPS,
+                                    |tag| tag.name(),
+                                    |tag| options.contains(&tag),
+                                );
+                            });
+                        },
+                    );
+                    ui.add_space(coursecraft_render::SPACE_MD);
+                    let line = ui.cursor().min;
+                    ui.painter().vline(
+                        line.x,
+                        line.y..=line.y + height,
+                        egui::Stroke::new(1.0, p.border),
+                    );
+                    ui.add_space(coursecraft_render::SPACE_XL);
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(ui.available_width(), height),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| {
+                            pane(ui, "trigger_settings", height, |ui| {
+                                render_trigger_settings(&mut form, ui, slide, course);
+                            });
+                        },
+                    );
                 });
-
-                render_action_fields(&mut form, ui, slide, course);
-
-                ui.add_space(8.0);
-                ui.separator();
-
-                trigger_row(ui, "When", |ui| {
-                    tall_combo(ui, "trigger_event_combo")
-                        .selected_text(tl!(form.event_tag.name()))
-                        .show_ui(ui, |ui| {
-                            ui.spacing_mut().item_spacing.y = 4.0;
-                            grouped_choices(
-                                ui,
-                                &mut form.event_tag,
-                                EVENT_GROUPS,
-                                |tag| tag.name(),
-                                |_| true,
-                            );
-                        });
-                });
-
-                render_event_fields(&mut form, ui, slide, course);
-
-                ui.add_space(8.0);
-                ui.separator();
-
-                ui.checkbox(&mut form.condition_enabled, tl!("Enable condition"));
-                if form.condition_enabled {
-                    ui.indent("condition_tree_indent", |ui| {
-                        render_condition_editor(&mut form.condition_root, ui, slide, course, 1);
-                    });
-                }
             });
 
             dialog.footer(|ui| {
@@ -4500,7 +4568,12 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let reason = missing.as_deref().map_or("", |reason| tl!(reason));
-                        if crate::primary_button_enabled(ui, tl!("OK"), missing.is_none(), reason)
+                        let action = if form.editing_index.is_some() {
+                            tl!("Save")
+                        } else {
+                            tl!("Add")
+                        };
+                        if crate::primary_button_enabled(ui, action, missing.is_none(), reason)
                             .clicked()
                         {
                             commit_requested = true;
@@ -4599,8 +4672,7 @@ fn render_live_summary_banner(
 /// Every label of a trigger dialog's rows. The label column is as wide as the widest, so all
 /// the fields of the dialog start at the same x.
 const TRIGGER_ROW_LABELS: &[&str] = &[
-    "Action",
-    "When",
+    "Event",
     "Timer",
     "Target",
     "Slide",
@@ -4647,7 +4719,7 @@ fn trigger_row<R>(ui: &mut Ui, label: &str, add_field: impl FnOnce(&mut Ui) -> R
 /// Pick one of the slide's timers (base layer and layers).
 fn timer_picker(value: &mut String, ui: &mut Ui, slide: &Slide, course: &Course, salt: &str) {
     trigger_row(ui, "Timer", |ui| {
-        let combo = tall_combo(ui, salt);
+        let combo = field_combo(ui, salt);
         object_choice(
             combo,
             ui,
@@ -4693,7 +4765,7 @@ pub(crate) fn render_action_fields(
             });
             if form.jump_target_tag == JumpTargetTag::SlideId {
                 trigger_row(ui, "Slide", |ui| {
-                    tall_combo(ui, "action_jump_slide_combo")
+                    field_combo(ui, "action_jump_slide_combo")
                         .selected_text(slide_label(course, &form.jump_slide_id))
                         .show_ui(ui, |ui| {
                             for sc in &course.scenes {
@@ -4728,7 +4800,7 @@ pub(crate) fn render_action_fields(
                     })
                     .unwrap_or_else(|| form.jump_scene_id.clone());
                 trigger_row(ui, "Scene", |ui| {
-                    tall_combo(ui, "action_jump_scene_combo")
+                    field_combo(ui, "action_jump_scene_combo")
                         .selected_text(scene_label)
                         .show_ui(ui, |ui| {
                             for sc in &course.scenes {
@@ -4745,7 +4817,7 @@ pub(crate) fn render_action_fields(
         }
         ActionTag::ShowLayer => {
             trigger_row(ui, "Layer", |ui| {
-                tall_combo(ui, "action_show_layer_combo")
+                field_combo(ui, "action_show_layer_combo")
                     .selected_text(layer_name(slide, &form.show_layer_id))
                     .show_ui(ui, |ui| {
                         for l in &slide.layers {
@@ -4762,7 +4834,7 @@ pub(crate) fn render_action_fields(
                     Some(id) => layer_name(slide, id),
                     None => tl!("This layer (owner)").to_string(),
                 };
-                tall_combo(ui, "action_hide_layer_combo")
+                field_combo(ui, "action_hide_layer_combo")
                     .selected_text(display)
                     .show_ui(ui, |ui| {
                         if ui
@@ -4783,7 +4855,7 @@ pub(crate) fn render_action_fields(
         }
         ActionTag::ChangeState => {
             trigger_row(ui, "Object", |ui| {
-                let combo = tall_combo(ui, "action_change_state_obj_combo");
+                let combo = field_combo(ui, "action_change_state_obj_combo");
                 object_choice(
                     combo,
                     ui,
@@ -4803,18 +4875,22 @@ pub(crate) fn render_action_fields(
             }
 
             trigger_row(ui, "State", |ui| {
-                tall_combo(ui, "action_change_state_st_combo")
-                    .selected_text(&form.change_state_state)
+                field_combo(ui, "action_change_state_st_combo")
+                    .selected_text(crate::states::state_label(&form.change_state_state))
                     .show_ui(ui, |ui| {
                         for st in &available_states {
-                            ui.selectable_value(&mut form.change_state_state, st.clone(), st);
+                            ui.selectable_value(
+                                &mut form.change_state_state,
+                                st.clone(),
+                                crate::states::state_label(st),
+                            );
                         }
                     });
             });
         }
         ActionTag::SetVariable => {
             trigger_row(ui, "Variable", |ui| {
-                tall_combo(ui, "action_set_var_name_combo")
+                field_combo(ui, "action_set_var_name_combo")
                     .selected_text(&form.set_var_name)
                     .show_ui(ui, |ui| {
                         for v in &course.variables {
@@ -4853,7 +4929,7 @@ pub(crate) fn render_action_fields(
                     VarOp::Divide => tl!("Divide (/)"),
                     VarOp::Toggle => tl!("Toggle"),
                 };
-                tall_combo(ui, "action_set_var_op_combo")
+                field_combo(ui, "action_set_var_op_combo")
                     .selected_text(op_name(form.set_var_op))
                     .show_ui(ui, |ui| {
                         for op in valid_ops {
@@ -4918,7 +4994,7 @@ pub(crate) fn render_action_fields(
                         form.set_var_src_var = crate::variables::default_variable(course);
                     }
                     trigger_row(ui, "From variable", |ui| {
-                        tall_combo(ui, "action_set_var_src_combo")
+                        field_combo(ui, "action_set_var_src_combo")
                             .selected_text(&form.set_var_src_var)
                             .show_ui(ui, |ui| {
                                 crate::variables::variable_choices(
@@ -4957,7 +5033,7 @@ pub(crate) fn render_action_fields(
                 form.media_object = only_media_object_id(slide, course);
             }
             trigger_row(ui, "Media object", |ui| {
-                let combo = tall_combo(ui, "action_media_obj_combo");
+                let combo = field_combo(ui, "action_media_obj_combo");
                 object_choice(
                     combo,
                     ui,
@@ -4977,7 +5053,7 @@ pub(crate) fn render_action_fields(
                     CompletionStatus::Completed => tl!("Completed"),
                     CompletionStatus::Incomplete => tl!("Incomplete"),
                 };
-                tall_combo(ui, "action_complete_status_combo")
+                field_combo(ui, "action_complete_status_combo")
                     .selected_text(status_label(form.complete_status))
                     .show_ui(ui, |ui| {
                         for status in [
@@ -5002,7 +5078,7 @@ pub(crate) fn render_action_fields(
         }
         ActionTag::MoveOnPath => {
             trigger_row(ui, "Object", |ui| {
-                let combo = tall_combo(ui, "action_move_path_obj_combo");
+                let combo = field_combo(ui, "action_move_path_obj_combo");
                 object_choice(
                     combo,
                     ui,
@@ -5027,7 +5103,7 @@ pub(crate) fn render_action_fields(
                 } else {
                     form.move_path_id.clone()
                 };
-                tall_combo(ui, "action_move_path_id_combo")
+                field_combo(ui, "action_move_path_id_combo")
                     .selected_text(current_text)
                     .show_ui(ui, |ui| {
                         for p in paths {
@@ -5038,7 +5114,7 @@ pub(crate) fn render_action_fields(
         }
         ActionTag::MoveToStart => {
             trigger_row(ui, "Object", |ui| {
-                let combo = tall_combo(ui, "action_move_to_start_obj_combo");
+                let combo = field_combo(ui, "action_move_to_start_obj_combo");
                 object_choice(
                     combo,
                     ui,
@@ -5067,7 +5143,7 @@ pub(crate) fn render_action_fields(
                 }
             });
             trigger_row(ui, "Easing", |ui| {
-                tall_combo(ui, "action_move_to_start_easing_combo")
+                field_combo(ui, "action_move_to_start_easing_combo")
                     .selected_text(tl!(form.move_to_start_easing.label()))
                     .show_ui(ui, |ui| {
                         for easing in coursecraft_course::Easing::ALL {
@@ -5082,7 +5158,7 @@ pub(crate) fn render_action_fields(
         }
         ActionTag::Emphasize => {
             trigger_row(ui, "Object", |ui| {
-                let combo = tall_combo(ui, "action_emph_obj_combo");
+                let combo = field_combo(ui, "action_emph_obj_combo");
                 object_choice(
                     combo,
                     ui,
@@ -5096,7 +5172,7 @@ pub(crate) fn render_action_fields(
             trigger_row(ui, "Effect", |ui| {
                 let current = coursecraft_course::emphasis_def(&form.emph_effect)
                     .map_or(form.emph_effect.clone(), |d| tl!(d.label).to_string());
-                tall_combo(ui, "action_emph_effect_combo")
+                field_combo(ui, "action_emph_effect_combo")
                     .selected_text(current)
                     .show_ui(ui, |ui| {
                         for def in coursecraft_course::EMPHASIS {
@@ -5174,7 +5250,7 @@ pub(crate) fn render_action_fields(
         }
         ActionTag::LightboxSlide => {
             trigger_row(ui, "Slide", |ui| {
-                tall_combo(ui, "action_lightbox_slide_combo")
+                field_combo(ui, "action_lightbox_slide_combo")
                     .selected_text(slide_label(course, &form.lightbox_slide_id))
                     .show_ui(ui, |ui| {
                         for scene in &course.scenes {
@@ -5245,7 +5321,7 @@ fn timeline_target_picker(
                 &[("name", layer_name(slide, id).as_str())],
             ),
         };
-        tall_combo(ui, "action_timeline_target_combo")
+        field_combo(ui, "action_timeline_target_combo")
             .selected_text(display)
             .show_ui(ui, |ui| {
                 ui.selectable_value(target, None, owner_label);
@@ -5277,7 +5353,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
         | EventKindTag::HoverStart
         | EventKindTag::HoverEnd => {
             trigger_row(ui, "Object", |ui| {
-                let combo = tall_combo(ui, "event_obj_combo");
+                let combo = field_combo(ui, "event_obj_combo");
                 object_choice(
                     combo,
                     ui,
@@ -5318,7 +5394,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                 form.event_object = only_marker_object_id(slide);
             }
             trigger_row(ui, "Marker", |ui| {
-                let combo = tall_combo(ui, "event_marker_obj_combo");
+                let combo = field_combo(ui, "event_marker_obj_combo");
                 object_choice(
                     combo,
                     ui,
@@ -5340,7 +5416,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                     ),
                     None => tl!("Slide base timeline").to_string(),
                 };
-                tall_combo(ui, "event_layer_combo")
+                field_combo(ui, "event_layer_combo")
                     .selected_text(display)
                     .show_ui(ui, |ui| {
                         if ui
@@ -5372,7 +5448,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                     ),
                     None => tl!("Slide base timeline").to_string(),
                 };
-                tall_combo(ui, "event_reach_layer_combo")
+                field_combo(ui, "event_reach_layer_combo")
                     .selected_text(display)
                     .show_ui(ui, |ui| {
                         if ui
@@ -5408,7 +5484,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                         ),
                         None => tl!("Specific time (ms)").to_string(),
                     };
-                    tall_combo(ui, "event_reach_cue_combo")
+                    field_combo(ui, "event_reach_cue_combo")
                         .selected_text(cue_text)
                         .show_ui(ui, |ui| {
                             if ui
@@ -5455,7 +5531,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                     .unwrap_or_default();
             }
             trigger_row(ui, "Variable", |ui| {
-                tall_combo(ui, "event_var_combo")
+                field_combo(ui, "event_var_combo")
                     .selected_text(&form.event_var)
                     .show_ui(ui, |ui| {
                         crate::variables::variable_choices(
@@ -5469,7 +5545,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
         }
         EventKindTag::StateChanges => {
             trigger_row(ui, "Object", |ui| {
-                let combo = tall_combo(ui, "event_state_obj_combo");
+                let combo = field_combo(ui, "event_state_obj_combo");
                 object_choice(
                     combo,
                     ui,
@@ -5485,12 +5561,12 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                 available_states_for_state_change_event(slide, &form.event_object);
 
             trigger_row(ui, "To state", |ui| {
-                let display = form
-                    .event_state_to
-                    .as_deref()
-                    .map_or_else(|| tl!("Any state change").to_string(), str::to_owned);
+                let display = form.event_state_to.as_deref().map_or_else(
+                    || tl!("Any state change").to_string(),
+                    |st| crate::states::state_label(st).into_owned(),
+                );
                 let is_any = form.event_state_to.is_none();
-                tall_combo(ui, "event_state_to_combo")
+                field_combo(ui, "event_state_to_combo")
                     .selected_text(display)
                     .show_ui(ui, |ui| {
                         if ui
@@ -5501,7 +5577,10 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                         }
                         for st in &available_states {
                             let sel = form.event_state_to.as_deref() == Some(st.as_str());
-                            if ui.selectable_label(sel, st).clicked() {
+                            if ui
+                                .selectable_label(sel, crate::states::state_label(st))
+                                .clicked()
+                            {
                                 form.event_state_to = Some(st.clone());
                             }
                         }
@@ -5513,7 +5592,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                 form.event_object = only_media_object_id(slide, course);
             }
             trigger_row(ui, "Media object", |ui| {
-                let combo = tall_combo(ui, "event_media_ends_obj_combo");
+                let combo = field_combo(ui, "event_media_ends_obj_combo");
                 object_choice(
                     combo,
                     ui,
@@ -5548,7 +5627,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                 form.event_cue = cues.first().map(|cue| cue.id.clone()).unwrap_or_default();
             }
             trigger_row(ui, "Video", |ui| {
-                let combo = tall_combo(ui, "event_cue_video_combo");
+                let combo = field_combo(ui, "event_cue_video_combo");
                 object_choice(
                     combo,
                     ui,
@@ -5573,7 +5652,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                         )
                     })
                     .unwrap_or_else(|| tl!("No cues").to_string());
-                tall_combo(ui, "event_cue_combo")
+                field_combo(ui, "event_cue_combo")
                     .selected_text(cue_label)
                     .show_ui(ui, |ui| {
                         for cue in &cues {
@@ -5591,7 +5670,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
         }
         EventKindTag::KeyPress => {
             trigger_row(ui, "Key", |ui| {
-                tall_combo(ui, "event_key_pressed_combo")
+                field_combo(ui, "event_key_pressed_combo")
                     .selected_text(&form.event_key)
                     .show_ui(ui, |ui| {
                         for k in coursecraft_course::VALID_TRIGGER_KEYS {
@@ -5604,7 +5683,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                     Some(obj) => object_label(slide, obj),
                     None => tl!("Anywhere on slide").to_string(),
                 };
-                tall_combo(ui, "event_key_pressed_obj_combo")
+                field_combo(ui, "event_key_pressed_obj_combo")
                     .selected_text(current_label)
                     .show_ui(ui, |ui| {
                         ui.selectable_value(
@@ -5641,7 +5720,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                 draggables.iter().map(|object| object.id.as_str()),
             );
             trigger_row(ui, "Draggable object", |ui| {
-                let combo = tall_combo(ui, "event_dropped_on_obj_combo");
+                let combo = field_combo(ui, "event_dropped_on_obj_combo");
                 object_choice(
                     combo,
                     ui,
@@ -5660,7 +5739,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
             form.event_drop_target =
                 keep_or_only(&form.event_drop_target, targets.iter().map(String::as_str));
             trigger_row(ui, "Target", |ui| {
-                tall_combo(ui, "event_dropped_on_tgt_combo")
+                field_combo(ui, "event_dropped_on_tgt_combo")
                     .selected_text(if form.event_drop_target.is_empty() {
                         tl!(CHOOSE_TARGET).to_string()
                     } else {
@@ -5687,7 +5766,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                     .filter(|id| *id != form.event_object),
             );
             trigger_row(ui, "Object A", |ui| {
-                let combo = tall_combo(ui, "event_intersect_obj_a_combo");
+                let combo = field_combo(ui, "event_intersect_obj_a_combo");
                 object_choice(
                     combo,
                     ui,
@@ -5699,7 +5778,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                 );
             });
             trigger_row(ui, "Object B", |ui| {
-                tall_combo(ui, "event_intersect_obj_b_combo")
+                field_combo(ui, "event_intersect_obj_b_combo")
                     .selected_text(if form.event_intersect_other.is_empty() {
                         tl!(CHOOSE_OBJECT).to_string()
                     } else {
@@ -5737,7 +5816,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                     .map_or_else(|| tl!("Any choice").to_string(), |c| c.text.clone())
             };
             trigger_row(ui, "Choice", |ui| {
-                tall_combo(ui, "event_choice_combo")
+                field_combo(ui, "event_choice_combo")
                     .selected_text(label(&form.event_object))
                     .show_ui(ui, |ui| {
                         ui.selectable_value(
@@ -5757,7 +5836,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
         }
         EventKindTag::AnimationCompletes => {
             trigger_row(ui, "Object", |ui| {
-                let combo = tall_combo(ui, "event_anim_complete_obj_combo");
+                let combo = field_combo(ui, "event_anim_complete_obj_combo");
                 object_choice(
                     combo,
                     ui,
@@ -5795,7 +5874,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                         &[("id", form.anim_complete_which.as_str())],
                     )
                 };
-                tall_combo(ui, "event_anim_complete_which_combo")
+                field_combo(ui, "event_anim_complete_which_combo")
                     .selected_text(current_text)
                     .show_ui(ui, |ui| {
                         for (val, label) in options {
@@ -6006,10 +6085,10 @@ pub(crate) fn render_condition_editor(
                 let available_states = available_states_for_target(slide, object);
 
                 tall_combo(ui, ("state_name_picker", depth))
-                    .selected_text(state.as_str())
+                    .selected_text(crate::states::state_label(state))
                     .show_ui(ui, |ui| {
                         for st in &available_states {
-                            ui.selectable_value(state, st.clone(), st);
+                            ui.selectable_value(state, st.clone(), crate::states::state_label(st));
                         }
                     });
             });

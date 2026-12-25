@@ -900,7 +900,7 @@ fn unit_location(course: &Course, id: &str) -> String {
         return "Course title".to_string();
     }
     if let Some(key) = id.strip_prefix("chrome/") {
-        return format!("Course text ▸ {key}");
+        return format!("Course text › {key}");
     }
     if let Some(rest) = id.strip_prefix("scene/")
         && let Some(scene_id) = rest.strip_suffix("/title")
@@ -912,9 +912,9 @@ fn unit_location(course: &Course, id: &str) -> String {
             .map(|scene| scene.title.trim().to_string())
             .unwrap_or_default();
         return if title.is_empty() {
-            "Scene ▸ Title".to_string()
+            "Scene › Title".to_string()
         } else {
-            format!("Scene ▸ {title} ▸ Title")
+            format!("Scene › {title} › Title")
         };
     }
     if let Some(rest) = id.strip_prefix("master/")
@@ -929,9 +929,9 @@ fn unit_location(course: &Course, id: &str) -> String {
         let place = if title.is_empty() {
             "Master".to_string()
         } else {
-            format!("Master ▸ {title}")
+            format!("Master › {title}")
         };
-        return format!("{place} ▸ {}", field_label(field));
+        return format!("{place} › {}", field_label(field));
     }
     if let Some(rest) = id.strip_prefix("slide/")
         && let Some((slide_id, field)) = rest.split_once('/')
@@ -951,14 +951,14 @@ fn unit_location(course: &Course, id: &str) -> String {
             .map(|bank| bank.title.trim().to_string())
             .unwrap_or_default();
         let place = match (index, title.is_empty(), bank_title.is_empty()) {
-            (Some(number), false, _) => format!("Slide {number} ▸ {title}"),
+            (Some(number), false, _) => format!("Slide {number} › {title}"),
             (Some(number), true, _) => format!("Slide {number}"),
-            (None, false, false) => format!("Bank ▸ {bank_title} ▸ {title}"),
-            (None, true, false) => format!("Bank ▸ {bank_title}"),
+            (None, false, false) => format!("Bank › {bank_title} › {title}"),
+            (None, true, false) => format!("Bank › {bank_title}"),
             (None, false, true) => title,
             (None, true, true) => "Slide".to_string(),
         };
-        return format!("{place} ▸ {}", field_label(field));
+        return format!("{place} › {}", field_label(field));
     }
     id.to_string()
 }
