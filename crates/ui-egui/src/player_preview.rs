@@ -275,13 +275,13 @@ impl PlayerPreview {
             UiBuilder::new()
                 .layer_id(layer)
                 .max_rect(logical_rect)
+                .disabled()
                 .layout(egui::Layout::top_down(egui::Align::Min)),
         );
         player_ui.set_clip_rect(clip.intersect(logical_rect));
         player_ui.spacing_mut().item_spacing = Vec2::ZERO;
-        // Off, so Tab and screen readers skip it, but drawn in full colour.
+        // Disabled above, so Tab and screen readers skip it, but drawn in full colour.
         player_ui.visuals_mut().disabled_alpha = 1.0;
-        player_ui.disable();
 
         self.frame.reduced_motion = true;
         self.frame.can_speed = true;

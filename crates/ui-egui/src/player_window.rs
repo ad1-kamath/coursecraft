@@ -687,7 +687,9 @@ fn show_features(editor: &mut Editor, ui: &mut Ui, window: &mut PlayerWindow) {
             }
             None => {}
         }
-    });
+    })
+    .response
+    .on_disabled_hover_text(crate::tl!("Turn on Show the player bar first"));
 
     if let Some(params) = run {
         window.run("course.set_player", params);
@@ -725,8 +727,12 @@ fn show_menu(ui: &mut Ui, window: &mut PlayerWindow) {
             ) {
                 run = Some(json!({ "show_transcript": state.show_transcript }));
             }
-        });
-    });
+        })
+        .response
+        .on_disabled_hover_text(crate::tl!("Turn on Slide menu first"));
+    })
+    .response
+    .on_disabled_hover_text(crate::tl!("Turn on Show the player bar first"));
 
     section(ui, crate::tl!("Menu access"));
     let hint = |mode: NavMode| match mode {

@@ -11,6 +11,7 @@ A full review of the editor's interface: what authors use every day is in view, 
 - **Ribbon:** tabs no longer jump while you type or insert, Preview and Publish are always at the top right, the Font and Paragraph groups are in a clear order, and Shape Fill, Shape Outline, Button Fill and Button Border open a palette. Table asks for rows and columns. Controls whose feature is not built are hidden instead of grey.
 - **Triggers** read on separate lines, never cut: the action, when it happens, and its condition. A new trigger never picks an object for you. Right-click an object to add one.
 - **AI tab:** Transcribe, Captions from Transcript, Sync to Narration and Speech Models are now here; before, they were only in the timeline's right-click menu, Properties and Preferences. AI Settings links to the speech models too.
+- **Command search** finds every kind of question, and adds it.
 - **Names:** objects are called by your name for them, else by their text, else "Button 1", not by an internal id.
 - **Course Map** uses the whole window, and shows the jumps of the slide you select or point at; Show all lines shows the rest.
 - **Start page** without a course shows only what you can do there.
@@ -22,6 +23,7 @@ A full review of the editor's interface: what authors use every day is in view, 
 - **Publish** chooses SCORM 1.2 unless you say otherwise, and warns when nothing in the course can mark it complete.
 
 ### Fixes
+- The first-run tour waits while a dialog is open, instead of covering it.
 - A question from the ribbon or New Slide gets a slide of its own instead of covering the slide you were on.
 - Checkboxes and radio buttons that are off can be seen in both themes.
 - Menu arrows and the subscript button no longer show as boxes.

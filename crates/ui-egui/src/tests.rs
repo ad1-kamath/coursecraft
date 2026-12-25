@@ -4493,17 +4493,26 @@ fn condition_all_group_roundtrips_and_convert_wraps() {
 }
 
 #[test]
-fn action_combo_popup_reaches_submit_results() {
+fn action_list_reaches_submit_results() {
     let course = Course::from_json(COURSE_JSON).expect("valid course");
     let mut harness = TestHarness::new(course);
     open_trigger_form(&mut harness, false);
 
-    let combo = harness.find_text("Jump to slide").expect("action combo");
-    harness.click_at(combo);
-    harness.idle_frame();
-    let item = harness
-        .find_text("Submit results")
-        .expect("Submit results entry visible in popup");
+    // The list holds every action; the less used ones are reached by scrolling.
+    let list = harness.find_text("Show layer").expect("action list");
+    let mut item = None;
+    for _ in 0..30 {
+        item = harness
+            .find_texts_clipped("Submit results")
+            .into_iter()
+            .find(|(pos, clip)| clip.shrink(12.0).contains(*pos))
+            .map(|(pos, _)| pos);
+        if item.is_some() {
+            break;
+        }
+        harness.scroll_over(list, -60.0);
+    }
+    let item = item.expect("Submit results is in the action list");
     harness.click_at(item);
     harness.idle_frame();
     let form = harness.editor.ui.trigger_form.as_ref().expect("form open");
@@ -7573,9 +7582,7 @@ fn insert_blank_is_disabled_when_the_word_bank_is_full() {
     assert_eq!(q.word_bank_blanks().len(), 1);
     assert_eq!(q.word_bank_distractors.len(), 39);
 
-    let insert = harness
-        .scroll_right_panel_to("Insert blank")
-        .expect("Insert blank button painted");
+    let insert = scroll_question_to_text(&mut harness, "Insert blank");
     let before = quiz_question(&harness).word_bank_text;
     harness.click_at(insert);
     harness.idle_frame();
@@ -7707,8 +7714,8 @@ fn adding_a_matching_pair_appends_one() {
     assert_eq!(q.kind, QuestionKind::Matching);
     assert!(q.choices.is_empty());
     assert_eq!(q.pairs.len(), 2);
-    assert!(harness.find_text("Shuffled each attempt").is_some());
-    let add = harness.find_text("+ Add pair").expect("add pair");
+    scroll_question_to_text(&mut harness, "Shuffled each attempt");
+    let add = scroll_question_to_text(&mut harness, "+ Add pair");
     harness.click_at(add);
     harness.idle_frame();
     let q = quiz_question(&harness);
@@ -8448,6 +8455,28 @@ fn test_keyboard_shortcuts_dialog_opens_and_closes() {
     // Press Escape to close
     harness.press(Key::Escape, Modifiers::NONE);
     assert!(!harness.editor.ui.show_shortcuts_dialog);
+}
+
+#[test]
+fn coach_marks_wait_while_a_dialog_is_open() {
+    let course = Course::from_json(COURSE_JSON).expect("valid course");
+    let mut harness = TestHarness::new(course);
+    harness.editor.set_coach_marks_done(false);
+    harness.editor.ui.current_coach_mark = Some(1);
+    harness.idle_frame();
+    assert!(harness.find_text("1 of 3").is_some());
+
+    harness.editor.open_preferences();
+    harness.idle_frame();
+    harness.idle_frame();
+    assert!(harness.find_text("1 of 3").is_none());
+
+    // Escape closes the dialog and leaves the tour where it was.
+    harness.press(egui::Key::Escape, egui::Modifiers::NONE);
+    assert!(!harness.editor.ui.prefs.open);
+    harness.idle_frame();
+    harness.idle_frame();
+    assert!(harness.find_text("1 of 3").is_some());
 }
 
 #[test]
@@ -9593,8 +9622,11 @@ fn accessibility_section_renders_and_a_click_selects_the_object() {
     harness.idle_frame();
     assert!(
         harness.find_text("Accessibility").is_some(),
-        "the accessibility section header is painted"
+        "the accessibility category is painted"
     );
+    harness.editor.ui.check_tab = crate::status::CheckTab::Accessibility;
+    harness.idle_frame();
+    harness.idle_frame();
     let position = harness
         .find_text_containing("has no alt text")
         .expect("finding button is painted");
@@ -16630,6 +16662,9 @@ fn timer_and_meter_insert_and_inspectors_are_wired() {
         .expect("slide");
     let mut form = TriggerFormState::new_for_owner(slide, None, &harness.editor.session.course);
     assert_eq!(form.timer_object, timer);
+    // A new trigger never picks the clicked object itself.
+    assert!(form.event_object.is_empty());
+    form.event_object.clone_from(&timer);
     form.action_tag = ActionTag::StartTimer;
     assert_eq!(
         form.build_trigger(&harness.editor.session.course)

@@ -75,8 +75,8 @@ fn the_window_applies_a_numbered_draft_with_size_and_indents() {
         Some(-20.0),
     );
     h.idle_frame();
-    let ok = h.find_text("OK").expect("the OK button");
-    h.click_at(ok);
+    let apply = h.find_text("Apply").expect("the Apply button");
+    h.click_at(apply);
     h.idle_frame();
     let p = first_paragraph(&h);
     assert_eq!(p.list, ListKind::Number);
@@ -139,14 +139,14 @@ fn the_symbol_window_in_bullet_mode_hands_a_symbol_to_the_draft() {
 }
 
 #[test]
-fn ok_with_nothing_changed_still_closes_the_window() {
+fn apply_with_nothing_changed_still_closes_the_window() {
     let mut h = harness();
     for _ in 0..2 {
         crate::bullets_dialog::open(&mut h.editor);
         h.idle_frame();
-        let ok = h.find_text("OK").expect("the OK button");
-        h.click_at(ok);
+        let apply = h.find_text("Apply").expect("the Apply button");
+        h.click_at(apply);
         h.idle_frame();
-        assert!(!h.editor.ui.insert_text.bullets.open, "closed after OK");
+        assert!(!h.editor.ui.insert_text.bullets.open, "closed after Apply");
     }
 }

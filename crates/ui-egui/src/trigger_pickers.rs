@@ -176,7 +176,8 @@ pub(crate) fn object_choice(
             ui.add_enabled(
                 false,
                 egui::Label::new(tl!("Nothing on this slide to choose")),
-            );
+            )
+            .on_disabled_hover_text(tl!("Add an object of this kind to the slide first"));
         }
         for (id, label) in choices {
             ui.selectable_value(value, id, label);
