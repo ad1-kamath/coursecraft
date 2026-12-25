@@ -13,7 +13,7 @@ It is built to the conventions of the ArtCraft Crafting Apps (storytold) so it c
 | `docs/spec/theme-pack.md` | The `.cctheme` theme pack file: entries, fields, limits, what is refused |
 | `docs/spec/triggers.md` | Exact runtime semantics (the contract) |
 | `docs/roadmap.md` | Milestones and current focus |
-| `docs/ui/README.md` | Editor UI contract: ribbon tabs, groups and buttons (built or drawn disabled), panels, dialogs |
+| `docs/ui/README.md` | Editor UI contract: ribbon tabs, groups and buttons (built, or hidden until built), panels, dialogs |
 | `docs/ui/localization.md` | Interface localization with craft-i18n: `tl!`, string rules, offered languages |
 | `docs/ui/feature-parity.md` | Authoring feature status, feature by feature, with the milestone that closes each gap |
 | `docs/formats/story/` | `.story` format notes, the importer (`coursecraft-story`) and the knowledge roadmap; read its rules first |
@@ -31,9 +31,10 @@ It is built to the conventions of the ArtCraft Crafting Apps (storytold) so it c
 5. **Spec first.** A runtime behaviour change updates `docs/spec/triggers.md` in the same change.
 6. **Clean-room.** Match commercial tools' capabilities, never copy their code, assets or look; mind the patent watch list. Open-source code with a compatible licence (such as the ArtCraft apps) may be reused with its notice and credit. See `docs/contributing.md`.
 7. **Never break wasm** for L0–L5.
-8. **UI follows `docs/ui/`.** The ribbon layout in `docs/ui/` is the contract: a planned
-   control whose feature is missing is drawn disabled with its reason (`NotPlanned` controls are
-   kept in the spec and hidden from the UI). Wiring or adding a control updates
+8. **UI follows `docs/ui/`.** The ribbon layout in `docs/ui/` is the contract: a
+   control whose feature is missing is hidden from the UI, kept in the ribbon spec, and listed by
+   id in `docs/roadmap.md` › Controls taken out of view, so nothing missing is forgotten (a test
+   checks it). A built control that cannot act now is disabled with its reason. Wiring or adding a control updates
    `docs/ui/ribbon.md` (or `contextual-tabs.md`) and `docs/ui/feature-parity.md` in the same
    change. The UI is built on `craft-ui`; every user-facing string goes through `tl!`
    (craft-i18n, `docs/ui/localization.md`).

@@ -1631,3 +1631,36 @@ fn every_properties_launcher_and_button_names_its_section() {
         check(item.action, item.id);
     }
 }
+
+/// A control hidden because its feature is missing must stay on record in the roadmap.
+#[test]
+fn hidden_controls_are_listed_in_the_roadmap() {
+    let roadmap = include_str!("../../../../docs/roadmap.md");
+    let section = roadmap
+        .split("### Controls taken out of view")
+        .nth(1)
+        .and_then(|rest| rest.split("\n## ").next())
+        .expect("the roadmap section");
+    let mut hidden = 0;
+    for item in spec::all_items().filter(|i| i.action.is_hidden()) {
+        hidden += 1;
+        assert!(
+            section.contains(&format!("`{}`", item.id)),
+            "{} ({}) is hidden but not in docs/roadmap.md",
+            item.id,
+            item.label
+        );
+    }
+    assert!(hidden > 0, "no hidden control was checked");
+    // And the other way: a listed control is still hidden.
+    for id in section
+        .lines()
+        .filter(|l| l.starts_with('|'))
+        .filter_map(|l| l.split('`').nth(1))
+    {
+        assert!(
+            spec::all_items().any(|i| i.id == id && i.action.is_hidden()),
+            "{id} is listed as missing but is not a hidden control"
+        );
+    }
+}
