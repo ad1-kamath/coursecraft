@@ -4461,10 +4461,8 @@
 	is not	نہیں ہے
 	it uses a slide master of its own	یہ اپنا الگ سلائیڈ ماسٹر استعمال کرتی ہے
 	large text	بڑا ٹیکسٹ
-	min	منٹ
 	mm:ss	mm:ss
 	normal text	نارمل ٹیکسٹ
-	per file	فی فائل
 	restricted	محدود
 	slides	سلائیڈز
 	solid	سالڈ
@@ -4513,7 +4511,9 @@
 	{n} comments. Activate to cycle through them.	{n} تبصرے۔ ایک ایک کر کے دیکھنے کے لیے کلک یا Enter کریں۔
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/s
+	{n} min	{n} منٹ
 	{n} of {total}	{total} میں سے {n}
+	{n} per file	{n} فی فائل
 	{n} slides selected	{n} سلائیڈز منتخب
 	{n} triggers on this layer need attention	اس لیئر پر {n} ٹرگرز کو توجہ کی ضرورت ہے
 	{n} triggers on this slide need attention	اس سلائیڈ پر {n} ٹرگرز کو توجہ کی ضرورت ہے

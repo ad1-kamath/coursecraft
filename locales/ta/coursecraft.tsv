@@ -4460,10 +4460,8 @@
 	is not	அல்ல
 	it uses a slide master of its own	அது தனக்கென ஒரு ஸ்லைடு மாஸ்டரைப் பயன்படுத்துகிறது
 	large text	பெரிய டெக்ஸ்ட்
-	min	நிமி
 	mm:ss	mm:ss
 	normal text	சாதாரண டெக்ஸ்ட்
-	per file	ஒரு ஃபைலுக்கு
 	restricted	கட்டுப்படுத்தப்பட்டது
 	slides	ஸ்லைடுகள்
 	solid	தொடர்கோடு
@@ -4512,7 +4510,9 @@
 	{n} comments. Activate to cycle through them.	{n} கருத்துகள். ஒவ்வொன்றாகப் பார்க்க அழுத்தவும்.
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/s
+	{n} min	{n} நிமி
 	{n} of {total}	{total}-இல் {n}
+	{n} per file	{n} ஒரு ஃபைலுக்கு
 	{n} slides selected	{n} ஸ்லைடுகள் தேர்ந்தெடுக்கப்பட்டன
 	{n} triggers on this layer need attention	இந்த லேயரில் {n} ட்ரிகர்களுக்குக் கவனம் தேவை
 	{n} triggers on this slide need attention	இந்த ஸ்லைடில் {n} ட்ரிகர்களுக்குக் கவனம் தேவை

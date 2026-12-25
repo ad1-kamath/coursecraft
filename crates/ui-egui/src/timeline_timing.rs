@@ -530,33 +530,33 @@ pub fn show_timing_dialog(editor: &mut Editor, ctx: &egui::Context) {
                 });
                 ui.add_space(6.0);
                 let always = mode == Some(EndMode::Always);
-                egui::Grid::new("timing_dialog_grid")
-                    .num_columns(2)
-                    .spacing([8.0, 6.0])
-                    .show(ui, |ui| {
-                        ui.label(tl!("Start (seconds)"));
-                        let start = ui.add_enabled(
+                let start_lbl = tl!("Start (seconds)");
+                let dur_lbl = tl!("Duration (seconds)");
+                let form = crate::dialog::Form::new(ui, &[start_lbl, dur_lbl]);
+                form.row(ui, start_lbl, |ui, _| {
+                    let start = ui
+                        .add_enabled(
                             !always,
                             egui::TextEdit::singleline(&mut dialog.start).desired_width(90.0),
                         )
                         .on_disabled_hover_text(tl!("Always shows the object for the whole slide"));
-                        start_changed |= start.changed();
-                        ui.end_row();
-                        ui.label(tl!("Duration (seconds)"));
-                        let can_edit_length = mode != Some(EndMode::UntilEnd) && !always;
-                        let length = ui.add_enabled(
+                    start_changed |= start.changed();
+                });
+                form.row(ui, dur_lbl, |ui, _| {
+                    let can_edit_length = mode != Some(EndMode::UntilEnd) && !always;
+                    let length = ui
+                        .add_enabled(
                             can_edit_length,
                             egui::TextEdit::singleline(&mut dialog.duration).desired_width(90.0),
                         )
                         .on_disabled_hover_text(tl!(
                             "The object stays until the end of the slide, so it has no set duration"
                         ));
-                        if length.changed() {
-                            // A typed length means the bar has its own end.
-                            new_mode = Some(EndMode::Custom);
-                        }
-                        ui.end_row();
-                    });
+                    if length.changed() {
+                        // A typed length means the bar has its own end.
+                        new_mode = Some(EndMode::Custom);
+                    }
+                });
                 ui.add_space(6.0);
                 ui.label(tl!("Show"));
                 for (choice, label) in [

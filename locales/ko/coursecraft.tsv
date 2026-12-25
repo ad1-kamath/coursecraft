@@ -4461,10 +4461,8 @@
 	is not	같지 않음
 	it uses a slide master of its own	고유한 슬라이드 마스터를 사용 중입니다
 	large text	큰 텍스트
-	min	분
 	mm:ss	mm:ss
 	normal text	일반 텍스트
-	per file	파일당
 	restricted	제한됨
 	slides	슬라이드
 	solid	실선
@@ -4513,7 +4511,9 @@
 	{n} comments. Activate to cycle through them.	댓글 {n}개. 선택하면 차례대로 이동합니다.
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/s
+	{n} min	{n} 분
 	{n} of {total}	{total}개 중 {n}
+	{n} per file	{n} 파일당
 	{n} slides selected	슬라이드 {n}개 선택됨
 	{n} triggers on this layer need attention	이 레이어에 확인이 필요한 트리거 {n}개가 있습니다
 	{n} triggers on this slide need attention	이 슬라이드에 확인이 필요한 트리거 {n}개가 있습니다

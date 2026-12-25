@@ -234,6 +234,40 @@ pub fn start_align() -> egui::Align {
     }
 }
 
+/// A top-down column whose items align against the reading start (`Min` in LTR,
+/// `Max` in RTL). Nested `ui.horizontal*` calls inside it follow automatically.
+#[must_use]
+pub fn column_layout() -> egui::Layout {
+    egui::Layout::top_down(start_align())
+}
+
+/// Draw `add_contents` in a top-down column aligned to the reading start.
+/// Drop-in replacement for `ui.vertical(...)` inside panels and dialogs.
+pub fn column<R>(
+    ui: &mut egui::Ui,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    ui.scope_builder(egui::UiBuilder::new().layout(column_layout()), add_contents)
+}
+
+/// Two-axis alignment anchored at the reading start (`LEFT` in LTR, `RIGHT` in RTL).
+#[must_use]
+pub fn start_align2(valign: egui::Align) -> egui::Align2 {
+    egui::Align2([start_align(), valign])
+}
+
+/// The x coordinate of `rect`'s reading-start edge (`left` in LTR, `right` in RTL).
+#[must_use]
+pub fn start_x(rect: egui::Rect) -> f32 {
+    if is_rtl() { rect.right() } else { rect.left() }
+}
+
+/// The x coordinate of `rect`'s reading-end edge (`right` in LTR, `left` in RTL).
+#[must_use]
+pub fn end_x(rect: egui::Rect) -> f32 {
+    if is_rtl() { rect.left() } else { rect.right() }
+}
+
 /// Single-line text edit alignment at the reading start, vertically centred.
 #[must_use]
 pub fn text_edit_align() -> egui::Align2 {

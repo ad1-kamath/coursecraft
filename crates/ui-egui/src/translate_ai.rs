@@ -681,7 +681,7 @@ pub fn show_translate_window(
                                 };
                                 ui.allocate_ui_with_layout(
                                     vec2(ui.available_width(), ROW_HEIGHT),
-                                    egui::Layout::top_down(egui::Align::Min),
+                                    crate::i18n::column_layout(),
                                     |ui| {
                                         ui.horizontal(|ui| {
                                             let colour = if row.problem.is_some() {

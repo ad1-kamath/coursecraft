@@ -189,161 +189,163 @@ pub fn show_shortcuts_dialog(editor: &mut Editor, ctx: &egui::Context) {
                 ui.set_width(dialog_w - 32.0);
                 ui.set_min_height(dialog_h - 32.0);
                 ui.set_max_height(dialog_h - 32.0);
+                crate::i18n::column(ui, |ui| {
+                    // Dialog Header: Title and Close button
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(tl!("Keyboard shortcuts"))
+                                .size(SIZE_HEADING)
+                                .strong()
+                                .color(p.text),
+                        );
 
-                // Dialog Header: Title and Close button
-                ui.horizontal(|ui| {
+                        ui.with_layout(crate::i18n::trailing_layout(), |ui| {
+                            if crate::widgets::icon_button(
+                                ui,
+                                coursecraft_render::Icon::X,
+                                tl!("Close (Esc)"),
+                            )
+                            .clicked()
+                            {
+                                close = true;
+                            }
+                        });
+                    });
+
+                    ui.add_space(4.0);
                     ui.label(
-                        RichText::new(tl!("Keyboard shortcuts"))
-                            .size(SIZE_HEADING)
-                            .strong()
-                            .color(p.text),
+                        RichText::new(tl!("Press Esc or click outside to close."))
+                            .size(SIZE_SMALL)
+                            .color(p.text_tertiary),
                     );
 
-                    ui.with_layout(crate::i18n::trailing_layout(), |ui| {
-                        if crate::widgets::icon_button(
-                            ui,
-                            coursecraft_render::Icon::X,
-                            tl!("Close (Esc)"),
-                        )
-                        .clicked()
-                        {
-                            close = true;
-                        }
-                    });
-                });
+                    ui.add_space(8.0);
+                    ui.separator();
+                    ui.add_space(4.0);
 
-                ui.add_space(4.0);
-                ui.label(
-                    RichText::new(tl!("Press Esc or click outside to close."))
-                        .size(SIZE_SMALL)
-                        .color(p.text_tertiary),
-                );
-
-                ui.add_space(8.0);
-                ui.separator();
-                ui.add_space(4.0);
-
-                let list_height = (dialog_h - 32.0 - DIALOG_HEADER_HEIGHT).max(60.0);
-                egui::ScrollArea::vertical()
-                    .id_salt("shortcuts_scroll_area")
-                    .auto_shrink([false, false])
-                    .max_height(list_height)
-                    .show(ui, |ui| {
-                        for group in groups {
-                            ui.add_space(SHORTCUT_GROUP_TOP_SPACE);
-                            ui.label(
-                                RichText::new(group.category)
-                                    .size(SIZE_CAPTION)
-                                    .strong()
-                                    .color(p.text_secondary),
-                            );
-                            ui.add_space(4.0);
-                            ui.spacing_mut().item_spacing.y = SHORTCUT_ROW_GAP;
-
-                            for item in group.items {
-                                let formatted_key = shortcut_label(ui.ctx(), &item.shortcut);
-                                let key_w = ui
-                                    .painter()
-                                    .layout_no_wrap(
-                                        formatted_key.clone(),
-                                        egui::FontId::proportional(SIZE_SMALL),
-                                        p.text,
-                                    )
-                                    .size()
-                                    .x
-                                    + 12.0;
-                                let action_max_w = (ui.available_width() - key_w - 12.0).max(60.0);
-                                let single_w = ui
-                                    .painter()
-                                    .layout_no_wrap(
-                                        item.action.to_owned(),
-                                        egui::FontId::proportional(SIZE_BODY),
-                                        p.text,
-                                    )
-                                    .size()
-                                    .x;
-                                let action_galley = if single_w <= action_max_w {
-                                    ui.painter().layout_no_wrap(
-                                        item.action.to_owned(),
-                                        egui::FontId::proportional(SIZE_BODY),
-                                        p.text,
-                                    )
-                                } else {
-                                    let action_font = egui::FontId::proportional(SIZE_BODY);
-                                    let action_line_h = coursecraft_render::ui_line_height(
-                                        ui.ctx(),
-                                        action_font.size,
-                                    );
-                                    let mut action_job = egui::text::LayoutJob::single_section(
-                                        item.action.to_owned(),
-                                        egui::TextFormat {
-                                            font_id: action_font,
-                                            color: p.text,
-                                            line_height: action_line_h,
-                                            ..Default::default()
-                                        },
-                                    );
-                                    action_job.wrap =
-                                        egui::text::TextWrapping::wrap_at_width(action_max_w);
-                                    ui.painter().layout_job(action_job)
-                                };
-                                let ink_h = action_galley.mesh_bounds.height();
-                                let needs_extra_h = ui.spacing().extra_text_line_spacing > 0.0
-                                    || crate::i18n::is_rtl();
-                                let row_h = if single_w <= action_max_w
-                                    && (!needs_extra_h || ink_h <= SHORTCUT_ROW_HEIGHT - 2.0)
-                                {
-                                    SHORTCUT_ROW_HEIGHT
-                                } else {
-                                    (action_galley.size().y.max(ink_h) + 6.0)
-                                        .max(SHORTCUT_ROW_HEIGHT)
-                                };
-                                let (row_rect, _) = ui.allocate_exact_size(
-                                    vec2(ui.available_width(), row_h),
-                                    Sense::hover(),
+                    let list_height = (dialog_h - 32.0 - DIALOG_HEADER_HEIGHT).max(60.0);
+                    egui::ScrollArea::vertical()
+                        .id_salt("shortcuts_scroll_area")
+                        .auto_shrink([false, false])
+                        .max_height(list_height)
+                        .show(ui, |ui| {
+                            for group in groups {
+                                ui.add_space(SHORTCUT_GROUP_TOP_SPACE);
+                                ui.label(
+                                    RichText::new(group.category)
+                                        .size(SIZE_CAPTION)
+                                        .strong()
+                                        .color(p.text_secondary),
                                 );
-                                if ui.is_rect_visible(row_rect) {
-                                    let rtl = crate::i18n::is_rtl();
-                                    let text_pos = if rtl {
-                                        pos2(
-                                            row_rect.max.x - action_galley.size().x,
-                                            row_rect.center().y - action_galley.size().y * 0.5,
-                                        )
-                                    } else {
-                                        pos2(
-                                            row_rect.min.x,
-                                            row_rect.center().y - action_galley.size().y * 0.5,
-                                        )
-                                    };
-                                    ui.painter().galley(text_pos, action_galley, p.text);
+                                ui.add_space(4.0);
+                                ui.spacing_mut().item_spacing.y = SHORTCUT_ROW_GAP;
 
-                                    // Formatted keycap chip at the reading end (right in LTR, left in RTL).
-                                    let chip_right_x = if rtl {
-                                        let chip_w = ui
-                                            .painter()
-                                            .layout_no_wrap(
-                                                formatted_key.clone(),
-                                                egui::FontId::proportional(SIZE_SMALL),
-                                                p.text,
-                                            )
-                                            .size()
-                                            .x
-                                            + 16.0;
-                                        row_rect.min.x + chip_w
+                                for item in group.items {
+                                    let formatted_key = shortcut_label(ui.ctx(), &item.shortcut);
+                                    let key_w = ui
+                                        .painter()
+                                        .layout_no_wrap(
+                                            formatted_key.clone(),
+                                            egui::FontId::proportional(SIZE_SMALL),
+                                            p.text,
+                                        )
+                                        .size()
+                                        .x
+                                        + 12.0;
+                                    let action_max_w =
+                                        (ui.available_width() - key_w - 12.0).max(60.0);
+                                    let single_w = ui
+                                        .painter()
+                                        .layout_no_wrap(
+                                            item.action.to_owned(),
+                                            egui::FontId::proportional(SIZE_BODY),
+                                            p.text,
+                                        )
+                                        .size()
+                                        .x;
+                                    let action_galley = if single_w <= action_max_w {
+                                        ui.painter().layout_no_wrap(
+                                            item.action.to_owned(),
+                                            egui::FontId::proportional(SIZE_BODY),
+                                            p.text,
+                                        )
                                     } else {
-                                        row_rect.max.x
+                                        let action_font = egui::FontId::proportional(SIZE_BODY);
+                                        let action_line_h = coursecraft_render::ui_line_height(
+                                            ui.ctx(),
+                                            action_font.size,
+                                        );
+                                        let mut action_job = egui::text::LayoutJob::single_section(
+                                            item.action.to_owned(),
+                                            egui::TextFormat {
+                                                font_id: action_font,
+                                                color: p.text,
+                                                line_height: action_line_h,
+                                                ..Default::default()
+                                            },
+                                        );
+                                        action_job.wrap =
+                                            egui::text::TextWrapping::wrap_at_width(action_max_w);
+                                        ui.painter().layout_job(action_job)
                                     };
-                                    draw_keycap_chip(
-                                        ui,
-                                        chip_right_x,
-                                        row_rect.center().y,
-                                        &formatted_key,
+                                    let ink_h = action_galley.mesh_bounds.height();
+                                    let needs_extra_h = ui.spacing().extra_text_line_spacing > 0.0
+                                        || crate::i18n::is_rtl();
+                                    let row_h = if single_w <= action_max_w
+                                        && (!needs_extra_h || ink_h <= SHORTCUT_ROW_HEIGHT - 2.0)
+                                    {
+                                        SHORTCUT_ROW_HEIGHT
+                                    } else {
+                                        (action_galley.size().y.max(ink_h) + 6.0)
+                                            .max(SHORTCUT_ROW_HEIGHT)
+                                    };
+                                    let (row_rect, _) = ui.allocate_exact_size(
+                                        vec2(ui.available_width(), row_h),
+                                        Sense::hover(),
                                     );
+                                    if ui.is_rect_visible(row_rect) {
+                                        let rtl = crate::i18n::is_rtl();
+                                        let text_pos = if rtl {
+                                            pos2(
+                                                row_rect.max.x - action_galley.size().x,
+                                                row_rect.center().y - action_galley.size().y * 0.5,
+                                            )
+                                        } else {
+                                            pos2(
+                                                row_rect.min.x,
+                                                row_rect.center().y - action_galley.size().y * 0.5,
+                                            )
+                                        };
+                                        ui.painter().galley(text_pos, action_galley, p.text);
+
+                                        // Formatted keycap chip at the reading end (right in LTR, left in RTL).
+                                        let chip_right_x = if rtl {
+                                            let chip_w = ui
+                                                .painter()
+                                                .layout_no_wrap(
+                                                    formatted_key.clone(),
+                                                    egui::FontId::proportional(SIZE_SMALL),
+                                                    p.text,
+                                                )
+                                                .size()
+                                                .x
+                                                + 16.0;
+                                            row_rect.min.x + chip_w
+                                        } else {
+                                            row_rect.max.x
+                                        };
+                                        draw_keycap_chip(
+                                            ui,
+                                            chip_right_x,
+                                            row_rect.center().y,
+                                            &formatted_key,
+                                        );
+                                    }
                                 }
+                                ui.add_space(SHORTCUT_GROUP_BOTTOM_SPACE);
                             }
-                            ui.add_space(SHORTCUT_GROUP_BOTTOM_SPACE);
-                        }
-                    });
+                        });
+                });
             });
         });
 

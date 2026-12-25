@@ -1079,10 +1079,15 @@ impl Editor {
 #[must_use]
 pub fn slide_thumbnail_rect(course: &Course, panel_rect: Rect, slide_id: &str) -> Option<Rect> {
     let mut current_y = panel_rect.min.y + SCENE_COMBO_HEIGHT;
+    let rtl = crate::i18n::is_rtl();
     let thumb_w = (panel_rect.width() - GUTTER_WIDTH - coursecraft_render::PANEL_MARGIN).max(64.0);
     let thumb_h = (thumb_w * 9.0 / 16.0).round();
     let row_height = thumb_h + TITLE_GAP + TITLE_HEIGHT + ROW_GAP;
-    let thumb_x = panel_rect.min.x + GUTTER_WIDTH;
+    let thumb_x = if rtl {
+        panel_rect.min.x + coursecraft_render::PANEL_MARGIN
+    } else {
+        panel_rect.min.x + GUTTER_WIDTH
+    };
 
     for (scene_idx, scene) in course.scenes.iter().enumerate() {
         if scene_idx == 0 {
@@ -1430,6 +1435,25 @@ fn master_options_menu(
     }
 }
 
+fn paint_centered_truncated_button_text(ui: &Ui, rect: Rect, label: &str, color: Color32) {
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        label.to_owned(),
+        FontId::new(
+            coursecraft_render::SIZE_BODY,
+            egui::FontFamily::Name("ui-bold".into()),
+        ),
+        color,
+    );
+    job.wrap = egui::text::TextWrapping::truncate_at_width((rect.width() - 16.0).max(20.0));
+    let galley = ui.painter().layout_job(job);
+    let pos = pos2(
+        rect.center().x - galley.size().x * 0.5,
+        rect.center().y - galley.size().y * 0.5,
+    );
+    ui.painter_at(rect).galley(pos, galley, color);
+}
+
+#[allow(clippy::cognitive_complexity)]
 fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
     let p = coursecraft_render::palette(ui.ctx());
 
@@ -1473,7 +1497,11 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
                 (origin.width() - GUTTER_WIDTH - coursecraft_render::PANEL_MARGIN).max(64.0);
             let thumb_h = (thumb_w * 9.0 / 16.0).round();
             let row_height = thumb_h + TITLE_GAP + TITLE_HEIGHT + ROW_GAP;
-            let thumb_x = origin.min.x + GUTTER_WIDTH;
+            let thumb_x = if crate::i18n::is_rtl() {
+                origin.min.x + coursecraft_render::PANEL_MARGIN
+            } else {
+                origin.min.x + GUTTER_WIDTH
+            };
 
             // A clearly visible way out, pinned at the top of the navigator.
             let close_rect = Rect::from_min_size(
@@ -1522,9 +1550,12 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
             }
             y += 30.0 + SCENE_TOP_GAP;
 
+            let rtl = crate::i18n::is_rtl();
+            let master_text_x = if rtl { thumb_x + thumb_w } else { thumb_x };
+            let master_align = crate::i18n::start_align2(egui::Align::TOP);
             ui.painter().text(
-                pos2(thumb_x, y),
-                Align2::LEFT_TOP,
+                pos2(master_text_x, y),
+                master_align,
                 crate::tl!("Masters"),
                 FontId::new(
                     coursecraft_render::SIZE_CAPTION,
@@ -1574,14 +1605,10 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
                     p.input
                 },
             );
-            ui.painter().text(
-                unused_rect.center(),
-                Align2::CENTER_CENTER,
-                unused_label,
-                FontId::new(
-                    coursecraft_render::SIZE_BODY,
-                    egui::FontFamily::Name("ui-bold".into()),
-                ),
+            paint_centered_truncated_button_text(
+                ui,
+                unused_rect,
+                &unused_label,
                 if unused_count == 0 {
                     p.text_secondary
                 } else {
@@ -1608,8 +1635,8 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
             let master_count = editor.session.course.masters.len();
             if master_count == 0 {
                 ui.painter().text(
-                    pos2(thumb_x, y),
-                    Align2::LEFT_TOP,
+                    pos2(master_text_x, y),
+                    master_align,
                     crate::tl!("No masters yet."),
                     FontId::new(
                         coursecraft_render::SIZE_SMALL,
@@ -2007,7 +2034,7 @@ fn show_master_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(rect)
-            .layout(egui::Layout::top_down(egui::Align::Min)),
+            .layout(crate::i18n::column_layout()),
     );
     child.spacing_mut().item_spacing = egui::Vec2::ZERO;
     let mut output = TextEdit::singleline(&mut buffer)
@@ -2081,7 +2108,7 @@ fn show_slide_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(rect)
-            .layout(egui::Layout::top_down(egui::Align::Min)),
+            .layout(crate::i18n::column_layout()),
     );
     child.spacing_mut().item_spacing = egui::Vec2::ZERO;
     let mut output = TextEdit::singleline(&mut buffer)
@@ -3244,10 +3271,15 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
     let p = coursecraft_render::palette(ui.ctx());
     let mode = coursecraft_render::theme_mode(ui.ctx());
     let clip_rect = ui.clip_rect();
+    let rtl = crate::i18n::is_rtl();
     let thumb_w = (panel_rect.width() - GUTTER_WIDTH - coursecraft_render::PANEL_MARGIN).max(64.0);
     let thumb_h = (thumb_w * 9.0 / 16.0).round();
     let row_height = thumb_h + TITLE_GAP + TITLE_HEIGHT + ROW_GAP;
-    let thumb_x = panel_rect.min.x + GUTTER_WIDTH;
+    let thumb_x = if rtl {
+        panel_rect.min.x + coursecraft_render::PANEL_MARGIN
+    } else {
+        panel_rect.min.x + GUTTER_WIDTH
+    };
 
     let revision = editor.session.revision;
     let nav = editor
@@ -3330,22 +3362,27 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 );
                 let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
                 let elided = galley.elided;
-                let title_pos = pos2(
-                    header_rect.min.x,
-                    header_rect.center().y - galley.size().y * 0.5,
-                );
+                let title_x = if rtl {
+                    header_rect.max.x - galley.size().x
+                } else {
+                    header_rect.min.x
+                };
+                let title_pos = pos2(title_x, header_rect.center().y - galley.size().y * 0.5);
                 painter.galley(title_pos, galley, title_color);
                 crate::widgets::paint_focus_ring(ui, header_rect, header_radius, &header_resp);
                 if elided {
                     header_resp.on_hover_text(&scene.title);
                 }
-                // "+" at the right of the header: a new slide at the end of this
+                // "+" at the reading end of the header: a new slide at the end of this
                 // scene, so a slide never has to be made elsewhere and dragged in.
                 let add_size = vec2(26.0, 26.0);
-                let add_rect = Rect::from_center_size(
-                    pos2(header_rect.max.x - add_size.x * 0.5, header_rect.center().y),
-                    add_size,
-                );
+                let add_cx = if rtl {
+                    header_rect.min.x + add_size.x * 0.5
+                } else {
+                    header_rect.max.x - add_size.x * 0.5
+                };
+                let add_rect =
+                    Rect::from_center_size(pos2(add_cx, header_rect.center().y), add_size);
                 let add_tooltip = craft_i18n::fmt(
                     crate::tl!("New slide in {scene}"),
                     &[("scene", scene.title.as_str())],
@@ -3418,12 +3455,22 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
             let is_selected = editor.selection.is_slide_selected(&slide.id);
 
             // Gutter with slide number (vertically centred on the thumbnail)
-            let num_pos = pos2(panel_rect.min.x + GUTTER_WIDTH - 4.0, thumb_rect.center().y);
+            let (num_pos, num_align) = if rtl {
+                (
+                    pos2(thumb_rect.max.x + 4.0, thumb_rect.center().y),
+                    Align2::LEFT_CENTER,
+                )
+            } else {
+                (
+                    pos2(panel_rect.min.x + GUTTER_WIDTH - 4.0, thumb_rect.center().y),
+                    Align2::RIGHT_CENTER,
+                )
+            };
             let num_painter = ui.painter();
             if is_selected {
                 num_painter.text(
                     num_pos,
-                    Align2::RIGHT_CENTER,
+                    num_align,
                     global_slide_idx.to_string(),
                     FontId::new(
                         coursecraft_render::SIZE_SMALL,
@@ -3434,7 +3481,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
             } else {
                 num_painter.text(
                     num_pos,
-                    Align2::RIGHT_CENTER,
+                    num_align,
                     global_slide_idx.to_string(),
                     FontId::new(
                         coursecraft_render::SIZE_SMALL,
@@ -3503,10 +3550,13 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
             let raw_pointer = ui.input(|i| i.pointer.interact_pos());
             let covered = raw_pointer.is_some_and(|pos| !crate::widgets::pointer_reaches(ui, pos));
             let more_btn_size = vec2(24.0, 24.0);
-            let more_btn_rect = Rect::from_min_size(
-                pos2(thumb_rect.max.x - 24.0 - 4.0, thumb_rect.min.y + 4.0),
-                more_btn_size,
-            );
+            let more_btn_x = if rtl {
+                thumb_rect.min.x + 4.0
+            } else {
+                thumb_rect.max.x - 24.0 - 4.0
+            };
+            let more_btn_rect =
+                Rect::from_min_size(pos2(more_btn_x, thumb_rect.min.y + 4.0), more_btn_size);
             let over_more_btn = raw_pointer.is_some_and(|pos| more_btn_rect.contains(pos));
             let click_mods = ui.input(|i| i.modifiers);
             let multi_mod = click_mods.shift || click_mods.command || click_mods.ctrl;
@@ -3634,13 +3684,18 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 );
             }
 
-            // Start flag at the thumbnail's top-left: its scene's start slide
+            // Start flag at the thumbnail's reading-start corner: its scene's start slide
             // (the course start slide gets it too).
             if slide.is_start || slide.is_course_start {
+                let flag_x = if rtl {
+                    thumb_rect.max.x - 12.0
+                } else {
+                    thumb_rect.min.x + 12.0
+                };
                 paint_start_flag(
                     ui,
                     &slide.id,
-                    pos2(thumb_rect.min.x + 12.0, thumb_rect.min.y + 12.0),
+                    pos2(flag_x, thumb_rect.min.y + 12.0),
                     slide.is_course_start,
                 );
             }
@@ -3778,7 +3833,12 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     egui::text::TextWrapping::truncate_at_width(title_rect.width().max(16.0));
                 let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
                 let elided = galley.elided;
-                painter.galley(title_rect.left_top(), galley, title_color);
+                let slide_title_x = if rtl {
+                    title_rect.right() - galley.size().x
+                } else {
+                    title_rect.left()
+                };
+                painter.galley(pos2(slide_title_x, title_rect.top()), galley, title_color);
                 if elided {
                     title_resp.on_hover_text(&slide.title);
                 }
@@ -3793,9 +3853,14 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
     let banks_header_rect =
         Rect::from_min_size(pos2(thumb_x, current_y), vec2(thumb_w, SCENE_HEADER_HEIGHT));
     if banks_header_rect.expand(4.0).intersects(clip_rect) {
+        let banks_x = if rtl {
+            banks_header_rect.right()
+        } else {
+            banks_header_rect.left()
+        };
         ui.painter_at(banks_header_rect).text(
-            banks_header_rect.left_center(),
-            Align2::LEFT_CENTER,
+            pos2(banks_x, banks_header_rect.center().y),
+            crate::i18n::start_align2(egui::Align::Center),
             crate::tl!("Question banks"),
             FontId::new(
                 coursecraft_render::SIZE_CAPTION,
@@ -3803,10 +3868,13 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
             ),
             p.text_secondary,
         );
-        let plus_rect = Rect::from_min_size(
-            pos2(banks_header_rect.max.x - 24.0, current_y),
-            vec2(24.0, SCENE_HEADER_HEIGHT),
-        );
+        let plus_x = if rtl {
+            banks_header_rect.min.x
+        } else {
+            banks_header_rect.max.x - 24.0
+        };
+        let plus_rect =
+            Rect::from_min_size(pos2(plus_x, current_y), vec2(24.0, SCENE_HEADER_HEIGHT));
         // The hit area is 24x24 (taller than the header row) for the minimum target size.
         let plus_hit = Rect::from_center_size(plus_rect.center(), vec2(24.0, 24.0));
         let plus_resp = ui.interact(plus_hit, ui.scope_id().with("bank_create"), Sense::click());
@@ -3894,13 +3962,23 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     p.text_secondary
                 };
                 // Disclosure triangle (drawn, so no icon-font glyph is needed).
-                let tri_cx = thumb_x + 6.0;
+                let tri_cx = if rtl {
+                    header_rect.max.x - 6.0
+                } else {
+                    thumb_x + 6.0
+                };
                 let tri_cy = header_rect.center().y;
                 let tri = if expanded {
                     [
                         pos2(tri_cx - 5.0, tri_cy - 3.0),
                         pos2(tri_cx + 5.0, tri_cy - 3.0),
                         pos2(tri_cx, tri_cy + 4.0),
+                    ]
+                } else if rtl {
+                    [
+                        pos2(tri_cx + 3.0, tri_cy - 5.0),
+                        pos2(tri_cx + 3.0, tri_cy + 5.0),
+                        pos2(tri_cx - 4.0, tri_cy),
                     ]
                 } else {
                     [
@@ -3913,9 +3991,14 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 tri_painter.line_segment([tri[0], tri[1]], Stroke::new(1.5, header_color));
                 tri_painter.line_segment([tri[1], tri[2]], Stroke::new(1.5, header_color));
                 tri_painter.line_segment([tri[2], tri[0]], Stroke::new(1.5, header_color));
+                let bank_title_x = if rtl {
+                    header_rect.max.x - 16.0
+                } else {
+                    thumb_x + 16.0
+                };
                 title_painter.text(
-                    pos2(thumb_x + 16.0, header_rect.center().y),
-                    Align2::LEFT_CENTER,
+                    pos2(bank_title_x, header_rect.center().y),
+                    crate::i18n::start_align2(egui::Align::Center),
                     &bank.title,
                     FontId::new(
                         coursecraft_render::SIZE_CAPTION,
@@ -3923,9 +4006,19 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     ),
                     header_color,
                 );
+                let count_pos = if rtl {
+                    header_rect.left_center()
+                } else {
+                    header_rect.right_center()
+                };
+                let count_align = if rtl {
+                    Align2::LEFT_CENTER
+                } else {
+                    Align2::RIGHT_CENTER
+                };
                 title_painter.text(
-                    header_rect.right_center(),
-                    Align2::RIGHT_CENTER,
+                    count_pos,
+                    count_align,
                     format!("{} questions", bank.slides.len()),
                     FontId::new(
                         coursecraft_render::SIZE_SMALL,
@@ -4054,9 +4147,14 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 } else {
                     p.text_secondary
                 };
+                let bank_slide_title_x = if rtl {
+                    title_rect.right()
+                } else {
+                    title_rect.left()
+                };
                 ui.painter_at(title_rect).text(
-                    title_rect.left_top(),
-                    Align2::LEFT_TOP,
+                    pos2(bank_slide_title_x, title_rect.top()),
+                    crate::i18n::start_align2(egui::Align::TOP),
                     &slide.title,
                     FontId::new(
                         coursecraft_render::SIZE_SMALL,
@@ -4252,7 +4350,7 @@ fn show_bank_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(rect)
-            .layout(egui::Layout::top_down(egui::Align::Min)),
+            .layout(crate::i18n::column_layout()),
     );
     child.spacing_mut().item_spacing = egui::Vec2::ZERO;
     let mut output = TextEdit::singleline(&mut buffer)
@@ -4335,7 +4433,7 @@ fn show_scene_rename_editor(editor: &mut Editor, ui: &mut Ui, rect: Rect) {
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(rect)
-            .layout(egui::Layout::top_down(egui::Align::Min)),
+            .layout(crate::i18n::column_layout()),
     );
     child.spacing_mut().item_spacing = egui::Vec2::ZERO;
     let mut output = TextEdit::singleline(&mut buffer)

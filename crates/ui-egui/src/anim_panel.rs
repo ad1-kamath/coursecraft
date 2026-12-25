@@ -184,6 +184,7 @@ pub(crate) fn paragraph_start_rows(
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
+                                    let sec_unit = tl!("{n} s");
                                     let response = ui.add_sized(
                                         [64.0, ui.spacing().interact_size.y],
                                         egui::DragValue::new(&mut secs)
@@ -193,7 +194,35 @@ pub(crate) fn paragraph_start_rows(
                                             )
                                             .min_decimals(1)
                                             .max_decimals(3)
-                                            .suffix(tl!(" s"))
+                                            .custom_formatter(move |n, range| {
+                                                let min_d = *range.start();
+                                                let max_d = *range.end();
+                                                let s = format!("{n:.*}", max_d);
+                                                let s = if max_d > min_d {
+                                                    let trimmed = s.trim_end_matches('0');
+                                                    let parts = trimmed.split_once('.');
+                                                    match parts {
+                                                        Some((int, frac)) if frac.len() < min_d => {
+                                                            format!("{int}.{frac:0<min_d$}")
+                                                        }
+                                                        _ => {
+                                                            trimmed.trim_end_matches('.').to_owned()
+                                                        }
+                                                    }
+                                                } else {
+                                                    s
+                                                };
+                                                craft_i18n::fmt(sec_unit, &[("n", &s)])
+                                            })
+                                            .custom_parser(|s| {
+                                                let num: String = s
+                                                    .chars()
+                                                    .filter(|c| {
+                                                        c.is_ascii_digit() || *c == '.' || *c == '-'
+                                                    })
+                                                    .collect();
+                                                num.parse::<f64>().ok()
+                                            })
                                             .update_while_editing(false),
                                     );
                                     let label = craft_i18n::fmt(

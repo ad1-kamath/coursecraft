@@ -4461,10 +4461,8 @@
 	is not	n’est pas
 	it uses a slide master of its own	elle utilise son propre masque de diapositive
 	large text	grand texte
-	min	min
 	mm:ss	mm:ss
 	normal text	texte normal
-	per file	par fichier
 	restricted	restreinte
 	slides	diapositives
 	solid	continu
@@ -4513,7 +4511,9 @@
 	{n} comments. Activate to cycle through them.	{n} commentaires. Activez pour les parcourir.
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/s
+	{n} min	{n} min
 	{n} of {total}	{n} sur {total}
+	{n} per file	{n} par fichier
 	{n} slides selected	{n} diapositives sélectionnées
 	{n} triggers on this layer need attention	{n} déclencheurs de ce calque demandent votre attention
 	{n} triggers on this slide need attention	{n} déclencheurs de cette diapositive demandent votre attention

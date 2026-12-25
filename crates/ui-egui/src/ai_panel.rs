@@ -312,7 +312,7 @@ pub fn show(editor: &mut Editor, ui: &mut egui::Ui) {
         }
         ui.add_space(SPACE_SM);
 
-        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+        ui.with_layout(crate::i18n::column_layout(), |ui| {
             ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .id_salt("ai_panel_history")

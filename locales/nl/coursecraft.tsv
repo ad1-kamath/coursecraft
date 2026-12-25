@@ -4461,10 +4461,8 @@
 	is not	is niet
 	it uses a slide master of its own	het gebruikt een eigen diamodel
 	large text	grote tekst
-	min	min
 	mm:ss	mm:ss
 	normal text	normale tekst
-	per file	per bestand
 	restricted	beperkt
 	slides	dia's
 	solid	effen
@@ -4513,7 +4511,9 @@
 	{n} comments. Activate to cycle through them.	{n} opmerkingen. Activeer om erdoorheen te bladeren.
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/s
+	{n} min	{n} min
 	{n} of {total}	{n} van {total}
+	{n} per file	{n} per bestand
 	{n} slides selected	{n} dia's geselecteerd
 	{n} triggers on this layer need attention	{n} triggers op deze laag hebben aandacht nodig
 	{n} triggers on this slide need attention	{n} triggers op deze dia hebben aandacht nodig

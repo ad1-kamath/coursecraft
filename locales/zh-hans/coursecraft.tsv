@@ -4461,10 +4461,8 @@
 	is not	不是
 	it uses a slide master of its own	它使用单独的幻灯片母版
 	large text	大号文字
-	min	分钟
 	mm:ss	mm:ss
 	normal text	常规文字
-	per file	每个文件
 	restricted	受限
 	slides	张幻灯片
 	solid	实线
@@ -4513,7 +4511,9 @@
 	{n} comments. Activate to cycle through them.	共 {n} 条批注，激活后可逐条切换。
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/s
+	{n} min	{n} 分钟
 	{n} of {total}	第 {n} / {total} 项
+	{n} per file	{n} 每个文件
 	{n} slides selected	已选 {n} 张幻灯片
 	{n} triggers on this layer need attention	此图层上有 {n} 个触发器需要检查
 	{n} triggers on this slide need attention	此幻灯片上有 {n} 个触发器需要检查

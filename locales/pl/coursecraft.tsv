@@ -4461,10 +4461,8 @@
 	is not	nie jest
 	it uses a slide master of its own	używa własnego wzorca slajdów
 	large text	duży tekst
-	min	min
 	mm:ss	mm:ss
 	normal text	zwykły tekst
-	per file	na plik
 	restricted	ograniczone
 	slides	slajdów
 	solid	ciągła
@@ -4513,7 +4511,9 @@
 	{n} comments. Activate to cycle through them.	Komentarze ({n}). Aktywuj, aby przełączać się między nimi.
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/s
+	{n} min	{n} min
 	{n} of {total}	{n} z {total}
+	{n} per file	{n} na plik
 	{n} slides selected	Zaznaczone slajdy: {n}
 	{n} triggers on this layer need attention	Wyzwalacze wymagające uwagi na tej warstwie: {n}
 	{n} triggers on this slide need attention	Wyzwalacze wymagające uwagi na tym slajdzie: {n}

@@ -11,9 +11,7 @@ use coursecraft_render::{
     Icon, RADIUS_LG, RADIUS_XL, SIZE_BODY, SIZE_BODY_STRONG, SIZE_DISPLAY, SIZE_SMALL, SIZE_TITLE,
     dialog_shadow, palette, theme_mode,
 };
-use egui::{
-    Align, Align2, CornerRadius, CursorIcon, Layout, Rect, RichText, Sense, Stroke, Ui, pos2, vec2,
-};
+use egui::{Align2, CornerRadius, CursorIcon, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 
 use crate::{Editor, EditorRequest};
 
@@ -687,7 +685,7 @@ pub fn start_content(
     let title_row_h = SIZE_DISPLAY * 1.4;
     ui.allocate_ui_with_layout(
         vec2(ui.available_width(), title_row_h),
-        Layout::left_to_right(Align::Center),
+        crate::i18n::row_layout(),
         |ui| {
             ui.label(
                 RichText::new("CourseCraft")
@@ -695,7 +693,7 @@ pub fn start_content(
                     .strong()
                     .color(p.text),
             );
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                 if back
                     && editor.ui.has_loaded_course
                     && crate::quiet_button(

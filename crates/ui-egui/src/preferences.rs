@@ -215,10 +215,21 @@ pub fn show_preferences_window(
                 let prefs = &mut ui_state.prefs;
                 let form = crate::dialog::Form::new(ui, &[autosave, versions]);
                 form.row(ui, autosave, |ui, _| {
+                    let autosave_unit = tl!("{n} min");
                     ui.add(
                         DragValue::new(&mut prefs.autosave_minutes)
                             .range(0..=MAX_AUTOSAVE_MINUTES)
-                            .suffix(format!(" {}", tl!("min"))),
+                            .custom_formatter(move |n, _| {
+                                let val = n.round().max(0.0) as u32;
+                                craft_i18n::fmt(autosave_unit, &[("n", &val.to_string())])
+                            })
+                            .custom_parser(|s| {
+                                s.chars()
+                                    .filter(|c| c.is_ascii_digit())
+                                    .collect::<String>()
+                                    .parse::<f64>()
+                                    .ok()
+                            }),
                     )
                     .on_hover_text(tl!("0 turns autosave off."));
                 });
@@ -240,10 +251,21 @@ pub fn show_preferences_window(
                 });
                 ui.separator();
                 form.row(ui, versions, |ui, _| {
+                    let versions_unit = tl!("{n} per file");
                     ui.add(
                         DragValue::new(&mut prefs.versions_to_keep)
                             .range(0..=MAX_VERSIONS_TO_KEEP)
-                            .suffix(format!(" {}", tl!("per file"))),
+                            .custom_formatter(move |n, _| {
+                                let val = n.round().max(0.0) as u32;
+                                craft_i18n::fmt(versions_unit, &[("n", &val.to_string())])
+                            })
+                            .custom_parser(|s| {
+                                s.chars()
+                                    .filter(|c| c.is_ascii_digit())
+                                    .collect::<String>()
+                                    .parse::<f64>()
+                                    .ok()
+                            }),
                     )
                     .on_hover_text(tl!(
                         "Each save keeps the file it replaced. 0 turns versions off."

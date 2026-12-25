@@ -4461,10 +4461,8 @@
 	is not	bukan
 	it uses a slide master of its own	memakai slide master miliknya sendiri
 	large text	teks besar
-	min	mnt
 	mm:ss	mm:ss
 	normal text	teks normal
-	per file	per file
 	restricted	terbatas
 	slides	slide
 	solid	utuh
@@ -4513,7 +4511,9 @@
 	{n} comments. Activate to cycle through them.	{n} komentar. Aktifkan untuk berpindah antarkomentar.
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/s
+	{n} min	{n} mnt
 	{n} of {total}	{n} dari {total}
+	{n} per file	{n} per file
 	{n} slides selected	{n} slide dipilih
 	{n} triggers on this layer need attention	{n} trigger di layer ini perlu perhatian
 	{n} triggers on this slide need attention	{n} trigger di slide ini perlu perhatian

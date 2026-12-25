@@ -4461,10 +4461,8 @@
 	is not	不是
 	it uses a slide master of its own	它使用獨立的投影片母片
 	large text	大型文字
-	min	分鐘
 	mm:ss	mm:ss
 	normal text	一般文字
-	per file	每個檔案
 	restricted	受限
 	slides	張投影片
 	solid	實線
@@ -4513,7 +4511,9 @@
 	{n} comments. Activate to cycle through them.	共有 {n} 則註解，點擊可依序切換。
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/s
+	{n} min	{n} 分鐘
 	{n} of {total}	第 {n} / {total} 格
+	{n} per file	{n} 每個檔案
 	{n} slides selected	已選取 {n} 張投影片
 	{n} triggers on this layer need attention	此圖層上有 {n} 個觸發動作需要注意
 	{n} triggers on this slide need attention	此投影片上有 {n} 個觸發動作需要注意

@@ -3743,7 +3743,7 @@ pub fn show_triggers_tab(
                     );
                     ui.allocate_ui_with_layout(
                         egui::vec2(note_w, coursecraft_render::ICON_SM),
-                        egui::Layout::top_down(egui::Align::LEFT),
+                        crate::i18n::column_layout(),
                         |ui| {
                             ui.add(
                                 egui::Label::new(
@@ -4365,9 +4365,14 @@ pub fn show_triggers_tab(
                                             p.accent_subtle,
                                         );
                                     }
+                                    let bar_x = if crate::i18n::is_rtl() {
+                                        row_rect.max.x - 3.0
+                                    } else {
+                                        row_rect.min.x
+                                    };
                                     ui.painter().rect_filled(
                                         egui::Rect::from_min_size(
-                                            row_rect.min,
+                                            egui::pos2(bar_x, row_rect.min.y),
                                             egui::vec2(3.0, row_rect.height()),
                                         ),
                                         0.0,
@@ -4398,7 +4403,7 @@ pub fn show_triggers_tab(
                                 // Fixed-width index column keeps the descriptions aligned.
                                 ui.allocate_ui_with_layout(
                                     egui::vec2(coursecraft_render::SPACE_20, row_h),
-                                    egui::Layout::left_to_right(egui::Align::Center),
+                                    crate::i18n::row_layout(),
                                     |ui| {
                                         ui.set_min_width(coursecraft_render::SPACE_20);
                                         ui.add(
@@ -4441,7 +4446,7 @@ pub fn show_triggers_tab(
                                 };
                                 ui.allocate_ui_with_layout(
                                     egui::vec2(text_max_w, row_h),
-                                    egui::Layout::left_to_right(egui::Align::Center),
+                                    crate::i18n::row_layout(),
                                     |ui| {
                                         crate::triggers_inline::render_trigger_description(
                                             ui,
@@ -4485,7 +4490,7 @@ pub fn show_triggers_tab(
                                     return;
                                 }
                                 ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    crate::i18n::trailing_layout(),
                                     |ui| {
                                         let form_open = editor_ui.trigger_form.is_some();
                                         // More: duplicate, copy, disable or enable

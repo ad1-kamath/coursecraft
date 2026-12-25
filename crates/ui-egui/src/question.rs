@@ -908,7 +908,7 @@ fn show_question_editor_body(
             ui.horizontal_top(|ui| {
                 ui.allocate_ui_with_layout(
                     egui::vec2(left_w, 0.0),
-                    egui::Layout::top_down(egui::Align::Min),
+                    crate::i18n::column_layout(),
                     |ui| {
                         ui.set_width(left_w);
                         show_prompt_and_choices(
@@ -923,7 +923,7 @@ fn show_question_editor_body(
                 ui.separator();
                 ui.allocate_ui_with_layout(
                     egui::vec2(SETTINGS_COLUMN_WIDTH, 0.0),
-                    egui::Layout::top_down(egui::Align::Min),
+                    crate::i18n::column_layout(),
                     |ui| {
                         ui.set_width(SETTINGS_COLUMN_WIDTH);
                         ui.horizontal(|ui| {

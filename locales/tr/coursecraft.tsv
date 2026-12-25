@@ -4461,10 +4461,8 @@
 	is not	değildir
 	it uses a slide master of its own	kendi ana slaytını kullanıyor
 	large text	büyük metin
-	min	dk
 	mm:ss	dk:sn
 	normal text	normal metin
-	per file	dosya başına
 	restricted	kısıtlı
 	slides	slayt
 	solid	düz
@@ -4513,7 +4511,9 @@
 	{n} comments. Activate to cycle through them.	{n} yorum. Aralarında geçiş yapmak için etkinleştirin.
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/sn
+	{n} min	{n} dk
 	{n} of {total}	{n} / {total}
+	{n} per file	{n} dosya başına
 	{n} slides selected	{n} slayt seçildi
 	{n} triggers on this layer need attention	Bu katmandaki {n} tetikleyici kontrol gerektiriyor
 	{n} triggers on this slide need attention	Bu slayttaki {n} tetikleyici kontrol gerektiriyor

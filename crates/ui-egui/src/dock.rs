@@ -1003,9 +1003,18 @@ struct Content<'a> {
 impl DockContent<Panel> for Content<'_> {
     fn body(&mut self, ui: &mut Ui, panel: &Panel) {
         self.rects.push((*panel, ui.max_rect()));
-        match panel {
+        // Canvas and Timeline keep left-to-right content geometry.
+        if matches!(panel, Panel::Canvas | Panel::Timeline) {
+            match panel {
+                Panel::Canvas => self.editor.canvas_body(ui),
+                Panel::Timeline => self.editor.timeline_body(ui),
+                _ => {}
+            }
+            return;
+        }
+        crate::i18n::column(ui, |ui| match panel {
             Panel::Slides => self.editor.slides_body(ui),
-            Panel::Canvas => self.editor.canvas_body(ui),
+            Panel::Canvas | Panel::Timeline => {}
             Panel::Properties => self.editor.inspector_body(ui, true),
             Panel::GridGuides | Panel::Ai => {
                 crate::panels::body(self.editor, ui, *panel);
@@ -1032,7 +1041,6 @@ impl DockContent<Panel> for Content<'_> {
                 crate::properties::show_notes_panel(self.editor, ui);
             }
             Panel::Comments => crate::comments_panel::show(self.editor, ui),
-            Panel::Timeline => self.editor.timeline_body(ui),
             Panel::States => {
                 if let Some(tab) = panel.bottom_tab(true) {
                     self.editor.bottom_tab_body(ui, tab);
@@ -1044,7 +1052,7 @@ impl DockContent<Panel> for Content<'_> {
                     self.editor.bottom_tab_body(ui, tab);
                 }
             }
-        }
+        });
     }
 
     fn logical_label(&self, panel: &Panel) -> String {

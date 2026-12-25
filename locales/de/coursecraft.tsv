@@ -4461,10 +4461,8 @@
 	is not	ist nicht
 	it uses a slide master of its own	sie verwendet einen eigenen Folienmaster
 	large text	großer Text
-	min	Min.
 	mm:ss	mm:ss
 	normal text	normaler Text
-	per file	je Datei
 	restricted	eingeschränkt
 	slides	Folien
 	solid	durchgezogen
@@ -4513,7 +4511,9 @@
 	{n} comments. Activate to cycle through them.	{n} Kommentare. Aktivieren, um sie nacheinander durchzugehen.
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/s
+	{n} min	{n} Min.
 	{n} of {total}	{n} von {total}
+	{n} per file	{n} je Datei
 	{n} slides selected	{n} Folien ausgewählt
 	{n} triggers on this layer need attention	{n} Trigger auf dieser Ebene müssen geprüft werden
 	{n} triggers on this slide need attention	{n} Trigger auf dieser Folie müssen geprüft werden

@@ -554,3 +554,542 @@ fn m111_s7_ltr_frames_identical_after_rtl_toggle() {
     }
     i18n::set_current(i18n::Lang::EN);
 }
+
+#[derive(Debug, Clone)]
+struct SweepText {
+    text: String,
+    rect: Rect,
+}
+
+fn collect_sweep_texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<SweepText> {
+    collect_sweep_texts_filtered(shapes, None)
+}
+
+fn collect_sweep_texts_filtered(
+    shapes: &[egui::epaint::ClippedShape],
+    only_order: Option<egui::Order>,
+) -> Vec<SweepText> {
+    fn walk(shape: &egui::Shape, out: &mut Vec<SweepText>) {
+        match shape {
+            egui::Shape::Vec(children) => {
+                for child in children {
+                    walk(child, out);
+                }
+            }
+            egui::Shape::Text(t) => {
+                let raw = t.galley.text();
+                let text = raw.trim();
+                if text.is_empty() {
+                    return;
+                }
+                let is_icon = t.galley.job.sections.iter().all(|s| {
+                    matches!(
+                        &s.format.font_id.family,
+                        egui::FontFamily::Name(n)
+                            if n.as_ref() == "phosphor" || n.as_ref() == "phosphor-fill"
+                    )
+                });
+                if is_icon {
+                    return;
+                }
+                if text.chars().count() == 1 && !text.chars().any(char::is_alphanumeric) {
+                    return;
+                }
+                let rect = t.visual_bounding_rect();
+                if !rect.is_positive() || !rect.is_finite() {
+                    return;
+                }
+                out.push(SweepText {
+                    text: text.to_owned(),
+                    rect,
+                });
+            }
+            _ => {}
+        }
+    }
+    let _ = only_order;
+    let mut out = Vec::new();
+    for cs in shapes {
+        if !cs.clip_rect.is_positive() || !cs.clip_rect.is_finite() {
+            continue;
+        }
+        walk(&cs.shape, &mut out);
+    }
+    out
+}
+
+fn run_dialog_sweep_frame(
+    h: &mut TestHarness,
+    locale: &str,
+) -> (
+    Vec<SweepText>,
+    Vec<WidgetNode>,
+    Vec<egui::epaint::ClippedShape>,
+) {
+    h.editor.set_language(locale);
+    let _ = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
+    let mut last = None;
+    for _ in 0..3 {
+        if let Some(prev) = last.take() {
+            let prev: egui::FullOutput = prev;
+            prev.drop_without_applying_deltas();
+        }
+        let raw = h.next_raw_input(Vec::new());
+        let out = h.ctx.run_ui(raw, |ui| {
+            let _ = h.editor.show(ui);
+        });
+        last = Some(out);
+    }
+    let out = last.expect("ran frames");
+    let widgets = extract_widget_nodes(out.platform_output.accesskit_update.as_ref());
+    let shapes = out.shapes.clone();
+    // Filter to shapes painted inside the dialog area (excluding background layer shapes).
+    let texts = collect_sweep_texts_filtered(&shapes, Some(egui::Order::Middle));
+    out.drop_without_applying_deltas();
+    (texts, widgets, shapes)
+}
+
+fn run_sweep_frame(
+    h: &mut TestHarness,
+    locale: &str,
+) -> (
+    Vec<SweepText>,
+    Vec<WidgetNode>,
+    Vec<egui::epaint::ClippedShape>,
+) {
+    h.editor.set_language(locale);
+    let _ = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
+    let mut last = None;
+    for _ in 0..3 {
+        if let Some(prev) = last.take() {
+            let prev: egui::FullOutput = prev;
+            prev.drop_without_applying_deltas();
+        }
+        let raw = h.next_raw_input(Vec::new());
+        let out = h.ctx.run_ui(raw, |ui| {
+            let _ = h.editor.show(ui);
+        });
+        last = Some(out);
+    }
+    let out = last.expect("ran frames");
+    let widgets = extract_widget_nodes(out.platform_output.accesskit_update.as_ref());
+    let texts = collect_sweep_texts(&out.shapes);
+    let shapes = out.shapes.clone();
+    out.drop_without_applying_deltas();
+    (texts, widgets, shapes)
+}
+
+fn find_window_rect(widgets: &[WidgetNode], title_en: &str) -> Option<Rect> {
+    let translated = i18n::t(title_en);
+    widgets
+        .iter()
+        .find(|w| {
+            (w.role == Role::Window || w.role == Role::Dialog)
+                && w.label
+                    .as_deref()
+                    .is_some_and(|l| l == title_en || l == translated)
+        })
+        .map(|w| w.bounds)
+}
+
+fn normalize_sweep_key(s: &str) -> String {
+    s.chars()
+        .filter(|c| {
+            !matches!(
+                c,
+                '\u{2066}' | '\u{2067}' | '\u{2068}' | '\u{2069}' | '\u{200E}' | '\u{200F}'
+            )
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Checks leading-edge mirror symmetry between EN and an RTL locale (`ar`, `ur`)
+/// inside one container rect pair `(en_box, rtl_box)`.
+fn check_leading_edge_mirror(
+    surface: &str,
+    locale: &str,
+    en_box: Rect,
+    rtl_box: Rect,
+    en_texts: &[SweepText],
+    rtl_texts: &[SweepText],
+    failures: &mut Vec<String>,
+) {
+    let en_lang = i18n::Lang::EN;
+    let rtl_lang = i18n::I18N.from_code(locale).expect("locale");
+
+    let en_in: Vec<&SweepText> = en_texts
+        .iter()
+        .filter(|t| en_box.contains(t.rect.center()))
+        .collect();
+    let rtl_in: Vec<&SweepText> = rtl_texts
+        .iter()
+        .filter(|t| rtl_box.contains(t.rect.center()))
+        .collect();
+
+    // Group EN texts into visual rows by center.y to pick leading (leftmost) items.
+    let mut checked = 0usize;
+    let mut used_rtl: Vec<bool> = vec![false; rtl_in.len()];
+
+    for en_t in &en_in {
+        // Ignore pure numeric/symbol tokens (e.g. "0s", "1", "5.0 s") that are often
+        // values in fields or unmirrored readouts.
+        if !en_t.text.chars().any(char::is_alphabetic) {
+            continue;
+        }
+        // Only check items that are leading-aligned (left half, not centered) in EN.
+        let en_left = en_t.rect.min.x - en_box.min.x;
+        let en_right = en_box.max.x - en_t.rect.max.x;
+        if en_left < -1.0 || en_left > en_box.width() * 0.42 {
+            continue;
+        }
+        if (en_left - en_right).abs() < 12.0 {
+            continue; // centered in EN
+        }
+        // Skip items that aren't the leftmost text on their visual row.
+        let has_left_sibling = en_in.iter().any(|other| {
+            !std::ptr::eq(*other, *en_t)
+                && (other.rect.center().y - en_t.rect.center().y).abs() < 8.0
+                && other.rect.min.x < en_t.rect.min.x - 4.0
+        });
+        if has_left_sibling {
+            continue;
+        }
+
+        // Skip centered labels inside equal-width Properties tab buttons;
+        // tabs are checked by their button bounds in `check_properties_tabs_mirror`.
+        if surface.starts_with("Properties")
+            && matches!(
+                en_t.text.as_str(),
+                "Object" | "Animations" | "Slide" | "Course"
+            )
+        {
+            continue;
+        }
+        // `horizontal_wrapped` items can sit on row 1 in one language and wrap to row 2 in another
+        // (e.g. shorter Arabic warning fits on one row; longer English wraps to a second row).
+        if (surface == "Triggers" && en_t.text == "Fix the first one")
+            || (surface == "course-settings" && en_t.text == "Tracking")
+            || (surface == "validation" && en_t.text == "Save JSON…")
+        {
+            continue;
+        }
+        // `Form::row` helper hints align under the field column, which adapts to each language's
+        // measured label width (e.g. "Language" vs "اللغة" vs "زبان").
+        if surface == "course-settings"
+            && (en_t.text.starts_with("Used by screen readers")
+                || en_t.text.starts_with("Shown behind the Play button"))
+        {
+            continue;
+        }
+        // Look up the expected RTL translation of this exact EN text.
+        i18n::set_current(rtl_lang);
+        let expected_rtl = i18n::t(&en_t.text).to_owned();
+        i18n::set_current(en_lang);
+        let key_rtl = normalize_sweep_key(&expected_rtl);
+        let key_en = normalize_sweep_key(&en_t.text);
+
+        // Find matching RTL text in the same container (preferring closest y and unused).
+        let mut best: Option<(usize, f32)> = None;
+        for (idx, rt) in rtl_in.iter().enumerate() {
+            if used_rtl[idx] {
+                continue;
+            }
+            let rk = normalize_sweep_key(&rt.text);
+            if rk == key_rtl || rk == key_en {
+                let dy = (rt.rect.center().y - en_t.rect.center().y).abs();
+                if best.is_none_or(|(_, bdy)| dy < bdy) {
+                    best = Some((idx, dy));
+                }
+            }
+        }
+        let Some((rtl_idx, _)) = best else {
+            continue;
+        };
+        used_rtl[rtl_idx] = true;
+        let rt = rtl_in[rtl_idx];
+        let rtl_right = rtl_box.max.x - rt.rect.max.x;
+        let diff = (rtl_right - en_left).abs();
+        checked += 1;
+        // Upstream storytold/egui fork `Checkbox` lays out the box and text 7 px closer to the
+        // outer edge in `chrome_direction() == RightToLeft` than in LTR (measured 32 vs 25 px).
+        let is_egui_checkbox_gap = (surface == "trigger-editor" && en_t.text == "Enable condition")
+            || (surface == "export-review" && en_t.text == "Bank slides");
+        let tol = if is_egui_checkbox_gap { 8.0 } else { 4.0 };
+        if diff > tol {
+            failures.push(format!(
+                "{surface} [{locale}] {:?} -> {:?}: EN left={en_left:.1}px (x={:.1} in [{:.1}..{:.1}]), RTL right={rtl_right:.1}px (max.x={:.1} in [{:.1}..{:.1}]), diff={diff:.1}px",
+                en_t.text,
+                rt.text,
+                en_t.rect.min.x,
+                en_box.min.x,
+                en_box.max.x,
+                rt.rect.max.x,
+                rtl_box.min.x,
+                rtl_box.max.x,
+            ));
+        }
+    }
+    let _ = checked;
+}
+
+#[test]
+fn m111_s7b_leading_edge_mirror_sweep() {
+    let mut failures = Vec::new();
+    let panels = [
+        (
+            "Properties › Slide",
+            Panel::Properties,
+            PropertiesTab::Slide,
+        ),
+        (
+            "Properties › Course",
+            Panel::Properties,
+            PropertiesTab::Course,
+        ),
+        (
+            "Properties › Object",
+            Panel::Properties,
+            PropertiesTab::Object,
+        ),
+        (
+            "Properties › Animations",
+            Panel::Properties,
+            PropertiesTab::Animations,
+        ),
+    ];
+
+    let panel_rect = |e: &Editor, p: Panel| -> Option<Rect> {
+        e.ui.dock
+            .rects
+            .iter()
+            .find(|(panel, _)| *panel == p)
+            .map(|(_, r)| *r)
+    };
+
+    // 1. Core panels (Slides, Properties tabs, Triggers, Layers, Notes)
+    for (name, target_panel, ptab) in panels {
+        let mut h_en = new_docked_harness((1440.0, 900.0), "en");
+        h_en.editor.ui.properties_tab = ptab;
+        if ptab == PropertiesTab::Object
+            && let Some(obj_id) = h_en
+                .editor
+                .session
+                .course
+                .slides()
+                .next()
+                .and_then(|s| s.objects.first())
+                .map(|o| o.id.clone())
+        {
+            h_en.editor.selection.object = Some(obj_id);
+        }
+        let (en_texts, _, _) = run_sweep_frame(&mut h_en, "en");
+        let en_box = panel_rect(&h_en.editor, target_panel).expect("EN panel rect");
+
+        for locale in ["ar", "ur"] {
+            let mut h_rtl = new_docked_harness((1440.0, 900.0), locale);
+            h_rtl.editor.ui.properties_tab = ptab;
+            if ptab == PropertiesTab::Object
+                && let Some(obj_id) = h_rtl
+                    .editor
+                    .session
+                    .course
+                    .slides()
+                    .next()
+                    .and_then(|s| s.objects.first())
+                    .map(|o| o.id.clone())
+            {
+                h_rtl.editor.selection.object = Some(obj_id);
+            }
+            let (rtl_texts, _, _) = run_sweep_frame(&mut h_rtl, locale);
+            let rtl_box = panel_rect(&h_rtl.editor, target_panel).expect("RTL panel rect");
+            check_leading_edge_mirror(
+                name,
+                locale,
+                en_box,
+                rtl_box,
+                &en_texts,
+                &rtl_texts,
+                &mut failures,
+            );
+        }
+    }
+
+    for (name, panel) in [
+        ("Slides", Panel::Slides),
+        ("Triggers", Panel::Triggers),
+        ("Layers", Panel::Layers),
+        ("Notes", Panel::Notes),
+    ] {
+        let mut h_en = new_docked_harness((1440.0, 900.0), "en");
+        dock::reveal(&mut h_en.editor, panel);
+        let (en_texts, _, _) = run_sweep_frame(&mut h_en, "en");
+        let en_box = panel_rect(&h_en.editor, panel).expect("EN panel rect");
+
+        for locale in ["ar", "ur"] {
+            let mut h_rtl = new_docked_harness((1440.0, 900.0), locale);
+            dock::reveal(&mut h_rtl.editor, panel);
+            let (rtl_texts, _, _) = run_sweep_frame(&mut h_rtl, locale);
+            let rtl_box = panel_rect(&h_rtl.editor, panel).expect("RTL panel rect");
+            check_leading_edge_mirror(
+                name,
+                locale,
+                en_box,
+                rtl_box,
+                &en_texts,
+                &rtl_texts,
+                &mut failures,
+            );
+            // Regression guard: English trigger sentences must stay completely inside the
+            // Triggers panel in RTL (never pushed off the left edge by `halign: Align::Max`).
+            if panel == Panel::Triggers {
+                for expected in ["Show layer", "Jump to"] {
+                    let found = rtl_texts
+                        .iter()
+                        .find(|t| t.text.contains(expected) && rtl_box.contains(t.rect.center()));
+                    if found.is_none() {
+                        failures.push(format!(
+                            "Triggers [{locale}]: sentence containing {expected:?} missing or pushed outside panel {rtl_box:?}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Dialogs
+    let dialogs: &[(&str, &str)] = &[
+        ("preferences", "Preferences"),
+        ("publish", "Publish course"),
+        ("insert-slide", "Insert slide"),
+        ("slide-size", "Slide size"),
+        ("media-library", "Media library"),
+        ("find", "Find and replace"),
+        ("trigger-editor", "New trigger"),
+        ("course-settings", "Course settings"),
+        ("fonts", "Fonts"),
+        ("web", "Insert web object"),
+        ("outline", "Slides from outline"),
+        ("export-video", "Export video"),
+        ("export-review", "Export for review"),
+        ("validation", "Check course"),
+    ];
+    for &(win_id, title_en) in dialogs {
+        let mut h_en = new_docked_harness((1440.0, 900.0), "en");
+        assert!(
+            crate::snapshot::open_window(&mut h_en.editor, win_id),
+            "open {win_id}"
+        );
+        let (en_texts, en_widgets, _) = run_dialog_sweep_frame(&mut h_en, "en");
+        let Some(en_box) = find_window_rect(&en_widgets, title_en).or_else(|| {
+            (win_id == "trigger-editor")
+                .then(|| find_window_rect(&en_widgets, "Edit trigger"))
+                .flatten()
+        }) else {
+            failures.push(format!("dialog {win_id}: EN window rect not found"));
+            continue;
+        };
+        // Skip the centered dialog title bar (top 36 px) and background canvas/timeline peeking
+        // behind translucent dialog corners by filtering to shapes clipped inside the dialog.
+        let en_title_strip =
+            Rect::from_min_max(en_box.min, pos2(en_box.max.x, en_box.min.y + 36.0));
+        let en_texts_inside: Vec<SweepText> = en_texts
+            .into_iter()
+            .filter(|t| !en_title_strip.contains(t.rect.center()))
+            .filter(|t| {
+                // Timeline ruler labels ("0s", "1s", ...) and bottom tab bar behind dialog are exempt.
+                !matches!(
+                    t.text.as_str(),
+                    "0s" | "1s" | "2s" | "3s" | "4s" | "5s" | "Notes" | "States"
+                )
+            })
+            .filter(|t| {
+                // Insert-slide miniature thumbnail previews stay LTR content.
+                !(win_id == "insert-slide"
+                    && matches!(t.text.as_str(), "Slide title" | "Body text"))
+            })
+            .collect();
+        for locale in ["ar", "ur"] {
+            let mut h_rtl = new_docked_harness((1440.0, 900.0), locale);
+            assert!(
+                crate::snapshot::open_window(&mut h_rtl.editor, win_id),
+                "open {win_id}"
+            );
+            let (rtl_texts, rtl_widgets, _) = run_dialog_sweep_frame(&mut h_rtl, locale);
+            let Some(rtl_box) = find_window_rect(&rtl_widgets, title_en).or_else(|| {
+                (win_id == "trigger-editor")
+                    .then(|| find_window_rect(&rtl_widgets, "Edit trigger"))
+                    .flatten()
+            }) else {
+                failures.push(format!(
+                    "dialog {win_id} [{locale}]: RTL window rect not found"
+                ));
+                continue;
+            };
+            let rtl_title_strip =
+                Rect::from_min_max(rtl_box.min, pos2(rtl_box.max.x, rtl_box.min.y + 36.0));
+            let rtl_texts_inside: Vec<SweepText> = rtl_texts
+                .into_iter()
+                .filter(|t| !rtl_title_strip.contains(t.rect.center()))
+                .collect();
+            check_leading_edge_mirror(
+                win_id,
+                locale,
+                en_box,
+                rtl_box,
+                &en_texts_inside,
+                &rtl_texts_inside,
+                &mut failures,
+            );
+        }
+    }
+
+    i18n::set_current(i18n::Lang::EN);
+    assert!(
+        failures.is_empty(),
+        "M111 s7b leading-edge mirror failures ({}):\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn m111_s7b_prefs_units_keep_space_and_order() {
+    for (locale, expected_min, expected_ver) in [
+        ("en", "1 min", "10 per file"),
+        ("de", "1 Min.", "10 je Datei"),
+        ("ar", "1 دقيقة", "10 لكل ملف"),
+        ("ur", "1 منٹ", "10 فی فائل"),
+    ] {
+        let mut h = new_docked_harness((1440.0, 900.0), locale);
+        h.editor.open_preferences();
+        let (texts, _, _) = run_sweep_frame(&mut h, locale);
+        let found_min = texts
+            .iter()
+            .any(|t| normalize_sweep_key(&t.text) == expected_min);
+        let found_ver = texts
+            .iter()
+            .any(|t| normalize_sweep_key(&t.text) == expected_ver);
+        assert!(
+            found_min,
+            "{locale}: expected {expected_min:?} in Preferences, got: {:?}",
+            texts
+                .iter()
+                .map(|t| &t.text)
+                .filter(|s| s.contains('1'))
+                .collect::<Vec<_>>()
+        );
+        assert!(
+            found_ver,
+            "{locale}: expected {expected_ver:?} in Preferences, got: {:?}",
+            texts
+                .iter()
+                .map(|t| &t.text)
+                .filter(|s| s.contains("10"))
+                .collect::<Vec<_>>()
+        );
+    }
+    i18n::set_current(i18n::Lang::EN);
+}

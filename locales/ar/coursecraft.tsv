@@ -4461,10 +4461,8 @@
 	is not	لا يساوي
 	it uses a slide master of its own	تستخدم شريحة رئيسية خاصة بها
 	large text	نص كبير
-	min	دقيقة
 	mm:ss	mm:ss
 	normal text	نص عادي
-	per file	لكل ملف
 	restricted	مقيّد
 	slides	شرائح
 	solid	مصمت
@@ -4513,7 +4511,9 @@
 	{n} comments. Activate to cycle through them.	{n} تعليقات. فعّل للتنقل بينها.
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/s
+	{n} min	{n} دقيقة
 	{n} of {total}	{n} من {total}
+	{n} per file	{n} لكل ملف
 	{n} slides selected	تم تحديد {n} شرائح
 	{n} triggers on this layer need attention	{n} محفّزات في هذه الطبقة تحتاج إلى انتباه
 	{n} triggers on this slide need attention	{n} محفّزات في هذه الشريحة تحتاج إلى انتباه

@@ -141,32 +141,26 @@ fn properties_tabs(editor: &mut crate::Editor, ui: &mut Ui) {
     // Share the spare width out evenly, so the row fills the space left of the button.
     let spare = ((row_avail - total(&natural)) / natural.len() as f32).max(0.0);
     let draw_tabs = |editor: &mut crate::Editor, ui: &mut Ui| {
-        ui.with_layout(
-            egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true),
-            |ui| {
-                ui.spacing_mut().item_spacing = vec2(spacing, 2.0);
-                ui.spacing_mut().button_padding.x = padding;
-                for (tab, width) in PropertiesTab::ALL.into_iter().zip(&natural) {
-                    let active = editor.ui.properties_tab == tab;
-                    let name = tl!(tab.name());
-                    let text = RichText::new(name).font(font.clone());
-                    let resp = ui
-                        .add_sized(
-                            [*width + spare, tab_h],
-                            egui::Button::selectable(active, text),
-                        )
-                        .on_hover_text(craft_i18n::fmt(
-                            tl!("Properties › {tab}"),
-                            &[("tab", name)],
-                        ));
-                    if resp.clicked() && !active {
-                        editor.flush_panel_edits();
-                        editor.ui.properties_tab = tab;
-                        editor.ui.panels.hint = None;
-                    }
+        ui.with_layout(crate::i18n::row_layout().with_main_wrap(true), |ui| {
+            ui.spacing_mut().item_spacing = vec2(spacing, 2.0);
+            ui.spacing_mut().button_padding.x = padding;
+            for (tab, width) in PropertiesTab::ALL.into_iter().zip(&natural) {
+                let active = editor.ui.properties_tab == tab;
+                let name = tl!(tab.name());
+                let text = RichText::new(name).font(font.clone());
+                let resp = ui
+                    .add_sized(
+                        [*width + spare, tab_h],
+                        egui::Button::selectable(active, text),
+                    )
+                    .on_hover_text(craft_i18n::fmt(tl!("Properties › {tab}"), &[("tab", name)]));
+                if resp.clicked() && !active {
+                    editor.flush_panel_edits();
+                    editor.ui.properties_tab = tab;
+                    editor.ui.panels.hint = None;
                 }
-            },
-        );
+            }
+        });
     };
     ui.horizontal(|ui| {
         let align = if wraps {
@@ -2040,11 +2034,21 @@ fn inspector_row_inner<R>(
 
     let reset_reserve = if indicator.is_some() { 34.0 } else { 0.0 };
     let rem_w = (total_w - label_col_w - gap - reset_reserve).max(30.0);
+    let rtl = crate::i18n::is_rtl();
     let row_origin = ui.cursor().min;
+    let row_max_x = row_origin.x + total_w;
 
     // Paint the label BEFORE the control so paint order matches previous rows
     // (label first, then control value) for both accessibility and hit-testing.
-    let label_rect = Rect::from_min_size(row_origin, vec2(label_col_w, label_h));
+    let label_min_x = if rtl {
+        row_max_x - label_col_w
+    } else {
+        row_origin.x
+    };
+    let label_rect = Rect::from_min_size(
+        egui::pos2(label_min_x, row_origin.y),
+        vec2(label_col_w, label_h),
+    );
     if ui.is_rect_visible(label_rect) {
         let label_resp = ui.interact(
             label_rect,
@@ -2054,12 +2058,22 @@ fn inspector_row_inner<R>(
         );
         let elided = label_galley.elided;
         let label_y = row_origin.y + (row_h - label_galley.size().y).max(0.0) * 0.5;
-        let pos = egui::pos2(label_rect.min.x, label_y);
+        let label_x = if rtl {
+            label_rect.max.x - label_galley.size().x
+        } else {
+            label_rect.min.x
+        };
+        let pos = egui::pos2(label_x, label_y);
         ui.painter()
             .with_clip_rect(ui.clip_rect().intersect(label_rect))
             .galley(pos, label_galley, p.text_secondary);
         if let Some(ref ind) = indicator {
-            let dot_center = egui::pos2(label_rect.right() - 4.0, row_origin.y + row_h * 0.5);
+            let dot_x = if rtl {
+                label_rect.left() + 4.0
+            } else {
+                label_rect.right() - 4.0
+            };
+            let dot_center = egui::pos2(dot_x, row_origin.y + row_h * 0.5);
             ui.painter().circle_filled(dot_center, 3.0, p.accent);
             label_resp.clone().on_hover_text(craft_i18n::fmt(
                 tl!("Overridden in \u{201C}{state}\u{201D}"),
@@ -2070,13 +2084,17 @@ fn inspector_row_inner<R>(
         }
     }
 
-    // Reserve label space on the left, render controls on the right so wrapped
-    // controls (like multi-line checkboxes) can grow the row height cleanly.
-    let control_origin = egui::pos2(row_origin.x + label_col_w + gap, row_origin.y);
+    // Reserve label space on the reading start (left in LTR, right in RTL), render
+    // controls on the reading end so wrapped controls can grow the row height cleanly.
+    let control_origin = if rtl {
+        egui::pos2(row_origin.x + reset_reserve, row_origin.y)
+    } else {
+        egui::pos2(row_origin.x + label_col_w + gap, row_origin.y)
+    };
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(Rect::from_min_size(control_origin, vec2(rem_w, row_h)))
-            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            .layout(crate::i18n::row_layout()),
     );
     child.spacing_mut().button_padding = vec2(4.0, 2.0);
     child.spacing_mut().item_spacing.x = 4.0;
@@ -2089,8 +2107,13 @@ fn inspector_row_inner<R>(
     let row_rect = Rect::from_min_size(row_origin, vec2(total_w, actual_h));
     ui.advance_cursor_after_rect(row_rect);
     if let Some(ref mut ind) = indicator {
+        let reset_x = if rtl {
+            row_rect.min.x
+        } else {
+            row_rect.max.x - reset_reserve + 4.0
+        };
         let reset_rect = Rect::from_min_size(
-            egui::pos2(row_rect.max.x - reset_reserve + 4.0, row_origin.y),
+            egui::pos2(reset_x, row_origin.y),
             vec2(reset_reserve - 4.0, row_h),
         );
         if ui
@@ -4326,10 +4349,10 @@ pub fn show_properties_panel(editor: &mut Editor, ui: &mut Ui, docked: bool) {
                     .ui
                     .properties_tab
                     .name())));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                     if crate::widgets::icon_button(
                         ui,
-                        coursecraft_render::Icon::CaretRight,
+                        crate::i18n::mirror_icon(coursecraft_render::Icon::CaretRight),
                         tl!("Collapse Properties panel"),
                     )
                     .clicked()

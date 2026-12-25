@@ -4461,10 +4461,8 @@
 	is not	non è
 	it uses a slide master of its own	usa un proprio schema slide
 	large text	testo grande
-	min	min
 	mm:ss	mm:ss
 	normal text	testo normale
-	per file	per file
 	restricted	limitato
 	slides	slide
 	solid	continuo
@@ -4513,7 +4511,9 @@
 	{n} comments. Activate to cycle through them.	{n} commenti. Attiva per scorrerli uno alla volta.
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/s
+	{n} min	{n} min
 	{n} of {total}	{n} di {total}
+	{n} per file	{n} per file
 	{n} slides selected	{n} slide selezionate
 	{n} triggers on this layer need attention	{n} trigger di questo livello richiedono attenzione
 	{n} triggers on this slide need attention	{n} trigger di questa slide richiedono attenzione

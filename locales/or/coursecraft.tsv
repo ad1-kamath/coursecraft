@@ -4461,10 +4461,8 @@
 	is not	ନୁହେଁ
 	it uses a slide master of its own	ଏହା ନିଜର ଏକ ସ୍ଲାଇଡ ମାଷ୍ଟର ବ୍ୟବହାର କରେ
 	large text	ବଡ଼ ଟେକ୍ସଟ
-	min	ମିନିଟ
 	mm:ss	mm:ss
 	normal text	ସାଧାରଣ ଟେକ୍ସଟ
-	per file	ପ୍ରତି ଫାଇଲ
 	restricted	ସୀମିତ
 	slides	ସ୍ଲାଇଡ
 	solid	ସଲିଡ
@@ -4513,7 +4511,9 @@
 	{n} comments. Activate to cycle through them.	{n} ଟି ମନ୍ତବ୍ୟ। ଗୋଟିଏ ପରେ ଗୋଟିଏ ଦେଖିବାକୁ ସକ୍ରିୟ କରନ୍ତୁ।
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/s
+	{n} min	{n} ମିନିଟ
 	{n} of {total}	{n} / {total}
+	{n} per file	{n} ପ୍ରତି ଫାଇଲ
 	{n} slides selected	{n} ଟି ସ୍ଲାଇଡ ବଛାଗଲା
 	{n} triggers on this layer need attention	ଏହି ଲେୟାରରେ {n} ଟି ଟ୍ରିଗର ଧ୍ୟାନ ଆବଶ୍ୟକ କରେ
 	{n} triggers on this slide need attention	ଏହି ସ୍ଲାଇଡରେ {n} ଟି ଟ୍ରିଗର ଧ୍ୟାନ ଆବଶ୍ୟକ କରେ

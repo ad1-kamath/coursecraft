@@ -575,12 +575,22 @@ pub fn show_audio_editor_window(editor: &mut Editor, ctx: &egui::Context) {
                     }
                     ui.separator();
                     ui.add_enabled_ui(has_audio, |ui| {
+                        let sec_unit = tl!("{n} s");
                         ui.add(
                             DragValue::new(&mut state.silence_secs)
                                 .range(MIN_SILENCE_SECS..=MAX_SILENCE_SECS)
                                 .speed(0.1)
                                 .fixed_decimals(1)
-                                .suffix(format!(" {}", tl!("s"))),
+                                .custom_formatter(move |n, _| {
+                                    craft_i18n::fmt(sec_unit, &[("n", &format!("{n:.1}"))])
+                                })
+                                .custom_parser(|s| {
+                                    let num: String = s
+                                        .chars()
+                                        .filter(|c| c.is_ascii_digit() || *c == '.' || *c == '-')
+                                        .collect();
+                                    num.parse::<f64>().ok()
+                                }),
                         );
                         if ui.button(tl!("Insert silence")).clicked() {
                             do_silence = true;

@@ -1287,9 +1287,16 @@ fn draw_tile_grid(
 
                 let title_color = if is_disabled { p.text_disabled } else { p.text };
                 let title_text = truncate_title(&tile.title, 22);
+                let rtl = crate::i18n::is_rtl();
+                let text_x = if rtl {
+                    rect.max.x - 10.0
+                } else {
+                    rect.min.x + 10.0
+                };
+                let text_align = crate::i18n::start_align2(egui::Align::TOP);
                 ui.painter().text(
-                    rect.min + vec2(10.0, 82.0),
-                    Align2::LEFT_TOP,
+                    pos2(text_x, rect.min.y + 82.0),
+                    text_align,
                     title_text,
                     FontId::proportional(12.5),
                     title_color,
@@ -1307,8 +1314,8 @@ fn draw_tile_grid(
                     tile.category_tag.clone()
                 };
                 ui.painter().text(
-                    rect.min + vec2(10.0, 102.0),
-                    Align2::LEFT_TOP,
+                    pos2(text_x, rect.min.y + 102.0),
+                    text_align,
                     meta,
                     FontId::proportional(10.5),
                     p.text_secondary,
@@ -1483,7 +1490,7 @@ pub fn show_insert_slide_dialog(editor: &mut Editor, ctx: &egui::Context) {
                 ui.horizontal_top(|ui| {
                     ui.allocate_ui_with_layout(
                         vec2(grid_w, body_h),
-                        egui::Layout::top_down(egui::Align::LEFT),
+                        crate::i18n::column_layout(),
                         |ui| {
                             ScrollArea::vertical()
                                 .id_salt("insert_slide_grid")
@@ -1503,7 +1510,7 @@ pub fn show_insert_slide_dialog(editor: &mut Editor, ctx: &egui::Context) {
 
                     ui.allocate_ui_with_layout(
                         vec2(PREVIEW_PANE_W, body_h),
-                        egui::Layout::top_down(egui::Align::LEFT),
+                        crate::i18n::column_layout(),
                         |ui| {
                             ScrollArea::vertical()
                                 .id_salt("insert_slide_preview")

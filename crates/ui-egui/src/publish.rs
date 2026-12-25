@@ -655,19 +655,17 @@ pub fn show_publish_dialog(
             let mut left_ui = ui.new_child(
                 egui::UiBuilder::new()
                     .max_rect(left_rect)
-                    .layout(egui::Layout::top_down(egui::Align::Min)),
+                    .layout(crate::i18n::column_layout()),
             );
             show_left_output_list(editor, &mut left_ui, busy);
-            let right_rect = if rtl {
-                right_rect.shrink2(egui::vec2(SPACE_SM, 0.0))
-            } else {
-                right_rect
-            };
             let mut right_ui = ui.new_child(
                 egui::UiBuilder::new()
                     .max_rect(right_rect)
-                    .layout(egui::Layout::top_down(egui::Align::Min)),
+                    .layout(crate::i18n::column_layout()),
             );
+            if rtl {
+                right_ui.spacing_mut().scroll.floating = false;
+            }
             let right_width = right_rect.width().max(240.0);
             egui::ScrollArea::vertical()
                 .id_salt("publish_right_scroll")
@@ -684,6 +682,10 @@ pub fn show_publish_dialog(
                         true,
                     );
                     ui.set_max_width(right_width.min(540.0));
+                    if rtl {
+                        let content_w = ui.available_width().clamp(160.0, 540.0);
+                        ui.set_min_width(content_w.min(right_width));
+                    }
                     sync_title_buffer(editor);
                     let mut title_escape = false;
                     let mut title_focus_id = None;
@@ -1087,42 +1089,152 @@ fn show_properties_card(editor: &mut Editor, ui: &mut egui::Ui, busy: bool) {
                     .color(p.text),
             );
             ui.add_space(2.0);
-            egui::Grid::new("publish_properties_grid")
-                .num_columns(2)
-                .spacing([SPACE_MD, 2.0])
-                .show(ui, |ui| {
-                    ui.label(small(tl!("Player")).color(p.text_secondary));
-                    ui.horizontal(|ui| {
-                        if ui
-                            .add_enabled(!busy, egui::Link::new(player_summary))
-                            .on_disabled_hover_text(tl!("Wait for publishing to finish"))
-                            .clicked()
-                        {
-                            // The player settings live in Properties: close the
-                            // dialog so the panel shows.
-                            editor.ui.publish.open = false;
-                            editor.open_player_features();
-                        }
-                        ui.add_space(SPACE_MD);
-                        ui.label(small(tl!("Quality")).color(p.text_secondary));
-                        if ui
-                            .add_enabled(!busy, egui::Link::new(quality_summary))
-                            .on_disabled_hover_text(tl!("Wait for publishing to finish"))
-                            .clicked()
-                        {
-                            editor.open_output_quality();
-                        }
+            if !crate::i18n::is_rtl() {
+                egui::Grid::new("publish_properties_grid")
+                    .num_columns(2)
+                    .spacing([SPACE_MD, 2.0])
+                    .show(ui, |ui| {
+                        ui.label(small(tl!("Player")).color(p.text_secondary));
+                        ui.horizontal(|ui| {
+                            if ui
+                                .add_enabled(!busy, egui::Link::new(player_summary.clone()))
+                                .on_disabled_hover_text(tl!("Wait for publishing to finish"))
+                                .clicked()
+                            {
+                                editor.ui.publish.open = false;
+                                editor.open_player_features();
+                            }
+                            ui.add_space(SPACE_MD);
+                            ui.label(small(tl!("Quality")).color(p.text_secondary));
+                            if ui
+                                .add_enabled(!busy, egui::Link::new(quality_summary.clone()))
+                                .on_disabled_hover_text(tl!("Wait for publishing to finish"))
+                                .clicked()
+                            {
+                                editor.open_output_quality();
+                            }
+                        });
+                        ui.end_row();
+                        ui.label(small(tl!("Publish")).color(p.text_secondary));
+                        ui.add_enabled_ui(!busy, |ui| {
+                            crate::widgets::styled_combo(
+                                ui,
+                                "publish_scope_combo",
+                                crate::widgets::COMBO_MIN_WIDTH,
+                            )
+                            .selected_text(scope_summary.clone())
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(
+                                    &mut editor.ui.publish.scope,
+                                    PublishScope::EntireCourse,
+                                    tl!("Entire course"),
+                                );
+                                for scene in &editor.session.course.scenes {
+                                    let scene_title = if scene.title.trim().is_empty() {
+                                        scene.id.as_str()
+                                    } else {
+                                        scene.title.as_str()
+                                    };
+                                    let scene_label = craft_i18n::fmt(
+                                        tl!("Scene: {title}"),
+                                        &[("title", scene_title)],
+                                    );
+                                    ui.selectable_value(
+                                        &mut editor.ui.publish.scope,
+                                        PublishScope::Scene(scene.id.clone()),
+                                        scene_label,
+                                    );
+                                    for slide in &scene.slides {
+                                        let slide_title = if slide.title.trim().is_empty() {
+                                            slide.id.as_str()
+                                        } else {
+                                            slide.title.as_str()
+                                        };
+                                        let slide_label = craft_i18n::fmt(
+                                            tl!("Slide: {title}"),
+                                            &[("title", slide_title)],
+                                        );
+                                        ui.selectable_value(
+                                            &mut editor.ui.publish.scope,
+                                            PublishScope::Slide(slide.id.clone()),
+                                            slide_label,
+                                        );
+                                    }
+                                }
+                            })
+                            .response
+                            .on_disabled_hover_text(tl!("Wait for publishing to finish"));
+                        });
+                        ui.end_row();
                     });
-                    ui.end_row();
-
-                    ui.label(small(tl!("Publish")).color(p.text_secondary));
+                return;
+            }
+            let player_lbl = tl!("Player");
+            let publish_lbl = tl!("Publish");
+            let form = crate::dialog::Form::new(ui, &[player_lbl, publish_lbl]);
+            ui.spacing_mut().item_spacing.y = 2.0;
+            let row_h = ui.text_style_height(&egui::TextStyle::Body).max(16.0);
+            let draw_card_row =
+                |ui: &mut egui::Ui, label: &str, h: f32, field: &mut dyn FnMut(&mut egui::Ui)| {
+                    let lw = form.label_width();
+                    let w = ui.available_width().max(lw + 80.0);
+                    ui.allocate_ui_with_layout(egui::vec2(w, h), crate::i18n::row_layout(), |ui| {
+                        ui.spacing_mut().item_spacing.x = SPACE_MD;
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::vec2(lw, h), egui::Sense::hover());
+                        if ui.is_rect_visible(rect) {
+                            let galley = ui.painter().layout_no_wrap(
+                                label.to_owned(),
+                                egui::TextStyle::Small.resolve(ui.style()),
+                                p.text_secondary,
+                            );
+                            let x = if crate::i18n::is_rtl() {
+                                rect.max.x - galley.size().x
+                            } else {
+                                rect.min.x
+                            };
+                            ui.painter().galley(
+                                egui::pos2(x, rect.center().y - galley.size().y * 0.5),
+                                galley,
+                                p.text_secondary,
+                            );
+                        }
+                        field(ui);
+                    });
+                };
+            draw_card_row(ui, player_lbl, row_h, &mut |ui| {
+                if ui
+                    .add_enabled(!busy, egui::Link::new(player_summary.clone()))
+                    .on_disabled_hover_text(tl!("Wait for publishing to finish"))
+                    .clicked()
+                {
+                    // The player settings live in Properties: close the
+                    // dialog so the panel shows.
+                    editor.ui.publish.open = false;
+                    editor.open_player_features();
+                }
+                ui.add_space(SPACE_MD);
+                ui.label(small(tl!("Quality")).color(p.text_secondary));
+                if ui
+                    .add_enabled(!busy, egui::Link::new(quality_summary.clone()))
+                    .on_disabled_hover_text(tl!("Wait for publishing to finish"))
+                    .clicked()
+                {
+                    editor.open_output_quality();
+                }
+            });
+            draw_card_row(
+                ui,
+                publish_lbl,
+                coursecraft_render::CONTROL_COMPACT,
+                &mut |ui| {
                     ui.add_enabled_ui(!busy, |ui| {
                         crate::widgets::styled_combo(
                             ui,
                             "publish_scope_combo",
                             crate::widgets::COMBO_MIN_WIDTH,
                         )
-                        .selected_text(scope_summary)
+                        .selected_text(scope_summary.clone())
                         .show_ui(ui, |ui| {
                             ui.selectable_value(
                                 &mut editor.ui.publish.scope,
@@ -1165,8 +1277,8 @@ fn show_properties_card(editor: &mut Editor, ui: &mut egui::Ui, busy: bool) {
                         .response
                         .on_disabled_hover_text(tl!("Wait for publishing to finish"));
                     });
-                    ui.end_row();
-                });
+                },
+            );
         });
 }
 
@@ -1833,62 +1945,58 @@ fn show_external_lrs_section(editor: &mut Editor, ui: &mut egui::Ui, busy: bool)
     let mut commit_now = false;
 
     ui.add_enabled_ui(!busy, |ui| {
-        egui::Grid::new("publish_external_lrs_grid")
-            .num_columns(2)
-            .spacing([SPACE_SM, SPACE_SM])
-            .show(ui, |ui| {
-                ui.label(small(tl!("Endpoint URL")).color(p.text_secondary));
-                let ep_resp = ui.add(
-                    egui::TextEdit::singleline(&mut editor.ui.publish.lrs_endpoint)
-                        .hint_text(tl!("https://lrs.example.com/xapi/"))
-                        .desired_width(240.0),
-                );
-                if ep_resp.lost_focus() {
-                    commit_now = true;
-                }
-                ui.end_row();
-
-                ui.label(small(tl!("Key")).color(p.text_secondary));
-                let key_resp = ui.add(
-                    egui::TextEdit::singleline(&mut editor.ui.publish.lrs_key).desired_width(240.0),
-                );
-                if key_resp.lost_focus() {
-                    commit_now = true;
-                }
-                ui.end_row();
-
-                ui.label(small(tl!("Secret")).color(p.text_secondary));
-                ui.horizontal(|ui| {
-                    let sec_resp = ui.add(
-                        egui::TextEdit::singleline(&mut editor.ui.publish.lrs_secret)
-                            .password(!editor.ui.publish.lrs_show_secret)
-                            .desired_width(180.0),
-                    );
-                    if sec_resp.lost_focus() {
-                        commit_now = true;
-                    }
-                    let toggle_label = if editor.ui.publish.lrs_show_secret {
-                        tl!("Hide")
-                    } else {
-                        tl!("Show")
-                    };
-                    if ui.button(toggle_label).clicked() {
-                        editor.ui.publish.lrs_show_secret = !editor.ui.publish.lrs_show_secret;
-                    }
-                });
-                ui.end_row();
-
-                ui.label(small(tl!("Activity ID base")).color(p.text_secondary));
-                let act_resp = ui.add(
-                    egui::TextEdit::singleline(&mut editor.ui.publish.lrs_activity_id_base)
-                        .hint_text(default_activity_id)
-                        .desired_width(240.0),
-                );
-                if act_resp.lost_focus() {
-                    commit_now = true;
-                }
-                ui.end_row();
-            });
+        let ep_lbl = tl!("Endpoint URL");
+        let key_lbl = tl!("Key");
+        let sec_lbl = tl!("Secret");
+        let act_lbl = tl!("Activity ID base");
+        let form = crate::dialog::Form::new(ui, &[ep_lbl, key_lbl, sec_lbl, act_lbl]);
+        form.row(ui, ep_lbl, |ui, w| {
+            let ep_resp = ui.add(
+                egui::TextEdit::singleline(&mut editor.ui.publish.lrs_endpoint)
+                    .hint_text(tl!("https://lrs.example.com/xapi/"))
+                    .desired_width(w.min(240.0)),
+            );
+            if ep_resp.lost_focus() {
+                commit_now = true;
+            }
+        });
+        form.row(ui, key_lbl, |ui, w| {
+            let key_resp = ui.add(
+                egui::TextEdit::singleline(&mut editor.ui.publish.lrs_key)
+                    .desired_width(w.min(240.0)),
+            );
+            if key_resp.lost_focus() {
+                commit_now = true;
+            }
+        });
+        form.row(ui, sec_lbl, |ui, w| {
+            let sec_resp = ui.add(
+                egui::TextEdit::singleline(&mut editor.ui.publish.lrs_secret)
+                    .password(!editor.ui.publish.lrs_show_secret)
+                    .desired_width((w - 60.0).clamp(80.0, 180.0)),
+            );
+            if sec_resp.lost_focus() {
+                commit_now = true;
+            }
+            let toggle_label = if editor.ui.publish.lrs_show_secret {
+                tl!("Hide")
+            } else {
+                tl!("Show")
+            };
+            if ui.button(toggle_label).clicked() {
+                editor.ui.publish.lrs_show_secret = !editor.ui.publish.lrs_show_secret;
+            }
+        });
+        form.row(ui, act_lbl, |ui, w| {
+            let act_resp = ui.add(
+                egui::TextEdit::singleline(&mut editor.ui.publish.lrs_activity_id_base)
+                    .hint_text(default_activity_id)
+                    .desired_width(w.min(240.0)),
+            );
+            if act_resp.lost_focus() {
+                commit_now = true;
+            }
+        });
     })
     .response
     .on_disabled_hover_text(tl!("Wait for publishing to finish"));

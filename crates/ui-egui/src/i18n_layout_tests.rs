@@ -2573,6 +2573,132 @@ fn m111_s7_render_review_screenshots() {
 }
 
 #[test]
+#[ignore = "renders s7b RTL review PNGs to target/m111/pics/s7b/"]
+fn m111_s7b_render_review_screenshots() {
+    use coursecraft_render::offscreen::{encode_png, render_ui};
+
+    let out_dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/m111/pics/s7b");
+    std::fs::create_dir_all(&out_dir).expect("create pics/s7b");
+
+    let render_one =
+        |name: &str, locale: &str, w: u32, h: u32, setup: &dyn Fn(&mut crate::Editor)| {
+            let mut editor = crate::Editor::new(make_sample_course());
+            editor.ui.show_welcome = false;
+            editor.ui.has_loaded_course = true;
+            editor.set_language(locale);
+            setup(&mut editor);
+            // Warm 3 frames so fonts, vertical metrics, scrollbars, and direction settle.
+            for _ in 0..3 {
+                let _ = render_ui(
+                    w,
+                    h,
+                    1.0,
+                    |ctx| {
+                        coursecraft_render::install_fonts(ctx);
+                        coursecraft_render::apply_style(ctx, ThemeMode::Light);
+                        let _ = coursecraft_render::install_ui_locale_font(ctx, locale);
+                    },
+                    |ctx| {
+                        let mut root = egui::Ui::new(
+                            ctx.clone(),
+                            egui::Id::unique(("m111_s7b_root", name, locale, w, h)),
+                            egui::UiBuilder::new()
+                                .max_rect(ctx.content_rect())
+                                .layer_id(egui::LayerId::background()),
+                        );
+                        let _ = editor.show(&mut root);
+                    },
+                );
+            }
+            let img = render_ui(
+                w,
+                h,
+                1.0,
+                |ctx| {
+                    coursecraft_render::install_fonts(ctx);
+                    coursecraft_render::apply_style(ctx, ThemeMode::Light);
+                    let _ = coursecraft_render::install_ui_locale_font(ctx, locale);
+                },
+                |ctx| {
+                    let mut root = egui::Ui::new(
+                        ctx.clone(),
+                        egui::Id::unique(("m111_s7b_root", name, locale, w, h)),
+                        egui::UiBuilder::new()
+                            .max_rect(ctx.content_rect())
+                            .layer_id(egui::LayerId::background()),
+                    );
+                    let _ = editor.show(&mut root);
+                },
+            )
+            .unwrap_or_else(|e| panic!("render {name} failed: {e}"));
+            let png = encode_png(&img).expect("encode png");
+            std::fs::write(out_dir.join(format!("{name}.png")), png).expect("write png");
+        };
+
+    for locale in ["ar", "ur", "en"] {
+        render_one(&format!("{locale}-1-slide"), locale, 1440, 900, &|e| {
+            e.ui.ribbon.tab = "home";
+            e.ui.properties_tab = PropertiesTab::Slide;
+            crate::dock::reveal(e, Panel::Triggers);
+        });
+        render_one(&format!("{locale}-publish"), locale, 1440, 900, &|e| {
+            e.open_publish_dialog();
+        });
+        render_one(&format!("{locale}-prefs"), locale, 1440, 900, &|e| {
+            e.open_preferences();
+        });
+        render_one(&format!("{locale}-shape-props"), locale, 1440, 900, &|e| {
+            e.ui.ribbon.tab = "home";
+            e.ui.properties_tab = PropertiesTab::Object;
+            if let Some(obj_id) = e
+                .session
+                .course
+                .slides()
+                .next()
+                .and_then(|s| s.objects.first())
+                .map(|o| o.id.clone())
+            {
+                e.selection.object = Some(obj_id);
+            }
+            crate::dock::reveal(e, Panel::Triggers);
+        });
+        render_one(
+            &format!("{locale}-trigger-dialog"),
+            locale,
+            1440,
+            900,
+            &|e| {
+                let _ = crate::snapshot::open_window(e, "trigger-editor");
+            },
+        );
+        render_one(&format!("{locale}-insert-slide"), locale, 1440, 900, &|e| {
+            let _ = crate::snapshot::open_window(e, "insert-slide");
+        });
+        if locale != "en" {
+            render_one(&format!("{locale}-2-map"), locale, 1440, 900, &|e| {
+                e.ui.story_view = true;
+            });
+            render_one(&format!("{locale}-3-master"), locale, 1440, 900, &|e| {
+                e.ui.master_view = true;
+            });
+            render_one(&format!("{locale}-4-states"), locale, 1440, 900, &|e| {
+                e.ui.properties_tab = PropertiesTab::Object;
+                crate::dock::reveal(e, Panel::States);
+            });
+            render_one(&format!("{locale}-5-file"), locale, 1440, 900, &|e| {
+                crate::file_page::open(e);
+            });
+            render_one(&format!("{locale}-insert-1280"), locale, 1280, 720, &|e| {
+                e.ui.ribbon.visible = true;
+                e.ui.ribbon.tab = "insert";
+                e.ui.ribbon.collapsed = false;
+            });
+        }
+    }
+}
+
+#[test]
 #[ignore = "renders s6d review PNGs to target/m111/pics/s6d/"]
 fn m111_s6d_render_review_screenshots() {
     use coursecraft_render::offscreen::{encode_png, render_ui};

@@ -4461,10 +4461,8 @@
 	is not	ಇದಕ್ಕೆ ಸಮವಲ್ಲ
 	it uses a slide master of its own	ಅದು ತನ್ನದೇ ಸ್ಲೈಡ್ ಮಾಸ್ಟರ್ ಬಳಸುತ್ತದೆ
 	large text	ದೊಡ್ಡ ಟೆಕ್ಸ್ಟ್
-	min	ನಿಮಿಷ
 	mm:ss	mm:ss
 	normal text	ಸಾಮಾನ್ಯ ಟೆಕ್ಸ್ಟ್
-	per file	ಫೈಲ್‌ಗೆ
 	restricted	ನಿರ್ಬಂಧಿತ
 	slides	ಸ್ಲೈಡ್‌ಗಳು
 	solid	ಪೂರ್ಣ ರೇಖೆ
@@ -4513,7 +4511,9 @@
 	{n} comments. Activate to cycle through them.	{n} ಕಾಮೆಂಟ್‌ಗಳು. ಒಂದೊಂದಾಗಿ ನೋಡಲು ಕ್ಲಿಕ್ ಮಾಡಿ.
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/s
+	{n} min	{n} ನಿಮಿಷ
 	{n} of {total}	{total} ರಲ್ಲಿ {n}
+	{n} per file	{n} ಫೈಲ್‌ಗೆ
 	{n} slides selected	{n} ಸ್ಲೈಡ್‌ಗಳು ಆಯ್ಕೆಯಾಗಿವೆ
 	{n} triggers on this layer need attention	ಈ ಲೇಯರ್‌ನಲ್ಲಿರುವ {n} ಟ್ರಿಗರ್‌ಗಳಿಗೆ ಗಮನ ಬೇಕು
 	{n} triggers on this slide need attention	ಈ ಸ್ಲೈಡ್‌ನಲ್ಲಿರುವ {n} ಟ್ರಿಗರ್‌ಗಳಿಗೆ ಗಮನ ಬೇಕು

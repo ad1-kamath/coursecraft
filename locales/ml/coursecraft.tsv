@@ -4461,10 +4461,8 @@
 	is not	അല്ല
 	it uses a slide master of its own	ഇതിന് അതിന്റേതായ ഒരു സ്ലൈഡ് മാസ്റ്റർ ഉണ്ട്
 	large text	വലിയ ടെക്‌സ്റ്റ്
-	min	മിനിറ്റ്
 	mm:ss	mm:ss
 	normal text	സാധാരണ ടെക്‌സ്റ്റ്
-	per file	ഓരോ ഫയലിനും
 	restricted	നിയന്ത്രിതം
 	slides	സ്ലൈഡുകൾ
 	solid	തുടർച്ചയായ വര
@@ -4513,7 +4511,9 @@
 	{n} comments. Activate to cycle through them.	{n} കമന്റുകൾ. ഓരോന്നായി കാണാൻ ആക്ടിവേറ്റ് ചെയ്യുക.
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/s
+	{n} min	{n} മിനിറ്റ്
 	{n} of {total}	{total} എണ്ണത്തിൽ {n}
+	{n} per file	{n} ഓരോ ഫയലിനും
 	{n} slides selected	{n} സ്ലൈഡുകൾ തിരഞ്ഞെടുത്തു
 	{n} triggers on this layer need attention	ഈ ലെയറിലെ {n} ട്രിഗറുകൾക്ക് ശ്രദ്ധ ആവശ്യമാണ്
 	{n} triggers on this slide need attention	ഈ സ്ലൈഡിലെ {n} ട്രിഗറുകൾക്ക് ശ്രദ്ധ ആവശ്യമാണ്

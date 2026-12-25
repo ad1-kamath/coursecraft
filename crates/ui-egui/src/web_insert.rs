@@ -102,7 +102,11 @@ pub fn show_web_insert_window(
                 [width, coursecraft_render::CONTROL_COMPACT],
                 TextEdit::singleline(&mut editor.ui.web_url)
                     .id_salt("web_insert_url")
-                    .hint_text(crate::tl!("https://… or paste <iframe> embed code")),
+                    .hint_text(crate::widgets::hint_text(
+                        ui,
+                        crate::tl!("https://… or paste <iframe> embed code"),
+                    ))
+                    .align(crate::i18n::text_edit_align()),
             );
             let is_empty = editor.ui.web_url.trim().is_empty();
             let normalized = coursecraft_course::normalize_web_url(&editor.ui.web_url);

@@ -4461,10 +4461,8 @@
 	is not	не равно
 	it uses a slide master of its own	он использует собственный образец слайдов
 	large text	крупный текст
-	min	мин
 	mm:ss	мм:сс
 	normal text	обычный текст
-	per file	на файл
 	restricted	ограничен
 	slides	слайдов
 	solid	сплошная
@@ -4513,7 +4511,9 @@
 	{n} comments. Activate to cycle through them.	Комментариев: {n}. Нажмите, чтобы переходить между ними.
 	{n} kHz	{n} кГц
 	{n} kbit/s	{n} кбит/с
+	{n} min	{n} мин
 	{n} of {total}	{n} из {total}
+	{n} per file	{n} на файл
 	{n} slides selected	Выбрано слайдов: {n}
 	{n} triggers on this layer need attention	Триггеры на этом слое ({n}) требуют внимания
 	{n} triggers on this slide need attention	Триггеры на этом слайде ({n}) требуют внимания

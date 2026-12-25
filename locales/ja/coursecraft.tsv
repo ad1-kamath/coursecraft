@@ -4460,10 +4460,8 @@
 	is not	次と一致しない
 	it uses a slide master of its own	独自のスライドマスターを使用しているため
 	large text	大きな文字
-	min	分
 	mm:ss	mm:ss
 	normal text	通常の文字
-	per file	ファイルごと
 	restricted	制限あり
 	slides	スライド
 	solid	実線
@@ -4512,7 +4510,9 @@
 	{n} comments. Activate to cycle through them.	{n} 件のコメントがあります。操作すると順番に表示します。
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/s
+	{n} min	{n} 分
 	{n} of {total}	{n} / {total}
+	{n} per file	{n} ファイルごと
 	{n} slides selected	{n} 枚のスライドを選択中
 	{n} triggers on this layer need attention	このレイヤーに確認が必要なトリガーが {n} 件あります
 	{n} triggers on this slide need attention	このスライドに確認が必要なトリガーが {n} 件あります

@@ -171,7 +171,11 @@ pub fn show_outline_dialog(editor: &mut Editor, ctx: &egui::Context) {
                         ui.add(
                             TextEdit::multiline(&mut editor.ui.outline_text)
                                 .id_salt("outline_source")
-                                .hint_text(crate::tl!("Paste your outline here"))
+                                .hint_text(crate::widgets::hint_text(
+                                    ui,
+                                    crate::tl!("Paste your outline here"),
+                                ))
+                                .align(crate::i18n::text_edit_align())
                                 .desired_width(f32::INFINITY)
                                 .desired_rows(14),
                         )

@@ -492,36 +492,36 @@ pub fn show(editor: &mut crate::Editor, ctx: &egui::Context) {
                     }
                 }
                 ui.add_space(coursecraft_render::SPACE_SM);
-                egui::Grid::new("bullets_numbering_fields")
-                    .num_columns(2)
-                    .show(ui, |ui| {
-                        ui.label(tl!("Size"));
-                        ui.add(
-                            egui::DragValue::new(&mut draft.size_pct)
-                                .range(25.0..=400.0)
-                                .speed(1.0)
-                                .suffix(" %"),
-                        );
-                        ui.end_row();
-                        ui.label(tl!("Colour"));
-                        ui.horizontal(|ui| {
-                            ui.add(
-                                egui::TextEdit::singleline(&mut draft.color)
-                                    .hint_text(tl!("Same as text"))
-                                    .desired_width(110.0),
-                            );
-                            if draft.color_value().is_none() && !draft.color.trim().is_empty() {
-                                ui.label(RichText::new(tl!("Use #RRGGBB")).small().weak());
-                            }
-                        });
-                        ui.end_row();
-                        ui.label(tl!("Text starts at"));
-                        ui.horizontal(|ui| unit_field(ui, &mut draft.margin_left, unit, false));
-                        ui.end_row();
-                        ui.label(tl!("Marker position"));
-                        ui.horizontal(|ui| unit_field(ui, &mut draft.indent, unit, true));
-                        ui.end_row();
-                    });
+                let size_lbl = tl!("Size");
+                let color_lbl = tl!("Colour");
+                let start_lbl = tl!("Text starts at");
+                let marker_lbl = tl!("Marker position");
+                let form =
+                    crate::dialog::Form::new(ui, &[size_lbl, color_lbl, start_lbl, marker_lbl]);
+                form.row(ui, size_lbl, |ui, _| {
+                    ui.add(
+                        egui::DragValue::new(&mut draft.size_pct)
+                            .range(25.0..=400.0)
+                            .speed(1.0)
+                            .suffix(" %"),
+                    );
+                });
+                form.row(ui, color_lbl, |ui, _| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut draft.color)
+                            .hint_text(tl!("Same as text"))
+                            .desired_width(110.0),
+                    );
+                    if draft.color_value().is_none() && !draft.color.trim().is_empty() {
+                        ui.label(RichText::new(tl!("Use #RRGGBB")).small().weak());
+                    }
+                });
+                form.row(ui, start_lbl, |ui, _| {
+                    unit_field(ui, &mut draft.margin_left, unit, false);
+                });
+                form.row(ui, marker_lbl, |ui, _| {
+                    unit_field(ui, &mut draft.indent, unit, true);
+                });
                 ui.add_space(coursecraft_render::SPACE_SM);
                 ui.label(RichText::new(tl!("Preview")).small().weak());
                 let (rect, _) =

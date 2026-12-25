@@ -1872,10 +1872,12 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
         .default_size(egui::vec2(tab_width, 560.0))
         .show_with_footer(ctx, |dialog| {
             let tabs = dialog.ui();
-            tabs.horizontal_wrapped(|ui| {
-                for tab in CourseSettingsTab::ALL {
-                    ui.selectable_value(&mut editor.ui.course_settings.tab, tab, tab.label());
-                }
+            crate::i18n::column(tabs, |tabs| {
+                tabs.horizontal_wrapped(|ui| {
+                    for tab in CourseSettingsTab::ALL {
+                        ui.selectable_value(&mut editor.ui.course_settings.tab, tab, tab.label());
+                    }
+                });
             });
             tabs.add_space(coursecraft_render::SPACE_SM);
             if editor.ui.course_settings.tab == CourseSettingsTab::Labels {

@@ -4461,10 +4461,8 @@
 	is not	não é
 	it uses a slide master of its own	usa um slide mestre próprio
 	large text	texto grande
-	min	min
 	mm:ss	mm:ss
 	normal text	texto normal
-	per file	por arquivo
 	restricted	restrita
 	slides	slides
 	solid	sólida
@@ -4513,7 +4511,9 @@
 	{n} comments. Activate to cycle through them.	{n} comentários. Ative para percorrer um por um.
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/s
+	{n} min	{n} min
 	{n} of {total}	{n} de {total}
+	{n} per file	{n} por arquivo
 	{n} slides selected	{n} slides selecionados
 	{n} triggers on this layer need attention	{n} gatilhos nesta camada precisam de atenção
 	{n} triggers on this slide need attention	{n} gatilhos neste slide precisam de atenção

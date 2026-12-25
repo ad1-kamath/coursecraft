@@ -572,7 +572,9 @@ pub fn show_floating(editor: &mut Editor, ctx: &egui::Context) {
             // The body scrolls; the window must not grow with it past the screen.
             .max_height((ctx.content_rect().height() - 120.0).max(240.0))
             .resizable(true)
-            .show(ctx, |ui| body(editor, ui, panel));
+            .show(ctx, |ui| {
+                crate::i18n::column(ui, |ui| body(editor, ui, panel)).inner
+            });
         if !open {
             editor.ui.panels.floating.retain(|p| *p != panel);
         }

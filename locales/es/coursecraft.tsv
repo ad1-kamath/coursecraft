@@ -4461,10 +4461,8 @@
 	is not	no es
 	it uses a slide master of its own	usa un patrón de diapositivas propio
 	large text	texto grande
-	min	min
 	mm:ss	mm:ss
 	normal text	texto normal
-	per file	por archivo
 	restricted	restringida
 	slides	diapositivas
 	solid	sólido
@@ -4513,7 +4511,9 @@
 	{n} comments. Activate to cycle through them.	{n} comentarios. Actívelo para pasar de uno a otro.
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/s
+	{n} min	{n} min
 	{n} of {total}	{n} de {total}
+	{n} per file	{n} por archivo
 	{n} slides selected	{n} diapositivas seleccionadas
 	{n} triggers on this layer need attention	{n} activadores de esta capa requieren atención
 	{n} triggers on this slide need attention	{n} activadores de esta diapositiva requieren atención

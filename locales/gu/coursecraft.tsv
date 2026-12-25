@@ -4461,10 +4461,8 @@
 	is not	ન હોય
 	it uses a slide master of its own	તે પોતાનો સ્લાઇડ માસ્ટર વાપરે છે
 	large text	મોટું લખાણ
-	min	મિનિટ
 	mm:ss	mm:ss
 	normal text	સામાન્ય લખાણ
-	per file	ફાઇલ દીઠ
 	restricted	પ્રતિબંધિત
 	slides	સ્લાઇડ
 	solid	સળંગ
@@ -4513,7 +4511,9 @@
 	{n} comments. Activate to cycle through them.	{n} ટિપ્પણીઓ. વારાફરતી જોવા માટે એક્ટિવેટ કરો.
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/s
+	{n} min	{n} મિનિટ
 	{n} of {total}	{total}માંથી {n}
+	{n} per file	{n} ફાઇલ દીઠ
 	{n} slides selected	{n} સ્લાઇડ પસંદ કરી
 	{n} triggers on this layer need attention	આ લેયર પરના {n} ટ્રિગર પર ધ્યાન આપવું પડશે
 	{n} triggers on this slide need attention	આ સ્લાઇડ પરના {n} ટ્રિગર પર ધ્યાન આપવું પડશે

@@ -105,10 +105,14 @@ let title = tl!("Preferences");
   on every theme so egui mirrors menus, submenus, popups, combo boxes, checkboxes, scroll bars,
   and window title bars). `dock.rs` sets `DockStyle::right_to_left` and mirrors horizontal dock
   splits for display while unmirroring resize/move actions back onto the canonical saved layout.
-  Shared helpers in `i18n.rs` (`row_layout`, `trailing_layout`, `start_align`, `text_edit_align`,
-  `dir_sep`, `mirror_breadcrumbs`, `mirror_icon`) mirror the ribbon tab strip and groups, document
-  tabs, status bar, File page, dialogs, form label columns, and directional interface icons
-  (back/next, collapse/expand, undo/redo, indent/outdent). The timeline, ruler, slide canvas,
+  Shared helpers in `i18n.rs` (`column_layout`, `column`, `row_layout`, `trailing_layout`,
+  `start_align`, `start_align2`, `start_x`, `end_x`, `text_edit_align`, `dir_sep`,
+  `mirror_breadcrumbs`, `mirror_icon`) mirror the ribbon tab strip and groups, document tabs,
+  panel bodies (Properties rows and section arrows, Triggers headers and rows, Slide Layers,
+  Slides, Question banks), dialog bodies and footers, the status bar, File/Start page, and
+  directional interface icons (back/next, collapse/expand, undo/redo, indent/outdent). Number
+  fields with localized units (`{n} min`, `{n} per file`, `{n} s`) format the number and unit
+  as one message so spacing and order hold in every language. The timeline, ruler, slide canvas,
   media transport, alignment icons, and brand marks stay left-to-right.
 - **Text direction & epaint limits:** The patched `epaint` fork shapes Arabic and Urdu with
   `harfrust`, reorders mixed lines via `unicode_bidi` (keeping `"SCORM 1.2"`, numbers, and `ltr()`
@@ -116,9 +120,11 @@ let title = tl!("Preferences");
   rows, and steps the caret leftward through logical RTL characters. Known limits: `egui::TextEdit`
   uses `TextDirection::Auto` rather than inheriting `Style::right_to_left` (so neutral or
   ASCII-leading input in an RTL UI keeps an LTR base direction unless isolated); `egui::Grid`
-  inside `Layout::top_down(Align::Max)` can panic on `NaN` width in `ui.horizontal` (dialogs keep
-  `top_down(Align::Min)` around grids); and `ScrollArea::horizontal` with `Layout::right_to_left`
-  piles children at `x = 0` (the ribbon reverses groups and prepends leading space instead).
+  asserts finite `initial_available.min.x` inside `Layout::right_to_left` (two-column forms use
+  `dialog::Form` instead); `ScrollArea::horizontal` with `Layout::right_to_left` piles children
+  at `x = 0` (the ribbon reverses groups and prepends leading space instead); and `egui::Checkbox`
+  places its box and label 7 px closer to the outer edge in `chrome_direction() == RightToLeft`
+  than in LTR.
 - **Other scripts**: Indian scripts and Cyrillic are covered by the bundled Google Sans fallback
   font behind Inter. Japanese, Chinese and Korean load installed system fonts lazily on desktop
   (`install_ui_locale_font`), and dedicated preview fonts (`install_ui_picker_fonts`) load when

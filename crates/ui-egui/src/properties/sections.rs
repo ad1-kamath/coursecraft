@@ -125,12 +125,20 @@ pub(crate) fn begin_section(state: &mut PanelsState, ui: &mut Ui, section: Secti
     if response.hovered() {
         ui.painter().rect_filled(rect, 4.0, p.hover);
     }
+    let rtl = crate::i18n::is_rtl();
     let icon = if collapsed {
-        coursecraft_render::Icon::CaretRight
+        crate::i18n::mirror_icon(coursecraft_render::Icon::CaretRight)
     } else {
         coursecraft_render::Icon::CaretDown
     };
-    let icon_rect = Rect::from_min_size(rect.min, vec2(16.0, rect.height()));
+    let icon_rect = if rtl {
+        Rect::from_min_size(
+            egui::pos2(rect.max.x - 16.0, rect.min.y),
+            vec2(16.0, rect.height()),
+        )
+    } else {
+        Rect::from_min_size(rect.min, vec2(16.0, rect.height()))
+    };
     ui.painter().text(
         icon_rect.center(),
         egui::Align2::CENTER_CENTER,
@@ -145,10 +153,12 @@ pub(crate) fn begin_section(state: &mut PanelsState, ui: &mut Ui, section: Secti
         (rect.width() - 20.0).max(10.0),
         egui::TextStyle::Body,
     );
-    let text_pos = egui::pos2(
-        icon_rect.max.x + 4.0,
-        rect.center().y - galley.size().y / 2.0,
-    );
+    let text_x = if rtl {
+        icon_rect.min.x - 4.0 - galley.size().x
+    } else {
+        icon_rect.max.x + 4.0
+    };
+    let text_pos = egui::pos2(text_x, rect.center().y - galley.size().y / 2.0);
     ui.painter().galley(text_pos, galley, p.text_secondary);
     let tip = if collapsed {
         crate::tl!("Expand section")

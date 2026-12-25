@@ -298,7 +298,11 @@ impl DialogUi<'_> {
                 if fixed_width {
                     ui.set_min_width(ui.available_width());
                 }
-                add_body(ui)
+                if crate::i18n::is_rtl() {
+                    crate::i18n::column(ui, add_body).inner
+                } else {
+                    add_body(ui)
+                }
             })
             .inner
     }
@@ -312,13 +316,20 @@ impl DialogUi<'_> {
         let height = (self.max_body_height - above).max(60.0);
         self.ui
             .scope(|ui| {
+                if crate::i18n::is_rtl() {
+                    ui.spacing_mut().scroll.floating = false;
+                }
                 if ui.available_height() > height {
                     ui.set_max_height(height);
                 }
                 if fixed_width {
                     ui.set_min_width(ui.available_width());
                 }
-                add_body(ui)
+                if crate::i18n::is_rtl() {
+                    crate::i18n::column(ui, add_body).inner
+                } else {
+                    add_body(ui)
+                }
             })
             .inner
     }
@@ -329,7 +340,11 @@ impl DialogUi<'_> {
         let top = self.ui.cursor().min.y;
         self.ui.add_space(coursecraft_render::SPACE_SM);
         self.ui.separator();
-        let result = add_footer(self.ui);
+        let result = if crate::i18n::is_rtl() {
+            crate::i18n::column(self.ui, add_footer).inner
+        } else {
+            add_footer(self.ui)
+        };
         let height = (self.ui.min_rect().max.y - top).max(0.0);
         let window_id = self.window_id;
         self.ui

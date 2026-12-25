@@ -7,8 +7,8 @@ use coursecraft_course::{
     Course, Layer, LayerPresentation, ObjectKind, RevisitMode, SeekMode, Slide,
 };
 use egui::{
-    Align2, Color32, CornerRadius, CursorIcon, FontFamily, FontId, Key, Modifiers, Rect, RichText,
-    Sense, Stroke, TextEdit, Ui, pos2, vec2,
+    Color32, CornerRadius, CursorIcon, FontFamily, FontId, Key, Modifiers, Rect, RichText, Sense,
+    Stroke, TextEdit, Ui, pos2, vec2,
 };
 use serde_json::{Map, Value as Json};
 use std::collections::{BTreeSet, HashMap};
@@ -674,7 +674,7 @@ pub fn show_layers_panel(
         let mut rows_ui = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(rows_rect)
-                .layout(egui::Layout::top_down(egui::Align::Min)),
+                .layout(crate::i18n::column_layout()),
         );
         rows_ui.set_clip_rect(rows_rect.intersect(ui.clip_rect()));
         egui::ScrollArea::vertical()
@@ -721,7 +721,7 @@ pub fn show_layers_panel(
     let mut footer_ui = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(footer_rect)
-            .layout(egui::Layout::top_down(egui::Align::Min)),
+            .layout(crate::i18n::column_layout()),
     );
     footer_ui.set_clip_rect(footer_rect.intersect(ui.clip_rect()));
     show_footer(
@@ -736,9 +736,15 @@ pub fn show_layers_panel(
 
 fn painter_header(ui: &Ui, rect: Rect, p: &coursecraft_render::Palette) {
     let painter = ui.painter_at(rect);
+    let rtl = crate::i18n::is_rtl();
+    let x = if rtl {
+        rect.right() - 8.0
+    } else {
+        rect.left() + 8.0
+    };
     painter.text(
-        pos2(rect.left() + 8.0, rect.center().y),
-        Align2::LEFT_CENTER,
+        pos2(x, rect.center().y),
+        crate::i18n::start_align2(egui::Align::Center),
         crate::tl!("Slide Layers"),
         FontId::new(
             coursecraft_render::SIZE_CAPTION,
@@ -794,9 +800,15 @@ fn show_base_row(
     } else if response.hovered() {
         painter.rect_filled(rect, CornerRadius::ZERO, p.hover);
     }
+    let rtl = crate::i18n::is_rtl();
+    let base_x = if rtl {
+        rect.right() - 8.0
+    } else {
+        rect.left() + 8.0
+    };
     painter.text(
-        pos2(rect.left() + 8.0, rect.center().y),
-        Align2::LEFT_CENTER,
+        pos2(base_x, rect.center().y),
+        crate::i18n::start_align2(egui::Align::Center),
         crate::tl!("Base layer"),
         FontId::proportional(coursecraft_render::SIZE_BODY),
         if selected || response.hovered() {
@@ -936,6 +948,31 @@ fn handle_layer_row_eye_or_gear(
     }
 }
 
+fn layer_row_rects(row_rect: Rect, rtl: bool) -> (Rect, Rect, Rect) {
+    let icon_sz = vec2(26.0, 26.0);
+    if rtl {
+        let eye =
+            Rect::from_center_size(pos2(row_rect.right() - 15.0, row_rect.center().y), icon_sz);
+        let gear =
+            Rect::from_center_size(pos2(row_rect.left() + 15.0, row_rect.center().y), icon_sz);
+        let name = Rect::from_min_max(
+            pos2(gear.right() + 4.0, row_rect.top()),
+            pos2(eye.left() - 4.0, row_rect.bottom()),
+        );
+        (eye, gear, name)
+    } else {
+        let eye =
+            Rect::from_center_size(pos2(row_rect.left() + 15.0, row_rect.center().y), icon_sz);
+        let gear =
+            Rect::from_center_size(pos2(row_rect.right() - 15.0, row_rect.center().y), icon_sz);
+        let name = Rect::from_min_max(
+            pos2(eye.right() + 4.0, row_rect.top()),
+            pos2(gear.left() - 4.0, row_rect.bottom()),
+        );
+        (eye, gear, name)
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn show_layer_row(
     editor: &mut Editor,
@@ -988,18 +1025,8 @@ fn show_layer_row(
         return;
     }
 
-    let eye_rect = Rect::from_center_size(
-        pos2(row_rect.left() + 15.0, row_rect.center().y),
-        vec2(26.0, 26.0),
-    );
-    let gear_rect = Rect::from_center_size(
-        pos2(row_rect.right() - 15.0, row_rect.center().y),
-        vec2(26.0, 26.0),
-    );
-    let name_rect = Rect::from_min_max(
-        pos2(eye_rect.right() + 4.0, row_rect.top()),
-        pos2(gear_rect.left() - 4.0, row_rect.bottom()),
-    );
+    let rtl = crate::i18n::is_rtl();
+    let (eye_rect, gear_rect, name_rect) = layer_row_rects(row_rect, rtl);
     let name_color = if selected { p.text } else { p.text_secondary };
     let mut name_job = egui::text::LayoutJob::simple_singleline(
         layer_name.to_owned(),
@@ -1009,11 +1036,13 @@ fn show_layer_row(
     name_job.wrap = egui::text::TextWrapping::truncate_at_width(name_rect.width().max(0.0));
     let name_galley = painter.layout_job(name_job);
     let name_elided = name_galley.elided;
+    let name_x = if rtl {
+        name_rect.right() - name_galley.size().x
+    } else {
+        name_rect.left()
+    };
     let painted_name_rect = Rect::from_min_size(
-        pos2(
-            name_rect.left(),
-            name_rect.center().y - name_galley.size().y * 0.5,
-        ),
+        pos2(name_x, name_rect.center().y - name_galley.size().y * 0.5),
         name_galley.size(),
     );
     painter.galley(painted_name_rect.min, name_galley, name_color);
@@ -1216,7 +1245,7 @@ fn show_rename_editor(
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(edit_rect)
-            .layout(egui::Layout::top_down(egui::Align::Min)),
+            .layout(crate::i18n::column_layout()),
     );
     let mut output = TextEdit::singleline(&mut buffer)
         .id(edit_id)
@@ -1474,6 +1503,10 @@ fn show_footer(
     let draw_row = |editor: &mut Editor,
                     footer: &mut Ui,
                     actions: &mut Vec<(&'static str, Json)>| {
+        if crate::i18n::is_rtl() {
+            footer.spacing_mut().item_spacing.x = 0.0;
+            footer.add_space(4.0);
+        }
         footer.spacing_mut().item_spacing.x = item_gap;
 
         let mut add = crate::quiet_button(footer, add_label, crate::QuietTone::Accent, true);
@@ -1567,7 +1600,7 @@ fn show_footer(
         }
 
         if !two_rows {
-            footer.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            footer.with_layout(crate::i18n::trailing_layout(), |ui| {
                 ui.add_space(coursecraft_render::SPACE_MD);
                 let dim = ui.checkbox(&mut editor.ui.layers.dim_other_layers, crate::tl!("Dim"));
                 editor.ui.layers.dim_rect = Some(dim.rect);
@@ -1577,7 +1610,7 @@ fn show_footer(
     };
 
     if two_rows {
-        ui.vertical(|ui| {
+        crate::i18n::column(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             ui.horizontal(|ui| {
                 draw_row(editor, ui, actions);
@@ -1597,7 +1630,7 @@ fn show_footer(
         let mut footer = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(ui.available_rect_before_wrap())
-                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                .layout(crate::i18n::row_layout()),
         );
         draw_row(editor, &mut footer, actions);
     }

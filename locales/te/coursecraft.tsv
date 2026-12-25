@@ -4461,10 +4461,8 @@
 	is not	కాదు
 	it uses a slide master of its own	అది సొంత స్లైడ్ మాస్టర్ వాడుతుంది
 	large text	పెద్ద టెక్స్ట్
-	min	ని
 	mm:ss	mm:ss
 	normal text	సాధారణ టెక్స్ట్
-	per file	ఫైల్‌కు
 	restricted	పరిమితం
 	slides	స్లైడ్‌లు
 	solid	సాలిడ్
@@ -4513,7 +4511,9 @@
 	{n} comments. Activate to cycle through them.	{n} కామెంట్‌లు. ఒక్కొక్కటి చూడటానికి యాక్టివేట్ చేయండి.
 	{n} kHz	{n} kHz
 	{n} kbit/s	{n} kbit/s
+	{n} min	{n} ని
 	{n} of {total}	{total}లో {n}
+	{n} per file	{n} ఫైల్‌కు
 	{n} slides selected	{n} స్లైడ్‌లు ఎంచుకున్నారు
 	{n} triggers on this layer need attention	ఈ లేయర్‌లోని {n} ట్రిగ్గర్‌లు చూడాలి
 	{n} triggers on this slide need attention	ఈ స్లైడ్‌లోని {n} ట్రిగ్గర్‌లు చూడాలి

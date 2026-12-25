@@ -199,7 +199,7 @@ fn span_line_rects(
 /// wrapping cleanly across lines, painting clickable value spans with
 /// `accent` / `danger` + underline, and keeping every wrapped fragment of a
 /// clickable span interactive.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::cognitive_complexity)]
 pub(crate) fn render_trigger_description(
     ui: &mut Ui,
     triggers_state: &mut TriggersState,
@@ -225,8 +225,14 @@ pub(crate) fn render_trigger_description(
         ui.visuals().strong_text_color()
     };
 
+    let rtl = crate::i18n::is_rtl();
     let mut job = LayoutJob {
         wrap: TextWrapping::wrap_at_width(text_max_w.max(40.0)),
+        halign: if rtl {
+            egui::Align::Max
+        } else {
+            egui::Align::Min
+        },
         ..Default::default()
     };
     let mut byte_cursor = 0usize;
@@ -287,11 +293,22 @@ pub(crate) fn render_trigger_description(
     let galley = ui.fonts_mut(|f| f.layout_job(job));
     let desired_size = egui::vec2(galley.size().x.min(text_max_w), galley.size().y);
     let (galley_rect, _) = ui.allocate_exact_size(desired_size, Sense::hover());
+    // When `halign == Align::Max`, egui lays out rows left of `origin.x`
+    // (`galley.rect.min.x < 0`, `galley.rect.max.x == 0`), so anchor at `max.x`.
+    let galley_origin = if rtl {
+        Pos2::new(galley_rect.max.x, galley_rect.min.y)
+    } else {
+        galley_rect.min
+    };
     ui.painter()
-        .galley(galley_rect.min, galley.clone(), base_color);
+        .galley(galley_origin, galley.clone(), base_color);
 
     let no_mod_keys = ui.input(|i| !i.modifiers.shift && !i.modifiers.command);
-    let clip_right = galley_rect.min.x + text_max_w;
+    let clip_right = if rtl {
+        galley_rect.max.x
+    } else {
+        galley_rect.min.x + text_max_w
+    };
     let base_row_h = ui.fonts_mut(|f| f.row_height(&font_id));
 
     for span in &spans {
@@ -309,7 +326,7 @@ pub(crate) fn render_trigger_description(
         };
         let rects = span_line_rects(
             &galley,
-            galley_rect.min,
+            galley_origin,
             ui.clip_rect(),
             clip_right,
             span.char_range.start,
@@ -320,7 +337,7 @@ pub(crate) fn render_trigger_description(
         let ppp = ui.ctx().pixels_per_point();
         for rect in &rects {
             if let Some(placed) = galley.rows.iter().find(|r| {
-                let rr = r.rect().translate(galley_rect.min.to_vec2());
+                let rr = r.rect().translate(galley_origin.to_vec2());
                 rect.center().y >= rr.min.y - 0.5 && rect.center().y <= rr.max.y + 0.5
             }) && let Some(glyph) = placed
                 .row
@@ -329,7 +346,7 @@ pub(crate) fn render_trigger_description(
                 .find(|g| g.font_face_align == egui::epaint::text::FallbackAlign::Baseline)
                 .or_else(|| placed.row.glyphs.first())
             {
-                let baseline_y = galley_rect.min.y + placed.pos.y + glyph.pos.y;
+                let baseline_y = galley_origin.y + placed.pos.y + glyph.pos.y;
                 let mut y = baseline_y + (base_row_h - glyph.font_ascent).max(2.0);
                 // Match epaint's `Stroke::round_center_to_pixel` (half-pixel center at 1px).
                 y = ((y * ppp).floor() + 0.5) / ppp;
