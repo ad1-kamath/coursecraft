@@ -123,12 +123,8 @@ fn rel0190_f5_table_valign_applies_to_range_and_returns_to_top() {
         VAlign::Middle,
         "owner (0,0) is Middle"
     );
-    for c in 0..2 {
-        assert_eq!(
-            rows[1].cells[c].valign,
-            VAlign::Middle,
-            "cell (1,{c}) is Middle"
-        );
+    for (c, cell) in rows[1].cells[..2].iter().enumerate() {
+        assert_eq!(cell.valign, VAlign::Middle, "cell (1,{c}) is Middle");
     }
     assert_eq!(rows[0].cells[1].valign, VAlign::Top, "cell (0,2) untouched");
     let _ = h.scroll_right_panel_to("Vertical align");
@@ -143,12 +139,8 @@ fn rel0190_f5_table_valign_applies_to_range_and_returns_to_top() {
         VAlign::Top,
         "owner (0,0) back to Top"
     );
-    for c in 0..2 {
-        assert_eq!(
-            rows[1].cells[c].valign,
-            VAlign::Top,
-            "cell (1,{c}) back to Top"
-        );
+    for (c, cell) in rows[1].cells[..2].iter().enumerate() {
+        assert_eq!(cell.valign, VAlign::Top, "cell (1,{c}) back to Top");
     }
 }
 
