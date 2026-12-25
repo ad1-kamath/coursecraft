@@ -40,4 +40,6 @@ PLIST
 # An ad-hoc signature: not a verified developer, but Apple Silicon won't run a bundle without one.
 codesign --force --deep --sign - "$app"
 ln -s /Applications "$work/Applications"
-hdiutil create -quiet -size 200m -volname CourseCraft -srcfolder "$work" -ov -format UDZO "$out/coursecraft-$version-macos-$arch.dmg"
+# Room for the app plus the file system's own needs: a fixed size fails once the app outgrows it.
+size=$(($(du -sm "$app" | cut -f1) * 5 / 4 + 50))
+hdiutil create -size "${size}m" -volname CourseCraft -srcfolder "$work" -ov -format UDZO "$out/coursecraft-$version-macos-$arch.dmg"

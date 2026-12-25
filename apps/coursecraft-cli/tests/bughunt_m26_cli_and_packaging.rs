@@ -517,7 +517,10 @@ fn release_workflow_builds_intel_macos_dmg_and_sizes_image() {
     ));
 
     assert!(mac.contains("${4:-$(uname -m)}"));
-    assert!(mac.contains("-size 200m"));
+    // The image is sized from the app: left out, hdiutil can pick one too small, and a fixed
+    // size fails once the app outgrows it.
+    assert!(mac.contains(r#"du -sm "$app""#));
+    assert!(mac.contains(r#"-size "${size}m""#));
 
     let download_line = readme
         .lines()
