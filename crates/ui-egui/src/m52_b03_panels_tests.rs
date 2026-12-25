@@ -79,7 +79,7 @@ fn m52_b03_question_prompt_preserved_when_switching_slides() {
     let mut h = TestHarness::new(question_and_states_course());
     h.editor.ui.properties_tab = PropertiesTab::Slide;
     h.editor.selection.slide = "s1".to_owned();
-    h.frame(vec![]);
+    h.show_question_panel();
 
     assert_eq!(h.editor.ui.question.last_synced_slide, "s1");
     h.editor.ui.question.prompt = "Edited prompt before slide switch".to_owned();
@@ -136,7 +136,7 @@ fn m52_b03_dock_tab_switch_flushes_dirty_notes_and_question() {
     let mut h = TestHarness::new(question_and_states_course());
     h.editor.ui.properties_tab = PropertiesTab::Slide;
     h.editor.selection.slide = "s1".to_owned();
-    h.frame(vec![]);
+    h.show_question_panel();
 
     h.editor.ui.properties.slide_notes = "Buffered notes before dock switch".to_owned();
     h.editor.ui.question.prompt = "Buffered prompt before dock switch".to_owned();

@@ -5,6 +5,7 @@ mod a11y;
 mod colour_picker;
 mod course;
 mod inputs;
+pub(crate) mod layer;
 pub(crate) mod media;
 mod sections;
 pub(crate) mod size;
@@ -105,12 +106,18 @@ fn properties_tabs(editor: &mut crate::Editor, ui: &mut Ui) {
     let available = (ui.available_width() - collapse_reserve).max(96.0);
     let body = egui::TextStyle::Button.resolve(ui.style());
     let caption = FontId::new(coursecraft_render::SIZE_CAPTION, body.family.clone());
+    // While a layer is being edited, the Slide tab holds the layer's settings.
+    let layer_shown = layer::shown(editor);
+    let tab_label = |tab: PropertiesTab| match tab {
+        PropertiesTab::Slide if layer_shown => tl!("Layer"),
+        _ => tl!(tab.name()),
+    };
     let widths = |font: &FontId| -> Vec<f32> {
         PropertiesTab::ALL
             .iter()
             .map(|tab| {
                 ui.painter()
-                    .layout_no_wrap(tl!(tab.name()).to_owned(), font.clone(), Color32::WHITE)
+                    .layout_no_wrap(tab_label(*tab).to_owned(), font.clone(), Color32::WHITE)
                     .size()
                     .x
                     + 2.0 * padding
@@ -145,7 +152,7 @@ fn properties_tabs(editor: &mut crate::Editor, ui: &mut Ui) {
                     ui.spacing_mut().button_padding.x = padding;
                     for (tab, width) in PropertiesTab::ALL.into_iter().zip(natural) {
                         let active = editor.ui.properties_tab == tab;
-                        let name = tl!(tab.name());
+                        let name = tab_label(tab);
                         let text = RichText::new(name).font(font.clone());
                         let resp = ui
                             .add_sized(
@@ -4531,7 +4538,7 @@ fn show_object_tab(
             Section::ObjectQuestion,
             false,
             |editor, ui, _| {
-                crate::question::show_question_section(editor, ui, actions_to_run);
+                crate::question::show_question_link(editor, ui);
             },
         );
     }

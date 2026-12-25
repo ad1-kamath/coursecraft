@@ -117,8 +117,14 @@ fn draw_spacing_guides(
 }
 
 pub(super) fn show_layer_bar(editor: &mut Editor, ui: &mut Ui) {
-    // A master has no layers, so there is nothing to switch between or add.
-    if editor.ui.master_view {
+    // Without layers there is nothing to switch between: the first one is added from the
+    // Slide Layers panel or the Insert tab. A master never has any.
+    let has_layers = editor
+        .session
+        .course
+        .slide(&editor.selection.slide)
+        .is_some_and(|slide| !slide.layers.is_empty());
+    if editor.ui.master_view || !has_layers {
         return;
     }
     let p = coursecraft_render::palette(ui.ctx());

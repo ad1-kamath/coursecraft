@@ -406,12 +406,22 @@ impl TestHarness {
         self.find_text_last(&text)
     }
 
-    /// Close Triggers so the Properties panel and the panels beside it take
+    /// Dock the panels and bring the right column's Question panel forward: the narrow
+    /// layout of the question editor. With docking off it is the wide bottom tab.
+    pub fn show_question_panel(&mut self) {
+        self.editor.ui.dock.enabled = true;
+        crate::dock::reveal(&mut self.editor, crate::dock::Panel::Question);
+        for _ in 0..3 {
+            self.idle_frame();
+        }
+    }
+
+    /// Close Slide Layers so the Properties panel and the panels beside it take
     /// the whole right column. Only for tests of editing behaviour that do not depend
     /// on how much of a panel is in view; layout and reachability tests use the
     /// default layout.
     pub fn inspectors_take_the_right_column(&mut self) {
-        crate::dock::set_open(&mut self.editor, crate::dock::Panel::Triggers, false);
+        crate::dock::set_open(&mut self.editor, crate::dock::Panel::Layers, false);
     }
 
     /// Widen the right column to what the old bottom group had: the window less the
@@ -419,7 +429,7 @@ impl TestHarness {
     /// tables tuned to a wide panel; the default layout is tested without it.
     ///
     /// The split path is hard-coded to the default layout (root, then the centre/right
-    /// split; the right column holds Properties over Triggers). A change of the default
+    /// split; the right column holds its tabs over Slide Layers). A change of the default
     /// layout's shape must update it.
     pub fn widen_right_column(&mut self) {
         let width = (self.screen_rect.width() - 800.0).max(320.0);
@@ -693,17 +703,16 @@ impl TestHarness {
         self.idle_frame();
     }
 
-    /// Scroll the right column (the Properties panel) down until `label` is drawn inside it,
+    /// Scroll the right column (Properties, or Question when it is in front) down until `label` is drawn inside it,
     /// clear of its edges, and return where. The panel stacks its sections in a fixed order,
     /// so a row further down needs scrolling to before a test can click it. `None` when the
     /// end of the panel is reached without finding it.
     pub fn scroll_right_panel_to(&mut self, label: &str) -> Option<Pos2> {
         // Docked, the Properties panel shares the column with the panels below it.
-        let panel = self
-            .editor
-            .ui
-            .dock
-            .rect(crate::dock::Panel::Properties)
+        let dock = &self.editor.ui.dock;
+        let panel = dock
+            .rect(crate::dock::Panel::Question)
+            .or_else(|| dock.rect(crate::dock::Panel::Properties))
             .filter(|_| self.editor.ui.dock.enabled)
             .unwrap_or_else(|| self.right_panel_rect());
         let clear = |p: Pos2| p.y > panel.top() + 30.0 && p.y < panel.bottom() - 40.0;

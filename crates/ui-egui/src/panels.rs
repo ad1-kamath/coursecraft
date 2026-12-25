@@ -1,10 +1,10 @@
 //! What a ribbon group's ↘ launcher opens (`docs/ui/panels.md`).
 //!
 //! Every dock panel belongs to a [`Family`]. The Properties panel holds every
-//! setting of the selection, in [`Section`]s of its four tabs; a launcher opens
-//! it at one section. It also opens by itself when the author starts work that
-//! needs it (editing text opens Properties › Object › Text), so the controls are
-//! there without a click. The Tools panels (Grid and Guides, AI) have sections
+//! setting of the selection, in [`Section`]s of its tabs; a launcher opens
+//! it at one section. Work that needs it turns it to the right section by itself
+//! (editing text shows Properties › Object › Text), but never takes the author out
+//! of another tab of the column. The Tools panels (Grid and Guides, AI) have sections
 //! too. With docking off, a launcher opens a Tools panel as a floating window;
 //! the work in hand does not, since it would cover the canvas.
 
@@ -15,8 +15,8 @@ use crate::properties::{PropertiesTab, SectionPrefs};
 /// The kinds of panel, in View › Panels order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {
-    /// Where the course is built: slides, canvas, the timeline and the bottom
-    /// tabs beside it (states, triggers, variables, question).
+    /// Where the course is built: slides, canvas, the bottom tabs (timeline,
+    /// states, notes), triggers, question, variables and layers.
     Workspace,
     /// The selection's settings: the Properties panel (Object, Animations,
     /// Slide, Course).
@@ -424,24 +424,40 @@ pub fn open_at(editor: &mut Editor, panel: Panel, section: Option<Section>) {
 }
 
 /// Reveal `panel` at `section` for the work in hand (rule 10): as [`open_at`],
-/// but the section's More… keeps the state the author left it in.
+/// but the section's More… keeps the state the author left it in, and a Properties
+/// panel behind another tab (Triggers, Question, Comments) turns to the section
+/// without coming forward: the ribbon holds the text controls too.
 fn open_for_work(editor: &mut Editor, panel: Panel, section: Option<Section>) {
     reveal_at(editor, panel, section, false);
 }
 
-fn reveal_at(editor: &mut Editor, panel: Panel, section: Option<Section>, open_more: bool) {
+fn reveal_at(editor: &mut Editor, panel: Panel, section: Option<Section>, launched: bool) {
+    let stays_behind = !launched
+        && panel == Panel::Properties
+        && editor.ui.dock.enabled
+        && crate::dock::is_open(editor, panel)
+        && !crate::dock::is_visible(editor, panel);
     if panel == Panel::Properties
         && let Some(section) = section
     {
         if let Some(tab) = section.tab() {
             editor.ui.properties_tab = tab;
-            // A launcher explicitly asked for this tab: Properties comes forward.
-            editor.ui.dock.reveal_inspector_requested = true;
+            if stays_behind {
+                editor.ui.dock.shown_inspector = tab;
+            } else {
+                // A launcher explicitly asked for this tab: Properties comes forward.
+                editor.ui.dock.reveal_inspector_requested = true;
+            }
+            // The slide's own settings are those of its base layer.
+            if tab == PropertiesTab::Slide && crate::properties::layer::shown(editor) {
+                editor.selection.layer = None;
+                editor.selection.repair(&editor.session.course);
+            }
         }
         // Reveal the section: expanded, its More… open (launchers only), a hint if it
         // does not apply. Only a section drawn in a Properties tab can leave a hint there.
         editor.ui.panels.sections.set_collapsed(section, false);
-        if open_more {
+        if launched {
             editor.ui.panels.sections.set_more_open(section, true);
         }
         editor.ui.panels.hint = section.tab().map(|_| section);
@@ -456,7 +472,9 @@ fn reveal_at(editor: &mut Editor, panel: Panel, section: Option<Section>, open_m
     }
     editor.ui.panels.focus = section.filter(|s| s.panel() == panel);
     editor.ui.panels.focus_tries = 0;
-    if editor.ui.dock.enabled {
+    if stays_behind {
+        // The author's tab stays in front.
+    } else if editor.ui.dock.enabled {
         crate::dock::reveal(editor, panel);
     } else if panel == Panel::Properties {
         // The fixed right inspector draws Properties: a collapsed right edge would hide it.

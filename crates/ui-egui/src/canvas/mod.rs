@@ -66,8 +66,8 @@ use coursecraft_render::{
     DrawItem, Highlight, Hit, PaintClip, SlideTransform, Visual, paint, paint_with_clip,
 };
 use egui::{
-    Align2, Area, Color32, CornerRadius, CursorIcon, FontId, Id, Rect, ScrollArea, Sense, Stroke,
-    StrokeKind, Ui, pos2, vec2,
+    Align2, Color32, CornerRadius, CursorIcon, FontId, Rect, ScrollArea, Sense, Stroke, StrokeKind,
+    Ui, pos2, vec2,
 };
 
 /// Zoom level for the canvas display.
@@ -223,8 +223,8 @@ pub fn canvas_rect(central_rect: Rect) -> Rect {
     )
 }
 
-/// Compute the canvas fit rect. The zoom HUD floats over the canvas corner and
-/// reserves no space, so the slide keeps the same small margin top and bottom.
+/// Compute the canvas fit rect: the slide keeps the same small margin top and
+/// bottom.
 #[must_use]
 pub fn canvas_fit_rect(canvas_rect: Rect) -> Rect {
     let margin_x = 32.0;
@@ -621,7 +621,7 @@ pub(crate) fn missing_images_as_placeholders(
     }
 }
 
-/// Show the layers strip, the central slide canvas, and the floating zoom HUD.
+/// Show the layers strip, and the central slide canvas.
 #[allow(clippy::cognitive_complexity)]
 pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
     ui.spacing_mut().item_spacing.y = 0.0;
@@ -662,13 +662,6 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
         .data(|d| d.get_temp::<Rect>(egui::Id::unique("coursecraft_screen_rect")))
         .unwrap_or_else(|| ui.ctx().content_rect());
     let hud_bounds = viewport_rect.intersect(screen);
-    let zoom_hud_w = 132.0;
-    let zoom_hud_h = 32.0;
-    let zoom_hud_pos = pos2(
-        (hud_bounds.max.x - zoom_hud_w - 8.0).max(hud_bounds.min.x + 4.0),
-        (hud_bounds.max.y - zoom_hud_h - 8.0).max(hud_bounds.min.y + 4.0),
-    );
-    let zoom_hud_rect = Rect::from_min_size(zoom_hud_pos, vec2(zoom_hud_w, zoom_hud_h));
 
     editor.sync_drag_preview(ui.ctx());
     let drag_preview_seq = editor
@@ -1030,7 +1023,6 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                 .intersect(painter.clip_rect()),
         );
         crate::content_region::mark_content_region(ui.ctx(), ui.layer_id(), t.slide_rect());
-        editor.ui.last_zoom_hud_rect = Some(zoom_hud_rect);
         enter_edits_selection(editor, ui);
 
         let scroll_to_object = editor.ui.scroll_to_object.take();
@@ -1125,9 +1117,8 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             .or_else(|| response.interact_pointer_pos());
 
         // A pointer over a menu, popup or window drawn over the canvas is treated
-        // like one over the zoom HUD: it cannot place, draw, crop or click away.
-        let pointer_in_hud = current_pointer.is_some_and(|p| zoom_hud_rect.contains(p))
-            || current_pointer.is_some_and(|p| !crate::widgets::pointer_reaches(ui, p))
+        // like one outside it: it cannot place, draw, crop or click away.
+        let pointer_blocked = current_pointer.is_some_and(|p| !crate::widgets::pointer_reaches(ui, p))
             || current_pointer.is_some_and(|p| {
                 crate::rulers::captures(
                     &editor.session.course.editor,
@@ -1170,7 +1161,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             && !ui.ctx().egui_wants_keyboard_input();
         let middle_down = ui.input(|i| i.pointer.button_down(egui::PointerButton::Middle));
         let pan_active = !eyedropper_owns_input
-            && !pointer_in_hud
+            && !pointer_blocked
             && !was_editing
             && editor.ui.crop_edit.is_none()
             && ((space_held
@@ -1222,9 +1213,9 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             || editor.ui.draw.is_some();
         let was_cropping = editor.ui.crop_edit.is_some();
         if was_cropping {
-            crop_input(editor, ui, &t, current_pointer, canvas_rect, pointer_in_hud);
+            crop_input(editor, ui, &t, current_pointer, canvas_rect, pointer_blocked);
         } else if !eyedropper_owns_input
-            && (!pointer_in_hud || gesture_active)
+            && (!pointer_blocked || gesture_active)
             && !was_editing
             && !pan_active
         {
@@ -1239,7 +1230,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                 process_draw_tool(editor, &t, ui, &response);
             } else if editor.ui.placement_tool.is_some() {
                 ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
-                let press_pos = if pointer_in_hud {
+                let press_pos = if pointer_blocked {
                     None
                 } else {
                     ui.input(|i| {
@@ -1263,10 +1254,10 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                     process_placement_drag(editor, &t, ui);
                 }
             } else if editor.ui.format_painter.is_some() {
-                if !pointer_in_hud && current_pointer.is_some_and(|p| canvas_rect.contains(p)) {
+                if !pointer_blocked && current_pointer.is_some_and(|p| canvas_rect.contains(p)) {
                     ui.ctx().set_cursor_icon(CursorIcon::Copy);
                 }
-                if !pointer_in_hud
+                if !pointer_blocked
                     && pin_under_pointer.is_none()
                     && (response.clicked() || response.drag_stopped())
                     && let Some(pos) = current_pointer
@@ -1282,7 +1273,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                     );
                 }
             } else {
-                if !pointer_in_hud
+                if !pointer_blocked
                     && pin_under_pointer.is_none()
                     && editor.ui.canvas_drag.is_none()
                     && (response.is_pointer_button_down_on() || response.drag_started())
@@ -1304,7 +1295,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                     process_active_drag(editor, &mut owned, &t, ui);
                     drag_items = Some(owned);
                 }
-                if !pointer_in_hud
+                if !pointer_blocked
                     && pin_under_pointer.is_none()
                     && response.clicked()
                     && let Some(pos) = current_pointer
@@ -1697,105 +1688,6 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
     if scroll_offset.x.is_finite() && scroll_offset.y.is_finite() {
         editor.ui.work_area_scroll_offset = Some(scroll_offset);
     }
-
-    // Floating zoom HUD at bottom-right of viewport
-    let shadow_mode = coursecraft_render::theme_mode(ui.ctx());
-    // Background order: above the canvas (painted later) but under every
-    // window and dialog, which the HUD used to cover (visual review 2026-12-13).
-    Area::new(Id::unique("canvas_zoom_hud"))
-        .order(egui::Order::Background)
-        .fixed_pos(zoom_hud_pos)
-        .show(ui.ctx(), |ui| {
-            egui::Frame::NONE
-                .fill(p.raised)
-                .corner_radius(8)
-                .stroke(Stroke::new(1.0, p.border))
-                .shadow(coursecraft_render::popover_shadow(shadow_mode))
-                .inner_margin(egui::Margin::symmetric(4, 2))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 2.0;
-
-                        let minus_enabled = editor.zoom_out_level() != editor.ui.zoom;
-                        if crate::widgets::icon_button_enabled_reason(
-                            ui,
-                            coursecraft_render::Icon::MagnifyingGlassMinus,
-                            minus_enabled,
-                            "Zoom out",
-                            "Already at the smallest zoom",
-                        )
-                        .clicked()
-                            && minus_enabled
-                        {
-                            editor.zoom_out();
-                        }
-
-                        let zoom_resp = zoom_value_button(ui, &editor.ui.zoom.label());
-                        egui::Popup::menu(&zoom_resp).show(|ui| {
-                            for z in ZoomLevel::ALL {
-                                if ui
-                                    .add(egui::Button::selectable(editor.ui.zoom == z, z.label()))
-                                    .clicked()
-                                {
-                                    editor.ui.zoom = z;
-                                    ui.close();
-                                }
-                            }
-                        });
-
-                        let plus_enabled = editor.zoom_in_level() != editor.ui.zoom;
-                        if crate::widgets::icon_button_enabled_reason(
-                            ui,
-                            coursecraft_render::Icon::MagnifyingGlassPlus,
-                            plus_enabled,
-                            "Zoom in",
-                            "Already at the largest zoom",
-                        )
-                        .clicked()
-                            && plus_enabled
-                        {
-                            editor.zoom_in();
-                        }
-                    });
-                });
-        });
-}
-
-/// Quiet zoom value button: `text_secondary` at rest, `text` on hover, with a caret.
-fn zoom_value_button(ui: &mut Ui, label: &str) -> egui::Response {
-    let p = coursecraft_render::palette(ui.ctx());
-    let font = FontId::proportional(coursecraft_render::SIZE_BODY);
-    let galley = ui
-        .painter()
-        .layout_no_wrap(label.to_owned(), font, Color32::PLACEHOLDER);
-    let (rect, resp) = ui.allocate_exact_size(vec2(56.0, 26.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, label.to_owned()));
-    if ui.is_rect_visible(rect) {
-        let hovered = resp.hovered();
-        if hovered {
-            ui.painter().rect_filled(
-                rect,
-                CornerRadius::same(coursecraft_render::RADIUS_SM as u8),
-                p.hover,
-            );
-        }
-        let color = if hovered { p.text } else { p.text_secondary };
-        let text_pos = pos2(rect.left() + 6.0, rect.center().y - galley.size().y * 0.5);
-        ui.painter().galley(text_pos, galley, color);
-
-        let caret = ui.painter().layout_no_wrap(
-            coursecraft_render::Icon::CaretDown.codepoint().to_string(),
-            FontId::new(10.0, egui::FontFamily::Name("phosphor".into())),
-            color,
-        );
-        let caret_pos = pos2(
-            rect.right() - caret.size().x - 4.0,
-            rect.center().y - caret.size().y * 0.5,
-        );
-        ui.painter().galley(caret_pos, caret, color);
-    }
-    resp.on_hover_text("Zoom level")
-        .on_hover_cursor(CursorIcon::PointingHand)
 }
 
 /// The canvas items as they look at `playhead_ms` during timeline Play:

@@ -263,7 +263,7 @@ fn hunt0191_a_table_cell_buffers_stale_after_undo() {
     );
 }
 
-/// Typing a slide title then clicking "Hide slide from navigation" in the
+/// Typing a slide title then clicking "Hide from navigation" in the
 /// same frame drops the title edit.
 #[test]
 fn hunt0191_a_slide_title_dropped_when_hide_clicked_same_frame() {
@@ -279,7 +279,7 @@ fn hunt0191_a_slide_title_dropped_when_hide_clicked_same_frame() {
     let panel = properties_rect(&h);
     let title_field = widget_on_row(&mut h, "Slide title", egui::accesskit::Role::TextInput);
     let hide_label = h
-        .find_text_in("Hide slide from navigation", panel)
+        .find_text_in("Hide from navigation", panel)
         .expect("Hide slide checkbox");
 
     h.click_at(title_field);

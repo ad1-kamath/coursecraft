@@ -1930,6 +1930,9 @@ fn assert_states_header_reachable(
     header_rects.push(("Initial combo".to_owned(), combo_rect));
 
     if docked {
+        // The one fold button stands in the tab strip, just above the panel's body.
+        let container =
+            &egui::Rect::from_min_max(container.min - egui::vec2(0.0, 32.0), container.max);
         let collapse_rect = h
             .last_widgets
             .iter()

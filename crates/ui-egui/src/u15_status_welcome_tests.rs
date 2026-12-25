@@ -875,7 +875,10 @@ fn m90_t6_course_map_shows_slide_properties_in_right_panel() {
     );
 
     let slide2_pos = h
-        .find_text_in("Slide Two", h.central_panel_rect())
+        .find_text_in(
+            "Slide Two",
+            egui::Rect::from_min_max(egui::Pos2::ZERO, h.central_panel_rect().max),
+        )
         .expect("Slide Two card in Course Map");
     h.click_at(slide2_pos);
     h.idle_frame();
@@ -893,9 +896,8 @@ fn m90_t6_course_map_shows_slide_properties_in_right_panel() {
         "Slide Properties should show When revisiting"
     );
     assert!(
-        h.find_text_in("Hide slide from navigation", right)
-            .is_some(),
-        "Slide Properties should show Hide slide from navigation"
+        h.find_text_in("Hide from navigation", right).is_some(),
+        "Slide Properties should show Hide from navigation"
     );
 
     // Clearing slide selection in Course Map shows the empty-selection hint.

@@ -368,7 +368,7 @@ fn build_intro_slide(harness: &mut TestHarness) {
     harness.set_field(layer_dur_rect.center(), "3");
 
     let prev_chk = harness
-        .find_text("Block clicks on the base layer")
+        .find_text_last("Block clicks on the base layer")
         .expect("Block clicks checkbox");
     harness.click_at(prev_chk);
     harness.idle_frame();
@@ -1787,13 +1787,8 @@ fn wav_bytes(ms: u32) -> Vec<u8> {
 }
 
 fn click_slide_center(harness: &mut TestHarness) {
-    let c_rect = canvas_rect(harness.central_panel_rect());
-    let transform = SlideTransform::fit(
-        c_rect.shrink(16.0),
-        harness.editor.session.course.slide_size,
-    )
-    .expect("transform");
-    harness.click_at(transform.slide_rect().center());
+    let slide = harness.editor.ui.last_slide_rect.expect("slide drawn");
+    harness.click_at(slide.center());
     harness.idle_frame();
 }
 

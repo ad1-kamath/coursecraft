@@ -1,6 +1,6 @@
-//! The scoped dock layout (`docs/ui/panels.md`): the inspectors over Triggers
-//! in the right column, Timeline, States and Notes along the bottom, Variables
-//! and Question opened beside Triggers, Grid and Guides and AI as tools.
+//! The scoped dock layout (`docs/ui/panels.md`): Properties and Triggers as tabs
+//! over Slide Layers in the right column, Timeline, States and Notes along the
+//! bottom, Variables and Question opened beside Triggers, Grid and Guides and AI as tools.
 
 use crate::BottomTab;
 use crate::dock::{self, Panel};
@@ -55,10 +55,13 @@ fn group_of(h: &TestHarness, panel: Panel) -> Vec<Panel> {
 }
 
 #[test]
-fn default_layout_right_column_is_inspectors_over_triggers() {
+fn default_layout_right_column_is_tabs_over_layers() {
     let h = harness(true);
-    assert_eq!(group_of(&h, Panel::Triggers), vec![Panel::Triggers]);
-    let triggers = h.editor.ui.dock.rect(Panel::Triggers).expect("drawn");
+    assert_eq!(
+        group_of(&h, Panel::Triggers),
+        vec![Panel::Properties, Panel::Triggers]
+    );
+    let layers = h.editor.ui.dock.rect(Panel::Layers).expect("drawn");
     let canvas = h.editor.ui.dock.rect(Panel::Canvas).expect("drawn");
     let format = h
         .editor
@@ -66,8 +69,8 @@ fn default_layout_right_column_is_inspectors_over_triggers() {
         .dock
         .inspector_rect()
         .expect("an inspector is drawn");
-    assert!(triggers.min.x >= canvas.max.x, "right of the canvas");
-    assert!(triggers.min.y >= format.max.y, "below the inspectors");
+    assert!(layers.min.x >= canvas.max.x, "right of the canvas");
+    assert!(layers.min.y >= format.max.y, "below the inspectors");
 }
 
 #[test]
