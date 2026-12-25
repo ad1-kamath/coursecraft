@@ -142,7 +142,7 @@ fn icon_dialog_in_state_edit_mode_shows_state_lock_tooltip() {
     h.editor.ui.bottom_tab = BottomTab::States;
     h.idle_frame();
 
-    let hover_pos = h.find_text("hover").expect("hover state card");
+    let hover_pos = h.find_text("Hover").expect("hover state card");
     h.click_at(hover_pos);
     h.idle_frame();
     let edit_pos = h.find_text("Edit state").expect("Edit state button");
@@ -472,7 +472,7 @@ fn table_border_hover_in_edit_state_mode_has_no_resize_cursor() {
     h.editor.ui.bottom_tab = BottomTab::States;
     h.idle_frame();
 
-    let hover_pos = h.find_text("hover").expect("hover state card");
+    let hover_pos = h.find_text("Hover").expect("hover state card");
     h.click_at(hover_pos);
     h.idle_frame();
     let edit_pos = h.find_text("Edit state").expect("Edit state button");

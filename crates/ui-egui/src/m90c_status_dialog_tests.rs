@@ -1,7 +1,7 @@
 //! Headless UI tests for M90c status bar preview buttons and dialogs.
 
+use crate::STATUS_BAR_HEIGHT;
 use crate::test_harness::TestHarness;
-use crate::{EditorRequest, STATUS_BAR_HEIGHT};
 use coursecraft_course::Course;
 use coursecraft_render::ThemeMode;
 use egui::{Id, Rect, pos2};
@@ -51,150 +51,33 @@ fn status_bar_rect(size: (f32, f32)) -> Rect {
     )
 }
 
+/// The preview buttons left the bar for the fixed Preview at the top of the window; the zoom
+/// controls stay and fit.
 #[test]
-fn m90c_s4_status_bar_preview_slide_opens_single_slide_preview() {
-    let size = (1440.0, 900.0);
-    let mut h = TestHarness::new_with_size(multi_slide_course(), size);
-    h.editor.selection.slide = "s-2".to_owned();
-    h.idle_frame();
-
-    let pos = h
-        .find_text_in("Preview slide", status_bar_rect(size))
-        .expect("Preview slide button in status bar");
-    let reqs = h.click_at_requests(pos);
-
-    let preview = h
-        .editor
-        .preview
-        .as_ref()
-        .expect("preview window should open");
-    assert!(
-        preview.is_partial_preview(),
-        "Preview slide should open a single-slide partial preview"
-    );
-    assert!(
-        reqs.iter()
-            .any(|r| matches!(r, EditorRequest::Preview { slide } if slide == "s-2")),
-        "expected EditorRequest::Preview for s-2, got {reqs:?}"
-    );
-}
-
-#[test]
-fn m90c_s4_status_bar_preview_course_opens_full_course_preview() {
-    let size = (1440.0, 900.0);
-    let mut h = TestHarness::new_with_size(multi_slide_course(), size);
-    h.editor.selection.slide = "s-2".to_owned();
-    h.idle_frame();
-
-    let pos = h
-        .find_text_in("Preview course", status_bar_rect(size))
-        .expect("Preview course button in status bar");
-    let reqs = h.click_at_requests(pos);
-
-    let preview = h
-        .editor
-        .preview
-        .as_ref()
-        .expect("preview window should open");
-    assert!(
-        !preview.is_partial_preview(),
-        "Preview course should open a full-course preview"
-    );
-    assert!(
-        reqs.iter()
-            .any(|r| matches!(r, EditorRequest::Preview { slide } if slide.is_empty())),
-        "expected EditorRequest::Preview with empty slide id, got {reqs:?}"
-    );
-}
-
-#[test]
-fn m90c_s4_status_bar_preview_buttons_disabled_in_master_view_and_bank_slide() {
-    let size = (1440.0, 900.0);
-    let mut h = TestHarness::new_with_size(multi_slide_course(), size);
-    let bar = status_bar_rect(size);
-
-    // Master view: both Preview slide and Preview course are disabled.
-    h.editor.ui.master_view = true;
-    h.idle_frame();
-
-    let slide_pos = h
-        .find_text_in("Preview slide", bar)
-        .expect("Preview slide in master view");
-    let course_pos = h
-        .find_text_in("Preview course", bar)
-        .expect("Preview course in master view");
-
-    let slide_tip = h.probe_tooltip(slide_pos).unwrap_or_default();
-    assert!(
-        slide_tip.contains("slide masters"),
-        "expected master disabled tooltip for Preview slide, got {slide_tip:?}"
-    );
-    let course_tip = h.probe_tooltip(course_pos).unwrap_or_default();
-    assert!(
-        course_tip.contains("slide masters"),
-        "expected master disabled tooltip for Preview course, got {course_tip:?}"
-    );
-
-    h.click_at(slide_pos);
-    assert!(
-        h.editor.preview.is_none(),
-        "Preview slide should not open in master view"
-    );
-    h.click_at(course_pos);
-    assert!(
-        h.editor.preview.is_none(),
-        "Preview course should not open in master view"
-    );
-
-    // Question bank slide: Preview slide is disabled, Preview course is enabled.
-    let mut h = TestHarness::new_with_size(multi_slide_course(), size);
-    h.editor.selection.slide = "bs-1".to_owned();
-    h.idle_frame();
-
-    let slide_pos = h
-        .find_text_in("Preview slide", bar)
-        .expect("Preview slide on bank slide");
-    let course_pos = h
-        .find_text_in("Preview course", bar)
-        .expect("Preview course on bank slide");
-
-    let bank_tip = h.probe_tooltip(slide_pos).unwrap_or_default();
-    assert!(
-        bank_tip.contains("Question bank"),
-        "expected bank disabled tooltip for Preview slide, got {bank_tip:?}"
-    );
-
-    h.click_at(slide_pos);
-    assert!(
-        h.editor.preview.is_none(),
-        "Preview slide should not open on a question bank slide"
-    );
-
-    h.click_at(course_pos);
-    let preview = h
-        .editor
-        .preview
-        .as_ref()
-        .expect("Preview course should still open on a question bank slide");
-    assert!(!preview.is_partial_preview());
-}
-
-#[test]
-fn m90c_s4_status_bar_preview_buttons_clean_at_1024x600() {
+fn status_bar_holds_the_whole_zoom_control_and_no_preview_buttons() {
     let showcase = Course::from_json(SHOWCASE).expect("valid showcase course");
-    for size in [(1024.0, 600.0), (1440.0, 900.0)] {
+    for size in [(1024.0, 600.0), (1366.0, 768.0), (1920.0, 1080.0)] {
         for mode in [ThemeMode::Dark, ThemeMode::Light] {
             let mut h = TestHarness::new_with_theme(showcase.clone(), size, mode);
             let report = h.layout_report(4);
+            h.idle_frame();
             let bar = status_bar_rect(size);
-            assert!(
-                h.find_text_in("Preview slide", bar).is_some(),
-                "Preview slide missing in status bar at {size:?} {mode:?}"
-            );
-            assert!(
-                h.find_text_in("Preview course", bar).is_some(),
-                "Preview course missing in status bar at {size:?} {mode:?}"
-            );
+            for gone in ["Preview slide", "Preview course", "Automation on"] {
+                assert!(h.find_text_in(gone, bar).is_none(), "{gone:?} at {size:?}");
+            }
+            assert!(h.find_text_in("Fit", bar).is_some(), "Fit at {size:?}");
+            for label in ["Zoom out", "Zoom in"] {
+                let button = h
+                    .last_widgets
+                    .iter()
+                    .find(|w| w.label.as_deref() == Some(label) && w.bounds.center().y >= bar.min.y)
+                    .unwrap_or_else(|| panic!("{label} at {size:?}"));
+                assert!(
+                    h.screen_rect.expand(1.0).contains_rect(button.bounds),
+                    "{label} {size:?} {:?}",
+                    button.bounds
+                );
+            }
             assert!(
                 report.findings.is_empty(),
                 "layout findings at {size:?} {mode:?}:\n{}",
@@ -202,6 +85,32 @@ fn m90c_s4_status_bar_preview_buttons_clean_at_1024x600() {
             );
         }
     }
+}
+
+#[test]
+fn status_bar_zoom_buttons_step_the_slide_zoom() {
+    let size = (1440.0, 900.0);
+    let mut h = TestHarness::new_with_size(multi_slide_course(), size);
+    h.editor.ui.zoom = crate::ZoomLevel::Percent100;
+    h.idle_frame();
+    h.idle_frame();
+    let bar = status_bar_rect(size);
+    let at = |h: &TestHarness, label: &str| {
+        h.last_widgets
+            .iter()
+            .find(|w| w.label.as_deref() == Some(label) && w.bounds.center().y >= bar.min.y)
+            .map(|w| w.bounds.center())
+            .expect("zoom button")
+    };
+    let zoom_in = at(&h, "Zoom in");
+    h.click_at(zoom_in);
+    h.idle_frame();
+    assert!(h.editor.effective_zoom_percent() > 100);
+    let zoom_out = at(&h, "Zoom out");
+    h.click_at(zoom_out);
+    h.click_at(zoom_out);
+    h.idle_frame();
+    assert!(h.editor.effective_zoom_percent() < 100);
 }
 
 fn named_dialog_rect(h: &mut TestHarness, title: &str) -> Rect {

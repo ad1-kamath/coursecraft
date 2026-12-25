@@ -188,7 +188,7 @@ fn t11_3_translate_with_ai_single_scroll_language_combo_colon_free_and_disabled_
     h.editor.ui.translate.rows = (0..20)
         .map(|i| TranslateRow {
             id: format!("u-{i}"),
-            location: format!("Slide 1 ▸ Text {i}"),
+            location: format!("Slide 1 › Text {i}"),
             source: format!("Source sentence {i}"),
             target: String::new(),
             failure: None,
@@ -333,7 +333,7 @@ fn t11_5_suggest_alt_text_empty_state_disabled_tooltips_and_esc() {
         slide: "s1".to_owned(),
         object: "img1".to_owned(),
         src: "media/a.png".to_owned(),
-        location: "Slide 1 ▸ Image 1".to_owned(),
+        location: "Slide 1 › Image 1".to_owned(),
         suggestion: String::new(),
         ticked: false,
         error: None,

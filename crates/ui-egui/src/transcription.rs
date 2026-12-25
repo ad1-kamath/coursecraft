@@ -886,7 +886,7 @@ pub fn show_download_dialog(
                 {
                     let offered = craft_i18n::fmt(
                         tl!(
-                            "Also download word-timing helper (≈{size}) for Sync to narration with a script"
+                            "Also download word-timing helper (about {size}) for Sync to narration with a script"
                         ),
                         &[("size", &format_model_size(helper.size_bytes))],
                     )

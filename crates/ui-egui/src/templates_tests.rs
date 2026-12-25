@@ -41,7 +41,11 @@ fn welcome_screen_shows_four_template_cards_and_clicking_opens_course() {
         h.find_text("Start from a template").is_some(),
         "welcome screen should show the 'Start from a template' heading"
     );
-    for &id in TemplateId::ALL {
+    // The blank course has one tile, "New blank course", at the top.
+    for &id in TemplateId::ALL
+        .iter()
+        .filter(|id| **id != TemplateId::Blank)
+    {
         assert!(
             h.find_text(id.name()).is_some(),
             "welcome screen should show template card '{}'",
@@ -186,6 +190,13 @@ fn template_picker_shows_my_library_and_save_to_library_when_available() {
         .expect("toolbar caret");
     h.click_at(caret);
     h.idle_frame();
+    let templates = h
+        .find_text_containing_last("My templates")
+        .expect("My templates submenu");
+    h.click_at(templates);
+    for _ in 0..3 {
+        h.idle_frame();
+    }
 
     assert!(h.find_text("Your templates").is_some());
     assert!(h.find_text("Save to my library").is_some());
@@ -220,6 +231,13 @@ fn template_picker_delete_requires_confirm_before_requesting_delete() {
         .expect("toolbar caret");
     h.click_at(caret);
     h.idle_frame();
+    let templates = h
+        .find_text_containing_last("My templates")
+        .expect("My templates submenu");
+    h.click_at(templates);
+    for _ in 0..3 {
+        h.idle_frame();
+    }
 
     let del_pos = h.find_text("Delete").expect("Delete button");
     let requests = click_requests(&mut h, del_pos);

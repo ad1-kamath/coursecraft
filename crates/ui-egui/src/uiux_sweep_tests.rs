@@ -1697,7 +1697,7 @@ fn m67_s10_course_map_status_pills_and_trigger_rows_have_accessible_names() {
                 n.role == Role::Button
                     && n.label
                         .as_deref()
-                        .is_some_and(|l| l.contains("error") && l.contains("warning"))
+                        .is_some_and(|l| l == "No problems" || l.contains("to check"))
             }),
             "expected status bar validation pill accessible name"
         );

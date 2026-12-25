@@ -139,14 +139,27 @@ fn the_welcome_screen_is_the_file_page_at_start() {
     ] {
         assert!(h.find_text(text).is_some(), "{text:?} missing");
     }
-    // Nothing to save or go back to yet.
-    let save = h.find_text("Save").expect("Save entry");
-    let reqs = h.click_at_requests(save);
-    assert!(!reqs.iter().any(|r| matches!(r, EditorRequest::Save)));
-    let back = h.find_text("Back to course").expect("Back entry");
-    h.click_at(back);
-    h.idle_frame();
-    assert!(h.editor.ui.show_welcome, "Back is off without a course");
+    // Nothing to save, publish or go back to yet: those entries are left out.
+    for text in [
+        "Back to course",
+        "Save",
+        "Save As…",
+        "Save Slide as Template",
+        "Version History…",
+        "Export",
+        "Translation",
+        "Fonts",
+        "Publish…",
+        "Course Info…",
+        "Check Course",
+        "Close",
+    ] {
+        assert!(h.find_text(text).is_none(), "{text:?} needs a course");
+    }
+    // One way to a blank course besides New, and Open once.
+    assert_eq!(h.find_texts("New blank course").len(), 1);
+    assert!(h.find_text("Blank").is_none());
+    assert_eq!(h.find_texts("Open…").len(), 1);
     // Esc doesn't leave the welcome screen either.
     h.press(Key::Escape, Modifiers::NONE);
     h.idle_frame();

@@ -406,13 +406,6 @@ fn states_disabled_controls_explain_why_and_in_use_delete_shows_reason() {
     h.editor.selection.set_many(["obj_text"]);
     h.idle_frame();
 
-    // "+ Hover" is disabled because "hover" already exists.
-    let hover_pill = h.find_text("+ Hover").expect("+ Hover pill");
-    let hover_tip = h.probe_tooltip(hover_pill);
-    assert!(
-        hover_tip.as_deref().is_some_and(|t| t.trim().len() >= 5),
-        "Disabled '+ Hover' pill must have an explanatory tooltip, got: {hover_tip:?}"
-    );
     let add_pos = h
         .editor
         .ui
@@ -435,7 +428,12 @@ fn states_disabled_controls_explain_why_and_in_use_delete_shows_reason() {
         .get("hover")
         .copied()
         .expect("hover card rect");
-    let menu_pos = h.find_text_in("⋯", hover_card).expect("hover card ⋯ menu");
+    let menu_pos = h
+        .find_text_in(
+            &coursecraft_render::Icon::DotsThree.codepoint().to_string(),
+            hover_card,
+        )
+        .expect("hover card ⋯ menu");
     h.click_at(menu_pos);
     h.idle_frame();
     let del_pos = h.find_text("Delete").expect("Delete menu item");

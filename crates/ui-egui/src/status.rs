@@ -156,9 +156,9 @@ fn select_slide_subpath(
     }
 }
 
-/// Extract the state name from a `media_references` place string (`… ▸ State "<name>"`).
+/// Extract the state name from a `media_references` place string (`… › State "<name>"`).
 pub(crate) fn state_name_from_place(place: &str) -> Option<String> {
-    let (_, rest) = place.rsplit_once("▸ State \"")?;
+    let (_, rest) = place.rsplit_once("› State \"")?;
     let name = rest.split('"').next()?;
     (!name.is_empty()).then(|| name.to_owned())
 }
@@ -318,7 +318,79 @@ pub(crate) fn painter_hint(kind: crate::format_painter::PainterKind, sticky: boo
     }
 }
 
-pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crate::EditorRequest>) {
+/// Advice about a course that is not finished: no Finish button yet, a scene, slide or layer
+/// with nothing on it. Check Course and Publish list it; the status bar chip does not count
+/// it, so work in progress is not marked as a problem.
+pub(crate) fn is_unfinished_advice(course: &Course, issue: &crate::ValidationIssueSummary) -> bool {
+    if issue.severity != "warning" {
+        return false;
+    }
+    let segments: Vec<&str> = issue.path.trim_start_matches('/').split('/').collect();
+    let index = |s: &str| s.parse::<usize>().ok();
+    let (slide, rest) = match segments.as_slice() {
+        // The course never reports a result.
+        ["scenes"] => return true,
+        ["scenes", si, "slides"] => {
+            return index(si)
+                .and_then(|i| course.scenes.get(i))
+                .is_some_and(|scene| scene.slides.is_empty());
+        }
+        ["scenes", si, "slides", li, rest @ ..] => (
+            index(si)
+                .and_then(|i| course.scenes.get(i))
+                .zip(index(li))
+                .and_then(|(scene, i)| scene.slides.get(i)),
+            rest,
+        ),
+        ["banks", bi, "slides", si, rest @ ..] => (
+            index(bi)
+                .and_then(|i| course.banks.get(i))
+                .zip(index(si))
+                .and_then(|(bank, i)| bank.slides.get(i)),
+            rest,
+        ),
+        _ => return false,
+    };
+    let Some(slide) = slide else {
+        return false;
+    };
+    match rest {
+        [] => crate::toolbar::slide_is_untouched(slide),
+        ["layers", ly] => index(ly)
+            .and_then(|i| slide.layers.get(i))
+            .is_some_and(|layer| layer.objects.is_empty() && layer.triggers.is_empty()),
+        _ => false,
+    }
+}
+
+/// How many things the chip says there are to check.
+pub(crate) fn things_to_check(editor: &Editor) -> usize {
+    let advice = editor
+        .ui
+        .validation_issues
+        .iter()
+        .filter(|issue| is_unfinished_advice(&editor.session.course, issue))
+        .count();
+    editor
+        .ui
+        .validation_errors
+        .saturating_add(editor.ui.validation_warnings.saturating_sub(advice))
+}
+
+/// The chip's words.
+pub(crate) fn check_summary(count: usize) -> String {
+    if count == 0 {
+        tl!("No problems").to_owned()
+    } else {
+        crate::i18n::trn_count(count, "{n} thing to check", "{n} things to check")
+    }
+}
+
+pub fn show_status_bar(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    _requests: &mut Vec<crate::EditorRequest>,
+) {
     let p = coursecraft_render::palette(ui.ctx());
     ui.horizontal(|ui| {
         // Placement mode prompt
@@ -353,15 +425,11 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
         ui.separator();
 
         // Validation summary chip
-        let errs = editor.ui.validation_errors;
-        let warns = editor.ui.validation_warnings;
-        let err_label = if errs == 1 { "error" } else { "errors" };
-        let warn_label = if warns == 1 { "warning" } else { "warnings" };
-        let summary_text = format!("{errs} {err_label}, {warns} {warn_label}");
-
-        let dot_color = if errs > 0 {
+        let to_check = things_to_check(editor);
+        let summary_text = check_summary(to_check);
+        let dot_color = if editor.ui.validation_errors > 0 {
             p.danger
-        } else if warns > 0 {
+        } else if to_check > 0 {
             p.warning
         } else {
             p.success
@@ -377,11 +445,7 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
             egui::vec2(desired_width, desired_height),
             egui::Sense::click(),
         );
-        let validation_label = if summary_text.chars().count() >= 3 {
-            summary_text.clone()
-        } else {
-            tl!("Check course").to_owned()
-        };
+        let validation_label = summary_text.clone();
         resp.widget_info(|| {
             egui::WidgetInfo::labeled(egui::Role::Button, true, validation_label.clone())
         });
@@ -425,7 +489,7 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
         ui.painter().galley(text_pos, galley, p.text);
 
         if resp
-            .on_hover_text("Click to view validation issues")
+            .on_hover_text(tl!("Check course: what to look at before you publish"))
             .clicked()
         {
             editor.ui.show_validation_window = !editor.ui.show_validation_window;
@@ -512,18 +576,11 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
         }
         // MP4 export progress or the finished report
         crate::export_dialog::show_export_status(editor, ui);
-        // Automation chip when running
-        if let Some(port) = editor.automation_port {
-            ui.separator();
-            ui.label(coursecraft_render::small("Automation on").color(p.success))
-                .on_hover_text(format!("Port {port}"));
-        }
-
         // Right-aligned status strip: zoom controls (Fit, %, slider), slide size,
         // theme name, and slide n of m, each guarded by available_width so
         // narrow windows degrade cleanly without clipping left-side items.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            show_status_right_strip(editor, ui, &p, requests);
+            show_status_right_strip(editor, ui, &p);
         });
     });
 
@@ -871,53 +928,24 @@ fn draw_status_pill(
     min_guard_w: f32,
     p: &coursecraft_render::Palette,
 ) -> bool {
-    draw_status_pill_enabled(ui, text, a11y_label, hover_text, "", true, min_guard_w, p)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_status_pill_enabled(
-    ui: &mut Ui,
-    text: &str,
-    a11y_label: &str,
-    hover_text: &str,
-    disabled_hover_text: &str,
-    enabled: bool,
-    min_guard_w: f32,
-    p: &coursecraft_render::Palette,
-) -> bool {
     let font = egui::TextStyle::Small.resolve(ui.style());
-    let text_color = if enabled {
-        p.text_secondary
-    } else {
-        p.text_disabled
-    };
     let galley = ui
         .painter()
-        .layout_no_wrap(text.to_owned(), font, text_color);
+        .layout_no_wrap(text.to_owned(), font, p.text_secondary);
     let pill_w = (10.0 + galley.size().x + 10.0).max(24.0);
     if ui.available_width() < pill_w.max(min_guard_w) {
         return false;
     }
-    let pill_h = 24.0;
-    let sense = if enabled {
-        egui::Sense::click()
-    } else {
-        egui::Sense::hover()
-    };
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(pill_w, pill_h), sense);
-    resp.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::Role::Button, enabled, a11y_label.to_owned())
-    });
-    let bg = if !enabled {
-        p.input
-    } else if resp.is_pointer_button_down_on() {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(pill_w, 24.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, a11y_label.to_owned()));
+    let bg = if resp.is_pointer_button_down_on() {
         p.pressed
     } else if resp.hovered() {
         p.hover
     } else {
         p.input
     };
-    let pill_border = if enabled && resp.hovered() {
+    let pill_border = if resp.hovered() {
         p.border_strong
     } else {
         p.border
@@ -929,23 +957,11 @@ fn draw_status_pill_enabled(
         egui::Stroke::new(1.0, pill_border),
         egui::StrokeKind::Inside,
     );
-    if enabled {
-        crate::widgets::paint_focus_ring(ui, rect, 12, &resp);
-    }
-    let resp = crate::widgets::with_pointer(resp, enabled);
+    crate::widgets::paint_focus_ring(ui, rect, 12, &resp);
+    let resp = crate::widgets::with_pointer(resp, true);
     let text_pos = egui::pos2(rect.min.x + 10.0, rect.center().y - galley.size().y / 2.0);
-    ui.painter().galley(text_pos, galley, text_color);
-    let tip = if enabled {
-        hover_text
-    } else {
-        disabled_hover_text
-    };
-    let resp = if tip.is_empty() {
-        resp
-    } else {
-        resp.on_hover_text(tip)
-    };
-    enabled && resp.clicked()
+    ui.painter().galley(text_pos, galley, p.text_secondary);
+    resp.on_hover_text(hover_text).clicked()
 }
 
 fn slide_position_label(editor: &Editor) -> Option<String> {
@@ -1024,103 +1040,62 @@ fn show_status_zoom_controls(editor: &mut Editor, ui: &mut Ui, p: &coursecraft_r
         }
     }
 
-    if ui.available_width() >= 90.0 {
-        ui.scope(|ui| {
-            ui.spacing_mut().slider_width = 76.0;
+    if ui.available_width() < 150.0 {
+        return;
+    }
+    // Drawn right to left: in, slider, out.
+    if crate::widgets::icon_button(
+        ui,
+        coursecraft_render::Icon::MagnifyingGlassPlus,
+        tl!("Zoom in"),
+    )
+    .clicked()
+    {
+        if editor.ui.story_view {
+            editor.ui.course_map.view.zoom = crate::course_map_view::zoom_by(map_zoom, 1.25);
+        } else {
+            editor.ui.zoom = editor.zoom_in_level();
+        }
+    }
+    ui.scope(|ui| {
+        ui.spacing_mut().slider_width = 100.0;
+        // The rail has to show on the bar, on both sides of the knob.
+        ui.visuals_mut().widgets.inactive.bg_fill = p.text_tertiary;
+        let (now, max) = if editor.ui.story_view {
+            (map_zoom * 100.0, 200.0)
+        } else {
+            (editor.effective_zoom_percent() as f32, 400.0)
+        };
+        let mut pct = now.round().clamp(25.0, max);
+        // Even steps by eye: half the size is as far from 100% as double.
+        let slider = egui::Slider::new(&mut pct, 25.0..=max)
+            .logarithmic(true)
+            .show_value(false);
+        if ui.add(slider).on_hover_text(tl!("Zoom")).changed() {
             if editor.ui.story_view {
-                let mut pct = (map_zoom * 100.0).round().clamp(25.0, 200.0);
-                let resp = ui
-                    .add(egui::Slider::new(&mut pct, 25.0..=200.0).show_value(false))
-                    .on_hover_text(tl!("Zoom"));
-                if resp.changed() {
-                    editor.ui.course_map.view.zoom =
-                        crate::course_map_view::clamp_zoom(pct / 100.0);
-                }
+                editor.ui.course_map.view.zoom = crate::course_map_view::clamp_zoom(pct / 100.0);
             } else {
-                let mut pct = (editor.effective_zoom_percent() as f32).clamp(25.0, 400.0);
-                let resp = ui
-                    .add(egui::Slider::new(&mut pct, 25.0..=400.0).show_value(false))
-                    .on_hover_text(tl!("Zoom"));
-                if resp.changed() {
-                    editor.ui.zoom = crate::ZoomLevel::Custom(pct / 100.0);
-                }
+                editor.ui.zoom = crate::ZoomLevel::Custom(pct / 100.0);
             }
-        });
+        }
+    });
+    if crate::widgets::icon_button(
+        ui,
+        coursecraft_render::Icon::MagnifyingGlassMinus,
+        tl!("Zoom out"),
+    )
+    .clicked()
+    {
+        if editor.ui.story_view {
+            editor.ui.course_map.view.zoom = crate::course_map_view::zoom_by(map_zoom, 0.8);
+        } else {
+            editor.ui.zoom = editor.zoom_out_level();
+        }
     }
 }
 
-fn show_status_right_strip(
-    editor: &mut Editor,
-    ui: &mut Ui,
-    p: &coursecraft_render::Palette,
-    requests: &mut Vec<crate::EditorRequest>,
-) {
+fn show_status_right_strip(editor: &mut Editor, ui: &mut Ui, p: &coursecraft_render::Palette) {
     show_status_zoom_controls(editor, ui, p);
-
-    let master_view = editor.ui.master_view;
-    let slide_empty = editor.selection.slide.is_empty();
-    let on_bank_slide = !slide_empty
-        && editor
-            .session
-            .course
-            .bank_slide(&editor.selection.slide)
-            .is_some();
-
-    let course_label = tl!("Preview course");
-    let course_sc = crate::menu::shortcut_label(
-        ui.ctx(),
-        crate::shortcuts::shortcut_for_action(crate::shortcuts::ShortcutAction::PreviewWholeCourse),
-    );
-    let course_hover = craft_i18n::fmt(
-        tl!("Preview course ({shortcut})"),
-        &[("shortcut", &course_sc)],
-    );
-    if draw_status_pill_enabled(
-        ui,
-        course_label,
-        course_label,
-        &course_hover,
-        tl!("Not available in slide masters"),
-        !master_view,
-        88.0,
-        p,
-    ) {
-        editor.flush_pending_edits();
-        editor.open_preview_at(None);
-        requests.push(crate::EditorRequest::Preview {
-            slide: String::new(),
-        });
-    }
-
-    let slide_label = tl!("Preview slide");
-    let can_preview_slide = !master_view && !on_bank_slide && !slide_empty;
-    let slide_sc = crate::menu::shortcut_label(
-        ui.ctx(),
-        crate::shortcuts::shortcut_for_action(crate::shortcuts::ShortcutAction::PreviewThisSlide),
-    );
-    let slide_hover = craft_i18n::fmt(
-        tl!("Preview slide ({shortcut})"),
-        &[("shortcut", &slide_sc)],
-    );
-    let slide_disabled = if master_view {
-        tl!("Not available in slide masters")
-    } else if on_bank_slide {
-        tl!("Question bank slides can't be previewed directly")
-    } else {
-        tl!("Select a slide first")
-    };
-    if draw_status_pill_enabled(
-        ui,
-        slide_label,
-        slide_label,
-        &slide_hover,
-        slide_disabled,
-        can_preview_slide,
-        80.0,
-        p,
-    ) {
-        crate::toolbar::preview_slide(editor, requests);
-    }
 
     let slide_size = editor.session.course.slide_size;
     let size_text = format!("{} × {} px", slide_size.w, slide_size.h);

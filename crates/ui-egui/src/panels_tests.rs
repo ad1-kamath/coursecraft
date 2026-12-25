@@ -862,9 +862,7 @@ fn m66_text_panel_formats_button_and_disables_unsupported_controls() {
     frames(&mut h, 2);
 
     h.advance_time(0.2);
-    let sub_pos = h
-        .find_text_in("x\u{2082}", text_rect)
-        .expect("Subscript toggle");
+    let sub_pos = h.find_text_in("x2", text_rect).expect("Subscript toggle");
     let sub_tip = h.probe_tooltip(sub_pos);
     h.click_at(sub_pos);
     frames(&mut h, 2);

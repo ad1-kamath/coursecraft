@@ -190,11 +190,9 @@ fn add_button_with_visited(
     // Add state "visited" in BottomTab::States
     let prev_bottom_tab = harness.editor.ui.bottom_tab;
     harness.editor.ui.bottom_tab = crate::BottomTab::States;
-    harness.editor.ui.states.show_new_state_input = true;
     harness.idle_frame();
 
-    let vis_chip = harness.find_text("+ Visited").expect("+ Visited");
-    harness.click_at(vis_chip);
+    // A new button already has its Visited state.
     harness.editor.ui.preview_state = Some("visited".to_owned());
     harness.idle_frame();
 
@@ -543,11 +541,9 @@ fn build_tabs_slide(harness: &mut TestHarness) {
 
     let prev_bottom_tab = harness.editor.ui.bottom_tab;
     harness.editor.ui.bottom_tab = crate::BottomTab::States;
-    harness.editor.ui.states.show_new_state_input = true;
     harness.idle_frame();
 
-    let dis_chip = harness.find_text("+ Disabled").expect("+ Disabled");
-    harness.click_at(dis_chip);
+    // A new button already has its Disabled state.
     harness.editor.ui.preview_state = Some("disabled".to_owned());
     harness.idle_frame();
 
@@ -559,7 +555,10 @@ fn build_tabs_slide(harness: &mut TestHarness) {
         .get("disabled")
         .copied()
         .expect("disabled card rect");
-    let mut menu_pos = harness.find_text_in("⋯", disabled_card);
+    let mut menu_pos = harness.find_text_in(
+        &coursecraft_render::Icon::DotsThree.codepoint().to_string(),
+        disabled_card,
+    );
     if menu_pos.is_none()
         && let Some(normal_card) = harness
             .editor
@@ -587,7 +586,10 @@ fn build_tabs_slide(harness: &mut TestHarness) {
                 .get("disabled")
                 .copied()
                 .expect("disabled card rect");
-            menu_pos = harness.find_text_in("⋯", disabled_card);
+            menu_pos = harness.find_text_in(
+                &coursecraft_render::Icon::DotsThree.codepoint().to_string(),
+                disabled_card,
+            );
             if menu_pos.is_some() {
                 break;
             }

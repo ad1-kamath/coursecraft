@@ -127,9 +127,7 @@ fn t12_1_status_bar_validation_chip_hit_target_and_long_title_truncation() {
     let _ = h.layout_report(2);
 
     // Validation pill hit target >= 24 pt and stays inside screen.
-    let chip_pos = h
-        .find_text_containing("error")
-        .expect("validation summary chip");
+    let chip_pos = h.find_text("No problems").expect("validation summary chip");
     // Measure painted pill background rect in status bar.
     let layers = capture_frame_layers(&mut h);
     let mut chip_rect = None;

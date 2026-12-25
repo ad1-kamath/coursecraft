@@ -698,8 +698,8 @@ fn d12_1_open_check_course_from_status_chip_and_severity_counts() {
 
     // Click status bar chip.
     let chip_pos = h
-        .find_text_containing("1 error")
-        .expect("status bar error chip");
+        .find_text_containing("to check")
+        .expect("status bar check chip");
     h.click_at(chip_pos);
     h.idle_frame();
     assert!(h.editor.ui.show_validation_window);

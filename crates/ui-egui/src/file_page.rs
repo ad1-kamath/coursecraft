@@ -7,7 +7,7 @@
 //!
 //! It is also the page CourseCraft opens on (the welcome screen): its Start
 //! section is the start page (`welcome::start_content`), and until a course is
-//! open the entries that need one are drawn disabled.
+//! open the entries that need one are left out.
 
 use coursecraft_render::Icon;
 use egui::{Align, Button, Layout, RichText, Ui, vec2};
@@ -81,9 +81,6 @@ pub fn open(editor: &mut Editor) {
 fn no_course(editor: &Editor) -> bool {
     editor.ui.show_welcome && !editor.ui.has_loaded_course
 }
-
-/// Why an entry that needs a course is off on the welcome screen.
-const NEEDS_COURSE: &str = "Open or create a course first";
 
 /// The requests that load a course: on the welcome screen they close it.
 fn loads_course(request: &EditorRequest) -> bool {
@@ -219,7 +216,7 @@ fn entry(
 ) -> egui::Response {
     let label = tl!(label);
     let (rect, resp) =
-        ui.allocate_exact_size(vec2(ui.available_width(), 32.0), egui::Sense::click());
+        ui.allocate_exact_size(vec2(ui.available_width(), 30.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     let enabled = ui.is_enabled();
     let ink = if enabled {
@@ -276,30 +273,40 @@ fn entry(
     crate::widgets::with_pointer(resp, ui.is_enabled())
 }
 
+/// A thin line between two groups of entries.
+fn group_gap(ui: &mut Ui) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 9.0), egui::Sense::hover());
+    ui.painter().hline(
+        rect.x_range().shrink(12.0),
+        rect.center().y,
+        egui::Stroke::new(1.0, ON_ACCENT.gamma_multiply(0.22)),
+    );
+}
+
+fn section_entry(editor: &mut Editor, ui: &mut Ui, ink: egui::Color32, section: FileSection) {
+    let selected = editor.ui.file_page.section == section;
+    if entry(ui, ink, section.icon(), section.label(), selected).clicked() {
+        editor.ui.file_page.section = section;
+    }
+}
+
+/// The left column. Without a course it holds only what starts or opens one, the
+/// preferences and Quit.
 fn column_entries(editor: &mut Editor, ui: &mut Ui, ink: egui::Color32, pick: &mut Option<Pick>) {
-    let no_course = no_course(editor);
+    let has_course = !no_course(editor);
     let file_ops = editor.file_ops_available;
     let desktop = desktop_file_ops(editor);
     let disabled = tl!(crate::menu::FILE_OPS_DISABLED_MSG);
-    let needs = tl!(NEEDS_COURSE);
-    // What an entry that needs a course says on the welcome screen.
-    let course_why = |why: &'static str| if no_course { needs } else { why };
-
-    let back = if editor.ui.show_welcome {
-        "Back to course"
-    } else {
-        "Back"
-    };
-    let resp = ui
-        .add_enabled_ui(!no_course, |ui| {
-            entry(ui, ink, Icon::ArrowLeft, back, false)
-        })
-        .inner
-        .on_disabled_hover_text(needs);
-    if resp.clicked() {
-        *pick = Some(Pick::Back);
+    ui.spacing_mut().item_spacing.y = 2.0;
+    if !has_course
+        && matches!(
+            editor.ui.file_page.section,
+            FileSection::Export | FileSection::Translation | FileSection::Fonts
+        )
+    {
+        editor.ui.file_page.section = FileSection::Start;
     }
-    ui.add_space(8.0);
+
     let mut act = |ui: &mut Ui, icon: Icon, label: &str, enabled: bool, why: &str, what: Pick| {
         let resp = ui
             .add_enabled_ui(enabled, |ui| entry(ui, ink, icon, label, false))
@@ -309,6 +316,17 @@ fn column_entries(editor: &mut Editor, ui: &mut Ui, ink: egui::Color32, pick: &m
             *pick = Some(what);
         }
     };
+    if has_course {
+        let back = if editor.ui.show_welcome {
+            "Back to course"
+        } else {
+            "Back"
+        };
+        act(ui, Icon::ArrowLeft, back, true, "", Pick::Back);
+        group_gap(ui);
+    }
+
+    section_entry(editor, ui, ink, FileSection::Start);
     act(
         ui,
         Icon::FilePlus,
@@ -333,109 +351,96 @@ fn column_entries(editor: &mut Editor, ui: &mut Ui, ink: egui::Color32, pick: &m
         disabled,
         Pick::Request(EditorRequest::OpenFolder),
     );
-    ui.add_space(6.0);
-    act(
-        ui,
-        Icon::FloppyDisk,
-        "Save",
-        file_ops && !no_course,
-        course_why(disabled),
-        Pick::Request(EditorRequest::Save),
-    );
-    act(
-        ui,
-        Icon::FloppyDisk,
-        "Save As…",
-        file_ops && !no_course,
-        course_why(disabled),
-        Pick::Request(EditorRequest::SaveAs),
-    );
-    act(
-        ui,
-        Icon::Stack,
-        "Save As Project Folder…",
-        desktop && !no_course,
-        course_why(disabled),
-        Pick::Request(EditorRequest::SaveAsFolder),
-    );
-    let template_ok = !no_course
-        && editor
+    section_entry(editor, ui, ink, FileSection::Recent);
+
+    if has_course {
+        group_gap(ui);
+        act(
+            ui,
+            Icon::FloppyDisk,
+            "Save",
+            file_ops,
+            disabled,
+            Pick::Request(EditorRequest::Save),
+        );
+        act(
+            ui,
+            Icon::FloppyDisk,
+            "Save As…",
+            file_ops,
+            disabled,
+            Pick::Request(EditorRequest::SaveAs),
+        );
+        act(
+            ui,
+            Icon::Stack,
+            "Save As Project Folder…",
+            desktop,
+            disabled,
+            Pick::Request(EditorRequest::SaveAsFolder),
+        );
+        let template_ok = editor
             .session
             .course
             .play_slide(&editor.selection.slide)
             .is_some();
-    act(
-        ui,
-        Icon::Layout,
-        "Save Slide as Template",
-        template_ok,
-        course_why(tl!("Select a slide first")),
-        Pick::Run(save_template),
-    );
-    let history_ok = desktop && editor.ui.versions.has_file && !no_course;
-    let history_why = if desktop {
-        tl!("Save the course first to start its history.")
-    } else {
-        disabled
-    };
-    act(
-        ui,
-        Icon::ArrowCounterClockwise,
-        "Version History…",
-        history_ok,
-        course_why(history_why),
-        Pick::Request(EditorRequest::ShowVersionHistory),
-    );
-    ui.add_space(6.0);
-    for section in [
-        FileSection::Start,
-        FileSection::Recent,
-        FileSection::Import,
-        FileSection::Export,
-        FileSection::Translation,
-        FileSection::Fonts,
-    ] {
-        let selected = editor.ui.file_page.section == section;
-        let enabled = !(no_course
-            && matches!(
-                section,
-                FileSection::Export | FileSection::Translation | FileSection::Fonts
-            ));
-        let resp = ui
-            .add_enabled_ui(enabled, |ui| {
-                entry(ui, ink, section.icon(), section.label(), selected)
-            })
-            .inner
-            .on_disabled_hover_text(needs);
-        if resp.clicked() {
-            editor.ui.file_page.section = section;
-        }
+        act(
+            ui,
+            Icon::Layout,
+            "Save Slide as Template",
+            template_ok,
+            tl!("Select a slide first"),
+            Pick::Run(save_template),
+        );
+        let history_why = if desktop {
+            tl!("Save the course first to start its history.")
+        } else {
+            disabled
+        };
+        act(
+            ui,
+            Icon::ArrowCounterClockwise,
+            "Version History…",
+            desktop && editor.ui.versions.has_file,
+            history_why,
+            Pick::Request(EditorRequest::ShowVersionHistory),
+        );
     }
-    ui.add_space(6.0);
-    act(
-        ui,
-        Icon::UploadSimple,
-        "Publish…",
-        file_ops && !no_course,
-        course_why(disabled),
-        Pick::Run(Editor::open_publish_dialog),
-    );
-    act(
-        ui,
-        Icon::Info,
-        "Course Info…",
-        !no_course,
-        needs,
-        Pick::Run(|e| e.open_course_info(crate::course_settings::CourseSettingsTab::General)),
-    );
-    act(
-        ui,
-        Icon::ListChecks,
-        "Check Course",
-        !no_course,
-        needs,
-        Pick::Run(check_course),
-    );
+
+    group_gap(ui);
+    section_entry(editor, ui, ink, FileSection::Import);
+    if has_course {
+        section_entry(editor, ui, ink, FileSection::Export);
+        section_entry(editor, ui, ink, FileSection::Translation);
+        section_entry(editor, ui, ink, FileSection::Fonts);
+        act(
+            ui,
+            Icon::UploadSimple,
+            "Publish…",
+            file_ops,
+            disabled,
+            Pick::Run(Editor::open_publish_dialog),
+        );
+        group_gap(ui);
+        act(
+            ui,
+            Icon::Info,
+            "Course Info…",
+            true,
+            "",
+            Pick::Run(|e| {
+                e.open_course_info(crate::course_settings::CourseSettingsTab::General);
+            }),
+        );
+        act(
+            ui,
+            Icon::ListChecks,
+            "Check Course",
+            true,
+            "",
+            Pick::Run(check_course),
+        );
+    }
     act(
         ui,
         Icon::Gear,
@@ -444,15 +449,17 @@ fn column_entries(editor: &mut Editor, ui: &mut Ui, ink: egui::Color32, pick: &m
         "",
         Pick::Run(Editor::open_preferences),
     );
-    ui.add_space(6.0);
-    act(
-        ui,
-        Icon::X,
-        "Close",
-        desktop && !no_course,
-        course_why(disabled),
-        Pick::Request(EditorRequest::Close),
-    );
+    group_gap(ui);
+    if has_course {
+        act(
+            ui,
+            Icon::X,
+            "Close",
+            desktop,
+            disabled,
+            Pick::Request(EditorRequest::Close),
+        );
+    }
     act(
         ui,
         Icon::XCircle,
@@ -498,7 +505,8 @@ fn section_detail(
 ) {
     let section = editor.ui.file_page.section;
     if section == FileSection::Start {
-        ui.set_max_width(720.0);
+        // Clear of the scroll bar at the right edge.
+        ui.set_max_width((ui.available_width() - 14.0).clamp(200.0, 1400.0));
         crate::welcome::start_content(editor, ui, requests, false);
         return;
     }
@@ -572,22 +580,28 @@ fn section_detail(
             ) {
                 *pick = Some(Pick::Request(EditorRequest::PickScorm));
             }
-            if choice(
-                ui,
-                "Questions from CSV…",
-                "Question slides from a spreadsheet.",
-                desktop,
-                disabled,
-            ) {
+            // These two add to a course.
+            let has_course = !no_course(editor);
+            if has_course
+                && choice(
+                    ui,
+                    "Questions from CSV…",
+                    "Question slides from a spreadsheet.",
+                    desktop,
+                    disabled,
+                )
+            {
                 *pick = Some(Pick::Request(EditorRequest::ImportQuestionsCsv));
             }
-            if choice(
-                ui,
-                "Import feedback…",
-                "Review comments from one or more CSV files.",
-                desktop,
-                disabled,
-            ) {
+            if has_course
+                && choice(
+                    ui,
+                    "Import feedback…",
+                    "Review comments from one or more CSV files.",
+                    desktop,
+                    disabled,
+                )
+            {
                 *pick = Some(Pick::Request(EditorRequest::ImportFeedbackCsv));
             }
             if choice(
@@ -610,18 +624,12 @@ fn section_detail(
             }
         }
         FileSection::Export => {
-            let export_ok = desktop && !no_course(editor);
-            let export_why = if no_course(editor) {
-                tl!(NEEDS_COURSE)
-            } else {
-                disabled
-            };
             if choice(
                 ui,
                 "Video (MP4)…",
                 "The course as a video.",
-                export_ok,
-                export_why,
+                desktop,
+                disabled,
             ) {
                 *pick = Some(Pick::Run(Editor::open_export_dialog));
             }
@@ -629,8 +637,8 @@ fn section_detail(
                 ui,
                 "PDF for review…",
                 "Every slide with its notes.",
-                export_ok,
-                export_why,
+                desktop,
+                disabled,
             ) {
                 *pick = Some(Pick::Run(|e| e.open_export_review(ReviewFormat::Pdf)));
             }
@@ -638,8 +646,8 @@ fn section_detail(
                 ui,
                 "Word for review…",
                 "Every slide with its notes.",
-                export_ok,
-                export_why,
+                desktop,
+                disabled,
             ) {
                 *pick = Some(Pick::Run(|e| e.open_export_review(ReviewFormat::Word)));
             }
