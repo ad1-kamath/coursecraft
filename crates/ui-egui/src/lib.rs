@@ -6379,6 +6379,9 @@ impl Editor {
         // Custom font manager
         fonts::show_fonts_window(self, ui.ctx());
 
+        // Hyperlink window (Insert › Text › Special Text)
+        ribbon::text_link::show(self, ui.ctx());
+
         // History window
         history::show_history_window(self, ui.ctx());
 

@@ -1,9 +1,9 @@
 //! The ribbon as data: every tab, group and control in order (docs/ui/ribbon.md).
 //!
 //! The drawing code in `ribbon/mod.rs` walks these tables, so the docs and the UI
-//! stay in step: a planned control whose feature is missing (`Action::NotYet`) is
-//! drawn disabled with its reason, while controls marked `Action::NotPlanned` are
-//! kept here for possible future use and hidden from the UI by owner decision.
+//! stay in step. A control whose feature does not exist yet (`Action::NotYet`) and one
+//! that is not planned (`Action::NotPlanned`) are kept here with their reason and hidden
+//! from the UI: a control the author sees always does something.
 //! Every label, caption and reason here is English source text, looked up through
 //! `tl!` when drawn.
 
@@ -67,6 +67,12 @@ impl Item {
         self.action.is_hidden()
     }
 
+    /// Whether this item opens `menu`, one of the ribbon's own.
+    #[must_use]
+    pub fn menu_is(&self, menu: RibbonMenu) -> bool {
+        matches!(self.menu, Menu::Ui(UiMenu::Own(own)) if own == menu)
+    }
+
     /// Whether this item can be pinned to the Quick Access Toolbar.
     #[must_use]
     pub const fn can_pin_to_quick_access(&self) -> bool {
@@ -78,7 +84,8 @@ impl Item {
                 | Kind::SmallSplit
                 | Kind::Toggle
                 | Kind::ToggleSplit
-        ) && !matches!(self.action, Action::NotPlanned(_) | Action::NotYet(_))
+        ) && !self.is_hidden()
+            && !matches!(self.action, Action::Ui(UiAction::Open(RibbonMenu::More)))
     }
 }
 
@@ -129,7 +136,7 @@ pub enum Action {
     Command(&'static str),
     /// An editor-side action.
     Ui(UiAction),
-    /// Drawn disabled: "Not available yet: {reason}".
+    /// The feature does not exist yet: kept in the spec with its reason, hidden from the UI.
     NotYet(&'static str),
     /// Kept in the spec for possible future use and hidden from the UI by owner decision.
     NotPlanned(&'static str),
@@ -140,10 +147,10 @@ pub enum Action {
 
 impl Action {
     /// Kept in the spec for possible future use; hidden from the ribbon, menus,
-    /// tooltips and accessibility tree by owner decision.
+    /// tooltips, command search and accessibility tree.
     #[must_use]
     pub const fn is_hidden(self) -> bool {
-        matches!(self, Self::NotPlanned(_))
+        matches!(self, Self::NotYet(_) | Self::NotPlanned(_))
     }
 }
 
@@ -416,6 +423,34 @@ pub enum UiAction {
     ApplyLayout,
     /// A gallery's options: effect direction, duration, apply to all.
     Effect(EffectOp),
+    /// Insert › Text › Special Text › Hyperlink…: link the selected text to a web address or a slide.
+    Hyperlink,
+    /// A control that opens one of the ribbon's own menus from anywhere on it. Run on its
+    /// own (from command search) it opens the matching settings in Properties.
+    Open(RibbonMenu),
+}
+
+/// The ribbon's own menus (`ribbon/style_menus.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RibbonMenu {
+    /// Shape Fill ▾ and Button Fill ▾: the colour palette, No Fill and More options….
+    Fill,
+    /// Shape Outline ▾: the colour palette, No Outline, weight, dashes and More options….
+    Outline,
+    /// Button Border ▾.
+    ButtonBorder,
+    /// Quick Styles ▾: fill, outline and text colour together, from the theme.
+    QuickStyles,
+    /// Background Styles ▾: backgrounds from the theme for the slide or the master.
+    BackgroundStyles,
+    /// Question Banks ▾: a new bank, a question for a bank, a draw from a bank.
+    QuestionBanks,
+    /// Video Options › Play Video ▾: automatically, or when clicked or triggered.
+    PlayVideo,
+    /// Insert › Table ▾: the rows × columns grid.
+    TableGrid,
+    /// A menu with the less used controls of a group (their own entries hold the actions).
+    More,
 }
 
 /// The galleries of the Design, Transitions and Animations tabs.
@@ -701,8 +736,8 @@ pub enum UiMenu {
     PictureEffects,
     /// Drawing Tools and Button Tools › Shape Effects ▾.
     ShapeEffects,
-    /// Button Tools › Button Border ▾.
-    ButtonBorder,
+    /// A menu of the ribbon's own.
+    Own(RibbonMenu),
     /// Button Tools › Selection Group ▾.
     SelectionGroup,
     /// Shape Format › Change Shape ▾.
@@ -718,11 +753,6 @@ pub enum UiMenu {
     /// Video Tools / Audio Tools › Export Captions ▾.
     ExportCaptions,
 }
-
-/// Why a control whose feature exists is not wired to the ribbon yet (M37 step 2).
-pub const WIRING_FORMAT: &str = "ribbon wiring (use Properties › Object)";
-const WIRING_SLIDE: &str = "ribbon wiring (use Properties › Slide)";
-const WIRING_BANKS: &str = "ribbon wiring (use Question banks in the slides panel)";
 
 const fn item(
     id: &'static str,
@@ -759,6 +789,36 @@ const fn split(
         help: "",
         menu,
     }
+}
+
+/// A ▾ control that opens one of the ribbon's own menus from anywhere on it.
+const fn opens(
+    id: &'static str,
+    label: &'static str,
+    icon: Icon,
+    kind: Kind,
+    menu: RibbonMenu,
+) -> Item {
+    split(
+        id,
+        label,
+        icon,
+        kind,
+        Ui(UiAction::Open(menu)),
+        Menu::Ui(UiMenu::Own(menu)),
+    )
+}
+
+/// A menu with the less used controls of a group, named after what is in it.
+const fn more(id: &'static str, label: &'static str, icon: Icon, entries: &'static [Item]) -> Item {
+    split(
+        id,
+        label,
+        icon,
+        LargeSplit,
+        Ui(UiAction::Open(RibbonMenu::More)),
+        Menu::Items(entries),
+    )
 }
 
 const fn helped(mut i: Item, help: &'static str) -> Item {
@@ -815,44 +875,55 @@ const COPY_MENU: &[Item] = &[
     ),
 ];
 
-const PUBLISH: Group = Group {
-    id: "publish",
+/// Player, on Home and Design.
+const PLAYER: Group = Group {
+    id: "player",
+    label: "Player",
+    launcher: None,
+    items: &[helped(
+        item(
+            "publish.player",
+            "Player",
+            Icon::Monitor,
+            Large,
+            Ui(UiAction::Player),
+        ),
+        "Set up the player around the course.",
+    )],
+};
+
+/// The controls fixed at the right end of the tab strip, on every tab: Preview and Publish.
+pub const STRIP: Group = Group {
+    id: "strip",
     label: "Publish",
     launcher: None,
-    items: &[
-        helped(
-            item(
-                "publish.player",
-                "Player",
-                Icon::Monitor,
-                Large,
-                Ui(UiAction::Player),
-            ),
-            "Set up the player around the course.",
-        ),
-        helped(
-            split(
-                "publish.preview",
-                "Preview",
-                Icon::Play,
-                LargeSplit,
-                Ui(UiAction::Preview),
-                Menu::Ui(UiMenu::Preview),
-            ),
-            "Play the current slide as a learner sees it.",
-        ),
-        helped(
-            item(
-                "publish.publish",
-                "Publish",
-                Icon::UploadSimple,
-                Large,
-                Ui(UiAction::Publish),
-            ),
-            "Publish the course for the web or an LMS.",
-        ),
-    ],
+    items: &[STRIP_PREVIEW, STRIP_PUBLISH],
 };
+
+/// Preview ▾, beside Publish on the tab strip.
+pub const STRIP_PREVIEW: Item = helped(
+    split(
+        "publish.preview",
+        "Preview",
+        Icon::Play,
+        SmallSplit,
+        Ui(UiAction::Preview),
+        Menu::Ui(UiMenu::Preview),
+    ),
+    "Play the current slide as a learner sees it.",
+);
+
+/// Publish, the primary button at the right end of the tab strip.
+pub const STRIP_PUBLISH: Item = helped(
+    item(
+        "publish.publish",
+        "Publish",
+        Icon::UploadSimple,
+        Small,
+        Ui(UiAction::Publish),
+    ),
+    "Publish the course for the web or an LMS.",
+);
 
 const NEW_SLIDE: Item = helped(
     split(
@@ -963,7 +1034,7 @@ const HOME_SLIDE: &[Group] = &[
                 LargeSplit,
                 Text(TextOp::TextStyles),
             ),
-            // Three rows of five.
+            // Three rows: see `row_lengths`.
             item(
                 "font.family",
                 "Font",
@@ -1043,6 +1114,13 @@ const HOME_SLIDE: &[Group] = &[
                 Text(TextOp::Case),
             ),
             item(
+                "font.color",
+                "Font Colour",
+                Icon::Palette,
+                ToggleSplit,
+                Text(TextOp::Color),
+            ),
+            item(
                 "font.highlight",
                 "Highlight",
                 Icon::PaintBrush,
@@ -1055,13 +1133,6 @@ const HOME_SLIDE: &[Group] = &[
                 Icon::Drop,
                 ToggleSplit,
                 Text(TextOp::Fill),
-            ),
-            item(
-                "font.color",
-                "Font Colour",
-                Icon::Palette,
-                ToggleSplit,
-                Text(TextOp::Color),
             ),
             helped(
                 item(
@@ -1205,26 +1276,35 @@ const HOME_SLIDE: &[Group] = &[
                 Ui(UiAction::Arrange),
                 Menu::Ui(UiMenu::Arrange),
             ),
-            item(
-                "drawing.quick_styles",
-                "Quick Styles",
-                Icon::Palette,
-                LargeSplit,
-                NotYet(WIRING_FORMAT),
+            helped(
+                opens(
+                    "drawing.quick_styles",
+                    "Quick Styles",
+                    Icon::Palette,
+                    LargeSplit,
+                    RibbonMenu::QuickStyles,
+                ),
+                "Give the selected objects a fill, an outline and a text colour from the theme.",
             ),
-            item(
-                "drawing.fill",
-                "Shape Fill",
-                Icon::PaintBrush,
-                Small,
-                SHAPE_FILL,
+            helped(
+                opens(
+                    "drawing.fill",
+                    "Shape Fill",
+                    Icon::PaintBrush,
+                    SmallSplit,
+                    RibbonMenu::Fill,
+                ),
+                "Pick the colour that fills the selected objects.",
             ),
-            item(
-                "drawing.outline",
-                "Shape Outline",
-                Icon::Square,
-                Small,
-                SHAPE_OUTLINE,
+            helped(
+                opens(
+                    "drawing.outline",
+                    "Shape Outline",
+                    Icon::Square,
+                    SmallSplit,
+                    RibbonMenu::Outline,
+                ),
+                "Pick the colour, weight and dashes of the outline.",
             ),
             split(
                 "drawing.effect",
@@ -1236,7 +1316,7 @@ const HOME_SLIDE: &[Group] = &[
             ),
         ],
     },
-    PUBLISH,
+    PLAYER,
 ];
 
 // ---------------------------------------------------------------------------
@@ -1282,12 +1362,15 @@ const HOME_MAP: &[Group] = &[
                 Small,
                 Ui(UiAction::StartSection),
             ),
-            item(
-                "map.question_banks",
-                "Question Banks",
-                Icon::Cards,
-                SmallSplit,
-                NotYet(WIRING_BANKS),
+            helped(
+                opens(
+                    "map.question_banks",
+                    "Question Banks",
+                    Icon::Cards,
+                    SmallSplit,
+                    RibbonMenu::QuestionBanks,
+                ),
+                "Add a question bank, or draw questions from one.",
             ),
         ],
     },
@@ -1339,8 +1422,8 @@ const HOME_MAP: &[Group] = &[
         ],
     },
     Group {
-        id: "map.publish",
-        ..PUBLISH
+        id: "map.player",
+        ..PLAYER
     },
 ];
 
@@ -1372,20 +1455,171 @@ const PICTURE_MENU: &[Item] = &[
     ),
 ];
 
-const SLIDE_NUMBER_MENU: &[Item] = &[
+const SPECIAL_TEXT_MENU: &[Item] = &[
+    helped(
+        split(
+            "insert.caption",
+            "Caption",
+            Icon::Subtitles,
+            SmallSplit,
+            Ui(UiAction::Caption),
+            Menu::Ui(UiMenu::Callouts),
+        ),
+        "Pick a callout shape, then drag on the slide.",
+    ),
+    helped(
+        item(
+            "insert.slide_number",
+            "Slide Number",
+            Icon::ListNumbers,
+            Small,
+            Ui(UiAction::InsertSlideNumber),
+        ),
+        "Insert the slide number. It shows the number in the preview and the player.",
+    ),
+    helped(
+        item(
+            "slide_number.of_total",
+            "Slide number of total",
+            Icon::ListNumbers,
+            Small,
+            Ui(UiAction::InsertSlideNumberOfTotal),
+        ),
+        "Insert the slide number and the number of slides, such as 3 / 12.",
+    ),
+    helped(
+        item(
+            "insert.reference",
+            "Reference",
+            Icon::BracketsCurly,
+            Small,
+            Ui(UiAction::InsertReference),
+        ),
+        "Insert a variable reference. It shows the variable's value in the preview and the player.",
+    ),
+    helped(
+        item(
+            "insert.symbol",
+            "Symbol",
+            Icon::TextAa,
+            Small,
+            Ui(UiAction::InsertSymbol),
+        ),
+        "Insert a symbol such as a copyright sign, an arrow or a Greek letter.",
+    ),
+    helped(
+        item(
+            "insert.hyperlink",
+            "Hyperlink…",
+            Icon::Link,
+            Small,
+            Ui(UiAction::Hyperlink),
+        ),
+        "Link the selected text to a web address or a slide.",
+    ),
+];
+
+const WEB_MENU: &[Item] = &[
+    helped(
+        item(
+            "insert.web_object",
+            "Web Object",
+            Icon::Link,
+            Small,
+            Ui(UiAction::WebObject),
+        ),
+        "Embed a web page or a video from a website.",
+    ),
+    helped(
+        item(
+            "insert.lottie",
+            "Animation",
+            Icon::Sparkle,
+            Small,
+            Ui(UiAction::Lottie),
+        ),
+        "Insert a Lottie animation.",
+    ),
+];
+
+const SLIDERS_MENU: &[Item] = &[
     item(
-        "slide_number.number",
-        "Slide number",
-        Icon::ListNumbers,
+        "insert.slider",
+        "Slider",
+        Icon::SlidersHorizontal,
         Small,
-        Ui(UiAction::InsertSlideNumber),
+        Ui(UiAction::Slider),
     ),
     item(
-        "slide_number.of_total",
-        "Slide number of total",
-        Icon::ListNumbers,
+        "insert.dial",
+        "Dial",
+        Icon::Timer,
         Small,
-        Ui(UiAction::InsertSlideNumberOfTotal),
+        Ui(UiAction::Dial),
+    ),
+    item(
+        "insert.marker",
+        "Marker",
+        Icon::Flag,
+        Small,
+        Ui(UiAction::Marker),
+    ),
+    helped(
+        item(
+            "insert.spotlight",
+            "Spotlight",
+            Icon::Sun,
+            Small,
+            Ui(UiAction::Spotlight),
+        ),
+        "Dim the slide around the selected objects, or draw a spotlight shape.",
+    ),
+    item(
+        "insert.scroll_panel",
+        "Scrolling Panel",
+        Icon::ArrowsDownUp,
+        Small,
+        Ui(UiAction::ScrollPanel),
+    ),
+    helped(
+        item(
+            "insert.variables",
+            "Variables",
+            Icon::BracketsCurly,
+            Small,
+            Ui(UiAction::PanelAt(crate::dock::Panel::Variables, None)),
+        ),
+        "View and edit course and built-in variables.",
+    ),
+];
+
+const QUESTION_MOUSE_MENU: &[Item] = &[
+    helped(
+        item(
+            "insert.convert_question",
+            "Convert to Custom Question",
+            Icon::Question,
+            Small,
+            Ui(UiAction::ConvertToQuestion),
+        ),
+        "Turn this slide's own objects into a graded question.",
+    ),
+    helped(
+        item(
+            "insert.mouse",
+            "Mouse",
+            Icon::Cursor,
+            Small,
+            Ui(UiAction::MouseCursor),
+        ),
+        "Choose the mouse cursor for this slide: a built-in cursor or a picture.",
+    ),
+    item(
+        "insert.camera_zoom",
+        "Camera Zoom",
+        Icon::MagnifyingGlassPlus,
+        Small,
+        NotYet("camera zoom"),
     ),
 ];
 
@@ -1525,38 +1759,108 @@ const INPUT_MENU: &[Item] = &[
     ),
 ];
 
+// The everyday controls are in view; the rest are in a named menu of their group.
 const INSERT: &[Group] = &[
     Group {
-        id: "insert.slide",
-        label: "Slide",
+        id: "insert.text",
+        label: "Text",
         launcher: None,
         items: &[
             helped(
                 item(
-                    "insert.slide_layer",
-                    "Slide Layer",
-                    Icon::Stack,
+                    "insert.text_box",
+                    "Text Box",
+                    Icon::TextT,
                     Large,
-                    Ui(UiAction::SlideLayer),
+                    Ui(UiAction::TextBox),
                 ),
-                "Add a layer to the current slide.",
+                "Click on the slide to add a single-line label, or drag to draw a fixed-width text box.",
+            ),
+            helped(
+                split(
+                    "insert.table",
+                    "Table",
+                    Icon::Rows,
+                    LargeSplit,
+                    Ui(UiAction::Table),
+                    Menu::Ui(UiMenu::Own(RibbonMenu::TableGrid)),
+                ),
+                "Pick how many rows and columns the table has.",
+            ),
+            more(
+                "insert.more_text",
+                "Special Text",
+                Icon::BracketsCurly,
+                SPECIAL_TEXT_MENU,
+            ),
+        ],
+    },
+    Group {
+        id: "insert.media",
+        label: "Media",
+        launcher: None,
+        items: &[
+            helped(
+                split(
+                    "insert.picture",
+                    "Picture",
+                    Icon::Image,
+                    LargeSplit,
+                    Ui(UiAction::Picture),
+                    Menu::Items(PICTURE_MENU),
+                ),
+                "Insert a picture from a file.",
+            ),
+            helped(
+                split(
+                    "insert.shape",
+                    "Shape",
+                    Icon::Shapes,
+                    LargeSplit,
+                    Ui(UiAction::Shape),
+                    Menu::Ui(UiMenu::Shapes),
+                ),
+                "Pick a shape, then drag on the slide.",
             ),
             helped(
                 item(
-                    "insert.convert_question",
-                    "Convert to Custom Question",
-                    Icon::Question,
+                    "insert.icons",
+                    "Icons",
+                    Icon::House,
                     Large,
-                    Ui(UiAction::ConvertToQuestion),
+                    Ui(UiAction::Icon),
                 ),
-                "Turn this slide's own objects into a graded question.",
+                "Insert a vector icon from the Material Design icon library.",
             ),
+            split(
+                "insert.audio",
+                "Audio",
+                Icon::SpeakerHigh,
+                LargeSplit,
+                Ui(UiAction::Audio),
+                Menu::Items(AUDIO_MENU),
+            ),
+            split(
+                "insert.video",
+                "Video",
+                Icon::FilmStrip,
+                LargeSplit,
+                Ui(UiAction::Video),
+                Menu::Items(VIDEO_MENU),
+            ),
+            // Kept for possible future use; hidden from the UI by owner decision.
             item(
-                "insert.camera_zoom",
-                "Camera Zoom",
-                Icon::MagnifyingGlassPlus,
+                "insert.image_360",
+                "360° Image",
+                Icon::Circle,
                 Large,
-                NotYet("camera zoom"),
+                NotPlanned("360° images"),
+            ),
+            more(
+                "insert.more_media",
+                "Web & Animation",
+                Icon::Sparkle,
+                WEB_MENU,
             ),
         ],
     },
@@ -1589,16 +1893,6 @@ const INSERT: &[Group] = &[
                 Small,
                 NotPlanned("a stock asset library"),
             ),
-            helped(
-                item(
-                    "insert.icons",
-                    "Icons",
-                    Icon::Shapes,
-                    Small,
-                    Ui(UiAction::Icon),
-                ),
-                "Insert a vector icon from the Material Design icon library.",
-            ),
             // Kept for possible future use; hidden from the UI by owner decision.
             item(
                 "insert.videos",
@@ -1606,152 +1900,6 @@ const INSERT: &[Group] = &[
                 Icon::FilmStrip,
                 Small,
                 NotPlanned("a stock asset library"),
-            ),
-        ],
-    },
-    Group {
-        id: "insert.media",
-        label: "Media",
-        launcher: None,
-        items: &[
-            helped(
-                split(
-                    "insert.picture",
-                    "Picture",
-                    Icon::Image,
-                    LargeSplit,
-                    Ui(UiAction::Picture),
-                    Menu::Items(PICTURE_MENU),
-                ),
-                "Insert a picture from a file.",
-            ),
-            // Kept for possible future use; hidden from the UI by owner decision.
-            item(
-                "insert.image_360",
-                "360° Image",
-                Icon::Circle,
-                Large,
-                NotPlanned("360° images"),
-            ),
-            helped(
-                split(
-                    "insert.shape",
-                    "Shape",
-                    Icon::Shapes,
-                    LargeSplit,
-                    Ui(UiAction::Shape),
-                    Menu::Ui(UiMenu::Shapes),
-                ),
-                "Pick a shape, then drag on the slide.",
-            ),
-            helped(
-                split(
-                    "insert.caption",
-                    "Caption",
-                    Icon::Subtitles,
-                    LargeSplit,
-                    Ui(UiAction::Caption),
-                    Menu::Ui(UiMenu::Callouts),
-                ),
-                "Pick a callout shape, then drag on the slide.",
-            ),
-            split(
-                "insert.video",
-                "Video",
-                Icon::FilmStrip,
-                LargeSplit,
-                Ui(UiAction::Video),
-                Menu::Items(VIDEO_MENU),
-            ),
-            split(
-                "insert.audio",
-                "Audio",
-                Icon::SpeakerHigh,
-                LargeSplit,
-                Ui(UiAction::Audio),
-                Menu::Items(AUDIO_MENU),
-            ),
-            helped(
-                item(
-                    "insert.web_object",
-                    "Web Object",
-                    Icon::Link,
-                    Large,
-                    Ui(UiAction::WebObject),
-                ),
-                "Embed a web page or a video from a website.",
-            ),
-            helped(
-                item(
-                    "insert.lottie",
-                    "Animation",
-                    Icon::Sparkle,
-                    Large,
-                    Ui(UiAction::Lottie),
-                ),
-                "Insert a Lottie animation.",
-            ),
-        ],
-    },
-    Group {
-        id: "insert.text",
-        label: "Text",
-        launcher: None,
-        items: &[
-            helped(
-                item(
-                    "insert.text_box",
-                    "Text Box",
-                    Icon::TextT,
-                    Large,
-                    Ui(UiAction::TextBox),
-                ),
-                "Click on the slide to add a single-line label, or drag to draw a fixed-width text box.",
-            ),
-            item(
-                "insert.table",
-                "Table",
-                Icon::Rows,
-                Large,
-                Ui(UiAction::Table),
-            ),
-            helped(
-                split(
-                    "insert.slide_number",
-                    "Slide Number",
-                    Icon::ListNumbers,
-                    LargeSplit,
-                    Ui(UiAction::InsertSlideNumber),
-                    Menu::Items(SLIDE_NUMBER_MENU),
-                ),
-                "Insert the slide number. It shows the number in the preview and the player.",
-            ),
-            helped(
-                item(
-                    "insert.symbol",
-                    "Symbol",
-                    Icon::TextAa,
-                    Small,
-                    Ui(UiAction::InsertSymbol),
-                ),
-                "Insert a symbol such as a copyright sign, an arrow or a Greek letter.",
-            ),
-            helped(
-                item(
-                    "insert.reference",
-                    "Reference",
-                    Icon::BracketsCurly,
-                    Small,
-                    Ui(UiAction::InsertReference),
-                ),
-                "Insert a variable reference. It shows the variable's value in the preview and the player.",
-            ),
-            item(
-                "insert.hyperlink",
-                "Hyperlink",
-                Icon::Link,
-                Small,
-                NotYet(WIRING_FORMAT),
             ),
         ],
     },
@@ -1770,19 +1918,13 @@ const INSERT: &[Group] = &[
                 ),
                 "Drag on the slide to place a button.",
             ),
-            item(
-                "insert.slider",
-                "Slider",
-                Icon::SlidersHorizontal,
-                Large,
-                Ui(UiAction::Slider),
-            ),
-            item(
-                "insert.dial",
-                "Dial",
-                Icon::Timer,
-                Large,
-                Ui(UiAction::Dial),
+            split(
+                "insert.input",
+                "Input",
+                Icon::TextColumns,
+                LargeSplit,
+                Ui(UiAction::InputText),
+                Menu::Items(INPUT_MENU),
             ),
             helped(
                 split(
@@ -1794,58 +1936,6 @@ const INSERT: &[Group] = &[
                     Menu::Items(HOTSPOT_MENU),
                 ),
                 "Draw an invisible clickable area on the slide.",
-            ),
-            split(
-                "insert.input",
-                "Input",
-                Icon::TextColumns,
-                LargeSplit,
-                Ui(UiAction::InputText),
-                Menu::Items(INPUT_MENU),
-            ),
-            item(
-                "insert.marker",
-                "Marker",
-                Icon::Flag,
-                Large,
-                Ui(UiAction::Marker),
-            ),
-            helped(
-                item(
-                    "insert.spotlight",
-                    "Spotlight",
-                    Icon::Sun,
-                    Large,
-                    Ui(UiAction::Spotlight),
-                ),
-                "Dim the slide around the selected objects, or draw a spotlight shape.",
-            ),
-            helped(
-                item(
-                    "insert.trigger",
-                    "Trigger",
-                    Icon::Lightning,
-                    Small,
-                    Ui(UiAction::Trigger),
-                ),
-                "Add a trigger to the selected object or the slide.",
-            ),
-            item(
-                "insert.scroll_panel",
-                "Scrolling Panel",
-                Icon::ArrowsDownUp,
-                Small,
-                Ui(UiAction::ScrollPanel),
-            ),
-            helped(
-                item(
-                    "insert.mouse",
-                    "Mouse",
-                    Icon::Cursor,
-                    Small,
-                    Ui(UiAction::MouseCursor),
-                ),
-                "Choose the mouse cursor for this slide: a built-in cursor or a picture.",
             ),
             helped(
                 item(
@@ -1859,17 +1949,45 @@ const INSERT: &[Group] = &[
             ),
             helped(
                 item(
-                    "insert.variables",
-                    "Variables",
-                    Icon::BracketsCurly,
-                    Small,
-                    Ui(UiAction::PanelAt(crate::dock::Panel::Variables, None)),
+                    "insert.trigger",
+                    "Trigger",
+                    Icon::Lightning,
+                    Large,
+                    Ui(UiAction::Trigger),
                 ),
-                "View and edit course and built-in variables.",
+                "Add a trigger to the selected object or the slide.",
+            ),
+            more(
+                "insert.more_interactive",
+                "Sliders & Markers",
+                Icon::SlidersHorizontal,
+                SLIDERS_MENU,
             ),
         ],
     },
-    PUBLISH,
+    Group {
+        id: "insert.slide",
+        label: "Slide",
+        launcher: None,
+        items: &[
+            helped(
+                item(
+                    "insert.slide_layer",
+                    "Slide Layer",
+                    Icon::Stack,
+                    Large,
+                    Ui(UiAction::SlideLayer),
+                ),
+                "Add a layer to the current slide.",
+            ),
+            more(
+                "insert.more_slide",
+                "Question & Mouse",
+                Icon::Cursor,
+                QUESTION_MOUSE_MENU,
+            ),
+        ],
+    },
 ];
 
 // ---------------------------------------------------------------------------
@@ -1975,12 +2093,15 @@ const SLIDES: &[Group] = &[
                 ),
                 "Add a question slide: pick the kind.",
             ),
-            item(
-                "slides.banks",
-                "Question Banks",
-                Icon::Cards,
-                LargeSplit,
-                NotYet(WIRING_BANKS),
+            helped(
+                opens(
+                    "slides.banks",
+                    "Question Banks",
+                    Icon::Cards,
+                    LargeSplit,
+                    RibbonMenu::QuestionBanks,
+                ),
+                "Add a question bank, or draw questions from one.",
             ),
             item(
                 "slides.results",
@@ -2019,7 +2140,6 @@ const SLIDES: &[Group] = &[
             ),
         ],
     },
-    PUBLISH,
 ];
 
 // ---------------------------------------------------------------------------
@@ -2269,7 +2389,6 @@ const VIEW: &[Group] = &[
             ),
         ],
     },
-    PUBLISH,
 ];
 
 // ---------------------------------------------------------------------------
@@ -2361,12 +2480,15 @@ const DESIGN: &[Group] = &[
             Some(crate::panels::Section::SlideBackground),
         ))),
         items: &[
-            item(
-                "design.background_styles",
-                "Background Styles",
-                Icon::Image,
-                SmallSplit,
-                NotYet(WIRING_SLIDE),
+            helped(
+                opens(
+                    "design.background_styles",
+                    "Background Styles",
+                    Icon::Image,
+                    SmallSplit,
+                    RibbonMenu::BackgroundStyles,
+                ),
+                "Pick a background from the theme colours.",
             ),
             item(
                 "design.hide_background",
@@ -2377,7 +2499,7 @@ const DESIGN: &[Group] = &[
             ),
         ],
     },
-    PUBLISH,
+    PLAYER,
 ];
 
 // ---------------------------------------------------------------------------
@@ -2398,7 +2520,7 @@ const TRANSITIONS: &[Group] = &[
                     "transitions.pick",
                     "Transitions",
                     Icon::FilmStrip,
-                    Kind::Gallery { tiles: 4 },
+                    Kind::Gallery { tiles: 10 },
                     Ui(UiAction::Gallery(Gallery::Transitions)),
                 ),
                 "How this slide comes in.",
@@ -2440,7 +2562,6 @@ const TRANSITIONS: &[Group] = &[
             ),
         ],
     },
-    PUBLISH,
 ];
 
 // ---------------------------------------------------------------------------
@@ -2600,7 +2721,6 @@ const ANIMATIONS: &[Group] = &[
             )),
         )],
     },
-    PUBLISH,
 ];
 
 // ---------------------------------------------------------------------------
@@ -2847,9 +2967,6 @@ const HELP: &[Group] = &[
 // Contextual tabs (contextual-tabs.md)
 // ---------------------------------------------------------------------------
 
-/// Why a contextual control whose feature exists is still only in Properties › Object.
-const WIRING_MEDIA: &str = "ribbon wiring (use the media rows in Properties › Object)";
-
 const fn ctx(op: ContextOp) -> Action {
     Ui(UiAction::Context(op))
 }
@@ -2944,14 +3061,6 @@ const SHAPE_STYLE_LAUNCHER: Option<Action> = Some(Ui(UiAction::PanelAt(
     Some(crate::panels::Section::ObjectStyle),
 )));
 
-const SHAPE_FILL: Action = Ui(UiAction::PanelAt(
-    crate::dock::Panel::Properties,
-    Some(crate::panels::Section::ObjectStyle),
-));
-const SHAPE_OUTLINE: Action = Ui(UiAction::PanelAt(
-    crate::dock::Panel::Properties,
-    Some(crate::panels::Section::ObjectStyle),
-));
 const SHAPE_EFFECT: Action = Ui(UiAction::EffectOptions);
 
 const DRAWING_FORMAT: &[Group] = &[
@@ -3006,26 +3115,35 @@ const DRAWING_FORMAT: &[Group] = &[
         label: "Shape Styles",
         launcher: SHAPE_STYLE_LAUNCHER,
         items: &[
-            item(
-                "drawing_fmt.styles",
-                "Quick Styles",
-                Icon::Palette,
-                LargeSplit,
-                NotYet("the style gallery in the ribbon"),
+            helped(
+                opens(
+                    "drawing_fmt.styles",
+                    "Quick Styles",
+                    Icon::Palette,
+                    LargeSplit,
+                    RibbonMenu::QuickStyles,
+                ),
+                "Give the selected objects a fill, an outline and a text colour from the theme.",
             ),
-            item(
-                "drawing_fmt.fill",
-                "Shape Fill",
-                Icon::PaintBrush,
-                Small,
-                SHAPE_FILL,
+            helped(
+                opens(
+                    "drawing_fmt.fill",
+                    "Shape Fill",
+                    Icon::PaintBrush,
+                    SmallSplit,
+                    RibbonMenu::Fill,
+                ),
+                "Pick the colour that fills the selected objects.",
             ),
-            item(
-                "drawing_fmt.outline",
-                "Shape Outline",
-                Icon::Square,
-                Small,
-                SHAPE_OUTLINE,
+            helped(
+                opens(
+                    "drawing_fmt.outline",
+                    "Shape Outline",
+                    Icon::Square,
+                    SmallSplit,
+                    RibbonMenu::Outline,
+                ),
+                "Pick the colour, weight and dashes of the outline.",
             ),
             split(
                 "drawing_fmt.effect",
@@ -3039,7 +3157,6 @@ const DRAWING_FORMAT: &[Group] = &[
     },
     ARRANGE_AND_ALIGN,
     SIZE_AND_POSITION,
-    PUBLISH,
 ];
 
 const BUTTON_FORMAT: &[Group] = &[
@@ -3120,33 +3237,32 @@ const BUTTON_FORMAT: &[Group] = &[
             Some(crate::panels::Section::ObjectStyle),
         ))),
         items: &[
-            item(
-                "button_fmt.styles",
-                "Quick Styles",
-                Icon::Palette,
-                LargeSplit,
-                NotYet("the style gallery in the ribbon"),
+            helped(
+                opens(
+                    "button_fmt.styles",
+                    "Quick Styles",
+                    Icon::Palette,
+                    LargeSplit,
+                    RibbonMenu::QuickStyles,
+                ),
+                "Give the selected objects a fill, an outline and a text colour from the theme.",
             ),
-            item(
-                "button_fmt.fill",
-                "Button Fill",
-                Icon::PaintBrush,
-                Small,
-                Ui(UiAction::PanelAt(
-                    crate::dock::Panel::Properties,
-                    Some(crate::panels::Section::ObjectStyle),
-                )),
+            helped(
+                opens(
+                    "button_fmt.fill",
+                    "Button Fill",
+                    Icon::PaintBrush,
+                    SmallSplit,
+                    RibbonMenu::Fill,
+                ),
+                "Pick the colour that fills the selected buttons.",
             ),
-            split(
+            opens(
                 "button_fmt.border",
                 "Button Border",
                 Icon::Square,
                 SmallSplit,
-                Ui(UiAction::PanelAt(
-                    crate::dock::Panel::Properties,
-                    Some(crate::panels::Section::ObjectStyle),
-                )),
-                Menu::Ui(UiMenu::ButtonBorder),
+                RibbonMenu::ButtonBorder,
             ),
             split(
                 "button_fmt.effects",
@@ -3160,7 +3276,6 @@ const BUTTON_FORMAT: &[Group] = &[
     },
     ARRANGE_AND_ALIGN,
     SIZE_AND_POSITION,
-    PUBLISH,
 ];
 
 const ICON_FORMAT: &[Group] = &[
@@ -3283,7 +3398,6 @@ const ICON_FORMAT: &[Group] = &[
             number("icon_fmt.height", "Height", FrameField::Height),
         ],
     },
-    PUBLISH,
 ];
 
 const SPOTLIGHT_FORMAT: &[Group] = &[
@@ -3471,7 +3585,6 @@ const SPOTLIGHT_FORMAT: &[Group] = &[
             ),
         ],
     },
-    PUBLISH,
 ];
 
 const PICTURE_FORMAT: &[Group] = &[
@@ -3634,7 +3747,6 @@ const PICTURE_FORMAT: &[Group] = &[
             number("picture_fmt.height", "Height", FrameField::Height),
         ],
     },
-    PUBLISH,
 ];
 
 const VIDEO_OPTIONS: &[Group] = &[
@@ -3710,12 +3822,15 @@ const VIDEO_OPTIONS: &[Group] = &[
                 ),
                 "Play the video on the slide or in a larger overlay window.",
             ),
-            item(
-                "video_opt.play_mode",
-                "Play Video",
-                Icon::PlayCircle,
-                SmallSplit,
-                NotYet(WIRING_MEDIA),
+            helped(
+                opens(
+                    "video_opt.play_mode",
+                    "Play Video",
+                    Icon::PlayCircle,
+                    SmallSplit,
+                    RibbonMenu::PlayVideo,
+                ),
+                "Choose whether the video starts by itself.",
             ),
             helped(
                 split(
@@ -3789,7 +3904,6 @@ const VIDEO_OPTIONS: &[Group] = &[
             ),
         ],
     },
-    PUBLISH,
 ];
 
 const AUDIO_OPTIONS: &[Group] = &[
@@ -3915,7 +4029,6 @@ const AUDIO_OPTIONS: &[Group] = &[
             ),
         ],
     },
-    PUBLISH,
 ];
 
 const TABLE_DESIGN: &[Group] = &[
@@ -3991,7 +4104,6 @@ const TABLE_DESIGN: &[Group] = &[
             ),
         ],
     },
-    PUBLISH,
 ];
 
 const TABLE_LAYOUT: &[Group] = &[
@@ -4163,7 +4275,6 @@ const TABLE_LAYOUT: &[Group] = &[
             ),
         ],
     },
-    PUBLISH,
 ];
 
 const QUESTION_DESIGN: &[Group] = &[
@@ -4277,7 +4388,6 @@ const QUESTION_DESIGN: &[Group] = &[
             "Open the question's choices, feedback and scoring.",
         )],
     },
-    PUBLISH,
 ];
 
 // ---------------------------------------------------------------------------
@@ -4440,12 +4550,15 @@ const SLIDE_MASTER: &[Group] = &[
             Some(crate::panels::Section::SlideBackground),
         ))),
         items: &[
-            item(
-                "master.background_styles",
-                "Background Styles",
-                Icon::Image,
-                SmallSplit,
-                NotYet(WIRING_SLIDE),
+            helped(
+                opens(
+                    "master.background_styles",
+                    "Background Styles",
+                    Icon::Image,
+                    SmallSplit,
+                    RibbonMenu::BackgroundStyles,
+                ),
+                "Pick a background from the theme colours.",
             ),
             item(
                 "master.hide_background",
@@ -4685,7 +4798,7 @@ pub fn context_tab_of(id: &str) -> Option<&'static ContextTab> {
     CONTEXT_TABS.iter().find(|c| c.tab.id == id)
 }
 
-/// Every item of every tab, menus included, for checks.
+/// Every item of every tab and of the strip, menus included, for checks.
 pub fn all_items() -> impl Iterator<Item = &'static Item> {
     fn with_menu(item: &'static Item) -> Vec<&'static Item> {
         let mut out = vec![item];
@@ -4699,8 +4812,22 @@ pub fn all_items() -> impl Iterator<Item = &'static Item> {
         .chain(std::iter::once(&FEEDBACK_TAB))
         .chain(CONTEXT_TABS.iter().map(|c| &c.tab))
         .flat_map(|t| t.groups.iter().chain(t.map_groups.unwrap_or(&[]).iter()))
+        .chain(std::iter::once(&STRIP))
         .flat_map(|g| g.items.iter())
         .flat_map(with_menu)
+}
+
+/// How many controls each row of a group's fields and toggles holds, for groups whose
+/// rows are set by hand. Other groups share their controls out evenly.
+#[must_use]
+pub fn row_lengths(group: &str) -> Option<&'static [usize]> {
+    match group {
+        // Family, size, grow, shrink, clear; the letters; the colours and spelling.
+        "font" => Some(&[5, 7, 4]),
+        // Lists; indents and line spacing; alignment.
+        "paragraph" => Some(&[2, 3, 4]),
+        _ => None,
+    }
 }
 
 /// Look up a ribbon item by its stable id.
@@ -4709,7 +4836,9 @@ pub fn find_item(id: &str) -> Option<&'static Item> {
     all_items().find(|item| item.id == id)
 }
 
-fn tab_has_item(tab: &Tab, id: &str) -> bool {
+/// Whether a tab holds the control `id`, in its groups or in one of its menus.
+#[must_use]
+pub fn tab_has_item(tab: &Tab, id: &str) -> bool {
     tab.groups
         .iter()
         .chain(tab.map_groups.unwrap_or(&[]).iter())

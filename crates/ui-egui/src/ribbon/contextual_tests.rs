@@ -51,7 +51,7 @@ fn shape() -> serde_json::Value {
 }
 
 #[test]
-fn every_context_has_its_tabs_and_they_end_with_publish() {
+fn every_context_has_its_tabs() {
     for context in [
         Context::Drawing,
         Context::Button,
@@ -68,12 +68,7 @@ fn every_context_has_its_tabs_and_they_end_with_publish() {
             .collect();
         assert!(!tabs.is_empty(), "{context:?} has no tab");
         for t in tabs {
-            assert_eq!(
-                t.tab.groups.last().map(|g| g.label),
-                Some("Publish"),
-                "{} must end with Publish",
-                t.tab.id
-            );
+            assert!(!t.tab.groups.is_empty(), "{} has groups", t.tab.id);
             assert!(spec::tab(t.tab.id).is_some());
         }
     }
@@ -112,8 +107,8 @@ fn selecting_a_shape_shows_drawing_tools_without_switching() {
 }
 
 #[test]
-fn shape_fill_opens_the_shape_style_panel() {
-    // Step 7: Shape Fill opens Properties › Object › Style with More… open.
+fn more_options_in_shape_fill_opens_the_shape_style_panel() {
+    // Shape Fill opens a palette; its More options… opens Properties › Object › Style.
     let mut h = harness(shape(), false);
     h.editor.ui.dock.enabled = true;
     h.editor.selection.object = Some("sh1".into());
@@ -126,6 +121,9 @@ fn shape_fill_opens_the_shape_style_panel() {
     frames(&mut h, 3);
     let fill = h.find_text("Shape Fill").expect("Shape Fill");
     h.click_at(fill);
+    frames(&mut h, 3);
+    let more = h.find_text("More options…").expect("More options…");
+    h.click_at(more);
     frames(&mut h, 3);
     assert!(crate::panels::is_shown(
         &h.editor,
@@ -160,11 +158,11 @@ fn the_width_field_sets_the_frame_in_one_step() {
 }
 
 #[test]
-fn an_inserted_table_opens_table_design_and_layout_adds_a_row() {
+fn an_inserted_table_shows_its_tabs_and_layout_adds_a_row() {
     let mut h = harness(serde_json::json!([]), false);
     crate::toolbar::insert_table(&mut h.editor);
     frames(&mut h, 3);
-    assert_eq!(h.editor.ui.ribbon.tab, "table_design", "just inserted");
+    assert_eq!(h.editor.ui.ribbon.tab, "home", "the author's tab stays");
     assert!(h.find_text("Table Tools").is_some());
     let rows = |h: &TestHarness| {
         let slide = h.editor.session.course.slide("sl1").expect("slide");

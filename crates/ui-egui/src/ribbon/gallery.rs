@@ -942,6 +942,16 @@ fn current_duration(editor: &Editor, motion: Motion) -> Option<u32> {
     }
 }
 
+/// Why Appear and Disappear have no duration.
+pub(crate) const AT_ONCE: &str = "This effect happens at once, so it has no duration";
+
+/// Whether an entrance or exit takes no time: Appear and Disappear show or hide the whole
+/// object at once. By paragraph or by letter, the duration still spreads the parts.
+#[must_use]
+pub(crate) fn plays_at_once(effect: &str, sequence: coursecraft_course::Sequence) -> bool {
+    effect == "appear" && sequence.is_as_one()
+}
+
 /// Whether an effect option can be used now.
 pub fn effect_available(editor: &Editor, op: EffectOp) -> Result<(), &'static str> {
     let base = |motion: Motion| match motion {
@@ -982,10 +992,14 @@ pub fn effect_available(editor: &Editor, op: EffectOp) -> Result<(), &'static st
         }
         EffectOp::Duration(motion) => {
             base(motion)?;
-            if current_duration(editor, motion).is_some() {
-                Ok(())
-            } else {
+            if current_duration(editor, motion).is_none() {
                 Err("Pick an effect first")
+            } else if selected_animation(editor, motion)
+                .is_some_and(|a| plays_at_once(&a.effect.id, a.sequence))
+            {
+                Err(AT_ONCE)
+            } else {
+                Ok(())
             }
         }
         EffectOp::TransitionToAll => transition_available(editor),
@@ -1110,6 +1124,10 @@ pub fn duration_field(
     width: f32,
     enabled: bool,
 ) -> Response {
+    super::widgets::field_spacing(ui);
+    if !enabled {
+        return no_duration(ui, tl!(item.label), width);
+    }
     let current = current_duration(editor, motion).unwrap_or(500);
     let inner = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
@@ -1137,8 +1155,41 @@ pub fn duration_field(
     inner.response
 }
 
-/// Size of one tile.
-const TILE: egui::Vec2 = egui::vec2(58.0, 62.0);
+/// The Duration field while there is no duration to show: a dash instead of a number.
+fn no_duration(ui: &mut Ui, label: &str, width: f32) -> Response {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let color = coursecraft_render::palette(ui.ctx()).text_disabled;
+        ui.label(egui::RichText::new(label).size(11.0).color(color));
+        ui.add_enabled_ui(false, |ui| {
+            ui.set_width(width);
+            ui.add(egui::Button::new("—").min_size(egui::vec2(width.min(44.0), 0.0)));
+        });
+    })
+    .response
+}
+
+/// Size of one tile: wide enough for a label of two lines with room beside it.
+const TILE: egui::Vec2 = egui::vec2(74.0, 62.0);
+
+/// The width of a menu with `columns` tiles beside each other.
+#[must_use]
+pub(crate) fn tiles_width(columns: u8) -> f32 {
+    f32::from(columns) * (TILE.x + 2.0) + 12.0
+}
+
+/// A tile's label: centred, at most two lines, shortened with "…" (the tooltip has it whole).
+fn tile_label(ui: &Ui, label: &str, color: egui::Color32) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::simple(
+        label.to_owned(),
+        FontId::proportional(10.5),
+        color,
+        TILE.x - 6.0,
+    );
+    job.halign = egui::Align::Center;
+    job.wrap.max_rows = 2;
+    ui.painter().layout_job(job)
+}
 
 fn tile_tooltip(
     label: &str,
@@ -1190,7 +1241,7 @@ fn tile(ui: &mut Ui, t: &Tile, enabled: bool, extra_tip: Option<&str>) -> Respon
     crate::widgets::paint_focus_ring(ui, rect, radius, &resp);
     let ink = if enabled { p.text } else { p.text_disabled };
     let art = Rect::from_center_size(
-        egui::pos2(rect.center().x, rect.min.y + 22.0),
+        egui::pos2(rect.center().x, rect.min.y + 19.0),
         egui::vec2(40.0, 30.0),
     );
     match t.swatch {
@@ -1304,13 +1355,9 @@ fn tile(ui: &mut Ui, t: &Tile, enabled: bool, extra_tip: Option<&str>) -> Respon
             }
         },
     }
-    ui.painter().text(
-        egui::pos2(rect.center().x, rect.max.y - 9.0),
-        Align2::CENTER_CENTER,
-        label,
-        FontId::proportional(10.5),
-        ink,
-    );
+    let galley = tile_label(ui, label, ink);
+    let label_at = egui::pos2(rect.center().x, rect.max.y - 13.0 - galley.size().y * 0.5);
+    ui.painter().galley(label_at, galley, ink);
     let resp = crate::widgets::with_pointer(resp, enabled);
     resp.on_hover_text(tile_tooltip(label, gallery_enabled, t.disabled, extra_tip))
 }
