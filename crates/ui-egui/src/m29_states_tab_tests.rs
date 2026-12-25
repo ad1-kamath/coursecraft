@@ -187,6 +187,7 @@ fn u06_compact_format_row_and_context_menu_edit_states() {
         .expect("Primary Button row in timeline");
     h.right_click_at(row_pos);
     h.idle_frame();
+    h.open_submenu("States");
     let edit_states_pos = h
         .find_text("Edit states…")
         .expect("context menu must include 'Edit states…'");

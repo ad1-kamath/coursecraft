@@ -1696,6 +1696,7 @@ fn m91_t3_triggers_variables_question_launchers_reveal_panels() {
         .expect("State Target row in timeline");
     h.right_click_at(row_pos);
     frames(&mut h, 2);
+    h.open_submenu("Arrange");
     let size_item = h
         .find_text_last("Size and Position…")
         .expect("Size and Position… item in object row menu");
