@@ -11,6 +11,13 @@ use crate::MediaError;
 /// Maximum permitted size of a course font file (15 MiB).
 pub const MAX_FONT_BYTES: usize = 15 * 1024 * 1024;
 
+/// Maximum permitted size of an installed system font file (128 MiB).
+///
+/// Only the desktop system font index and helpers that explicitly serve
+/// installed system faces accept files above [`MAX_FONT_BYTES`]. Course
+/// fonts, SVGs, and theme packs stay capped at [`MAX_FONT_BYTES`].
+pub const MAX_SYSTEM_FONT_BYTES: usize = 128 * 1024 * 1024;
+
 /// The four faces a course can register per family.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FontFileStyle {
@@ -96,6 +103,215 @@ pub struct FontInfo {
 /// Maximum number of faces inspected in a single `.ttc`/`.otc` collection.
 const MAX_COLLECTION_FACES: u32 = 64;
 
+/// Extract one standalone SFNT face (`.ttf` or `.otf`) from a single font or
+/// `.ttc`/`.otc` collection up to [`MAX_SYSTEM_FONT_BYTES`].
+///
+/// Table bytes are copied verbatim into a 4-byte-aligned single-face font
+/// with recomputed directory offsets and table checksums. All offsets and
+/// lengths are checked against `bytes.len()` before copying.
+///
+/// # Errors
+/// Returns [`MediaError::FontTooLarge`] when the input exceeds
+/// [`MAX_SYSTEM_FONT_BYTES`], and [`MediaError::InvalidFont`] when the input
+/// is empty, truncated, corrupt, or `face_index` is out of range.
+pub fn extract_single_face(bytes: &[u8], face_index: u32) -> Result<Vec<u8>, MediaError> {
+    if bytes.is_empty() {
+        return Err(MediaError::InvalidFont("font file is empty".to_string()));
+    }
+    if bytes.len() > MAX_SYSTEM_FONT_BYTES {
+        return Err(MediaError::FontTooLarge {
+            bytes: bytes.len(),
+            max: MAX_SYSTEM_FONT_BYTES,
+        });
+    }
+    let read_u16 = |at: usize| -> Option<u16> {
+        let s = bytes.get(at..at.checked_add(2)?)?;
+        Some(u16::from_be_bytes(s.try_into().ok()?))
+    };
+    let read_u32 = |at: usize| -> Option<u32> {
+        let s = bytes.get(at..at.checked_add(4)?)?;
+        Some(u32::from_be_bytes(s.try_into().ok()?))
+    };
+    let valid_sfnt =
+        |tag: &[u8]| matches!(tag, [0x00, 0x01, 0x00, 0x00] | b"OTTO" | b"true" | b"typ1");
+    let tag = bytes
+        .get(0..4)
+        .ok_or_else(|| MediaError::InvalidFont("font file is too short".to_string()))?;
+    let base: usize = if tag == b"ttcf" {
+        let version = read_u32(4).unwrap_or(0);
+        if version != 0x0001_0000 && version != 0x0002_0000 {
+            return Err(MediaError::InvalidFont(
+                "unsupported font collection version".to_string(),
+            ));
+        }
+        let num_fonts = read_u32(8).unwrap_or(0);
+        if face_index >= num_fonts || num_fonts > 1_024 {
+            return Err(MediaError::InvalidFont(
+                "font face index out of range".to_string(),
+            ));
+        }
+        let off_at = 12usize
+            .checked_add((face_index as usize).checked_mul(4).ok_or_else(|| {
+                MediaError::InvalidFont("font collection offset overflow".to_string())
+            })?)
+            .ok_or_else(|| {
+                MediaError::InvalidFont("font collection offset overflow".to_string())
+            })?;
+        let raw_off = read_u32(off_at).ok_or_else(|| {
+            MediaError::InvalidFont("truncated font collection offset table".to_string())
+        })?;
+        usize::try_from(raw_off)
+            .map_err(|_| MediaError::InvalidFont("font offset out of range".to_string()))?
+    } else if valid_sfnt(tag) {
+        if face_index != 0 {
+            return Err(MediaError::InvalidFont(
+                "single font file only has face index 0".to_string(),
+            ));
+        }
+        return Ok(bytes.to_vec());
+    } else {
+        return Err(MediaError::InvalidFont(
+            "unrecognized font file header".to_string(),
+        ));
+    };
+
+    let sfnt_version: [u8; 4] = bytes
+        .get(base..base.checked_add(4).unwrap_or(0))
+        .and_then(|s| s.try_into().ok())
+        .ok_or_else(|| MediaError::InvalidFont("truncated SFNT header".to_string()))?;
+    if !valid_sfnt(&sfnt_version) {
+        return Err(MediaError::InvalidFont(
+            "invalid SFNT version inside collection".to_string(),
+        ));
+    }
+    let num_tables = read_u16(base.saturating_add(4)).unwrap_or(0);
+    if num_tables == 0 || num_tables > 256 {
+        return Err(MediaError::InvalidFont(
+            "invalid SFNT table count".to_string(),
+        ));
+    }
+    let mut tables: Vec<([u8; 4], &[u8])> = Vec::with_capacity(usize::from(num_tables));
+    let mut total_payload = 0usize;
+    for i in 0..usize::from(num_tables) {
+        let entry = base
+            .checked_add(12)
+            .and_then(|p| i.checked_mul(16).and_then(|d| p.checked_add(d)))
+            .ok_or_else(|| MediaError::InvalidFont("table directory overflow".to_string()))?;
+        let t_tag: [u8; 4] = bytes
+            .get(entry..entry.checked_add(4).unwrap_or(0))
+            .and_then(|s| s.try_into().ok())
+            .ok_or_else(|| MediaError::InvalidFont("truncated table directory".to_string()))?;
+        let offset = usize::try_from(read_u32(entry.saturating_add(8)).unwrap_or(0))
+            .map_err(|_| MediaError::InvalidFont("table offset out of range".to_string()))?;
+        let length = usize::try_from(read_u32(entry.saturating_add(12)).unwrap_or(0))
+            .map_err(|_| MediaError::InvalidFont("table length out of range".to_string()))?;
+        let end = offset
+            .checked_add(length)
+            .ok_or_else(|| MediaError::InvalidFont("table bounds overflow".to_string()))?;
+        let data = bytes
+            .get(offset..end)
+            .ok_or_else(|| MediaError::InvalidFont("table extends past end of file".to_string()))?;
+        let padded = length
+            .checked_add(3)
+            .map(|v| v & !3)
+            .ok_or_else(|| MediaError::InvalidFont("table length overflow".to_string()))?;
+        total_payload = total_payload
+            .checked_add(padded)
+            .ok_or_else(|| MediaError::InvalidFont("extracted font size overflow".to_string()))?;
+        tables.push((t_tag, data));
+    }
+    tables.sort_by_key(|(t_tag, _)| *t_tag);
+
+    let n = tables.len();
+    let dir_bytes = n
+        .checked_mul(16)
+        .ok_or_else(|| MediaError::InvalidFont("SFNT directory overflow".to_string()))?;
+    let header_len = 12usize
+        .checked_add(dir_bytes)
+        .ok_or_else(|| MediaError::InvalidFont("SFNT header overflow".to_string()))?;
+    let total_len = header_len
+        .checked_add(total_payload)
+        .ok_or_else(|| MediaError::InvalidFont("extracted font size overflow".to_string()))?;
+    if total_len > MAX_SYSTEM_FONT_BYTES {
+        return Err(MediaError::FontTooLarge {
+            bytes: total_len,
+            max: MAX_SYSTEM_FONT_BYTES,
+        });
+    }
+    let shift = usize::BITS
+        .checked_sub(n.leading_zeros())
+        .and_then(|v| v.checked_sub(1))
+        .ok_or_else(|| MediaError::InvalidFont("invalid table count".to_string()))?;
+    let entry_selector = u16::try_from(shift)
+        .map_err(|_| MediaError::InvalidFont("invalid entrySelector".to_string()))?;
+    let search_range = 16u16
+        .checked_mul(1u16.checked_shl(shift).unwrap_or(0))
+        .ok_or_else(|| MediaError::InvalidFont("invalid searchRange".to_string()))?;
+    let range_shift = num_tables
+        .checked_mul(16)
+        .and_then(|v| v.checked_sub(search_range))
+        .ok_or_else(|| MediaError::InvalidFont("invalid rangeShift".to_string()))?;
+
+    let mut out = vec![0u8; total_len];
+    if let Some(h) = out.get_mut(0..12) {
+        h[0..4].copy_from_slice(&sfnt_version);
+        h[4..6].copy_from_slice(&num_tables.to_be_bytes());
+        h[6..8].copy_from_slice(&search_range.to_be_bytes());
+        h[8..10].copy_from_slice(&entry_selector.to_be_bytes());
+        h[10..12].copy_from_slice(&range_shift.to_be_bytes());
+    }
+
+    let mut cursor = header_len;
+    let mut head_offset: Option<usize> = None;
+    for (i, (t_tag, data)) in tables.iter().enumerate() {
+        let entry = 12usize.saturating_add(i.saturating_mul(16));
+        let start = cursor;
+        let end = start.saturating_add(data.len());
+        if let Some(dst) = out.get_mut(start..end) {
+            dst.copy_from_slice(data);
+        }
+        if t_tag == b"head" && data.len() >= 12 {
+            head_offset = Some(start);
+            if let Some(adj) = out.get_mut(start.saturating_add(8)..start.saturating_add(12)) {
+                adj.fill(0);
+            }
+        }
+        let checksum = out.get(start..end).map_or(0u32, sfnt_checksum);
+        let offset_u32 = u32::try_from(start)
+            .map_err(|_| MediaError::InvalidFont("table offset exceeds 4 GiB".to_string()))?;
+        let length_u32 = u32::try_from(data.len())
+            .map_err(|_| MediaError::InvalidFont("table length exceeds 4 GiB".to_string()))?;
+        if let Some(rec) = out.get_mut(entry..entry.saturating_add(16)) {
+            rec[0..4].copy_from_slice(t_tag);
+            rec[4..8].copy_from_slice(&checksum.to_be_bytes());
+            rec[8..12].copy_from_slice(&offset_u32.to_be_bytes());
+            rec[12..16].copy_from_slice(&length_u32.to_be_bytes());
+        }
+        cursor = end.checked_add(3).unwrap_or(total_len) & !3;
+    }
+    if let Some(head_start) = head_offset {
+        let whole_sum = sfnt_checksum(&out);
+        let adj = 0xB1B0_AFBAu32.wrapping_sub(whole_sum);
+        if let Some(slot) = out.get_mut(head_start.saturating_add(8)..head_start.saturating_add(12))
+        {
+            slot.copy_from_slice(&adj.to_be_bytes());
+        }
+    }
+    Ok(out)
+}
+
+fn sfnt_checksum(bytes: &[u8]) -> u32 {
+    let mut sum = 0u32;
+    for chunk in bytes.chunks(4) {
+        let mut word = [0u8; 4];
+        if let Some(dst) = word.get_mut(..chunk.len()) {
+            dst.copy_from_slice(chunk);
+        }
+        sum = sum.wrapping_add(u32::from_be_bytes(word));
+    }
+    sum
+}
+
 /// Inspect a TrueType or OpenType font at `face_index`.
 ///
 /// Reads nameID 21/22 (WWS family/subfamily) when present, keeps non-weight
@@ -107,10 +323,29 @@ const MAX_COLLECTION_FACES: u32 = 64;
 /// Returns [`MediaError::FontTooLarge`] when the input exceeds the cap and
 /// [`MediaError::InvalidFont`] when it does not parse or has no family name.
 pub fn font_info_at(bytes: &[u8], face_index: u32) -> Result<FontInfo, MediaError> {
-    if bytes.len() > MAX_FONT_BYTES {
+    font_info_at_with_limit(bytes, face_index, MAX_FONT_BYTES)
+}
+
+/// Inspect an installed system font face at `face_index`, allowing files up
+/// to [`MAX_SYSTEM_FONT_BYTES`].
+///
+/// # Errors
+/// Returns [`MediaError::FontTooLarge`] when the input exceeds
+/// [`MAX_SYSTEM_FONT_BYTES`] and [`MediaError::InvalidFont`] when it does not
+/// parse or has no family name.
+pub fn system_font_info_at(bytes: &[u8], face_index: u32) -> Result<FontInfo, MediaError> {
+    font_info_at_with_limit(bytes, face_index, MAX_SYSTEM_FONT_BYTES)
+}
+
+fn font_info_at_with_limit(
+    bytes: &[u8],
+    face_index: u32,
+    max_bytes: usize,
+) -> Result<FontInfo, MediaError> {
+    if bytes.len() > max_bytes {
         return Err(MediaError::FontTooLarge {
             bytes: bytes.len(),
-            max: MAX_FONT_BYTES,
+            max: max_bytes,
         });
     }
     if bytes.is_empty() {
@@ -131,7 +366,18 @@ pub fn font_info_at(bytes: &[u8], face_index: u32) -> Result<FontInfo, MediaErro
 /// so text stays inside its line; `0.0` for most fonts and for any that do not parse.
 #[must_use]
 pub fn baseline_shift_fraction(bytes: &[u8], face_index: u32) -> f32 {
-    if bytes.is_empty() || bytes.len() > MAX_FONT_BYTES {
+    baseline_shift_fraction_with_limit(bytes, face_index, MAX_FONT_BYTES)
+}
+
+/// Like [`baseline_shift_fraction`], accepting installed system font files up
+/// to [`MAX_SYSTEM_FONT_BYTES`].
+#[must_use]
+pub fn system_font_baseline_shift_fraction(bytes: &[u8], face_index: u32) -> f32 {
+    baseline_shift_fraction_with_limit(bytes, face_index, MAX_SYSTEM_FONT_BYTES)
+}
+
+fn baseline_shift_fraction_with_limit(bytes: &[u8], face_index: u32, max_bytes: usize) -> f32 {
+    if bytes.is_empty() || bytes.len() > max_bytes {
         return 0.0;
     }
     let Ok(font) = skrifa::FontRef::from_index(bytes, face_index) else {
@@ -160,12 +406,38 @@ pub fn baseline_shift_fraction(bytes: &[u8], face_index: u32) -> f32 {
 /// oversized or empty input is not drawable either.
 #[must_use]
 pub fn font_face_drawable(bytes: &[u8], face_index: u32) -> bool {
-    if bytes.is_empty() || bytes.len() > MAX_FONT_BYTES {
+    font_face_drawable_with_limit(bytes, face_index, MAX_FONT_BYTES)
+}
+
+/// Like [`font_face_drawable`], accepting installed system font files up to
+/// [`MAX_SYSTEM_FONT_BYTES`].
+#[must_use]
+pub fn system_font_face_drawable(bytes: &[u8], face_index: u32) -> bool {
+    font_face_drawable_with_limit(bytes, face_index, MAX_SYSTEM_FONT_BYTES)
+}
+
+fn font_face_drawable_with_limit(bytes: &[u8], face_index: u32, max_bytes: usize) -> bool {
+    if bytes.is_empty() || bytes.len() > max_bytes {
         return false;
     }
     let Ok(font) = skrifa::FontRef::from_index(bytes, face_index) else {
         return false;
     };
+    font_ref_drawable(&font)
+}
+
+/// True when an already-parsed SFNT face has outline glyphs (not a bitmap-only
+/// colour emoji face) and usable scale metrics.
+pub(crate) fn font_ref_drawable(font: &skrifa::FontRef<'_>) -> bool {
+    let has_outline = font.table_data(skrifa::Tag::new(b"glyf")).is_some()
+        || font.table_data(skrifa::Tag::new(b"CFF ")).is_some()
+        || font.table_data(skrifa::Tag::new(b"CFF2")).is_some();
+    let has_color_bitmap = font.table_data(skrifa::Tag::new(b"sbix")).is_some()
+        || font.table_data(skrifa::Tag::new(b"CBDT")).is_some()
+        || font.table_data(skrifa::Tag::new(b"CBLC")).is_some();
+    if has_color_bitmap && !has_outline {
+        return false;
+    }
     let metrics = font.metrics(
         skrifa::instance::Size::unscaled(),
         skrifa::instance::LocationRef::default(),
@@ -189,7 +461,23 @@ pub fn font_covers_char(bytes: &[u8], face_index: u32, ch: char) -> bool {
 /// oversized or empty input covers nothing.
 #[must_use]
 pub fn font_covers_chars(bytes: &[u8], face_index: u32, chars: &[char]) -> Vec<bool> {
-    if bytes.is_empty() || bytes.len() > MAX_FONT_BYTES {
+    font_covers_chars_with_limit(bytes, face_index, chars, MAX_FONT_BYTES)
+}
+
+/// Like [`font_covers_chars`], accepting installed system font files up to
+/// [`MAX_SYSTEM_FONT_BYTES`].
+#[must_use]
+pub fn system_font_covers_chars(bytes: &[u8], face_index: u32, chars: &[char]) -> Vec<bool> {
+    font_covers_chars_with_limit(bytes, face_index, chars, MAX_SYSTEM_FONT_BYTES)
+}
+
+fn font_covers_chars_with_limit(
+    bytes: &[u8],
+    face_index: u32,
+    chars: &[char],
+    max_bytes: usize,
+) -> Vec<bool> {
+    if bytes.is_empty() || bytes.len() > max_bytes {
         return vec![false; chars.len()];
     }
     let Ok(font) = skrifa::FontRef::from_index(bytes, face_index) else {
@@ -232,6 +520,19 @@ pub fn font_info(bytes: &[u8]) -> Result<FontInfo, MediaError> {
 /// valid faces.
 pub fn font_collection_info(bytes: &[u8]) -> Result<Vec<(u32, FontInfo, Vec<String>)>, MediaError> {
     inspect_collection(bytes, |_, _| {})
+}
+
+/// Maximum number of faces inspected in a single `.ttc`/`.otc` collection
+/// (re-exported for the seek-based system font reader).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) const SYSTEM_MAX_COLLECTION_FACES: u32 = MAX_COLLECTION_FACES;
+
+/// Parse metadata and aliases from one already-parsed SFNT face.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn extract_face_info_with_aliases(
+    font: &skrifa::FontRef<'_>,
+) -> Result<(FontInfo, Vec<String>), MediaError> {
+    extract_font_info_with_aliases(font)
 }
 
 /// Let the system index read coverage while each parsed face is available.

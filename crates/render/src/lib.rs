@@ -106,6 +106,8 @@ mod m110_r6_tests;
 #[cfg(test)]
 mod m111_s1_tests;
 #[cfg(test)]
+mod m111_s1b_tests;
+#[cfg(test)]
 mod m29_state_extras_tests;
 #[cfg(test)]
 mod m29_state_resolver_tests;

@@ -4202,17 +4202,48 @@ impl Editor {
             let Some(bytes) = index.load_face_bytes(face) else {
                 continue;
             };
-            let Ok(info) = coursecraft_media::font_info_at(&bytes, face.face_index) else {
+            // Never save a font file above MAX_FONT_BYTES into a course.
+            // For a large collection, extract the single chosen face and keep
+            // it only when that standalone face fits within MAX_FONT_BYTES.
+            let (course_bytes, extracted_single): (std::sync::Arc<[u8]>, bool) = if bytes.len()
+                > coursecraft_media::MAX_FONT_BYTES
+            {
+                let Ok(single) = coursecraft_media::extract_single_face(&bytes, face.face_index)
+                else {
+                    continue;
+                };
+                if single.len() > coursecraft_media::MAX_FONT_BYTES {
+                    continue;
+                }
+                (single.into(), true)
+            } else {
+                (bytes, false)
+            };
+            let info_index = if extracted_single { 0 } else { face.face_index };
+            let Ok(info) = coursecraft_media::font_info_at(&course_bytes, info_index) else {
                 continue;
             };
             if info.weight != face.weight || info.style != face.style {
                 continue;
             }
-            let file_name = face
+            let raw_name = face
                 .path
                 .file_name()
                 .and_then(|name| name.to_str())
                 .unwrap_or("font.ttf");
+            let file_name_owned: String;
+            let file_name = if extracted_single {
+                let ext = if course_bytes.starts_with(b"OTTO") {
+                    "otf"
+                } else {
+                    "ttf"
+                };
+                let stem = raw_name.rsplit_once('.').map_or(raw_name, |(s, _)| s);
+                file_name_owned = format!("{stem}.{ext}");
+                &file_name_owned
+            } else {
+                raw_name
+            };
             let src = sanitize_font_src(file_name, &self.media);
             let style = match face.style {
                 coursecraft_media::FontFileStyle::Regular => FontStyle::Regular,
@@ -4224,7 +4255,7 @@ impl Editor {
                 "course.add_font".to_owned(),
                 serde_json::json!({ "src": src, "family": family, "style": style, "weight": face.weight }),
             ));
-            self.media.push(src, bytes);
+            self.media.push(src, course_bytes);
             registered.insert((face.weight, face.italic));
         }
         let weight_ok = if weight == 0 {

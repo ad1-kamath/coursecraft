@@ -3583,9 +3583,20 @@ impl coursecraft_publish::PublishFontProvider for CliFontProvider<'_> {
         weight: u16,
         italic: bool,
     ) -> coursecraft_publish::PublishCoveringLookup {
+        self.lookup_covering_all_weighted_for_lang(chars, prefer, None, weight, italic)
+    }
+
+    fn lookup_covering_all_weighted_for_lang(
+        &self,
+        chars: &[char],
+        prefer: Option<&str>,
+        lang: Option<&str>,
+        weight: u16,
+        italic: bool,
+    ) -> coursecraft_publish::PublishCoveringLookup {
         let Some((family, face)) = self
             .0
-            .face_covering_chars_styled(chars, prefer, weight, italic)
+            .face_covering_chars_styled_with_lang(chars, prefer, lang, weight, italic)
         else {
             return coursecraft_publish::PublishCoveringLookup::Missing;
         };

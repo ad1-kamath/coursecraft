@@ -5,12 +5,16 @@
 //! oversized is skipped. Font bytes are loaded lazily and cached on first use.
 
 use std::collections::{HashMap, HashSet};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use skrifa::MetadataProvider as _;
 
-use crate::font::{FontFileStyle, MAX_FONT_BYTES, inspect_collection};
+use crate::font::{
+    FontFileStyle, MAX_FONT_BYTES, MAX_SYSTEM_FONT_BYTES, SYSTEM_MAX_COLLECTION_FACES,
+    extract_face_info_with_aliases, font_ref_drawable,
+};
 
 /// How deep below a font folder we walk before stopping.
 const MAX_DEPTH: u32 = 6;
@@ -18,6 +22,12 @@ const MAX_DEPTH: u32 = 6;
 const MAX_ENTRIES: usize = 10_000;
 /// Maximum number of cmap mappings collected for one face.
 const MAX_CMAP_MAPPINGS: usize = 300_000;
+/// Hard caps on individual SFNT tables read with seeks while indexing.
+const MAX_TTC_DECLARED_FONTS: u32 = 1_024;
+const MAX_SFNT_TABLES: u16 = 256;
+const MAX_SMALL_TABLE_BYTES: u32 = 4 * 1024;
+const MAX_NAME_TABLE_BYTES: u32 = 4 * 1024 * 1024;
+const MAX_CMAP_TABLE_BYTES: u32 = 8 * 1024 * 1024;
 
 /// One installed font face on disk.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,7 +77,8 @@ impl SystemFontFamily {
 /// Each set is a sorted, deduplicated list so coverage checks are a binary
 /// search and the memory per face stays at four bytes per codepoint.
 type CmapCache = HashMap<PathBuf, HashMap<u32, Box<[char]>>>;
-type RankOrders = Mutex<HashMap<(Option<String>, Vec<String>, u16, bool), Arc<[(usize, usize)]>>>;
+type RankOrders =
+    Mutex<HashMap<(Option<String>, Option<String>, Vec<String>, u16, bool), Arc<[(usize, usize)]>>>;
 
 #[cfg(test)]
 thread_local! {
@@ -139,8 +150,13 @@ pub struct SystemFontIndex {
     /// Lower-cased legacy name of one face (`montserrat extrabold`) -> that
     /// face's weight. The name also resolves to its family through `lookup`.
     face_weights: HashMap<String, u16>,
-    /// Cached file bytes keyed by path, loaded on first use.
+    /// Cached file bytes keyed by path for files up to [`MAX_FONT_BYTES`],
+    /// loaded on first use.
     bytes_cache: Mutex<HashMap<PathBuf, Arc<[u8]>>>,
+    /// Cached bytes for at most one large installed font file (above
+    /// [`MAX_FONT_BYTES`] and up to [`MAX_SYSTEM_FONT_BYTES`]), so several
+    /// large collections are never held in memory at once.
+    large_bytes_cache: Mutex<Option<(PathBuf, Arc<[u8]>)>>,
     /// Whether a face's glyphs can be scaled at all (its units per em are
     /// usable), decided once per face. Only the verdict is kept, never the
     /// bytes a probe had to read to reach it.
@@ -208,7 +224,10 @@ fn collect_files(dir: &Path, depth: u32, files: &mut Vec<PathBuf>, entries: &mut
             collect_files(&path, depth.saturating_add(1), files, entries);
         } else if kind.is_file() && is_font_file(&path) {
             let within_cap = std::fs::metadata(&path)
-                .map(|meta| meta.len() <= MAX_FONT_BYTES as u64)
+                .map(|meta| {
+                    let len = meta.len();
+                    len > 0 && len <= MAX_SYSTEM_FONT_BYTES as u64
+                })
                 .unwrap_or(false);
             if within_cap {
                 files.push(path);
@@ -259,23 +278,34 @@ impl SystemFontIndex {
         let mut face_weights: HashMap<String, u16> = HashMap::new();
 
         let mut cmap_cache = CmapCache::new();
+        let mut drawable_cache: HashMap<(PathBuf, u32), bool> = HashMap::new();
         for path in files {
             if cmap_cache.contains_key(&path) {
                 continue;
             }
             #[cfg(test)]
             SCANS.with_borrow_mut(|counts| counts.entry(path.clone()).or_default().0 += 1);
-            let Ok(bytes) = std::fs::read(&path) else {
+            let Ok(mut file) = std::fs::File::open(&path) else {
                 continue;
             };
-            let Ok(faces) = inspect_collection(&bytes, |index, font| {
-                #[cfg(test)]
-                SCANS.with_borrow_mut(|counts| counts.entry(path.clone()).or_default().1 += 1);
-                cmap_cache
-                    .entry(path.clone())
-                    .or_default()
-                    .insert(index, charset_of(font).into_boxed_slice());
-            }) else {
+            let Ok(meta) = file.metadata() else {
+                continue;
+            };
+            let file_len = meta.len();
+            if file_len == 0 || file_len > MAX_SYSTEM_FONT_BYTES as u64 {
+                continue;
+            }
+            let Ok(faces) =
+                inspect_collection_seek(&mut file, file_len, |index, font, drawable| {
+                    #[cfg(test)]
+                    SCANS.with_borrow_mut(|counts| counts.entry(path.clone()).or_default().1 += 1);
+                    cmap_cache
+                        .entry(path.clone())
+                        .or_default()
+                        .insert(index, charset_of(font).into_boxed_slice());
+                    drawable_cache.insert((path.clone(), index), drawable);
+                })
+            else {
                 continue;
             };
             for (face_index, info, aliases) in faces {
@@ -343,7 +373,8 @@ impl SystemFontIndex {
             lookup,
             face_weights,
             bytes_cache: Mutex::new(HashMap::new()),
-            drawable_cache: Mutex::new(HashMap::new()),
+            large_bytes_cache: Mutex::new(None),
+            drawable_cache: Mutex::new(drawable_cache),
             cmap_cache,
             orders: Mutex::default(),
             rank_data: OnceLock::new(),
@@ -552,6 +583,21 @@ impl SystemFontIndex {
         target_weight: u16,
         italic: bool,
     ) -> Option<(&SystemFontFamily, &SystemFontFace)> {
+        self.face_covering_chars_styled_with_lang(chars, prefer, None, target_weight, italic)
+    }
+
+    /// Like [`Self::face_covering_chars_styled`], also preferring the script
+    /// and regional CJK face implied by `lang` (for example `zh-Hans`,
+    /// `zh-Hant`, `zh-HK`, `ja`, or `ko`) when known.
+    #[must_use]
+    pub fn face_covering_chars_styled_with_lang(
+        &self,
+        chars: &[char],
+        prefer: Option<&str>,
+        lang: Option<&str>,
+        target_weight: u16,
+        italic: bool,
+    ) -> Option<(&SystemFontFamily, &SystemFontFace)> {
         let mut wanted: Vec<char> = Vec::new();
         let mut seen: HashSet<char> = HashSet::new();
         for &ch in chars {
@@ -565,16 +611,20 @@ impl SystemFontIndex {
         let prefer_lower = prefer
             .map(|name| name.trim().to_lowercase())
             .filter(|name| !name.is_empty());
+        let lang_lower = lang
+            .map(|code| code.trim().to_ascii_lowercase().replace('_', "-"))
+            .filter(|code| !code.is_empty());
         let serif = prefer_lower.as_deref().is_some_and(is_known_serif_family);
-        let pref_names = preferred_family_names_for_chars(&wanted, serif);
-        let key = (prefer_lower, pref_names, target_weight, italic);
+        let cjk_lang = infer_cjk_lang(prefer_lower.as_deref(), lang_lower.as_deref());
+        let pref_names = preferred_family_names_for_chars_with_lang(&wanted, serif, cjk_lang);
+        let key = (prefer_lower, lang_lower, pref_names, target_weight, italic);
         let cached = self
             .orders
             .lock()
             .ok()
             .and_then(|orders| orders.get(&key).cloned());
         let order = cached.unwrap_or_else(|| {
-            let order = self.rank_faces(&key.0, &key.1, target_weight, italic);
+            let order = self.rank_faces(&key.0, &key.2, target_weight, italic);
             if let Ok(mut orders) = self.orders.lock() {
                 if orders.len() >= 64 {
                     orders.clear();
@@ -754,8 +804,10 @@ impl SystemFontIndex {
     }
 
     /// Whether `face`'s glyphs can be scaled by a layouter (it parses with
-    /// usable scale metrics). The verdict is cached per face; the bytes a
-    /// probe reads are not retained, so probing many faces stays cheap.
+    /// usable scale metrics and is not a bitmap-only colour emoji face). The
+    /// verdict is cached per face during indexing; if uncached, only the
+    /// header and metric tables are read with seeks so large collections are
+    /// never pulled into memory just to probe them.
     fn face_is_drawable(&self, face: &SystemFontFace) -> bool {
         let key = (face.path.clone(), face.face_index);
         if let Ok(cache) = self.drawable_cache.lock()
@@ -767,17 +819,26 @@ impl SystemFontIndex {
             .bytes_cache
             .lock()
             .ok()
-            .and_then(|cache| cache.get(&face.path).cloned());
+            .and_then(|cache| cache.get(&face.path).cloned())
+            .or_else(|| {
+                self.large_bytes_cache.lock().ok().and_then(|slot| {
+                    slot.as_ref()
+                        .filter(|(p, _)| p == &face.path)
+                        .map(|(_, b)| Arc::clone(b))
+                })
+            });
         let drawable = match cached_bytes {
-            Some(bytes) => crate::font::font_face_drawable(&bytes, face.face_index),
-            None => {
-                let meta_ok = std::fs::metadata(&face.path)
-                    .map(|meta| meta.len() <= MAX_FONT_BYTES as u64)
-                    .unwrap_or(false);
-                meta_ok
-                    && std::fs::read(&face.path)
-                        .is_ok_and(|bytes| crate::font::font_face_drawable(&bytes, face.face_index))
-            }
+            Some(bytes) => crate::font::system_font_face_drawable(&bytes, face.face_index),
+            None => std::fs::File::open(&face.path)
+                .ok()
+                .and_then(|mut file| {
+                    let len = file.metadata().ok()?.len();
+                    if len == 0 || len > MAX_SYSTEM_FONT_BYTES as u64 {
+                        return Some(false);
+                    }
+                    Some(face_drawable_from_seek(&mut file, len, face.face_index))
+                })
+                .unwrap_or(false),
         };
         if let Ok(mut cache) = self.drawable_cache.lock() {
             if cache.len() >= 4096 {
@@ -789,7 +850,11 @@ impl SystemFontIndex {
     }
 
     /// Load and cache the bytes for `face`. Returns `None` if the file was
-    /// removed or exceeds [`MAX_FONT_BYTES`].
+    /// removed, is empty, or exceeds [`MAX_SYSTEM_FONT_BYTES`].
+    ///
+    /// Small files (up to [`MAX_FONT_BYTES`]) are cached in `bytes_cache`;
+    /// larger files (up to [`MAX_SYSTEM_FONT_BYTES`]) share a single-slot
+    /// cache so several large collections are never held at once.
     #[must_use]
     pub fn load_face_bytes(&self, face: &SystemFontFace) -> Option<Arc<[u8]>> {
         if let Ok(cache) = self.bytes_cache.lock()
@@ -797,16 +862,320 @@ impl SystemFontIndex {
         {
             return Some(Arc::clone(bytes));
         }
+        if let Ok(cache) = self.large_bytes_cache.lock()
+            && let Some((cached_path, bytes)) = cache.as_ref()
+            && cached_path == &face.path
+        {
+            return Some(Arc::clone(bytes));
+        }
         let meta = std::fs::metadata(&face.path).ok()?;
-        if meta.len() > MAX_FONT_BYTES as u64 {
+        let len = meta.len();
+        if len == 0 || len > MAX_SYSTEM_FONT_BYTES as u64 {
             return None;
         }
         let bytes: Arc<[u8]> = std::fs::read(&face.path).ok()?.into();
-        if let Ok(mut cache) = self.bytes_cache.lock() {
+        if bytes.len() > MAX_FONT_BYTES {
+            if let Ok(mut cache) = self.large_bytes_cache.lock() {
+                *cache = Some((face.path.clone(), Arc::clone(&bytes)));
+            }
+        } else if let Ok(mut cache) = self.bytes_cache.lock() {
             cache.insert(face.path.clone(), Arc::clone(&bytes));
         }
         Some(bytes)
     }
+
+    /// Number of large font files (`> MAX_FONT_BYTES`) currently cached inside
+    /// this index. Always `0` or `1`.
+    #[cfg(test)]
+    pub(crate) fn cached_large_file_count(&self) -> usize {
+        self.large_bytes_cache
+            .lock()
+            .ok()
+            .map_or(0, |slot| usize::from(slot.is_some()))
+    }
+}
+
+/// Read an exact byte slice at `offset` if `offset + len <= file_len`.
+fn read_at_exact<R: Read + Seek>(
+    reader: &mut R,
+    file_len: u64,
+    offset: u64,
+    len: usize,
+) -> Option<Vec<u8>> {
+    let end = offset.checked_add(u64::try_from(len).ok()?)?;
+    if end > file_len {
+        return None;
+    }
+    reader.seek(SeekFrom::Start(offset)).ok()?;
+    let mut buf = vec![0u8; len];
+    reader.read_exact(&mut buf).ok()?;
+    Some(buf)
+}
+
+fn be_u16(bytes: &[u8], at: usize) -> Option<u16> {
+    let slice = bytes.get(at..at.checked_add(2)?)?;
+    Some(u16::from_be_bytes(slice.try_into().ok()?))
+}
+
+fn be_u32(bytes: &[u8], at: usize) -> Option<u32> {
+    let slice = bytes.get(at..at.checked_add(4)?)?;
+    Some(u32::from_be_bytes(slice.try_into().ok()?))
+}
+
+fn is_valid_sfnt_version(tag: &[u8]) -> bool {
+    matches!(tag, [0x00, 0x01, 0x00, 0x00] | b"OTTO" | b"true" | b"typ1")
+}
+
+/// Table directory parsed with seeks from one SFNT face.
+struct SeekFaceDir {
+    sfnt_version: [u8; 4],
+    tables: Vec<([u8; 4], u64, u32)>,
+    has_outline: bool,
+    has_color_bitmap: bool,
+}
+
+fn read_face_dir<R: Read + Seek>(reader: &mut R, file_len: u64, base: u64) -> Option<SeekFaceDir> {
+    let header = read_at_exact(reader, file_len, base, 12)?;
+    let sfnt_version: [u8; 4] = header.get(0..4)?.try_into().ok()?;
+    if !is_valid_sfnt_version(&sfnt_version) {
+        return None;
+    }
+    let num_tables = be_u16(&header, 4)?;
+    if num_tables == 0 || num_tables > MAX_SFNT_TABLES {
+        return None;
+    }
+    let dir_len = usize::from(num_tables).checked_mul(16)?;
+    let dir_offset = base.checked_add(12)?;
+    let dir = read_at_exact(reader, file_len, dir_offset, dir_len)?;
+    let mut tables = Vec::with_capacity(usize::from(num_tables));
+    let mut has_outline = false;
+    let mut has_color_bitmap = false;
+    for i in 0..usize::from(num_tables) {
+        let entry = i.checked_mul(16)?;
+        let tag: [u8; 4] = dir.get(entry..entry.checked_add(4)?)?.try_into().ok()?;
+        let offset = u64::from(be_u32(&dir, entry.checked_add(8)?)?);
+        let length = be_u32(&dir, entry.checked_add(12)?)?;
+        if matches!(&tag, b"glyf" | b"CFF " | b"CFF2") {
+            has_outline = true;
+        }
+        if matches!(&tag, b"sbix" | b"CBDT" | b"CBLC") {
+            has_color_bitmap = true;
+        }
+        tables.push((tag, offset, length));
+    }
+    Some(SeekFaceDir {
+        sfnt_version,
+        tables,
+        has_outline,
+        has_color_bitmap,
+    })
+}
+
+fn read_face_offsets<R: Read + Seek>(reader: &mut R, file_len: u64) -> Option<Vec<u64>> {
+    if file_len < 12 || file_len > MAX_SYSTEM_FONT_BYTES as u64 {
+        return None;
+    }
+    let header = read_at_exact(reader, file_len, 0, 12)?;
+    let tag: [u8; 4] = header.get(0..4)?.try_into().ok()?;
+    if &tag == b"ttcf" {
+        let version = be_u32(&header, 4)?;
+        if version != 0x0001_0000 && version != 0x0002_0000 {
+            return None;
+        }
+        let num_fonts = be_u32(&header, 8)?;
+        if num_fonts == 0 || num_fonts > MAX_TTC_DECLARED_FONTS {
+            return None;
+        }
+        let table_bytes = usize::try_from(num_fonts).ok()?.checked_mul(4)?;
+        // Reject files whose declared TTC offset table exceeds the file size.
+        if 12u64.checked_add(u64::try_from(table_bytes).ok()?)? > file_len {
+            return None;
+        }
+        let count = num_fonts.min(SYSTEM_MAX_COLLECTION_FACES);
+        let read_len = usize::try_from(count).ok()?.checked_mul(4)?;
+        let raw_offsets = read_at_exact(reader, file_len, 12, read_len)?;
+        let mut offsets = Vec::with_capacity(count as usize);
+        for i in 0..count as usize {
+            let off = u64::from(be_u32(&raw_offsets, i.checked_mul(4)?)?);
+            if off < file_len {
+                offsets.push(off);
+            }
+        }
+        (!offsets.is_empty()).then_some(offsets)
+    } else if is_valid_sfnt_version(&tag) {
+        Some(vec![0])
+    } else {
+        None
+    }
+}
+
+fn read_table_capped<R: Read + Seek>(
+    reader: &mut R,
+    file_len: u64,
+    dir: &SeekFaceDir,
+    tag: &[u8; 4],
+    cap: u32,
+) -> Option<Vec<u8>> {
+    let (_, offset, length) = dir.tables.iter().find(|(t, _, _)| t == tag)?;
+    if *length == 0 || *length > cap {
+        return None;
+    }
+    read_at_exact(reader, file_len, *offset, usize::try_from(*length).ok()?)
+}
+
+/// Pack selected SFNT tables into a tiny valid single-face buffer so `skrifa`
+/// can parse `name`, `OS/2`, `head`, `hhea`, `maxp`, and `cmap` using all the
+/// existing metadata and coverage helpers without loading outline tables.
+fn assemble_minimal_sfnt(
+    sfnt_version: [u8; 4],
+    mut tables: Vec<([u8; 4], Vec<u8>)>,
+) -> Option<Vec<u8>> {
+    if tables.is_empty() {
+        return None;
+    }
+    tables.sort_by_key(|(tag, _)| *tag);
+    let n = tables.len();
+    let num_tables = u16::try_from(n).ok()?;
+    let shift = usize::BITS.checked_sub(n.leading_zeros())?.checked_sub(1)?;
+    let entry_selector = u16::try_from(shift).ok()?;
+    let search_range = 16u16.checked_mul(1u16.checked_shl(shift)?)?;
+    let range_shift = num_tables.checked_mul(16)?.checked_sub(search_range)?;
+    let header_len = 12usize.checked_add(n.checked_mul(16)?)?;
+    let mut total = header_len;
+    let mut offsets = Vec::with_capacity(n);
+    for (_, data) in &tables {
+        let aligned = total.checked_add(3)? & !3;
+        offsets.push(u32::try_from(aligned).ok()?);
+        total = aligned.checked_add(data.len())?;
+    }
+    let final_len = total.checked_add(3)? & !3;
+    let mut out = vec![0u8; final_len];
+    out.get_mut(0..4)?.copy_from_slice(&sfnt_version);
+    out.get_mut(4..6)?
+        .copy_from_slice(&num_tables.to_be_bytes());
+    out.get_mut(6..8)?
+        .copy_from_slice(&search_range.to_be_bytes());
+    out.get_mut(8..10)?
+        .copy_from_slice(&entry_selector.to_be_bytes());
+    out.get_mut(10..12)?
+        .copy_from_slice(&range_shift.to_be_bytes());
+    for (i, ((tag, data), offset)) in tables.iter().zip(offsets.iter()).enumerate() {
+        let entry = 12usize.checked_add(i.checked_mul(16)?)?;
+        out.get_mut(entry..entry.checked_add(4)?)?
+            .copy_from_slice(tag);
+        out.get_mut(entry.checked_add(8)?..entry.checked_add(12)?)?
+            .copy_from_slice(&offset.to_be_bytes());
+        let len_u32 = u32::try_from(data.len()).ok()?;
+        out.get_mut(entry.checked_add(12)?..entry.checked_add(16)?)?
+            .copy_from_slice(&len_u32.to_be_bytes());
+        let start = usize::try_from(*offset).ok()?;
+        let end = start.checked_add(data.len())?;
+        out.get_mut(start..end)?.copy_from_slice(data);
+    }
+    Some(out)
+}
+
+fn face_drawable_from_seek<R: Read + Seek>(reader: &mut R, file_len: u64, face_index: u32) -> bool {
+    let Some(offsets) = read_face_offsets(reader, file_len) else {
+        return false;
+    };
+    let Some(&base) = offsets.get(face_index as usize) else {
+        return false;
+    };
+    let Some(dir) = read_face_dir(reader, file_len, base) else {
+        return false;
+    };
+    if dir.has_color_bitmap && !dir.has_outline {
+        return false;
+    }
+    let Some(head) = read_table_capped(reader, file_len, &dir, b"head", MAX_SMALL_TABLE_BYTES)
+    else {
+        return false;
+    };
+    let mut tables = vec![(*b"head", head)];
+    if let Some(hhea) = read_table_capped(reader, file_len, &dir, b"hhea", MAX_SMALL_TABLE_BYTES) {
+        tables.push((*b"hhea", hhea));
+    }
+    let Some(mini) = assemble_minimal_sfnt(dir.sfnt_version, tables) else {
+        return false;
+    };
+    let Ok(font) = skrifa::FontRef::from_index(&mini, 0) else {
+        return false;
+    };
+    font_ref_drawable(&font)
+}
+
+/// Inspect every face in a single font or `.ttc`/`.otc` collection using seeks.
+///
+/// Only the header, table directory, `head`, `hhea`, `maxp`, `OS/2`, `name`,
+/// and `cmap` tables are read. All offsets and lengths are checked against
+/// `file_len` and per-table caps before allocating.
+pub(crate) fn inspect_collection_seek<R: Read + Seek>(
+    reader: &mut R,
+    file_len: u64,
+    mut visit: impl FnMut(u32, &skrifa::FontRef<'_>, bool),
+) -> Result<Vec<(u32, crate::font::FontInfo, Vec<String>)>, crate::MediaError> {
+    if file_len == 0 {
+        return Err(crate::MediaError::InvalidFont(
+            "font file is empty".to_string(),
+        ));
+    }
+    if file_len > MAX_SYSTEM_FONT_BYTES as u64 {
+        return Err(crate::MediaError::FontTooLarge {
+            bytes: usize::try_from(file_len).unwrap_or(usize::MAX),
+            max: MAX_SYSTEM_FONT_BYTES,
+        });
+    }
+    let offsets = read_face_offsets(reader, file_len).ok_or_else(|| {
+        crate::MediaError::InvalidFont("unreadable font header or collection table".to_string())
+    })?;
+    let mut out = Vec::new();
+    for (idx_usize, base) in offsets.into_iter().enumerate() {
+        let Ok(face_idx) = u32::try_from(idx_usize) else {
+            break;
+        };
+        let Some(dir) = read_face_dir(reader, file_len, base) else {
+            continue;
+        };
+        // Skip bitmap-only colour emoji faces for text without reading their tables.
+        if dir.has_color_bitmap && !dir.has_outline {
+            continue;
+        }
+        let Some(name_tbl) =
+            read_table_capped(reader, file_len, &dir, b"name", MAX_NAME_TABLE_BYTES)
+        else {
+            continue;
+        };
+        let mut tables = vec![(*b"name", name_tbl)];
+        for (tag, cap) in [
+            (*b"head", MAX_SMALL_TABLE_BYTES),
+            (*b"hhea", MAX_SMALL_TABLE_BYTES),
+            (*b"maxp", MAX_SMALL_TABLE_BYTES),
+            (*b"OS/2", MAX_SMALL_TABLE_BYTES),
+            (*b"cmap", MAX_CMAP_TABLE_BYTES),
+        ] {
+            if let Some(data) = read_table_capped(reader, file_len, &dir, &tag, cap) {
+                tables.push((tag, data));
+            }
+        }
+        let Some(mini) = assemble_minimal_sfnt(dir.sfnt_version, tables) else {
+            continue;
+        };
+        let Ok(font) = skrifa::FontRef::from_index(&mini, 0) else {
+            continue;
+        };
+        if let Ok((info, aliases)) = extract_face_info_with_aliases(&font) {
+            let drawable = dir.has_outline && font_ref_drawable(&font);
+            visit(face_idx, &font, drawable);
+            out.push((face_idx, info, aliases));
+        }
+    }
+    if out.is_empty() {
+        return Err(crate::MediaError::InvalidFont(
+            "font collection has no readable faces".to_string(),
+        ));
+    }
+    Ok(out)
 }
 
 /// How a candidate face ranks for a coverage lookup, best first (M104 s10):
@@ -974,12 +1343,239 @@ fn is_known_serif_family(lower: &str) -> bool {
     })
 }
 
+/// CJK regional preference used to pick Simplified, Traditional, Hong Kong,
+/// Japanese, or Korean faces when the language or preferred family is known.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CjkLang {
+    Japanese,
+    Korean,
+    ChineseSimp,
+    ChineseTrad,
+    ChineseHk,
+}
+
+fn cjk_lang_from_tag(tag: &str) -> Option<CjkLang> {
+    let norm = tag.trim().to_ascii_lowercase().replace('_', "-");
+    if norm == "ja" || norm.starts_with("ja-") {
+        Some(CjkLang::Japanese)
+    } else if norm == "ko" || norm.starts_with("ko-") {
+        Some(CjkLang::Korean)
+    } else if norm == "zh-hk"
+        || norm.starts_with("zh-hk-")
+        || norm == "zh-mo"
+        || norm.starts_with("zh-mo-")
+        || norm == "zh-hant-hk"
+        || norm == "zh-hant-mo"
+    {
+        Some(CjkLang::ChineseHk)
+    } else if norm == "zh-hant"
+        || norm.starts_with("zh-hant-")
+        || norm == "zh-tw"
+        || norm.starts_with("zh-tw-")
+    {
+        Some(CjkLang::ChineseTrad)
+    } else if norm == "zh"
+        || norm == "zh-hans"
+        || norm.starts_with("zh-hans-")
+        || norm == "zh-cn"
+        || norm.starts_with("zh-cn-")
+        || norm == "zh-sg"
+        || norm.starts_with("zh-sg-")
+    {
+        Some(CjkLang::ChineseSimp)
+    } else {
+        None
+    }
+}
+
+fn infer_cjk_lang(prefer_lower: Option<&str>, lang_lower: Option<&str>) -> Option<CjkLang> {
+    if let Some(tag) = lang_lower
+        && let Some(cjk) = cjk_lang_from_tag(tag)
+    {
+        return Some(cjk);
+    }
+    let pref = prefer_lower?;
+    if pref.contains("pingfang hk")
+        || pref.contains("heiti hk")
+        || pref.contains("noto sans hk")
+        || pref.contains("noto sans cjk hk")
+        || pref.contains("source han sans hk")
+        || pref.contains("hkscs")
+    {
+        Some(CjkLang::ChineseHk)
+    } else if pref.contains("pingfang tc")
+        || pref.contains("heiti tc")
+        || pref.contains("songti tc")
+        || pref.contains("jhenghei")
+        || pref.contains("pmingliu")
+        || pref.contains("noto sans tc")
+        || pref.contains("noto sans cjk tc")
+        || pref.contains("source han sans tc")
+        || pref.contains("source han sans tw")
+    {
+        Some(CjkLang::ChineseTrad)
+    } else if pref.contains("pingfang sc")
+        || pref.contains("hiragino sans gb")
+        || pref.contains("heiti sc")
+        || pref.contains("songti sc")
+        || pref.contains("yahei")
+        || pref.contains("simsun")
+        || pref.contains("noto sans sc")
+        || pref.contains("noto sans cjk sc")
+        || pref.contains("source han sans sc")
+        || pref.contains("source han sans cn")
+    {
+        Some(CjkLang::ChineseSimp)
+    } else if pref.contains("hiragino sans")
+        || pref.contains("hiragino kaku")
+        || pref.contains("yu gothic")
+        || pref.contains("meiryo")
+        || pref.contains("noto sans jp")
+        || pref.contains("noto sans cjk jp")
+        || pref.contains("source han sans jp")
+    {
+        Some(CjkLang::Japanese)
+    } else if pref.contains("apple sd gothic")
+        || pref.contains("malgun gothic")
+        || pref.contains("noto sans kr")
+        || pref.contains("noto sans cjk kr")
+        || pref.contains("source han sans k")
+    {
+        Some(CjkLang::Korean)
+    } else {
+        None
+    }
+}
+
+/// Well-known installed family names for a CJK interface or text locale, most
+/// preferred first for the current platform. Returns an empty slice for
+/// non-CJK locales.
+#[must_use]
+pub fn preferred_cjk_families_for_locale(locale: &str) -> Vec<&'static str> {
+    let Some(cjk) = cjk_lang_from_tag(locale) else {
+        return Vec::new();
+    };
+    preferred_cjk_families_for_lang(cjk)
+}
+
+fn preferred_cjk_families_for_lang(lang: CjkLang) -> Vec<&'static str> {
+    let platform: &[&'static str] = if cfg!(target_os = "macos") {
+        match lang {
+            CjkLang::Japanese => &[
+                "Hiragino Sans",
+                "Hiragino Kaku Gothic ProN",
+                "Hiragino Kaku Gothic Pro",
+            ],
+            CjkLang::ChineseSimp => &[
+                "PingFang SC",
+                "Hiragino Sans GB",
+                "STHeiti",
+                "Heiti SC",
+                "Songti SC",
+            ],
+            CjkLang::ChineseTrad => &[
+                "PingFang TC",
+                "Hiragino Sans GB",
+                "STHeiti",
+                "Heiti TC",
+                "Songti TC",
+            ],
+            CjkLang::ChineseHk => &[
+                "PingFang HK",
+                "PingFang TC",
+                "Hiragino Sans GB",
+                "STHeiti",
+                "Heiti TC",
+                "Songti TC",
+            ],
+            CjkLang::Korean => &["Apple SD Gothic Neo", "AppleGothic"],
+        }
+    } else if cfg!(target_os = "windows") {
+        match lang {
+            CjkLang::Japanese => &["Yu Gothic", "Yu Gothic UI", "Meiryo", "MS Gothic"],
+            CjkLang::ChineseSimp => &["Microsoft YaHei", "Microsoft YaHei UI", "SimSun"],
+            CjkLang::ChineseTrad => &["Microsoft JhengHei", "Microsoft JhengHei UI", "PMingLiU"],
+            CjkLang::ChineseHk => &[
+                "Microsoft JhengHei",
+                "Microsoft JhengHei UI",
+                "MingLiU_HKSCS",
+                "PMingLiU",
+            ],
+            CjkLang::Korean => &["Malgun Gothic", "Gulim"],
+        }
+    } else {
+        &[]
+    };
+    let cross_platform: &[&'static str] = match lang {
+        CjkLang::Japanese => &[
+            "Noto Sans CJK JP",
+            "Noto Sans JP",
+            "Source Han Sans JP",
+            "Noto Sans CJK",
+            "Source Han Sans",
+        ],
+        CjkLang::ChineseSimp => &[
+            "Noto Sans CJK SC",
+            "Noto Sans SC",
+            "Source Han Sans SC",
+            "Source Han Sans CN",
+            "Noto Sans CJK",
+            "Source Han Sans",
+        ],
+        CjkLang::ChineseTrad => &[
+            "Noto Sans CJK TC",
+            "Noto Sans TC",
+            "Source Han Sans TC",
+            "Source Han Sans TW",
+            "Noto Sans CJK",
+            "Source Han Sans",
+        ],
+        CjkLang::ChineseHk => &[
+            "Noto Sans CJK HK",
+            "Noto Sans HK",
+            "Source Han Sans HK",
+            "Noto Sans CJK TC",
+            "Noto Sans TC",
+            "Source Han Sans TC",
+            "Noto Sans CJK",
+            "Source Han Sans",
+        ],
+        CjkLang::Korean => &[
+            "Noto Sans CJK KR",
+            "Noto Sans KR",
+            "Source Han Sans K",
+            "Source Han Sans KR",
+            "Noto Sans CJK",
+            "Source Han Sans",
+        ],
+    };
+    let mut out: Vec<&'static str> = platform.to_vec();
+    for &name in cross_platform {
+        if !out
+            .iter()
+            .any(|existing| existing.eq_ignore_ascii_case(name))
+        {
+            out.push(name);
+        }
+    }
+    out
+}
+
 /// Well-known fonts for the scripts in `chars`, most preferred first. A
 /// run mixing kana with kanji is Japanese text, so the Japanese fonts come
 /// before the Chinese ones a lone kanji would suggest (M104 s10). Serif
 /// text (whose own family is a known serif) prefers serif families for
 /// the European scripts.
+#[cfg(test)]
 fn preferred_family_names_for_chars(chars: &[char], serif: bool) -> Vec<String> {
+    preferred_family_names_for_chars_with_lang(chars, serif, None)
+}
+
+fn preferred_family_names_for_chars_with_lang(
+    chars: &[char],
+    serif: bool,
+    cjk_lang: Option<CjkLang>,
+) -> Vec<String> {
     let mut scripts: Vec<ScriptKind> = Vec::new();
     for &ch in chars {
         let script = script_kind(ch);
@@ -993,7 +1589,29 @@ fn preferred_family_names_for_chars(chars: &[char], serif: bool) -> Vec<String> 
     }
     let mut out: Vec<String> = Vec::new();
     for script in scripts {
-        for name in preferred_family_names_for_script(script, serif) {
+        let names = match (script, cjk_lang) {
+            (
+                ScriptKind::Chinese,
+                Some(lang @ (CjkLang::ChineseSimp | CjkLang::ChineseTrad | CjkLang::ChineseHk)),
+            ) => preferred_cjk_families_for_lang(lang)
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+            (ScriptKind::Japanese, Some(CjkLang::Japanese)) => {
+                preferred_cjk_families_for_lang(CjkLang::Japanese)
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect()
+            }
+            (ScriptKind::Korean, Some(CjkLang::Korean)) => {
+                preferred_cjk_families_for_lang(CjkLang::Korean)
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect()
+            }
+            _ => preferred_family_names_for_script(script, serif),
+        };
+        for name in names {
             if !out
                 .iter()
                 .any(|existing| existing.eq_ignore_ascii_case(&name))
@@ -1033,8 +1651,18 @@ fn preferred_family_names_for_script(script: ScriptKind, serif: bool) -> Vec<Str
             ScriptKind::Malayalam => &["Kohinoor Malayalam"],
             ScriptKind::Gujarati => &["Kohinoor Gujarati"],
             ScriptKind::Thai => &["Thonburi", "Ayuthaya"],
-            ScriptKind::Japanese => &["Hiragino Sans", "Hiragino Kaku Gothic ProN"],
-            ScriptKind::Chinese => &["PingFang SC", "Songti SC", "STHeiti"],
+            ScriptKind::Japanese => &[
+                "Hiragino Sans",
+                "Hiragino Kaku Gothic ProN",
+                "Hiragino Kaku Gothic Pro",
+            ],
+            ScriptKind::Chinese => &[
+                "PingFang SC",
+                "Hiragino Sans GB",
+                "STHeiti",
+                "Heiti SC",
+                "Songti SC",
+            ],
             ScriptKind::Korean => &["Apple SD Gothic Neo", "AppleGothic"],
             ScriptKind::Cyrillic | ScriptKind::Greek | ScriptKind::European => &[],
             ScriptKind::Other => &[],
@@ -1051,8 +1679,8 @@ fn preferred_family_names_for_script(script: ScriptKind, serif: bool) -> Vec<Str
             ScriptKind::Malayalam => &["Nirmala UI", "Kartika"],
             ScriptKind::Gujarati => &["Nirmala UI", "Shruti"],
             ScriptKind::Thai => &["Leelawadee UI", "Tahoma"],
-            ScriptKind::Japanese => &["Yu Gothic", "Yu Gothic UI", "MS Gothic"],
-            ScriptKind::Chinese => &["Microsoft YaHei", "SimSun"],
+            ScriptKind::Japanese => &["Yu Gothic", "Yu Gothic UI", "Meiryo", "MS Gothic"],
+            ScriptKind::Chinese => &["Microsoft YaHei", "Microsoft YaHei UI", "SimSun"],
             ScriptKind::Korean => &["Malgun Gothic", "Gulim"],
             ScriptKind::Cyrillic | ScriptKind::Greek | ScriptKind::European => &[],
             ScriptKind::Other => &["Segoe UI"],
@@ -1071,9 +1699,26 @@ fn preferred_family_names_for_script(script: ScriptKind, serif: bool) -> Vec<Str
         ScriptKind::Malayalam => &["Noto Sans Malayalam"],
         ScriptKind::Gujarati => &["Noto Sans Gujarati"],
         ScriptKind::Thai => &["Noto Sans Thai"],
-        ScriptKind::Japanese => &["Noto Sans JP", "Noto Sans CJK JP"],
-        ScriptKind::Chinese => &["Noto Sans SC", "Noto Sans CJK SC"],
-        ScriptKind::Korean => &["Noto Sans KR", "Noto Sans CJK KR"],
+        ScriptKind::Japanese => &[
+            "Noto Sans CJK JP",
+            "Noto Sans JP",
+            "Source Han Sans JP",
+            "Source Han Sans",
+        ],
+        ScriptKind::Chinese => &[
+            "Noto Sans CJK SC",
+            "Noto Sans SC",
+            "Source Han Sans SC",
+            "Source Han Sans CN",
+            "Source Han Sans",
+        ],
+        ScriptKind::Korean => &[
+            "Noto Sans CJK KR",
+            "Noto Sans KR",
+            "Source Han Sans K",
+            "Source Han Sans KR",
+            "Source Han Sans",
+        ],
         ScriptKind::Cyrillic | ScriptKind::Greek | ScriptKind::European => &[],
         ScriptKind::Other => &[],
     };
@@ -1173,6 +1818,7 @@ mod priority_tests {
             lookup,
             face_weights: HashMap::new(),
             bytes_cache: Mutex::new(bytes),
+            large_bytes_cache: Mutex::new(None),
             drawable_cache: Mutex::new(HashMap::new()),
             cmap_cache,
             orders: Mutex::default(),
@@ -1671,5 +2317,68 @@ mod priority_tests {
                 "{serif} must get serif fallback"
             );
         }
+    }
+
+    #[test]
+    fn m111_s1b_locale_prefers_simp_trad_hk_faces() {
+        let index = index_with(&[
+            ("Noto Sans CJK SC", 400, false, B11_SANS_REGULAR),
+            ("Noto Sans CJK TC", 400, false, B11_SANS_REGULAR),
+            ("Noto Sans CJK HK", 400, false, B11_SANS_REGULAR),
+        ]);
+        // Force a CJK script character by inserting '中' into each family's cmap.
+        let mut index = index;
+        for fam in &index.families {
+            for f in &fam.faces {
+                index
+                    .cmap_cache
+                    .entry(f.path.clone())
+                    .or_default()
+                    .insert(0, vec!['中'].into_boxed_slice());
+            }
+        }
+        let sc =
+            index.face_covering_chars_styled_with_lang(&['中'], None, Some("zh-Hans"), 400, false);
+        let tc =
+            index.face_covering_chars_styled_with_lang(&['中'], None, Some("zh-Hant"), 400, false);
+        let hk =
+            index.face_covering_chars_styled_with_lang(&['中'], None, Some("zh-HK"), 400, false);
+        assert_eq!(sc.map(|(f, _)| f.name.as_str()), Some("Noto Sans CJK SC"));
+        assert_eq!(tc.map(|(f, _)| f.name.as_str()), Some("Noto Sans CJK TC"));
+        assert_eq!(hk.map(|(f, _)| f.name.as_str()), Some("Noto Sans CJK HK"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn m111_s1b_single_slot_large_cache_never_holds_two_large_files() {
+        let index = SystemFontIndex::scan_default();
+        let mut large_paths: Vec<SystemFontFace> = Vec::new();
+        for fam in index.families() {
+            for f in &fam.faces {
+                if let Ok(meta) = std::fs::metadata(&f.path)
+                    && meta.len() > MAX_FONT_BYTES as u64
+                    && !large_paths.iter().any(|seen| seen.path == f.path)
+                {
+                    large_paths.push(f.clone());
+                }
+                if large_paths.len() >= 2 {
+                    break;
+                }
+            }
+            if large_paths.len() >= 2 {
+                break;
+            }
+        }
+        if large_paths.len() < 2 {
+            return;
+        }
+        assert!(index.load_face_bytes(&large_paths[0]).is_some());
+        assert_eq!(index.cached_large_file_count(), 1);
+        assert!(index.load_face_bytes(&large_paths[1]).is_some());
+        assert_eq!(
+            index.cached_large_file_count(),
+            1,
+            "loading a second large file must evict the first from the index cache"
+        );
     }
 }

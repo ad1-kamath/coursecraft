@@ -297,7 +297,11 @@ mod bundled {
             let Some(data) = defs.font_data.get(key) else {
                 continue;
             };
-            let flags = coursecraft_media::font_covers_chars(data.bytes(), data.index, &chars);
+            let flags = if key == "ui_locale_cjk" || key == "ui_locale_cjk_bold" {
+                coursecraft_media::system_font_covers_chars(data.bytes(), data.index, &chars)
+            } else {
+                coursecraft_media::font_covers_chars(data.bytes(), data.index, &chars)
+            };
             for (slot, ok) in covered.iter_mut().zip(flags) {
                 *slot |= ok;
             }

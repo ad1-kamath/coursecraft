@@ -2684,6 +2684,20 @@ pub trait PublishFontProvider {
         }
         found_face.map_or(PublishCoveringLookup::Missing, PublishCoveringLookup::Found)
     }
+
+    /// Like [`Self::lookup_covering_all_weighted`], also preferring the
+    /// regional CJK face implied by `lang` (for example `zh-Hans`, `zh-Hant`,
+    /// `zh-HK`, `ja`, or `ko`) when known.
+    fn lookup_covering_all_weighted_for_lang(
+        &self,
+        chars: &[char],
+        prefer: Option<&str>,
+        _lang: Option<&str>,
+        weight: u16,
+        italic: bool,
+    ) -> PublishCoveringLookup {
+        self.lookup_covering_all_weighted(chars, prefer, weight, italic)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -3094,12 +3108,15 @@ impl EmbedState {
             let chars = &needed_group.chars;
             // One face covering every uncovered character wins over a face
             // per character, so the run keeps one look (M104 s10).
-            if let PublishCoveringLookup::Found(face) = provider.lookup_covering_all_weighted(
-                chars,
-                prefer,
-                needed_group.weight,
-                needed_group.italic,
-            ) {
+            if let PublishCoveringLookup::Found(face) = provider
+                .lookup_covering_all_weighted_for_lang(
+                    chars,
+                    prefer,
+                    self.course.language.as_deref(),
+                    needed_group.weight,
+                    needed_group.italic,
+                )
+            {
                 merge_group(&mut groups, face, chars);
                 continue;
             }
@@ -3200,19 +3217,52 @@ impl EmbedState {
         // text spaces and joins as in the editor at subset size. A face is
         // embedded whole only when its licence forbids subsetting, when it
         // carries unsupported shaping tables, or when subsetting fails.
+        //
+        // Large installed system collections (above MAX_FONT_BYTES) are never
+        // embedded whole: subset the single face even when it carries legacy
+        // shaping tables, or fall back to extracting that single face only if
+        // it fits within MAX_FONT_BYTES.
+        let is_large_collection = bytes.len() > coursecraft_media::MAX_FONT_BYTES;
+        let single_face_within_cap = |raw: &[u8], idx: u32| -> Option<(Vec<u8>, &'static str)> {
+            let single = coursecraft_media::extract_single_face(raw, idx).ok()?;
+            if single.len() <= coursecraft_media::MAX_FONT_BYTES {
+                let ext = if single.starts_with(b"OTTO") {
+                    "otf"
+                } else {
+                    "ttf"
+                };
+                Some((single, ext))
+            } else {
+                None
+            }
+        };
         let (out_bytes, extension, warning) = if flags & 0x0100 != 0 {
-            (
-                bytes.to_vec(),
-                face.extension,
-                Some(FontWarning::NoSubsetting(family.clone())),
-            )
-        } else if needs_whole_font(bytes, face.face_index) {
+            if is_large_collection {
+                match single_face_within_cap(bytes, face.face_index) {
+                    Some((single, ext)) => {
+                        (single, ext, Some(FontWarning::NoSubsetting(family.clone())))
+                    }
+                    None => {
+                        push_unique_ci(&mut self.unembedded_families, &family);
+                        return;
+                    }
+                }
+            } else {
+                (
+                    bytes.to_vec(),
+                    face.extension,
+                    Some(FontWarning::NoSubsetting(family.clone())),
+                )
+            }
+        } else if needs_whole_font(bytes, face.face_index) && !is_large_collection {
             (
                 bytes.to_vec(),
                 face.extension,
                 Some(FontWarning::Shaping(family.clone())),
             )
         } else {
+            let shaping_note = needs_whole_font(bytes, face.face_index)
+                .then(|| FontWarning::Shaping(family.clone()));
             match subset_face(bytes, face.face_index, chars) {
                 Some(subset) => {
                     let extension = if subset.starts_with(b"OTTO") {
@@ -3222,8 +3272,18 @@ impl EmbedState {
                     } else {
                         "ttf"
                     };
-                    (subset, extension, None)
+                    (subset, extension, shaping_note)
                 }
+                None if is_large_collection => match single_face_within_cap(bytes, face.face_index)
+                {
+                    Some((single, ext)) => {
+                        (single, ext, Some(FontWarning::SubsetFailed(family.clone())))
+                    }
+                    None => {
+                        push_unique_ci(&mut self.unembedded_families, &family);
+                        return;
+                    }
+                },
                 None => (
                     bytes.to_vec(),
                     face.extension,

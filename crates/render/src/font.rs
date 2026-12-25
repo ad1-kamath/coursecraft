@@ -138,6 +138,20 @@ pub trait SystemFontProvider: Send + Sync {
         face
     }
 
+    /// Like [`Self::face_covering_all_weighted`], also preferring the regional
+    /// CJK face implied by `lang` (for example `zh-Hans`, `zh-Hant`, `zh-HK`,
+    /// `ja`, or `ko`) when known.
+    fn face_covering_all_weighted_for_lang(
+        &self,
+        chars: &[char],
+        prefer: Option<&str>,
+        _lang: Option<&str>,
+        weight: u16,
+        italic: bool,
+    ) -> Option<CoveringFace> {
+        self.face_covering_all_weighted(chars, prefer, weight, italic)
+    }
+
     /// Whether any installed face covers `ch`. The default loads the face
     /// [`Self::face_covering`] would return; providers with a cheaper
     /// coverage check override it.
@@ -249,9 +263,20 @@ impl SystemFontProvider for IndexFontProvider {
         weight: u16,
         italic: bool,
     ) -> Option<CoveringFace> {
+        self.face_covering_all_weighted_for_lang(chars, prefer, None, weight, italic)
+    }
+
+    fn face_covering_all_weighted_for_lang(
+        &self,
+        chars: &[char],
+        prefer: Option<&str>,
+        lang: Option<&str>,
+        weight: u16,
+        italic: bool,
+    ) -> Option<CoveringFace> {
         let (family, face) = self
             .0
-            .face_covering_chars_styled(chars, prefer, weight, italic)?;
+            .face_covering_chars_styled_with_lang(chars, prefer, lang, weight, italic)?;
         Some(found_covering_face(
             family,
             face,
@@ -587,6 +612,22 @@ const UI_FALLBACK_MEDIUM: &str = "ui_fallback_medium";
 const UI_FALLBACK_SEMIBOLD: &str = "ui_fallback_semibold";
 const UI_FALLBACK_BOLD: &str = "ui_fallback_bold";
 const UI_LOCALE_CJK_KEY: &str = "ui_locale_cjk";
+const UI_LOCALE_CJK_BOLD_KEY: &str = "ui_locale_cjk_bold";
+
+/// Zero-copy wrapper letting an `Arc<[u8]>` serve as an `egui::epaint::text::Blob`
+/// so large CJK `.ttc` collections are never duplicated when handed to egui.
+struct SharedFontBytes(Arc<[u8]>);
+
+impl AsRef<[u8]> for SharedFontBytes {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+fn shared_font_data(bytes: &Arc<[u8]>, face_index: u32) -> FontData {
+    let blob: egui::epaint::text::Blob = Arc::new(SharedFontBytes(Arc::clone(bytes)));
+    FontData::from_blob(blob, face_index)
+}
 
 const UI_FAMILY_SPECS: &[(&str, &str, &str)] = &[
     ("ui", "inter_regular", UI_FALLBACK_REGULAR),
@@ -626,6 +667,7 @@ fn is_ui_only_data_key(key: &str) -> bool {
             | UI_FALLBACK_SEMIBOLD
             | UI_FALLBACK_BOLD
             | UI_LOCALE_CJK_KEY
+            | UI_LOCALE_CJK_BOLD_KEY
     )
 }
 
@@ -634,6 +676,7 @@ struct InstalledUiLocaleFont {
     script: CjkLocale,
     family: String,
     data: Arc<FontData>,
+    bold_data: Option<Arc<FontData>>,
 }
 
 /// Outcome of loading an installed-font fallback for an interface locale that
@@ -654,16 +697,37 @@ enum CjkLocale {
     Japanese,
     SimplifiedChinese,
     TraditionalChinese,
+    HongKongChinese,
     Korean,
 }
 
 impl CjkLocale {
     fn prefer(self) -> &'static str {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if let Some(&first) =
+                coursecraft_media::system_fonts::preferred_cjk_families_for_locale(self.bcp47())
+                    .first()
+            {
+                return first;
+            }
+        }
         match self {
             Self::Japanese => "Hiragino Sans",
             Self::SimplifiedChinese => "PingFang SC",
             Self::TraditionalChinese => "PingFang TC",
+            Self::HongKongChinese => "PingFang HK",
             Self::Korean => "Apple SD Gothic Neo",
+        }
+    }
+
+    fn bcp47(self) -> &'static str {
+        match self {
+            Self::Japanese => "ja",
+            Self::SimplifiedChinese => "zh-Hans",
+            Self::TraditionalChinese => "zh-Hant",
+            Self::HongKongChinese => "zh-HK",
+            Self::Korean => "ko",
         }
     }
 
@@ -671,7 +735,7 @@ impl CjkLocale {
         match self {
             Self::Japanese => "あいうえおアイウエオ保存公開設定",
             Self::SimplifiedChinese => "保存并发布您的课程设置打开",
-            Self::TraditionalChinese => "儲存並發布您的課程設定開啟",
+            Self::TraditionalChinese | Self::HongKongChinese => "儲存並發布您的課程設定開啟",
             Self::Korean => "코스를저장하고게시합니다설정열기",
         }
     }
@@ -695,14 +759,21 @@ fn cjk_locale_spec(locale: &str) -> Option<CjkLocale> {
     if normalized == "ko" || normalized.starts_with("ko-") {
         return Some(CjkLocale::Korean);
     }
+    if normalized == "zh-hk"
+        || normalized.starts_with("zh-hk-")
+        || normalized == "zh-mo"
+        || normalized.starts_with("zh-mo-")
+        || normalized == "zh-hant-hk"
+        || normalized.starts_with("zh-hant-hk-")
+        || normalized == "zh-hant-mo"
+        || normalized.starts_with("zh-hant-mo-")
+    {
+        return Some(CjkLocale::HongKongChinese);
+    }
     if normalized == "zh-hant"
         || normalized.starts_with("zh-hant-")
         || normalized == "zh-tw"
         || normalized.starts_with("zh-tw-")
-        || normalized == "zh-hk"
-        || normalized.starts_with("zh-hk-")
-        || normalized == "zh-mo"
-        || normalized.starts_with("zh-mo-")
     {
         return Some(CjkLocale::TraditionalChinese);
     }
@@ -741,7 +812,7 @@ fn insert_ui_fallbacks_into_chain(
     chain: &mut Vec<String>,
     primary: &str,
     fallback_key: Option<&str>,
-    has_locale_font: bool,
+    locale_key: Option<&str>,
 ) {
     chain.retain(|key| !is_ui_only_data_key(key));
     let mut insert_at = chain
@@ -752,8 +823,8 @@ fn insert_ui_fallbacks_into_chain(
         chain.insert(insert_at, key.to_owned());
         insert_at = insert_at.saturating_add(1);
     }
-    if has_locale_font {
-        chain.insert(insert_at, UI_LOCALE_CJK_KEY.to_owned());
+    if let Some(key) = locale_key {
+        chain.insert(insert_at, key.to_owned());
     }
 }
 
@@ -768,6 +839,7 @@ fn apply_ui_fallbacks(
         UI_FALLBACK_SEMIBOLD,
         UI_FALLBACK_BOLD,
         UI_LOCALE_CJK_KEY,
+        UI_LOCALE_CJK_BOLD_KEY,
     ] {
         defs.font_data.remove(key);
     }
@@ -789,20 +861,37 @@ fn apply_ui_fallbacks(
             Arc::new(ui_fallback_font_data(blob, 700.0)),
         );
     }
-    if let Some(lf) = locale_font {
+    let has_bold_locale = if let Some(lf) = locale_font {
         defs.font_data
             .insert(UI_LOCALE_CJK_KEY.to_owned(), Arc::clone(&lf.data));
-    }
-    let has_locale = locale_font.is_some();
+        if let Some(bold) = &lf.bold_data {
+            defs.font_data
+                .insert(UI_LOCALE_CJK_BOLD_KEY.to_owned(), Arc::clone(bold));
+            true
+        } else {
+            false
+        }
+    } else {
+        false
+    };
     for &(ui_name, primary, fallback_key) in UI_FAMILY_SPECS {
         let fb = ui_blob.map(|_| fallback_key);
+        let is_bold_family = matches!(ui_name, "ui-semibold" | "ui-bold" | "ui-bold-italic");
+        let locale_key = locale_font.map(|_| {
+            if is_bold_family && has_bold_locale {
+                UI_LOCALE_CJK_BOLD_KEY
+            } else {
+                UI_LOCALE_CJK_KEY
+            }
+        });
         if let Some(chain) = defs.families.get_mut(&FontFamily::Name(ui_name.into())) {
-            insert_ui_fallbacks_into_chain(chain, primary, fb, has_locale);
+            insert_ui_fallbacks_into_chain(chain, primary, fb, locale_key);
         }
     }
     if let Some(chain) = defs.families.get_mut(&FontFamily::Proportional) {
         let fb = ui_blob.map(|_| UI_FALLBACK_REGULAR);
-        insert_ui_fallbacks_into_chain(chain, "inter_regular", fb, has_locale);
+        let locale_key = locale_font.map(|_| UI_LOCALE_CJK_KEY);
+        insert_ui_fallbacks_into_chain(chain, "inter_regular", fb, locale_key);
     }
 }
 
@@ -888,23 +977,61 @@ pub fn install_ui_locale_font_with_provider(
     }
     let sample_chars: Vec<char> = script.sample_chars().chars().collect();
     let found = provider.and_then(|p| {
-        p.face_covering_all_weighted(&sample_chars, Some(script.prefer()), 400, false)
+        p.face_covering_all_weighted_for_lang(
+            &sample_chars,
+            Some(script.prefer()),
+            Some(script.bcp47()),
+            400,
+            false,
+        )
     });
     let Some(face) = found.filter(|face| {
-        coursecraft_media::font_face_drawable(&face.data.bytes, face.data.face_index)
+        coursecraft_media::system_font_face_drawable(&face.data.bytes, face.data.face_index)
     }) else {
         remove_ui_locale_font(ctx);
         return UiLocaleFontStatus::Missing;
     };
-    let mut font_data = FontData::from_owned(face.data.bytes.to_vec());
-    font_data.index = face.data.face_index;
+    let mut font_data = shared_font_data(&face.data.bytes, face.data.face_index);
     let mut tweak = egui::epaint::text::FontTweak::default();
     tweak.set_baseline_fallback(true);
     font_data = font_data.tweak(tweak);
+
+    // Load a bold face (weight >= 600) for ui-semibold / ui-bold / ui-bold-italic
+    // when one is installed for this locale. Share the underlying blob when both
+    // faces come from the same collection file.
+    let bold_found = provider.and_then(|p| {
+        p.face_covering_all_weighted_for_lang(
+            &sample_chars,
+            Some(script.prefer()),
+            Some(script.bcp47()),
+            700,
+            false,
+        )
+    });
+    let bold_data = bold_found
+        .filter(|bold| {
+            bold.weight >= 600
+                && !(bold.family == face.family
+                    && bold.data.face_index == face.data.face_index
+                    && Arc::ptr_eq(&bold.data.bytes, &face.data.bytes))
+                && coursecraft_media::system_font_face_drawable(
+                    &bold.data.bytes,
+                    bold.data.face_index,
+                )
+        })
+        .map(|bold| {
+            let mut b = shared_font_data(&bold.data.bytes, bold.data.face_index);
+            let mut b_tweak = egui::epaint::text::FontTweak::default();
+            b_tweak.set_baseline_fallback(true);
+            b = b.tweak(b_tweak);
+            Arc::new(b)
+        });
+
     let installed = InstalledUiLocaleFont {
         script,
         family: face.family.clone(),
         data: Arc::new(font_data),
+        bold_data,
     };
     ctx.data_mut(|data| data.insert_temp(egui::Id::unique(UI_LOCALE_FONT_ID), installed.clone()));
     if let Some(defs) = pending_defs_for_pass(ctx).or_else(|| active_font_defs(ctx)) {
@@ -956,6 +1083,9 @@ const COURSE_WEIGHTS_ID: &str = "coursecraft-course-face-weights";
 /// `(data_key, weight, italic)` so lazy installed system fonts inherit them
 /// ordered nearest their own weight and slant.
 const COURSE_FALLBACK_KEYS_ID: &str = "coursecraft-course-fallback-keys";
+/// `ctx.data` key holding the course's optional BCP-47 language tag (used to
+/// pick regional CJK fallback faces for Simplified, Traditional, or Hong Kong).
+const COURSE_LANG_ID: &str = "coursecraft-course-language";
 const BASELINE_SHIFTS_ID: &str = "coursecraft-face-baseline-shifts";
 /// `ctx.data` key holding the `(family key, char)` pairs already decided for
 /// installed-font coverage, so each character is probed once per family.
@@ -1717,7 +1847,11 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
         let Some(data) = defs.font_data.get(data_key) else {
             continue;
         };
-        let flags = coursecraft_media::font_covers_chars(data.bytes(), data.index, &pending);
+        let flags = if data_key.starts_with("course-font-") {
+            coursecraft_media::font_covers_chars(data.bytes(), data.index, &pending)
+        } else {
+            coursecraft_media::system_font_covers_chars(data.bytes(), data.index, &pending)
+        };
         for (ch, ok) in pending.iter().zip(flags.iter()) {
             if *ok {
                 covered.insert(*ch);
@@ -1734,6 +1868,9 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
     let (reuse, still_uncovered) =
         reuse_course_faces(&defs, &chain, course_faces, uncovered, weight, italic);
     uncovered = still_uncovered;
+    let course_lang = ctx
+        .data(|data| data.get_temp::<Option<String>>(egui::Id::unique(COURSE_LANG_ID)))
+        .flatten();
     let mut to_add: Vec<(CoveringFace, String)> = Vec::new();
     // One face covering the whole uncovered run wins over a face per
     // character, so mixed-script text keeps one look (M104 s10). Only when
@@ -1742,11 +1879,17 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
         if uncovered.is_empty() {
             None
         } else {
-            p.face_covering_all_weighted(&uncovered, prefer.as_deref(), weight, italic)
+            p.face_covering_all_weighted_for_lang(
+                &uncovered,
+                prefer.as_deref(),
+                course_lang.as_deref(),
+                weight,
+                italic,
+            )
         }
     });
     if let Some(face) = whole_run
-        && coursecraft_media::font_face_drawable(&face.data.bytes, face.data.face_index)
+        && coursecraft_media::system_font_face_drawable(&face.data.bytes, face.data.face_index)
     {
         let data_key = coverage_data_key(&face);
         to_add.push((face, data_key));
@@ -1759,7 +1902,8 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
                 continue;
             };
             // Never hand egui bytes that do not parse as a drawable font.
-            if !coursecraft_media::font_face_drawable(&face.data.bytes, face.data.face_index) {
+            if !coursecraft_media::system_font_face_drawable(&face.data.bytes, face.data.face_index)
+            {
                 continue;
             }
             let data_key = coverage_data_key(&face);
@@ -1795,8 +1939,7 @@ pub fn ensure_family_coverage(ctx: &egui::Context, family: &FontFamily, text: &s
     new_chain.splice(at..at, reuse);
     for (face, data_key) in &to_add {
         if !new_defs.font_data.contains_key(data_key) {
-            let mut font_data = FontData::from_owned(face.data.bytes.to_vec());
-            font_data.index = face.data.face_index;
+            let mut font_data = shared_font_data(&face.data.bytes, face.data.face_index);
             let mut tweak = egui::epaint::text::FontTweak::default();
             tweak.set_baseline_fallback(true);
             font_data = font_data.tweak(tweak);
@@ -2080,6 +2223,15 @@ pub fn is_legacy_default_font(name: &str) -> bool {
 pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn MediaSource) {
     install_line_breaker(ctx);
     note_course_fonts(course);
+    let lang = course
+        .language
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    ctx.data_mut(|data| {
+        data.insert_temp(egui::Id::unique(COURSE_LANG_ID), lang);
+    });
     if course.fonts.is_empty() {
         if installed_course_font_key(ctx) != Some((0, 0)) {
             install_base(ctx);
@@ -2409,10 +2561,9 @@ fn install_system_data(
     record_baseline_shift(
         ctx,
         &target,
-        coursecraft_media::baseline_shift_fraction(&data.bytes, data.face_index),
+        coursecraft_media::system_font_baseline_shift_fraction(&data.bytes, data.face_index),
     );
-    let mut font_data = FontData::from_owned(data.bytes.to_vec());
-    font_data.index = data.face_index;
+    let font_data = shared_font_data(&data.bytes, data.face_index);
     defs.font_data.insert(data_key.clone(), Arc::new(font_data));
     // Inherit Inter, symbol and Phosphor fallbacks without copying
     // Proportional's regular-weight coverage faces or interface-only fonts,

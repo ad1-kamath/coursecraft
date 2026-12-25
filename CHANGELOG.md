@@ -5,6 +5,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 ## Unreleased
 
 - Bundled a variable interface fallback font behind Inter for Indian, Arabic, Cyrillic, and other scripts (editor only; slides, published courses, and the learner player are unchanged), with on-demand loading for the web editor and lazy installed-font loading for Japanese, Chinese, and Korean.
+- Installed system font collections up to 128 MB (such as Chinese and Korean collections on macOS) are now indexed without reading whole files, used on slides, exports, and subsetted publishes, and loaded with both regular and bold faces for the interface while keeping the 15 MB limit for course, SVG, and theme-pack fonts.
 
 ## 0.20.0
 
