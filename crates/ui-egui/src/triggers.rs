@@ -4392,9 +4392,9 @@ impl TriggerRowGeometry {
 
 /// The trigger dialog: a wide form, the same size for every action.
 const TRIGGER_DIALOG_WIDTH: f32 = 820.0;
-/// Tallest body, and what stays free under it: the dialog hangs below the top edge.
 const TRIGGER_DIALOG_BODY_HEIGHT: f32 = 560.0;
-const TRIGGER_DIALOG_FREE_HEIGHT: f32 = 48.0;
+/// What the dialog needs besides its body: the gap above it, title, summary and footer.
+const TRIGGER_DIALOG_CHROME: f32 = 244.0;
 const ACTION_LIST_WIDTH: f32 = 200.0;
 
 /// One side of the trigger dialog, scrolling by itself.
@@ -4520,8 +4520,9 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
             dialog.body_unscrolled(|ui| {
                 render_live_summary_banner(ui, &form, slide, course);
                 ui.add_space(coursecraft_render::SPACE_MD);
-                let height = (ui.available_height() - TRIGGER_DIALOG_FREE_HEIGHT)
-                    .clamp(60.0, TRIGGER_DIALOG_BODY_HEIGHT);
+                // From the window, not from the room left in the dialog: the size never jumps.
+                let height = (crate::dialog::dialog_area(ctx).height() - TRIGGER_DIALOG_CHROME)
+                    .clamp(120.0, TRIGGER_DIALOG_BODY_HEIGHT);
                 let options = ActionTag::options(owner_is_master);
                 ui.horizontal_top(|ui| {
                     // The actions at the side, the settings of the chosen one beside them.
