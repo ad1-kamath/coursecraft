@@ -133,7 +133,7 @@ def screen_colours(page, box, frame, points):
     return colours
 
 
-def check_colours(page, box, frame, points, reference, distinct):
+def check_colours(page, element, frame, points, reference, distinct):
     width, height, pixel = png_pixels(reference.read_bytes())
     assert (width, height) == (SLIDE_W, SLIDE_H), "render the reference at --width 1280"
     expected = [pixel(x, y) for x, y in points]
@@ -141,7 +141,8 @@ def check_colours(page, box, frame, points, reference, distinct):
     last = []
 
     def matches():
-        last[:] = screen_colours(page, box, frame, points)
+        # The player settles its size after the first frames, so the box is read again.
+        last[:] = screen_colours(page, element.bounding_box(), frame, points)
         return all(close_colour(a, b) for a, b in zip(last, expected))
 
     for _ in range(100):
@@ -165,7 +166,7 @@ def check_sample(page, origin, package, reference):
     words = subtitle["kind"]["text"]
     text = layer.get_by_text(words, exact=True).first
     text.wait_for(state="attached", timeout=60000)
-    check_colours(page, text.bounding_box(), subtitle["frame"], SAMPLE_POINTS, reference, 3)
+    check_colours(page, text, subtitle["frame"], SAMPLE_POINTS, reference, 3)
     assert any(url.endswith(src) for url in loaded for src in fonts), (
         f"no heading font file was loaded: {fonts}")
 
@@ -195,7 +196,7 @@ def check_empty(page, origin, reference):
     layer = page.locator("#coursecraft_a11y")
     button = layer.get_by_role("button", name="Continue", exact=True)
     button.wait_for(state="attached", timeout=60000)
-    check_colours(page, button.bounding_box(), EMPTY_BUTTON, EMPTY_POINTS, reference, 2)
+    check_colours(page, button, EMPTY_BUTTON, EMPTY_POINTS, reference, 2)
     words = layer.inner_text().lower()
     assert PROMPT not in words, f"an empty place shows its prompt: {words!r}"
 
