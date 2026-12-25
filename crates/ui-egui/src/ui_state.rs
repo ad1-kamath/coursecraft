@@ -632,8 +632,6 @@ pub struct CourseUiState {
     /// Buffers and test hooks of the question form view.
     pub question_form: crate::question_form::QuestionFormState,
     pub course_settings: CourseSettingsState,
-    /// The live player preview in Properties › Course › Player features.
-    pub player_preview: crate::player_preview::PlayerPreviewState,
     pub theme_dialog: ThemeDialogState,
     /// Suggest Alt Text window and the inspector's one-image request.
     pub alt: AltTextState,
@@ -876,7 +874,6 @@ impl Default for CourseUiState {
             variables: VariablesState::default(),
             question: QuestionState::default(),
             course_settings: CourseSettingsState::default(),
-            player_preview: crate::player_preview::PlayerPreviewState::default(),
             theme_dialog: ThemeDialogState::default(),
             alt: AltTextState::default(),
             captions: CaptionsState::default(),

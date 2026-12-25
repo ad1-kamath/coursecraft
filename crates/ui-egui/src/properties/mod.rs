@@ -1,9 +1,8 @@
 //! The Properties panel (`docs/ui/panels.md`): the selection's settings in four
-//! tabs (Object, Animations, Slide, Course), each a stack of collapsible sections.
+//! tabs (Object, Animations, Slide), each a stack of collapsible sections.
 
 mod a11y;
 mod colour_picker;
-mod course;
 mod inputs;
 pub(crate) mod media;
 mod sections;
@@ -15,8 +14,6 @@ mod slide;
 pub(crate) use slide::path_start_at;
 pub(crate) mod table_chart;
 
-pub(crate) use self::course::course_tab_shown;
-use self::course::show_course_tab;
 use self::inputs::{
     show_drag_controls, show_input_controls, show_marker_controls, show_meter_controls,
     show_panel_picker, show_scroll_panel_controls, show_timer_controls,
@@ -70,16 +67,14 @@ pub enum PropertiesTab {
     Object,
     Animations,
     Slide,
-    Course,
 }
 
 impl PropertiesTab {
     /// Every tab, in tab-row order.
-    pub const ALL: [PropertiesTab; 4] = [
+    pub const ALL: [PropertiesTab; 3] = [
         PropertiesTab::Object,
         PropertiesTab::Animations,
         PropertiesTab::Slide,
-        PropertiesTab::Course,
     ];
 
     /// English tab name, looked up through `tl!` when drawn.
@@ -89,12 +84,11 @@ impl PropertiesTab {
             Self::Object => "Object",
             Self::Animations => "Animations",
             Self::Slide => "Slide",
-            Self::Course => "Course",
         }
     }
 }
 
-/// The Properties panel's tab row (Object, Animations, Slide, Course). Every name is
+/// The Properties panel's tab row (Object, Animations, Slide). Every name is
 /// drawn whole: at the body size when the row fits, else at the caption size, else
 /// the row wraps.
 fn properties_tabs(editor: &mut crate::Editor, ui: &mut Ui) {
@@ -494,9 +488,6 @@ pub struct PropertiesState {
     pub group_name_rect: Option<Rect>,
     pub group_description_rect: Option<Rect>,
 
-    // Course buffers
-    pub course_title: String,
-
     // Slide buffers (no selection)
     pub slide_title: String,
     pub slide_duration_ms: u32,
@@ -768,7 +759,6 @@ impl Default for PropertiesState {
             group_focus_order: None,
             group_name_rect: None,
             group_description_rect: None,
-            course_title: String::new(),
             slide_title: String::new(),
             slide_duration_ms: 5000,
             slide_background: "#FFFFFF".into(),
@@ -965,8 +955,6 @@ impl PropertiesState {
         self.marker_width_draft = None;
         self.last_synced_selection = selection.clone();
         self.last_synced_editing_state = active_state_name.clone();
-
-        self.course_title = course.title.clone();
 
         let Some(slide) = course.slide(&selection.slide) else {
             return;
@@ -3709,16 +3697,6 @@ pub(crate) fn collect_pending_edits(editor: &Editor, expected_rev: u64) -> Pendi
     let mut actions: Vec<(&'static str, Json)> = Vec::new();
     let course = &editor.session.course;
 
-    if props.course_title != course.title.as_str()
-        && !props.course_title.trim().is_empty()
-        && props.course_title.trim() != course.title.as_str()
-    {
-        actions.push((
-            "course.update",
-            serde_json::json!({ "title": props.course_title.trim() }),
-        ));
-    }
-
     if let Some(slide) = course.slide(&prev_slide_id) {
         if props.slide_title != slide.title
             && !props.slide_title.trim().is_empty()
@@ -4135,15 +4113,6 @@ pub(crate) fn section_applies(editor: &Editor, section: crate::panels::Section) 
             slide.is_some_and(|s| course.master(&s.id).is_none())
                 && slide::show_inline_notes_fallback(editor)
         }
-        Section::CourseGeneral
-        | Section::CourseTheme
-        | Section::CoursePlayerFeatures
-        | Section::CourseMenu
-        | Section::CourseResources
-        | Section::CourseGlossary
-        | Section::CoursePlayerColours
-        | Section::CourseLabels
-        | Section::CourseQuiz => true,
         // Grid and Guides and AI sections are drawn by their own panels.
         _ => false,
     }
@@ -4227,7 +4196,6 @@ pub fn show_properties_panel(editor: &mut Editor, ui: &mut Ui, docked: bool) {
                     PropertiesTab::Object => show_object_tab(editor, ui, &mut actions_to_run),
                     PropertiesTab::Animations => show_animate_tab(editor, ui, &mut actions_to_run),
                     PropertiesTab::Slide => show_slide_tab(editor, ui, &mut actions_to_run),
-                    PropertiesTab::Course => show_course_tab(editor, ui, &mut actions_to_run),
                 }
                 editor.ui.panels.first_section = false;
             });

@@ -4951,7 +4951,6 @@ fn course_settings_shows_course_values_on_a_fresh_course() {
     let s = &harness.editor.ui.course_settings;
     assert_eq!(s.title, "Workplace Safety Basics");
     assert!(!s.id.is_empty());
-    assert!(s.show_nav && s.show_menu);
     assert!(s.quiz_enabled);
     assert_eq!(s.passing_percent, 80);
     // The title is actually painted in the dialog's text field.
@@ -4959,109 +4958,63 @@ fn course_settings_shows_course_values_on_a_fresh_course() {
 }
 
 #[test]
-fn course_settings_player_bar_switch_disables_bar_options_and_updates_course() {
+fn player_window_bar_switch_disables_bar_options() {
     let course = Course::from_json(COURSE_JSON).expect("valid course");
     let mut harness = TestHarness::new_with_size(course, (1280.0, 1100.0));
-    harness.editor.ui.show_course_settings_window = true;
-    harness.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Player;
+    harness.editor.open_player_window();
     for _ in 0..5 {
         harness.idle_frame();
     }
 
-    assert!(harness.editor.session.course.player.show_bar);
+    assert!(
+        harness
+            .editor
+            .player_window
+            .as_ref()
+            .is_some_and(|w| w.course().player.show_bar)
+    );
     let bar_toggle = harness
-        .find_text_last("Player bar")
+        .find_text("Show the player bar")
         .expect("Player bar switch");
     harness.click_at(bar_toggle);
     harness.idle_frame();
-    assert!(!harness.editor.session.course.player.show_bar);
+    assert!(
+        !harness
+            .editor
+            .player_window
+            .as_ref()
+            .is_some_and(|w| w.course().player.show_bar)
+    );
 
     // Disabled bar options are marked disabled and show the tooltip.
+    for _ in 0..30 {
+        let texts = harness.find_texts_clipped("Seekbar");
+        if texts
+            .iter()
+            .any(|(pos, clip)| pos.x < 500.0 && clip.shrink(8.0).contains(*pos))
+        {
+            break;
+        }
+        harness.scroll_over(bar_toggle, -60.0);
+        harness.idle_frame();
+    }
+    for _ in 0..10 {
+        harness.idle_frame();
+    }
     let seekbar_node = harness
         .last_widgets
         .iter()
-        .find(|n| n.label.as_deref() == Some("Show seekbar"))
+        .find(|n| n.label.as_deref() == Some("Seekbar"))
         .cloned()
-        .expect("Show seekbar widget");
-    assert!(seekbar_node.disabled, "Show seekbar must be disabled");
+        .expect("Seekbar widget");
+    assert!(seekbar_node.disabled, "Seekbar must be disabled");
     harness.advance_time(1.0);
     harness.idle_frame();
-    let tip = harness.probe_tooltip(seekbar_node.bounds.center());
+    let tip = harness.probe_tooltip(seekbar_node.bounds.left_center() + vec2(24.0, 0.0));
     assert_eq!(
         tip.as_deref(),
         Some("Turn the player bar on to use this"),
         "disabled bar option must show tooltip, got {tip:?}"
-    );
-}
-
-#[test]
-fn b12_course_settings_seekbar_combo_disabled_with_tooltip_when_bar_or_seekbar_off() {
-    let course = Course::from_json(COURSE_JSON).expect("valid course");
-    let mut harness = TestHarness::new_with_size(course, (1280.0, 1100.0));
-    harness.editor.ui.show_course_settings_window = true;
-    harness.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Player;
-    for _ in 0..5 {
-        harness.idle_frame();
-    }
-
-    let find_seekbar_combo = |h: &mut TestHarness| {
-        let row_y = h.find_text_last("Seekbar").expect("Seekbar label").y;
-        let combo_pos = h
-            .find_texts("Free")
-            .into_iter()
-            .min_by_key(|p| ((p.y - row_y).abs() * 10.0) as i32)
-            .expect("Seekbar combo text");
-        h.last_widgets
-            .iter()
-            .find(|n| n.bounds.contains(combo_pos))
-            .cloned()
-            .expect("Seekbar combo widget")
-    };
-
-    assert!(!find_seekbar_combo(&mut harness).disabled);
-
-    // Turning off "Show seekbar" disables the Seekbar combo with an explanatory tooltip.
-    let show_seekbar_toggle = harness
-        .find_text_last("Show seekbar")
-        .expect("Show seekbar toggle");
-    harness.click_at(show_seekbar_toggle);
-    harness.idle_frame();
-    assert!(!harness.editor.session.course.player.show_seekbar);
-
-    let combo = find_seekbar_combo(&mut harness);
-    assert!(
-        combo.disabled,
-        "Seekbar combo must be disabled when show_seekbar is false"
-    );
-    harness.advance_time(1.0);
-    harness.idle_frame();
-    let tip = harness.probe_tooltip(combo.bounds.center());
-    assert_eq!(
-        tip.as_deref(),
-        Some("Turn \"Show seekbar\" on to use this"),
-        "disabled Seekbar combo must explain show_seekbar is off, got {tip:?}"
-    );
-
-    // Turning off "Player bar" also disables the Seekbar combo with the player bar tooltip.
-    let bar_toggle = harness
-        .find_text_last("Player bar")
-        .expect("Player bar toggle");
-    harness.click_at(bar_toggle);
-    harness.idle_frame();
-    assert!(!harness.editor.session.course.player.show_bar);
-
-    let combo = find_seekbar_combo(&mut harness);
-    assert!(
-        combo.disabled,
-        "Seekbar combo must be disabled when show_bar is false"
-    );
-    harness.advance_time(1.0);
-    harness.idle_frame();
-    let tip = harness.probe_tooltip(combo.bounds.center());
-    assert_eq!(
-        tip.as_deref(),
-        Some("Turn the player bar on to use this"),
-        "disabled Seekbar combo must explain player bar is off, got {tip:?}"
     );
 }
 
@@ -5122,7 +5075,9 @@ fn course_settings_background_audio_choose_pick_and_remove() {
     let mut harness = TestHarness::new(course);
     // The window grew with the player options; give it room so nothing scrolls.
     harness.screen_rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 1100.0));
-    harness.editor.ui.show_course_settings_window = true;
+    harness
+        .editor
+        .open_course_info(crate::course_settings::CourseSettingsTab::Media);
     for _ in 0..5 {
         harness.idle_frame();
     }
@@ -5174,7 +5129,9 @@ fn course_settings_background_volume_and_loop_commit() {
         looping: true,
     });
     let mut harness = TestHarness::new(course);
-    harness.editor.ui.show_course_settings_window = true;
+    harness
+        .editor
+        .open_course_info(crate::course_settings::CourseSettingsTab::Media);
     // The Navigation row made the window taller; give it room so nothing scrolls.
     harness.screen_rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 1100.0));
     for _ in 0..8 {
@@ -6654,26 +6611,11 @@ fn m100_51_theme_fonts_window_and_panel_set_weights() {
     );
     assert_eq!(harness.editor.session.undo_len(), history + 1);
 
-    crate::panels::open_at(
-        &mut harness.editor,
-        crate::dock::Panel::Properties,
-        Some(crate::panels::Section::CourseTheme),
-    );
+    crate::theme_dialog::open_theme_fonts_dialog(&mut harness.editor);
     for _ in 0..5 {
         harness.idle_frame();
     }
-    harness
-        .scroll_right_panel_to("Font name")
-        .expect("Font name row");
-    let panel = harness
-        .editor
-        .ui
-        .dock
-        .rect(crate::dock::Panel::Properties)
-        .expect("theme panel visible");
-    let body = harness
-        .find_text_in("Inter", panel)
-        .expect("body font picker");
+    let body = harness.find_text("Inter").expect("body font picker");
     harness.click_at(body);
     harness.idle_frame();
     harness.type_text("montserrat light");
@@ -6681,6 +6623,9 @@ fn m100_51_theme_fonts_window_and_panel_set_weights() {
         .find_text("Montserrat Light")
         .expect("body weight row");
     harness.click_at(light);
+    harness.idle_frame();
+    let save = harness.find_text("Save").expect("save theme fonts");
+    harness.click_at(save);
     assert_eq!(harness.editor.session.course.theme.font, "Montserrat");
     assert_eq!(harness.editor.session.course.theme.font_weight, Some(300));
     assert_eq!(
@@ -6708,35 +6653,14 @@ fn m100_51_theme_fonts_window_and_panel_set_weights() {
 }
 
 #[test]
-fn theme_dialog_picks_course_font_and_resets_to_defaults() {
+fn theme_colours_reset_asks_first_and_undoes_in_one_step() {
     let mut course = Course::from_json(COURSE_JSON).expect("valid course");
-    course.fonts.push(coursecraft_course::FontFace {
-        weight: None,
-        family: "Lato".into(),
-        style: coursecraft_course::FontStyle::Regular,
-        src: "fonts/lato.ttf".into(),
-        fallback: false,
-    });
+    course.theme.font = "Lato".to_owned();
+    course.theme.player.mode = coursecraft_course::ChromeMode::Light;
     let mut harness = TestHarness::new(course);
-    harness.editor.set_media(vec![(
-        "fonts/lato.ttf".into(),
-        std::sync::Arc::from(coursecraft_media::text_metrics::INTER_REGULAR),
-    )]);
     harness.editor.ui.show_theme_window = true;
     harness.idle_frame();
     harness.idle_frame();
-
-    let def = coursecraft_course::Theme::default();
-    let picker = harness
-        .find_text_last(&def.font)
-        .expect("theme font picker");
-    harness.click_at(picker);
-    let course_font = harness.find_text("Lato").expect("course font");
-    let undo_len = harness.editor.undo_len_for_test();
-    harness.click_at(course_font);
-    assert_eq!(harness.editor.session.course.theme.font, "Lato");
-    assert_eq!(harness.editor.ui.theme_dialog.font, "Lato");
-    assert_eq!(harness.editor.undo_len_for_test(), undo_len + 1);
 
     let reset_btn = harness
         .find_text("Reset to defaults")
@@ -6751,16 +6675,17 @@ fn theme_dialog_picks_course_font_and_resets_to_defaults() {
     harness.idle_frame();
 
     assert!(!harness.editor.ui.theme_dialog.confirm_reset);
-    assert_eq!(harness.editor.ui.theme_dialog.font, def.font);
-    assert_eq!(harness.editor.session.course.theme, def);
+    assert_eq!(
+        harness.editor.session.course.theme,
+        coursecraft_course::Theme::default()
+    );
     harness.editor.run("edit.undo", serde_json::json!({}));
     harness.idle_frame();
     assert_eq!(harness.editor.session.course.theme.font, "Lato");
-    assert_eq!(harness.editor.ui.theme_dialog.font, "Lato");
 }
 
 #[test]
-fn theme_dialog_requests_embedding_and_add_font() {
+fn theme_fonts_window_requests_embedding_and_add_font() {
     let course = Course::from_json(COURSE_JSON).expect("valid course");
     let default_font = course.theme.font.clone();
     let mut harness = TestHarness::new(course);
@@ -6768,39 +6693,31 @@ fn theme_dialog_requests_embedding_and_add_font() {
         name: "Georgia".into(),
         embedding_restricted: false,
     }]);
-    harness.editor.ui.show_theme_window = true;
+    crate::theme_dialog::open_theme_fonts_dialog(&mut harness.editor);
     harness.idle_frame();
     harness.idle_frame();
 
-    let picker = harness
-        .find_text_last(&default_font)
-        .expect("theme font picker");
+    let picker = harness.find_text_last(&default_font).expect("body font");
     harness.click_at(picker);
     let system_font = harness.find_text("Georgia").expect("installed font");
     let requests = click_for_requests(&mut harness, system_font);
-    let (command, params) = requests
-        .iter()
-        .find_map(|req| match req {
-            EditorRequest::AddSystemFont { family, apply } if family == "Georgia" => apply.as_ref(),
-            _ => None,
-        })
-        .expect("apply theme font after embedding");
-    assert_eq!(command, "course.set_theme");
-    assert_eq!(params, &serde_json::json!({ "font": "Georgia" }));
-    assert_eq!(harness.editor.session.course.theme.font, default_font);
-    assert_eq!(harness.editor.ui.theme_dialog.font, default_font);
+    assert!(
+        requests.iter().any(
+            |req| matches!(req, EditorRequest::AddSystemFont { family, .. } if family == "Georgia")
+        ),
+        "{requests:?}"
+    );
+    assert_eq!(
+        harness.editor.session.course.theme.font, default_font,
+        "the course changes on Save"
+    );
+    harness.idle_frame();
 
-    let picker = harness
-        .find_text_last(&default_font)
-        .expect("theme font picker");
+    let picker = harness.find_text_last("Georgia").expect("body font");
     harness.click_at(picker);
     let add_font = harness.find_text("Add font…").expect("Add font button");
     let requests = click_for_requests(&mut harness, add_font);
-    assert!(
-        requests
-            .iter()
-            .any(|req| matches!(req, EditorRequest::PickFonts))
-    );
+    assert!(requests.contains(&EditorRequest::PickFonts));
 }
 
 #[test]
@@ -8405,14 +8322,6 @@ fn toolbar_normal_width_labels_and_actions() {
         crate::PropertiesTab::Object
     );
 
-    let course_pos = harness.find_text("Course").expect("Course button");
-    harness.click_at(course_pos);
-    harness.idle_frame();
-    assert_eq!(
-        harness.editor.ui.properties_tab,
-        crate::PropertiesTab::Course
-    );
-
     // Clicking Preview dispatches preview request (find_text_last skips the top-level Preview menu)
     let preview_pos = harness.find_text_last("Preview").expect("Preview button");
     let reqs = harness.frame(vec![
@@ -9274,8 +9183,7 @@ fn publish_click_emits_the_chosen_standard() {
     harness.editor.open_publish_dialog();
     harness.idle_frame();
 
-    let cmi5 = harness.find_text_last("cmi5").expect("cmi5 radio label");
-    harness.click_at(cmi5);
+    harness.pick_combo("SCORM 1.2", "cmi5");
     harness.idle_frame();
     assert_eq!(harness.editor.ui.publish.standard, PublishStandard::Cmi5);
 
@@ -9301,10 +9209,7 @@ fn publish_dialog_offers_lti_and_requests_it() {
     harness.editor.open_publish_dialog();
     harness.idle_frame();
 
-    let lti = harness
-        .find_text_last("LTI 1.3 (for the CourseCraft LTI server)")
-        .expect("LTI radio label");
-    harness.click_at(lti);
+    harness.pick_combo("SCORM 1.2", "LTI 1.3 (for the CourseCraft LTI server)");
     harness.idle_frame();
     assert_eq!(harness.editor.ui.publish.standard, PublishStandard::Lti);
 
@@ -9537,6 +9442,11 @@ fn m55b_b42_publish_note_lists_untrusted_folder_web_objects_and_clears_when_trus
     let mut harness = TestHarness::new(course);
     harness.editor.open_publish_dialog();
     harness.idle_frame();
+    // The notes are below the choices.
+    let over = harness.find_text("LMS standard").expect("the options pane");
+    for _ in 0..12 {
+        harness.scroll_over(over, -200.0);
+    }
     assert!(
         harness
             .find_text("Scene Widget (Welcome): runs locked down. Tick \"Trust this content\" if it needs saved progress.")
@@ -11033,7 +10943,7 @@ fn hotspot_panel_asks_for_an_image_that_is_not_in_media_and_opens_the_picker() {
 }
 
 #[test]
-fn course_settings_offers_to_report_the_score_when_missing() {
+fn publish_offers_to_report_the_score_when_missing() {
     use coursecraft_course::Action;
 
     let mut session = coursecraft_engine::Session::blank("Quiz");
@@ -11043,8 +10953,7 @@ fn course_settings_offers_to_report_the_score_when_missing() {
     let mut harness = TestHarness::new(session.course);
     // The window grew with the player options; give it room so nothing scrolls.
     harness.screen_rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 1100.0));
-    harness.editor.ui.show_course_settings_window = true;
-    harness.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Tracking;
+    harness.editor.open_publish_dialog();
     for _ in 0..5 {
         harness.idle_frame();
     }
@@ -11364,16 +11273,18 @@ fn slides_list_empty_space_menu_adds_a_slide() {
 }
 
 #[test]
-fn course_inspector_title_commits_through_course_update() {
+fn course_info_title_commits_through_course_update() {
     let course = Course::from_json(COURSE_JSON).expect("valid course");
     let mut harness = TestHarness::new(course);
-    harness.editor.ui.properties_tab = PropertiesTab::Course;
+    harness
+        .editor
+        .open_course_info(crate::course_settings::CourseSettingsTab::General);
+    harness.idle_frame();
     harness.idle_frame();
     let title_pos = harness
-        .find_text_in("Title", harness.right_panel_rect())
-        .expect("Title label")
-        + vec2(130.0, 0.0);
-    harness.set_field(title_pos, "Edited Course");
+        .find_text("Course title")
+        .expect("Course title label");
+    harness.set_field(title_pos + vec2(180.0, 0.0), "Edited Course");
     assert_eq!(harness.editor.session.course.title, "Edited Course");
 }
 
@@ -20019,20 +19930,7 @@ fn slide_size_dialog_opens_from_all_five_entry_points() {
     h.editor.ui.slide_size_dialog.open = false;
     h.idle_frame();
 
-    // 3. Course Inspector "Change…"
-    h.editor.ui.properties_tab = crate::PropertiesTab::Course;
-    h.idle_frame();
-    let change = h.find_text("Change…").expect("Course inspector Change…");
-    h.click_at(change);
-    h.idle_frame();
-    assert!(
-        h.editor.ui.slide_size_dialog.open,
-        "Course inspector Change… must open Slide size"
-    );
-    h.editor.ui.slide_size_dialog.open = false;
-    h.idle_frame();
-
-    // 4. Course Settings "Change…"
+    // 3. Course Info "Change…"
     h.editor.ui.properties_tab = crate::PropertiesTab::Object;
     h.editor.ui.show_course_settings_window = true;
     h.idle_frame();
@@ -20048,7 +19946,7 @@ fn slide_size_dialog_opens_from_all_five_entry_points() {
     h.editor.ui.show_course_settings_window = false;
     h.idle_frame();
 
-    // 5. Status bar "1280 × 720 px" pill
+    // 4. Status bar "1280 × 720 px" pill
     let pill = h
         .find_text("1280 × 720 px")
         .expect("Status bar slide size pill");
@@ -21138,18 +21036,15 @@ fn find_glossary_hit_opens_course_settings_with_resources_expanded() {
     harness.click_at(hit_pos);
     harness.idle_frame();
 
-    assert!(
-        harness.editor.ui.show_course_settings_window,
-        "clicking a glossary hit should open Course Settings"
+    assert_eq!(
+        harness.editor.player_window.as_ref().map(|w| w.category),
+        Some(crate::PlayerCategory::Glossary),
+        "clicking a glossary hit should open the Player window at the glossary"
     );
-    let cs_pos = harness
-        .find_text("Course settings")
-        .expect("Course settings title");
-    harness.scroll_over(egui::pos2(cs_pos.x, cs_pos.y + 200.0), -600.0);
     harness.idle_frame();
     assert!(
         harness.find_text("Add term").is_some(),
-        "Resources & glossary section should be expanded so Add term is visible"
+        "Add term is visible"
     );
 }
 
@@ -21166,16 +21061,12 @@ fn resources_glossary_sort_button_and_order_controls_follow_ui_rules() {
         .expect("add single glossary term");
 
     let mut harness = TestHarness::new_with_size(session.course, (1280.0, 1100.0));
-    harness.editor.ui.show_course_settings_window = true;
-    harness.editor.ui.course_settings.open_resources = true;
+    harness
+        .editor
+        .open_player_window_at(crate::PlayerCategory::Glossary, false);
     for _ in 0..3 {
         harness.idle_frame();
     }
-    let cs_pos = harness
-        .find_text("Course settings")
-        .expect("Course settings title");
-    harness.scroll_over(egui::pos2(cs_pos.x, cs_pos.y + 200.0), -600.0);
-    harness.idle_frame();
 
     let find_widget_for_text = |h: &mut TestHarness, label: &str| {
         h.last_widgets
@@ -21207,22 +21098,18 @@ fn resources_glossary_sort_button_and_order_controls_follow_ui_rules() {
             .expect("add term");
     }
     let mut harness = TestHarness::new_with_size(s2.course, (1280.0, 1100.0));
-    harness.editor.ui.show_course_settings_window = true;
-    harness.editor.ui.course_settings.open_resources = true;
+    harness
+        .editor
+        .open_player_window_at(crate::PlayerCategory::Glossary, false);
     for _ in 0..3 {
         harness.idle_frame();
     }
-    let cs_pos = harness
-        .find_text("Course settings")
-        .expect("Course settings title");
-    harness.scroll_over(egui::pos2(cs_pos.x, cs_pos.y + 200.0), -600.0);
-    harness.idle_frame();
 
     // Check ↑/↓/✕ button sizes (>= 24×24 pt) and disabled tooltips on first ↑ / last ↓.
     let mut up_buttons: Vec<_> = harness
         .last_widgets
         .iter()
-        .filter(|n| n.label.as_deref() == Some("↑"))
+        .filter(|n| n.label.as_deref() == Some("Move up"))
         .cloned()
         .collect();
     up_buttons.sort_by(|a, b| a.bounds.min.y.total_cmp(&b.bounds.min.y));
@@ -21247,7 +21134,7 @@ fn resources_glossary_sort_button_and_order_controls_follow_ui_rules() {
     let mut down_buttons: Vec<_> = harness
         .last_widgets
         .iter()
-        .filter(|n| n.label.as_deref() == Some("↓"))
+        .filter(|n| n.label.as_deref() == Some("Move down"))
         .cloned()
         .collect();
     down_buttons.sort_by(|a, b| a.bounds.min.y.total_cmp(&b.bounds.min.y));
@@ -21270,7 +21157,7 @@ fn resources_glossary_sort_button_and_order_controls_follow_ui_rules() {
     let remove_buttons: Vec<_> = harness
         .last_widgets
         .iter()
-        .filter(|n| n.label.as_deref() == Some("✕"))
+        .filter(|n| n.label.as_deref() == Some("Remove"))
         .cloned()
         .collect();
     assert_eq!(remove_buttons.len(), 3, "expected 3 ✕ buttons");
@@ -21290,8 +21177,10 @@ fn resources_glossary_sort_button_and_order_controls_follow_ui_rules() {
 
     let terms: Vec<&str> = harness
         .editor
-        .session
-        .course
+        .player_window
+        .as_ref()
+        .expect("Player window")
+        .course()
         .glossary
         .iter()
         .map(|g| g.term.as_str())
@@ -23362,7 +23251,7 @@ fn gb_13_layer_group_labels_and_toolbar_insert_trigger() {
 }
 
 #[test]
-fn tr_15_tracking_ui_course_settings_and_inspector() {
+fn tr_15_tracking_ui_banner_and_warnings() {
     use coursecraft_course::{QuizTracking, SlidesViewedTracking};
 
     let mut session = Session::blank("Course");
@@ -23375,15 +23264,14 @@ fn tr_15_tracking_ui_course_settings_and_inspector() {
         .expect("add slide 2");
     let mut h = TestHarness::new_with_size(session.course, (1280.0, 1200.0));
 
-    // 1. Course Settings: initially no tracking and no triggers -> banner is visible.
-    h.editor.ui.show_course_settings_window = true;
-    h.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Tracking;
+    // 1. Publish › LMS: initially no tracking and no triggers -> banner is visible.
+    h.editor.open_publish_dialog();
     for _ in 0..3 {
         h.idle_frame();
     }
     assert!(
         h.find_text(
-            "This course never reports a result to the LMS: add a Finish button on the last slide"
+            "Nothing marks this course complete, so an LMS will never show it as finished."
         )
         .is_some(),
         "missing-result banner should be visible initially"
@@ -23408,7 +23296,7 @@ fn tr_15_tracking_ui_course_settings_and_inspector() {
     h.idle_frame();
     assert!(
         h.find_text(
-            "this course never reports a result to the LMS: add a Finish button on the last slide"
+            "Nothing marks this course complete, so an LMS will never show it as finished."
         )
         .is_none(),
         "banner must clear once valid Slides viewed tracking is enabled"
@@ -23450,7 +23338,7 @@ fn tr_15_tracking_ui_course_settings_and_inspector() {
     h.scroll_over(pos, -150.0);
     h.idle_frame();
     assert!(
-        h.find_text("No passing score is set in Quiz settings.")
+        h.find_text("No passing score is set in Course Info, Quiz.")
             .is_some(),
         "warning must render when no passing score is set"
     );
@@ -23458,17 +23346,6 @@ fn tr_15_tracking_ui_course_settings_and_inspector() {
         h.find_text("This course has no graded questions or results slide.")
             .is_some(),
         "warning must render when no graded questions or results slide exists"
-    );
-
-    // 2. Course Inspector reflects the exact same live state.
-    h.editor.ui.show_course_settings_window = false;
-    h.editor.ui.properties_tab = crate::PropertiesTab::Course;
-    h.collapse_sections_except(&[crate::panels::Section::CourseQuiz]);
-    h.idle_frame();
-    assert!(
-        h.find_text("Slides viewed (5), Quiz result, Triggers")
-            .is_some(),
-        "Course Inspector must display live tracking summary"
     );
 }
 
@@ -23502,9 +23379,8 @@ fn tr_15_tracking_ui_results_combo_publish_undo_and_web() {
         .map(|s| s.title.clone())
         .expect("results slide");
 
-    // 1. Toggle Quiz result on in Course Settings -> automatically picks the first results slide.
-    h.editor.ui.show_course_settings_window = true;
-    h.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Tracking;
+    // 1. Toggle Quiz result on in Publish -> automatically picks the first results slide.
+    h.editor.open_publish_dialog();
     for _ in 0..3 {
         h.idle_frame();
     }
@@ -23538,8 +23414,7 @@ fn tr_15_tracking_ui_results_combo_publish_undo_and_web() {
         Some(QuizTracking { slide: None })
     );
 
-    // 2. Publish window reflects the same state, edits directly, and undoes/redoes in 1 step.
-    h.editor.ui.show_course_settings_window = false;
+    // 2. Publish shows the same state when it is opened again, and undoes in 1 step.
     h.editor.open_publish_dialog();
     for _ in 0..3 {
         h.idle_frame();
@@ -23551,7 +23426,7 @@ fn tr_15_tracking_ui_results_combo_publish_undo_and_web() {
     h.idle_frame();
     assert!(
         h.find_text("Course quiz (all graded questions)").is_some(),
-        "Publish dialog must reflect Quiz result state set in Course Settings"
+        "Publish dialog must reflect Quiz result state"
     );
 
     let sv_pos = h
@@ -23611,8 +23486,7 @@ fn tr_15_tracking_ui_custom_and_missing_quiz_slide_labels() {
         "course.set_tracking",
         serde_json::json!({ "quiz": { "slide": custom_slide_id } }),
     );
-    h.editor.ui.show_course_settings_window = true;
-    h.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Tracking;
+    h.editor.open_publish_dialog();
     for _ in 0..3 {
         h.idle_frame();
     }
@@ -23682,35 +23556,6 @@ fn inline_button_label_edit_uses_the_painted_label_colour() {
         crate::canvas::inline_button_label_color_for_test(&button).as_deref(),
         Some("#123456"),
         "a styled button must use its own explicit colour"
-    );
-}
-
-#[test]
-fn theme_dialog_player_presets_set_the_mode_and_bar_colours() {
-    let course = Course::from_json(COURSE_JSON).expect("valid course");
-    let mut harness = TestHarness::new(course);
-    harness.editor.ui.show_theme_window = true;
-    harness.idle_frame();
-    harness.idle_frame();
-
-    let light = harness.find_text("Light").expect("Light preset");
-    harness.click_at(light);
-    harness.idle_frame();
-    let player = &harness.editor.session.course.theme.player;
-    assert_eq!(player.mode, coursecraft_course::ChromeMode::Light);
-    assert_eq!(player.bar.0, coursecraft_course::LIGHT_BAR_COLOR);
-    assert_eq!(player.bar_text.0, coursecraft_course::LIGHT_BAR_TEXT_COLOR);
-    assert_eq!(
-        harness.editor.ui.theme_dialog.bar,
-        coursecraft_course::LIGHT_BAR_COLOR
-    );
-
-    let dark = harness.find_text("Dark").expect("Dark preset");
-    harness.click_at(dark);
-    harness.idle_frame();
-    assert_eq!(
-        harness.editor.session.course.theme.player,
-        coursecraft_course::PlayerTheme::default()
     );
 }
 

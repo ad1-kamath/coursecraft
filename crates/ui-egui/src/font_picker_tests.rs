@@ -1460,30 +1460,7 @@ fn m101_59_closed_font_controls_show_family_and_weight() {
 
         // 3. The Text panel is retired: Properties › Object › Text (2.) is its home.
 
-        // 4. Theme Panel.
-        crate::panels::open_at(
-            &mut harness.editor,
-            crate::dock::Panel::Properties,
-            Some(crate::panels::Section::CourseTheme),
-        );
-        for _ in 0..3 {
-            harness.idle_frame();
-        }
-        harness
-            .scroll_right_panel_to("Font name")
-            .expect("Font name row");
-        let theme_panel = harness
-            .editor
-            .ui
-            .dock
-            .rect(crate::dock::Panel::Properties)
-            .expect("Theme panel visible");
-        assert!(
-            harness.find_text_in(expected, theme_panel).is_some(),
-            "Theme Panel should display {expected}"
-        );
-
-        // 5. Create New Theme Fonts dialog (heading & body).
+        // 4. Create New Theme Fonts dialog, the one home of the theme fonts (heading & body).
         crate::theme_dialog::open_theme_fonts_dialog(&mut harness.editor);
         harness.idle_frame();
         harness.idle_frame();
@@ -1634,25 +1611,17 @@ fn m101_59_long_font_weight_truncates_without_widening_and_shows_hover_tooltip_a
         "Format Inspector tooltip {inspector_tip:?} must contain {full_label:?}"
     );
 
-    // 3. Theme Panel font picker stays within panel bounds, elides, and shows full name on hover.
-    crate::panels::open_at(
-        &mut harness.editor,
-        crate::dock::Panel::Properties,
-        Some(crate::panels::Section::CourseTheme),
-    );
+    // 3. The Create New Theme Fonts picker stays within its window, elides, and shows
+    // the full name on hover.
+    crate::theme_dialog::open_theme_fonts_dialog(&mut harness.editor);
     for _ in 0..3 {
         harness.idle_frame();
     }
-    // Properties › Course › Theme: the body font row may sit below the fold.
-    harness
-        .scroll_right_panel_to("Font name")
-        .expect("Font name row");
-    let theme_panel = harness
-        .editor
-        .ui
-        .dock
-        .rect(crate::dock::Panel::Properties)
-        .expect("Theme panel visible");
+    let label = harness.find_text("Heading font").expect("Heading font row");
+    let theme_panel = Rect::from_min_size(
+        egui::pos2(label.x - 80.0, label.y - 100.0),
+        egui::vec2(460.0, 400.0),
+    );
     let theme_combo = harness
         .last_widgets
         .iter()
@@ -1661,7 +1630,7 @@ fn m101_59_long_font_weight_truncates_without_widening_and_shows_hover_tooltip_a
                 && theme_panel.contains(w.bounds.center())
         })
         .map(|w| w.bounds)
-        .expect("Theme Panel font picker");
+        .expect("Theme fonts font picker");
     assert!(
         theme_combo.left() >= theme_panel.left() - 0.5
             && theme_combo.right() <= theme_panel.right() + 0.5,

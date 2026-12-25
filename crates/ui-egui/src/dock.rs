@@ -28,7 +28,7 @@ pub enum Panel {
     Canvas,
     Timeline,
     /// The Properties panel: the selection's settings in four tabs (Object,
-    /// Animations, Slide, Course), at the top of the right column.
+    /// Animations, Slide), at the top of the right column.
     Properties,
     /// The bottom tabs, each a panel of its own (they start as tabs of the
     /// Timeline's group, where the fixed bottom panel's tab strip used to be).
@@ -1201,7 +1201,7 @@ pub fn request_properties_tab(editor: &mut Editor, tab: PropertiesTab) {
     if editor.ui.dock.shown_inspector == tab {
         // Forget what was brought forward, so that `reveal_inspector` acts again.
         editor.ui.dock.shown_inspector = if tab == PropertiesTab::Slide {
-            PropertiesTab::Course
+            PropertiesTab::Object
         } else {
             PropertiesTab::Slide
         };
@@ -1438,10 +1438,6 @@ pub fn show_collapsed_right_rail(editor: &mut Editor, ui: &mut Ui) -> Rect {
                     ),
                     (PropertiesTab::Animations, coursecraft_render::Icon::Sparkle),
                     (PropertiesTab::Slide, coursecraft_render::Icon::Presentation),
-                    (
-                        PropertiesTab::Course,
-                        coursecraft_render::Icon::GraduationCap,
-                    ),
                 ];
                 for (tab, icon) in tabs {
                     let tip =

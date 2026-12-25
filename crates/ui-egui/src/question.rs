@@ -756,8 +756,7 @@ pub fn show_question_tab(
     };
     let slide_clone: &Slide = &slide_arc;
 
-    let has_question = slide_clone.question.is_some();
-    if !has_question {
+    if slide_clone.question.is_none() {
         show_no_question(editor, ui);
         return;
     }

@@ -24,7 +24,7 @@ use egui::{
 };
 
 pub use crate::dialog_form::{
-    Form, GROUP_GAP, ROW_GAP, check_help, check_row, help, section, two_columns,
+    Form, GROUP_GAP, ROW_GAP, check_help, check_row, help, intro, section, two_columns,
 };
 
 /// Width of a confirmation, a warning or a form with a few short fields.
@@ -33,8 +33,9 @@ pub const DIALOG_SMALL: f32 = 420.0;
 pub const DIALOG_MEDIUM: f32 = 600.0;
 /// Width of a dialog with categories, a preview or two columns.
 pub const DIALOG_LARGE: f32 = 820.0;
-/// Width of an editor in a window: a media timeline, a gallery with a preview.
-pub const DIALOG_WIDE: f32 = 1040.0;
+/// Width of a dialog with categories, rows and a preview beside them. It leaves the learner's
+/// player 500 points and still fits a window 1366 points wide.
+pub const DIALOG_WIDE: f32 = 1160.0;
 /// Height of a footer with one row of buttons.
 const FOOTER_HEIGHT: f32 = CONTROL_PRIMARY + 2.0 * SPACE_LG;
 /// Height of a dialog with categories. It does not change with the category.
@@ -235,7 +236,7 @@ impl<'a> Dialog<'a> {
     }
 
     /// Show the dialog. `content` calls [`DialogUi::body`] once and, if the dialog has action
-    /// buttons, [`DialogUi::footer`] once after it.
+    /// buttons, [`DialogUi::actions`] once after it.
     pub fn show_with_footer<R>(
         self,
         ctx: &Context,
@@ -307,6 +308,7 @@ impl<'a> Dialog<'a> {
             window.show(ctx, move |ui| {
                 // Dialogs sit on `raised`: use the raised button rest and hover fills.
                 coursecraft_render::raised_widget_visuals(ui.visuals_mut());
+                visible_fields(ui);
                 let raw_footer_h = ui
                     .ctx()
                     .data(|d| d.get_temp::<f32>(footer_id(window_id)))
@@ -655,6 +657,16 @@ fn title_bar(
     resp.clicked()
 }
 
+/// Give the text fields the button fill where the dialog and the fields have the same colour
+/// (the light mode), so an empty field can be seen.
+fn visible_fields(ui: &mut Ui) {
+    let p = coursecraft_render::palette(ui.ctx());
+    if p.raised == p.input {
+        let fill = ui.visuals().widgets.inactive.weak_bg_fill;
+        ui.visuals_mut().text_edit_bg_color = Some(fill);
+    }
+}
+
 /// The dialog scrollbar: slim, grey, and only as visible as it needs to be.
 fn slim_scrollbar(ui: &mut Ui) {
     ui.spacing_mut().scroll = egui::style::ScrollStyle {
@@ -676,15 +688,49 @@ fn slim_scrollbar(ui: &mut Ui) {
 pub struct Category<'a, K> {
     /// What the dialog remembers as selected.
     pub key: K,
-    pub icon: Icon,
+    /// None for a long list of names, such as the actions of a trigger.
+    pub icon: Option<Icon>,
     /// The translated name.
     pub label: &'a str,
+    /// The heading this category is the first one under.
+    heading: Option<&'a str>,
+    /// Why the category cannot be chosen now.
+    disabled: Option<&'a str>,
 }
 
 impl<'a, K> Category<'a, K> {
     #[must_use]
     pub fn new(key: K, icon: Icon, label: &'a str) -> Self {
-        Self { key, icon, label }
+        Self {
+            icon: Some(icon),
+            ..Self::plain(key, label)
+        }
+    }
+
+    /// A name without an icon.
+    #[must_use]
+    pub fn plain(key: K, label: &'a str) -> Self {
+        Self {
+            key,
+            icon: None,
+            label,
+            heading: None,
+            disabled: None,
+        }
+    }
+
+    /// Write `heading` above this category: it is the first of a group.
+    #[must_use]
+    pub fn under(mut self, heading: &'a str) -> Self {
+        self.heading = Some(heading);
+        self
+    }
+
+    /// When not `enabled` the category cannot be chosen, and its tooltip gives `reason`.
+    #[must_use]
+    pub fn enabled(mut self, enabled: bool, reason: &'a str) -> Self {
+        self.disabled = (!enabled).then_some(reason);
+        self
     }
 }
 
@@ -792,7 +838,7 @@ impl DialogUi<'_> {
         let whole = inner.width() + 2.0 * DIALOG_MARGIN;
         let column_width = if whole >= DIALOG_MEDIUM {
             CATEGORY_WIDTH
-        } else if whole >= DIALOG_SMALL {
+        } else if whole >= DIALOG_SMALL || categories.iter().any(|c| c.icon.is_none()) {
             CATEGORY_WIDTH_NARROW
         } else {
             CATEGORY_WIDTH_ICONS
@@ -838,9 +884,59 @@ impl DialogUi<'_> {
         result
     }
 
+    /// A scrolling body `width` wide, with something beside it that stays in view: the preview
+    /// of what the rows change. Both use `state`. A dialog too narrow for both shows the rows.
+    pub fn body_beside<S>(
+        &mut self,
+        state: &mut S,
+        width: f32,
+        rows: impl FnOnce(&mut Ui, &mut S),
+        beside: impl FnOnce(&mut Ui, &mut S),
+    ) {
+        let room = self.ui.available_rect_before_wrap();
+        let above = (room.min.y - self.start_y).max(0.0);
+        let height = (self.max_body_height - above).max(60.0);
+        let rest = room.width() - width - 2.0 * DIALOG_MARGIN;
+        let width = if rest < 120.0 { room.width() } else { width };
+        let left = Rect::from_min_size(room.min, vec2(width, height));
+        let mut left_ui = self
+            .ui
+            .new_child(UiBuilder::new().id_salt("dialog_rows").max_rect(left));
+        DialogUi {
+            window_id: self.window_id.with("rows"),
+            max_body_height: height,
+            start_y: room.min.y,
+            fixed_width: true,
+            fill_height: true,
+            strip_top: None,
+            column: None,
+            ui: &mut left_ui,
+        }
+        .body(|ui| rows(ui, state));
+        if rest >= 120.0 {
+            let x = left.max.x + DIALOG_MARGIN;
+            let border = coursecraft_render::palette(self.ui.ctx()).border;
+            self.ui.painter().vline(
+                x,
+                left.y_range().expand(BODY_MARGIN_Y),
+                Stroke::new(1.0, border),
+            );
+            let right = Rect::from_min_max(
+                pos2(x + DIALOG_MARGIN, room.min.y),
+                pos2(room.max.x, left.max.y),
+            );
+            let mut right_ui = self
+                .ui
+                .new_child(UiBuilder::new().id_salt("dialog_beside").max_rect(right));
+            beside(&mut right_ui, state);
+        }
+        self.ui
+            .advance_cursor_after_rect(Rect::from_min_size(room.min, vec2(room.width(), height)));
+    }
+
     /// The footer strip for the action buttons: below the body, set apart by a line, never
-    /// scrolled away. New dialogs use [`DialogUi::actions`], which also fixes the order.
-    pub fn footer<R>(&mut self, add_footer: impl FnOnce(&mut Ui) -> R) -> R {
+    /// scrolled away. Dialogs reach it through [`DialogUi::actions`], which fixes the order.
+    fn footer<R>(&mut self, add_footer: impl FnOnce(&mut Ui) -> R) -> R {
         self.ui.add_space(BODY_MARGIN_Y - ROW_GAP);
         let top = self.ui.cursor().min.y;
         self.strip_top = Some(top);
@@ -920,11 +1016,23 @@ fn category_column<K: Copy + PartialEq>(
             ui.memory_mut(|m| m.request_focus(row_id(next)));
         }
     }
-    if let Some(category) = picked.and_then(|i| categories.get(i)) {
+    if let Some(category) = picked
+        .and_then(|i| categories.get(i))
+        .filter(|c| c.disabled.is_none())
+    {
         *selected = category.key;
     }
 
     slim_scrollbar(ui);
+    // A long list opens at the current choice, not where it was last scrolled to.
+    let pass = ui.ctx().cumulative_pass_nr();
+    let shown_id = list_id.with("shown");
+    let last_shown = ui.data_mut(|d| {
+        let last = d.get_temp::<u64>(shown_id);
+        d.insert_temp(shown_id, pass);
+        last
+    });
+    let just_opened = last_shown.is_none_or(|last| last + 1 < pass);
     let nothing_selected = !categories.iter().any(|c| c.key == *selected);
     ScrollArea::vertical()
         .id_salt("dialog_category_list")
@@ -932,16 +1040,33 @@ fn category_column<K: Copy + PartialEq>(
         .show(ui, |ui| {
             for (index, category) in categories.iter().enumerate() {
                 let is_selected = category.key == *selected;
+                let enabled = category.disabled.is_none();
+                if let Some(heading) = category.heading {
+                    if index > 0 {
+                        ui.add_space(SPACE_MD);
+                    }
+                    ui.horizontal(|ui| {
+                        ui.add_space(DIALOG_MARGIN);
+                        ui.label(coursecraft_render::caption(heading).color(p.text_secondary));
+                    });
+                }
                 let (rect, _) = ui.allocate_exact_size(vec2(width, CATEGORY_ROW), Sense::hover());
                 // Only the selected row is a Tab stop; the arrows reach the others.
-                let sense = if is_selected || (nothing_selected && index == 0) {
+                let sense = if !enabled {
+                    Sense::hover()
+                } else if is_selected || (nothing_selected && index == 0) {
                     Sense::click()
                 } else {
                     Sense::CLICK
                 };
                 let resp = ui.interact(rect, row_id(index), sense);
                 resp.widget_info(|| {
-                    egui::WidgetInfo::selected(egui::Role::Tab, true, is_selected, category.label)
+                    egui::WidgetInfo::selected(
+                        egui::Role::Tab,
+                        enabled,
+                        is_selected,
+                        category.label,
+                    )
                 });
                 if resp.has_focus() {
                     ui.memory_mut(|m| {
@@ -957,6 +1082,13 @@ fn category_column<K: Copy + PartialEq>(
                 if resp.clicked() {
                     *selected = category.key;
                 }
+                if is_selected && (just_opened || picked.is_some()) {
+                    ui.scroll_to_rect_animation(
+                        rect,
+                        just_opened.then_some(egui::Align::Center),
+                        egui::style::ScrollAnimation::none(),
+                    );
+                }
                 if !ui.is_rect_visible(rect) {
                     continue;
                 }
@@ -968,7 +1100,7 @@ fn category_column<K: Copy + PartialEq>(
                         CornerRadius::ZERO,
                         p.accent,
                     );
-                } else if resp.hovered() {
+                } else if enabled && resp.hovered() {
                     ui.painter().rect_filled(rect, CornerRadius::ZERO, p.hover);
                 }
                 let icon_x = if icons_only {
@@ -976,24 +1108,33 @@ fn category_column<K: Copy + PartialEq>(
                 } else {
                     rect.min.x + DIALOG_MARGIN + coursecraft_render::ICON_SM * 0.5
                 };
-                let icon_color = if is_selected {
+                let ink = if enabled { p.text } else { p.text_disabled };
+                let icon_color = if !enabled {
+                    p.text_disabled
+                } else if is_selected {
                     p.accent_text
                 } else {
                     p.text_secondary
                 };
-                ui.painter().text(
-                    pos2(icon_x, rect.center().y),
-                    Align2::CENTER_CENTER,
-                    category.icon.codepoint(),
-                    egui::FontId::new(
-                        coursecraft_render::ICON_SM,
-                        egui::FontFamily::Name("phosphor".into()),
-                    ),
-                    icon_color,
-                );
+                if let Some(icon) = category.icon {
+                    ui.painter().text(
+                        pos2(icon_x, rect.center().y),
+                        Align2::CENTER_CENTER,
+                        icon.codepoint(),
+                        egui::FontId::new(
+                            coursecraft_render::ICON_SM,
+                            egui::FontFamily::Name("phosphor".into()),
+                        ),
+                        icon_color,
+                    );
+                }
                 let mut elided = icons_only;
                 if !icons_only {
-                    let left = icon_x + coursecraft_render::ICON_SM * 0.5 + SPACE_MD;
+                    let left = if category.icon.is_some() {
+                        icon_x + coursecraft_render::ICON_SM * 0.5 + SPACE_MD
+                    } else {
+                        rect.min.x + DIALOG_MARGIN
+                    };
                     let style = if is_selected {
                         egui::TextStyle::Name("body_strong".into())
                     } else {
@@ -1002,7 +1143,7 @@ fn category_column<K: Copy + PartialEq>(
                     let mut job = egui::text::LayoutJob::simple_singleline(
                         category.label.to_owned(),
                         style.resolve(ui.style()),
-                        p.text,
+                        ink,
                     );
                     job.wrap = egui::text::TextWrapping::truncate_at_width(
                         (rect.max.x - SPACE_MD - left).max(10.0),
@@ -1012,7 +1153,7 @@ fn category_column<K: Copy + PartialEq>(
                     ui.painter().galley(
                         pos2(left, rect.center().y - galley.size().y * 0.5),
                         galley,
-                        p.text,
+                        ink,
                     );
                 }
                 crate::widgets::paint_focus_ring(
@@ -1021,7 +1162,9 @@ fn category_column<K: Copy + PartialEq>(
                     CornerRadius::same(RADIUS_SM as u8),
                     &resp,
                 );
-                if elided {
+                if let Some(reason) = category.disabled {
+                    resp.on_hover_text(reason);
+                } else if elided {
                     resp.on_hover_text(category.label);
                 }
             }
@@ -1052,6 +1195,8 @@ struct ActionButton<'a> {
     kind: ActionKind,
     enabled: bool,
     disabled_reason: &'a str,
+    /// Tooltip while the button can be used.
+    hint: &'a str,
 }
 
 /// The buttons of a dialog footer, at its right edge in one order everywhere: other choices,
@@ -1105,6 +1250,7 @@ impl<'a> Actions<'a> {
             kind: ActionKind::Primary,
             enabled,
             disabled_reason,
+            hint: "",
         });
         self
     }
@@ -1118,19 +1264,34 @@ impl<'a> Actions<'a> {
             kind: ActionKind::Danger,
             enabled: true,
             disabled_reason: "",
+            hint: "",
         });
         self
     }
 
     /// The way out, left of the primary button.
     #[must_use]
-    pub fn cancel(mut self, label: &'a str) -> Self {
+    pub fn cancel(self, label: &'a str) -> Self {
+        self.cancel_enabled(label, "", true, "")
+    }
+
+    /// Like [`Actions::cancel`], with a tooltip; when not `enabled` the tooltip gives
+    /// `disabled_reason`.
+    #[must_use]
+    pub fn cancel_enabled(
+        mut self,
+        label: &'a str,
+        hint: &'a str,
+        enabled: bool,
+        disabled_reason: &'a str,
+    ) -> Self {
         self.cancel = Some(ActionButton {
             label,
             action: Action::Cancel,
             kind: ActionKind::Plain,
-            enabled: true,
-            disabled_reason: "",
+            enabled,
+            disabled_reason,
+            hint,
         });
         self
     }
@@ -1155,6 +1316,7 @@ impl<'a> Actions<'a> {
             kind: ActionKind::Plain,
             enabled,
             disabled_reason,
+            hint: "",
         });
         self
     }
@@ -1266,6 +1428,11 @@ impl ActionButton<'_> {
             .inner;
         ui.ctx()
             .data_mut(|d| d.insert_temp(action_rect_id(self.action), resp.rect));
+        let resp = if self.hint.is_empty() {
+            resp
+        } else {
+            resp.on_hover_text(self.hint)
+        };
         let resp = if self.disabled_reason.is_empty() {
             resp
         } else {

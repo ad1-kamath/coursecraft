@@ -194,7 +194,7 @@ Each step is one commit, `cargo xtask ci` green, docs status updated in the same
    command and every toolbar button has a ribbon home. Where the toolbar's other pieces went:
    Undo and Redo to a quick access toolbar (Save, Undo, Redo) left of the tab strip; Map to
    View › Course Map; the inspector became one dock panel, Properties, with the tabs Object,
-   Animations, Slide and Course ([panels.md](panels.md)), which can be moved, split off, floated
+   Animations and Slide ([panels.md](panels.md)), which can be moved, split off, floated
    or closed (View › Panels). A ribbon button or a new selection that picks a tab opens Properties
    at it and brings it forward. With docking off, the fixed Properties panel keeps its tab row in
    its header. The AI
@@ -202,7 +202,7 @@ Each step is one commit, `cargo xtask ci` green, docs status updated in the same
    (§ 4) shrink groups from the right to one button that opens the group in a popup; each
    group's width is measured when it is last drawn whole. Design, Transitions, Animations and
    Help are built too: their controls open the dialog or Properties tab that does the work
-   (Properties › Course, Slide and Animations) until the theme, transition and animation galleries
+   (Properties › Slide and Animations) until the theme, transition and animation galleries
    are wired. The File tab opens the File page (`file_page.rs`), and with the ribbon on the
    menu bar is no longer drawn: every item has a ribbon home (ribbon.md › Where the menu bar
    went). Still open: merging the launch screen into the File page, and the galleries.

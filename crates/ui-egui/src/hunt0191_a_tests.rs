@@ -485,77 +485,56 @@ fn hunt0191_a_size_edit_lost_when_clicking_another_object() {
     );
 }
 
-/// Typing a Course ID in Properties › Course and clicking another Properties
-/// tab without pressing Enter must still save the edit.
+/// Typing a Course ID in Course Info and clicking another of its tabs without pressing
+/// Enter must still save the edit.
 #[test]
-
-fn hunt0191_a_course_id_lost_on_properties_tab_click() {
+fn hunt0191_a_course_id_lost_on_tab_click() {
+    use crate::course_settings::CourseSettingsTab;
     let mut h = harness(two_shape_course());
-    h.editor.ui.properties_tab = PropertiesTab::Course;
-    h.collapse_sections_except(&[Section::CourseGeneral]);
-    h.editor
-        .ui
-        .panels
-        .sections
-        .set_more_open(Section::CourseGeneral, true);
-    panels::open_at(
-        &mut h.editor,
-        Panel::Properties,
-        Some(Section::CourseGeneral),
-    );
+    h.editor.open_course_info(CourseSettingsTab::General);
     frames(&mut h, 4);
-    let panel = properties_rect(&h);
-    let id_field = widget_on_row(&mut h, "Course ID", egui::accesskit::Role::TextInput);
+    let id_field = course_info_field(&mut h, "Course ID");
     h.click_at(id_field);
     h.idle_frame();
     h.press(Key::A, Modifiers::COMMAND);
     h.type_text("new-id");
     h.idle_frame();
-    let object_tab = h
-        .find_text_in("Object", panel)
-        .expect("Object tab in Properties header");
-    h.click_at(object_tab);
+    let quiz = h.find_text("Quiz").expect("the other tab");
+    h.click_at(quiz);
     frames(&mut h, 4);
-    let course_tab = h
-        .find_text_in("Course", panel)
-        .expect("Course tab in Properties header");
-    h.click_at(course_tab);
-    frames(&mut h, 4);
-    assert_eq!(
-        h.editor.session.course.id, "new-id",
-        "Course ID typed before switching tabs must be saved"
-    );
+    assert_eq!(h.editor.ui.course_settings.tab, CourseSettingsTab::Quiz);
+    assert_eq!(h.editor.session.course.id, "new-id");
 }
 
-/// Typing a valid custom colour in Properties › Course › Theme and clicking
-/// another Properties tab must save the slot colour.
-#[test]
+/// The text field on `label`'s row of the Course Info window.
+fn course_info_field(h: &mut TestHarness, label: &str) -> egui::Pos2 {
+    let row = h.find_text(label).unwrap_or_else(|| panic!("{label} row"));
+    h.last_widgets
+        .iter()
+        .filter(|w| w.role == egui::accesskit::Role::TextInput && w.bounds.min.x > row.x)
+        .min_by_key(|w| ((w.bounds.center().y - row.y).abs() * 10.0) as i32)
+        .map(|w| w.bounds.center())
+        .unwrap_or_else(|| panic!("{label} field"))
+}
 
-fn hunt0191_a_theme_slot_hex_lost_on_properties_tab_click() {
+/// Typing a valid custom colour in Theme colours and clicking a Properties tab
+/// must save the slot colour.
+#[test]
+fn hunt0191_a_theme_slot_hex_lost_on_click_outside_the_window() {
     let mut h = harness(two_shape_course());
-    h.editor.ui.properties_tab = PropertiesTab::Course;
-    h.collapse_sections_except(&[Section::CourseTheme]);
-    h.editor
-        .ui
-        .panels
-        .sections
-        .set_more_open(Section::CourseTheme, true);
-    panels::open_at(&mut h.editor, Panel::Properties, Some(Section::CourseTheme));
+    h.editor.ui.show_theme_window = true;
+    h.editor.ui.theme_dialog.category = crate::theme_dialog::ThemeCategory::Accents;
     frames(&mut h, 4);
     let panel = properties_rect(&h);
-    let accent = h
-        .scroll_right_panel_to("Accent 1")
-        .expect("Accent 1 slot label");
+    let accent = h.find_text("Accent 1").expect("Accent 1 slot label");
     h.idle_frame();
-    // The slot row puts its label above the swatch and hex field.
     let field = h
         .last_widgets
         .iter()
         .filter(|w| {
             w.role == egui::accesskit::Role::TextInput
-                && panel.contains(w.bounds.center())
-                && w.bounds.center().y >= accent.y
-                && w.bounds.center().y < accent.y + 70.0
+                && w.bounds.left() > accent.x
+                && (w.bounds.center().y - accent.y).abs() < 20.0
         })
         .min_by_key(|w| (w.bounds.center().y - accent.y).abs() as i32)
         .map(|w| w.bounds.center())
@@ -682,48 +661,25 @@ fn hunt0191_a_slide_background_unchanged_commit_overrides_theme() {
     assert_eq!(h.editor.undo_len_for_test(), undo_before);
 }
 
-/// Visiting Properties › Course on a course with `language: None` and switching
-/// tabs or pressing Enter unchanged in Language must not invent a `course.update`.
+/// Opening Course Info on a course with `language: None` and switching tabs or pressing
+/// Enter unchanged in Language must not invent a `course.update`.
 #[test]
 fn hunt0191_a_course_language_none_switch_tab_and_enter_make_no_phantom_undo() {
+    use crate::course_settings::CourseSettingsTab;
     let mut h = harness(two_shape_course());
     assert!(h.editor.session.course.language.is_none());
-    h.editor.ui.properties_tab = PropertiesTab::Course;
-    h.collapse_sections_except(&[Section::CourseGeneral]);
-    h.editor
-        .ui
-        .panels
-        .sections
-        .set_more_open(Section::CourseGeneral, true);
-    panels::open_at(
-        &mut h.editor,
-        Panel::Properties,
-        Some(Section::CourseGeneral),
-    );
-    frames(&mut h, 4);
-    let panel = properties_rect(&h);
     let rev_before = h.editor.session.revision;
     let undo_before = h.editor.undo_len_for_test();
-
-    // Switch Properties tab without editing anything.
-    let object_tab = h
-        .find_text_in("Object", panel)
-        .expect("Object tab in Properties header");
-    h.click_at(object_tab);
-    frames(&mut h, 4);
-    assert_eq!(
-        h.editor.session.revision, rev_before,
-        "switching away from Course tab with language: None must not edit the course"
-    );
-    assert_eq!(h.editor.undo_len_for_test(), undo_before);
-
-    // Return to Course tab, focus empty Language field, press Enter unchanged.
-    let course_tab = h
-        .find_text_in("Course", panel)
-        .expect("Course tab in Properties header");
-    h.click_at(course_tab);
-    frames(&mut h, 4);
-    let lang_field = widget_on_row(&mut h, "Language", egui::accesskit::Role::TextInput);
+    for tab in [
+        CourseSettingsTab::General,
+        CourseSettingsTab::Quiz,
+        CourseSettingsTab::General,
+    ] {
+        h.editor.open_course_info(tab);
+        frames(&mut h, 4);
+        assert_eq!(h.editor.session.revision, rev_before);
+    }
+    let lang_field = course_info_field(&mut h, "Language");
     h.click_at(lang_field);
     h.idle_frame();
     h.press(Key::Enter, Modifiers::NONE);

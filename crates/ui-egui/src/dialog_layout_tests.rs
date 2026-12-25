@@ -2,7 +2,7 @@
 
 use crate::dialog::{
     Action, Actions, CATEGORY_WIDTH, Category, DIALOG_LARGE, DIALOG_LARGE_HEIGHT, DIALOG_MARGIN,
-    DIALOG_SMALL, Dialog, TITLE_BAR_HEIGHT, confirm, dialog_area,
+    DIALOG_SMALL, DIALOG_WIDE, Dialog, TITLE_BAR_HEIGHT, confirm, dialog_area,
 };
 use coursecraft_render::Icon;
 use egui::{Context, Event, Id, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
@@ -62,23 +62,13 @@ enum Part {
     Third,
 }
 
-const PARTS: [Category<'static, Part>; 3] = [
-    Category {
-        key: Part::First,
-        icon: Icon::Gear,
-        label: "First",
-    },
-    Category {
-        key: Part::Second,
-        icon: Icon::Palette,
-        label: "Second",
-    },
-    Category {
-        key: Part::Third,
-        icon: Icon::List,
-        label: "Third",
-    },
-];
+fn parts() -> [Category<'static, Part>; 3] {
+    [
+        Category::new(Part::First, Icon::Gear, "First"),
+        Category::new(Part::Second, Icon::Palette, "Second"),
+        Category::new(Part::Third, Icon::List, "Third"),
+    ]
+}
 
 fn categories_dialog(ctx: &Context, part: &mut Part, body_left: &mut f32) {
     Dialog::new("Parts")
@@ -86,7 +76,7 @@ fn categories_dialog(ctx: &Context, part: &mut Part, body_left: &mut f32) {
         .width(DIALOG_LARGE)
         .height(DIALOG_LARGE_HEIGHT)
         .show_with_footer(ctx, |dialog| {
-            dialog.categories(part, &PARTS, |dialog, part| {
+            dialog.categories(part, &parts(), |dialog, part| {
                 dialog.body(|ui| {
                     *body_left = ui.min_rect().min.x;
                     // The three parts have very different heights.
@@ -212,6 +202,13 @@ fn footer_buttons_stand_at_the_right_with_the_primary_last() {
                 .expect("shown")
         });
     }
+    for button in &rects {
+        assert_eq!(
+            button.y_range(),
+            rects[0].y_range(),
+            "every button of the footer has the same top and height"
+        );
+    }
     let rect = rect_of(&ctx, id);
     let [other, cancel, primary] = rects.as_slice() else {
         panic!("three buttons: {rects:?}");
@@ -315,6 +312,69 @@ fn preferences_keeps_every_setting() {
         h.idle_frame();
         for label in labels {
             assert!(h.find_text(label).is_some(), "{label} is in {tab:?}");
+        }
+    }
+}
+
+#[test]
+fn a_disabled_category_cannot_be_chosen() {
+    let ctx = context();
+    let id = Id::unique("disabled part");
+    let mut part = Part::First;
+    let run = |events: Vec<Event>, part: &mut Part| {
+        frame(&ctx, events, |ctx| {
+            Dialog::new("Parts")
+                .id(id)
+                .width(DIALOG_LARGE)
+                .height(DIALOG_LARGE_HEIGHT)
+                .show_with_footer(ctx, |dialog| {
+                    let list = parts().map(|c| c.enabled(c.key != Part::Second, "Not now"));
+                    dialog.categories(part, &list, |dialog, _| dialog.body(|ui| ui.label("Text")));
+                });
+        });
+    };
+    run(vec![], &mut part);
+    run(vec![], &mut part);
+    let rect = rect_of(&ctx, id);
+    let second = pos2(
+        rect.min.x + 60.0,
+        rect.min.y + TITLE_BAR_HEIGHT + 8.0 + 34.0 + 16.0,
+    );
+    run(vec![Event::PointerMoved(second)], &mut part);
+    run(vec![click(second, true)], &mut part);
+    run(vec![click(second, false)], &mut part);
+    run(vec![], &mut part);
+    assert_eq!(part, Part::First);
+}
+
+#[test]
+fn a_preview_stands_beside_the_rows_and_goes_when_there_is_no_room() {
+    let ctx = context();
+    for (width, beside) in [(DIALOG_WIDE, true), (DIALOG_SMALL, false)] {
+        let id = Id::unique(("beside", beside));
+        let mut seen = (Rect::NOTHING, None);
+        for _ in 0..3 {
+            seen = (Rect::NOTHING, None);
+            frame(&ctx, vec![], |ctx| {
+                Dialog::new("Beside")
+                    .id(id)
+                    .width(width)
+                    .height(DIALOG_LARGE_HEIGHT)
+                    .show_with_footer(ctx, |dialog| {
+                        dialog.body_beside(
+                            &mut seen,
+                            360.0,
+                            |ui, seen| seen.0 = ui.max_rect(),
+                            |ui, seen| seen.1 = Some(ui.max_rect()),
+                        );
+                        dialog.actions(Actions::close());
+                    });
+            });
+        }
+        assert_eq!(seen.1.is_some(), beside, "{width}");
+        if let Some(preview) = seen.1 {
+            assert!(preview.min.x > seen.0.max.x, "{seen:?}");
+            assert!(rect_of(&ctx, id).contains_rect(preview), "{seen:?}");
         }
     }
 }

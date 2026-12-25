@@ -309,7 +309,7 @@ do not add structure to something that is already simple.
 | Side categories | 180–200 wide, rows 32 high |
 
 - Wide before tall. A dialog that scrolls while half the screen is empty at its sides is wrong.
-  Widths: small 420, medium 600, large 820, wide 1040 (side categories and a preview together); the Player window is larger.
+  Widths: small 420, medium 600, large 820, wide 1160 (side categories, rows and a preview together; 1040 left the learner's player too small to judge).
 - Text is never cut without a tooltip, and never touches an edge or another control.
 - Dialogs and floating panels have 4 px corners. They are work surfaces, not cards.
 

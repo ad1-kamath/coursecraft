@@ -242,19 +242,12 @@ fn rel0190_f6_table_hint_draws_through_tl_in_pseudo_locale() {
 #[test]
 fn rel0190_f6_add_resource_draws_through_tl_in_pseudo_locale() {
     let mut h = harness(false, false, "txt1");
-    h.editor.selection.object = None;
-    h.collapse_sections_except(&[Section::CourseResources]);
     h.editor.set_language("pseudo");
-    h.editor.ui.properties_tab = crate::PropertiesTab::Course;
-    frames(&mut h, 3);
-    panels::open_at(
-        &mut h.editor,
-        Panel::Properties,
-        Some(Section::CourseResources),
-    );
+    h.editor
+        .open_player_window_at(crate::PlayerCategory::Resources, false);
     frames(&mut h, 3);
     assert!(
-        h.scroll_right_panel_to("⟦Add resource⟧").is_some(),
+        h.find_text("⟦Add resource⟧").is_some(),
         "Add resource draws through tl! in pseudo locale"
     );
 }

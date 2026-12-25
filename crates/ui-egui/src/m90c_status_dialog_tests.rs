@@ -244,7 +244,7 @@ fn m90c_s5_slide_size_dialog_identical_across_entry_points() {
         let cs_rect = named_dialog_rect(&mut h, "Course settings");
         let change = h
             .find_text_in("Change…", cs_rect)
-            .expect("Change… button in Course settings");
+            .expect("Change… button in Course Info");
         h.click_at(change);
         for _ in 0..10 {
             h.idle_frame();

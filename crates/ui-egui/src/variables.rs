@@ -248,7 +248,11 @@ pub(crate) fn show_variables_window(editor: &mut crate::Editor, ctx: &egui::Cont
     crate::dialog::Dialog::new(tl!("Variables"))
         .id(egui::Id::unique(("coursecraft_dialog", "variables")))
         .open(&mut open)
-        .default_size([820.0, 520.0])
+        .default_size([
+            crate::dialog::DIALOG_LARGE,
+            crate::dialog::DIALOG_LARGE_HEIGHT,
+        ])
+        .fills()
         .resizable(true)
         .close_on_escape(!editing)
         .show_with_footer(ctx, |dialog| {

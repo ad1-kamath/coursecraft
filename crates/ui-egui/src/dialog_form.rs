@@ -37,6 +37,12 @@ pub fn two_columns<R>(ui: &mut Ui, columns: impl FnOnce(&mut Ui, &mut Ui) -> R) 
     })
 }
 
+/// Small text that opens a body or a group, above its first row.
+pub fn intro(ui: &mut Ui, text: &str) {
+    let color = coursecraft_render::palette(ui.ctx()).text_secondary;
+    ui.add(egui::Label::new(RichText::new(text).small().color(color)).wrap());
+}
+
 /// Help text under the control drawn just before it, at the left edge.
 pub fn help(ui: &mut Ui, text: &str) {
     indented_help(ui, 0.0, text);
