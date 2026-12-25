@@ -5195,14 +5195,14 @@ fn trigger_form_offers_and_round_trips_background_audio() {
     {
         let form = harness.editor.ui.trigger_form.as_mut().expect("form");
         form.action_tag = ActionTag::PlayMedia;
-        form.media_object = "tab1".into();
         form.event_tag = EventKindTag::TimelineStarts;
     }
     harness.idle_frame();
     harness.idle_frame();
-    let slide = harness.editor.session.course.slide("s-tabs");
-    let tab1 = crate::triggers::object_label(slide.expect("s-tabs"), "tab1");
-    let combo = harness.find_text_last(&tab1).expect("media combo");
+    // The background audio is the only thing here that plays, so it is chosen already.
+    let combo = harness
+        .find_text_last("Background audio")
+        .expect("media combo");
     harness.click_at(combo);
     harness.idle_frame();
     let background = harness
@@ -5242,7 +5242,9 @@ fn trigger_form_offers_and_round_trips_background_audio() {
     }
     harness.idle_frame();
     harness.idle_frame();
-    let combo = harness.find_text_last(&tab1).expect("media ends combo");
+    let combo = harness
+        .find_text_last("Background audio")
+        .expect("media ends combo");
     harness.click_at(combo);
     harness.idle_frame();
     let background = harness
@@ -6663,14 +6665,16 @@ fn theme_colours_reset_asks_first_and_undoes_in_one_step() {
     harness.idle_frame();
 
     let reset_btn = harness
-        .find_text("Reset to defaults")
+        .find_text("Reset to defaults…")
         .expect("Reset to defaults button");
     harness.click_at(reset_btn);
     harness.idle_frame();
     // Reset asks first; nothing changes until the person confirms.
     assert!(harness.editor.ui.theme_dialog.confirm_reset);
     assert_eq!(harness.editor.session.course.theme.font, "Lato");
-    let confirm_btn = harness.find_text("Reset").expect("Reset confirm button");
+    let confirm_btn = harness
+        .find_text_last("Reset theme")
+        .expect("Reset confirm button");
     harness.click_at(confirm_btn);
     harness.idle_frame();
 

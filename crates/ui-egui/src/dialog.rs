@@ -358,6 +358,7 @@ impl<'a> Dialog<'a> {
                             ui,
                             window_id,
                             max_body_height,
+                            footer_height: footer_h,
                             start_y,
                             fixed_width,
                             fill_height,
@@ -558,6 +559,7 @@ pub fn confirm_blocking(
                         ui,
                         window_id: id,
                         max_body_height: (screen.height() * 0.6).max(80.0),
+                        footer_height: 0.0,
                         start_y,
                         fixed_width: true,
                         fill_height: false,
@@ -739,6 +741,8 @@ pub struct DialogUi<'u> {
     ui: &'u mut Ui,
     window_id: Id,
     max_body_height: f32,
+    /// The footer height the body was sized for: the one drawn last time.
+    footer_height: f32,
     start_y: f32,
     fixed_width: bool,
     /// The body takes its whole height even when its content is shorter.
@@ -870,6 +874,7 @@ impl DialogUi<'_> {
         let mut dialog = DialogUi {
             window_id: self.window_id.with(("category", index)),
             max_body_height: height,
+            footer_height: 0.0,
             start_y: inner.min.y,
             fixed_width: true,
             fill_height: true,
@@ -905,6 +910,7 @@ impl DialogUi<'_> {
         DialogUi {
             window_id: self.window_id.with("rows"),
             max_body_height: height,
+            footer_height: 0.0,
             start_y: room.min.y,
             fixed_width: true,
             fill_height: true,
@@ -940,10 +946,22 @@ impl DialogUi<'_> {
         self.ui.add_space(BODY_MARGIN_Y - ROW_GAP);
         let top = self.ui.cursor().min.y;
         self.strip_top = Some(top);
-        self.ui.add_space(SPACE_LG);
-        let result = add_footer(self.ui);
-        self.ui.add_space(SPACE_LG - ROW_GAP);
-        let height = (self.ui.min_rect().max.y - top).max(0.0);
+        let mut child = self
+            .ui
+            .new_child(UiBuilder::new().max_rect(self.ui.available_rect_before_wrap()));
+        child.add_space(SPACE_LG);
+        let result = add_footer(&mut child);
+        child.add_space(SPACE_LG - ROW_GAP);
+        let mut used = child.min_rect();
+        let height = (used.max.y - top).max(0.0);
+        // A footer that just grew (a progress row appeared) would push the edge of a dialog of a
+        // set height, and a resizable window keeps the size it was pushed to. The body gives way
+        // on the next frame instead.
+        if self.fill_height && height > self.footer_height {
+            used.max.y = top + self.footer_height;
+            self.ui.ctx().request_repaint();
+        }
+        self.ui.advance_cursor_after_rect(used);
         let window_id = self.window_id;
         self.ui
             .ctx()

@@ -522,8 +522,8 @@ fn m90_t5_publish_dialog_property_links_open_player_quality_and_set_scope() {
     assert!(harness.editor.player_window.is_some());
     harness.idle_frame();
     let ok = harness
-        .find_text_last("OK")
-        .expect("OK in the Player window");
+        .find_text_last("Apply")
+        .expect("Apply in the Player window");
     harness.click_at(ok);
     harness.idle_frame();
     assert!(harness.editor.player_window.is_none());
@@ -743,7 +743,7 @@ fn m90_t5_publish_dialog_resizes_vertically_without_clipping_footer() {
     );
     assert!(
         (rect_video.size() - rect_settled.size()).length() <= 4.0,
-        "the window keeps its size and place whatever is published"
+        "the window keeps its size and place whatever is published: {rect_settled:?} {rect_video:?}"
     );
 }
 

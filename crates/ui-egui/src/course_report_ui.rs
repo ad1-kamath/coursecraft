@@ -131,12 +131,20 @@ pub fn show_report_actions(editor: &mut Editor, ui: &mut egui::Ui) {
     let fresh = publish.autopilot_revision == Some(editor.session.revision)
         && publish.autopilot_standard == Some(publish.standard)
         && (publish.autopilot_report.is_some() || publish.autopilot_error.is_some());
-    let note = if fresh {
-        tl!("Includes the latest Test course run.")
+    let (note, detail) = if fresh {
+        (
+            tl!("With Test course results"),
+            tl!("Includes the latest Test course run."),
+        )
     } else {
-        tl!("Run Publish › Test course to add its results.")
+        (
+            tl!("Without Test course results"),
+            tl!("Run Publish › Test course to add its results."),
+        )
     };
-    ui.label(coursecraft_render::small(note).color(ui.visuals().weak_text_color()));
+    // Short, so the row fits beside the Close button; the tooltip says the rest.
+    ui.label(coursecraft_render::small(note).color(ui.visuals().weak_text_color()))
+        .on_hover_text(detail);
 }
 
 #[cfg(test)]

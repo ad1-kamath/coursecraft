@@ -21,7 +21,8 @@ use crate::interaction_gallery::{
 };
 use crate::{Editor, EditorRequest};
 
-const TILE_W: f32 = 166.0;
+/// Narrowest tile. The tiles of a row grow to fill it.
+const TILE_W: f32 = 150.0;
 const TILE_H: f32 = 128.0;
 const TILE_GAP: f32 = 10.0;
 const PREVIEW_PANE_W: f32 = 248.0;
@@ -1242,6 +1243,7 @@ fn draw_tile_grid(
     let cols = ((avail_w + TILE_GAP) / (TILE_W + TILE_GAP))
         .floor()
         .max(1.0) as usize;
+    let tile_w = ((avail_w + TILE_GAP) / cols as f32 - TILE_GAP).floor();
 
     for row_tiles in visible.chunks(cols) {
         ui.horizontal(|ui| {
@@ -1255,7 +1257,7 @@ fn draw_tile_grid(
                     .any(|s| s == &tile.id);
                 let is_disabled = tile.disabled_reason.is_some();
 
-                let (rect, response) = ui.allocate_exact_size(vec2(TILE_W, TILE_H), Sense::click());
+                let (rect, response) = ui.allocate_exact_size(vec2(tile_w, TILE_H), Sense::click());
                 response.widget_info(|| {
                     egui::WidgetInfo::labeled(egui::Role::Button, !is_disabled, tile.title.clone())
                 });

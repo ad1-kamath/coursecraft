@@ -45,6 +45,8 @@ fn insert_shape_object(harness: &mut TestHarness, kind: ShapeKind) {
     harness.idle_frame();
     let shape_menu = harness.find_text_last("Shape").expect("Shape menu item");
     harness.click_at(shape_menu);
+    // The gallery window finds its place on its second frame.
+    harness.idle_frame();
     harness.idle_frame();
     let icon = harness
         .editor
@@ -370,7 +372,9 @@ fn build_intro_slide(harness: &mut TestHarness) {
         .expect("Block clicks checkbox");
     harness.click_at(prev_chk);
     harness.idle_frame();
-    let ok = harness.find_text_last("OK").expect("Layer Settings OK");
+    let ok = harness
+        .find_text_last("Apply")
+        .expect("Layer Settings Apply");
     harness.click_at(ok);
     harness.idle_frame();
 
