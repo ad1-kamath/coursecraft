@@ -195,6 +195,22 @@ pub fn show_variables_tab(
         .sync(&editor.session.course, editor.session.revision);
 
     let p = coursecraft_render::palette(ui.ctx());
+    egui::Frame::NONE
+        .inner_margin(egui::Margin::symmetric(
+            coursecraft_render::SPACE_MD as i8,
+            0,
+        ))
+        .show(ui, |ui| {
+            show_variables_tab_inner(editor, ui, actions, &p);
+        });
+}
+
+fn show_variables_tab_inner(
+    editor: &mut crate::Editor,
+    ui: &mut Ui,
+    actions: &mut Vec<(&'static str, Json)>,
+    p: &coursecraft_render::Palette,
+) {
     let own = editor.session.course.variables.len();
     // Course variables are course-wide, so a slide master lists and edits them too: its
     // triggers set them and its text shows them (`%Title%` set by a master trigger).
@@ -211,8 +227,8 @@ pub fn show_variables_tab(
                 .x
             + 36.0
     });
-    // Keep LTR single-row layout pixel-identical; in RTL wrap the search bar onto
-    // its own row when the panel is too narrow for both tabs and the search field.
+    // Keep LTR single-row layout so narrow 720p panels keep rows visible above
+    // the fold; in RTL wrap the search bar onto its own row when narrow.
     let search_fits_same_row = !crate::i18n::is_rtl() || ui.available_width() >= tabs_w + 210.0;
     ui.horizontal(|ui| {
         let state = &mut editor.ui.variables;
@@ -221,12 +237,13 @@ pub fn show_variables_tab(
         ui.selectable_value(&mut state.view, VariablesView::Builtin, builtin_tab_lbl)
             .on_hover_text(tl!("Read-only variables the player keeps up to date"));
         if search_fits_same_row {
+            let search_w = (ui.available_width() - 28.0).clamp(60.0, 180.0);
             ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                 ui.add(
                     TextEdit::singleline(&mut state.search)
                         .hint_text(tl!("Search variables"))
                         .align(crate::i18n::text_edit_align())
-                        .desired_width(180.0),
+                        .desired_width(search_w),
                 );
                 ui.label(coursecraft_render::icon_text(
                     coursecraft_render::Icon::MagnifyingGlass,
@@ -249,14 +266,12 @@ pub fn show_variables_tab(
             .x
             .max(16.0);
         let gap = ui.spacing().item_spacing.x;
-        let pad = 6.0;
-        let edit_w = (row_w - icon_w - gap - pad * 2.0).max(60.0);
+        let edit_w = (row_w - icon_w - gap).max(60.0);
         ui.allocate_ui_with_layout(
             egui::vec2(row_w, coursecraft_render::CONTROL_COMPACT),
             crate::i18n::row_layout(),
             |ui| {
                 let state = &mut editor.ui.variables;
-                ui.add_space(pad);
                 ui.label(icon_str);
                 ui.add(
                     TextEdit::singleline(&mut state.search)
@@ -270,8 +285,8 @@ pub fn show_variables_tab(
     ui.separator();
 
     match editor.ui.variables.view {
-        VariablesView::Course => show_course_variables(editor, ui, actions, &p),
-        _ => show_builtin_variables(editor, ui, &p),
+        VariablesView::Course => show_course_variables(editor, ui, actions, p),
+        _ => show_builtin_variables(editor, ui, p),
     }
     let copied = ui
         .ctx()
@@ -303,26 +318,23 @@ fn add_variable_action(state: &mut VariablesState, name: String) -> (&'static st
     )
 }
 
-const COL_SPACING: f32 = 8.0;
+const COL_SPACING: f32 = 6.0;
 const ACTIONS_BTN_GAP: f32 = 4.0;
-const MIN_COURSE_NAME: f32 = 96.0;
+const MIN_COURSE_NAME: f32 = 88.0;
+const MIN_COURSE_KIND: f32 = 76.0;
 const COURSE_KIND_WIDTH: f32 = crate::widgets::COMBO_MIN_WIDTH;
-const MIN_COURSE_INITIAL: f32 = 96.0;
-const COURSE_USES_WIDTH: f32 = 42.0;
+const MIN_COURSE_INITIAL: f32 = 48.0;
+const COURSE_USES_WIDTH: f32 = 30.0;
 pub(crate) const COURSE_ACTIONS_FULL_WIDTH: f32 =
     3.0 * coursecraft_render::CONTROL_COMPACT + 2.0 * ACTIONS_BTN_GAP;
-const COURSE_ACTIONS_COMPACT_WIDTH: f32 = 30.0;
-const FULL_ACTIONS_MIN_AVAIL: f32 = MIN_COURSE_NAME
-    + COURSE_KIND_WIDTH
-    + MIN_COURSE_INITIAL
-    + COURSE_USES_WIDTH
-    + COURSE_ACTIONS_FULL_WIDTH
-    + 4.0 * COL_SPACING;
+const COURSE_ACTIONS_COMPACT_WIDTH: f32 = 28.0;
+const FULL_ACTIONS_MIN_AVAIL: f32 =
+    96.0 + COURSE_KIND_WIDTH + 96.0 + 42.0 + COURSE_ACTIONS_FULL_WIDTH + 4.0 * 8.0;
 
 /// Below this width the Variables table cannot show every column, and sideways scroll
 /// would hide the row actions: they move to the first column, where they stay in view.
 const NARROW_TABLE_MIN_AVAIL: f32 = MIN_COURSE_NAME
-    + COURSE_KIND_WIDTH
+    + MIN_COURSE_KIND
     + MIN_COURSE_INITIAL
     + COURSE_USES_WIDTH
     + COURSE_ACTIONS_COMPACT_WIDTH
@@ -352,18 +364,27 @@ fn compute_course_cols(avail_w: f32) -> CourseCols {
     } else {
         COURSE_ACTIONS_FULL_WIDTH
     };
-    let fixed = COURSE_KIND_WIDTH + COURSE_USES_WIDTH + actions + 4.0 * COL_SPACING;
+    let uses = if compact_actions {
+        COURSE_USES_WIDTH
+    } else {
+        42.0
+    };
+    let base_fixed = MIN_COURSE_KIND + uses + actions + 4.0 * COL_SPACING;
+    let extra_for_kind = (avail_w - base_fixed - MIN_COURSE_NAME - MIN_COURSE_INITIAL).max(0.0);
+    let kind_grow = (COURSE_KIND_WIDTH - MIN_COURSE_KIND).min(extra_for_kind);
+    let kind = MIN_COURSE_KIND + kind_grow;
+    let fixed = kind + uses + actions + 4.0 * COL_SPACING;
     let extra = (avail_w - fixed - MIN_COURSE_NAME - MIN_COURSE_INITIAL).max(0.0);
     let initial = (MIN_COURSE_INITIAL + extra * 0.45).min(220.0);
     let name = (avail_w - fixed - initial).max(MIN_COURSE_NAME);
     CourseCols {
         name,
-        kind: COURSE_KIND_WIDTH,
+        kind,
         initial,
-        uses: COURSE_USES_WIDTH,
+        uses,
         actions,
         compact_actions,
-        actions_first: avail_w < NARROW_TABLE_MIN_AVAIL,
+        actions_first: avail_w < NARROW_TABLE_MIN_AVAIL || avail_w < FULL_ACTIONS_MIN_AVAIL,
     }
 }
 
@@ -494,7 +515,7 @@ fn show_course_variables(
     ui.separator();
 
     // 2. Variables table. Columns fit proportionally; sideways scroll is a last resort.
-    let table_avail_w = (ui.available_width() - 12.0).max(0.0);
+    let table_avail_w = (ui.available_width() - 4.0).max(0.0);
     let cols = compute_course_cols(table_avail_w);
     ScrollArea::both()
         .id_salt("variables_table_scroll")
@@ -553,46 +574,56 @@ fn show_course_variables(
             let rtl = crate::i18n::is_rtl();
             egui::Grid::new("variables_grid")
                 .striped(true)
-                .min_col_width(28.0)
+                .min_col_width(24.0)
                 .spacing([COL_SPACING, 6.0])
                 .show(ui, |ui| {
-                    let show_actions_hdr = |ui: &mut Ui| {
-                        ui.label(
-                            RichText::new(if cols.compact_actions {
-                                ""
-                            } else {
-                                tl!("Actions")
-                            })
-                            .strong(),
+                    let hdr_h = coursecraft_render::CONTROL_COMPACT;
+                    let show_hdr = |ui: &mut Ui, w: f32, text: &str, hover: Option<&str>| {
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(w, hdr_h),
+                            crate::i18n::row_layout(),
+                            |ui| {
+                                ui.set_min_width(w);
+                                ui.set_max_width(w);
+                                let resp = ui
+                                    .add(egui::Label::new(RichText::new(text).strong()).truncate());
+                                if let Some(tip) = hover {
+                                    resp.on_hover_text(tip);
+                                } else if !text.is_empty() {
+                                    resp.on_hover_text(text);
+                                }
+                            },
                         );
                     };
-                    let show_uses_hdr = |ui: &mut Ui| {
-                        ui.label(RichText::new(tl!("Uses")).strong())
-                            .on_hover_text(tl!(
-                                "How many triggers, conditions, objects and %references% in text use it"
-                            ));
+                    let actions_hdr = if cols.compact_actions {
+                        ""
+                    } else {
+                        tl!("Actions")
                     };
+                    let uses_tip = Some(tl!(
+                        "How many triggers, conditions, objects and %references% in text use it"
+                    ));
                     if rtl {
                         if !cols.actions_first {
-                            show_actions_hdr(ui);
+                            show_hdr(ui, cols.actions, actions_hdr, None);
                         }
-                        show_uses_hdr(ui);
-                        ui.label(RichText::new(tl!("Initial value")).strong());
-                        ui.label(RichText::new(tl!("Type")).strong());
-                        ui.label(RichText::new(tl!("Name")).strong());
+                        show_hdr(ui, cols.uses, tl!("Uses"), uses_tip);
+                        show_hdr(ui, cols.initial, tl!("Initial value"), None);
+                        show_hdr(ui, cols.kind, tl!("Type"), None);
+                        show_hdr(ui, cols.name, tl!("Name"), None);
                         if cols.actions_first {
-                            ui.label("");
+                            show_hdr(ui, cols.actions, "", None);
                         }
                     } else {
                         if cols.actions_first {
-                            ui.label("");
+                            show_hdr(ui, cols.actions, "", None);
                         }
-                        ui.label(RichText::new(tl!("Name")).strong());
-                        ui.label(RichText::new(tl!("Type")).strong());
-                        ui.label(RichText::new(tl!("Initial value")).strong());
-                        show_uses_hdr(ui);
+                        show_hdr(ui, cols.name, tl!("Name"), None);
+                        show_hdr(ui, cols.kind, tl!("Type"), None);
+                        show_hdr(ui, cols.initial, tl!("Initial value"), None);
+                        show_hdr(ui, cols.uses, tl!("Uses"), uses_tip);
                         if !cols.actions_first {
-                            show_actions_hdr(ui);
+                            show_hdr(ui, cols.actions, actions_hdr, None);
                         }
                     }
                     ui.end_row();
@@ -655,6 +686,7 @@ fn course_variable_name_cell(
         egui::vec2(cols.name, coursecraft_render::CONTROL_COMPACT),
         crate::i18n::row_layout(),
         |ui| {
+            ui.set_min_width(cols.name);
             ui.set_max_width(cols.name);
             let renaming_this = editor
                 .ui
@@ -701,9 +733,9 @@ fn course_variable_name_cell(
                     None => {}
                 }
             } else {
-                let label_w =
-                    (cols.name - coursecraft_render::CONTROL_COMPACT - ui.spacing().item_spacing.x)
-                        .max(40.0);
+                let gap = 2.0;
+                ui.spacing_mut().item_spacing.x = gap;
+                let label_w = (cols.name - coursecraft_render::CONTROL_COMPACT - gap).max(32.0);
                 let lbl = ui
                     .allocate_ui_with_layout(
                         egui::vec2(label_w, coursecraft_render::CONTROL_COMPACT),
@@ -747,19 +779,33 @@ fn course_variable_type_cell(
     // Type: changing it is refused while fields depend on it.
     let kind = var.value.kind();
     let mut new_kind = kind;
-    ui.add_enabled_ui(field_uses == 0, |ui| {
-        crate::widgets::styled_combo(ui, ("var_kind_combo", &var.name), cols.kind)
-            .selected_text(tl!(value_kind_name(kind)))
-            .show_ui(ui, |ui| {
-                for k in ALL_VALUE_KINDS {
-                    ui.selectable_value(&mut new_kind, k, tl!(value_kind_name(k)));
-                }
-            });
-    })
-    .response
-    .on_disabled_hover_text(tl!(
-        "Used by triggers, conditions or objects; remove those uses to change its type"
-    ));
+    let popup_height =
+        (ui.ctx().content_rect().height() * 0.8).max(crate::widgets::COMBO_MIN_POPUP_HEIGHT);
+    let combo_w = cols.kind.max(40.0);
+    ui.allocate_ui_with_layout(
+        egui::vec2(cols.kind, coursecraft_render::CONTROL_COMPACT),
+        crate::i18n::row_layout(),
+        |ui| {
+            ui.set_min_width(cols.kind);
+            ui.set_max_width(cols.kind);
+            ui.add_enabled_ui(field_uses == 0, |ui| {
+                egui::ComboBox::from_id_salt(("var_kind_combo", &var.name))
+                    .width(combo_w)
+                    .height(popup_height)
+                    .truncate()
+                    .selected_text(tl!(value_kind_name(kind)))
+                    .show_ui(ui, |ui| {
+                        for k in ALL_VALUE_KINDS {
+                            ui.selectable_value(&mut new_kind, k, tl!(value_kind_name(k)));
+                        }
+                    });
+            })
+            .response
+            .on_disabled_hover_text(tl!(
+                "Used by triggers, conditions or objects; remove those uses to change its type"
+            ));
+        },
+    );
     if new_kind != kind {
         actions.push((
             "variable.change_type",
@@ -781,6 +827,7 @@ fn course_variable_initial_cell(
         egui::vec2(cols.initial, coursecraft_render::CONTROL_COMPACT),
         crate::i18n::row_layout(),
         |ui| {
+            ui.set_min_width(cols.initial);
             ui.set_max_width(cols.initial);
             match &var.value {
                 Value::Bool(b) => {
@@ -812,7 +859,7 @@ fn course_variable_initial_cell(
                         .entry(var.name.clone())
                         .or_insert_with(|| orig_t.clone());
                     let r = ui.add(
-                        TextEdit::singleline(entry).desired_width((cols.initial - 8.0).max(60.0)),
+                        TextEdit::singleline(entry).desired_width((cols.initial - 4.0).max(36.0)),
                     );
                     let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     if (r.lost_focus() || enter) && entry != orig_t {
@@ -832,6 +879,8 @@ fn course_variable_uses_cell(ui: &mut Ui, uses: usize, cols: CourseCols) {
         egui::vec2(cols.uses, coursecraft_render::CONTROL_COMPACT),
         crate::i18n::row_layout(),
         |ui| {
+            ui.set_min_width(cols.uses);
+            ui.set_max_width(cols.uses);
             ui.label(uses.to_string());
         },
     );
@@ -850,8 +899,14 @@ fn course_variable_actions(
     );
     ui.allocate_ui_with_layout(
         egui::vec2(cols.actions, coursecraft_render::CONTROL_COMPACT),
-        egui::Layout::right_to_left(egui::Align::Center),
+        if cols.compact_actions {
+            crate::i18n::row_layout()
+        } else {
+            egui::Layout::right_to_left(egui::Align::Center)
+        },
         |ui| {
+            ui.set_min_width(cols.actions);
+            ui.set_max_width(cols.actions);
             if cols.compact_actions {
                 let more = crate::widgets::icon_button(
                     ui,

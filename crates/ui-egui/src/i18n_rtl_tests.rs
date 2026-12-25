@@ -3169,3 +3169,768 @@ fn m111_f5_render_review_pictures() {
 
     i18n::set_current(i18n::Lang::EN);
 }
+
+fn collect_f6_shapes<'a>(shape: &'a egui::Shape, out: &mut Vec<&'a egui::Shape>) {
+    match shape {
+        egui::Shape::Vec(v) => {
+            for s in v {
+                collect_f6_shapes(s, out);
+            }
+        }
+        other => out.push(other),
+    }
+}
+
+fn f6_rects_close(a: Rect, b: Rect, tol: f32) -> bool {
+    (a.min.x - b.min.x).abs() <= tol
+        && (a.min.y - b.min.y).abs() <= tol
+        && (a.max.x - b.max.x).abs() <= tol
+        && (a.max.y - b.max.y).abs() <= tol
+}
+
+fn f6_is_control_stroke(stroke: egui::Stroke, border: egui::Color32) -> bool {
+    stroke.width > 0.0 && (stroke.width - 1.0).abs() < 0.05 && stroke.color == border
+}
+
+fn f6_assert_control_outlines(
+    label: &str,
+    out: &egui::FullOutput,
+    mode: ThemeMode,
+    viewport: Rect,
+) {
+    let p = coursecraft_render::Palette::for_mode(mode);
+    let border = coursecraft_render::design::control_border(mode);
+    let mut shapes = Vec::new();
+    for cs in &out.shapes {
+        collect_f6_shapes(&cs.shape, &mut shapes);
+    }
+    let Some(update) = out.platform_output.accesskit_update.as_ref() else {
+        panic!("{label}: missing accesskit update");
+    };
+
+    let mut cb_rects = Vec::new();
+    let mut rb_rects = Vec::new();
+    let mut ti_rects = Vec::new();
+    let mut non_outlined = Vec::new();
+
+    for (_, node) in &update.nodes {
+        let Some(b) = node.bounds() else { continue };
+        let rect = Rect::from_min_max(
+            egui::pos2(b.x0 as f32, b.y0 as f32),
+            egui::pos2(b.x1 as f32, b.y1 as f32),
+        );
+        if !rect.is_positive() || !viewport.intersects(rect) || node.is_disabled() {
+            continue;
+        }
+        match node.role() {
+            egui::Role::CheckBox => {
+                // Only require resting outline on visible unchecked/enabled boxes inside clip.
+                if node.toggled() == Some(egui::accesskit::Toggled::False) {
+                    cb_rects.push((node.label().unwrap_or("").to_owned(), rect));
+                }
+            }
+            egui::Role::RadioButton => {
+                if node.toggled() == Some(egui::accesskit::Toggled::False) {
+                    rb_rects.push((node.label().unwrap_or("").to_owned(), rect));
+                }
+            }
+            egui::Role::TextInput | egui::Role::MultilineTextInput | egui::Role::PasswordInput => {
+                ti_rects.push((node.label().unwrap_or("").to_owned(), rect));
+            }
+            egui::Role::Button
+            | egui::Role::ComboBox
+            | egui::Role::SpinButton
+            | egui::Role::Tab => {
+                non_outlined.push((node.role(), node.label().unwrap_or("").to_owned(), rect));
+            }
+            _ => {}
+        }
+    }
+
+    let check_surface_contrast = |color: egui::Color32| {
+        coursecraft_render::contrast_ratio(color, p.panel) >= 3.0
+            && coursecraft_render::contrast_ratio(color, p.raised) >= 3.0
+    };
+
+    // Direction 1: every unchecked checkbox, unselected radio button, and text field
+    // drawn with a frame must have the 3:1 outline.
+    for (name, rect) in &cb_rects {
+        let found = shapes.iter().any(|s| match s {
+            egui::Shape::Rect(r) => {
+                let w = r.rect.width();
+                let h = r.rect.height();
+                (w - h).abs() <= 1.5
+                    && (10.0..=18.0).contains(&w)
+                    && r.corner_radius.nw <= 5
+                    && rect.expand(2.0).contains_rect(r.rect)
+                    && f6_is_control_stroke(r.stroke, border)
+                    && check_surface_contrast(r.stroke.color)
+            }
+            _ => false,
+        });
+        assert!(
+            found,
+            "{label} ({mode:?}): checkbox {name:?} at {rect:?} missing 3:1 control outline"
+        );
+    }
+
+    for (name, rect) in &rb_rects {
+        let found = shapes.iter().any(|s| match s {
+            egui::Shape::Circle(c) => {
+                (5.0..=9.0).contains(&c.radius)
+                    && rect.expand(2.0).contains(c.center)
+                    && f6_is_control_stroke(c.stroke, border)
+                    && check_surface_contrast(c.stroke.color)
+            }
+            _ => false,
+        });
+        assert!(
+            found,
+            "{label} ({mode:?}): radio button {name:?} at {rect:?} missing 3:1 control outline"
+        );
+    }
+
+    for (name, rect) in &ti_rects {
+        // Skip tiny/clipped or intentionally frameless inline edits that emit no RectShape at `rect`.
+        let any_frame = shapes.iter().any(|s| match s {
+            egui::Shape::Rect(r) => f6_rects_close(r.rect, *rect, 2.0),
+            _ => false,
+        });
+        if !any_frame {
+            continue;
+        }
+        let found = shapes.iter().any(|s| match s {
+            egui::Shape::Rect(r) => {
+                f6_rects_close(r.rect, *rect, 2.0)
+                    && (f6_is_control_stroke(r.stroke, border) || r.stroke.color == p.accent_text)
+                    && check_surface_contrast(r.stroke.color)
+            }
+            _ => false,
+        });
+        assert!(
+            found,
+            "{label} ({mode:?}): text field {name:?} at {rect:?} missing 3:1 control outline (found strokes: {:?})",
+            shapes
+                .iter()
+                .filter_map(|s| match s {
+                    egui::Shape::Rect(r) if f6_rects_close(r.rect, *rect, 2.0) => Some(r.stroke),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        );
+    }
+
+    // Direction 2: no button, tab, chip, DragValue, or ComboBox may carry `control_border`.
+    for (role, name, rect) in &non_outlined {
+        let leaked = shapes.iter().any(|s| match s {
+            egui::Shape::Rect(r) => {
+                f6_is_control_stroke(r.stroke, border) && f6_rects_close(r.rect, *rect, 2.0)
+            }
+            _ => false,
+        });
+        assert!(
+            !leaked,
+            "{label} ({mode:?}): {role:?} {name:?} at {rect:?} must NOT have control_border"
+        );
+    }
+
+    // Also verify NO stray `control_border` shape sits outside all checkbox/radio/text bounds.
+    let all_ti: Vec<Rect> = update
+        .nodes
+        .iter()
+        .filter(|(_, n)| {
+            matches!(
+                n.role(),
+                egui::Role::TextInput | egui::Role::MultilineTextInput | egui::Role::PasswordInput
+            )
+        })
+        .filter_map(|(_, n)| n.bounds())
+        .map(|b| {
+            Rect::from_min_max(
+                egui::pos2(b.x0 as f32, b.y0 as f32),
+                egui::pos2(b.x1 as f32, b.y1 as f32),
+            )
+        })
+        .collect();
+    let all_cb: Vec<Rect> = update
+        .nodes
+        .iter()
+        .filter(|(_, n)| n.role() == egui::Role::CheckBox)
+        .filter_map(|(_, n)| n.bounds())
+        .map(|b| {
+            Rect::from_min_max(
+                egui::pos2(b.x0 as f32, b.y0 as f32),
+                egui::pos2(b.x1 as f32, b.y1 as f32),
+            )
+        })
+        .collect();
+    let all_rb: Vec<Rect> = update
+        .nodes
+        .iter()
+        .filter(|(_, n)| n.role() == egui::Role::RadioButton)
+        .filter_map(|(_, n)| n.bounds())
+        .map(|b| {
+            Rect::from_min_max(
+                egui::pos2(b.x0 as f32, b.y0 as f32),
+                egui::pos2(b.x1 as f32, b.y1 as f32),
+            )
+        })
+        .collect();
+    for s in &shapes {
+        match s {
+            egui::Shape::Rect(r) if f6_is_control_stroke(r.stroke, border) => {
+                let is_cb = all_cb.iter().any(|cb| cb.expand(2.0).contains_rect(r.rect))
+                    && (r.rect.width() - r.rect.height()).abs() <= 1.5;
+                let is_ti = all_ti.iter().any(|ti| f6_rects_close(r.rect, *ti, 2.0));
+                assert!(
+                    is_cb || is_ti,
+                    "{label} ({mode:?}): stray control_border RectShape at {:?}",
+                    r.rect
+                );
+            }
+            egui::Shape::Circle(c) if f6_is_control_stroke(c.stroke, border) => {
+                let is_rb = all_rb.iter().any(|rb| rb.expand(2.0).contains(c.center));
+                assert!(
+                    is_rb,
+                    "{label} ({mode:?}): stray control_border CircleShape at {:?}",
+                    c.center
+                );
+            }
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn m111_f6_control_outline_sweep_main_and_all_dialogs() {
+    let viewport = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1440.0, 900.0));
+    let raw = egui::RawInput {
+        screen_rect: Some(viewport),
+        time: Some(0.0),
+        predicted_dt: 1.0 / 60.0,
+        ..Default::default()
+    };
+
+    let run_one = |label: &str, mode: ThemeMode, open: Option<fn(&mut Editor)>| {
+        let mut h = TestHarness::new_with_theme(make_f4_sample_course(), (1440.0, 900.0), mode);
+        coursecraft_render::install_fonts(&h.ctx);
+        coursecraft_render::apply_style(&h.ctx, mode);
+        h.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
+            ribbon: true,
+            docked: true,
+            ..crate::dock::LayoutPrefs::default()
+        });
+        h.editor.ui.show_welcome = false;
+        h.editor.ui.has_loaded_course = true;
+        h.editor.ui.validation_errors = 3;
+        h.editor.ui.validation_warnings = 1;
+        h.editor.ui.last_error = Some((
+            "slide \"s-intro\" does not exist".to_owned(),
+            h.editor.ui.current_time,
+        ));
+        h.editor.set_language("en");
+        if let Some(f) = open {
+            f(&mut h.editor);
+        }
+        let mut out = egui::FullOutput::default();
+        for frame in 0..5 {
+            out.textures_delta.clear();
+            let mut r = raw.clone();
+            r.time = Some(frame as f64 * 0.1);
+            out = h.ctx.run_ui(r, |ui| {
+                let _ = h.editor.show(ui);
+            });
+        }
+        out.textures_delta.clear();
+        f6_assert_control_outlines(label, &out, mode, viewport);
+    };
+
+    for mode in [ThemeMode::Light, ThemeMode::Dark] {
+        run_one("main", mode, None);
+        for spec in crate::snapshot::WINDOWS {
+            run_one(spec.name, mode, Some(spec.open));
+        }
+    }
+    i18n::set_current(i18n::Lang::EN);
+}
+
+#[test]
+fn m111_f6_singleline_text_vertically_centered() {
+    let viewport = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1440.0, 900.0));
+    let raw = egui::RawInput {
+        screen_rect: Some(viewport),
+        time: Some(0.0),
+        predicted_dt: 1.0 / 60.0,
+        ..Default::default()
+    };
+
+    for (locale, mode) in [
+        ("en", ThemeMode::Light),
+        ("en", ThemeMode::Dark),
+        ("hi", ThemeMode::Light),
+        ("ja", ThemeMode::Light),
+        ("ar", ThemeMode::Light),
+        ("de", ThemeMode::Light),
+    ] {
+        let mut h = TestHarness::new_with_theme(make_f4_sample_course(), (1440.0, 900.0), mode);
+        coursecraft_render::install_fonts(&h.ctx);
+        coursecraft_render::apply_style(&h.ctx, mode);
+        let _ = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
+        h.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
+            ribbon: true,
+            docked: true,
+            ..crate::dock::LayoutPrefs::default()
+        });
+        h.editor.ui.show_welcome = false;
+        h.editor.ui.has_loaded_course = true;
+        h.editor.set_language(locale);
+        dock::reveal(&mut h.editor, Panel::Triggers);
+        let mut out = egui::FullOutput::default();
+        for frame in 0..5 {
+            out.textures_delta.clear();
+            let mut r = raw.clone();
+            r.time = Some(frame as f64 * 0.1);
+            out = h.ctx.run_ui(r, |ui| {
+                let _ = h.editor.show(ui);
+            });
+        }
+        out.textures_delta.clear();
+
+        let mut shapes = Vec::new();
+        for cs in &out.shapes {
+            collect_f6_shapes(&cs.shape, &mut shapes);
+        }
+        let update = out
+            .platform_output
+            .accesskit_update
+            .as_ref()
+            .expect("accesskit update");
+
+        let mut checked = 0usize;
+        for (_, node) in &update.nodes {
+            if node.role() != egui::Role::TextInput {
+                continue;
+            }
+            let Some(b) = node.bounds() else { continue };
+            let field = Rect::from_min_max(
+                egui::pos2(b.x0 as f32, b.y0 as f32),
+                egui::pos2(b.x1 as f32, b.y1 as f32),
+            );
+            let Some(text) = shapes.iter().find_map(|s| match s {
+                egui::Shape::Text(t)
+                    if t.galley.rows.len() == 1
+                        && !t.galley.job.text.is_empty()
+                        && field.contains(t.galley.rect.translate(t.pos.to_vec2()).center()) =>
+                {
+                    Some(t)
+                }
+                _ => None,
+            }) else {
+                continue;
+            };
+            let text_str = text.galley.job.text.as_str();
+            let is_hint = text_str == i18n::strip_rlm(tl!("Filter triggers…"));
+            if text_str == "Welcome" || text_str == "#FFFFFF" || is_hint {
+                if locale == "en" {
+                    assert!(
+                        (field.height() - coursecraft_render::CONTROL_COMPACT).abs() < 0.5,
+                        "en ({mode:?}) {:?} field height changed: {}",
+                        text_str,
+                        field.height()
+                    );
+                }
+                let gr = text.galley.rect.translate(text.pos.to_vec2());
+                let diff = (gr.center().y - field.center().y).abs();
+                assert!(
+                    diff <= 1.0,
+                    "{locale} ({mode:?}) {:?}: galley cy {:.2} vs field cy {:.2} (diff {diff:.2}px > 1.0)",
+                    text_str,
+                    gr.center().y,
+                    field.center().y
+                );
+                checked += 1;
+            }
+        }
+        assert!(
+            checked >= 2,
+            "{locale} ({mode:?}): expected to check both Welcome and #FFFFFF, checked {checked}"
+        );
+    }
+
+    // Also verify the Variables search hint in ar/en is centred (never shifted by
+    // scrolled-off text from another panel).
+    for locale in ["ar", "en"] {
+        let mut h =
+            TestHarness::new_with_theme(make_f4_sample_course(), (1440.0, 900.0), ThemeMode::Light);
+        coursecraft_render::install_fonts(&h.ctx);
+        coursecraft_render::apply_style(&h.ctx, ThemeMode::Light);
+        let _ = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
+        h.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
+            ribbon: true,
+            docked: true,
+            ..crate::dock::LayoutPrefs::default()
+        });
+        h.editor.ui.show_welcome = false;
+        h.editor.ui.has_loaded_course = true;
+        h.editor.set_language(locale);
+        dock::reveal(&mut h.editor, Panel::Variables);
+        let mut out = egui::FullOutput::default();
+        for frame in 0..5 {
+            out.textures_delta.clear();
+            let mut r = raw.clone();
+            r.time = Some(frame as f64 * 0.1);
+            out = h.ctx.run_ui(r, |ui| {
+                let _ = h.editor.show(ui);
+            });
+        }
+        out.textures_delta.clear();
+        let search_hint = i18n::strip_rlm(tl!("Search variables"));
+        let mut found = false;
+        let mut sh = Vec::new();
+        for cs in &out.shapes {
+            collect_f6_shapes(&cs.shape, &mut sh);
+        }
+        let update = out
+            .platform_output
+            .accesskit_update
+            .as_ref()
+            .expect("accesskit update");
+        for (_, node) in &update.nodes {
+            if node.role() != egui::Role::TextInput {
+                continue;
+            }
+            let Some(b) = node.bounds() else { continue };
+            let field = Rect::from_min_max(
+                egui::pos2(b.x0 as f32, b.y0 as f32),
+                egui::pos2(b.x1 as f32, b.y1 as f32),
+            );
+            if let Some(t) = sh.iter().find_map(|s| match s {
+                egui::Shape::Text(t)
+                    if t.galley.rows.len() == 1
+                        && i18n::strip_rlm(&t.galley.job.text) == search_hint
+                        && field.contains(t.galley.rect.translate(t.pos.to_vec2()).center()) =>
+                {
+                    Some(t)
+                }
+                _ => None,
+            }) {
+                let gr = t.galley.rect.translate(t.pos.to_vec2());
+                let diff = (gr.center().y - field.center().y).abs();
+                assert!(
+                    diff <= 1.0,
+                    "variables {locale} search hint: galley cy {:.2} vs field cy {:.2} (diff {diff:.2}px > 1.0)",
+                    gr.center().y,
+                    field.center().y
+                );
+                found = true;
+            }
+        }
+        assert!(found, "variables {locale}: search hint not found");
+    }
+    i18n::set_current(i18n::Lang::EN);
+}
+
+#[test]
+fn m111_f6_variables_panel_padding_and_no_overlap() {
+    let panel_w = 320.0_f32;
+    let panel_rect = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(panel_w, 500.0));
+    let raw = egui::RawInput {
+        screen_rect: Some(panel_rect),
+        time: Some(0.0),
+        predicted_dt: 1.0 / 60.0,
+        ..Default::default()
+    };
+
+    for locale in ["ar", "ur", "en", "de"] {
+        let mut h = TestHarness::new_with_theme(
+            make_f4_sample_course(),
+            (panel_w, 500.0),
+            ThemeMode::Light,
+        );
+        coursecraft_render::install_fonts(&h.ctx);
+        coursecraft_render::apply_style(&h.ctx, ThemeMode::Light);
+        let _ = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
+        h.editor.set_language(locale);
+        craft_ui::direction::apply(&h.ctx, crate::i18n::direction());
+        let mut out = egui::FullOutput::default();
+        for _ in 0..4 {
+            out.textures_delta.clear();
+            let mut actions = Vec::new();
+            out = h.ctx.run_ui(raw.clone(), |ui| {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE.fill(coursecraft_render::palette(ui.ctx()).panel))
+                    .show(ui, |ui| {
+                        crate::i18n::column(ui, |ui| {
+                            crate::variables::show_variables_tab(&mut h.editor, ui, &mut actions);
+                        });
+                    });
+            });
+        }
+        out.textures_delta.clear();
+
+        let pad = coursecraft_render::SPACE_MD;
+        let update = out
+            .platform_output
+            .accesskit_update
+            .as_ref()
+            .expect("accesskit update");
+
+        // All interactive controls in Variables must keep 8 px padding on both sides.
+        let mut row_score = None;
+        let mut row_more = None;
+        let mut row_combo = None;
+        let mut row_spin = None;
+        for (_, node) in &update.nodes {
+            let Some(b) = node.bounds() else { continue };
+            let r = Rect::from_min_max(
+                egui::pos2(b.x0 as f32, b.y0 as f32),
+                egui::pos2(b.x1 as f32, b.y1 as f32),
+            );
+            if matches!(
+                node.role(),
+                egui::Role::Button
+                    | egui::Role::ComboBox
+                    | egui::Role::TextInput
+                    | egui::Role::SpinButton
+            ) && r.width() > 4.0
+                && r.height() > 4.0
+            {
+                assert!(
+                    r.min.x >= panel_rect.min.x + pad - 1.0,
+                    "{locale}: {:?} ({:?}) left edge {:.1} < pad {pad}",
+                    node.role(),
+                    node.label(),
+                    r.min.x
+                );
+                assert!(
+                    r.max.x <= panel_rect.max.x - pad + 1.0,
+                    "{locale}: {:?} ({:?}) right edge {:.1} > {:.1}",
+                    node.role(),
+                    node.label(),
+                    r.max.x,
+                    panel_rect.max.x - pad
+                );
+            }
+            if node.role() == egui::Role::Label
+                && (node.label().is_some_and(|l| l.contains("Score"))
+                    || node.value().is_some_and(|v| v.contains("Score")))
+            {
+                row_score = Some(r);
+            }
+            let more_lbl = i18n::strip_rlm(tl!("More actions"));
+            if node.role() == egui::Role::Button
+                && node.label().is_some_and(|l| i18n::strip_rlm(l) == more_lbl)
+            {
+                row_more = Some(r);
+            }
+            if node.role() == egui::Role::ComboBox && r.min.y > 120.0 {
+                row_combo = Some(r);
+            }
+            if node.role() == egui::Role::SpinButton && r.min.y > 120.0 {
+                row_spin = Some(r);
+            }
+        }
+        let score_r = row_score.unwrap_or_else(|| {
+            let dump: Vec<_> = update
+                .nodes
+                .iter()
+                .filter_map(|(_, n)| {
+                    n.bounds().map(|b| {
+                        (
+                            n.role(),
+                            n.label().unwrap_or(""),
+                            n.value().unwrap_or(""),
+                            b.x0 as i32,
+                            b.y0 as i32,
+                            b.x1 as i32,
+                            b.y1 as i32,
+                        )
+                    })
+                })
+                .collect();
+            panic!("{locale}: Score label missing. nodes={dump:#?}");
+        });
+        let more_r = row_more.unwrap_or_else(|| panic!("{locale}: More actions button missing"));
+        let combo_r = row_combo.unwrap_or_else(|| panic!("{locale}: row type combo missing"));
+        let spin_r =
+            row_spin.unwrap_or_else(|| panic!("{locale}: row initial spin button missing"));
+
+        assert!(
+            !score_r.intersects(more_r),
+            "{locale}: More actions {more_r:?} overlaps Score {score_r:?}"
+        );
+        assert!(
+            !combo_r.intersects(spin_r),
+            "{locale}: type combo {combo_r:?} overlaps initial DragValue {spin_r:?}"
+        );
+    }
+    i18n::set_current(i18n::Lang::EN);
+}
+
+#[test]
+#[ignore = "renders M111 f6 review PNGs (en light/dark, hi, ja, ar, de, all dialogs) to target/m111/f6-pictures/"]
+fn m111_f6_render_review_pictures() {
+    use coursecraft_render::offscreen::{encode_png, render_ui};
+
+    let out_dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/m111/f6-pictures");
+    std::fs::create_dir_all(&out_dir).expect("create f6-pictures");
+
+    let make_harness = |locale: &str, w: f32, h: f32, theme: ThemeMode| {
+        let course = make_f4_sample_course();
+        let mut harness = TestHarness::new_with_theme(course, (w, h), theme);
+        coursecraft_render::install_fonts(&harness.ctx);
+        let _ = coursecraft_render::install_ui_locale_font(&harness.ctx, locale);
+        harness.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
+            ribbon: true,
+            docked: true,
+            ..crate::dock::LayoutPrefs::default()
+        });
+        harness.editor.ui.show_welcome = false;
+        harness.editor.ui.has_loaded_course = true;
+        harness.editor.ui.validation_errors = 3;
+        harness.editor.ui.validation_warnings = 1;
+        harness.editor.ui.last_error = Some((
+            "slide \"s-intro\" does not exist".to_owned(),
+            harness.editor.ui.current_time,
+        ));
+        harness.editor.set_language(locale);
+        harness.idle_frame();
+        harness.idle_frame();
+        harness
+    };
+
+    let save =
+        |name: &str, locale: &str, w: u32, h: u32, theme: ThemeMode, harness: &mut TestHarness| {
+            harness.editor.set_language(locale);
+            for _ in 0..3 {
+                harness.idle_frame();
+            }
+            let img = render_ui(
+                w,
+                h,
+                1.0,
+                |ctx| {
+                    coursecraft_render::install_fonts(ctx);
+                    coursecraft_render::apply_style(ctx, theme);
+                    let _ = coursecraft_render::install_ui_locale_font(ctx, locale);
+                    craft_ui::direction::apply(ctx, crate::i18n::direction());
+                },
+                |ctx| {
+                    let mut root = egui::Ui::new(
+                        ctx.clone(),
+                        egui::Id::unique(("m111_f6_pic", name)),
+                        egui::UiBuilder::new()
+                            .max_rect(Rect::from_min_size(
+                                egui::Pos2::ZERO,
+                                egui::vec2(w as f32, h as f32),
+                            ))
+                            .layer_id(egui::LayerId::background()),
+                    );
+                    let _ = harness.editor.show(&mut root);
+                },
+            )
+            .expect("render f6 screenshot");
+            let path = out_dir.join(format!("{name}.png"));
+            std::fs::write(&path, encode_png(&img).expect("encode png")).expect("write png");
+        };
+
+    // Main window 1440x900: en light & dark, hi, ja, ar, de.
+    for (locale, theme, suffix) in [
+        ("en", ThemeMode::Light, "en_light"),
+        ("en", ThemeMode::Dark, "en_dark"),
+        ("hi", ThemeMode::Light, "hi"),
+        ("ja", ThemeMode::Light, "ja"),
+        ("ar", ThemeMode::Light, "ar"),
+        ("de", ThemeMode::Light, "de"),
+    ] {
+        let mut h = make_harness(locale, 1440.0, 900.0, theme);
+        dock::reveal(&mut h.editor, Panel::Triggers);
+        save(
+            &format!("main_{suffix}_1440x900"),
+            locale,
+            1440,
+            900,
+            theme,
+            &mut h,
+        );
+    }
+
+    // Laptop size 1100x700 (hi, de).
+    for locale in ["hi", "de"] {
+        let mut h = make_harness(locale, 1100.0, 700.0, ThemeMode::Light);
+        dock::reveal(&mut h.editor, Panel::Triggers);
+        save(
+            &format!("main_{locale}_1100x700"),
+            locale,
+            1100,
+            700,
+            ThemeMode::Light,
+            &mut h,
+        );
+    }
+
+    // Variables panel (ar, ur, en, de).
+    for locale in ["ar", "ur", "en", "de"] {
+        let mut h = make_harness(locale, 1440.0, 900.0, ThemeMode::Light);
+        dock::reveal(&mut h.editor, Panel::Variables);
+        save(
+            &format!("variables_{locale}"),
+            locale,
+            1440,
+            900,
+            ThemeMode::Light,
+            &mut h,
+        );
+    }
+
+    // Preferences ja light + en dark (direct comparison against f4/f5).
+    {
+        let mut h = make_harness("ja", 1440.0, 900.0, ThemeMode::Light);
+        h.editor.open_preferences();
+        save("preferences_ja", "ja", 1440, 900, ThemeMode::Light, &mut h);
+    }
+    {
+        let mut h = make_harness("en", 1440.0, 900.0, ThemeMode::Dark);
+        h.editor.open_preferences();
+        save(
+            "preferences_en_dark",
+            "en",
+            1440,
+            900,
+            ThemeMode::Dark,
+            &mut h,
+        );
+    }
+
+    // Trigger editor (ar, de, hi).
+    for locale in ["ar", "de", "hi"] {
+        let mut h = make_harness(locale, 1440.0, 900.0, ThemeMode::Light);
+        dock::reveal(&mut h.editor, Panel::Triggers);
+        let _ = crate::snapshot::open_window(&mut h.editor, "trigger-editor");
+        save(
+            &format!("trigger_editor_{locale}"),
+            locale,
+            1440,
+            900,
+            ThemeMode::Light,
+            &mut h,
+        );
+    }
+
+    // All dialogs in en light.
+    for spec in crate::snapshot::WINDOWS {
+        let mut h = make_harness("en", 1440.0, 900.0, ThemeMode::Light);
+        (spec.open)(&mut h.editor);
+        save(
+            &format!("dialog_{}", spec.name),
+            "en",
+            1440,
+            900,
+            ThemeMode::Light,
+            &mut h,
+        );
+    }
+
+    i18n::set_current(i18n::Lang::EN);
+}

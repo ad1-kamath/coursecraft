@@ -906,12 +906,6 @@ fn paint_picture(
     );
 }
 
-/// Outline fields, ticks and radios, which have the dialog's own fill in the light look.
-fn outline_fields(ui: &mut Ui) {
-    let p = palette(ui.ctx());
-    ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::new(1.0, p.border_strong);
-}
-
 /// Background, text and accents of a colour set, as small blocks.
 fn swatches(ui: &mut Ui, colors: &PackColors) {
     let p = palette(ui.ctx());
@@ -1273,7 +1267,6 @@ fn design_grid(ui: &mut Ui, dialog: &mut PackDialog) {
 }
 
 fn choices(ui: &mut Ui, dialog: &mut PackDialog) {
-    outline_fields(ui);
     let p = palette(ui.ctx());
     let pack = Arc::clone(&dialog.loaded.pack);
     let variants = &pack.description.variants;
@@ -1826,7 +1819,6 @@ fn show_save_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.x = coursecraft_render::SPACE_SM;
                         ui.set_width(column);
-                        outline_fields(ui);
                         for (label, text, limit, rows) in [
                             (tl!("Name"), &mut save.name, 80, 1),
                             (tl!("Author"), &mut save.author, 120, 1),
@@ -1848,7 +1840,6 @@ fn show_save_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.x = coursecraft_render::SPACE_SM;
                         ui.set_width(column);
-                        outline_fields(ui);
                         if library && let Some(entry) = &existing {
                             heading(
                                 ui,
@@ -2074,7 +2065,6 @@ fn manager_row(
                     let mut name = name.clone();
                     let mut done = None;
                     ui.horizontal(|ui| {
-                        outline_fields(ui);
                         let field = ui.add(
                             egui::TextEdit::singleline(&mut name)
                                 .char_limit(80)
