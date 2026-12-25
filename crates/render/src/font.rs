@@ -329,8 +329,8 @@ fn be_u32(bytes: &[u8], at: usize) -> Option<u32> {
         .map(u32::from_be_bytes)
 }
 
-/// The `(offset, length)` of table `tag` in an SFNT face, if present and in range.
-fn sfnt_table(bytes: &[u8], tag: &[u8; 4]) -> Option<(usize, usize)> {
+/// The `(entry_offset, offset, length)` of table `tag` in an SFNT face, if present and in range.
+pub(crate) fn sfnt_table_entry(bytes: &[u8], tag: &[u8; 4]) -> Option<(usize, usize, usize)> {
     let count = usize::from(be_u16(bytes, 4)?);
     for i in 0..count {
         let entry = 12usize.checked_add(i.checked_mul(16)?)?;
@@ -340,12 +340,17 @@ fn sfnt_table(bytes: &[u8], tag: &[u8; 4]) -> Option<(usize, usize)> {
             // The table must lie inside the file.
             let end = offset.checked_add(length)?;
             if end <= bytes.len() {
-                return Some((offset, length));
+                return Some((entry, offset, length));
             }
             return None;
         }
     }
     None
+}
+
+/// The `(offset, length)` of table `tag` in an SFNT face, if present and in range.
+fn sfnt_table(bytes: &[u8], tag: &[u8; 4]) -> Option<(usize, usize)> {
+    sfnt_table_entry(bytes, tag).map(|(_, off, len)| (off, len))
 }
 
 /// Glyph offsets from a face's `loca` table (`head` says short or long).
@@ -604,6 +609,316 @@ static INTER_BOLD_VISIBLE_NOTDEF: std::sync::OnceLock<Vec<u8>> = std::sync::Once
 static INTER_ITALIC_VISIBLE_NOTDEF: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
 static INTER_BOLD_ITALIC_VISIBLE_NOTDEF: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
 
+pub(crate) struct Bng2VatuPatch {
+    pub(crate) gsub_dir_entry: usize,
+    pub(crate) gsub_off: usize,
+    pub(crate) gsub_len: usize,
+    pub(crate) lookup_count_off: usize,
+}
+
+pub(crate) fn sfnt_checksum(data: &[u8]) -> u32 {
+    let mut sum = 0u32;
+    let (chunks, rem) = data.as_chunks::<4>();
+    for &chunk in chunks {
+        sum = sum.wrapping_add(u32::from_be_bytes(chunk));
+    }
+    if !rem.is_empty() {
+        let mut padded = [0u8; 4];
+        for (dst, &src) in padded.iter_mut().zip(rem.iter()) {
+            *dst = src;
+        }
+        sum = sum.wrapping_add(u32::from_be_bytes(padded));
+    }
+    sum
+}
+
+struct ScriptFeatureRefs {
+    bng2_features: Vec<usize>,
+    other_script_features: Vec<bool>,
+    required_features: Vec<bool>,
+}
+
+fn record_lang_sys_features(
+    ls: &[u8],
+    is_bng2: bool,
+    feature_count: usize,
+    refs: &mut ScriptFeatureRefs,
+) -> Option<()> {
+    let req_idx = be_u16(ls, 2)?;
+    let f_count = usize::from(be_u16(ls, 4)?);
+    if 6usize.checked_add(f_count.checked_mul(2)?)? > ls.len() {
+        return None;
+    }
+    if req_idx != 0xFFFF {
+        let r = usize::from(req_idx);
+        *refs.required_features.get_mut(r)? = true;
+        if is_bng2 {
+            refs.bng2_features.push(r);
+        } else {
+            *refs.other_script_features.get_mut(r)? = true;
+        }
+    }
+    for j in 0..f_count {
+        let fidx = usize::from(be_u16(ls, 6usize.checked_add(j.checked_mul(2)?)?)?);
+        if fidx >= feature_count {
+            return None;
+        }
+        if is_bng2 {
+            refs.bng2_features.push(fidx);
+        } else {
+            *refs.other_script_features.get_mut(fidx)? = true;
+        }
+    }
+    Some(())
+}
+
+fn collect_script_feature_refs(sl: &[u8], feature_count: usize) -> Option<ScriptFeatureRefs> {
+    let script_count = usize::from(be_u16(sl, 0)?);
+    if 2usize.checked_add(script_count.checked_mul(6)?)? > sl.len() {
+        return None;
+    }
+    let mut found_bng2 = false;
+    let mut refs = ScriptFeatureRefs {
+        bng2_features: Vec::new(),
+        other_script_features: vec![false; feature_count],
+        required_features: vec![false; feature_count],
+    };
+    for i in 0..script_count {
+        let rec = 2usize.checked_add(i.checked_mul(6)?)?;
+        let is_bng2 = sl.get(rec..rec.checked_add(4)?)? == b"bng2";
+        found_bng2 |= is_bng2;
+        let s_tbl = sl.get(usize::from(be_u16(sl, rec.checked_add(4)?)?)..)?;
+        let default_ls_off = usize::from(be_u16(s_tbl, 0)?);
+        let ls_count = usize::from(be_u16(s_tbl, 2)?);
+        if 4usize.checked_add(ls_count.checked_mul(6)?)? > s_tbl.len() {
+            return None;
+        }
+        if default_ls_off != 0 {
+            record_lang_sys_features(
+                s_tbl.get(default_ls_off..)?,
+                is_bng2,
+                feature_count,
+                &mut refs,
+            )?;
+        }
+        for k in 0..ls_count {
+            let ls_rec = 4usize.checked_add(k.checked_mul(6)?)?;
+            let ls_off = usize::from(be_u16(s_tbl, ls_rec.checked_add(4)?)?);
+            record_lang_sys_features(s_tbl.get(ls_off..)?, is_bng2, feature_count, &mut refs)?;
+        }
+    }
+    if !found_bng2 {
+        return None;
+    }
+    refs.bng2_features.sort_unstable();
+    refs.bng2_features.dedup();
+    Some(refs)
+}
+
+fn find_unshared_vatu_count_offset(
+    fl: &[u8],
+    feature_count: usize,
+    feature_records_end: usize,
+    refs: &ScriptFeatureRefs,
+) -> Option<usize> {
+    let mut target_fidx: Option<usize> = None;
+    for &fidx in &refs.bng2_features {
+        let rec = 2usize.checked_add(fidx.checked_mul(6)?)?;
+        if fl.get(rec..rec.checked_add(4)?)? == b"vatu" {
+            if target_fidx.is_some() {
+                // More than one bng2 vatu feature record is unexpected.
+                return None;
+            }
+            target_fidx = Some(fidx);
+        }
+    }
+    let target_fidx = target_fidx?;
+    if refs.other_script_features.get(target_fidx) != Some(&false)
+        || refs.required_features.get(target_fidx) != Some(&false)
+    {
+        return None;
+    }
+
+    let target_rec = 2usize.checked_add(target_fidx.checked_mul(6)?)?;
+    let target_feat_off = usize::from(be_u16(fl, target_rec.checked_add(4)?)?);
+    if target_feat_off < feature_records_end {
+        return None;
+    }
+    let target_tbl = fl.get(target_feat_off..)?;
+    if target_tbl.len() < 4 {
+        return None;
+    }
+    let lookup_count = usize::from(be_u16(target_tbl, 2)?);
+    if lookup_count == 0 || 4usize.checked_add(lookup_count.checked_mul(2)?)? > target_tbl.len() {
+        return None;
+    }
+    let target_count_start = target_feat_off.checked_add(2)?;
+    let target_count_end = target_count_start.checked_add(2)?;
+
+    // Reject if any other FeatureRecord shares or overlaps the bytes we zero.
+    for j in 0..feature_count {
+        if j == target_fidx {
+            continue;
+        }
+        let rec = 2usize.checked_add(j.checked_mul(6)?)?;
+        let other_off = usize::from(be_u16(fl, rec.checked_add(4)?)?);
+        let other_tbl = fl.get(other_off..)?;
+        if other_tbl.len() < 4 {
+            return None;
+        }
+        let other_count = usize::from(be_u16(other_tbl, 2)?);
+        let other_end = other_off.checked_add(4usize.checked_add(other_count.checked_mul(2)?)?)?;
+        if other_end > fl.len() {
+            return None;
+        }
+        if other_off == target_feat_off
+            || (other_off < target_count_end && target_count_start < other_end)
+        {
+            return None;
+        }
+    }
+    Some(target_count_start)
+}
+
+/// Locate the `lookupIndexCount` field of a unique, unshared `bng2` `vatu`
+/// feature in a single-font SFNT `GSUB` table. Returns `None` if anything is
+/// absent, shared, overlapping, already zero, or malformed.
+pub(crate) fn find_bng2_vatu_patch(bytes: &[u8]) -> Option<Bng2VatuPatch> {
+    let sfnt_tag = bytes.get(..4)?;
+    if !matches!(sfnt_tag, b"\x00\x01\x00\x00" | b"OTTO" | b"true" | b"typ1") {
+        return None;
+    }
+    let (gsub_dir_entry, gsub_off, gsub_len) = sfnt_table_entry(bytes, b"GSUB")?;
+    if gsub_dir_entry.checked_add(16)? > bytes.len() {
+        return None;
+    }
+    let gsub_end = gsub_off.checked_add(gsub_len)?;
+    let gsub = bytes.get(gsub_off..gsub_end)?;
+    let major = be_u16(gsub, 0)?;
+    let minor = be_u16(gsub, 2)?;
+    let valid_version =
+        major == 1 && (minor == 0 || (minor == 1 && gsub.len() >= 14 && be_u32(gsub, 10)? == 0));
+    if !valid_version {
+        return None;
+    }
+
+    let script_list_off = usize::from(be_u16(gsub, 4)?);
+    let feature_list_off = usize::from(be_u16(gsub, 6)?);
+    let sl = gsub.get(script_list_off..)?;
+    let fl = gsub.get(feature_list_off..)?;
+
+    let feature_count = usize::from(be_u16(fl, 0)?);
+    let feature_records_end = 2usize.checked_add(feature_count.checked_mul(6)?)?;
+    if feature_records_end > fl.len() {
+        return None;
+    }
+
+    let refs = collect_script_feature_refs(sl, feature_count)?;
+    let target_count_start =
+        find_unshared_vatu_count_offset(fl, feature_count, feature_records_end, &refs)?;
+
+    let lookup_count_off = gsub_off
+        .checked_add(feature_list_off)?
+        .checked_add(target_count_start)?;
+    if lookup_count_off.checked_add(2)? > gsub_end {
+        return None;
+    }
+
+    Some(Bng2VatuPatch {
+        gsub_dir_entry,
+        gsub_off,
+        gsub_len,
+        lookup_count_off,
+    })
+}
+
+/// Return a copy of `bytes` whose `GSUB` `bng2` `vatu` feature has its
+/// `lookupIndexCount` set to `0`, keeping the original file length and
+/// updating table checksums.
+///
+/// Workaround for a shaping fault in `harfrust 0.12.0` (used by `epaint
+/// 0.37.0`): for Indic new-spec script `bng2`, `zero_context` evaluates to
+/// `false`, so contextual `vatu` `would_substitute` checks ignore backtrack
+/// context and falsely treat `র`/`ব` as below-base consonants. In the
+/// bundled Google Sans font this prevents `প্র`, `গ্র`, `ম্ব`, `ড্র`, `স্ব`,
+/// and similar Bengali clusters from joining.
+///
+/// Applied only to the interface fallback font (never to course fonts,
+/// installed fonts, or published packages). Remove this workaround once a
+/// fixed `harfrust` release ships and test
+/// `m111_s1d_harfrust_workaround_still_needed` fails telling you to remove it.
+///
+/// Every offset and length is bounds-checked; anything unexpected (no `GSUB`,
+/// no `bng2`, no `vatu`, a feature record or table shared with another script
+/// or feature, or malformed offsets) returns `bytes` unchanged.
+fn aligned_be_u32(bytes: &[u8], word_off: usize) -> u32 {
+    let mut buf = [0u8; 4];
+    for (i, dst) in buf.iter_mut().enumerate() {
+        if let Some(&b) = bytes.get(word_off.saturating_add(i)) {
+            *dst = b;
+        }
+    }
+    u32::from_be_bytes(buf)
+}
+
+fn apply_bng2_vatu_patch(bytes: &[u8], patch: &Bng2VatuPatch) -> Vec<u8> {
+    let mut out = bytes.to_vec();
+    let lc_start = patch.lookup_count_off;
+    let lc_end = lc_start.saturating_add(2);
+    // Track 4-byte-aligned words touched so head.checkSumAdjustment updates in O(1).
+    let w0 = lc_start & !3;
+    let w1 = lc_end.saturating_sub(1) & !3;
+    let mut old_sum = aligned_be_u32(&out, w0);
+    if w1 != w0 {
+        old_sum = old_sum.wrapping_add(aligned_be_u32(&out, w1));
+    }
+    let dir_csum_off = patch.gsub_dir_entry.saturating_add(4);
+    let old_dir_csum = be_u32(&out, dir_csum_off).unwrap_or(0);
+    old_sum = old_sum.wrapping_add(old_dir_csum);
+
+    if let Some(slot) = out.get_mut(lc_start..lc_end) {
+        slot.fill(0);
+    } else {
+        return bytes.to_vec();
+    }
+
+    let mut new_sum = aligned_be_u32(&out, w0);
+    if w1 != w0 {
+        new_sum = new_sum.wrapping_add(aligned_be_u32(&out, w1));
+    }
+    let mut new_dir_csum = old_dir_csum;
+    if let Some(gsub_end) = patch.gsub_off.checked_add(patch.gsub_len)
+        && let Some(gsub) = out.get(patch.gsub_off..gsub_end)
+    {
+        new_dir_csum = sfnt_checksum(gsub);
+        if let Some(csum_slot) = out.get_mut(dir_csum_off..dir_csum_off.saturating_add(4)) {
+            csum_slot.copy_from_slice(&new_dir_csum.to_be_bytes());
+        }
+    }
+    new_sum = new_sum.wrapping_add(new_dir_csum);
+
+    if let Some((_, head_off, head_len)) = sfnt_table_entry(&out, b"head")
+        && head_len >= 12
+        && let Some(adj_start) = head_off.checked_add(8)
+        && let Some(adj_end) = adj_start.checked_add(4)
+        && !(adj_start < lc_end && lc_start < adj_end)
+        && let Some(old_adj) = be_u32(&out, adj_start)
+        && let Some(slot) = out.get_mut(adj_start..adj_end)
+    {
+        let new_adj = old_adj.wrapping_add(old_sum).wrapping_sub(new_sum);
+        slot.copy_from_slice(&new_adj.to_be_bytes());
+    }
+    out
+}
+
+#[must_use]
+pub fn without_bng2_vatu(bytes: &[u8]) -> Vec<u8> {
+    let Some(patch) = find_bng2_vatu_patch(bytes) else {
+        return bytes.to_vec();
+    };
+    apply_bng2_vatu_patch(bytes, &patch)
+}
+
 #[cfg(all(feature = "ui-fonts", not(target_arch = "wasm32")))]
 const GOOGLE_SANS: &[u8] = include_bytes!("../fonts/GoogleSans.ttf");
 
@@ -797,15 +1112,39 @@ fn ui_fallback_font_data(blob: &egui::epaint::text::Blob, weight: f32) -> FontDa
     FontData::from_blob(Arc::clone(blob), 0).tweak(tweak)
 }
 
-fn bundled_ui_fallback_blob() -> Option<egui::epaint::text::Blob> {
+pub(crate) fn bundled_ui_fallback_blob() -> Option<egui::epaint::text::Blob> {
     #[cfg(all(feature = "ui-fonts", not(target_arch = "wasm32")))]
     {
-        Some(Arc::new(GOOGLE_SANS))
+        static PATCHED: std::sync::OnceLock<egui::epaint::text::Blob> = std::sync::OnceLock::new();
+        Some(Arc::clone(
+            PATCHED.get_or_init(|| Arc::new(without_bng2_vatu(GOOGLE_SANS))),
+        ))
     }
     #[cfg(not(all(feature = "ui-fonts", not(target_arch = "wasm32"))))]
     {
         None
     }
+}
+
+pub(crate) fn runtime_ui_fallback_blob(bytes: Arc<[u8]>) -> egui::epaint::text::Blob {
+    static CACHE: std::sync::Mutex<Option<(std::sync::Weak<[u8]>, egui::epaint::text::Blob)>> =
+        std::sync::Mutex::new(None);
+    let weak = Arc::downgrade(&bytes);
+    if let Ok(guard) = CACHE.lock()
+        && let Some((ref cached_weak, ref blob)) = *guard
+        && std::sync::Weak::ptr_eq(cached_weak, &weak)
+    {
+        return Arc::clone(blob);
+    }
+    let blob: egui::epaint::text::Blob = if let Some(patch) = find_bng2_vatu_patch(&bytes) {
+        Arc::new(apply_bng2_vatu_patch(&bytes, &patch))
+    } else {
+        Arc::new(SharedFontBytes(bytes))
+    };
+    if let Ok(mut guard) = CACHE.lock() {
+        *guard = Some((weak, Arc::clone(&blob)));
+    }
+    blob
 }
 
 fn insert_ui_fallbacks_into_chain(
@@ -926,7 +1265,7 @@ pub fn install_ui_fallback_font(ctx: &egui::Context, bytes: Arc<[u8]>) -> bool {
         return false;
     }
     install_fonts(ctx);
-    let blob: egui::epaint::text::Blob = Arc::new(bytes.to_vec());
+    let blob = runtime_ui_fallback_blob(bytes);
     ctx.data_mut(|data| data.insert_temp(egui::Id::unique(UI_FALLBACK_FONT_ID), Arc::clone(&blob)));
     let Some(defs) = pending_defs_for_pass(ctx).or_else(|| active_font_defs(ctx)) else {
         return false;

@@ -108,6 +108,8 @@ mod m111_s1_tests;
 #[cfg(test)]
 mod m111_s1b_tests;
 #[cfg(test)]
+mod m111_s1d_tests;
+#[cfg(test)]
 mod m29_state_extras_tests;
 #[cfg(test)]
 mod m29_state_resolver_tests;
@@ -268,7 +270,7 @@ pub use font::{
     slide_font, slide_font_named, slide_font_styled, slide_font_weighted,
     slide_font_weighted_loaded, system_face_family, system_weight_family,
     ui_fallback_font_installed, undrawable_chars, undrawable_chars_for_ctx,
-    undrawable_chars_with_provider,
+    undrawable_chars_with_provider, without_bng2_vatu,
 };
 pub use frame_layout::{
     FrameMetrics, MIN_CONTENT_FRACTION, frame_content_rect, frame_metrics, frame_outer_for_content,
