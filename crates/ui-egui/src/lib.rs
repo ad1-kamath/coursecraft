@@ -136,6 +136,7 @@ pub mod captions_editor;
 pub mod focus_order;
 pub mod menu;
 mod new_slide_menu;
+pub mod object_names;
 pub mod outline;
 pub mod preferences;
 pub mod preview;
@@ -191,6 +192,7 @@ pub mod tracking_ui;
 pub mod transcription;
 pub mod translate_ai;
 pub mod translation;
+mod trigger_pickers;
 pub mod triggers;
 pub(crate) mod triggers_inline;
 pub mod variables;
@@ -6283,6 +6285,7 @@ impl Editor {
 
         // Trigger Editor dialog window
         triggers::show_trigger_editor_window(self, ui.ctx());
+        variables::show_variables_window(self, ui.ctx());
 
         // Layer Settings dialog window
         layers::show_layer_settings_window(self, ui.ctx());
@@ -7117,3 +7120,6 @@ fn log_failed_for_test(id: &str, params: &Json, msg: &str) {
         }
     }
 }
+
+#[cfg(test)]
+mod ui_polish_triggers_tests;

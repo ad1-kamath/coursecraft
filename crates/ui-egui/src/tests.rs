@@ -4457,7 +4457,6 @@ fn condition_all_group_roundtrips_and_convert_wraps() {
     use coursecraft_course::{CmpOp, Condition, MAX_CONDITION_DEPTH, Value};
 
     let course = Course::from_json(COURSE_JSON).expect("valid course");
-    let slide = course.slide("s-tabs").expect("slide").clone();
 
     let cond = Condition::All(vec![
         Condition::Compare {
@@ -4481,17 +4480,17 @@ fn condition_all_group_roundtrips_and_convert_wraps() {
         state: "visited".to_owned(),
         is: false,
     });
-    let all = leaf.convert_to(ConditionKind::All, &slide, &course);
+    let all = leaf.convert_to(ConditionKind::All, &course);
     assert_eq!(all, ConditionNode::All(vec![leaf.clone()]));
-    let any = node.convert_to(ConditionKind::Any, &slide, &course);
+    let any = node.convert_to(ConditionKind::Any, &course);
     let Condition::All(children) = cond.clone() else {
         panic!("cond is an All");
     };
     assert_eq!(any.to_condition().expect("valid"), Condition::Any(children));
-    let not = leaf.convert_to(ConditionKind::Not, &slide, &course);
+    let not = leaf.convert_to(ConditionKind::Not, &course);
     assert_eq!(not, ConditionNode::Not(Box::new(leaf.clone())));
     // Same-kind conversion is the identity.
-    assert_eq!(node.convert_to(ConditionKind::All, &slide, &course), node);
+    assert_eq!(node.convert_to(ConditionKind::All, &course), node);
     // Wrapping repeatedly never silently exceeds the depth limit in the UI: depth is tracked.
     let mut deep = leaf;
     for _ in 0..MAX_CONDITION_DEPTH {
@@ -4600,7 +4599,7 @@ fn triggers_tab_header_uses_layer_name() {
     harness.editor.ui.bottom_tab = BottomTab::Triggers;
     harness.idle_frame();
     harness.idle_frame();
-    assert!(harness.find_text("Triggers on layer Slips").is_some());
+    assert!(harness.find_text("On layer Slips").is_some());
 }
 
 #[test]
@@ -5244,7 +5243,9 @@ fn trigger_form_offers_and_round_trips_background_audio() {
     }
     harness.idle_frame();
     harness.idle_frame();
-    let combo = harness.find_text_last("tab1").expect("media combo");
+    let slide = harness.editor.session.course.slide("s-tabs");
+    let tab1 = crate::triggers::object_label(slide.expect("s-tabs"), "tab1");
+    let combo = harness.find_text_last(&tab1).expect("media combo");
     harness.click_at(combo);
     harness.idle_frame();
     let background = harness
@@ -5284,7 +5285,7 @@ fn trigger_form_offers_and_round_trips_background_audio() {
     }
     harness.idle_frame();
     harness.idle_frame();
-    let combo = harness.find_text_last("tab1").expect("media ends combo");
+    let combo = harness.find_text_last(&tab1).expect("media ends combo");
     harness.click_at(combo);
     harness.idle_frame();
     let background = harness
@@ -7109,6 +7110,7 @@ fn trigger_form_run_javascript_shows_a_code_box_and_builds_the_action() {
     open_trigger_form(&mut harness, false);
     {
         let form = harness.editor.ui.trigger_form.as_mut().expect("form");
+        form.event_object = "btn-start".into();
         form.action_tag = ActionTag::RunJavaScript;
         form.javascript_code = "CourseCraft.setVar('tabs_seen', 3);".to_owned();
     }
@@ -7184,6 +7186,7 @@ fn trigger_form_lightbox_actions_round_trip() {
     open_trigger_form(&mut harness, false);
     {
         let form = harness.editor.ui.trigger_form.as_mut().expect("form");
+        form.event_object = "btn-start".into();
         form.action_tag = ActionTag::LightboxSlide;
         form.lightbox_slide_id = "s-quiz".into();
     }
@@ -7245,6 +7248,7 @@ fn trigger_form_round_trips_the_quiz_actions() {
         (ActionTag::ExitReview, Action::ExitReview),
     ] {
         let mut form = TriggerFormState::new_for_owner(slide, None, &course);
+        form.event_object = "btn-start".into();
         form.action_tag = tag;
         let trigger = form
             .build_trigger(&course)
@@ -7262,6 +7266,7 @@ fn trigger_form_round_trips_print_slide() {
     let course = Course::from_json(COURSE_JSON).expect("valid course");
     let slide = course.slide("s-intro").expect("slide");
     let mut form = TriggerFormState::new_for_owner(slide, None, &course);
+    form.event_object = "btn-start".into();
     form.action_tag = ActionTag::PrintSlide;
     let trigger = form
         .build_trigger(&course)
@@ -12168,7 +12173,6 @@ fn timeline_row_menu_shows_every_item_and_disables_forward_at_the_front() {
         "Duplicate",
         "Delete",
         "Group",
-        "Ungroup",
         "Order",
         "Align",
         "Select all",
@@ -13954,6 +13958,9 @@ fn ungroup_is_disabled_for_an_ungrouped_object_in_the_canvas_menu() {
     .expect("lone screen rect");
     let revision = harness.editor.session.revision;
     harness.right_click_at(lone.center());
+    harness.idle_frame();
+    let group = harness.find_text_last("Group").expect("Group submenu");
+    harness.click_at(group);
     harness.idle_frame();
     let ungroup = harness.find_text("Ungroup").expect("Ungroup menu item");
     harness.click_at(ungroup);
@@ -20435,7 +20442,7 @@ fn trigger_copy_then_paste_adds_it_to_another_owner_and_skips_misfits() {
         .triggers
         .len();
     let undo = h.editor.session.undo_len();
-    let paste = h.find_text("Paste triggers").expect("Paste triggers");
+    let paste = h.find_text("Paste").expect("Paste");
     h.click_at(paste);
     h.idle_frame();
     let slide = h.editor.session.course.slide("s-tabs").unwrap();
@@ -23099,7 +23106,7 @@ fn gb_13_interactive_group_authoring_ui_end_to_end() {
         group_id,
         "default event target should be the interactive group id"
     );
-    let ok_pos = h.find_text("OK").expect("Trigger Editor OK button");
+    let ok_pos = h.find_text("Add").expect("Trigger Editor Add button");
     h.click_at(ok_pos);
     h.idle_frame();
     h.idle_frame();
@@ -24100,6 +24107,7 @@ fn m92b_t2_trigger_editor_move_to_start_round_trip_and_summary() {
 
     let slide = course.slide("s-intro").expect("s-intro");
     let mut form = TriggerFormState::new_for_owner(slide, None, &course);
+    form.event_object = "btn-start".to_owned();
     form.action_tag = ActionTag::MoveToStart;
     form.move_to_start_object = "box-1".to_owned();
     form.move_to_start_duration_ms = 0;
@@ -24157,7 +24165,7 @@ fn m92b_t2_trigger_editor_move_to_start_reachable_at_laptop_sizes() {
             "layout findings at {size:?}: {:?}",
             report.findings
         );
-        for label in ["Object", "Duration", "Easing", "OK"] {
+        for label in ["Object", "Duration", "Easing", "Add"] {
             assert!(
                 h.find_text(label).is_some(),
                 "{label} must be reachable at {size:?}"

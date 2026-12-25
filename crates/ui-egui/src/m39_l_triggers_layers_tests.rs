@@ -83,7 +83,7 @@ fn rows_of_the_selected_object_are_highlighted_and_others_are_not() {
 #[test]
 fn group_by_object_highlights_the_selected_group_header() {
     let mut h = harness();
-    h.editor.ui.triggers.group_by_object = true;
+    h.editor.ui.triggers.grouping = crate::triggers::TriggerGrouping::Object;
     h.editor.selection.object = Some("b".into());
     h.idle_frame();
     h.idle_frame();
