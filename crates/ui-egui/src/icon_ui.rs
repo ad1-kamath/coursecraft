@@ -8,11 +8,12 @@
 use coursecraft_course::{
     Color, ICON_MAX_PADDING, IconBackgroundShape, IconStyle, Object, ObjectKind, Outline,
 };
+use coursecraft_render::Icon;
 use coursecraft_render::compose::ResolvedIcon;
 use egui::{Id, Rect, RichText, Sense, Ui, Vec2};
 use serde_json::{Value as Json, json};
 
-use crate::dialog::Dialog;
+use crate::dialog::{Action, Actions, Category, Dialog, Form};
 
 /// Most tiles the picker draws at once; a search narrows the rest.
 pub const MAX_TILES: usize = 300;
@@ -94,6 +95,25 @@ fn category_label(category: &str) -> String {
     match chars.next() {
         Some(first) => first.to_uppercase().chain(chars).collect(),
         None => String::new(),
+    }
+}
+
+/// The picture beside an icon category's name.
+fn category_icon(category: Option<&str>) -> Icon {
+    match category {
+        None => Icon::SquaresFour,
+        Some("av") => Icon::PlayCircle,
+        Some("navigation" | "arrows" | "maps") => Icon::ArrowRight,
+        Some("communication" | "social") => Icon::Article,
+        Some("education" | "learning") => Icon::GraduationCap,
+        Some("file" | "files" | "content" | "editor") => Icon::Notepad,
+        Some("alert" | "notification" | "status") => Icon::Warning,
+        Some("device" | "devices" | "hardware") => Icon::Monitor,
+        Some("image" | "photo") => Icon::Image,
+        Some("home" | "places") => Icon::House,
+        Some("action" | "actions") => Icon::CursorClick,
+        Some("toggle" | "controls") => Icon::SlidersHorizontal,
+        Some(_) => Icon::Shapes,
     }
 }
 
@@ -241,131 +261,135 @@ pub fn show_icon_window(editor: &mut crate::Editor, ctx: &egui::Context) {
         .id(Id::unique("insert_icon_window"))
         .pinned_top()
         .open(&mut open)
-        .width(520.0)
+        .width(crate::dialog::DIALOG_LARGE)
+        .height(crate::dialog::DIALOG_LARGE_HEIGHT)
         .show_with_footer(ctx, |dialog| {
             let state = &mut editor.ui.insert_text.icon;
-            dialog.body(|ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut state.query)
-                        .id_salt("insert_icon_search")
-                        .hint_text(tl!("Search icons by name"))
-                        .desired_width(ui.available_width()),
-                );
-                ui.horizontal_wrapped(|ui| {
-                    ui.selectable_value(&mut state.category, None, tl!("All"));
-                    for category in coursecraft_icons::categories() {
-                        ui.selectable_value(
-                            &mut state.category,
-                            Some(*category),
-                            tl!(&category_label(category)),
-                        );
-                    }
-                });
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(tl!("Style")).small().weak());
-                    for style in IconStyle::ALL {
-                        ui.selectable_value(&mut state.style, style, tl!(style_label(style)));
-                    }
-                });
-                ui.separator();
-                let hits = coursecraft_icons::search(&state.query, state.category);
-                if hits.is_empty() {
-                    ui.label(tl!("No icon matches the search."));
-                }
-                let color = ui.visuals().text_color();
-                let accent = coursecraft_render::palette(ui.ctx()).accent;
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = Vec2::splat(2.0);
-                    for icon in hits.iter().take(MAX_TILES) {
-                        let Some((_, glyph)) = icon.glyph_or_fallback(library_style(state.style))
-                        else {
-                            continue;
-                        };
-                        let (rect, response) =
-                            ui.allocate_exact_size(Vec2::splat(TILE), Sense::click());
-                        let is_selected = state.selected == Some(icon.name);
-                        if ui.is_rect_visible(rect) {
-                            if is_selected || response.hovered() {
-                                let fill = if is_selected {
-                                    accent.gamma_multiply(0.35)
-                                } else {
-                                    ui.visuals().widgets.hovered.weak_bg_fill
-                                };
-                                ui.painter().rect_filled(rect, 4.0, fill);
-                            }
-                            paint_preview(ui, rect.shrink(8.0), glyph, color);
-                        }
-                        crate::widgets::paint_focus_ring(ui, rect, 4, &response);
-                        let icon_label = icon.label();
-                        let label = if icon_label.chars().count() < 3 {
-                            craft_i18n::fmt(
-                                crate::tl!("Icon {name}"),
-                                &[("name", icon_label.as_str())],
-                            )
-                        } else {
-                            icon_label.clone()
-                        };
-                        response.widget_info(|| {
-                            egui::WidgetInfo::selected(
-                                egui::Role::Button,
-                                true,
-                                is_selected,
-                                label.clone(),
-                            )
-                        });
-                        let response =
-                            crate::widgets::with_pointer(response, true).on_hover_text(icon_label);
-                        if response.clicked() {
-                            state.selected = Some(icon.name);
-                        }
-                        if response.double_clicked() {
-                            state.selected = Some(icon.name);
-                            pick = Some(icon.name);
-                        }
-                    }
-                });
-                if hits.len() > MAX_TILES {
-                    ui.label(
-                        RichText::new(format!("{} {} {}", MAX_TILES, tl!("of"), hits.len()))
-                            .small()
-                            .weak(),
+            let names: Vec<(Option<&'static str>, String)> =
+                std::iter::once((None, tl!("All icons").to_owned()))
+                    .chain(
+                        coursecraft_icons::categories()
+                            .iter()
+                            .map(|c| (Some(*c), tl!(&category_label(c)).to_owned())),
                     )
-                    .on_hover_text(tl!("Search to narrow the icons shown."));
-                }
+                    .collect();
+            let categories: Vec<Category<'_, Option<&'static str>>> = names
+                .iter()
+                .map(|(key, label)| Category::new(*key, category_icon(*key), label))
+                .collect();
+            let mut chosen = state.category;
+            dialog.categories(&mut chosen, &categories, |dialog, category| {
+                dialog.body(|ui| {
+                    state.category = category;
+                    ui.add(
+                        egui::TextEdit::singleline(&mut state.query)
+                            .id_salt("insert_icon_search")
+                            .hint_text(tl!("Search icons by name"))
+                            .desired_width(ui.available_width()),
+                    );
+                    let form = Form::new(ui, &[tl!("Style")]);
+                    form.row(ui, tl!("Style"), |ui, _| {
+                        for style in IconStyle::ALL {
+                            ui.selectable_value(&mut state.style, style, tl!(style_label(style)));
+                        }
+                    });
+                    let hits = coursecraft_icons::search(&state.query, state.category);
+                    if hits.is_empty() {
+                        ui.label(tl!("No icon matches the search."));
+                    }
+                    let color = ui.visuals().text_color();
+                    let accent = coursecraft_render::palette(ui.ctx()).accent;
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = Vec2::splat(2.0);
+                        for icon in hits.iter().take(MAX_TILES) {
+                            let Some((_, glyph)) =
+                                icon.glyph_or_fallback(library_style(state.style))
+                            else {
+                                continue;
+                            };
+                            let (rect, response) =
+                                ui.allocate_exact_size(Vec2::splat(TILE), Sense::click());
+                            let is_selected = state.selected == Some(icon.name);
+                            if ui.is_rect_visible(rect) {
+                                if is_selected || response.hovered() {
+                                    let fill = if is_selected {
+                                        accent.gamma_multiply(0.35)
+                                    } else {
+                                        ui.visuals().widgets.hovered.weak_bg_fill
+                                    };
+                                    ui.painter().rect_filled(rect, 4.0, fill);
+                                }
+                                paint_preview(ui, rect.shrink(8.0), glyph, color);
+                            }
+                            crate::widgets::paint_focus_ring(ui, rect, 4, &response);
+                            let icon_label = icon.label();
+                            let label = if icon_label.chars().count() < 3 {
+                                craft_i18n::fmt(
+                                    crate::tl!("Icon {name}"),
+                                    &[("name", icon_label.as_str())],
+                                )
+                            } else {
+                                icon_label.clone()
+                            };
+                            response.widget_info(|| {
+                                egui::WidgetInfo::selected(
+                                    egui::Role::Button,
+                                    true,
+                                    is_selected,
+                                    label.clone(),
+                                )
+                            });
+                            let response = crate::widgets::with_pointer(response, true)
+                                .on_hover_text(icon_label);
+                            if response.clicked() {
+                                state.selected = Some(icon.name);
+                            }
+                            if response.double_clicked() {
+                                state.selected = Some(icon.name);
+                                pick = Some(icon.name);
+                            }
+                        }
+                    });
+                    if hits.len() > MAX_TILES {
+                        ui.label(
+                            RichText::new(format!("{} {} {}", MAX_TILES, tl!("of"), hits.len()))
+                                .small()
+                                .weak(),
+                        )
+                        .on_hover_text(tl!("Search to narrow the icons shown."));
+                    }
+                })
             });
-            dialog.footer(|ui| {
-                let state = &editor.ui.insert_text.icon;
-                ui.horizontal(|ui| {
+            let state = &editor.ui.insert_text.icon;
+            let label = if bullet_mode {
+                tl!("Use as bullet")
+            } else if replacing {
+                tl!("Change icon")
+            } else {
+                tl!("Insert")
+            };
+            let disabled_reason = avail_err
+                .map(|r| tl!(r))
+                .unwrap_or_else(|| tl!("Select an icon first"));
+            let actions = Actions::new().cancel(tl!("Close")).primary_enabled(
+                label,
+                state.selected.is_some() && can_insert,
+                disabled_reason,
+            );
+            let ((), action) = dialog.actions_with(actions, |ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
                     if let Some(name) = state.selected {
                         ui.label(RichText::new(name.replace('_', " ")).strong());
                     }
                     ui.label(RichText::new(coursecraft_icons::ATTRIBUTION).small().weak());
                 });
-                ui.horizontal(|ui| {
-                    let label = if bullet_mode {
-                        tl!("Use as bullet")
-                    } else if replacing {
-                        tl!("Change")
-                    } else {
-                        tl!("Insert")
-                    };
-                    let disabled_reason = avail_err
-                        .map(|r| tl!(r))
-                        .unwrap_or_else(|| tl!("Select an icon first"));
-                    let button = crate::primary_button_enabled(
-                        ui,
-                        label,
-                        state.selected.is_some() && can_insert,
-                        disabled_reason,
-                    );
-                    if button.clicked() {
-                        pick = pick.or(state.selected);
-                    }
-                    if ui.button(tl!("Close")).clicked() {
-                        close = true;
-                    }
-                });
             });
+            match action {
+                Some(Action::Primary) => pick = pick.or(state.selected),
+                Some(_) => close = true,
+                None => {}
+            }
         });
     editor.ui.insert_text.icon.rect = response.map(|r| r.response.rect);
     if let Some(name) = pick

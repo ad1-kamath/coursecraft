@@ -8,20 +8,19 @@
 use std::collections::BTreeSet;
 
 use coursecraft_course::{Course, ObjectKind, QuestionKind};
-use coursecraft_render::{Highlight, Palette, RADIUS_MD, SlideTransform, paint, palette};
+use coursecraft_render::{Highlight, Icon, Palette, RADIUS_MD, SlideTransform, paint, palette};
 use egui::{
     Align2, CornerRadius, FontId, Id, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind,
     TextEdit, Ui, pos2, vec2,
 };
 
-use crate::dialog::Dialog;
+use crate::dialog::{Action, Actions, Category, Dialog};
 use crate::interaction_gallery::{
     CARDS as INTERACTION_CARDS, Preview as InteractionPreview,
     draw_preview as draw_interaction_preview,
 };
 use crate::{Editor, EditorRequest};
 
-const DIALOG_WIDTH: f32 = 840.0;
 const TILE_W: f32 = 166.0;
 const TILE_H: f32 = 128.0;
 const TILE_GAP: f32 = 10.0;
@@ -64,6 +63,19 @@ impl InsertSlideFilter {
             Self::Custom => "Custom",
             Self::Templates => "Templates",
             Self::Interactions => "Interactions",
+        }
+    }
+
+    const fn icon(self) -> Icon {
+        match self {
+            Self::All => Icon::SquaresFour,
+            Self::Layouts => Icon::Layout,
+            Self::Designs => Icon::Palette,
+            Self::Graded => Icon::CheckCircle,
+            Self::Survey => Icon::ListChecks,
+            Self::Custom => Icon::CursorClick,
+            Self::Templates => Icon::Cards,
+            Self::Interactions => Icon::HandPointing,
         }
     }
 }
@@ -1410,182 +1422,185 @@ pub fn show_insert_slide_dialog(editor: &mut Editor, ctx: &egui::Context) {
     Dialog::new(tl!("Insert slide"))
         .close_on_escape(on_top)
         .id(Id::unique("insert_slide_dialog"))
-        .width(DIALOG_WIDTH)
+        .width(crate::dialog::DIALOG_WIDE)
+        .height(crate::dialog::DIALOG_LARGE_HEIGHT)
         .open(&mut open)
         .show_with_footer(ctx, |dialog| {
-            let content = |ui: &mut egui::Ui| {
-                // Category filter strip
-                ui.horizontal_wrapped(|ui| {
-                    for &filter in InsertSlideFilter::ALL {
-                        let active = editor.ui.insert_slide_dialog.filter == filter;
-                        if ui.selectable_label(active, tl!(filter.label())).clicked() {
-                            editor.ui.insert_slide_dialog.filter = filter;
-                        }
-                    }
-                });
-                ui.add_space(4.0);
-
-                // Search, "In use" toggle, and Sort controls
-                ui.horizontal(|ui| {
-                    ui.checkbox(
-                        &mut editor.ui.insert_slide_dialog.in_use_only,
-                        tl!("In use"),
-                    );
-                    ui.add_space(8.0);
-                    ui.add(
-                        TextEdit::singleline(&mut editor.ui.insert_slide_dialog.search)
-                            .hint_text(tl!("Search slides & questions…"))
-                            .desired_width(240.0),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let current_sort = editor.ui.insert_slide_dialog.sort;
-                        egui::ComboBox::from_id_salt("insert_slide_sort")
-                            .selected_text(tl!(current_sort.label()))
-                            .show_ui(ui, |ui| {
-                                for &sort in InsertSlideSort::ALL {
-                                    ui.selectable_value(
-                                        &mut editor.ui.insert_slide_dialog.sort,
-                                        sort,
-                                        tl!(sort.label()),
-                                    );
-                                }
-                            });
-                        ui.label(RichText::new(tl!("Sort:")).color(p.text_secondary));
-                    });
-                });
-                ui.add_space(4.0);
-                ui.separator();
-                ui.add_space(4.0);
-
-                let visible = visible_tiles(&catalog, &editor.ui.insert_slide_dialog);
-
-                // In a low window the whole body scrolls and the two panes are as tall as
-                // they need: there is no room for panes that scroll on their own.
-                let body_h = if short {
-                    0.0
-                } else {
-                    ui.available_height().clamp(140.0, 420.0)
-                };
-                let pane_max = if short { f32::INFINITY } else { body_h };
-                let grid_w = (ui.available_width() - PREVIEW_PANE_W - 16.0).max(260.0);
-
-                ui.horizontal_top(|ui| {
-                    ui.allocate_ui_with_layout(
-                        vec2(grid_w, body_h),
-                        egui::Layout::top_down(egui::Align::LEFT),
-                        |ui| {
-                            ScrollArea::vertical()
-                                .id_salt("insert_slide_grid")
-                                .max_height(pane_max)
-                                .auto_shrink([false, short])
-                                .show(ui, |ui| {
-                                    let mut dbl: Option<Tile> = None;
-                                    draw_tile_grid(editor, ui, &visible, &p, &mut dbl);
-                                    if let Some(tile) = dbl {
-                                        trigger_insert = Some(vec![tile]);
+            let categories: Vec<Category<'_, InsertSlideFilter>> = InsertSlideFilter::ALL
+                .iter()
+                .map(|filter| Category::new(*filter, filter.icon(), tl!(filter.label())))
+                .collect();
+            let mut chosen = editor.ui.insert_slide_dialog.filter;
+            dialog.categories(&mut chosen, &categories, |dialog, filter| {
+                editor.ui.insert_slide_dialog.filter = filter;
+                let content = |ui: &mut egui::Ui| {
+                    // Search, "In use" toggle, and Sort controls
+                    ui.horizontal(|ui| {
+                        ui.checkbox(
+                            &mut editor.ui.insert_slide_dialog.in_use_only,
+                            tl!("In use"),
+                        );
+                        ui.add_space(8.0);
+                        ui.add(
+                            TextEdit::singleline(&mut editor.ui.insert_slide_dialog.search)
+                                .hint_text(tl!("Search slides & questions…"))
+                                .desired_width(240.0),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let current_sort = editor.ui.insert_slide_dialog.sort;
+                            egui::ComboBox::from_id_salt("insert_slide_sort")
+                                .selected_text(tl!(current_sort.label()))
+                                .show_ui(ui, |ui| {
+                                    for &sort in InsertSlideSort::ALL {
+                                        ui.selectable_value(
+                                            &mut editor.ui.insert_slide_dialog.sort,
+                                            sort,
+                                            tl!(sort.label()),
+                                        );
                                     }
                                 });
-                        },
-                    );
+                            ui.label(RichText::new(tl!("Sort:")).color(p.text_secondary));
+                        });
+                    });
+                    let visible = visible_tiles(&catalog, &editor.ui.insert_slide_dialog);
 
-                    ui.separator();
+                    // In a low window the whole body scrolls and the two panes are as tall as
+                    // they need: there is no room for panes that scroll on their own.
+                    let body_h = if short {
+                        0.0
+                    } else {
+                        ui.available_height().max(140.0)
+                    };
+                    let pane_max = if short { f32::INFINITY } else { body_h };
+                    let grid_w = (ui.available_width() - PREVIEW_PANE_W - 16.0).max(260.0);
 
-                    ui.allocate_ui_with_layout(
-                        vec2(PREVIEW_PANE_W, body_h),
-                        egui::Layout::top_down(egui::Align::LEFT),
-                        |ui| {
-                            ScrollArea::vertical()
-                                .id_salt("insert_slide_preview")
-                                .max_height(pane_max)
-                                .auto_shrink([false, short])
-                                .show(ui, |ui| {
-                                    let focused_id = editor
-                                        .ui
-                                        .insert_slide_dialog
-                                        .last_clicked
-                                        .clone()
-                                        .or_else(|| {
-                                            editor.ui.insert_slide_dialog.selected.first().cloned()
-                                        });
-                                    let focused_tile = focused_id
-                                        .as_deref()
-                                        .and_then(|id| catalog.iter().find(|t| t.id == id))
-                                        .or_else(|| visible.first());
-                                    let selected_count = editor
-                                        .ui
-                                        .insert_slide_dialog
-                                        .selected
-                                        .iter()
-                                        .filter(|id| {
-                                            catalog.iter().any(|t| {
-                                                &t.id == *id && t.disabled_reason.is_none()
+                    ui.horizontal_top(|ui| {
+                        ui.allocate_ui_with_layout(
+                            vec2(grid_w, body_h),
+                            egui::Layout::top_down(egui::Align::LEFT),
+                            |ui| {
+                                ScrollArea::vertical()
+                                    .id_salt("insert_slide_grid")
+                                    .max_height(pane_max)
+                                    .auto_shrink([false, short])
+                                    .show(ui, |ui| {
+                                        let mut dbl: Option<Tile> = None;
+                                        draw_tile_grid(editor, ui, &visible, &p, &mut dbl);
+                                        if let Some(tile) = dbl {
+                                            trigger_insert = Some(vec![tile]);
+                                        }
+                                    });
+                            },
+                        );
+
+                        ui.separator();
+
+                        ui.allocate_ui_with_layout(
+                            vec2(PREVIEW_PANE_W, body_h),
+                            egui::Layout::top_down(egui::Align::LEFT),
+                            |ui| {
+                                ScrollArea::vertical()
+                                    .id_salt("insert_slide_preview")
+                                    .max_height(pane_max)
+                                    .auto_shrink([false, short])
+                                    .show(ui, |ui| {
+                                        let focused_id = editor
+                                            .ui
+                                            .insert_slide_dialog
+                                            .last_clicked
+                                            .clone()
+                                            .or_else(|| {
+                                                editor
+                                                    .ui
+                                                    .insert_slide_dialog
+                                                    .selected
+                                                    .first()
+                                                    .cloned()
+                                            });
+                                        let focused_tile = focused_id
+                                            .as_deref()
+                                            .and_then(|id| catalog.iter().find(|t| t.id == id))
+                                            .or_else(|| visible.first());
+                                        let selected_count = editor
+                                            .ui
+                                            .insert_slide_dialog
+                                            .selected
+                                            .iter()
+                                            .filter(|id| {
+                                                catalog.iter().any(|t| {
+                                                    &t.id == *id && t.disabled_reason.is_none()
+                                                })
                                             })
-                                        })
-                                        .count();
-                                    draw_preview_pane(editor, ui, focused_tile, selected_count, &p);
-                                });
-                        },
-                    );
-                });
-            };
-            if short {
-                dialog.body(content);
-            } else {
-                dialog.body_unscrolled(content);
-            }
-
-            dialog.footer(|ui| {
-                let selected_tiles: Vec<Tile> = editor
-                    .ui
-                    .insert_slide_dialog
-                    .selected
-                    .iter()
-                    .filter_map(|id| {
-                        catalog
-                            .iter()
-                            .find(|t| &t.id == id && t.disabled_reason.is_none())
-                            .cloned()
-                    })
-                    .collect();
-
-                let summary = if selected_tiles.len() > 1 {
-                    craft_i18n::fmt(
-                        tl!("{n} slides selected"),
-                        &[("n", &selected_tiles.len().to_string())],
-                    )
-                } else if let Some(first) = selected_tiles.first() {
-                    first.title.clone()
-                } else {
-                    tl!("Select a slide or question").to_owned()
+                                            .count();
+                                        draw_preview_pane(
+                                            editor,
+                                            ui,
+                                            focused_tile,
+                                            selected_count,
+                                            &p,
+                                        );
+                                    });
+                            },
+                        );
+                    });
                 };
-                ui.label(RichText::new(summary).color(p.text_secondary));
-
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let insert_label = if selected_tiles.len() > 1 {
-                        craft_i18n::fmt(
-                            tl!("Insert {n} slides"),
-                            &[("n", &selected_tiles.len().to_string())],
-                        )
-                    } else {
-                        tl!("Insert").to_owned()
-                    };
-                    let can_insert = !selected_tiles.is_empty() && !editor.ui.master_view;
-                    let disabled_tip = if editor.ui.master_view {
-                        tl!("Not available in slide masters")
-                    } else {
-                        tl!("Select at least one slide or question to insert")
-                    };
-                    let btn = ui
-                        .add_enabled(can_insert, egui::Button::new(insert_label))
-                        .on_disabled_hover_text(disabled_tip);
-                    if btn.clicked() {
-                        trigger_insert = Some(selected_tiles);
-                    }
-                    if ui.button(tl!("Cancel")).clicked() {
-                        editor.ui.insert_slide_dialog.open = false;
-                    }
-                });
+                if short {
+                    dialog.body(content);
+                } else {
+                    dialog.body_unscrolled(content);
+                }
             });
+
+            let selected_tiles: Vec<Tile> = editor
+                .ui
+                .insert_slide_dialog
+                .selected
+                .iter()
+                .filter_map(|id| {
+                    catalog
+                        .iter()
+                        .find(|t| &t.id == id && t.disabled_reason.is_none())
+                        .cloned()
+                })
+                .collect();
+
+            let summary = if selected_tiles.len() > 1 {
+                craft_i18n::fmt(
+                    tl!("{n} slides selected"),
+                    &[("n", &selected_tiles.len().to_string())],
+                )
+            } else if let Some(first) = selected_tiles.first() {
+                first.title.clone()
+            } else {
+                tl!("Select a slide or question").to_owned()
+            };
+            let insert_label = if selected_tiles.len() > 1 {
+                craft_i18n::fmt(
+                    tl!("Insert {n} slides"),
+                    &[("n", &selected_tiles.len().to_string())],
+                )
+            } else {
+                tl!("Insert").to_owned()
+            };
+            let can_insert = !selected_tiles.is_empty() && !editor.ui.master_view;
+            let disabled_tip = if editor.ui.master_view {
+                tl!("Not available in slide masters")
+            } else {
+                tl!("Select at least one slide or question to insert")
+            };
+            let actions = Actions::new().cancel(tl!("Cancel")).primary_enabled(
+                &insert_label,
+                can_insert,
+                disabled_tip,
+            );
+            let ((), action) = dialog.actions_with(actions, |ui| {
+                ui.label(RichText::new(summary).color(p.text_secondary));
+            });
+            match action {
+                Some(Action::Primary) => trigger_insert = Some(selected_tiles),
+                Some(_) => editor.ui.insert_slide_dialog.open = false,
+                None => {}
+            }
         });
 
     if let Some(tiles) = trigger_insert {

@@ -1,9 +1,10 @@
 //! Status bar: course title, validation summary, and error notifications.
 
 use crate::Editor;
-use crate::dialog::Dialog;
+use crate::dialog::{Actions, Category, Dialog};
 use coursecraft_course::Course;
 use coursecraft_course::logic_guard::LogicFix;
+use coursecraft_render::Icon;
 use egui::{RichText, Ui};
 
 pub const STATUS_BAR_HEIGHT: f32 = 26.0;
@@ -600,144 +601,198 @@ pub fn show_status_bar(
             .iter()
             .any(|finding| finding.check == "alt-text");
         let mut open = editor.ui.show_validation_window;
+        let mut close = false;
         Dialog::new("Check course")
             .open(&mut open)
-            .default_size([500.0, 300.0])
-            .resizable(true)
-            .show(ui.ctx(), |ui| {
-                if editor.ui.validation_issues.is_empty() {
-                    ui.label("No validation issues found.");
-                } else {
-                    for (idx, issue) in editor.ui.validation_issues.iter().enumerate() {
-                        let color = match issue.severity.as_str() {
-                            "error" => p.danger,
-                            "warning" => p.warning,
-                            _ => p.text_secondary,
-                        };
-                        let path_label = format_issue_path(&editor.session.course, &issue.path);
-                        let label = format!("{path_label} — {}", issue.message);
-                        if ui
-                            .add(egui::Button::new(RichText::new(label).color(color)).wrap())
-                            .on_hover_text("Click to select referenced slide/object")
-                            .clicked()
-                        {
-                            let single = if issue.objects.len() == 1 {
-                                issue.objects.first().cloned()
-                            } else {
-                                None
-                            };
-                            path_to_navigate = Some((issue.path.clone(), single));
-                        }
-                        if !issue.objects.is_empty() {
-                            let slide_id =
-                                slide_id_for_issue_path(&editor.session.course, &issue.path);
-                            show_object_jump_buttons(
-                                ui,
-                                &editor.session.course,
-                                ("validation", idx),
-                                slide_id.as_deref(),
-                                &issue.objects,
-                                &mut jump_to,
-                            );
-                        }
-                        if let Some(fix) = coursecraft_course::logic_guard::suggest_logic_fix(
-                            &editor.session.course,
-                            &issue.path,
-                            &issue.message,
-                        ) {
-                            let fix_label = match &fix {
-                                LogicFix::MoveTriggerBefore { .. } => tl!("Move before the jump"),
-                                LogicFix::KeepOtherLayersVisible { .. } => {
-                                    tl!("Keep other layers visible")
-                                }
-                                LogicFix::AllowBaseClicks { .. } => {
-                                    tl!("Allow clicks on base slide")
-                                }
-                            };
-                            ui.horizontal(|ui| {
-                                ui.add_space(12.0);
-                                ui.push_id(idx, |ui| {
-                                    if ui.small_button(fix_label).clicked() {
-                                        fix_to_apply = Some(fix);
+            .width(crate::dialog::DIALOG_LARGE)
+            .height(crate::dialog::DIALOG_LARGE_HEIGHT)
+            .show_with_footer(ui.ctx(), |dialog| {
+                let problems = counted(tl!("Problems"), editor.ui.validation_issues.len());
+                let accessibility = counted(tl!("Accessibility"), editor.ui.audit_findings.len());
+                let categories = [
+                    Category::new(CheckTab::Problems, Icon::WarningCircle, &problems),
+                    Category::new(CheckTab::Accessibility, Icon::Eye, &accessibility),
+                    Category::new(CheckTab::ByHand, Icon::ListChecks, tl!("Check by hand")),
+                ];
+                let mut tab = editor.ui.check_tab;
+                dialog.categories(&mut tab, &categories, |dialog, tab| {
+                    dialog.body(|ui| {
+                        editor.ui.check_tab = tab;
+                        match tab {
+                            CheckTab::Problems => {
+                                if editor.ui.validation_issues.is_empty() {
+                                    ui.label("No validation issues found.");
+                                } else {
+                                    for (idx, issue) in
+                                        editor.ui.validation_issues.iter().enumerate()
+                                    {
+                                        let color = match issue.severity.as_str() {
+                                            "error" => p.danger,
+                                            "warning" => p.warning,
+                                            _ => p.text_secondary,
+                                        };
+                                        let path_label =
+                                            format_issue_path(&editor.session.course, &issue.path);
+                                        let label = format!("{path_label} — {}", issue.message);
+                                        if ui
+                                            .add(
+                                                egui::Button::new(
+                                                    RichText::new(label).color(color),
+                                                )
+                                                .wrap(),
+                                            )
+                                            .on_hover_text(
+                                                "Click to select referenced slide/object",
+                                            )
+                                            .clicked()
+                                        {
+                                            let single = if issue.objects.len() == 1 {
+                                                issue.objects.first().cloned()
+                                            } else {
+                                                None
+                                            };
+                                            path_to_navigate = Some((issue.path.clone(), single));
+                                        }
+                                        if !issue.objects.is_empty() {
+                                            let slide_id = slide_id_for_issue_path(
+                                                &editor.session.course,
+                                                &issue.path,
+                                            );
+                                            show_object_jump_buttons(
+                                                ui,
+                                                &editor.session.course,
+                                                ("validation", idx),
+                                                slide_id.as_deref(),
+                                                &issue.objects,
+                                                &mut jump_to,
+                                            );
+                                        }
+                                        if let Some(fix) =
+                                            coursecraft_course::logic_guard::suggest_logic_fix(
+                                                &editor.session.course,
+                                                &issue.path,
+                                                &issue.message,
+                                            )
+                                        {
+                                            let fix_label = match &fix {
+                                                LogicFix::MoveTriggerBefore { .. } => {
+                                                    tl!("Move before the jump")
+                                                }
+                                                LogicFix::KeepOtherLayersVisible { .. } => {
+                                                    tl!("Keep other layers visible")
+                                                }
+                                                LogicFix::AllowBaseClicks { .. } => {
+                                                    tl!("Allow clicks on base slide")
+                                                }
+                                            };
+                                            ui.horizontal(|ui| {
+                                                ui.add_space(12.0);
+                                                ui.push_id(idx, |ui| {
+                                                    if ui.small_button(fix_label).clicked() {
+                                                        fix_to_apply = Some(fix);
+                                                    }
+                                                });
+                                            });
+                                        }
                                     }
-                                });
-                            });
+                                }
+                            }
+                            CheckTab::Accessibility => {
+                                if has_missing_alt && ui.button("Suggest alt text…").clicked() {
+                                    suggest_alt = true;
+                                }
+                                if editor.ui.audit_findings.is_empty() {
+                                    ui.label(
+                                        coursecraft_render::small(
+                                            "No automated accessibility findings.",
+                                        )
+                                        .color(p.text_secondary),
+                                    );
+                                } else {
+                                    for (idx, finding) in
+                                        editor.ui.audit_findings.iter().enumerate()
+                                    {
+                                        let color = match finding.severity.as_str() {
+                                            "error" => p.danger,
+                                            "warning" => p.warning,
+                                            _ => p.text_secondary,
+                                        };
+                                        let object = finding
+                                            .object
+                                            .as_deref()
+                                            .map_or_else(String::new, |id| format!(" {id}"));
+                                        let label = format!(
+                                            "{} [{}]{} — {}",
+                                            finding.severity,
+                                            finding.criterion,
+                                            object,
+                                            finding.message
+                                        );
+                                        if ui
+                                            .add(
+                                                egui::Button::new(
+                                                    RichText::new(label).color(color),
+                                                )
+                                                .wrap(),
+                                            )
+                                            .on_hover_text(
+                                                "Click to select the referenced slide and object",
+                                            )
+                                            .clicked()
+                                        {
+                                            let target_object = if finding.objects.len() == 1 {
+                                                finding.objects.first().cloned()
+                                            } else if finding.objects.is_empty() {
+                                                finding.object.clone()
+                                            } else {
+                                                None
+                                            };
+                                            audit_to_navigate =
+                                                Some((finding.slide.clone(), target_object));
+                                        }
+                                        if !finding.objects.is_empty() {
+                                            show_object_jump_buttons(
+                                                ui,
+                                                &editor.session.course,
+                                                ("audit", idx),
+                                                finding.slide.as_deref(),
+                                                &finding.objects,
+                                                &mut jump_to,
+                                            );
+                                        }
+                                        ui.label(
+                                            coursecraft_render::small(format!(
+                                                "Fix: {}",
+                                                finding.fix
+                                            ))
+                                            .color(p.text_secondary),
+                                        );
+                                    }
+                                }
+                            }
+                            CheckTab::ByHand => {
+                                ui.label(
+                                    coursecraft_render::small(
+                                        "Automated checks only. These still need a person:",
+                                    )
+                                    .color(p.text_secondary),
+                                );
+                                for check in &editor.ui.audit_manual_checks {
+                                    ui.label(
+                                        coursecraft_render::small(format!("• {check}"))
+                                            .color(p.text_secondary),
+                                    );
+                                }
+                            }
                         }
-                    }
-                }
-
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Accessibility").strong());
-                    if has_missing_alt && ui.button("Suggest alt text…").clicked() {
-                        suggest_alt = true;
-                    }
+                    })
                 });
-                if editor.ui.audit_findings.is_empty() {
-                    ui.label(
-                        coursecraft_render::small("No automated accessibility findings.")
-                            .color(p.text_secondary),
-                    );
-                } else {
-                    for (idx, finding) in editor.ui.audit_findings.iter().enumerate() {
-                        let color = match finding.severity.as_str() {
-                            "error" => p.danger,
-                            "warning" => p.warning,
-                            _ => p.text_secondary,
-                        };
-                        let object = finding
-                            .object
-                            .as_deref()
-                            .map_or_else(String::new, |id| format!(" {id}"));
-                        let label = format!(
-                            "{} [{}]{} — {}",
-                            finding.severity, finding.criterion, object, finding.message
-                        );
-                        if ui
-                            .add(egui::Button::new(RichText::new(label).color(color)).wrap())
-                            .on_hover_text("Click to select the referenced slide and object")
-                            .clicked()
-                        {
-                            let target_object = if finding.objects.len() == 1 {
-                                finding.objects.first().cloned()
-                            } else if finding.objects.is_empty() {
-                                finding.object.clone()
-                            } else {
-                                None
-                            };
-                            audit_to_navigate = Some((finding.slide.clone(), target_object));
-                        }
-                        if !finding.objects.is_empty() {
-                            show_object_jump_buttons(
-                                ui,
-                                &editor.session.course,
-                                ("audit", idx),
-                                finding.slide.as_deref(),
-                                &finding.objects,
-                                &mut jump_to,
-                            );
-                        }
-                        ui.label(
-                            coursecraft_render::small(format!("Fix: {}", finding.fix))
-                                .color(p.text_secondary),
-                        );
-                    }
-                }
-
-                ui.separator();
-                ui.label(
-                    coursecraft_render::small("Automated checks only. These still need a person:")
-                        .color(p.text_secondary),
-                );
-                for check in &editor.ui.audit_manual_checks {
-                    ui.label(
-                        coursecraft_render::small(format!("• {check}")).color(p.text_secondary),
-                    );
-                }
-                ui.separator();
-                crate::course_report_ui::show_report_actions(editor, ui);
+                let ((), closed) = dialog.actions_with(Actions::close(), |ui| {
+                    crate::course_report_ui::show_report_actions(editor, ui);
+                });
+                close = closed.is_some();
             });
-        editor.ui.show_validation_window = open;
+        editor.ui.show_validation_window = open && !close;
 
         if let Some((path, single_object)) = path_to_navigate {
             let previous = editor.selection.slide.clone();
@@ -835,20 +890,23 @@ pub fn show_status_bar(
     // Error history popup window
     if editor.ui.show_error_history_window {
         let mut open = editor.ui.show_error_history_window;
+        let mut close = false;
         Dialog::new("Error history")
             .open(&mut open)
-            .default_size([500.0, 300.0])
-            .resizable(true)
-            .show(ui.ctx(), |ui| {
-                if editor.ui.error_history.is_empty() {
-                    ui.label("No errors recorded.");
-                } else {
-                    for (idx, err) in editor.ui.error_history.iter().enumerate() {
-                        ui.label(format!("{}. {}", idx + 1, err));
+            .width(crate::dialog::DIALOG_MEDIUM)
+            .show_with_footer(ui.ctx(), |dialog| {
+                dialog.body(|ui| {
+                    if editor.ui.error_history.is_empty() {
+                        ui.label("No errors recorded.");
+                    } else {
+                        for (idx, err) in editor.ui.error_history.iter().enumerate() {
+                            ui.label(format!("{}. {}", idx + 1, err));
+                        }
                     }
-                }
+                });
+                close = dialog.actions(Actions::close()).is_some();
             });
-        editor.ui.show_error_history_window = open;
+        editor.ui.show_error_history_window = open && !close;
     }
 
     // Import report popup window (PowerPoint and Storyline imports)
@@ -857,25 +915,37 @@ pub fn show_status_bar(
         let mut dismissed = false;
         Dialog::new("Import report")
             .open(&mut open)
-            .default_size([450.0, 220.0])
-            .resizable(true)
+            .width(crate::dialog::DIALOG_MEDIUM)
             .show_with_footer(ui.ctx(), |dialog| {
                 dialog.body(|ui| {
                     ui.label(report);
                 });
-                dialog.footer(|ui| {
-                    ui.horizontal(|ui| {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button("Dismiss").clicked() {
-                                dismissed = true;
-                            }
-                        });
-                    });
-                });
+                dismissed = dialog.actions(Actions::close()).is_some();
             });
         if !open || dismissed {
             editor.ui.pptx_import_report = None;
         }
+    }
+}
+
+/// The categories of the Check course dialog.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CheckTab {
+    /// Things that stop the course from working or publishing.
+    #[default]
+    Problems,
+    /// What the automatic accessibility check found.
+    Accessibility,
+    /// What only a person can check.
+    ByHand,
+}
+
+/// "Problems (3)", or only the name when there is nothing.
+fn counted(name: &str, count: usize) -> String {
+    if count == 0 {
+        name.to_owned()
+    } else {
+        format!("{name} ({count})")
     }
 }
 

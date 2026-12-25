@@ -9,8 +9,8 @@ use crate::Editor;
 use crate::dialog::Dialog;
 
 /// Width of the gallery window in points.
-pub const GALLERY_WIDTH: f32 = 760.0;
-const CARD_W: f32 = 224.0;
+pub const GALLERY_WIDTH: f32 = crate::dialog::DIALOG_LARGE;
+const CARD_W: f32 = 250.0;
 const CARD_H: f32 = 132.0;
 const CARD_GAP: f32 = 12.0;
 
@@ -312,7 +312,7 @@ pub fn show_interaction_gallery(
 ) -> Vec<(&'static str, Rect)> {
     let p = palette(ui.ctx());
     let mut rects = Vec::new();
-    ui.set_min_width(GALLERY_WIDTH - 24.0);
+    ui.set_min_width(GALLERY_WIDTH - 2.0 * crate::dialog::DIALOG_MARGIN);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(CARD_GAP, CARD_GAP);
         for card in CARDS {
@@ -395,7 +395,7 @@ pub fn show_interaction_gallery_window(editor: &mut Editor, ctx: &egui::Context)
     Dialog::new("Insert interaction")
         .open(&mut open)
         .width(GALLERY_WIDTH)
-        .default_size(vec2(GALLERY_WIDTH, 520.0))
+        .default_size(vec2(GALLERY_WIDTH, crate::dialog::DIALOG_LARGE_HEIGHT))
         .resizable(true)
         .show(ctx, |ui| {
             editor.ui.interaction_gallery_rects =
