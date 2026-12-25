@@ -207,10 +207,7 @@ pub fn measure_metrics(ctx: &egui::Context, editor: &Editor) -> widgets::RibbonM
 
     let (strip_extra, caption_extra, small_extra, max_small_ink_h, base_large_2h, large_labels) =
         ctx.fonts_mut(|f| {
-            let base_strip_h = f
-                .layout_no_wrap("Ag".to_owned(), strip_font.clone(), col)
-                .size()
-                .y;
+            let base_strip_h = coursecraft_render::base_row_height(strip_font.size);
             let mut max_strip_h = base_strip_h;
             for label in [tl!("File"), tl!("Search")] {
                 max_strip_h = max_strip_h.max(
@@ -235,23 +232,9 @@ pub fn measure_metrics(ctx: &egui::Context, editor: &Editor) -> widgets::RibbonM
             }
             let strip_extra = (max_strip_h - base_strip_h).max(0.0).ceil();
 
-            let base_caption_h = f
-                .layout_no_wrap("Ag".to_owned(), caption_font.clone(), col)
-                .size()
-                .y;
-            let base_large_2h = f
-                .layout_job(egui::text::LayoutJob::simple(
-                    "Ag\nAg".to_owned(),
-                    large_font.clone(),
-                    col,
-                    f32::INFINITY,
-                ))
-                .size()
-                .y;
-            let base_small_h = f
-                .layout_no_wrap("Ag".to_owned(), small_font.clone(), col)
-                .size()
-                .y;
+            let base_caption_h = coursecraft_render::base_row_height(caption_font.size);
+            let base_large_2h = coursecraft_render::base_row_height(large_font.size) * 2.0;
+            let base_small_h = coursecraft_render::base_row_height(small_font.size);
 
             let mut max_caption_h = base_caption_h;
             let mut max_small_h = base_small_h;

@@ -3723,12 +3723,18 @@ pub fn show_triggers_tab(
                         )
                         .color(note_color),
                     );
-                    ui.add_sized(
-                        [
-                            (panel_content_w - warn_icon_w - 4.0).max(40.0),
-                            coursecraft_render::ICON_SM,
-                        ],
-                        egui::Label::new(coursecraft_render::small(&note).color(note_color)).wrap(),
+                    let note_w = (panel_content_w - warn_icon_w - 4.0).max(40.0);
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(note_w, coursecraft_render::ICON_SM),
+                        egui::Layout::top_down(egui::Align::LEFT),
+                        |ui| {
+                            ui.add(
+                                egui::Label::new(
+                                    coursecraft_render::small(&note).color(note_color),
+                                )
+                                .wrap(),
+                            );
+                        },
                     );
                 });
                 ui.horizontal(|ui| {
@@ -3877,16 +3883,22 @@ pub fn show_triggers_tab(
                     } else {
                         group_lbl
                     };
+                    let item_gap = ui.spacing().item_spacing.x;
+                    let pad_reserve = ui.spacing().button_padding.x * 2.0
+                        + ui.spacing().icon_width
+                        + ui.spacing().icon_spacing;
                     let max_menu_w = (panel_width * 0.45).clamp(76.0, 140.0);
-                    let measured_menu_w = text_w(&ui_ctx, active_lbl, body_font) + 32.0;
+                    let measured_menu_w = text_w(&ui_ctx, active_lbl, body_font) + pad_reserve;
                     let menu_w = measured_menu_w.clamp(68.0, max_menu_w);
-                    let clear_reserve = if editor_ui.triggers.filter.is_empty() {
-                        0.0
+                    let has_clear = !editor_ui.triggers.filter.is_empty();
+                    let clear_w = if has_clear {
+                        coursecraft_render::CONTROL_COMPACT + item_gap
                     } else {
-                        28.0
+                        0.0
                     };
+                    // Account for actual gap + combo box outer width so it keeps right padding.
                     let compact_filter_w =
-                        (panel_width - menu_w - clear_reserve - 10.0).max(72.0);
+                        (panel_width - menu_w - item_gap - clear_w - 4.0).max(56.0);
                     ui.horizontal(|ui| {
                         let hint = tl!("Filter triggers…");
                         ui.add(
@@ -3895,7 +3907,7 @@ pub fn show_triggers_tab(
                                 .desired_width(compact_filter_w),
                         )
                         .on_hover_text(hint);
-                        if !editor_ui.triggers.filter.is_empty()
+                        if has_clear
                             && crate::widgets::icon_button(
                                 ui,
                                 coursecraft_render::Icon::X,

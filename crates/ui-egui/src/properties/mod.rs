@@ -135,12 +135,10 @@ fn properties_tabs(editor: &mut crate::Editor, ui: &mut Ui) {
                 + 6.0
         })
         .fold(24.0_f32, f32::max);
-    let row_avail = if wraps {
-        ui.available_width().max(96.0)
-    } else {
-        available
-    };
-    // Share the spare width out evenly, so the row fills the panel.
+    // Always reserve room for the collapse button at the right end of the first row;
+    // wrapped tabs stay in the width left of it.
+    let row_avail = available;
+    // Share the spare width out evenly, so the row fills the space left of the button.
     let spare = ((row_avail - total(&natural)) / natural.len() as f32).max(0.0);
     let draw_tabs = |editor: &mut crate::Editor, ui: &mut Ui| {
         ui.with_layout(
@@ -171,23 +169,31 @@ fn properties_tabs(editor: &mut crate::Editor, ui: &mut Ui) {
         );
     };
     ui.horizontal(|ui| {
-        if wraps {
-            // Omit the collapse chevron when tabs wrap so it does not read as a scroll arrow.
-            draw_tabs(editor, ui);
+        let align = if wraps {
+            egui::Align::Min
         } else {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if crate::widgets::icon_button(
-                    ui,
-                    coursecraft_render::Icon::CaretRight,
-                    tl!("Collapse Properties panel"),
-                )
-                .clicked()
-                {
-                    crate::dock::set_edge_collapsed(editor, crate::dock::CollapseEdge::Right, true);
-                }
+            egui::Align::Center
+        };
+        ui.with_layout(egui::Layout::right_to_left(align), |ui| {
+            if crate::widgets::icon_button(
+                ui,
+                coursecraft_render::Icon::CaretRight,
+                tl!("Collapse Properties panel"),
+            )
+            .clicked()
+            {
+                crate::dock::set_edge_collapsed(editor, crate::dock::CollapseEdge::Right, true);
+            }
+            if wraps {
+                ui.allocate_ui_with_layout(
+                    vec2(available, tab_h),
+                    egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true),
+                    |ui| draw_tabs(editor, ui),
+                );
+            } else {
                 draw_tabs(editor, ui);
-            });
-        }
+            }
+        });
     });
 }
 
@@ -5337,37 +5343,42 @@ fn show_multi_properties(
 
         inspector_row(ui, "Align", |ui| {
             let current = props.multi_align;
-            for (align, label) in [
-                (Align::Left, tl!("Left")),
-                (Align::Center, tl!("Center")),
-                (Align::Right, tl!("Right")),
-                (Align::Justify, tl!("Justify")),
-            ] {
-                if ui.selectable_label(current == Some(align), label).clicked() {
-                    let name = match align {
-                        Align::Left => "left",
-                        Align::Center => "center",
-                        Align::Right => "right",
-                        Align::Justify => "justify",
-                    };
-                    for object in &objects {
-                        let needs = matches!(
-                            &object.kind,
-                            ObjectKind::Text { style, .. } if style.align != align
-                        );
-                        if needs {
-                            actions_to_run.push((
-                                "text.set_paragraph",
-                                serde_json::json!({
-                                    "slide": slide.id,
-                                    "object": object.id,
-                                    "align": name,
-                                }),
-                            ));
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().button_padding.x = 2.0;
+                ui.spacing_mut().item_spacing.x = 2.0;
+                ui.spacing_mut().item_spacing.y = 2.0;
+                for (align, label) in [
+                    (Align::Left, tl!("Left")),
+                    (Align::Center, tl!("Center")),
+                    (Align::Right, tl!("Right")),
+                    (Align::Justify, tl!("Justify")),
+                ] {
+                    if ui.selectable_label(current == Some(align), label).clicked() {
+                        let name = match align {
+                            Align::Left => "left",
+                            Align::Center => "center",
+                            Align::Right => "right",
+                            Align::Justify => "justify",
+                        };
+                        for object in &objects {
+                            let needs = matches!(
+                                &object.kind,
+                                ObjectKind::Text { style, .. } if style.align != align
+                            );
+                            if needs {
+                                actions_to_run.push((
+                                    "text.set_paragraph",
+                                    serde_json::json!({
+                                        "slide": slide.id,
+                                        "object": object.id,
+                                        "align": name,
+                                    }),
+                                ));
+                            }
                         }
                     }
                 }
-            }
+            });
         });
     }
 

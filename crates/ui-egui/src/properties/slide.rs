@@ -1377,6 +1377,7 @@ fn tri_state_combo(
     let mut chosen = None;
     let rem_w = ui.available_width().max(90.0);
     crate::widgets::styled_combo(ui, id_salt, rem_w)
+        .truncate()
         .selected_text(selected)
         .show_ui(ui, |ui| {
             for (option, text) in &options {

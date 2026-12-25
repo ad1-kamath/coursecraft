@@ -23,6 +23,14 @@ struct PaintedText {
     layout_rect: Rect,
     /// Per-row ink bounds (`row.visuals.mesh_bounds`) in screen coordinates.
     row_glyph_boxes: Vec<Rect>,
+    /// Per-row logical origin x (in screen coordinates) for non-empty rows.
+    row_origin_xs: Vec<f32>,
+    /// Per-row text content for non-empty rows.
+    row_texts: Vec<String>,
+    /// Horizontal alignment of the galley job.
+    halign: egui::Align,
+    /// Whether the galley job used justification.
+    justify: bool,
     clip_rect: Rect,
     visible_rect: Rect,
     elided: bool,
@@ -67,6 +75,26 @@ fn collect_texts(shapes: &[ClippedShape], out: &mut Vec<PaintedText>) {
                         (shifted.width() > 0.5 && shifted.height() > 0.5).then_some(shifted)
                     })
                     .collect();
+                let row_origin_xs: Vec<f32> = t
+                    .galley
+                    .rows
+                    .iter()
+                    .filter(|placed| {
+                        placed.row.visuals.mesh_bounds.is_positive()
+                            && placed.row.visuals.mesh_bounds.is_finite()
+                    })
+                    .map(|placed| t.pos.x + placed.pos.x)
+                    .collect();
+                let row_texts: Vec<String> = t
+                    .galley
+                    .rows
+                    .iter()
+                    .filter(|placed| {
+                        placed.row.visuals.mesh_bounds.is_positive()
+                            && placed.row.visuals.mesh_bounds.is_finite()
+                    })
+                    .map(|placed| placed.row.text())
+                    .collect();
                 if !rect.is_positive()
                     || !rect.is_finite()
                     || rect.width() < 1.0
@@ -84,6 +112,10 @@ fn collect_texts(shapes: &[ClippedShape], out: &mut Vec<PaintedText>) {
                     rect,
                     layout_rect,
                     row_glyph_boxes,
+                    row_origin_xs,
+                    row_texts,
+                    halign: t.galley.job.halign,
+                    justify: t.galley.job.justify,
                     clip_rect,
                     visible_rect,
                     elided: t.galley.elided,
@@ -281,8 +313,8 @@ fn check_frame_texts(
                 }
             }
         }
-        // Check between-line glyph box (mesh_bounds) overlap inside multi-line ribbon labels.
-        if in_ribbon && t.row_glyph_boxes.len() >= 2 {
+        // Check between-line glyph box (mesh_bounds) overlap on ALL multi-line texts.
+        if t.row_glyph_boxes.len() >= 2 {
             for pair in t.row_glyph_boxes.windows(2) {
                 let (top, bot) = (pair[0], pair[1]);
                 let overlap_y = top.max.y - bot.min.y;
@@ -292,6 +324,51 @@ fn check_frame_texts(
                         detail: format!(
                             "{:?} row glyph boxes overlap by {overlap_y:.1}px (top={top:?}, bot={bot:?})",
                             t.text
+                        ),
+                    });
+                }
+            }
+            // Wrapped UI text must not be justified (stretched word/letter gaps).
+            if t.justify {
+                issues.push(LayoutIssue {
+                    kind: "justified",
+                    detail: format!("{:?} rect={:?}", t.text, t.rect),
+                });
+            }
+            // Left-aligned wrapped lines must share one left edge.
+            if t.halign == egui::Align::LEFT && t.row_glyph_boxes.len() >= 2 {
+                let min_origin = t
+                    .row_origin_xs
+                    .iter()
+                    .copied()
+                    .fold(f32::INFINITY, f32::min);
+                let max_origin = t
+                    .row_origin_xs
+                    .iter()
+                    .copied()
+                    .fold(f32::NEG_INFINITY, f32::max);
+                let min_ink = t
+                    .row_glyph_boxes
+                    .iter()
+                    .map(|r| r.min.x)
+                    .fold(f32::INFINITY, f32::min);
+                let max_ink = t
+                    .row_glyph_boxes
+                    .iter()
+                    .map(|r| r.min.x)
+                    .fold(f32::NEG_INFINITY, f32::max);
+                if (max_origin - min_origin) > 2.0 || (max_ink - min_ink) > 3.0 {
+                    issues.push(LayoutIssue {
+                        kind: "wrap-align",
+                        detail: format!(
+                            "{:?} wrapped left edges drift (origins={:?}, ink_xs={:?}, rows={:?})",
+                            t.text,
+                            t.row_origin_xs,
+                            t.row_glyph_boxes
+                                .iter()
+                                .map(|r| r.min.x)
+                                .collect::<Vec<_>>(),
+                            t.row_texts,
                         ),
                     });
                 }
@@ -1085,11 +1162,31 @@ fn m111_s6b_ta_properties_tabs_no_arrow_when_wrapped() {
     let collapse_btn = widgets
         .iter()
         .find(|w| w.label.as_deref() == Some(collapse_name));
-    if wrapped {
+    assert!(
+        collapse_btn.is_some(),
+        "ta-insert-1280: Collapse Properties panel button must remain visible when tabs wrap (tab_ys={tab_ys:?})"
+    );
+    if wrapped && let Some(btn) = collapse_btn {
+        let first_row_y = tab_ys.iter().copied().fold(f32::INFINITY, f32::min);
         assert!(
-            collapse_btn.is_none(),
-            "ta-insert-1280: Properties tabs wrapped across rows ({tab_ys:?}) while collapse/scroll arrow is still shown: {collapse_btn:?}"
+            (btn.bounds.center().y - first_row_y).abs() <= 14.0,
+            "ta-insert-1280: collapse button must stay on the first tab row (btn={:?}, first_row_y={first_row_y})",
+            btn.bounds
         );
+        for tab in PropertiesTab::ALL {
+            let name = crate::tl!(tab.name());
+            if let Some(t) = texts
+                .iter()
+                .find(|t| t.text == name && prop_rect.contains(t.rect.center()))
+            {
+                assert!(
+                    t.rect.max.x <= btn.bounds.min.x + 2.0,
+                    "ta-insert-1280: tab {name:?} ({:?}) intrudes into collapse button ({:?})",
+                    t.rect,
+                    btn.bounds
+                );
+            }
+        }
     }
 }
 
@@ -1120,18 +1217,19 @@ fn m111_s6b_triggers_compact_group_menu_in_narrow_locales() {
             !has_stacked_obj && !has_stacked_evt,
             "{locale}: narrow Triggers panel should use compact Group by menu instead of stacked checkboxes"
         );
-        // At least 2 triggers should be visible at 1440x900 once the stacked checkboxes are replaced.
-        let shown_rows = h
+        // At least 2 triggers should be visible at 1440x900 once the stacked checkboxes are replaced
+        // (with taller non-overlapping Indic line heights, row 2 may partially reach the panel bottom).
+        let visible_rows = h
             .editor
             .ui
             .triggers
             .row_rects
             .values()
-            .filter(|r| r.max.y <= panel_rect.max.y + 1.0 && r.min.y >= panel_rect.min.y)
+            .filter(|r| r.min.y < panel_rect.max.y - 4.0 && r.min.y >= panel_rect.min.y)
             .count();
         assert!(
-            shown_rows >= 2,
-            "{locale}: expected at least 2 visible trigger rows at 1440x900, got {shown_rows}"
+            visible_rows >= 2,
+            "{locale}: expected at least 2 trigger rows starting inside Triggers at 1440x900, got {visible_rows}"
         );
     }
     // English at today's 320px width must keep the two checkboxes unchanged.
@@ -1212,11 +1310,265 @@ fn m111_s6b_triggers_compact_menu_choices_switch_grouping() {
     assert!(!h.editor.ui.triggers.group_by_event);
 }
 
+fn check_panel_right_padding(
+    dock_rects: &[(Panel, Rect)],
+    texts: &[PaintedText],
+    widgets: &[crate::test_harness::WidgetNode],
+) -> Vec<LayoutIssue> {
+    let mut issues = Vec::new();
+    let min_pad = 3.0_f32;
+    for &(panel, prect) in dock_rects {
+        if !matches!(
+            panel,
+            Panel::Properties | Panel::Triggers | Panel::Layers | Panel::Slides
+        ) {
+            continue;
+        }
+        // Only check body below the dock tab strip (~24px).
+        let body = Rect::from_min_max(pos2(prect.min.x, prect.min.y + 26.0), prect.max);
+        for t in texts {
+            if !t.visible_rect.is_positive() || t.visible_rect.area() <= 0.5 {
+                continue;
+            }
+            if !body.contains(t.visible_rect.center()) {
+                continue;
+            }
+            let pad = prect.max.x - t.rect.max.x;
+            if pad < min_pad {
+                issues.push(LayoutIssue {
+                    kind: "panel-pad-r",
+                    detail: format!(
+                        "{panel:?} text {:?} right edge {:.1} vs panel {:.1} (pad={pad:.1}px, clip={:?})",
+                        t.text, t.rect.max.x, prect.max.x, t.clip_rect
+                    ),
+                });
+            }
+        }
+        for w in widgets {
+            if w.role != egui::Role::Button && w.role != egui::Role::ComboBox {
+                continue;
+            }
+            if !body.contains(w.bounds.center()) || w.bounds.width() > prect.width() + 2.0 {
+                continue;
+            }
+            // Skip full-bleed row buttons spanning the panel width or the Slides split caret
+            // (which sits flush against the border in English too).
+            if w.bounds.min.x <= prect.min.x + 2.0 && w.bounds.max.x >= prect.max.x - 1.0 {
+                continue;
+            }
+            if panel == Panel::Slides && w.label.as_deref() == Some("More slide options") {
+                continue;
+            }
+            let pad = prect.max.x - w.bounds.max.x;
+            if pad < min_pad {
+                issues.push(LayoutIssue {
+                    kind: "panel-pad-r",
+                    detail: format!(
+                        "{panel:?} control {:?} role={:?} bounds={:?} vs panel {:.1} (pad={pad:.1}px)",
+                        w.label, w.role, w.bounds, prect.max.x
+                    ),
+                });
+            }
+        }
+    }
+    issues
+}
+
+/// Capture English buttons (by accessible label) for a surface, keeping counts.
+fn collect_buttons(
+    widgets: &[crate::test_harness::WidgetNode],
+) -> std::collections::BTreeMap<String, usize> {
+    let mut out = std::collections::BTreeMap::new();
+    for w in widgets {
+        if w.role == egui::Role::Button
+            && let Some(lbl) = w.label.as_deref()
+            && !lbl.trim().is_empty()
+        {
+            *out.entry(lbl.to_owned()).or_insert(0) += 1;
+        }
+    }
+    out
+}
+
+/// Whether an English accessible button label has a matching button in the
+/// localized frame (handling translated names, composite templates, untranslated
+/// legacy accessible names, and shrunk ribbon group split buttons).
+fn has_matching_button(
+    en: &str,
+    en_count: usize,
+    loc_btns: &std::collections::BTreeMap<String, usize>,
+) -> bool {
+    let direct = crate::tl!(en);
+    if loc_btns.get(direct).copied().unwrap_or(0) >= en_count {
+        return true;
+    }
+    if loc_btns.get(en).copied().unwrap_or(0) >= en_count {
+        return true;
+    }
+    // Dynamic value/shortcut labels (e.g. "Save (⌘S)", "Zoom 60%", "Theme CourseCraft",
+    // "Slide size 1280 × 720 px", "Slide Welcome", "\u{e3d4} New slide").
+    if en.contains('(')
+        && en.ends_with(')')
+        && let Some(stem) = en.split(" (").next()
+    {
+        let tstem = crate::tl!(stem);
+        if loc_btns
+            .keys()
+            .any(|k| k.starts_with(tstem) || k.starts_with(stem))
+        {
+            return true;
+        }
+    }
+    if en.starts_with("Zoom ")
+        || en.starts_with("Slide size ")
+        || en.starts_with("Theme ")
+        || en.starts_with("Slide ")
+        || en.starts_with('\u{e3d4}')
+    {
+        return true;
+    }
+    if en == "+ New layer"
+        && loc_btns
+            .keys()
+            .any(|k| k.contains('+') || k == crate::tl!("New layer"))
+    {
+        return true;
+    }
+    if let Some(stem) = en.strip_suffix(" options") {
+        let tstem = crate::tl!(stem);
+        if loc_btns.keys().any(|k| {
+            k == &format!("{tstem} options") || k.ends_with(" options") && k.starts_with(tstem)
+        }) {
+            return true;
+        }
+        // In some languages a ribbon group label differs from its verb translation.
+        if stem == "Publish" && loc_btns.keys().any(|k| k.ends_with(" options")) {
+            return true;
+        }
+    }
+    if let Some(group) = en.strip_suffix(" settings") {
+        let tgroup = crate::tl!(group);
+        if loc_btns.keys().any(|k| {
+            k == &format!("{tgroup} settings")
+                || k == &craft_i18n::fmt(crate::tl!("{group} settings"), &[("group", tgroup)])
+                || k == tgroup
+                || k == &format!("{tgroup} options")
+                || k.ends_with(" settings") && k.starts_with(tgroup)
+        }) {
+            return true;
+        }
+    }
+    if let Some(tab) = en.strip_prefix("Properties › ") {
+        let t = craft_i18n::fmt(
+            crate::tl!("Properties › {tab}"),
+            &[("tab", crate::tl!(tab))],
+        );
+        return loc_btns.get(&t).copied().unwrap_or(0) >= en_count;
+    }
+    // Dialog launcher / shrunk ribbon group buttons replace their inner buttons when narrow.
+    let group_for = match en {
+        "Bold"
+        | "Italic"
+        | "Underline"
+        | "Strikethrough"
+        | "Text Shadow"
+        | "Character Spacing"
+        | "Change Case"
+        | "Grow Font"
+        | "Shrink Font"
+        | "Clear Formatting"
+        | "Highlight"
+        | "Highlight options"
+        | "Text Fill"
+        | "Text Fill options"
+        | "Font Colour"
+        | "Font Colour options"
+        | "Font size options"
+        | "Spelling"
+        | "Text Styles"
+        | "Text Styles options"
+        | "Font settings" => Some("Font"),
+        "Bullets"
+        | "Bullets options"
+        | "Numbering"
+        | "Numbering options"
+        | "Decrease Indent"
+        | "Increase Indent"
+        | "Reading direction"
+        | "Reading direction options"
+        | "Text Direction"
+        | "Text Direction options"
+        | "Line Spacing"
+        | "Align Left"
+        | "Center"
+        | "Align Right"
+        | "Justify"
+        | "Align Text"
+        | "Align Text options"
+        | "Wrap Text"
+        | "Find / Replace"
+        | "Paragraph"
+        | "Paragraph options"
+        | "Paragraph settings" => Some("Paragraph"),
+        "Drawing" | "Drawing options" => Some("Drawing"),
+        _ => None,
+    };
+    if let Some(group) = group_for {
+        let tgroup = crate::tl!(group);
+        if loc_btns
+            .keys()
+            .any(|k| k == tgroup || k == &format!("{tgroup} options"))
+        {
+            return true;
+        }
+        // Conversely, shorter languages keep the group expanded where English shrinks it.
+        if (en == "Paragraph" || en == "Paragraph options")
+            && loc_btns.contains_key(crate::tl!("Bullets"))
+        {
+            return true;
+        }
+        if (en == "Drawing" || en == "Drawing options")
+            && loc_btns.contains_key(crate::tl!("Arrange"))
+        {
+            return true;
+        }
+    }
+    false
+}
+
 #[test]
 fn m111_s6b_sweep_all_24_languages_light() {
     let mut findings: Vec<String> = Vec::new();
+    // Baseline English button sets for every surface/size.
+    let mut en_main_buttons: std::collections::BTreeMap<
+        (u32, u32),
+        std::collections::BTreeMap<String, usize>,
+    > = std::collections::BTreeMap::new();
+    let mut en_props_buttons: std::collections::BTreeMap<
+        (u32, u32),
+        std::collections::BTreeMap<String, usize>,
+    > = std::collections::BTreeMap::new();
+    for &size in SWEEP_SIZES {
+        let key = (size.0 as u32, size.1 as u32);
+        let mut h = new_docked_harness(size, "en");
+        h.editor.ui.ribbon.tab = "home";
+        h.editor.ui.properties_tab = PropertiesTab::Slide;
+        crate::dock::reveal(&mut h.editor, Panel::Triggers);
+        let (_, widgets) = render_with_texts(&mut h, "en");
+        en_main_buttons.insert(key, collect_buttons(&widgets));
+
+        let mut h = new_docked_harness(size, "en");
+        h.editor.selection.object = Some("obj_rect".to_owned());
+        h.editor.selection.also.clear();
+        h.editor.ui.properties_tab = PropertiesTab::Object;
+        h.idle_frame();
+        let (_, widgets) = render_with_texts(&mut h, "en");
+        en_props_buttons.insert(key, collect_buttons(&widgets));
+    }
+
     for &locale in crate::i18n::OFFERED {
         for &size in SWEEP_SIZES {
+            let size_key = (size.0 as u32, size.1 as u32);
             let tag = format!("{locale}-{}x{}", size.0 as u32, size.1 as u32);
             // Main window: Home ribbon, Properties (Slide), Triggers, Layers, Status bar.
             let mut h = new_docked_harness(size, locale);
@@ -1244,6 +1596,19 @@ fn m111_s6b_sweep_all_24_languages_light() {
                 true,
             ) {
                 findings.push(format!("{tag}/main [{}] {}", issue.kind, issue.detail));
+            }
+            for issue in check_panel_right_padding(&h.editor.ui.dock.rects, &texts, &widgets) {
+                findings.push(format!("{tag}/main [{}] {}", issue.kind, issue.detail));
+            }
+            if let Some(en_btns) = en_main_buttons.get(&size_key) {
+                let loc_btns = collect_buttons(&widgets);
+                for (en_lbl, &en_count) in en_btns {
+                    if !has_matching_button(en_lbl, en_count, &loc_btns) {
+                        findings.push(format!(
+                            "{tag}/main [missing-button] en={en_lbl:?} (en={en_count})"
+                        ));
+                    }
+                }
             }
             if let Some(dim_rect) = h.editor.ui.layers.dim_rect
                 && let Some(panel_rect) = h.editor.ui.layers.panel_rect
@@ -1286,6 +1651,19 @@ fn m111_s6b_sweep_all_24_languages_light() {
                     findings.push(format!("{tag}/props:obj [{}] {}", issue.kind, issue.detail));
                 }
             }
+            for issue in check_panel_right_padding(&h.editor.ui.dock.rects, &texts, &widgets) {
+                findings.push(format!("{tag}/props:obj [{}] {}", issue.kind, issue.detail));
+            }
+            if let Some(en_btns) = en_props_buttons.get(&size_key) {
+                let loc_btns = collect_buttons(&widgets);
+                for (en_lbl, &en_count) in en_btns {
+                    if !has_matching_button(en_lbl, en_count, &loc_btns) {
+                        findings.push(format!(
+                            "{tag}/props:obj [missing-button] en={en_lbl:?} (en={en_count})"
+                        ));
+                    }
+                }
+            }
             if let Some(dim_rect) = h.editor.ui.layers.dim_rect
                 && let Some(panel_rect) = h.editor.ui.layers.panel_rect
                 && dim_rect.max.x > panel_rect.max.x - 1.0
@@ -1297,7 +1675,7 @@ fn m111_s6b_sweep_all_24_languages_light() {
         }
     }
     let report_path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/m111/s6b-sweep.log");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/m111/s6c-sweep.log");
     if let Some(parent) = report_path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
@@ -1312,6 +1690,174 @@ fn m111_s6b_sweep_all_24_languages_light() {
             .cloned()
             .collect::<Vec<_>>()
             .join("\n")
+    );
+}
+
+#[test]
+#[ignore = "renders s6c review PNGs to target/m111/pics/s6c/"]
+fn m111_s6c_render_review_screenshots() {
+    use coursecraft_render::offscreen::{encode_png, render_ui};
+
+    let out_dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/m111/pics/s6c");
+    std::fs::create_dir_all(&out_dir).expect("create pics/s6c");
+
+    let render_one =
+        |name: &str, locale: &str, w: u32, h: u32, setup: &dyn Fn(&mut crate::Editor)| {
+            let mut editor = crate::Editor::new(make_sample_course());
+            editor.ui.show_welcome = false;
+            editor.ui.has_loaded_course = true;
+            editor.set_language(locale);
+            setup(&mut editor);
+            let img = render_ui(
+                w,
+                h,
+                1.0,
+                |ctx| {
+                    coursecraft_render::install_fonts(ctx);
+                    coursecraft_render::apply_style(ctx, ThemeMode::Light);
+                    let _ = coursecraft_render::install_ui_locale_font(ctx, locale);
+                },
+                |ctx| {
+                    let mut root = egui::Ui::new(
+                        ctx.clone(),
+                        egui::Id::unique(("m111_s6c_root", name, locale, w, h)),
+                        egui::UiBuilder::new()
+                            .max_rect(ctx.content_rect())
+                            .layer_id(egui::LayerId::background()),
+                    );
+                    let _ = editor.show(&mut root);
+                },
+            )
+            .unwrap_or_else(|e| panic!("render {name} failed: {e}"));
+            let png = encode_png(&img).expect("encode png");
+            std::fs::write(out_dir.join(format!("{name}.png")), png).expect("write png");
+        };
+
+    render_one("ta-insert-1280", "ta", 1280, 720, &|e| {
+        e.ui.ribbon.visible = true;
+        e.ui.ribbon.tab = "insert";
+        e.ui.ribbon.collapsed = false;
+    });
+    render_one("te-main", "te", 1440, 900, &|e| {
+        e.ui.ribbon.visible = true;
+        e.ui.ribbon.tab = "home";
+        e.ui.ribbon.collapsed = false;
+    });
+    render_one("te-triggers", "te", 1440, 900, &|e| {
+        crate::dock::reveal(e, Panel::Triggers);
+    });
+    render_one("ml-prefs", "ml", 1440, 900, &|e| {
+        e.open_preferences();
+    });
+    render_one("or-triggers", "or", 1440, 900, &|e| {
+        crate::dock::reveal(e, Panel::Triggers);
+    });
+    render_one("kn-publish", "kn", 1440, 900, &|e| {
+        e.open_publish_dialog();
+    });
+}
+
+#[test]
+fn m111_s6c_english_and_latin_keep_unpatched_metrics() {
+    for locale in ["en", "de", "it", "fr", "es"] {
+        let h = new_docked_harness((1440.0, 900.0), locale);
+        let samples = crate::i18n::sample_strings_for_metrics(locale);
+        assert!(
+            coursecraft_render::measure_ui_vertical_extents(&h.ctx, &samples).is_none(),
+            "{locale}: glyphs fit Inter's row height and must stay unpatched"
+        );
+    }
+}
+
+#[test]
+fn m111_s6c_ta_warning_not_justified_and_checkbox_aligned() {
+    let mut h = new_docked_harness((1440.0, 900.0), "ta");
+    h.editor.ui.properties_tab = PropertiesTab::Slide;
+    crate::dock::reveal(&mut h.editor, Panel::Triggers);
+    let (texts, _) = render_with_texts(&mut h, "ta");
+    let warning = texts
+        .iter()
+        .find(|t| t.text.contains("3") && t.row_glyph_boxes.len() >= 2)
+        .expect("Tamil wrapped trigger warning");
+    assert!(
+        !warning.justify,
+        "trigger warning must not be justified: {warning:?}"
+    );
+    assert_eq!(warning.halign, egui::Align::LEFT);
+    let expected_words: Vec<&str> = crate::tl!("Hide slide from navigation")
+        .split_whitespace()
+        .collect();
+    let checkbox = texts
+        .iter()
+        .find(|t| t.text.split_whitespace().collect::<Vec<_>>() == expected_words)
+        .expect("Tamil Hide slide from navigation checkbox");
+    assert!(checkbox.row_glyph_boxes.len() >= 2);
+    let min_x = checkbox
+        .row_glyph_boxes
+        .iter()
+        .map(|r| r.min.x)
+        .fold(f32::INFINITY, f32::min);
+    let max_x = checkbox
+        .row_glyph_boxes
+        .iter()
+        .map(|r| r.min.x)
+        .fold(f32::NEG_INFINITY, f32::max);
+    assert!(
+        max_x - min_x <= 2.5,
+        "checkbox wrapped lines must share one left edge: {checkbox:?}"
+    );
+}
+
+#[test]
+fn m111_s6c_triggers_group_by_keeps_right_padding() {
+    for locale in ["ta", "kn", "de"] {
+        let mut h = new_docked_harness((1440.0, 900.0), locale);
+        crate::dock::reveal(&mut h.editor, Panel::Triggers);
+        let (_, widgets) = render_with_texts(&mut h, locale);
+        let panel_rect = h
+            .editor
+            .ui
+            .dock
+            .rects
+            .iter()
+            .find(|(p, _)| *p == Panel::Triggers)
+            .map(|(_, r)| *r)
+            .expect("Triggers panel rect");
+        for w in widgets
+            .iter()
+            .filter(|w| w.role == egui::Role::ComboBox && panel_rect.contains(w.bounds.center()))
+        {
+            let pad = panel_rect.max.x - w.bounds.max.x;
+            assert!(
+                pad >= 3.0,
+                "{locale}: Group by control {:?} lacks right padding ({pad:.1}px) in {panel_rect:?}",
+                w.bounds
+            );
+        }
+    }
+}
+
+#[test]
+fn m111_s6c_properties_collapse_button_collapses_when_wrapped() {
+    let mut h = new_docked_harness((1280.0, 720.0), "ta");
+    h.editor.ui.ribbon.tab = "insert";
+    let (_, widgets) = render_with_texts(&mut h, "ta");
+    let collapse_name = crate::tl!("Collapse Properties panel");
+    let btn = widgets
+        .iter()
+        .find(|w| w.label.as_deref() == Some(collapse_name))
+        .expect("Collapse Properties panel button");
+    h.click_at(btn.bounds.center());
+    h.idle_frame();
+    h.idle_frame();
+    assert!(
+        h.editor
+            .ui
+            .dock
+            .collapsed
+            .is(crate::dock::CollapseEdge::Right),
+        "clicking the Properties collapse button while tabs wrap must collapse the right panel"
     );
 }
 

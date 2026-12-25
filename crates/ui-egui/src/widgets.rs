@@ -185,10 +185,40 @@ pub fn with_pointer(resp: Response, enabled: bool) -> Response {
 }
 
 /// A checkbox whose label wraps cleanly to the available width instead of clipping.
+///
+/// If a long word barely fills a row and the following space overflows, egui can
+/// place that space at the start of the next row; turning those wrapped breaks
+/// into explicit newlines keeps every wrapped line on one left edge.
 pub(crate) fn wrapping_checkbox(ui: &mut Ui, checked: &mut bool, text: &str) -> Response {
     ui.scope(|ui| {
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-        ui.add(egui::Checkbox::new(checked, text))
+        let box_reserve = ui.spacing().icon_width + ui.spacing().icon_spacing;
+        let wrap_w = (ui.available_width() - box_reserve).max(20.0);
+        let font_id = egui::TextStyle::Body.resolve(ui.style());
+        let color = ui.visuals().text_color();
+        let mut job = egui::text::LayoutJob::simple(text.to_owned(), font_id, color, wrap_w);
+        job.wrap = egui::text::TextWrapping::wrap_at_width(wrap_w);
+        let galley = ui.fonts_mut(|f| f.layout_job(job));
+        let fixed_text = if galley.rows.len() >= 2
+            && galley
+                .rows
+                .iter()
+                .skip(1)
+                .any(|r| r.row.text().starts_with(' '))
+        {
+            let mut out = String::with_capacity(text.len());
+            for (i, placed) in galley.rows.iter().enumerate() {
+                if i > 0 {
+                    out.push('\n');
+                }
+                out.push_str(placed.row.text().trim_matches(' '));
+            }
+            Some(out)
+        } else {
+            None
+        };
+        let label = fixed_text.as_deref().unwrap_or(text);
+        ui.add(egui::Checkbox::new(checked, label))
     })
     .inner
 }
@@ -672,9 +702,13 @@ pub fn styled_combo<'a>(
     min_width: f32,
 ) -> egui::ComboBox<'a> {
     let popup_height = (ui.ctx().content_rect().height() * 0.8).max(COMBO_MIN_POPUP_HEIGHT);
+    let width = min_width
+        .max(COMBO_MIN_WIDTH)
+        .min(ui.available_width().max(40.0));
     egui::ComboBox::from_id_salt(id_salt)
-        .width(min_width.max(COMBO_MIN_WIDTH))
+        .width(width)
         .height(popup_height)
+        .truncate()
 }
 
 /// Scrim colour for modal overlays (`UX-15`), meeting `alpha >= 0x99` in both themes.

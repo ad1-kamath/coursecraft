@@ -854,3 +854,60 @@ mod bundled {
         }
     }
 }
+
+#[cfg(test)]
+mod m111_s6c_tests {
+    use crate::{install_fonts, set_ui_vertical_metrics, with_vertical_metrics};
+    use egui::{FontFamily, FontId};
+
+    #[test]
+    fn m111_s6c_with_vertical_metrics_rejects_hostile_and_noop_inputs() {
+        let inter = coursecraft_media::text_metrics::INTER_REGULAR;
+        assert!(with_vertical_metrics(&[], 1.2, 0.8).is_none());
+        assert!(with_vertical_metrics(&[0u8; 32], 1.2, 0.8).is_none());
+        assert!(with_vertical_metrics(inter, f32::NAN, 0.5).is_none());
+        assert!(with_vertical_metrics(inter, 1.0, f32::INFINITY).is_none());
+        assert!(with_vertical_metrics(inter, -1.0, -0.5).is_none());
+        assert!(with_vertical_metrics(inter, 0.0, 0.0).is_none());
+        // Bounds already satisfied by Inter return None (unchanged bytes).
+        assert!(with_vertical_metrics(inter, 0.5, 0.1).is_none());
+        // Larger bounds return a valid SFNT font that parses and raises row height.
+        let patched = with_vertical_metrics(inter, 1.2, 0.8).expect("patched font");
+        assert!(coursecraft_media::font_face_drawable(&patched, 0));
+    }
+
+    #[test]
+    fn m111_s6c_vertical_metrics_leave_slide_chains_untouched() {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        let out = ctx.run_ui(egui::RawInput::default(), |_| {});
+        out.drop_without_applying_deltas();
+        let base_slide_h =
+            ctx.fonts_mut(|f| f.row_height(&FontId::new(16.0, FontFamily::Name("inter".into()))));
+        let base_ui_h =
+            ctx.fonts_mut(|f| f.row_height(&FontId::new(16.0, FontFamily::Name("ui".into()))));
+        assert!(set_ui_vertical_metrics(&ctx, Some((1.2, 0.8))));
+        // Advance one pass so egui applies the queued `set_fonts`.
+        let out = ctx.run_ui(egui::RawInput::default(), |_| {});
+        out.drop_without_applying_deltas();
+        let new_slide_h =
+            ctx.fonts_mut(|f| f.row_height(&FontId::new(16.0, FontFamily::Name("inter".into()))));
+        let new_ui_h =
+            ctx.fonts_mut(|f| f.row_height(&FontId::new(16.0, FontFamily::Name("ui".into()))));
+        assert_eq!(
+            new_slide_h, base_slide_h,
+            "slide font row height must not change"
+        );
+        assert!(
+            new_ui_h > base_ui_h + 6.0,
+            "UI font row height must grow ({base_ui_h} -> {new_ui_h})"
+        );
+        // Clearing restores UI font row height to Inter's exact default.
+        assert!(set_ui_vertical_metrics(&ctx, None));
+        let out = ctx.run_ui(egui::RawInput::default(), |_| {});
+        out.drop_without_applying_deltas();
+        let restored_ui_h =
+            ctx.fonts_mut(|f| f.row_height(&FontId::new(16.0, FontFamily::Name("ui".into()))));
+        assert_eq!(restored_ui_h, base_ui_h);
+    }
+}

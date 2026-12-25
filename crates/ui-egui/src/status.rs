@@ -15,10 +15,7 @@ pub fn status_bar_height(ctx: &egui::Context) -> f32 {
     let font = egui::TextStyle::Small.resolve(&ctx.global_style());
     let col = egui::Color32::PLACEHOLDER;
     ctx.fonts_mut(|f| {
-        let base = f
-            .layout_no_wrap("Ag".to_owned(), font.clone(), col)
-            .size()
-            .y;
+        let base = coursecraft_render::base_row_height(font.size);
         let sample = [
             tl!("Preview course"),
             tl!("Preview slide"),

@@ -5817,6 +5817,34 @@ impl Editor {
         }
     }
 
+    /// Measure the active language's real glyph vertical extents once per
+    /// `(locale, font_epoch, catalog_generation)` and adjust only the interface
+    /// font families when glyphs exceed Inter's default row height.
+    fn sync_ui_vertical_metrics(ctx: &egui::Context, active_code: &str) {
+        if coursecraft_render::ui_fonts_pending_apply(ctx) {
+            ctx.request_repaint();
+            return;
+        }
+        let epoch = coursecraft_render::font_epoch(ctx);
+        let cat_gen = i18n::catalog_generation();
+        let cache_id = egui::Id::unique("coursecraft_ui_metrics_cache_key");
+        let key = (active_code.to_owned(), epoch, cat_gen);
+        let hit = ctx.data(|d| {
+            d.get_temp::<(String, u64, u64)>(cache_id)
+                .is_some_and(|prev| prev == key)
+        });
+        if hit {
+            return;
+        }
+        let samples = i18n::sample_strings_for_metrics(active_code);
+        let extents = coursecraft_render::measure_ui_vertical_extents(ctx, &samples);
+        let changed = coursecraft_render::set_ui_vertical_metrics(ctx, extents);
+        // If fonts changed, wait until next pass applies them before caching the new epoch.
+        if !changed {
+            ctx.data_mut(|d| d.insert_temp(cache_id, key));
+        }
+    }
+
     /// Display the editor UI inside `ui` and return any shell requests.
     #[allow(clippy::cognitive_complexity)]
     pub fn show(&mut self, ui: &mut Ui) -> Vec<EditorRequest> {
@@ -5832,6 +5860,7 @@ impl Editor {
         i18n::set_current(active_lang);
         let active_code = i18n::I18N.code(active_lang);
         let _ = coursecraft_render::install_ui_locale_font(ui.ctx(), active_code);
+        Self::sync_ui_vertical_metrics(ui.ctx(), active_code);
         self.media_cache.begin_frame();
         self.poll_audio_analysis(ui.ctx());
         self.sync_perf_profile(Some(ui.ctx()));

@@ -1420,20 +1420,21 @@ fn show_footer(
     let p = coursecraft_render::palette(ui.ctx());
     if no_layers {
         ui.add_space(4.0);
-        // Same 8 pt inner margin as the rows above.
-        ui.horizontal(|ui| {
-            ui.add_space(8.0);
-            ui.add(
-                egui::Label::new(
-                    RichText::new(crate::tl!(
-                        "Layers show extra content on top of the slide, like popups and feedback."
-                    ))
-                    .color(p.text_secondary)
-                    .size(coursecraft_render::SIZE_SMALL),
-                )
-                .wrap(),
-            );
-        });
+        // Same 8 pt inner margin on both sides as the rows above.
+        egui::Frame::NONE
+            .inner_margin(egui::Margin::symmetric(8, 0))
+            .show(ui, |ui| {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(crate::tl!(
+                            "Layers show extra content on top of the slide, like popups and feedback."
+                        ))
+                        .color(p.text_secondary)
+                        .size(coursecraft_render::SIZE_SMALL),
+                    )
+                    .wrap(),
+                );
+            });
         ui.add_space(4.0);
     }
     let avail_w = ui.available_width();

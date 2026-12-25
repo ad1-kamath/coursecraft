@@ -3589,27 +3589,30 @@ fn show_text_align_row(
 ) -> Option<(&'static str, Json)> {
     let mut action_to_run = None;
     inspector_row(ui, "Align", |ui| {
-        ui.spacing_mut().button_padding.x = 2.0;
-        ui.spacing_mut().item_spacing.x = 2.0;
-        for (align, name) in [
-            (Align::Left, "left"),
-            (Align::Center, "center"),
-            (Align::Right, "right"),
-            (Align::Justify, "justify"),
-        ] {
-            let label = match align {
-                Align::Left => tl!("Left"),
-                Align::Center => tl!("Center"),
-                Align::Right => tl!("Right"),
-                Align::Justify => tl!("Justify"),
-            };
-            if ui.selectable_label(cur_align == align, label).clicked() && cur_align != align {
-                action_to_run = Some((
-                    "text.set_paragraph",
-                    serde_json::json!({ "slide": slide_id, "object": obj_id, "align": name }),
-                ));
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().button_padding.x = 2.0;
+            ui.spacing_mut().item_spacing.x = 2.0;
+            ui.spacing_mut().item_spacing.y = 2.0;
+            for (align, name) in [
+                (Align::Left, "left"),
+                (Align::Center, "center"),
+                (Align::Right, "right"),
+                (Align::Justify, "justify"),
+            ] {
+                let label = match align {
+                    Align::Left => tl!("Left"),
+                    Align::Center => tl!("Center"),
+                    Align::Right => tl!("Right"),
+                    Align::Justify => tl!("Justify"),
+                };
+                if ui.selectable_label(cur_align == align, label).clicked() && cur_align != align {
+                    action_to_run = Some((
+                        "text.set_paragraph",
+                        serde_json::json!({ "slide": slide_id, "object": obj_id, "align": name }),
+                    ));
+                }
             }
-        }
+        });
     });
     action_to_run
 }

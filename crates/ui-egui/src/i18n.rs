@@ -62,6 +62,100 @@ static EMBEDDED_MSGS: LazyLock<HashMap<String, Vec<MsgTemplate>>> = LazyLock::ne
     by_locale
 });
 
+/// Bumped whenever a runtime catalog is installed (web on-demand loading).
+static CATALOG_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Monotonic generation counter for runtime-loaded catalogs.
+#[must_use]
+pub fn catalog_generation() -> u64 {
+    CATALOG_GEN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Representative words from `code`'s loaded catalog for measuring the font's
+/// real vertical ink extent. Selects words that introduce unseen non-ASCII
+/// characters or non-ASCII `(prev, ch)` pairs (covering conjuncts, stacked
+/// consonants, and diacritics in any script without a hardcoded language list).
+/// Returns an empty list for English or when no catalog is loaded.
+#[must_use]
+pub fn sample_strings_for_metrics(code: &str) -> Vec<String> {
+    use std::collections::HashSet;
+    let lower = code.trim().to_ascii_lowercase();
+    if lower.is_empty() || lower == "en" || lower == "pseudo" {
+        return Vec::new();
+    }
+    const MAX_WORDS: usize = 500;
+    const MAX_BYTES: usize = 8_000;
+    let mut seen_chars: HashSet<char> = HashSet::new();
+    let mut seen_pairs: HashSet<(char, char)> = HashSet::new();
+    let mut samples: Vec<String> = Vec::new();
+    let mut total_bytes = 0usize;
+
+    let mut visit = |text: &str| {
+        if samples.len() >= MAX_WORDS || total_bytes >= MAX_BYTES {
+            return;
+        }
+        for raw_word in text.split_whitespace() {
+            let word = raw_word.trim_matches(|c: char| {
+                c.is_ascii_punctuation() || matches!(c, '…' | '“' | '”' | '‘' | '’' | '।' | '॥')
+            });
+            if word.is_empty() || word.is_ascii() {
+                continue;
+            }
+            let mut contributes = false;
+            let mut prev: Option<char> = None;
+            for ch in word.chars() {
+                if !ch.is_ascii() && seen_chars.insert(ch) {
+                    contributes = true;
+                }
+                if let Some(p) = prev
+                    && (!p.is_ascii() || !ch.is_ascii())
+                    && seen_pairs.insert((p, ch))
+                {
+                    contributes = true;
+                }
+                prev = Some(ch);
+            }
+            if contributes {
+                total_bytes = total_bytes.saturating_add(word.len());
+                samples.push(word.to_owned());
+                if samples.len() >= MAX_WORDS || total_bytes >= MAX_BYTES {
+                    return;
+                }
+            }
+        }
+    };
+
+    if !cfg!(target_arch = "wasm32") {
+        if let Some(&(_, shared, app)) = CRAFT_I18N
+            .iter()
+            .find(|(c, _, _)| c.eq_ignore_ascii_case(&lower))
+        {
+            for tsv in [app, shared] {
+                let tsv = tsv.strip_prefix('\u{feff}').unwrap_or(tsv);
+                for line in tsv.split('\n') {
+                    let line = line.strip_suffix('\r').unwrap_or(line);
+                    if line.is_empty() || line.starts_with('#') {
+                        continue;
+                    }
+                    let mut cols = line.splitn(3, '\t');
+                    if let (Some(_), Some(_), Some(tr)) = (cols.next(), cols.next(), cols.next())
+                        && !tr.is_empty()
+                    {
+                        visit(&unescape_tsv(tr));
+                    }
+                }
+            }
+        }
+    } else if let Ok(map) = RUNTIME_CATALOGS.read()
+        && let Some(cat) = map.get(&lower)
+    {
+        for tr in cat.rows.values() {
+            visit(tr);
+        }
+    }
+    samples
+}
+
 /// Runtime catalogs installed on demand (web editor fetches `./locales/<code>/coursecraft.tsv`).
 static RUNTIME_CATALOGS: LazyLock<RwLock<BTreeMap<String, RuntimeCatalog>>> =
     LazyLock::new(|| RwLock::new(BTreeMap::new()));
@@ -204,6 +298,7 @@ pub fn install_runtime_catalog(code: &str, tsv: &str) {
     sort_msg_templates(&mut cat.msg_templates);
     if let Ok(mut map) = RUNTIME_CATALOGS.write() {
         map.insert(lower, cat);
+        CATALOG_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 }
 

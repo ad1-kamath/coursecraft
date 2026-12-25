@@ -315,6 +315,158 @@ use coursecraft_media::text_metrics::{SYMBOLS_FALLBACK, SYMBOLS_UNICODE};
 const PHOSPHOR_REGULAR: &[u8] = include_bytes!("../fonts/Phosphor.ttf");
 const PHOSPHOR_FILL: &[u8] = include_bytes!("../fonts/Phosphor-Fill.ttf");
 
+fn be_i16(bytes: &[u8], at: usize) -> Option<i16> {
+    be_u16(bytes, at).map(|v| v as i16)
+}
+
+fn write_be_u16(bytes: &mut [u8], at: usize, value: u16) -> bool {
+    if let Some(slot) = bytes.get_mut(at..at.saturating_add(2)) {
+        slot.copy_from_slice(&value.to_be_bytes());
+        true
+    } else {
+        false
+    }
+}
+
+fn write_be_i16(bytes: &mut [u8], at: usize, value: i16) -> bool {
+    write_be_u16(bytes, at, value as u16)
+}
+
+fn write_be_u32(bytes: &mut [u8], at: usize, value: u32) -> bool {
+    if let Some(slot) = bytes.get_mut(at..at.saturating_add(4)) {
+        slot.copy_from_slice(&value.to_be_bytes());
+        true
+    } else {
+        false
+    }
+}
+
+/// Return a copy of SFNT font `bytes` with `hhea` and `OS/2` vertical line metrics
+/// grown (never shrunk) so the font reports at least `min_ascent_em` above the
+/// baseline and `min_descent_em` below it.
+///
+/// Returns `None` when the font already meets both bounds, when inputs are not
+/// finite/positive, or when the font tables are missing or malformed.
+fn current_vertical_metrics(
+    bytes: &[u8],
+    hhea: Option<(usize, usize, usize)>,
+    os2: Option<(usize, usize, usize)>,
+) -> Option<(i16, i16)> {
+    if let Some((_, os2_off, _)) = os2
+        && let Some(fs_sel) = be_u16(bytes, os2_off.checked_add(62)?)
+        && (fs_sel & 0x0080) != 0
+    {
+        return Some((
+            be_i16(bytes, os2_off.checked_add(68)?)?,
+            be_i16(bytes, os2_off.checked_add(70)?)?,
+        ));
+    }
+    if let Some((_, hhea_off, _)) = hhea {
+        return Some((
+            be_i16(bytes, hhea_off.checked_add(4)?)?,
+            be_i16(bytes, hhea_off.checked_add(6)?)?,
+        ));
+    }
+    let (_, os2_off, _) = os2?;
+    Some((
+        be_i16(bytes, os2_off.checked_add(68)?)?,
+        be_i16(bytes, os2_off.checked_add(70)?)?,
+    ))
+}
+
+fn patch_vertical_metric_tables(
+    out: &mut [u8],
+    head: (usize, usize, usize),
+    hhea: Option<(usize, usize, usize)>,
+    os2: Option<(usize, usize, usize)>,
+    new_asc: i16,
+    new_desc: i16,
+) -> Option<()> {
+    if let Some((hhea_entry, hhea_off, hhea_len)) = hhea {
+        if !write_be_i16(out, hhea_off.checked_add(4)?, new_asc)
+            || !write_be_i16(out, hhea_off.checked_add(6)?, new_desc)
+        {
+            return None;
+        }
+        let csum = sfnt_checksum(out.get(hhea_off..hhea_off.checked_add(hhea_len)?)?);
+        if !write_be_u32(out, hhea_entry.checked_add(4)?, csum) {
+            return None;
+        }
+    }
+    if let Some((os2_entry, os2_off, os2_len)) = os2 {
+        let win_asc =
+            be_u16(out, os2_off.checked_add(74)?)?.max(u16::try_from(new_asc.max(0)).unwrap_or(0));
+        let win_desc = be_u16(out, os2_off.checked_add(76)?)?.max(new_desc.unsigned_abs());
+        if !write_be_i16(out, os2_off.checked_add(68)?, new_asc)
+            || !write_be_i16(out, os2_off.checked_add(70)?, new_desc)
+            || !write_be_u16(out, os2_off.checked_add(74)?, win_asc)
+            || !write_be_u16(out, os2_off.checked_add(76)?, win_desc)
+        {
+            return None;
+        }
+        let csum = sfnt_checksum(out.get(os2_off..os2_off.checked_add(os2_len)?)?);
+        if !write_be_u32(out, os2_entry.checked_add(4)?, csum) {
+            return None;
+        }
+    }
+    let (head_entry, head_off, head_len) = head;
+    if !write_be_u32(out, head_off.checked_add(8)?, 0) {
+        return None;
+    }
+    let head_csum = sfnt_checksum(out.get(head_off..head_off.checked_add(head_len)?)?);
+    if !write_be_u32(out, head_entry.checked_add(4)?, head_csum) {
+        return None;
+    }
+    let adj = 0xB1B0_AFBA_u32.wrapping_sub(sfnt_checksum(out));
+    if !write_be_u32(out, head_off.checked_add(8)?, adj) {
+        return None;
+    }
+    Some(())
+}
+
+/// Return a copy of SFNT font `bytes` with `hhea` and `OS/2` vertical line metrics
+/// grown (never shrunk) so the font reports at least `min_ascent_em` above the
+/// baseline and `min_descent_em` below it.
+///
+/// Returns `None` when the font already meets both bounds, when inputs are not
+/// finite/positive, or when the font tables are missing or malformed.
+#[must_use]
+pub fn with_vertical_metrics(
+    bytes: &[u8],
+    min_ascent_em: f32,
+    min_descent_em: f32,
+) -> Option<Vec<u8>> {
+    if !min_ascent_em.is_finite()
+        || !min_descent_em.is_finite()
+        || (min_ascent_em <= 0.0 && min_descent_em <= 0.0)
+    {
+        return None;
+    }
+    let clamped_asc_em = min_ascent_em.clamp(0.0, 2.5);
+    let clamped_desc_em = min_descent_em.clamp(0.0, 2.0);
+    let head = sfnt_table_entry(bytes, b"head").filter(|(_, _, len)| *len >= 20)?;
+    let upem = be_u16(bytes, head.1.checked_add(18)?).filter(|&u| u > 0)?;
+    let hhea = sfnt_table_entry(bytes, b"hhea").filter(|(_, _, len)| *len >= 10);
+    let os2 = sfnt_table_entry(bytes, b"OS/2").filter(|(_, _, len)| *len >= 78);
+    let (cur_asc, cur_desc) = current_vertical_metrics(bytes, hhea, os2)?;
+
+    let target_asc = (clamped_asc_em * f32::from(upem))
+        .ceil()
+        .clamp(0.0, f32::from(i16::MAX)) as i16;
+    let target_desc = -((clamped_desc_em * f32::from(upem))
+        .ceil()
+        .clamp(0.0, f32::from(i16::MAX)) as i16);
+    let new_asc = cur_asc.max(target_asc);
+    let new_desc = cur_desc.min(target_desc);
+    if new_asc == cur_asc && new_desc == cur_desc {
+        return None;
+    }
+
+    let mut out = bytes.to_vec();
+    patch_vertical_metric_tables(&mut out, head, hhea, os2, new_asc, new_desc)?;
+    Some(out)
+}
+
 fn be_u16(bytes: &[u8], at: usize) -> Option<u16> {
     bytes
         .get(at..at.saturating_add(2))
@@ -944,13 +1096,45 @@ fn shared_font_data(bytes: &Arc<[u8]>, face_index: u32) -> FontData {
     FontData::from_blob(blob, face_index)
 }
 
-const UI_FAMILY_SPECS: &[(&str, &str, &str)] = &[
-    ("ui", "inter_regular", UI_FALLBACK_REGULAR),
-    ("ui-medium", "inter_medium", UI_FALLBACK_MEDIUM),
-    ("ui-semibold", "inter_semibold", UI_FALLBACK_SEMIBOLD),
-    ("ui-bold", "inter_bold", UI_FALLBACK_BOLD),
-    ("ui-italic", "inter_italic", UI_FALLBACK_REGULAR),
-    ("ui-bold-italic", "inter_bold_italic", UI_FALLBACK_BOLD),
+const UI_METRIC_REGULAR: &str = "ui_metric_regular";
+const UI_METRIC_MEDIUM: &str = "ui_metric_medium";
+const UI_METRIC_SEMIBOLD: &str = "ui_metric_semibold";
+const UI_METRIC_BOLD: &str = "ui_metric_bold";
+const UI_METRIC_ITALIC: &str = "ui_metric_italic";
+const UI_METRIC_BOLD_ITALIC: &str = "ui_metric_bold_italic";
+
+const UI_FAMILY_SPECS: &[(&str, &str, &str, &str)] = &[
+    (
+        "ui",
+        "inter_regular",
+        UI_METRIC_REGULAR,
+        UI_FALLBACK_REGULAR,
+    ),
+    (
+        "ui-medium",
+        "inter_medium",
+        UI_METRIC_MEDIUM,
+        UI_FALLBACK_MEDIUM,
+    ),
+    (
+        "ui-semibold",
+        "inter_semibold",
+        UI_METRIC_SEMIBOLD,
+        UI_FALLBACK_SEMIBOLD,
+    ),
+    ("ui-bold", "inter_bold", UI_METRIC_BOLD, UI_FALLBACK_BOLD),
+    (
+        "ui-italic",
+        "inter_italic",
+        UI_METRIC_ITALIC,
+        UI_FALLBACK_REGULAR,
+    ),
+    (
+        "ui-bold-italic",
+        "inter_bold_italic",
+        UI_METRIC_BOLD_ITALIC,
+        UI_FALLBACK_BOLD,
+    ),
 ];
 
 /// Fallback tail shared by Inter, course, and system slide font chains.
@@ -961,7 +1145,7 @@ fn is_ui_font_family(family: &FontFamily) -> bool {
     family_key(family).is_some_and(|name| {
         UI_FAMILY_SPECS
             .iter()
-            .any(|(ui_name, _, _)| *ui_name == name)
+            .any(|(ui_name, _, _, _)| *ui_name == name)
     })
 }
 
@@ -981,6 +1165,12 @@ fn is_ui_only_data_key(key: &str) -> bool {
             | UI_FALLBACK_MEDIUM
             | UI_FALLBACK_SEMIBOLD
             | UI_FALLBACK_BOLD
+            | UI_METRIC_REGULAR
+            | UI_METRIC_MEDIUM
+            | UI_METRIC_SEMIBOLD
+            | UI_METRIC_BOLD
+            | UI_METRIC_ITALIC
+            | UI_METRIC_BOLD_ITALIC
             | UI_LOCALE_CJK_KEY
             | UI_LOCALE_CJK_BOLD_KEY
             | "ui_picker_ja"
@@ -1153,15 +1343,21 @@ pub(crate) fn runtime_ui_fallback_blob(bytes: Arc<[u8]>) -> egui::epaint::text::
 
 fn insert_ui_fallbacks_into_chain(
     chain: &mut Vec<String>,
-    primary: &str,
+    base_primary: &str,
+    active_primary: &str,
     fallback_key: Option<&str>,
     locale_key: Option<&str>,
 ) {
     chain.retain(|key| !is_ui_only_data_key(key));
-    let mut insert_at = chain
-        .iter()
-        .position(|key| key == primary)
-        .map_or(0, |idx| idx.saturating_add(1));
+    let mut insert_at = if let Some(pos) = chain.iter().position(|key| key == base_primary) {
+        if let Some(slot) = chain.get_mut(pos) {
+            *slot = active_primary.to_owned();
+        }
+        pos.saturating_add(1)
+    } else {
+        chain.insert(0, active_primary.to_owned());
+        1
+    };
     if let Some(key) = fallback_key {
         chain.insert(insert_at, key.to_owned());
         insert_at = insert_at.saturating_add(1);
@@ -1175,12 +1371,19 @@ fn apply_ui_fallbacks(
     defs: &mut FontDefinitions,
     ui_blob: Option<&egui::epaint::text::Blob>,
     locale_font: Option<&InstalledUiLocaleFont>,
+    vertical_metrics: Option<(f32, f32)>,
 ) {
     for key in [
         UI_FALLBACK_REGULAR,
         UI_FALLBACK_MEDIUM,
         UI_FALLBACK_SEMIBOLD,
         UI_FALLBACK_BOLD,
+        UI_METRIC_REGULAR,
+        UI_METRIC_MEDIUM,
+        UI_METRIC_SEMIBOLD,
+        UI_METRIC_BOLD,
+        UI_METRIC_ITALIC,
+        UI_METRIC_BOLD_ITALIC,
         UI_LOCALE_CJK_KEY,
         UI_LOCALE_CJK_BOLD_KEY,
     ] {
@@ -1217,7 +1420,19 @@ fn apply_ui_fallbacks(
     } else {
         false
     };
-    for &(ui_name, primary, fallback_key) in UI_FAMILY_SPECS {
+    for &(ui_name, base_primary, metric_primary, fallback_key) in UI_FAMILY_SPECS {
+        let active_primary = if let Some((min_asc, min_desc)) = vertical_metrics
+            && let Some(base) = defs.font_data.get(base_primary)
+            && let Some(patched) = with_vertical_metrics(base.bytes(), min_asc, min_desc)
+        {
+            defs.font_data.insert(
+                metric_primary.to_owned(),
+                Arc::new(FontData::from_owned(patched)),
+            );
+            metric_primary
+        } else {
+            base_primary
+        };
         let fb = ui_blob.map(|_| fallback_key);
         let is_bold_family = matches!(ui_name, "ui-semibold" | "ui-bold" | "ui-bold-italic");
         let locale_key = locale_font.map(|_| {
@@ -1228,13 +1443,18 @@ fn apply_ui_fallbacks(
             }
         });
         if let Some(chain) = defs.families.get_mut(&FontFamily::Name(ui_name.into())) {
-            insert_ui_fallbacks_into_chain(chain, primary, fb, locale_key);
+            insert_ui_fallbacks_into_chain(chain, base_primary, active_primary, fb, locale_key);
         }
     }
     if let Some(chain) = defs.families.get_mut(&FontFamily::Proportional) {
+        let active_primary = if defs.font_data.contains_key(UI_METRIC_REGULAR) {
+            UI_METRIC_REGULAR
+        } else {
+            "inter_regular"
+        };
         let fb = ui_blob.map(|_| UI_FALLBACK_REGULAR);
         let locale_key = locale_font.map(|_| UI_LOCALE_CJK_KEY);
-        insert_ui_fallbacks_into_chain(chain, "inter_regular", fb, locale_key);
+        insert_ui_fallbacks_into_chain(chain, "inter_regular", active_primary, fb, locale_key);
     }
 }
 
@@ -1243,6 +1463,213 @@ fn apply_ui_fallbacks(
 const UI_FALLBACK_FONT_ID: &str = "coursecraft-ui-fallback-font";
 /// `ctx.data` key holding the currently installed CJK interface locale fallback, if any.
 const UI_LOCALE_FONT_ID: &str = "coursecraft-ui-locale-font";
+/// `ctx.data` key holding the active interface vertical metric overrides `(ascent_em, descent_em)`.
+const UI_VERTICAL_METRICS_ID: &str = "coursecraft-ui-vertical-metrics";
+
+fn active_ui_vertical_metrics(ctx: &egui::Context) -> Option<(f32, f32)> {
+    ctx.data(|data| {
+        data.get_temp::<Option<(f32, f32)>>(egui::Id::unique(UI_VERTICAL_METRICS_ID))
+            .flatten()
+    })
+}
+
+/// Inter's unpatched row height in points at `size` (using `round_ui` at 1 px/pt),
+/// so callers computing extra chrome height above the default English layout
+/// always compare against Inter's original metrics even after a taller language
+/// has grown the UI font's line height.
+#[must_use]
+pub fn base_row_height(size: f32) -> f32 {
+    if !size.is_finite() || size <= 0.0 {
+        return 0.0;
+    }
+    let (asc_em, desc_em, gap_em) = base_inter_vertical_metrics();
+    (asc_em * size).round() - (desc_em * size).round() + (gap_em * size).round()
+}
+
+/// Read `(ascent_em, descent_em, line_gap_em)` from an unpatched Inter face.
+fn base_inter_vertical_metrics() -> (f32, f32, f32) {
+    let bytes = INTER_MEDIUM;
+    let Some((_, head_off, head_len)) = sfnt_table_entry(bytes, b"head") else {
+        return (0.969, -0.241, 0.0);
+    };
+    if head_len < 20 {
+        return (0.969, -0.241, 0.0);
+    }
+    let Some(upem) = be_u16(bytes, head_off.saturating_add(18)).filter(|&u| u > 0) else {
+        return (0.969, -0.241, 0.0);
+    };
+    let inv = 1.0 / f32::from(upem);
+    if let Some((_, os2_off, os2_len)) = sfnt_table_entry(bytes, b"OS/2")
+        && os2_len >= 74
+        && let Some(fs_sel) = be_u16(bytes, os2_off.saturating_add(62))
+        && (fs_sel & 0x0080) != 0
+        && let (Some(a), Some(d), Some(g)) = (
+            be_i16(bytes, os2_off.saturating_add(68)),
+            be_i16(bytes, os2_off.saturating_add(70)),
+            be_i16(bytes, os2_off.saturating_add(72)),
+        )
+    {
+        return (f32::from(a) * inv, f32::from(d) * inv, f32::from(g) * inv);
+    }
+    if let Some((_, hhea_off, hhea_len)) = sfnt_table_entry(bytes, b"hhea")
+        && hhea_len >= 10
+        && let (Some(a), Some(d), Some(g)) = (
+            be_i16(bytes, hhea_off.saturating_add(4)),
+            be_i16(bytes, hhea_off.saturating_add(6)),
+            be_i16(bytes, hhea_off.saturating_add(8)),
+        )
+    {
+        return (f32::from(a) * inv, f32::from(d) * inv, f32::from(g) * inv);
+    }
+    (0.969, -0.241, 0.0)
+}
+
+/// Measure how far the active UI font's glyphs for `samples` extend above and
+/// below the baseline compared to Inter's unpatched row height.
+///
+/// Returns `Some((min_ascent_em, min_descent_em))` only when the rendered ink
+/// exceeds the unpatched row height at [`crate::SIZE_SMALL`] or [`crate::SIZE_BODY`];
+/// returns `None` when glyphs already fit today's line height so those languages
+/// remain pixel-equal.
+#[must_use]
+pub fn measure_ui_vertical_extents(ctx: &egui::Context, samples: &[String]) -> Option<(f32, f32)> {
+    if samples.is_empty() {
+        return None;
+    }
+    let (base_asc_em, base_desc_em, base_gap_em) = base_inter_vertical_metrics();
+    let family = FontFamily::Name("ui".into());
+    let mut needs_patch = false;
+    let mut needed_asc_em = 0.0_f32;
+    let mut needed_desc_em = 0.0_f32;
+
+    // Pack sample words into moderate single-line chunks so layout stays fast.
+    let mut lines: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut in_line = 0usize;
+    for s in samples {
+        let trimmed = s.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if !cur.is_empty() {
+            cur.push(' ');
+        }
+        cur.push_str(trimmed);
+        in_line += 1;
+        if in_line >= 24 || cur.len() >= 240 {
+            lines.push(std::mem::take(&mut cur));
+            in_line = 0;
+        }
+    }
+    if !cur.is_empty() {
+        lines.push(cur);
+    }
+    if lines.is_empty() {
+        return None;
+    }
+
+    ctx.fonts_mut(|fonts| {
+        for size in [crate::SIZE_SMALL, crate::SIZE_BODY] {
+            let font_id = egui::FontId::new(size, family.clone());
+            let base_ascent = (base_asc_em * size).round();
+            let base_descent = (base_desc_em * size).round();
+            let base_gap = (base_gap_em * size).round();
+            let base_row_h = base_ascent - base_descent + base_gap;
+            let mut max_above = 0.0_f32;
+            let mut max_below = 0.0_f32;
+            let mut max_over = 0.0_f32;
+            let mut max_under = 0.0_f32;
+
+            for line in &lines {
+                let galley =
+                    fonts.layout_no_wrap(line.clone(), font_id.clone(), egui::Color32::PLACEHOLDER);
+                for placed in &galley.rows {
+                    let mb = placed.row.visuals.mesh_bounds;
+                    if !mb.is_positive() || !mb.is_finite() {
+                        continue;
+                    }
+                    let baseline_y = placed
+                        .row
+                        .glyphs
+                        .iter()
+                        .find(|g| g.font_face_align == egui::epaint::text::FallbackAlign::Baseline)
+                        .or_else(|| placed.row.glyphs.first())
+                        .map_or(base_ascent, |g| g.pos.y);
+                    for g in &placed.row.glyphs {
+                        if g.font_face_align == egui::epaint::text::FallbackAlign::Baseline {
+                            max_over = max_over.max((g.font_face_ascent - base_ascent).max(0.0));
+                            max_under = max_under.max(
+                                ((g.font_face_height - g.font_face_ascent)
+                                    - (base_row_h - base_ascent))
+                                    .max(0.0),
+                            );
+                        }
+                    }
+                    max_above = max_above.max((baseline_y - mb.min.y).max(0.0));
+                    max_below = max_below.max((mb.max.y - baseline_y).max(0.0));
+                }
+            }
+            let unpatched_row_h = base_row_h + max_over + max_under;
+            if max_above + max_below > unpatched_row_h {
+                needs_patch = true;
+            }
+            if max_above.is_finite() && max_below.is_finite() && size > 0.0 {
+                needed_asc_em = needed_asc_em.max(max_above.ceil() / size);
+                needed_desc_em = needed_desc_em.max(max_below.ceil() / size);
+            }
+        }
+    });
+
+    needs_patch.then_some((needed_asc_em, needed_desc_em))
+}
+
+/// Apply or clear vertical line-metric overrides on the interface font families only.
+/// Slide font chains and course content fonts are never modified.
+/// Returns `true` when fonts were updated and a repaint was requested.
+pub fn set_ui_vertical_metrics(ctx: &egui::Context, extents: Option<(f32, f32)>) -> bool {
+    let sanitized = extents.and_then(|(a, d)| {
+        (a.is_finite() && d.is_finite() && (a > 0.0 || d > 0.0))
+            .then_some((a.clamp(0.0, 2.5), d.clamp(0.0, 2.0)))
+    });
+    let prev = active_ui_vertical_metrics(ctx);
+    let unchanged = match (prev, sanitized) {
+        (None, None) => true,
+        (Some((pa, pd)), Some((na, nd))) => (pa - na).abs() < 0.001 && (pd - nd).abs() < 0.001,
+        _ => false,
+    };
+    if unchanged {
+        return false;
+    }
+    ctx.data_mut(|data| {
+        data.insert_temp(egui::Id::unique(UI_VERTICAL_METRICS_ID), sanitized);
+    });
+    let Some(defs) = pending_defs_for_pass(ctx).or_else(|| active_font_defs(ctx)) else {
+        return false;
+    };
+    let ui_blob = active_ui_fallback_blob(ctx);
+    let locale_font = active_ui_locale_font(ctx);
+    let mut new_defs = (*defs).clone();
+    apply_ui_fallbacks(
+        &mut new_defs,
+        ui_blob.as_ref(),
+        locale_font.as_ref(),
+        sanitized,
+    );
+    let marker = if sanitized.is_some() && new_defs.font_data.contains_key(UI_METRIC_REGULAR) {
+        UI_METRIC_REGULAR
+    } else {
+        "inter_regular"
+    };
+    set_fonts_and_track(ctx, new_defs, marker);
+    ctx.request_repaint();
+    true
+}
+
+/// True when a `ctx.set_fonts` update is queued and has not yet taken effect.
+#[must_use]
+pub fn ui_fonts_pending_apply(ctx: &egui::Context) -> bool {
+    fonts_pending_apply(ctx)
+}
 
 fn active_ui_fallback_blob(ctx: &egui::Context) -> Option<egui::epaint::text::Blob> {
     ctx.data(|data| {
@@ -1275,8 +1702,14 @@ pub fn install_ui_fallback_font(ctx: &egui::Context, bytes: Arc<[u8]>) -> bool {
         return false;
     };
     let locale_font = active_ui_locale_font(ctx);
+    let vertical_metrics = active_ui_vertical_metrics(ctx);
     let mut new_defs = (*defs).clone();
-    apply_ui_fallbacks(&mut new_defs, Some(&blob), locale_font.as_ref());
+    apply_ui_fallbacks(
+        &mut new_defs,
+        Some(&blob),
+        locale_font.as_ref(),
+        vertical_metrics,
+    );
     set_fonts_and_track(ctx, new_defs, UI_FALLBACK_REGULAR);
     ctx.request_repaint();
     true
@@ -1379,8 +1812,14 @@ pub fn install_ui_locale_font_with_provider(
     ctx.data_mut(|data| data.insert_temp(egui::Id::unique(UI_LOCALE_FONT_ID), installed.clone()));
     if let Some(defs) = pending_defs_for_pass(ctx).or_else(|| active_font_defs(ctx)) {
         let ui_blob = active_ui_fallback_blob(ctx);
+        let vertical_metrics = active_ui_vertical_metrics(ctx);
         let mut new_defs = (*defs).clone();
-        apply_ui_fallbacks(&mut new_defs, ui_blob.as_ref(), Some(&installed));
+        apply_ui_fallbacks(
+            &mut new_defs,
+            ui_blob.as_ref(),
+            Some(&installed),
+            vertical_metrics,
+        );
         set_fonts_and_track(ctx, new_defs, UI_LOCALE_CJK_KEY);
         ctx.request_repaint();
     }
@@ -1396,8 +1835,9 @@ fn remove_ui_locale_font(ctx: &egui::Context) {
     });
     if let Some(defs) = pending_defs_for_pass(ctx).or_else(|| active_font_defs(ctx)) {
         let ui_blob = active_ui_fallback_blob(ctx);
+        let vertical_metrics = active_ui_vertical_metrics(ctx);
         let mut new_defs = (*defs).clone();
-        apply_ui_fallbacks(&mut new_defs, ui_blob.as_ref(), None);
+        apply_ui_fallbacks(&mut new_defs, ui_blob.as_ref(), None, vertical_metrics);
         set_fonts_and_track(ctx, new_defs, "inter_regular");
         ctx.request_repaint();
     }
@@ -1772,7 +2212,7 @@ pub(crate) fn base_definitions_from(mut fonts: FontDefinitions) -> FontDefinitio
     );
     // Interface families: same Inter primary per weight, plus interface-only
     // fallbacks applied below when bundled (`ui-fonts`) or loaded at runtime.
-    for &(ui_name, primary, _) in UI_FAMILY_SPECS {
+    for &(ui_name, primary, _, _) in UI_FAMILY_SPECS {
         fonts
             .families
             .insert(FontFamily::Name(ui_name.into()), make_slide_family(primary));
@@ -1808,7 +2248,7 @@ pub(crate) fn base_definitions_from(mut fonts: FontDefinitions) -> FontDefinitio
     }
 
     let ui_blob = bundled_ui_fallback_blob();
-    apply_ui_fallbacks(&mut fonts, ui_blob.as_ref(), None);
+    apply_ui_fallbacks(&mut fonts, ui_blob.as_ref(), None, None);
 
     fonts
 }
@@ -2078,7 +2518,12 @@ fn install_base(ctx: &egui::Context) {
     let mut defs = base_definitions();
     let ui_blob = active_ui_fallback_blob(ctx);
     let locale_font = active_ui_locale_font(ctx);
-    apply_ui_fallbacks(&mut defs, ui_blob.as_ref(), locale_font.as_ref());
+    apply_ui_fallbacks(
+        &mut defs,
+        ui_blob.as_ref(),
+        locale_font.as_ref(),
+        active_ui_vertical_metrics(ctx),
+    );
     set_fonts_and_track(ctx, defs, "inter_regular");
     ctx.data_mut(|data| {
         data.remove::<Arc<CourseWeights>>(egui::Id::unique(COURSE_WEIGHTS_ID));
@@ -2733,7 +3178,12 @@ pub fn install_course_fonts(ctx: &egui::Context, course: &Course, media: &dyn Me
     let mut fonts = base_definitions();
     let ui_blob = active_ui_fallback_blob(ctx);
     let locale_font = active_ui_locale_font(ctx);
-    apply_ui_fallbacks(&mut fonts, ui_blob.as_ref(), locale_font.as_ref());
+    apply_ui_fallbacks(
+        &mut fonts,
+        ui_blob.as_ref(),
+        locale_font.as_ref(),
+        active_ui_vertical_metrics(ctx),
+    );
     let inter_fallback = slide_fallback_chain();
 
     let mut weights: CourseWeights = std::collections::HashMap::new();
