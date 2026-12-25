@@ -90,7 +90,7 @@ Counted from the tables below; recount when a row changes.
 | Text styles | `text_style.*` | ✅ | — |
 | Bullets, numbering, indent, line spacing, alignment | `text.set_paragraph(s)` (`number_scheme`, `start_at`, `line_height`); Home › Paragraph through `text_format.rs`; Bullets ▾ gallery with ready styles, symbol-font and icon bullets, size and colour; Bullets and Numbering window with indents; bullets shown while editing; Numbering ▾ with 16 schemes and Start at; Line Spacing ▾ with multiples, Exactly and At least | ✅ | — |
 | Find and replace | `course.find`, `course.replace` | ✅ | — |
-| Spelling | `spell_check.rs` (English dictionary; skips non-English course languages with a note) | ✅ | — |
+| Spelling | `spell_check.rs` (English dictionary; skips non-English course languages, and text that does not look English when no language is set, with a note) | ✅ | — |
 | Hyperlinks | `text.set_link`. Theme Link supplies the default link colour. Theme Visited link colours links opened in the current learner session. | ✅ | M100 |
 | Format painter | `format_painter.rs` | ✅ | — |
 | Theme fonts (heading + body) | `theme.apply {font, heading_font, heading_font_weight, font_weight}`; layout titles use the heading settings; weight rows in Properties › Course › Theme, Create New Theme Fonts window and the Theme Fonts section of font lists; publishing embeds the configured weights | ✅ | M100 |

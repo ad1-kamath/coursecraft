@@ -207,7 +207,7 @@ New Slide ▸, New Scene, Apply Layout ▸, Duplicate, Delete, Rename, Move to S
 | Find and Replace | Home › Find / Replace | `find.rs` | ✅ |
 | Characters, Photos, Illustrations, Videos | Insert › Library | — | 🚫 |
 | Media Library | Insert › Picture ▾ | `media_library.rs` | ✅ |
-| Spelling | Home › Spelling | `spell_check.rs` | ✅ |
+| Spelling | Home › Spelling | `spell_check.rs` | ✅ English only: a course in another language is not marked, and with no language set, text that does not look English is left out; the window says so |
 | Accessibility (Alt text) | context menu | `alt_text.rs` | ✅ |
 | Command Search | `Ctrl+K` / `Cmd+K`, ribbon strip Search button | `command_search.rs` | ✅ |
 | Preview | Preview this slide (`F12`), Preview whole course (`Shift+F12`) | `preview.rs`, `preview_why.rs`, `preview_lms.rs`: hidden-by-default side panels Effect log (`F2`), Variables (`F3`), "Why?" (`F4`) with trigger links, and LMS test panel (`F6`) with Close and reopen resume check | ✅ |
