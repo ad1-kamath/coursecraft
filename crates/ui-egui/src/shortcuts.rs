@@ -272,11 +272,19 @@ pub fn show_shortcuts_dialog(editor: &mut Editor, ctx: &egui::Context) {
                                         p.text,
                                     )
                                 } else {
-                                    let mut action_job = egui::text::LayoutJob::simple(
+                                    let action_font = egui::FontId::proportional(SIZE_BODY);
+                                    let action_line_h = coursecraft_render::ui_line_height(
+                                        ui.ctx(),
+                                        action_font.size,
+                                    );
+                                    let mut action_job = egui::text::LayoutJob::single_section(
                                         item.action.to_owned(),
-                                        egui::FontId::proportional(SIZE_BODY),
-                                        p.text,
-                                        action_max_w,
+                                        egui::TextFormat {
+                                            font_id: action_font,
+                                            color: p.text,
+                                            line_height: action_line_h,
+                                            ..Default::default()
+                                        },
                                     );
                                     action_job.wrap =
                                         egui::text::TextWrapping::wrap_at_width(action_max_w);

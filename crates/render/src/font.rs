@@ -1465,6 +1465,126 @@ const UI_FALLBACK_FONT_ID: &str = "coursecraft-ui-fallback-font";
 const UI_LOCALE_FONT_ID: &str = "coursecraft-ui-locale-font";
 /// `ctx.data` key holding the active interface vertical metric overrides `(ascent_em, descent_em)`.
 const UI_VERTICAL_METRICS_ID: &str = "coursecraft-ui-vertical-metrics";
+/// `ctx.data` key holding extra points added symmetrically between wrapped interface lines.
+const UI_LINE_HEIGHT_EXTRA_ID: &str = "coursecraft-ui-line-height-extra";
+
+/// Extra points added between wrapped interface lines for the active language.
+/// Returns `0.0` for English and any script that fits Inter's default row height.
+#[must_use]
+pub fn ui_line_height_extra(ctx: &egui::Context) -> f32 {
+    ctx.data(|data| {
+        data.get_temp::<f32>(egui::Id::unique(UI_LINE_HEIGHT_EXTRA_ID))
+            .unwrap_or(0.0)
+    })
+}
+
+/// Target line height in points for wrapped interface text at `font_size`,
+/// or `None` when the active language fits Inter's default row height.
+#[must_use]
+pub fn ui_line_height(ctx: &egui::Context, font_size: f32) -> Option<f32> {
+    let extra = ui_line_height_extra(ctx);
+    if !extra.is_finite() || extra <= 0.0 || !font_size.is_finite() || font_size <= 0.0 {
+        return None;
+    }
+    let base = ctx.fonts_mut(|f| f.row_height(&FontId::proportional(font_size)));
+    Some(base + extra)
+}
+
+/// Measure how many extra points are needed between lines so wrapped glyphs for
+/// `samples` do not overlap while keeping Inter's single-line font metrics,
+/// baseline position, and underline distance unchanged.
+///
+/// Returns `0.0` when glyphs already fit Inter's row height.
+#[must_use]
+pub fn measure_ui_line_height_extra(ctx: &egui::Context, samples: &[String]) -> f32 {
+    if samples.is_empty() {
+        return 0.0;
+    }
+    let family = FontFamily::Name("ui".into());
+    let mut lines: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut in_line = 0usize;
+    for s in samples {
+        let trimmed = s.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if !cur.is_empty() {
+            cur.push(' ');
+        }
+        cur.push_str(trimmed);
+        in_line += 1;
+        if in_line >= 24 || cur.len() >= 240 {
+            lines.push(std::mem::take(&mut cur));
+            in_line = 0;
+        }
+    }
+    if !cur.is_empty() {
+        lines.push(cur);
+    }
+    if lines.is_empty() {
+        return 0.0;
+    }
+
+    let mut needed_extra = 0.0_f32;
+    ctx.fonts_mut(|fonts| {
+        for size in [crate::SIZE_SMALL, crate::SIZE_BODY] {
+            let font_id = egui::FontId::new(size, family.clone());
+            let row_h = fonts.row_height(&font_id);
+            let mut max_above = 0.0_f32;
+            let mut max_below = 0.0_f32;
+            for line in &lines {
+                let galley =
+                    fonts.layout_no_wrap(line.clone(), font_id.clone(), egui::Color32::PLACEHOLDER);
+                for placed in &galley.rows {
+                    let mb = placed.row.visuals.mesh_bounds;
+                    if !mb.is_positive() || !mb.is_finite() {
+                        continue;
+                    }
+                    let baseline_y = placed
+                        .row
+                        .glyphs
+                        .iter()
+                        .find(|g| g.font_face_align == egui::epaint::text::FallbackAlign::Baseline)
+                        .or_else(|| placed.row.glyphs.first())
+                        .map_or(row_h, |g| g.pos.y);
+                    max_above = max_above.max((baseline_y - mb.min.y).max(0.0));
+                    max_below = max_below.max((mb.max.y - baseline_y).max(0.0));
+                }
+            }
+            let span = max_above + max_below;
+            if span.is_finite() && span > row_h {
+                needed_extra = needed_extra.max(span - row_h);
+            }
+        }
+    });
+    needed_extra.clamp(0.0, 20.0)
+}
+
+/// Set the extra inter-line spacing for interface text on `ctx`.
+/// Also clears any font-table vertical metric override so single-line text,
+/// baseline centering, and underlines keep Inter's original geometry.
+/// Returns `true` when spacing or font definitions changed.
+pub fn set_ui_line_height_extra(ctx: &egui::Context, extra: f32) -> bool {
+    let clamped = if extra.is_finite() && extra > 0.0 {
+        extra.clamp(0.0, 20.0)
+    } else {
+        0.0
+    };
+    let cleared_metrics = set_ui_vertical_metrics(ctx, None);
+    let prev = ui_line_height_extra(ctx);
+    let spacing_changed = (prev - clamped).abs() >= 0.01;
+    if spacing_changed {
+        ctx.data_mut(|data| {
+            data.insert_temp(egui::Id::unique(UI_LINE_HEIGHT_EXTRA_ID), clamped);
+        });
+        ctx.all_styles_mut(|style| {
+            style.spacing.extra_text_line_spacing = clamped;
+        });
+        ctx.request_repaint();
+    }
+    cleared_metrics || spacing_changed
+}
 
 fn active_ui_vertical_metrics(ctx: &egui::Context) -> Option<(f32, f32)> {
     ctx.data(|data| {

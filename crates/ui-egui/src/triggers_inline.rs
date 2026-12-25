@@ -134,11 +134,15 @@ pub fn extract_inline_spans(
 /// Measure the wrapped height of a trigger row's description at `text_max_w`.
 pub(crate) fn measure_trigger_description_height(ui: &Ui, desc: &str, text_max_w: f32) -> f32 {
     let font_id = egui::TextStyle::Body.resolve(ui.style());
-    let mut job = LayoutJob::simple(
+    let line_height = coursecraft_render::ui_line_height(ui.ctx(), font_id.size);
+    let mut job = LayoutJob::single_section(
         desc.to_owned(),
-        font_id,
-        egui::Color32::PLACEHOLDER,
-        text_max_w.max(40.0),
+        TextFormat {
+            font_id,
+            color: egui::Color32::PLACEHOLDER,
+            line_height,
+            ..Default::default()
+        },
     );
     job.wrap = TextWrapping::wrap_at_width(text_max_w.max(40.0));
     ui.painter().layout_job(job).size().y
@@ -214,6 +218,7 @@ pub(crate) fn render_trigger_description(
 ) {
     let spans = extract_inline_spans(trig, slide, course, desc);
     let font_id = egui::TextStyle::Body.resolve(ui.style());
+    let line_height = coursecraft_render::ui_line_height(ui.ctx(), font_id.size);
     let base_color = if trig.disabled {
         p.text_tertiary
     } else {
@@ -235,6 +240,7 @@ pub(crate) fn render_trigger_description(
                 TextFormat {
                     font_id: font_id.clone(),
                     color: base_color,
+                    line_height,
                     ..Default::default()
                 },
             );
@@ -247,18 +253,16 @@ pub(crate) fn render_trigger_description(
             } else {
                 p.accent
             };
-            let underline_color = if span.missing {
-                p.danger
-            } else {
-                color.gamma_multiply(0.55)
-            };
+            // Paint the underline directly from the baseline after layout so
+            // extra inter-line spacing never pushes it down (epaint's built-in
+            // underline sits at the bottom of `line_height`).
             job.append(
                 tok,
                 0.0,
                 TextFormat {
                     font_id: font_id.clone(),
                     color,
-                    underline: Stroke::new(1.0, underline_color),
+                    line_height,
                     ..Default::default()
                 },
             );
@@ -274,6 +278,7 @@ pub(crate) fn render_trigger_description(
             TextFormat {
                 font_id: font_id.clone(),
                 color: base_color,
+                line_height,
                 ..Default::default()
             },
         );
@@ -287,8 +292,21 @@ pub(crate) fn render_trigger_description(
 
     let no_mod_keys = ui.input(|i| !i.modifiers.shift && !i.modifiers.command);
     let clip_right = galley_rect.min.x + text_max_w;
+    let base_row_h = ui.fonts_mut(|f| f.row_height(&font_id));
 
     for span in &spans {
+        let color = if span.missing {
+            p.danger
+        } else if trig.disabled {
+            p.text_secondary
+        } else {
+            p.accent
+        };
+        let underline_color = if span.missing {
+            p.danger
+        } else {
+            color.gamma_multiply(0.55)
+        };
         let rects = span_line_rects(
             &galley,
             galley_rect.min,
@@ -297,6 +315,30 @@ pub(crate) fn render_trigger_description(
             span.char_range.start,
             span.char_range.end,
         );
+        // Paint each wrapped fragment's underline at Inter's baseline descent, matching English.
+        let underline_stroke = Stroke::new(1.0, underline_color);
+        let ppp = ui.ctx().pixels_per_point();
+        for rect in &rects {
+            if let Some(placed) = galley.rows.iter().find(|r| {
+                let rr = r.rect().translate(galley_rect.min.to_vec2());
+                rect.center().y >= rr.min.y - 0.5 && rect.center().y <= rr.max.y + 0.5
+            }) && let Some(glyph) = placed
+                .row
+                .glyphs
+                .iter()
+                .find(|g| g.font_face_align == egui::epaint::text::FallbackAlign::Baseline)
+                .or_else(|| placed.row.glyphs.first())
+            {
+                let baseline_y = galley_rect.min.y + placed.pos.y + glyph.pos.y;
+                let mut y = baseline_y + (base_row_h - glyph.font_ascent).max(2.0);
+                // Match epaint's `Stroke::round_center_to_pixel` (half-pixel center at 1px).
+                y = ((y * ppp).floor() + 0.5) / ppp;
+                ui.painter().line_segment(
+                    [Pos2::new(rect.min.x, y), Pos2::new(rect.max.x, y)],
+                    underline_stroke,
+                );
+            }
+        }
         let Some(&first_rect) = rects.first() else {
             continue;
         };

@@ -1122,7 +1122,12 @@ pub fn show_slides_panel(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
     egui::Panel::bottom(ui.auto_id_with("slides_panel_footer"))
         .exact_size(FOOTER_HEIGHT)
         .resizable(false)
-        .frame(egui::Frame::NONE.fill(p.panel))
+        .frame(egui::Frame::NONE.fill(p.panel).inner_margin(egui::Margin {
+            left: 0,
+            right: 4,
+            top: 0,
+            bottom: 0,
+        }))
         .show_separator_line(true)
         .show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -1159,7 +1164,7 @@ pub fn show_slides_panel(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     .on_hover_text(crate::tl!("More slide options"));
                 caret.widget_info(|| {
                     let mut info = egui::WidgetInfo::new(egui::Role::Button);
-                    info.label = Some("More slide options".to_owned());
+                    info.label = Some(crate::tl!("More slide options").to_owned());
                     info
                 });
                 egui::Popup::menu(&caret)
@@ -3341,7 +3346,10 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     pos2(header_rect.max.x - add_size.x * 0.5, header_rect.center().y),
                     add_size,
                 );
-                let add_tooltip = format!("New slide in {}", scene.title);
+                let add_tooltip = craft_i18n::fmt(
+                    crate::tl!("New slide in {scene}"),
+                    &[("scene", scene.title.as_str())],
+                );
                 // A child ui, not `scope_builder`: the scope would move this list's cursor
                 // down to the header, and the list's height (reserved from the cursor
                 // below) would then change with which scene header is on screen, so the
@@ -3658,7 +3666,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     .on_hover_text(crate::tl!("Slide options"));
                 more_resp.widget_info(|| {
                     let mut info = egui::WidgetInfo::new(egui::Role::Button);
-                    info.label = Some("Slide options".to_owned());
+                    info.label = Some(crate::tl!("Slide options").to_owned());
                     info
                 });
                 if more_resp.is_pointer_button_down_on() {

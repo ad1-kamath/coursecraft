@@ -3591,7 +3591,11 @@ fn feedback_rows(
         ui.horizontal(|ui| {
             ui.label(crate::tl!("Feedback"));
             let mut by = q.by_choice;
-            let label = if by { "By choice" } else { "By question" };
+            let label = if by {
+                crate::tl!("By choice")
+            } else {
+                crate::tl!("By question")
+            };
             crate::widgets::styled_combo(
                 ui,
                 "feedback_mode_combo",

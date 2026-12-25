@@ -1930,3 +1930,601 @@ fn m111_s6b_render_review_screenshots() {
         );
     }
 }
+
+const INDIC_PATCHED_LOCALES: &[&str] =
+    &["bn", "gu", "hi", "kn", "ml", "mr", "or", "pa", "ta", "te"];
+
+/// Detailed vertical geometry extracted from one `Shape::Text` row.
+#[derive(Debug, Clone)]
+struct TextVertGeom {
+    text: String,
+    clip_rect: Rect,
+    widget_hint_rect: Rect,
+    baseline_y: f32,
+    ink_top: f32,
+    ink_bot: f32,
+    row_h: f32,
+    has_underline: bool,
+    underline_y: Option<f32>,
+}
+
+fn collect_text_vert_geoms(shapes: &[ClippedShape], out: &mut Vec<TextVertGeom>) {
+    fn collect_hlines(shape: &Shape, lines: &mut Vec<(Pos2, Pos2)>) {
+        match shape {
+            Shape::Vec(children) => {
+                for child in children {
+                    collect_hlines(child, lines);
+                }
+            }
+            Shape::LineSegment { points: [a, b], .. }
+                if (a.y - b.y).abs() < 0.5 && (b.x - a.x).abs() >= 8.0 =>
+            {
+                lines.push((*a, *b));
+            }
+            _ => {}
+        }
+    }
+    let mut hlines = Vec::new();
+    for cs in shapes {
+        collect_hlines(&cs.shape, &mut hlines);
+    }
+    fn walk(shape: &Shape, clip_rect: Rect, hlines: &[(Pos2, Pos2)], out: &mut Vec<TextVertGeom>) {
+        match shape {
+            Shape::Vec(children) => {
+                for child in children {
+                    walk(child, clip_rect, hlines, out);
+                }
+            }
+            Shape::Text(t) => {
+                let raw = t.galley.text();
+                let text = raw.trim();
+                if text.is_empty() {
+                    return;
+                }
+                let is_icon = t.galley.job.sections.iter().all(|s| {
+                    matches!(
+                        &s.format.font_id.family,
+                        FontFamily::Name(n) if n.as_ref() == "phosphor" || n.as_ref() == "phosphor-fill"
+                    )
+                });
+                if is_icon {
+                    return;
+                }
+                let has_underline = t
+                    .galley
+                    .job
+                    .sections
+                    .iter()
+                    .any(|s| s.format.underline != egui::Stroke::NONE);
+                for placed in &t.galley.rows {
+                    let mb = placed.row.visuals.mesh_bounds;
+                    if !mb.is_positive() || !mb.is_finite() {
+                        continue;
+                    }
+                    let origin = t.pos + placed.pos.to_vec2();
+                    let row_rect = placed.rect().translate(t.pos.to_vec2());
+                    let Some(first_glyph) = placed
+                        .row
+                        .glyphs
+                        .iter()
+                        .find(|g| g.font_face_align == egui::epaint::text::FallbackAlign::Baseline)
+                        .or_else(|| placed.row.glyphs.first())
+                    else {
+                        continue;
+                    };
+                    let baseline_y = origin.y + first_glyph.pos.y;
+                    let verts = &placed.row.visuals.mesh.vertices;
+                    let gvr = placed.row.visuals.glyph_vertex_range.clone();
+                    let mut ink_top = f32::INFINITY;
+                    let mut ink_bot = f32::NEG_INFINITY;
+                    if let Some(gverts) = verts.get(gvr.clone()) {
+                        for v in gverts {
+                            ink_top = ink_top.min(origin.y + v.pos.y);
+                            ink_bot = ink_bot.max(origin.y + v.pos.y);
+                        }
+                    }
+                    if !ink_top.is_finite() || !ink_bot.is_finite() {
+                        ink_top = origin.y + mb.min.y;
+                        ink_bot = origin.y + mb.max.y;
+                    }
+                    let mesh_underline = if has_underline {
+                        verts.get(gvr.end..).and_then(|extra| {
+                            if extra.is_empty() {
+                                None
+                            } else {
+                                let sum: f32 = extra.iter().map(|v| origin.y + v.pos.y).sum();
+                                Some(sum / extra.len() as f32)
+                            }
+                        })
+                    } else {
+                        None
+                    };
+                    let seg_underline = hlines
+                        .iter()
+                        .find(|(a, b)| {
+                            let y = a.y;
+                            y >= baseline_y
+                                && y <= row_rect.max.y + 4.0
+                                && b.x > row_rect.min.x + 2.0
+                                && a.x < row_rect.max.x - 2.0
+                                && a.x >= row_rect.min.x - 1.0
+                                && b.x <= row_rect.max.x + 1.0
+                                && (b.x - a.x) < row_rect.width() * 0.9
+                        })
+                        .map(|(a, _)| a.y);
+                    let underline_y = mesh_underline.or(seg_underline);
+                    out.push(TextVertGeom {
+                        text: placed.row.text().trim().to_owned(),
+                        clip_rect,
+                        widget_hint_rect: row_rect,
+                        baseline_y,
+                        ink_top,
+                        ink_bot,
+                        row_h: placed.row.size.y,
+                        has_underline: has_underline || seg_underline.is_some(),
+                        underline_y,
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    for cs in shapes {
+        walk(&cs.shape, cs.clip_rect, &hlines, out);
+    }
+}
+
+fn render_with_geom(
+    h: &mut TestHarness,
+    locale: &str,
+) -> (
+    Vec<PaintedText>,
+    Vec<TextVertGeom>,
+    Vec<crate::test_harness::WidgetNode>,
+) {
+    h.editor.set_language(locale);
+    let _ = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
+    let mut all_texts = Vec::new();
+    let mut all_geoms = Vec::new();
+    let mut widgets = Vec::new();
+    for _ in 0..4 {
+        let raw_input = h.next_raw_input(Vec::new());
+        let out = h.ctx.run_ui(raw_input, |ui| {
+            let _ = h.editor.show(ui);
+        });
+        all_texts.clear();
+        all_geoms.clear();
+        collect_texts(&out.shapes, &mut all_texts);
+        collect_text_vert_geoms(&out.shapes, &mut all_geoms);
+        widgets = crate::test_harness::extract_widget_nodes(
+            out.platform_output.accesskit_update.as_ref(),
+        );
+        out.drop_without_applying_deltas();
+    }
+    (all_texts, all_geoms, widgets)
+}
+
+#[test]
+fn m111_s6d_trigger_underline_distance_matches_english() {
+    let measure = |locale: &str| -> (f32, String) {
+        let mut h = new_docked_harness((1440.0, 900.0), locale);
+        crate::dock::reveal(&mut h.editor, Panel::Triggers);
+        let (_, geoms, _) = render_with_geom(&mut h, locale);
+        let u = geoms
+            .iter()
+            .find(|g| g.has_underline && g.underline_y.is_some())
+            .unwrap_or_else(|| panic!("{locale}: expected underlined trigger row text"));
+        let dist = u.underline_y.unwrap() - u.baseline_y;
+        (dist, u.text.clone())
+    };
+    let (en_dist, en_txt) = measure("en");
+    let mut failures = Vec::new();
+    for &locale in INDIC_PATCHED_LOCALES {
+        let (loc_dist, loc_txt) = measure(locale);
+        if (loc_dist - en_dist).abs() > 1.0 {
+            failures.push(format!(
+                "{locale}: underline-to-baseline={loc_dist:.2}px (en={en_dist:.2}px, diff={:+.2}px) on {loc_txt:?} vs {en_txt:?}",
+                loc_dist - en_dist
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "trigger underline distance drifted from English:\n{}",
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn m111_s6d_text_vertical_center_and_bounds_across_widgets() {
+    // Compare baseline offset relative to widget center against English,
+    // and ensure glyph ink stays inside each widget across ribbon, doc tabs,
+    // fields, combo boxes, dialog buttons and status bar.
+    type BaselineMap = std::collections::BTreeMap<&'static str, (f32, f32, f32, Rect)>;
+    let measure_widget_baselines = |locale: &str| -> (BaselineMap, Vec<String>) {
+        let mut h = new_docked_harness((1440.0, 900.0), locale);
+        h.editor.ui.properties_tab = PropertiesTab::Slide;
+        crate::dock::reveal(&mut h.editor, Panel::Triggers);
+        let (_, geoms, widgets) = render_with_geom(&mut h, locale);
+        let mut map = std::collections::BTreeMap::new();
+        let mut ink_issues = Vec::new();
+
+        // Record representative controls present in every language:
+        let find_widget =
+            |role: egui::Role, pred: &dyn Fn(&crate::test_harness::WidgetNode) -> bool| {
+                widgets.iter().find(|w| w.role == role && pred(w))
+            };
+        let find_geom_in = |bounds: Rect, needle: Option<&str>| {
+            geoms.iter().find(|g| {
+                let c = g.widget_hint_rect.center();
+                bounds.expand(2.0).contains(c) && needle.is_none_or(|n| g.text.contains(n))
+            })
+        };
+        let mut check = |key: &'static str,
+                         w: Option<&crate::test_harness::WidgetNode>,
+                         needle: Option<&str>| {
+            let Some(w) = w else { return };
+            let Some(g) = find_geom_in(w.bounds, needle) else {
+                return;
+            };
+            let rel = g.baseline_y - w.bounds.center().y;
+            let top_out = w.bounds.min.y - g.ink_top;
+            let bot_out = g.ink_bot - w.bounds.max.y;
+            if top_out > 1.0 || bot_out > 1.0 {
+                ink_issues.push(format!(
+                    "{locale}/{key} {:?}: ink [{:.1}, {:.1}] outside widget [{:.1}, {:.1}] (top_out={top_out:.1}, bot_out={bot_out:.1})",
+                    g.text, g.ink_top, g.ink_bot, w.bounds.min.y, w.bounds.max.y
+                ));
+            }
+            map.insert(key, (rel, g.ink_top, g.ink_bot, w.bounds));
+        };
+
+        // Ribbon File tab
+        let file_lbl = crate::tl!("File");
+        check(
+            "ribbon_file",
+            find_widget(egui::Role::Tab, &|w| w.label.as_deref() == Some(file_lbl)),
+            None,
+        );
+        // Ribbon Home tab
+        let home_lbl = crate::tl!("Home");
+        check(
+            "ribbon_home",
+            find_widget(egui::Role::Tab, &|w| w.label.as_deref() == Some(home_lbl)),
+            None,
+        );
+        // Slide doc tab "1.1 Welcome"
+        check(
+            "doc_tab_welcome",
+            find_widget(egui::Role::Button, &|w| {
+                w.label.as_deref().is_some_and(|l| l.contains("1.1"))
+            }),
+            Some("1.1"),
+        );
+        // Slide Title text field "Welcome"
+        check(
+            "field_welcome",
+            geoms.iter().find(|g| g.text == "Welcome").and_then(|g| {
+                widgets.iter().find(|w| {
+                    w.bounds.expand(2.0).contains(g.widget_hint_rect.center())
+                        && w.role == egui::Role::TextInput
+                })
+            }),
+            Some("Welcome"),
+        );
+        // Duration field "5.0 s"
+        check(
+            "field_duration",
+            widgets.iter().find(|w| {
+                w.bounds.x_range().min > 1000.0 && find_geom_in(w.bounds, Some("5.0 s")).is_some()
+            }),
+            Some("5.0 s"),
+        );
+        // Status bar "1280 × 720 px" and "55%" (or zoom)
+        check(
+            "status_size",
+            widgets
+                .iter()
+                .filter(|w| {
+                    w.role == egui::Role::Button
+                        && w.bounds.min.y > 850.0
+                        && find_geom_in(w.bounds, Some("1280")).is_some()
+                })
+                .min_by(|a, b| a.bounds.height().total_cmp(&b.bounds.height())),
+            Some("1280"),
+        );
+        check(
+            "status_zoom",
+            widgets
+                .iter()
+                .filter(|w| {
+                    w.role == egui::Role::Button
+                        && w.bounds.min.y > 850.0
+                        && find_geom_in(w.bounds, Some("%")).is_some()
+                })
+                .min_by(|a, b| a.bounds.height().total_cmp(&b.bounds.height())),
+            Some("%"),
+        );
+        // Combo box "Group by" in Triggers panel
+        check(
+            "combo_group_by",
+            find_widget(egui::Role::ComboBox, &|w| {
+                w.bounds.min.y > 600.0 && w.bounds.min.x > 1000.0
+            }),
+            None,
+        );
+
+        // Publish dialog: left nav "LMS" and dialog buttons
+        let mut h_pub = new_docked_harness((1440.0, 900.0), locale);
+        h_pub.editor.open_publish_dialog();
+        let (_, pgeoms, pwidgets) = render_with_geom(&mut h_pub, locale);
+        let pub_find_geom = |bounds: Rect, needle: Option<&str>| {
+            pgeoms.iter().find(|g| {
+                let c = g.widget_hint_rect.center();
+                bounds.expand(2.0).contains(c) && needle.is_none_or(|n| g.text.contains(n))
+            })
+        };
+        let mut pcheck = |key: &'static str,
+                          w: Option<&crate::test_harness::WidgetNode>,
+                          needle: Option<&str>| {
+            let Some(w) = w else { return };
+            let Some(g) = pub_find_geom(w.bounds, needle) else {
+                return;
+            };
+            let rel = g.baseline_y - w.bounds.center().y;
+            let top_out = w.bounds.min.y - g.ink_top;
+            let bot_out = g.ink_bot - w.bounds.max.y;
+            if top_out > 1.0 || bot_out > 1.0 {
+                ink_issues.push(format!(
+                    "{locale}/{key} {:?}: ink [{:.1}, {:.1}] outside widget [{:.1}, {:.1}] (top_out={top_out:.1}, bot_out={bot_out:.1})",
+                    g.text, g.ink_top, g.ink_bot, w.bounds.min.y, w.bounds.max.y
+                ));
+            }
+            map.insert(key, (rel, g.ink_top, g.ink_bot, w.bounds));
+        };
+        pcheck(
+            "dialog_lms",
+            pwidgets
+                .iter()
+                .find(|w| w.role == egui::Role::Button && w.label.as_deref() == Some("LMS")),
+            Some("LMS"),
+        );
+        let cancel_lbl = crate::tl!("Cancel");
+        pcheck(
+            "dialog_cancel",
+            pwidgets
+                .iter()
+                .find(|w| w.role == egui::Role::Button && w.label.as_deref() == Some(cancel_lbl)),
+            None,
+        );
+
+        (map, ink_issues)
+    };
+
+    let (en_map, en_ink) = measure_widget_baselines("en");
+    assert!(
+        en_ink.is_empty(),
+        "English ink issues:\n{}",
+        en_ink.join("\n")
+    );
+    let mut failures = Vec::new();
+    for &locale in INDIC_PATCHED_LOCALES {
+        let (loc_map, ink_issues) = measure_widget_baselines(locale);
+        failures.extend(ink_issues);
+        for (key, &(en_rel, _, _, _)) in &en_map {
+            let Some(&(loc_rel, _, _, loc_b)) = loc_map.get(key) else {
+                continue;
+            };
+            let diff = loc_rel - en_rel;
+            if diff.abs() > 1.5 {
+                failures.push(format!(
+                    "{locale}/{key}: baseline-to-center={loc_rel:+.2}px (en={en_rel:+.2}px, diff={diff:+.2}px) widget_h={:.1}",
+                    loc_b.height()
+                ));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "vertical centering / widget ink bounds failures:\n{}",
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn m111_s6d_tab_bars_fit_text_vertically() {
+    let mut failures = Vec::new();
+    for &locale in INDIC_PATCHED_LOCALES {
+        let mut h = new_docked_harness((1440.0, 900.0), locale);
+        let (_, geoms, widgets) = render_with_geom(&mut h, locale);
+        let file_lbl = crate::tl!("File");
+        let strip_bottom = crate::ribbon::measure_metrics(&h.ctx, &h.editor).strip_h;
+        let doc_bottom = strip_bottom + crate::ribbon::height_for(&h.ctx, &h.editor)
+            - crate::ribbon::measure_metrics(&h.ctx, &h.editor).strip_h
+            + crate::doc_tabs::row_height(&h.ctx);
+        // Check File pill and every tab in the ribbon tab strip.
+        for w in widgets
+            .iter()
+            .filter(|w| w.role == egui::Role::Tab && w.bounds.max.y <= strip_bottom + 2.0)
+        {
+            if let Some(g) = geoms
+                .iter()
+                .find(|g| w.bounds.expand(2.0).contains(g.widget_hint_rect.center()))
+            {
+                let top_out = w.bounds.min.y - g.ink_top;
+                let bot_out = g.ink_bot - w.bounds.max.y;
+                if top_out > 0.5 || bot_out > 0.5 {
+                    failures.push(format!(
+                        "{locale}/ribbon_tab {:?}: ink [{:.1}, {:.1}] outside tab [{:.1}, {:.1}]",
+                        g.text, g.ink_top, g.ink_bot, w.bounds.min.y, w.bounds.max.y
+                    ));
+                }
+                if w.label.as_deref() == Some(file_lbl) {
+                    let pill = w.bounds.shrink(2.0);
+                    if g.ink_top < pill.min.y - 0.5 || g.ink_bot > pill.max.y + 0.5 {
+                        failures.push(format!(
+                            "{locale}/file_pill {:?}: ink [{:.1}, {:.1}] outside pill [{:.1}, {:.1}]",
+                            g.text, g.ink_top, g.ink_bot, pill.min.y, pill.max.y
+                        ));
+                    }
+                }
+            }
+        }
+        // Check document tab "1.1 Welcome" stays inside both its button and clip rect.
+        if let Some(g) = geoms
+            .iter()
+            .find(|g| g.text.contains("1.1") && g.widget_hint_rect.max.y <= doc_bottom + 4.0)
+            && (g.ink_top < g.clip_rect.min.y - 0.5 || g.ink_bot > g.clip_rect.max.y + 0.5)
+        {
+            failures.push(format!(
+                "{locale}/doc_tab {:?}: ink [{:.1}, {:.1}] outside clip [{:.1}, {:.1}]",
+                g.text, g.ink_top, g.ink_bot, g.clip_rect.min.y, g.clip_rect.max.y
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "tab bar vertical clipping:\n{}",
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn m111_s6d_telugu_line_height_compact() {
+    let mut h = new_docked_harness((1440.0, 900.0), "te");
+    crate::dock::reveal(&mut h.editor, Panel::Triggers);
+    let (_, geoms, _) = render_with_geom(&mut h, "te");
+    let trig = geoms
+        .iter()
+        .find(|g| g.has_underline)
+        .expect("underlined trigger row in Telugu");
+    let extra = coursecraft_render::ui_line_height_extra(&h.ctx);
+    let lh_13 = coursecraft_render::ui_line_height(&h.ctx, 13.0).unwrap_or(trig.row_h);
+    // Google Sans Telugu conjuncts reach 15 px above + 12 px below the baseline at 13 pt
+    // (27.0 px ink span), so 27.0 px is the minimum row height without overlapping lines;
+    // keep it well below symmetric font-metric growth (33.5 px).
+    assert!(
+        lh_13 <= 27.2,
+        "Telugu 13pt line height should stay compact (<= 27.2 px), got {lh_13:.2} px (extra={extra:.2})"
+    );
+    assert!(
+        trig.row_h <= 27.5,
+        "Telugu trigger row_h should stay compact (<= 27.5 px), got {:.2} px",
+        trig.row_h
+    );
+}
+
+#[test]
+#[ignore = "renders s6d review PNGs to target/m111/pics/s6d/"]
+fn m111_s6d_render_review_screenshots() {
+    use coursecraft_render::offscreen::{encode_png, render_ui};
+
+    let out_dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/m111/pics/s6d");
+    std::fs::create_dir_all(&out_dir).expect("create pics/s6d");
+
+    let render_one =
+        |name: &str, locale: &str, w: u32, h: u32, setup: &dyn Fn(&mut crate::Editor)| {
+            let mut editor = crate::Editor::new(make_sample_course());
+            editor.ui.show_welcome = false;
+            editor.ui.has_loaded_course = true;
+            editor.set_language(locale);
+            setup(&mut editor);
+            let img = render_ui(
+                w,
+                h,
+                1.0,
+                |ctx| {
+                    coursecraft_render::install_fonts(ctx);
+                    coursecraft_render::apply_style(ctx, ThemeMode::Light);
+                    let _ = coursecraft_render::install_ui_locale_font(ctx, locale);
+                },
+                |ctx| {
+                    let mut root = egui::Ui::new(
+                        ctx.clone(),
+                        egui::Id::unique(("m111_s6d_root", name, locale, w, h)),
+                        egui::UiBuilder::new()
+                            .max_rect(ctx.content_rect())
+                            .layer_id(egui::LayerId::background()),
+                    );
+                    let _ = editor.show(&mut root);
+                },
+            )
+            .unwrap_or_else(|e| panic!("render {name} failed: {e}"));
+            let png = encode_png(&img).expect("encode png");
+            std::fs::write(out_dir.join(format!("{name}.png")), png).expect("write png");
+        };
+
+    for locale in ["en", "te", "kn", "ml", "hi", "or"] {
+        render_one(&format!("{locale}-triggers"), locale, 1440, 900, &|e| {
+            crate::dock::reveal(e, Panel::Triggers);
+        });
+        render_one(&format!("{locale}-publish"), locale, 1440, 900, &|e| {
+            e.open_publish_dialog();
+        });
+        render_one(&format!("{locale}-prefs"), locale, 1440, 900, &|e| {
+            e.open_preferences();
+        });
+        render_one(&format!("{locale}-insert-1280"), locale, 1280, 720, &|e| {
+            e.ui.ribbon.visible = true;
+            e.ui.ribbon.tab = "insert";
+            e.ui.ribbon.collapsed = false;
+        });
+    }
+}
+
+#[test]
+fn m111_s6d_no_line_touch_across_indic_languages() {
+    let mut findings = Vec::new();
+    for &locale in INDIC_PATCHED_LOCALES {
+        let mut h = new_docked_harness((1440.0, 900.0), locale);
+        h.editor.ui.properties_tab = PropertiesTab::Slide;
+        crate::dock::reveal(&mut h.editor, Panel::Triggers);
+        let (texts, widgets) = render_with_texts(&mut h, locale);
+        let ribbon_rect = h.editor.ui.ribbon.rect;
+        let status_top = 900.0 - crate::status::status_bar_height(&h.ctx);
+        let canvas_rect = h
+            .editor
+            .ui
+            .dock
+            .rects
+            .iter()
+            .find(|(p, _)| *p == Panel::Canvas)
+            .map(|(_, r)| *r);
+        for issue in check_frame_texts(
+            &texts,
+            &widgets,
+            h.screen_rect,
+            ribbon_rect,
+            status_top,
+            canvas_rect,
+            true,
+        ) {
+            if issue.kind == "line-touch" {
+                findings.push(format!("{locale}/main {}", issue.detail));
+            }
+        }
+        // Publish dialog
+        let mut hp = new_docked_harness((1440.0, 900.0), locale);
+        hp.editor.open_publish_dialog();
+        let (ptexts, pwidgets) = render_with_texts(&mut hp, locale);
+        for issue in check_frame_texts(
+            &ptexts,
+            &pwidgets,
+            hp.screen_rect,
+            Rect::NOTHING,
+            f32::INFINITY,
+            None,
+            false,
+        ) {
+            if issue.kind == "line-touch" {
+                findings.push(format!("{locale}/publish {}", issue.detail));
+            }
+        }
+    }
+    assert!(
+        findings.is_empty(),
+        "line-touch found in Indic languages:\n{}",
+        findings.join("\n")
+    );
+}

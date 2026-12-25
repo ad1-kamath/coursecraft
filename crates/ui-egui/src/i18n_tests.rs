@@ -550,6 +550,9 @@ fn m111_s2_no_plain_ui_literals() {
         ("RichText::new(", &[0]),
         ("Label::new(", &[0]),
         ("ComboBox::from_label(", &[0]),
+        ("WidgetInfo::labeled(", &[2]),
+        ("WidgetInfo::selected(", &[3]),
+        ("timeline_header_quick_button(", &[3]),
         ("icon_button(", &[2]),
         ("icon_button_enabled_reason(", &[3, 4]),
         ("icon_button_danger_reason(", &[3, 4]),
@@ -621,6 +624,98 @@ fn m111_s2_no_plain_ui_literals() {
         "found plain string literal(s) passed to UI without tl!/tc!/tid/translate_with:\n{}",
         violations.join("\n")
     );
+}
+
+#[test]
+fn m111_s6d_no_plain_accesskit_or_format_hover_literals() {
+    let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let repo_root = manifest_dir
+        .parent()
+        .and_then(|p| p.parent())
+        .expect("workspace root");
+    let mut files = Vec::new();
+    collect_rs_files(&repo_root.join("crates/ui-egui/src"), &mut files);
+    collect_rs_files(&repo_root.join("apps/coursecraft/src"), &mut files);
+    files.sort();
+
+    let mut violations = Vec::new();
+    for path in files {
+        let rel = path
+            .strip_prefix(repo_root)
+            .unwrap_or(&path)
+            .display()
+            .to_string();
+        let Ok(raw) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let code = strip_tests_and_comments(&raw);
+        // 1. Check `info.label = Some("...".to_owned())` / `Some("...")`
+        let mut from = 0usize;
+        while let Some(off) = code.get(from..).and_then(|s| s.find("info.label = Some(")) {
+            let pos = from + off;
+            from = pos + "info.label = Some(".len();
+            let args = parse_call_args(&code, from);
+            if let Some(arg) = args.first()
+                && !is_localized_arg(arg)
+                && arg.starts_with('"')
+                && arg.chars().any(char::is_alphabetic)
+            {
+                let line = code
+                    .get(..pos)
+                    .map_or(1, |p| p.bytes().filter(|&b| b == b'\n').count() + 1);
+                violations.push(format!("{rel}:{line} [info.label] {arg}"));
+            }
+        }
+        // 2. Check `WidgetInfo::labeled/selected` with inline `format!("... [a-z]{2,}")`.
+        for needle in ["WidgetInfo::labeled(", "WidgetInfo::selected("] {
+            let arg_idx = if needle.contains("selected") { 3 } else { 2 };
+            let mut f2 = 0usize;
+            while let Some(off) = code.get(f2..).and_then(|s| s.find(needle)) {
+                let pos = f2 + off;
+                f2 = pos + needle.len();
+                let args = parse_call_args(&code, f2);
+                if let Some(arg) = args.get(arg_idx)
+                    && arg.contains("format!(")
+                    && !is_localized_arg(arg)
+                    && has_alpha_outside_braces(arg)
+                {
+                    let line = code
+                        .get(..pos)
+                        .map_or(1, |p| p.bytes().filter(|&b| b == b'\n').count() + 1);
+                    violations.push(format!("{rel}:{line} [{needle}] {arg}"));
+                }
+            }
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "found untranslated accesskit label(s):\n{}",
+        violations.join("\n")
+    );
+}
+
+fn has_alpha_outside_braces(expr: &str) -> bool {
+    let Some(start) = expr.find('"') else {
+        return false;
+    };
+    let rest = &expr[start + 1..];
+    let mut in_brace = 0usize;
+    let mut escaped = false;
+    for ch in rest.chars() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match ch {
+            '\\' => escaped = true,
+            '"' => break,
+            '{' => in_brace += 1,
+            '}' => in_brace = in_brace.saturating_sub(1),
+            c if in_brace == 0 && c.is_ascii_alphabetic() => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 #[test]

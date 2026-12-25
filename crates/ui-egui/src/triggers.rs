@@ -3710,7 +3710,15 @@ pub fn show_triggers_tab(
                         .color(note_color),
                     );
                     ui.add(
-                        egui::Label::new(coursecraft_render::small(&note).color(note_color)).wrap(),
+                        egui::Label::new(
+                            coursecraft_render::small(&note)
+                                .color(note_color)
+                                .line_height(coursecraft_render::ui_line_height(
+                                    ui.ctx(),
+                                    coursecraft_render::SIZE_SMALL,
+                                )),
+                        )
+                        .wrap(),
                     );
                     draw_fix_btn(ui);
                 });
@@ -3724,13 +3732,19 @@ pub fn show_triggers_tab(
                         .color(note_color),
                     );
                     let note_w = (panel_content_w - warn_icon_w - 4.0).max(40.0);
+                    let note_line_h = coursecraft_render::ui_line_height(
+                        ui.ctx(),
+                        coursecraft_render::SIZE_SMALL,
+                    );
                     ui.allocate_ui_with_layout(
                         egui::vec2(note_w, coursecraft_render::ICON_SM),
                         egui::Layout::top_down(egui::Align::LEFT),
                         |ui| {
                             ui.add(
                                 egui::Label::new(
-                                    coursecraft_render::small(&note).color(note_color),
+                                    coursecraft_render::small(&note)
+                                        .color(note_color)
+                                        .line_height(note_line_h),
                                 )
                                 .wrap(),
                             );

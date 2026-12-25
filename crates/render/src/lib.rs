@@ -267,11 +267,12 @@ pub use font::{
     ensure_family_coverage, ensure_interface_faces, font_epoch, font_weights, install_course_fonts,
     install_fonts, install_line_breaker, install_ui_fallback_font, install_ui_locale_font,
     install_ui_locale_font_with_provider, install_ui_picker_fonts,
-    install_ui_picker_fonts_with_provider, is_legacy_default_font, measure_ui_vertical_extents,
-    picker_font_family, set_system_font_provider, set_ui_vertical_metrics, slide_font,
-    slide_font_named, slide_font_styled, slide_font_weighted, slide_font_weighted_loaded,
-    system_face_family, system_weight_family, ui_fallback_font_installed, ui_fonts_pending_apply,
-    ui_locale_font_status, undrawable_chars, undrawable_chars_for_ctx,
+    install_ui_picker_fonts_with_provider, is_legacy_default_font, measure_ui_line_height_extra,
+    measure_ui_vertical_extents, picker_font_family, set_system_font_provider,
+    set_ui_line_height_extra, set_ui_vertical_metrics, slide_font, slide_font_named,
+    slide_font_styled, slide_font_weighted, slide_font_weighted_loaded, system_face_family,
+    system_weight_family, ui_fallback_font_installed, ui_fonts_pending_apply, ui_line_height,
+    ui_line_height_extra, ui_locale_font_status, undrawable_chars, undrawable_chars_for_ctx,
     undrawable_chars_with_provider, with_vertical_metrics, without_bng2_vatu,
 };
 pub use frame_layout::{

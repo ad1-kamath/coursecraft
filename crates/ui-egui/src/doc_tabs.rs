@@ -13,8 +13,36 @@ use egui::{RichText, Ui, vec2};
 
 use crate::{Editor, Selection};
 
-/// Height of the tab row.
+/// Height of the tab row for English and scripts that fit Inter's row height.
 pub const DOC_TABS_H: f32 = 28.0;
+
+/// Tab row height measured from the active language's font and inter-line spacing.
+/// English keeps [`DOC_TABS_H`] unchanged.
+#[must_use]
+pub fn row_height(ctx: &egui::Context) -> f32 {
+    let extra = coursecraft_render::ui_line_height_extra(ctx);
+    let style = ctx.global_style();
+    let font = egui::TextStyle::Body.resolve(&style);
+    let pad_y = style.spacing.button_padding.y;
+    let base_btn_h = ctx.fonts_mut(|f| f.row_height(&font)) + extra + pad_y * 2.0;
+    let col = egui::Color32::PLACEHOLDER;
+    let max_ink_h = ctx.fonts_mut(|f| {
+        let mut h = 0.0_f32;
+        for sample in [tl!("Course Map"), "1.1 Welcome"] {
+            let g = f.layout_no_wrap(sample.to_owned(), font.clone(), col);
+            let mb = g.mesh_bounds;
+            if mb.is_positive() && mb.is_finite() {
+                let cy = g.rect.center().y;
+                let half = (cy - mb.min.y).max(mb.max.y - cy).max(0.0);
+                h = h.max(half * 2.0);
+            }
+        }
+        h
+    });
+    DOC_TABS_H
+        .max(base_btn_h.ceil() + 2.0)
+        .max((max_ink_h + pad_y * 2.0 + 4.0).ceil())
+}
 
 /// Minimum readable width for a slide tab.
 const TAB_MIN_W: f32 = 48.0;
@@ -287,6 +315,7 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
     let arrow_w = if overflows { 22.0 } else { 0.0 };
     let scroll_w = (full_avail_w - arrow_w * 2.0).max(40.0);
 
+    let row_h = row_height(ui.ctx());
     let mut scroll_output = None;
     ui.horizontal_centered(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
@@ -300,7 +329,7 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
         }
 
         let out = ui
-            .allocate_ui(vec2(scroll_w, DOC_TABS_H), |ui| {
+            .allocate_ui(vec2(scroll_w, row_h), |ui| {
                 egui::ScrollArea::horizontal()
                     .id_salt("doc_tabs_scroll")
                     .auto_shrink([false, true])

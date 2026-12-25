@@ -635,11 +635,16 @@ pub fn show_layers_panel(
         let msg =
             crate::tl!("Layers show extra content on top of the slide, like popups and feedback.");
         let msg_w = (panel_rect.width() - 16.0).max(40.0);
-        let mut job = egui::text::LayoutJob::simple(
+        let font_id = FontId::proportional(coursecraft_render::SIZE_SMALL);
+        let line_height = coursecraft_render::ui_line_height(ui.ctx(), font_id.size);
+        let mut job = egui::text::LayoutJob::single_section(
             msg.to_owned(),
-            FontId::proportional(coursecraft_render::SIZE_SMALL),
-            Color32::PLACEHOLDER,
-            msg_w,
+            egui::TextFormat {
+                font_id,
+                color: Color32::PLACEHOLDER,
+                line_height,
+                ..Default::default()
+            },
         );
         job.wrap = egui::text::TextWrapping::wrap_at_width(msg_w);
         (ui.painter().layout_job(job).size().y + 12.0).max(38.0)
@@ -1165,7 +1170,9 @@ fn show_layer_row(
         )
         .on_hover_text(crate::tl!("Layer settings"))
         .on_hover_cursor(CursorIcon::PointingHand);
-    gear_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Layer settings"));
+    gear_resp.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Button, true, crate::tl!("Layer settings"))
+    });
 }
 
 fn paint_icon(ui: &Ui, rect: Rect, icon: coursecraft_render::Icon, color: Color32) {
@@ -1430,7 +1437,11 @@ fn show_footer(
                             "Layers show extra content on top of the slide, like popups and feedback."
                         ))
                         .color(p.text_secondary)
-                        .size(coursecraft_render::SIZE_SMALL),
+                        .size(coursecraft_render::SIZE_SMALL)
+                        .line_height(coursecraft_render::ui_line_height(
+                            ui.ctx(),
+                            coursecraft_render::SIZE_SMALL,
+                        )),
                     )
                     .wrap(),
                 );

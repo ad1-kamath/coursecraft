@@ -8,24 +8,41 @@ use egui::{RichText, Ui};
 
 pub const STATUS_BAR_HEIGHT: f32 = 26.0;
 
-/// Status bar height measured from the active language's font.
+/// Status bar height measured from the active language's font and inter-line spacing.
 /// English keeps [`STATUS_BAR_HEIGHT`] unchanged.
 #[must_use]
 pub fn status_bar_height(ctx: &egui::Context) -> f32 {
-    let font = egui::TextStyle::Small.resolve(&ctx.global_style());
+    let style = ctx.global_style();
+    let font = egui::TextStyle::Small.resolve(&style);
+    let extra = coursecraft_render::ui_line_height_extra(ctx);
     let col = egui::Color32::PLACEHOLDER;
     ctx.fonts_mut(|f| {
         let base = coursecraft_render::base_row_height(font.size);
-        let sample = [
+        let mut max_h = base;
+        let mut max_ink_need = 0.0_f32;
+        for s in [
             tl!("Preview course"),
             tl!("Preview slide"),
             tl!("Fit"),
             tl!("Course Map"),
-        ]
-        .into_iter()
-        .map(|s| f.layout_no_wrap(s.to_owned(), font.clone(), col).size().y)
-        .fold(base, f32::max);
-        STATUS_BAR_HEIGHT + (sample - base).max(0.0).ceil()
+        ] {
+            let g = f.layout_no_wrap(s.to_owned(), font.clone(), col);
+            max_h = max_h.max(g.size().y);
+            let mb = g.mesh_bounds;
+            if mb.is_positive() && mb.is_finite() {
+                let cy = g.rect.center().y;
+                let half = (cy - mb.min.y).max(mb.max.y - cy).max(0.0);
+                max_ink_need = max_ink_need.max((half * 2.0).ceil());
+            }
+        }
+        let line_extra = if extra > 0.0 {
+            (extra * 0.5).ceil()
+        } else {
+            0.0
+        };
+        let by_row = STATUS_BAR_HEIGHT + (max_h - base).max(0.0).ceil().max(line_extra);
+        let by_ink = (max_ink_need + style.spacing.button_padding.y * 2.0 + 2.0).ceil();
+        by_row.max(by_ink)
     })
 }
 

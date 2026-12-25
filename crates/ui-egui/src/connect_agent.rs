@@ -57,7 +57,11 @@ pub(crate) fn copy_row(ui: &mut Ui, label: &str, text: &str) {
     ui.horizontal(|ui| {
         ui.label(coursecraft_render::body_strong(label));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let button_label = if recently_copied { "Copied" } else { "Copy" };
+            let button_label = if recently_copied {
+                crate::tl!("Copied")
+            } else {
+                crate::tl!("Copy")
+            };
             if crate::quiet_button(ui, button_label, QuietTone::Accent, true).clicked() {
                 ui.ctx().copy_text(text.to_owned());
                 ui.ctx().data_mut(|d| d.insert_temp(copied_id, now));

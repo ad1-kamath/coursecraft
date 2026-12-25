@@ -704,7 +704,7 @@ fn m102_s2_preview_this_scene_is_localized_in_menu_and_ribbon() {
     let preview_arrow = h
         .last_widgets
         .iter()
-        .find(|w| w.label.as_deref() == Some("⟦Preview⟧ options"))
+        .find(|w| w.label.as_deref() == Some("⟦⟦Preview⟧ options⟧"))
         .map(|w| w.bounds.center())
         .expect("localized Preview split button dropdown arrow in ribbon");
     h.click_at(preview_arrow);
@@ -727,7 +727,7 @@ fn m102_s2_preview_this_scene_is_localized_in_menu_and_ribbon() {
     let preview_arrow = h
         .last_widgets
         .iter()
-        .find(|w| w.label.as_deref() == Some("⟦Preview⟧ options"))
+        .find(|w| w.label.as_deref() == Some("⟦⟦Preview⟧ options⟧"))
         .map(|w| w.bounds.center())
         .expect("localized Preview split button dropdown arrow in ribbon");
     h.click_at(preview_arrow);
@@ -768,7 +768,7 @@ fn m102_s2_preview_this_scene_is_localized_in_menu_and_ribbon() {
     let preview_arrow = h
         .last_widgets
         .iter()
-        .find(|w| w.label.as_deref() == Some("⟦Preview⟧ options"))
+        .find(|w| w.label.as_deref() == Some("⟦⟦Preview⟧ options⟧"))
         .map(|w| w.bounds.center())
         .expect("localized Preview split button dropdown arrow in ribbon (bank)");
     h.click_at(preview_arrow);

@@ -179,10 +179,12 @@ pub fn measure_metrics(ctx: &egui::Context, editor: &Editor) -> widgets::RibbonM
     };
     let lang = crate::i18n::current();
     let font_epoch = coursecraft_render::font_epoch(ctx);
+    let line_extra_bits = coursecraft_render::ui_line_height_extra(ctx).to_bits();
     let cache_key = (
         tab_id,
         lang,
         font_epoch,
+        line_extra_bits,
         editor.ui.story_view,
         editor.ui.master_view,
         editor.ui.feedback_layouts_view,
@@ -191,7 +193,16 @@ pub fn measure_metrics(ctx: &egui::Context, editor: &Editor) -> widgets::RibbonM
     let cache_id = egui::Id::unique("ribbon_metrics_cache");
     if let Some((saved_key, saved)) = ctx.data(|d| {
         d.get_temp::<(
-            (&'static str, crate::i18n::Lang, u64, bool, bool, bool, bool),
+            (
+                &'static str,
+                crate::i18n::Lang,
+                u64,
+                u32,
+                bool,
+                bool,
+                bool,
+                bool,
+            ),
             widgets::RibbonMetrics,
         )>(cache_id)
     }) && saved_key == cache_key
@@ -209,34 +220,38 @@ pub fn measure_metrics(ctx: &egui::Context, editor: &Editor) -> widgets::RibbonM
         ctx.fonts_mut(|f| {
             let base_strip_h = coursecraft_render::base_row_height(strip_font.size);
             let mut max_strip_h = base_strip_h;
+            let mut max_strip_need = STRIP_H;
+            let mut measure_strip = |label: &str| {
+                let g = f.layout_no_wrap(label.to_owned(), strip_font.clone(), col);
+                max_strip_h = max_strip_h.max(g.size().y);
+                let mb = g.mesh_bounds;
+                if mb.is_positive() && mb.is_finite() {
+                    let cy = g.rect.center().y;
+                    let half = (cy - mb.min.y).max(mb.max.y - cy).max(0.0);
+                    // File pill is r.shrink(2.0) inside (strip_h - 2.0), so +8 keeps text clear.
+                    max_strip_need = max_strip_need.max((half * 2.0 + 8.0).ceil());
+                }
+            };
             for label in [tl!("File"), tl!("Search")] {
-                max_strip_h = max_strip_h.max(
-                    f.layout_no_wrap(label.to_owned(), strip_font.clone(), col)
-                        .size()
-                        .y,
-                );
+                measure_strip(label);
             }
             for tab in main_tabs(editor) {
-                max_strip_h = max_strip_h.max(
-                    f.layout_no_wrap(tab_label(tab).to_owned(), strip_font.clone(), col)
-                        .size()
-                        .y,
-                );
+                measure_strip(tab_label(tab));
             }
             for ct in contextual::visible_tabs(editor) {
-                max_strip_h = max_strip_h.max(
-                    f.layout_no_wrap(tl!(ct.tab.label).to_owned(), strip_font.clone(), col)
-                        .size()
-                        .y,
-                );
+                measure_strip(tl!(ct.tab.label));
             }
-            let strip_extra = (max_strip_h - base_strip_h).max(0.0).ceil();
+            let strip_extra = (max_strip_h - base_strip_h)
+                .max(max_strip_need - STRIP_H)
+                .max(0.0)
+                .ceil();
 
             let base_caption_h = coursecraft_render::base_row_height(caption_font.size);
             let base_large_2h = coursecraft_render::base_row_height(large_font.size) * 2.0;
             let base_small_h = coursecraft_render::base_row_height(small_font.size);
 
             let mut max_caption_h = base_caption_h;
+            let mut max_caption_need = CAPTION_H;
             let mut max_small_h = base_small_h;
             let mut max_small_ink_h = 0.0_f32;
             let mut large_labels: Vec<Vec<&'static str>> = Vec::new();
@@ -251,11 +266,14 @@ pub fn measure_metrics(ctx: &egui::Context, editor: &Editor) -> widgets::RibbonM
                         continue;
                     }
                     let cap = tl!(group.label);
-                    max_caption_h = max_caption_h.max(
-                        f.layout_no_wrap(cap.to_owned(), caption_font.clone(), col)
-                            .size()
-                            .y,
-                    );
+                    let cap_g = f.layout_no_wrap(cap.to_owned(), caption_font.clone(), col);
+                    max_caption_h = max_caption_h.max(cap_g.size().y);
+                    let mb = cap_g.mesh_bounds;
+                    if mb.is_positive() && mb.is_finite() {
+                        let cy = cap_g.rect.center().y;
+                        let half = (cy - mb.min.y).max(mb.max.y - cy).max(0.0);
+                        max_caption_need = max_caption_need.max((half * 2.0 + 4.0).ceil());
+                    }
                     // A shrunk group renders its caption as a large split button.
                     large_labels.push(widgets::wrap_label(cap));
                     for item in group.items {
@@ -280,7 +298,10 @@ pub fn measure_metrics(ctx: &egui::Context, editor: &Editor) -> widgets::RibbonM
                 }
             }
 
-            let caption_extra = (max_caption_h - base_caption_h).max(0.0).ceil();
+            let caption_extra = (max_caption_h - base_caption_h)
+                .max(max_caption_need - CAPTION_H)
+                .max(0.0)
+                .ceil();
             let small_extra = (max_small_h - base_small_h).max(0.0).ceil();
             (
                 strip_extra,

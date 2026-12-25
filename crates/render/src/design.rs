@@ -782,9 +782,11 @@ pub fn apply_style(ctx: &egui::Context, mode: ThemeMode) {
         FontId::new(SIZE_BODY_STRONG, inter_semibold),
     );
 
+    let ui_line_extra = crate::font::ui_line_height_extra(ctx);
     ctx.all_styles_mut(|style| {
         style.visuals = visuals.clone();
         style.spacing = spacing.clone();
+        style.spacing.extra_text_line_spacing = ui_line_extra;
         style.text_styles = text_styles.clone();
         style.animation_time = 0.12;
         style.interaction.tooltip_delay = TOOLTIP_DELAY_SECONDS;

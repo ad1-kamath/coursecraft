@@ -5837,8 +5837,8 @@ impl Editor {
             return;
         }
         let samples = i18n::sample_strings_for_metrics(active_code);
-        let extents = coursecraft_render::measure_ui_vertical_extents(ctx, &samples);
-        let changed = coursecraft_render::set_ui_vertical_metrics(ctx, extents);
+        let extra = coursecraft_render::measure_ui_line_height_extra(ctx, &samples);
+        let changed = coursecraft_render::set_ui_line_height_extra(ctx, extra);
         // If fonts changed, wait until next pass applies them before caching the new epoch.
         if !changed {
             ctx.data_mut(|d| d.insert_temp(cache_id, key));
@@ -6138,7 +6138,7 @@ impl Editor {
         // 1c. Document tabs (Course Map, opened slides) under the ribbon.
         let doc_tabs_h = if self.ui.ribbon.visible {
             Panel::top("editor_doc_tabs")
-                .exact_size(doc_tabs::DOC_TABS_H)
+                .exact_size(doc_tabs::row_height(ui.ctx()))
                 .resizable(false)
                 .frame(egui::Frame::NONE.fill(p.panel).inner_margin(edge_margin))
                 .show_separator_line(false)

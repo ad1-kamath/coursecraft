@@ -1110,12 +1110,13 @@ fn render_timeline_header(
         let (hidden_ids, locked_ids) =
             hidden_and_locked_ids(&editor.session.course, &editor.selection);
         if !hidden_ids.is_empty() {
-            let label = format!("Show all ({})", hidden_ids.len());
+            let count = hidden_ids.len().to_string();
+            let label = craft_i18n::fmt(tl!("Show all ({n})"), &[("n", count.as_str())]);
             if timeline_header_quick_button(
                 ui,
                 coursecraft_render::Icon::Eye,
                 &label,
-                "Show all hidden objects on this slide",
+                tl!("Show all hidden objects on this slide"),
             )
             .clicked()
             {
@@ -1130,12 +1131,13 @@ fn render_timeline_header(
             }
         }
         if !locked_ids.is_empty() {
-            let label = format!("Unlock all ({})", locked_ids.len());
+            let count = locked_ids.len().to_string();
+            let label = craft_i18n::fmt(tl!("Unlock all ({n})"), &[("n", count.as_str())]);
             if timeline_header_quick_button(
                 ui,
                 coursecraft_render::Icon::LockOpen,
                 &label,
-                "Unlock all locked objects on this slide",
+                tl!("Unlock all locked objects on this slide"),
             )
             .clicked()
             {
@@ -2655,11 +2657,15 @@ fn render_object_rows(
             .map(|(o, _)| (o.editor_hidden, o.locked))
             .unwrap_or((false, false));
         let eye_label = if is_hidden {
-            "Show (editor and player)"
+            tl!("Show (editor and player)")
         } else {
-            "Hide (editor and player)"
+            tl!("Hide (editor and player)")
         };
-        let lock_label = if is_locked { "Unlock" } else { "Lock" };
+        let lock_label = if is_locked {
+            tl!("Unlock")
+        } else {
+            tl!("Lock")
+        };
         let eye_resp = ui
             .interact(
                 eye_rect,
@@ -4206,19 +4212,19 @@ fn render_group_row(
         .unwrap_or((false, false));
 
     let toggle_label = if collapsed {
-        "Expand group"
+        tl!("Expand group")
     } else {
-        "Collapse group"
+        tl!("Collapse group")
     };
     let eye_label = if all_hidden {
-        "Show group (editor and player)"
+        tl!("Show group (editor and player)")
     } else {
-        "Hide group (editor and player)"
+        tl!("Hide group (editor and player)")
     };
     let lock_label = if all_locked {
-        "Unlock group"
+        tl!("Unlock group")
     } else {
-        "Lock group"
+        tl!("Lock group")
     };
     let toggle_resp = ui
         .interact(

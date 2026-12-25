@@ -286,7 +286,11 @@ pub fn large_sized(
     main.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     let arrow = ui.interact(arrow_rect, outer.id.with("arrow"), sense(enabled));
     arrow.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::Role::Button, enabled, format!("{label} options"))
+        egui::WidgetInfo::labeled(
+            egui::Role::Button,
+            enabled,
+            craft_i18n::fmt(crate::tl!("{label} options"), &[("label", label)]),
+        )
     });
 
     let painter = ui.painter_at(rect.expand(1.0));
@@ -402,7 +406,11 @@ pub fn small_with_height(
         let r = Rect::from_min_max(pos2(rect.max.x - arrow_w, rect.min.y), rect.max);
         let a = ui.interact(r, outer.id.with("arrow"), sense(enabled));
         a.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::Role::Button, enabled, format!("{label} options"))
+            egui::WidgetInfo::labeled(
+                egui::Role::Button,
+                enabled,
+                craft_i18n::fmt(crate::tl!("{label} options"), &[("label", label)]),
+            )
         });
         a
     });
@@ -567,7 +575,11 @@ pub fn toggle_split_bar_height(
     main.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, on, name));
     let arrow = ui.interact(arrow_rect, outer.id.with("arrow"), sense(enabled));
     arrow.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::Role::Button, enabled, format!("{name} options"))
+        egui::WidgetInfo::labeled(
+            egui::Role::Button,
+            enabled,
+            craft_i18n::fmt(crate::tl!("{label} options"), &[("label", name)]),
+        )
     });
     let painter = ui.painter_at(rect);
     let r = coursecraft_render::RADIUS_SM as u8;
@@ -743,7 +755,11 @@ pub fn combo_edit(
     field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, enabled, name));
     let arrow = ui.interact(arrow_rect, outer.id.with("arrow"), sense(enabled));
     arrow.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::Role::Button, enabled, format!("{name} options"))
+        egui::WidgetInfo::labeled(
+            egui::Role::Button,
+            enabled,
+            craft_i18n::fmt(crate::tl!("{label} options"), &[("label", name)]),
+        )
     });
     let hot = enabled && ui.is_enabled() && (field.hovered() || arrow.hovered());
     ui.painter().rect_stroke(
