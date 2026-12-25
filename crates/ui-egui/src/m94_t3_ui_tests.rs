@@ -90,6 +90,7 @@ fn assert_editor_layout_clean_for_event(
     // Pair with ChangeState + video object so both the hover-restore checkbox
     // and the video click-to-pause note would render if not properly gated.
     form.action_tag = ActionTag::ChangeState;
+    form.change_state_object = "vid-1".to_owned();
     form.event_tag = tag;
     form.event_object = "vid-1".to_owned();
     h.editor.ui.trigger_form = Some(form);

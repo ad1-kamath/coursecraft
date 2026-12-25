@@ -74,7 +74,9 @@ fn double_click_opens_trigger_editor() {
     assert!(!slide.triggers.is_empty(), "s-intro has triggers");
     let first_desc = describe(&slide.triggers[0], &slide);
 
-    let row_pos = harness.find_text(&first_desc).expect("first trigger row");
+    let row_pos = harness
+        .find_trigger_row(&first_desc)
+        .expect("first trigger row");
     harness.click_at(row_pos);
     harness.click_at(row_pos);
     harness.idle_frame();
@@ -158,6 +160,14 @@ fn cmd_enter_saves_trigger_editor() {
         .expect("+ Add trigger button");
     harness.click_at(add_btn);
     harness.idle_frame();
+    // A new trigger starts without an object: choose one.
+    harness
+        .editor
+        .ui
+        .trigger_form
+        .as_mut()
+        .expect("form")
+        .event_object = "btn-start".into();
     assert!(harness.editor.ui.trigger_form.is_some());
 
     harness.press(Key::Enter, Modifiers::COMMAND);
@@ -208,18 +218,18 @@ fn filter_hides_non_matching_rows() {
     let click_desc = describe(&slide.triggers[0], &slide);
     let timeline_desc = describe(slide.triggers.last().expect("added trigger"), &slide);
 
-    assert!(harness.find_text(&click_desc).is_some());
-    assert!(harness.find_text(&timeline_desc).is_some());
+    assert!(harness.find_trigger_row(&click_desc).is_some());
+    assert!(harness.find_trigger_row(&timeline_desc).is_some());
 
     harness.editor.ui.triggers.filter = "PREVIOUS".to_owned();
     harness.idle_frame();
 
     assert!(
-        harness.find_text(&timeline_desc).is_some(),
+        harness.find_trigger_row(&timeline_desc).is_some(),
         "matching trigger stays visible (case-insensitive)"
     );
     assert!(
-        harness.find_text(&click_desc).is_none(),
+        harness.find_trigger_row(&click_desc).is_none(),
         "non-matching trigger is hidden"
     );
 }
@@ -262,7 +272,9 @@ fn moving_trigger_down_changes_order_and_undo_restores_it() {
     let first_desc = describe(&original_triggers[0], &slide);
 
     // Click the first row to make it active and reveal its action buttons.
-    let row_pos = harness.find_text(&first_desc).expect("first trigger row");
+    let row_pos = harness
+        .find_trigger_row(&first_desc)
+        .expect("first trigger row");
     harness.click_at(row_pos);
     harness.idle_frame();
 
@@ -373,7 +385,7 @@ fn m90_t4_trigger_dialog_opens_for_new_and_edit_with_live_summary() {
     harness.editor.ui.triggers.filter = "Exit course".to_owned();
     harness.idle_frame();
     let row_pos = harness
-        .find_text_containing(&expected_start)
+        .find_trigger_row(&expected_start)
         .expect("new trigger row");
     harness.click_at(row_pos);
     harness.idle_frame();
@@ -473,6 +485,14 @@ fn m90_t4_trigger_dialog_pause_timeline_target_round_trip() {
         .expect("+ Add trigger button");
     harness.click_at(add_btn);
     harness.idle_frame();
+    // A new trigger starts without an object: choose one.
+    harness
+        .editor
+        .ui
+        .trigger_form
+        .as_mut()
+        .expect("form")
+        .event_object = "btn-start".into();
 
     {
         let form = harness
@@ -529,7 +549,9 @@ fn m90_t4_trigger_dialog_pause_timeline_target_round_trip() {
         .expect("s-intro")
         .clone();
     let saved_desc = describe(&saved, &slide);
-    let row_pos = harness.find_text(&saved_desc).expect("saved trigger row");
+    let row_pos = harness
+        .find_trigger_row(&saved_desc)
+        .expect("saved trigger row");
     harness.click_at(row_pos);
     harness.idle_frame();
     let edit_btn = harness
@@ -604,6 +626,13 @@ fn m90_t4_trigger_dialog_close_button_and_conditions_work() {
     harness.click_at(add_btn);
     harness.idle_frame();
 
+    harness
+        .editor
+        .ui
+        .trigger_form
+        .as_mut()
+        .expect("form")
+        .event_object = "btn-start".into();
     let cond_checkbox = harness
         .find_text("Enable condition")
         .expect("Enable condition checkbox");
@@ -690,6 +719,14 @@ fn m90_t4_trigger_dialog_layer_pause_timeline_owner_and_slide_target() {
         .expect("+ Add trigger button");
     harness.click_at(add_btn);
     harness.idle_frame();
+    // A new trigger starts without an object: choose one.
+    harness
+        .editor
+        .ui
+        .trigger_form
+        .as_mut()
+        .expect("form")
+        .event_object = "btn-start".into();
 
     {
         let form = harness
@@ -778,9 +815,9 @@ fn m90_t4_trigger_dialog_pseudo_locale_localizes_dialog_and_background_audio() {
     for text in [
         "New trigger",
         "Trigger summary",
-        "1. Action",
-        "2. When",
-        "3. Conditions (optional)",
+        "Action",
+        "When",
+        "Enable condition",
         "Background audio",
     ] {
         assert!(

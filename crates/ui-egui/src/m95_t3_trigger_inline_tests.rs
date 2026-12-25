@@ -85,6 +85,8 @@ fn harness_with_triggers(triggers: serde_json::Value) -> TestHarness {
     h.editor.selection.layer = None;
     h.editor.selection.object = None;
     h.editor.ui.bottom_tab = BottomTab::Triggers;
+    // A row takes two lines or more: the list needs more than the default height.
+    h.editor.ui.timeline.panel_height = 420.0;
     h.idle_frame();
     h.idle_frame();
     h
@@ -745,6 +747,7 @@ fn m95_t3_cue_reached_move_on_path_and_timeline_reaches_stay_valid() {
     h.editor.selection.slide = "s1".into();
     h.editor.selection.layer = None;
     h.editor.ui.bottom_tab = BottomTab::Triggers;
+    h.editor.ui.timeline.panel_height = 420.0;
     h.idle_frame();
     h.idle_frame();
 

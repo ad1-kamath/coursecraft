@@ -1,6 +1,10 @@
 //! Triggers bottom panel and Trigger Editor dialog.
 
 use crate::dialog::Dialog;
+use crate::trigger_pickers::{
+    ACTION_GROUPS, EVENT_GROUPS, grouped_choices, keep_or_only, object_choice,
+};
+use crate::triggers_inline::ObjectFilter;
 use coursecraft_course::{
     Action, BACKGROUND_AUDIO_ID, BUILTIN_STATES, CmpOp, CompletionStatus, Condition, Course, Event,
     Slide, SlideTarget, Trigger, Value, ValueKind, ValueSource, VarOp,
@@ -8,35 +12,14 @@ use coursecraft_course::{
 use egui::{DragValue, RichText, ScrollArea, TextEdit, Ui};
 use serde_json::Value as Json;
 
-/// Helper to get the display name of an object or interactive group
-/// (its name if non-empty, otherwise its id).
+/// What to call an object or interactive group on screen (see [`crate::object_names`]). An id
+/// that is not on the slide is returned as it is: it is all there is to say about a target
+/// that was removed.
 #[must_use]
 pub fn object_name(slide: &Slide, obj_id: &str) -> String {
-    for obj in &slide.objects {
-        if obj.id == obj_id {
-            if !obj.name.trim().is_empty() {
-                return obj.name.clone();
-            }
-            return obj.id.clone();
-        }
-    }
-    for layer in &slide.layers {
-        for obj in &layer.objects {
-            if obj.id == obj_id {
-                if !obj.name.trim().is_empty() {
-                    return obj.name.clone();
-                }
-                return obj.id.clone();
-            }
-        }
-    }
-    if let Some((group, _)) = slide.interactive_group(obj_id) {
-        if !group.name.trim().is_empty() {
-            return group.name.clone();
-        }
-        return group.id.clone();
-    }
-    obj_id.to_owned()
+    crate::object_names::display_name(slide, obj_id)
+        .or_else(|| crate::object_names::group_display_name(slide, obj_id))
+        .unwrap_or_else(|| obj_id.to_owned())
 }
 
 /// Every object on the slide, base layer first then layers in authored order.
@@ -57,17 +40,28 @@ pub(crate) fn is_media_object(obj: &coursecraft_course::Object) -> bool {
     )
 }
 
-fn first_media_object_id(slide: &Slide, course: &Course) -> Option<String> {
-    all_objects(slide)
-        .into_iter()
-        .find(|obj| is_media_object(obj))
-        .map(|obj| obj.id.clone())
-        .or_else(|| {
-            course
-                .background_audio
-                .as_ref()
-                .map(|_| BACKGROUND_AUDIO_ID.to_owned())
-        })
+/// The one element of `ids`, or nothing when there is a choice to make.
+fn only_id<'a>(mut ids: impl Iterator<Item = &'a str>) -> String {
+    match (ids.next(), ids.next()) {
+        (Some(only), None) => only.to_owned(),
+        _ => String::new(),
+    }
+}
+
+/// The only thing on the slide that plays, the course's background audio included.
+fn only_media_object_id(slide: &Slide, course: &Course) -> String {
+    only_id(
+        all_objects(slide)
+            .into_iter()
+            .filter(|obj| is_media_object(obj))
+            .map(|obj| obj.id.as_str())
+            .chain(
+                course
+                    .background_audio
+                    .as_ref()
+                    .map(|_| BACKGROUND_AUDIO_ID),
+            ),
+    )
 }
 
 fn is_valid_media_target(slide: &Slide, course: &Course, id: &str) -> bool {
@@ -81,11 +75,17 @@ pub(crate) fn is_marker_object(obj: &coursecraft_course::Object) -> bool {
     matches!(obj.kind, coursecraft_course::ObjectKind::Marker { .. })
 }
 
-fn first_marker_object_id(slide: &Slide) -> Option<String> {
-    all_objects(slide)
-        .into_iter()
-        .find(|obj| is_marker_object(obj))
-        .map(|obj| obj.id.clone())
+fn only_marker_object_id(slide: &Slide) -> String {
+    only_id(
+        all_objects(slide)
+            .into_iter()
+            .filter(|obj| is_marker_object(obj))
+            .map(|obj| obj.id.as_str()),
+    )
+}
+
+fn is_timer_object(obj: &coursecraft_course::Object) -> bool {
+    matches!(obj.kind, coursecraft_course::ObjectKind::Timer { .. })
 }
 
 fn is_valid_marker_target(slide: &Slide, id: &str) -> bool {
@@ -197,6 +197,23 @@ pub(crate) fn available_states_for_state_change_event(
     available_states
 }
 
+/// What an object field says while no object is chosen, and why OK is off then.
+const CHOOSE_OBJECT: &str = "Choose an object";
+const CHOOSE_MEDIA: &str = "Choose an audio or video";
+const CHOOSE_TIMER: &str = "Choose a timer";
+const CHOOSE_VIDEO: &str = "Choose a video with cues";
+const CHOOSE_MARKER: &str = "Choose a marker";
+const CHOOSE_TARGET: &str = "Choose a drop target";
+
+/// `id`, or why the form cannot be saved while it is empty.
+fn chosen(id: &str, missing: &str) -> Result<String, String> {
+    if id.trim().is_empty() {
+        Err(missing.to_owned())
+    } else {
+        Ok(id.to_owned())
+    }
+}
+
 /// Display name used inside readable trigger descriptions: uses `object_label`
 /// for interactive groups so button groups stay distinct from plain objects.
 pub(crate) fn target_display_name(slide: &Slide, target_id: &str) -> String {
@@ -228,18 +245,14 @@ pub fn layer_name(slide: &Slide, layer_id: &str) -> String {
     }
 }
 
-/// Picker label for an object or interactive group: its name, plus ` (layer name)`
+/// Picker label for an object or interactive group: its display name, plus ` (layer name)`
 /// for objects on a layer, or ` (button group)` / ` (button group, layer name)` for
 /// interactive groups. Used for both the open list and the closed combo so they
 /// always agree.
 #[must_use]
 pub fn object_label(slide: &Slide, obj_id: &str) -> String {
-    if let Some((group, owner)) = slide.interactive_group(obj_id) {
-        let base = if !group.name.trim().is_empty() {
-            group.name.as_str()
-        } else {
-            group.id.as_str()
-        };
+    if let Some((_, owner)) = slide.interactive_group(obj_id) {
+        let base = object_name(slide, obj_id);
         return match owner {
             Some(layer_id) => format!("{base} (button group, {})", layer_name(slide, layer_id)),
             None => format!("{base} (button group)"),
@@ -693,17 +706,40 @@ pub fn describe_with_course(trigger: &Trigger, slide: &Slide, course: &Course) -
     s
 }
 
+/// How the Triggers list is grouped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TriggerGrouping {
+    /// One list in run order.
+    #[default]
+    None,
+    /// Under the object each trigger's event is about.
+    Object,
+    /// Under the event, for triggers that share one.
+    Event,
+}
+
+impl TriggerGrouping {
+    pub const ALL: [Self; 3] = [Self::None, Self::Object, Self::Event];
+
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::None => "No grouping",
+            Self::Object => "By object",
+            Self::Event => "By event",
+        }
+    }
+}
+
 /// State for the Triggers panel.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TriggersState {
     pub last_synced_revision: crate::SyncRevision,
     /// Case-insensitive substring filter over trigger description text.
     pub filter: String,
-    /// When true, group triggers under their event object's name.
-    pub group_by_object: bool,
-    /// When true, group triggers that share the same event under one header.
-    pub group_by_event: bool,
-    /// Event group headers drawn in the last frame when `group_by_event` is active.
+    /// How the list is grouped.
+    pub grouping: TriggerGrouping,
+    /// Event group headers drawn in the last frame when grouped by event.
     pub last_event_headers: Vec<String>,
     /// Selection key (slide, layer, target) the list last scrolled to. Set only
     /// when the panel is drawn, so a hidden panel never scrolls.
@@ -957,9 +993,9 @@ impl ConditionNode {
     }
 
     /// Convert this node to another kind with sensible defaults: comparisons start on the first
-    /// variable, object states on the first object, and groups/`Not` wrap the previous node.
+    /// variable, object states on no object yet, and groups/`Not` wrap the previous node.
     #[must_use]
-    pub fn convert_to(&self, kind: ConditionKind, slide: &Slide, course: &Course) -> Self {
+    pub fn convert_to(&self, kind: ConditionKind, course: &Course) -> Self {
         if self.kind() == kind {
             return self.clone();
         }
@@ -983,19 +1019,11 @@ impl ConditionNode {
                     value: ValueSource::Constant(value),
                 }
             }
-            ConditionKind::ObjectState => {
-                let object = slide
-                    .objects
-                    .first()
-                    .or_else(|| slide.layers.iter().find_map(|l| l.objects.first()))
-                    .map(|o| o.id.clone())
-                    .unwrap_or_default();
-                Self::ObjectState {
-                    object,
-                    state: "visited".to_owned(),
-                    is: true,
-                }
-            }
+            ConditionKind::ObjectState => Self::ObjectState {
+                object: String::new(),
+                state: "visited".to_owned(),
+                is: true,
+            },
             ConditionKind::All => match self {
                 Self::Any(list) => Self::All(list.clone()),
                 other => Self::All(vec![other.clone()]),
@@ -1032,7 +1060,7 @@ impl ConditionNode {
             }
             Self::ObjectState { object, state, is } => {
                 if object.trim().is_empty() {
-                    return Err("Object cannot be empty".to_owned());
+                    return Err(CHOOSE_OBJECT.to_owned());
                 }
                 if state.trim().is_empty() {
                     return Err("State cannot be empty".to_owned());
@@ -1390,7 +1418,8 @@ pub struct TriggerFormState {
 }
 
 impl TriggerFormState {
-    /// Initialize a new trigger form for the given slide and layer.
+    /// Initialize a new trigger form for the given slide and layer. No object is assumed: the
+    /// object fields start empty unless the slide has only one thing that fits.
     #[must_use]
     pub fn new_for_owner(slide: &Slide, layer_id: Option<&str>, course: &Course) -> Self {
         let first_scene_id = course
@@ -1403,11 +1432,6 @@ impl TriggerFormState {
             .next()
             .map(|s| s.id.clone())
             .unwrap_or_default();
-        let first_obj_id = slide
-            .objects
-            .first()
-            .map(|o| o.id.clone())
-            .unwrap_or_default();
         let first_var = course
             .variables
             .first()
@@ -1419,19 +1443,12 @@ impl TriggerFormState {
             .map(|l| l.id.clone())
             .unwrap_or_default();
 
-        let first_path_id = slide
-            .objects
-            .first()
-            .and_then(|o| o.motion_paths.first())
-            .map(|p| p.id.clone())
-            .unwrap_or_default();
-        let first_timer_id = slide
-            .objects
-            .iter()
-            .chain(slide.layers.iter().flat_map(|l| l.objects.iter()))
-            .find(|o| matches!(o.kind, coursecraft_course::ObjectKind::Timer { .. }))
-            .map(|o| o.id.clone())
-            .unwrap_or_default();
+        let only_timer_id = only_id(
+            all_objects(slide)
+                .into_iter()
+                .filter(|obj| is_timer_object(obj))
+                .map(|obj| obj.id.as_str()),
+        );
         let first_cue = slide
             .objects
             .iter()
@@ -1456,7 +1473,7 @@ impl TriggerFormState {
             jump_scene_id: first_scene_id,
             show_layer_id: first_layer,
             hide_layer_id: None,
-            change_state_object: first_obj_id.clone(),
+            change_state_object: String::new(),
             change_state_state: "normal".to_owned(),
             set_var_name: first_var.clone(),
             set_var_op: VarOp::Assign,
@@ -1468,23 +1485,23 @@ impl TriggerFormState {
             set_var_random: false,
             set_var_rand_min: 1.0,
             set_var_rand_max: 10.0,
-            media_object: first_media_object_id(slide, course).unwrap_or_default(),
+            media_object: only_media_object_id(slide, course),
             timeline_target: None,
             complete_status: CompletionStatus::Completed,
             open_url: String::new(),
-            move_path_object: first_obj_id.clone(),
-            move_path_id: first_path_id,
-            move_to_start_object: first_obj_id.clone(),
+            move_path_object: String::new(),
+            move_path_id: String::new(),
+            move_to_start_object: String::new(),
             move_to_start_duration_ms: 500,
             move_to_start_easing: coursecraft_course::Easing::default(),
-            emph_object: first_obj_id.clone(),
+            emph_object: String::new(),
             emph_effect: "pulse".to_owned(),
             emph_duration_ms: 500,
             emph_repeat: 1,
             emph_easing: coursecraft_course::Easing::Linear,
             javascript_code: String::new(),
-            timer_object: first_timer_id.clone(),
-            event_timer_object: first_timer_id,
+            timer_object: only_timer_id.clone(),
+            event_timer_object: only_timer_id,
             lightbox_slide_id: course
                 .slides()
                 .find(|other| other.id != slide.id)
@@ -1495,21 +1512,21 @@ impl TriggerFormState {
             event_layer: None,
             event_ms: 0,
             event_timeline_cue: None,
-            event_object: first_obj_id.clone(),
+            event_object: String::new(),
             event_hover_restore: false,
             event_cue: first_cue,
             event_var: first_var,
             event_state_to: None,
             event_key: "enter".to_owned(),
             event_key_object: None,
-            event_drop_target: first_obj_id.clone(),
-            event_intersect_other: first_obj_id.clone(),
-            anim_complete_object: first_obj_id.clone(),
+            event_drop_target: String::new(),
+            event_intersect_other: String::new(),
+            anim_complete_object: String::new(),
             anim_complete_which: "entrance".to_owned(),
 
             condition_enabled: false,
             condition_root: ConditionNode::ObjectState {
-                object: first_obj_id,
+                object: String::new(),
                 state: "visited".to_owned(),
                 is: false,
             },
@@ -1517,14 +1534,40 @@ impl TriggerFormState {
         }
     }
 
-    /// Default the trigger's event object to `object_id` when it exists on `slide`
-    /// as an object or an interactive group.
+    /// Start the trigger on `object_id` when it exists on `slide` as an object or an
+    /// interactive group: the event is about it, and so is an action that needs an object and
+    /// can work on it.
     #[must_use]
     pub fn with_selected_object(mut self, slide: &Slide, object_id: Option<&str>) -> Self {
-        if let Some(id) = object_id
-            && (slide.object(id).is_some() || slide.interactive_group(id).is_some())
-        {
-            self.event_object = id.to_owned();
+        let Some(id) = object_id else {
+            return self;
+        };
+        let object = slide.object(id).map(|(object, _)| object);
+        if object.is_none() && slide.interactive_group(id).is_none() {
+            return self;
+        }
+        self.event_object = id.to_owned();
+        self.change_state_object = id.to_owned();
+        if let Some(object) = object {
+            self.anim_complete_object = id.to_owned();
+            self.move_to_start_object = id.to_owned();
+            if !matches!(
+                object.kind,
+                coursecraft_course::ObjectKind::Spotlight { .. }
+            ) {
+                self.emph_object = id.to_owned();
+            }
+            if let Some(path) = object.motion_paths.first() {
+                self.move_path_object = id.to_owned();
+                self.move_path_id = path.id.clone();
+            }
+            if is_media_object(object) {
+                self.media_object = id.to_owned();
+            }
+            if is_timer_object(object) {
+                self.timer_object = id.to_owned();
+                self.event_timer_object = id.to_owned();
+            }
         }
         self
     }
@@ -1836,7 +1879,7 @@ impl TriggerFormState {
             },
             ActionTag::ChangeState => {
                 if self.change_state_object.trim().is_empty() {
-                    return Err("Target object cannot be empty".to_owned());
+                    return Err(CHOOSE_OBJECT.to_owned());
                 }
                 if self.change_state_state.trim().is_empty() {
                     return Err("Target state cannot be empty".to_owned());
@@ -1892,16 +1935,16 @@ impl TriggerFormState {
                 }
             }
             ActionTag::PlayMedia => Action::PlayMedia {
-                object: self.media_object.clone(),
+                object: chosen(&self.media_object, CHOOSE_MEDIA)?,
             },
             ActionTag::PauseMedia => Action::PauseMedia {
-                object: self.media_object.clone(),
+                object: chosen(&self.media_object, CHOOSE_MEDIA)?,
             },
             ActionTag::ToggleMedia => Action::ToggleMedia {
-                object: self.media_object.clone(),
+                object: chosen(&self.media_object, CHOOSE_MEDIA)?,
             },
             ActionTag::StopMedia => Action::StopMedia {
-                object: self.media_object.clone(),
+                object: chosen(&self.media_object, CHOOSE_MEDIA)?,
             },
             ActionTag::PauseTimeline => Action::PauseTimeline {
                 timeline: self.timeline_target.clone(),
@@ -1925,7 +1968,7 @@ impl TriggerFormState {
             },
             ActionTag::MoveOnPath => {
                 if self.move_path_object.trim().is_empty() {
-                    return Err("Target object cannot be empty".to_owned());
+                    return Err(CHOOSE_OBJECT.to_owned());
                 }
                 if self.move_path_id.trim().is_empty() {
                     return Err("Target motion path cannot be empty".to_owned());
@@ -1937,7 +1980,7 @@ impl TriggerFormState {
             }
             ActionTag::MoveToStart => {
                 if self.move_to_start_object.trim().is_empty() {
-                    return Err("Target object cannot be empty".to_owned());
+                    return Err(CHOOSE_OBJECT.to_owned());
                 }
                 Action::MoveToStart {
                     object: self.move_to_start_object.clone(),
@@ -1947,7 +1990,7 @@ impl TriggerFormState {
             }
             ActionTag::Emphasize => {
                 if self.emph_object.trim().is_empty() {
-                    return Err("Target object cannot be empty".to_owned());
+                    return Err(CHOOSE_OBJECT.to_owned());
                 }
                 Action::Emphasize {
                     object: self.emph_object.clone(),
@@ -1991,13 +2034,13 @@ impl TriggerFormState {
             }
             ActionTag::CloseLightbox => Action::CloseLightbox,
             ActionTag::StartTimer => Action::StartTimer {
-                timer: self.timer_object.clone(),
+                timer: chosen(&self.timer_object, CHOOSE_TIMER)?,
             },
             ActionTag::PauseTimer => Action::PauseTimer {
-                timer: self.timer_object.clone(),
+                timer: chosen(&self.timer_object, CHOOSE_TIMER)?,
             },
             ActionTag::ResetTimer => Action::ResetTimer {
-                timer: self.timer_object.clone(),
+                timer: chosen(&self.timer_object, CHOOSE_TIMER)?,
             },
         };
 
@@ -2014,35 +2057,35 @@ impl TriggerFormState {
                 cue: self.event_timeline_cue.clone(),
             },
             EventKindTag::Click => Event::Click {
-                object: self.event_object.clone(),
+                object: chosen(&self.event_object, CHOOSE_OBJECT)?,
             },
             EventKindTag::DoubleClick => Event::DoubleClick {
-                object: self.event_object.clone(),
+                object: chosen(&self.event_object, CHOOSE_OBJECT)?,
             },
             EventKindTag::ClickOutside => Event::ClickOutside {
-                object: self.event_object.clone(),
+                object: chosen(&self.event_object, CHOOSE_OBJECT)?,
             },
             EventKindTag::HoverStart => Event::HoverStart {
-                object: self.event_object.clone(),
+                object: chosen(&self.event_object, CHOOSE_OBJECT)?,
                 restore_on_end: self.event_hover_restore
                     && self.action_tag == ActionTag::ChangeState,
             },
             EventKindTag::HoverEnd => Event::HoverEnd {
-                object: self.event_object.clone(),
+                object: chosen(&self.event_object, CHOOSE_OBJECT)?,
             },
             EventKindTag::VariableChanges => Event::VariableChanges {
                 variable: self.event_var.clone(),
             },
             EventKindTag::StateChanges => Event::StateChanges {
-                object: self.event_object.clone(),
+                object: chosen(&self.event_object, CHOOSE_OBJECT)?,
                 to: self.event_state_to.clone(),
             },
             EventKindTag::MediaEnds => Event::MediaEnds {
-                object: self.event_object.clone(),
+                object: chosen(&self.event_object, CHOOSE_MEDIA)?,
             },
             EventKindTag::CueReached => {
                 if self.event_object.trim().is_empty() {
-                    return Err("Video cannot be empty".to_owned());
+                    return Err(CHOOSE_VIDEO.to_owned());
                 }
                 if self.event_cue.trim().is_empty() {
                     return Err("Cue cannot be empty".to_owned());
@@ -2053,10 +2096,10 @@ impl TriggerFormState {
                 }
             }
             EventKindTag::MarkerOpened => Event::MarkerOpened {
-                object: self.event_object.clone(),
+                object: chosen(&self.event_object, CHOOSE_MARKER)?,
             },
             EventKindTag::MarkerClosed => Event::MarkerClosed {
-                object: self.event_object.clone(),
+                object: chosen(&self.event_object, CHOOSE_MARKER)?,
             },
             EventKindTag::KeyPress => {
                 if self.event_key.trim().is_empty() {
@@ -2068,16 +2111,16 @@ impl TriggerFormState {
                 }
             }
             EventKindTag::DroppedOn => Event::DroppedOn {
-                object: self.event_object.clone(),
-                target: self.event_drop_target.clone(),
+                object: chosen(&self.event_object, CHOOSE_OBJECT)?,
+                target: chosen(&self.event_drop_target, CHOOSE_TARGET)?,
             },
             EventKindTag::ObjectsIntersect => Event::ObjectsIntersect {
-                a: self.event_object.clone(),
-                b: self.event_intersect_other.clone(),
+                a: chosen(&self.event_object, CHOOSE_OBJECT)?,
+                b: chosen(&self.event_intersect_other, CHOOSE_OBJECT)?,
             },
             EventKindTag::ObjectsStopIntersecting => Event::ObjectsStopIntersecting {
-                a: self.event_object.clone(),
-                b: self.event_intersect_other.clone(),
+                a: chosen(&self.event_object, CHOOSE_OBJECT)?,
+                b: chosen(&self.event_intersect_other, CHOOSE_OBJECT)?,
             },
             EventKindTag::Submit => Event::Submit,
             EventKindTag::ChoiceSelected => Event::ChoiceSelected {
@@ -2085,7 +2128,7 @@ impl TriggerFormState {
             },
             EventKindTag::AnimationCompletes => {
                 if self.anim_complete_object.trim().is_empty() {
-                    return Err("Target object cannot be empty".to_owned());
+                    return Err(CHOOSE_OBJECT.to_owned());
                 }
                 let path = if self.anim_complete_which.is_empty()
                     || self.anim_complete_which == "entrance"
@@ -2100,7 +2143,7 @@ impl TriggerFormState {
                 }
             }
             EventKindTag::TimerEnds => Event::TimerEnds {
-                timer: self.event_timer_object.clone(),
+                timer: chosen(&self.event_timer_object, CHOOSE_TIMER)?,
             },
         };
 
@@ -2631,11 +2674,63 @@ fn render_trigger_selection_controls(
     (copy_clicked, delete_clicked)
 }
 
+/// The margin of a panel in the right column, where a docked panel body has none of its own.
+pub(crate) fn column_panel_frame(editor: &crate::Editor) -> egui::Frame {
+    let margin = if editor.ui.dock.enabled {
+        egui::Margin::symmetric(
+            coursecraft_render::PANEL_MARGIN as i8,
+            coursecraft_render::SPACE_SM as i8,
+        )
+    } else {
+        egui::Margin::ZERO
+    };
+    egui::Frame::NONE.inner_margin(margin)
+}
+
+/// Open the New trigger dialog for the slide or layer being edited, on the selection.
+pub(crate) fn open_new_trigger(editor: &mut crate::Editor) {
+    let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
+        return;
+    };
+    let target = default_trigger_target(&editor.selection, &editor.session.course, slide);
+    let form = TriggerFormState::new_for_owner(
+        slide,
+        editor.selection.layer.as_deref(),
+        &editor.session.course,
+    )
+    .with_selected_object(slide, target.as_deref());
+    editor.ui.trigger_form = Some(form);
+}
+
+/// How many triggers of the slide or layer being edited start with something that happens to
+/// the selected object or group.
+pub(crate) fn selection_trigger_count(editor: &crate::Editor) -> usize {
+    let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
+        return 0;
+    };
+    let Some(target) = default_trigger_target(&editor.selection, &editor.session.course, slide)
+    else {
+        return 0;
+    };
+    let triggers = match &editor.selection.layer {
+        Some(id) => slide.layer(id).map_or(&[][..], |layer| &layer.triggers),
+        None => &slide.triggers,
+    };
+    triggers
+        .iter()
+        .filter(|trigger| event_object_id(&trigger.when) == Some(target.as_str()))
+        .count()
+}
+
 pub fn show_triggers_tab(
     editor: &mut crate::Editor,
     ui: &mut Ui,
     actions: &mut Vec<(&'static str, Json)>,
 ) {
+    column_panel_frame(editor).show(ui, |ui| show_triggers(editor, ui, actions));
+}
+
+fn show_triggers(editor: &mut crate::Editor, ui: &mut Ui, actions: &mut Vec<(&'static str, Json)>) {
     let tab_rect = ui.max_rect();
     let slide_id = editor.selection.slide.clone();
     let selected_layer = editor.selection.layer.clone();
@@ -2712,17 +2807,10 @@ pub fn show_triggers_tab(
             .collect();
 
         let p = coursecraft_render::palette(ui.ctx());
-        // Header row: caption on the left, quiet "+ Add trigger" on the right.
+        // Header row: whose triggers these are on the left, the actions on the right.
         ui.horizontal(|ui| {
-            let header = match &selected_layer {
-                Some(lid) => craft_i18n::fmt(
-                    tl!("Triggers on layer {name}"),
-                    &[("name", layer_name(slide, lid).as_str())],
-                ),
-                None => tl!("Triggers on this slide").to_string(),
-            };
-            ui.label(coursecraft_render::caption(header).color(p.text_secondary));
             let can_paste = !editor_ui.copied_triggers.is_empty();
+            let wide = ui.available_width() >= if can_paste { 320.0 } else { 260.0 };
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if !triggers.is_empty()
                     && crate::quiet_button(ui, tl!("+ Add trigger"), crate::QuietTone::Accent, true)
@@ -2739,21 +2827,39 @@ pub fn show_triggers_tab(
                     );
                 }
                 if can_paste
-                    && crate::quiet_button(
-                        ui,
-                        tl!("Paste triggers"),
-                        crate::QuietTone::Accent,
-                        true,
-                    )
-                    .clicked()
+                    && crate::quiet_button(ui, tl!("Paste"), crate::QuietTone::Secondary, true)
+                        .on_hover_text(tl!("Paste triggers"))
+                        .clicked()
                 {
                     paste_clicked = true;
                 }
-                if crate::quiet_button(ui, tl!("Variables"), crate::QuietTone::Secondary, true)
-                    .clicked()
-                {
+                let variables = if wide {
+                    crate::quiet_button(ui, tl!("Variables"), crate::QuietTone::Secondary, true)
+                } else {
+                    crate::widgets::icon_button(
+                        ui,
+                        coursecraft_render::Icon::BracketsCurly,
+                        tl!("Variables"),
+                    )
+                };
+                if variables.clicked() {
                     open_variables = true;
                 }
+                let header = match &selected_layer {
+                    Some(lid) => craft_i18n::fmt(
+                        tl!("On layer {name}"),
+                        &[("name", layer_name(slide, lid).as_str())],
+                    ),
+                    None => tl!("On this slide").to_string(),
+                };
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.add(
+                        egui::Label::new(
+                            coursecraft_render::caption(header).color(p.text_secondary),
+                        )
+                        .truncate(),
+                    );
+                });
             });
         });
 
@@ -2775,7 +2881,13 @@ pub fn show_triggers_tab(
                     .is_some_and(|issues| issues.iter().any(|i| i.severity == "error"))
             });
             let note_color = if has_error { p.danger } else { p.warning };
+            // A narrow panel says it shortly, so the button fits on the same line.
+            let narrow = ui.available_width() < 480.0;
             let note = match (selected_layer.is_some(), problem_indices.len()) {
+                (_, 1) if narrow => tl!("1 needs attention").to_string(),
+                (_, n) if narrow => {
+                    craft_i18n::fmt(tl!("{n} need attention"), &[("n", &n.to_string())])
+                }
                 (true, 1) => tl!("1 trigger on this layer needs attention").to_string(),
                 (false, 1) => tl!("1 trigger on this slide needs attention").to_string(),
                 (true, n) => craft_i18n::fmt(
@@ -2787,35 +2899,38 @@ pub fn show_triggers_tab(
                     &[("n", &n.to_string())],
                 ),
             };
-            ui.horizontal(|ui| {
-                ui.label(
-                    coursecraft_render::icon(
-                        coursecraft_render::Icon::Warning,
-                        coursecraft_render::ICON_SM,
-                    )
-                    .color(note_color),
-                );
-                ui.label(coursecraft_render::small(note).color(note_color));
-                if let Some(&first_idx) = problem_indices.first()
-                    && let Some(trig) = triggers.get(first_idx)
-                    && crate::quiet_button(
-                        ui,
-                        tl!("Fix the first one"),
-                        crate::QuietTone::Accent,
-                        true,
-                    )
+            let fix_first = |ui: &mut Ui| {
+                crate::quiet_button(ui, tl!("Fix the first one"), crate::QuietTone::Accent, true)
                     .clicked()
-                {
-                    new_active_row = Some(first_idx);
-                    editor_ui.trigger_form = Some(TriggerFormState::from_existing(
-                        first_idx,
-                        trig,
-                        slide,
-                        selected_layer.as_deref(),
-                        &session.course,
-                    ));
-                }
-            });
+            };
+            let fix = ui
+                .horizontal(|ui| {
+                    ui.label(
+                        coursecraft_render::icon(
+                            coursecraft_render::Icon::Warning,
+                            coursecraft_render::ICON_SM,
+                        )
+                        .color(note_color),
+                    );
+                    ui.add(
+                        egui::Label::new(coursecraft_render::small(note).color(note_color)).wrap(),
+                    );
+                    fix_first(ui)
+                })
+                .inner;
+            if fix
+                && let Some(&first_idx) = problem_indices.first()
+                && let Some(trig) = triggers.get(first_idx)
+            {
+                new_active_row = Some(first_idx);
+                editor_ui.trigger_form = Some(TriggerFormState::from_existing(
+                    first_idx,
+                    trig,
+                    slide,
+                    selected_layer.as_deref(),
+                    &session.course,
+                ));
+            }
         }
 
         type TriggerRow<'a> = (usize, &'a Trigger, String);
@@ -2824,8 +2939,20 @@ pub fn show_triggers_tab(
         if !triggers.is_empty() {
             let panel_width = ui.available_width();
             let inline_selection = panel_width >= 760.0;
-            let filter_w = (panel_width - 340.0).clamp(100.0, 200.0);
+            // A short list is read at a glance: filtering and grouping come with a longer one.
+            let show_controls = list_controls_shown(triggers.len(), &editor_ui.triggers.filter);
             let draw_filter_controls = |ui: &mut Ui, triggers_ui: &mut TriggersState| {
+                const GROUPING_WIDTH: f32 = 116.0;
+                let clear_w = if triggers_ui.filter.is_empty() {
+                    0.0
+                } else {
+                    coursecraft_render::CONTROL_COMPACT + ui.spacing().item_spacing.x
+                };
+                let filter_w = (ui.available_width()
+                    - GROUPING_WIDTH
+                    - clear_w
+                    - coursecraft_render::SPACE_LG)
+                    .clamp(60.0, 240.0);
                 ui.add(
                     egui::TextEdit::singleline(&mut triggers_ui.filter)
                         .hint_text(tl!("Filter triggers…"))
@@ -2841,20 +2968,20 @@ pub fn show_triggers_tab(
                 {
                     triggers_ui.filter.clear();
                 }
-                if ui
-                    .checkbox(&mut triggers_ui.group_by_object, tl!("Group by object"))
-                    .changed()
-                    && triggers_ui.group_by_object
-                {
-                    triggers_ui.group_by_event = false;
-                }
-                if ui
-                    .checkbox(&mut triggers_ui.group_by_event, tl!("Group by event"))
-                    .changed()
-                    && triggers_ui.group_by_event
-                {
-                    triggers_ui.group_by_object = false;
-                }
+                egui::ComboBox::from_id_salt("triggers_grouping")
+                    .width(GROUPING_WIDTH)
+                    .selected_text(tl!(triggers_ui.grouping.name()))
+                    .show_ui(ui, |ui| {
+                        for grouping in TriggerGrouping::ALL {
+                            ui.selectable_value(
+                                &mut triggers_ui.grouping,
+                                grouping,
+                                tl!(grouping.name()),
+                            );
+                        }
+                    })
+                    .response
+                    .on_hover_text(tl!("Group the triggers"));
             };
             let filter_and_prune = |triggers_ui: &mut TriggersState| -> Vec<TriggerRow<'_>> {
                 let filter_lower = triggers_ui.filter.trim().to_ascii_lowercase();
@@ -2892,7 +3019,7 @@ pub fn show_triggers_tab(
                 rows
             };
 
-            if inline_selection {
+            if inline_selection && show_controls {
                 ui.horizontal(|ui| {
                     draw_filter_controls(ui, &mut editor_ui.triggers);
                     visible = filter_and_prune(&mut editor_ui.triggers);
@@ -2910,9 +3037,11 @@ pub fn show_triggers_tab(
                     }
                 });
             } else {
-                ui.horizontal_wrapped(|ui| {
-                    draw_filter_controls(ui, &mut editor_ui.triggers);
-                });
+                if show_controls {
+                    ui.horizontal(|ui| {
+                        draw_filter_controls(ui, &mut editor_ui.triggers);
+                    });
+                }
                 visible = filter_and_prune(&mut editor_ui.triggers);
                 show_footer_bar = !editor_ui.triggers.selected_rows.is_empty();
             }
@@ -2972,9 +3101,14 @@ pub fn show_triggers_tab(
                 }
 
                 let active_target = default_trigger_target(selection, &session.course, slide);
+                let grouping = if list_controls_shown(triggers.len(), &editor_ui.triggers.filter) {
+                    editor_ui.triggers.grouping
+                } else {
+                    TriggerGrouping::None
+                };
                 type GroupHeader = Option<(String, bool)>;
                 let groups: Vec<(GroupHeader, Vec<TriggerRow<'_>>)> =
-                    if editor_ui.triggers.group_by_object {
+                    if grouping == TriggerGrouping::Object {
                         let mut grouped: Vec<(Option<String>, String, Vec<TriggerRow<'_>>)> =
                             Vec::new();
                         for item in visible {
@@ -2996,7 +3130,7 @@ pub fn show_triggers_tab(
                                 (Some((label, selected)), rows)
                             })
                             .collect()
-                    } else if editor_ui.triggers.group_by_event {
+                    } else if grouping == TriggerGrouping::Event {
                         let mut grouped: Vec<(
                             &coursecraft_course::Event,
                             String,
@@ -3070,30 +3204,28 @@ pub fn show_triggers_tab(
 
                 for (group_header, rows) in groups {
                     if let Some((header, selected)) = group_header {
-                        if !editor_ui.triggers.group_by_object && editor_ui.triggers.group_by_event
-                        {
+                        if grouping == TriggerGrouping::Event {
                             editor_ui.triggers.last_event_headers.push(header.clone());
                         }
                         ui.add_space(coursecraft_render::SPACE_SM);
                         let header_text = coursecraft_render::caption(header.clone())
                             .color(if selected { p.accent } else { p.text_secondary })
                             .strong();
+                        let row = egui::Frame::NONE
+                            .inner_margin(egui::Margin {
+                                left: coursecraft_render::SPACE_MD as i8,
+                                ..Default::default()
+                            })
+                            .show(ui, |ui| ui.add(egui::Label::new(header_text).wrap()))
+                            .response
+                            .rect;
                         if selected {
                             editor_ui.triggers.highlighted_header = Some(header);
-                            let row = ui
-                                .horizontal(|ui| {
-                                    ui.add_space(coursecraft_render::SPACE_XS);
-                                    ui.label(header_text);
-                                })
-                                .response
-                                .rect;
                             let bar = egui::Rect::from_min_size(
                                 row.min,
                                 egui::vec2(3.0, row.height()),
                             );
                             ui.painter().rect_filled(bar, 0.0, p.accent);
-                        } else {
-                            ui.label(header_text);
                         }
                     }
                     let row_neighbors: Vec<(Option<usize>, Option<usize>)> = (0..rows.len())
@@ -3106,9 +3238,39 @@ pub fn show_triggers_tab(
                     for (pos, (idx, trig, desc)) in rows.into_iter().enumerate() {
                         ui.push_id(idx, |ui| {
                         let (prev_idx, next_idx) = row_neighbors[pos];
+                        let is_selected = editor_ui.triggers.selected_rows.contains(&idx);
+                        let is_active = active_row == Some(idx)
+                            || (is_selected
+                                && (editor_ui.triggers.selected_rows.len() == 1
+                                    || editor_ui.triggers.selection_cursor == Some(idx)));
+                        let issues = trigger_issues.get(idx).filter(|v| !v.is_empty());
+                        let geometry =
+                            TriggerRowGeometry::new(ui, issues.is_some(), trig.disabled);
+                        let description = crate::triggers_inline::layout_trigger_description(
+                            ui,
+                            trig,
+                            slide,
+                            &session.course,
+                            &desc,
+                            geometry.text_width,
+                            &p,
+                        );
+                        let text_height = description.height().max(MIN_ROW_TEXT_HEIGHT);
+                        // In a narrow panel the actions of the active row get a line of their
+                        // own, so they never take room from the text.
+                        let strip = !geometry.actions_beside && is_active;
                         let row_rect = egui::Rect::from_min_size(
                             ui.cursor().min,
-                            egui::vec2(ui.available_width(), TRIGGER_ROW_HEIGHT),
+                            egui::vec2(
+                                ui.available_width(),
+                                text_height
+                                    + 2.0 * ROW_PAD_Y
+                                    + if strip {
+                                        coursecraft_render::CONTROL_COMPACT
+                                    } else {
+                                        0.0
+                                    },
+                            ),
                         );
                         editor_ui.triggers.row_rects.insert(idx, row_rect);
                         // No row hover while a menu or popup covers the pointer.
@@ -3116,22 +3278,30 @@ pub fn show_triggers_tab(
                             ui.clip_rect().intersect(row_rect).contains(pos)
                                 && crate::widgets::pointer_reaches(ui, pos)
                         });
-                        let is_selected = editor_ui.triggers.selected_rows.contains(&idx);
-                        let show_actions = hovered
-                            || active_row == Some(idx)
-                            || (is_selected
-                                && (editor_ui.triggers.selected_rows.len() == 1
-                                    || editor_ui.triggers.selection_cursor == Some(idx)));
-                        let interact_rect = if show_actions {
+                        let show_actions = is_active || (hovered && geometry.actions_beside);
+                        let actions_rect = if geometry.actions_beside {
                             egui::Rect::from_min_max(
-                                row_rect.min,
                                 egui::pos2(
-                                    (row_rect.max.x - 200.0).max(row_rect.min.x),
-                                    row_rect.max.y,
+                                    (row_rect.max.x - ROW_ACTIONS_WIDTH).max(row_rect.min.x),
+                                    row_rect.min.y,
                                 ),
+                                row_rect.max,
                             )
                         } else {
+                            egui::Rect::from_min_max(
+                                egui::pos2(
+                                    row_rect.min.x,
+                                    row_rect.max.y - coursecraft_render::CONTROL_COMPACT,
+                                ),
+                                row_rect.max,
+                            )
+                        };
+                        let interact_rect = if !show_actions {
                             row_rect
+                        } else if geometry.actions_beside {
+                            row_rect.with_max_x(actions_rect.min.x)
+                        } else {
+                            row_rect.with_max_y(actions_rect.min.y)
                         };
                         // Registered before the row's widgets so the buttons win clicks over the row.
                         let row_resp = ui.interact(
@@ -3230,6 +3400,9 @@ pub fn show_triggers_tab(
                                 editor_ui.triggers.selected_rows.insert(idx);
                                 editor_ui.triggers.selection_anchor = Some(idx);
                                 editor_ui.triggers.selection_cursor = Some(idx);
+                                ui.data_mut(|d| {
+                                    d.insert_temp(active_id.with("show_strip"), idx);
+                                });
                             }
                             if editor_ui.triggers.selected_rows.contains(&idx) {
                                 new_active_row = Some(idx);
@@ -3318,86 +3491,86 @@ pub fn show_triggers_tab(
                         if scroll_idx == Some(idx) {
                             ui.scroll_to_rect(row_rect, Some(egui::Align::Center));
                         }
+                        // A click opened the line of actions: bring it into a short panel.
+                        let show_strip_id = active_id.with("show_strip");
+                        if strip
+                            && ui.data(|d| d.get_temp::<usize>(show_strip_id)) == Some(idx)
+                        {
+                            ui.data_mut(|d| d.remove::<usize>(show_strip_id));
+                            ui.scroll_to_rect(actions_rect, None);
+                        }
 
-                        let mut warn_hovered = false;
-                        ui.scope_builder(egui::UiBuilder::new().max_rect(row_rect), |ui| {
-                            ui.horizontal_centered(|ui| {
-                                ui.add_space(coursecraft_render::SPACE_SM);
-                                // Fixed-width index column keeps the descriptions aligned.
-                                ui.allocate_ui_with_layout(
-                                    egui::vec2(coursecraft_render::SPACE_20, TRIGGER_ROW_HEIGHT),
-                                    egui::Layout::left_to_right(egui::Align::Center),
-                                    |ui| {
-                                        ui.set_min_width(coursecraft_render::SPACE_20);
-                                        ui.add(
-                                            egui::Label::new(format!("{}.", idx + 1))
-                                                .selectable(false),
-                                        )
-                                    },
-                                );
-                                if let Some(issues) =
-                                    trigger_issues.get(idx).filter(|v| !v.is_empty())
-                                {
-                                    let is_error = issues.iter().any(|i| i.severity == "error");
-                                    let icon_color = if is_error { p.danger } else { p.warning };
-                                    let tooltip = issues
-                                        .iter()
-                                        .map(|i| i.message.as_str())
-                                        .collect::<Vec<_>>()
-                                        .join("\n");
-                                    let warn_resp = ui
-                                        .label(
-                                            coursecraft_render::icon(
-                                                coursecraft_render::Icon::Warning,
-                                                coursecraft_render::ICON_SM,
-                                            )
-                                            .color(icon_color),
-                                        )
-                                        .on_hover_text(tooltip);
-                                    warn_hovered = warn_resp.contains_pointer();
-                                }
-                                let text_max_w = if show_actions {
-                                    (ui.available_width() - 180.0).max(80.0)
-                                } else {
-                                    ui.available_width().max(80.0)
-                                };
-                                let mut open_editor_for_row = false;
-                                let desc_max_w = if trig.disabled {
-                                    (text_max_w - 32.0).max(60.0)
-                                } else {
-                                    text_max_w
-                                };
-                                ui.allocate_ui_with_layout(
-                                    egui::vec2(text_max_w, TRIGGER_ROW_HEIGHT),
-                                    egui::Layout::left_to_right(egui::Align::Center),
-                                    |ui| {
-                                        crate::triggers_inline::render_trigger_description(
-                                            ui,
-                                            &mut editor_ui.triggers,
-                                            &owner_key,
-                                            session.revision,
-                                            idx,
-                                            trig,
-                                            slide,
-                                            &session.course,
-                                            &desc,
-                                            desc_max_w,
-                                            form_open,
-                                            drag_moved_now,
-                                            &p,
-                                            &mut open_editor_for_row,
-                                        );
-                                        if trig.disabled {
-                                            ui.add(
-                                                egui::Label::new(
-                                                    coursecraft_render::small(tl!("Off"))
-                                                        .color(p.text_tertiary),
-                                                )
-                                                .selectable(false),
-                                            );
-                                        }
-                                    },
-                                );
+                        let text_top = row_rect.min.y + ROW_PAD_Y;
+                        let line_center = text_top + description.first_line_height() * 0.5;
+                        ui.painter().text(
+                            egui::pos2(row_rect.min.x + ROW_PAD_X, line_center),
+                            egui::Align2::LEFT_CENTER,
+                            format!("{}.", idx + 1),
+                            egui::TextStyle::Body.resolve(ui.style()),
+                            p.text_secondary,
+                        );
+                        if let Some(issues) = issues {
+                            let is_error = issues.iter().any(|i| i.severity == "error");
+                            let icon_color = if is_error { p.danger } else { p.warning };
+                            let icon_rect = egui::Rect::from_center_size(
+                                egui::pos2(
+                                    row_rect.min.x + geometry.text_x - WARNING_WIDTH * 0.5,
+                                    line_center,
+                                ),
+                                egui::vec2(WARNING_WIDTH, coursecraft_render::ICON_SM),
+                            );
+                            ui.painter().text(
+                                icon_rect.left_center(),
+                                egui::Align2::LEFT_CENTER,
+                                coursecraft_render::Icon::Warning.codepoint(),
+                                egui::FontId::new(
+                                    coursecraft_render::ICON_SM,
+                                    egui::FontFamily::Name("phosphor".into()),
+                                ),
+                                icon_color,
+                            );
+                            let message = issues
+                                .iter()
+                                .map(|i| i.message.as_str())
+                                .collect::<Vec<_>>()
+                                .join("\n");
+                            ui.interact(
+                                icon_rect,
+                                ui.scope_id().with(("trigger_warning", idx)),
+                                egui::Sense::hover(),
+                            )
+                            .on_hover_text(message);
+                        }
+                        if trig.disabled {
+                            ui.painter().text(
+                                egui::pos2(
+                                    row_rect.min.x
+                                        + geometry.text_x
+                                        + geometry.text_width
+                                        + coursecraft_render::SPACE_SM,
+                                    line_center,
+                                ),
+                                egui::Align2::LEFT_CENTER,
+                                tl!("Off"),
+                                egui::FontId::proportional(coursecraft_render::SIZE_SMALL),
+                                p.text_tertiary,
+                            );
+                        }
+                        let mut open_editor_for_row = false;
+                        crate::triggers_inline::show_trigger_description(
+                            ui,
+                            &description,
+                            egui::pos2(row_rect.min.x + geometry.text_x, text_top),
+                            &mut editor_ui.triggers,
+                            &owner_key,
+                            session.revision,
+                            idx,
+                            trig,
+                            form_open,
+                            drag_moved_now,
+                            &p,
+                            &mut open_editor_for_row,
+                        );
                                 if open_editor_for_row {
                                     new_active_row = Some(idx);
                                     editor_ui.trigger_form = Some(TriggerFormState::from_existing(
@@ -3408,10 +3581,8 @@ pub fn show_triggers_tab(
                                         &session.course,
                                     ));
                                 }
-
-                                if !show_actions {
-                                    return;
-                                }
+                        if show_actions {
+                            ui.scope_builder(egui::UiBuilder::new().max_rect(actions_rect), |ui| {
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
                                     |ui| {
@@ -3542,16 +3713,13 @@ pub fn show_triggers_tab(
                                     },
                                 );
                             });
-                        });
+                        }
                         crate::widgets::paint_focus_ring(
                             ui,
                             row_rect.shrink(1.0),
                             egui::CornerRadius::same(coursecraft_render::RADIUS_SM as u8),
                             &row_resp,
                         );
-                        if !warn_hovered {
-                            row_resp.on_hover_text(&desc);
-                        }
                         ui.advance_cursor_after_rect(row_rect);
                         });
                     }
@@ -4165,8 +4333,54 @@ fn report_trigger_gone(editor: &mut crate::Editor) -> String {
     e
 }
 
-/// Height of one row in the Triggers tab list.
-const TRIGGER_ROW_HEIGHT: f32 = coursecraft_render::CONTROL_COMPACT + coursecraft_render::SPACE_SM;
+/// Fewer triggers than this are shown without the filter box and the grouping menu.
+const MANY_TRIGGERS: usize = 3;
+
+fn list_controls_shown(count: usize, filter: &str) -> bool {
+    count >= MANY_TRIGGERS || !filter.is_empty()
+}
+
+const ROW_PAD_X: f32 = coursecraft_render::SPACE_SM;
+const ROW_PAD_Y: f32 = coursecraft_render::SPACE_SM;
+/// The text of a row is at least this tall, so a short row is still easy to hit.
+const MIN_ROW_TEXT_HEIGHT: f32 = coursecraft_render::CONTROL_COMPACT;
+/// The column of the row numbers.
+const ROW_NUMBER_WIDTH: f32 = coursecraft_render::SPACE_24;
+const WARNING_WIDTH: f32 = coursecraft_render::SPACE_20;
+/// Room for "Off" beside the text of a disabled trigger.
+const OFF_WIDTH: f32 = coursecraft_render::SPACE_32;
+/// Room for a row's five action buttons.
+const ROW_ACTIONS_WIDTH: f32 = 180.0;
+/// From this width the action buttons stand beside the text; below it, under the text.
+const ACTIONS_BESIDE_MIN_WIDTH: f32 = 520.0;
+
+/// Where the parts of a trigger row go, for the width the list has.
+#[derive(Debug, Clone, Copy)]
+struct TriggerRowGeometry {
+    /// Left edge of the text, from the row's left edge.
+    text_x: f32,
+    text_width: f32,
+    actions_beside: bool,
+}
+
+impl TriggerRowGeometry {
+    fn new(ui: &Ui, has_issue: bool, disabled: bool) -> Self {
+        let width = ui.available_width();
+        let actions_beside = width >= ACTIONS_BESIDE_MIN_WIDTH;
+        let text_x = ROW_PAD_X + ROW_NUMBER_WIDTH + if has_issue { WARNING_WIDTH } else { 0.0 };
+        // Room is kept for the actions on every row, so the text does not move on hover.
+        let right = if actions_beside {
+            ROW_ACTIONS_WIDTH
+        } else {
+            ROW_PAD_X
+        } + if disabled { OFF_WIDTH } else { 0.0 };
+        Self {
+            text_x,
+            text_width: (width - text_x - right).max(60.0),
+            actions_beside,
+        }
+    }
+}
 
 /// Render the Trigger Editor window dialog.
 pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Context) {
@@ -4230,16 +4444,19 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
             dialog.body(|ui| {
                 render_live_summary_banner(ui, &form, slide, course);
 
-                // ---------------- 1. Action ----------------
-                ui.heading(tl!("1. Action"));
                 trigger_row(ui, "Action", |ui| {
                     tall_combo(ui, "trigger_action_combo")
                         .selected_text(tl!(form.action_tag.name()))
                         .show_ui(ui, |ui| {
                             ui.spacing_mut().item_spacing.y = 4.0;
-                            for tag in ActionTag::options(owner_is_master) {
-                                ui.selectable_value(&mut form.action_tag, tag, tl!(tag.name()));
-                            }
+                            let options = ActionTag::options(owner_is_master);
+                            grouped_choices(
+                                ui,
+                                &mut form.action_tag,
+                                ACTION_GROUPS,
+                                |tag| tag.name(),
+                                |tag| options.contains(&tag),
+                            );
                         });
                 });
 
@@ -4248,15 +4465,18 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
                 ui.add_space(8.0);
                 ui.separator();
 
-                // ---------------- 2. When ----------------
-                ui.heading(tl!("2. When"));
                 trigger_row(ui, "When", |ui| {
                     tall_combo(ui, "trigger_event_combo")
                         .selected_text(tl!(form.event_tag.name()))
                         .show_ui(ui, |ui| {
-                            for tag in EventKindTag::ALL {
-                                ui.selectable_value(&mut form.event_tag, tag, tl!(tag.name()));
-                            }
+                            ui.spacing_mut().item_spacing.y = 4.0;
+                            grouped_choices(
+                                ui,
+                                &mut form.event_tag,
+                                EVENT_GROUPS,
+                                |tag| tag.name(),
+                                |_| true,
+                            );
                         });
                 });
 
@@ -4265,8 +4485,6 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
                 ui.add_space(8.0);
                 ui.separator();
 
-                // ---------------- 3. Conditions ----------------
-                ui.heading(tl!("3. Conditions (optional)"));
                 ui.checkbox(&mut form.condition_enabled, tl!("Enable condition"));
                 if form.condition_enabled {
                     ui.indent("condition_tree_indent", |ui| {
@@ -4277,13 +4495,34 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
 
             dialog.footer(|ui| {
                 ui.add_space(coursecraft_render::SPACE_SM);
+                // What is still missing, in words, beside the button it holds back.
+                let missing = form.build_trigger(course).err();
                 ui.horizontal(|ui| {
-                    if crate::primary_button(ui, tl!("OK")).clicked() {
-                        commit_requested = true;
-                    }
-                    if ui.button(tl!("Cancel")).clicked() {
-                        close_dialog = true;
-                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let reason = missing.as_deref().map_or("", |reason| tl!(reason));
+                        if crate::primary_button_enabled(ui, tl!("OK"), missing.is_none(), reason)
+                            .clicked()
+                        {
+                            commit_requested = true;
+                        }
+                        if ui.button(tl!("Cancel")).clicked() {
+                            close_dialog = true;
+                        }
+                        if missing.is_some() {
+                            ui.with_layout(
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    ui.add(
+                                        egui::Label::new(
+                                            coursecraft_render::small(reason)
+                                                .color(p.text_secondary),
+                                        )
+                                        .truncate(),
+                                    );
+                                },
+                            );
+                        }
+                    });
                 });
             });
         });
@@ -4406,26 +4645,18 @@ fn trigger_row<R>(ui: &mut Ui, label: &str, add_field: impl FnOnce(&mut Ui) -> R
 }
 
 /// Pick one of the slide's timers (base layer and layers).
-fn timer_picker(value: &mut String, ui: &mut Ui, slide: &Slide, salt: &str) {
+fn timer_picker(value: &mut String, ui: &mut Ui, slide: &Slide, course: &Course, salt: &str) {
     trigger_row(ui, "Timer", |ui| {
-        tall_combo(ui, salt)
-            .selected_text(object_label(slide, value))
-            .show_ui(ui, |ui| {
-                for obj in &slide.objects {
-                    if matches!(obj.kind, coursecraft_course::ObjectKind::Timer { .. }) {
-                        let label = object_name(slide, &obj.id);
-                        ui.selectable_value(value, obj.id.clone(), label);
-                    }
-                }
-                for l in &slide.layers {
-                    for obj in &l.objects {
-                        if matches!(obj.kind, coursecraft_course::ObjectKind::Timer { .. }) {
-                            let label = object_label(slide, &obj.id);
-                            ui.selectable_value(value, obj.id.clone(), label);
-                        }
-                    }
-                }
-            });
+        let combo = tall_combo(ui, salt);
+        object_choice(
+            combo,
+            ui,
+            value,
+            slide,
+            course,
+            ObjectFilter::TimerOnly,
+            CHOOSE_TIMER,
+        );
     });
 }
 
@@ -4552,32 +4783,16 @@ pub(crate) fn render_action_fields(
         }
         ActionTag::ChangeState => {
             trigger_row(ui, "Object", |ui| {
-                tall_combo(ui, "action_change_state_obj_combo")
-                    .selected_text(object_label(slide, &form.change_state_object))
-                    .show_ui(ui, |ui| {
-                        for obj in &slide.objects {
-                            let label = object_name(slide, &obj.id);
-                            ui.selectable_value(
-                                &mut form.change_state_object,
-                                obj.id.clone(),
-                                label,
-                            );
-                        }
-                        for l in &slide.layers {
-                            for obj in &l.objects {
-                                let label = object_label(slide, &obj.id);
-                                ui.selectable_value(
-                                    &mut form.change_state_object,
-                                    obj.id.clone(),
-                                    label,
-                                );
-                            }
-                        }
-                        for g in all_interactive_groups(slide) {
-                            let label = object_label(slide, &g.id);
-                            ui.selectable_value(&mut form.change_state_object, g.id.clone(), label);
-                        }
-                    });
+                let combo = tall_combo(ui, "action_change_state_obj_combo");
+                object_choice(
+                    combo,
+                    ui,
+                    &mut form.change_state_object,
+                    slide,
+                    course,
+                    ObjectFilter::AllWithGroups,
+                    CHOOSE_OBJECT,
+                );
             });
 
             // Find states available on this object or interactive group
@@ -4739,38 +4954,19 @@ pub(crate) fn render_action_fields(
         | ActionTag::ToggleMedia
         | ActionTag::StopMedia => {
             if !is_valid_media_target(slide, course, &form.media_object) {
-                form.media_object = first_media_object_id(slide, course).unwrap_or_default();
+                form.media_object = only_media_object_id(slide, course);
             }
             trigger_row(ui, "Media object", |ui| {
-                tall_combo(ui, "action_media_obj_combo")
-                    .selected_text(media_object_label(slide, &form.media_object))
-                    .show_ui(ui, |ui| {
-                        if course.background_audio.is_some() {
-                            ui.selectable_value(
-                                &mut form.media_object,
-                                BACKGROUND_AUDIO_ID.to_owned(),
-                                tl!("Background audio"),
-                            );
-                        }
-                        for obj in &slide.objects {
-                            if is_media_object(obj) {
-                                let label = object_name(slide, &obj.id);
-                                ui.selectable_value(&mut form.media_object, obj.id.clone(), label);
-                            }
-                        }
-                        for l in &slide.layers {
-                            for obj in &l.objects {
-                                if is_media_object(obj) {
-                                    let label = object_label(slide, &obj.id);
-                                    ui.selectable_value(
-                                        &mut form.media_object,
-                                        obj.id.clone(),
-                                        label,
-                                    );
-                                }
-                            }
-                        }
-                    });
+                let combo = tall_combo(ui, "action_media_obj_combo");
+                object_choice(
+                    combo,
+                    ui,
+                    &mut form.media_object,
+                    slide,
+                    course,
+                    ObjectFilter::MediaWithBackground,
+                    CHOOSE_MEDIA,
+                );
             });
         }
         ActionTag::CompleteCourse => {
@@ -4806,24 +5002,16 @@ pub(crate) fn render_action_fields(
         }
         ActionTag::MoveOnPath => {
             trigger_row(ui, "Object", |ui| {
-                tall_combo(ui, "action_move_path_obj_combo")
-                    .selected_text(object_label(slide, &form.move_path_object))
-                    .show_ui(ui, |ui| {
-                        for obj in &slide.objects {
-                            let label = object_name(slide, &obj.id);
-                            ui.selectable_value(&mut form.move_path_object, obj.id.clone(), label);
-                        }
-                        for l in &slide.layers {
-                            for obj in &l.objects {
-                                let label = object_label(slide, &obj.id);
-                                ui.selectable_value(
-                                    &mut form.move_path_object,
-                                    obj.id.clone(),
-                                    label,
-                                );
-                            }
-                        }
-                    });
+                let combo = tall_combo(ui, "action_move_path_obj_combo");
+                object_choice(
+                    combo,
+                    ui,
+                    &mut form.move_path_object,
+                    slide,
+                    course,
+                    ObjectFilter::ObjectsOnly,
+                    CHOOSE_OBJECT,
+                );
             });
             trigger_row(ui, "Path", |ui| {
                 let paths: Vec<String> = slide
@@ -4850,28 +5038,16 @@ pub(crate) fn render_action_fields(
         }
         ActionTag::MoveToStart => {
             trigger_row(ui, "Object", |ui| {
-                tall_combo(ui, "action_move_to_start_obj_combo")
-                    .selected_text(object_label(slide, &form.move_to_start_object))
-                    .show_ui(ui, |ui| {
-                        for obj in &slide.objects {
-                            let label = object_name(slide, &obj.id);
-                            ui.selectable_value(
-                                &mut form.move_to_start_object,
-                                obj.id.clone(),
-                                label,
-                            );
-                        }
-                        for l in &slide.layers {
-                            for obj in &l.objects {
-                                let label = object_label(slide, &obj.id);
-                                ui.selectable_value(
-                                    &mut form.move_to_start_object,
-                                    obj.id.clone(),
-                                    label,
-                                );
-                            }
-                        }
-                    });
+                let combo = tall_combo(ui, "action_move_to_start_obj_combo");
+                object_choice(
+                    combo,
+                    ui,
+                    &mut form.move_to_start_object,
+                    slide,
+                    course,
+                    ObjectFilter::ObjectsOnly,
+                    CHOOSE_OBJECT,
+                );
             });
             trigger_row(ui, "Duration", |ui| {
                 let mut secs = f64::from(form.move_to_start_duration_ms) / 1000.0;
@@ -4906,19 +5082,16 @@ pub(crate) fn render_action_fields(
         }
         ActionTag::Emphasize => {
             trigger_row(ui, "Object", |ui| {
-                tall_combo(ui, "action_emph_obj_combo")
-                    .selected_text(object_label(slide, &form.emph_object))
-                    .show_ui(ui, |ui| {
-                        let layer_objects = slide.layers.iter().flat_map(|l| l.objects.iter());
-                        for obj in slide.objects.iter().chain(layer_objects) {
-                            if matches!(obj.kind, coursecraft_course::ObjectKind::Spotlight { .. })
-                            {
-                                continue;
-                            }
-                            let label = object_label(slide, &obj.id);
-                            ui.selectable_value(&mut form.emph_object, obj.id.clone(), label);
-                        }
-                    });
+                let combo = tall_combo(ui, "action_emph_obj_combo");
+                object_choice(
+                    combo,
+                    ui,
+                    &mut form.emph_object,
+                    slide,
+                    course,
+                    ObjectFilter::EmphasizeTargets,
+                    CHOOSE_OBJECT,
+                );
             });
             trigger_row(ui, "Effect", |ui| {
                 let current = coursecraft_course::emphasis_def(&form.emph_effect)
@@ -5021,7 +5194,13 @@ pub(crate) fn render_action_fields(
             });
         }
         ActionTag::StartTimer | ActionTag::PauseTimer | ActionTag::ResetTimer => {
-            timer_picker(&mut form.timer_object, ui, slide, "action_timer_obj_combo");
+            timer_picker(
+                &mut form.timer_object,
+                ui,
+                slide,
+                course,
+                "action_timer_obj_combo",
+            );
         }
         ActionTag::PauseTimeline | ActionTag::ResumeTimeline => {
             timeline_target_picker(
@@ -5098,24 +5277,16 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
         | EventKindTag::HoverStart
         | EventKindTag::HoverEnd => {
             trigger_row(ui, "Object", |ui| {
-                tall_combo(ui, "event_obj_combo")
-                    .selected_text(object_label(slide, &form.event_object))
-                    .show_ui(ui, |ui| {
-                        for obj in &slide.objects {
-                            let label = object_name(slide, &obj.id);
-                            ui.selectable_value(&mut form.event_object, obj.id.clone(), label);
-                        }
-                        for l in &slide.layers {
-                            for obj in &l.objects {
-                                let label = object_label(slide, &obj.id);
-                                ui.selectable_value(&mut form.event_object, obj.id.clone(), label);
-                            }
-                        }
-                        for g in all_interactive_groups(slide) {
-                            let label = object_label(slide, &g.id);
-                            ui.selectable_value(&mut form.event_object, g.id.clone(), label);
-                        }
-                    });
+                let combo = tall_combo(ui, "event_obj_combo");
+                object_choice(
+                    combo,
+                    ui,
+                    &mut form.event_object,
+                    slide,
+                    course,
+                    ObjectFilter::AllWithGroups,
+                    CHOOSE_OBJECT,
+                );
             });
             if form.event_tag == EventKindTag::HoverStart
                 && form.action_tag == ActionTag::ChangeState
@@ -5144,31 +5315,19 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
         }
         EventKindTag::MarkerOpened | EventKindTag::MarkerClosed => {
             if !is_valid_marker_target(slide, &form.event_object) {
-                form.event_object = first_marker_object_id(slide).unwrap_or_default();
+                form.event_object = only_marker_object_id(slide);
             }
             trigger_row(ui, "Marker", |ui| {
-                tall_combo(ui, "event_marker_obj_combo")
-                    .selected_text(object_label(slide, &form.event_object))
-                    .show_ui(ui, |ui| {
-                        for obj in &slide.objects {
-                            if is_marker_object(obj) {
-                                let label = object_name(slide, &obj.id);
-                                ui.selectable_value(&mut form.event_object, obj.id.clone(), label);
-                            }
-                        }
-                        for l in &slide.layers {
-                            for obj in &l.objects {
-                                if is_marker_object(obj) {
-                                    let label = object_label(slide, &obj.id);
-                                    ui.selectable_value(
-                                        &mut form.event_object,
-                                        obj.id.clone(),
-                                        label,
-                                    );
-                                }
-                            }
-                        }
-                    });
+                let combo = tall_combo(ui, "event_marker_obj_combo");
+                object_choice(
+                    combo,
+                    ui,
+                    &mut form.event_object,
+                    slide,
+                    course,
+                    ObjectFilter::MarkerOnly,
+                    CHOOSE_MARKER,
+                );
             });
         }
         EventKindTag::TimelineStarts | EventKindTag::TimelineEnds => {
@@ -5310,24 +5469,16 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
         }
         EventKindTag::StateChanges => {
             trigger_row(ui, "Object", |ui| {
-                tall_combo(ui, "event_state_obj_combo")
-                    .selected_text(object_label(slide, &form.event_object))
-                    .show_ui(ui, |ui| {
-                        for obj in &slide.objects {
-                            let label = object_name(slide, &obj.id);
-                            ui.selectable_value(&mut form.event_object, obj.id.clone(), label);
-                        }
-                        for l in &slide.layers {
-                            for obj in &l.objects {
-                                let label = object_label(slide, &obj.id);
-                                ui.selectable_value(&mut form.event_object, obj.id.clone(), label);
-                            }
-                        }
-                        for g in all_interactive_groups(slide) {
-                            let label = object_label(slide, &g.id);
-                            ui.selectable_value(&mut form.event_object, g.id.clone(), label);
-                        }
-                    });
+                let combo = tall_combo(ui, "event_state_obj_combo");
+                object_choice(
+                    combo,
+                    ui,
+                    &mut form.event_object,
+                    slide,
+                    course,
+                    ObjectFilter::AllWithGroups,
+                    CHOOSE_OBJECT,
+                );
             });
 
             let available_states =
@@ -5359,38 +5510,19 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
         }
         EventKindTag::MediaEnds => {
             if !is_valid_media_target(slide, course, &form.event_object) {
-                form.event_object = first_media_object_id(slide, course).unwrap_or_default();
+                form.event_object = only_media_object_id(slide, course);
             }
             trigger_row(ui, "Media object", |ui| {
-                tall_combo(ui, "event_media_ends_obj_combo")
-                    .selected_text(media_object_label(slide, &form.event_object))
-                    .show_ui(ui, |ui| {
-                        if course.background_audio.is_some() {
-                            ui.selectable_value(
-                                &mut form.event_object,
-                                BACKGROUND_AUDIO_ID.to_owned(),
-                                tl!("Background audio"),
-                            );
-                        }
-                        for obj in &slide.objects {
-                            if is_media_object(obj) {
-                                let label = object_name(slide, &obj.id);
-                                ui.selectable_value(&mut form.event_object, obj.id.clone(), label);
-                            }
-                        }
-                        for l in &slide.layers {
-                            for obj in &l.objects {
-                                if is_media_object(obj) {
-                                    let label = object_label(slide, &obj.id);
-                                    ui.selectable_value(
-                                        &mut form.event_object,
-                                        obj.id.clone(),
-                                        label,
-                                    );
-                                }
-                            }
-                        }
-                    });
+                let combo = tall_combo(ui, "event_media_ends_obj_combo");
+                object_choice(
+                    combo,
+                    ui,
+                    &mut form.event_object,
+                    slide,
+                    course,
+                    ObjectFilter::MediaWithBackground,
+                    CHOOSE_MEDIA,
+                );
             });
         }
         EventKindTag::CueReached => {
@@ -5400,12 +5532,10 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                     matches!(&object.kind, coursecraft_course::ObjectKind::Video { cues, .. } if !cues.is_empty())
                 })
                 .collect();
-            if !videos.iter().any(|object| object.id == form.event_object) {
-                form.event_object = videos
-                    .first()
-                    .map(|object| object.id.clone())
-                    .unwrap_or_default();
-            }
+            form.event_object = keep_or_only(
+                &form.event_object,
+                videos.iter().map(|object| object.id.as_str()),
+            );
             let cues: Vec<coursecraft_course::Cue> = videos
                 .iter()
                 .find(|object| object.id == form.event_object)
@@ -5418,14 +5548,16 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                 form.event_cue = cues.first().map(|cue| cue.id.clone()).unwrap_or_default();
             }
             trigger_row(ui, "Video", |ui| {
-                tall_combo(ui, "event_cue_video_combo")
-                    .selected_text(object_label(slide, &form.event_object))
-                    .show_ui(ui, |ui| {
-                        for object in &videos {
-                            let label = object_label(slide, &object.id);
-                            ui.selectable_value(&mut form.event_object, object.id.clone(), label);
-                        }
-                    });
+                let combo = tall_combo(ui, "event_cue_video_combo");
+                object_choice(
+                    combo,
+                    ui,
+                    &mut form.event_object,
+                    slide,
+                    course,
+                    ObjectFilter::VideoWithCuesOnly,
+                    CHOOSE_VIDEO,
+                );
             });
             trigger_row(ui, "Cue", |ui| {
                 let cue_label = cues
@@ -5504,36 +5636,36 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                 .into_iter()
                 .filter(|object| object.drag.is_some())
                 .collect();
-            if !draggables
-                .iter()
-                .any(|object| object.id == form.event_object)
-            {
-                form.event_object = draggables
-                    .first()
-                    .map(|object| object.id.clone())
-                    .unwrap_or_default();
-            }
+            form.event_object = keep_or_only(
+                &form.event_object,
+                draggables.iter().map(|object| object.id.as_str()),
+            );
             trigger_row(ui, "Draggable object", |ui| {
-                tall_combo(ui, "event_dropped_on_obj_combo")
-                    .selected_text(object_label(slide, &form.event_object))
-                    .show_ui(ui, |ui| {
-                        for obj in &draggables {
-                            let label = object_label(slide, &obj.id);
-                            ui.selectable_value(&mut form.event_object, obj.id.clone(), label);
-                        }
-                    });
+                let combo = tall_combo(ui, "event_dropped_on_obj_combo");
+                object_choice(
+                    combo,
+                    ui,
+                    &mut form.event_object,
+                    slide,
+                    course,
+                    ObjectFilter::DraggableOnly,
+                    CHOOSE_OBJECT,
+                );
             });
             let targets: Vec<String> = slide
                 .object(&form.event_object)
                 .and_then(|(object, _)| object.drag.as_ref())
                 .map(|drag| drag.targets.clone())
                 .unwrap_or_default();
-            if !targets.contains(&form.event_drop_target) {
-                form.event_drop_target = targets.first().cloned().unwrap_or_default();
-            }
+            form.event_drop_target =
+                keep_or_only(&form.event_drop_target, targets.iter().map(String::as_str));
             trigger_row(ui, "Target", |ui| {
                 tall_combo(ui, "event_dropped_on_tgt_combo")
-                    .selected_text(object_label(slide, &form.event_drop_target))
+                    .selected_text(if form.event_drop_target.is_empty() {
+                        tl!(CHOOSE_TARGET).to_string()
+                    } else {
+                        object_label(slide, &form.event_drop_target)
+                    })
                     .show_ui(ui, |ui| {
                         for target in &targets {
                             let label = object_label(slide, target);
@@ -5545,35 +5677,34 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
         EventKindTag::ObjectsIntersect | EventKindTag::ObjectsStopIntersecting => {
             let objects = all_objects(slide);
             if !objects.iter().any(|object| object.id == form.event_object) {
-                form.event_object = objects
-                    .first()
-                    .map(|object| object.id.clone())
-                    .unwrap_or_default();
+                form.event_object.clear();
             }
-            if form.event_intersect_other == form.event_object
-                || !objects
+            form.event_intersect_other = keep_or_only(
+                &form.event_intersect_other,
+                objects
                     .iter()
-                    .any(|object| object.id == form.event_intersect_other)
-            {
-                form.event_intersect_other = objects
-                    .iter()
-                    .find(|object| object.id != form.event_object)
-                    .map(|object| object.id.clone())
-                    .unwrap_or_default();
-            }
+                    .map(|object| object.id.as_str())
+                    .filter(|id| *id != form.event_object),
+            );
             trigger_row(ui, "Object A", |ui| {
-                tall_combo(ui, "event_intersect_obj_a_combo")
-                    .selected_text(object_label(slide, &form.event_object))
-                    .show_ui(ui, |ui| {
-                        for obj in &objects {
-                            let label = object_label(slide, &obj.id);
-                            ui.selectable_value(&mut form.event_object, obj.id.clone(), label);
-                        }
-                    });
+                let combo = tall_combo(ui, "event_intersect_obj_a_combo");
+                object_choice(
+                    combo,
+                    ui,
+                    &mut form.event_object,
+                    slide,
+                    course,
+                    ObjectFilter::ObjectsOnly,
+                    CHOOSE_OBJECT,
+                );
             });
             trigger_row(ui, "Object B", |ui| {
                 tall_combo(ui, "event_intersect_obj_b_combo")
-                    .selected_text(object_label(slide, &form.event_intersect_other))
+                    .selected_text(if form.event_intersect_other.is_empty() {
+                        tl!(CHOOSE_OBJECT).to_string()
+                    } else {
+                        object_label(slide, &form.event_intersect_other)
+                    })
                     .show_ui(ui, |ui| {
                         for obj in &objects {
                             if obj.id == form.event_object {
@@ -5595,6 +5726,10 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                 .question
                 .as_ref()
                 .map_or(&[][..], |q| q.choices.as_slice());
+            // The object of another kind of event is not a choice.
+            if !choices.iter().any(|c| c.id == form.event_object) {
+                form.event_object.clear();
+            }
             let label = |id: &str| {
                 choices
                     .iter()
@@ -5622,28 +5757,16 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
         }
         EventKindTag::AnimationCompletes => {
             trigger_row(ui, "Object", |ui| {
-                tall_combo(ui, "event_anim_complete_obj_combo")
-                    .selected_text(object_label(slide, &form.anim_complete_object))
-                    .show_ui(ui, |ui| {
-                        for obj in &slide.objects {
-                            let label = object_name(slide, &obj.id);
-                            ui.selectable_value(
-                                &mut form.anim_complete_object,
-                                obj.id.clone(),
-                                label,
-                            );
-                        }
-                        for l in &slide.layers {
-                            for obj in &l.objects {
-                                let label = object_label(slide, &obj.id);
-                                ui.selectable_value(
-                                    &mut form.anim_complete_object,
-                                    obj.id.clone(),
-                                    label,
-                                );
-                            }
-                        }
-                    });
+                let combo = tall_combo(ui, "event_anim_complete_obj_combo");
+                object_choice(
+                    combo,
+                    ui,
+                    &mut form.anim_complete_object,
+                    slide,
+                    course,
+                    ObjectFilter::ObjectsOnly,
+                    CHOOSE_OBJECT,
+                );
             });
             trigger_row(ui, "Animation", |ui| {
                 let mut options = vec![("entrance".to_owned(), tl!("Entrance").to_string())];
@@ -5686,6 +5809,7 @@ fn render_event_fields(form: &mut TriggerFormState, ui: &mut Ui, slide: &Slide, 
                 &mut form.event_timer_object,
                 ui,
                 slide,
+                course,
                 "event_timer_obj_combo",
             );
         }
@@ -5708,7 +5832,7 @@ pub(crate) fn render_condition_editor(
             value,
         } => {
             ui.horizontal_wrapped(|ui| {
-                condition_kind_picker(&snapshot, ui, slide, course, depth, &mut replacement);
+                condition_kind_picker(&snapshot, ui, course, depth, &mut replacement);
                 tall_combo(ui, ("var_picker", depth))
                     .selected_text(variable.as_str())
                     .show_ui(ui, |ui| {
@@ -5859,25 +5983,17 @@ pub(crate) fn render_condition_editor(
         }
         ConditionNode::ObjectState { object, state, is } => {
             ui.horizontal_wrapped(|ui| {
-                condition_kind_picker(&snapshot, ui, slide, course, depth, &mut replacement);
-                tall_combo(ui, ("obj_state_picker", depth))
-                    .selected_text(object_label(slide, object))
-                    .show_ui(ui, |ui| {
-                        for obj in &slide.objects {
-                            let label = object_name(slide, &obj.id);
-                            ui.selectable_value(object, obj.id.clone(), label);
-                        }
-                        for l in &slide.layers {
-                            for obj in &l.objects {
-                                let label = object_label(slide, &obj.id);
-                                ui.selectable_value(object, obj.id.clone(), label);
-                            }
-                        }
-                        for g in all_interactive_groups(slide) {
-                            let label = object_label(slide, &g.id);
-                            ui.selectable_value(object, g.id.clone(), label);
-                        }
-                    });
+                condition_kind_picker(&snapshot, ui, course, depth, &mut replacement);
+                let combo = tall_combo(ui, ("obj_state_picker", depth));
+                object_choice(
+                    combo,
+                    ui,
+                    object,
+                    slide,
+                    course,
+                    ObjectFilter::AllWithGroups,
+                    CHOOSE_OBJECT,
+                );
 
                 let is_label = if *is { tl!("is") } else { tl!("is not") };
                 tall_combo(ui, ("is_picker", depth))
@@ -5900,21 +6016,21 @@ pub(crate) fn render_condition_editor(
         }
         ConditionNode::All(list) => {
             ui.horizontal(|ui| {
-                condition_kind_picker(&snapshot, ui, slide, course, depth, &mut replacement);
+                condition_kind_picker(&snapshot, ui, course, depth, &mut replacement);
                 ui.label(RichText::new(tl!("the following")).strong());
             });
             render_condition_group(list, ui, slide, course, depth);
         }
         ConditionNode::Any(list) => {
             ui.horizontal(|ui| {
-                condition_kind_picker(&snapshot, ui, slide, course, depth, &mut replacement);
+                condition_kind_picker(&snapshot, ui, course, depth, &mut replacement);
                 ui.label(RichText::new(tl!("the following")).strong());
             });
             render_condition_group(list, ui, slide, course, depth);
         }
         ConditionNode::Not(inner) => {
             ui.horizontal(|ui| {
-                condition_kind_picker(&snapshot, ui, slide, course, depth, &mut replacement);
+                condition_kind_picker(&snapshot, ui, course, depth, &mut replacement);
                 ui.label(RichText::new(tl!("the following")).strong());
             });
             ui.indent("not_child_indent", |ui| {
@@ -5933,7 +6049,6 @@ pub(crate) fn render_condition_editor(
 fn condition_kind_picker(
     node: &ConditionNode,
     ui: &mut Ui,
-    slide: &Slide,
     course: &Course,
     depth: usize,
     replacement: &mut Option<ConditionNode>,
@@ -5945,7 +6060,7 @@ fn condition_kind_picker(
         .show_ui(ui, |ui| {
             for kind in ConditionKind::ALL {
                 if kind != current {
-                    let converted = node.convert_to(kind, slide, course);
+                    let converted = node.convert_to(kind, course);
                     // The deepest leaf of this subtree sits at `depth + converted.depth() - 1`.
                     if depth + converted.depth() - 1 > coursecraft_course::MAX_CONDITION_DEPTH {
                         continue;
@@ -5956,7 +6071,7 @@ fn condition_kind_picker(
                     .clicked()
                     && kind != current
                 {
-                    *replacement = Some(node.convert_to(kind, slide, course));
+                    *replacement = Some(node.convert_to(kind, course));
                 }
             }
         });
@@ -6006,13 +6121,8 @@ fn render_condition_group(
                 });
             }
             if ui.button(tl!("+ Add object state")).clicked() {
-                let first_obj = slide
-                    .objects
-                    .first()
-                    .map(|o| o.id.clone())
-                    .unwrap_or_default();
                 list.push(ConditionNode::ObjectState {
-                    object: first_obj,
+                    object: String::new(),
                     state: "visited".to_owned(),
                     is: true,
                 });

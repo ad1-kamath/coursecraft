@@ -152,11 +152,9 @@ fn timeline_object_rename_works_and_undoes() {
     harness.idle_frame();
 
     let orig = object_name(&harness, "s-intro", "btn-start");
-    let display = if orig.is_empty() {
-        "btn-start".to_owned()
-    } else {
-        orig.clone()
-    };
+    // An object without a name is shown by its label.
+    let slide = harness.editor.session.course.slide("s-intro");
+    let display = crate::triggers::object_name(slide.expect("s-intro"), "btn-start");
     let row_rect = harness
         .editor
         .ui

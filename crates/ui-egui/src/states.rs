@@ -1846,11 +1846,8 @@ fn show_states_tab_inner(
         editor.ui.preview_state = None;
     }
 
-    let obj_display_name = if obj.name.trim().is_empty() {
-        obj.id.as_str()
-    } else {
-        obj.name.as_str()
-    };
+    let obj_display_name =
+        crate::object_names::display_name(&slide, &obj.id).unwrap_or_else(|| obj.id.clone());
     let total_states = 1 + obj.states.len();
     let total_u64 = u64::try_from(total_states).unwrap_or(u64::MAX);
     let count_label =
@@ -1915,8 +1912,11 @@ fn show_states_tab_inner(
                                  include_hidden_badge: bool| {
                 ui.scope(|ui| {
                     ui.set_max_width(max_name_w);
-                    ui.add(egui::Label::new(RichText::new(obj_display_name).strong()).truncate())
-                        .on_hover_text(obj_display_name);
+                    ui.add(
+                        egui::Label::new(RichText::new(obj_display_name.as_str()).strong())
+                            .truncate(),
+                    )
+                    .on_hover_text(obj_display_name.as_str());
                 });
                 ui.label(RichText::new(&count_label).color(p.text_secondary));
 

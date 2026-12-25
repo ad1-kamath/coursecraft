@@ -425,6 +425,7 @@ fn d1_2_all_action_and_event_tags_switch_and_commit_cleanly() {
                 form.open_url = "https://example.com".to_owned();
                 form.action_tag = ActionTag::RunJavaScript;
                 form.javascript_code = "console.log(1);".to_owned();
+                form.event_object = "btn-start".to_owned();
                 form.action_tag = action_tag;
                 form.jump_target_tag = jt;
                 form.jump_slide_id = "s2".to_owned();
@@ -442,6 +443,7 @@ fn d1_2_all_action_and_event_tags_switch_and_commit_cleanly() {
                 form.move_to_start_object = "shape-1".to_owned();
                 form.lightbox_slide_id = "s2".to_owned();
                 form.timer_object = "t1".to_owned();
+                form.emph_object = "shape-1".to_owned();
             }
             harness.idle_frame();
             let report = harness.layout_report(1);
@@ -517,6 +519,7 @@ fn d1_3_nested_condition_builder_round_trip_and_invalid_condition_error() {
     // Invalid empty condition field should show inline error and keep modal open
     {
         let form = harness.editor.ui.trigger_form.as_mut().expect("form");
+        form.event_object = "btn-start".to_owned();
         form.action_tag = ActionTag::ExitCourse;
         form.condition_enabled = true;
         form.condition_root = ConditionNode::Compare {
@@ -808,9 +811,7 @@ fn d1_6_copy_and_paste_triggers_across_slides_and_layers_with_partial_skip() {
     harness.editor.selection.slide = "s2".to_owned();
     harness.idle_frame();
 
-    let paste_pos = harness
-        .find_text("Paste triggers")
-        .expect("Paste Triggers button");
+    let paste_pos = harness.find_text("Paste").expect("Paste Triggers button");
     harness.click_at(paste_pos);
     harness.idle_frame();
 
@@ -846,9 +847,7 @@ fn d1_6_copy_and_paste_triggers_across_slides_and_layers_with_partial_skip() {
     harness.editor.selection.slide = "s1".to_owned();
     harness.editor.selection.layer = Some("l1".to_owned());
     harness.idle_frame();
-    let paste_pos = harness
-        .find_text("Paste triggers")
-        .expect("Paste Triggers on layer");
+    let paste_pos = harness.find_text("Paste").expect("Paste Triggers on layer");
     harness.click_at(paste_pos);
     harness.idle_frame();
     assert!(
@@ -1038,6 +1037,7 @@ fn d1_9_rapid_double_cmd_enter_and_open_esc_spam() {
     harness.click_at(new_pos);
     {
         let form = harness.editor.ui.trigger_form.as_mut().expect("form");
+        form.event_object = "btn-start".to_owned();
         form.action_tag = ActionTag::ExitCourse;
     }
 
@@ -1092,6 +1092,7 @@ fn d1_10_layer_trigger_ownership_and_hide_layer_none() {
     harness.click_at(new_pos);
     {
         let form = harness.editor.ui.trigger_form.as_mut().expect("form");
+        form.event_object = "btn-start".to_owned();
         form.action_tag = ActionTag::HideLayer;
         form.hide_layer_id = None;
     }
@@ -1133,6 +1134,7 @@ fn d1_10_layer_trigger_ownership_and_hide_layer_none() {
     harness.click_at(new_pos);
     {
         let form = harness.editor.ui.trigger_form.as_mut().expect("form");
+        form.event_object = "btn-start".to_owned();
         form.action_tag = ActionTag::HideLayer;
         form.hide_layer_id = None;
     }

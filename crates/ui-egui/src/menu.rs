@@ -1753,6 +1753,40 @@ fn render_reorder_menu_item(editor: &mut Editor, ui: &mut Ui) {
     }
 }
 
+/// "Add trigger…" for the selected object or group and, when it has triggers already, the way
+/// to them.
+fn show_trigger_items(editor: &mut Editor, ui: &mut Ui) {
+    let single =
+        editor.selection.ids().len() == 1 || editor.selection.is_one_group(&editor.session.course);
+    if menu_button(
+        ui,
+        tl!("Add trigger…"),
+        None,
+        single,
+        Some(tl!("Select one object or group first")),
+    )
+    .clicked()
+    {
+        crate::triggers::open_new_trigger(editor);
+        ui.close();
+    }
+    let count = if single {
+        crate::triggers::selection_trigger_count(editor)
+    } else {
+        0
+    };
+    if count > 0 {
+        let label = craft_i18n::fmt(
+            tl!("Triggers on this object ({n})"),
+            &[("n", &count.to_string())],
+        );
+        if ui.button(label).clicked() {
+            crate::panels::open_at(editor, crate::dock::Panel::Triggers, None);
+            ui.close();
+        }
+    }
+}
+
 /// Stacking and edit items for an object row's context menu.
 ///
 /// The canvas and the timeline row menu share this path so their items,
@@ -1760,6 +1794,9 @@ fn render_reorder_menu_item(editor: &mut Editor, ui: &mut Ui) {
 pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
     let has_selection = editor.selection.object.is_some();
     let master_view = editor.ui.master_view;
+
+    show_trigger_items(editor, ui);
+    ui.separator();
 
     let cut_enabled = has_selection && !master_view;
     let cut_reason = if master_view {
@@ -1936,8 +1973,9 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
     ui.separator();
     let state_edit_locked = editor.is_editing_custom_state();
     ui.add_enabled_ui(!state_edit_locked, |ui| {
-        render_group_ungroup_items(editor, ui, true);
-        ui.separator();
+        ui.menu_button(tl!("Group"), |ui| {
+            render_group_ungroup_items(editor, ui, true);
+        });
         ui.menu_button("Order", |ui| {
             render_reorder_menu_item(editor, ui);
         });

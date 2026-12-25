@@ -63,6 +63,8 @@ fn harness_with_triggers(triggers: serde_json::Value) -> TestHarness {
     h.editor.selection.layer = None;
     h.editor.selection.object = None;
     h.editor.ui.bottom_tab = BottomTab::Triggers;
+    // A row takes two lines or more: the list needs more than the default height.
+    h.editor.ui.timeline.panel_height = 420.0;
     h.idle_frame();
     h.idle_frame();
     h
@@ -198,8 +200,7 @@ fn m98_m3_multiselect_move_up_and_down_in_group_by_event_and_filtered_views() {
     // 1. Group-by-event view: select [2, 3] (hidden, normal) and Move Up -> [hidden, normal, pause] in click group.
     {
         let mut h = harness_with_triggers(triggers.clone());
-        let cb = h.find_text("Group by event").expect("Group by event");
-        h.click_at(cb);
+        h.editor.ui.triggers.grouping = crate::triggers::TriggerGrouping::Event;
         h.idle_frame();
         h.idle_frame();
 

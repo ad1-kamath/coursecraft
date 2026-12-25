@@ -100,7 +100,10 @@ fn filter_is_case_insensitive_for_mixed_case_text() {
         .collect();
     h.editor.ui.triggers.filter = mixed;
     h.idle_frame();
-    assert!(h.find_text(&desc).is_some(), "mixed-case filter matches");
+    assert!(
+        h.find_trigger_row(&desc).is_some(),
+        "mixed-case filter matches"
+    );
 }
 
 #[test]
@@ -108,11 +111,18 @@ fn group_by_object_shows_a_slide_header_for_slide_triggers() {
     let mut h = TestHarness::new_with_size(hello(), (1280.0, 800.0));
     open_triggers(&mut h, "s-intro");
     add_extra_trigger(&mut h, "s-intro");
+    add_extra_trigger(&mut h, "s-intro");
     h.idle_frame();
-    let pos = h.find_text("Group by object").expect("group checkbox");
+    let pos = h.find_text("No grouping").expect("grouping menu");
     h.click_at(pos);
     h.idle_frame();
-    assert!(h.editor.ui.triggers.group_by_object);
+    let pos = h.find_text("By object").expect("grouping choice");
+    h.click_at(pos);
+    h.idle_frame();
+    assert_eq!(
+        h.editor.ui.triggers.grouping,
+        crate::triggers::TriggerGrouping::Object
+    );
     assert!(
         h.find_text("Slide").is_some(),
         "slide-level triggers appear under a Slide header"
@@ -155,6 +165,13 @@ fn cmd_enter_pressed_twice_saves_exactly_one_trigger() {
     let add = h.find_text("+ Add trigger").expect("add button");
     h.click_at(add);
     h.idle_frame();
+    // A new trigger starts without an object: choose one.
+    h.editor
+        .ui
+        .trigger_form
+        .as_mut()
+        .expect("form")
+        .event_object = "btn-start".into();
 
     h.press(Key::Enter, Modifiers::COMMAND);
     h.press(Key::Enter, Modifiers::COMMAND);
@@ -183,7 +200,7 @@ fn move_up_on_the_first_row_changes_nothing_and_adds_no_undo_step() {
         &before[0],
         h.editor.session.course.slide("s-intro").expect("s"),
     );
-    let row = h.find_text(&first_desc).expect("first row");
+    let row = h.find_trigger_row(&first_desc).expect("first row");
     h.click_at(row);
     h.hover_at(row);
     h.idle_frame();
@@ -223,7 +240,7 @@ fn move_down_on_the_last_row_changes_nothing_and_adds_no_undo_step() {
         before.last().expect("last"),
         h.editor.session.course.slide("s-intro").expect("s"),
     );
-    let row = h.find_text(&last_desc).expect("last row");
+    let row = h.find_trigger_row(&last_desc).expect("last row");
     h.click_at(row);
     h.hover_at(row);
     h.idle_frame();

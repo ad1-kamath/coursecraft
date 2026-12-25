@@ -40,6 +40,7 @@ fn trigger_editor_builds_variable_to_variable_condition_and_describes_naturally(
         .expect("slide")
         .clone();
     let mut form = TriggerFormState::new_for_owner(&slide, None, &harness.editor.session.course);
+    form.event_tag = crate::triggers::EventKindTag::TimelineStarts;
     form.condition_enabled = true;
     form.condition_root = ConditionNode::Compare {
         variable: "Score".into(),

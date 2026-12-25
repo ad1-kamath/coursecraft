@@ -80,6 +80,8 @@ fn harness() -> TestHarness {
     h.editor.selection.layer = None;
     h.editor.selection.object = None;
     h.editor.ui.bottom_tab = BottomTab::Triggers;
+    // A row takes two lines or more: the list needs more than the default height.
+    h.editor.ui.timeline.panel_height = 420.0;
     h.idle_frame();
     h.idle_frame();
     h
@@ -213,9 +215,7 @@ fn m95_t1_copy_selected_triggers_preserves_order_and_pastes() {
     );
 
     // Paste triggers via the toolbar button.
-    let paste_pos = h
-        .find_text("Paste triggers")
-        .expect("Paste triggers button");
+    let paste_pos = h.find_text("Paste").expect("Paste triggers button");
     h.click_at(paste_pos);
     let triggers = &h.editor.session.course.slide("s1").unwrap().triggers;
     assert_eq!(triggers.len(), 6);

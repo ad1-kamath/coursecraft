@@ -74,6 +74,10 @@ fn enter_adds_variable_in_variables_tab() {
     harness.idle_frame();
     harness.idle_frame();
 
+    let add = harness.find_text("+ Add variable").expect("+ Add variable");
+    harness.click_at(add);
+    harness.idle_frame();
+    harness.idle_frame();
     let name_pos = harness
         .find_text("Name")
         .expect("new variable name hint text");

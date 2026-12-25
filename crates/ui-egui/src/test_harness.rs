@@ -241,6 +241,27 @@ impl TestHarness {
         found
     }
 
+    /// The row of the Triggers panel whose trigger reads `sentence` ("Pause timeline when the
+    /// user clicks First"): a point beside its text, clear of the links in it. The panel shows
+    /// the sentence as an action line and a "When ..." line, and an "If ..." line if any.
+    pub fn find_trigger_row(&mut self, sentence: &str) -> Option<Pos2> {
+        let (action, rest) = sentence.split_once(" when ")?;
+        let (event, condition) = match rest.split_once(" if ") {
+            Some((event, condition)) => (event, Some(condition)),
+            None => (rest, None),
+        };
+        let actions = self.find_texts(action);
+        let events = self.find_texts(&format!("When {event}"));
+        let conditions = condition.map(|c| self.find_texts(&format!("If {c}")));
+        let rows = self.editor.ui.triggers.row_rects.clone();
+        actions.into_iter().find_map(|at| {
+            let row = rows.values().find(|row| row.contains(at))?;
+            let shows = |lines: &[Pos2]| lines.iter().any(|line| row.contains(*line));
+            (shows(&events) && conditions.as_deref().is_none_or(shows))
+                .then(|| pos2(row.min.x + 14.0, at.y))
+        })
+    }
+
     /// Run an idle frame and return `(center, clip_rect)` of the first painted text equal to
     /// `label`, where `clip_rect` is the clip the text was painted with (so callers can tell
     /// "laid out" from "actually visible").
@@ -2017,7 +2038,7 @@ mod tests {
             .expect("s-intro")
             .clone();
         let first_desc = crate::triggers::describe(&slide.triggers[0], &slide);
-        let row_pos = h.find_text(&first_desc).expect("first trigger row");
+        let row_pos = h.find_trigger_row(&first_desc).expect("first trigger row");
         assert!(h.editor.ui.trigger_form.is_none());
         h.double_click_at(row_pos);
         h.idle_frame();

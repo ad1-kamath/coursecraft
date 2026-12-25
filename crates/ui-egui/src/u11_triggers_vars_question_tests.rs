@@ -375,6 +375,12 @@ fn t7_7_variables_tab_combo_width_disabled_add_tooltip_and_long_list() {
         "Empty Variables tab must show guidance"
     );
 
+    // The form that adds a variable opens on request.
+    let add_variable = h.find_text("+ Add variable").expect("+ Add variable");
+    h.click_at(add_variable);
+    h.idle_frame();
+    h.idle_frame();
+
     // Type combo must have explicit width (>= 120 pt)
     let type_pos = h.find_text("Number").expect("var_new_type_combo");
     let type_node = h
@@ -399,7 +405,7 @@ fn t7_7_variables_tab_combo_width_disabled_add_tooltip_and_long_list() {
     h.idle_frame();
 
     // Empty name -> + Add disabled with tooltip
-    let add_pos = h.find_text("+ Add").expect("+ Add button");
+    let add_pos = h.find_text("Add").expect("Add button");
     let tip_empty = h
         .probe_tooltip(add_pos)
         .expect("Disabled + Add with empty name must show tooltip");
@@ -412,6 +418,8 @@ fn t7_7_variables_tab_combo_width_disabled_add_tooltip_and_long_list() {
     h.editor.ui.variables.new_name =
         "long_variable_name_00_abcdefghijklmnopqrstuvwxyz_1234567890".to_owned();
     h.idle_frame();
+    // The error line above the button moved it down.
+    let add_pos = h.find_text("Add").expect("Add button");
     let tip_dup = h
         .probe_tooltip(add_pos)
         .expect("Disabled + Add with duplicate name must show tooltip");
