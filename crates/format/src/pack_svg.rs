@@ -707,9 +707,16 @@ fn check_css_fetches(raw: &str, problems: &mut BTreeSet<&'static str>) {
         if lower.contains("@import") {
             problems.insert("SVG style cannot use @import");
         }
-        if ["image-set(", "image(", "src(", "cross-fade("]
-            .iter()
-            .any(|function| contains_css_call(&lower, function))
+        if [
+            "image-set(",
+            "-webkit-image-set(",
+            "image(",
+            "src(",
+            "cross-fade(",
+            "-webkit-cross-fade(",
+        ]
+        .iter()
+        .any(|function| contains_css_call(&lower, function))
         {
             problems.insert("SVG cannot reference external URLs");
         }

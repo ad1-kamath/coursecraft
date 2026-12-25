@@ -103,6 +103,14 @@ fn m110_r7_css_fetch_functions_still_refused_with_word_boundaries() {
             r#"<svg xmlns="http://www.w3.org/2000/svg"><style>rect{background-image:image-set(url("https://example.com/a.png") 1x)}</style><rect/></svg>"#,
         ),
         (
+            "prefixed css image-set() with a quoted address",
+            r#"<svg xmlns="http://www.w3.org/2000/svg"><style>rect{background-image:-webkit-image-set("https://example.com/a.png" 1x)}</style><rect/></svg>"#,
+        ),
+        (
+            "prefixed css cross-fade() with a quoted address",
+            r#"<svg xmlns="http://www.w3.org/2000/svg"><rect style='background-image:-webkit-cross-fade("https://example.com/a.png", "https://example.com/b.png", 50%)'/></svg>"#,
+        ),
+        (
             "css src()",
             r#"<svg xmlns="http://www.w3.org/2000/svg"><style>@font-face{font-family:x;src:src("https://example.com/f.woff2")}</style><rect/></svg>"#,
         ),
