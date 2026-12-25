@@ -992,7 +992,10 @@ fn hunt0190_b_lms_publish_after_review_leaves_review_copy_in_package_folder() {
             standard,
         ])
         .expect("parse publish");
-        run(cli).expect("run publish");
+        assert_eq!(
+            run(cli).expect("run publish"),
+            std::process::ExitCode::SUCCESS
+        );
     };
     publish("review");
     assert!(out_dir.join("review.html").is_file());
