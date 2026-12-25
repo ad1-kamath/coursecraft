@@ -541,12 +541,18 @@ pub(super) fn render_row(
         select_timeline_row(editor, objects, &object.id, g.modifiers);
     }
     let text_x = row.left() + GROUP_INDENT + if indented { GROUP_INDENT } else { 0.0 } + 24.0;
+    let preview_label = object
+        .bullet_preview_labels
+        .get(part)
+        .cloned()
+        .unwrap_or_default();
+    coursecraft_render::ensure_family_coverage(
+        painter.ctx(),
+        &egui::FontFamily::Proportional,
+        &preview_label,
+    );
     let mut job = egui::text::LayoutJob::simple_singleline(
-        object
-            .bullet_preview_labels
-            .get(part)
-            .cloned()
-            .unwrap_or_default(),
+        preview_label,
         FontId::proportional(12.0),
         p.text_secondary,
     );

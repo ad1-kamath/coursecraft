@@ -206,7 +206,7 @@ fn openers(s: &mut Sheet<'_>) {
             let tangerine = s.slot(S::Accent);
             let berry = s.slot(S::Accent2);
             let (title, subtitle) = if tall {
-                let d = w * 0.62;
+                let d = (w * 0.62).min(h * 0.35);
                 s.quarter(&honey, s.c.rect(w - d, h - d, d, d), (1.0, 1.0));
                 s.disc(&tangerine, M, h - 200.0, 112.0);
                 s.disc(&berry, M + 132.0, h - 140.0, 52.0);
@@ -233,7 +233,11 @@ fn openers(s: &mut Sheet<'_>) {
             s.block(&berry.fill, s.page());
             let tangerine = s.slot(S::Accent);
             let honey = s.slot(S::Accent3);
-            let d = if tall { w * 0.7 } else { h * 0.66 };
+            let d = if tall {
+                (w * 0.7).min(h * 0.4)
+            } else {
+                h * 0.66
+            };
             s.quarter(&tangerine, s.c.rect(w - d, 0.0, d, d), (1.0, 0.0));
             let (dx, dy) = if tall {
                 (M, 120.0)
@@ -253,7 +257,7 @@ fn openers(s: &mut Sheet<'_>) {
             let tangerine = s.panel(S::Accent);
             let honey = s.slot(S::Accent3);
             let (disc, left, top, bottom) = if tall {
-                let d = w * 0.72;
+                let d = (w * 0.72).min(h * 0.42);
                 ((w * 0.14, 56.0, d), M, d + 112.0, h - M)
             } else {
                 let d = (h * 0.76).min(w * 0.42);
@@ -505,7 +509,7 @@ fn features(s: &mut Sheet<'_>) {
             let honey = s.slot(S::Accent3);
             let tangerine = s.slot(S::Accent);
             let (x, y, d, left, top) = if tall {
-                let d = w * 0.78;
+                let d = (w * 0.78).min(h * 0.44);
                 (w * 0.11, 48.0, d, M, d + 96.0)
             } else {
                 let d = (h * 0.84).min(w * 0.46);

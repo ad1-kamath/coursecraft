@@ -1768,9 +1768,13 @@ pub fn layout_text_with_columns(
     let cached = Arc::new(computed);
     // Do not cache layouts computed while a `ctx.set_fonts` update is still
     // pending for the next pass (e.g. `install_course_fonts` called inside a
-    // frame or lazy system-font installation during layout); otherwise the
-    // stale fallback layout would be served under the new `font_epoch`.
-    if !pending_before && !crate::font::fonts_pending_apply(ctx) {
+    // frame or lazy system-font installation during layout), or if `font_epoch`
+    // advanced during layout; otherwise a stale fallback layout could be served
+    // under the new `font_epoch`.
+    if !pending_before
+        && !crate::font::fonts_pending_apply(ctx)
+        && crate::font::font_epoch(ctx) == epoch
+    {
         let owned_key = borrowed.to_owned_key();
         let mut guard = match cache.lock() {
             Ok(g) => g,

@@ -495,8 +495,10 @@ fn render_ui_at_bounded(
             Some(_) => 0.0,
             None => frame as f64 * 0.1,
         });
+        let mut pending_fonts = false;
         let output = ctx.run_pass(raw_input.clone(), |ctx| {
             ui(ctx);
+            pending_fonts = crate::font::fonts_pending_apply(ctx);
         });
 
         apply_texture_deltas(&ctx, &mut textures, &output.textures_delta);
@@ -506,7 +508,7 @@ fn render_ui_at_bounded(
 
         // Windows size themselves over a few passes (a dialog measures its footer
         // first), so a still waits for at least three before it counts as settled.
-        let is_stable = frame > 2 && output.textures_delta.set.is_empty();
+        let is_stable = frame > 2 && output.textures_delta.set.is_empty() && !pending_fonts;
         let mut handled_output = output;
         handled_output.textures_delta.clear();
         last_output = Some(handled_output);
@@ -893,6 +895,7 @@ impl TextLineRasterizer {
                 ..Default::default()
             };
             let text = &line.text;
+            let mut pending_fonts = false;
             let output = self.ctx.run_pass(raw, |ctx| {
                 let painter = ctx.layer_painter(egui::LayerId::background());
                 crate::font::ensure_family_coverage(ctx, &font_id.family, text);
@@ -900,8 +903,9 @@ impl TextLineRasterizer {
                 crate::text_layout::apply_text_language(ctx, &mut job);
                 let laid = painter.layout_job(job);
                 painter.galley(Pos2::new(pad, pad), laid, egui::Color32::BLACK);
+                pending_fonts = crate::font::fonts_pending_apply(ctx);
             });
-            let stable = output.textures_delta.set.is_empty();
+            let stable = output.textures_delta.set.is_empty() && !pending_fonts;
             apply_texture_deltas(&self.ctx, &mut self.textures, &output.textures_delta);
             for id in &output.textures_delta.free {
                 self.textures.remove(id);

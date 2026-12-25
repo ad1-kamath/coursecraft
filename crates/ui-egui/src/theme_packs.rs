@@ -105,10 +105,9 @@ fn pack_word(builtin: bool, word: &str) -> String {
     }
 }
 
-/// The built-in pack `key`, made in memory and ready to show.
-fn load_builtin(key: &str) -> Result<LoadedPack, String> {
-    let pack = builtin_theme_pack(key)
-        .ok_or_else(|| tl!("This theme pack is not available.").to_owned())?;
+/// Plain-language warnings for a built-in pack, e.g. in the browser build where
+/// bundled font files are not shipped.
+pub(crate) fn builtin_pack_warnings(pack: &ThemePack) -> Vec<String> {
     let mut warnings = Vec::new();
     // The browser build does not carry the font files.
     if pack.media.is_empty() {
@@ -117,6 +116,14 @@ fn load_builtin(key: &str) -> Result<LoadedPack, String> {
                 .to_owned(),
         );
     }
+    warnings
+}
+
+/// The built-in pack `key`, made in memory and ready to show.
+fn load_builtin(key: &str) -> Result<LoadedPack, String> {
+    let pack = builtin_theme_pack(key)
+        .ok_or_else(|| tl!("This theme pack is not available.").to_owned())?;
+    let warnings = builtin_pack_warnings(&pack);
     Ok(LoadedPack {
         pack: Arc::new(pack),
         warnings,
@@ -423,6 +430,11 @@ impl ThemePacksState {
     }
 
     #[cfg(test)]
+    pub(crate) fn has_builtin_cache(&self) -> bool {
+        self.builtin.is_some()
+    }
+
+    #[cfg(test)]
     pub(crate) fn manager_composed_count(&self) -> usize {
         self.manager_pictures.values().map(|p| p.thumbs.len()).sum()
     }
@@ -626,9 +638,13 @@ impl Editor {
             Ok((params, files)) => {
                 if self.run("theme.apply_pack", params).is_some() {
                     add_used_files(self, files);
+                    let name = pack_word(
+                        is_builtin_description(&dialog.loaded.pack.description),
+                        &dialog.loaded.pack.description.name,
+                    );
                     self.set_status(translate_with(
                         "Theme pack applied: {name}",
-                        &[("name", &ltr(&dialog.loaded.pack.description.name))],
+                        &[("name", &name)],
                     ));
                     return;
                 }
@@ -1216,11 +1232,13 @@ fn design_grid(ui: &mut Ui, dialog: &mut PackDialog) {
     let width = ((available - gap * (columns - 1.0)) / columns).floor();
     let ratio = size.h.max(1) as f32 / size.w.max(1) as f32;
     let height = (width * ratio).min(width * 1.4).floor();
+    let builtin = is_builtin_description(&pack.description);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(gap, gap);
         for (id, title) in &designs {
+            let shown = pack_word(builtin, title);
             let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, title));
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &shown));
             if ui.is_rect_visible(rect) {
                 paint_picture(
                     ui,
@@ -1232,7 +1250,7 @@ fn design_grid(ui: &mut Ui, dialog: &mut PackDialog) {
                     &mut dialog.budget,
                 );
             }
-            resp.on_hover_text(title);
+            resp.on_hover_text(shown);
         }
     });
 }
@@ -2107,6 +2125,7 @@ fn manager_row(
                 None => {}
             }
             ui.horizontal_wrapped(|ui| {
+                let shown_name = pack_word(fixed, &entry.name);
                 let button_resp = |ui: &mut Ui, label: &str| {
                     let response = ui.button(label);
                     // Which pack the button acts on.
@@ -2114,7 +2133,7 @@ fn manager_row(
                         egui::WidgetInfo::labeled(
                             egui::Role::Button,
                             true,
-                            format!("{label} {}", entry.name),
+                            format!("{label} {shown_name}"),
                         )
                     });
                     response

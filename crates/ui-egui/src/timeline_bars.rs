@@ -414,6 +414,11 @@ pub(crate) fn paint_bar_label(
     if max_w < 12.0 {
         return;
     }
+    coursecraft_render::ensure_family_coverage(
+        painter.ctx(),
+        &egui::FontFamily::Proportional,
+        &text,
+    );
     let mut job = egui::text::LayoutJob::simple_singleline(text, FontId::proportional(11.0), color);
     job.wrap = egui::text::TextWrapping::truncate_at_width(max_w);
     let galley = painter.layout_job(job);

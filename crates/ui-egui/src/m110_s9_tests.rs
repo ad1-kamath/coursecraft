@@ -801,3 +801,516 @@ fn m110_s9_tile_fonts_are_added_once() {
     }
     assert_eq!(coursecraft_render::font_epoch(&ctx), before + 1);
 }
+
+// ---------------------------------------------------------------- r6 review audit
+
+/// True geometric hit-test for shapes (rectangles, rounded rectangles, ellipses)
+/// and polygon paths, rather than approximating ellipses/rounded rects as full boxes.
+fn shape_contains(object: &coursecraft_course::Object, pt: (f32, f32)) -> Option<&str> {
+    let f = object.frame;
+    match &object.kind {
+        ObjectKind::Shape {
+            shape,
+            fill,
+            adjust,
+            ..
+        } => {
+            if pt.0 < f.x || pt.0 > f.x + f.w || pt.1 < f.y || pt.1 > f.y + f.h {
+                return None;
+            }
+            match shape {
+                coursecraft_course::ShapeKind::Ellipse => {
+                    let cx = f.x + f.w * 0.5;
+                    let cy = f.y + f.h * 0.5;
+                    let rx = (f.w * 0.5).max(1e-4);
+                    let ry = (f.h * 0.5).max(1e-4);
+                    let dx = (pt.0 - cx) / rx;
+                    let dy = (pt.1 - cy) / ry;
+                    (dx * dx + dy * dy <= 1.0 + 1e-4).then_some(fill.0.as_str())
+                }
+                coursecraft_course::ShapeKind::RoundedRectangle => {
+                    let frac = adjust.first().copied().unwrap_or(0.0).clamp(0.0, 0.5);
+                    let r = frac * f.w.min(f.h);
+                    let x0 = f.x + r;
+                    let x1 = f.x + f.w - r;
+                    let y0 = f.y + r;
+                    let y1 = f.y + f.h - r;
+                    let dx = if pt.0 < x0 {
+                        x0 - pt.0
+                    } else if pt.0 > x1 {
+                        pt.0 - x1
+                    } else {
+                        0.0
+                    };
+                    let dy = if pt.1 < y0 {
+                        y0 - pt.1
+                    } else if pt.1 > y1 {
+                        pt.1 - y1
+                    } else {
+                        0.0
+                    };
+                    (dx * dx + dy * dy <= r * r + 1e-3).then_some(fill.0.as_str())
+                }
+                _ => Some(fill.0.as_str()),
+            }
+        }
+        ObjectKind::Path { .. } => {
+            let (poly, fill) = outline(object);
+            (!poly.is_empty() && inside(pt, &poly)).then_some(fill)
+        }
+        _ => None,
+    }
+}
+
+#[test]
+fn m110_s9_extreme_sizes_keep_places_clear_and_readable() {
+    let sizes = [
+        (1280, 720),
+        (960, 720),
+        (720, 1280),
+        (720, 720),
+        (500, 500),
+        (720, 800),
+        (800, 720),
+        (1920, 600),
+        (480, 1280),
+        (320, 240),
+    ];
+    let mut problems: Vec<String> = Vec::new();
+    for info in builtin_theme_pack_list() {
+        for variant in variants(info.key) {
+            for size in sizes {
+                let scale = (size.0.min(size.1) as f32) / 720.0;
+                for language in [None, Some("ar")] {
+                    let editor = with_pack(info.key, variant.as_deref(), size, language);
+                    let course = &editor.session.course;
+                    for layout in &course.masters {
+                        let what = format!(
+                            "{} {variant:?} {size:?} {language:?} {}",
+                            info.key, layout.id
+                        );
+                        let place_objs: Vec<&coursecraft_course::Object> = layout
+                            .objects
+                            .iter()
+                            .filter(|o| o.placeholder.is_some())
+                            .collect();
+                        for p in &place_objs {
+                            let f = p.frame;
+                            if f.w < 16.0 * scale || f.h < 14.0 * scale {
+                                problems.push(format!(
+                                    "COLLAPSED {what} {}: {:.1}x{:.1} (scale={scale:.2})",
+                                    p.id, f.w, f.h
+                                ));
+                            }
+                            if f.x < -0.5
+                                || f.y < -0.5
+                                || f.x + f.w > size.0 as f32 + 0.5
+                                || f.y + f.h > size.1 as f32 + 0.5
+                            {
+                                problems.push(format!("OUTSIDE {what} {}: {f:?}", p.id));
+                            }
+                        }
+                        if layout.id != "design-picture-full" {
+                            for (i, a) in place_objs.iter().enumerate() {
+                                for b in &place_objs[i + 1..] {
+                                    let ox = (a.frame.x + a.frame.w).min(b.frame.x + b.frame.w)
+                                        - a.frame.x.max(b.frame.x);
+                                    let oy = (a.frame.y + a.frame.h).min(b.frame.y + b.frame.h)
+                                        - a.frame.y.max(b.frame.y);
+                                    if ox > 1.0 * scale && oy > 1.0 * scale {
+                                        problems.push(format!(
+                                            "OVERLAP {what}: {} & {} ({ox:.1}x{oy:.1})",
+                                            a.id, b.id
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                        if variant.is_none() || size == (1280, 720) || size == (720, 720) {
+                            let decos: Vec<&coursecraft_course::Object> = layout
+                                .objects
+                                .iter()
+                                .filter(|o| o.placeholder.is_none())
+                                .collect();
+                            for (index, object) in layout.objects.iter().enumerate() {
+                                if object.placeholder.is_some() {
+                                    let tops: std::collections::BTreeSet<Option<usize>> =
+                                        samples(object.frame)
+                                            .into_iter()
+                                            .map(|pt| {
+                                                decos
+                                                    .iter()
+                                                    .rposition(|d| shape_contains(d, pt).is_some())
+                                            })
+                                            .collect();
+                                    if tops.len() != 1 {
+                                        problems.push(format!(
+                                            "DECO_CROSS {what} {}: {tops:?}",
+                                            object.id
+                                        ));
+                                    }
+                                }
+                                let ObjectKind::Text { style, fill, .. } = &object.kind else {
+                                    continue;
+                                };
+                                let ink = parse_color(&style.color)
+                                    .unwrap_or_else(|| panic!("{what}: ink"));
+                                for pt in samples(object.frame) {
+                                    let behind =
+                                        fill.as_ref().map(|c| c.0.as_str()).unwrap_or_else(|| {
+                                            layout.objects[..index]
+                                                .iter()
+                                                .rev()
+                                                .find_map(|d| shape_contains(d, pt))
+                                                .unwrap_or(
+                                                    course.slide_background(layout).0.as_str(),
+                                                )
+                                        });
+                                    let bg =
+                                        parse_color(&coursecraft_course::Color(behind.to_owned()))
+                                            .unwrap_or_else(|| panic!("{what}: bg {behind}"));
+                                    let ratio = contrast_ratio(ink, bg);
+                                    if ratio < 4.5 {
+                                        problems.push(format!(
+                                            "CONTRAST {what} {}: {ratio:.2} on {behind} at {pt:?}",
+                                            object.id
+                                        ));
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "found {} geometry/contrast problems:\n{}",
+        problems.len(),
+        problems
+            .iter()
+            .take(40)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+}
+
+#[test]
+fn m110_s9_rtl_mirrors_every_decoration_and_path() {
+    for info in builtin_theme_pack_list() {
+        let ltr = with_pack(info.key, None, (1280, 720), None);
+        let rtl = with_pack(info.key, None, (1280, 720), Some("ar"));
+        for (ml, mr) in ltr
+            .session
+            .course
+            .masters
+            .iter()
+            .zip(&rtl.session.course.masters)
+        {
+            assert_eq!(ml.id, mr.id);
+            assert_eq!(ml.objects.len(), mr.objects.len(), "{} {}", info.key, ml.id);
+            for (ol, or) in ml.objects.iter().zip(&mr.objects) {
+                let expected_x = 1280.0 - ol.frame.x - ol.frame.w;
+                assert!(
+                    (or.frame.x - expected_x).abs() <= 1.0,
+                    "{} {} {}: rtl x={} expected {expected_x}",
+                    info.key,
+                    ml.id,
+                    ol.id,
+                    or.frame.x
+                );
+                if let (ObjectKind::Path { path: pl }, ObjectKind::Path { path: pr }) =
+                    (&ol.kind, &or.kind)
+                {
+                    assert_eq!(pl.points.len(), pr.points.len());
+                    for (a, b) in pl.points.iter().zip(&pr.points) {
+                        assert!(
+                            ((1.0 - a.x) - b.x).abs() < 1e-4 && (a.y - b.y).abs() < 1e-4,
+                            "{} {} {}: path point not mirrored",
+                            info.key,
+                            ml.id,
+                            ol.id
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn m110_s9_switching_packs_builtin_designs_repeat_variant_and_edited_design() {
+    let mut ed = themed(0, (1280, 720), None);
+    let s_cards = slide_of(&mut ed, "two-cards", true, Words::Normal);
+    let s_comp = slide_of(&mut ed, "compare", true, Words::Normal);
+
+    // Built-in designs -> Atlas -> Signal -> back to Atlas.
+    apply_pack(&mut ed, "builtin:atlas");
+    apply_pack(&mut ed, "builtin:signal");
+    apply_pack(&mut ed, "builtin:atlas");
+
+    // Apply Atlas Night variant, then re-open and apply Night again (must be a no-op).
+    let pack = builtin_theme_pack("builtin:atlas").unwrap();
+    ed.open_theme_pack(
+        Ok(LoadedPack {
+            pack: Arc::new(pack.clone()),
+            warnings: Vec::new(),
+        }),
+        false,
+    );
+    ed.ui.theme_packs.dialog.as_mut().unwrap().variant = Some("Night".to_owned());
+    ed.apply_open_theme_pack();
+    ed.open_theme_pack(
+        Ok(LoadedPack {
+            pack: Arc::new(pack),
+            warnings: Vec::new(),
+        }),
+        false,
+    );
+    assert_eq!(
+        ed.ui
+            .theme_packs
+            .dialog
+            .as_ref()
+            .unwrap()
+            .variant
+            .as_deref(),
+        Some("Night"),
+        "re-opening same pack in Night variant must pre-select Night"
+    );
+    let before_repeat = serde_json::to_string(&ed.session.course).unwrap();
+    ed.apply_open_theme_pack();
+    assert_eq!(
+        serde_json::to_string(&ed.session.course).unwrap(),
+        before_repeat,
+        "applying same pack + variant twice must be a no-op"
+    );
+
+    // Edit the design currently used by `s_cards`, then apply Signal:
+    // the edited design must be preserved in `course.masters` while unedited designs update.
+    let cards_layout_id = ed
+        .session
+        .course
+        .slide(&s_cards)
+        .unwrap()
+        .master
+        .clone()
+        .unwrap();
+    {
+        let mut custom_obj = ed.session.course.master(&cards_layout_id).unwrap().objects[0].clone();
+        custom_obj.id = "author-custom-mark".to_owned();
+        ed.session
+            .course
+            .masters
+            .iter_mut()
+            .find(|m| m.id == cards_layout_id)
+            .unwrap()
+            .objects
+            .push(custom_obj);
+    }
+    apply_pack(&mut ed, "builtin:signal");
+    let kept_cards = ed
+        .session
+        .course
+        .master(&cards_layout_id)
+        .expect("edited design must be kept when applying another pack");
+    assert!(
+        kept_cards
+            .objects
+            .iter()
+            .any(|o| o.id == "author-custom-mark"),
+        "author's custom edit on the kept design must remain intact"
+    );
+    assert_eq!(
+        coursecraft_course::builtin_design_key(
+            ed.session
+                .course
+                .slide(&s_comp)
+                .unwrap()
+                .master
+                .as_deref()
+                .unwrap()
+        ),
+        Some("compare")
+    );
+    assert!(ed.session.course.first_error().is_none());
+
+    // Switch back to a built-in theme and then back to a built-in pack.
+    crate::ribbon::gallery::apply(&mut ed, crate::ribbon::spec::Gallery::Themes, 0);
+    apply_pack(&mut ed, "builtin:kite");
+    assert!(ed.session.course.first_error().is_none());
+}
+
+#[test]
+fn m110_s9_player_access_tree_and_tab_focus_skip_all_pack_decoration() {
+    for info in builtin_theme_pack_list() {
+        let mut editor = with_pack(info.key, None, (1280, 720), None);
+        for design in DESIGNS {
+            let sid = slide_of(&mut editor, design, true, Words::Normal);
+            let play = editor.session.course.for_play();
+            let mut player = coursecraft_logic::Player::new(&play).unwrap();
+            player.handle(&coursecraft_logic::Input::Start);
+            player.handle(&coursecraft_logic::Input::Jump { slide: sid.clone() });
+            let layout = layout_of(
+                &editor.session.course,
+                editor.session.course.slide(&sid).unwrap(),
+            );
+            let deco_ids: std::collections::HashSet<&str> = layout
+                .objects
+                .iter()
+                .filter(|o| o.decorative)
+                .map(|o| o.id.as_str())
+                .collect();
+            assert!(!deco_ids.is_empty() || design == "picture-full");
+
+            let items = coursecraft_render::compose(&player);
+            let frame = coursecraft_render::PlayerFrame::new();
+            let tree = coursecraft_render::build_access_tree(&player, &frame, &items, true, true);
+            for node in &tree.nodes {
+                assert!(
+                    !deco_ids.contains(node.key.as_str())
+                        && !deco_ids
+                            .iter()
+                            .any(|d| node.key.ends_with(&format!(":{d}"))),
+                    "{} {design}: decorative object leaked into access tree: {:?}",
+                    info.key,
+                    node
+                );
+            }
+            let focus = coursecraft_render::build_list(&player, true, true, false);
+            for target in &focus {
+                let id = match target {
+                    coursecraft_render::FocusTarget::Object(id) => id.as_str(),
+                    _ => "",
+                };
+                assert!(
+                    !deco_ids.contains(id),
+                    "{} {design}: decorative object {id} is Tab-focusable!",
+                    info.key
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn m110_s9_builtin_packs_are_lazy_at_startup_and_wasm_warns_without_fonts() {
+    let fresh = harness();
+    assert!(
+        !fresh.editor.ui.theme_packs.has_builtin_cache(),
+        "built-in packs must be lazy and not built at startup"
+    );
+
+    // Simulate wasm build where `coursecraft-open-fonts` is built without `bundled`:
+    // `pack.media` is empty and the author gets a plain warning that text shows in Inter.
+    let mut wasm_pack = builtin_theme_pack("builtin:atlas").unwrap();
+    wasm_pack.media.clear();
+    wasm_pack.course.fonts.clear();
+    let warnings = crate::theme_packs::builtin_pack_warnings(&wasm_pack);
+    assert_eq!(warnings.len(), 1);
+    assert!(
+        warnings[0].contains("Inter") && warnings[0].contains("fonts"),
+        "unexpected wasm missing-font warning: {:?}",
+        warnings[0]
+    );
+}
+
+#[test]
+fn m110_s9_builtin_pack_names_go_through_tl_in_pseudo_locale() {
+    let mut h = harness();
+    h.editor.set_language("pseudo");
+    h.editor.ui.theme_packs.open_list = true;
+    settle(&mut h);
+    // Themes list shows translated built-in pack names.
+    assert!(
+        h.find_text("⟦Atlas⟧").is_some(),
+        "built-in pack name in Themes list must go through tl!"
+    );
+    // Applying a built-in pack sets a status message with the translated pack name.
+    let pack = builtin_theme_pack("builtin:atlas").unwrap();
+    h.editor.open_theme_pack(
+        Ok(LoadedPack {
+            pack: Arc::new(pack),
+            warnings: Vec::new(),
+        }),
+        false,
+    );
+    h.editor.apply_open_theme_pack();
+    let status = h
+        .editor
+        .ui
+        .status_message
+        .as_ref()
+        .map_or("", |(m, _)| m.as_str());
+    assert!(
+        status.contains("⟦Atlas⟧"),
+        "applied status message must translate built-in pack name: {status:?}"
+    );
+    // Reset thread-local language back to English so other tests are unaffected.
+    h.editor.set_language("en");
+    settle(&mut h);
+}
+
+#[test]
+fn m110_s9_command_search_opens_built_in_pack_dialog() {
+    let mut h = harness();
+    let mut found = Vec::new();
+    crate::command_search::push_theme_pack_entries(&h.editor, &mut found);
+    for info in builtin_theme_pack_list() {
+        let id = format!("theme_pack:apply:{}", info.key);
+        assert!(found.iter().any(|e| e.id == id), "missing {id}");
+    }
+    let mut reqs = Vec::new();
+    crate::theme_packs::run_action(
+        &mut h.editor,
+        &crate::theme_packs::Action::Apply("builtin:ledger".to_owned()),
+        &mut reqs,
+    );
+    assert!(reqs.is_empty(), "built-in pack opens without file request");
+    let dialog = h
+        .editor
+        .ui
+        .theme_packs
+        .dialog
+        .as_ref()
+        .expect("pack dialog opened");
+    assert_eq!(dialog.loaded.pack.description.id, "builtin-ledger");
+}
+
+#[test]
+fn m110_r6_timeline_arabic_labels_ensure_coverage() {
+    let mut course = Course::from_json(
+        r#"{"schema_version":1,"id":"ar-tl","title":"T","language":"ar","slide_size":{"w":1280,"h":720},
+          "scenes":[{"id":"sc0","title":"S","slides":[{"id":"s0","title":"الشريحة","objects":[
+            {"id":"obj1","name":"العمل الآمن","kind":{"type":"text","text":"افحص السلم قبل استخدامه"},"frame":{"x":60,"y":60,"w":400,"h":100}}
+          ]}]}]}"#,
+    )
+    .expect("arabic course parses");
+    course.theme.font = "Inter".to_owned();
+    let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
+    h.editor
+        .set_system_font_provider(Some(Arc::new(IndexFontProvider::desktop().clone())));
+    settle(&mut h);
+    assert!(
+        h.find_text("العمل الآمن").is_some(),
+        "timeline must paint the Arabic object label"
+    );
+    // Timeline labels draw with `FontFamily::Proportional`; after rendering the
+    // Arabic timeline, `Proportional` must have a covering Arabic face installed.
+    let prop_chain = h.ctx.fonts(|f| {
+        f.definitions()
+            .families
+            .get(&egui::FontFamily::Proportional)
+            .cloned()
+            .unwrap_or_default()
+    });
+    assert!(
+        prop_chain
+            .iter()
+            .any(|k| k.starts_with("coursecraft-coverage:")),
+        "Proportional family must gain a covering face for Arabic timeline labels, chain={prop_chain:?}"
+    );
+}

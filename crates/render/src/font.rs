@@ -978,13 +978,13 @@ fn pending_defs_for_pass(ctx: &egui::Context) -> Option<Arc<FontDefinitions>> {
 /// without touching `ctx.fonts()`.
 pub(crate) fn fonts_pending_apply(ctx: &egui::Context) -> bool {
     let marker_id = egui::Id::unique(PENDING_FONT_MARKER_ID);
-    let Some((saved_pass, key, ptr)) =
-        ctx.data(|data| data.get_temp::<(u64, Arc<str>, usize)>(marker_id))
+    let Some((saved_pass, key, expected)) =
+        ctx.data(|data| data.get_temp::<(u64, Arc<str>, Arc<FontData>)>(marker_id))
     else {
         return false;
     };
     if saved_pass != ctx.cumulative_pass_nr() {
-        ctx.data_mut(|data| data.remove::<(u64, Arc<str>, usize)>(marker_id));
+        ctx.data_mut(|data| data.remove::<(u64, Arc<str>, Arc<FontData>)>(marker_id));
         return false;
     }
     let applied = ctx.fonts(|fonts| {
@@ -992,26 +992,38 @@ pub(crate) fn fonts_pending_apply(ctx: &egui::Context) -> bool {
             .definitions()
             .font_data
             .get(key.as_ref())
-            .is_some_and(|data| Arc::as_ptr(data) as usize == ptr)
+            .is_some_and(|data| Arc::ptr_eq(data, &expected))
     });
     if applied {
-        ctx.data_mut(|data| data.remove::<(u64, Arc<str>, usize)>(marker_id));
+        ctx.data_mut(|data| data.remove::<(u64, Arc<str>, Arc<FontData>)>(marker_id));
         false
     } else {
         true
     }
 }
 
-pub(crate) fn set_fonts_and_track(ctx: &egui::Context, defs: FontDefinitions, marker_key: &str) {
+pub(crate) fn set_fonts_and_track(
+    ctx: &egui::Context,
+    mut defs: FontDefinitions,
+    marker_key: &str,
+) {
     let pass = ctx.cumulative_pass_nr();
     let families: Arc<HashSet<FontFamily>> = Arc::new(defs.families.keys().cloned().collect());
-    let marker = defs.font_data.get(marker_key).map(|data| {
-        (
-            pass,
-            Arc::<str>::from(marker_key),
-            Arc::as_ptr(data) as usize,
-        )
-    });
+    // Re-wrap one `FontData` in a fresh `Arc` (`FontData::clone` only clones the
+    // `Arc`-backed blob handle, never the font bytes) so `fonts_pending_apply`
+    // sees a distinct identity even when only a family fallback chain changed
+    // and no new `font_data` key was added.
+    let marker = if let Some(entry) = defs.font_data.get_mut(marker_key) {
+        let fresh = Arc::new((**entry).clone());
+        *entry = Arc::clone(&fresh);
+        Some((pass, Arc::<str>::from(marker_key), fresh))
+    } else if let Some((first_key, entry)) = defs.font_data.iter_mut().next() {
+        let fresh = Arc::new((**entry).clone());
+        *entry = Arc::clone(&fresh);
+        Some((pass, Arc::<str>::from(first_key.as_str()), fresh))
+    } else {
+        None
+    };
     #[cfg(debug_assertions)]
     crate::media::test_counts::note_font_def_clone();
     let pending = Arc::new(defs.clone());
@@ -1023,7 +1035,7 @@ pub(crate) fn set_fonts_and_track(ctx: &egui::Context, defs: FontDefinitions, ma
         if let Some(marker) = marker {
             data.insert_temp(marker_id, marker);
         } else {
-            data.remove::<(u64, Arc<str>, usize)>(marker_id);
+            data.remove::<(u64, Arc<str>, Arc<FontData>)>(marker_id);
         }
         let epoch_id = egui::Id::unique(FONT_EPOCH_ID);
         let next_epoch = data.get_temp::<u64>(epoch_id).unwrap_or(0).wrapping_add(1);

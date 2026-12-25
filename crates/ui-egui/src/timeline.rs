@@ -2785,6 +2785,11 @@ fn render_object_rows(
         } else {
             // The name stops short of the eye icon: elided with "...", full name on hover.
             let name_max_w = (eye_rect.min.x - 6.0 - text_x).max(0.0);
+            coursecraft_render::ensure_family_coverage(
+                painter.ctx(),
+                &egui::FontFamily::Proportional,
+                &display_name,
+            );
             let mut name_job = egui::text::LayoutJob::simple_singleline(
                 display_name.clone(),
                 FontId::proportional(13.0),
@@ -3793,6 +3798,11 @@ fn render_base_objects_section(
         } else {
             p.text_secondary
         };
+        coursecraft_render::ensure_family_coverage(
+            painter.ctx(),
+            &egui::FontFamily::Proportional,
+            display_name,
+        );
         let mut name_job = egui::text::LayoutJob::simple_singleline(
             display_name.clone(),
             FontId::proportional(13.0),
@@ -4042,6 +4052,11 @@ fn paint_group_row_label(
     } else {
         (max_right - text_x).max(0.0)
     };
+    coursecraft_render::ensure_family_coverage(
+        painter.ctx(),
+        &egui::FontFamily::Proportional,
+        &name,
+    );
     let mut name_job =
         egui::text::LayoutJob::simple_singleline(name, FontId::proportional(13.0), text_color);
     name_job.wrap = egui::text::TextWrapping::truncate_at_width(name_max_w);

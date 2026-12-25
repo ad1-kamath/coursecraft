@@ -291,7 +291,11 @@ fn openers(s: &mut Sheet<'_>) {
         "section-fill" => {
             let p = s.panel(S::Accent);
             s.block(&p.fill, s.page());
-            let d = if tall { w * 0.66 } else { h * 0.7 };
+            let d = if tall {
+                (w * 0.66).min(h * 0.36)
+            } else {
+                h * 0.7
+            };
             tri(s, S::Accent2, w - d, h - d, d, d, &BOTTOM_RIGHT);
             tri(
                 s,
@@ -646,7 +650,7 @@ fn features(s: &mut Sheet<'_>) {
             }
         }
         "quote" => {
-            let d = if tall { w * 0.4 } else { 232.0 };
+            let d = if tall { (w * 0.4).min(h * 0.24) } else { 232.0 };
             tri(s, S::Accent2, 0.0, 0.0, d, d, &TOP_LEFT);
             tri(s, S::Accent, w - d, h - d, d, d, &BOTTOM_RIGHT);
             tri(

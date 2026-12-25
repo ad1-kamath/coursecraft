@@ -301,6 +301,11 @@ fn render_word_chip(
     let show_label = chip.width() >= MIN_CHIP_LABEL_WIDTH && chip.min.x >= *last_label_right + 2.0;
     if show_label {
         *last_label_right = chip.max.x;
+        coursecraft_render::ensure_family_coverage(
+            ctx.bar_painter.ctx(),
+            &egui::FontFamily::Proportional,
+            label,
+        );
         let mut job = egui::text::LayoutJob::simple_singleline(
             label.to_owned(),
             FontId::proportional(11.0),
