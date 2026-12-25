@@ -125,7 +125,6 @@ fn properties_has_three_tabs_and_old_saved_course_sections_are_harmless() {
     let prefs = crate::properties::SectionPrefs {
         collapsed: vec!["course_general".to_owned(), "object_text".to_owned()],
         more_open: vec!["course_player_features".to_owned()],
-        ..Default::default()
     };
     let mut h = harness(hello(), (1280.0, 720.0));
     h.editor.ui.panels.sections = prefs;
