@@ -1029,6 +1029,7 @@ pub(crate) fn show(editor: &mut Editor, ctx: &egui::Context) {
         return;
     }
     if data(editor).is_none() {
+        close(editor, None);
         return;
     }
     let screen = ctx.content_rect();
@@ -1041,6 +1042,7 @@ pub(crate) fn show(editor: &mut Editor, ctx: &egui::Context) {
         pad * 2.0 + scroll_room + GRID_INSET * 2.0,
     );
     let Some(d) = editor.ui.design_gallery.data.as_ref() else {
+        close(editor, None);
         return;
     };
     let entries = d.entries.clone();
@@ -1280,6 +1282,7 @@ pub(crate) fn new_slide_grid(editor: &mut Editor, ui: &mut Ui, columns: usize) -
 /// Draw a design's thumbnail by itself (the Insert Slide dialog).
 pub(crate) fn paint_design(editor: &mut Editor, ui: &Ui, area: Rect, id: &str) {
     if data(editor).is_none() {
+        close(editor, None);
         return;
     }
     let layout = editor

@@ -736,6 +736,19 @@ pub(super) fn slide_paste(s: &mut Session, p: &Json) -> Result<Json> {
             }
         }
     }
+    if let Some(mid) = source.master.as_deref() {
+        let places = s.course.design_places(mid);
+        for obj in &mut source.objects {
+            if obj.place.as_deref().is_some_and(|p| {
+                !p.is_empty()
+                    && !places.iter().any(|ph| {
+                        ph.id == p && ph.placeholder.is_some_and(|k| k.matches_kind(&obj.kind))
+                    })
+            }) {
+                obj.place = None;
+            }
+        }
+    }
     let source_followed = s.course.master(&old_id).is_none()
         && s.course.slide_has_title_source(&source)
         && s.course.slide_follows_title_box(&source);

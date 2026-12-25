@@ -1042,6 +1042,8 @@ pub(super) fn course_add_font(s: &mut Session, p: &Json) -> Result<Json> {
         ));
     }
     let face = candidate;
+    // An author-registered font at `src` owns that path, even if a pack brought it earlier.
+    s.course.editor.pack_fonts.remove(&face.src);
     s.course.fonts.push(face.clone());
     keep_valid(s, was_valid)?;
     Ok(json!({ "font": face }))

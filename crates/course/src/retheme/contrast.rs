@@ -214,6 +214,9 @@ fn best_theme_ink(theme: &Theme, color: &Color, bg: Rgba) -> Option<Color> {
 struct Fix<'a> {
     old_theme: &'a Theme,
     theme: &'a Theme,
+    /// When true (`slide.set_design` / pack layout updates), unchanged author colours
+    /// that are not theme colours are left alone unless `force` is set.
+    theme_colors_only: bool,
     count: usize,
 }
 
@@ -227,7 +230,10 @@ impl Fix<'_> {
             if old_color == new_color && old_bg == Some(bg) {
                 return None;
             }
-            if old_color == new_color && old_bg.is_none() && !is_theme_color(self.theme, new.0) {
+            if old_color == new_color
+                && (self.theme_colors_only || old_bg.is_none())
+                && !is_theme_color(self.theme, new.0)
+            {
                 return None;
             }
         }
@@ -1143,6 +1149,7 @@ pub(super) fn fix(old: &Course, new: &mut Course) -> usize {
     let mut fix = Fix {
         old_theme: &old.theme,
         theme: &theme,
+        theme_colors_only: false,
         count: 0,
     };
     // Backdrops are measured on the mapped course as it stands before any text
@@ -1343,7 +1350,9 @@ fn fix_question(
         let bg_changed = old_bgs.as_deref() != Some(bgs.as_slice());
         let eligible = force_answer
             || color_changed
-            || (bg_changed && (old_bgs.is_some() || is_theme_color(fix.theme, &style.color)));
+            || (bg_changed
+                && ((!fix.theme_colors_only && old_bgs.is_some())
+                    || is_theme_color(fix.theme, &style.color)));
         if eligible && let Some(best) = best_theme_ink_multi(fix.theme, &style.color, &bgs) {
             style.color = best;
             fix.count = fix.count.saturating_add(1);
@@ -1450,6 +1459,7 @@ pub fn fix_design_contrast(
     let mut fix = Fix {
         old_theme: &before.course.theme,
         theme: &theme,
+        theme_colors_only: true,
         count: 0,
     };
     let old_masters = masters_below(&before.course, &before.slide);

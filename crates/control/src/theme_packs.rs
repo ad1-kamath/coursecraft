@@ -92,10 +92,12 @@ fn natural_size(src: &str, bytes: &[u8]) -> Option<(f32, f32)> {
     size.filter(|(w, h)| w.is_finite() && h.is_finite() && *w > 0.0 && *h > 0.0)
 }
 
-/// `{src: [width, height]}` of every picture on the course's slides that `media` holds.
+/// `{src: [width, height]}` of every picture on the course's slides (scenes and question
+/// banks) that `media` holds.
 fn picture_sizes(course: &Course, media: &[(&str, &[u8])]) -> Map<String, Json> {
     let sources: BTreeSet<&str> = course
         .slides()
+        .chain(course.banks.iter().flat_map(|b| &b.slides))
         .flat_map(|slide| &slide.objects)
         .filter_map(|object| match &object.kind {
             ObjectKind::Image { src, .. } => Some(src.as_str()),

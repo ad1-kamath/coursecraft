@@ -318,8 +318,14 @@ fn add_fonts(course: &mut Course, pack: &Course, report: &mut Report) {
     let mut have: HashSet<_> = course.fonts.iter().map(font_key).collect();
     for face in &pack.fonts {
         if have.insert(font_key(face)) {
+            let author_owns_src = course
+                .fonts
+                .iter()
+                .any(|f| f.src == face.src && !course.editor.pack_fonts.contains(&f.src));
             course.fonts.push(face.clone());
-            course.editor.pack_fonts.insert(face.src.clone());
+            if !author_owns_src {
+                course.editor.pack_fonts.insert(face.src.clone());
+            }
             report.fonts_added.push(face.family.clone());
         }
     }

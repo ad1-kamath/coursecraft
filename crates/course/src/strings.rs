@@ -125,6 +125,17 @@ trait StringSink {
     ) {
     }
 
+    /// Theme-styled text that `visit_text_runs` needs for font coverage/subsetting (e.g.
+    /// word bank sentences and distractors) without altering `course_strings`.
+    fn visit_extra_themed(
+        &mut self,
+        _location: Location,
+        _text: &str,
+        _style: Option<&crate::TextStyle>,
+        _heading: bool,
+    ) {
+    }
+
     fn emit_runs(
         &mut self,
         location: Location,
@@ -317,6 +328,16 @@ pub fn visit_text_runs(course: &Course, visit: impl FnMut(&Location, &str, &str,
             fallback_theme_body: bool,
         ) {
             self.emit_styled(&loc, text, runs, style, fallback_theme_body);
+        }
+
+        fn visit_extra_themed(
+            &mut self,
+            loc: Location,
+            text: &str,
+            style: Option<&crate::TextStyle>,
+            heading: bool,
+        ) {
+            self.emit_themed(loc, String::new, text, style, heading);
         }
     }
     walk_course(
@@ -935,6 +956,24 @@ fn walk_question<S: StringSink>(out: &mut S, slide: &str, place: &str, question:
                 at(format!("question/region/{}", region.id)),
                 || format!("{place} ▸ Hotspot region {}", index.saturating_add(1)),
                 &region.label,
+                question.answer_style.as_ref(),
+                false,
+            );
+        }
+    }
+    if !question.word_bank_text.is_empty() {
+        out.visit_extra_themed(
+            at("question/word_bank_text".to_owned()),
+            &question.word_bank_text,
+            question.answer_style.as_ref(),
+            false,
+        );
+    }
+    for (index, word) in question.word_bank_distractors.iter().enumerate() {
+        if !word.is_empty() {
+            out.visit_extra_themed(
+                at(format!("question/word_bank_distractor/{index}")),
+                word,
                 question.answer_style.as_ref(),
                 false,
             );

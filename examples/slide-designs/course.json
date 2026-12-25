@@ -1284,7 +1284,7 @@
       "background": "#FFFFFF",
       "objects": [
         {
-          "id": "pe3dc762a-base-1",
+          "id": "base-1",
           "name": "Rule",
           "kind": {
             "type": "shape",
@@ -1305,7 +1305,7 @@
           "locked": true
         },
         {
-          "id": "pe3dc762a-base-2",
+          "id": "base-2",
           "name": "Rule",
           "kind": {
             "type": "shape",
@@ -1326,7 +1326,7 @@
           "locked": true
         },
         {
-          "id": "pe3dc762a-base-3",
+          "id": "base-3",
           "name": "Rule",
           "kind": {
             "type": "shape",
@@ -1347,7 +1347,7 @@
           "locked": true
         },
         {
-          "id": "pe3dc762a-base-4",
+          "id": "base-4",
           "name": "Rule",
           "kind": {
             "type": "shape",
@@ -1438,7 +1438,7 @@
           "placeholder": "content"
         }
       ],
-      "pack": "builtin-harbour|master|96022eb3-32be-8b05-bb0e-92fe4b054d3f"
+      "pack": "builtin-harbour|master|8d45da11-8676-8f81-abca-e3d0b9d9cc73"
     },
     {
       "id": "design-cover-block",
@@ -7540,6 +7540,16 @@
       "design-text-panel",
       "design-two-columns",
       "slide1"
+    ],
+    "pack_fonts": [
+      "fonts/lato/bold-italic.ttf",
+      "fonts/lato/bold.ttf",
+      "fonts/lato/italic.ttf",
+      "fonts/lato/regular.ttf",
+      "fonts/raleway/bold-italic.ttf",
+      "fonts/raleway/bold.ttf",
+      "fonts/raleway/italic.ttf",
+      "fonts/raleway/regular.ttf"
     ]
   }
 }

@@ -3722,12 +3722,12 @@ fn author_face_chars(
             }
         }
     }
+    drop(push_text);
     let mut texts = Vec::new();
     collect_marker_and_variable_text(course, &mut texts);
     for text in course.strings.values().chain(&texts) {
-        push_text(text);
+        seen.extend(text.chars().filter(|ch| !ch.is_control()));
     }
-    drop(push_text);
     if missing_caption {
         unbounded = true;
     }
@@ -3760,9 +3760,32 @@ fn author_face_chars(
                     QuestionKind::FillIn | QuestionKind::ShortAnswer | QuestionKind::Essay => {
                         unbounded = true;
                     }
-                    QuestionKind::Numeric => seen.extend("-0123456789.,+eE ".chars()),
+                    QuestionKind::Numeric => {
+                        seen.extend("-0123456789.,+eE ".chars());
+                        seen.extend(course.chrome_string("fillInPlaceholder").chars());
+                    }
                     QuestionKind::Sequence => seen.extend("0123456789.".chars()),
+                    QuestionKind::Matching => seen.extend("Choose…".chars()),
+                    QuestionKind::WordBank => {
+                        seen.insert('_');
+                    }
                     _ => {}
+                }
+            }
+            if is_target(theme_body)
+                && matches!(
+                    q.kind,
+                    QuestionKind::FillIn
+                        | QuestionKind::Numeric
+                        | QuestionKind::Matching
+                        | QuestionKind::WordBank
+                )
+            {
+                seen.extend(course.chrome_string("correctAnswer").chars());
+                if q.kind == QuestionKind::Numeric {
+                    for ans in &q.numeric_answers {
+                        seen.extend(ans.shown().chars());
+                    }
                 }
             }
         }

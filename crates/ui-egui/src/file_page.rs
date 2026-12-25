@@ -71,6 +71,9 @@ enum Pick {
 /// Open the page (the File tab).
 pub fn open(editor: &mut Editor) {
     editor.flush_pending_edits();
+    crate::design_gallery::close(editor, None);
+    editor.ui.insert_slide_dialog.open = false;
+    editor.ui.command_search.close();
     editor.ui.file_page.open = true;
 }
 

@@ -673,6 +673,27 @@ fn decode_css_escapes(raw: &str) -> String {
     out
 }
 
+/// Whether `text` starts a CSS identifier at byte index `pos` (not continuing a longer
+/// identifier such as `hero-image(` or `curl(`).
+fn is_css_ident_start(text: &str, pos: usize) -> bool {
+    text.as_bytes()
+        .get(..pos)
+        .and_then(|before| before.last())
+        .is_none_or(|b| !b.is_ascii_alphanumeric() && *b != b'_' && *b != b'-')
+}
+
+fn contains_css_call(text: &str, function: &str) -> bool {
+    let mut offset = 0;
+    while let Some(rel) = text.get(offset..).and_then(|s| s.find(function)) {
+        let pos = offset.saturating_add(rel);
+        if is_css_ident_start(text, pos) {
+            return true;
+        }
+        offset = pos.saturating_add(function.len());
+    }
+    false
+}
+
 /// Refuse anything in `raw`, read as CSS, that would load something: only a plain
 /// `#fragment` or an allowed embedded picture or font may be named.
 fn check_css_fetches(raw: &str, problems: &mut BTreeSet<&'static str>) {
@@ -688,15 +709,20 @@ fn check_css_fetches(raw: &str, problems: &mut BTreeSet<&'static str>) {
         }
         if ["image-set(", "image(", "src(", "cross-fade("]
             .iter()
-            .any(|function| lower.contains(function))
+            .any(|function| contains_css_call(&lower, function))
         {
             problems.insert("SVG cannot reference external URLs");
         }
-        let mut rest = lower.as_str();
-        while let Some(pos) = rest.find("url(") {
-            let after = &rest[pos + 4..];
-            check_svg_url(extract_css_url_arg(after), problems);
-            rest = after;
+        let mut offset = 0;
+        while let Some(rel) = lower.get(offset..).and_then(|s| s.find("url(")) {
+            let pos = offset.saturating_add(rel);
+            let after_pos = pos.saturating_add(4);
+            if is_css_ident_start(&lower, pos)
+                && let Some(after) = lower.get(after_pos..)
+            {
+                check_svg_url(extract_css_url_arg(after), problems);
+            }
+            offset = after_pos;
         }
     }
 }

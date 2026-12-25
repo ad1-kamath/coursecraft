@@ -7,10 +7,12 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use coursecraft_course::{
     Course, FillStyle, NextRequirement, Object, ObjectKind, PackColors, PackDescription,
     SCHEMA_VERSION, Slide, SlideCursor, SlidePlayerOverrides, StateExtraKind, Theme,
-    builtin_variable_kind, theme_pack_course_issues, theme_pack_media_keys, used_font_weights,
+    builtin_variable_kind, referenced_media_keys, theme_pack_course_issues, theme_pack_media_keys,
+    transcript_sidecar_src, used_font_weights,
 };
 use coursecraft_format::{
-    ThemePack, is_bundled_font, is_safe_pack_svg_entry, is_safe_relative_path,
+    ThemePack, is_bundled_font, is_safe_pack_media_name, is_safe_pack_svg_entry,
+    is_safe_relative_path, pack_media_key,
 };
 use serde_json::Value as Json;
 
@@ -569,6 +571,375 @@ fn filter_styles_and_fonts(out: &mut Course, pool: &MediaPool<'_>, left_out: &mu
     });
 }
 
+fn licence_of(name: &str) -> Option<String> {
+    let mut parts = name.split('/');
+    match (parts.next(), parts.next(), parts.next(), parts.next()) {
+        (Some("fonts"), Some(dir), Some(file), None)
+            if !dir.trim().is_empty() && !file.is_empty() && dir != "." && dir != ".." =>
+        {
+            Some(format!("fonts/{dir}/OFL.txt"))
+        }
+        _ => None,
+    }
+}
+
+fn sanitize_segment(segment: &str, fallback: &str) -> String {
+    let clean: String = segment
+        .chars()
+        .filter(|c| *c != '/' && is_safe_pack_media_name(&format!("a{c}a")))
+        .collect();
+    if clean.is_empty() || clean == "." || clean == ".." || clean.trim().is_empty() {
+        return fallback.to_owned();
+    }
+    if clean.starts_with('.') && !segment.starts_with('.') {
+        return format!("{fallback}{clean}");
+    }
+    clean
+}
+
+fn sanitize_pack_media_name(name: &str) -> String {
+    let raw_segments: Vec<&str> = name.split('/').collect();
+    let last = raw_segments.len().saturating_sub(1);
+    let cleaned: Vec<String> = raw_segments
+        .into_iter()
+        .enumerate()
+        .map(|(i, seg)| sanitize_segment(seg, if i == last { "media" } else { "dir" }))
+        .collect();
+    let joined = cleaned.join("/");
+    if is_safe_pack_media_name(&joined) {
+        joined
+    } else {
+        "media".to_owned()
+    }
+}
+
+fn numbered_leaf(name: &str, n: u64) -> String {
+    let slash = name.rfind('/').map_or(0, |i| i.saturating_add(1));
+    match name.rfind('.').filter(|i| *i > slash) {
+        Some(dot) => {
+            let (stem, ext) = name.split_at(dot);
+            format!("{stem}-{n}{ext}")
+        }
+        None => format!("{name}-{n}"),
+    }
+}
+
+fn numbered_font_dir(name: &str, n: u64) -> Option<String> {
+    let mut parts = name.split('/');
+    match (parts.next(), parts.next(), parts.next(), parts.next()) {
+        (Some("fonts"), Some(dir), Some(file), None) => Some(format!("fonts/{dir}-{n}/{file}")),
+        _ => None,
+    }
+}
+
+fn is_slot_free(cand: &str, used_files: &HashSet<String>, used_dirs: &HashSet<String>) -> bool {
+    if !is_safe_pack_media_name(cand) {
+        return false;
+    }
+    let key = pack_media_key(cand);
+    !used_files.contains(&key)
+        && !used_dirs.contains(&key)
+        && !key
+            .match_indices('/')
+            .any(|(at, _)| used_files.contains(&key[..at]))
+}
+
+fn reserve_slot(name: &str, used_files: &mut HashSet<String>, used_dirs: &mut HashSet<String>) {
+    let key = pack_media_key(name);
+    for (at, _) in key.match_indices('/') {
+        used_dirs.insert(key[..at].to_owned());
+    }
+    used_files.insert(key);
+}
+
+fn resolve_free_dirs(base: &str, used_files: &HashSet<String>) -> String {
+    let mut segments: Vec<String> = base.split('/').map(str::to_owned).collect();
+    if segments.len() <= 1 {
+        return base.to_owned();
+    }
+    let mut prefix = String::new();
+    for i in 0..segments.len() - 1 {
+        let orig = segments[i].clone();
+        let chosen = std::iter::once(orig.clone())
+            .chain((2u64..).map(|n| format!("{orig}-{n}")))
+            .find(|seg| {
+                let candidate = if prefix.is_empty() {
+                    seg.clone()
+                } else {
+                    format!("{prefix}/{seg}")
+                };
+                !used_files.contains(&pack_media_key(&candidate))
+            })
+            .unwrap_or(orig);
+        segments[i] = chosen;
+        if !prefix.is_empty() {
+            prefix.push('/');
+        }
+        prefix.push_str(&segments[i]);
+    }
+    segments.join("/")
+}
+
+fn can_place_with_companions(
+    cand: &str,
+    has_sidecar: bool,
+    licence: Option<&[u8]>,
+    used_files: &HashSet<String>,
+    used_dirs: &HashSet<String>,
+    emitted_licences: &HashMap<String, &[u8]>,
+) -> bool {
+    if !is_slot_free(cand, used_files, used_dirs) {
+        return false;
+    }
+    let mut sim_files = used_files.clone();
+    let mut sim_dirs = used_dirs.clone();
+    reserve_slot(cand, &mut sim_files, &mut sim_dirs);
+    if has_sidecar {
+        let Some(sc) = transcript_sidecar_src(cand) else {
+            return false;
+        };
+        if !is_slot_free(&sc, &sim_files, &sim_dirs) {
+            return false;
+        }
+        reserve_slot(&sc, &mut sim_files, &mut sim_dirs);
+    }
+    if let Some(lic_bytes) = licence
+        && let Some(lic) = licence_of(cand)
+    {
+        let lic_key = pack_media_key(&lic);
+        if emitted_licences.get(&lic_key) != Some(&lic_bytes)
+            && !is_slot_free(&lic, &sim_files, &sim_dirs)
+        {
+            return false;
+        }
+    }
+    true
+}
+
+fn rewrite_src(slot: &mut String, renames: &HashMap<String, String>) {
+    if let Some(new) = renames
+        .get(slot.as_str())
+        .or_else(|| renames.get(slot.trim()))
+    {
+        slot.clone_from(new);
+    }
+}
+
+fn rewrite_fill(fill_style: &mut Option<FillStyle>, renames: &HashMap<String, String>) {
+    if let Some(FillStyle::Picture { src, .. }) = fill_style.as_mut() {
+        rewrite_src(src, renames);
+    }
+}
+
+fn rewrite_object_media(obj: &mut Object, renames: &HashMap<String, String>) {
+    match &mut obj.kind {
+        ObjectKind::Image { src, .. } | ObjectKind::Lottie { src, .. } => {
+            rewrite_src(src, renames);
+        }
+        ObjectKind::Audio { src, captions, .. } => {
+            rewrite_src(src, renames);
+            if let Some(cap) = captions.as_mut() {
+                rewrite_src(cap, renames);
+            }
+        }
+        ObjectKind::Video {
+            src,
+            captions,
+            poster,
+            ..
+        } => {
+            rewrite_src(src, renames);
+            if let Some(cap) = captions.as_mut() {
+                rewrite_src(cap, renames);
+            }
+            if let Some(pos) = poster.as_mut() {
+                rewrite_src(pos, renames);
+            }
+        }
+        ObjectKind::Shape { fill_style, .. } | ObjectKind::Button { fill_style, .. } => {
+            rewrite_fill(fill_style, renames);
+        }
+        ObjectKind::Path { path } => {
+            rewrite_fill(&mut path.fill_style, renames);
+        }
+        _ => {}
+    }
+    for state in &mut obj.states {
+        if let Some(src) = state.src.as_mut() {
+            rewrite_src(src, renames);
+        }
+        rewrite_fill(&mut state.fill_style, renames);
+        for extra in &mut state.extras {
+            match &mut extra.kind {
+                StateExtraKind::Image { src, .. } => rewrite_src(src, renames),
+                StateExtraKind::Shape { fill_style, .. } => rewrite_fill(fill_style, renames),
+                StateExtraKind::Path { path } => rewrite_fill(&mut path.fill_style, renames),
+                StateExtraKind::Text { .. } => {}
+            }
+        }
+    }
+}
+
+fn rewrite_course_media(course: &mut Course, renames: &HashMap<String, String>) {
+    if renames.is_empty() {
+        return;
+    }
+    for font in &mut course.fonts {
+        rewrite_src(&mut font.src, renames);
+    }
+    for slide in course.masters.iter_mut().chain(&mut course.templates) {
+        rewrite_fill(&mut slide.background_fill, renames);
+        if let Some(SlideCursor::Picture { src, .. }) = slide.cursor.as_mut() {
+            rewrite_src(src, renames);
+        }
+        if let Some(question) = &mut slide.question {
+            for choice in &mut question.choices {
+                if let Some(picture) = &mut choice.picture {
+                    rewrite_src(&mut picture.src, renames);
+                }
+            }
+        }
+        for obj in &mut slide.objects {
+            rewrite_object_media(obj, renames);
+        }
+        for layer in &mut slide.layers {
+            for obj in &mut layer.objects {
+                rewrite_object_media(obj, renames);
+            }
+        }
+    }
+}
+
+fn pack_used_media<'a>(
+    out: &mut Course,
+    raw_media: &[(&'a str, &'a [u8])],
+    pool: &MediaPool<'a>,
+) -> (Vec<(String, Vec<u8>)>, usize) {
+    let (primary_keys, _) = referenced_media_keys(out);
+    let all_used_keys = theme_pack_media_keys(out);
+
+    let mut seen_exact: HashSet<&'a str> = HashSet::new();
+    let mut unique_safe: Vec<(&'a str, &'a [u8])> = Vec::new();
+    for &(name, bytes) in raw_media {
+        if pool.unsafe_keys.contains(name) || !seen_exact.insert(name) {
+            continue;
+        }
+        unique_safe.push((name, bytes));
+    }
+
+    let mut unused = 0usize;
+    let mut primary: Vec<(&'a str, &'a [u8])> = Vec::new();
+    for &(name, bytes) in &unique_safe {
+        if !all_used_keys.contains(name) {
+            unused = unused.saturating_add(1);
+        } else if primary_keys.contains(name) {
+            primary.push((name, bytes));
+        }
+    }
+
+    // Place already-safe names and deeper (folder-bearing) paths first so clean files
+    // keep their names and files inside folders do not lose their folder to a bare file.
+    primary.sort_by_key(|(name, _)| {
+        (
+            !is_safe_pack_media_name(name),
+            std::cmp::Reverse(name.matches('/').count()),
+        )
+    });
+
+    let mut used_files: HashSet<String> = HashSet::new();
+    let mut used_dirs: HashSet<String> = HashSet::new();
+    let mut emitted_licences: HashMap<String, &'a [u8]> = HashMap::new();
+    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut renames: HashMap<String, String> = HashMap::new();
+
+    for (name, bytes) in primary {
+        let sidecar =
+            transcript_sidecar_src(name).and_then(|key| pool.safe.get(key.as_str()).copied());
+        let licence = licence_of(name).and_then(|key| pool.safe.get(key.as_str()).copied());
+
+        let dest = if can_place_with_companions(
+            name,
+            sidecar.is_some(),
+            licence,
+            &used_files,
+            &used_dirs,
+            &emitted_licences,
+        ) {
+            name.to_owned()
+        } else {
+            let base = resolve_free_dirs(&sanitize_pack_media_name(name), &used_files);
+            if can_place_with_companions(
+                &base,
+                sidecar.is_some(),
+                licence,
+                &used_files,
+                &used_dirs,
+                &emitted_licences,
+            ) {
+                base
+            } else {
+                let mut found = None;
+                for n in 2u64.. {
+                    let leaf = numbered_leaf(&base, n);
+                    if can_place_with_companions(
+                        &leaf,
+                        sidecar.is_some(),
+                        licence,
+                        &used_files,
+                        &used_dirs,
+                        &emitted_licences,
+                    ) {
+                        found = Some(leaf);
+                        break;
+                    }
+                    if licence.is_some()
+                        && let Some(dir_cand) = numbered_font_dir(&base, n)
+                        && can_place_with_companions(
+                            &dir_cand,
+                            sidecar.is_some(),
+                            licence,
+                            &used_files,
+                            &used_dirs,
+                            &emitted_licences,
+                        )
+                    {
+                        found = Some(dir_cand);
+                        break;
+                    }
+                }
+                found.unwrap_or(base)
+            }
+        };
+
+        if dest != name {
+            renames.insert(name.to_owned(), dest.clone());
+        }
+        reserve_slot(&dest, &mut used_files, &mut used_dirs);
+        files.push((dest.clone(), bytes.to_vec()));
+
+        if let Some(sc_bytes) = sidecar
+            && let Some(sc_dest) = transcript_sidecar_src(&dest)
+        {
+            reserve_slot(&sc_dest, &mut used_files, &mut used_dirs);
+            files.push((sc_dest, sc_bytes.to_vec()));
+        }
+        if let Some(lic_bytes) = licence
+            && let Some(lic_dest) = licence_of(&dest)
+        {
+            let lic_key = pack_media_key(&lic_dest);
+            if let std::collections::hash_map::Entry::Vacant(slot) = emitted_licences.entry(lic_key)
+            {
+                slot.insert(lic_bytes);
+                reserve_slot(&lic_dest, &mut used_files, &mut used_dirs);
+                files.push((lic_dest, lic_bytes.to_vec()));
+            }
+        }
+    }
+
+    rewrite_course_media(out, &renames);
+    (files, unused)
+}
+
 /// The pack that holds the chosen parts of `course`'s look. `media` is the course's files.
 ///
 /// # Errors
@@ -581,15 +952,12 @@ pub fn build_theme_pack<'a>(
     let raw_media: Vec<(&'a str, &'a [u8])> = media.into_iter().collect();
     let mut safe = HashMap::new();
     let mut unsafe_keys = HashSet::new();
-    let mut seen_lower = HashSet::new();
     for &(name, bytes) in &raw_media {
-        if !is_safe_relative_path(name)
-            || !seen_lower.insert(name.to_ascii_lowercase())
-            || !is_safe_pack_svg_entry(name, bytes)
-        {
+        if !is_safe_relative_path(name) || !is_safe_pack_svg_entry(name, bytes) {
             unsafe_keys.insert(name);
-        } else {
-            safe.insert(name, bytes);
+            safe.remove(name);
+        } else if !unsafe_keys.contains(name) {
+            safe.entry(name).or_insert(bytes);
         }
     }
     let pool = MediaPool { safe, unsafe_keys };
@@ -691,19 +1059,7 @@ pub fn build_theme_pack<'a>(
     make_self_contained(&mut out, &safe_names, &mut left_out);
     filter_styles_and_fonts(&mut out, &pool, &mut left_out);
 
-    let keys = theme_pack_media_keys(&out);
-    let mut files = Vec::new();
-    let mut unused = 0usize;
-    for (name, bytes) in raw_media {
-        if pool.unsafe_keys.contains(name) {
-            continue;
-        }
-        if keys.contains(name) {
-            files.push((name.to_owned(), bytes.to_vec()));
-        } else {
-            unused = unused.saturating_add(1);
-        }
-    }
+    let (files, unused) = pack_used_media(&mut out, &raw_media, &pool);
     if unused > 0 {
         left_out.push(LeftOut::UnusedFiles(unused));
     }

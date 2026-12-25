@@ -745,7 +745,10 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
 /// If `oid` on `sid` names a `place` whose placeholder no longer matches `oid`'s current
 /// `ObjectKind`, clear `place` (and `title_from_slide` if the slide lost its title source).
 fn clear_incompatible_place(course: &mut coursecraft_course::Course, sid: &str, oid: &str) {
-    let incompatible = course.play_slide(sid).is_some_and(|slide| {
+    if course.master(sid).is_some() {
+        return;
+    }
+    let incompatible = course.slide(sid).is_some_and(|slide| {
         let Some(obj) = slide.objects.iter().find(|o| o.id == oid) else {
             return false;
         };
@@ -766,7 +769,7 @@ fn clear_incompatible_place(course: &mut coursecraft_course::Course, sid: &str, 
         })
     });
     if incompatible
-        && let Some(slide) = course.play_slide_mut(sid)
+        && let Some(slide) = course.slide_mut(sid)
         && let Some(obj) = slide.objects.iter_mut().find(|o| o.id == oid)
     {
         obj.place = None;

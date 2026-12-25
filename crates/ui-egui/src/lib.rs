@@ -5921,6 +5921,13 @@ impl Editor {
                 });
         }
         if self.ui.show_welcome {
+            // Editor-only overlays are not drawn on the welcome screen, so close them
+            // before they can keep `modal_dialog_open` or `escape_window` stuck.
+            if self.ui.design_gallery.open {
+                design_gallery::close(self, None);
+            }
+            self.ui.insert_slide_dialog.open = false;
+            self.ui.command_search.close();
             theme_packs::show(self, ui.ctx(), &mut requests);
             shortcuts::show_shortcuts_dialog(self, ui.ctx());
             report::show_report_windows(self, ui.ctx(), &mut requests);
@@ -5951,9 +5958,15 @@ impl Editor {
 
         // The File page covers the window until an action or Esc closes it.
         if self.ui.ribbon.visible && self.ui.file_page.open {
+            if self.ui.design_gallery.open {
+                design_gallery::close(self, None);
+            }
+            self.ui.insert_slide_dialog.open = false;
+            self.ui.command_search.close();
             egui::CentralPanel::default()
                 .frame(egui::Frame::NONE.fill(p.app))
                 .show(ui, |ui| file_page::show(self, ui, &mut requests));
+            theme_packs::show(self, ui.ctx(), &mut requests);
             self.ui.states.clear_stale_hovered_state_preview(ui.ctx());
             requests.append(&mut self.pending_requests);
             return requests;

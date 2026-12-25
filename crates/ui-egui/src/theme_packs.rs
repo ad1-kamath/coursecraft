@@ -720,6 +720,7 @@ fn request_params(editor: &mut Editor, dialog: &PackDialog) -> Result<(Json, Fil
         .session
         .course
         .slides()
+        .chain(editor.session.course.banks.iter().flat_map(|b| &b.slides))
         .flat_map(|slide| &slide.objects)
         .filter_map(|object| match &object.kind {
             ObjectKind::Image { src, .. } => Some(src.clone()),
@@ -2024,7 +2025,6 @@ fn show_manager(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec<Edi
         state.confirm_delete = None;
         state.manager_pictures.clear();
     }
-    show_delete_confirm(editor, ctx, requests);
 }
 
 fn manager_row(
@@ -2263,6 +2263,7 @@ fn show_delete_confirm(
 /// Every theme pack window.
 pub(crate) fn show(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec<EditorRequest>) {
     show_manager(editor, ctx, requests);
+    show_delete_confirm(editor, ctx, requests);
     show_save_dialog(editor, ctx, requests);
     show_pack_dialog(editor, ctx, requests);
     show_error(editor, ctx);

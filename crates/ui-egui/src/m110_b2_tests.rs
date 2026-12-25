@@ -747,3 +747,231 @@ fn m110_b2_an_arriving_pack_takes_over_from_insert_slide() {
     assert!(!h.editor.ui.insert_slide_dialog.open);
     assert!(h.editor.ui.theme_packs.error.is_none());
 }
+
+#[test]
+fn m110_r7_orphaned_delete_confirm_does_not_lock_keyboard() {
+    let mut h = harness(course_with_objects(), (1280.0, 720.0));
+    let loaded = sample_pack(&mut h, "Harbour");
+    h.editor
+        .set_theme_pack_library(vec![pack_entry("harbour.cctheme", &loaded)]);
+    h.editor.ui.theme_packs.manager_open = false;
+    h.editor.ui.theme_packs.confirm_delete = Some("harbour.cctheme".to_owned());
+    settle(&mut h);
+    assert!(h.editor.modal_dialog_open());
+
+    // Escape reaches the delete confirmation even when manager_open is false.
+    key_esc(&mut h);
+    assert!(h.editor.ui.theme_packs.confirm_delete.is_none());
+    assert!(!h.editor.modal_dialog_open());
+
+    // Delete shortcut works again on the canvas.
+    h.editor.selection.slide = "slide1".into();
+    h.editor.selection.set_many(["head".to_owned()]);
+    settle(&mut h);
+    let before = h
+        .editor
+        .session
+        .course
+        .play_slide("slide1")
+        .unwrap()
+        .objects
+        .len();
+    press(&mut h, Key::Delete, Modifiers::NONE);
+    let after = h
+        .editor
+        .session
+        .course
+        .play_slide("slide1")
+        .unwrap()
+        .objects
+        .len();
+    assert_eq!(
+        after,
+        before - 1,
+        "Delete must work once confirm_delete closes"
+    );
+}
+
+#[test]
+fn m110_r7_undrawable_design_gallery_closes_instead_of_locking_keyboard() {
+    let mut h = harness(course_with_objects(), (1280.0, 720.0));
+    design_gallery::open(&mut h.editor, None);
+    assert!(h.editor.ui.design_gallery.open);
+    // Point selection at a missing slide so `design_gallery::data` returns None.
+    h.editor.selection.slide = "no-such-slide".into();
+    settle(&mut h);
+    assert!(
+        !h.editor.ui.design_gallery.open,
+        "undrawable design gallery must close itself"
+    );
+    assert!(!h.editor.modal_dialog_open());
+}
+
+#[test]
+fn m110_r7_file_page_welcome_and_close_project_never_lock_keyboard() {
+    // 1. Opening File page closes design gallery / insert slide / command search so Esc returns.
+    let mut h = harness(course_with_objects(), (1280.0, 720.0));
+    design_gallery::open(&mut h.editor, None);
+    h.editor.ui.insert_slide_dialog.open = true;
+    h.editor.ui.command_search.open_fresh();
+    settle(&mut h);
+    crate::file_page::open(&mut h.editor);
+    settle(&mut h);
+    assert!(!h.editor.ui.design_gallery.open);
+    assert!(!h.editor.ui.insert_slide_dialog.open);
+    assert!(!h.editor.ui.command_search.open);
+    assert!(!h.editor.modal_dialog_open());
+
+    // Escape leaves File page back to the editor.
+    key_esc(&mut h);
+    assert!(!h.editor.ui.file_page.open);
+
+    // 2. Theme pack manager opened over File page is still drawn and Escape closes it.
+    crate::file_page::open(&mut h.editor);
+    h.editor.ui.theme_packs.manager_open = true;
+    settle(&mut h);
+    assert!(h.editor.modal_dialog_open());
+    key_esc(&mut h);
+    assert!(!h.editor.ui.theme_packs.manager_open);
+    assert!(!h.editor.modal_dialog_open());
+    key_esc(&mut h);
+    assert!(!h.editor.ui.file_page.open);
+
+    // 3. Entering Welcome screen directly closes editor-only overlays instead of locking Esc.
+    design_gallery::open(&mut h.editor, None);
+    h.editor.ui.insert_slide_dialog.open = true;
+    h.editor.ui.show_welcome = true;
+    settle(&mut h);
+    assert!(!h.editor.ui.design_gallery.open);
+    assert!(!h.editor.ui.insert_slide_dialog.open);
+    assert!(!h.editor.modal_dialog_open());
+
+    // 4. close_project + replace_course leaves keyboard unlocked.
+    theme_packs::open_save(&mut h.editor);
+    settle(&mut h);
+    assert!(h.editor.modal_dialog_open());
+    h.editor.close_project(Session::new_course("Blank").course);
+    settle(&mut h);
+    assert!(!h.editor.modal_dialog_open());
+    h.editor.replace_course(course_with_objects());
+    settle(&mut h);
+    assert!(!h.editor.modal_dialog_open());
+}
+
+#[test]
+fn m110_r7_shortcuts_work_again_after_every_pack_window_closes() {
+    for case in ["pack", "save", "manager", "delete", "error"] {
+        let mut h = harness(course_with_objects(), (1280.0, 720.0));
+        let loaded = sample_pack(&mut h, "Harbour");
+        h.editor
+            .set_theme_pack_library(vec![pack_entry("harbour.cctheme", &loaded)]);
+        h.editor.selection.slide = "slide1".into();
+        h.editor.selection.set_many(["head".to_owned()]);
+        settle(&mut h);
+
+        match case {
+            "pack" => h.editor.open_theme_pack(Ok(loaded), true),
+            "save" => theme_packs::open_save(&mut h.editor),
+            "manager" => h.editor.ui.theme_packs.manager_open = true,
+            "delete" => {
+                h.editor.ui.theme_packs.manager_open = true;
+                h.editor.ui.theme_packs.confirm_delete = Some("harbour.cctheme".into());
+            }
+            "error" => h.editor.open_theme_pack(Err("Damaged pack".into()), true),
+            other => panic!("unknown {other}"),
+        }
+        settle(&mut h);
+        // Close with Escape (twice for delete-over-manager).
+        key_esc(&mut h);
+        if case == "delete" {
+            key_esc(&mut h);
+        }
+        assert!(
+            !h.editor.modal_dialog_open(),
+            "{case}: modal still open after Esc"
+        );
+        if let Some(id) = h.ctx.memory(|m| m.focused()) {
+            h.ctx.memory_mut(|m| m.surrender_focus(id));
+        }
+        settle(&mut h);
+
+        let before = h
+            .editor
+            .session
+            .course
+            .play_slide("slide1")
+            .unwrap()
+            .objects
+            .len();
+        press(&mut h, Key::Delete, Modifiers::NONE);
+        assert_eq!(
+            h.editor
+                .session
+                .course
+                .play_slide("slide1")
+                .unwrap()
+                .objects
+                .len(),
+            before - 1,
+            "{case}: Delete did not work after closing"
+        );
+        press(&mut h, Key::Z, Modifiers::COMMAND);
+        assert_eq!(
+            h.editor
+                .session
+                .course
+                .play_slide("slide1")
+                .unwrap()
+                .objects
+                .len(),
+            before,
+            "{case}: Undo did not work after closing"
+        );
+    }
+}
+
+#[test]
+fn m110_r7_text_fields_in_save_pack_dialog_take_delete_and_undo() {
+    let mut h = harness(course_with_objects(), (1280.0, 720.0));
+    h.editor.selection.slide = "slide1".into();
+    h.editor.selection.set_many(["head".to_owned()]);
+    h.editor.run(
+        "object.set_opacity",
+        json!({ "slide": "slide1", "object": "head", "opacity": 0.6 }),
+    );
+    let course_before = json_of(&h);
+    let undo_before = h.editor.session.undo_names().len();
+
+    theme_packs::open_save(&mut h.editor);
+    settle(&mut h);
+
+    // Click inside the Name text field (starts with "Hunt Course"), select all and type "MyPack".
+    let name_pos = h
+        .find_text_last("Hunt Course")
+        .expect("Name field text visible");
+    h.click_at(name_pos);
+    settle(&mut h);
+    press(&mut h, Key::A, Modifiers::COMMAND);
+    h.frame(vec![Event::Text("MyPack".to_owned())]);
+    h.idle_frame();
+    assert!(
+        h.find_text_last("MyPack").is_some(),
+        "Name field must receive typed text"
+    );
+    // Move left once so Delete removes 'k' -> "MyPac", then Cmd+Z undoes back to "MyPack".
+    press(&mut h, Key::ArrowLeft, Modifiers::NONE);
+    press(&mut h, Key::Delete, Modifiers::NONE);
+    assert!(
+        h.find_text_last("MyPac").is_some() && h.find_text_last("MyPack").is_none(),
+        "Name field must take Delete"
+    );
+    press(&mut h, Key::Z, Modifiers::COMMAND);
+    assert!(
+        h.find_text_last("MyPack").is_some() || h.find_text_last("Hunt Course").is_some(),
+        "Name field must take Undo"
+    );
+
+    // Course behind the dialog must be completely untouched (no object deleted, no course undo).
+    assert_eq!(json_of(&h), course_before);
+    assert_eq!(h.editor.session.undo_names().len(), undo_before);
+}
