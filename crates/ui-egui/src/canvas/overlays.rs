@@ -1464,14 +1464,10 @@ pub(super) fn show_edit_state_banner(editor: &mut Editor, ui: &mut Ui) {
 
     let mut do_reset = false;
     let mut do_done = false;
-    let display_state = if session.is_normal() {
-        tl!("Normal")
-    } else {
-        session.state_name.as_str()
-    };
+    let display_state = crate::states::state_label(&session.state_name);
     let banner_title = craft_i18n::fmt(
         tl!("Editing state \u{201c}{state}\u{201d} of {object}"),
-        &[("state", display_state), ("object", &object_label)],
+        &[("state", &display_state), ("object", &object_label)],
     );
     let show_title = |ui: &mut Ui| {
         ui.label(
