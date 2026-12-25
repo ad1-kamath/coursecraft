@@ -599,6 +599,9 @@ pub fn show_status_bar(
     });
 
     // Validation issues popup window
+    if !editor.ui.show_validation_window {
+        editor.ui.check_shown = false;
+    }
     if editor.ui.show_validation_window {
         if editor.ui.audit_dirty {
             editor.refresh_audit_now();
@@ -615,6 +618,17 @@ pub fn show_status_bar(
             .any(|finding| finding.check == "alt-text");
         let mut open = editor.ui.show_validation_window;
         let mut close = false;
+        if !editor.ui.check_shown {
+            editor.ui.check_shown = true;
+            // Open on the category that has something to say.
+            let problems = !editor.ui.validation_issues.is_empty();
+            let findings = !editor.ui.audit_findings.is_empty();
+            editor.ui.check_tab = match editor.ui.check_tab {
+                CheckTab::Problems if !problems && findings => CheckTab::Accessibility,
+                CheckTab::Accessibility if !findings && problems => CheckTab::Problems,
+                tab => tab,
+            };
+        }
         Dialog::new("Check course")
             .open(&mut open)
             .width(crate::dialog::DIALOG_LARGE)

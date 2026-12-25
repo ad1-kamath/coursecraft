@@ -521,8 +521,8 @@ fn t12_8_pptx_import_report_single_scroll_and_pinned_dismiss_footer() {
     );
 
     let dismiss_pos = h
-        .find_text("Dismiss")
-        .expect("Dismiss button must be visible without scrolling");
+        .find_text("Close")
+        .expect("Close button must be visible without scrolling");
     assert!(
         h.screen_rect.contains(dismiss_pos),
         "Dismiss button {dismiss_pos:?} must be on screen"

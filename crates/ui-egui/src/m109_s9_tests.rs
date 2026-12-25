@@ -724,8 +724,8 @@ fn m109_s9_captions_removed_row_remove_button_stays_inside_dialog() {
         .bounds
         .min
         .y;
-    let dialog_min_x = (2400.0 - 700.0) * 0.5;
-    let dialog_max_x = (2400.0 + 700.0) * 0.5;
+    let dialog_min_x = (2400.0 - crate::dialog::DIALOG_LARGE) * 0.5;
+    let dialog_max_x = (2400.0 + crate::dialog::DIALOG_LARGE) * 0.5;
     assert!(
         h.find_text("Removed part").is_some(),
         "removed row displays 'Removed part'"

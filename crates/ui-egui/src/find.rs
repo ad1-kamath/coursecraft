@@ -100,6 +100,7 @@ pub fn show_find_window(editor: &mut Editor, ctx: &egui::Context) {
         .id(window_id)
         // Pinned by its top edge, so the window doesn't jump as its height changes.
         .pinned_top()
+        .fills()
         .resizable(true)
         .default_size(egui::vec2(
             crate::dialog::DIALOG_MEDIUM,

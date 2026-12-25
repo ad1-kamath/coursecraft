@@ -131,6 +131,7 @@ pub struct Dialog<'a> {
     movable: bool,
     pinned_top: bool,
     close_on_escape: bool,
+    fills: bool,
 }
 
 impl<'a> Dialog<'a> {
@@ -147,6 +148,7 @@ impl<'a> Dialog<'a> {
             movable: true,
             pinned_top: false,
             close_on_escape: true,
+            fills: false,
         }
     }
 
@@ -183,6 +185,14 @@ impl<'a> Dialog<'a> {
     #[must_use]
     pub fn default_size(mut self, size: impl Into<Vec2>) -> Self {
         self.default_size = Some(size.into());
+        self
+    }
+
+    /// The body takes the height the dialog has, so the footer stays at the bottom edge of a
+    /// resizable dialog and its list grows with it. Without this the dialog follows its content.
+    #[must_use]
+    pub fn fills(mut self) -> Self {
+        self.fills = true;
         self
     }
 
@@ -283,8 +293,7 @@ impl<'a> Dialog<'a> {
         }
         let fixed_width = !self.resizable;
         let fixed_height = self.height.map(|h| h.min(area.height()));
-        // A resizable dialog with a first size keeps the size the user gave it.
-        let fills = self.resizable && self.default_size.is_some();
+        let fills = self.fills;
         let popup_was_open = egui::Popup::is_any_open(ctx);
         let frame = ctx.cumulative_frame_nr();
         if popup_was_open && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {

@@ -76,6 +76,7 @@ pub fn show_version_history_window(
     Dialog::new("Version history")
         .open(&mut open)
         .close_on_escape(!has_confirm)
+        .fills()
         .resizable(true)
         .default_size(egui::vec2(crate::dialog::DIALOG_MEDIUM, 420.0))
         .show_with_footer(ctx, |dialog| {

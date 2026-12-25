@@ -310,6 +310,8 @@ fn paint_sample(ui: &Ui, rect: Rect, style: &Paragraph, lines: &[&str], size: f3
         Autofit::None,
     );
     let painter = ui.painter().with_clip_rect(rect);
+    #[cfg(test)]
+    crate::scroll_audit::record_picture(ui.ctx(), ui.layer_id(), painter.clip_rect());
     for paragraph in &laid.paragraphs {
         painter.galley(paragraph.pos, paragraph.galley.clone(), color);
         if let Some(marker) = &paragraph.marker {

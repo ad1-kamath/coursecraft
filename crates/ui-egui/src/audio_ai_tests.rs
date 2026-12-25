@@ -327,6 +327,8 @@ fn cancel_drops_a_late_answer() {
     let mut h = harness();
     open_captions(&mut h);
     let (purpose, _, _, _) = generate_captions(&mut h);
+    // The window is centred: let it settle on its new height.
+    h.idle_frame();
     let cancel = h.find_text("Cancel").expect("Cancel button");
     let requests = click_for_requests(&mut h, cancel);
     assert!(

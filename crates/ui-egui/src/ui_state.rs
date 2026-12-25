@@ -587,6 +587,8 @@ pub struct CourseUiState {
     pub shape_gallery_category: Option<coursecraft_course::ShapeCategory>,
     /// The category the Check course dialog shows.
     pub check_tab: crate::status::CheckTab,
+    /// The Check course window was drawn in the last frame.
+    pub check_shown: bool,
     /// The shape gallery was opened by Insert › Spotlight: the draw tools are hidden and a
     /// pick arms [`PlacementTool::Spotlight`].
     pub shape_gallery_spotlight: bool,
@@ -847,6 +849,7 @@ impl Default for CourseUiState {
             show_shape_gallery_window: false,
             shape_gallery_category: None,
             check_tab: crate::status::CheckTab::default(),
+            check_shown: false,
             shape_gallery_spotlight: false,
             show_interaction_gallery: false,
             insert_slide_dialog: crate::insert_slide_dialog::InsertSlideDialogState::default(),

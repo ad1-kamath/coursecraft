@@ -508,7 +508,7 @@ pub fn show_alt_text_window(
                     ui.separator();
                 }
             });
-            if !ready {
+            if !ready || editor.ui.alt.rows.is_empty() {
                 close_clicked |= dialog.actions(Actions::close()).is_some();
                 return;
             }

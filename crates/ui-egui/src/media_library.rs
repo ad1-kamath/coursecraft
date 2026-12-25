@@ -128,6 +128,7 @@ pub fn show_media_library(editor: &mut Editor, ctx: &Context) {
             crate::dialog::DIALOG_LARGE,
             crate::dialog::DIALOG_LARGE_HEIGHT,
         ))
+        .fills()
         .resizable(true)
         .show_with_footer(ctx, |dialog| {
             dialog.body_unscrolled(|ui| {
@@ -309,8 +310,13 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
                 .collect()
         })
         .unwrap_or_default();
-    let places_reserve = if editor.media.is_empty() { 0.0 } else { 148.0 };
-    let footer_reserve = 58.0;
+    // The places of the selected file need room only when a file is selected.
+    let places_reserve = if editor.ui.media_library.selected.is_none() {
+        0.0
+    } else {
+        168.0
+    };
+    let footer_reserve = 88.0;
     let table_height = (ui.available_height() - places_reserve - footer_reserve).max(120.0);
 
     ui.add_space(4.0);

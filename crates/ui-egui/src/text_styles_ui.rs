@@ -208,6 +208,7 @@ pub fn show_manage_styles_window(editor: &mut crate::Editor, ctx: &Context) {
     Dialog::new("Text styles")
         .open(&mut open)
         .width(crate::dialog::DIALOG_SMALL)
+        .resizable(true)
         .show_with_footer(ctx, |dialog| {
             dialog.body(|ui| {
                 let course = &editor.session.course;

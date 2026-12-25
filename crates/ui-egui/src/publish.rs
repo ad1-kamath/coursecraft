@@ -586,7 +586,7 @@ pub fn show_publish_dialog(
         let validation_errors = editor.ui.validation_errors;
         let available = editor.publish_available;
         let missing_media = editor.missing_media();
-        let footer_reserve = if busy { 92.0 } else { 64.0 };
+        let footer_reserve = if busy { 104.0 } else { 80.0 };
         let window_inner_h = dialog.ui().available_height();
         let max_area_body_h = (area.height() - 84.0 - footer_reserve).max(120.0);
         let body_height = (window_inner_h - footer_reserve)

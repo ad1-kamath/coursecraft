@@ -492,6 +492,7 @@ pub fn show_translate_window(
                 crate::dialog::DIALOG_LARGE_HEIGHT,
             ))
             .pinned_top()
+            .fills()
             .resizable(true)
     } else {
         frame.width(crate::dialog::DIALOG_MEDIUM)

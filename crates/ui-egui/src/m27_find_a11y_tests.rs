@@ -427,10 +427,12 @@ fn d11_5_clicking_hits_across_all_10_target_scopes() {
         .find_text("Find and replace")
         .map(|p| egui::pos2(p.x, p.y + 220.0))
         .expect("Find and Replace window");
-    for (idx, (snippet, expected_slide, expected_obj, field)) in snippets.iter().enumerate() {
-        if idx == 5 || idx == 8 {
-            h.scroll_over(list_pos, -160.0);
-            h.idle_frame();
+    for (snippet, expected_slide, expected_obj, field) in &snippets {
+        for _ in 0..6 {
+            if h.find_text_last(snippet).is_some() {
+                break;
+            }
+            h.scroll_over(list_pos, -80.0);
         }
         let pos = h
             .find_text_last(snippet)
@@ -703,14 +705,26 @@ fn d12_1_open_check_course_from_status_chip_and_severity_counts() {
     h.idle_frame();
     assert!(h.editor.ui.show_validation_window);
 
-    assert!(h.find_text("Accessibility").is_some());
+    assert!(h.find_text_containing("Accessibility").is_some());
+    h.editor.ui.check_tab = crate::status::CheckTab::ByHand;
+    h.idle_frame();
     assert!(
         h.find_text("Automated checks only. These still need a person:")
             .is_some()
     );
-    assert!(h.find_text_containing("error [").is_some());
-    assert!(h.find_text_containing("warning [").is_some());
-    assert!(h.find_text_containing("note [").is_some());
+    for severity in ["error [", "warning [", "note ["] {
+        let shown = [
+            crate::status::CheckTab::Problems,
+            crate::status::CheckTab::Accessibility,
+        ]
+        .into_iter()
+        .any(|tab| {
+            h.editor.ui.check_tab = tab;
+            h.idle_frame();
+            h.find_text_containing(severity).is_some()
+        });
+        assert!(shown, "{severity} is listed in one of the categories");
+    }
 
     let report = h.layout_report(2);
     assert!(
@@ -864,6 +878,13 @@ fn d12_3_clicking_findings_across_base_layer_and_master() {
         ),
         ("master_img", master_id.as_str(), None, "master_img", true),
     ] {
+        // A finding is an accessibility finding or a problem: look in both categories.
+        h.editor.ui.check_tab = crate::status::CheckTab::Accessibility;
+        h.idle_frame();
+        if h.find_text_containing_last(needle).is_none() {
+            h.editor.ui.check_tab = crate::status::CheckTab::Problems;
+            h.idle_frame();
+        }
         let pos = h
             .find_text_containing_last(needle)
             .unwrap_or_else(|| panic!("missing finding for {needle}"));
@@ -893,6 +914,7 @@ fn d12_4_clicking_play_slide_finding_exits_master_and_story_view() {
 
     // 1. Start in Master View.
     h.editor.enter_master_view();
+    h.editor.ui.check_tab = crate::status::CheckTab::Accessibility;
     h.editor.ui.show_validation_window = true;
     for _ in 0..3 {
         h.idle_frame();
@@ -940,6 +962,7 @@ fn d12_5_clicking_course_level_finding_opens_course_inspector() {
     course.title = String::new();
     let mut h = setup_harness(course);
     h.editor.ui.properties_tab = PropertiesTab::Slide;
+    h.editor.ui.check_tab = crate::status::CheckTab::Accessibility;
     h.editor.ui.show_validation_window = true;
     for _ in 0..3 {
         h.idle_frame();
@@ -1021,6 +1044,7 @@ fn d12_7_suggest_alt_text_gating_and_batch_apply_undo() {
     }));
     add_tiny_png(&mut h, "a.png");
     add_tiny_png(&mut h, "b.png");
+    h.editor.ui.check_tab = crate::status::CheckTab::Accessibility;
     h.editor.ui.show_validation_window = true;
     h.idle_frame();
     assert!(
@@ -1050,6 +1074,7 @@ fn d12_7_suggest_alt_text_gating_and_batch_apply_undo() {
             }),
         )
         .expect("img2");
+    h.editor.ui.check_tab = crate::status::CheckTab::Accessibility;
     h.idle_frame();
 
     let btn = h

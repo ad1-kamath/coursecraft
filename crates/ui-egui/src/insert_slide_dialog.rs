@@ -1444,7 +1444,7 @@ pub fn show_insert_slide_dialog(editor: &mut Editor, ctx: &egui::Context) {
                         ui.add(
                             TextEdit::singleline(&mut editor.ui.insert_slide_dialog.search)
                                 .hint_text(tl!("Search slides & questions…"))
-                                .desired_width(240.0),
+                                .desired_width((ui.available_width() - 180.0).clamp(100.0, 240.0)),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let current_sort = editor.ui.insert_slide_dialog.sort;
@@ -1472,7 +1472,13 @@ pub fn show_insert_slide_dialog(editor: &mut Editor, ctx: &egui::Context) {
                         ui.available_height().max(140.0)
                     };
                     let pane_max = if short { f32::INFINITY } else { body_h };
-                    let grid_w = (ui.available_width() - PREVIEW_PANE_W - 16.0).max(260.0);
+                    // A narrow window keeps the slides and gives up the preview beside them.
+                    let with_preview = ui.available_width() >= 260.0 + PREVIEW_PANE_W + 16.0;
+                    let grid_w = if with_preview {
+                        ui.available_width() - PREVIEW_PANE_W - 16.0
+                    } else {
+                        ui.available_width()
+                    };
 
                     ui.horizontal_top(|ui| {
                         ui.allocate_ui_with_layout(
@@ -1493,6 +1499,9 @@ pub fn show_insert_slide_dialog(editor: &mut Editor, ctx: &egui::Context) {
                             },
                         );
 
+                        if !with_preview {
+                            return;
+                        }
                         ui.separator();
 
                         ui.allocate_ui_with_layout(

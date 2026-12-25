@@ -1957,10 +1957,7 @@ fn show_manager(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec<Edi
         .show_with_footer(ctx, |d| {
             d.body(|ui| {
                 let p = palette(ui.ctx());
-                for entry in builtin.iter() {
-                    manager_row(ui, state, entry, requests, &mut export, on_top);
-                    ui.separator();
-                }
+                // The author's own packs first: they are the ones to rename and delete.
                 if library.is_empty() {
                     secondary(
                         ui,
@@ -1968,7 +1965,11 @@ fn show_manager(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec<Edi
                         tl!("You have no theme packs yet. Open a pack file, or save the course's theme as a pack."),
                     );
                 }
-                for (i, entry) in library.iter().enumerate() {
+                for entry in library.iter() {
+                    manager_row(ui, state, entry, requests, &mut export, on_top);
+                    ui.separator();
+                }
+                for (i, entry) in builtin.iter().enumerate() {
                     if i > 0 {
                         ui.separator();
                     }

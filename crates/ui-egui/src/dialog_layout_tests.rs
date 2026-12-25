@@ -280,3 +280,41 @@ fn a_dialog_does_not_jump_after_it_opens() {
     assert!(first.is_some());
     assert_eq!(first, h.find_text("Preferences"));
 }
+
+/// Every setting of the Preferences window, in the category that holds it.
+#[test]
+fn preferences_keeps_every_setting() {
+    use crate::preferences::PrefsTab;
+    let mut h = crate::test_harness::TestHarness::new_with_size(
+        coursecraft_course::Course::from_json(include_str!(
+            "../../../examples/hello-course/course.json"
+        ))
+        .expect("example"),
+        (1366.0, 768.0),
+    );
+    h.editor.open_preferences();
+    for (tab, labels) in [
+        (
+            PrefsTab::General,
+            &["Your name", "Slide size", "Width and height"][..],
+        ),
+        (PrefsTab::Appearance, &["Theme", "Ribbon", "Docked panels"]),
+        (
+            PrefsTab::Editing,
+            &[
+                "Check spelling as you type",
+                "Text size unit",
+                "Preview choices on hover",
+            ],
+        ),
+        (PrefsTab::Saving, &["Autosave every", "Versions to keep"]),
+        (PrefsTab::Performance, &["Performance"]),
+        (PrefsTab::Language, &["Interface language"]),
+    ] {
+        h.editor.ui.prefs.tab = tab;
+        h.idle_frame();
+        for label in labels {
+            assert!(h.find_text(label).is_some(), "{label} is in {tab:?}");
+        }
+    }
+}

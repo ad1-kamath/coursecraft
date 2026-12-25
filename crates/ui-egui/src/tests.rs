@@ -8851,7 +8851,9 @@ fn media_library_delete_unused_removes_only_the_unused_file_after_confirm() {
             .is_some(),
         "the confirmation text is painted"
     );
-    let confirm = harness.find_text_last("Delete").expect("confirm button");
+    let confirm = harness
+        .find_text_last("Delete file")
+        .expect("confirm button");
     harness.click_at(confirm);
     harness.idle_frame();
 
@@ -20247,6 +20249,7 @@ fn cmd_comma_opens_preferences() {
 fn preferences_checkbox_flips_as_you_type_spelling() {
     let (mut h, _t) = lock_hide_setup();
     h.editor.open_preferences();
+    h.editor.ui.prefs.tab = crate::preferences::PrefsTab::Editing;
     h.idle_frame();
     let checkbox = h
         .find_text("Check spelling as you type")
@@ -20284,6 +20287,7 @@ fn u11_preferences_performance_mode_updates_editor_profile_and_emits_request() {
 
     let (mut h, _t) = lock_hide_setup();
     h.editor.open_preferences();
+    h.editor.ui.prefs.tab = crate::preferences::PrefsTab::Performance;
     h.idle_frame();
     assert_eq!(h.editor.performance_mode, PerformanceMode::Auto);
     assert!(
@@ -20571,6 +20575,7 @@ fn preferences_window_carries_the_versions_to_keep_value() {
     h.editor.set_versions_to_keep(0);
     assert_eq!(h.editor.ui.prefs.versions_to_keep, 0);
     h.editor.open_preferences();
+    h.editor.ui.prefs.tab = crate::preferences::PrefsTab::Saving;
     h.idle_frame();
     assert!(h.find_text("Versions to keep").is_some());
 }

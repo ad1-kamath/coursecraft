@@ -1360,7 +1360,10 @@ fn d4_4_media_library_delete_unused_and_undo_resurrected_missing_media() {
     let del_unused = h.find_texts("Delete unused").into_iter().next().unwrap();
     h.click_at(del_unused);
     h.idle_frame();
-    let confirm = h.find_texts("Delete").into_iter().last().unwrap();
+    let confirm = h
+        .find_text_last("Delete files")
+        .or_else(|| h.find_text_last("Delete file"))
+        .unwrap();
     h.click_at(confirm);
     h.idle_frame();
     assert!(h.editor.media.iter().any(|(s, _)| s == &used_src));
@@ -1376,7 +1379,10 @@ fn d4_4_media_library_delete_unused_and_undo_resurrected_missing_media() {
     let del_unused2 = h.find_texts("Delete unused").into_iter().next().unwrap();
     h.click_at(del_unused2);
     h.idle_frame();
-    let confirm2 = h.find_texts("Delete").into_iter().last().unwrap();
+    let confirm2 = h
+        .find_text_last("Delete files")
+        .or_else(|| h.find_text_last("Delete file"))
+        .unwrap();
     h.click_at(confirm2);
     h.idle_frame();
     assert!(!h.editor.media.iter().any(|(s, _)| s == &used_src));

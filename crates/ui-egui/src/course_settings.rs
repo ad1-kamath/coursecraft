@@ -1884,7 +1884,7 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
                         ui,
                         &editor.session.course,
                         &mut editor.ui.course_settings,
-                        Some(72.0),
+                        Some(88.0),
                         true,
                     );
                     if reset_all {
