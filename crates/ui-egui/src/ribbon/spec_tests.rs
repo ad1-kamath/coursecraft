@@ -710,12 +710,14 @@ fn the_ribbon_replaces_the_toolbar_and_the_insert_menu() {
 #[test]
 fn properties_tabs_switch_the_inspector() {
     let mut h = harness_with_ribbon();
-    let pos = h.find_text("Course").expect("Course inspector tab");
+    let pos = h
+        .find_text_last("Animations")
+        .expect("Animations inspector tab");
     h.click_at(pos);
     h.idle_frame();
     assert_eq!(
         h.editor.ui.properties_tab,
-        crate::properties::PropertiesTab::Course
+        crate::properties::PropertiesTab::Animations
     );
 }
 

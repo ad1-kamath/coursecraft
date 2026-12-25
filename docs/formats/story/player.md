@@ -120,16 +120,16 @@ Per target:
 
 | Area | Course model | Editor |
 |---|---|---|
-| Chrome strip | `player.show_bar`, `show_nav`, `show_menu`, `show_seekbar`, `show_speed`, `show_fullscreen`, `show_title`, `show_volume`, `show_captions`, `show_transcript`, `logo` | Course settings › Player settings |
-| Layout, cover | `player.layout` (classic / sidebar: the menu column stays open at the left), `player.cover` (the course image behind the Play button) | Course settings › Player layout, General |
-| Navigation | `player.navigation` (free / restricted / locked), `player.next_requires`, `player.seekbar` (free / locked / until the timeline ends) | Course settings |
+| Chrome strip | `player.show_bar`, `show_nav`, `show_menu`, `show_seekbar`, `show_speed`, `show_fullscreen`, `show_title`, `show_volume`, `show_captions`, `show_transcript`, `logo` | Player › Features |
+| Layout, cover | `player.layout` (classic / sidebar: the menu column stays open at the left), `player.cover` (the course image behind the Play button) | Player › Features, Course Info |
+| Navigation | `player.navigation` (free / restricted / locked), `player.next_requires`, `player.seekbar` (free / locked / until the timeline ends) | Player window |
 | Per slide | `slide.player`: `show_bar`, `show_nav`, `show_seekbar`, `show_menu`, `next_requires` | Slide properties, Use on all slides |
 | Chrome colours | `theme.player.bar`, `theme.player.bar_text` | Theme dialog › Player chrome |
 | Theme | `theme.accent`, `background`, `text`, `font`, `heading_font`, `palette` (up to 12 named colours); `text_styles` | Theme dialog |
-| Strings, language | `strings` (overrides for 64 chrome strings), `language` | Course settings › Language (strings: no editor, M43) |
+| Strings, language | `strings` (overrides for 64 chrome strings), `language` | Course Info › Language; Player › Text labels |
 | Content tabs | `resources`, `glossary`; the menu from scenes and `hide_from_menu` | Resources, Glossary |
-| Tracking, LMS | `quiz.passing_percent`, `tracking` (slides viewed, quiz), `publish.standard`, `publish.lms_status` | Course settings › Tracking, Publish |
-| Output quality | `publish.image_quality` (JPEG pictures re-encoded at publish) | Course settings › General |
+| Tracking, LMS | `quiz.passing_percent`, `tracking` (slides viewed, quiz), `publish.standard`, `publish.lms_status` | Publish, Course Info › Quiz and tracking |
+| Output quality | `publish.image_quality` (JPEG pictures re-encoded at publish) | Course Info › General |
 
 The player has two layouts: classic (a floating control strip at the bottom and an outline
 drawer) and sidebar (the menu open in a column at the left; phones fall back to classic), on a

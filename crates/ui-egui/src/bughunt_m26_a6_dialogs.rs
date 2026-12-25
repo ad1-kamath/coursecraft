@@ -177,11 +177,11 @@ fn a6_3_shapes_gallery_filtered_close_reopens_full_size() {
 
 #[test]
 fn a6_4_sweep_other_dialogs_reopen_full_size() {
-    // Project › Theme… opens Properties › Course › Theme, not a dialog.
-    let cases: [(&str, &str, &str); 5] = [
+    let cases: [(&str, &str, &str); 6] = [
+        ("Project", "Theme colours…", "Theme colours"),
         ("Insert", "Web object…", "Insert web object"),
         ("File", "Slide size…", "Slide size"),
-        ("Project", "Course settings…", "Course settings"),
+        ("Project", "Course settings…", "Course Info"),
         ("File", "Publish…", "Publish course"),
         ("Edit", "Find and replace…", "Find and Replace"),
     ];
@@ -225,7 +225,7 @@ fn a6_4_sweep_other_dialogs_reopen_full_size() {
 #[test]
 fn a6_9_fixed_footer_dialogs_on_short_screen_reopen_unclipped() {
     let cases: [(&str, &str, &str); 2] = [
-        ("Project", "Course settings…", "Course settings"),
+        ("Project", "Course settings…", "Course Info"),
         ("File", "Slide size…", "Slide size"),
     ];
     for (menu, item, title) in cases {
@@ -372,7 +372,7 @@ fn a6_8_alternating_between_two_dialogs_no_bleed() {
     h.editor.ui.show_theme_window = true;
     h.idle_frame();
     h.idle_frame();
-    assert!(dialog_rect(&mut h, "Theme").height() >= 100.0);
+    assert!(dialog_rect(&mut h, "Theme colours").height() >= 100.0);
     h.editor.ui.show_theme_window = false;
     h.idle_frame();
 

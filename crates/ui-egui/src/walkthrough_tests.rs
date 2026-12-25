@@ -265,9 +265,7 @@ fn configure_course_settings(harness: &mut TestHarness) {
         .expect("Course ID field");
     harness.set_field(id_pos, "hello-course");
 
-    let quiz_tab = harness
-        .find_text_last("Quiz settings")
-        .expect("Quiz settings tab");
+    let quiz_tab = harness.find_text("Quiz").expect("Quiz category");
     harness.click_at(quiz_tab);
     harness.idle_frame();
     let quiz_chk = (0..10)

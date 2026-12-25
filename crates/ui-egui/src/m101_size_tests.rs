@@ -156,7 +156,7 @@ fn ribbon_launcher_opens_properties_at_size_with_more_open() {
             .panels
             .sections
             .set_more_open(Section::ObjectSize, false);
-        h.editor.ui.properties_tab = PropertiesTab::Course;
+        h.editor.ui.properties_tab = PropertiesTab::Slide;
         frames(&mut h, 2);
         let Some(Action::Ui(UiAction::PanelAt(panel, section))) = launcher else {
             panic!("{name} launcher is not PanelAt");

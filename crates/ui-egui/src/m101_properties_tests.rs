@@ -140,7 +140,7 @@ fn properties_tab_names_whole_at_min_width() {
         rect.width() <= crate::properties::PROPERTIES_PANEL_MIN_WIDTH + 1.0,
         "at the minimum width: {rect:?}"
     );
-    for name in ["Object", "Animations", "Slide", "Course"] {
+    for name in ["Object", "Animations", "Slide"] {
         assert!(h.find_text_in(name, rect).is_some(), "{name} whole");
     }
     // The tab row is the top of the panel: no cut name there.
@@ -390,7 +390,7 @@ fn docking_off_fixed_inspector_draws_properties() {
     let mut h = harness(false);
     frames(&mut h, 2);
     let right = h.right_panel_rect();
-    for name in ["Object", "Animations", "Slide", "Course"] {
+    for name in ["Object", "Animations", "Slide"] {
         assert!(h.find_text_in(name, right).is_some(), "{name} tab drawn");
     }
 }

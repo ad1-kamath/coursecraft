@@ -40,6 +40,7 @@ pub mod connect_agent;
 mod content_region;
 pub mod convert_question;
 pub mod course_map;
+pub mod course_map_lines;
 pub mod course_map_view;
 pub mod course_report_ui;
 pub mod course_settings;
@@ -47,6 +48,7 @@ pub mod crop;
 pub mod cursor_dialog;
 mod design_gallery;
 pub mod dialog;
+mod dialog_panes;
 pub mod document;
 pub mod elevenlabs;
 pub mod export_dialog;
@@ -75,6 +77,7 @@ pub mod panels;
 pub mod picture_gallery;
 pub mod picture_style;
 pub mod player_preview;
+pub mod player_window;
 pub mod ribbon;
 #[cfg(test)]
 mod scroll_audit;
@@ -135,6 +138,7 @@ pub mod audio_editor;
 pub mod captions_editor;
 pub mod focus_order;
 pub mod issue_text;
+mod layout_schematic;
 pub mod menu;
 mod new_slide_menu;
 pub mod object_names;
@@ -450,8 +454,6 @@ mod m101_a11y_tests;
 #[cfg(test)]
 mod m101_anim_slide_tests;
 #[cfg(test)]
-mod m101_course_tests;
-#[cfg(test)]
 mod m101_layout_scoped_tests;
 #[cfg(test)]
 mod m101_media_tests;
@@ -603,6 +605,8 @@ mod outline_tests;
 mod panels_tests;
 #[cfg(test)]
 mod perf_tests;
+#[cfg(test)]
+mod player_window_tests;
 #[cfg(test)]
 mod preview_close_tests;
 #[cfg(test)]
@@ -757,7 +761,8 @@ pub use menu::{
     parse_shortcut, reorder_params, shortcut_label, show_menu_bar,
 };
 pub use outline::show_outline_dialog;
-pub use player_preview::{PlayerPreviewState, PreviewDrawerTab};
+pub use player_preview::PreviewPane;
+pub use player_window::{PlayerCategory, PlayerWindow, show_player_window};
 pub use preview::{Preview, PreviewDevice, ReplayScope, fit_device_frame, replay_start_slide};
 pub use properties::{
     PROPERTIES_PANEL_WIDTH, PropertiesState, PropertiesTab, show_properties_panel,
@@ -846,6 +851,8 @@ pub struct Editor {
     pub selection: Selection,
     pub ui: UiState,
     pub preview: Option<Preview>,
+    /// Home › Player, while it is open.
+    pub player_window: Option<Box<PlayerWindow>>,
     pub recent_files: Vec<String>,
     /// The first slide of each recent course, drawn as its thumbnail on the
     /// start page (the desktop app reads them in the background).
@@ -1053,6 +1060,7 @@ impl Editor {
             selection,
             ui,
             preview: None,
+            player_window: None,
             recent_files: Vec::new(),
             recent_previews: Vec::new(),
             library_templates: Vec::new(),
@@ -5317,13 +5325,26 @@ impl Editor {
     /// On `Err` it stores the error message in `ui.last_error` and returns `None`.
     /// On success, selects the last created item if any.
     pub fn run_batch(&mut self, steps: &[(String, Json)]) -> Option<Vec<Json>> {
+        self.run_batch_named(None, steps)
+    }
+
+    /// [`Editor::run_batch`] whose undo step is called `name` in the history.
+    pub(crate) fn run_batch_named(
+        &mut self,
+        name: Option<&str>,
+        steps: &[(String, Json)],
+    ) -> Option<Vec<Json>> {
         if self.ui.fresh_placeholder.is_some() {
             canvas::discard_blank_fresh_before_commands(self, steps);
         }
         self.ui.drag_preview.clear();
         let rev_before = self.session.revision;
         let slide_before = self.selection.slide.clone();
-        match self.session.execute_batch(steps) {
+        let result = match name {
+            Some(name) => self.session.execute_batch_named(name, steps),
+            None => self.session.execute_batch(steps),
+        };
+        match result {
             Ok(results) => {
                 self.ui.pending_undo_redo = false;
                 for (step, res) in steps.iter().zip(&results) {
@@ -5856,7 +5877,7 @@ impl Editor {
             self.ui.states.clear_hovered_state_preview();
             let before = self.ui.properties_tab;
             match (&self.selection.object, &self.ui.properties_tab) {
-                (Some(_), PropertiesTab::Slide | PropertiesTab::Course) => {
+                (Some(_), PropertiesTab::Slide) => {
                     self.ui.properties_tab = PropertiesTab::Object;
                 }
                 (None, PropertiesTab::Object | PropertiesTab::Animations) => {
@@ -6308,10 +6329,13 @@ impl Editor {
         // Layer Settings dialog window
         layers::show_layer_settings_window(self, ui.ctx());
 
-        // Course Settings dialog window
+        // Course Info window
         course_settings::show_course_settings_window(self, ui.ctx());
 
-        // Theme dialog window
+        // Player window
+        player_window::show_player_window(self, ui.ctx());
+
+        // Theme colours window
         theme_dialog::show_theme_dialog_window(self, ui.ctx());
         clipboard::show_paste_special_window(self, ui.ctx());
         focus_order::show_focus_order_window(self, ui.ctx());
@@ -7139,5 +7163,7 @@ fn log_failed_for_test(id: &str, params: &Json, msg: &str) {
     }
 }
 
+#[cfg(test)]
+mod ui_polish_map_tests;
 #[cfg(test)]
 mod ui_polish_triggers_tests;

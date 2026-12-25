@@ -458,14 +458,14 @@ fn n103_theme_dialog_drops_drafts_and_translates_labels() {
     h.editor.ui.show_theme_window = true;
     h.idle_frame();
     h.idle_frame();
-    for text in ["Colours", "Player chrome", "Reset to defaults", "Close"] {
+    for text in ["Theme colours", "Accents", "Reset to defaults", "Close"] {
         assert!(
             h.find_text(&format!("⟦{text}⟧")).is_some(),
             "{text:?} is not drawn through tl! in the Theme dialog"
         );
     }
-    let course_accent = h.editor.session.course.theme.accent.0.clone();
-    h.editor.ui.theme_dialog.accent = "#ABCDEF".to_owned();
+    let before = h.editor.ui.theme_dialog.slot_drafts.clone();
+    h.editor.ui.theme_dialog.slot_drafts[4] = "#ABCDE".to_owned();
     let close = h.find_text("⟦Close⟧").expect("Close button");
     h.click_at(close);
     h.idle_frame();
@@ -473,7 +473,7 @@ fn n103_theme_dialog_drops_drafts_and_translates_labels() {
     h.editor.ui.show_theme_window = true;
     h.idle_frame();
     assert_eq!(
-        h.editor.ui.theme_dialog.accent, course_accent,
+        h.editor.ui.theme_dialog.slot_drafts, before,
         "the discarded draft must not reappear"
     );
 }

@@ -11,13 +11,12 @@ fn course() -> Course {
         .expect("hello course")
 }
 
-/// A harness with the Theme window and its Create New Theme Fonts child open.
+/// A harness with the Theme colours and Create New Theme Fonts windows open.
 fn theme_with_fonts_child() -> TestHarness {
     let mut h = TestHarness::new_with_size(course(), (1456.0, 820.0));
     h.editor.ui.show_theme_window = true;
     h.idle_frame();
-    let button = h.find_text("Theme fonts…").expect("Theme fonts… button");
-    h.click_at(button);
+    open_theme_fonts_dialog(&mut h.editor);
     h.idle_frame();
     h.idle_frame();
     assert!(h.editor.ui.theme_dialog.fonts_open, "the child is open");
@@ -56,14 +55,12 @@ fn escape_closes_only_the_font_list_then_the_child_then_the_theme_window() {
 }
 
 #[test]
-fn closing_the_theme_window_closes_the_fonts_window_it_opened() {
+fn closing_the_theme_colours_window_leaves_the_fonts_window_open() {
+    // Design › Fonts opens it on its own: the two windows no longer belong together.
     let mut h = theme_with_fonts_child();
     h.editor.ui.show_theme_window = false;
     h.idle_frame();
-    assert!(
-        !h.editor.ui.theme_dialog.fonts_open,
-        "the child never outlives its parent"
-    );
+    assert!(h.editor.ui.theme_dialog.fonts_open);
 }
 
 #[test]

@@ -3,7 +3,8 @@
 //! One rule for every place that names an object on screen (timeline rows, the States header,
 //! trigger sentences, trigger pickers, Focus Order, the hint of an empty Name field):
 //!
-//! 1. the name the author gave it;
+//! 1. the name the author gave it (the name a layout's place came with, such as "Title
+//!    placeholder", is not one);
 //! 2. else the text it shows: its first line, shortened;
 //! 3. else its kind and a number, such as "Button 1" or "Picture 2".
 //!
@@ -11,7 +12,7 @@
 //! can be told apart in a list. The course model is not changed, and nothing here is written to
 //! a file.
 
-use coursecraft_course::{Object, ObjectKind, Slide};
+use coursecraft_course::{Object, ObjectKind, PlaceholderKind, Slide};
 use std::cmp::Ordering;
 
 /// The most characters of an object's own text used as its name.
@@ -71,11 +72,29 @@ fn shorten(line: &str) -> String {
     }
 }
 
-/// The author's name or the object's own text, before shortening.
+/// The place a layout's object was made for, when it still has the name it came with.
+fn placeholder_name(name: &str) -> Option<PlaceholderKind> {
+    let label = name.strip_suffix(" placeholder")?;
+    [
+        PlaceholderKind::Title,
+        PlaceholderKind::Text,
+        PlaceholderKind::Content,
+        PlaceholderKind::Picture,
+        PlaceholderKind::Media,
+    ]
+    .into_iter()
+    .find(|kind| kind.label() == label)
+}
+
+/// The author's name or the object's own text, before shortening. An object with the name of
+/// its place shows its text, and while it is empty what the place is for ("Title").
 fn explicit_name(object: &Object) -> Option<(&str, bool)> {
     let name = object.name.trim();
-    if name.is_empty() {
-        own_text(&object.kind).map(|line| (line, true))
+    let place = placeholder_name(name);
+    if name.is_empty() || place.is_some() {
+        own_text(&object.kind)
+            .map(|line| (line, true))
+            .or_else(|| place.map(|kind| (tl!(kind.label()), false)))
     } else {
         Some((name, false))
     }

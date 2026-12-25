@@ -281,9 +281,9 @@ fn master_view_shows_the_timeline_states_and_triggers_panels_but_no_layers() {
 }
 
 #[test]
-fn the_properties_panel_holds_the_four_tabs_in_one_group() {
+fn the_properties_panel_holds_the_three_tabs_in_one_group() {
     let mut h = docked();
-    // One panel, not four: the four tabs are drawn inside it (its own group is checked in
+    // One panel, not three: the three tabs are drawn inside it (its own group is checked in
     // `m101_properties_tests`).
     assert!(
         Panel::ALL
@@ -294,7 +294,7 @@ fn the_properties_panel_holds_the_four_tabs_in_one_group() {
     );
     assert!(h.editor.ui.dock.rect(Panel::Properties).is_some(), "drawn");
     let rect = h.editor.ui.dock.rect(Panel::Properties).expect("drawn");
-    for tab in ["Object", "Animations", "Slide", "Course"] {
+    for tab in ["Object", "Animations", "Slide"] {
         assert!(h.find_text_in(tab, rect).is_some(), "{tab} tab drawn");
     }
 }
@@ -338,7 +338,10 @@ fn properties_moved_beside_the_slides_still_draws_its_tabs() {
         .min
         .x;
     assert!(rect.max.x <= slides_x + 1.0, "at the left: {rect:?}");
-    assert!(h.find_text_in("Course", rect).is_some(), "tab row drawn");
+    assert!(
+        h.find_text_in("Animations", rect).is_some(),
+        "tab row drawn"
+    );
 }
 
 fn space_press() -> egui::Event {

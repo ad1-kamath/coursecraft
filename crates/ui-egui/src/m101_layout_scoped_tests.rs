@@ -179,9 +179,9 @@ fn docking_off_properties_launcher_expands_a_collapsed_right_edge() {
     panels::open_at(
         &mut h.editor,
         Panel::Properties,
-        Some(panels::Section::CourseTheme),
+        Some(panels::Section::SlideBackground),
     );
     frames(&mut h, 3);
     assert!(!h.editor.ui.dock.collapsed.right, "the right edge expands");
-    assert_eq!(h.editor.ui.properties_tab, crate::PropertiesTab::Course);
+    assert_eq!(h.editor.ui.properties_tab, crate::PropertiesTab::Slide);
 }

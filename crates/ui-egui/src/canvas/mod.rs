@@ -1078,6 +1078,7 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
             editor.ui.spacing_guides.clear();
             let other_modal = editor.ui.show_shortcuts_dialog
                 || editor.ui.show_course_settings_window
+                || editor.player_window.is_some()
                 || editor.ui.show_theme_window
                 || editor.edit_keys_blocked();
             if !had_tool

@@ -190,22 +190,12 @@ pub(crate) fn output_quality_section(
     ui: &mut egui::Ui,
     form: &Form,
     editor: &mut crate::Editor,
-    consume_scroll: bool,
 ) -> Option<OutputQuality> {
     let state = &mut editor.ui.course_settings;
     let mut q = state.output;
     let mut changed = false;
     let mut commit = false;
     let mut preset_picked = false;
-
-    let heading_resp = ui.heading(crate::tl!("Output quality"));
-    // Only the Course settings dialog consumes the scroll request: the
-    // Properties panel draws this section earlier in the frame and must
-    // leave the flag for the dialog behind it.
-    if consume_scroll && state.scroll_to_output {
-        state.scroll_to_output = false;
-        heading_resp.scroll_to_me(Some(egui::Align::TOP));
-    }
 
     // Preset and estimate.
     form.row(ui, crate::tl!("Preset"), |ui, _| {
