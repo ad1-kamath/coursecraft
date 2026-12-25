@@ -591,6 +591,20 @@ fn feedback_layout_apply_available(editor: &Editor) -> Result<(), &'static str> 
     }
 }
 
+/// Whether the slide on the canvas can be previewed.
+fn preview_available(editor: &Editor) -> Result<(), &'static str> {
+    let slide = &editor.selection.slide;
+    if editor.ui.master_view {
+        Err(MASTER)
+    } else if slide.is_empty() {
+        Err("Select a slide first")
+    } else if editor.session.course.bank_slide(slide).is_some() {
+        Err("Question bank slides can't be previewed directly")
+    } else {
+        Ok(())
+    }
+}
+
 pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'static str> {
     let master = editor.ui.master_view;
     let state = editor.is_editing_custom_state();
@@ -617,18 +631,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
             }
         }
         // The slide on the canvas; the ▾ menu has the course and the scene.
-        UiAction::Preview => {
-            let slide = &editor.selection.slide;
-            if master {
-                Err(MASTER)
-            } else if slide.is_empty() {
-                Err("Select a slide first")
-            } else if editor.session.course.bank_slide(slide).is_some() {
-                Err("Question bank slides can't be previewed directly")
-            } else {
-                Ok(())
-            }
-        }
+        UiAction::Preview => preview_available(editor),
         UiAction::DuplicateSlide => {
             if master {
                 Err(MASTER)
