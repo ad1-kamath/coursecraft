@@ -679,6 +679,7 @@ pub fn split_popup<'a>(
     egui::Popup::menu(main)
         .id(main.id.with("split-menu"))
         .anchor(main.rect.union(arrow.rect))
+        .style(coursecraft_render::menu_style)
         .open_memory(toggle)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
 }

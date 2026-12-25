@@ -176,6 +176,7 @@ pub(crate) fn menu(editor: &mut Editor, ui: &mut Ui) {
     ui.separator();
     ui.add_enabled_ui(!t.sets.is_empty(), |ui| {
         ui.menu_button(tl!("Add to"), |ui| {
+            coursecraft_render::outline_toggles(ui.visuals_mut());
             for set in &t.sets {
                 let on = t.current.len() == 1 && t.current.first() == Some(set);
                 if ui.radio(on, set.as_str()).clicked() {
