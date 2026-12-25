@@ -1009,7 +1009,7 @@ fn m96_t7_rename_builtin_to_custom_prompts_cancel_and_confirm() {
     trigger_inline_rename_and_enter(&mut h, "hover", "glow");
     assert!(h.editor.ui.states.pending_builtin_rename.is_some());
 
-    let rename_pos = h.find_text_last("Rename").expect("Rename button");
+    let rename_pos = h.find_text_last("Rename state").expect("Rename button");
     h.click_at(rename_pos);
     h.idle_frame();
 
@@ -1249,7 +1249,7 @@ fn m96_t7_confirm_modal_after_selection_switch_preserves_other_object_preview() 
     h.editor.ui.preview_state = Some("hover".to_owned());
     assert!(h.editor.ui.states.edit_buffers.contains_key("hover"));
 
-    let rename_pos = h.find_text_last("Rename").expect("Rename button");
+    let rename_pos = h.find_text_last("Rename state").expect("Rename button");
     h.click_at(rename_pos);
     h.idle_frame();
 

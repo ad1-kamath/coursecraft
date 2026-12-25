@@ -2,8 +2,7 @@
 //! and Design › Fonts: the theme font pairs and the Create New Theme Fonts window.
 
 use crate::EditorRequest;
-use crate::dialog::{Dialog, Form};
-use crate::dialog_panes as panes;
+use crate::dialog::{Action, Actions, Category, Dialog, Form};
 use crate::font_picker::{FontPickerAction, show_font_picker};
 use crate::properties::is_committed;
 use coursecraft_course::{
@@ -190,9 +189,10 @@ pub fn show_theme_fonts_window(editor: &mut crate::Editor, ctx: &egui::Context) 
     Dialog::new(tl!("Create New Theme Fonts"))
         .id(egui::Id::unique("theme_fonts_dialog"))
         .open(&mut open)
-        .width(420.0)
+        .width(crate::dialog::DIALOG_SMALL)
         .show_with_footer(ctx, |dialog| {
             dialog.body(|ui| {
+                let form = Form::new(ui, &[tl!("Heading font"), tl!("Body font")]);
                 for heading in [true, false] {
                     let label = if heading {
                         tl!("Heading font")
@@ -206,7 +206,7 @@ pub fn show_theme_fonts_window(editor: &mut crate::Editor, ctx: &egui::Context) 
                     } else {
                         (&mut draft.fonts_body, &mut draft.fonts_body_weight)
                     };
-                    let picked = crate::properties::inspector_row(ui, label, |ui| {
+                    let picked = form.row(ui, label, |ui, _| {
                         show_font_picker(
                             ui,
                             if heading {
@@ -257,8 +257,7 @@ pub fn show_theme_fonts_window(editor: &mut crate::Editor, ctx: &egui::Context) 
                         *current = family;
                     }
                 }
-                ui.add_space(8.0);
-                ui.separator();
+                ui.add_space(crate::dialog::GROUP_GAP - crate::dialog::ROW_GAP);
                 let p = coursecraft_render::palette(ui.ctx());
                 let heading_font = coursecraft_render::slide_font_weighted(
                     ui.ctx(),
@@ -285,16 +284,11 @@ pub fn show_theme_fonts_window(editor: &mut crate::Editor, ctx: &egui::Context) 
                         .color(p.text),
                 );
             });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    if crate::primary_button(ui, tl!("Save")).clicked() {
-                        save = true;
-                    }
-                    if ui.button(tl!("Cancel")).clicked() {
-                        close = true;
-                    }
-                });
-            });
+            match dialog.actions(Actions::cancel_and(tl!("Save"))) {
+                Some(Action::Primary) => save = true,
+                Some(_) => close = true,
+                None => {}
+            }
         });
     if save {
         let mut params = font_pair_params(
@@ -420,7 +414,7 @@ fn show_theme_slots(
             };
             let draft = &mut state.slot_drafts[index];
             let controls = ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = panes::ROW_GAP;
+                ui.spacing_mut().item_spacing.x = crate::dialog::ROW_GAP;
                 form.row(ui, &row_label, |_, _| {});
                 let picked = crate::properties::named_color_swatch_picker(
                     ui,
@@ -517,7 +511,7 @@ fn show_theme_slots(
                 };
                 let row = controls.response.rect;
                 let place = egui::Rect::from_min_max(
-                    egui::pos2(row.right() + panes::ROW_GAP, row.top()),
+                    egui::pos2(row.right() + crate::dialog::ROW_GAP, row.top()),
                     egui::pos2(ui.max_rect().right(), row.bottom()),
                 );
                 ui.scope_builder(
@@ -620,52 +614,26 @@ pub fn show_theme_dialog_window(editor: &mut crate::Editor, ctx: &egui::Context)
         .id(egui::Id::unique("theme_dialog"))
         .open(&mut open)
         .close_on_escape(!has_confirm)
-        .resizable(true)
-        .default_size(panes::window_size(ctx, 820.0, 520.0))
+        .width(crate::dialog::DIALOG_LARGE)
+        .height(crate::dialog::DIALOG_LARGE_HEIGHT)
         .show_with_footer(ctx, |dialog| {
-            let height = panes::panes_height(dialog);
-            dialog.body_unscrolled(|ui| {
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = coursecraft_render::SPACE_MD;
-                    panes::categories(ui, height, |ui| {
-                        for category in ThemeCategory::ALL {
-                            let selected = editor.ui.theme_dialog.category == category;
-                            if panes::category(
-                                ui,
-                                category.icon(),
-                                category.label(),
-                                selected,
-                                true,
-                            )
-                            .clicked()
-                                && !selected
-                            {
-                                // A colour typed and not entered is kept, not dropped.
-                                editor.flush_panel_edits();
-                                editor.ui.theme_dialog.category = category;
-                            }
-                        }
-                    });
-                    let name = editor.ui.theme_dialog.category.label();
-                    let width = ui.available_width();
-                    panes::rows(ui, name, width, height, |ui| {
-                        show_theme_body(editor, ui, &mut palette_actions);
-                    });
-                });
+            let categories = ThemeCategory::ALL.map(|c| Category::new(c, c.icon(), c.label()));
+            let mut category = editor.ui.theme_dialog.category;
+            dialog.categories(&mut category, &categories, |dialog, category| {
+                if editor.ui.theme_dialog.category != category {
+                    // A colour typed and not entered is kept, not dropped.
+                    editor.flush_panel_edits();
+                    editor.ui.theme_dialog.category = category;
+                }
+                dialog.body(|ui| show_theme_body(editor, ui, &mut palette_actions));
             });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    if ui.button(tl!("Reset to defaults")).clicked() {
-                        editor.ui.theme_dialog.confirm_reset = true;
-                    }
-
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if crate::primary_button(ui, tl!("Close")).clicked() {
-                            close = true;
-                        }
-                    });
-                });
+            let (reset, closed) = dialog.actions_with(Actions::close(), |ui| {
+                ui.button(tl!("Reset to defaults…")).clicked()
             });
+            if reset {
+                editor.ui.theme_dialog.confirm_reset = true;
+            }
+            close = closed.is_some();
         });
 
     if editor.ui.theme_dialog.confirm_reset
@@ -695,30 +663,19 @@ pub fn show_theme_dialog_window(editor: &mut crate::Editor, ctx: &egui::Context)
 /// Ask before "Reset to defaults" replaces every theme color and font.
 /// Returns `true` when the person confirms. Any answer clears the request.
 fn show_reset_confirm(state: &mut ThemeDialogState, ctx: &egui::Context) -> bool {
-    let mut open = true;
-    let mut confirmed = false;
-    let mut cancel = false;
-    Dialog::new(tl!("Reset theme"))
-        .id(egui::Id::unique("theme_reset_confirm"))
-        .open(&mut open)
-        .width(340.0)
-        .show(ctx, |ui| {
-            ui.label(tl!(
-                "Reset the theme colours, fonts and player bar to the defaults?"
-            ));
-            ui.horizontal(|ui| {
-                if ui.button(tl!("Reset")).clicked() {
-                    confirmed = true;
-                }
-                if ui.button(tl!("Cancel")).clicked() {
-                    cancel = true;
-                }
-            });
-        });
-    if confirmed || cancel || !open {
+    let answer = crate::dialog::confirm(
+        ctx,
+        egui::Id::unique("theme_reset_confirm"),
+        tl!("Reset theme"),
+        tl!("Reset the theme colours, fonts and player bar to the defaults?"),
+        Actions::new()
+            .cancel(tl!("Cancel"))
+            .danger(tl!("Reset theme")),
+    );
+    if answer.is_some() {
         state.confirm_reset = false;
     }
-    confirmed
+    answer == Some(Action::Primary)
 }
 
 /// The `course.set_theme` parameters that apply the default theme.

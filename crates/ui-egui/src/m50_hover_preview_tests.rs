@@ -601,6 +601,7 @@ fn m50_s9_preference_off_disables_all_hover_previews() {
 
     // Toggle "Preview choices on hover" off in Preferences and verify EditorRequest.
     h.editor.open_preferences();
+    h.editor.ui.prefs.tab = crate::preferences::PrefsTab::Editing;
     h.idle_frame();
     h.idle_frame();
     let toggle_pos = h

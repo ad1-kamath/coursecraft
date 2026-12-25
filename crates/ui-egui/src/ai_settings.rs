@@ -1,17 +1,18 @@
 //! Optional AI settings: endpoint, model, key and a test connection.
 //!
-//! The same window also has an **Agents** tab for connecting CourseCraft to an
+//! The same window also has an **Agents** category for connecting CourseCraft to an
 //! agent that drives it from outside. The editor only holds the values. Building
 //! the request and reading the answer happen in `coursecraft-ai`, and the app
 //! owns the transport through `EditorRequest::AiChat`. Agent commands and files
 //! are the app's job too; the UI only sends `EditorRequest`s.
 
-use crate::dialog::{Dialog, Form};
+use crate::dialog::{self, Action, Actions, Category, Dialog, Form, section};
 use coursecraft_ai::agents::{AgentAction, AgentId, AgentStatus};
 use coursecraft_ai::{
     AiConfig, AiSource, ChatMessage, ChatReply, ChatRequest, MessageContent, Role, check_config,
     endpoint_host,
 };
+use coursecraft_render::Icon;
 use egui::{Button, RichText, TextEdit, Ui};
 
 use crate::{AiPurpose, Editor, EditorRequest};
@@ -121,6 +122,8 @@ pub enum AiSettingsTab {
     /// What powers CourseCraft's own AI features.
     #[default]
     Features,
+    /// Models for captions and narration.
+    Audio,
     /// Tools that drive CourseCraft from outside.
     Agents,
 }
@@ -448,57 +451,48 @@ pub fn show_ai_settings_window(
     let mut close = false;
     let mut save = false;
     let mut remove = false;
-    let content_rect = ctx.content_rect();
-    let max_width = if content_rect.width().is_finite() {
-        (content_rect.width() - 40.0).clamp(320.0, 560.0)
-    } else {
-        560.0
-    };
+    let categories = [
+        Category::new(
+            AiSettingsTab::Features,
+            Icon::Sparkle,
+            crate::tl!("AI features"),
+        ),
+        Category::new(AiSettingsTab::Audio, Icon::SpeakerHigh, crate::tl!("Audio")),
+        Category::new(AiSettingsTab::Agents, Icon::Robot, crate::tl!("Agents")),
+    ];
 
     Dialog::new("AI settings")
-        .width(max_width)
+        .width(dialog::DIALOG_LARGE)
+        .height(dialog::DIALOG_LARGE_HEIGHT)
         .open(&mut open)
-        .resizable(true)
         .show_with_footer(ctx, |dialog| {
-            let tabs = dialog.ui();
-            tabs.set_max_width(max_width);
-            tabs.horizontal(|ui| {
-                ui.selectable_value(&mut editor.ui.ai.tab, AiSettingsTab::Agents, "Agents");
-                ui.selectable_value(
-                    &mut editor.ui.ai.tab,
-                    AiSettingsTab::Features,
-                    "AI features",
-                );
-            });
-            tabs.add_space(coursecraft_render::SPACE_SM);
-
-            dialog.body(|ui| match editor.ui.ai.tab {
-                AiSettingsTab::Features => show_features_tab(editor, ui, requests),
-                AiSettingsTab::Agents => show_agents_tab(editor, ui, requests),
-            });
-
-            // Outside the scrolling body, so the way out never scrolls off.
-            dialog.footer(|ui| {
-                ui.add_space(coursecraft_render::SPACE_SM);
-                ui.horizontal(|ui| match editor.ui.ai.tab {
-                    AiSettingsTab::Features => {
-                        if crate::primary_button(ui, "Save").clicked() {
-                            save = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            close = true;
-                        }
-                        if ui.button("Remove").clicked() {
-                            remove = true;
-                        }
-                    }
-                    AiSettingsTab::Agents => {
-                        if ui.button("Close").clicked() {
-                            close = true;
-                        }
-                    }
+            let mut tab = editor.ui.ai.tab;
+            dialog.categories(&mut tab, &categories, |dialog, tab| {
+                dialog.body(|ui| match tab {
+                    AiSettingsTab::Features => show_features_tab(editor, ui, requests),
+                    AiSettingsTab::Audio => show_audio_tab(editor, ui),
+                    AiSettingsTab::Agents => show_agents_tab(editor, ui, requests),
                 });
             });
+            editor.ui.ai.tab = tab;
+
+            // Agents act at once; the other two categories edit values that Save keeps.
+            if tab == AiSettingsTab::Agents {
+                close = dialog.actions(Actions::close()).is_some();
+            } else {
+                let (removed, action) =
+                    dialog.actions_with(Actions::cancel_and(crate::tl!("Save")), |ui| {
+                        ui.button(crate::tl!("Remove"))
+                            .on_hover_text(crate::tl!("Forget the AI connection and its key"))
+                            .clicked()
+                    });
+                remove = removed;
+                match action {
+                    Some(Action::Primary) => save = true,
+                    Some(_) => close = true,
+                    None => {}
+                }
+            }
 
             // Dialog::open handles Escape (popup-first) and sets `open = false`.
         });
@@ -672,7 +666,6 @@ fn show_endpoint_settings(editor: &mut Editor, ui: &mut Ui) -> bool {
             });
     });
 
-    ui.add_space(coursecraft_render::SPACE_SM);
     form.row(ui, crate::tl!("Base URL"), |ui, width| {
         ui.add(
             TextEdit::singleline(&mut editor.ui.ai.config.base_url)
@@ -689,7 +682,6 @@ fn show_endpoint_settings(editor: &mut Editor, ui: &mut Ui) -> bool {
         );
     });
 
-    ui.add_space(coursecraft_render::SPACE_SM);
     form.row(ui, crate::tl!("API key"), |ui, _| {
         let label = if editor.ui.ai.show_key {
             "Hide"
@@ -710,56 +702,9 @@ fn show_endpoint_settings(editor: &mut Editor, ui: &mut Ui) -> bool {
             );
         });
     });
-    // Notes under a field line up with the fields.
-    ui.horizontal(|ui| {
-        ui.add_space(form.label_width() + Form::LABEL_GAP);
-        ui.small("Leave empty for a local server");
-    });
+    form.help(ui, crate::tl!("Leave empty for a local server"));
     #[cfg(target_arch = "wasm32")]
-    ui.small("Kept for this session only.");
-
-    ui.add_space(coursecraft_render::SPACE_MD);
-    egui::CollapsingHeader::new(RichText::new("Audio").strong())
-        .id_salt("ai_audio_section")
-        .default_open(false)
-        .show(ui, |ui| {
-            ui.small(
-                "Optional. Each audio feature uses its own model; leave one \
-                 empty and that feature stays off.",
-            );
-            let audio = Form::new(
-                ui,
-                &[
-                    crate::tl!("Speech-to-text model"),
-                    crate::tl!("Text-to-speech model"),
-                    crate::tl!("Voice"),
-                ],
-            );
-            audio.row(ui, crate::tl!("Speech-to-text model"), |ui, width| {
-                ui.add(
-                    TextEdit::singleline(&mut editor.ui.ai.config.speech_to_text_model)
-                        .id_salt("ai_speech_to_text_model")
-                        .hint_text("whisper-1")
-                        .desired_width(width),
-                );
-            });
-            audio.row(ui, crate::tl!("Text-to-speech model"), |ui, width| {
-                ui.add(
-                    TextEdit::singleline(&mut editor.ui.ai.config.text_to_speech_model)
-                        .id_salt("ai_text_to_speech_model")
-                        .hint_text("tts-1")
-                        .desired_width(width),
-                );
-            });
-            audio.row(ui, crate::tl!("Voice"), |ui, width| {
-                ui.add(
-                    TextEdit::singleline(&mut editor.ui.ai.config.voice)
-                        .id_salt("ai_voice")
-                        .hint_text("alloy")
-                        .desired_width(width),
-                );
-            });
-        });
+    form.help(ui, crate::tl!("Kept for this session only."));
 
     ui.add_space(coursecraft_render::SPACE_MD);
     let checked = check_config(&editor.ui.ai.config);
@@ -768,6 +713,49 @@ fn show_endpoint_settings(editor: &mut Editor, ui: &mut Ui) -> bool {
         ui.add_space(coursecraft_render::SPACE_SM);
     }
     checked.is_ok()
+}
+
+/// The models of the audio features, sent to the provider set under AI features.
+fn show_audio_tab(editor: &mut Editor, ui: &mut Ui) {
+    section(ui, crate::tl!("Models for sound"));
+    ui.add(
+        egui::Label::new(crate::tl!(
+            "Optional. Each audio feature uses its own model from the provider under AI features. Leave one empty and that feature stays off."
+        ))
+        .wrap(),
+    );
+    let form = Form::new(
+        ui,
+        &[
+            crate::tl!("Speech-to-text model"),
+            crate::tl!("Text-to-speech model"),
+            crate::tl!("Voice"),
+        ],
+    );
+    form.row(ui, crate::tl!("Speech-to-text model"), |ui, width| {
+        ui.add(
+            TextEdit::singleline(&mut editor.ui.ai.config.speech_to_text_model)
+                .id_salt("ai_speech_to_text_model")
+                .hint_text("whisper-1")
+                .desired_width(width),
+        );
+    });
+    form.row(ui, crate::tl!("Text-to-speech model"), |ui, width| {
+        ui.add(
+            TextEdit::singleline(&mut editor.ui.ai.config.text_to_speech_model)
+                .id_salt("ai_text_to_speech_model")
+                .hint_text("tts-1")
+                .desired_width(width),
+        );
+    });
+    form.row(ui, crate::tl!("Voice"), |ui, width| {
+        ui.add(
+            TextEdit::singleline(&mut editor.ui.ai.config.voice)
+                .id_salt("ai_voice")
+                .hint_text("alloy")
+                .desired_width(width),
+        );
+    });
 }
 
 fn show_agent_source(

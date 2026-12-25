@@ -47,7 +47,7 @@ pub struct LayerRowDrag {
 }
 
 /// Editor-only view state and interaction state for the Slide Layers panel.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct LayersState {
     pub last_synced_revision: crate::SyncRevision,
     pub last_synced_selection: crate::Selection,
@@ -83,35 +83,6 @@ pub struct LayersState {
     pub delete_button_rect: Option<Rect>,
     pub settings_button_rect: Option<Rect>,
     pub rename_edit_rect: Option<Rect>,
-}
-
-impl Default for LayersState {
-    fn default() -> Self {
-        Self {
-            last_synced_revision: crate::SyncRevision::default(),
-            last_synced_selection: crate::Selection::default(),
-            shown_layers: BTreeSet::new(),
-            eye_slide: String::new(),
-            copied_layers: Vec::new(),
-            panel_focused: false,
-            rename: None,
-            active_row_drag: None,
-            selected_layers: BTreeSet::new(),
-            selection_anchor: None,
-            fields: LayerSettingsState::default(),
-            panel_rect: None,
-            header_rect: None,
-            base_row_rect: None,
-            layer_row_rects: HashMap::new(),
-            eye_rects: HashMap::new(),
-            gear_rects: HashMap::new(),
-            add_button_rect: None,
-            duplicate_button_rect: None,
-            delete_button_rect: None,
-            settings_button_rect: None,
-            rename_edit_rect: None,
-        }
-    }
 }
 
 impl LayersState {
@@ -1786,10 +1757,10 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
     let mut commit = false;
 
     Dialog::new(title)
-        .width(360.0)
+        .width(crate::dialog::DIALOG_LARGE)
         .open(&mut open)
         .show_with_footer(ctx, |dialog| {
-            dialog.body(|ui| {
+            dialog.body(|ui| crate::dialog::two_columns(ui, |ui, right| {
             let form = crate::dialog::Form::new(
                 ui,
                 &[
@@ -1919,13 +1890,8 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
             .response
             .on_disabled_hover_text(dialog_disabled_tip);
 
-            ui.add_space(6.0);
-            ui.separator();
-            ui.label(
-                RichText::new(crate::tl!("While this layer shows"))
-                    .strong()
-                    .color(coursecraft_render::palette(ui.ctx()).text_secondary),
-            );
+            let ui = right;
+            crate::dialog::section(ui, crate::tl!("While this layer shows"));
             let hide = if is_multi {
                 multi_checkbox(
                     ui,
@@ -2002,13 +1968,7 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                 state.prevent_clicks_rect = Some(prevent.rect);
             }
 
-            ui.add_space(6.0);
-            ui.separator();
-            ui.label(
-                RichText::new(crate::tl!("When its timeline ends"))
-                    .strong()
-                    .color(coursecraft_render::palette(ui.ctx()).text_secondary),
-            );
+            crate::dialog::section(ui, crate::tl!("When its timeline ends"));
             let ends = if is_multi {
                 multi_checkbox(
                     ui,
@@ -2022,13 +1982,7 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
             };
             state.hide_when_ends_rect = Some(ends.rect);
 
-            ui.add_space(6.0);
-            ui.separator();
-            ui.label(
-                RichText::new(crate::tl!("Learner seeking"))
-                    .strong()
-                    .color(coursecraft_render::palette(ui.ctx()).text_secondary),
-            );
+            crate::dialog::section(ui, crate::tl!("Learner seeking"));
             form.row(ui, crate::tl!("Allow seeking"), |ui, width| {
                 let selected_text = if is_multi && state.mixed_allow_seek {
                     crate::tl!("Mixed")
@@ -2068,13 +2022,7 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                 );
             });
 
-            ui.add_space(6.0);
-            ui.separator();
-            ui.label(
-                RichText::new(crate::tl!("When shown again"))
-                    .strong()
-                    .color(coursecraft_render::palette(ui.ctx()).text_secondary),
-            );
+            crate::dialog::section(ui, crate::tl!("When shown again"));
             form.row(ui, crate::tl!("When revisiting"), |ui, width| {
                 let selected_text = if is_multi && state.mixed_revisit {
                     crate::tl!("Mixed")
@@ -2115,34 +2063,28 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                 state.revisit_rect = Some(combo.response.rect);
             });
 
-            });
-            dialog.footer(|ui| {
-            ui.add_space(coursecraft_render::SPACE_SM);
-            ui.horizontal(|ui| {
-                let cancel = ui.button(crate::tl!("Cancel"));
-                state.cancel_rect = Some(cancel.rect);
-                if cancel.clicked() {
-                    close = true;
-                }
-                let ok_enabled = if is_multi {
-                    state.multi_duration_text.trim().is_empty()
-                        || parse_duration_seconds_ms(&state.multi_duration_text).is_some()
-                } else {
-                    !state.name.trim().is_empty()
-                };
-                let disabled_tip = if is_multi {
-                    crate::tl!("Enter a duration from 0.1 to 86400 seconds")
-                } else {
-                    "Enter a layer name"
-                };
-                let ok =
-                    crate::primary_button_enabled(ui, "OK", ok_enabled, disabled_tip);
-                state.ok_rect = Some(ok.rect);
-                if ok.clicked() {
-                    commit = true;
-                }
-            });
-            });
+            }));
+            let ok_enabled = if is_multi {
+                state.multi_duration_text.trim().is_empty()
+                    || parse_duration_seconds_ms(&state.multi_duration_text).is_some()
+            } else {
+                !state.name.trim().is_empty()
+            };
+            let disabled_tip = if is_multi {
+                crate::tl!("Enter a duration from 0.1 to 86400 seconds")
+            } else {
+                "Enter a layer name"
+            };
+            let actions = crate::dialog::Actions::new()
+                .cancel(crate::tl!("Cancel"))
+                .primary_enabled(crate::tl!("Apply"), ok_enabled, disabled_tip);
+            match dialog.actions(actions) {
+                Some(crate::dialog::Action::Primary) => commit = true,
+                Some(_) => close = true,
+                None => {}
+            }
+            state.ok_rect = dialog.action_rect(crate::dialog::Action::Primary);
+            state.cancel_rect = dialog.action_rect(crate::dialog::Action::Cancel);
         });
 
     if !open {

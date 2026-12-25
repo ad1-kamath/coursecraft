@@ -19,9 +19,7 @@ use coursecraft_playback::{MediaBackend, MediaKind};
 #[cfg(not(target_arch = "wasm32"))]
 use coursecraft_render::palette;
 #[cfg(not(target_arch = "wasm32"))]
-use egui::{
-    Align2, Button, Color32, CornerRadius, FontId, Rect, RichText, Sense, Stroke, pos2, vec2,
-};
+use egui::{Align2, Color32, CornerRadius, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
 use egui::{Id, Key, Modifiers};
 
 use crate::Editor;
@@ -424,20 +422,17 @@ pub fn show_record_webcam_window(editor: &mut Editor, ctx: &egui::Context) {
     let mut close = false;
     Dialog::new(tl!("Record webcam"))
         .id(Id::unique(("record_webcam_dialog", 0_u64)))
-        .width(520.0)
+        .width(crate::dialog::DIALOG_MEDIUM)
         .open(&mut open)
-        .show(ctx, |ui| {
+        .show_with_footer(ctx, |dialog| {
             #[cfg(not(target_arch = "wasm32"))]
             {
-                close = desktop_contents(editor, ui);
+                close = desktop_contents(editor, dialog);
             }
             #[cfg(target_arch = "wasm32")]
             {
-                ui.label(tl!("Webcam recording needs the desktop app"));
-                ui.add_space(8.0);
-                if ui.button(tl!("Close")).clicked() {
-                    close = true;
-                }
+                dialog.body(|ui| ui.label(tl!("Webcam recording needs the desktop app")));
+                close = dialog.actions(crate::dialog::Actions::close()).is_some();
             }
         });
 
@@ -474,30 +469,24 @@ struct WebcamActions {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn desktop_contents(editor: &mut Editor, ui: &mut egui::Ui) -> bool {
-    let p = palette(ui.ctx());
+fn desktop_contents(editor: &mut Editor, dialog: &mut crate::dialog::DialogUi<'_>) -> bool {
     let mut actions = WebcamActions::default();
-
-    {
+    dialog.body(|ui| {
+        let p = palette(ui.ctx());
         let state = &mut editor.ui.record_webcam;
         draw_preview_box(ui, state, &p);
         ui.add_space(8.0);
 
         match state.phase {
-            WebcamPhase::Idle => draw_idle_controls(ui, state, &p, &mut actions),
+            WebcamPhase::Idle => draw_idle_controls(ui, state, &mut actions),
             WebcamPhase::Countdown { remaining_secs, .. } => {
                 let msg = craft_i18n::fmt(
                     tl!("Starting in {secs}…"),
                     &[("secs", &remaining_secs.to_string())],
                 );
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(msg).strong());
-                    if ui.button(tl!("Cancel")).clicked() {
-                        actions.cancel_countdown = true;
-                    }
-                });
+                ui.label(RichText::new(msg).strong());
             }
-            WebcamPhase::Recording => draw_recording_controls(ui, state, &p, &mut actions),
+            WebcamPhase::Recording => draw_recording_controls(ui, state, &p),
             WebcamPhase::Encoding => {
                 ui.horizontal(|ui| {
                     ui.spinner();
@@ -519,9 +508,56 @@ fn desktop_contents(editor: &mut Editor, ui: &mut egui::Ui) -> bool {
             ui.add_space(6.0);
             ui.colored_label(p.danger, error);
         }
-    }
+    });
+    let close = webcam_footer(dialog, &editor.ui.record_webcam, &mut actions);
+    let now = dialog.ui().input(|i| i.time);
+    apply_desktop_actions(editor, now, actions) || close
+}
 
-    apply_desktop_actions(editor, ui, actions)
+/// The footer for the current step. Returns whether the way out was clicked.
+#[cfg(not(target_arch = "wasm32"))]
+fn webcam_footer(
+    dialog: &mut crate::dialog::DialogUi<'_>,
+    state: &RecordWebcamState,
+    actions: &mut WebcamActions,
+) -> bool {
+    use crate::dialog::{Action, Actions};
+    let close = Actions::new().cancel(tl!("Close"));
+    match state.phase {
+        WebcamPhase::Idle => {
+            let buttons = close.primary_enabled(
+                tl!("Record"),
+                state.camera.is_some(),
+                tl!("No camera available"),
+            );
+            let clicked = dialog.actions(buttons);
+            actions.start_countdown = clicked == Some(Action::Primary);
+            clicked == Some(Action::Cancel)
+        }
+        WebcamPhase::Countdown { .. } => {
+            let buttons = Actions::new().cancel(tl!("Cancel"));
+            actions.cancel_countdown = dialog.actions(buttons).is_some();
+            false
+        }
+        WebcamPhase::Recording => {
+            let buttons = Actions::new().primary(tl!("Stop"));
+            actions.stop = dialog.actions(buttons).is_some();
+            false
+        }
+        WebcamPhase::Encoding => {
+            let buttons =
+                Actions::new().primary_enabled(tl!("Insert"), false, tl!("Finishing video…"));
+            dialog.actions(buttons);
+            false
+        }
+        WebcamPhase::Review => {
+            let buttons = close.other(tl!("Retake")).primary(tl!("Insert"));
+            let clicked = dialog.actions(buttons);
+            actions.retake = clicked == Some(Action::Other(0));
+            actions.insert = clicked == Some(Action::Primary);
+            clicked == Some(Action::Cancel)
+        }
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -603,12 +639,7 @@ fn draw_preview_box(ui: &mut egui::Ui, state: &RecordWebcamState, p: &coursecraf
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn draw_idle_controls(
-    ui: &mut egui::Ui,
-    state: &RecordWebcamState,
-    p: &coursecraft_render::Palette,
-    actions: &mut WebcamActions,
-) {
+fn draw_idle_controls(ui: &mut egui::Ui, state: &RecordWebcamState, actions: &mut WebcamActions) {
     crate::dialog::Form::new(ui, &[tl!("Camera"), tl!("Microphone")]).row(
         ui,
         tl!("Camera"),
@@ -686,24 +717,6 @@ fn draw_idle_controls(
             },
         );
     }
-
-    ui.add_space(8.0);
-    let record_ink = if coursecraft_render::contrast_ratio(Color32::WHITE, p.danger)
-        >= coursecraft_render::contrast_ratio(p.app, p.danger)
-    {
-        Color32::WHITE
-    } else {
-        p.app
-    };
-    let record_btn = Button::new(RichText::new(tl!("Record")).color(record_ink)).fill(p.danger);
-    let has_camera = state.camera.is_some();
-    if ui
-        .add_enabled(has_camera, record_btn)
-        .on_disabled_hover_text(tl!("No camera available"))
-        .clicked()
-    {
-        actions.start_countdown = true;
-    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -711,7 +724,6 @@ fn draw_recording_controls(
     ui: &mut egui::Ui,
     state: &RecordWebcamState,
     p: &coursecraft_render::Palette,
-    actions: &mut WebcamActions,
 ) {
     let elapsed_ms = state.camera.as_ref().map_or(0, |cam| cam.elapsed_ms());
     ui.horizontal(|ui| {
@@ -720,10 +732,6 @@ fn draw_recording_controls(
         }
         ui.label(RichText::new(mmss(elapsed_ms)).monospace());
     });
-    ui.add_space(6.0);
-    if ui.button(tl!("Stop")).clicked() {
-        actions.stop = true;
-    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -760,17 +768,11 @@ fn draw_review_controls(
         } else if ui.button(tl!("Play")).clicked() {
             actions.play = true;
         }
-        if ui.button(tl!("Retake")).clicked() {
-            actions.retake = true;
-        }
-        if crate::primary_button(ui, tl!("Insert")).clicked() {
-            actions.insert = true;
-        }
     });
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn apply_desktop_actions(editor: &mut Editor, ui: &egui::Ui, actions: WebcamActions) -> bool {
+fn apply_desktop_actions(editor: &mut Editor, now: f64, actions: WebcamActions) -> bool {
     if let Some(cam_id) = actions.choose_camera {
         editor.ui.record_webcam.selected_camera = Some(cam_id.clone());
         open_preview_camera(editor, Some(&cam_id));
@@ -782,7 +784,6 @@ fn apply_desktop_actions(editor: &mut Editor, ui: &egui::Ui, actions: WebcamActi
         editor.ui.record_webcam.include_audio = include_audio;
     }
     if actions.start_countdown {
-        let now = ui.input(|i| i.time);
         editor.ui.record_webcam.begin_countdown(now);
     }
     if actions.cancel_countdown {

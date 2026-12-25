@@ -6,7 +6,9 @@
 //! sees exactly what would be shared. Course content, file names, file paths,
 //! user names, AI keys and settings are never included.
 
-use crate::dialog::Dialog;
+use crate::dialog::{
+    Action, Actions, DIALOG_MEDIUM, DIALOG_SMALL, Dialog, DialogUi, check_help, check_row, section,
+};
 use std::collections::VecDeque;
 
 use egui::{Button, Context, TextEdit};
@@ -359,20 +361,23 @@ fn show_crash_prompt(editor: &mut Editor, ctx: &Context, requests: &mut Vec<Edit
     let mut open = true;
     Dialog::new("CourseCraft closed unexpectedly")
         .open(&mut open)
-        .show(ctx, |ui| {
-            ui.label("CourseCraft closed unexpectedly last time. Report it?");
-            ui.add_space(design::SPACE_MD);
-            ui.horizontal(|ui| {
-                if ui.add(Button::new("Report…")).clicked() {
-                    editor.report_crash(requests);
-                }
-                if ui.add(Button::new("Not now")).clicked() {
-                    editor.dismiss_crash(requests);
-                }
-                if ui.add(Button::new("Don't ask again")).clicked() {
-                    editor.dismiss_crash(requests);
-                }
+        .width(DIALOG_SMALL)
+        .show_with_footer(ctx, |dialog| {
+            dialog.body(|ui| {
+                ui.add(
+                    egui::Label::new("CourseCraft closed unexpectedly last time. Report it?")
+                        .wrap(),
+                );
             });
+            let actions = Actions::new()
+                .other("Don't ask again")
+                .cancel("Not now")
+                .primary("Report…");
+            match dialog.actions(actions) {
+                Some(Action::Primary) => editor.report_crash(requests),
+                Some(_) => editor.dismiss_crash(requests),
+                None => {}
+            }
         });
     if !open && editor.ui.report.crash_prompt {
         editor.dismiss_crash(requests);
@@ -387,14 +392,10 @@ fn show_report_window(editor: &mut Editor, ctx: &Context) {
     let mut done = false;
     Dialog::new("Report a problem")
         .open(&mut open)
-        .width(520.0)
-        .resizable(true)
+        .width(DIALOG_MEDIUM)
         .show_with_footer(ctx, |dialog| {
             dialog.body(|ui| report_fields(&mut editor.ui.report, ui));
-            done = dialog.footer(|ui| {
-                ui.add_space(design::SPACE_SM);
-                report_buttons(&editor.ui.report, ui, ctx)
-            });
+            done = report_buttons(&editor.ui.report, dialog, ctx);
         });
     if done || !open {
         editor.ui.report.open = false;
@@ -402,22 +403,28 @@ fn show_report_window(editor: &mut Editor, ctx: &Context) {
 }
 
 fn report_fields(state: &mut ReportState, ui: &mut egui::Ui) {
-    ui.label("What happened?");
+    ui.label(design::caption(
+        "This opens GitHub in your browser. Nothing is sent until you submit it there. \
+         You need a free GitHub account; if you don't have one, use Copy.",
+    ));
+    section(ui, "What happened?");
     ui.add(
         TextEdit::multiline(&mut state.what)
             .desired_rows(3)
             .desired_width(f32::INFINITY),
     );
-    ui.add_space(design::SPACE_SM);
-    ui.label("Steps to reproduce");
+    section(ui, "Steps to reproduce");
     ui.add(
         TextEdit::multiline(&mut state.steps)
             .desired_rows(3)
             .desired_width(f32::INFINITY),
     );
-    ui.add_space(design::SPACE_MD);
-    ui.checkbox(&mut state.include_details, "Include technical details");
-    ui.label("Technical details (this is everything that would be shared besides your text)");
+    section(ui, "Technical details");
+    check_row(ui, &mut state.include_details, "Include technical details");
+    check_help(
+        ui,
+        "This is everything that would be shared besides your text.",
+    );
     let details = state.technical_details();
     ui.add_enabled_ui(state.include_details, |ui| {
         ui.add(
@@ -432,27 +439,19 @@ fn report_fields(state: &mut ReportState, ui: &mut egui::Ui) {
     });
 }
 
-/// The buttons and the privacy line. True when the window should close.
-fn report_buttons(state: &ReportState, ui: &mut egui::Ui, ctx: &Context) -> bool {
-    let mut close = false;
-    ui.horizontal(|ui| {
-        if ui.add(Button::new("Open on GitHub")).clicked() {
-            open_link(ctx, &state.issue_url());
-            close = true;
-        }
-        if ui.add(Button::new("Copy to clipboard")).clicked() {
-            ctx.copy_text(state.report_text());
-        }
-        if ui.add(Button::new("Cancel")).clicked() {
-            close = true;
-        }
-    });
-    ui.add_space(design::SPACE_SM);
-    ui.label(design::caption(
-        "This opens GitHub in your browser. Nothing is sent until you submit it there. \
-         You need a free GitHub account; if you don't have one, use Copy.",
-    ));
-    close
+/// The buttons. True when the window should close.
+fn report_buttons(state: &ReportState, dialog: &mut DialogUi<'_>, ctx: &Context) -> bool {
+    let (copy, action) = dialog.actions_with(
+        Actions::new().cancel("Cancel").primary("Open on GitHub"),
+        |ui| ui.add(Button::new("Copy to clipboard")).clicked(),
+    );
+    if copy {
+        ctx.copy_text(state.report_text());
+    }
+    if action == Some(Action::Primary) {
+        open_link(ctx, &state.issue_url());
+    }
+    action.is_some()
 }
 
 #[cfg(test)]

@@ -5193,14 +5193,14 @@ fn trigger_form_offers_and_round_trips_background_audio() {
     {
         let form = harness.editor.ui.trigger_form.as_mut().expect("form");
         form.action_tag = ActionTag::PlayMedia;
-        form.media_object = "tab1".into();
         form.event_tag = EventKindTag::TimelineStarts;
     }
     harness.idle_frame();
     harness.idle_frame();
-    let slide = harness.editor.session.course.slide("s-tabs");
-    let tab1 = crate::triggers::object_label(slide.expect("s-tabs"), "tab1");
-    let combo = harness.find_text_last(&tab1).expect("media combo");
+    // The background audio is the only thing here that plays, so it is chosen already.
+    let combo = harness
+        .find_text_last("Background audio")
+        .expect("media combo");
     harness.click_at(combo);
     harness.idle_frame();
     let background = harness
@@ -5240,7 +5240,9 @@ fn trigger_form_offers_and_round_trips_background_audio() {
     }
     harness.idle_frame();
     harness.idle_frame();
-    let combo = harness.find_text_last(&tab1).expect("media ends combo");
+    let combo = harness
+        .find_text_last("Background audio")
+        .expect("media ends combo");
     harness.click_at(combo);
     harness.idle_frame();
     let background = harness
@@ -6661,14 +6663,16 @@ fn theme_colours_reset_asks_first_and_undoes_in_one_step() {
     harness.idle_frame();
 
     let reset_btn = harness
-        .find_text("Reset to defaults")
+        .find_text("Reset to defaults…")
         .expect("Reset to defaults button");
     harness.click_at(reset_btn);
     harness.idle_frame();
     // Reset asks first; nothing changes until the person confirms.
     assert!(harness.editor.ui.theme_dialog.confirm_reset);
     assert_eq!(harness.editor.session.course.theme.font, "Lato");
-    let confirm_btn = harness.find_text("Reset").expect("Reset confirm button");
+    let confirm_btn = harness
+        .find_text_last("Reset theme")
+        .expect("Reset confirm button");
     harness.click_at(confirm_btn);
     harness.idle_frame();
 
@@ -8738,7 +8742,9 @@ fn media_library_delete_unused_removes_only_the_unused_file_after_confirm() {
             .is_some(),
         "the confirmation text is painted"
     );
-    let confirm = harness.find_text_last("Delete").expect("confirm button");
+    let confirm = harness
+        .find_text_last("Delete file")
+        .expect("confirm button");
     harness.click_at(confirm);
     harness.idle_frame();
 
@@ -20117,6 +20123,7 @@ fn cmd_comma_opens_preferences() {
 fn preferences_checkbox_flips_as_you_type_spelling() {
     let (mut h, _t) = lock_hide_setup();
     h.editor.open_preferences();
+    h.editor.ui.prefs.tab = crate::preferences::PrefsTab::Editing;
     h.idle_frame();
     let checkbox = h
         .find_text("Check spelling as you type")
@@ -20154,6 +20161,7 @@ fn u11_preferences_performance_mode_updates_editor_profile_and_emits_request() {
 
     let (mut h, _t) = lock_hide_setup();
     h.editor.open_preferences();
+    h.editor.ui.prefs.tab = crate::preferences::PrefsTab::Performance;
     h.idle_frame();
     assert_eq!(h.editor.performance_mode, PerformanceMode::Auto);
     assert!(
@@ -20441,6 +20449,7 @@ fn preferences_window_carries_the_versions_to_keep_value() {
     h.editor.set_versions_to_keep(0);
     assert_eq!(h.editor.ui.prefs.versions_to_keep, 0);
     h.editor.open_preferences();
+    h.editor.ui.prefs.tab = crate::preferences::PrefsTab::Saving;
     h.idle_frame();
     assert!(h.find_text("Versions to keep").is_some());
 }
@@ -21833,6 +21842,16 @@ fn static_sentence_case_lint_for_dialogs_menus_toolbar_and_slides() {
         for title in collect_first_string_arg_after(&prod, "Dialog::new(") {
             dialog_count += 1;
             check_sentence_case(&title, &format!("{file_name} Dialog::new"), &mut violations);
+        }
+
+        // A short question passes its title through `confirm`, not `Dialog::new`.
+        for title in collect_nth_string_arg_after(&prod, "dialog::confirm(", 2) {
+            dialog_count += 1;
+            check_sentence_case(
+                &title,
+                &format!("{file_name} dialog::confirm"),
+                &mut violations,
+            );
         }
 
         if matches!(file_name, "menu.rs" | "toolbar.rs" | "slides.rs") {

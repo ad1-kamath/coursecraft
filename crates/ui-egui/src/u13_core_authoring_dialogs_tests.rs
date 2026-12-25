@@ -524,6 +524,9 @@ fn t10_7_preferences_form_alignment_width_and_immediate_theme_apply() {
     let mut h = TestHarness::new_with_size(base_course(), (1024.0, 600.0));
     h.ctx.set_pixels_per_point(1.5);
     h.editor.open_preferences();
+    h.editor.ui.prefs.tab = crate::preferences::PrefsTab::Appearance;
+    h.idle_frame();
+    // The new scale takes effect on the second frame; the window centres again.
     h.idle_frame();
 
     let win_rect = dialog_rect(&h, "Preferences").expect("Preferences rect");

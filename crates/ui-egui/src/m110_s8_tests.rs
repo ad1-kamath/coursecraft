@@ -253,7 +253,7 @@ fn m110_s8_delete_asks_first() {
     theme_packs::open_sample(&mut h.editor, Sample::Delete);
     settle(&mut h);
     assert!(h.find_text_containing("Delete “").is_some());
-    let requests = click(&mut h, "Delete");
+    let requests = click(&mut h, "Delete theme pack");
     assert!(
         requests.iter().any(
             |r| matches!(r, EditorRequest::DeleteThemePack { key } if key == "harbour.cctheme")

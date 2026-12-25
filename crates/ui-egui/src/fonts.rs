@@ -1,6 +1,6 @@
 //! Course font manager: list, remove and add custom font faces.
 
-use crate::dialog::Dialog;
+use crate::dialog::{Actions, Dialog};
 use coursecraft_course::FontStyle;
 use egui::{Context, RichText};
 
@@ -38,14 +38,15 @@ pub fn show_fonts_window(editor: &mut Editor, ctx: &Context) {
         return;
     }
     let mut open = true;
+    let mut close = false;
     let mut action: Option<Action> = None;
     let has_confirm = editor.ui.pending_remove_font.is_some();
     Dialog::new("Fonts")
         .open(&mut open)
         .close_on_escape(!has_confirm)
-        .width(420.0)
-        .resizable(true)
-        .show(ctx, |ui| {
+        .width(crate::dialog::DIALOG_MEDIUM)
+        .show_with_footer(ctx, |dialog| {
+            dialog.body(|ui| {
             ui.label(
                 RichText::new("Inter is always available. Add a .ttf or .otf to use its family in the course.")
                     .size(coursecraft_render::SIZE_SMALL),
@@ -107,10 +108,14 @@ pub fn show_fonts_window(editor: &mut Editor, ctx: &Context) {
                     }
                 }
             }
-            ui.separator();
-            if ui.button("Add font…").clicked() {
+            });
+            let (add, closed) = dialog.actions_with(Actions::close(), |ui| {
+                ui.button("Add font…").clicked()
+            });
+            if add {
                 editor.pending_requests.push(crate::EditorRequest::PickFonts);
             }
+            close = closed.is_some();
         });
 
     if let Some(Action::Remove(family, style)) = action {
@@ -128,33 +133,30 @@ pub fn show_fonts_window(editor: &mut Editor, ctx: &Context) {
     }
 
     if let Some((family, style)) = editor.ui.pending_remove_font.clone() {
-        let mut confirm_open = true;
-        Dialog::new("Remove font?")
-            .open(&mut confirm_open)
-            .show(ctx, |ui| {
-                ui.label(format!(
-                    "\"{family}\" is used by text in this course. Removing it leaves that text in Inter. Remove it anyway?"
-                ));
-                ui.add_space(coursecraft_render::SPACE_SM);
-                ui.horizontal(|ui| {
-                    if ui.button("Remove").clicked() {
-                        editor.ui.pending_remove_font = None;
-                        let _ = editor.run(
-                            "course.remove_font",
-                            serde_json::json!({ "family": family, "style": style }),
-                        );
-                    }
-                    if ui.button("Cancel").clicked() {
-                        editor.ui.pending_remove_font = None;
-                    }
-                });
-            });
-        if !confirm_open {
+        let message = format!(
+            "\"{family}\" is used by text in this course. Removing it leaves that text in Inter. Remove it anyway?"
+        );
+        let choice = crate::dialog::confirm(
+            ctx,
+            egui::Id::unique("remove_font_confirm"),
+            "Remove font?",
+            &message,
+            Actions::new()
+                .cancel(crate::tl!("Cancel"))
+                .danger(crate::tl!("Remove font")),
+        );
+        if choice.is_some() {
             editor.ui.pending_remove_font = None;
+        }
+        if choice == Some(crate::dialog::Action::Primary) {
+            let _ = editor.run(
+                "course.remove_font",
+                serde_json::json!({ "family": family, "style": style }),
+            );
         }
     }
 
-    if !open {
+    if !open || close {
         editor.ui.show_fonts_window = false;
     }
 }

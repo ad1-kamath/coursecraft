@@ -816,7 +816,7 @@ pub fn show_captions_editor_window(editor: &mut Editor, ctx: &egui::Context) {
 
     Dialog::new(tl!("Closed captions"))
         .id(Id::unique(("captions_editor_dialog", 0_u64)))
-        .width(700.0)
+        .width(crate::dialog::DIALOG_LARGE)
         .open(&mut open)
         .show_with_footer(ctx, |dialog| {
             let p = palette(ctx);
@@ -873,16 +873,11 @@ pub fn show_captions_editor_window(editor: &mut Editor, ctx: &egui::Context) {
                 }
             });
 
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    if crate::primary_button(ui, tl!("Save")).clicked() {
-                        save = true;
-                    }
-                    if ui.button(tl!("Cancel")).clicked() {
-                        cancel = true;
-                    }
-                });
-            });
+            match dialog.actions(crate::dialog::Actions::cancel_and(tl!("Save"))) {
+                Some(crate::dialog::Action::Primary) => save = true,
+                Some(_) => cancel = true,
+                None => {}
+            }
         });
 
     if fill_from_transcript {

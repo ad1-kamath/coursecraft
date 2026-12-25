@@ -275,7 +275,7 @@ fn m90c_s5_import_report_dialog_footer_stable_across_20_frames() {
 
     let rect_f3 = named_dialog_rect(&mut h, "Import report");
     let dismiss_f3 = h
-        .find_text_in("Dismiss", rect_f3)
+        .find_text_in("Close", rect_f3)
         .expect("Dismiss button at frame 3");
 
     for _ in 0..17 {
@@ -284,7 +284,7 @@ fn m90c_s5_import_report_dialog_footer_stable_across_20_frames() {
 
     let rect_f20 = named_dialog_rect(&mut h, "Import report");
     let dismiss_f20 = h
-        .find_text_in("Dismiss", rect_f20)
+        .find_text_in("Close", rect_f20)
         .expect("Dismiss button at frame 20");
 
     assert!(

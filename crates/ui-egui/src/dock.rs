@@ -1,6 +1,6 @@
 //! The editor's panels in a `craft_ui::docking` workspace (M37 step 1).
 //!
-//! On by default (Preferences › Interface › Docked panels): the slides panel, the
+//! On by default (Preferences › Appearance › Docked panels): the slides panel, the
 //! canvas, the timeline and the Properties panel are dock panels the user can move, stack,
 //! tab, float, close and reopen (View › Panels). The canvas is protected: it stays
 //! docked and open. The arrangement is saved in the app's preferences through
@@ -222,7 +222,7 @@ pub enum CollapseEdge {
 /// Docking on or off, and the arrangement.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DockState {
-    /// Preferences › Interface › Docked panels (also View › Docked Panels).
+    /// Preferences › Appearance › Docked panels (also View › Docked Panels).
     pub enabled: bool,
     pub workspace: Workspace<Panel>,
     /// Where each panel's body was drawn last frame.

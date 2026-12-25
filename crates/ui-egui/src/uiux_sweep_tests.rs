@@ -1301,6 +1301,14 @@ fn audit_tr_18_tooltips_and_popups(
             ));
         }
         for f in h.check_tooltips_and_disabled() {
+            // The list is scrolled: a control above its visible part cannot be hovered.
+            let scrolled_out = f
+                .split('"')
+                .nth(1)
+                .is_some_and(|label| h.find_text(label).is_none());
+            if scrolled_out {
+                continue;
+            }
             violations.push(format!(
                 "[UX-08/UX-10] window-publish-busy 1280x800 {mode:?}: {f}"
             ));

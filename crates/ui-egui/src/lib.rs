@@ -48,7 +48,7 @@ pub mod crop;
 pub mod cursor_dialog;
 mod design_gallery;
 pub mod dialog;
-mod dialog_panes;
+pub mod dialog_form;
 pub mod document;
 pub mod elevenlabs;
 pub mod export_dialog;
@@ -272,6 +272,8 @@ mod canvas_speed_tests;
 mod course_settings_tabs_tests;
 #[cfg(test)]
 mod daily_fixes_tests;
+#[cfg(test)]
+mod dialog_layout_tests;
 #[cfg(test)]
 mod dialog_reopen_tests;
 #[cfg(test)]
