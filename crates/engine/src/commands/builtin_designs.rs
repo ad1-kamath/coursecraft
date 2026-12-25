@@ -15,8 +15,11 @@ use crate::{EngineError, Result, Session};
 
 mod canvas;
 mod layouts;
+mod packs;
 
 use canvas::Canvas;
+pub use packs::{BuiltinPackInfo, builtin_theme_pack, builtin_theme_pack_list};
+use packs::{Style, identify, style_under};
 
 /// What a design is for, as the gallery groups it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -273,7 +276,15 @@ pub(super) fn preview_for_fit(
         .chain((2u64..).map(|n| format!("{base}-{n}")))
         .find(|candidate| !masters.iter().any(|m| m.id == *candidate))
         .unwrap_or(base);
-    let layout = build_layout(course, design, id.clone(), parent, right_to_left(course));
+    let style = style_under(course, &parent);
+    let layout = build_layout(
+        course,
+        design,
+        id.clone(),
+        parent,
+        right_to_left(course),
+        style,
+    );
     masters.push(layout);
     let has_blank_box = slide.objects.iter().any(|o| {
         matches!(
@@ -364,12 +375,14 @@ pub(super) fn ensure(course: &mut Course, design: &BuiltinDesign, master: Option
             .find(|id| !taken.contains(id.as_str()))
             .unwrap_or_else(|| base.clone())
     };
+    let style = style_under(course, &parent);
     let layout = build_layout(
         course,
         design,
         id.clone(),
         parent.clone(),
         right_to_left(course),
+        style,
     );
     let at = course
         .masters
@@ -389,13 +402,14 @@ fn right_to_left(course: &Course) -> bool {
 }
 
 /// The layout slide of `design` for `course`, under master `parent`, mirrored when
-/// `mirrored`.
+/// `mirrored`, drawn the way `style` draws it.
 fn build_layout(
     course: &Course,
     design: &BuiltinDesign,
     id: String,
     parent: String,
     mirrored: bool,
+    style: Style,
 ) -> Slide {
     let canvas = Canvas::new(course);
     let mut layout = blank_master(id, design.title.to_owned(), Some(parent));
@@ -403,10 +417,47 @@ fn build_layout(
     layout.background = Some(canvas.background.clone());
     // A parent's places and graphics would show through, or turn into stray places.
     layout.hide_master_graphics = true;
-    let mut objects = (design.build)(&canvas);
+    let mut objects = match style {
+        Style::Standard => (design.build)(&canvas),
+        Style::Pack(pack) => pack.draw(&canvas, design.key),
+    };
     canvas.finish(&mut objects, mirrored);
     layout.objects = objects;
     layout
+}
+
+/// The slide master of a built-in theme pack for `course`, under the id and title of
+/// `master`.
+fn build_master(
+    course: &Course,
+    master: &Slide,
+    mirrored: bool,
+    pack: &'static packs::Pack,
+) -> Slide {
+    let canvas = Canvas::new(course);
+    let mut out = blank_master(master.id.clone(), master.title.clone(), None);
+    out.background = Some(canvas.background.clone());
+    let mut objects = pack.draw(&canvas, packs::MASTER);
+    canvas.finish(&mut objects, mirrored);
+    out.objects = objects;
+    out
+}
+
+/// `slide`, a design or a built-in pack's slide master, drawn again for `course` in the
+/// style and direction found by [`identify`].
+fn redrawn(course: &Course, slide: &Slide, style: Style, mirrored: bool) -> Option<Slide> {
+    match (&slide.master, style) {
+        (Some(parent), _) => Some(build_layout(
+            course,
+            design_of(&slide.id)?,
+            slide.id.clone(),
+            parent.clone(),
+            mirrored,
+            style,
+        )),
+        (None, Style::Pack(pack)) => Some(build_master(course, slide, mirrored, pack)),
+        (None, Style::Standard) => None,
+    }
 }
 
 /// `theme.apply` for a whole course: [`coursecraft_course::apply_theme`], with every built-in
@@ -427,38 +478,36 @@ pub fn apply_theme(
 /// Give a theme pack's course the language of the course it is applied to, drawing its
 /// unedited built-in designs again in that reading direction.
 pub(super) fn face_language(pack: &mut Course, language: Option<&str>) {
-    let unedited: Vec<usize> = pack
+    let unedited: Vec<(usize, Style)> = pack
         .masters
         .iter()
         .enumerate()
-        .filter(|(_, m)| is_unedited(pack, m))
-        .map(|(i, _)| i)
+        .filter_map(|(i, m)| Some((i, unedited(pack, m)?.0)))
         .collect();
     pack.language = language.map(str::to_owned);
-    for i in unedited {
-        let Some(layout) = pack.masters.get(i) else {
+    for (i, style) in unedited {
+        let Some(slide) = pack.masters.get(i) else {
             continue;
         };
-        let (Some(design), Some(parent)) = (design_of(&layout.id), layout.master.clone()) else {
+        let Some(drawn) = redrawn(pack, slide, style, right_to_left(pack)) else {
             continue;
         };
-        let drawn = build_layout(pack, design, layout.id.clone(), parent, right_to_left(pack));
-        if let Some(layout) = pack.masters.get_mut(i) {
-            layout.objects = drawn.objects;
+        if let Some(slide) = pack.masters.get_mut(i) {
+            slide.objects = drawn.objects;
         }
     }
 }
 
-/// Whether `layout` is a built-in design still as its builder draws it for `course`.
+/// The style and direction `slide` was drawn in, when it is still exactly that drawing.
+fn unedited(course: &Course, slide: &Slide) -> Option<(Style, bool)> {
+    let print = super::pack::print_of(slide);
+    identify(course, slide, |drawn| super::pack::print_of(drawn) == print)
+}
+
+/// Whether `layout` is a built-in design or a built-in pack's slide master, still as it
+/// was drawn for `course`.
 pub(super) fn is_unedited(course: &Course, layout: &Slide) -> bool {
-    let (Some(design), Some(parent)) = (design_of(&layout.id), layout.master.as_ref()) else {
-        return false;
-    };
-    let print = super::pack::print_of(layout);
-    [false, true].into_iter().any(|mirrored| {
-        let drawn = build_layout(course, design, layout.id.clone(), parent.clone(), mirrored);
-        super::pack::print_of(&drawn) == print
-    })
+    unedited(course, layout).is_some()
 }
 
 /// The design a layout id names, however numbered.
@@ -472,25 +521,21 @@ pub(super) fn design_of(id: &str) -> Option<&'static BuiltinDesign> {
 pub(super) fn redraw_designs(old: &Course, mapped: &mut Course) {
     let mut fresh: Vec<(usize, Slide)> = Vec::new();
     for (i, layout) in mapped.masters.iter().enumerate() {
-        let (Some(design), Some(parent)) = (design_of(&layout.id), layout.master.clone()) else {
-            continue;
-        };
         let Some(before) = old.master(&layout.id) else {
             continue;
         };
+        if before.background_fill.is_some() {
+            continue;
+        }
         // The course language may have changed since the design was added.
-        let Some(mirrored) = [false, true].into_iter().find(|&mirrored| {
-            let drawn = build_layout(old, design, layout.id.clone(), parent.clone(), mirrored);
-            drawn.objects == before.objects
-                && drawn.background == before.background
-                && before.background_fill.is_none()
+        let Some((style, mirrored)) = identify(old, before, |drawn| {
+            drawn.objects == before.objects && drawn.background == before.background
         }) else {
             continue;
         };
-        fresh.push((
-            i,
-            build_layout(mapped, design, layout.id.clone(), parent, mirrored),
-        ));
+        if let Some(drawn) = redrawn(mapped, layout, style, mirrored) {
+            fresh.push((i, drawn));
+        }
     }
     if fresh.is_empty() {
         return;
@@ -762,6 +807,7 @@ pub(super) fn design_list(s: &mut Session, _p: &Json) -> Result<Json> {
                 format!("design-{}", design.key),
                 String::new(),
                 false,
+                Style::Standard,
             );
             let count = |kind: PlaceholderKind| {
                 layout

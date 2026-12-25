@@ -15,6 +15,7 @@ coursecraft-format.workspace = true
 coursecraft-lms = { workspace = true, features = ["strict-adapters"] }
 coursecraft-logic.workspace = true
 coursecraft-media.workspace = true
+coursecraft-open-fonts.workspace = true
 coursecraft-scorm.workspace = true
 coursecraft-strict-lms.workspace = true
 coursecraft-xapi.workspace = true
@@ -24,6 +25,10 @@ thiserror.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 coursecraft-video.workspace = true
+
+[dev-dependencies]
+# The built-in theme packs carry their fonts where the app embeds the files.
+coursecraft-open-fonts = { workspace = true, features = ["bundled"] }
 
 [lints]
 workspace = true

@@ -48,6 +48,8 @@ pub(super) struct Words<'a> {
     valign: VAlign,
     centre: bool,
     heading: bool,
+    /// Bold or not where the theme names no weight; `None` follows `heading`.
+    bold: Option<bool>,
     fill: Option<(Color, TextInsets)>,
     line_spacing: f32,
 }
@@ -68,6 +70,11 @@ impl<'a> Words<'a> {
     /// The heading font in a place that is not the title.
     pub(super) fn heading(mut self) -> Self {
         self.heading = true;
+        self
+    }
+    /// Bold or regular whichever font the place uses; a theme that names a weight keeps it.
+    pub(super) fn bold(mut self, bold: bool) -> Self {
+        self.bold = Some(bold);
         self
     }
     /// A solid field drawn by the text box itself, with `(left, top, right, bottom)` padding.
@@ -118,7 +125,7 @@ impl<'a> Canvas<'a> {
     // -------- colours
 
     /// How readable `text` is on `fill`, drawn over the slide background.
-    fn ratio(&self, text: &Color, fill: &Color) -> f64 {
+    pub(super) fn ratio(&self, text: &Color, fill: &Color) -> f64 {
         let (Some(text), Some(fill), Some(under)) = (
             parse_color(text),
             parse_color(fill),
@@ -128,6 +135,11 @@ impl<'a> Canvas<'a> {
         };
         let fill = fill.over(under);
         contrast_ratio(text.over(fill), fill)
+    }
+
+    /// The theme's colour in `slot`.
+    pub(super) fn slot(&self, slot: ThemeColorSlot) -> Color {
+        self.course.theme.effective_slot(slot)
     }
 
     /// The theme's text or background colour, whichever reads better on `fill`.
@@ -209,16 +221,29 @@ impl<'a> Canvas<'a> {
     }
 
     pub(super) fn block(&self, id: &str, name: &str, fill: &Color, frame: Rect) -> Object {
+        self.shape(id, name, ShapeKind::Rectangle, Vec::new(), fill, frame)
+    }
+
+    /// A filled shape. `adjust` are the shape's own handles.
+    pub(super) fn shape(
+        &self,
+        id: &str,
+        name: &str,
+        shape: ShapeKind,
+        adjust: Vec<f32>,
+        fill: &Color,
+        frame: Rect,
+    ) -> Object {
         self.decoration(
             id,
             name,
             ObjectKind::Shape {
-                shape: ShapeKind::Rectangle,
+                shape,
                 fill: fill.clone(),
                 fill_style: None,
                 outline: None,
                 text: None,
-                adjust: Vec::new(),
+                adjust,
                 reflection: None,
                 soft_edge: None,
                 effect_3d: None,
@@ -302,6 +327,7 @@ impl<'a> Canvas<'a> {
             valign: VAlign::Top,
             centre: false,
             heading: kind == PlaceholderKind::Title,
+            bold: None,
             fill: None,
             line_spacing: 1.0,
         }
@@ -333,7 +359,7 @@ impl<'a> Canvas<'a> {
             *style = TextStyle {
                 font: font.to_owned(),
                 weight,
-                bold: spec.heading && weight.is_none(),
+                bold: spec.bold.unwrap_or(spec.heading) && weight.is_none(),
                 size: spec.size,
                 color: spec.color,
                 valign: spec.valign,

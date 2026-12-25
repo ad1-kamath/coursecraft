@@ -30,6 +30,8 @@ base64.workspace = true
 sha2.workspace = true
 
 [dev-dependencies]
+# The built-in theme packs carry their fonts where the app embeds the files.
+coursecraft-open-fonts = { workspace = true, features = ["bundled"] }
 craft-metafile = { workspace = true, features = ["write"] }
 kurbo.workspace = true
 

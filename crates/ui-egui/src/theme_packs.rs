@@ -4,6 +4,9 @@
 //! Files belong to the app: it reads and writes `.cctheme` files and the library folder, and
 //! talks to the editor through [`EditorRequest`], [`Editor::open_theme_pack`] and
 //! [`Editor::set_theme_pack_library`]. Applying a pack is `theme.apply_pack`.
+//!
+//! The built-in packs are made by the engine and need no file: they are listed before the
+//! installed ones and can be applied and exported, not renamed or deleted.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
@@ -12,7 +15,10 @@ use coursecraft_course::{
     Color, Course, MAX_PACK_VARIANTS, ObjectKind, PackColors, PackDescription, PackVariant,
     Severity, Theme, stable_uid, theme_pack_media_keys,
 };
-use coursecraft_engine::{BuiltPack, LeftOut, PackChoice, build_theme_pack, pack_colors};
+use coursecraft_engine::{
+    BuiltPack, LeftOut, PackChoice, build_theme_pack, builtin_theme_pack, builtin_theme_pack_list,
+    pack_colors,
+};
 use coursecraft_format::{
     PackError, ThemePack, check_theme_pack, read_theme_pack, write_theme_pack,
 };
@@ -53,6 +59,72 @@ pub struct ThemePackEntry {
     pub look: Option<Arc<ThemePack>>,
     /// Tells packs apart that differ only in their media.
     media: String,
+    /// The heading font's file, for the name on the pack's tile.
+    face: Option<Arc<[u8]>>,
+}
+
+/// The file of the font `pack` sets its headings in, when the pack carries one that reads
+/// as a font.
+fn heading_face(pack: &ThemePack) -> Option<Arc<[u8]>> {
+    let theme = &pack.course.theme;
+    let family = theme.heading_font.as_ref().unwrap_or(&theme.font);
+    let face = pack
+        .course
+        .fonts
+        .iter()
+        .filter(|f| &f.family == family && !f.style.is_italic())
+        .min_by_key(|f| f.weight_value().abs_diff(700))?;
+    let (_, bytes) = pack.media.iter().find(|(name, _)| *name == face.src)?;
+    // A damaged file must never reach the text renderer.
+    coursecraft_media::font_collection_info(bytes).ok()?;
+    Some(Arc::from(bytes.as_slice()))
+}
+
+/// Whether `key` names a built-in pack.
+fn is_builtin(key: &str) -> bool {
+    builtin_theme_pack_list().iter().any(|p| p.key == key)
+}
+
+/// Whether `description` is that of a built-in pack, whose words the app translates.
+fn is_builtin_description(description: &PackDescription) -> bool {
+    builtin_theme_pack_list()
+        .iter()
+        .any(|p| p.key.strip_prefix("builtin:") == description.id.strip_prefix("builtin-"))
+}
+
+/// A word of a pack as shown: translated for a built-in pack, isolated for any other.
+fn pack_word(builtin: bool, word: &str) -> String {
+    if builtin {
+        tl!(word).to_owned()
+    } else {
+        ltr(word)
+    }
+}
+
+/// The built-in pack `key`, made in memory and ready to show.
+fn load_builtin(key: &str) -> Result<LoadedPack, String> {
+    let pack = builtin_theme_pack(key)
+        .ok_or_else(|| tl!("This theme pack is not available.").to_owned())?;
+    let mut warnings = Vec::new();
+    // The browser build does not carry the font files.
+    if pack.media.is_empty() {
+        warnings.push(
+            tl!("This version of the app does not carry the pack's fonts, so its text shows in Inter.")
+                .to_owned(),
+        );
+    }
+    Ok(LoadedPack {
+        pack: Arc::new(pack),
+        warnings,
+    })
+}
+
+/// The built-in packs as the lists show them.
+fn builtin_entries() -> Vec<ThemePackEntry> {
+    builtin_theme_pack_list()
+        .iter()
+        .map(|info| ThemePackEntry::new(info.key.to_owned(), load_builtin(info.key)))
+        .collect()
 }
 
 fn media_print(media: &[(String, Vec<u8>)]) -> String {
@@ -75,6 +147,7 @@ impl ThemePackEntry {
                 author: loaded.pack.description.author.clone(),
                 damaged: None,
                 media: media_print(&loaded.pack.media),
+                face: heading_face(&loaded.pack),
                 look: Some(Arc::new(ThemePack {
                     description: loaded.pack.description.clone(),
                     course: loaded.pack.course.clone(),
@@ -88,6 +161,7 @@ impl ThemePackEntry {
                 damaged: Some(reason),
                 look: None,
                 media: String::new(),
+                face: None,
                 key,
             },
         }
@@ -288,10 +362,16 @@ pub struct ThemePacksState {
     pub(crate) confirm_delete: Option<String>,
     /// Open the Themes list on the next frame (snapshots).
     pub(crate) open_list: bool,
+    /// The built-in packs, made the first time a list shows them.
+    builtin: Option<Arc<[ThemePackEntry]>>,
     manager_pictures: HashMap<String, Pictures>,
 }
 
 impl ThemePacksState {
+    fn builtin(&mut self) -> Arc<[ThemePackEntry]> {
+        Arc::clone(self.builtin.get_or_insert_with(|| builtin_entries().into()))
+    }
+
     /// Another course took this one's place: what was worked out from the old one goes.
     pub(crate) fn course_replaced(&mut self) {
         self.save = None;
@@ -339,7 +419,25 @@ pub(crate) fn run_action(editor: &mut Editor, action: &Action, requests: &mut Ve
             editor.ui.theme_packs.manager_open = true;
             requests.push(EditorRequest::RefreshThemePacks);
         }
+        Action::Apply(key) if is_builtin(key) => editor.open_theme_pack(load_builtin(key), false),
         Action::Apply(key) => requests.push(EditorRequest::LoadThemePack { key: key.clone() }),
+    }
+}
+
+/// Write the built-in pack `key` to a file the author chooses.
+fn export_builtin(editor: &mut Editor, key: &str, requests: &mut Vec<EditorRequest>) {
+    let written = load_builtin(key).and_then(|loaded| {
+        write_theme_pack(&loaded.pack)
+            .map(|bytes| (pack_file_name(&loaded.pack.description.name), bytes))
+            .map_err(|e| pack_error_words(&e))
+    });
+    match written {
+        Ok((file_name, bytes)) => requests.push(EditorRequest::SaveThemePack {
+            file_name,
+            bytes,
+            target: PackTarget::File,
+        }),
+        Err(reason) => editor.ui.theme_packs.error = Some(reason),
     }
 }
 
@@ -636,6 +734,8 @@ fn paint_picture(
         return;
     };
     let frame = crate::design_gallery::slide_box(area, course.slide_size);
+    // Slide content: its words are not the window's.
+    crate::content_region::mark_content_region(ui.ctx(), ui.layer_id(), frame);
     let painter = ui.painter_at(frame.expand(1.0));
     #[cfg(test)]
     crate::scroll_audit::record_picture(ui.ctx(), ui.layer_id(), painter.clip_rect());
@@ -964,7 +1064,8 @@ const SHORT_DESCRIPTION: usize = 140;
 
 fn pack_info(ui: &mut Ui, description: &PackDescription) {
     let p = palette(ui.ctx());
-    ui.label(RichText::new(ltr(&description.name)).heading());
+    let builtin = is_builtin_description(description);
+    ui.label(RichText::new(pack_word(builtin, &description.name)).heading());
     let mut facts = Vec::new();
     if !description.author.is_empty() {
         facts.push(translate_with(
@@ -984,7 +1085,15 @@ fn pack_info(ui: &mut Ui, description: &PackDescription) {
     if description.description.chars().count() <= SHORT_DESCRIPTION
         && !description.description.is_empty()
     {
-        line(ui, description.description.clone());
+        line(ui, shown_about(description));
+    }
+}
+
+fn shown_about(description: &PackDescription) -> String {
+    if is_builtin_description(description) {
+        tl!(description.description.as_str()).to_owned()
+    } else {
+        description.description.clone()
     }
 }
 
@@ -993,7 +1102,7 @@ fn pack_credits(ui: &mut Ui, description: &PackDescription) {
     let p = palette(ui.ctx());
     if description.description.chars().count() > SHORT_DESCRIPTION {
         heading(ui, &p, tl!("About this pack"));
-        secondary(ui, &p, description.description.clone());
+        secondary(ui, &p, shown_about(description));
     }
     if !description.credits.is_empty() {
         heading(ui, &p, tl!("Credits"));
@@ -1043,13 +1152,15 @@ fn choices(ui: &mut Ui, dialog: &mut PackDialog) {
     let p = palette(ui.ctx());
     let pack = Arc::clone(&dialog.loaded.pack);
     let variants = &pack.description.variants;
+    let builtin = is_builtin_description(&pack.description);
     if !variants.is_empty() {
         heading(ui, &p, tl!("Colour variants"));
         let own = pack_colors(&pack.course.theme);
         let rows = std::iter::once((None, tl!("The pack's own colours").to_owned(), own)).chain(
-            variants
-                .iter()
-                .map(|v| (Some(v.name.clone()), ltr(&v.name), Some(v.colors.clone()))),
+            variants.iter().map(|v| {
+                let shown = pack_word(builtin, &v.name);
+                (Some(v.name.clone()), shown, Some(v.colors.clone()))
+            }),
         );
         for (value, name, colors) in rows {
             ui.horizontal(|ui| {
@@ -1693,6 +1804,8 @@ fn show_manager(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec<Edi
     let mut import = false;
     let state = &mut editor.ui.theme_packs;
     let library = state.library.clone();
+    let builtin = state.builtin();
+    let mut export = None;
     Dialog::new(tl!("Manage theme packs"))
         .id(Id::unique("theme_pack_manager"))
         .width(640.0)
@@ -1708,6 +1821,10 @@ fn show_manager(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec<Edi
         .show_with_footer(ctx, |d| {
             d.body(|ui| {
                 let p = palette(ui.ctx());
+                for entry in builtin.iter() {
+                    manager_row(ui, state, entry, requests, &mut export);
+                    ui.separator();
+                }
                 if library.is_empty() {
                     secondary(
                         ui,
@@ -1719,7 +1836,7 @@ fn show_manager(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec<Edi
                     if i > 0 {
                         ui.separator();
                     }
-                    manager_row(ui, state, entry, requests);
+                    manager_row(ui, state, entry, requests, &mut export);
                 }
             });
             d.footer(|ui| {
@@ -1733,6 +1850,13 @@ fn show_manager(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec<Edi
         });
     if import {
         requests.push(EditorRequest::PickThemePack);
+    }
+    if let Some((key, apply)) = export {
+        if apply {
+            run_action(editor, &Action::Apply(key), requests);
+        } else {
+            export_builtin(editor, &key, requests);
+        }
     }
     if close || !open {
         let state = &mut editor.ui.theme_packs;
@@ -1749,8 +1873,11 @@ fn manager_row(
     state: &mut ThemePacksState,
     entry: &ThemePackEntry,
     requests: &mut Vec<EditorRequest>,
+    // A built-in pack to apply (`true`) or export.
+    asked: &mut Option<(String, bool)>,
 ) {
     let p = palette(ui.ctx());
+    let fixed = is_builtin(&entry.key);
     ui.horizontal_top(|ui| {
         let (rect, _) = ui.allocate_exact_size(vec2(112.0, 63.0), Sense::hover());
         let first = entry.look.as_ref().and_then(|look| {
@@ -1806,7 +1933,7 @@ fn manager_row(
                     }
                 }
                 _ => {
-                    ui.label(RichText::new(ltr(&entry.name)).strong());
+                    ui.label(RichText::new(pack_word(fixed, &entry.name)).strong());
                 }
             }
             match &entry.damaged {
@@ -1822,6 +1949,7 @@ fn manager_row(
                         .wrap(),
                     );
                 }
+                None if fixed => secondary(ui, &p, tl!("Built in")),
                 None if !entry.author.is_empty() => secondary(ui, &p, ltr(&entry.author)),
                 None => {}
             }
@@ -1838,6 +1966,15 @@ fn manager_row(
                     });
                     response.clicked()
                 };
+                if fixed {
+                    if button(ui, tl!("Apply")) {
+                        *asked = Some((entry.key.clone(), true));
+                    }
+                    if button(ui, tl!("Export…")) {
+                        *asked = Some((entry.key.clone(), false));
+                    }
+                    return;
+                }
                 if entry.damaged.is_none() {
                     if button(ui, tl!("Apply")) {
                         requests.push(EditorRequest::LoadThemePack {
@@ -1932,6 +2069,96 @@ pub(crate) fn show(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec<
 
 // ---------------------------------------------------------------- the Themes list
 
+/// The size of a pack's tile: as wide as a theme's, with room for two lines of name.
+const PACK_TILE: egui::Vec2 = vec2(58.0, 70.0);
+
+/// The name a pack's heading font is registered under for the tiles.
+fn tile_face_name(face: &Arc<[u8]>) -> String {
+    format!("pack-face-{}", stable_uid(&[face.as_ref()]))
+}
+
+/// The pack's heading font, once the text renderer has it.
+fn tile_font(ctx: &egui::Context, face: &Arc<[u8]>) -> Option<egui::FontFamily> {
+    let family = egui::FontFamily::Name(tile_face_name(face).into());
+    ctx.fonts(|f| f.definitions().families.contains_key(&family))
+        .then_some(family)
+}
+
+/// A pack in the Themes list: its colours and heading font, with its name under them.
+fn pack_tile(ui: &mut Ui, p: &Palette, entry: &ThemePackEntry) -> egui::Response {
+    let name = pack_word(is_builtin(&entry.key), &entry.name);
+    let (rect, mut response) = ui.allocate_exact_size(PACK_TILE, Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+    let radius = CornerRadius::same(coursecraft_render::RADIUS_SM as u8);
+    if response.is_pointer_button_down_on() {
+        ui.painter().rect_filled(rect, radius, p.pressed);
+    } else if response.hovered() {
+        ui.painter()
+            .rect_filled(rect, radius, crate::widgets::hover_fill(ui, p));
+    }
+    crate::widgets::paint_focus_ring(ui, rect, radius, &response);
+    if !ui.is_rect_visible(rect) {
+        return response;
+    }
+    let art = Rect::from_center_size(pos2(rect.center().x, rect.min.y + 20.0), vec2(48.0, 32.0));
+    if let Some(look) = &entry.look {
+        let theme = &look.course.theme;
+        let color = |slot| {
+            let hex = theme.effective_slot(slot);
+            coursecraft_course::parse_color(&hex)
+                .map_or(p.hover, |c| Color32::from_rgb(c.r, c.g, c.b))
+        };
+        use coursecraft_course::ThemeColorSlot as Slot;
+        let painter = ui.painter();
+        painter.rect_filled(art, CornerRadius::same(3), color(Slot::Background));
+        let bar = |from: f32, width: f32, slot| {
+            painter.rect_filled(
+                Rect::from_min_size(pos2(art.min.x + from, art.max.y - 6.0), vec2(width, 6.0)),
+                CornerRadius::ZERO,
+                color(slot),
+            );
+        };
+        bar(0.0, 26.0, Slot::Accent);
+        bar(26.0, 13.0, Slot::Accent2);
+        bar(39.0, 9.0, Slot::Accent3);
+        painter.rect_stroke(
+            art,
+            CornerRadius::same(3),
+            Stroke::new(1.0, p.border),
+            StrokeKind::Inside,
+        );
+        let family = entry
+            .face
+            .as_ref()
+            .and_then(|face| tile_font(ui.ctx(), face))
+            .unwrap_or(egui::FontFamily::Proportional);
+        ui.painter().text(
+            art.center() - vec2(0.0, 3.0),
+            egui::Align2::CENTER_CENTER,
+            "Aa",
+            egui::FontId::new(15.0, family),
+            color(Slot::Text),
+        );
+    }
+    let mut job = egui::text::LayoutJob::simple(
+        name.clone(),
+        egui::FontId::proportional(10.0),
+        p.text,
+        PACK_TILE.x - 2.0,
+    );
+    job.halign = egui::Align::Center;
+    job.wrap.max_rows = 2;
+    job.wrap.overflow_character = Some('…');
+    let galley = ui.painter().layout_job(job);
+    let elided = galley.elided;
+    ui.painter()
+        .galley(pos2(rect.center().x, art.max.y + 3.0), galley, p.text);
+    if elided {
+        response = response.on_hover_text(name);
+    }
+    response
+}
+
 /// The "Theme packs" part under the themes in the opened Themes list: the installed
 /// packs and the actions.
 pub(crate) fn list_section(editor: &mut Editor, ui: &mut Ui) {
@@ -1949,21 +2176,24 @@ pub(crate) fn list_section(editor: &mut Editor, ui: &mut Ui) {
     let p = palette(ui.ctx());
     let files = editor.ui.theme_packs.files_available;
     let has_library = editor.ui.theme_packs.library_available;
-    if has_library {
-        heading(ui, &p, tl!("Theme packs"));
-        if library.is_empty() {
-            secondary(ui, &p, tl!("No theme packs yet"));
-        }
-        egui::ScrollArea::vertical()
-            .id_salt("theme_pack_list")
-            .max_height(150.0)
-            .show(ui, |ui| {
-                for entry in &library {
-                    let response = ui.add(
-                        egui::Button::new(ltr(&entry.name))
-                            .frame_when_inactive(false)
-                            .min_size(vec2(ui.available_width(), 24.0)),
-                    );
+    let builtin = editor.ui.theme_packs.builtin();
+    // The tiles' heading fonts, all handed over at once; drawn from the next frame on.
+    let faces: Vec<(String, Arc<[u8]>)> = builtin
+        .iter()
+        .chain(&library)
+        .filter_map(|e| e.face.as_ref())
+        .map(|face| (tile_face_name(face), Arc::clone(face)))
+        .collect();
+    coursecraft_render::ensure_interface_faces(ui.ctx(), &faces);
+    heading(ui, &p, tl!("Theme packs"));
+    egui::ScrollArea::vertical()
+        .id_salt("theme_pack_list")
+        .max_height(230.0)
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+                for entry in builtin.iter().chain(&library) {
+                    let response = pack_tile(ui, &p, entry);
                     if response.clicked() {
                         chosen = Some(Action::Apply(entry.key.clone()));
                         ui.close();
@@ -1973,7 +2203,7 @@ pub(crate) fn list_section(editor: &mut Editor, ui: &mut Ui) {
                     }
                 }
             });
-    }
+        });
     ui.separator();
     let mut action = |ui: &mut Ui, label: &str, action: Action, enabled: bool| {
         let button = egui::Button::new(label)
@@ -1989,7 +2219,7 @@ pub(crate) fn list_section(editor: &mut Editor, ui: &mut Ui) {
     };
     action(ui, tl!("Open theme pack…"), Action::Open, files);
     action(ui, tl!("Save theme as pack…"), Action::Save, files);
-    if has_library {
+    if has_library || files {
         action(ui, tl!("Manage theme packs…"), Action::Manage, true);
     }
     if let Some(action) = chosen {

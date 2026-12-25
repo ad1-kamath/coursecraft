@@ -1032,6 +1032,46 @@ pub(crate) fn set_fonts_and_track(ctx: &egui::Context, defs: FontDefinitions, ma
     ctx.set_fonts(defs);
 }
 
+/// Make fonts the interface draws with, such as the sample letters of a theme pack,
+/// available under `FontFamily::Name` of each given name. Every missing one is added
+/// in one tracked update, so text laid out before stays in step with the font atlas.
+/// The bytes must already be known to parse as a font. A later font install drops
+/// them; calling this again adds them back.
+pub fn ensure_interface_faces(ctx: &egui::Context, faces: &[(String, Arc<[u8]>)]) {
+    let Some(defs) = pending_defs_for_pass(ctx).or_else(|| active_font_defs(ctx)) else {
+        return;
+    };
+    let missing: Vec<&(String, Arc<[u8]>)> = faces
+        .iter()
+        .filter(|(name, _)| {
+            !defs
+                .families
+                .contains_key(&FontFamily::Name(name.as_str().into()))
+        })
+        .collect();
+    let Some((marker, _)) = missing.first() else {
+        return;
+    };
+    let mut new_defs = (*defs).clone();
+    let fallbacks = defs
+        .families
+        .get(&FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
+    for (name, bytes) in &missing {
+        new_defs
+            .font_data
+            .insert(name.clone(), Arc::new(FontData::from_owned(bytes.to_vec())));
+        let mut chain = vec![name.clone()];
+        chain.extend(fallbacks.iter().cloned());
+        new_defs
+            .families
+            .insert(FontFamily::Name(name.as_str().into()), chain);
+    }
+    set_fonts_and_track(ctx, new_defs, marker);
+    ctx.request_repaint();
+}
+
 /// Return the most recently installed [`FontDefinitions`] on `ctx`, if any.
 pub(crate) fn active_font_defs(ctx: &egui::Context) -> Option<Arc<FontDefinitions>> {
     ctx.data(|data| data.get_temp::<Arc<FontDefinitions>>(egui::Id::unique(ACTIVE_FONT_DEFS_ID)))

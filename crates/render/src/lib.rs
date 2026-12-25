@@ -255,9 +255,9 @@ pub use font::IndexFontProvider;
 pub use font::{
     CoverageFace, CoveringFace, SystemFontData, SystemFontProvider, UndrawableChar, baseline_shift,
     course_face_family, course_has_font_weight, course_has_open_sans_faces, course_weight_family,
-    coverage_faces, ensure_family_coverage, font_epoch, font_weights, install_course_fonts,
-    install_fonts, install_line_breaker, is_legacy_default_font, set_system_font_provider,
-    slide_font, slide_font_named, slide_font_styled, slide_font_weighted,
+    coverage_faces, ensure_family_coverage, ensure_interface_faces, font_epoch, font_weights,
+    install_course_fonts, install_fonts, install_line_breaker, is_legacy_default_font,
+    set_system_font_provider, slide_font, slide_font_named, slide_font_styled, slide_font_weighted,
     slide_font_weighted_loaded, system_face_family, system_weight_family, undrawable_chars,
     undrawable_chars_for_ctx, undrawable_chars_with_provider,
 };

@@ -91,6 +91,8 @@ Writing is deterministic (the same pack gives the same bytes), writes only media
 
 Design › Themes, opened, lists the installed packs under **Theme packs** and offers **Open theme pack…**, **Save theme as pack…** and **Manage theme packs…**. A `.cctheme` opened with File › Open, double-clicked (Windows and Linux), dropped on the window or given at launch shows the pack first; nothing is added before Apply or **Add to my theme packs**. A pack renamed to `.ccraft` is recognised too.
 
+Six packs are built in (Atlas, Signal, Orchard, Harbour, Kite, Ledger). They are drawn by the engine, listed before the installed ones (in the browser too, where their text shows in Inter because the font files are not carried), and can be applied and exported, but not renamed or deleted.
+
 The desktop library is the folder `theme-packs` in the app's configuration folder, one `.cctheme` per pack. Two packs with one name get two files. A file that cannot be read is listed as damaged and is never changed or removed by the app on its own. A file that changed on disk since it was listed is not renamed, replaced or deleted.
 
 Saving a pack leaves out what a pack may not hold (triggers on masters, web objects, outside addresses, unused media) and lists it first. The course is not changed. Replacing an installed pack of the same name keeps its id; otherwise the new file gets a new one. The browser editor opens and downloads pack files and has no library.

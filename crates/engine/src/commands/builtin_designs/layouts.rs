@@ -788,7 +788,7 @@ pub(super) fn picture_pair(c: &Canvas<'_>) -> Vec<Object> {
 // ---------------------------------------------------------------- quotes and numbers
 
 /// One opening quotation mark: a disc with a tail curving up, in a 1 by 1 box.
-fn quote_mark() -> Vec<(f32, f32)> {
+pub(super) fn quote_mark() -> Vec<(f32, f32)> {
     fn curve(out: &mut Vec<(f32, f32)>, from: (f32, f32), via: (f32, f32), to: (f32, f32)) {
         for i in 1u8..=16 {
             let t = f32::from(i) / 16.0;

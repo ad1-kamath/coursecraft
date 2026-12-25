@@ -733,10 +733,12 @@ fn check_designs(course: &Course, out: &mut Vec<Issue>) {
                 ),
             ));
         }
-        if !course
-            .design_places(&master.id)
-            .iter()
-            .any(|p| p.placeholder == Some(PlaceholderKind::Title))
+        // The built-in quote design, in any look, is a quotation and a name by intent.
+        if crate::builtin_design_key(&master.id) != Some("quote")
+            && !course
+                .design_places(&master.id)
+                .iter()
+                .any(|p| p.placeholder == Some(PlaceholderKind::Title))
         {
             out.push(problem(
                 Severity::Warning,

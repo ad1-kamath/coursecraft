@@ -478,6 +478,8 @@ mod m110_s7_tests;
 #[cfg(test)]
 mod m110_s8_tests;
 #[cfg(test)]
+mod m110_s9_tests;
+#[cfg(test)]
 mod m42_course_map_tests;
 #[cfg(test)]
 mod m42_path_options_tests;

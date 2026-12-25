@@ -95,8 +95,8 @@ enum ViewToggleKind {
     SnapToGuides,
 }
 
-struct SearchEntry {
-    id: String,
+pub(crate) struct SearchEntry {
+    pub(crate) id: String,
     label: String,
     english_label: String,
     category: String,
@@ -939,12 +939,9 @@ fn push_design_entries(
 }
 
 /// The theme pack actions, and one entry for each installed pack.
-fn push_theme_pack_entries(editor: &Editor, entries: &mut Vec<SearchEntry>) {
+pub(crate) fn push_theme_pack_entries(editor: &Editor, entries: &mut Vec<SearchEntry>) {
     use crate::theme_packs::Action;
     let state = &editor.ui.theme_packs;
-    if !state.files_available {
-        return;
-    }
     let mut actions = vec![
         (
             "theme_pack:open".to_owned(),
@@ -959,7 +956,11 @@ fn push_theme_pack_entries(editor: &Editor, entries: &mut Vec<SearchEntry>) {
             Action::Save,
         ),
     ];
-    if state.library_available {
+    // Without pack files only the built-in packs can be applied.
+    if !state.files_available {
+        actions.clear();
+    }
+    if state.library_available || state.files_available {
         actions.push((
             "theme_pack:manage".to_owned(),
             tl!("Manage theme packs…").to_owned(),
@@ -967,17 +968,18 @@ fn push_theme_pack_entries(editor: &Editor, entries: &mut Vec<SearchEntry>) {
             Action::Manage,
         ));
     }
-    for entry in state.library.iter().filter(|e| e.damaged.is_none()) {
-        let english = format!("Apply theme pack: {}", entry.name);
-        let label = crate::i18n::translate_with(
-            "Apply theme pack: {name}",
-            &[("name", &crate::i18n::ltr(&entry.name))],
-        );
+    let builtin = coursecraft_engine::builtin_theme_pack_list();
+    let installed = state.library.iter().filter(|e| e.damaged.is_none());
+    for (key, name, shown) in builtin
+        .iter()
+        .map(|info| (info.key, info.name, tl!(info.name).to_owned()))
+        .chain(installed.map(|e| (e.key.as_str(), e.name.as_str(), crate::i18n::ltr(&e.name))))
+    {
         actions.push((
-            format!("theme_pack:apply:{}", entry.key),
-            label,
-            english,
-            Action::Apply(entry.key.clone()),
+            format!("theme_pack:apply:{key}"),
+            crate::i18n::translate_with("Apply theme pack: {name}", &[("name", &shown)]),
+            format!("Apply theme pack: {name}"),
+            Action::Apply(key.to_owned()),
         ));
     }
     for (id, label, english_label, action) in actions {

@@ -47,7 +47,8 @@ use question::{
 pub(crate) use state_checks::validate_state_def;
 mod slide;
 pub use builtin_designs::{
-    BuiltinDesignInfo, apply_theme, builtin_design_list, builtin_design_probe,
+    BuiltinDesignInfo, BuiltinPackInfo, apply_theme, builtin_design_list, builtin_design_probe,
+    builtin_theme_pack, builtin_theme_pack_list,
 };
 pub(crate) use slide::{blank_master, build_standard_layouts, propagate_master_placeholder_edits};
 mod spotlight;
