@@ -3853,37 +3853,85 @@ pub fn show_triggers_tab(
                     }
                 });
             } else {
-                ui.horizontal(|ui| {
-                    draw_filter_input(ui, &mut editor_ui.triggers);
-                });
                 let body_font = egui::TextStyle::Body.resolve(ui.style());
                 let obj_w = text_w(&ui_ctx, tl!("Group by object"), body_font.clone()) + 26.0;
-                let evt_w = text_w(&ui_ctx, tl!("Group by event"), body_font) + 26.0;
+                let evt_w = text_w(&ui_ctx, tl!("Group by event"), body_font.clone()) + 26.0;
                 if obj_w + evt_w + 8.0 <= panel_width {
+                    // Wide enough for both checkboxes (English at default 320 px panel width).
+                    ui.horizontal(|ui| {
+                        draw_filter_input(ui, &mut editor_ui.triggers);
+                    });
                     ui.horizontal(|ui| {
                         draw_group_toggles(ui, &mut editor_ui.triggers);
                     });
                 } else {
-                    if crate::widgets::wrapping_checkbox(
-                        ui,
-                        &mut editor_ui.triggers.group_by_object,
-                        tl!("Group by object"),
-                    )
-                    .changed()
-                        && editor_ui.triggers.group_by_object
-                    {
-                        editor_ui.triggers.group_by_event = false;
-                    }
-                    if crate::widgets::wrapping_checkbox(
-                        ui,
-                        &mut editor_ui.triggers.group_by_event,
-                        tl!("Group by event"),
-                    )
-                    .changed()
-                        && editor_ui.triggers.group_by_event
-                    {
-                        editor_ui.triggers.group_by_object = false;
-                    }
+                    // Compact single row: filter input beside a "Group by" menu button.
+                    let none_lbl = tl!("None");
+                    let obj_lbl = tl!("Object");
+                    let evt_lbl = tl!("Event");
+                    let group_lbl = tl!("Group by");
+                    let active_lbl = if editor_ui.triggers.group_by_object {
+                        obj_lbl
+                    } else if editor_ui.triggers.group_by_event {
+                        evt_lbl
+                    } else {
+                        group_lbl
+                    };
+                    let max_menu_w = (panel_width * 0.45).clamp(76.0, 140.0);
+                    let measured_menu_w = text_w(&ui_ctx, active_lbl, body_font) + 32.0;
+                    let menu_w = measured_menu_w.clamp(68.0, max_menu_w);
+                    let clear_reserve = if editor_ui.triggers.filter.is_empty() {
+                        0.0
+                    } else {
+                        28.0
+                    };
+                    let compact_filter_w =
+                        (panel_width - menu_w - clear_reserve - 10.0).max(72.0);
+                    ui.horizontal(|ui| {
+                        let hint = tl!("Filter triggers…");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut editor_ui.triggers.filter)
+                                .hint_text(hint)
+                                .desired_width(compact_filter_w),
+                        )
+                        .on_hover_text(hint);
+                        if !editor_ui.triggers.filter.is_empty()
+                            && crate::widgets::icon_button(
+                                ui,
+                                coursecraft_render::Icon::X,
+                                tl!("Clear filter"),
+                            )
+                            .clicked()
+                        {
+                            editor_ui.triggers.filter.clear();
+                        }
+                        let combo = egui::ComboBox::from_id_salt("triggers_group_by_menu")
+                            .width(menu_w)
+                            .selected_text(active_lbl)
+                            .show_ui(ui, |ui| {
+                                let is_none = !editor_ui.triggers.group_by_object
+                                    && !editor_ui.triggers.group_by_event;
+                                if ui.selectable_label(is_none, none_lbl).clicked() {
+                                    editor_ui.triggers.group_by_object = false;
+                                    editor_ui.triggers.group_by_event = false;
+                                }
+                                if ui
+                                    .selectable_label(editor_ui.triggers.group_by_object, obj_lbl)
+                                    .clicked()
+                                {
+                                    editor_ui.triggers.group_by_object = true;
+                                    editor_ui.triggers.group_by_event = false;
+                                }
+                                if ui
+                                    .selectable_label(editor_ui.triggers.group_by_event, evt_lbl)
+                                    .clicked()
+                                {
+                                    editor_ui.triggers.group_by_object = false;
+                                    editor_ui.triggers.group_by_event = true;
+                                }
+                            });
+                        combo.response.on_hover_text(group_lbl);
+                    });
                 }
                 visible = filter_and_prune(&mut editor_ui.triggers);
                 show_footer_bar = !editor_ui.triggers.selected_rows.is_empty();

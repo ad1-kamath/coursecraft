@@ -205,134 +205,130 @@ pub fn measure_metrics(ctx: &egui::Context, editor: &Editor) -> widgets::RibbonM
     let large_font = FontId::proportional(11.5);
     let small_font = FontId::proportional(12.0);
 
-    let metrics = ctx.fonts_mut(|f| {
-        let base_strip_h = f
-            .layout_no_wrap("Ag".to_owned(), strip_font.clone(), col)
-            .size()
-            .y;
-        let mut max_strip_h = base_strip_h;
-        for label in [tl!("File"), tl!("Search")] {
-            max_strip_h = max_strip_h.max(
-                f.layout_no_wrap(label.to_owned(), strip_font.clone(), col)
-                    .size()
-                    .y,
-            );
-        }
-        for tab in main_tabs(editor) {
-            max_strip_h = max_strip_h.max(
-                f.layout_no_wrap(tab_label(tab).to_owned(), strip_font.clone(), col)
-                    .size()
-                    .y,
-            );
-        }
-        for ct in contextual::visible_tabs(editor) {
-            max_strip_h = max_strip_h.max(
-                f.layout_no_wrap(tl!(ct.tab.label).to_owned(), strip_font.clone(), col)
-                    .size()
-                    .y,
-            );
-        }
-        let strip_extra = (max_strip_h - base_strip_h).max(0.0).ceil();
-
-        let base_caption_h = f
-            .layout_no_wrap("Ag".to_owned(), caption_font.clone(), col)
-            .size()
-            .y;
-        let base_large_2h = f
-            .layout_job(egui::text::LayoutJob::simple(
-                "Ag\nAg".to_owned(),
-                large_font.clone(),
-                col,
-                f32::INFINITY,
-            ))
-            .size()
-            .y;
-        let base_small_h = f
-            .layout_no_wrap("Ag".to_owned(), small_font.clone(), col)
-            .size()
-            .y;
-
-        let mut max_caption_h = base_caption_h;
-        let mut max_large_h = base_large_2h;
-        let mut max_small_h = base_small_h;
-
-        if let Some(tab) = spec::tab(tab_id) {
-            let groups = match tab.map_groups {
-                Some(mg) if editor.ui.story_view => mg,
-                _ => tab.groups,
-            };
-            for group in groups {
-                if !group.has_visible_items() {
-                    continue;
-                }
-                let cap = tl!(group.label);
-                max_caption_h = max_caption_h.max(
-                    f.layout_no_wrap(cap.to_owned(), caption_font.clone(), col)
+    let (strip_extra, caption_extra, small_extra, max_small_ink_h, base_large_2h, large_labels) =
+        ctx.fonts_mut(|f| {
+            let base_strip_h = f
+                .layout_no_wrap("Ag".to_owned(), strip_font.clone(), col)
+                .size()
+                .y;
+            let mut max_strip_h = base_strip_h;
+            for label in [tl!("File"), tl!("Search")] {
+                max_strip_h = max_strip_h.max(
+                    f.layout_no_wrap(label.to_owned(), strip_font.clone(), col)
                         .size()
                         .y,
                 );
-                // A shrunk group renders its caption as a large split button.
-                let cap_lines = widgets::wrap_label(cap);
-                max_large_h = max_large_h.max(
-                    f.layout_job(egui::text::LayoutJob::simple(
-                        cap_lines.join("\n"),
-                        large_font.clone(),
-                        col,
-                        f32::INFINITY,
-                    ))
-                    .size()
-                    .y,
+            }
+            for tab in main_tabs(editor) {
+                max_strip_h = max_strip_h.max(
+                    f.layout_no_wrap(tab_label(tab).to_owned(), strip_font.clone(), col)
+                        .size()
+                        .y,
                 );
-                for item in group.items {
-                    if item.is_hidden() || !shown_for_selection(editor, item.action) {
+            }
+            for ct in contextual::visible_tabs(editor) {
+                max_strip_h = max_strip_h.max(
+                    f.layout_no_wrap(tl!(ct.tab.label).to_owned(), strip_font.clone(), col)
+                        .size()
+                        .y,
+                );
+            }
+            let strip_extra = (max_strip_h - base_strip_h).max(0.0).ceil();
+
+            let base_caption_h = f
+                .layout_no_wrap("Ag".to_owned(), caption_font.clone(), col)
+                .size()
+                .y;
+            let base_large_2h = f
+                .layout_job(egui::text::LayoutJob::simple(
+                    "Ag\nAg".to_owned(),
+                    large_font.clone(),
+                    col,
+                    f32::INFINITY,
+                ))
+                .size()
+                .y;
+            let base_small_h = f
+                .layout_no_wrap("Ag".to_owned(), small_font.clone(), col)
+                .size()
+                .y;
+
+            let mut max_caption_h = base_caption_h;
+            let mut max_small_h = base_small_h;
+            let mut max_small_ink_h = 0.0_f32;
+            let mut large_labels: Vec<Vec<&'static str>> = Vec::new();
+
+            if let Some(tab) = spec::tab(tab_id) {
+                let groups = match tab.map_groups {
+                    Some(mg) if editor.ui.story_view => mg,
+                    _ => tab.groups,
+                };
+                for group in groups {
+                    if !group.has_visible_items() {
                         continue;
                     }
-                    let label = tl!(item.label);
-                    match item.kind {
-                        Kind::Large | Kind::LargeSplit => {
-                            let lines = widgets::wrap_label(label);
-                            max_large_h = max_large_h.max(
-                                f.layout_job(egui::text::LayoutJob::simple(
-                                    lines.join("\n"),
-                                    large_font.clone(),
-                                    col,
-                                    f32::INFINITY,
-                                ))
-                                .size()
-                                .y,
-                            );
+                    let cap = tl!(group.label);
+                    max_caption_h = max_caption_h.max(
+                        f.layout_no_wrap(cap.to_owned(), caption_font.clone(), col)
+                            .size()
+                            .y,
+                    );
+                    // A shrunk group renders its caption as a large split button.
+                    large_labels.push(widgets::wrap_label(cap));
+                    for item in group.items {
+                        if item.is_hidden() || !shown_for_selection(editor, item.action) {
+                            continue;
                         }
-                        Kind::Small | Kind::SmallSplit => {
-                            max_small_h = max_small_h.max(
-                                f.layout_no_wrap(label.to_owned(), small_font.clone(), col)
-                                    .size()
-                                    .y,
-                            );
+                        let label = tl!(item.label);
+                        match item.kind {
+                            Kind::Large | Kind::LargeSplit => {
+                                large_labels.push(widgets::wrap_label(label));
+                            }
+                            Kind::Small | Kind::SmallSplit => {
+                                let g = f.layout_no_wrap(label.to_owned(), small_font.clone(), col);
+                                max_small_h = max_small_h.max(g.size().y);
+                                if g.mesh_bounds.is_positive() && g.mesh_bounds.is_finite() {
+                                    max_small_ink_h = max_small_ink_h.max(g.mesh_bounds.height());
+                                }
+                            }
+                            _ => {}
                         }
-                        _ => {}
                     }
                 }
             }
-        }
 
-        let caption_extra = (max_caption_h - base_caption_h).max(0.0).ceil();
-        let raw_large_extra = (max_large_h - base_large_2h).max(0.0).ceil();
-        let large_extra = if raw_large_extra > 0.0 {
-            raw_large_extra + 4.0
-        } else {
-            0.0
-        };
-        let small_extra = (max_small_h - base_small_h).max(0.0).ceil();
-
-        let small_h = SMALL_H + small_extra;
-        let controls_h = (CONTROLS_H + large_extra).max(small_h * 3.0);
-        widgets::RibbonMetrics {
-            strip_h: STRIP_H + strip_extra,
-            controls_h,
-            caption_h: CAPTION_H + caption_extra,
-            small_h,
-        }
-    });
+            let caption_extra = (max_caption_h - base_caption_h).max(0.0).ceil();
+            let small_extra = (max_small_h - base_small_h).max(0.0).ceil();
+            (
+                strip_extra,
+                caption_extra,
+                small_extra,
+                max_small_ink_h,
+                base_large_2h,
+                large_labels,
+            )
+        });
+    let mut max_large_h = base_large_2h;
+    for lines in &large_labels {
+        let h = widgets::large_label_galley(ctx, lines, 11.5, col, egui::Align::Center)
+            .size()
+            .y;
+        max_large_h = max_large_h.max(h);
+    }
+    let raw_large_extra = (max_large_h - base_large_2h).max(0.0).ceil();
+    let large_extra = if raw_large_extra > 0.0 {
+        raw_large_extra + 4.0
+    } else {
+        0.0
+    };
+    let small_h = (SMALL_H + small_extra).max((max_small_ink_h + 4.0).ceil());
+    let controls_h = (CONTROLS_H + large_extra).max(small_h * 3.0);
+    let metrics = widgets::RibbonMetrics {
+        strip_h: STRIP_H + strip_extra,
+        controls_h,
+        caption_h: CAPTION_H + caption_extra,
+        small_h,
+    };
 
     ctx.data_mut(|d| d.insert_temp(cache_id, (cache_key, metrics)));
     metrics

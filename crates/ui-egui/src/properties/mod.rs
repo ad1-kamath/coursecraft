@@ -124,6 +124,7 @@ fn properties_tabs(editor: &mut crate::Editor, ui: &mut Ui) {
         let caption_widths = widths(&caption);
         (caption, caption_widths)
     };
+    let wraps = total(&natural) > available;
     let tab_h = PropertiesTab::ALL
         .iter()
         .map(|tab| {
@@ -134,46 +135,59 @@ fn properties_tabs(editor: &mut crate::Editor, ui: &mut Ui) {
                 + 6.0
         })
         .fold(24.0_f32, f32::max);
+    let row_avail = if wraps {
+        ui.available_width().max(96.0)
+    } else {
+        available
+    };
     // Share the spare width out evenly, so the row fills the panel.
-    let spare = ((available - total(&natural)) / natural.len() as f32).max(0.0);
-    ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if crate::widgets::icon_button(
-                ui,
-                coursecraft_render::Icon::CaretRight,
-                tl!("Collapse Properties panel"),
-            )
-            .clicked()
-            {
-                crate::dock::set_edge_collapsed(editor, crate::dock::CollapseEdge::Right, true);
-            }
-            ui.with_layout(
-                egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true),
-                |ui| {
-                    ui.spacing_mut().item_spacing.x = spacing;
-                    ui.spacing_mut().button_padding.x = padding;
-                    for (tab, width) in PropertiesTab::ALL.into_iter().zip(natural) {
-                        let active = editor.ui.properties_tab == tab;
-                        let name = tl!(tab.name());
-                        let text = RichText::new(name).font(font.clone());
-                        let resp = ui
-                            .add_sized(
-                                [width + spare, tab_h],
-                                egui::Button::selectable(active, text),
-                            )
-                            .on_hover_text(craft_i18n::fmt(
-                                tl!("Properties › {tab}"),
-                                &[("tab", name)],
-                            ));
-                        if resp.clicked() && !active {
-                            editor.flush_panel_edits();
-                            editor.ui.properties_tab = tab;
-                            editor.ui.panels.hint = None;
-                        }
+    let spare = ((row_avail - total(&natural)) / natural.len() as f32).max(0.0);
+    let draw_tabs = |editor: &mut crate::Editor, ui: &mut Ui| {
+        ui.with_layout(
+            egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true),
+            |ui| {
+                ui.spacing_mut().item_spacing = vec2(spacing, 2.0);
+                ui.spacing_mut().button_padding.x = padding;
+                for (tab, width) in PropertiesTab::ALL.into_iter().zip(&natural) {
+                    let active = editor.ui.properties_tab == tab;
+                    let name = tl!(tab.name());
+                    let text = RichText::new(name).font(font.clone());
+                    let resp = ui
+                        .add_sized(
+                            [*width + spare, tab_h],
+                            egui::Button::selectable(active, text),
+                        )
+                        .on_hover_text(craft_i18n::fmt(
+                            tl!("Properties › {tab}"),
+                            &[("tab", name)],
+                        ));
+                    if resp.clicked() && !active {
+                        editor.flush_panel_edits();
+                        editor.ui.properties_tab = tab;
+                        editor.ui.panels.hint = None;
                     }
-                },
-            );
-        });
+                }
+            },
+        );
+    };
+    ui.horizontal(|ui| {
+        if wraps {
+            // Omit the collapse chevron when tabs wrap so it does not read as a scroll arrow.
+            draw_tabs(editor, ui);
+        } else {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if crate::widgets::icon_button(
+                    ui,
+                    coursecraft_render::Icon::CaretRight,
+                    tl!("Collapse Properties panel"),
+                )
+                .clicked()
+                {
+                    crate::dock::set_edge_collapsed(editor, crate::dock::CollapseEdge::Right, true);
+                }
+                draw_tabs(editor, ui);
+            });
+        }
     });
 }
 

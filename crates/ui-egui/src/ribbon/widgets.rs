@@ -168,6 +168,61 @@ pub fn large(
     large_sized(ui, icon, label, enabled, split, selected, CONTROLS_H)
 }
 
+/// Lay out a one- or two-line ribbon button label using the font's real glyph
+/// bounds for the active script so tall scripts never touch between lines.
+/// English (`Inter`) keeps the font's default row height unchanged.
+pub(crate) fn large_label_galley(
+    ctx: &egui::Context,
+    lines: &[&str],
+    size: f32,
+    color: Color32,
+    halign: egui::Align,
+) -> std::sync::Arc<egui::Galley> {
+    let font_id = FontId::proportional(size);
+    ctx.fonts_mut(|f| {
+        let line_height = if lines.len() >= 2 {
+            let base_row_h = f.row_height(&font_id);
+            let mut max_ink_h = 0.0_f32;
+            let mut bounds: Vec<Rect> = Vec::with_capacity(lines.len());
+            for line in lines {
+                let g = f.layout_no_wrap((*line).to_owned(), font_id.clone(), color);
+                let mb = g.mesh_bounds;
+                if mb.is_positive() && mb.is_finite() {
+                    max_ink_h = max_ink_h.max(mb.height());
+                    bounds.push(mb);
+                } else {
+                    bounds.push(g.rect);
+                }
+            }
+            let mut needed = max_ink_h + 2.0;
+            for pair in bounds.windows(2) {
+                let span = pair[0].max.y - pair[1].min.y + 2.0;
+                if span.is_finite() {
+                    needed = needed.max(span);
+                }
+            }
+            if needed > base_row_h {
+                Some(needed.ceil())
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let mut job = egui::text::LayoutJob::single_section(
+            lines.join("\n"),
+            egui::TextFormat {
+                font_id,
+                color,
+                line_height,
+                ..Default::default()
+            },
+        );
+        job.halign = halign;
+        f.layout_job(job)
+    })
+}
+
 /// [`large`] with an explicit group control-area height (measured from the active font).
 pub fn large_sized(
     ui: &mut Ui,
@@ -185,14 +240,7 @@ pub fn large_sized(
         .map(|l| text_width(ui, l, LABEL_SIZE))
         .fold(0.0_f32, f32::max);
     let col = if enabled { p.text } else { p.text_disabled };
-    let mut job = egui::text::LayoutJob::simple(
-        lines.join("\n"),
-        FontId::proportional(LABEL_SIZE),
-        col,
-        f32::INFINITY,
-    );
-    job.halign = egui::Align::Center;
-    let galley = ui.painter().layout_job(job);
+    let galley = large_label_galley(ui.ctx(), &lines, LABEL_SIZE, col, egui::Align::Center);
     let galley_h = galley.size().y;
     let btn_h = (controls_h - 2.0).max(CONTROLS_H - 2.0);
 

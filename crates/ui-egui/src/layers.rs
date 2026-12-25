@@ -1399,12 +1399,14 @@ fn footer_label_width(ui: &Ui, text: &str, font: FontId) -> f32 {
 
 fn footer_needs_two_rows(ui: &Ui, avail_w: f32) -> bool {
     let body_font = egui::TextStyle::Body.resolve(ui.style());
-    let btn_font = egui::TextStyle::Button.resolve(ui.style());
-    let short_add_w = footer_label_width(ui, crate::tl!("+ New"), btn_font) + 16.0;
+    let btn_font = FontId::proportional(coursecraft_render::SIZE_BODY);
+    let short_add_w =
+        footer_label_width(ui, crate::tl!("+ New"), btn_font) + coursecraft_render::SPACE_MD * 2.0;
     let icons_w = coursecraft_render::CONTROL_COMPACT * 3.0 + 3.0 * 2.0;
     let check_chrome = ui.spacing().icon_width + ui.spacing().icon_spacing + 6.0;
     let dim_w = footer_label_width(ui, crate::tl!("Dim"), body_font) + check_chrome;
-    short_add_w + icons_w + dim_w + 4.0 > avail_w
+    let right_pad = coursecraft_render::SPACE_MD;
+    short_add_w + icons_w + 2.0 + dim_w + right_pad > avail_w
 }
 
 fn show_footer(
@@ -1436,14 +1438,19 @@ fn show_footer(
     }
     let avail_w = ui.available_width();
     let body_font = egui::TextStyle::Body.resolve(ui.style());
-    let btn_font = egui::TextStyle::Button.resolve(ui.style());
-    let full_add_w = footer_label_width(ui, crate::tl!("+ New layer"), btn_font.clone()) + 14.0;
-    let short_add_w = footer_label_width(ui, crate::tl!("+ New"), btn_font) + 14.0;
+    let btn_font = FontId::proportional(coursecraft_render::SIZE_BODY);
+    let full_add_w = footer_label_width(ui, crate::tl!("+ New layer"), btn_font.clone())
+        + coursecraft_render::SPACE_MD * 2.0;
+    let short_add_w =
+        footer_label_width(ui, crate::tl!("+ New"), btn_font) + coursecraft_render::SPACE_MD * 2.0;
     let icons_w = coursecraft_render::CONTROL_COMPACT * 3.0 + 4.0 * 3.0;
-    let dim_w = footer_label_width(ui, crate::tl!("Dim"), body_font) + 26.0;
+    let check_chrome = ui.spacing().icon_width + ui.spacing().icon_spacing + 6.0;
+    let dim_w = footer_label_width(ui, crate::tl!("Dim"), body_font) + check_chrome;
+    let right_pad = coursecraft_render::SPACE_MD;
 
     let two_rows = footer_needs_two_rows(ui, avail_w);
-    let narrow = avail_w < 230.0 || (!two_rows && full_add_w + icons_w + dim_w + 8.0 > avail_w);
+    let narrow =
+        avail_w < 230.0 || (!two_rows && full_add_w + icons_w + 4.0 + dim_w + right_pad > avail_w);
     let item_gap = if narrow || two_rows { 2.0 } else { 4.0 };
     let add_label = if narrow {
         crate::tl!("+ New")
@@ -1549,7 +1556,7 @@ fn show_footer(
 
         if !two_rows {
             footer.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_space(4.0);
+                ui.add_space(coursecraft_render::SPACE_MD);
                 let dim = ui.checkbox(&mut editor.ui.layers.dim_other_layers, crate::tl!("Dim"));
                 editor.ui.layers.dim_rect = Some(dim.rect);
                 dim.on_hover_text(crate::tl!("Dim everything except the focused layer"));
