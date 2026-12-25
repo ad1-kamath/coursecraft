@@ -58,7 +58,7 @@ fn every_font_and_paragraph_control_with_a_feature_is_wired() {
         let group = home.groups.iter().find(|g| g.id == id).expect("group");
         for item in group.items {
             assert!(
-                !matches!(item.action, Action::NotYet(spec::WIRING_FORMAT)),
+                !matches!(item.action, Action::NotYet(_)),
                 "{} still waits for wiring",
                 item.id
             );

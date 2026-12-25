@@ -78,39 +78,35 @@ pub fn visible_tabs(editor: &Editor) -> Vec<&'static ContextTab> {
         .collect()
 }
 
-/// Keep the open tab valid, and open an object's tab when it was just
-/// inserted (selecting an existing object leaves the tab alone).
+/// Keep the open tab valid. A contextual tab appears with its object and never opens by
+/// itself, so several objects can be inserted in a row from the same tab. When the open
+/// contextual tab goes away, the tab the author was on before it comes back.
+///
+/// Text needs the font controls: starting to edit text from a contextual tab without them
+/// opens Home. Any other tab stays.
 pub fn follow_selection(editor: &mut Editor) {
-    let visible = visible_tabs(editor);
-    if super::spec::context_tab_of(editor.ui.ribbon.tab).is_some()
-        && !visible.iter().any(|t| t.tab.id == editor.ui.ribbon.tab)
+    let main: Vec<&'static str> = super::main_tabs(editor).iter().map(|t| t.id).collect();
+    let open = editor.ui.ribbon.tab;
+    if main.contains(&open) {
+        editor.ui.ribbon.last_main_tab = open;
+    } else if !visible_tabs(editor).iter().any(|t| t.tab.id == open) {
+        let last = editor.ui.ribbon.last_main_tab;
+        editor.ui.ribbon.tab = if main.contains(&last) {
+            last
+        } else {
+            main.first().copied().unwrap_or("home")
+        };
+    }
+    let editing = editor.ui.inline_edit.is_some();
+    let started = editing && !editor.ui.ribbon.was_editing;
+    editor.ui.ribbon.was_editing = editing;
+    if started
+        && super::spec::context_tab_of(editor.ui.ribbon.tab)
+            .is_some_and(|t| !super::spec::tab_has_item(&t.tab, "font.family"))
+        && main.contains(&"home")
     {
         editor.ui.ribbon.tab = "home";
     }
-    let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
-        editor.ui.ribbon.seen_objects = None;
-        return;
-    };
-    let ids: Vec<String> = slide.local_ids().map(str::to_owned).collect();
-    let selected = editor.selection.ids();
-    let inserted = match (&editor.ui.ribbon.seen_objects, selected.as_slice()) {
-        (Some((seen_slide, seen)), [one]) if *seen_slide == slide.id => {
-            !seen.contains(one) && ids.contains(one)
-        }
-        _ => false,
-    };
-    // A collapsed ribbon stays collapsed: the author chose to hide it.
-    if inserted
-        && !editor.ui.ribbon.collapsed
-        && let Some(context) = selected
-            .first()
-            .and_then(|id| slide.object(id))
-            .and_then(|(o, _)| context_of(o))
-        && let Some(tab) = CONTEXT_TABS.iter().find(|t| t.context == context)
-    {
-        editor.ui.ribbon.tab = tab.tab.id;
-    }
-    editor.ui.ribbon.seen_objects = Some((slide.id.clone(), ids));
 }
 
 /// The one selected object of the current slide.
@@ -1658,6 +1654,7 @@ pub fn number_field(
             .map_or(o.frame, |name| o.resolved_frame(name));
         (s.id.clone(), o.id.clone(), frame)
     });
+    super::widgets::field_spacing(ui);
     let inner = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         let p = coursecraft_render::palette(ui.ctx());

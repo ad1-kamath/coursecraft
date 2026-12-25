@@ -224,6 +224,7 @@ fn should_skip_ribbon_action(action: Action) -> bool {
             UiAction::Arrange
             | UiAction::ApplyLayout
             | UiAction::MorePanels
+            | UiAction::Open(crate::ribbon::spec::RibbonMenu::More)
             | UiAction::Gallery(_)
             | UiAction::Context(
                 ContextOp::Frame(_)
@@ -569,6 +570,12 @@ fn collect_entries(editor: &Editor) -> Vec<SearchEntry> {
                 collect_ribbon_item(editor, item, &path_en, &path_loc, slide_open_only, &mut ctx);
             }
         }
+    }
+
+    // Preview and Publish, fixed on the tab strip.
+    for item in crate::ribbon::spec::STRIP.items {
+        let label = crate::ribbon::spec::STRIP.label;
+        collect_ribbon_item(editor, item, label, tl!(label), false, &mut ctx);
     }
 
     let CollectCtx {

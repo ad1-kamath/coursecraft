@@ -7,6 +7,23 @@
 use super::spec;
 
 const HELP_ENTRIES: &[(&str, &str)] = &[
+    // Insert › More menus
+    (
+        "insert.more_text",
+        "Insert a slide number, a variable reference, a symbol or a hyperlink.",
+    ),
+    (
+        "insert.more_media",
+        "Insert a caption, a web object or an animation.",
+    ),
+    (
+        "insert.more_interactive",
+        "Insert a slider, dial, marker, spotlight or scrolling panel, or open the variables.",
+    ),
+    (
+        "insert.more_slide",
+        "Convert the slide to a custom question or change its mouse pointer.",
+    ),
     // Clipboard & Paste / Copy menus
     (
         "paste.destination",
@@ -213,10 +230,6 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
     (
         "picture.screenshot",
         "Capture a screenshot and insert it onto the slide.",
-    ),
-    (
-        "slide_number.number",
-        "Insert a dynamic token showing the current slide number.",
     ),
     (
         "slide_number.of_total",

@@ -3,7 +3,7 @@
 
 use crate::canvas::InlineEdit;
 use crate::insert_text::{self, SYMBOL_GROUPS};
-use crate::ribbon::spec::{self, Action, Kind, Menu, UiAction};
+use crate::ribbon::spec::{self, Action, Menu, UiAction};
 use crate::test_harness::TestHarness;
 use coursecraft_course::{Course, ObjectKind, ValueKind};
 use egui::{FontFamily, FontId, Key, Modifiers};
@@ -243,29 +243,23 @@ fn splice_handles_multibyte_text() {
 // ---------------------------------------------------------------- slide number
 
 #[test]
-fn slide_number_is_a_split_button_with_two_entries() {
-    let items: Vec<_> = spec::all_items().collect();
-    let item = items
-        .iter()
-        .find(|i| i.id == "insert.slide_number")
-        .expect("item");
-    assert!(matches!(item.kind, Kind::LargeSplit));
-    assert!(matches!(
-        item.action,
-        Action::Ui(UiAction::InsertSlideNumber)
-    ));
-    let Menu::Items(entries) = item.menu else {
+fn slide_number_has_two_entries_in_the_more_menu_of_insert_text() {
+    // The two forms were a split button; the menu lists them side by side instead.
+    let more = spec::all_items()
+        .find(|i| i.id == "insert.more_text")
+        .expect("Insert > Text > More");
+    let Menu::Items(entries) = more.menu else {
         panic!("a menu of items");
     };
-    assert_eq!(entries.len(), 2);
-    assert!(matches!(
-        entries[0].action,
-        Action::Ui(UiAction::InsertSlideNumber)
-    ));
-    assert!(matches!(
-        entries[1].action,
-        Action::Ui(UiAction::InsertSlideNumberOfTotal)
-    ));
+    for action in [
+        UiAction::InsertSlideNumber,
+        UiAction::InsertSlideNumberOfTotal,
+    ] {
+        assert!(
+            entries.iter().any(|i| i.action == Action::Ui(action)),
+            "{action:?}"
+        );
+    }
 }
 
 #[test]

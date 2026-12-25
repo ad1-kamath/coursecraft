@@ -116,6 +116,11 @@ pub fn insert_text_box(editor: &mut Editor) {
 
 /// Insert a 3x3 table centred on the slide.
 pub fn insert_table(editor: &mut Editor) {
+    insert_table_sized(editor, 3, 3);
+}
+
+/// Insert a table of `row_count` × `column_count` cells centred on the slide.
+pub fn insert_table_sized(editor: &mut Editor, row_count: usize, column_count: usize) {
     if editor.ui.master_view {
         editor.set_status("Not available in slide masters");
         return;
@@ -129,11 +134,12 @@ pub fn insert_table(editor: &mut Editor) {
         w: width,
         h: height,
     };
-    let columns = vec![1.0 / 3.0; 3];
-    let rows = (0..3)
+    let (row_count, column_count) = (row_count.clamp(1, 20), column_count.clamp(1, 20));
+    let columns = vec![1.0 / column_count as f32; column_count];
+    let rows = (0..row_count)
         .map(|_| coursecraft_course::TableRow {
-            height: 1.0 / 3.0,
-            cells: vec![coursecraft_course::TableCell::default(); 3],
+            height: 1.0 / row_count as f32,
+            cells: vec![coursecraft_course::TableCell::default(); column_count],
         })
         .collect();
     // A new table starts styled: a solid header and banded rows in the theme accent.

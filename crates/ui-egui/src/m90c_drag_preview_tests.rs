@@ -622,8 +622,12 @@ fn m90c_s2_ribbon_paragraph_preview_mixed_selection_and_layer() {
     h.editor.ui.ribbon.tab = "home";
     h.idle_frame();
 
+    // The button is drawn by hand, so it is found by its name instead of its glyph.
     let ls_btn = h
-        .find_icon_last(coursecraft_render::Icon::Rows)
+        .last_widgets
+        .iter()
+        .find(|w| w.label.as_deref() == Some("Line Spacing"))
+        .map(|w| w.bounds.center())
         .expect("Line Spacing ribbon button");
     h.click_at(ls_btn);
     h.idle_frame();
@@ -686,7 +690,10 @@ fn m90c_s2_ribbon_paragraph_preview_mixed_selection_and_layer() {
     h.idle_frame();
 
     let ls_btn = h
-        .find_icon_last(coursecraft_render::Icon::Rows)
+        .last_widgets
+        .iter()
+        .find(|w| w.label.as_deref() == Some("Line Spacing"))
+        .map(|w| w.bounds.center())
         .expect("Line Spacing ribbon button");
     h.click_at(ls_btn);
     h.idle_frame();
