@@ -284,6 +284,9 @@ fn cancel_drops_a_late_answer() {
             .any(|r| matches!(r, EditorRequest::AiChat { .. }))
     );
 
+    // The progress row changes the window's height; let it settle.
+    h.idle_frame();
+    h.idle_frame();
     let cancel = h.find_text("Cancel").expect("Cancel button");
     let requests = click_for_requests(&mut h, cancel);
     assert!(

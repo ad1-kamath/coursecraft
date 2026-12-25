@@ -83,7 +83,13 @@ pub struct VariablesState {
     /// Filters both lists by name (case-insensitive).
     pub search: String,
 
-    // Add variable form
+    /// The table is shown in its own window instead of the panel.
+    pub window_open: bool,
+
+    /// The Add variable form is open.
+    pub adding: bool,
+    /// Give the form's Name field keyboard focus on its next frame.
+    pub add_focus: bool,
     pub new_name: String,
     pub new_kind: ValueKind,
     pub new_val_bool: bool,
@@ -111,6 +117,9 @@ impl Default for VariablesState {
             last_synced_revision: u64::MAX,
             view: VariablesView::Course,
             search: String::new(),
+            window_open: false,
+            adding: false,
+            add_focus: false,
             new_name: String::new(),
             new_kind: ValueKind::Number,
             new_val_bool: false,
@@ -153,6 +162,20 @@ impl VariablesState {
         });
     }
 
+    /// Open the Add variable form with the keyboard in its Name field.
+    fn open_add_form(&mut self) {
+        self.adding = true;
+        self.add_focus = true;
+    }
+
+    fn close_add_form(&mut self) {
+        self.adding = false;
+        self.new_name.clear();
+        self.new_val_text.clear();
+        self.new_val_num = 0.0;
+        self.new_val_bool = false;
+    }
+
     fn matches_search(&self, name: &str) -> bool {
         let q = self.search.trim();
         q.is_empty() || name.to_lowercase().contains(&q.to_lowercase())
@@ -189,6 +212,66 @@ pub fn show_variables_tab(
     ui: &mut Ui,
     actions: &mut Vec<(&'static str, Json)>,
 ) {
+    crate::triggers::column_panel_frame(editor).show(ui, |ui| {
+        if editor.ui.variables.window_open {
+            ui.add_space(coursecraft_render::SPACE_SM);
+            let p = coursecraft_render::palette(ui.ctx());
+            ui.label(
+                RichText::new(tl!("The variables are open in their own window."))
+                    .color(p.text_secondary),
+            );
+            // At the right: the window opens over the canvas and may cover the left edge.
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if crate::quiet_button(ui, tl!("Show here"), crate::QuietTone::Accent, true)
+                        .clicked()
+                    {
+                        editor.ui.variables.window_open = false;
+                    }
+                });
+            });
+        } else {
+            show_variables(editor, ui, actions, false);
+        }
+    });
+}
+
+/// The variables in a wide window of their own, while the author has it open.
+pub(crate) fn show_variables_window(editor: &mut crate::Editor, ctx: &egui::Context) {
+    if !editor.ui.variables.window_open {
+        return;
+    }
+    let mut open = true;
+    let mut actions = Vec::new();
+    // Escape leaves a name or a new variable first, then closes the window.
+    let editing = editor.ui.variables.adding || editor.ui.variables.renaming.is_some();
+    crate::dialog::Dialog::new(tl!("Variables"))
+        .id(egui::Id::unique(("coursecraft_dialog", "variables")))
+        .open(&mut open)
+        .default_size([
+            crate::dialog::DIALOG_LARGE,
+            crate::dialog::DIALOG_LARGE_HEIGHT,
+        ])
+        .fills()
+        .resizable(true)
+        .close_on_escape(!editing)
+        .show_with_footer(ctx, |dialog| {
+            dialog.body_unscrolled(|ui| show_variables(editor, ui, &mut actions, true));
+        });
+    if !open {
+        editor.ui.variables.window_open = false;
+    }
+    for (cmd, params) in actions {
+        editor.run(cmd, params);
+    }
+}
+
+fn show_variables(
+    editor: &mut crate::Editor,
+    ui: &mut Ui,
+    actions: &mut Vec<(&'static str, Json)>,
+    in_window: bool,
+) {
     editor
         .ui
         .variables
@@ -212,23 +295,57 @@ pub fn show_variables_tab(
             craft_i18n::fmt(tl!("Built-in ({n})"), &[("n", &BUILTINS.len().to_string())]),
         )
         .on_hover_text(tl!("Read-only variables the player keeps up to date"));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.add(
-                TextEdit::singleline(&mut state.search)
-                    .hint_text(tl!("Search variables"))
-                    .desired_width(180.0),
-            );
-            ui.label(coursecraft_render::icon_text(
-                coursecraft_render::Icon::MagnifyingGlass,
-                "",
-            ));
-        });
+        if !in_window {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if crate::widgets::icon_button(
+                    ui,
+                    coursecraft_render::Icon::ArrowSquareOut,
+                    tl!("Open in window"),
+                )
+                .clicked()
+                {
+                    state.window_open = true;
+                }
+            });
+        }
     });
+
+    let course_view = editor.ui.variables.view == VariablesView::Course;
+    if !(course_view && own == 0) {
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let state = &mut editor.ui.variables;
+                if course_view
+                    && !state.adding
+                    && crate::quiet_button(
+                        ui,
+                        tl!("+ Add variable"),
+                        crate::QuietTone::Accent,
+                        true,
+                    )
+                    .clicked()
+                {
+                    state.open_add_form();
+                }
+                let width = ui
+                    .available_width()
+                    .min(if in_window { 280.0 } else { f32::INFINITY });
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.add(
+                        TextEdit::singleline(&mut state.search)
+                            .hint_text(tl!("Search variables"))
+                            .desired_width(width),
+                    );
+                });
+            });
+        });
+    }
     ui.separator();
 
-    match editor.ui.variables.view {
-        VariablesView::Course => show_course_variables(editor, ui, actions, &p),
-        _ => show_builtin_variables(editor, ui, &p),
+    if course_view {
+        show_course_variables(editor, ui, actions, &p);
+    } else {
+        show_builtin_variables(editor, ui, &p);
     }
     let copied = ui
         .ctx()
@@ -250,10 +367,7 @@ fn add_variable_action(state: &mut VariablesState, name: String) -> (&'static st
         ValueKind::Number => Value::Number(state.new_val_num),
         ValueKind::Text => Value::Text(state.new_val_text.clone()),
     };
-    state.new_name.clear();
-    state.new_val_text.clear();
-    state.new_val_num = 0.0;
-    state.new_val_bool = false;
+    state.close_add_form();
     (
         "variable.add",
         serde_json::json!({ "name": name, "value": val }),
@@ -276,8 +390,8 @@ const FULL_ACTIONS_MIN_AVAIL: f32 = MIN_COURSE_NAME
     + COURSE_ACTIONS_FULL_WIDTH
     + 4.0 * COL_SPACING;
 
-/// Below this width the Variables table cannot show every column, and sideways scroll
-/// would hide the row actions: they move to the first column, where they stay in view.
+/// Below this width the table cannot show every column: each variable takes two lines instead,
+/// its name and menu above its type, initial value and uses.
 const NARROW_TABLE_MIN_AVAIL: f32 = MIN_COURSE_NAME
     + COURSE_KIND_WIDTH
     + MIN_COURSE_INITIAL
@@ -293,8 +407,6 @@ struct CourseCols {
     uses: f32,
     actions: f32,
     compact_actions: bool,
-    /// The ⋯ menu leads the row (see [`NARROW_TABLE_MIN_AVAIL`]).
-    actions_first: bool,
 }
 
 fn compute_course_cols(avail_w: f32) -> CourseCols {
@@ -320,15 +432,13 @@ fn compute_course_cols(avail_w: f32) -> CourseCols {
         uses: COURSE_USES_WIDTH,
         actions,
         compact_actions,
-        actions_first: avail_w < NARROW_TABLE_MIN_AVAIL,
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct BuiltinCols {
-    /// The copy button leads the row: the table is too narrow to show every column, and
-    /// sideways scroll would hide it.
-    copy_first: bool,
+    /// Too narrow for the table: name and copy button above type, uses and description.
+    stacked: bool,
     name: f32,
     kind: f32,
     uses: f32,
@@ -352,13 +462,93 @@ fn compute_builtin_cols(avail_w: f32) -> BuiltinCols {
     let name = (MIN_NAME + extra * 0.25).min(200.0);
     let description = (avail_w - fixed - name).max(MIN_DESC);
     BuiltinCols {
-        copy_first: avail_w < MIN_NAME + KIND + USES + MIN_DESC + COPY + 4.0 * COL_SPACING,
+        stacked: avail_w < MIN_NAME + KIND + USES + MIN_DESC + COPY + 4.0 * COL_SPACING,
         name,
         kind: KIND,
         uses: USES,
         description,
         copy: COPY,
     }
+}
+
+/// The Add variable form: name, type and initial value. Enter adds, Escape cancels.
+fn show_add_form(
+    state: &mut VariablesState,
+    ui: &mut Ui,
+    actions: &mut Vec<(&'static str, Json)>,
+    vars: &[coursecraft_course::VariableDef],
+    p: &coursecraft_render::Palette,
+) {
+    let width = ui.available_width();
+    let mut enter = false;
+    ui.horizontal_wrapped(|ui| {
+        let name = ui.add(
+            TextEdit::singleline(&mut state.new_name)
+                .hint_text(tl!("Name"))
+                .desired_width(if width < 420.0 { width } else { 160.0 }),
+        );
+        if std::mem::take(&mut state.add_focus) {
+            name.request_focus();
+        }
+        enter = ui.input(|i| i.key_pressed(egui::Key::Enter))
+            && (name.has_focus() || name.lost_focus());
+
+        crate::widgets::styled_combo(ui, "var_new_type_combo", crate::widgets::COMBO_MIN_WIDTH)
+            .selected_text(tl!(value_kind_name(state.new_kind)))
+            .show_ui(ui, |ui| {
+                for kind in ALL_VALUE_KINDS {
+                    ui.selectable_value(&mut state.new_kind, kind, tl!(value_kind_name(kind)));
+                }
+            });
+
+        match state.new_kind {
+            ValueKind::Bool => {
+                let label = if state.new_val_bool {
+                    tl!("True")
+                } else {
+                    tl!("False")
+                };
+                ui.checkbox(&mut state.new_val_bool, label)
+                    .on_hover_text(tl!("Initial value"));
+            }
+            ValueKind::Number => {
+                ui.add(DragValue::new(&mut state.new_val_num).speed(1.0))
+                    .on_hover_text(tl!("Initial value"));
+            }
+            ValueKind::Text => {
+                ui.add(
+                    TextEdit::singleline(&mut state.new_val_text)
+                        .hint_text(tl!("Initial text"))
+                        .desired_width(120.0),
+                );
+            }
+        }
+    });
+
+    let name = state.new_name.trim().to_owned();
+    let error = variable_name_error(&name, vars);
+    if let Some(error) = error.filter(|_| !name.is_empty()) {
+        ui.colored_label(p.danger, error);
+    }
+    ui.horizontal(|ui| {
+        let add = crate::quiet_button_enabled(
+            ui,
+            tl!("Add"),
+            crate::QuietTone::Accent,
+            error.is_none(),
+            error.unwrap_or_default(),
+        )
+        .clicked();
+        let cancel = crate::quiet_button(ui, tl!("Cancel"), crate::QuietTone::Secondary, true)
+            .clicked()
+            || ui.input(|i| i.key_pressed(egui::Key::Escape));
+        if error.is_none() && (add || enter) {
+            actions.push(add_variable_action(state, name));
+        } else if cancel {
+            state.close_add_form();
+        }
+    });
+    ui.separator();
 }
 
 fn show_course_variables(
@@ -368,87 +558,13 @@ fn show_course_variables(
     p: &coursecraft_render::Palette,
 ) {
     let vars = editor.session.course.variables.clone();
-
-    // 1. Add Variable bar (header button hidden when empty so there is only one primary action)
-    ui.horizontal_wrapped(|ui| {
-        ui.label(coursecraft_render::caption(tl!("Add variable")).color(p.text_secondary));
-
-        let name_resp = ui.add(
-            TextEdit::singleline(&mut editor.ui.variables.new_name)
-                .hint_text(tl!("Name"))
-                .desired_width(120.0),
-        );
-
-        crate::widgets::styled_combo(ui, "var_new_type_combo", crate::widgets::COMBO_MIN_WIDTH)
-            .selected_text(tl!(value_kind_name(editor.ui.variables.new_kind)))
-            .show_ui(ui, |ui| {
-                for kind in ALL_VALUE_KINDS {
-                    ui.selectable_value(
-                        &mut editor.ui.variables.new_kind,
-                        kind,
-                        tl!(value_kind_name(kind)),
-                    );
-                }
-            });
-
-        match editor.ui.variables.new_kind {
-            ValueKind::Bool => {
-                ui.checkbox(
-                    &mut editor.ui.variables.new_val_bool,
-                    tl!("Initial: true/false"),
-                );
-            }
-            ValueKind::Number => {
-                ui.add(
-                    DragValue::new(&mut editor.ui.variables.new_val_num)
-                        .speed(1.0)
-                        .prefix(tl!("Value ")),
-                );
-            }
-            ValueKind::Text => {
-                ui.add(
-                    TextEdit::singleline(&mut editor.ui.variables.new_val_text)
-                        .hint_text(tl!("Initial text"))
-                        .desired_width(140.0),
-                );
-            }
-        }
-
-        let trimmed_name = editor.ui.variables.new_name.trim();
-        let name_error = variable_name_error(trimmed_name, &vars);
-        let name_valid = name_error.is_none();
-        let enter_pressed = ui.input(|i| i.key_pressed(egui::Key::Enter))
-            && (name_resp.has_focus() || name_resp.lost_focus());
-        let mut add_clicked = false;
-        if !vars.is_empty() {
-            let reason = name_error.unwrap_or_else(|| tl!("Enter a unique variable name"));
-            add_clicked = crate::quiet_button_enabled(
-                ui,
-                tl!("+ Add"),
-                crate::QuietTone::Accent,
-                name_valid,
-                reason,
-            )
-            .clicked();
-        }
-        if name_valid && (add_clicked || enter_pressed) {
-            let name = trimmed_name.to_owned();
-            actions.push(add_variable_action(&mut editor.ui.variables, name));
-        }
-    });
-
-    if let Some(err) = variable_name_error(editor.ui.variables.new_name.trim(), &vars)
-        .filter(|_| !editor.ui.variables.new_name.trim().is_empty())
-    {
-        ui.colored_label(p.danger, err);
+    if editor.ui.variables.adding {
+        show_add_form(&mut editor.ui.variables, ui, actions, &vars, p);
     }
 
-    ui.separator();
-
-    // 2. Variables table. Columns fit proportionally; sideways scroll is a last resort.
     let table_avail_w = (ui.available_width() - 12.0).max(0.0);
     let cols = compute_course_cols(table_avail_w);
-    ScrollArea::both()
+    ScrollArea::vertical()
         .id_salt("variables_table_scroll")
         .auto_shrink([false, false])
         .show(ui, |ui| {
@@ -462,30 +578,11 @@ fn show_course_variables(
                         .color(p.text_secondary)
                         .size(coursecraft_render::SIZE_BODY),
                     );
-                    ui.add_space(12.0);
-                    let trimmed = editor.ui.variables.new_name.trim();
-                    let empty_add_err = if trimmed.is_empty() {
-                        None
-                    } else {
-                        variable_name_error(trimmed, &vars)
-                    };
-                    let can_empty_add = empty_add_err.is_none();
-                    let empty_add_clicked = ui
-                        .add_enabled_ui(can_empty_add, |ui| {
-                            crate::primary_button(ui, tl!("+ Add variable"))
-                        })
-                        .inner
-                        .on_disabled_hover_text(
-                            empty_add_err.unwrap_or_else(|| tl!("Enter a unique variable name")),
-                        )
-                        .clicked();
-                    if can_empty_add && empty_add_clicked {
-                        let name = if trimmed.is_empty() {
-                            "var1".to_owned()
-                        } else {
-                            trimmed.to_owned()
-                        };
-                        actions.push(add_variable_action(&mut editor.ui.variables, name));
+                    if !editor.ui.variables.adding {
+                        ui.add_space(12.0);
+                        if crate::primary_button(ui, tl!("+ Add variable")).clicked() {
+                            editor.ui.variables.open_add_form();
+                        }
                     }
                 });
                 return;
@@ -502,31 +599,34 @@ fn show_course_variables(
                 return;
             }
 
+            if table_avail_w < NARROW_TABLE_MIN_AVAIL {
+                for var in shown {
+                    ui.push_id(&var.name, |ui| {
+                        stacked_variable_row(editor, ui, actions, var, &vars, table_avail_w, p);
+                    });
+                    ui.separator();
+                }
+                return;
+            }
+
             egui::Grid::new("variables_grid")
                 .striped(true)
                 .min_col_width(28.0)
                 .spacing([COL_SPACING, 6.0])
                 .show(ui, |ui| {
-                    if cols.actions_first {
-                        ui.label("");
-                    }
                     ui.label(RichText::new(tl!("Name")).strong());
                     ui.label(RichText::new(tl!("Type")).strong());
                     ui.label(RichText::new(tl!("Initial value")).strong());
                     ui.label(RichText::new(tl!("Uses")).strong())
-                        .on_hover_text(tl!(
-                            "How many triggers, conditions, objects and %references% in text use it"
-                        ));
-                    if !cols.actions_first {
-                        ui.label(
-                            RichText::new(if cols.compact_actions {
-                                ""
-                            } else {
-                                tl!("Actions")
-                            })
-                            .strong(),
-                        );
-                    }
+                        .on_hover_text(tl!(USES_HINT));
+                    ui.label(
+                        RichText::new(if cols.compact_actions {
+                            ""
+                        } else {
+                            tl!("Actions")
+                        })
+                        .strong(),
+                    );
                     ui.end_row();
 
                     for var in shown {
@@ -535,6 +635,48 @@ fn show_course_variables(
                     }
                 });
         });
+}
+
+const USES_HINT: &str = "How many triggers, conditions, objects and %references% in text use it";
+
+/// One variable in a narrow panel: its name and menu, then its type, initial value and uses.
+fn stacked_variable_row(
+    editor: &mut crate::Editor,
+    ui: &mut Ui,
+    actions: &mut Vec<(&'static str, Json)>,
+    var: &coursecraft_course::VariableDef,
+    vars: &[coursecraft_course::VariableDef],
+    width: f32,
+    p: &coursecraft_render::Palette,
+) {
+    let field_uses = editor.ui.variables.field_uses_of(&var.name);
+    let uses = craft_i18n::fmt(
+        tl!("Uses: {n}"),
+        &[("n", &editor.ui.variables.uses_of(&var.name).to_string())],
+    );
+    let gap = ui.spacing().item_spacing.x;
+    ui.horizontal(|ui| {
+        let name_w = (width - COURSE_ACTIONS_COMPACT_WIDTH - gap).max(MIN_COURSE_NAME);
+        variable_name_cell(editor, ui, actions, var, vars, name_w);
+        course_variable_actions(
+            ui,
+            actions,
+            &var.name,
+            field_uses,
+            COURSE_ACTIONS_COMPACT_WIDTH,
+            true,
+        );
+    });
+    ui.horizontal(|ui| {
+        variable_kind_cell(ui, actions, var, field_uses, COURSE_KIND_WIDTH);
+        let uses_w = 56.0;
+        let initial = (width - COURSE_KIND_WIDTH - uses_w - 2.0 * gap).max(60.0);
+        variable_initial_cell(&mut editor.ui.variables, ui, actions, var, initial);
+        ui.add(egui::Label::new(
+            coursecraft_render::small(uses).color(p.text_secondary),
+        ))
+        .on_hover_text(tl!(USES_HINT));
+    });
 }
 
 fn course_variable_row(
@@ -547,17 +689,42 @@ fn course_variable_row(
 ) {
     let field_uses = editor.ui.variables.field_uses_of(&var.name);
     let uses = editor.ui.variables.uses_of(&var.name);
-
-    if cols.actions_first {
-        course_variable_actions(ui, actions, &var.name, field_uses, cols);
-    }
-
-    // Name, renamed in place.
+    variable_name_cell(editor, ui, actions, var, vars, cols.name);
+    variable_kind_cell(ui, actions, var, field_uses, cols.kind);
+    variable_initial_cell(&mut editor.ui.variables, ui, actions, var, cols.initial);
     ui.allocate_ui_with_layout(
-        egui::vec2(cols.name, coursecraft_render::CONTROL_COMPACT),
+        egui::vec2(cols.uses, coursecraft_render::CONTROL_COMPACT),
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
-            ui.set_max_width(cols.name);
+            ui.label(uses.to_string());
+        },
+    );
+
+    course_variable_actions(
+        ui,
+        actions,
+        &var.name,
+        field_uses,
+        cols.actions,
+        cols.compact_actions,
+    );
+}
+
+/// The variable's name, renamed in place.
+fn variable_name_cell(
+    editor: &mut crate::Editor,
+    ui: &mut Ui,
+    actions: &mut Vec<(&'static str, Json)>,
+    var: &coursecraft_course::VariableDef,
+    vars: &[coursecraft_course::VariableDef],
+    width: f32,
+) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, coursecraft_render::CONTROL_COMPACT),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.set_min_width(width);
+            ui.set_max_width(width);
             let renaming_this = editor
                 .ui
                 .variables
@@ -568,9 +735,8 @@ fn course_variable_row(
                 let mut commit = None;
                 let state = &mut editor.ui.variables;
                 if let Some((old, buffer)) = state.renaming.as_mut() {
-                    let r = ui.add(
-                        TextEdit::singleline(buffer).desired_width((cols.name - 8.0).max(60.0)),
-                    );
+                    let r =
+                        ui.add(TextEdit::singleline(buffer).desired_width((width - 8.0).max(60.0)));
                     if state.rename_focus {
                         r.request_focus();
                         state.rename_focus = false;
@@ -604,7 +770,7 @@ fn course_variable_row(
                 }
             } else {
                 let label_w =
-                    (cols.name - coursecraft_render::CONTROL_COMPACT - ui.spacing().item_spacing.x)
+                    (width - coursecraft_render::CONTROL_COMPACT - ui.spacing().item_spacing.x)
                         .max(40.0);
                 let lbl = ui
                     .allocate_ui_with_layout(
@@ -637,14 +803,20 @@ fn course_variable_row(
             }
         },
     );
+}
 
-    let state = &mut editor.ui.variables;
-
-    // Type: changing it is refused while fields depend on it.
+/// The variable's type. Changing it is refused while fields depend on it.
+fn variable_kind_cell(
+    ui: &mut Ui,
+    actions: &mut Vec<(&'static str, Json)>,
+    var: &coursecraft_course::VariableDef,
+    field_uses: usize,
+    width: f32,
+) {
     let kind = var.value.kind();
     let mut new_kind = kind;
     ui.add_enabled_ui(field_uses == 0, |ui| {
-        crate::widgets::styled_combo(ui, ("var_kind_combo", &var.name), cols.kind)
+        crate::widgets::styled_combo(ui, ("var_kind_combo", &var.name), width)
             .selected_text(tl!(value_kind_name(kind)))
             .show_ui(ui, |ui| {
                 for k in ALL_VALUE_KINDS {
@@ -662,13 +834,21 @@ fn course_variable_row(
             serde_json::json!({ "name": var.name, "value": default_value(new_kind) }),
         ));
     }
+}
 
-    // Initial value.
+fn variable_initial_cell(
+    state: &mut VariablesState,
+    ui: &mut Ui,
+    actions: &mut Vec<(&'static str, Json)>,
+    var: &coursecraft_course::VariableDef,
+    width: f32,
+) {
     ui.allocate_ui_with_layout(
-        egui::vec2(cols.initial, coursecraft_render::CONTROL_COMPACT),
+        egui::vec2(width, coursecraft_render::CONTROL_COMPACT),
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
-            ui.set_max_width(cols.initial);
+            ui.set_min_width(width);
+            ui.set_max_width(width);
             match &var.value {
                 Value::Bool(b) => {
                     let mut val = *b;
@@ -698,9 +878,8 @@ fn course_variable_row(
                         .edit_text
                         .entry(var.name.clone())
                         .or_insert_with(|| orig_t.clone());
-                    let r = ui.add(
-                        TextEdit::singleline(entry).desired_width((cols.initial - 8.0).max(60.0)),
-                    );
+                    let r =
+                        ui.add(TextEdit::singleline(entry).desired_width((width - 8.0).max(60.0)));
                     let enter = r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     if (r.lost_focus() || enter) && entry != orig_t {
                         actions.push((
@@ -712,18 +891,6 @@ fn course_variable_row(
             }
         },
     );
-
-    ui.allocate_ui_with_layout(
-        egui::vec2(cols.uses, coursecraft_render::CONTROL_COMPACT),
-        egui::Layout::left_to_right(egui::Align::Center),
-        |ui| {
-            ui.label(uses.to_string());
-        },
-    );
-
-    if !cols.actions_first {
-        course_variable_actions(ui, actions, &var.name, field_uses, cols);
-    }
 }
 
 fn course_variable_actions(
@@ -731,17 +898,18 @@ fn course_variable_actions(
     actions: &mut Vec<(&'static str, Json)>,
     name: &str,
     field_uses: usize,
-    cols: CourseCols,
+    width: f32,
+    compact: bool,
 ) {
     let blocked = craft_i18n::fmt(
         tl!("Used {n} times by triggers, conditions or objects; remove those uses first"),
         &[("n", &field_uses.to_string())],
     );
     ui.allocate_ui_with_layout(
-        egui::vec2(cols.actions, coursecraft_render::CONTROL_COMPACT),
+        egui::vec2(width, coursecraft_render::CONTROL_COMPACT),
         egui::Layout::right_to_left(egui::Align::Center),
         |ui| {
-            if cols.compact_actions {
+            if compact {
                 let more = crate::widgets::icon_button(
                     ui,
                     coursecraft_render::Icon::DotsThree,
@@ -832,26 +1000,25 @@ fn show_builtin_variables(editor: &crate::Editor, ui: &mut Ui, p: &coursecraft_r
     ui.label(coursecraft_render::caption(intro).color(p.text_secondary));
     let table_avail_w = (ui.available_width() - 12.0).max(0.0);
     let cols = compute_builtin_cols(table_avail_w);
-    ScrollArea::both()
+    ScrollArea::vertical()
         .id_salt("builtin_variables_scroll")
         .auto_shrink([false, false])
         .show(ui, |ui| {
+            if cols.stacked {
+                stacked_builtin_rows(state, ui, table_avail_w, p);
+                return;
+            }
             let mut rendered = 0usize;
             egui::Grid::new("builtin_variables_grid")
                 .striped(true)
                 .min_col_width(28.0)
                 .spacing([COL_SPACING, 6.0])
                 .show(ui, |ui| {
-                    if cols.copy_first {
-                        ui.label("");
-                    }
                     ui.label(RichText::new(tl!("Name")).strong());
                     ui.label(RichText::new(tl!("Type")).strong());
                     ui.label(RichText::new(tl!("Uses")).strong());
                     ui.label(RichText::new(tl!("Description")).strong());
-                    if !cols.copy_first {
-                        ui.label("");
-                    }
+                    ui.label("");
                     ui.end_row();
                     for group in BuiltinGroup::ALL {
                         let members: Vec<Builtin> = BUILTINS
@@ -861,9 +1028,6 @@ fn show_builtin_variables(editor: &crate::Editor, ui: &mut Ui, p: &coursecraft_r
                             .collect();
                         if members.is_empty() {
                             continue;
-                        }
-                        if cols.copy_first {
-                            ui.label("");
                         }
                         ui.allocate_ui_with_layout(
                             egui::vec2(cols.name, coursecraft_render::CONTROL_COMPACT),
@@ -882,9 +1046,6 @@ fn show_builtin_variables(editor: &crate::Editor, ui: &mut Ui, p: &coursecraft_r
                         ui.end_row();
                         for b in members {
                             rendered += 1;
-                            if cols.copy_first {
-                                builtin_copy_cell(ui, cols, b.name());
-                            }
                             ui.allocate_ui_with_layout(
                                 egui::vec2(cols.name, coursecraft_render::CONTROL_COMPACT),
                                 egui::Layout::left_to_right(egui::Align::Center),
@@ -923,21 +1084,83 @@ fn show_builtin_variables(editor: &crate::Editor, ui: &mut Ui, p: &coursecraft_r
                                     .on_hover_text(description);
                                 },
                             );
-                            if !cols.copy_first {
-                                builtin_copy_cell(ui, cols, b.name());
-                            }
+                            builtin_copy_cell(ui, cols, b.name());
                             ui.end_row();
                         }
                     }
                 });
             if rendered == 0 {
-                ui.add_space(6.0);
-                ui.label(
-                    coursecraft_render::body(tl!("No built-in variable matches the search."))
-                        .color(p.text_secondary),
-                );
+                no_builtin_matches(ui, p);
             }
         });
+}
+
+fn no_builtin_matches(ui: &mut Ui, p: &coursecraft_render::Palette) {
+    ui.add_space(6.0);
+    ui.label(
+        coursecraft_render::body(tl!("No built-in variable matches the search."))
+            .color(p.text_secondary),
+    );
+}
+
+/// The built-in variables in a narrow panel: name and copy button, then type and uses, then
+/// the description on as many lines as it needs.
+fn stacked_builtin_rows(
+    state: &VariablesState,
+    ui: &mut Ui,
+    width: f32,
+    p: &coursecraft_render::Palette,
+) {
+    let mut rendered = 0usize;
+    for group in BuiltinGroup::ALL {
+        let members: Vec<Builtin> = BUILTINS
+            .iter()
+            .copied()
+            .filter(|b| b.group() == group && state.matches_search(b.name()))
+            .collect();
+        if members.is_empty() {
+            continue;
+        }
+        ui.add_space(coursecraft_render::SPACE_SM);
+        ui.label(coursecraft_render::caption(tl!(group.label())).color(p.text_secondary));
+        for b in members {
+            rendered += 1;
+            ui.horizontal(|ui| {
+                let copy_w = coursecraft_render::CONTROL_COMPACT + ui.spacing().item_spacing.x;
+                ui.allocate_ui_with_layout(
+                    egui::vec2(
+                        (width - copy_w).max(60.0),
+                        coursecraft_render::CONTROL_COMPACT,
+                    ),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        ui.set_min_width((width - copy_w).max(60.0));
+                        ui.add(egui::Label::new(b.name()).truncate())
+                            .on_hover_text(b.name());
+                    },
+                );
+                copy_reference_button(ui, b.name());
+            });
+            let facts = craft_i18n::fmt(
+                tl!("{type}. Uses: {n}"),
+                &[
+                    ("type", tl!(value_kind_name(b.kind()))),
+                    ("n", &state.uses_of(b.name()).to_string()),
+                ],
+            );
+            ui.label(coursecraft_render::small(facts).color(p.text_secondary));
+            ui.add(
+                egui::Label::new(
+                    coursecraft_render::small(tl!(b.description())).color(p.text_secondary),
+                )
+                .wrap(),
+            );
+            ui.separator();
+        }
+    }
+    if rendered == 0 {
+        no_builtin_matches(ui, p);
+    }
 }
 
 /// Why `trimmed` cannot name a new course variable beside `vars`, if it cannot.

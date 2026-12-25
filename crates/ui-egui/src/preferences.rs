@@ -1,13 +1,12 @@
-//! Preferences window: autosave interval, spelling, versions, appearance,
-//! performance, the ribbon and docked panels, interface language, the default
-//! slide size and updates.
+//! Preferences window, in side categories: General, Appearance, Editing, Saving and
+//! versions, Performance and graphics, Language and Transcription.
 //!
 //! The window holds a view of the saved settings. Every change applies at once
 //! and goes to the app as an [`EditorRequest`], which saves it (the ribbon and
 //! docking settings through [`EditorRequest::SaveLayout`], sent by the editor).
 
-use crate::dialog::Dialog;
-use coursecraft_render::{PerformanceMode, ThemePref};
+use crate::dialog::{self, Actions, Category, Dialog, Form, check_help, check_row, section};
+use coursecraft_render::{Icon, PerformanceMode, ThemePref};
 use egui::DragValue;
 
 use crate::i18n::{self, I18N};
@@ -23,12 +22,23 @@ pub const MAX_AUTOSAVE_MINUTES: u32 = 60;
 /// Most file versions a project can keep. 0 turns versions off.
 pub const MAX_VERSIONS_TO_KEEP: u32 = 100;
 
-/// Which page of the Preferences window is showing.
+/// Which category of the Preferences window is showing. The window opens again on the last one
+/// while the app runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PrefsTab {
-    /// The saved editor settings.
+    /// The author's name, new courses and updates.
     #[default]
     General,
+    /// Colour theme, ribbon and docked panels.
+    Appearance,
+    /// Spelling, previews on hover and the text size unit.
+    Editing,
+    /// Autosave and earlier versions.
+    Saving,
+    /// Performance mode and graphics backend.
+    Performance,
+    /// Interface language.
+    Language,
     /// Offline transcription models (desktop only).
     Transcription,
 }
@@ -37,7 +47,7 @@ pub enum PrefsTab {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrefsState {
     pub open: bool,
-    /// The page showing; `General` until the author picks Transcription.
+    /// The category showing.
     pub tab: PrefsTab,
     pub autosave_minutes: u32,
     /// How many earlier saves of a project to keep. 0 keeps none.
@@ -167,232 +177,226 @@ pub fn show_preferences_window(
     let transcription_available = editor.transcription_available && !cfg!(target_arch = "wasm32");
     let mut prefs_tab = editor.ui.prefs.tab;
     let mut transcription_requests: Vec<EditorRequest> = Vec::new();
-    let autosave = tl!("Autosave every");
-    let versions = tl!("Versions to keep");
+    let mut categories = vec![
+        Category::new(PrefsTab::General, Icon::Gear, tl!("General")),
+        Category::new(PrefsTab::Appearance, Icon::Palette, tl!("Appearance")),
+        Category::new(PrefsTab::Editing, Icon::PencilSimple, tl!("Editing")),
+        Category::new(
+            PrefsTab::Saving,
+            Icon::FloppyDisk,
+            tl!("Saving and versions"),
+        ),
+        Category::new(
+            PrefsTab::Performance,
+            Icon::Lightning,
+            tl!("Speed and graphics"),
+        ),
+        Category::new(PrefsTab::Language, Icon::TextAa, tl!("Language")),
+    ];
+    if transcription_available {
+        categories.push(Category::new(
+            PrefsTab::Transcription,
+            Icon::Subtitles,
+            tl!("Transcription"),
+        ));
+    } else if prefs_tab == PrefsTab::Transcription {
+        prefs_tab = PrefsTab::General;
+    }
     // Keyed by the English title, so the window keeps its place when the language changes.
     Dialog::new(tl!("Preferences"))
         .id(egui::Id::unique(("coursecraft_dialog", "Preferences")))
         .open(&mut open)
-        .width(if transcription_available && prefs_tab == PrefsTab::Transcription {
-            560.0
-        } else {
-            440.0
-        })
+        .width(dialog::DIALOG_LARGE)
+        .height(dialog::DIALOG_LARGE_HEIGHT)
         .show_with_footer(ctx, |dialog| {
-            dialog.body(|ui| {
-                if transcription_available {
-                    ui.horizontal_wrapped(|ui| {
-                        if ui
-                            .selectable_label(
-                                prefs_tab == PrefsTab::General,
-                                tl!("General"),
-                            )
-                            .clicked()
-                        {
-                            prefs_tab = PrefsTab::General;
-                        }
-                        if ui
-                            .selectable_label(
-                                prefs_tab == PrefsTab::Transcription,
-                                tl!("Transcription"),
-                            )
-                            .clicked()
-                        {
-                            prefs_tab = PrefsTab::Transcription;
-                        }
-                    });
-                    ui.separator();
-                    if prefs_tab == PrefsTab::Transcription {
-                        crate::transcription::show_transcription_settings(
-                            editor,
-                            ui,
-                            &mut transcription_requests,
-                        );
-                        return;
-                    }
-                }
-                let ui_state = &mut editor.ui;
-                let prefs = &mut ui_state.prefs;
-                let form = crate::dialog::Form::new(ui, &[autosave, versions]);
-                form.row(ui, autosave, |ui, _| {
-                    ui.add(
-                        DragValue::new(&mut prefs.autosave_minutes)
-                            .range(0..=MAX_AUTOSAVE_MINUTES)
-                            .suffix(format!(" {}", tl!("min"))),
-                    )
-                    .on_hover_text(tl!("0 turns autosave off."));
-                });
-                ui.separator();
-                ui.label(tl!("Writing"));
-                ui.checkbox(
-                    &mut prefs.spell_check_as_you_type,
-                    tl!("Check spelling as you type"),
-                );
-                ui.horizontal(|ui| {
-                    ui.label(tl!("Your name"));
-                    ui.add(
-                        egui::TextEdit::singleline(&mut prefs.author_name)
-                            .id(egui::Id::unique("prefs_author_name"))
-                            .hint_text(tl!("Your name"))
-                            .desired_width(200.0),
-                    )
-                    .on_hover_text(tl!("Used as your name on replies in the Comments panel."));
-                });
-                ui.separator();
-                form.row(ui, versions, |ui, _| {
-                    ui.add(
-                        DragValue::new(&mut prefs.versions_to_keep)
-                            .range(0..=MAX_VERSIONS_TO_KEEP)
-                            .suffix(format!(" {}", tl!("per file"))),
-                    )
-                    .on_hover_text(tl!(
-                        "Each save keeps the file it replaced. 0 turns versions off."
-                    ));
-                });
-                ui.separator();
-                ui.label(tl!("Appearance"));
-                ui.horizontal_wrapped(|ui| {
-                    for (pref, label) in [
-                        (ThemePref::System, "System"),
-                        (ThemePref::Light, "Light"),
-                        (ThemePref::Dark, "Dark"),
-                    ] {
-                        if ui.radio(theme == pref, tl!(label)).clicked() {
-                            theme = pref;
-                        }
-                    }
-                });
-                ui.separator();
-                ui.label(tl!("Performance"));
-                ui.horizontal_wrapped(|ui| {
-                    for (mode, label) in [
-                        (PerformanceMode::Auto, "Automatic"),
-                        (PerformanceMode::Standard, "Standard"),
-                        (PerformanceMode::Lite, "Lite"),
-                    ] {
-                        if ui.radio(prefs.performance_mode == mode, tl!(label)).clicked() {
-                            prefs.performance_mode = mode;
-                        }
-                    }
-                });
-                ui.small(tl!(
-                    "Lite lowers editor cache sizes and preview detail on older hardware. Published courses are not affected."
-                ));
-                ui.separator();
-                ui.label(tl!("Interface"));
-                ui.horizontal_wrapped(|ui| {
-                    ui.checkbox(&mut ui_state.ribbon.visible, tl!("Ribbon"))
-                        .on_hover_text(tl!(
-                            "Commands in tabs above the slide. Off shows the older toolbar."
-                        ));
-                    ui.checkbox(&mut ui_state.dock.enabled, tl!("Docked panels"))
-                        .on_hover_text(tl!(
-                            "Move, tab, float and close the panels. Off keeps them fixed."
-                        ));
-                });
-                ui.checkbox(&mut preview_on_hover, tl!("Preview choices on hover"));
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(tl!("Text size unit"));
-                    for (unit, label) in [
-                        (crate::text_units::TextUnit::Points, "Points"),
-                        (crate::text_units::TextUnit::Pixels, "Pixels"),
-                    ] {
-                        if ui.radio(text_unit == unit, tl!(label)).clicked() {
-                            text_unit = unit;
-                        }
-                    }
-                });
-                ui.separator();
-                if can_pick_renderer {
-                    ui.label(tl!("Graphics"));
-                    ui.horizontal_wrapped(|ui| {
-                        for choice in crate::renderer::RendererPref::offered() {
-                            if ui
-                                .radio(renderer == choice, tl!(choice.label()))
-                                .clicked()
-                            {
-                                renderer = choice;
+            dialog.categories(&mut prefs_tab, &categories, |dialog, tab| {
+                dialog.body(|ui| {
+                    // One label column for the whole window, so the fields do not move when
+                    // the category changes.
+                    let form = Form::new(
+                        ui,
+                        &[
+                            tl!("Your name"),
+                            tl!("Slide size"),
+                            tl!("Width and height"),
+                            tl!("Theme"),
+                            tl!("Text size unit"),
+                            tl!("Autosave every"),
+                            tl!("Versions to keep"),
+                            tl!("Performance"),
+                            tl!("Graphics"),
+                            tl!("Interface language"),
+                        ],
+                    );
+                    let ui_state = &mut editor.ui;
+                    match tab {
+                        PrefsTab::General => {
+                            let prefs = &mut ui_state.prefs;
+                            section(ui, tl!("You"));
+                            form.row(ui, tl!("Your name"), |ui, _| {
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut prefs.author_name)
+                                        .id(egui::Id::unique("prefs_author_name"))
+                                        .hint_text(tl!("Your name"))
+                                        .desired_width(FIELD_WIDTH),
+                                );
+                            });
+                            form.help(
+                                ui,
+                                tl!("Used as your name on replies in the Comments panel."),
+                            );
+                            section(ui, tl!("New courses"));
+                            default_slide_size(ui, form, &mut prefs.default_slide);
+                            if updates_available {
+                                section(ui, tl!("Updates"));
+                                check_row(
+                                    ui,
+                                    &mut auto_check,
+                                    tl!("Check for updates automatically"),
+                                );
+                                check_help(
+                                    ui,
+                                    tl!(
+                                        "Checks GitHub each time CourseCraft starts. No personal data is sent."
+                                    ),
+                                );
                             }
                         }
-                    });
-                    ui.small(tl!(
-                        "Takes effect the next time CourseCraft starts. Try OpenGL if the window flickers."
-                    ));
-                    ui.separator();
-                }
-                language_picker(ui, &mut language);
-                ui.separator();
-                ui.label(tl!("Default slide size for new courses"));
-                let custom_mode_id = egui::Id::unique("prefs_custom_slide_size_mode");
-                let mut custom_mode = ui
-                    .ctx()
-                    .data(|d| d.get_temp::<bool>(custom_mode_id))
-                    .unwrap_or(false);
-                let selected_preset = if custom_mode {
-                    None
-                } else {
-                    PRESETS.iter().find(|p| (p.w, p.h) == prefs.default_slide)
-                };
-                let selected_label = selected_preset.map_or(tl!("Custom"), |p| p.label);
-                crate::widgets::styled_combo(ui, "prefs_default_slide_combo", 240.0)
-                    .selected_text(selected_label)
-                    .show_ui(ui, |ui| {
-                        for preset in PRESETS {
-                            if ui
-                                .selectable_label(
-                                    !custom_mode && prefs.default_slide == (preset.w, preset.h),
-                                    preset.label,
-                                )
-                                .clicked()
-                            {
-                                prefs.default_slide = (preset.w, preset.h);
-                                custom_mode = false;
+                        PrefsTab::Appearance => {
+                            section(ui, tl!("Colours"));
+                            form.row(ui, tl!("Theme"), |ui, _| {
+                                for (pref, label) in [
+                                    (ThemePref::System, "System"),
+                                    (ThemePref::Light, "Light"),
+                                    (ThemePref::Dark, "Dark"),
+                                ] {
+                                    if ui.radio(theme == pref, tl!(label)).clicked() {
+                                        theme = pref;
+                                    }
+                                }
+                            });
+                            section(ui, tl!("Window layout"));
+                            check_row(ui, &mut ui_state.ribbon.visible, tl!("Ribbon"));
+                            check_help(
+                                ui,
+                                tl!("Commands in tabs above the slide. Off shows the older toolbar."),
+                            );
+                            check_row(ui, &mut ui_state.dock.enabled, tl!("Docked panels"));
+                            check_help(
+                                ui,
+                                tl!("Move, tab, float and close the panels. Off keeps them fixed."),
+                            );
+                        }
+                        PrefsTab::Editing => {
+                            section(ui, tl!("Writing"));
+                            check_row(
+                                ui,
+                                &mut ui_state.prefs.spell_check_as_you_type,
+                                tl!("Check spelling as you type"),
+                            );
+                            form.row(ui, tl!("Text size unit"), |ui, _| {
+                                for (unit, label) in [
+                                    (crate::text_units::TextUnit::Points, "Points"),
+                                    (crate::text_units::TextUnit::Pixels, "Pixels"),
+                                ] {
+                                    if ui.radio(text_unit == unit, tl!(label)).clicked() {
+                                        text_unit = unit;
+                                    }
+                                }
+                            });
+                            section(ui, tl!("On the slide"));
+                            check_row(ui, &mut preview_on_hover, tl!("Preview choices on hover"));
+                            check_help(
+                                ui,
+                                tl!(
+                                    "Shows a style, font or theme on the slide while the pointer is over it."
+                                ),
+                            );
+                        }
+                        PrefsTab::Saving => {
+                            let prefs = &mut ui_state.prefs;
+                            section(ui, tl!("Autosave"));
+                            form.row(ui, tl!("Autosave every"), |ui, _| {
+                                ui.add(
+                                    DragValue::new(&mut prefs.autosave_minutes)
+                                        .range(0..=MAX_AUTOSAVE_MINUTES)
+                                        .suffix(format!(" {}", tl!("min"))),
+                                );
+                            });
+                            form.help(ui, tl!("0 turns autosave off."));
+                            section(ui, tl!("Earlier versions"));
+                            form.row(ui, tl!("Versions to keep"), |ui, _| {
+                                ui.add(
+                                    DragValue::new(&mut prefs.versions_to_keep)
+                                        .range(0..=MAX_VERSIONS_TO_KEEP)
+                                        .suffix(format!(" {}", tl!("per file"))),
+                                );
+                            });
+                            form.help(
+                                ui,
+                                tl!("Each save keeps the file it replaced. 0 turns versions off."),
+                            );
+                        }
+                        PrefsTab::Performance => {
+                            let prefs = &mut ui_state.prefs;
+                            section(ui, tl!("Speed"));
+                            form.row(ui, tl!("Performance"), |ui, _| {
+                                for (mode, label) in [
+                                    (PerformanceMode::Auto, "Automatic"),
+                                    (PerformanceMode::Standard, "Standard"),
+                                    (PerformanceMode::Lite, "Lite"),
+                                ] {
+                                    if ui
+                                        .radio(prefs.performance_mode == mode, tl!(label))
+                                        .clicked()
+                                    {
+                                        prefs.performance_mode = mode;
+                                    }
+                                }
+                            });
+                            form.help(
+                                ui,
+                                tl!(
+                                    "Lite lowers editor cache sizes and preview detail on older hardware. Published courses are not affected."
+                                ),
+                            );
+                            if can_pick_renderer {
+                                section(ui, tl!("Drawing"));
+                                form.row(ui, tl!("Graphics"), |ui, _| {
+                                    for choice in crate::renderer::RendererPref::offered() {
+                                        if ui
+                                            .radio(renderer == choice, tl!(choice.label()))
+                                            .clicked()
+                                        {
+                                            renderer = choice;
+                                        }
+                                    }
+                                });
+                                form.help(
+                                    ui,
+                                    tl!(
+                                        "Takes effect the next time CourseCraft starts. Try OpenGL if the window flickers."
+                                    ),
+                                );
                             }
                         }
-                        let is_custom = selected_preset.is_none();
-                        if ui.selectable_label(is_custom, tl!("Custom")).clicked() {
-                            custom_mode = true;
+                        PrefsTab::Language => {
+                            section(ui, tl!("Language"));
+                            language_picker(ui, form, &mut language);
                         }
-                    });
-                ui.ctx()
-                    .data_mut(|d| d.insert_temp(custom_mode_id, custom_mode));
-                ui.horizontal(|ui| {
-                    ui.label("W");
-                    ui.add(
-                        DragValue::new(&mut prefs.default_slide.0)
-                            .range(SLIDE_W_RANGE)
-                            .suffix(" px"),
-                    );
-                    ui.label("×");
-                    ui.label("H");
-                    ui.add(
-                        DragValue::new(&mut prefs.default_slide.1)
-                            .range(SLIDE_H_RANGE)
-                            .suffix(" px"),
-                    );
-                    ui.small(format_aspect_ratio(
-                        prefs.default_slide.0,
-                        prefs.default_slide.1,
-                    ));
-                });
-                if updates_available {
-                    ui.separator();
-                    ui.label(tl!("Updates"));
-                    ui.checkbox(&mut auto_check, tl!("Check for updates automatically"));
-                    ui.small(tl!(
-                        "Checks GitHub each time CourseCraft starts. No personal data is sent."
-                    ));
-                }
-            });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if crate::primary_button(ui, tl!("Close")).clicked() {
-                            close = true;
+                        PrefsTab::Transcription => {
+                            crate::transcription::show_transcription_settings(
+                                editor,
+                                ui,
+                                &mut transcription_requests,
+                            );
                         }
-                    });
+                    }
                 });
             });
+            if dialog.actions(Actions::close()).is_some() {
+                close = true;
+            }
         });
     requests.extend(transcription_requests);
     editor.ui.prefs.tab = prefs_tab;
@@ -461,10 +465,65 @@ pub fn show_preferences_window(
     }
 }
 
+/// Width of a text or pick-list field in Preferences.
+const FIELD_WIDTH: f32 = 260.0;
+
+/// Preferences › General: the slide size a new course starts with, as a preset and as numbers.
+fn default_slide_size(ui: &mut egui::Ui, form: Form, size: &mut (u32, u32)) {
+    let custom_mode_id = egui::Id::unique("prefs_custom_slide_size_mode");
+    let mut custom_mode = ui
+        .ctx()
+        .data(|d| d.get_temp::<bool>(custom_mode_id))
+        .unwrap_or(false);
+    let selected_preset = if custom_mode {
+        None
+    } else {
+        PRESETS.iter().find(|p| (p.w, p.h) == *size)
+    };
+    let selected_label = selected_preset.map_or(tl!("Custom"), |p| p.label);
+    form.row(ui, tl!("Slide size"), |ui, _| {
+        crate::widgets::styled_combo(ui, "prefs_default_slide_combo", FIELD_WIDTH)
+            .selected_text(selected_label)
+            .show_ui(ui, |ui| {
+                for preset in PRESETS {
+                    if ui
+                        .selectable_label(
+                            !custom_mode && *size == (preset.w, preset.h),
+                            preset.label,
+                        )
+                        .clicked()
+                    {
+                        *size = (preset.w, preset.h);
+                        custom_mode = false;
+                    }
+                }
+                let is_custom = selected_preset.is_none();
+                if ui.selectable_label(is_custom, tl!("Custom")).clicked() {
+                    custom_mode = true;
+                }
+            });
+    });
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(custom_mode_id, custom_mode));
+    form.row(ui, tl!("Width and height"), |ui, _| {
+        ui.add(
+            DragValue::new(&mut size.0)
+                .range(SLIDE_W_RANGE)
+                .suffix(" px"),
+        );
+        ui.label("×");
+        ui.add(
+            DragValue::new(&mut size.1)
+                .range(SLIDE_H_RANGE)
+                .suffix(" px"),
+        );
+        ui.small(format_aspect_ratio(size.0, size.1));
+    });
+}
+
 /// Preferences › Language: Automatic (the system language) or one language the
 /// build offers, each named in itself.
-fn language_picker(ui: &mut egui::Ui, setting: &mut String) {
-    ui.label(tl!("Language"));
+fn language_picker(ui: &mut egui::Ui, form: Form, setting: &mut String) {
     let languages = I18N.languages();
     let auto = tl!("Automatic (system)");
     let selected = if setting.as_str() == i18n::AUTO {
@@ -473,29 +532,32 @@ fn language_picker(ui: &mut egui::Ui, setting: &mut String) {
         I18N.from_code(setting)
             .map_or_else(|| setting.clone(), |lang| I18N.name(lang).to_owned())
     };
-    egui::ComboBox::from_id_salt("preferences_language")
-        .selected_text(selected)
-        .show_ui(ui, |ui| {
-            if ui
-                .selectable_label(setting.as_str() == i18n::AUTO, auto)
-                .clicked()
-            {
-                *setting = i18n::AUTO.to_owned();
-            }
-            for lang in &languages {
-                let code = I18N.code(*lang);
+    form.row(ui, tl!("Interface language"), |ui, _| {
+        crate::widgets::styled_combo(ui, "preferences_language", FIELD_WIDTH)
+            .selected_text(selected)
+            .show_ui(ui, |ui| {
                 if ui
-                    .selectable_label(setting.as_str() == code, I18N.name(*lang))
+                    .selectable_label(setting.as_str() == i18n::AUTO, auto)
                     .clicked()
                 {
-                    *setting = code.to_owned();
+                    *setting = i18n::AUTO.to_owned();
                 }
-            }
-        });
+                for lang in &languages {
+                    let code = I18N.code(*lang);
+                    if ui
+                        .selectable_label(setting.as_str() == code, I18N.name(*lang))
+                        .clicked()
+                    {
+                        *setting = code.to_owned();
+                    }
+                }
+            });
+    });
     if languages.len() <= 1 {
-        ui.small(tl!(
-            "This build has no translations yet, so the interface is in English."
-        ));
+        form.help(
+            ui,
+            tl!("This build has no translations yet, so the interface is in English."),
+        );
     }
 }
 
@@ -564,6 +626,7 @@ mod tests {
         let mut h = TestHarness::new_with_size(sample_course(), (1280.0, 1400.0));
         h.editor.set_automation_available(true);
         h.editor.open_preferences();
+        h.editor.ui.prefs.tab = PrefsTab::Performance;
         h.idle_frame();
         h.idle_frame();
         assert!(h.find_text("Graphics").is_some());
@@ -615,8 +678,10 @@ mod tests {
     fn graphics_group_is_hidden_without_the_desktop_host() {
         let mut h = TestHarness::new_with_size(sample_course(), (1280.0, 1400.0));
         h.editor.open_preferences();
+        h.editor.ui.prefs.tab = PrefsTab::Performance;
         h.idle_frame();
         h.idle_frame();
+        assert!(h.find_text("Standard").is_some());
         assert!(h.find_text("OpenGL").is_none());
     }
 }

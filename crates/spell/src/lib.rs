@@ -81,14 +81,20 @@ impl Speller {
 
     /// Find the misspelled words in `text`, in reading order.
     pub fn misspellings(&self, text: &str) -> Vec<Misspelling> {
+        self.check(text).0
+    }
+
+    /// The misspelled words in `text`, in reading order, and how many words were checked.
+    pub fn check(&self, text: &str) -> (Vec<Misspelling>, usize) {
         let mut found = Vec::new();
+        let mut checked = 0usize;
         for (start, run) in non_whitespace_runs(text) {
             if is_url(run) || is_email(run) {
                 continue;
             }
-            self.check_run(run, start, &mut found);
+            self.check_run(run, start, &mut found, &mut checked);
         }
-        found
+        (found, checked)
     }
 
     /// Check a single word with the same rules [`Speller::misspellings`] uses.
@@ -136,7 +142,13 @@ impl Speller {
         self.personal.values().cloned().collect()
     }
 
-    fn check_run(&self, run: &str, run_start: usize, found: &mut Vec<Misspelling>) {
+    fn check_run(
+        &self,
+        run: &str,
+        run_start: usize,
+        found: &mut Vec<Misspelling>,
+        checked: &mut usize,
+    ) {
         let mut pos = 0usize;
         let mut prev_ch: Option<char> = None;
         while let Some(ch) = run.get(pos..).and_then(|s| s.chars().next()) {
@@ -190,13 +202,15 @@ impl Speller {
             let touches_digit = prev_is_digit || next_ch.is_some_and(char::is_numeric);
             if let Some(word) = run.get(word_start..end)
                 && !should_skip(word, touches_digit)
-                && !self.word_is_correct(word)
             {
-                found.push(Misspelling {
-                    start: run_start + word_start,
-                    end: run_start + end,
-                    word: word.to_string(),
-                });
+                *checked = checked.saturating_add(1);
+                if !self.word_is_correct(word) {
+                    found.push(Misspelling {
+                        start: run_start + word_start,
+                        end: run_start + end,
+                        word: word.to_string(),
+                    });
+                }
             }
             pos = end;
             prev_ch = Some(last_word_ch);

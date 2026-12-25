@@ -1,12 +1,13 @@
-//! Course settings window: a tabbed dialog for the course (General), the
-//! player's layout and controls, quiz grading, LMS tracking and resources.
-//! Its rows are shared with the Properties › Course sections
-//! (`properties/course.rs`), so both apply the same engine commands.
+//! File › Course Info: a window with the course's own data (title, ID, language,
+//! slide size, cover, background audio, output quality) and its quiz grading and
+//! tracking. The quiz and tracking rows are the Publish window's own
+//! ([`show_tracking`]). How the player looks is set in the Player window
+//! (`player_window.rs`), which shares the field buffers and a few rows from here.
 
 #[path = "course_settings_output.rs"]
 pub mod output;
 
-use crate::dialog::{Dialog, Form};
+use crate::dialog::{Actions, Category, Dialog, Form, section};
 use coursecraft_course::{
     Course, NavMode, NextRequirement, PlayerLayout, PlayerOverrideField, SeekbarBehaviour,
     ValueKind,
@@ -241,18 +242,6 @@ pub(crate) fn image_picker(
     chosen
 }
 
-/// A small secondary note lined up with the form's fields.
-fn hint(ui: &mut egui::Ui, form: &Form, text: &str) {
-    ui.horizontal_wrapped(|ui| {
-        ui.add_space(form.label_width() + Form::LABEL_GAP);
-        ui.label(
-            egui::RichText::new(text)
-                .color(coursecraft_render::palette(ui.ctx()).text_secondary)
-                .size(coursecraft_render::SIZE_SMALL),
-        );
-    });
-}
-
 /// The player layouts the Player layout tab offers, in order.
 const LAYOUTS: [PlayerLayout; 2] = [PlayerLayout::Classic, PlayerLayout::Sidebar];
 
@@ -475,54 +464,48 @@ pub(crate) fn seekbar_hint(mode: SeekbarBehaviour) -> &'static str {
     }
 }
 
-/// The tabs of the Course settings dialog, in order.
+/// The tabs of the Course Info window, in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CourseSettingsTab {
-    /// Title, id, language, slide size, course image, background audio, output quality.
+    /// Title, id, language and slide size.
     #[default]
     General,
-    /// How the player arranges slide, strip and menu.
-    Layout,
-    /// The player's controls, logo, menu access, seekbar and Next rule.
-    Player,
-    /// Overrides for the player's own chrome text labels.
-    Labels,
+    /// The cover image and the background audio.
+    Media,
+    /// How pictures, video and audio are written when the course is published.
+    Output,
     /// Quiz grading and the passing score.
     Quiz,
-    /// When the course reports completion to the LMS.
-    Tracking,
-    /// Links and files the learner can open from the player.
-    Resources,
 }
 
 impl CourseSettingsTab {
-    /// Every tab, in the order the dialog shows them.
-    pub const ALL: [Self; 7] = [
-        Self::General,
-        Self::Layout,
-        Self::Player,
-        Self::Labels,
-        Self::Quiz,
-        Self::Tracking,
-        Self::Resources,
-    ];
+    /// Every tab, in the order the window shows them.
+    pub const ALL: [Self; 4] = [Self::General, Self::Media, Self::Output, Self::Quiz];
 
     /// The tab's title.
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             Self::General => crate::tl!("General"),
-            Self::Layout => crate::tl!("Player layout"),
-            Self::Player => crate::tl!("Player settings"),
-            Self::Labels => crate::tl!("Text labels"),
-            Self::Quiz => crate::tl!("Quiz settings"),
-            Self::Tracking => crate::tl!("Tracking"),
-            Self::Resources => crate::tl!("Resources"),
+            Self::Media => crate::tl!("Cover and sound"),
+            Self::Output => crate::tl!("Output quality"),
+            Self::Quiz => crate::tl!("Quiz"),
+        }
+    }
+
+    fn icon(self) -> coursecraft_render::Icon {
+        use coursecraft_render::Icon;
+        match self {
+            Self::General => Icon::Info,
+            Self::Media => Icon::Image,
+            Self::Output => Icon::SlidersHorizontal,
+            Self::Quiz => Icon::ListChecks,
         }
     }
 }
 
-/// Local buffers for editing Course Settings.
+/// Local buffers for editing Course Info. The Player window keeps its own copy, synced
+/// from its draft course.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CourseSettingsState {
     pub last_synced_revision: crate::SyncRevision,
@@ -561,7 +544,6 @@ pub struct CourseSettingsState {
     pub caption_position: coursecraft_course::CaptionPosition,
     pub logo: Option<String>,
     pub resources: crate::resources_ui::ResourceBuffers,
-    pub open_resources: bool,
     pub navigation: NavMode,
     pub next_requires: NextRequirement,
     pub seekbar: SeekbarBehaviour,
@@ -573,17 +555,18 @@ pub struct CourseSettingsState {
     pub background_volume_rect: Option<egui::Rect>,
     pub label_search: String,
     pub label_drafts: std::collections::BTreeMap<String, String>,
-    /// Scroll the General tab to Output quality on the next frame.
-    pub scroll_to_output: bool,
 }
 
 impl crate::Editor {
-    /// Open Course Settings › General and scroll to Output quality.
-    pub fn open_output_quality(&mut self) {
-        self.ui.course_settings.open_resources = false;
-        self.ui.course_settings.tab = CourseSettingsTab::General;
-        self.ui.course_settings.scroll_to_output = true;
+    /// Open File › Course Info at `tab`.
+    pub fn open_course_info(&mut self, tab: CourseSettingsTab) {
+        self.ui.course_settings.tab = tab;
         self.ui.show_course_settings_window = true;
+    }
+
+    /// Open Course Info › Output quality.
+    pub fn open_output_quality(&mut self) {
+        self.open_course_info(CourseSettingsTab::Output);
     }
 }
 
@@ -649,234 +632,10 @@ impl CourseSettingsState {
     }
 }
 
-/// The `course.set_player` parameters for the Player tab's current buffers.
-///
-/// `swipe_to_navigate` is included only when the author changed that
-/// checkbox (`update_swipe`): the buffer collapses the two course
-/// directions into one switch, so sending it on an unrelated edit would
-/// overwrite an asymmetric `swipe_prev`/`swipe_next` pair (one direction
-/// off) with a single value for both.
-pub(crate) fn course_player_params(
-    state: &CourseSettingsState,
-    update_swipe: bool,
-) -> serde_json::Value {
-    let mut params = serde_json::json!({
-        "show_bar": state.show_bar,
-        "show_nav": state.show_nav,
-        "show_submit": state.show_submit,
-        "show_menu": state.show_menu,
-        "show_seekbar": state.show_seekbar,
-        "show_speed": state.show_speed,
-        "show_fullscreen": state.show_fullscreen,
-        "show_transcript": state.show_transcript,
-        "show_title": state.show_title,
-        "show_volume": state.show_volume,
-        "show_captions": state.show_captions,
-        "navigation": state.navigation,
-        "next_requires": state.next_requires,
-        "seekbar": state.seekbar,
-    });
-    if update_swipe {
-        params["swipe_to_navigate"] = serde_json::json!(state.swipe_to_navigate);
-    }
-    params
-}
-
-/// The caption look the author can set for the whole course. Returns the
-/// `caption_style` patch for `course.set_player` when one control changed, so
-/// one edit is one undo step.
-pub(crate) fn show_caption_style_rows(
-    ui: &mut egui::Ui,
-    form: &Form,
-    editor: &mut crate::Editor,
-) -> Option<serde_json::Value> {
-    use crate::font_picker::{FontPickerAction, show_font_picker};
-    use coursecraft_course::CaptionPosition;
-    let mut patch: Option<serde_json::Value> = None;
-    editor.ui.properties_lists.ensure(
-        editor.session.revision,
-        &editor.session.course,
-        &editor.media,
-    );
-    form.row(ui, crate::tl!("Caption font"), |ui, _| {
-        ui.horizontal_wrapped(|ui| {
-            let shown = editor
-                .ui
-                .course_settings
-                .caption_font
-                .clone()
-                .unwrap_or_else(|| crate::tl!("Player font").to_owned());
-            let state = &mut editor.ui;
-            let picked = show_font_picker(
-                ui,
-                "course_caption_font",
-                &shown,
-                None,
-                false,
-                &state.properties_lists.font_families,
-                &mut state.properties.recent_fonts,
-                state.system_fonts.as_deref(),
-                &mut state.properties.system_fonts_list_requested,
-                &mut state.properties.system_font_search,
-                &mut editor.pending_requests,
-            );
-            let name = match picked {
-                Some(FontPickerAction::PickCourseOrRecent { family: name, .. }) => Some(name),
-                Some(FontPickerAction::PickSystem { family: name, .. }) => {
-                    editor
-                        .pending_requests
-                        .push(crate::EditorRequest::AddSystemFont {
-                            family: name.clone(),
-                            apply: None,
-                        });
-                    Some(name)
-                }
-                Some(FontPickerAction::AddFont) => {
-                    editor
-                        .pending_requests
-                        .push(crate::EditorRequest::PickFonts);
-                    None
-                }
-                None => None,
-            };
-            if let Some(name) = name {
-                patch = Some(serde_json::json!({ "font": name }));
-            }
-            if editor.ui.course_settings.caption_font.is_some()
-                && ui.button(crate::tl!("Use player font")).clicked()
-            {
-                patch = Some(serde_json::json!({ "font": null }));
-            }
-        });
-    });
-    form.row(ui, crate::tl!("Caption size"), |ui, _| {
-        let mut pct = editor.ui.course_settings.caption_size_pct;
-        let response = ui
-            .add(
-                DragValue::new(&mut pct)
-                    .range(1.5..=15.0)
-                    .speed(0.1)
-                    .max_decimals(1)
-                    .suffix(" %"),
-            )
-            .on_hover_text(crate::tl!(
-                "Text height as a share of the slide height as it is shown, so captions grow on a big display."
-            ));
-        editor.ui.course_settings.caption_size_pct = pct;
-        if (response.drag_stopped() || (response.changed() && !response.dragged()))
-            && pct.is_finite()
-        {
-            patch = Some(serde_json::json!({ "size_permille": (pct * 10.0).round() as i64 }));
-        }
-    });
-    let saved_colours = (
-        editor
-            .session
-            .course
-            .player
-            .caption_style
-            .text_color
-            .clone(),
-        editor
-            .session
-            .course
-            .player
-            .caption_style
-            .background_color
-            .clone(),
-    );
-    for (label, key, id_salt) in [
-        (
-            crate::tl!("Text colour"),
-            "text_color",
-            "course_caption_text",
-        ),
-        (
-            crate::tl!("Box colour"),
-            "background_color",
-            "course_caption_background",
-        ),
-    ] {
-        form.row(ui, label, |ui, _| {
-            let (buffer, saved) = if key == "text_color" {
-                (
-                    &mut editor.ui.course_settings.caption_text,
-                    &saved_colours.0,
-                )
-            } else {
-                (
-                    &mut editor.ui.course_settings.caption_background,
-                    &saved_colours.1,
-                )
-            };
-            let (response, _) = crate::properties::show_color_field(ui, "", buffer, id_salt);
-            if crate::properties::is_committed(&response, ui) {
-                if let Some(hex) = caption_hex(buffer) {
-                    patch = Some(serde_json::json!({ key: hex }));
-                } else {
-                    // Not a colour: show the saved one again instead of keeping the typo.
-                    buffer.clone_from(saved);
-                }
-            }
-        });
-    }
-    form.row(ui, crate::tl!("Box opacity"), |ui, _| {
-        let mut opacity = editor.ui.course_settings.caption_opacity;
-        let response = ui.add(
-            DragValue::new(&mut opacity)
-                .range(0.0..=100.0)
-                .speed(1.0)
-                .max_decimals(0)
-                .suffix(" %"),
-        );
-        editor.ui.course_settings.caption_opacity = opacity;
-        if (response.drag_stopped() || (response.changed() && !response.dragged()))
-            && opacity.is_finite()
-        {
-            patch = Some(serde_json::json!({ "background_opacity": opacity.round() as i64 }));
-        }
-    });
-    form.row(ui, crate::tl!("Position"), |ui, _| {
-        let mut position = editor.ui.course_settings.caption_position;
-        let label = |p: CaptionPosition| match p {
-            CaptionPosition::Bottom => crate::tl!("Bottom"),
-            CaptionPosition::Top => crate::tl!("Top"),
-        };
-        crate::widgets::styled_combo(
-            ui,
-            "course_caption_position",
-            crate::widgets::COMBO_MIN_WIDTH,
-        )
-        .selected_text(label(position))
-        .show_ui(ui, |ui| {
-            for choice in [CaptionPosition::Bottom, CaptionPosition::Top] {
-                ui.selectable_value(&mut position, choice, label(choice));
-            }
-        });
-        if position != editor.ui.course_settings.caption_position {
-            editor.ui.course_settings.caption_position = position;
-            patch = Some(serde_json::json!({
-                "position": if position == CaptionPosition::Top { "top" } else { "bottom" }
-            }));
-        }
-    });
-    patch
-}
-
-/// Save one caption setting change (one undo step), if there was one.
-pub(crate) fn run_caption_patch(editor: &mut crate::Editor, patch: Option<serde_json::Value>) {
-    if let Some(patch) = patch {
-        editor.run(
-            "course.set_player",
-            serde_json::json!({ "caption_style": patch }),
-        );
-    }
-}
-
 /// The colour the caption setting stores: `#RRGGBB`. A picked colour that
 /// carries an alpha part keeps only its colour (opacity has its own setting);
 /// anything else is not saved.
-fn caption_hex(text: &str) -> Option<String> {
+pub(crate) fn caption_hex(text: &str) -> Option<String> {
     let text = text.trim();
     let colour = match text.len() {
         7 => text,
@@ -888,55 +647,30 @@ fn caption_hex(text: &str) -> Option<String> {
     Some(colour.to_owned())
 }
 
-/// What the author asked for this frame in the Course settings window or the
-/// Properties › Course sections; [`apply_course_settings_outcome`] runs it.
+/// What the author asked for this frame in the Course Info window;
+/// [`apply_course_settings_outcome`] runs it.
 #[derive(Default)]
-pub(crate) struct CourseSettingsOutcome {
+struct CourseSettingsOutcome {
     update_course: bool,
-    update_player: bool,
-    caption_patch: Option<serde_json::Value>,
-    update_swipe: bool,
-    update_quiz: bool,
-    add_finish: bool,
     pick_background_audio: bool,
     remove_background_audio: bool,
     update_background_volume: bool,
     update_background_loop: bool,
-    pub(crate) resource_actions: crate::resources_ui::ResourceActions,
-    logo_choice: Option<ImageChoice>,
     cover_choice: Option<ImageChoice>,
-    update_layout: bool,
     new_output: Option<coursecraft_codecs::OutputQuality>,
-    pub(crate) reset_all_strings: bool,
-    pub(crate) pending_string_updates: Vec<(String, serde_json::Value)>,
-    export_player: bool,
-    import_player: bool,
-    clear_override: Option<PlayerOverrideField>,
-    toggle_hide_slide: Option<(String, bool)>,
-    update_theme: Option<serde_json::Value>,
 }
 
 /// One label column for the Course settings rows, so every field starts at the same x.
-pub(crate) fn course_settings_form(ui: &egui::Ui) -> Form {
+fn course_settings_form(ui: &egui::Ui) -> Form {
     Form::new(
         ui,
         &[
             crate::tl!("Course title"),
             crate::tl!("Course ID"),
             crate::tl!("Language"),
+            crate::tl!("Slides"),
             crate::tl!("Slide size"),
-            crate::tl!("Course image"),
             crate::tl!("Cover image"),
-            crate::tl!("Logo"),
-            crate::tl!("Menu access"),
-            crate::tl!("Seekbar"),
-            crate::tl!("Next unlocks"),
-            crate::tl!("Caption font"),
-            crate::tl!("Caption size"),
-            crate::tl!("Text colour"),
-            crate::tl!("Box colour"),
-            crate::tl!("Box opacity"),
-            crate::tl!("Position"),
             crate::tl!("Passing score"),
             crate::tl!("Volume"),
             crate::tl!("Preset"),
@@ -965,6 +699,10 @@ fn show_general_tab(
     });
     show_course_id_language_rows(editor, ui, form, outcome);
 
+    form.row(ui, crate::tl!("Slides"), |ui, _| {
+        let count = u64::try_from(editor.session.course.slides().count()).unwrap_or(u64::MAX);
+        ui.label(crate::i18n::I18N.trn(crate::i18n::current(), count, "1 slide", "{n} slides"));
+    });
     form.row(ui, crate::tl!("Slide size"), |ui, _width| {
         let size = editor.session.course.slide_size;
         let ratio = crate::slide_size_dialog::format_aspect_ratio(size.w, size.h);
@@ -975,12 +713,10 @@ fn show_general_tab(
             }
         });
     });
-
-    show_cover_and_media_rows(editor, ui, form, crate::tl!("Course image"), outcome, true);
 }
 
 /// Course ID and Language, with the language note (or its error) under them.
-pub(crate) fn show_course_id_language_rows(
+fn show_course_id_language_rows(
     editor: &mut crate::Editor,
     ui: &mut egui::Ui,
     form: &Form,
@@ -1011,51 +747,42 @@ pub(crate) fn show_course_id_language_rows(
         }
     });
     // The note, or the error that replaces it, lines up with the fields.
-    ui.horizontal_wrapped(|ui| {
-        ui.add_space(form.label_width() + Form::LABEL_GAP);
-        let p = coursecraft_render::palette(ui.ctx());
-        if language_valid {
-            ui.label(
-                egui::RichText::new(crate::tl!(
-                    "Used by screen readers. For example en, fr or pt-BR."
-                ))
-                .color(p.text_secondary)
-                .size(coursecraft_render::SIZE_SMALL),
-            );
-        } else {
+    if language_valid {
+        form.help(
+            ui,
+            crate::tl!("Used by screen readers. For example en, fr or pt-BR."),
+        );
+    } else {
+        form.row(ui, "", |ui, _| {
+            let p = coursecraft_render::palette(ui.ctx());
             ui.colored_label(p.danger, crate::tl!("Use a tag such as en, fr or pt-BR."));
-        }
-    });
+        });
+    }
 }
 
-/// The cover image (under `cover_label`), background audio and output quality rows.
-pub(crate) fn show_cover_and_media_rows(
+/// The cover image and background audio rows.
+fn show_cover_and_media_rows(
     editor: &mut crate::Editor,
     ui: &mut egui::Ui,
     form: &Form,
-    cover_label: &str,
     outcome: &mut CourseSettingsOutcome,
-    consume_output_scroll: bool,
 ) {
     if let Some(choice) = image_picker(
         ui,
         form,
-        cover_label,
+        crate::tl!("Cover image"),
         "course_player_cover",
         editor.ui.course_settings.cover.as_deref(),
         &editor.media,
     ) {
         outcome.cover_choice = Some(choice);
     }
-    hint(
+    form.help(
         ui,
-        form,
         crate::tl!("Shown behind the Play button before the published course starts."),
     );
 
-    ui.add_space(8.0);
-    ui.separator();
-    ui.heading(crate::tl!("Background audio"));
+    section(ui, crate::tl!("Background audio"));
     if let Some(src) = editor.ui.course_settings.background_audio_src.clone() {
         ui.horizontal_wrapped(|ui| {
             ui.label(src);
@@ -1114,525 +841,101 @@ pub(crate) fn show_cover_and_media_rows(
         if crate::quiet_primary_button(ui, crate::tl!("Choose…")).clicked() {
             outcome.pick_background_audio = true;
         }
-        ui.label(
-            egui::RichText::new(crate::tl!("Plays under every slide."))
-                .color(coursecraft_render::palette(ui.ctx()).text_secondary)
-                .size(coursecraft_render::SIZE_SMALL),
+        crate::dialog::help(ui, crate::tl!("Plays under every slide."));
+    }
+}
+
+/// When the course reports completion (Publish › LMS). Each change is one undo step.
+pub(crate) fn show_tracking(
+    editor: &mut crate::Editor,
+    ui: &mut egui::Ui,
+    enabled: bool,
+    id_salt: &str,
+) {
+    if !editor.session.course.reports_result() {
+        show_never_completes(editor, ui, enabled);
+    }
+    crate::tracking_ui::show_tracking_controls(editor, ui, enabled, id_salt);
+}
+
+/// Course Info › Quiz: grading, the passing score, and the way to completion tracking.
+fn show_quiz_tab(editor: &mut crate::Editor, ui: &mut egui::Ui) {
+    let mut update_quiz = false;
+    show_quiz_rows(editor, ui, &mut update_quiz);
+    if update_quiz {
+        let state = &editor.ui.course_settings;
+        let percent = state.quiz_enabled.then_some(state.passing_percent);
+        editor.run(
+            "course.set_quiz",
+            serde_json::json!({ "passing_percent": percent }),
         );
     }
-
-    ui.add_space(8.0);
-    ui.separator();
-    outcome.new_output = output::output_quality_section(ui, form, editor, consume_output_scroll);
-}
-
-/// The layout cards, with a warning when the side menu cannot show. `menu_below`
-/// says the player bar and menu switches are drawn under the cards.
-pub(crate) fn show_layout_tab(
-    editor: &mut crate::Editor,
-    ui: &mut egui::Ui,
-    menu_below: bool,
-    outcome: &mut CourseSettingsOutcome,
-) {
-    if let Some(layout) = layout_picker(ui, editor.ui.course_settings.layout) {
-        editor.ui.course_settings.layout = layout;
-        outcome.update_layout = true;
-    }
-    if editor.ui.course_settings.layout == PlayerLayout::Sidebar
-        && (!editor.ui.course_settings.show_bar || !editor.ui.course_settings.show_menu)
-    {
-        ui.add_space(coursecraft_render::SPACE_SM);
-        let text = if menu_below {
-            crate::tl!(
-                "The menu column needs the player bar and the slide menu: turn them on below."
-            )
-        } else {
-            crate::tl!(
-                "The menu column needs the player bar and the slide menu: turn them on in Player settings."
-            )
-        };
-        ui.colored_label(coursecraft_render::palette(ui.ctx()).warning, text);
-    }
-}
-
-fn bar_off_tooltip() -> &'static str {
-    crate::tl!("Turn the player bar on to use this")
-}
-
-fn show_player_tab(
-    editor: &mut crate::Editor,
-    ui: &mut egui::Ui,
-    form: &Form,
-    bool_names: &[String],
-    outcome: &mut CourseSettingsOutcome,
-) {
-    show_player_bar_toggles(editor, ui, outcome);
-    show_player_extra_toggles(editor, ui, form, outcome);
-    show_menu_access_row(editor, ui, form, outcome);
-    show_seekbar_row(editor, ui, form, outcome);
-    show_next_unlocks_row(editor, ui, form, bool_names, outcome);
-    ui.add_space(8.0);
-    ui.separator();
-    show_captions_rows(editor, ui, form, outcome);
-    ui.add_space(8.0);
-    show_player_preset_buttons(ui, outcome);
-}
-
-/// Player bar, and under it navigation, swipe, slide menu and seekbar, each with
-/// the slides that override it.
-pub(crate) fn show_player_bar_toggles(
-    editor: &mut crate::Editor,
-    ui: &mut egui::Ui,
-    outcome: &mut CourseSettingsOutcome,
-) {
-    if ui
-        .checkbox(
-            &mut editor.ui.course_settings.show_bar,
-            crate::tl!("Player bar"),
-        )
-        .changed()
-    {
-        outcome.update_player = true;
-    }
-    outcome.clear_override = outcome.clear_override.or(slide_override_note(
-        ui,
-        &editor.session.course,
-        PlayerOverrideField::ShowBar,
-        None,
-    ));
-    ui.add_enabled_ui(editor.ui.course_settings.show_bar, |ui| {
-        if ui
-            .checkbox(
-                &mut editor.ui.course_settings.show_nav,
-                crate::tl!("Show navigation (Previous / Next buttons)"),
-            )
-            .on_disabled_hover_text(bar_off_tooltip())
-            .changed()
-        {
-            outcome.update_player = true;
-        }
-        outcome.clear_override = outcome.clear_override.or(slide_override_note(
-            ui,
-            &editor.session.course,
-            PlayerOverrideField::ShowNav,
-            None,
-        ));
-        if ui
-            .checkbox(
-                &mut editor.ui.course_settings.show_submit,
-                crate::tl!("Submit button on question slides"),
-            )
-            .on_disabled_hover_text(bar_off_tooltip())
-            .on_hover_text(crate::tl!(
-                "The player bar shows Submit in place of Previous and Next until the question is answered. It grades the question and runs the triggers set to When the user submits. Slides can turn it on or off."
-            ))
-            .changed()
-        {
-            outcome.update_player = true;
-        }
-        outcome.clear_override = outcome.clear_override.or(slide_override_note(
-            ui,
-            &editor.session.course,
-            PlayerOverrideField::ShowSubmit,
-            None,
-        ));
-        if ui
-            .checkbox(
-                &mut editor.ui.course_settings.swipe_to_navigate,
-                crate::tl!("Swipe to navigate"),
-            )
-            .on_disabled_hover_text(bar_off_tooltip())
-            .on_hover_text(crate::tl!(
-                "Learners can swipe left for Next and right for Previous. A swipe still needs the navigation buttons and the Next rule, and slides can turn one direction off."
-            ))
-            .changed()
-        {
-            outcome.update_player = true;
-            outcome.update_swipe = true;
-        }
-        outcome.clear_override = outcome.clear_override.or(slide_override_note(
-            ui,
-            &editor.session.course,
-            PlayerOverrideField::SwipePrev,
-            Some("Swipe Previous"),
-        ));
-        outcome.clear_override = outcome.clear_override.or(slide_override_note(
-            ui,
-            &editor.session.course,
-            PlayerOverrideField::SwipeNext,
-            Some("Swipe Next"),
-        ));
-        if ui
-            .checkbox(
-                &mut editor.ui.course_settings.show_menu,
-                crate::tl!("Show slide menu (outline)"),
-            )
-            .on_disabled_hover_text(bar_off_tooltip())
-            .changed()
-        {
-            outcome.update_player = true;
-        }
-        outcome.clear_override = outcome.clear_override.or(slide_override_note(
-            ui,
-            &editor.session.course,
-            PlayerOverrideField::ShowMenu,
-            None,
-        ));
-        if ui
-            .checkbox(
-                &mut editor.ui.course_settings.show_seekbar,
-                crate::tl!("Show seekbar"),
-            )
-            .on_disabled_hover_text(bar_off_tooltip())
-            .changed()
-        {
-            outcome.update_player = true;
-        }
-        outcome.clear_override = outcome.clear_override.or(slide_override_note(
-            ui,
-            &editor.session.course,
-            PlayerOverrideField::ShowSeekbar,
-            None,
-        ));
-    });
-}
-
-/// Playback speed, full screen, transcript, the title, volume and captions
-/// buttons, and the logo: the bar's other controls.
-pub(crate) fn show_player_extra_toggles(
-    editor: &mut crate::Editor,
-    ui: &mut egui::Ui,
-    form: &Form,
-    outcome: &mut CourseSettingsOutcome,
-) {
-    ui.add_enabled_ui(editor.ui.course_settings.show_bar, |ui| {
-        if ui
-            .checkbox(
-                &mut editor.ui.course_settings.show_speed,
-                crate::tl!("Show playback speed"),
-            )
-            .on_disabled_hover_text(bar_off_tooltip())
-            .changed()
-        {
-            outcome.update_player = true;
-        }
-        if ui
-            .checkbox(
-                &mut editor.ui.course_settings.show_fullscreen,
-                crate::tl!("Show full screen"),
-            )
-            .on_disabled_hover_text(bar_off_tooltip())
-            .changed()
-        {
-            outcome.update_player = true;
-        }
-        if ui
-            .checkbox(
-                &mut editor.ui.course_settings.show_transcript,
-                crate::tl!("Show notes as transcript"),
-            )
-            .on_disabled_hover_text(bar_off_tooltip())
-            .changed()
-        {
-            outcome.update_player = true;
-        }
-        ui.horizontal_wrapped(|ui| {
-            let cs = &mut editor.ui.course.course_settings;
-            for (flag, label) in [
-                (&mut cs.show_title, crate::tl!("Title")),
-                (&mut cs.show_volume, crate::tl!("Volume")),
-                (&mut cs.show_captions, crate::tl!("Captions")),
-            ] {
-                if ui
-                    .checkbox(flag, label)
-                    .on_disabled_hover_text(bar_off_tooltip())
-                    .changed()
-                {
-                    outcome.update_player = true;
-                }
-            }
-        });
-        if let Some(choice) = image_picker(
-            ui,
-            form,
-            crate::tl!("Logo"),
-            "course_player_logo",
-            editor.ui.course_settings.logo.as_deref(),
-            &editor.media,
-        ) {
-            outcome.logo_choice = Some(choice);
-        }
-    });
-}
-
-/// Which slides the learner can open from the slide menu.
-pub(crate) fn show_menu_access_row(
-    editor: &mut crate::Editor,
-    ui: &mut egui::Ui,
-    form: &Form,
-    outcome: &mut CourseSettingsOutcome,
-) {
-    form.row(ui, crate::tl!("Menu access"), |ui, _| {
-        let mut mode = editor.ui.course_settings.navigation;
-        crate::widgets::styled_combo(
-            ui,
-            "course_navigation_mode",
-            crate::widgets::COMBO_MIN_WIDTH,
-        )
-        .selected_text(nav_mode_label(mode))
-        .show_ui(ui, |ui| {
-            for choice in [NavMode::Free, NavMode::Restricted, NavMode::Locked] {
-                ui.selectable_value(&mut mode, choice, nav_mode_label(choice));
-            }
-        })
-        .response
-        .on_hover_text(crate::tl!(
-            "Which slides the learner can open from the slide menu. Next is set by \"Next unlocks\"."
-        ));
-        if mode != editor.ui.course_settings.navigation {
-            editor.ui.course_settings.navigation = mode;
-            outcome.update_player = true;
-        }
-    });
-}
-
-/// The slides of every scene, checked when they appear in the player menu.
-pub(crate) fn show_menu_slides(
-    editor: &crate::Editor,
-    ui: &mut egui::Ui,
-    outcome: &mut CourseSettingsOutcome,
-) {
-    ui.label(
-        egui::RichText::new(crate::tl!("Checked slides appear in the player menu."))
-            .color(coursecraft_render::palette(ui.ctx()).text_secondary)
-            .size(coursecraft_render::SIZE_SMALL),
-    );
-    ui.add_space(coursecraft_render::SPACE_XS);
-    for (scene_idx, scene) in editor.session.course.scenes.iter().enumerate() {
-        let scene_title = if scene.title.trim().is_empty() {
-            let n = scene_idx.saturating_add(1).to_string();
-            craft_i18n::fmt(crate::tl!("Scene {n}"), &[("n", n.as_str())])
-        } else {
-            scene.title.clone()
-        };
-        ui.strong(scene_title);
-        ui.indent(("player_props_menu_scene", scene.id.as_str()), |ui| {
-            for slide in &scene.slides {
-                let mut shown = !slide.hide_from_menu;
-                let slide_title = if slide.title.trim().is_empty() {
-                    slide.id.as_str()
-                } else {
-                    slide.title.as_str()
-                };
-                if ui.checkbox(&mut shown, slide_title).changed() {
-                    outcome.toggle_hide_slide = Some((slide.id.clone(), !shown));
-                }
-            }
-        });
-    }
-}
-
-/// How the seekbar lets the learner move through a slide.
-pub(crate) fn show_seekbar_row(
-    editor: &mut crate::Editor,
-    ui: &mut egui::Ui,
-    form: &Form,
-    outcome: &mut CourseSettingsOutcome,
-) {
-    form.row(ui, crate::tl!("Seekbar"), |ui, _| {
-        let mut mode = editor.ui.course_settings.seekbar;
-        let seekbar_enabled =
-            editor.ui.course_settings.show_bar && editor.ui.course_settings.show_seekbar;
-        let disabled_tip = if !editor.ui.course_settings.show_bar {
-            bar_off_tooltip()
-        } else {
-            crate::tl!("Turn \"Show seekbar\" on to use this")
-        };
-        ui.add_enabled_ui(seekbar_enabled, |ui| {
-            crate::widgets::styled_combo(
-                ui,
-                "course_seekbar_behaviour",
-                crate::widgets::COMBO_MIN_WIDTH,
-            )
-            .selected_text(seekbar_label(mode))
-            .show_ui(ui, |ui| {
-                for choice in [
-                    SeekbarBehaviour::Free,
-                    SeekbarBehaviour::Locked,
-                    SeekbarBehaviour::UntilTimelineEnds,
-                ] {
-                    ui.selectable_value(&mut mode, choice, seekbar_label(choice))
-                        .on_hover_text(seekbar_hint(choice));
-                }
-            })
-            .response
-            .on_hover_text(seekbar_hint(mode))
-            .on_disabled_hover_text(disabled_tip);
-        });
-        if mode != editor.ui.course_settings.seekbar {
-            editor.ui.course_settings.seekbar = mode;
-            outcome.update_player = true;
-        }
-    });
-}
-
-/// The rule that unlocks Next, with the slides that override it.
-pub(crate) fn show_next_unlocks_row(
-    editor: &mut crate::Editor,
-    ui: &mut egui::Ui,
-    form: &Form,
-    bool_names: &[String],
-    outcome: &mut CourseSettingsOutcome,
-) {
-    form.row(ui, crate::tl!("Next unlocks"), |ui, _| {
-        let current = editor.ui.course_settings.next_requires.clone();
-        if let Some(Some(rule)) = next_rule_editor(
-            ui,
-            "course_next_requires",
-            Some(&current),
-            false,
-            false,
-            bool_names,
-        ) {
-            editor.ui.course_settings.next_requires = rule;
-            outcome.update_player = true;
-        }
-    });
-    outcome.clear_override = outcome.clear_override.or(slide_override_note(
-        ui,
-        &editor.session.course,
-        PlayerOverrideField::NextRequires,
-        None,
-    ));
-}
-
-/// The captions heading, its note and the caption look rows.
-pub(crate) fn show_captions_rows(
-    editor: &mut crate::Editor,
-    ui: &mut egui::Ui,
-    form: &Form,
-    outcome: &mut CourseSettingsOutcome,
-) {
-    ui.heading(crate::tl!("Captions"));
+    section(ui, crate::tl!("Reporting to an LMS"));
     ui.label(crate::tl!(
-        "How captions look by default. Learners can still make them larger from the Aa button in the player."
+        "When the course counts as complete is set where you publish it."
     ));
-    outcome.caption_patch = show_caption_style_rows(ui, form, editor);
+    if ui
+        .add_enabled(
+            editor.file_ops_available,
+            egui::Button::new(crate::tl!("Open Publish…")),
+        )
+        .on_disabled_hover_text(crate::tl!("Not available here"))
+        .clicked()
+    {
+        editor.ui.show_course_settings_window = false;
+        editor.open_publish_dialog();
+    }
 }
 
-/// Save Player… and Import Player….
-pub(crate) fn show_player_preset_buttons(ui: &mut egui::Ui, outcome: &mut CourseSettingsOutcome) {
-    ui.horizontal_wrapped(|ui| {
-        if ui.button(crate::tl!("Save Player…")).clicked() {
-            outcome.export_player = true;
-        }
-        if ui.button(crate::tl!("Import Player…")).clicked() {
-            outcome.import_player = true;
-        }
-    });
-}
-
-/// The player chrome: a Dark or Light mode, the bar fill and text, and the accent.
-pub(crate) fn show_player_chrome_rows(
-    editor: &mut crate::Editor,
-    ui: &mut egui::Ui,
-    outcome: &mut CourseSettingsOutcome,
-) {
-    use crate::properties::{is_committed, show_color_field};
-    use coursecraft_course::{ChromeMode, LIGHT_BAR_COLOR, LIGHT_BAR_TEXT_COLOR};
-    let mode = editor.session.course.theme.player.mode;
-    let mut theme_patch = serde_json::Map::new();
-    let mut preset_clicked = false;
-    crate::properties::inspector_row(ui, "Chrome mode", |ui| {
-        ui.horizontal(|ui| {
-            for (preset, label, bar, bar_text) in [
-                (
-                    ChromeMode::Dark,
-                    crate::tl!("Dark"),
-                    coursecraft_course::default_bar_color().0,
-                    coursecraft_course::default_bar_text_color().0,
+/// The warning for a course nothing can mark complete, with a fix in one click.
+fn show_never_completes(editor: &mut crate::Editor, ui: &mut egui::Ui, enabled: bool) {
+    let p = coursecraft_render::palette(ui.ctx());
+    egui::Frame::new()
+        .stroke(egui::Stroke::new(1.0, p.warning))
+        .corner_radius(4.0)
+        .inner_margin(egui::Margin::symmetric(10, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.colored_label(
+                p.warning,
+                crate::tl!(
+                    "Nothing marks this course complete, so an LMS will never show it as finished."
                 ),
-                (
-                    ChromeMode::Light,
-                    crate::tl!("Light"),
-                    LIGHT_BAR_COLOR.to_owned(),
-                    LIGHT_BAR_TEXT_COLOR.to_owned(),
-                ),
-            ] {
-                if ui.selectable_label(mode == preset, label).clicked() {
-                    editor.ui.theme_dialog.bar = bar.clone();
-                    editor.ui.theme_dialog.bar_text = bar_text.clone();
-                    theme_patch.insert("player_mode".to_owned(), serde_json::json!(preset));
-                    theme_patch.insert("bar".to_owned(), serde_json::Value::String(bar));
-                    theme_patch.insert("bar_text".to_owned(), serde_json::Value::String(bar_text));
-                    preset_clicked = true;
-                }
-            }
+            );
+            ui.horizontal_wrapped(|ui| {
+                ui.add_enabled_ui(enabled, |ui| {
+                    if crate::quiet_primary_button(
+                        ui,
+                        crate::tl!("Complete it when all slides are viewed"),
+                    )
+                    .on_disabled_hover_text(crate::tl!("Wait for publishing to finish"))
+                    .clicked()
+                    {
+                        editor.run(
+                            "course.set_tracking",
+                            serde_json::json!({
+                                "slides_viewed": coursecraft_course::SlidesViewedTracking::All,
+                                "quiz": editor.session.course.tracking.quiz,
+                            }),
+                        );
+                    }
+                    if ui
+                        .button(crate::tl!("Add Finish button"))
+                        .on_hover_text(crate::tl!(
+                            "Add a button to the last slide that completes the course"
+                        ))
+                        .on_disabled_hover_text(crate::tl!("Wait for publishing to finish"))
+                        .clicked()
+                    {
+                        editor.run("course.add_finish_button", serde_json::json!({}));
+                    }
+                });
+            });
         });
-    });
-
-    let (cr_bar, valid_bar) = show_color_field(
-        ui,
-        "Bar fill",
-        &mut editor.ui.theme_dialog.bar,
-        "player_props_bar",
-    );
-    if !preset_clicked
-        && is_committed(&cr_bar, ui)
-        && valid_bar
-        && editor.ui.theme_dialog.bar.trim() != editor.session.course.theme.player.bar.0
-    {
-        theme_patch.insert(
-            "bar".to_owned(),
-            serde_json::Value::String(editor.ui.theme_dialog.bar.trim().to_owned()),
-        );
-    }
-
-    let (cr_text, valid_text) = show_color_field(
-        ui,
-        "Bar text",
-        &mut editor.ui.theme_dialog.bar_text,
-        "player_props_bar_text",
-    );
-    if !preset_clicked
-        && is_committed(&cr_text, ui)
-        && valid_text
-        && editor.ui.theme_dialog.bar_text.trim() != editor.session.course.theme.player.bar_text.0
-    {
-        theme_patch.insert(
-            "bar_text".to_owned(),
-            serde_json::Value::String(editor.ui.theme_dialog.bar_text.trim().to_owned()),
-        );
-    }
-
-    let (cr_acc, valid_acc) = show_color_field(
-        ui,
-        "Accent colour",
-        &mut editor.ui.theme_dialog.accent,
-        "player_props_accent",
-    );
-    if is_committed(&cr_acc, ui)
-        && valid_acc
-        && editor.ui.theme_dialog.accent.trim() != editor.session.course.theme.accent.0
-    {
-        theme_patch.insert(
-            "accent".to_owned(),
-            serde_json::Value::String(editor.ui.theme_dialog.accent.trim().to_owned()),
-        );
-    }
-
-    if !theme_patch.is_empty() {
-        outcome.update_theme = Some(serde_json::Value::Object(theme_patch));
-    }
 }
 
 /// The quiz grading switch and, while it is on, the passing score.
-pub(crate) fn show_quiz_tab(
-    editor: &mut crate::Editor,
-    ui: &mut egui::Ui,
-    form: &Form,
-    outcome: &mut CourseSettingsOutcome,
-) {
+fn show_quiz_rows(editor: &mut crate::Editor, ui: &mut egui::Ui, update_quiz: &mut bool) {
     if ui
         .checkbox(
             &mut editor.ui.course_settings.quiz_enabled,
@@ -1640,66 +943,30 @@ pub(crate) fn show_quiz_tab(
         )
         .changed()
     {
-        outcome.update_quiz = true;
+        *update_quiz = true;
     }
-
-    if editor.ui.course_settings.quiz_enabled {
-        form.row(ui, crate::tl!("Passing score"), |ui, _| {
-            let pr = ui.add(
-                DragValue::new(&mut editor.ui.course_settings.passing_percent)
-                    .speed(1.0)
-                    .range(0..=100)
-                    .suffix("%"),
-            );
-            let enter = pr.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if (pr.drag_stopped() || pr.lost_focus() || enter)
-                && Some(editor.ui.course_settings.passing_percent)
-                    != editor.session.course.quiz.map(|q| q.passing_percent)
-            {
-                outcome.update_quiz = true;
-            }
-        });
+    if !editor.ui.course_settings.quiz_enabled {
+        return;
     }
+    let form = Form::new(ui, &[crate::tl!("Passing score")]);
+    form.row(ui, crate::tl!("Passing score"), |ui, _| {
+        let pr = ui.add(
+            DragValue::new(&mut editor.ui.course_settings.passing_percent)
+                .speed(1.0)
+                .range(0..=100)
+                .suffix("%"),
+        );
+        let enter = pr.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        if (pr.drag_stopped() || pr.lost_focus() || enter)
+            && Some(editor.ui.course_settings.passing_percent)
+                != editor.session.course.quiz.map(|q| q.passing_percent)
+        {
+            *update_quiz = true;
+        }
+    });
 }
 
-/// When the course reports completion, with a fix when it never reports a result.
-pub(crate) fn show_tracking_tab(
-    editor: &mut crate::Editor,
-    ui: &mut egui::Ui,
-    needs_result: bool,
-    id_salt: &str,
-    outcome: &mut CourseSettingsOutcome,
-) {
-    if needs_result {
-        ui.horizontal_wrapped(|ui| {
-            ui.colored_label(
-                coursecraft_render::palette(ui.ctx()).warning,
-                crate::tl!(
-                    "This course never reports a result to the LMS: add a Finish button on the last slide"
-                ),
-            );
-            if crate::quiet_primary_button(ui, crate::tl!("Add Finish button")).clicked() {
-                outcome.add_finish = true;
-            }
-        });
-        ui.add_space(8.0);
-    }
-    crate::tracking_ui::show_tracking_controls(editor, ui, true, id_salt);
-}
-
-fn show_resources_tab(
-    editor: &mut crate::Editor,
-    ui: &mut egui::Ui,
-    outcome: &mut CourseSettingsOutcome,
-) {
-    let open_resources = std::mem::take(&mut editor.ui.course_settings.open_resources);
-    outcome.resource_actions = editor.ui.course_settings.resources.show(ui, open_resources);
-}
-
-pub(crate) fn apply_course_settings_outcome(
-    editor: &mut crate::Editor,
-    outcome: CourseSettingsOutcome,
-) {
+fn apply_course_settings_outcome(editor: &mut crate::Editor, outcome: CourseSettingsOutcome) {
     if outcome.update_course {
         let tag = editor.ui.course_settings.language.trim().to_owned();
         let language = if tag.is_empty() {
@@ -1724,31 +991,6 @@ pub(crate) fn apply_course_settings_outcome(
             }),
         );
     }
-    if outcome.update_player {
-        editor.run(
-            "course.set_player",
-            course_player_params(&editor.ui.course_settings, outcome.update_swipe),
-        );
-    }
-    run_caption_patch(editor, outcome.caption_patch);
-    if outcome.update_quiz {
-        if editor.ui.course_settings.quiz_enabled {
-            editor.run(
-                "course.set_quiz",
-                serde_json::json!({
-                    "passing_percent": editor.ui.course_settings.passing_percent,
-                }),
-            );
-        } else {
-            editor.run(
-                "course.set_quiz",
-                serde_json::json!({
-                    "passing_percent": serde_json::Value::Null,
-                }),
-            );
-        }
-    }
-
     if outcome.pick_background_audio {
         editor.request(crate::EditorRequest::PickBackgroundAudio);
     }
@@ -1771,36 +1013,14 @@ pub(crate) fn apply_course_settings_outcome(
             serde_json::json!({ "loop": editor.ui.course_settings.background_loop }),
         );
     }
-
-    if let Some(field) = outcome.clear_override {
-        editor.run(
-            "course.clear_slide_player_overrides",
-            serde_json::json!({ "field": field.key() }),
-        );
-    }
-    for (target, choice) in [
-        (crate::PlayerImage::Logo, outcome.logo_choice),
-        (crate::PlayerImage::Cover, outcome.cover_choice),
-    ] {
-        let key = target.key();
-        match choice {
-            Some(ImageChoice::Set(src)) => {
-                editor.run("course.set_player", serde_json::json!({ key: src }));
-            }
-            Some(ImageChoice::Clear) => {
-                editor.run("course.set_player", serde_json::json!({ key: null }));
-            }
-            Some(ImageChoice::Add) => {
-                editor.request(crate::EditorRequest::PickPlayerImage { target });
-            }
-            None => {}
+    let cover = crate::PlayerImage::Cover;
+    match outcome.cover_choice {
+        Some(ImageChoice::Set(src)) => editor.set_player_image(cover, Some(&src)),
+        Some(ImageChoice::Clear) => editor.set_player_image(cover, None),
+        Some(ImageChoice::Add) => {
+            editor.request(crate::EditorRequest::PickPlayerImage { target: cover });
         }
-    }
-    if outcome.update_layout {
-        editor.run(
-            "course.set_player",
-            serde_json::json!({ "layout": editor.ui.course_settings.layout }),
-        );
+        None => {}
     }
     if let Some(q) = outcome.new_output {
         let current = editor.session.course.editor.last_publish.as_ref();
@@ -1812,39 +1032,9 @@ pub(crate) fn apply_course_settings_outcome(
             );
         }
     }
-    for (id, params) in outcome.resource_actions.runs {
-        editor.run(id, params);
-    }
-    if let Some(resource) = outcome.resource_actions.pick_file {
-        editor.request(crate::EditorRequest::PickResourceFile { resource });
-    }
-
-    if outcome.add_finish {
-        editor.run("course.add_finish_button", serde_json::json!({}));
-    }
-    if let Some((slide, hide)) = outcome.toggle_hide_slide {
-        editor.run(
-            "slide.update",
-            serde_json::json!({ "slide": slide, "hide_from_menu": hide }),
-        );
-    }
-    if let Some(params) = outcome.update_theme {
-        editor.run("course.set_theme", params);
-    }
-    if outcome.export_player {
-        export_player_preset(editor);
-    }
-    if outcome.import_player {
-        editor.request(crate::EditorRequest::ImportPlayerSettings);
-    }
-    apply_string_updates(
-        editor,
-        outcome.reset_all_strings,
-        outcome.pending_string_updates,
-    );
 }
 
-/// Render the Course Settings modal window dialog.
+/// Draw the Course Info window while it is open.
 pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Context) {
     if !editor.ui.show_course_settings_window {
         return;
@@ -1858,81 +1048,41 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
     let mut open = true;
     let mut close = false;
     let mut outcome = CourseSettingsOutcome::default();
-    if editor.ui.course_settings.open_resources {
-        editor.ui.course_settings.tab = CourseSettingsTab::Resources;
-    }
 
-    let needs_result = !editor.session.course.reports_result();
-    let bool_names = bool_variable_names(&editor.session.course);
-
-    let tab_width = 600.0;
-    Dialog::new(crate::tl!("Course settings"))
+    // The id stays as it was, so the window keeps the place the author gave it.
+    Dialog::new(crate::tl!("Course Info"))
+        .id(egui::Id::unique(("coursecraft_dialog", "Course settings")))
         .open(&mut open)
-        .resizable(true)
-        .default_size(egui::vec2(tab_width, 560.0))
+        .width(crate::dialog::DIALOG_LARGE)
+        .height(crate::dialog::DIALOG_LARGE_HEIGHT)
         .show_with_footer(ctx, |dialog| {
-            let tabs = dialog.ui();
-            tabs.horizontal_wrapped(|ui| {
-                for tab in CourseSettingsTab::ALL {
-                    ui.selectable_value(&mut editor.ui.course_settings.tab, tab, tab.label());
+            let categories =
+                CourseSettingsTab::ALL.map(|tab| Category::new(tab, tab.icon(), tab.label()));
+            let mut tab = editor.ui.course_settings.tab;
+            dialog.categories(&mut tab, &categories, |dialog, tab| {
+                if editor.ui.course_settings.tab != tab {
+                    // The fields left behind are not drawn again to commit themselves.
+                    editor.flush_panel_edits();
+                    editor.ui.course_settings.tab = tab;
                 }
-            });
-            tabs.add_space(coursecraft_render::SPACE_SM);
-            if editor.ui.course_settings.tab == CourseSettingsTab::Labels {
-                dialog.body_unscrolled(|ui| {
-                    let (reset_all, updates) = show_labels_tab(
-                        ui,
-                        &editor.session.course,
-                        &mut editor.ui.course_settings,
-                        Some(72.0),
-                        true,
-                    );
-                    if reset_all {
-                        outcome.reset_all_strings = true;
-                    }
-                    outcome.pending_string_updates.extend(updates);
-                });
-            } else {
                 dialog.body(|ui| {
-                    // One label column for the whole dialog, so every field starts at the same x.
+                    // One label column for every category, so the fields never move.
                     let form = course_settings_form(ui);
-                    match editor.ui.course_settings.tab {
+                    match tab {
                         CourseSettingsTab::General => {
                             show_general_tab(editor, ui, &form, &mut outcome);
                         }
-                        CourseSettingsTab::Layout => {
-                            show_layout_tab(editor, ui, false, &mut outcome);
+                        CourseSettingsTab::Media => {
+                            show_cover_and_media_rows(editor, ui, &form, &mut outcome);
                         }
-                        CourseSettingsTab::Player => {
-                            show_player_tab(editor, ui, &form, &bool_names, &mut outcome);
+                        CourseSettingsTab::Output => {
+                            outcome.new_output = output::output_quality_section(ui, &form, editor);
                         }
-                        CourseSettingsTab::Labels => {}
-                        CourseSettingsTab::Quiz => {
-                            show_quiz_tab(editor, ui, &form, &mut outcome);
-                        }
-                        CourseSettingsTab::Tracking => {
-                            show_tracking_tab(
-                                editor,
-                                ui,
-                                needs_result,
-                                "course_settings_tracking",
-                                &mut outcome,
-                            );
-                        }
-                        CourseSettingsTab::Resources => {
-                            show_resources_tab(editor, ui, &mut outcome);
-                        }
-                    }
-                });
-            }
-            dialog.footer(|ui| {
-                ui.add_space(coursecraft_render::SPACE_SM);
-                ui.horizontal(|ui| {
-                    if crate::primary_button(ui, crate::tl!("Close")).clicked() {
-                        close = true;
+                        CourseSettingsTab::Quiz => show_quiz_tab(editor, ui),
                     }
                 });
             });
+            close = dialog.actions(Actions::close()).is_some();
         });
 
     apply_course_settings_outcome(editor, outcome);
@@ -1942,10 +1092,10 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
     }
 }
 
-/// Buffered Course texts (title/ID/language, caption colours, label drafts,
-/// passing percent) that were typed but not yet committed, collected against
-/// the pre-flush course snapshot so switching tabs or selection does not
-/// discard them. Unchanged buffers make no command.
+/// Buffered Course Info texts (title/ID/language, passing percent) that were typed but not
+/// yet committed, collected against the pre-flush course snapshot so opening another
+/// window or changing the selection does not discard them. Unchanged buffers make no
+/// command.
 pub(crate) fn collect_pending_edits(
     editor: &crate::Editor,
     expected_rev: u64,
@@ -1984,16 +1134,41 @@ pub(crate) fn collect_pending_edits(
         ));
     }
 
-    let mut caption_patch = serde_json::Map::new();
-    if let Some(hex) = caption_hex(&state.caption_text)
-        && hex != course.player.caption_style.text_color
-    {
-        caption_patch.insert("text_color".to_owned(), serde_json::json!(hex));
+    if state.quiz_enabled && Some(state.passing_percent) != course.quiz.map(|q| q.passing_percent) {
+        actions.push((
+            "course.set_quiz",
+            serde_json::json!({ "passing_percent": state.passing_percent }),
+        ));
     }
-    if let Some(hex) = caption_hex(&state.caption_background)
-        && hex != course.player.caption_style.background_color
-    {
-        caption_patch.insert("background_color".to_owned(), serde_json::json!(hex));
+
+    actions
+}
+
+/// The Player window's typed but not yet committed texts (caption colours, text labels),
+/// as [`collect_pending_edits`], against its draft course.
+pub(crate) fn pending_player_edits(
+    state: &CourseSettingsState,
+    course: &Course,
+) -> Vec<(&'static str, serde_json::Value)> {
+    let mut actions: Vec<(&'static str, serde_json::Value)> = Vec::new();
+    let mut caption_patch = serde_json::Map::new();
+    for (key, draft, saved) in [
+        (
+            "text_color",
+            &state.caption_text,
+            &course.player.caption_style.text_color,
+        ),
+        (
+            "background_color",
+            &state.caption_background,
+            &course.player.caption_style.background_color,
+        ),
+    ] {
+        if let Some(hex) = caption_hex(draft)
+            && hex != *saved
+        {
+            caption_patch.insert(key.to_owned(), serde_json::json!(hex));
+        }
     }
     if !caption_patch.is_empty() {
         actions.push((
@@ -2025,39 +1200,7 @@ pub(crate) fn collect_pending_edits(
             serde_json::json!({ "strings": strings }),
         ));
     }
-
-    if state.quiz_enabled && Some(state.passing_percent) != course.quiz.map(|q| q.passing_percent) {
-        actions.push((
-            "course.set_quiz",
-            serde_json::json!({ "passing_percent": state.passing_percent }),
-        ));
-    }
-
     actions
-}
-
-pub(crate) fn apply_string_updates(
-    editor: &mut crate::Editor,
-    reset_all: bool,
-    updates: Vec<(String, serde_json::Value)>,
-) {
-    if reset_all {
-        let mut map = serde_json::Map::new();
-        for key in editor.session.course.strings.keys() {
-            if coursecraft_course::chrome_string_default(key).is_some() {
-                map.insert(key.clone(), serde_json::Value::Null);
-            }
-        }
-        if !map.is_empty() {
-            editor.run("course.set_strings", serde_json::json!({ "strings": map }));
-        }
-    } else if !updates.is_empty() {
-        let mut map = serde_json::Map::new();
-        for (key, value) in updates {
-            map.insert(key, value);
-        }
-        editor.run("course.set_strings", serde_json::json!({ "strings": map }));
-    }
 }
 
 fn missing_placeholders<'a>(default_english: &'a str, override_value: &str) -> Vec<&'a str> {
@@ -2071,49 +1214,6 @@ fn missing_placeholders<'a>(default_english: &'a str, override_value: &str) -> V
         .collect()
 }
 
-pub(crate) fn export_player_preset(editor: &mut crate::Editor) {
-    let Some(preset) = editor.run("course.export_player", serde_json::json!({})) else {
-        return;
-    };
-    match serde_json::to_string_pretty(&preset) {
-        Ok(text) => {
-            let slug = player_preset_slug(editor);
-            editor.request(crate::EditorRequest::SaveText {
-                text,
-                file_name: format!("{slug}.ccplayer.json"),
-            });
-        }
-        Err(e) => {
-            editor.set_status(crate::i18n::translate_with(
-                "Couldn't write player settings: {error}",
-                &[("error", &e.to_string())],
-            ));
-        }
-    }
-}
-
-fn player_preset_slug(editor: &crate::Editor) -> String {
-    let title: String = editor
-        .session
-        .course
-        .title
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c.to_ascii_lowercase()
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    let trimmed = title.trim_matches('-');
-    if trimmed.is_empty() {
-        "player".to_owned()
-    } else {
-        trimmed.to_owned()
-    }
-}
-
 impl crate::Editor {
     /// Import a `.ccplayer.json` preset string into the current course in one
     /// undo step, passing the editor's available media keys so missing cover or
@@ -2124,7 +1224,12 @@ impl crate::Editor {
             "json": json,
             "available_media": available_media,
         });
-        let Some(result) = self.run("course.import_player", params) else {
+        // With the Player window open its Import Player… goes into the draft.
+        let result = if self.player_window.is_some() {
+            crate::player_window::import_preset(self, params)?
+        } else if let Some(result) = self.run("course.import_player", params) {
+            result
+        } else {
             let msg = self
                 .ui
                 .last_error
@@ -2150,168 +1255,7 @@ impl crate::Editor {
     }
 }
 
-fn show_labels_live_sample(ui: &mut egui::Ui, course: &Course) {
-    let p = coursecraft_render::palette(ui.ctx());
-    let bar_bg = coursecraft_render::parse_color(&course.theme.player.bar).unwrap_or(p.raised);
-    let bar_fg = coursecraft_render::parse_color(&course.theme.player.bar_text).unwrap_or(p.text);
-    let accent = coursecraft_render::parse_color(&course.theme.accent).unwrap_or(p.accent);
-    let play_fg = if (u32::from(accent.r()) * 299
-        + u32::from(accent.g()) * 587
-        + u32::from(accent.b()) * 114)
-        > 150_000
-    {
-        egui::Color32::BLACK
-    } else {
-        egui::Color32::WHITE
-    };
-
-    egui::Frame::new()
-        .fill(bar_bg)
-        .corner_radius(4.0)
-        .inner_margin(egui::Margin::symmetric(10, 6))
-        .show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(course.chrome_string("tabMenu"))
-                            .color(bar_fg)
-                            .size(coursecraft_render::SIZE_SMALL),
-                    )
-                    .extend(),
-                );
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new("|")
-                            .color(bar_fg.gamma_multiply(0.6))
-                            .size(coursecraft_render::SIZE_SMALL),
-                    )
-                    .extend(),
-                );
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(course.chrome_string("previousSlide"))
-                            .color(bar_fg)
-                            .size(coursecraft_render::SIZE_SMALL),
-                    )
-                    .extend(),
-                );
-                egui::Frame::new()
-                    .fill(accent)
-                    .corner_radius(3.0)
-                    .inner_margin(egui::Margin::symmetric(6, 2))
-                    .show(ui, |ui| {
-                        ui.add(
-                            egui::Label::new(
-                                egui::RichText::new(course.chrome_string("play"))
-                                    .color(play_fg)
-                                    .size(coursecraft_render::SIZE_SMALL),
-                            )
-                            .extend(),
-                        );
-                    });
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(course.chrome_string("nextSlide"))
-                            .color(bar_fg)
-                            .size(coursecraft_render::SIZE_SMALL),
-                    )
-                    .extend(),
-                );
-            });
-        });
-}
-
-pub(crate) fn show_labels_tab(
-    ui: &mut egui::Ui,
-    course: &Course,
-    state: &mut CourseSettingsState,
-    footer_reserve: Option<f32>,
-    grid: bool,
-) -> (bool, Vec<(String, serde_json::Value)>) {
-    let mut reset_all = false;
-    let mut updates: Vec<(String, serde_json::Value)> = Vec::new();
-    let p = coursecraft_render::palette(ui.ctx());
-
-    let search_w = (ui.available_width() - 110.0).clamp(80.0, 240.0);
-    ui.horizontal_wrapped(|ui| {
-        ui.add(
-            TextEdit::singleline(&mut state.label_search)
-                .hint_text(crate::tl!("Search labels…"))
-                .desired_width(search_w),
-        );
-        let has_known_override = course
-            .strings
-            .keys()
-            .any(|k| coursecraft_course::chrome_string_default(k).is_some());
-        if ui
-            .add_enabled(
-                has_known_override,
-                egui::Button::new(crate::tl!("Reset All")),
-            )
-            .on_disabled_hover_text(crate::tl!("No custom text labels to reset"))
-            .clicked()
-        {
-            reset_all = true;
-        }
-    });
-
-    ui.add_space(coursecraft_render::SPACE_SM);
-    ui.label(
-        egui::RichText::new(crate::tl!("Live sample"))
-            .color(p.text_secondary)
-            .size(coursecraft_render::SIZE_SMALL),
-    );
-    show_labels_live_sample(ui, course);
-    ui.add_space(coursecraft_render::SPACE_SM);
-    ui.separator();
-
-    if !grid {
-        return (reset_all, updates);
-    }
-    let query = state.label_search.trim().to_ascii_lowercase();
-    if let Some(reserve) = footer_reserve {
-        let table_height = if reserve <= 0.0 {
-            220.0
-        } else {
-            (ui.available_height() - reserve).max(120.0)
-        };
-        ui.spacing_mut().scroll.floating = false;
-        egui::ScrollArea::vertical()
-            .id_salt("course_settings_labels_scroll")
-            .auto_shrink([false, false])
-            .max_height(table_height)
-            .show(ui, |ui| {
-                #[cfg(test)]
-                crate::scroll_audit::record_scroll(
-                    ui.ctx(),
-                    ui.layer_id(),
-                    ui.clip_rect(),
-                    true,
-                    true,
-                );
-                show_labels_grid(ui, course, state, &query, &mut updates);
-            });
-    } else {
-        show_labels_grid(ui, course, state, &query, &mut updates);
-    }
-
-    (reset_all, updates)
-}
-
-/// The text labels grid alone, filtered by the search of [`show_labels_tab`]:
-/// Properties › Course › Text labels draws it under More….
-pub(crate) fn show_labels_grid_rows(
-    ui: &mut egui::Ui,
-    course: &Course,
-    state: &mut CourseSettingsState,
-) -> Vec<(String, serde_json::Value)> {
-    let mut updates = Vec::new();
-    let query = state.label_search.trim().to_ascii_lowercase();
-    show_labels_grid(ui, course, state, &query, &mut updates);
-    updates
-}
-
-fn show_labels_grid(
+pub(crate) fn show_labels_grid(
     ui: &mut egui::Ui,
     course: &Course,
     state: &mut CourseSettingsState,
@@ -2325,7 +1269,6 @@ fn show_labels_grid(
     egui::Grid::new("course_settings_labels_grid")
         .num_columns(3)
         .spacing([8.0, 6.0])
-        .striped(true)
         .show(ui, |ui| {
             ui.strong(crate::tl!("Label"));
             ui.strong(crate::tl!("Course text"));
@@ -2350,12 +1293,9 @@ fn show_labels_grid(
                 ui.vertical(|ui| {
                     ui.set_min_width(label_col_w);
                     ui.set_max_width(label_col_w);
+                    // Level with the text of the field beside it.
+                    ui.add_space(4.0);
                     ui.label(english);
-                    ui.label(
-                        egui::RichText::new(key)
-                            .color(p.text_secondary)
-                            .size(coursecraft_render::SIZE_SMALL),
-                    );
                 });
 
                 ui.vertical(|ui| {
@@ -2413,9 +1353,8 @@ fn show_labels_grid(
 
 #[cfg(test)]
 mod tests {
-    use super::CourseSettingsTab;
-    use crate::test_harness::{TestHarness, capture_layers, check_nested_scrolls};
-    use coursecraft_course::{CHROME_STRINGS, Course};
+    use crate::test_harness::TestHarness;
+    use coursecraft_course::Course;
 
     #[test]
     fn caption_colours_keep_only_a_strict_hex_and_drop_a_picked_alpha() {
@@ -2472,244 +1411,6 @@ mod tests {
             h.editor.session.course.player.caption_style.size_permille,
             80
         );
-    }
-
-    #[test]
-    fn an_unrelated_player_edit_keeps_asymmetric_swipe_directions() {
-        use super::{CourseSettingsState, course_player_params};
-
-        // One direction off at course level: swipe back only.
-        let course = Course::from_json(
-            r#"{
-              "schema_version": 1,
-              "id": "swipe-settings",
-              "title": "Swipe Settings",
-              "player": { "swipe_prev": true, "swipe_next": false },
-              "scenes": [{ "id": "sc", "title": "Scene", "slides": [
-                { "id": "s1", "title": "Slide 1" }
-              ] }]
-            }"#,
-        )
-        .expect("valid course");
-        let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
-        let mut state = CourseSettingsState::default();
-        state.sync(&h.editor.session.course, 1);
-        assert!(!state.swipe_to_navigate, "the collapsed switch reads off");
-        // The author toggles an unrelated Player setting (captions).
-        state.show_captions = !state.show_captions;
-        let params = course_player_params(&state, false);
-        assert!(
-            params.get("swipe_to_navigate").is_none(),
-            "an unrelated edit must not send the collapsed swipe switch: {params}"
-        );
-        h.editor.run("course.set_player", params);
-        assert!(
-            h.editor.session.course.player.swipe_prev,
-            "swipe_prev stays on"
-        );
-        assert!(
-            !h.editor.session.course.player.swipe_next,
-            "swipe_next stays off"
-        );
-
-        // Checking the swipe switch itself still sets both directions.
-        let params = course_player_params(&state, true);
-        assert_eq!(
-            params.get("swipe_to_navigate"),
-            Some(&serde_json::json!(false))
-        );
-    }
-
-    #[test]
-    fn m43_s2_text_labels_tab_lists_all_keys_and_resets() {
-        let mut course =
-            Course::from_json(include_str!("../../../examples/hello-course/course.json"))
-                .expect("hello course");
-        course
-            .strings
-            .insert("nextSlide".to_owned(), "Continue".to_owned());
-        let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
-        h.editor.ui.show_course_settings_window = true;
-        h.editor.ui.course_settings.tab = CourseSettingsTab::Labels;
-        h.idle_frame();
-        h.idle_frame();
-
-        let layers = capture_layers(&h.ctx);
-        let scrolls = crate::scroll_audit::last_recorded_scrolls(&h.ctx);
-        assert!(
-            !scrolls.is_empty(),
-            "Labels tab should record its table ScrollArea"
-        );
-        let nested = check_nested_scrolls(&layers, &scrolls);
-        assert!(
-            nested.is_empty(),
-            "Labels tab must have zero nested scroll areas: {nested:?}"
-        );
-
-        assert!(h.find_text("Text labels").is_some());
-        assert!(h.find_text("Live sample").is_some());
-        assert!(h.find_text("Reset All").is_some());
-        // First key in CHROME_STRINGS is visible at the top of the table.
-        assert!(h.find_text(CHROME_STRINGS[0].0).is_some());
-
-        // Filter to a specific key near the bottom of CHROME_STRINGS.
-        h.editor.ui.course_settings.label_search = "scrollPanel".to_owned();
-        h.idle_frame();
-        assert!(h.find_text("scrollPanel").is_some());
-        assert!(h.find_text("playTooltip").is_none());
-
-        // Clear filter and click Reset All.
-        h.editor.ui.course_settings.label_search.clear();
-        h.idle_frame();
-        let reset_all = h.find_text("Reset All").expect("Reset All button");
-        h.click_at(reset_all);
-        h.idle_frame();
-        assert!(h.editor.session.course.strings.is_empty());
-    }
-
-    #[test]
-    fn m43_s2_reset_all_ignores_unknown_keys() {
-        let mut course =
-            Course::from_json(include_str!("../../../examples/hello-course/course.json"))
-                .expect("hello course");
-        course
-            .strings
-            .insert("nextSlide".to_owned(), "Continue".to_owned());
-        course
-            .strings
-            .insert("legacyKey".to_owned(), "Old".to_owned());
-        let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
-        h.editor.ui.show_course_settings_window = true;
-        h.editor.ui.course_settings.tab = CourseSettingsTab::Labels;
-        h.idle_frame();
-        h.idle_frame();
-
-        let reset_all = h.find_text("Reset All").expect("Reset All button");
-        h.click_at(reset_all);
-        h.idle_frame();
-
-        assert!(!h.editor.session.course.strings.contains_key("nextSlide"));
-        assert_eq!(
-            h.editor
-                .session
-                .course
-                .strings
-                .get("legacyKey")
-                .map(String::as_str),
-            Some("Old")
-        );
-        let non_empty_drafts: std::collections::BTreeMap<String, String> = h
-            .editor
-            .ui
-            .course_settings
-            .label_drafts
-            .iter()
-            .filter(|(_, v)| !v.is_empty())
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
-        assert_eq!(non_empty_drafts, h.editor.session.course.strings);
-
-        // With only an unknown key left, Reset All is disabled and clicking it is a no-op.
-        let rev_after = h.editor.session.revision;
-        let reset_all = h.find_text("Reset All").expect("Reset All button");
-        h.click_at(reset_all);
-        h.idle_frame();
-        assert_eq!(h.editor.session.revision, rev_after);
-        assert_eq!(
-            h.editor
-                .session
-                .course
-                .strings
-                .get("legacyKey")
-                .map(String::as_str),
-            Some("Old")
-        );
-    }
-
-    #[test]
-    fn m43_s2_committing_default_or_whitespace_clears_draft_without_noop_commit() {
-        let course = Course::from_json(include_str!("../../../examples/hello-course/course.json"))
-            .expect("hello course");
-        let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
-        h.editor.ui.show_course_settings_window = true;
-        h.editor.ui.course_settings.tab = CourseSettingsTab::Labels;
-        h.editor.ui.course_settings.label_search = "nextSlide".to_owned();
-        h.idle_frame();
-        h.idle_frame();
-
-        let rev_before = h.editor.session.revision;
-        let row_key = h.find_text_last("nextSlide").expect("nextSlide row key");
-        let input_pos = h
-            .last_widgets
-            .iter()
-            .find(|w| {
-                w.role == egui::accesskit::Role::TextInput
-                    && w.bounds.center().x > row_key.x
-                    && (w.bounds.center().y - row_key.y).abs() < 24.0
-            })
-            .expect("nextSlide TextInput")
-            .bounds
-            .center();
-        h.type_field_then_enter(input_pos, "Next slide");
-        h.idle_frame();
-
-        assert!(
-            h.editor
-                .ui
-                .course_settings
-                .label_drafts
-                .get("nextSlide")
-                .is_none_or(String::is_empty),
-            "entering the English default should clear the draft, got {:?}",
-            h.editor.ui.course_settings.label_drafts.get("nextSlide")
-        );
-        assert!(h.editor.session.course.strings.is_empty());
-        assert_eq!(h.editor.session.revision, rev_before);
-
-        // Same for whitespace-only input.
-        h.type_field_then_enter(input_pos, "   ");
-        h.idle_frame();
-
-        assert!(
-            h.editor
-                .ui
-                .course_settings
-                .label_drafts
-                .get("nextSlide")
-                .is_none_or(String::is_empty),
-            "entering whitespace should clear the draft, got {:?}",
-            h.editor.ui.course_settings.label_drafts.get("nextSlide")
-        );
-        assert!(h.editor.session.course.strings.is_empty());
-        assert_eq!(h.editor.session.revision, rev_before);
-
-        // Verify input_pos genuinely edits the TextEdit: entering a custom override commits
-        // it, and entering the English default afterwards removes it and clears the draft.
-        h.type_field_then_enter(input_pos, "Continue");
-        h.idle_frame();
-        assert_eq!(
-            h.editor
-                .session
-                .course
-                .strings
-                .get("nextSlide")
-                .map(String::as_str),
-            Some("Continue")
-        );
-        assert_eq!(h.editor.session.revision, rev_before + 1);
-
-        h.set_field(input_pos, "Next slide");
-        h.idle_frame();
-        assert!(h.editor.session.course.strings.is_empty());
-        assert!(
-            h.editor
-                .ui
-                .course_settings
-                .label_drafts
-                .get("nextSlide")
-                .is_none_or(String::is_empty)
-        );
-        assert_eq!(h.editor.session.revision, rev_before + 2);
     }
 
     #[test]

@@ -1184,10 +1184,8 @@ fn m93_t2_adding_preset_and_custom_state_while_editing_switches_to_it() {
         Some("normal")
     );
 
-    // Click preset "+ Hover" chip while editing Normal.
-    let hover_chip = h.find_text("+ Hover").expect("+ Hover chip");
-    h.click_at(hover_chip);
-    h.idle_frame();
+    // Add Hover from the add menu while editing Normal.
+    h.add_state_from_menu("Hover");
     assert!(
         h.editor
             .session
@@ -1207,10 +1205,8 @@ fn m93_t2_adding_preset_and_custom_state_while_editing_switches_to_it() {
         "adding preset state while editing must switch editing to it"
     );
 
-    // Click "+ New state" while editing "hover", enter "active", click Add.
-    let new_chip = h.find_text("+ New state").expect("+ New state button");
-    h.click_at(new_chip);
-    h.idle_frame();
+    // Choose New state… while editing "hover", enter "active", click Add.
+    h.add_state_from_menu("New state…");
 
     let input_rect = h
         .editor
@@ -1778,71 +1774,29 @@ fn m93_t3_single_edit_done_button_at_header_start_toggles_in_place() {
     );
 }
 
-fn assert_header_chips_and_card(
+fn assert_add_tile_and_card(
     h: &mut TestHarness,
     ctx_desc: &str,
-    docked: bool,
     container: egui::Rect,
-    toggle_rect: egui::Rect,
     header_rects: &mut Vec<(String, egui::Rect)>,
 ) {
     let win = h.screen_rect;
-    let mut chip_rects = Vec::new();
-    for chip_label in [
-        "+ Hover",
-        "+ Down",
-        "+ Selected",
-        "+ Visited",
-        "+ Disabled",
-        "+ New state",
-    ] {
-        let (pos, clip) = h
-            .find_texts_clipped(chip_label)
-            .into_iter()
-            .find(|(pos, _)| container.contains(*pos))
-            .unwrap_or_else(|| panic!("{ctx_desc}: missing chip '{chip_label}'"));
-        assert!(
-            win.contains(pos) && clip.contains(pos) && container.contains(pos),
-            "{ctx_desc}: '{chip_label}' at {pos:?} must be visible inside clip {clip:?}, container {container:?}, window {win:?}"
-        );
-        let chip_rect = h
-            .last_widgets
-            .iter()
-            .find(|n| {
-                n.role == egui::accesskit::Role::Button
-                    && n.label.as_deref() == Some(chip_label)
-                    && n.bounds.contains(pos)
-            })
-            .map(|n| n.bounds)
-            .unwrap_or_else(|| panic!("{ctx_desc}: missing Button widget node for '{chip_label}'"));
-        assert!(
-            container.contains_rect(chip_rect)
-                && win.contains_rect(chip_rect)
-                && clip.contains_rect(chip_rect.shrink(1.0)),
-            "{ctx_desc}: chip '{chip_label}' rect {chip_rect:?} must fit inside clip {clip:?}, container {container:?}, window {win:?}"
-        );
-        chip_rects.push(chip_rect);
-        header_rects.push((chip_label.to_owned(), chip_rect));
-    }
-
-    let first_chip_y = chip_rects[0].center().y;
-    for rect in &chip_rects[1..] {
-        assert!(
-            (rect.center().y - first_chip_y).abs() < 4.0,
-            "{ctx_desc}: chips should sit on a single row (first y={first_chip_y:.1}, got {rect:?})"
-        );
-    }
-    if docked {
-        assert!(
-            (first_chip_y - toggle_rect.center().y).abs() > 16.0,
-            "{ctx_desc}: docked layout should use the narrow two-row header"
-        );
-    } else {
-        assert!(
-            (first_chip_y - toggle_rect.center().y).abs() < 4.0,
-            "{ctx_desc}: wide fixed layout should keep chips on the single header row"
-        );
-    }
+    // The one way to add a state is the tile beside the cards, whole and in view.
+    let tile = h
+        .last_widgets
+        .iter()
+        .find(|n| {
+            n.role == egui::accesskit::Role::Button
+                && n.label.as_deref() == Some("Add state")
+                && container.contains(n.bounds.center())
+        })
+        .map(|n| n.bounds)
+        .unwrap_or_else(|| panic!("{ctx_desc}: missing the add tile"));
+    assert!(
+        container.contains_rect(tile) && win.contains_rect(tile),
+        "{ctx_desc}: tile {tile:?} must fit inside {container:?} and window {win:?}"
+    );
+    header_rects.push(("Add state".to_owned(), tile));
 
     for i in 0..header_rects.len() {
         for j in (i + 1)..header_rects.len() {
@@ -1943,12 +1897,12 @@ fn assert_states_header_reachable(
     header_rects.push(("Initial".to_owned(), initial_label_rect));
 
     let (combo_text_pos, combo_clip) = h
-        .find_texts_clipped("normal")
+        .find_texts_clipped("Normal")
         .into_iter()
         .find(|(pos, _)| {
             container.contains(*pos) && pos.y >= toggle_rect.min.y && pos.y <= toggle_rect.max.y
         })
-        .unwrap_or_else(|| panic!("{ctx_desc}: missing Initial combo text 'normal' on header row"));
+        .unwrap_or_else(|| panic!("{ctx_desc}: missing Initial combo text 'Normal' on header row"));
     assert!(
         win.contains(combo_text_pos)
             && combo_clip.contains(combo_text_pos)
@@ -1976,6 +1930,9 @@ fn assert_states_header_reachable(
     header_rects.push(("Initial combo".to_owned(), combo_rect));
 
     if docked {
+        // The one fold button stands in the tab strip, just above the panel's body.
+        let container =
+            &egui::Rect::from_min_max(container.min - egui::vec2(0.0, 32.0), container.max);
         let collapse_rect = h
             .last_widgets
             .iter()
@@ -1997,14 +1954,7 @@ fn assert_states_header_reachable(
         header_rects.push(("Collapse bottom panel".to_owned(), collapse_rect));
     }
 
-    assert_header_chips_and_card(
-        h,
-        &ctx_desc,
-        docked,
-        container,
-        toggle_rect,
-        &mut header_rects,
-    );
+    assert_add_tile_and_card(h, &ctx_desc, container, &mut header_rects);
 }
 
 #[test]
@@ -2084,6 +2034,7 @@ fn m93_t3_states_header_reachable_at_three_window_sizes() {
     h.editor
         .set_layout_prefs(&crate::dock::LayoutPrefs::default());
     crate::dock::reveal(&mut h.editor, crate::dock::Panel::States);
+    h.narrow_bottom_panel(480.0);
     h.editor.selection.set_many(["btn1".to_owned()]);
     h.idle_frame();
     h.idle_frame();
@@ -2099,27 +2050,26 @@ fn m93_t3_states_header_reachable_at_three_window_sizes() {
         .states
         .edit_toggle_rect
         .expect("edit_toggle_rect for hidden initial_state");
-    let (badge_pos, badge_clip) = h
-        .find_texts_clipped("Starts hidden")
-        .into_iter()
-        .find(|(pos, _)| container.contains(*pos))
-        .expect("Starts hidden badge inside docked States panel");
     assert!(
-        badge_clip.contains(badge_pos) && badge_pos.y > toggle_rect.max.y,
-        "Starts hidden badge ({badge_pos:?}) should be visible below Row 1 ({toggle_rect:?}) in narrow docked mode"
+        !h.find_texts_clipped("Starts hidden")
+            .iter()
+            .any(|(pos, _)| container.contains(*pos)),
+        "a narrow panel leaves the badge out: the Initial combo shows Hidden"
     );
+    // In the tab strip, just above the panel's body.
+    let strip = egui::Rect::from_min_max(container.min - egui::vec2(0.0, 32.0), container.max);
     let collapse_rect = h
         .last_widgets
         .iter()
         .find(|n| {
             n.role == egui::accesskit::Role::Button
                 && n.label.as_deref() == Some("Collapse bottom panel")
-                && container.contains_rect(n.bounds)
+                && strip.contains_rect(n.bounds)
         })
         .map(|n| n.bounds)
         .expect("collapse button with hidden initial_state");
     let combo_rect = h
-        .find_texts_clipped("hidden")
+        .find_texts_clipped("Hidden")
         .into_iter()
         .find(|(pos, _)| {
             container.contains(*pos) && pos.y >= toggle_rect.min.y && pos.y <= toggle_rect.max.y

@@ -281,9 +281,9 @@ fn master_view_shows_the_timeline_states_and_triggers_panels_but_no_layers() {
 }
 
 #[test]
-fn the_properties_panel_holds_the_four_tabs_in_one_group() {
+fn the_properties_panel_holds_the_three_tabs_in_one_group() {
     let mut h = docked();
-    // One panel, not four: the four tabs are drawn inside it (its own group is checked in
+    // One panel, not three: the three tabs are drawn inside it (its own group is checked in
     // `m101_properties_tests`).
     assert!(
         Panel::ALL
@@ -294,7 +294,7 @@ fn the_properties_panel_holds_the_four_tabs_in_one_group() {
     );
     assert!(h.editor.ui.dock.rect(Panel::Properties).is_some(), "drawn");
     let rect = h.editor.ui.dock.rect(Panel::Properties).expect("drawn");
-    for tab in ["Object", "Animations", "Slide", "Course"] {
+    for tab in ["Object", "Animations", "Slide"] {
         assert!(h.find_text_in(tab, rect).is_some(), "{tab} tab drawn");
     }
 }
@@ -338,7 +338,10 @@ fn properties_moved_beside_the_slides_still_draws_its_tabs() {
         .min
         .x;
     assert!(rect.max.x <= slides_x + 1.0, "at the left: {rect:?}");
-    assert!(h.find_text_in("Course", rect).is_some(), "tab row drawn");
+    assert!(
+        h.find_text_in("Animations", rect).is_some(),
+        "tab row drawn"
+    );
 }
 
 fn space_press() -> egui::Event {
@@ -426,6 +429,19 @@ fn widget_center_in(h: &TestHarness, label: &str, rect: egui::Rect) -> Option<eg
         .map(|w| w.bounds.center())
 }
 
+/// The one button that folds the bottom panel, in the tab strip over the body `rect`.
+fn fold_button(h: &TestHarness, rect: egui::Rect) -> Option<egui::Pos2> {
+    let strip = egui::Rect::from_min_max(
+        egui::pos2(rect.min.x, rect.min.y - 32.0),
+        egui::pos2(rect.max.x, rect.min.y),
+    );
+    assert!(
+        widget_center_in(h, "Collapse bottom panel", rect).is_none(),
+        "no second button in the panel"
+    );
+    widget_center_in(h, "Collapse bottom panel", strip)
+}
+
 #[test]
 fn m90_t6_collapse_and_expand_bottom_and_side_panels_docked() {
     let mut h = docked();
@@ -443,8 +459,8 @@ fn m90_t6_collapse_and_expand_bottom_and_side_panels_docked() {
         .dock
         .rect(Panel::Timeline)
         .expect("timeline drawn before collapse");
-    let collapse_bottom = widget_center_in(&h, "Collapse bottom panel", timeline_rect)
-        .expect("Collapse bottom panel button in Timeline");
+    let collapse_bottom =
+        fold_button(&h, timeline_rect).expect("Collapse bottom panel button in Timeline");
     h.click_at(collapse_bottom);
     h.idle_frame();
 
@@ -622,8 +638,8 @@ fn m90_t6_collapse_button_in_other_docked_bottom_tabs_and_empty_course() {
         .dock
         .rect(Panel::States)
         .expect("States panel active");
-    let collapse_btn = widget_center_in(&h, "Collapse bottom panel", states_rect)
-        .expect("Collapse bottom panel button in States tab");
+    let collapse_btn =
+        fold_button(&h, states_rect).expect("Collapse bottom panel button in States tab");
     h.click_at(collapse_btn);
     h.idle_frame();
     assert!(h.editor.ui.dock.collapsed.bottom);
@@ -640,8 +656,8 @@ fn m90_t6_collapse_button_in_other_docked_bottom_tabs_and_empty_course() {
         .dock
         .rect(Panel::Notes)
         .expect("Notes panel active");
-    let notes_collapse = widget_center_in(&h, "Collapse bottom panel", notes_rect)
-        .expect("Collapse bottom panel button in Notes tab");
+    let notes_collapse =
+        fold_button(&h, notes_rect).expect("Collapse bottom panel button in Notes tab");
     h.click_at(notes_collapse);
     h.idle_frame();
     assert!(h.editor.ui.dock.collapsed.bottom);
@@ -661,8 +677,8 @@ fn m90_t6_collapse_button_in_other_docked_bottom_tabs_and_empty_course() {
         .dock
         .rect(Panel::Timeline)
         .expect("Timeline drawn on empty course");
-    let empty_collapse = widget_center_in(&h_empty, "Collapse bottom panel", tl_rect)
-        .expect("Collapse bottom panel button on empty course");
+    let empty_collapse =
+        fold_button(&h_empty, tl_rect).expect("Collapse bottom panel button on empty course");
     h_empty.click_at(empty_collapse);
     h_empty.idle_frame();
     assert!(h_empty.editor.ui.dock.collapsed.bottom);

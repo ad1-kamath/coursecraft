@@ -6,7 +6,8 @@
 //! edit. Otherwise a new text box holding the text is created at the slide centre and
 //! selected, in one undo step.
 
-use crate::dialog::Dialog;
+use crate::dialog::{Action, Actions, Category, Dialog, Form, section};
+use coursecraft_render::Icon;
 
 use coursecraft_course::{Course, ValueKind};
 use egui::{Id, Rect, RichText, Vec2};
@@ -89,7 +90,7 @@ pub const SYMBOL_GROUPS: &[SymbolGroup] = &[
         ],
     },
     SymbolGroup {
-        label: "Shapes and check marks",
+        label: "Shapes and ticks",
         symbols: &[
             ('✓', "Check mark"),
             ('✕', "Cross mark"),
@@ -436,106 +437,104 @@ pub fn show_symbol_window(editor: &mut crate::Editor, ctx: &egui::Context) {
         .id(Id::unique("insert_symbol_window"))
         .pinned_top()
         .open(&mut open)
-        .width(420.0)
+        .width(crate::dialog::DIALOG_LARGE)
+        .height(crate::dialog::DIALOG_LARGE_HEIGHT)
         .show_with_footer(ctx, |dialog| {
             let state = &mut editor.ui.insert_text;
-            dialog.body(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    for (index, group) in SYMBOL_GROUPS.iter().enumerate() {
-                        ui.selectable_value(&mut state.symbol_group, index, tl!(group.label));
-                    }
-                    if for_bullet {
-                        for (offset, font) in coursecraft_course::symbols::SymbolFont::ALL
-                            .iter()
-                            .enumerate()
-                        {
-                            ui.selectable_value(
-                                &mut state.symbol_group,
-                                SYMBOL_GROUPS.len() + offset,
-                                font.name(),
-                            );
-                        }
-                        ui.selectable_value(
-                            &mut state.symbol_group,
-                            SYMBOL_GROUPS.len()
-                                + coursecraft_course::symbols::SymbolFont::ALL.len(),
-                            tl!("Unicode symbols"),
-                        );
-                    }
-                });
-                ui.add(
-                    egui::TextEdit::singleline(&mut state.symbol_query)
-                        .id_salt("insert_symbol_search")
-                        .hint_text(tl!("Search by name"))
-                        .desired_width(ui.available_width()),
-                );
-                if !state.recent.is_empty() {
-                    ui.add_space(coursecraft_render::SPACE_SM);
-                    ui.label(RichText::new(tl!("Recently used")).small().weak());
-                    let recent = state.recent.clone();
-                    symbol_grid(ui, &recent, &mut state.symbol_selected, &mut insert);
-                    ui.add_space(coursecraft_render::SPACE_SM);
-                    ui.separator();
-                }
-                if for_bullet && state.symbol_group >= SYMBOL_GROUPS.len() {
-                    let (chars, font) =
-                        bullet_tab_chars(state.symbol_group.saturating_sub(SYMBOL_GROUPS.len()));
-                    if let Some(font) = font {
-                        ui.horizontal(|ui| {
-                            ui.label(tl!("Character code (hex)"));
-                            let resp = ui.add(
-                                egui::TextEdit::singleline(&mut state.symbol_code)
-                                    .desired_width(60.0),
-                            );
-                            if resp.changed()
-                                && let Ok(code) = u8::from_str_radix(state.symbol_code.trim(), 16)
-                                && let Some(c) =
-                                    coursecraft_course::symbols::symbol_font_to_unicode(font, code)
-                            {
-                                state.symbol_selected = Some(c);
-                            }
-                        });
-                    }
-                    symbol_grid(ui, &chars, &mut state.symbol_selected, &mut insert);
-                    return;
-                }
-                let shown = matching_symbols(&state.symbol_query, state.symbol_group);
-                if shown.is_empty() {
-                    ui.label(tl!("No symbol matches the search."));
-                } else {
-                    let chars: Vec<char> = shown.iter().map(|&(c, _)| c).collect();
-                    symbol_grid(ui, &chars, &mut state.symbol_selected, &mut insert);
-                }
-                if let Some(selected) = state.symbol_selected
-                    && let Some(&(_, name)) = SYMBOL_GROUPS
-                        .iter()
-                        .flat_map(|g| g.symbols.iter())
-                        .find(|&&(c, _)| c == selected)
-                {
-                    ui.add_space(coursecraft_render::SPACE_SM);
-                    ui.label(format!("{selected}  {}", tl!(name)));
-                }
-            });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    let selected = editor.ui.insert_text.symbol_selected;
-                    let insert_button = ui.add_enabled(
-                        selected.is_some() && can_insert,
-                        egui::Button::new(if for_bullet {
-                            tl!("Use as bullet")
-                        } else {
-                            tl!("Insert")
-                        }),
+            let mut categories: Vec<Category<'_, usize>> = SYMBOL_GROUPS
+                .iter()
+                .enumerate()
+                .map(|(index, group)| {
+                    Category::new(index, group_icon(group.label), tl!(group.label))
+                })
+                .collect();
+            if for_bullet {
+                let fonts = coursecraft_course::symbols::SymbolFont::ALL;
+                categories.extend(fonts.iter().enumerate().map(|(offset, font)| {
+                    Category::new(SYMBOL_GROUPS.len() + offset, Icon::TextAa, font.name())
+                }));
+                categories.push(Category::new(
+                    SYMBOL_GROUPS.len() + fonts.len(),
+                    Icon::TextAa,
+                    tl!("Unicode symbols"),
+                ));
+            }
+            let mut group = state.symbol_group;
+            dialog.categories(&mut group, &categories, |dialog, group| {
+                dialog.body(|ui| {
+                    state.symbol_group = group;
+                    ui.add(
+                        egui::TextEdit::singleline(&mut state.symbol_query)
+                            .id_salt("insert_symbol_search")
+                            .hint_text(tl!("Search by name"))
+                            .desired_width(ui.available_width()),
                     );
-                    let insert_button = insert_button.on_disabled_hover_text(insert_reason);
-                    if insert_button.clicked() {
-                        insert = insert.or(selected);
+                    if !state.recent.is_empty() {
+                        section(ui, tl!("Recently used"));
+                        let recent = state.recent.clone();
+                        symbol_grid(ui, &recent, &mut state.symbol_selected, &mut insert);
+                        section(ui, tl!("Symbols"));
                     }
-                    if ui.button(tl!("Close")).clicked() {
-                        close = true;
+                    if for_bullet && state.symbol_group >= SYMBOL_GROUPS.len() {
+                        let (chars, font) = bullet_tab_chars(
+                            state.symbol_group.saturating_sub(SYMBOL_GROUPS.len()),
+                        );
+                        if let Some(font) = font {
+                            let form = Form::new(ui, &[tl!("Character code (hex)")]);
+                            form.row(ui, tl!("Character code (hex)"), |ui, _| {
+                                let resp = ui.add(
+                                    egui::TextEdit::singleline(&mut state.symbol_code)
+                                        .desired_width(60.0),
+                                );
+                                if resp.changed()
+                                    && let Ok(code) =
+                                        u8::from_str_radix(state.symbol_code.trim(), 16)
+                                    && let Some(c) =
+                                        coursecraft_course::symbols::symbol_font_to_unicode(
+                                            font, code,
+                                        )
+                                {
+                                    state.symbol_selected = Some(c);
+                                }
+                            });
+                        }
+                        symbol_grid(ui, &chars, &mut state.symbol_selected, &mut insert);
+                        return;
                     }
-                });
+                    let shown = matching_symbols(&state.symbol_query, state.symbol_group);
+                    if shown.is_empty() {
+                        ui.label(tl!("No symbol matches the search."));
+                    } else {
+                        let chars: Vec<char> = shown.iter().map(|&(c, _)| c).collect();
+                        symbol_grid(ui, &chars, &mut state.symbol_selected, &mut insert);
+                    }
+                    if let Some(selected) = state.symbol_selected
+                        && let Some(&(_, name)) = SYMBOL_GROUPS
+                            .iter()
+                            .flat_map(|g| g.symbols.iter())
+                            .find(|&&(c, _)| c == selected)
+                    {
+                        ui.add_space(coursecraft_render::SPACE_SM);
+                        ui.label(format!("{selected}  {}", tl!(name)));
+                    }
+                })
             });
+            let selected = editor.ui.insert_text.symbol_selected;
+            let label = if for_bullet {
+                tl!("Use as bullet")
+            } else {
+                tl!("Insert")
+            };
+            let actions = Actions::new().cancel(tl!("Close")).primary_enabled(
+                label,
+                selected.is_some() && can_insert,
+                insert_reason,
+            );
+            match dialog.actions(actions) {
+                Some(Action::Primary) => insert = insert.or(selected),
+                Some(_) => close = true,
+                None => {}
+            }
         });
     editor.ui.insert_text.symbol_rect = response.map(|r| r.response.rect);
     if let Some(c) = insert
@@ -556,6 +555,15 @@ pub fn show_symbol_window(editor: &mut crate::Editor, ctx: &egui::Context) {
         editor.ui.insert_text.symbol_group = 0;
         editor.ui.insert_text.symbol_open = false;
         editor.ui.insert_text.symbol_rect = None;
+    }
+}
+
+fn group_icon(label: &str) -> Icon {
+    match label {
+        "Arrows" => Icon::ArrowRight,
+        "Shapes and ticks" => Icon::Shapes,
+        "Maths" => Icon::Plus,
+        _ => Icon::TextT,
     }
 }
 
@@ -605,7 +613,7 @@ pub fn show_reference_window(editor: &mut crate::Editor, ctx: &egui::Context) {
     let response = Dialog::new(tl!("Reference"))
         .id(Id::unique("insert_reference_window"))
         .open(&mut open)
-        .width(380.0)
+        .width(crate::dialog::DIALOG_MEDIUM)
         .show_with_footer(ctx, |dialog| {
             dialog.body(|ui| {
                 let state = &mut editor.ui.insert_text;
@@ -668,24 +676,20 @@ pub fn show_reference_window(editor: &mut crate::Editor, ctx: &egui::Context) {
                     ui.label(tl!("No variable matches the filter."));
                 }
             });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    let selected = editor.ui.insert_text.reference_selected.clone();
-                    let valid = selected
-                        .as_deref()
-                        .is_some_and(|name| entries.iter().any(|e| e.name == name));
-                    if ui
-                        .add_enabled(valid && can_insert, egui::Button::new(tl!("Insert")))
-                        .on_disabled_hover_text(insert_reason)
-                        .clicked()
-                    {
-                        insert = insert.take().or(selected);
-                    }
-                    if ui.button(tl!("Close")).clicked() {
-                        close = true;
-                    }
-                });
-            });
+            let selected = editor.ui.insert_text.reference_selected.clone();
+            let valid = selected
+                .as_deref()
+                .is_some_and(|name| entries.iter().any(|e| e.name == name));
+            let actions = Actions::new().cancel(tl!("Close")).primary_enabled(
+                tl!("Insert"),
+                valid && can_insert,
+                insert_reason,
+            );
+            match dialog.actions(actions) {
+                Some(Action::Primary) => insert = insert.take().or(selected),
+                Some(_) => close = true,
+                None => {}
+            }
         });
     editor.ui.insert_text.reference_rect = response.map(|r| r.response.rect);
     if let Some(name) = insert

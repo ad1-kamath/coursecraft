@@ -76,14 +76,10 @@ fn m96_t2_one_click_chips_remain_for_objects_without_states() {
     h.editor.ui.bottom_tab = crate::BottomTab::States;
     h.idle_frame();
 
-    // Clicking disabled chips (+ Hover, + Down, + Visited, + Disabled) does nothing.
-    for chip in ["+ Hover", "+ Down", "+ Visited", "+ Disabled"] {
-        let pos = h
-            .find_text(chip)
-            .unwrap_or_else(|| panic!("missing chip {chip}"));
-        h.click_at(pos);
-        h.idle_frame();
-    }
+    // The add menu leaves out the states the button already has.
+    h.open_add_state_menu();
+    let offered: Vec<String> = h.menu_entries().into_iter().map(|(l, _)| l).collect();
+    assert_eq!(offered, ["Selected", "New state…"]);
     assert_eq!(
         h.editor
             .session
@@ -98,8 +94,7 @@ fn m96_t2_one_click_chips_remain_for_objects_without_states() {
         4
     );
 
-    // Clicking + Selected works because Selected is not added yet.
-    let sel_pos = h.find_text("+ Selected").expect("+ Selected chip");
+    let sel_pos = h.menu_entry("Selected").expect("Selected entry");
     h.click_at(sel_pos);
     h.idle_frame();
     let btn_states = &h
@@ -115,7 +110,7 @@ fn m96_t2_one_click_chips_remain_for_objects_without_states() {
     assert_eq!(btn_states.len(), 5);
     assert!(btn_states.iter().any(|s| s.name == "selected"));
 
-    // Add a shape without states and verify all 5 chips are enabled for it.
+    // Add a shape without states and verify the menu offers all 5 for it.
     h.editor.run(
         "object.add",
         serde_json::json!({
@@ -128,18 +123,14 @@ fn m96_t2_one_click_chips_remain_for_objects_without_states() {
     h.editor.selection.set_many(["shp1"]);
     h.idle_frame();
 
-    for (expected_len, chip) in [
-        (1, "+ Hover"),
-        (2, "+ Down"),
-        (3, "+ Selected"),
-        (4, "+ Visited"),
-        (5, "+ Disabled"),
+    for (expected_len, entry) in [
+        (1, "Hover"),
+        (2, "Down"),
+        (3, "Selected"),
+        (4, "Visited"),
+        (5, "Disabled"),
     ] {
-        let pos = h
-            .find_text(chip)
-            .unwrap_or_else(|| panic!("missing chip {chip}"));
-        h.click_at(pos);
-        h.idle_frame();
+        h.add_state_from_menu(entry);
         let shp_states = &h
             .editor
             .session

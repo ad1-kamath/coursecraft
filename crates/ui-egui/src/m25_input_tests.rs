@@ -308,11 +308,11 @@ fn edit_trigger_form_closes_when_slide_changes_underneath() {
 }
 
 // ---------------------------------------------------------------------------
-// 3.11: Active drag continues and releases over HUD / ruler / guide
+// 3.11: Active drag continues and releases outside the canvas / over ruler / guide
 // ---------------------------------------------------------------------------
 
 #[test]
-fn drag_continues_and_releases_when_pointer_moves_over_zoom_hud() {
+fn drag_continues_and_releases_when_pointer_leaves_the_canvas() {
     let mut h = TestHarness::new(hello());
     h.editor.ui.snap_to_guides = false;
     h.editor.selection.slide = "s-intro".into();
@@ -335,13 +335,13 @@ fn drag_continues_and_releases_when_pointer_moves_over_zoom_hud() {
             orig_frame.y + orig_frame.h * 0.5,
         ),
     );
-    let release_in_hud = h.find_text("Fit").expect("zoom HUD Fit button");
+    let release_outside = h.find_text("Fit").expect("the status bar's zoom value");
 
-    drag(&mut h, start_pos, release_in_hud);
+    drag(&mut h, start_pos, release_outside);
 
     assert!(
         h.editor.ui.canvas_drag.is_none(),
-        "releasing over zoom HUD must end the active drag"
+        "releasing over the status bar must end the active drag"
     );
     let moved_frame = h
         .editor
@@ -353,7 +353,7 @@ fn drag_continues_and_releases_when_pointer_moves_over_zoom_hud() {
         .expect("btn-start");
     assert!(
         (moved_frame.x - orig_frame.x).abs() > 1.0 || (moved_frame.y - orig_frame.y).abs() > 1.0,
-        "releasing over zoom HUD must commit the drag at that position"
+        "releasing over the status bar must commit the drag at that position"
     );
 }
 

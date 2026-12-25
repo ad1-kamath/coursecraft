@@ -6,6 +6,9 @@ use coursecraft_engine::registry;
 use egui::{Button, Key, KeyboardShortcut, MenuBar, Modifiers, Ui};
 use serde_json::Value as Json;
 
+mod object_menu;
+pub(crate) use object_menu::{show_object_menu_after_timing, show_object_row_menu};
+
 /// Check if the proportional font has the given glyph.
 #[must_use]
 pub fn font_has_glyph(ctx: &egui::Context, c: char) -> bool {
@@ -540,10 +543,7 @@ pub fn adapter(editor: &Editor, id: &str) -> Option<Json> {
         }
         "question.insert" => {
             let slide_id = &editor.selection.slide;
-            let slide = editor.session.course.slide(slide_id)?;
-            if slide.question.is_some() {
-                return None;
-            }
+            editor.session.course.slide(slide_id)?;
             Some(serde_json::json!({
                 "slide": slide_id,
                 "kind": "multiple_choice",
@@ -658,7 +658,7 @@ pub fn adapter_reason(editor: &Editor, id: &str) -> &'static str {
                 "Layer not found"
             }
         }
-        "question.insert" => "This slide already has a question",
+        "question.insert" => "Slide not found",
         "question.delete" => "This slide has no question",
         "scene.delete" => {
             if editor.selection.slide.is_empty() {
@@ -1135,6 +1135,7 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
             }
             ui.separator();
             ui.menu_button("Theme", |ui| {
+                coursecraft_render::outline_toggles(ui.visuals_mut());
                 let current = editor.theme_pref;
                 for (pref, label) in [
                     (coursecraft_render::ThemePref::Dark, "Dark"),
@@ -1282,6 +1283,12 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
         if cmd == "scene.add" {
             // A new scene from the menu starts with a slide, like the toolbar.
             crate::toolbar::add_new_scene(editor);
+        } else if cmd == "question.insert" {
+            // A question gets a slide of its own, like the ribbon.
+            crate::toolbar::insert_question(
+                editor,
+                coursecraft_course::QuestionKind::MultipleChoice,
+            );
         } else {
             editor.run(cmd, params);
         }
@@ -1660,6 +1667,7 @@ pub(crate) fn arrange_menu_items(
     action_to_run: &mut Option<(&'static str, serde_json::Value)>,
     requests: &mut Vec<EditorRequest>,
 ) {
+    crate::ribbon::widgets::menu_heading(ui, tl!("Order and group"));
     render_category_menu_items(editor, ui, "Arrange", action_to_run, requests);
 }
 
@@ -1753,338 +1761,6 @@ fn render_reorder_menu_item(editor: &mut Editor, ui: &mut Ui) {
     }
 }
 
-/// Stacking and edit items for an object row's context menu.
-///
-/// The canvas and the timeline row menu share this path so their items,
-/// shortcuts and disabled rules stay identical.
-pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
-    let has_selection = editor.selection.object.is_some();
-    let master_view = editor.ui.master_view;
-
-    let cut_enabled = has_selection && !master_view;
-    let cut_reason = if master_view {
-        "Not available in slide masters"
-    } else {
-        "Select an object first"
-    };
-    if menu_button(
-        ui,
-        "Cut",
-        Some(shortcut_for_action(ShortcutAction::Cut)),
-        cut_enabled,
-        Some(cut_reason),
-    )
-    .clicked()
-    {
-        crate::clipboard::cut(editor);
-        ui.close();
-    }
-
-    let copy_enabled = has_selection && !master_view;
-    let copy_reason = if master_view {
-        "Not available in slide masters"
-    } else {
-        "Select an object first"
-    };
-    if menu_button(
-        ui,
-        "Copy",
-        Some(shortcut_for_action(ShortcutAction::Copy)),
-        copy_enabled,
-        Some(copy_reason),
-    )
-    .clicked()
-    {
-        crate::clipboard::copy(editor);
-        ui.close();
-    }
-
-    let paste_enabled = paste_enabled(editor);
-    let paste_reason = if master_view {
-        "Not available in slide masters"
-    } else {
-        "Nothing copied yet"
-    };
-    if menu_button(
-        ui,
-        "Paste",
-        Some(shortcut_for_action(ShortcutAction::Paste)),
-        paste_enabled,
-        Some(paste_reason),
-    )
-    .clicked()
-    {
-        crate::clipboard::paste_private(editor);
-        ui.close();
-    }
-    render_paste_special_menu_item(editor, ui);
-
-    if menu_button(
-        ui,
-        "Duplicate",
-        shortcut_for_command("object.duplicate"),
-        has_selection,
-        Some("Select an object first"),
-    )
-    .clicked()
-    {
-        editor.duplicate_selection();
-        ui.close();
-    }
-
-    if menu_button(
-        ui,
-        "Delete",
-        shortcut_for_command("object.delete"),
-        has_selection,
-        Some("Select an object first"),
-    )
-    .clicked()
-    {
-        editor.delete_selection();
-        ui.close();
-    }
-
-    let path_selected = editor
-        .selection
-        .object
-        .as_ref()
-        .and_then(|id| {
-            editor
-                .session
-                .course
-                .slide(&editor.selection.slide)
-                .and_then(|slide| slide.object(id))
-        })
-        .is_some_and(|(object, _)| {
-            matches!(&object.kind, coursecraft_course::ObjectKind::Path { path }
-                if crate::canvas::path_points_editable(path))
-        });
-    if path_selected && ui.button("Edit points").clicked() {
-        if let Some(id) = editor.selection.object.clone() {
-            crate::canvas::start_path_edit(editor, &id);
-        }
-        ui.close();
-    }
-
-    let (all_shapes, any_locked, edit_text_target, is_single_shape) =
-        object_menu_selection_info(editor);
-    render_shape_and_text_menu_items(editor, ui, all_shapes, any_locked, edit_text_target);
-
-    let single_non_master = has_selection && !editor.selection.is_multi() && !master_view;
-    let edit_states = Button::new("Edit states…");
-    if ui
-        .add_enabled(single_non_master, edit_states)
-        .on_disabled_hover_text(if master_view {
-            "Master objects don't have states"
-        } else if editor.selection.is_multi() {
-            "Select a single object"
-        } else {
-            "Select an object first"
-        })
-        .clicked()
-    {
-        if let Some(state_name) = editor.ui.preview_state.clone().filter(|s| s != "normal")
-            && let Some(obj_id) = editor.selection.object.clone()
-        {
-            let slide_id = editor.selection.slide.clone();
-            editor.enter_edit_state(&slide_id, &obj_id, &state_name);
-        }
-        crate::dock::request_bottom_tab(editor, crate::BottomTab::States);
-        ui.close();
-    }
-    render_media_object_menu_items(editor, ui);
-    let mut save_scale: Option<f32> = None;
-    render_save_picture_submenu(
-        ui,
-        tl!("Save as Picture"),
-        has_selection,
-        Some(tl!("Select an object first")),
-        |scale| save_scale = Some(scale),
-    );
-    if let Some(scale) = save_scale {
-        save_objects_as_picture(editor, scale);
-    }
-    if is_single_shape {
-        render_default_shape_menu_items(editor, ui);
-    }
-    if menu_button(
-        ui,
-        tl!("Size and Position…"),
-        None,
-        has_selection,
-        Some(tl!("Select an object first")),
-    )
-    .clicked()
-    {
-        crate::panels::open_at(
-            editor,
-            crate::dock::Panel::Properties,
-            Some(crate::panels::Section::ObjectSize),
-        );
-        ui.close();
-    }
-    if menu_button(ui, tl!("Accessibility…"), None, true, None).clicked() {
-        crate::panels::open_at(
-            editor,
-            crate::dock::Panel::Properties,
-            Some(crate::panels::Section::ObjectA11y),
-        );
-        ui.close();
-    }
-
-    ui.separator();
-    let state_edit_locked = editor.is_editing_custom_state();
-    ui.add_enabled_ui(!state_edit_locked, |ui| {
-        render_group_ungroup_items(editor, ui, true);
-        ui.separator();
-        ui.menu_button("Order", |ui| {
-            render_reorder_menu_item(editor, ui);
-        });
-        ui.menu_button("Align", |ui| {
-            let mut action_to_run: Option<(&'static str, Json)> = None;
-            render_align_actions(editor, ui, &mut action_to_run);
-            ui.separator();
-            ui.checkbox(&mut editor.ui.align_to_slide, "Align to slide");
-            if let Some((cmd, params)) = action_to_run {
-                editor.run(cmd, params);
-            }
-        });
-        if crate::selection_group::applies(editor) {
-            ui.menu_button(tl!("Selection group"), |ui| {
-                crate::selection_group::menu(editor, ui);
-            });
-        }
-    })
-    .response
-    .on_disabled_hover_text(crate::STATE_LOCK_TOOLTIP);
-    ui.separator();
-
-    if menu_button(
-        ui,
-        "Select all",
-        Some(shortcut_for_action(ShortcutAction::SelectAll)),
-        true,
-        None,
-    )
-    .clicked()
-    {
-        editor.select_all_objects();
-        ui.close();
-    }
-}
-
-fn object_menu_selection_info(editor: &Editor) -> (bool, bool, Option<(String, bool)>, bool) {
-    let selected_ids = editor.selection.ids();
-    let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
-        return (false, false, None, false);
-    };
-    let mut all_shapes = !selected_ids.is_empty();
-    let mut any_locked = false;
-    for id in &selected_ids {
-        let Some((obj, _)) = slide.object(id) else {
-            all_shapes = false;
-            continue;
-        };
-        if obj.locked {
-            any_locked = true;
-        }
-        if !matches!(obj.kind, coursecraft_course::ObjectKind::Shape { .. }) {
-            all_shapes = false;
-        }
-    }
-    let single_obj = (selected_ids.len() == 1)
-        .then(|| slide.object(&selected_ids[0]).map(|(o, _)| o))
-        .flatten();
-    let edit_text_target = single_obj.and_then(|o| {
-        let allows = match &o.kind {
-            coursecraft_course::ObjectKind::Text { .. }
-            | coursecraft_course::ObjectKind::Button { .. } => true,
-            coursecraft_course::ObjectKind::Shape { shape, .. } => {
-                coursecraft_course::shape_allows_text(*shape)
-            }
-            _ => false,
-        };
-        allows.then(|| (o.id.clone(), o.locked))
-    });
-    let is_single_shape =
-        single_obj.is_some_and(|o| matches!(o.kind, coursecraft_course::ObjectKind::Shape { .. }));
-    (all_shapes, any_locked, edit_text_target, is_single_shape)
-}
-
-fn render_shape_and_text_menu_items(
-    editor: &mut Editor,
-    ui: &mut Ui,
-    all_shapes: bool,
-    any_locked: bool,
-    edit_text_target: Option<(String, bool)>,
-) {
-    if let Some((obj_id, obj_locked)) = edit_text_target
-        && menu_button(
-            ui,
-            tl!("Edit Text"),
-            None,
-            !obj_locked,
-            Some(tl!("Unlock the object first")),
-        )
-        .clicked()
-    {
-        crate::canvas::start_inline_edit(editor, &obj_id);
-        ui.close();
-    }
-
-    if all_shapes {
-        let change_enabled = !editor.is_editing_custom_state() && !any_locked;
-        let change_reason = if editor.is_editing_custom_state() {
-            crate::STATE_LOCK_TOOLTIP
-        } else {
-            tl!("Unlock the object first")
-        };
-        ui.add_enabled_ui(change_enabled, |ui| {
-            ui.menu_button(tl!("Change Shape"), |ui| {
-                crate::ribbon::contextual::change_shape_menu(editor, ui);
-            });
-        })
-        .response
-        .on_disabled_hover_text(change_reason);
-    }
-}
-
-fn render_default_shape_menu_items(editor: &mut Editor, ui: &mut Ui) {
-    let Some(obj_id) = editor.selection.object.clone() else {
-        return;
-    };
-    let slide_id = editor.selection.slide.clone();
-    ui.menu_button(tl!("Default shape"), |ui| {
-        if menu_button(ui, tl!("Set as Default Shape"), None, true, None).clicked() {
-            if editor
-                .run(
-                    "course.set_default_shape",
-                    serde_json::json!({ "slide": slide_id, "object": obj_id }),
-                )
-                .is_some()
-            {
-                editor.set_status(tl!("Saved as the default shape for new shapes."));
-            }
-            ui.close();
-        }
-        if editor.session.course.editor.default_shape.is_some()
-            && menu_button(ui, tl!("Reset Default Shape"), None, true, None).clicked()
-        {
-            if editor
-                .run(
-                    "course.set_default_shape",
-                    serde_json::json!({ "style": null }),
-                )
-                .is_some()
-            {
-                editor.set_status(tl!("Reset the default shape."));
-            }
-            ui.close();
-        }
-    });
-}
-
 fn render_paste_special_menu_item(editor: &mut Editor, ui: &mut Ui) {
     let has_paste_format = crate::clipboard::paste_formats(editor)
         .iter()
@@ -2098,167 +1774,6 @@ fn render_paste_special_menu_item(editor: &mut Editor, ui: &mut Ui) {
     if menu_button(ui, tl!("Paste Special…"), None, enabled, Some(reason)).clicked() {
         editor.open_paste_special();
         ui.close();
-    }
-}
-
-fn render_media_object_menu_items(editor: &mut Editor, ui: &mut Ui) {
-    if editor.selection.is_multi() {
-        let all_replaceable = editor
-            .session
-            .course
-            .slide(&editor.selection.slide)
-            .is_some_and(|slide| {
-                let ids = editor.selection.ids();
-                !ids.is_empty()
-                    && ids.iter().all(|id| {
-                        slide.object(id).is_some_and(|(obj, _)| {
-                            matches!(
-                                obj.kind,
-                                coursecraft_course::ObjectKind::Shape { .. }
-                                    | coursecraft_course::ObjectKind::Icon { .. }
-                                    | coursecraft_course::ObjectKind::Text { .. }
-                            )
-                        })
-                    })
-            });
-        if all_replaceable {
-            let reason = if editor.ui.master_view {
-                tl!("Not available in slide masters")
-            } else if editor.is_editing_custom_state() {
-                crate::STATE_LOCK_TOOLTIP
-            } else {
-                tl!("Select a single object")
-            };
-            menu_button(ui, tl!("Replace with Picture…"), None, false, Some(reason));
-        }
-        return;
-    }
-    let Some(obj_id) = editor.selection.object.clone() else {
-        return;
-    };
-    let Some((kind, states_len, obj_locked)) = editor
-        .session
-        .course
-        .slide(&editor.selection.slide)
-        .and_then(|slide| slide.object(&obj_id))
-        .map(|(obj, _)| (obj.kind.clone(), obj.states.len(), obj.locked))
-    else {
-        return;
-    };
-
-    if matches!(
-        kind,
-        coursecraft_course::ObjectKind::Shape { .. }
-            | coursecraft_course::ObjectKind::Icon { .. }
-            | coursecraft_course::ObjectKind::Text { .. }
-    ) {
-        let replace_enabled =
-            !editor.ui.master_view && !editor.is_editing_custom_state() && !obj_locked;
-        let replace_reason = if editor.ui.master_view {
-            tl!("Not available in slide masters")
-        } else if editor.is_editing_custom_state() {
-            crate::STATE_LOCK_TOOLTIP
-        } else {
-            tl!("Unlock the object first")
-        };
-        if menu_button(
-            ui,
-            tl!("Replace with Picture…"),
-            None,
-            replace_enabled,
-            Some(replace_reason),
-        )
-        .clicked()
-        {
-            editor.pending_image_pick =
-                Some(crate::PendingImagePick::ReplaceWithPicture(obj_id.clone()));
-            editor.request(EditorRequest::PickImage);
-            ui.close();
-        }
-    }
-
-    if let coursecraft_course::ObjectKind::Image { src, .. } = &kind {
-        let replace_enabled = !editor.ui.master_view && !editor.is_editing_custom_state();
-        let replace_reason = if editor.ui.master_view {
-            tl!("Not available in slide masters")
-        } else {
-            crate::STATE_LOCK_TOOLTIP
-        };
-        if menu_button(
-            ui,
-            tl!("Replace Picture…"),
-            None,
-            replace_enabled,
-            Some(replace_reason),
-        )
-        .clicked()
-        {
-            editor.pending_image_pick =
-                Some(crate::PendingImagePick::ReplaceObject(obj_id.clone()));
-            editor.request(EditorRequest::PickImage);
-            ui.close();
-        }
-        let add_states_enabled = states_len < coursecraft_course::MAX_STATES_PER_OBJECT;
-        let add_states_reason = craft_i18n::fmt(
-            tl!("This object already has the maximum of {n} states."),
-            &[("n", &coursecraft_course::MAX_STATES_PER_OBJECT.to_string())],
-        );
-        if menu_button(
-            ui,
-            tl!("Add states from pictures…"),
-            None,
-            add_states_enabled,
-            Some(add_states_reason.as_str()),
-        )
-        .clicked()
-        {
-            editor.request(EditorRequest::PickStatePictures {
-                slide: editor.selection.slide.clone(),
-                object: obj_id,
-            });
-            ui.close();
-        }
-
-        let export_enabled = !src.is_empty() && editor.media.contains(src);
-        if menu_button(
-            ui,
-            tl!("Export Picture…"),
-            None,
-            export_enabled,
-            Some(tl!("Media file is missing from the project")),
-        )
-        .clicked()
-        {
-            editor.request(EditorRequest::ExportMedia { src: src.clone() });
-            ui.close();
-        }
-    }
-
-    let media_src = match &kind {
-        coursecraft_course::ObjectKind::Image { src, .. }
-        | coursecraft_course::ObjectKind::Video { src, .. }
-        | coursecraft_course::ObjectKind::Audio { src, .. }
-        | coursecraft_course::ObjectKind::Lottie { src, .. }
-            if !src.is_empty() =>
-        {
-            Some(src.clone())
-        }
-        _ => None,
-    };
-    if let Some(src) = media_src {
-        let reveal_enabled = editor.media.contains(&src);
-        if menu_button(
-            ui,
-            tl!("Show in Media Library…"),
-            None,
-            reveal_enabled,
-            Some(tl!("Media file is missing from the project")),
-        )
-        .clicked()
-        {
-            crate::media_library::reveal(editor, &src);
-            ui.close();
-        }
     }
 }
 
@@ -2729,11 +2244,7 @@ fn render_open_window_menu_item(
             "course.find" => crate::find::open(editor),
             "course.import_outline" => editor.open_outline_dialog(),
             "edit.history" => editor.ui.show_history = true,
-            _ => crate::panels::open_at(
-                editor,
-                crate::dock::Panel::Properties,
-                Some(crate::panels::Section::CourseTheme),
-            ),
+            _ => crate::theme_dialog::open_theme_colours(editor),
         }
         ui.close();
     }
@@ -2812,13 +2323,13 @@ fn render_registry_menu_item(
 
     if cmd.id == "course.update" || cmd.id == "course.set_player" || cmd.id == "course.set_quiz" {
         if menu_button(ui, label, cmd.shortcut, true, None).clicked() {
-            editor.ui.course_settings.open_resources = false;
-            editor.ui.course_settings.tab = match cmd.id {
-                "course.set_player" => crate::course_settings::CourseSettingsTab::Player,
-                "course.set_quiz" => crate::course_settings::CourseSettingsTab::Quiz,
-                _ => crate::course_settings::CourseSettingsTab::General,
-            };
-            editor.ui.show_course_settings_window = true;
+            match cmd.id {
+                "course.set_player" => editor.open_player_window(),
+                "course.set_quiz" => {
+                    editor.open_course_info(crate::course_settings::CourseSettingsTab::Quiz)
+                }
+                _ => editor.open_course_info(crate::course_settings::CourseSettingsTab::General),
+            }
             ui.close();
         }
         return;
@@ -3012,7 +2523,7 @@ fn render_align_actions(
             action_to_run,
         );
     }
-    ui.separator();
+    crate::ribbon::widgets::menu_heading(ui, tl!("Distribute"));
     for (label, axis) in [
         ("Distribute horizontally", "horizontal"),
         ("Distribute vertically", "vertical"),
@@ -3026,7 +2537,7 @@ fn render_align_actions(
             action_to_run,
         );
     }
-    ui.separator();
+    crate::ribbon::widgets::menu_heading(ui, tl!("Same size"));
     for (label, dimension) in [("Match width", "width"), ("Match height", "height")] {
         arrange_menu_item(
             ui,
@@ -3062,7 +2573,7 @@ fn render_arrange_extras(
             ui.close();
         }
     }
-    ui.separator();
+    crate::ribbon::widgets::menu_heading(ui, tl!("Align"));
     render_align_actions(editor, ui, action_to_run);
     ui.separator();
     ui.checkbox(&mut editor.ui.align_to_slide, "Align to slide");
@@ -3081,12 +2592,8 @@ fn render_extra_category_items(
 
     if category == "Project" {
         ui.separator();
-        if ui.button("Theme…").clicked() {
-            crate::panels::open_at(
-                editor,
-                crate::dock::Panel::Properties,
-                Some(crate::panels::Section::CourseTheme),
-            );
+        if ui.button("Theme colours…").clicked() {
+            crate::theme_dialog::open_theme_colours(editor);
             ui.close();
         }
         if ui.button("AI settings…").clicked() {

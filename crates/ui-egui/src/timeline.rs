@@ -1,7 +1,7 @@
 //! Timeline bottom panel: time ruler, object timing bars, move/resize dragging, and owner duration.
 
 use crate::Editor;
-use crate::dialog::Dialog;
+use crate::dialog::{Action, Actions, Dialog, Form};
 use coursecraft_course::{Course, Cue, ObjectKind, Timing};
 use egui::{
     Align2, Color32, CornerRadius, CursorIcon, FontId, Id, Key, Rect, RichText, Sense, Stroke,
@@ -155,7 +155,10 @@ pub struct ObjectRename {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CachedTimelineObject {
     pub id: String,
+    /// The author's name, as stored; empty when there is none.
     pub name: String,
+    /// What the row is called (see [`crate::object_names`]).
+    pub(crate) label: String,
     pub timing: Timing,
     pub group: Option<String>,
     pub by_paragraph_entrance: bool,
@@ -781,7 +784,13 @@ impl TimelineState {
                     (Some(_), None) => &[],
                     (None, _) => slide.objects.as_slice(),
                 };
-                self.cached_objects = objs.iter().map(CachedTimelineObject::from).collect();
+                self.cached_objects = objs
+                    .iter()
+                    .map(|object| CachedTimelineObject {
+                        label: crate::triggers::object_name(slide, &object.id),
+                        ..CachedTimelineObject::from(object)
+                    })
+                    .collect();
                 let mut cues = match (&selection.layer, layer) {
                     (Some(_), Some(l)) => l.cue_points.clone(),
                     (Some(_), None) => Vec::new(),
@@ -813,9 +822,15 @@ impl TimelineState {
 }
 
 /// A 1 px hairline across the whole bottom panel, bleeding through its horizontal inner margin.
-fn bleed_separator(ui: &mut Ui) {
+/// `compact` keeps it close to its neighbours, so a low window shows one more row.
+fn bleed_separator(ui: &mut Ui, compact: bool) {
+    let space = if compact {
+        0.0
+    } else {
+        ui.spacing().item_spacing.y
+    };
     let p = coursecraft_render::palette(ui.ctx());
-    ui.add_space(ui.spacing().item_spacing.y);
+    ui.add_space(space);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
     let bleed = coursecraft_render::PANEL_MARGIN;
     ui.painter().line_segment(
@@ -825,7 +840,7 @@ fn bleed_separator(ui: &mut Ui) {
         ],
         Stroke::new(1.0, p.border),
     );
-    ui.add_space(ui.spacing().item_spacing.y);
+    ui.add_space(space);
 }
 
 /// Hidden and locked object IDs on the active slide: its own objects and those
@@ -1151,15 +1166,7 @@ fn render_timeline_header(
         }
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if crate::widgets::icon_button(
-                ui,
-                coursecraft_render::Icon::CaretDown,
-                tl!("Collapse bottom panel"),
-            )
-            .clicked()
-            {
-                crate::dock::set_edge_collapsed(editor, crate::dock::CollapseEdge::Bottom, true);
-            }
+            crate::dock::show_bottom_collapse_button(editor, ui);
             let dur_val = crate::properties::duration_ms_drag(
                 ui,
                 &mut editor.ui.timeline.duration_ms,
@@ -2076,13 +2083,7 @@ fn paint_row_drag_label(
         [only] => objects
             .iter()
             .find(|object| &object.id == only)
-            .map(|CachedTimelineObject { id, name, .. }| {
-                if name.is_empty() {
-                    id.clone()
-                } else {
-                    name.clone()
-                }
-            })
+            .map(|object| object.label.clone())
             .unwrap_or_default(),
         many => format!("{} objects", many.len()),
     };
@@ -2728,11 +2729,7 @@ fn render_object_rows(
         };
         painter.rect_filled(header_bg_rect, CornerRadius::ZERO, row_bg);
 
-        let display_name = if oname.is_empty() {
-            oid.clone()
-        } else {
-            oname.clone()
-        };
+        let display_name = object.label.clone();
         let display_name = if object_is_trimmed(editor, oid) {
             format!("{display_name} (trimmed)")
         } else {
@@ -3596,11 +3593,7 @@ fn render_base_objects_section(
         .iter()
         .rev()
         .map(|obj| {
-            let name = if obj.name.is_empty() {
-                obj.id.clone()
-            } else {
-                obj.name.clone()
-            };
+            let name = crate::triggers::object_name(slide, &obj.id);
             let hidden_individually = hidden_base_objects.iter().any(|id| id == &obj.id);
             (obj.id.clone(), name, obj.timing, hidden_individually)
         })
@@ -4339,8 +4332,13 @@ fn render_group_row(
         .session
         .course
         .slide(&editor.selection.slide)
-        .and_then(|slide| slide.interactive_group(group))
-        .map(|(g, _)| (g.name.clone(), g.interactive));
+        .and_then(|slide| {
+            let (g, _) = slide.interactive_group(group)?;
+            Some((
+                crate::object_names::group_display_name(slide, group)?,
+                g.interactive,
+            ))
+        });
     paint_group_row_label(
         painter,
         &p,
@@ -4754,6 +4752,22 @@ fn show_object_rename_editor(
     }
 }
 
+/// The name row of the two cue rename dialogs. True when Enter was pressed in the field.
+fn cue_name_field(ui: &mut Ui, text: &mut String, error: &Option<String>, salt: &str) -> bool {
+    let form = Form::new(ui, &[tl!("Cue name")]);
+    let response = form.row(ui, tl!("Cue name"), |ui, width| {
+        ui.add(
+            TextEdit::singleline(text)
+                .id_salt(salt)
+                .desired_width(width),
+        )
+    });
+    if let Some(error) = error {
+        ui.colored_label(coursecraft_render::palette(ui.ctx()).danger, error);
+    }
+    (response.has_focus() || response.lost_focus()) && ui.input(|i| i.key_pressed(egui::Key::Enter))
+}
+
 /// Rename window opened by double-clicking a cue marker.
 fn show_cue_rename_window(
     editor: &mut Editor,
@@ -4767,33 +4781,22 @@ fn show_cue_rename_window(
     let mut commit = false;
     let mut cancel = false;
     Dialog::new("Rename cue")
-        .width(320.0)
+        .width(crate::dialog::DIALOG_SMALL)
         .open(&mut open)
         .show_with_footer(ui.ctx(), |dialog| {
             dialog.body(|ui| {
-                ui.label("Cue name");
-                let response = ui.add(
-                    TextEdit::singleline(&mut rename.text).id_salt("timeline_cue_rename_text"),
-                );
-                if (response.has_focus() || response.lost_focus())
-                    && ui.input(|i| i.key_pressed(egui::Key::Enter))
-                {
-                    commit = true;
-                }
-                if let Some(error) = &rename.error {
-                    ui.colored_label(coursecraft_render::palette(ui.ctx()).danger, error.clone());
-                }
+                commit = cue_name_field(
+                    ui,
+                    &mut rename.text,
+                    &rename.error,
+                    "timeline_cue_rename_text",
+                )
             });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    if ui.button("Cancel").clicked() {
-                        cancel = true;
-                    }
-                    if ui.button("Rename").clicked() {
-                        commit = true;
-                    }
-                });
-            });
+            match dialog.actions(Actions::cancel_and(tl!("Rename"))) {
+                Some(Action::Primary) => commit = true,
+                Some(_) => cancel = true,
+                None => {}
+            }
         });
     if !open {
         cancel = true;
@@ -4831,34 +4834,22 @@ fn show_slide_cue_rename_window(
     let mut commit = false;
     let mut cancel = false;
     Dialog::new("Rename timeline cue")
-        .width(320.0)
+        .width(crate::dialog::DIALOG_SMALL)
         .open(&mut open)
         .show_with_footer(ui.ctx(), |dialog| {
             dialog.body(|ui| {
-                ui.label("Cue name");
-                let response = ui.add(
-                    TextEdit::singleline(&mut rename.text)
-                        .id_salt("timeline_slide_cue_rename_text"),
-                );
-                if (response.has_focus() || response.lost_focus())
-                    && ui.input(|i| i.key_pressed(egui::Key::Enter))
-                {
-                    commit = true;
-                }
-                if let Some(error) = &rename.error {
-                    ui.colored_label(coursecraft_render::palette(ui.ctx()).danger, error.clone());
-                }
+                commit = cue_name_field(
+                    ui,
+                    &mut rename.text,
+                    &rename.error,
+                    "timeline_slide_cue_rename_text",
+                )
             });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    if ui.button("Cancel").clicked() {
-                        cancel = true;
-                    }
-                    if ui.button("Rename").clicked() {
-                        commit = true;
-                    }
-                });
-            });
+            match dialog.actions(Actions::cancel_and(tl!("Rename"))) {
+                Some(Action::Primary) => commit = true,
+                Some(_) => cancel = true,
+                None => {}
+            }
         });
     if !open {
         cancel = true;
@@ -4932,9 +4923,6 @@ pub(crate) fn show_cue_delete_confirm_window(editor: &mut Editor, ctx: &egui::Co
         editor.ui.timeline.pending_delete_cue = None;
         return;
     }
-    let mut open = true;
-    let mut confirm = false;
-    let mut cancel = false;
     let count_str = pending.trigger_count.to_string();
     let message = if pending.trigger_count == 1 {
         crate::i18n::translate_with(
@@ -4947,24 +4935,16 @@ pub(crate) fn show_cue_delete_confirm_window(editor: &mut Editor, ctx: &egui::Co
             &[("count", &count_str), ("name", &pending.cue_name)],
         )
     };
-    Dialog::new(tl!("Delete cue?"))
-        .width(360.0)
-        .open(&mut open)
-        .show_with_footer(ctx, |dialog| {
-            dialog.body(|ui| {
-                ui.label(message);
-            });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    if ui.button(tl!("Cancel")).clicked() {
-                        cancel = true;
-                    }
-                    if ui.button(tl!("Delete")).clicked() {
-                        confirm = true;
-                    }
-                });
-            });
-        });
+    let answer = crate::dialog::confirm(
+        ctx,
+        egui::Id::unique(("coursecraft_dialog", "Delete cue?")),
+        tl!("Delete cue?"),
+        &message,
+        Actions::new()
+            .cancel(tl!("Cancel"))
+            .danger(tl!("Delete cue")),
+    );
+    let confirm = answer == Some(Action::Primary);
     if confirm {
         if let Some(oid) = &pending.object {
             editor.run(
@@ -4988,7 +4968,7 @@ pub(crate) fn show_cue_delete_confirm_window(editor: &mut Editor, ctx: &egui::Co
             editor.ui.timeline.slide_cue_selected = None;
         }
         editor.ui.timeline.pending_delete_cue = None;
-    } else if cancel || !open {
+    } else if answer.is_some() {
         editor.ui.timeline.pending_delete_cue = None;
     }
 }
@@ -5302,19 +5282,7 @@ pub(crate) fn show_timeline_content(
         ui.horizontal(|ui| {
             ui.label(tl!("No slide selected"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if crate::widgets::icon_button(
-                    ui,
-                    coursecraft_render::Icon::CaretDown,
-                    tl!("Collapse bottom panel"),
-                )
-                .clicked()
-                {
-                    crate::dock::set_edge_collapsed(
-                        editor,
-                        crate::dock::CollapseEdge::Bottom,
-                        true,
-                    );
-                }
+                crate::dock::show_bottom_collapse_button(editor, ui);
             });
         });
         return;
@@ -5348,7 +5316,7 @@ pub(crate) fn show_timeline_content(
         actions,
     );
 
-    bleed_separator(ui);
+    bleed_separator(ui, editor.ui.dock.enabled && editor.ui.dock.compact);
 
     // Docked, the other bottom tabs are dock panels of their own.
     if editor.ui.bottom_tab != BottomTab::Timeline && !editor.ui.dock.enabled {

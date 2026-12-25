@@ -44,19 +44,15 @@ fn select_first_object(h: &mut TestHarness) {
 }
 
 #[test]
-fn m48_s1_01_preview_bottom_half_opens_menu() {
+fn m48_s1_01_preview_arrow_opens_menu() {
+    // Preview is a small split button in the tab strip: the name runs it, the ▾ opens the menu.
     let mut h = harness_with_ribbon();
-    let label_pos = h.find_text_last("Preview").expect("Preview label");
     let arrow_rect = find_ribbon_widget_bounds(&h, "Preview options").expect("Preview options");
-    assert!(
-        arrow_rect.contains(label_pos),
-        "Preview label {label_pos:?} should be inside Preview options {arrow_rect:?}"
-    );
-    h.click_at(label_pos);
+    h.click_at(arrow_rect.center());
     h.idle_frame();
     assert!(
         h.editor.preview.is_none(),
-        "clicking Preview label must open menu, not start preview"
+        "clicking the Preview arrow must open the menu, not start preview"
     );
     assert!(
         h.find_text("Preview this slide").is_some(),
@@ -69,14 +65,14 @@ fn m48_s1_01_preview_bottom_half_opens_menu() {
 }
 
 #[test]
-fn m48_s1_02_preview_top_half_runs_preview() {
+fn m48_s1_02_preview_main_part_runs_preview() {
     let mut h = harness_with_ribbon();
-    let top_rect = find_ribbon_widget_bounds(&h, "Preview").expect("Preview top half");
+    let top_rect = find_ribbon_widget_bounds(&h, "Preview").expect("Preview main part");
     h.click_at(top_rect.center());
     h.idle_frame();
     assert!(
         h.editor.preview.is_some(),
-        "clicking Preview top half should start preview"
+        "clicking the Preview main part should start preview"
     );
 }
 
@@ -175,14 +171,15 @@ fn m48_s1_05_hover_fill_covers_only_hovered_part() {
     select_first_object(&mut h);
 
     let p = coursecraft_render::palette(&h.ctx);
-    let top_rect = find_ribbon_widget_bounds(&h, "Preview").expect("Preview top half");
-    let bot_rect = find_ribbon_widget_bounds(&h, "Preview options").expect("Preview bottom half");
+    let top_rect = find_ribbon_widget_bounds(&h, "New Slide").expect("New Slide top half");
+    let bot_rect =
+        find_ribbon_widget_bounds(&h, "New Slide options").expect("New Slide bottom half");
     assert!(
         top_rect.max.y <= bot_rect.min.y + 0.5,
         "LargeSplit halves must not overlap: {top_rect:?} vs {bot_rect:?}"
     );
 
-    let whole_preview = top_rect.union(bot_rect);
+    let whole = top_rect.union(bot_rect);
     let has_h_divider = |shapes: &[egui::epaint::ClippedShape]| {
         shapes.iter().any(|cs| match &cs.shape {
             Shape::LineSegment { points, .. } => {
@@ -195,18 +192,18 @@ fn m48_s1_05_hover_fill_covers_only_hovered_part() {
         })
     };
 
-    // Hover top half of Preview.
+    // Hover top half of New Slide.
     let shapes = h.frame_shapes(vec![Event::PointerMoved(top_rect.center())]);
     let top_hover_rects: Vec<Rect> = shapes
         .iter()
         .filter_map(|cs| match &cs.shape {
-            Shape::Rect(r) if r.fill == p.hover && whole_preview.intersects(r.rect) => Some(r.rect),
+            Shape::Rect(r) if r.fill == p.hover && whole.intersects(r.rect) => Some(r.rect),
             _ => None,
         })
         .collect();
     assert!(
         !top_hover_rects.is_empty(),
-        "hovering Preview top half should paint a hover rect"
+        "hovering New Slide top half should paint a hover rect"
     );
     for r in &top_hover_rects {
         assert!(
@@ -216,21 +213,21 @@ fn m48_s1_05_hover_fill_covers_only_hovered_part() {
     }
     assert!(
         has_h_divider(&shapes),
-        "hovering Preview top half should draw a horizontal divider between top and bottom halves"
+        "hovering New Slide top half should draw a horizontal divider between top and bottom halves"
     );
 
-    // Hover bottom half of Preview.
+    // Hover bottom half of New Slide.
     let shapes = h.frame_shapes(vec![Event::PointerMoved(bot_rect.center())]);
     let bot_hover_rects: Vec<Rect> = shapes
         .iter()
         .filter_map(|cs| match &cs.shape {
-            Shape::Rect(r) if r.fill == p.hover && whole_preview.intersects(r.rect) => Some(r.rect),
+            Shape::Rect(r) if r.fill == p.hover && whole.intersects(r.rect) => Some(r.rect),
             _ => None,
         })
         .collect();
     assert!(
         !bot_hover_rects.is_empty(),
-        "hovering Preview bottom half should paint a hover rect"
+        "hovering New Slide bottom half should paint a hover rect"
     );
     for r in &bot_hover_rects {
         assert!(
@@ -240,7 +237,7 @@ fn m48_s1_05_hover_fill_covers_only_hovered_part() {
     }
     assert!(
         has_h_divider(&shapes),
-        "hovering Preview bottom half should draw a horizontal divider between top and bottom halves"
+        "hovering New Slide bottom half should draw a horizontal divider between top and bottom halves"
     );
 
     // Hover main and arrow halves of a SmallSplit button ("Copy").

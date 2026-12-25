@@ -323,12 +323,13 @@ pub(crate) fn recolor_menu(editor: &mut Editor, ui: &mut Ui) {
         return;
     };
     let accent = editor.session.course.theme.accent.0.clone();
-    let mut modes: Vec<(String, Recolor)> = vec![
+    let basic: Vec<(String, Recolor)> = vec![
         (tl!("No recolour").to_owned(), Recolor::None),
         (tl!("Greyscale").to_owned(), Recolor::Greyscale),
         (tl!("Sepia").to_owned(), Recolor::Sepia),
         (tl!("Faded").to_owned(), Recolor::Washout),
     ];
+    let mut modes: Vec<(String, Recolor)> = Vec::new();
     if coursecraft_course::Color(accent.clone()).is_valid() {
         modes.push((
             tl!("Course accent").to_owned(),
@@ -346,20 +347,23 @@ pub(crate) fn recolor_menu(editor: &mut Editor, ui: &mut Ui) {
         ));
     }
     ui.set_max_width(64.0 * 5.0 + 24.0);
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
-        for (name, mode) in modes {
-            let next = PictureAdjust {
-                recolor: mode.clone(),
-                ..t.adjust.clone()
-            };
-            let selected = t.adjust.recolor == mode;
-            if preview_tile(ui, &next, &name, selected).clicked() {
-                set_adjust(editor, &t, |a| a.recolor = mode.clone());
-                ui.close();
+    for (heading, group) in [(tl!("Basic"), basic), (tl!("One colour"), modes)] {
+        crate::ribbon::widgets::menu_heading(ui, heading);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+            for (name, mode) in group {
+                let next = PictureAdjust {
+                    recolor: mode.clone(),
+                    ..t.adjust.clone()
+                };
+                let selected = t.adjust.recolor == mode;
+                if preview_tile(ui, &next, &name, selected).clicked() {
+                    set_adjust(editor, &t, |a| a.recolor = mode.clone());
+                    ui.close();
+                }
             }
-        }
-    });
+        });
+    }
     options_entry(editor, ui, crate::panels::Section::ObjectPicture);
 }
 

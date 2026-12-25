@@ -200,6 +200,9 @@ fn m96_t1_regroup_context_menu_and_ribbon_reachability() {
     .expect("shp_a screen rect");
     menu_h.right_click_at(shp_a_rect.center());
     menu_h.idle_frame();
+    let group = menu_h.find_text_last("Group").expect("Group submenu");
+    menu_h.click_at(group);
+    menu_h.idle_frame();
     let regroup_pos = menu_h
         .find_text_last("Regroup")
         .expect("Regroup item in canvas context menu");

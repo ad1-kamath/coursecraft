@@ -687,6 +687,16 @@ impl PlayerFrame {
         self.drawer_progress = 1.0;
     }
 
+    /// Open the outline drawer fully at `tab`, without animating. In the sidebar layout
+    /// the menu column shows that tab. Used by previews that show one part of the player.
+    pub fn open_drawer_at(&mut self, tab: crate::drawer::DrawerTab) {
+        self.drawer_view = DrawerView {
+            tab,
+            ..DrawerView::default()
+        };
+        self.open_drawer();
+    }
+
     /// Present the player chrome inside `ui`.
     #[allow(clippy::cognitive_complexity)]
     pub fn show(

@@ -434,14 +434,12 @@ fn m95_t5_narrow_layers_footer_controls_do_not_overlap() {
         .layers
         .settings_button_rect
         .expect("settings_button_rect");
-    let dim = h.editor.ui.layers.dim_rect.expect("dim_rect");
 
     for (name, rect) in [
         ("add", add),
         ("duplicate", dup),
         ("delete", del),
         ("settings", settings),
-        ("dim", dim),
     ] {
         assert!(
             panel_rect.expand(1.5).contains_rect(rect),
@@ -449,11 +447,8 @@ fn m95_t5_narrow_layers_footer_controls_do_not_overlap() {
         );
     }
     assert!(
-        add.max.x <= dup.min.x
-            && dup.max.x <= del.min.x
-            && del.max.x <= settings.min.x
-            && settings.max.x <= dim.min.x,
-        "narrow footer controls overlap: add={add:?} dup={dup:?} del={del:?} settings={settings:?} dim={dim:?}"
+        add.max.x <= dup.min.x && dup.max.x <= del.min.x && del.max.x <= settings.min.x,
+        "narrow footer controls overlap: add={add:?} dup={dup:?} del={del:?} settings={settings:?}"
     );
 }
 

@@ -565,9 +565,14 @@ fn m100_s14a_scroll_reaches_off_slide_while_fit_keeps_slide_scale_and_view_toggl
         (central.height() - crate::canvas::LAYER_BAR_MIN_H).max(50.0),
     );
     let layout_bounds = crate::canvas::slide_work_bounds(course.slide_size, &items, true);
-    let layout =
-        crate::canvas::canvas_layout(available, course.slide_size, ZoomLevel::Fit, layout_bounds)
-            .expect("layout");
+    let layout = crate::canvas::canvas_layout(
+        available,
+        course.slide_size,
+        ZoomLevel::Fit,
+        layout_bounds,
+        false,
+    )
+    .expect("layout");
     assert!(
         (layout.scale - base_rect.width() / course.slide_size.w as f32).abs() < 0.001,
         "Fit scale equals the slide-only fit"

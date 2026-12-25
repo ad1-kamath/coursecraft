@@ -1,14 +1,16 @@
 //! The editor's panels in a `craft_ui::docking` workspace (M37 step 1).
 //!
-//! On by default (Preferences › Interface › Docked panels): the slides panel, the
+//! On by default (Preferences › Appearance › Docked panels): the slides panel, the
 //! canvas, the timeline and the Properties panel are dock panels the user can move, stack,
 //! tab, float, close and reopen (View › Panels). The canvas is protected: it stays
 //! docked and open. The arrangement is saved in the app's preferences through
 //! [`crate::EditorRequest::SaveLayout`]; the fixed egui panels remain when docking
 //! is turned off.
 //!
-//! Docking rather than `craft_ui::panes`: CourseCraft stacks panels (Triggers over
+//! Docking rather than `craft_ui::panes`: CourseCraft stacks panels (Properties over
 //! Slide Layers) and tabs them (Timeline, States, Notes), which panes don't do.
+//!
+//! The Course Map has a workspace of its own (`workspaces.rs`): the map and Properties.
 
 use craft_ui::docking::{
     Action, DockArea, DockContent, DockStyle, Group, Layout, Node, PanelLimits, Permissions, Side,
@@ -27,17 +29,15 @@ pub enum Panel {
     Slides,
     Canvas,
     Timeline,
-    /// The Properties panel: the selection's settings in four tabs (Object,
-    /// Animations, Slide, Course), at the top of the right column.
+    /// The Properties panel: the selection's settings, first tab of the right column.
     Properties,
-    /// The bottom tabs, each a panel of its own (they start as tabs of the
-    /// Timeline's group, where the fixed bottom panel's tab strip used to be).
+    /// The object states, a tab of the Timeline's group.
     States,
+    /// Triggers, Variables and Question are tabs beside Properties.
     Triggers,
     Variables,
     Question,
-    /// Slide Layers, beside the Timeline's group (it used to share the
-    /// Timeline panel).
+    /// Slide Layers, under the right column's tab group.
     Layers,
     /// The slide's notes, a tab of the Timeline's group.
     Notes,
@@ -70,10 +70,6 @@ impl Panel {
     /// The panels that open in the bottom group, in their tab order (Notes
     /// follows them in the default layout).
     pub const BOTTOM: [Panel; 2] = [Panel::Timeline, Panel::States];
-
-    /// The panels of the right column below Properties. Triggers is open by
-    /// default; Variables and Question open beside it.
-    pub const TRIGGERS_COLUMN: [Panel; 3] = [Panel::Triggers, Panel::Variables, Panel::Question];
 
     /// The panels of the Inspectors family (View › Panels › Properties).
     pub const INSPECTORS: [Panel; 1] = [Panel::Properties];
@@ -163,16 +159,18 @@ impl Panel {
         let min = match self {
             Panel::Slides => vec2(180.0, 160.0),
             Panel::Canvas => vec2(320.0, 200.0),
-            Panel::Timeline
-            | Panel::States
+            Panel::Timeline | Panel::States | Panel::Notes => {
+                vec2(320.0, crate::timeline::TIMELINE_PANEL_MIN_HEIGHT)
+            }
+            Panel::Layers => vec2(160.0, 120.0),
+            // One minimum for the tabs of the right column: switching tabs never moves its edge.
+            Panel::Properties
             | Panel::Triggers
             | Panel::Variables
             | Panel::Question
-            | Panel::Notes => vec2(320.0, crate::timeline::TIMELINE_PANEL_MIN_HEIGHT),
-            Panel::Layers => vec2(160.0, crate::timeline::TIMELINE_PANEL_MIN_HEIGHT),
-            Panel::Properties | Panel::GridGuides | Panel::Ai | Panel::Comments => {
-                vec2(260.0, 200.0)
-            }
+            | Panel::GridGuides
+            | Panel::Ai
+            | Panel::Comments => vec2(260.0, 200.0),
         };
         PanelLimits {
             min,
@@ -224,7 +222,7 @@ pub enum CollapseEdge {
 /// Docking on or off, and the arrangement.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DockState {
-    /// Preferences › Interface › Docked panels (also View › Docked Panels).
+    /// Preferences › Appearance › Docked panels (also View › Docked Panels).
     pub enabled: bool,
     pub workspace: Workspace<Panel>,
     /// Where each panel's body was drawn last frame.
@@ -248,6 +246,16 @@ pub struct DockState {
     collapsed_left_panels: Vec<Panel>,
     collapsed_right_panels: Vec<Panel>,
     collapsed_bottom_panels: Vec<Panel>,
+    /// The panels that were in front of their group when their edge collapsed:
+    /// they come back in front.
+    collapsed_in_front: Vec<Panel>,
+    /// The window is low: panels start smaller and the slide gets the room
+    /// (see [`crate::workspaces::follow_window`]).
+    pub(crate) compact: bool,
+    /// The author's workspace, set aside while the Course Map has its own.
+    pub(crate) aside: Option<Box<crate::workspaces::SetAside>>,
+    /// How the Question tab came to be shown (see [`crate::workspaces::follow_question`]).
+    pub(crate) question: crate::workspaces::QuestionTab,
 }
 
 impl Default for DockState {
@@ -264,6 +272,10 @@ impl Default for DockState {
             collapsed_left_panels: Vec::new(),
             collapsed_right_panels: Vec::new(),
             collapsed_bottom_panels: Vec::new(),
+            collapsed_in_front: Vec::new(),
+            compact: false,
+            aside: None,
+            question: crate::workspaces::QuestionTab::default(),
         }
     }
 }
@@ -320,8 +332,9 @@ impl Default for LayoutPrefs {
 }
 
 /// The layout generation this build saves. Generation 2 brought the Properties panel and
-/// the scoped layout; a layout saved by an older build is replaced by the default once.
-pub const LAYOUT_GENERATION: u32 = 2;
+/// the scoped layout; generation 3 one full-height tab group at the right with Slide Layers
+/// under it. A layout saved by an older build is replaced by the default once.
+pub const LAYOUT_GENERATION: u32 = 3;
 
 /// The status message shown once when an older saved layout is replaced by the default.
 pub const LAYOUT_RESET_TOAST: &str =
@@ -668,15 +681,15 @@ fn node_shows(node: &Node<Panel>, panel: Panel) -> bool {
     }
 }
 
-const BOTTOM_EDGE_PANELS: [Panel; 4] =
-    [Panel::Timeline, Panel::States, Panel::Notes, Panel::Layers];
+const BOTTOM_EDGE_PANELS: [Panel; 3] = [Panel::Timeline, Panel::States, Panel::Notes];
 
-const RIGHT_EDGE_PANELS: [Panel; 5] = [
+const RIGHT_EDGE_PANELS: [Panel; 6] = [
     Panel::Properties,
-    Panel::Comments,
     Panel::Triggers,
-    Panel::Variables,
     Panel::Question,
+    Panel::Variables,
+    Panel::Comments,
+    Panel::Layers,
 ];
 
 /// The panels of `edge` that close when it collapses.
@@ -693,7 +706,7 @@ fn edge_candidates(edge: CollapseEdge) -> &'static [Panel] {
 fn edge_defaults(edge: CollapseEdge) -> &'static [Panel] {
     match edge {
         CollapseEdge::Left => &[Panel::Slides],
-        CollapseEdge::Right => &[Panel::Properties, Panel::Triggers],
+        CollapseEdge::Right => &[Panel::Properties, Panel::Triggers, Panel::Layers],
         CollapseEdge::Bottom => &BOTTOM_EDGE_PANELS,
     }
 }
@@ -705,10 +718,9 @@ fn edge_for_panel(panel: Panel) -> Option<CollapseEdge> {
         | Panel::Comments
         | Panel::Triggers
         | Panel::Variables
-        | Panel::Question => Some(CollapseEdge::Right),
-        Panel::Timeline | Panel::States | Panel::Notes | Panel::Layers => {
-            Some(CollapseEdge::Bottom)
-        }
+        | Panel::Question
+        | Panel::Layers => Some(CollapseEdge::Right),
+        Panel::Timeline | Panel::States | Panel::Notes => Some(CollapseEdge::Bottom),
         _ => None,
     }
 }
@@ -721,7 +733,8 @@ fn edge_saved_panels_mut(dock: &mut DockState, edge: CollapseEdge) -> &mut Vec<P
     }
 }
 
-fn set_open_raw(editor: &mut Editor, panel: Panel, open: bool) -> bool {
+/// Show or hide `panel` and nothing else: no edge, tab or saved choice follows.
+pub(crate) fn set_open_raw(editor: &mut Editor, panel: Panel, open: bool) -> bool {
     let fallback = default_anchor(editor, panel);
     if let Err(err) = editor
         .ui
@@ -742,6 +755,7 @@ fn set_open_raw(editor: &mut Editor, panel: Panel, open: bool) -> bool {
 /// `workspace.set_visible` so their split/tab positions are preserved; expanding
 /// restores those panels (or the edge's default panel set if none were recorded).
 pub fn set_edge_collapsed(editor: &mut Editor, edge: CollapseEdge, collapsed: bool) {
+    crate::workspaces::follow_course_map(editor);
     if editor.ui.dock.collapsed.is(edge) == collapsed {
         return;
     }
@@ -752,9 +766,20 @@ pub fn set_edge_collapsed(editor: &mut Editor, edge: CollapseEdge, collapsed: bo
             .copied()
             .filter(|p| is_open(editor, *p))
             .collect();
+        let in_front: Vec<Panel> = open_panels
+            .iter()
+            .copied()
+            .filter(|p| is_visible(editor, *p))
+            .collect();
         for panel in &open_panels {
             set_open_raw(editor, *panel, false);
         }
+        editor
+            .ui
+            .dock
+            .collapsed_in_front
+            .retain(|p| edge_for_panel(*p) != Some(edge));
+        editor.ui.dock.collapsed_in_front.extend(in_front);
         *edge_saved_panels_mut(&mut editor.ui.dock, edge) = open_panels;
     } else {
         let saved = std::mem::take(edge_saved_panels_mut(&mut editor.ui.dock, edge));
@@ -766,24 +791,26 @@ pub fn set_edge_collapsed(editor: &mut Editor, edge: CollapseEdge, collapsed: bo
         for panel in panels {
             set_open_raw(editor, panel, true);
         }
-        match edge {
-            CollapseEdge::Right => {
-                if is_open(editor, Panel::Properties) {
-                    apply(
-                        editor,
-                        vec![Action::Activate {
-                            panel: Panel::Properties,
-                        }],
-                    );
-                }
+        let (mut in_front, rest): (Vec<Panel>, Vec<Panel>) =
+            std::mem::take(&mut editor.ui.dock.collapsed_in_front)
+                .into_iter()
+                .partition(|p| edge_for_panel(*p) == Some(edge));
+        editor.ui.dock.collapsed_in_front = rest;
+        if in_front.is_empty() {
+            // Nothing recorded (a saved layout loaded with the edge collapsed).
+            in_front.push(match edge {
+                CollapseEdge::Left => Panel::Slides,
+                CollapseEdge::Right => Panel::Properties,
+                CollapseEdge::Bottom => match Panel::for_bottom_tab(editor.ui.bottom_tab) {
+                    Panel::States => Panel::States,
+                    _ => Panel::Timeline,
+                },
+            });
+        }
+        for panel in in_front {
+            if is_open(editor, panel) {
+                apply(editor, vec![Action::Activate { panel }]);
             }
-            CollapseEdge::Bottom => {
-                let active = Panel::for_bottom_tab(editor.ui.bottom_tab);
-                if is_open(editor, active) {
-                    apply(editor, vec![Action::Activate { panel: active }]);
-                }
-            }
-            CollapseEdge::Left => {}
         }
     }
 }
@@ -797,6 +824,7 @@ pub fn reconcile_collapsed(editor: &mut Editor) {
     editor.ui.dock.collapsed_left_panels.clear();
     editor.ui.dock.collapsed_right_panels.clear();
     editor.ui.dock.collapsed_bottom_panels.clear();
+    editor.ui.dock.collapsed_in_front.clear();
     for edge in [
         CollapseEdge::Left,
         CollapseEdge::Right,
@@ -826,6 +854,10 @@ pub fn toggle_edge_collapsed(editor: &mut Editor, edge: CollapseEdge) {
 /// Show or hide one panel (View › Panels). Shown panels come back where they
 /// were closed; the canvas can't be hidden.
 pub fn set_open(editor: &mut Editor, panel: Panel, open: bool) {
+    crate::workspaces::follow_course_map(editor);
+    if panel == Panel::Question {
+        crate::workspaces::question_asked(editor, open);
+    }
     if open {
         // Only un-collapse the edge (and forget its saved panels) once the
         // panel really opened; a refused open keeps the collapsed state intact.
@@ -840,43 +872,31 @@ pub fn set_open(editor: &mut Editor, panel: Panel, open: bool) {
     }
 }
 
-/// Where a panel with no recorded place opens: Variables and Question join
-/// Triggers' group, Comments and a tools panel join the Properties panel's
-/// group as a tab, and with no preferred anchor open the panel opens as a
-/// new split on the right edge (`None`).
+/// Where a panel with no recorded place opens: the tabs of the right column
+/// (Properties, Triggers, Question, Variables, Comments) and the tools panels join
+/// each other as tabs. With none of them open the panel opens as a new split on the
+/// right edge (`None`).
 fn default_anchor(editor: &Editor, panel: Panel) -> Option<Panel> {
-    if matches!(panel, Panel::Variables | Panel::Question) {
-        let beside = [Panel::Triggers, Panel::Variables, Panel::Question]
-            .into_iter()
-            .find(|p| *p != panel && is_open(editor, *p));
-        if beside.is_some() {
-            return beside;
+    let order: &[Panel] = match panel {
+        Panel::Triggers | Panel::Question | Panel::Variables => {
+            &[Panel::Triggers, Panel::Properties, Panel::Question]
         }
-    }
-    if panel == Panel::Comments {
-        // Review comments open in the right column, beside Properties.
-        let beside = [Panel::Properties, Panel::Triggers]
-            .into_iter()
-            .find(|p| is_open(editor, *p));
-        if beside.is_some() {
-            return beside;
+        Panel::Properties | Panel::Comments | Panel::GridGuides | Panel::Ai => {
+            &[Panel::Properties, Panel::Triggers, Panel::Question]
         }
-    }
-    let inspector = crate::panels::family(panel)
-        .floats_undocked()
-        .then(|| {
-            Panel::INSPECTORS
-                .into_iter()
-                .find(|p| *p != panel && is_open(editor, *p))
-        })
-        .flatten();
-    // No anchor: the canvas accepts no tabs, so naming it would refuse the
-    // open. `None` opens a new split on the right edge of the workspace.
-    inspector
+        // No anchor: the canvas accepts no tabs, so naming it would refuse the
+        // open. `None` opens a new split on the right edge of the workspace.
+        _ => &[],
+    };
+    order
+        .iter()
+        .copied()
+        .find(|p| *p != panel && is_open(editor, *p))
 }
 
 /// Open `panel` if it is closed, then make it the active tab of its group.
 pub fn reveal(editor: &mut Editor, panel: Panel) {
+    crate::workspaces::follow_course_map(editor);
     if let Some(edge) = edge_for_panel(panel)
         && editor.ui.dock.collapsed.is(edge)
     {
@@ -891,6 +911,10 @@ pub fn reveal(editor: &mut Editor, panel: Panel) {
 
 /// View › Reset Panel Layout: the default arrangement, every panel open.
 pub fn reset(editor: &mut Editor) {
+    // In the Course Map this resets the workspace set aside and the map's own.
+    editor.ui.dock.aside = None;
+    editor.ui.dock.question = crate::workspaces::QuestionTab::default();
+    editor.ui.dock.collapsed_in_front.clear();
     editor.ui.dock.workspace = Workspace::new(default_layout());
     editor.ui.dock.collapsed = CollapsedEdges::default();
     editor.ui.dock.collapsed_left_panels.clear();
@@ -898,59 +922,31 @@ pub fn reset(editor: &mut Editor) {
     editor.ui.dock.collapsed_bottom_panels.clear();
 }
 
-/// Today's arrangement: slides at the left, Properties over Triggers at the
-/// right, the canvas over Timeline, States and Notes (with Slide Layers beside
-/// them) between them. Variables and Question start closed. Every part is a plain split (no
-/// dock columns), so a panel dropped on an outer edge of the window takes
-/// the whole width or height there (`style`).
+/// Today's arrangement: slides at the left; the canvas over Timeline, States and Notes,
+/// which take the whole width under it; at the right one tab group (Properties, Triggers,
+/// and Question on a question slide) over Slide Layers. Variables starts closed. Every part
+/// is a plain split (no dock columns), so a panel dropped on an outer edge of the window
+/// takes the whole width or height there (`style`).
 #[must_use]
 pub fn default_layout() -> Layout<Panel> {
-    let slides = Node::Tabs {
-        panels: vec![Panel::Slides],
-        active: 0,
-    };
-    let inspectors = Node::Tabs {
-        panels: vec![Panel::Properties],
-        active: 0,
-    };
+    let tabs = |panels: Vec<Panel>| Box::new(Node::Tabs { panels, active: 0 });
     let right = Node::Split {
         axis: SplitAxis::Vertical,
-        size: SplitSize::Ratio(0.6),
-        first: Box::new(inspectors),
-        second: Box::new(Node::Tabs {
-            panels: vec![Panel::Triggers],
-            active: 0,
-        }),
+        size: SplitSize::FixedSecond(LAYERS_HEIGHT),
+        first: tabs(vec![Panel::Properties, Panel::Triggers]),
+        second: tabs(vec![Panel::Layers]),
     };
     let centre = Node::Split {
         axis: SplitAxis::Vertical,
-        size: SplitSize::FixedSecond(220.0),
-        first: Box::new(Node::Tabs {
-            panels: vec![Panel::Canvas],
-            active: 0,
-        }),
-        second: Box::new(Node::Split {
-            axis: SplitAxis::Horizontal,
-            size: SplitSize::FixedSecond(crate::LAYERS_PANEL_WIDTH),
-            first: Box::new(Node::Tabs {
-                panels: Panel::BOTTOM
-                    .iter()
-                    .copied()
-                    .chain([Panel::Notes])
-                    .collect(),
-                active: 0,
-            }),
-            second: Box::new(Node::Tabs {
-                panels: vec![Panel::Layers],
-                active: 0,
-            }),
-        }),
+        size: SplitSize::FixedSecond(BOTTOM_HEIGHT),
+        first: tabs(vec![Panel::Canvas]),
+        second: tabs(BOTTOM_EDGE_PANELS.to_vec()),
     };
     Layout {
         root: Some(Node::Split {
             axis: SplitAxis::Horizontal,
-            size: SplitSize::FixedFirst(220.0),
-            first: Box::new(slides),
+            size: SplitSize::FixedFirst(SLIDES_WIDTH),
+            first: tabs(vec![Panel::Slides]),
             second: Box::new(Node::Split {
                 axis: SplitAxis::Horizontal,
                 size: SplitSize::FixedSecond(crate::PROPERTIES_PANEL_WIDTH),
@@ -962,8 +958,26 @@ pub fn default_layout() -> Layout<Panel> {
     }
 }
 
-/// Right-aligned icon button to collapse the bottom panel.
+/// The default height of the bottom panel and width of the slide list, and what they are in
+/// a low window.
+pub(crate) const BOTTOM_HEIGHT: f32 = 220.0;
+pub(crate) const BOTTOM_HEIGHT_COMPACT: f32 = 188.0;
+pub(crate) const SLIDES_WIDTH: f32 = 220.0;
+pub(crate) const SLIDES_WIDTH_COMPACT: f32 = 180.0;
+
+/// Height of Slide Layers under the right column's tabs: its tab, four rows and the footer.
+const LAYERS_HEIGHT: f32 = 196.0;
+
+/// The button that folds the bottom panel to one line. Docked, it stands at the end of the
+/// group's tab strip ([`Content::group_header`]), one place for every tab, so the panels
+/// draw it only with docking off.
 pub(crate) fn show_bottom_collapse_button(editor: &mut Editor, ui: &mut Ui) {
+    if !editor.ui.dock.enabled {
+        bottom_collapse_button(editor, ui);
+    }
+}
+
+fn bottom_collapse_button(editor: &mut Editor, ui: &mut Ui) {
     if crate::widgets::icon_button(
         ui,
         coursecraft_render::Icon::CaretDown,
@@ -975,9 +989,15 @@ pub(crate) fn show_bottom_collapse_button(editor: &mut Editor, ui: &mut Ui) {
     }
 }
 
-/// Compact header strip with a right-aligned collapse button for docked bottom panels
-/// that do not render the timeline header.
+/// Room for the tab strip's collapse button.
+const STRIP_BUTTON_WIDTH: f32 = 32.0;
+
+/// Header strip of a bottom panel without a header of its own: the collapse button with
+/// docking off, nothing when docked.
 pub(crate) fn show_bottom_collapse_header(editor: &mut Editor, ui: &mut Ui) {
+    if editor.ui.dock.enabled {
+        return;
+    }
     let p = coursecraft_render::palette(ui.ctx());
     egui::Frame::NONE
         .fill(p.panel)
@@ -986,12 +1006,39 @@ pub(crate) fn show_bottom_collapse_header(editor: &mut Editor, ui: &mut Ui) {
             2,
         ))
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    show_bottom_collapse_button(editor, ui);
-                });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                show_bottom_collapse_button(editor, ui);
             });
         });
+}
+
+/// The margin at the left and right of a docked panel body (DESIGN.md, Well spaced).
+fn side_margin() -> egui::Frame {
+    egui::Frame::NONE.inner_margin(egui::Margin::symmetric(
+        coursecraft_render::PANEL_MARGIN as i8,
+        0,
+    ))
+}
+
+/// A panel that has nothing to show here says why.
+fn panel_note(ui: &mut Ui, text: &str) {
+    let p = coursecraft_render::palette(ui.ctx());
+    egui::Frame::NONE
+        .inner_margin(egui::Margin::same(coursecraft_render::PANEL_MARGIN as i8))
+        .show(ui, |ui| {
+            ui.add(egui::Label::new(egui::RichText::new(text).color(p.text_secondary)).wrap());
+        });
+}
+
+/// How many triggers the Triggers panel lists: those of the selected layer, else the slide's.
+pub(crate) fn trigger_count(editor: &Editor) -> usize {
+    let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
+        return 0;
+    };
+    match &editor.selection.layer {
+        Some(id) => slide.layer(id).map_or(0, |layer| layer.triggers.len()),
+        None => slide.triggers.len(),
+    }
 }
 
 struct Content<'a> {
@@ -1001,7 +1048,11 @@ struct Content<'a> {
 
 impl DockContent<Panel> for Content<'_> {
     fn body(&mut self, ui: &mut Ui, panel: &Panel) {
-        self.rects.push((*panel, ui.max_rect()));
+        if *panel == Panel::Canvas && self.editor.ui.dock.collapsed.bottom {
+            // The folded bottom panel is one line under the canvas, as wide as the panel was.
+            show_collapsed_bottom_bar(self.editor, ui);
+        }
+        self.rects.push((*panel, ui.available_rect_before_wrap()));
         match panel {
             Panel::Slides => self.editor.slides_body(ui),
             Panel::Canvas => self.editor.canvas_body(ui),
@@ -1011,27 +1062,16 @@ impl DockContent<Panel> for Content<'_> {
             }
             Panel::Layers => {
                 if self.editor.ui.master_view {
-                    show_bottom_collapse_header(self.editor, ui);
-                    ui.add_space(8.0);
-                    ui.label(tl!("Slide masters have no layers."));
-                } else if self
-                    .editor
-                    .session
-                    .course
-                    .slide(&self.editor.selection.slide)
-                    .is_none()
-                {
-                    show_bottom_collapse_header(self.editor, ui);
+                    panel_note(ui, tl!("Slide masters have no layers."));
                 } else {
                     self.editor.layers_body(ui);
                 }
             }
-            Panel::Notes => {
-                show_bottom_collapse_header(self.editor, ui);
-                crate::properties::show_notes_panel(self.editor, ui);
-            }
+            Panel::Notes => crate::properties::show_notes_panel(self.editor, ui),
             Panel::Comments => crate::comments_panel::show(self.editor, ui),
-            Panel::Timeline => self.editor.timeline_body(ui),
+            Panel::Timeline => {
+                side_margin().show(ui, |ui| self.editor.timeline_body(ui));
+            }
             Panel::States => {
                 if let Some(tab) = panel.bottom_tab(true) {
                     self.editor.bottom_tab_body(ui, tab);
@@ -1050,6 +1090,35 @@ impl DockContent<Panel> for Content<'_> {
         tl!(panel.label()).to_owned()
     }
 
+    /// The Triggers tab says how many triggers the slide (or layer) has.
+    fn label(
+        &mut self,
+        _ui: &Ui,
+        panel: &Panel,
+        logical: &str,
+        _font: &egui::FontId,
+        _color: egui::Color32,
+    ) -> egui::WidgetText {
+        match (panel, trigger_count(self.editor)) {
+            (Panel::Triggers, n) if n > 0 => {
+                craft_i18n::fmt(tl!("Triggers {n}"), &[("n", &n.to_string())]).into()
+            }
+            _ => logical.into(),
+        }
+    }
+
+    fn group_header_width(&self, panels: &[Panel], _: &Panel, floating: bool, _: f32) -> f32 {
+        let folds = !floating && panels.iter().any(|p| BOTTOM_EDGE_PANELS.contains(p));
+        if folds { STRIP_BUTTON_WIDTH } else { 0.0 }
+    }
+
+    fn group_header(&mut self, ui: &mut Ui, _: &[Panel], _: &Panel, _: bool) {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.add_space(2.0);
+            bottom_collapse_button(self.editor, ui);
+        });
+    }
+
     fn permissions(&self, panel: &Panel) -> Permissions {
         panel.permissions()
     }
@@ -1062,6 +1131,9 @@ impl DockContent<Panel> for Content<'_> {
 /// Draw the docked panels into `ui` (the space between the top and bottom bars)
 /// and apply the user's layout changes.
 pub fn show(editor: &mut Editor, ui: &mut Ui) {
+    crate::workspaces::follow_course_map(editor);
+    crate::workspaces::follow_window(editor, ui.ctx().content_rect().height());
+    crate::workspaces::follow_question(editor);
     reveal_inspector(editor);
     reveal_bottom_tab(editor);
     crate::panels::follow_work(editor);
@@ -1088,7 +1160,11 @@ pub fn show(editor: &mut Editor, ui: &mut Ui) {
         editor.flush_pending_edits();
     }
     follow_activated_bottom_tab(editor, &output.actions);
+    let question_open = is_open(editor, Panel::Question);
     apply(editor, output.actions);
+    if question_open && !is_open(editor, Panel::Question) {
+        crate::workspaces::question_asked(editor, false);
+    }
     if let Some(err) = output.error {
         log::debug!("dock gesture refused: {err:?}");
     }
@@ -1193,6 +1269,7 @@ pub fn reveal_inspector(editor: &mut Editor) {
 /// another panel's tab (`N98`). The reveal waits for the next frame, as the panels are being
 /// drawn now.
 pub fn request_properties_tab(editor: &mut Editor, tab: PropertiesTab) {
+    crate::workspaces::follow_course_map(editor);
     if editor.ui.dock.collapsed.right {
         set_edge_collapsed(editor, CollapseEdge::Right, false);
     }
@@ -1201,7 +1278,7 @@ pub fn request_properties_tab(editor: &mut Editor, tab: PropertiesTab) {
     if editor.ui.dock.shown_inspector == tab {
         // Forget what was brought forward, so that `reveal_inspector` acts again.
         editor.ui.dock.shown_inspector = if tab == PropertiesTab::Slide {
-            PropertiesTab::Course
+            PropertiesTab::Object
         } else {
             PropertiesTab::Slide
         };
@@ -1210,6 +1287,7 @@ pub fn request_properties_tab(editor: &mut Editor, tab: PropertiesTab) {
 
 /// Ask for the bottom `tab`: as [`request_properties_tab`], for the bottom panels (`N98`).
 pub fn request_bottom_tab(editor: &mut Editor, tab: BottomTab) {
+    crate::workspaces::follow_course_map(editor);
     // Docked, Triggers, Variables and Question live in the right column; with
     // docking off every bottom tab lives in the fixed bottom area.
     let panel = Panel::for_bottom_tab(tab);
@@ -1287,84 +1365,54 @@ pub fn show_collapsed_bottom_bar(editor: &mut Editor, ui: &mut Ui) -> Rect {
                 {
                     set_edge_collapsed(editor, CollapseEdge::Bottom, false);
                 }
-                let mut tabs = vec![
-                    BottomTab::Timeline,
-                    BottomTab::States,
-                    BottomTab::Triggers,
-                    BottomTab::Variables,
-                ];
+                for panel in BOTTOM_EDGE_PANELS {
+                    if folded_tab(ui, tl!(panel.label())).clicked() {
+                        set_edge_collapsed(editor, CollapseEdge::Bottom, false);
+                        match panel.bottom_tab(editor.ui.dock.enabled) {
+                            Some(tab) => request_bottom_tab(editor, tab),
+                            None if editor.ui.dock.enabled => reveal(editor, panel),
+                            // Docking off, the notes are in Properties › Slide.
+                            None => request_properties_tab(editor, PropertiesTab::Slide),
+                        }
+                    }
+                }
+                if editor.ui.dock.enabled {
+                    return;
+                }
+                // The fixed bottom area holds these tabs too.
+                let mut tabs = vec![BottomTab::Triggers, BottomTab::Variables];
                 if !editor.ui.master_view {
                     tabs.push(BottomTab::Question);
                 }
                 for tab in tabs {
-                    let label = tl!(tab.name());
-                    let resp = ui
-                        .add(
-                            egui::Button::new(
-                                egui::RichText::new(label)
-                                    .size(coursecraft_render::SIZE_CAPTION)
-                                    .color(p.text_secondary),
-                            )
-                            .fill(egui::Color32::TRANSPARENT)
-                            .min_size(vec2(24.0, 24.0)),
-                        )
-                        .on_hover_text(label);
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-                    if resp.clicked() {
+                    if folded_tab(ui, tl!(tab.name())).clicked() {
                         set_edge_collapsed(editor, CollapseEdge::Bottom, false);
                         request_bottom_tab(editor, tab);
                     }
                 }
-                let notes_label = tl!("Notes");
-                let notes_resp = ui
-                    .add(
-                        egui::Button::new(
-                            egui::RichText::new(notes_label)
-                                .size(coursecraft_render::SIZE_CAPTION)
-                                .color(p.text_secondary),
-                        )
-                        .fill(egui::Color32::TRANSPARENT)
-                        .min_size(vec2(24.0, 24.0)),
-                    )
-                    .on_hover_text(notes_label);
-                notes_resp.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::Role::Button, true, notes_label)
-                });
-                if notes_resp.clicked() {
+                if !editor.ui.master_view && folded_tab(ui, tl!("Layers")).clicked() {
                     set_edge_collapsed(editor, CollapseEdge::Bottom, false);
-                    if editor.ui.dock.enabled {
-                        reveal(editor, Panel::Notes);
-                    } else {
-                        request_properties_tab(editor, PropertiesTab::Slide);
-                    }
-                }
-                if !editor.ui.master_view {
-                    let layers_label = tl!("Layers");
-                    let layers_resp = ui
-                        .add(
-                            egui::Button::new(
-                                egui::RichText::new(layers_label)
-                                    .size(coursecraft_render::SIZE_CAPTION)
-                                    .color(p.text_secondary),
-                            )
-                            .fill(egui::Color32::TRANSPARENT)
-                            .min_size(vec2(24.0, 24.0)),
-                        )
-                        .on_hover_text(layers_label);
-                    layers_resp.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::Role::Button, true, layers_label)
-                    });
-                    if layers_resp.clicked() {
-                        set_edge_collapsed(editor, CollapseEdge::Bottom, false);
-                        if editor.ui.dock.enabled {
-                            reveal(editor, Panel::Layers);
-                        }
-                    }
                 }
             });
         })
         .response
         .rect
+}
+
+/// A tab name on the folded bottom panel's line.
+fn folded_tab(ui: &mut Ui, label: &str) -> egui::Response {
+    let p = coursecraft_render::palette(ui.ctx());
+    let resp = ui.add(
+        egui::Button::new(
+            egui::RichText::new(label)
+                .size(coursecraft_render::SIZE_CAPTION)
+                .color(p.text_secondary),
+        )
+        .fill(egui::Color32::TRANSPARENT)
+        .min_size(vec2(24.0, 24.0)),
+    );
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    resp
 }
 
 /// Draw the collapsed left slim rail with an expand chevron and Scenes button.
@@ -1438,10 +1486,6 @@ pub fn show_collapsed_right_rail(editor: &mut Editor, ui: &mut Ui) -> Rect {
                     ),
                     (PropertiesTab::Animations, coursecraft_render::Icon::Sparkle),
                     (PropertiesTab::Slide, coursecraft_render::Icon::Presentation),
-                    (
-                        PropertiesTab::Course,
-                        coursecraft_render::Icon::GraduationCap,
-                    ),
                 ];
                 for (tab, icon) in tabs {
                     let tip =
@@ -1449,6 +1493,19 @@ pub fn show_collapsed_right_rail(editor: &mut Editor, ui: &mut Ui) -> Rect {
                     if crate::widgets::icon_button(ui, icon, &tip).clicked() {
                         set_edge_collapsed(editor, CollapseEdge::Right, false);
                         request_properties_tab(editor, tab);
+                    }
+                }
+                // With docking off the triggers and layers are in the bottom area.
+                if !editor.ui.dock.enabled {
+                    return;
+                }
+                for (panel, icon) in [
+                    (Panel::Triggers, coursecraft_render::Icon::Lightning),
+                    (Panel::Layers, coursecraft_render::Icon::Stack),
+                ] {
+                    if crate::widgets::icon_button(ui, icon, tl!(panel.label())).clicked() {
+                        set_edge_collapsed(editor, CollapseEdge::Right, false);
+                        reveal(editor, panel);
                     }
                 }
             });

@@ -3092,7 +3092,7 @@ pub(super) fn crop_input(
         && editor.ui.crop_drag.is_none()
         && let Some(pos) = pointer
         // A press in the inspector or another panel is not a canvas press; only
-        // presses on the canvas, away from the zoom HUD, can start a drag or
+        // presses on the canvas, not over a window or popup, can start a drag or
         // click away to apply.
         && canvas_rect.contains(pos)
         && !pointer_in_hud

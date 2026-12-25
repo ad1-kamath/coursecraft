@@ -1,8 +1,10 @@
 //! The shape gallery popup: search, categories and shape icons.
 
-use crate::dialog::Dialog;
+use crate::dialog::{Category, Dialog};
 use coursecraft_course::{SHAPE_CATALOG, ShapeCategory, ShapeInfo, ShapeKind, shape_label};
-use coursecraft_render::{CONTROL_COMPACT, RADIUS_SM, SIZE_BODY, caption, paint_shape, palette};
+use coursecraft_render::{
+    CONTROL_COMPACT, Icon, RADIUS_SM, SIZE_BODY, caption, paint_shape, palette,
+};
 use egui::{
     CornerRadius, FontId, Rect, Response, RichText, Sense, Stroke, StrokeKind, TextEdit, Ui, vec2,
 };
@@ -48,7 +50,13 @@ pub fn show_shape_gallery_selected(
     selected: Option<ShapeKind>,
     on_pick: &mut dyn FnMut(GalleryPick),
 ) -> ShapeGalleryOutput {
-    show_shape_gallery_inner(ui, query, selected, true, None, true, on_pick)
+    let options = GalleryOptions {
+        selected,
+        close_on_pick: true,
+        draw_tools: true,
+        ..GalleryOptions::default()
+    };
+    show_shape_gallery_inner(ui, query, &options, on_pick)
 }
 
 /// Show the gallery for choosing a picture's shape: closed shapes only, no draw tools.
@@ -58,7 +66,11 @@ pub fn show_shape_gallery_masks(
     selected: Option<ShapeKind>,
     on_pick: &mut dyn FnMut(GalleryPick),
 ) -> ShapeGalleryOutput {
-    show_shape_gallery_inner(ui, query, selected, false, None, false, on_pick)
+    let options = GalleryOptions {
+        selected,
+        ..GalleryOptions::default()
+    };
+    show_shape_gallery_inner(ui, query, &options, on_pick)
 }
 
 /// Show the gallery filtered to a single shape category.
@@ -68,21 +80,44 @@ pub fn show_shape_gallery_category(
     category: ShapeCategory,
     on_pick: &mut dyn FnMut(GalleryPick),
 ) -> ShapeGalleryOutput {
-    show_shape_gallery_inner(ui, query, None, true, Some(category), true, on_pick)
+    let options = GalleryOptions {
+        close_on_pick: true,
+        only_category: Some(category),
+        draw_tools: true,
+        ..GalleryOptions::default()
+    };
+    show_shape_gallery_inner(ui, query, &options, on_pick)
+}
+
+/// How a gallery is shown.
+#[derive(Default)]
+struct GalleryOptions {
+    selected: Option<ShapeKind>,
+    close_on_pick: bool,
+    only_category: Option<ShapeCategory>,
+    draw_tools: bool,
+    /// The gallery fills its dialog instead of keeping a menu's size.
+    fill: bool,
 }
 
 fn show_shape_gallery_inner(
     ui: &mut Ui,
     query: &mut String,
-    selected: Option<ShapeKind>,
-    close_on_pick: bool,
-    only_category: Option<ShapeCategory>,
-    draw_tools: bool,
+    options: &GalleryOptions,
     on_pick: &mut dyn FnMut(GalleryPick),
 ) -> ShapeGalleryOutput {
+    let &GalleryOptions {
+        selected,
+        close_on_pick,
+        only_category,
+        draw_tools,
+        fill,
+    } = options;
     let mut output = ShapeGalleryOutput::default();
-    ui.set_min_width((GALLERY_WIDTH - 24.0).max(220.0));
-    ui.set_max_width(GALLERY_WIDTH);
+    if !fill {
+        ui.set_min_width((GALLERY_WIDTH - 24.0).max(220.0));
+        ui.set_max_width(GALLERY_WIDTH);
+    }
     let search = ui.add(
         TextEdit::singleline(query)
             .hint_text("Search shapes")
@@ -99,8 +134,13 @@ fn show_shape_gallery_inner(
 
     let needle = query.trim().to_lowercase();
     ui.spacing_mut().item_spacing = vec2(ICON_GAP, ICON_GAP);
+    let height = if fill {
+        ui.available_height()
+    } else {
+        GALLERY_MAX_HEIGHT - 52.0
+    };
     egui::ScrollArea::vertical()
-        .max_height(GALLERY_MAX_HEIGHT - 52.0)
+        .max_height(height)
         .auto_shrink([false, true])
         .show(ui, |ui| {
             #[cfg(test)]
@@ -367,6 +407,22 @@ pub fn shape_picker_button(ui: &mut Ui, kind: ShapeKind, width: f32) -> Response
     crate::widgets::with_pointer(response, true).on_hover_text("Choose a shape")
 }
 
+/// The picture beside a shape category's name.
+fn category_icon(category: ShapeCategory) -> Icon {
+    match category {
+        ShapeCategory::Lines => Icon::Path,
+        ShapeCategory::Rectangles => Icon::Rectangle,
+        ShapeCategory::BasicShapes => Icon::Shapes,
+        ShapeCategory::BlockArrows => Icon::ArrowRight,
+        ShapeCategory::EquationShapes => Icon::Plus,
+        ShapeCategory::Flowchart => Icon::Rows,
+        ShapeCategory::StarsAndBanners => Icon::Flag,
+        ShapeCategory::Callouts => Icon::Article,
+        ShapeCategory::ActionButtons => Icon::CursorClick,
+        ShapeCategory::Learning => Icon::GraduationCap,
+    }
+}
+
 /// The Insert menu's floating shape gallery. Search needs a real text field,
 /// which a nested menu cannot host, so this opens a small window instead.
 pub fn show_shape_gallery_window(editor: &mut crate::Editor, ctx: &egui::Context) {
@@ -377,24 +433,43 @@ pub fn show_shape_gallery_window(editor: &mut crate::Editor, ctx: &egui::Context
     let mut picked = None;
     Dialog::new("Shapes")
         .open(&mut open)
-        .width(GALLERY_WIDTH)
+        .width(crate::dialog::DIALOG_LARGE)
+        .height(crate::dialog::DIALOG_LARGE_HEIGHT)
         .show_with_footer(ctx, |dialog| {
-            dialog.body_unscrolled(|ui| {
-                let category = editor.ui.shape_gallery_category;
-                // Insert › Spotlight picks a hole shape: the draw tools make no hole.
-                let draw_tools = !editor.ui.shape_gallery_spotlight;
-                let output = show_shape_gallery_inner(
-                    ui,
-                    &mut editor.ui.shape_gallery_query,
-                    None,
-                    false,
-                    category,
-                    draw_tools,
-                    &mut |pick| picked = Some(pick),
-                );
-                editor.ui.shape_gallery_rects = output.icons;
-                editor.ui.shape_gallery_draw_rects = output.draw_icons;
-                editor.ui.shape_gallery_search_rect = output.search_rect;
+            let categories: Vec<Category<'_, Option<ShapeCategory>>> = std::iter::once(
+                Category::new(None, Icon::SquaresFour, crate::tl!("All shapes")),
+            )
+            .chain(
+                ShapeCategory::ALL
+                    .iter()
+                    // The draw tools stand in for the fixed-direction lines.
+                    .filter(|c| **c != ShapeCategory::Lines)
+                    .map(|c| Category::new(Some(*c), category_icon(*c), c.label())),
+            )
+            .collect();
+            let mut chosen = editor.ui.shape_gallery_category;
+            dialog.categories(&mut chosen, &categories, |dialog, category| {
+                editor.ui.shape_gallery_category = category;
+                dialog.body_unscrolled(|ui| {
+                    // A search looks through every category.
+                    let searching = !editor.ui.shape_gallery_query.trim().is_empty();
+                    let options = GalleryOptions {
+                        only_category: category.filter(|_| !searching),
+                        // Insert › Spotlight picks a hole shape: the draw tools make no hole.
+                        draw_tools: !editor.ui.shape_gallery_spotlight,
+                        fill: true,
+                        ..GalleryOptions::default()
+                    };
+                    let output = show_shape_gallery_inner(
+                        ui,
+                        &mut editor.ui.shape_gallery_query,
+                        &options,
+                        &mut |pick| picked = Some(pick),
+                    );
+                    editor.ui.shape_gallery_rects = output.icons;
+                    editor.ui.shape_gallery_draw_rects = output.draw_icons;
+                    editor.ui.shape_gallery_search_rect = output.search_rect;
+                });
             });
         });
     if let Some(pick) = picked {

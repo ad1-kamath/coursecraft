@@ -454,7 +454,7 @@ pub fn show_audio_editor_window(editor: &mut Editor, ctx: &egui::Context) {
 
     Dialog::new(tl!("Audio editor"))
         .id(Id::unique(("audio_editor_dialog", 0_u64)))
-        .width(720.0)
+        .width(crate::dialog::DIALOG_LARGE)
         .open(&mut open)
         .show_with_footer(ctx, |dialog| {
             let p = palette(ctx);
@@ -627,27 +627,20 @@ pub fn show_audio_editor_window(editor: &mut Editor, ctx: &egui::Context) {
                 }
             });
 
-            dialog.footer(|ui| {
-                let state = &editor.ui.audio_editor;
-                let has_changes =
-                    !state.edits.is_empty() || state.trim.is_some() || !state.cuts.is_empty();
-                let can_save = has_changes && state.original_pcm.is_some();
-                let disabled_reason = if state.original_pcm.is_none() {
-                    tl!("No audio loaded")
-                } else {
-                    tl!("Make an edit first")
-                };
-                ui.horizontal(|ui| {
-                    if crate::primary_button_enabled(ui, tl!("Save"), can_save, disabled_reason)
-                        .clicked()
-                    {
-                        save = true;
-                    }
-                    if ui.button(tl!("Cancel")).clicked() {
-                        cancel = true;
-                    }
-                });
-            });
+            let state = &editor.ui.audio_editor;
+            let has_changes =
+                !state.edits.is_empty() || state.trim.is_some() || !state.cuts.is_empty();
+            let can_save = has_changes && state.original_pcm.is_some();
+            let disabled_reason = if state.original_pcm.is_none() {
+                tl!("No audio loaded")
+            } else {
+                tl!("Make an edit first")
+            };
+            match dialog.actions(crate::dialog::Actions::new().cancel(tl!("Cancel")).primary_enabled(tl!("Save"), can_save, disabled_reason)) {
+                Some(crate::dialog::Action::Primary) => save = true,
+                Some(_) => cancel = true,
+                None => {}
+            }
         });
 
     if play_all {

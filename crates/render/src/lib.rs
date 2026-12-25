@@ -45,6 +45,7 @@ pub mod snapshot;
 pub mod spotlight;
 pub mod text_layout;
 pub mod ticker;
+mod toggles;
 pub mod vector_icon;
 pub mod video_controls;
 pub mod view;
@@ -328,6 +329,7 @@ pub use text_layout::{
     underline_primitives, word_boundaries, word_range_at,
 };
 pub use ticker::Ticker;
+pub use toggles::{menu_style, outline_toggles, toggle_outline};
 pub use video_controls::{
     VideoBarColors, VideoBarLayout, VideoBarView, VideoControlKind, paint_video_bar_preview_rtl,
     seek_ms_from_pos_rtl, video_controls_layout_rtl,

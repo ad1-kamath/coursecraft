@@ -8,7 +8,7 @@
 //! Only `course.import_outline` changes the course, when the author presses
 //! `Add slides` there.
 
-use crate::dialog::Dialog;
+use crate::dialog::{Action, Actions, Dialog, Form, check_row};
 use coursecraft_ai::{
     ChatReply, MAX_DOCUMENT_CHARS, MAX_DOCUMENT_PARTS, OutlineOptions, endpoint_host,
     endpoint_is_local, merge_outline_parts, outline_part_request, split_document, strip_code_fence,
@@ -294,20 +294,14 @@ pub fn show_document_dialog(
 
     Dialog::new("Course from document")
         .id(Id::unique(("course_from_document_dialog", 0_u64)))
-        .width(640.0)
+        .width(crate::dialog::DIALOG_LARGE)
         .open(&mut open)
-        .resizable(true)
         .show_with_footer(ctx, |dialog| {
             let p = palette(ctx);
             dialog.body_unscrolled(|ui| {
-                ui.set_max_width(640.0);
                 if !ready {
                     if crate::ai_settings::show_ai_not_ready(ui, "turn a document into a course") {
                         open_settings = true;
-                    }
-                    ui.add_space(8.0);
-                    if ui.button("Cancel").clicked() {
-                        close_clicked = true;
                     }
                     return;
                 }
@@ -322,7 +316,7 @@ pub fn show_document_dialog(
                 );
                 ui.add_space(6.0);
 
-                let field_height = (max_height - 330.0).clamp(140.0, 380.0);
+                let field_height = (max_height - 400.0).clamp(120.0, 380.0);
                 let response = ScrollArea::vertical()
                     .id_salt("document_dialog_source_scroll")
                     .max_height(field_height)
@@ -384,9 +378,8 @@ pub fn show_document_dialog(
                     }
                 }
 
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    ui.label("About how many slides");
+                let form = Form::new(ui, &[crate::tl!("About how many slides")]);
+                form.row(ui, crate::tl!("About how many slides"), |ui, _| {
                     ui.add(
                         TextEdit::singleline(&mut editor.ui.document.slides)
                             .id_salt("document_dialog_slides")
@@ -399,11 +392,11 @@ pub fn show_document_dialog(
                             .color(p.text_tertiary),
                     );
                 });
-                ui.checkbox(&mut editor.ui.document.questions, "Include quiz questions");
-
-                ui.add_space(8.0);
-                ui.separator();
-                ui.add_space(4.0);
+                check_row(
+                    ui,
+                    &mut editor.ui.document.questions,
+                    crate::tl!("Include quiz questions"),
+                );
 
                 ui.label(
                     RichText::new(consent)
@@ -438,25 +431,18 @@ pub fn show_document_dialog(
                     DocumentRequestState::Idle => {}
                 }
             });
-            if ready && !editor.ui.document.is_running() {
-                dialog.footer(|ui| {
-                    ui.horizontal(|ui| {
-                        let can_generate = !editor.ui.document.text.trim().is_empty();
-                        if crate::primary_button_enabled(
-                            ui,
-                            "Generate outline",
-                            can_generate,
-                            "Paste a document first",
-                        )
-                        .clicked()
-                        {
-                            generate = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            close_clicked = true;
-                        }
-                    });
-                });
+            if !ready {
+                close_clicked |= dialog.actions(Actions::close()).is_some();
+            } else if !editor.ui.document.is_running() {
+                match dialog.actions(Actions::new().cancel("Cancel").primary_enabled(
+                    "Generate outline",
+                    !editor.ui.document.text.trim().is_empty(),
+                    "Paste a document first",
+                )) {
+                    Some(Action::Primary) => generate = true,
+                    Some(_) => close_clicked = true,
+                    None => {}
+                }
             }
 
             // Dialog::open handles Escape (popup-first) and sets `open = false`.
