@@ -319,6 +319,22 @@ pub(crate) fn painter_hint(kind: crate::format_painter::PainterKind, sticky: boo
     }
 }
 
+/// What a click or a drag does while a placement tool is armed, in the status bar and beside
+/// the pointer on the canvas.
+pub(crate) fn placement_hint(tool: &crate::PlacementTool) -> String {
+    let hint = match tool {
+        crate::PlacementTool::Draw(crate::DrawTool::Curve | crate::DrawTool::Freeform) => {
+            tl!("Click to add points; double-click or press Enter to finish the {tool}")
+        }
+        crate::PlacementTool::Draw(_) => tl!("Drag to draw the {tool}"),
+        crate::PlacementTool::Hotspot(coursecraft_course::HotspotObjectShape::Freeform) => {
+            tl!("Click to add points; double-click or press Enter to finish the {tool}")
+        }
+        _ => tl!("Click for the default size, or drag to draw {tool}"),
+    };
+    craft_i18n::fmt(hint, &[("tool", tool.name().as_str())])
+}
+
 /// Advice about a course that is not finished: no Finish button yet, a scene, slide or layer
 /// with nothing on it. Check Course and Publish list it; the status bar chip does not count
 /// it, so work in progress is not marked as a problem.
@@ -397,12 +413,9 @@ pub fn show_status_bar(
         // Placement mode prompt
         if let Some(ref tool) = editor.ui.placement_tool {
             ui.label(
-                RichText::new(format!(
-                    "Click for the default size, or drag to draw {}",
-                    tool.name()
-                ))
-                .strong()
-                .color(p.accent_text),
+                RichText::new(placement_hint(tool))
+                    .strong()
+                    .color(p.accent_text),
             );
             ui.separator();
         }

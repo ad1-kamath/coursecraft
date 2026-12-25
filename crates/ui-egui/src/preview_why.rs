@@ -6,7 +6,7 @@
 
 use crate::i18n::translate_with;
 use crate::triggers::describe_action_with_course;
-use coursecraft_course::{Course, Event, ObjectKind, Slide};
+use coursecraft_course::{Course, Event, Slide};
 use coursecraft_logic::{
     BlockReason, Input, SkipReason, Trace, TraceEntry, TraceOutcome, TriggerStatus, TriggerTrace,
 };
@@ -15,9 +15,6 @@ use egui::{RichText, ScrollArea, Ui};
 
 /// Maximum number of entries retained in the "Why?" panel before dropping oldest.
 pub const MAX_WHY_ENTRIES: usize = 200;
-
-/// Maximum character length for fallback text snippets used as an object name.
-const MAX_OBJECT_SNIPPET_CHARS: usize = 32;
 
 /// Target in the editor for a trigger shown in the "Why?" panel.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,64 +119,11 @@ pub fn authored_trigger_link(authored: &Course, link: &TriggerLink) -> TriggerLi
     mapped
 }
 
-fn truncate_snippet(text: &str) -> String {
-    let trimmed = text.trim();
-    let first_line = trimmed.lines().next().unwrap_or(trimmed).trim();
-    let mut out = String::new();
-    for (idx, ch) in first_line.chars().enumerate() {
-        if idx >= MAX_OBJECT_SNIPPET_CHARS {
-            out.push('…');
-            break;
-        }
-        out.push(ch);
-    }
-    out
-}
-
-fn object_fallback_label(kind: &ObjectKind) -> Option<&str> {
-    match kind {
-        ObjectKind::Button { label, .. } | ObjectKind::Checkbox { label, .. } => {
-            let t = label.trim();
-            (!t.is_empty()).then_some(t)
-        }
-        ObjectKind::Text { text, .. } => {
-            let t = text.trim();
-            (!t.is_empty()).then_some(t)
-        }
-        ObjectKind::Shape { text: Some(st), .. } => {
-            let t = st.text.trim();
-            (!t.is_empty()).then_some(t)
-        }
-        _ => None,
-    }
-}
-
 fn display_object_name(slide: Option<&Slide>, obj_id: &str) -> String {
-    let Some(slide) = slide else {
-        return obj_id.to_owned();
-    };
-    let all_objs = slide
-        .objects
-        .iter()
-        .chain(slide.layers.iter().flat_map(|l| l.objects.iter()));
-    for obj in all_objs {
-        if obj.id == obj_id {
-            if !obj.name.trim().is_empty() {
-                return obj.name.trim().to_owned();
-            }
-            if let Some(snippet) = object_fallback_label(&obj.kind) {
-                return truncate_snippet(snippet);
-            }
-            return obj.id.clone();
-        }
-    }
-    if let Some((group, _)) = slide.interactive_group(obj_id) {
-        if !group.name.trim().is_empty() {
-            return group.name.trim().to_owned();
-        }
-        return group.id.clone();
-    }
-    obj_id.to_owned()
+    slide.map_or_else(
+        || obj_id.to_owned(),
+        |slide| crate::triggers::object_name(slide, obj_id),
+    )
 }
 
 fn display_layer_name(slide: Option<&Slide>, layer_id: &str) -> String {

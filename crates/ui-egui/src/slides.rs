@@ -3933,7 +3933,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
 }
 
 /// `draw.insert` parameters for a draw of one question after the selected slide.
-fn draw_insert_params(editor: &Editor, bank_id: &str) -> Json {
+pub(crate) fn draw_insert_params(editor: &Editor, bank_id: &str) -> Json {
     let mut params = serde_json::json!({ "bank": bank_id, "count": 1 });
     for scene in &editor.session.course.scenes {
         if let Some(index) = scene

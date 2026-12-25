@@ -226,7 +226,7 @@ layout is kept. Step 1 changes only the default layout.
 ## Rules
 
 1. **Every ↘ opens Properties at a section** (or a Tools panel). No launcher opens a dialog. A
-   launcher whose feature is not built is drawn disabled with its reason.
+   launcher whose feature is not built is not drawn.
 2. **One section, many launchers.** Font ↘ and Paragraph ↘ both open Object › Text with its More…
    open, at the section's header; neither scrolls to a sub-heading.
 3. **↘ only reveals.** It never collapses or closes.
@@ -238,7 +238,7 @@ layout is kept. Step 1 changes only the default layout.
 5. **One body of code per section,** drawn Quick or Full.
 6. **Properties follows the selection.** Sections that do not apply to the selected kind are not
    drawn. Controls inside a drawn section that do not apply are disabled with their reason.
-7. **Missing features are drawn disabled,** as in the ribbon, and counted in
+7. **Missing features are not drawn,** as in the ribbon, and counted in
    [feature-parity.md](feature-parity.md).
 8. **Every change is an engine command.** Panels dispatch; undo works as everywhere else.
 9. **A saved layout survives new panels.** A panel the saved layout does not know opens at its

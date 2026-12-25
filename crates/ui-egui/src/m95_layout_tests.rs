@@ -196,52 +196,22 @@ fn m95_layout_triggers_panel_reachable_at_all_target_sizes() {
                 &ctx,
             );
 
-            let (gbo_pos, gbo_clip) =
-                find_text_in_panel_clipped(&mut h, "Group by object", panel_rect, &ctx);
+            let (group_pos, group_clip) =
+                find_text_in_panel_clipped(&mut h, "No grouping", panel_rect, &ctx);
             assert_reachable(
-                Rect::from_center_size(gbo_pos, vec2(20.0, 12.0)),
-                panel_bounds.intersect(gbo_clip),
-                "Group by object",
-                &ctx,
-            );
-
-            let (gbe_pos, gbe_clip) =
-                find_text_in_panel_clipped(&mut h, "Group by event", panel_rect, &ctx);
-            assert_reachable(
-                Rect::from_center_size(gbe_pos, vec2(20.0, 12.0)),
-                panel_bounds.intersect(gbe_clip),
-                "Group by event",
+                Rect::from_center_size(group_pos, vec2(20.0, 12.0)),
+                panel_bounds.intersect(group_clip),
+                "grouping menu",
                 &ctx,
             );
             if docked {
-                // The default right column is narrow: the header may wrap onto a second
-                // row, but every control stays inside the panel and unclipped (asserted
-                // above) and the wrap is at most one extra row.
                 assert!(panel_rect.width() < 340.0, "default column width ({ctx})");
-                for (label, pos) in [
-                    ("Filter triggers", filter_pos),
-                    ("Group by object", gbo_pos),
-                    ("Group by event", gbe_pos),
-                ] {
-                    assert!(
-                        panel_rect.contains(pos),
-                        "{label} at {pos:?} inside the panel {panel_rect:?} ({ctx})"
-                    );
-                }
-                let rows = [filter_pos.y, gbo_pos.y, gbe_pos.y];
-                let top = rows.iter().copied().fold(f32::MAX, f32::min);
-                let bottom = rows.iter().copied().fold(f32::MIN, f32::max);
-                assert!(
-                    bottom - top < 60.0,
-                    "header wraps onto at most two rows ({ctx})"
-                );
-            } else {
-                assert!(
-                    (filter_pos.y - gbo_pos.y).abs() < 4.0
-                        && (filter_pos.y - gbe_pos.y).abs() < 4.0,
-                    "filter and grouping controls should stay on one row ({ctx})"
-                );
             }
+            // One compact menu leaves room for the filter beside it at every width.
+            assert!(
+                (filter_pos.y - group_pos.y).abs() < 4.0,
+                "filter and grouping menu should stay on one row ({ctx})"
+            );
 
             let list_rect = h.editor.ui.triggers.list_rect.expect("triggers list rect");
             assert_reachable(list_rect, panel_bounds, "triggers list", &ctx);
@@ -296,8 +266,10 @@ fn m95_layout_triggers_panel_reachable_at_all_target_sizes() {
                     }
                 }
             } else {
+                // A row is an action line and a "When" line: three rows need a scroll in a
+                // short window, never in a tall one with the wide panel.
                 assert!(
-                    docked,
+                    docked || size.1 < 900.0,
                     "trigger row 2 ({row2_rect:?}) should fit without scrolling ({ctx})"
                 );
                 h.scroll_over(list_rect.center(), -80.0);
@@ -326,11 +298,12 @@ fn m95_layout_triggers_panel_reachable_at_all_target_sizes() {
             // Select two rows and verify selection count + bulk Copy / Delete buttons are reachable
             // inside the Triggers panel without clipping.
             let r0 = h.editor.ui.triggers.row_rects[&0];
-            let r1 = h.editor.ui.triggers.row_rects[&1];
-            h.click_at(Pos2::new(r0.min.x + 20.0, r0.center().y));
+            h.click_at(Pos2::new(r0.min.x + 14.0, r0.min.y + 10.0));
             h.idle_frame();
+            // In a narrow panel the selected row grows by its line of actions.
+            let r1 = h.editor.ui.triggers.row_rects[&1];
             h.click_at_with(
-                Pos2::new(r1.min.x + 20.0, r1.center().y),
+                Pos2::new(r1.min.x + 14.0, r1.min.y + 10.0),
                 Modifiers::COMMAND,
             );
             h.idle_frame();
