@@ -557,6 +557,58 @@ pub(super) fn draw_placement_preview(
     );
 }
 
+/// While a tool is armed and nothing is being drawn yet, say beside the pointer what a click
+/// and a drag do, as the status bar does.
+pub(super) fn draw_placement_hint(editor: &Editor, painter: &Painter, ui: &Ui) {
+    let Some(tool) = editor.ui.placement_tool.as_ref() else {
+        return;
+    };
+    if editor.ui.placement_drag.is_some() || editor.ui.draw.is_some() {
+        return;
+    }
+    let clip = painter.clip_rect().shrink(4.0);
+    let Some(pointer) = ui
+        .input(|i| i.pointer.hover_pos())
+        .filter(|at| clip.contains(*at))
+    else {
+        return;
+    };
+    // Nothing of the canvas shows over an open menu or window.
+    if ui
+        .ctx()
+        .layer_id_at(pointer)
+        .is_some_and(|layer| layer.order > ui.layer_id().order)
+    {
+        return;
+    }
+    let p = coursecraft_render::palette(ui.ctx());
+    let galley = painter.layout(
+        crate::status::placement_hint(tool),
+        egui::FontId::proportional(coursecraft_render::SIZE_SMALL),
+        p.text,
+        260.0,
+    );
+    let size = galley.size() + vec2(12.0, 8.0);
+    // Below and right of the pointer; on the other side near the canvas edges.
+    let mut min = pointer + vec2(16.0, 18.0);
+    if min.x + size.x > clip.max.x {
+        min.x = pointer.x - 12.0 - size.x;
+    }
+    if min.y + size.y > clip.max.y {
+        min.y = pointer.y - 12.0 - size.y;
+    }
+    let bg = Rect::from_min_size(min.max(clip.min), size);
+    let radius = CornerRadius::same(coursecraft_render::RADIUS_SM as u8);
+    painter.rect(
+        bg,
+        radius,
+        p.raised,
+        Stroke::new(1.0, p.border),
+        StrokeKind::Inside,
+    );
+    painter.galley(bg.min + vec2(6.0, 4.0), galley, p.text);
+}
+
 pub(super) fn draw_draw_preview(editor: &Editor, painter: &Painter, t: &SlideTransform, ui: &Ui) {
     let Some(session) = editor.ui.draw.as_ref() else {
         return;
