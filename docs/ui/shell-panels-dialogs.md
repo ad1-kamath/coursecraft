@@ -226,9 +226,14 @@ room for), so nothing moves when the category changes.
   is one Tab stop; Up, Down, Home and End move in it. The editor keeps the chosen category while the
   app runs. In a narrow window the column shrinks to 148 px, then to icons with tooltips. No row of
   tabs inside a dialog.
-- *Form*: one subject. Label column at the left, fields aligned in the next. No side column.
+- *Form*: one subject. Label column at the left, fields aligned in the next. No side column. A long
+  form in a large dialog stands in two columns (`two_columns`), or has its preview at the right.
 - *Question*: `dialog::confirm`. The title says what is about to happen, and the button repeats the
-  verb.
+  verb. A question the app must have answered before it goes on (unsaved changes, a file changed on
+  disk) uses `confirm_blocking`: the same frame, with the rest of the window dimmed.
+
+A dialog follows the height of its content. A window that is mostly a list (media library, find)
+is resizable and calls `Dialog::fills`, so the list takes the height the user gives it.
 
 **Buttons** (`Actions`), at the right of the footer in this order: other choices, Cancel, the
 primary action last. Help and secondary commands stand at the far left. The primary button is a verb

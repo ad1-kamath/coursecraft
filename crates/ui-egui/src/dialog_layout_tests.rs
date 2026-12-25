@@ -225,7 +225,7 @@ fn the_title_bar_moves_the_dialog_and_closes_it() {
     let ctx = context();
     let id = Id::unique("moved");
     let mut open = true;
-    let mut run = |events: Vec<Event>, open: &mut bool| {
+    let run = |events: Vec<Event>, open: &mut bool| {
         frame(&ctx, events, |ctx| {
             Dialog::new("Moved")
                 .id(id)
