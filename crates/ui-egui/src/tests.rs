@@ -10164,12 +10164,12 @@ fn toolbar_question_popup_inserts_and_opens_question_tab() {
     harness.click_at(kind);
     harness.idle_frame();
 
-    let slide = harness
-        .editor
-        .session
-        .course
-        .slide("s-intro")
-        .expect("slide");
+    // The question gets a slide of its own; the content slide stays as it was.
+    let course = &harness.editor.session.course;
+    assert!(course.slide("s-intro").expect("slide").question.is_none());
+    let slide = course
+        .slide(&harness.editor.selection.slide)
+        .expect("the question's slide");
     assert!(slide.question.is_some());
     assert_eq!(harness.editor.ui.bottom_tab, BottomTab::Question);
     assert!(slide.objects.iter().any(|object| {
@@ -10180,13 +10180,18 @@ fn toolbar_question_popup_inserts_and_opens_question_tab() {
             && matches!(trigger.when, coursecraft_course::Event::Click { .. })
     }));
 
-    // A slide that already has a question just opens the panel.
+    // On a slide that already has a question the menu adds another question slide.
+    let slides = harness.editor.session.course.slides().count();
     harness.editor.ui.bottom_tab = BottomTab::Timeline;
     let question_btn = harness
         .find_text_in("Question", toolbar_rect)
         .expect("Question toolbar button");
     harness.click_at(question_btn);
     harness.idle_frame();
+    let kind = harness.find_text("True / false").expect("True / false");
+    harness.click_at(kind);
+    harness.idle_frame();
+    assert_eq!(harness.editor.session.course.slides().count(), slides + 1);
     assert_eq!(harness.editor.ui.bottom_tab, BottomTab::Question);
 }
 
@@ -13336,6 +13341,13 @@ fn the_layout_popup_lists_templates_and_can_remove_one() {
         .expect("toolbar caret");
     harness.click_at(caret);
     harness.idle_frame();
+    let templates = harness
+        .find_text_containing_last("My templates")
+        .expect("My templates submenu");
+    harness.click_at(templates);
+    for _ in 0..3 {
+        harness.idle_frame();
+    }
     assert!(harness.find_text("Your templates").is_some());
     assert!(harness.find_text("Intro template").is_some());
     assert_eq!(harness.editor.session.course.templates.len(), 1);

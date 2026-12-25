@@ -540,10 +540,7 @@ pub fn adapter(editor: &Editor, id: &str) -> Option<Json> {
         }
         "question.insert" => {
             let slide_id = &editor.selection.slide;
-            let slide = editor.session.course.slide(slide_id)?;
-            if slide.question.is_some() {
-                return None;
-            }
+            editor.session.course.slide(slide_id)?;
             Some(serde_json::json!({
                 "slide": slide_id,
                 "kind": "multiple_choice",
@@ -658,7 +655,7 @@ pub fn adapter_reason(editor: &Editor, id: &str) -> &'static str {
                 "Layer not found"
             }
         }
-        "question.insert" => "This slide already has a question",
+        "question.insert" => "Slide not found",
         "question.delete" => "This slide has no question",
         "scene.delete" => {
             if editor.selection.slide.is_empty() {
@@ -1282,6 +1279,12 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
         if cmd == "scene.add" {
             // A new scene from the menu starts with a slide, like the toolbar.
             crate::toolbar::add_new_scene(editor);
+        } else if cmd == "question.insert" {
+            // A question gets a slide of its own, like the ribbon.
+            crate::toolbar::insert_question(
+                editor,
+                coursecraft_course::QuestionKind::MultipleChoice,
+            );
         } else {
             editor.run(cmd, params);
         }

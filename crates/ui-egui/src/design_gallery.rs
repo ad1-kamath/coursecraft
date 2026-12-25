@@ -25,6 +25,8 @@ use crate::{Editor, tl};
 
 /// The prefix a design's id carries in commands.
 pub(crate) const BUILTIN: &str = "builtin:";
+/// The prefix of a basic layout (`slide.add_from_layout`) in the New Slide gallery.
+pub(crate) const BASIC: &str = "basic:";
 
 /// A tile's default width in the panel: generous enough for crisp thumbnails and full names
 /// while keeping the slide beside the panel visible for hover preview.
@@ -707,6 +709,18 @@ fn paint_layout(editor: &mut Editor, ui: &Ui, area: Rect, layout: &str) {
     let revision = editor.session.revision;
     let size = editor.session.course.slide_size;
     let frame = slide_box(area, size);
+    if let Some(slug) = layout.strip_prefix(BASIC) {
+        let p = palette(&ctx);
+        crate::insert_slide_dialog::draw_builtin_layout_preview(
+            &ui.painter_at(frame.expand(1.0)),
+            frame.expand(3.0),
+            slug,
+            &p,
+        );
+        return;
+    }
+    // The New Slide menu can be the first to ask for a thumbnail.
+    let _ = data(editor);
     let DesignGalleryState { data, thumbs, .. } = &mut editor.ui.design_gallery;
     let Some(family) = data.as_ref().and_then(|d| d.families.first()) else {
         return;
@@ -837,16 +851,16 @@ pub(crate) fn draw_tile(
 }
 
 /// Where each tile and heading goes.
-struct Grid {
-    headings: Vec<(Pos2, String)>,
+pub(crate) struct Grid {
+    pub(crate) headings: Vec<(Pos2, String)>,
     /// Tile rects, in entry order.
-    tiles: Vec<Rect>,
-    size: egui::Vec2,
+    pub(crate) tiles: Vec<Rect>,
+    pub(crate) size: egui::Vec2,
 }
 
 /// Lay the entries out in `columns` with tiles `tile_w` wide: each group under its heading,
 /// short groups sharing a row. The course's own layouts always start a row of their own.
-fn grid(entries: &[DesignEntry], columns: usize, tile_w: f32) -> Grid {
+pub(crate) fn grid(entries: &[DesignEntry], columns: usize, tile_w: f32) -> Grid {
     let columns = columns.max(1);
     let thumb_h = (tile_w * 9.0 / 16.0).round();
     let tile_h = thumb_h + LABEL_H;
