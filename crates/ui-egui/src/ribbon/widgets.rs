@@ -330,7 +330,8 @@ pub fn large_sized(
     let text_y = (rect.min.y + 36.0).min((rect.max.y - galley_h - 1.0).max(rect.min.y + 34.0));
     painter.galley(pos2(text_center, text_y), galley, col);
     if lines.len() >= 2 {
-        let chevron_x = text_center + line2_w * 0.5 + 5.0;
+        let dir = crate::i18n::forward();
+        let chevron_x = text_center + dir * (line2_w * 0.5 + 5.0);
         let chevron_y = (text_y + galley_h * 0.75).min(rect.max.y - 4.0);
         chevron(&painter, pos2(chevron_x, chevron_y), 3.0, col);
     } else {
@@ -385,6 +386,12 @@ pub fn small_with(
     small_with_height(ui, icon, label, state, look, SMALL_H)
 }
 
+/// Exact width of a [`small`] button for `label` and `split`.
+pub fn small_width(ui: &Ui, label: &str, split: bool) -> f32 {
+    let arrow_w = if split { SMALL_SPLIT_ARROW_W } else { 0.0 };
+    24.0 + text_width(ui, label, SMALL_LABEL_SIZE) + 6.0 + arrow_w
+}
+
 /// [`small_with`] with an explicit row height (measured from the active font).
 pub fn small_with_height(
     ui: &mut Ui,
@@ -395,15 +402,24 @@ pub fn small_with_height(
     small_h: f32,
 ) -> (Response, Option<Response>) {
     let (enabled, selected, split) = state;
+    let rtl = crate::i18n::is_rtl();
     let p = palette(ui.ctx());
     let arrow_w = if split { SMALL_SPLIT_ARROW_W } else { 0.0 };
-    let w = 24.0 + text_width(ui, label, SMALL_LABEL_SIZE) + 6.0 + arrow_w;
+    let w = small_width(ui, label, split);
     let (rect, outer) = ui.allocate_exact_size(vec2(w, small_h), Sense::hover());
-    let main_rect = Rect::from_min_max(rect.min, pos2(rect.max.x - arrow_w, rect.max.y));
+    let main_rect = if rtl {
+        Rect::from_min_max(pos2(rect.min.x + arrow_w, rect.min.y), rect.max)
+    } else {
+        Rect::from_min_max(rect.min, pos2(rect.max.x - arrow_w, rect.max.y))
+    };
     let main = ui.interact(main_rect, outer.id.with("main"), sense(enabled));
     main.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     let arrow = split.then(|| {
-        let r = Rect::from_min_max(pos2(rect.max.x - arrow_w, rect.min.y), rect.max);
+        let r = if rtl {
+            Rect::from_min_max(rect.min, pos2(rect.min.x + arrow_w, rect.max.y))
+        } else {
+            Rect::from_min_max(pos2(rect.max.x - arrow_w, rect.min.y), rect.max)
+        };
         let a = ui.interact(r, outer.id.with("arrow"), sense(enabled));
         a.widget_info(|| {
             egui::WidgetInfo::labeled(
@@ -417,6 +433,25 @@ pub fn small_with_height(
     let painter = ui.painter_at(rect);
     let r = coursecraft_render::RADIUS_SM as u8;
     let main_radius = if split {
+        if rtl {
+            CornerRadius {
+                nw: 0,
+                ne: r,
+                sw: 0,
+                se: r,
+            }
+        } else {
+            CornerRadius {
+                nw: r,
+                ne: 0,
+                sw: r,
+                se: 0,
+            }
+        }
+    } else {
+        CornerRadius::same(r)
+    };
+    let arrow_radius = if rtl {
         CornerRadius {
             nw: r,
             ne: 0,
@@ -424,13 +459,12 @@ pub fn small_with_height(
             se: 0,
         }
     } else {
-        CornerRadius::same(r)
-    };
-    let arrow_radius = CornerRadius {
-        nw: 0,
-        ne: r,
-        sw: 0,
-        se: r,
+        CornerRadius {
+            nw: 0,
+            ne: r,
+            sw: 0,
+            se: r,
+        }
     };
     if let Some(c) = fill(ui, &main, selected, &p) {
         painter.rect_filled(main_rect, main_radius, c);
@@ -445,17 +479,26 @@ pub fn small_with_height(
         && ui.is_enabled()
         && (main.hovered() || a.hovered())
     {
-        let x = main_rect.max.x;
+        let x = if rtl {
+            main_rect.min.x
+        } else {
+            main_rect.max.x
+        };
         painter.line_segment(
             [pos2(x, rect.min.y + 2.0), pos2(x, rect.max.y - 2.0)],
             Stroke::new(1.0, p.border),
         );
     }
     let col = if enabled { p.text } else { p.text_disabled };
-    let icon_at = if look.bar.is_some() {
-        pos2(rect.min.x + 12.0, rect.center().y - 2.0)
+    let icon_x = if rtl {
+        rect.max.x - 12.0
     } else {
-        pos2(rect.min.x + 12.0, rect.center().y)
+        rect.min.x + 12.0
+    };
+    let icon_at = if look.bar.is_some() {
+        pos2(icon_x, rect.center().y - 2.0)
+    } else {
+        pos2(icon_x, rect.center().y)
     };
     match look.paint {
         Some(paint) => paint(
@@ -471,10 +514,17 @@ pub fn small_with_height(
         } else {
             color.gamma_multiply(0.4)
         };
-        let bar_rect = Rect::from_min_max(
-            pos2(rect.min.x + 4.0, rect.max.y - 5.0),
-            pos2(rect.min.x + 20.0, rect.max.y - 2.0),
-        );
+        let bar_rect = if rtl {
+            Rect::from_min_max(
+                pos2(rect.max.x - 20.0, rect.max.y - 5.0),
+                pos2(rect.max.x - 4.0, rect.max.y - 2.0),
+            )
+        } else {
+            Rect::from_min_max(
+                pos2(rect.min.x + 4.0, rect.max.y - 5.0),
+                pos2(rect.min.x + 20.0, rect.max.y - 2.0),
+            )
+        };
         painter.rect_filled(bar_rect, CornerRadius::same(1), color);
         painter.rect_stroke(
             bar_rect,
@@ -483,20 +533,30 @@ pub fn small_with_height(
             egui::StrokeKind::Outside,
         );
     }
-    painter.text(
-        pos2(rect.min.x + 24.0, rect.center().y),
-        Align2::LEFT_CENTER,
-        label,
-        FontId::proportional(SMALL_LABEL_SIZE),
-        col,
-    );
-    if split {
-        chevron(
-            &painter,
-            pos2(rect.max.x - arrow_w * 0.5, rect.center().y),
-            2.8,
-            p.text_secondary,
+    if rtl {
+        painter.text(
+            pos2(rect.max.x - 24.0, rect.center().y),
+            Align2::RIGHT_CENTER,
+            label,
+            FontId::proportional(SMALL_LABEL_SIZE),
+            col,
         );
+    } else {
+        painter.text(
+            pos2(rect.min.x + 24.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            label,
+            FontId::proportional(SMALL_LABEL_SIZE),
+            col,
+        );
+    }
+    if split {
+        let cx = if rtl {
+            rect.min.x + arrow_w * 0.5
+        } else {
+            rect.max.x - arrow_w * 0.5
+        };
+        chevron(&painter, pos2(cx, rect.center().y), 2.8, p.text_secondary);
     }
     let main = finish(ui, main, main_rect, main_radius, enabled);
     let arrow = arrow.map(|a| {
@@ -567,10 +627,20 @@ pub fn toggle_split_bar_height(
     small_h: f32,
 ) -> (Response, Response) {
     let p = palette(ui.ctx());
+    let rtl = crate::i18n::is_rtl();
     let arrow_w = SMALL_SPLIT_ARROW_W;
     let (rect, outer) = ui.allocate_exact_size(vec2(24.0 + arrow_w, small_h), Sense::hover());
-    let main_rect = Rect::from_min_max(rect.min, pos2(rect.max.x - arrow_w, rect.max.y));
-    let arrow_rect = Rect::from_min_max(pos2(rect.max.x - arrow_w, rect.min.y), rect.max);
+    let (main_rect, arrow_rect) = if rtl {
+        (
+            Rect::from_min_max(pos2(rect.min.x + arrow_w, rect.min.y), rect.max),
+            Rect::from_min_max(rect.min, pos2(rect.min.x + arrow_w, rect.max.y)),
+        )
+    } else {
+        (
+            Rect::from_min_max(rect.min, pos2(rect.max.x - arrow_w, rect.max.y)),
+            Rect::from_min_max(pos2(rect.max.x - arrow_w, rect.min.y), rect.max),
+        )
+    };
     let main = ui.interact(main_rect, outer.id.with("main"), sense(enabled));
     main.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, on, name));
     let arrow = ui.interact(arrow_rect, outer.id.with("arrow"), sense(enabled));
@@ -583,17 +653,36 @@ pub fn toggle_split_bar_height(
     });
     let painter = ui.painter_at(rect);
     let r = coursecraft_render::RADIUS_SM as u8;
-    let main_radius = CornerRadius {
-        nw: r,
-        ne: 0,
-        sw: r,
-        se: 0,
-    };
-    let arrow_radius = CornerRadius {
-        nw: 0,
-        ne: r,
-        sw: 0,
-        se: r,
+    let (main_radius, arrow_radius) = if rtl {
+        (
+            CornerRadius {
+                nw: 0,
+                ne: r,
+                sw: 0,
+                se: r,
+            },
+            CornerRadius {
+                nw: r,
+                ne: 0,
+                sw: r,
+                se: 0,
+            },
+        )
+    } else {
+        (
+            CornerRadius {
+                nw: r,
+                ne: 0,
+                sw: r,
+                se: 0,
+            },
+            CornerRadius {
+                nw: 0,
+                ne: r,
+                sw: 0,
+                se: r,
+            },
+        )
     };
     if let Some(c) = fill(ui, &main, on, &p) {
         painter.rect_filled(main_rect, main_radius, c);
@@ -602,7 +691,11 @@ pub fn toggle_split_bar_height(
         painter.rect_filled(arrow_rect, arrow_radius, c);
     }
     if enabled && ui.is_enabled() && (main.hovered() || arrow.hovered()) {
-        let x = main_rect.max.x;
+        let x = if rtl {
+            main_rect.min.x
+        } else {
+            main_rect.max.x
+        };
         painter.line_segment(
             [pos2(x, rect.min.y + 2.0), pos2(x, rect.max.y - 2.0)],
             Stroke::new(1.0, p.border),
@@ -689,14 +782,20 @@ pub fn combo_field_with_elide(
     };
     let galley = painter.layout_job(job);
     let elided = galley.elided;
+    let rtl = crate::i18n::is_rtl();
+    let (text_x, chevron_x) = if rtl {
+        (rect.max.x - 6.0 - galley.size().x, rect.min.x + 8.0)
+    } else {
+        (rect.min.x + 6.0, rect.max.x - 8.0)
+    };
     painter.galley(
-        pos2(rect.min.x + 6.0, rect.center().y - galley.size().y * 0.5),
+        pos2(text_x, rect.center().y - galley.size().y * 0.5),
         galley,
         col,
     );
     chevron(
         &painter,
-        pos2(rect.max.x - 8.0, rect.center().y),
+        pos2(chevron_x, rect.center().y),
         2.8,
         p.text_secondary,
     );
@@ -718,10 +817,21 @@ pub fn combo_edit(
     enabled: bool,
 ) -> (Response, Response) {
     let p = palette(ui.ctx());
+    let rtl = crate::i18n::is_rtl();
     let (rect, outer) = ui.allocate_exact_size(vec2(width, SMALL_H), Sense::hover());
-    let split = rect.max.x - 16.0;
-    let field_rect = Rect::from_min_max(rect.min, pos2(split, rect.max.y));
-    let arrow_rect = Rect::from_min_max(pos2(split, rect.min.y), rect.max);
+    let (field_rect, arrow_rect) = if rtl {
+        let split = rect.min.x + 16.0;
+        (
+            Rect::from_min_max(pos2(split, rect.min.y), rect.max),
+            Rect::from_min_max(rect.min, pos2(split, rect.max.y)),
+        )
+    } else {
+        let split = rect.max.x - 16.0;
+        (
+            Rect::from_min_max(rect.min, pos2(split, rect.max.y)),
+            Rect::from_min_max(pos2(split, rect.min.y), rect.max),
+        )
+    };
     let radius = CornerRadius::same(coursecraft_render::RADIUS_SM as u8);
     ui.painter().rect_filled(rect.shrink(1.0), radius, p.input);
     let col = if enabled { p.text } else { p.text_disabled };
@@ -739,10 +849,14 @@ pub fn combo_edit(
                             .frame(egui::Frame::NONE)
                             .font(FontId::proportional(SMALL_LABEL_SIZE))
                             .text_color(col)
-                            .align(egui::Align2::LEFT_CENTER)
+                            .align(if rtl {
+                                egui::Align2::RIGHT_CENTER
+                            } else {
+                                egui::Align2::LEFT_CENTER
+                            })
                             .margin(egui::Margin {
-                                left: 6,
-                                right: 0,
+                                left: if rtl { 0 } else { 6 },
+                                right: if rtl { 6 } else { 0 },
                                 top: 0,
                                 bottom: 0,
                             }),
@@ -771,7 +885,14 @@ pub fn combo_edit(
     crate::widgets::paint_focus_ring(ui, rect, radius, &field);
     chevron(
         ui.painter(),
-        pos2(rect.max.x - 8.0, rect.center().y),
+        pos2(
+            if rtl {
+                rect.min.x + 8.0
+            } else {
+                rect.max.x - 8.0
+            },
+            rect.center().y,
+        ),
         2.8,
         p.text_secondary,
     );
@@ -797,12 +918,21 @@ pub fn launcher(ui: &mut Ui, rect: Rect, name: &str, enabled: bool) -> Response 
     };
     let r = rect.shrink(4.0);
     let stroke = Stroke::new(1.0, col);
-    ui.painter()
-        .line_segment([r.left_top(), r.right_bottom()], stroke);
-    ui.painter()
-        .line_segment([r.right_bottom(), pos2(r.max.x - 4.0, r.max.y)], stroke);
-    ui.painter()
-        .line_segment([r.right_bottom(), pos2(r.max.x, r.max.y - 4.0)], stroke);
+    if crate::i18n::is_rtl() {
+        ui.painter()
+            .line_segment([r.right_top(), r.left_bottom()], stroke);
+        ui.painter()
+            .line_segment([r.left_bottom(), pos2(r.min.x + 4.0, r.max.y)], stroke);
+        ui.painter()
+            .line_segment([r.left_bottom(), pos2(r.min.x, r.max.y - 4.0)], stroke);
+    } else {
+        ui.painter()
+            .line_segment([r.left_top(), r.right_bottom()], stroke);
+        ui.painter()
+            .line_segment([r.right_bottom(), pos2(r.max.x - 4.0, r.max.y)], stroke);
+        ui.painter()
+            .line_segment([r.right_bottom(), pos2(r.max.x, r.max.y - 4.0)], stroke);
+    }
     finish(ui, resp, rect, radius, enabled)
 }
 

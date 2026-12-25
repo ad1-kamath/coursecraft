@@ -664,7 +664,7 @@ pub(crate) fn show_pending_rename_modal(editor: &mut Editor, ctx: &egui::Context
             );
             ui.add_space(12.0);
             ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                     if ui.button(crate::tl!("Rename")).clicked() {
                         confirm = true;
                     }
@@ -1488,7 +1488,7 @@ fn show_state_card(
                 });
         }
 
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(crate::i18n::trailing_layout(), |ui| {
             let menu_btn = ui
                 .scope(|ui| {
                     ui.spacing_mut().interact_size = vec2(24.0, 24.0);
@@ -1963,7 +1963,7 @@ fn show_states_tab_inner(
                     ui.separator();
                     show_state_add_chips(ui, editor, &slide, &obj);
                     if editor.ui.dock.enabled {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                             crate::dock::show_bottom_collapse_button(editor, ui);
                         });
                     }
@@ -1976,7 +1976,7 @@ fn show_states_tab_inner(
                     ui.separator();
                     show_identity(ui, actions, max_name_w, false);
                     if editor.ui.dock.enabled {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                             crate::dock::show_bottom_collapse_button(editor, ui);
                         });
                     }

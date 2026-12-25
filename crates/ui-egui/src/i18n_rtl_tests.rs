@@ -1601,3 +1601,473 @@ fn render_with_texts_rtl_probe(h: &mut TestHarness, locale: &str) -> (usize, usi
     out.drop_without_applying_deltas();
     (texts, widgets)
 }
+
+fn contains_direction_mark(s: &str) -> Option<char> {
+    s.chars().find(|&c| {
+        matches!(
+            c,
+            '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        )
+    })
+}
+
+#[test]
+fn m111_f3_saved_course_and_theme_pack_have_no_direction_marks() {
+    let mut h = new_docked_harness((1440.0, 900.0), "ar");
+    // Exercise default-name creation paths under Arabic UI.
+    crate::toolbar::add_new_slide(&mut h.editor);
+    let _ = h.editor.run(
+        "layer.add",
+        serde_json::json!({ "slide": h.editor.selection.slide }),
+    );
+    let _ = h
+        .editor
+        .run("scene.add", serde_json::json!({ "title": "Scene 2" }));
+    let course_json = serde_json::to_string_pretty(&h.editor.session.course).expect("course json");
+    assert!(
+        contains_direction_mark(&course_json).is_none(),
+        "saved course JSON must contain no direction marks: found {:?}",
+        contains_direction_mark(&course_json)
+    );
+
+    // Open Save theme as pack under Arabic, add a default variant, save bytes via UI request.
+    crate::theme_packs::open_save(&mut h.editor);
+    for _ in 0..2 {
+        h.idle_frame();
+    }
+    let (add_lbl, dl_lbl, save_lbl, file_lbl) = {
+        i18n::set_current(i18n::I18N.from_code("ar").unwrap());
+        let out = (
+            i18n::strip_rlm(i18n::t("Add current colours as a variant")),
+            i18n::strip_rlm(i18n::t("Download file")),
+            i18n::strip_rlm(i18n::t("Save to my theme packs")),
+            i18n::strip_rlm(i18n::t("Export file…")),
+        );
+        i18n::set_current(i18n::Lang::EN);
+        out
+    };
+    let add_pos = h
+        .find_text_containing(&add_lbl)
+        .expect("Add variant button");
+    h.click_at(add_pos);
+    h.idle_frame();
+    let save = h.editor.ui.theme_packs.save.as_ref().expect("save dialog");
+    assert_eq!(
+        save.variants.first().map(|v| v.name.as_str()),
+        Some("Variant 1")
+    );
+    assert!(
+        contains_direction_mark(&save.variants[0].name).is_none(),
+        "variant name must contain no direction marks"
+    );
+    let save_pos = h
+        .find_text_containing(&save_lbl)
+        .or_else(|| h.find_text_containing(&dl_lbl))
+        .or_else(|| h.find_text_containing(&file_lbl))
+        .expect("Save theme pack button");
+    let reqs = h.click_at_requests(save_pos);
+    let Some(crate::EditorRequest::SaveThemePack {
+        file_name, bytes, ..
+    }) = reqs
+        .into_iter()
+        .find(|r| matches!(r, crate::EditorRequest::SaveThemePack { .. }))
+    else {
+        panic!("expected SaveThemePack request");
+    };
+    assert!(
+        contains_direction_mark(&file_name).is_none(),
+        "pack file name must contain no direction marks: {file_name:?}"
+    );
+    let loaded = coursecraft_format::read_theme_pack(&bytes).expect("read saved theme pack");
+    let loaded_json = serde_json::to_string_pretty(&loaded.description).expect("theme pack desc");
+    let loaded_course = serde_json::to_string_pretty(&loaded.course).expect("theme pack course");
+    assert!(
+        contains_direction_mark(&loaded_json).is_none(),
+        "saved theme pack description contains direction mark {:?}",
+        contains_direction_mark(&loaded_json)
+    );
+    assert!(
+        contains_direction_mark(&loaded_course).is_none(),
+        "saved theme pack course contains direction mark {:?}",
+        contains_direction_mark(&loaded_course)
+    );
+    assert!(
+        !String::from_utf8_lossy(&bytes)
+            .chars()
+            .any(|c| matches!(c, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')),
+        "raw theme pack bytes contain direction mark"
+    );
+    i18n::set_current(i18n::Lang::EN);
+}
+
+#[test]
+fn m111_f3_composite_controls_leading_side_in_ar() {
+    // 1. Welcome screen: tiles ordered RTL, icon on right edge of tile, globe right of language name.
+    {
+        let mut h = TestHarness::new_with_size(
+            coursecraft_engine::Session::blank("Course").course,
+            (1280.0, 900.0),
+        );
+        h.editor.ui.show_welcome = true;
+        h.editor.ui.has_loaded_course = false;
+        h.editor.ui.ribbon.visible = false;
+        h.editor.set_language("ar");
+        let _ = coursecraft_render::install_ui_locale_font(&h.ctx, "ar");
+        for _ in 0..2 {
+            h.idle_frame();
+        }
+        let widgets = h.last_widgets.clone();
+        let shapes = h.frame_shapes(Vec::new());
+        let texts = collect_sweep_texts(&shapes);
+        i18n::set_current(i18n::I18N.from_code("ar").unwrap());
+        let new_lbl = i18n::strip_rlm(i18n::t("New blank course"));
+        let open_lbl = i18n::strip_rlm(i18n::t("Open…"));
+        i18n::set_current(i18n::Lang::EN);
+
+        let tile_new = widgets
+            .iter()
+            .find(|w| w.role == egui::Role::Button && w.label.as_deref() == Some(new_lbl.as_str()))
+            .map(|w| w.bounds)
+            .expect("New blank course tile");
+        let tile_open = widgets
+            .iter()
+            .find(|w| w.role == egui::Role::Button && w.label.as_deref() == Some(open_lbl.as_str()))
+            .map(|w| w.bounds)
+            .expect("Open tile");
+        assert!(
+            tile_new.center().x > tile_open.center().x,
+            "ar welcome tiles must order RTL: new={tile_new:?} open={tile_open:?}"
+        );
+        let new_text = texts
+            .iter()
+            .find(|t| {
+                tile_new.contains(t.rect.center())
+                    && normalize_sweep_key(&t.text) == normalize_sweep_key(&new_lbl)
+            })
+            .map(|t| t.rect)
+            .expect("tile title text");
+        assert!(
+            new_text.center().x > tile_new.center().x,
+            "ar welcome tile text must be right-aligned beside right icon: text={new_text:?} tile={tile_new:?}"
+        );
+        let lang_btn = widgets
+            .iter()
+            .find(|w| w.role == egui::Role::Button && w.label.as_deref() == Some("العربية"))
+            .map(|w| w.bounds)
+            .expect("language button");
+        let lang_txt = texts
+            .iter()
+            .find(|t| t.text == "العربية")
+            .map(|t| t.rect)
+            .expect("language text");
+        assert!(
+            lang_txt.center().x < lang_btn.center().x,
+            "ar globe must sit right of language name: text={lang_txt:?} btn={lang_btn:?}"
+        );
+    }
+
+    // 2. Editor chrome in ar: ribbon Search (icon right of label), Home group small split button
+    // (arrow left of main), Font combo (chevron left of text), Doc tab close button (left of label).
+    {
+        let mut h = new_docked_harness((1440.0, 900.0), "ar");
+        h.editor.ui.ribbon.tab = "home";
+        for _ in 0..3 {
+            h.idle_frame();
+        }
+        let widgets = h.last_widgets.clone();
+        let shapes = h.frame_shapes(Vec::new());
+        let texts = collect_sweep_texts(&shapes);
+        i18n::set_current(i18n::I18N.from_code("ar").unwrap());
+        let paste_lbl = i18n::strip_rlm(i18n::t("Paste"));
+        let cut_lbl = i18n::strip_rlm(i18n::t("Cut"));
+        let search_lbl = i18n::strip_rlm(i18n::t("Search"));
+        let close_tab_lbl = i18n::strip_rlm(i18n::t("Close this slide's tab"));
+        i18n::set_current(i18n::Lang::EN);
+
+        // Ribbon Home › Clipboard: Paste right of Cut.
+        let paste_r = widgets
+            .iter()
+            .find(|w| w.label.as_deref() == Some(paste_lbl.as_str()))
+            .map(|w| w.bounds)
+            .expect("Paste button");
+        let cut_r = widgets
+            .iter()
+            .find(|w| w.label.as_deref() == Some(cut_lbl.as_str()))
+            .map(|w| w.bounds)
+            .expect("Cut button");
+        assert!(paste_r.center().x > cut_r.center().x, "Paste right of Cut");
+
+        // Ribbon tab-strip Search button: magnifying glass icon sits right of "Search" text.
+        if let Some(search_btn) = widgets
+            .iter()
+            .find(|w| {
+                w.role == egui::Role::Button && w.label.as_deref() == Some(search_lbl.as_str())
+            })
+            .map(|w| w.bounds)
+            && let Some(search_txt) = texts
+                .iter()
+                .find(|t| {
+                    search_btn.contains(t.rect.center())
+                        && normalize_sweep_key(&t.text) == normalize_sweep_key(&search_lbl)
+                })
+                .map(|t| t.rect)
+        {
+            assert!(
+                search_txt.center().x < search_btn.center().x + 12.0,
+                "Search label should leave room on the right for the leading magnifying glass: txt={search_txt:?} btn={search_btn:?}"
+            );
+        }
+
+        // Ribbon split button options arrow sits LEFT of its main button.
+        if let Some(main_r) = widgets
+            .iter()
+            .find(|w| {
+                w.role == egui::Role::Button && w.label.as_deref() == Some(paste_lbl.as_str())
+            })
+            .map(|w| w.bounds)
+            && let Some(opts_r) = widgets
+                .iter()
+                .find(|w| {
+                    w.role == egui::Role::Button
+                        && w.label
+                            .as_deref()
+                            .is_some_and(|l| l != paste_lbl && l.contains(paste_lbl.as_str()))
+                })
+                .map(|w| w.bounds)
+        {
+            // Large split buttons have arrow below main; check small split button if present.
+            if (main_r.center().y - opts_r.center().y).abs() < 4.0 {
+                assert!(opts_r.center().x < main_r.center().x);
+            }
+        }
+
+        // Small split buttons (e.g. Arrange/New Slide options on Home): arrow left of main.
+        i18n::set_current(i18n::I18N.from_code("ar").unwrap());
+        let find_lbl = i18n::strip_rlm(i18n::t("New Slide"));
+        let find_opts = i18n::strip_rlm(&craft_i18n::fmt(
+            i18n::t("{label} options"),
+            &[("label", &find_lbl)],
+        ));
+        i18n::set_current(i18n::Lang::EN);
+        if let (Some(m), Some(o)) = (
+            widgets
+                .iter()
+                .find(|w| {
+                    w.role == egui::Role::Button && w.label.as_deref() == Some(find_lbl.as_str())
+                })
+                .map(|w| w.bounds),
+            widgets
+                .iter()
+                .find(|w| {
+                    w.role == egui::Role::Button && w.label.as_deref() == Some(find_opts.as_str())
+                })
+                .map(|w| w.bounds),
+        ) && (m.center().y - o.center().y).abs() < 4.0
+        {
+            assert!(
+                o.center().x < m.center().x,
+                "ar small split options arrow {o:?} must sit left of main {m:?}"
+            );
+        }
+
+        // Doc tab close button sits LEFT of the slide tab label.
+        if let Some(close_r) = widgets
+            .iter()
+            .find(|w| {
+                w.role == egui::Role::Button && w.label.as_deref() == Some(close_tab_lbl.as_str())
+            })
+            .map(|w| w.bounds)
+            && let Some(tab_r) = widgets
+                .iter()
+                .filter(|w| {
+                    w.role == egui::Role::Button
+                        && (w.bounds.center().y - close_r.center().y).abs() < 6.0
+                        && w.bounds.min.x > close_r.max.x - 2.0
+                })
+                .map(|w| w.bounds)
+                .next()
+        {
+            assert!(
+                close_r.center().x < tab_r.center().x,
+                "ar doc tab close button {close_r:?} must sit left of tab label {tab_r:?}"
+            );
+        }
+    }
+
+    // 3. Variables panel search bar sits on trailing (left) side in ar, not right.
+    {
+        let mut h = new_docked_harness((1440.0, 900.0), "ar");
+        dock::reveal(&mut h.editor, Panel::Variables);
+        for _ in 0..3 {
+            h.idle_frame();
+        }
+        let vars_rect = h
+            .editor
+            .ui
+            .dock
+            .rect(Panel::Variables)
+            .expect("Variables rect");
+        let widgets = h.last_widgets.clone();
+        if let Some(search) = widgets
+            .iter()
+            .find(|w| w.role == egui::Role::TextInput && vars_rect.contains(w.bounds.center()))
+            .map(|w| w.bounds)
+        {
+            assert!(
+                search.center().x <= vars_rect.center().x + 40.0,
+                "ar Variables search {search:?} should sit on the trailing (left) side of {vars_rect:?}"
+            );
+        }
+    }
+    i18n::set_current(i18n::Lang::EN);
+}
+
+#[test]
+fn m111_f3_triggers_checkboxes_leading_box_in_ar() {
+    let mut h = new_docked_harness((1440.0, 900.0), "ar");
+    let slide_id = h.editor.selection.slide.clone();
+    let _ = h.editor.run(
+        "layer.add",
+        serde_json::json!({ "slide": slide_id, "name": "Tip" }),
+    );
+    h.editor.selection.layer = None;
+    for _ in 0..3 {
+        h.idle_frame();
+    }
+    let trig_rect = h
+        .editor
+        .ui
+        .dock
+        .rect(Panel::Triggers)
+        .expect("Triggers rect");
+    let widgets = h.last_widgets.clone();
+    let shapes = h.frame_shapes(Vec::new());
+    let texts = collect_sweep_texts(&shapes);
+    i18n::set_current(i18n::I18N.from_code("ar").unwrap());
+    let obj_lbl = i18n::strip_rlm(i18n::t("Group by object"));
+    let hdr_lbl = i18n::strip_rlm(i18n::t("Triggers on this slide"));
+    i18n::set_current(i18n::Lang::EN);
+
+    // Triggers heading sits on the right (leading) half of the panel.
+    let hdr = texts
+        .iter()
+        .find(|t| {
+            trig_rect.contains(t.rect.center())
+                && normalize_sweep_key(&t.text) == normalize_sweep_key(&hdr_lbl)
+        })
+        .map(|t| t.rect)
+        .expect("Triggers heading");
+    assert!(
+        hdr.center().x > trig_rect.center().x,
+        "ar Triggers heading {hdr:?} must align right in panel {trig_rect:?}"
+    );
+    // Group by checkbox (when shown): its text sits left of its checkbox box right edge.
+    if let Some(cb) = widgets
+        .iter()
+        .find(|w| w.role == egui::Role::CheckBox && w.label.as_deref() == Some(obj_lbl.as_str()))
+        .map(|w| w.bounds)
+        && let Some(lbl) = texts
+            .iter()
+            .find(|t| {
+                cb.contains(t.rect.center())
+                    && normalize_sweep_key(&t.text) == normalize_sweep_key(&obj_lbl)
+            })
+            .map(|t| t.rect)
+    {
+        assert!(
+            cb.max.x - lbl.max.x >= 16.0,
+            "ar checkbox box must sit right of its label: cb={cb:?} lbl={lbl:?}"
+        );
+    }
+    i18n::set_current(i18n::Lang::EN);
+}
+
+#[test]
+#[ignore = "renders full-window 1440x900 Arabic review PNGs to target/m111/f3-pictures/"]
+fn m111_f3_render_ar_full_window_pictures() {
+    use coursecraft_render::offscreen::{encode_png, render_ui};
+
+    let out_dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/m111/f3-pictures");
+    std::fs::create_dir_all(&out_dir).expect("create f3-pictures");
+
+    let save = |name: &str, h: &mut TestHarness| {
+        for _ in 0..3 {
+            h.idle_frame();
+        }
+        let img = render_ui(
+            1440,
+            900,
+            1.0,
+            |ctx| {
+                coursecraft_render::install_fonts(ctx);
+                coursecraft_render::apply_style(ctx, ThemeMode::Light);
+                let _ = coursecraft_render::install_ui_locale_font(ctx, "ar");
+                craft_ui::direction::apply(ctx, crate::i18n::direction());
+            },
+            |ctx| {
+                let mut root = egui::Ui::new(
+                    ctx.clone(),
+                    egui::Id::unique(("m111_f3_full_pic", name)),
+                    egui::UiBuilder::new()
+                        .max_rect(Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1440.0, 900.0),
+                        ))
+                        .layer_id(egui::LayerId::background()),
+                );
+                let _ = h.editor.show(&mut root);
+            },
+        )
+        .expect("render full window");
+        let path = out_dir.join(format!("{name}.png"));
+        std::fs::write(&path, encode_png(&img).expect("encode png")).expect("write png");
+    };
+
+    // 1. Start screen in Arabic.
+    {
+        let mut h = TestHarness::new_with_size(
+            coursecraft_engine::Session::blank("Course").course,
+            (1440.0, 900.0),
+        );
+        h.editor.ui.show_welcome = true;
+        h.editor.ui.has_loaded_course = false;
+        h.editor.ui.ribbon.visible = false;
+        h.editor.set_language("ar");
+        let _ = coursecraft_render::install_ui_locale_font(&h.ctx, "ar");
+        save("start_screen_ar", &mut h);
+    }
+
+    // 2. Full editor in Arabic with triggers, layers, timeline, variables, states, notes, comments.
+    let mut h = new_docked_harness((1440.0, 900.0), "ar");
+    let slide_id = h.editor.selection.slide.clone();
+    let _ = h.editor.run(
+        "layer.add",
+        serde_json::json!({ "slide": slide_id, "name": "Completion Layer" }),
+    );
+    let _ = h.editor.run(
+        "variable.add",
+        serde_json::json!({ "name": "Score", "type": "number", "value": 0 }),
+    );
+    save("editor_home_triggers_ar", &mut h);
+
+    dock::reveal(&mut h.editor, Panel::Layers);
+    save("editor_layers_ar", &mut h);
+
+    dock::reveal(&mut h.editor, Panel::Properties);
+    save("editor_properties_ar", &mut h);
+
+    dock::reveal(&mut h.editor, Panel::Variables);
+    save("editor_variables_ar", &mut h);
+
+    dock::reveal(&mut h.editor, Panel::States);
+    save("editor_states_ar", &mut h);
+
+    dock::reveal(&mut h.editor, Panel::Comments);
+    save("editor_comments_ar", &mut h);
+
+    dock::reveal(&mut h.editor, Panel::Notes);
+    save("editor_notes_ar", &mut h);
+
+    i18n::set_current(i18n::Lang::EN);
+}

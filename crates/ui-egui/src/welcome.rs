@@ -561,11 +561,14 @@ pub fn show_welcome_screen(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<
 
     let card_rect = Rect::from_min_size(pos2(card_x, card_y), vec2(card_w, 0.0));
 
-    // Allocate child UI for the card
-    let mut card_ui = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(
-        card_rect.min,
-        vec2(card_w, (ground_rect.max.y - card_y - 16.0).max(120.0)),
-    )));
+    let mut card_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(Rect::from_min_size(
+                card_rect.min,
+                vec2(card_w, (ground_rect.max.y - card_y - 16.0).max(120.0)),
+            ))
+            .layout(crate::i18n::column_layout()),
+    );
 
     let card_frame = egui::Frame::NONE
         .fill(p.raised)
@@ -643,17 +646,23 @@ fn start_language_button(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Ed
         } else {
             p.text_secondary
         };
+        let rtl = crate::i18n::is_rtl();
+        let (icon_cx, text_x) = if rtl {
+            (rect.max.x - pad_x - icon_d * 0.5, rect.min.x + pad_x)
+        } else {
+            (
+                rect.min.x + pad_x + icon_d * 0.5,
+                rect.min.x + pad_x + icon_d + gap,
+            )
+        };
         paint_globe_icon(
             ui.painter(),
-            pos2(rect.min.x + pad_x + icon_d * 0.5, rect.center().y),
+            pos2(icon_cx, rect.center().y),
             icon_d * 0.45,
             stroke_col,
         );
         ui.painter().galley(
-            pos2(
-                rect.min.x + pad_x + icon_d + gap,
-                rect.center().y - galley.size().y * 0.5,
-            ),
+            pos2(text_x, rect.center().y - galley.size().y * 0.5),
             galley,
             stroke_col,
         );
@@ -665,8 +674,12 @@ fn start_language_button(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Ed
         changed = crate::preferences::language_menu_items(ui, &mut setting);
     });
     if changed && setting != editor.language {
-        editor.set_language(&setting);
-        requests.push(EditorRequest::SetLanguage(editor.language.clone()));
+        let next = crate::i18n::normalize(&setting);
+        let next_code = crate::i18n::I18N.code(crate::i18n::resolve(&next));
+        if crate::i18n::is_catalog_loaded(next_code) {
+            editor.set_language(&next);
+        }
+        requests.push(EditorRequest::SetLanguage(next));
     }
 }
 
@@ -915,18 +928,30 @@ pub fn start_content(
                         p.hover,
                     );
                 }
+                let rtl = crate::i18n::is_rtl();
                 let text_y = row_rect.center().y;
-                let thumb = Rect::from_min_size(
-                    pos2(row_rect.min.x + 6.0, row_rect.center().y - 18.0),
-                    vec2(64.0, 36.0),
-                );
+                let thumb = if rtl {
+                    Rect::from_min_size(
+                        pos2(row_rect.max.x - 6.0 - 64.0, row_rect.center().y - 18.0),
+                        vec2(64.0, 36.0),
+                    )
+                } else {
+                    Rect::from_min_size(
+                        pos2(row_rect.min.x + 6.0, row_rect.center().y - 18.0),
+                        vec2(64.0, 36.0),
+                    )
+                };
                 let preview = editor
                     .recent_previews
                     .iter()
                     .find(|(path, _)| *path == path_str)
                     .map(|(_, preview)| preview);
                 paint_recent_thumbnail(ui, preview, thumb);
-                let text_x = thumb.max.x + 10.0;
+                let (text_x, text_align) = if rtl {
+                    (thumb.min.x - 10.0, Align2::RIGHT_CENTER)
+                } else {
+                    (thumb.max.x + 10.0, Align2::LEFT_CENTER)
+                };
                 let max_name_w = (row_rect.width() * 0.45 - 80.0).max(80.0);
                 let name_galley = ui.painter().layout(
                     name.to_owned(),
@@ -937,7 +962,7 @@ pub fn start_content(
                 let name_w = name_galley.size().x.min(max_name_w);
                 ui.painter().text(
                     pos2(text_x, text_y),
-                    Align2::LEFT_CENTER,
+                    text_align,
                     if name_galley.rows.len() > 1 {
                         format!("{}…", name.chars().take(24).collect::<String>())
                     } else {
@@ -963,9 +988,14 @@ pub fn start_content(
                     } else {
                         dir_display.to_owned()
                     };
+                    let (dir_x, dir_align) = if rtl {
+                        (row_rect.min.x + 8.0, Align2::LEFT_CENTER)
+                    } else {
+                        (row_rect.max.x - 8.0, Align2::RIGHT_CENTER)
+                    };
                     ui.painter().text(
-                        pos2(row_rect.max.x - 8.0, text_y),
-                        Align2::RIGHT_CENTER,
+                        pos2(dir_x, text_y),
+                        dir_align,
                         truncated,
                         egui::FontId::proportional(SIZE_SMALL),
                         p.text_tertiary,
@@ -1115,20 +1145,22 @@ fn render_tile(
             p.text_tertiary
         };
 
-        // Icon at left
+        let rtl = crate::i18n::is_rtl();
+        // Icon on the leading edge (left in LTR, right in RTL).
         let icon_galley = ui.painter().layout_no_wrap(
             tile_icon.codepoint().to_string(),
             egui::FontId::new(24.0, egui::FontFamily::Name("phosphor".into())),
             icon_color,
         );
-        let icon_pos = pos2(
-            rect.min.x + 16.0,
-            rect.center().y - icon_galley.size().y * 0.5,
-        );
+        let icon_x = if rtl {
+            rect.max.x - 16.0 - icon_galley.size().x
+        } else {
+            rect.min.x + 16.0
+        };
+        let icon_pos = pos2(icon_x, rect.center().y - icon_galley.size().y * 0.5);
         ui.painter().galley(icon_pos, icon_galley, icon_color);
 
-        // Title and hint text to the right of icon
-        let text_left = rect.min.x + 52.0;
+        // Title and hint text beside the icon, aligned to the reading start.
         let title_galley = ui.painter().layout_no_wrap(
             title.to_owned(),
             egui::FontId::proportional(SIZE_BODY_STRONG),
@@ -1140,8 +1172,16 @@ fn render_tile(
             hint_color,
         );
 
-        let title_pos = pos2(text_left, rect.center().y - 15.0);
-        let hint_pos = pos2(text_left, rect.center().y + 4.0);
+        let (title_x, hint_x) = if rtl {
+            (
+                rect.max.x - 52.0 - title_galley.size().x,
+                rect.max.x - 52.0 - hint_galley.size().x,
+            )
+        } else {
+            (rect.min.x + 52.0, rect.min.x + 52.0)
+        };
+        let title_pos = pos2(title_x, rect.center().y - 15.0);
+        let hint_pos = pos2(hint_x, rect.center().y + 4.0);
 
         ui.painter().galley(title_pos, title_galley, title_color);
         ui.painter().galley(hint_pos, hint_galley, hint_color);

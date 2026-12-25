@@ -11,6 +11,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - **Longer and taller texts fit:** the ribbon, panels, triggers, tabs, and dialogs size and wrap cleanly for longer European words and taller Indian scripts without overlapping or clipping (keeping English unchanged), with a bundled interface fallback font (fixing Bengali letter joining and Urdu spacing) and installed system fonts up to 128 MB for Japanese, Chinese, and Korean.
 - **Trigger rows stay steady and empty targets can be fixed:** each trigger row reserves room only for its **More trigger actions** button (which now holds every row action, with quick buttons shown beside it only when they fit clear of the text), so hovering, selecting, or focusing a row never covers, shifts, or rewraps its sentence; a trigger with an empty object, layer, slide, or variable now shows a clickable **Choose…** placeholder so you can repair it inline.
 - **Small windows and narrow ribbon stay usable:** dialogs stay inside the window with wrapped descriptions, scrolling bodies (including tall/wide tables), and always-visible footer and close buttons; when ribbon tabs do not fit on one row, the rest move into a **More tabs** menu so every tab and Search stay reachable; and Slide Layers scrolls beneath its header when the panel is short.
+- **Theme pack variant default names:** adding a colour variant when saving a theme pack now starts with plain English (`Variant 1`) instead of translated interface text or invisible direction marks.
 
 ## 0.20.0
 

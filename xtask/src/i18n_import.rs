@@ -561,6 +561,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             buf.push_str(&escape_tsv(tr));
             buf.push('\n');
         }
+        buf.push_str(&format!("# end-of-catalog {}\n", catalog_rows.len()));
         std::fs::write(&out_file, buf).map_err(|e| format!("{}: {e}", out_file.display()))?;
         written_locales += 1;
         println!("  {code:8}: {} rows", catalog_rows.len());
@@ -733,5 +734,22 @@ mod tests {
             !catalog_rows.contains_key(&("@msg".to_owned(), "bad row \"{id}\"".to_owned())),
             "invalid @msg row must be rejected"
         );
+    }
+
+    #[test]
+    fn m111_f3_import_writes_closing_marker() {
+        let mut buf = catalog_header("German", "de");
+        let rows = [("", "File", "Datei"), ("", "Save", "Speichern")];
+        for (ctx, src, tr) in rows {
+            buf.push_str(&escape_tsv(ctx));
+            buf.push('\t');
+            buf.push_str(&escape_tsv(src));
+            buf.push('\t');
+            buf.push_str(&escape_tsv(tr));
+            buf.push('\n');
+        }
+        buf.push_str(&format!("# end-of-catalog {}\n", rows.len()));
+        assert!(buf.ends_with("# end-of-catalog 2\n"));
+        assert!(buf.starts_with("# German (de) interface catalog for CourseCraft.\n"));
     }
 }

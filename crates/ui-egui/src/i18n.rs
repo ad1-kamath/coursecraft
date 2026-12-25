@@ -608,9 +608,92 @@ pub(crate) fn check_embedded_catalogs() -> Vec<String> {
     problems
 }
 
+/// Prefix of the closing marker line appended to complete generated catalogs.
+pub const END_OF_CATALOG_PREFIX: &str = "# end-of-catalog ";
+
+/// True when `first_line` is the CourseCraft catalog header for `code`.
+#[must_use]
+pub fn catalog_header_matches(code: &str, first_line: &str) -> bool {
+    let lower = code.trim().to_ascii_lowercase();
+    if lower.is_empty() {
+        return false;
+    }
+    let line = first_line.trim_end_matches('\r');
+    let suffix = format!("({lower}) interface catalog for CourseCraft.");
+    line.starts_with("# ") && line.ends_with(&suffix)
+}
+
+/// Validate a complete fetched catalog TSV from header line to closing marker.
+///
+/// Rejects empty bodies, missing trailing newlines, wrong or missing headers,
+/// non-comment garbage lines (such as HTML error pages), malformed rows, and
+/// missing or mismatched `# end-of-catalog <count>` closing markers.
+/// Returns the validated data-row count on success.
+pub fn validate_catalog_tsv(code: &str, tsv: &str) -> Result<usize, String> {
+    let lower = code.trim().to_ascii_lowercase();
+    if lower.is_empty() || lower == "en" || lower == "pseudo" {
+        return Err(format!("invalid catalog locale {code:?}"));
+    }
+    let text = tsv.strip_prefix('\u{feff}').unwrap_or(tsv);
+    let body = text
+        .strip_suffix('\n')
+        .ok_or_else(|| "catalog does not end with a newline".to_owned())?;
+    let lines: Vec<&str> = body
+        .split('\n')
+        .map(|l| l.strip_suffix('\r').unwrap_or(l))
+        .collect();
+    let Some(first) = lines.first() else {
+        return Err("catalog is empty".to_owned());
+    };
+    if !catalog_header_matches(&lower, first) {
+        return Err(format!("missing or mismatched catalog header for {lower}"));
+    }
+    let Some(end_idx) = lines.iter().rposition(|l| !l.is_empty()) else {
+        return Err("catalog is empty".to_owned());
+    };
+    if end_idx == 0 {
+        return Err("catalog has no closing marker".to_owned());
+    }
+    let marker_line = lines.get(end_idx).copied().unwrap_or_default();
+    let count_str = marker_line
+        .strip_prefix(END_OF_CATALOG_PREFIX)
+        .ok_or_else(|| "missing closing end-of-catalog marker".to_owned())?;
+    if count_str.is_empty() || !count_str.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("invalid end-of-catalog row count".to_owned());
+    }
+    let expected: usize = count_str
+        .parse()
+        .map_err(|_| "invalid end-of-catalog row count".to_owned())?;
+    if expected == 0 {
+        return Err("catalog declares zero rows".to_owned());
+    }
+    let mut rows = 0usize;
+    for (i, &line) in lines.iter().enumerate().take(end_idx).skip(1) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        parse_catalog_row(&lower, line).map_err(|e| format!("line {}: {e}", i + 1))?;
+        rows = rows.saturating_add(1);
+    }
+    if rows != expected {
+        return Err(format!(
+            "catalog row count mismatch: found {rows}, expected {expected}"
+        ));
+    }
+    Ok(rows)
+}
+
+/// Validate a complete catalog TSV and, only if valid, install it for `code`.
+pub fn install_runtime_catalog_checked(code: &str, tsv: &str) -> Result<usize, String> {
+    let count = validate_catalog_tsv(code, tsv)?;
+    install_runtime_catalog(code, tsv);
+    Ok(count)
+}
+
 /// Install a fetched catalog TSV for `code` at runtime (web on-demand loading).
 /// Rows are validated one by one using the same rules as embedded catalogs;
-/// invalid rows are skipped and logged.
+/// invalid rows are skipped and logged. Older files without the closing marker
+/// line are still accepted here.
 pub fn install_runtime_catalog(code: &str, tsv: &str) {
     use std::collections::HashSet;
     let lower = code.trim().to_ascii_lowercase();

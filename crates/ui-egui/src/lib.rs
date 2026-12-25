@@ -325,6 +325,8 @@ mod hunt0191_b_tests;
 #[cfg(test)]
 mod hunt0210_a_tests;
 #[cfg(test)]
+mod hunt0210_d_tests;
+#[cfg(test)]
 mod huntm109_a_tests;
 #[cfg(test)]
 mod i18n_layout_tests;
@@ -879,6 +881,8 @@ pub struct Editor {
     pub theme_pref: coursecraft_render::ThemePref,
     /// Interface language setting: [`i18n::AUTO`] or a code (docs/ui/localization.md).
     pub language: String,
+    /// The language setting immediately before the most recent change.
+    pub previous_language: String,
     /// The ribbon, docking and panel arrangement last saved (or loaded), so a
     /// change is sent once as [`EditorRequest::SaveLayout`].
     saved_layout: (
@@ -1073,6 +1077,7 @@ impl Editor {
             automation_port: None,
             theme_pref: coursecraft_render::ThemePref::Dark,
             language: i18n::AUTO.to_owned(),
+            previous_language: i18n::AUTO.to_owned(),
             saved_layout: (
                 true,
                 true,
@@ -1263,7 +1268,10 @@ impl Editor {
     /// Set the saved interface language: [`i18n::AUTO`] or a code. Applies from
     /// the next frame; an unknown code shows English but is kept.
     pub fn set_language(&mut self, setting: &str) {
-        self.language = i18n::normalize(setting);
+        let next = i18n::normalize(setting);
+        if next != self.language {
+            self.previous_language = std::mem::replace(&mut self.language, next);
+        }
     }
 
     /// Apply the saved ribbon, docking and panel settings (app start).

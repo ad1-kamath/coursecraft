@@ -3026,31 +3026,73 @@ fn show_group(
         .size()
         .x
         + if launcher.is_some() { 22.0 } else { 8.0 };
+    let rtl = crate::i18n::is_rtl();
     let inner = ui.vertical(|ui| {
         ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
         let controls = ui.horizontal_top(|ui| {
             ui.set_min_height(metrics.controls_h);
             ui.set_min_width(caption_w);
+            let mut runs: Vec<(Run, &[&'static Item])> = Vec::new();
             let mut rest = visible_items.as_slice();
             while let Some(first) = rest.first() {
                 let kind = run_of(first.kind);
                 let len = rest.iter().take_while(|i| run_of(i.kind) == kind).count();
                 let (run, tail) = rest.split_at(len);
                 rest = tail;
+                runs.push((kind, run));
+            }
+            if rtl {
+                runs.reverse();
+            }
+            for (kind, run) in runs {
                 match kind {
                     Run::Large => {
-                        for item in run {
-                            control(editor, ui, item, blocked, metrics, requests);
+                        if rtl {
+                            for item in run.iter().rev() {
+                                control(editor, ui, item, blocked, metrics, requests);
+                            }
+                        } else {
+                            for item in run {
+                                control(editor, ui, item, blocked, metrics, requests);
+                            }
                         }
                     }
                     Run::Columns => {
-                        for column in run.chunks(3) {
-                            ui.vertical(|ui| {
-                                ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-                                for item in column {
-                                    control(editor, ui, item, blocked, metrics, requests);
-                                }
-                            });
+                        let mut cols: Vec<&[&'static Item]> = run.chunks(3).collect();
+                        if rtl {
+                            cols.reverse();
+                        }
+                        for column in cols {
+                            if rtl {
+                                let col_w = column
+                                    .iter()
+                                    .map(|item| {
+                                        widgets::small_width(
+                                            ui,
+                                            item_label(item),
+                                            item.kind.is_split(),
+                                        )
+                                    })
+                                    .fold(0.0_f32, f32::max);
+                                let col_h = (column.len() as f32) * metrics.small_h;
+                                ui.allocate_ui_with_layout(
+                                    vec2(col_w, col_h.max(metrics.small_h)),
+                                    crate::i18n::column_layout(),
+                                    |ui| {
+                                        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                                        for item in column {
+                                            control(editor, ui, item, blocked, metrics, requests);
+                                        }
+                                    },
+                                );
+                            } else {
+                                ui.vertical(|ui| {
+                                    ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                                    for item in column {
+                                        control(editor, ui, item, blocked, metrics, requests);
+                                    }
+                                });
+                            }
                         }
                     }
                     Run::Rows => {
@@ -3068,8 +3110,14 @@ fn show_group(
                             for row in run.chunks(per_row.max(1)) {
                                 ui.horizontal(|ui| {
                                     ui.set_height(metrics.small_h);
-                                    for item in row {
-                                        control(editor, ui, item, blocked, metrics, requests);
+                                    if rtl {
+                                        for item in row.iter().rev() {
+                                            control(editor, ui, item, blocked, metrics, requests);
+                                        }
+                                    } else {
+                                        for item in row {
+                                            control(editor, ui, item, blocked, metrics, requests);
+                                        }
                                     }
                                 });
                             }
@@ -3081,7 +3129,11 @@ fn show_group(
         let width = controls.response.rect.width().max(caption_w);
         let (rect, _) = ui.allocate_exact_size(vec2(width, metrics.caption_h), Sense::hover());
         let text_rect = if launcher.is_some() {
-            Rect::from_min_max(rect.min, pos2(rect.max.x - 16.0, rect.max.y))
+            if rtl {
+                Rect::from_min_max(pos2(rect.min.x + 16.0, rect.min.y), rect.max)
+            } else {
+                Rect::from_min_max(rect.min, pos2(rect.max.x - 16.0, rect.max.y))
+            }
         } else {
             rect
         };
@@ -3093,8 +3145,12 @@ fn show_group(
             p.text_secondary,
         );
         if let Some(action) = launcher {
-            let r =
-                Rect::from_center_size(pos2(rect.max.x - 8.0, rect.center().y), vec2(14.0, 14.0));
+            let lx = if rtl {
+                rect.min.x + 8.0
+            } else {
+                rect.max.x - 8.0
+            };
+            let r = Rect::from_center_size(pos2(lx, rect.center().y), vec2(14.0, 14.0));
             let name = craft_i18n::fmt(tl!("{group} settings"), &[("group", caption)]);
             let state = availability(editor, action, blocked);
             let resp = widgets::launcher(ui, r, &name, state.is_ok());

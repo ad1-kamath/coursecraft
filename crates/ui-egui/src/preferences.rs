@@ -423,8 +423,12 @@ pub fn show_preferences_window(
     requests.extend(transcription_requests);
     editor.ui.prefs.tab = prefs_tab;
     if language != editor.language {
-        editor.set_language(&language);
-        requests.push(EditorRequest::SetLanguage(editor.language.clone()));
+        let next = crate::i18n::normalize(&language);
+        let next_code = crate::i18n::I18N.code(crate::i18n::resolve(&next));
+        if crate::i18n::is_catalog_loaded(next_code) {
+            editor.set_language(&next);
+        }
+        requests.push(EditorRequest::SetLanguage(next));
     }
     if theme != editor.theme_pref {
         editor.theme_pref = theme;

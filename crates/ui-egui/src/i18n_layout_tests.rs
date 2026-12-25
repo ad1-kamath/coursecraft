@@ -3437,6 +3437,12 @@ fn m111_f2_render_trigger_row_pictures() {
                         coursecraft_render::install_fonts(ctx);
                         coursecraft_render::apply_style(ctx, ThemeMode::Light);
                         let _ = coursecraft_render::install_ui_locale_font(ctx, locale);
+                        crate::i18n::set_current(
+                            crate::i18n::I18N
+                                .from_code(locale)
+                                .unwrap_or(crate::i18n::Lang::EN),
+                        );
+                        craft_ui::direction::apply(ctx, crate::i18n::direction());
                     },
                     |ctx| {
                         let mut root = egui::Ui::new(
@@ -3447,6 +3453,7 @@ fn m111_f2_render_trigger_row_pictures() {
                                     egui::Pos2::ZERO,
                                     egui::vec2(280.0, 220.0),
                                 ))
+                                .layout(crate::i18n::column_layout())
                                 .layer_id(egui::LayerId::background()),
                         );
                         let mut actions = Vec::new();
@@ -3465,6 +3472,12 @@ fn m111_f2_render_trigger_row_pictures() {
                     coursecraft_render::install_fonts(ctx);
                     coursecraft_render::apply_style(ctx, ThemeMode::Light);
                     let _ = coursecraft_render::install_ui_locale_font(ctx, locale);
+                    crate::i18n::set_current(
+                        crate::i18n::I18N
+                            .from_code(locale)
+                            .unwrap_or(crate::i18n::Lang::EN),
+                    );
+                    craft_ui::direction::apply(ctx, crate::i18n::direction());
                 },
                 |ctx| {
                     let mut root = egui::Ui::new(
@@ -3475,6 +3488,7 @@ fn m111_f2_render_trigger_row_pictures() {
                                 egui::Pos2::ZERO,
                                 egui::vec2(280.0, 220.0),
                             ))
+                            .layout(crate::i18n::column_layout())
                             .layer_id(egui::LayerId::background()),
                     );
                     let mut actions = Vec::new();

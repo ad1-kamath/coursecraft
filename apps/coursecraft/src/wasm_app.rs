@@ -215,28 +215,209 @@ pub(crate) enum WebCatalogOutcome {
     },
 }
 
-/// True when `tsv` contains at least one valid non-comment 3-column catalog row.
+/// Tagged catalog fetch outcome carrying the monotonic request id assigned by
+/// [`WebLanguageState`].
 #[cfg(any(target_arch = "wasm32", test))]
-pub(crate) fn catalog_tsv_has_rows(tsv: &str) -> bool {
-    let text = tsv.strip_prefix('\u{feff}').unwrap_or(tsv);
-    text.lines().any(|raw| {
-        let line = raw.trim_end_matches('\r');
-        if line.is_empty() || line.starts_with('#') {
-            return false;
-        }
-        let mut cols = line.splitn(3, '\t');
-        matches!(
-            (cols.next(), cols.next(), cols.next()),
-            (Some(_), Some(src), Some(tr)) if !src.is_empty() && !tr.is_empty() && !tr.contains('\t')
-        )
-    })
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct WebCatalogMessage {
+    pub request_id: u64,
+    pub outcome: WebCatalogOutcome,
 }
 
-/// Apply the result of a web locale catalog fetch.
-///
-/// On failure, the editor stays in `previous`, reports the problem in English,
-/// and never calls `save` so an unloaded language is never persisted.
+/// In-flight catalog request produced by [`WebLanguageState::request`].
 #[cfg(any(target_arch = "wasm32", test))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PendingCatalogRequest {
+    pub id: u64,
+    pub setting: String,
+    pub code: String,
+}
+
+/// What the web host should do after the user (or startup) asks for a language.
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum WebLanguageAction {
+    /// Catalog is already loaded: switch immediately and save.
+    ApplyNow { setting: String },
+    /// Catalog must be fetched; keep displaying the current language until it arrives.
+    Fetch(PendingCatalogRequest),
+}
+
+/// Pure state machine for the web editor's interface language choice.
+///
+/// Tracks the currently displayed (loaded) language setting, the newest
+/// pending fetch with a monotonic request id, and the set of loaded catalog
+/// codes. Only the answer to the newest request can change the language or
+/// be persisted.
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct WebLanguageState {
+    current_setting: String,
+    next_request_id: u64,
+    pending: Option<PendingCatalogRequest>,
+    loaded: std::collections::BTreeSet<String>,
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+impl WebLanguageState {
+    pub(crate) fn new(initial_setting: &str) -> Self {
+        let mut loaded = std::collections::BTreeSet::new();
+        loaded.insert(String::new());
+        loaded.insert("en".to_owned());
+        loaded.insert("pseudo".to_owned());
+        Self {
+            current_setting: coursecraft_ui_egui::i18n::normalize(initial_setting),
+            next_request_id: 1,
+            pending: None,
+            loaded,
+        }
+    }
+
+    pub(crate) fn current_setting(&self) -> &str {
+        &self.current_setting
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pending_id(&self) -> Option<u64> {
+        self.pending.as_ref().map(|p| p.id)
+    }
+
+    pub(crate) fn is_loaded(&self, code: &str) -> bool {
+        let lower = code.trim().to_ascii_lowercase();
+        lower.is_empty() || lower == "en" || lower == "pseudo" || self.loaded.contains(&lower)
+    }
+
+    pub(crate) fn mark_loaded(&mut self, code: &str) {
+        let lower = code.trim().to_ascii_lowercase();
+        if !lower.is_empty() {
+            self.loaded.insert(lower);
+        }
+    }
+
+    /// Ask to switch to `setting` (whose resolved locale code is `code`).
+    /// Advances the request id so any earlier in-flight response is ignored.
+    pub(crate) fn request(
+        &mut self,
+        setting: &str,
+        code: &str,
+        externally_loaded: bool,
+    ) -> WebLanguageAction {
+        let id = self.next_request_id;
+        self.next_request_id = self.next_request_id.saturating_add(1);
+        let setting = coursecraft_ui_egui::i18n::normalize(setting);
+        let code = code.trim().to_ascii_lowercase();
+        if externally_loaded {
+            self.mark_loaded(&code);
+        }
+        if self.is_loaded(&code) {
+            self.pending = None;
+            self.current_setting.clone_from(&setting);
+            return WebLanguageAction::ApplyNow { setting };
+        }
+        let req = PendingCatalogRequest { id, setting, code };
+        self.pending = Some(req.clone());
+        WebLanguageAction::Fetch(req)
+    }
+
+    /// Check whether `msg` answers the newest pending request and clear it if so.
+    /// Returns `None` for any stale response.
+    fn accept_pending(&mut self, request_id: u64, code: &str) -> Option<PendingCatalogRequest> {
+        let lower = code.trim().to_ascii_lowercase();
+        let matches = self
+            .pending
+            .as_ref()
+            .is_some_and(|p| p.id == request_id && p.code == lower);
+        if matches { self.pending.take() } else { None }
+    }
+}
+
+/// True when `tsv` is a complete, well-formed catalog for `code` (header, valid
+/// rows throughout, trailing newline, and matching `# end-of-catalog <count>`).
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn catalog_tsv_is_valid(code: &str, tsv: &str) -> bool {
+    coursecraft_ui_egui::i18n::validate_catalog_tsv(code, tsv).is_ok()
+}
+
+/// Pick the loaded fallback language when a catalog fetch fails or its body is invalid.
+#[cfg(test)]
+fn fallback_language(
+    editor: &coursecraft_ui_egui::Editor,
+    failed_code: &str,
+    previous: &str,
+) -> String {
+    let failed = coursecraft_ui_egui::i18n::resolve(failed_code);
+    if !previous.is_empty() && coursecraft_ui_egui::i18n::resolve(previous) != failed {
+        return previous.to_owned();
+    }
+    if !editor.previous_language.is_empty()
+        && coursecraft_ui_egui::i18n::resolve(&editor.previous_language) != failed
+    {
+        return editor.previous_language.clone();
+    }
+    if !editor.language.is_empty() && coursecraft_ui_egui::i18n::resolve(&editor.language) != failed
+    {
+        return editor.language.clone();
+    }
+    "en".to_owned()
+}
+
+/// Apply a tagged catalog fetch response through [`WebLanguageState`].
+///
+/// Stale responses (wrong `request_id` or `code`) are dropped silently even if
+/// their body is valid. Invalid or failed responses leave the current language
+/// untouched, report the problem in English, and never call `save`.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn apply_web_catalog_message(
+    editor: &mut coursecraft_ui_egui::Editor,
+    lang_state: &mut WebLanguageState,
+    msg: WebCatalogMessage,
+    install: impl FnOnce(&str, &str),
+    save: impl FnOnce(&str),
+) {
+    match msg.outcome {
+        WebCatalogOutcome::Loaded { setting, code, tsv } => {
+            let Some(pending) = lang_state.accept_pending(msg.request_id, &code) else {
+                return;
+            };
+            if !catalog_tsv_is_valid(&pending.code, &tsv) {
+                let keep = lang_state.current_setting().to_owned();
+                editor.set_language(&keep);
+                editor.set_status(format!(
+                    "Could not load the \"{}\" language file. Staying in the previous language.",
+                    pending.code
+                ));
+                return;
+            }
+            let target_setting = if setting.is_empty() {
+                pending.setting
+            } else {
+                setting
+            };
+            install(&pending.code, &tsv);
+            lang_state.mark_loaded(&pending.code);
+            lang_state.current_setting = coursecraft_ui_egui::i18n::normalize(&target_setting);
+            editor.set_language(&lang_state.current_setting);
+            save(&editor.language);
+        }
+        WebCatalogOutcome::Failed { code, .. } => {
+            let Some(pending) = lang_state.accept_pending(msg.request_id, &code) else {
+                return;
+            };
+            let keep = lang_state.current_setting().to_owned();
+            editor.set_language(&keep);
+            editor.set_status(format!(
+                "Could not load the \"{}\" language file. Staying in the previous language.",
+                pending.code
+            ));
+        }
+    }
+}
+
+/// Apply the result of a web locale catalog fetch without a request-id state machine.
+///
+/// On failure or invalid/incomplete body, the editor returns to a loaded fallback
+/// language, reports the problem in English, and never calls `save`.
+#[cfg(test)]
 pub(crate) fn apply_web_catalog_outcome(
     editor: &mut coursecraft_ui_egui::Editor,
     outcome: WebCatalogOutcome,
@@ -245,7 +426,12 @@ pub(crate) fn apply_web_catalog_outcome(
 ) {
     match outcome {
         WebCatalogOutcome::Loaded { setting, code, tsv } => {
-            if !catalog_tsv_has_rows(&tsv) {
+            if !catalog_tsv_is_valid(&code, &tsv) {
+                let failed = coursecraft_ui_egui::i18n::resolve(&code);
+                if coursecraft_ui_egui::i18n::resolve(&editor.language) == failed {
+                    let keep = fallback_language(editor, &code, "");
+                    editor.set_language(&keep);
+                }
                 editor.set_status(format!(
                     "Could not load the \"{code}\" language file. Staying in the previous language."
                 ));
@@ -256,9 +442,8 @@ pub(crate) fn apply_web_catalog_outcome(
             save(&editor.language);
         }
         WebCatalogOutcome::Failed { code, previous } => {
-            if !previous.is_empty() {
-                editor.set_language(&previous);
-            }
+            let keep = fallback_language(editor, &code, &previous);
+            editor.set_language(&keep);
             editor.set_status(format!(
                 "Could not load the \"{code}\" language file. Staying in the previous language."
             ));
@@ -271,12 +456,11 @@ pub(crate) fn apply_web_catalog_outcome(
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn fetch_ui_catalog(
     ctx: egui::Context,
-    setting: String,
-    code: String,
+    req: PendingCatalogRequest,
     previous: String,
-    tx: std::sync::mpsc::Sender<WebCatalogOutcome>,
+    tx: std::sync::mpsc::Sender<WebCatalogMessage>,
 ) {
-    let code = code.trim().to_ascii_lowercase();
+    let code = req.code.trim().to_ascii_lowercase();
     if code.is_empty()
         || code == "en"
         || code == "pseudo"
@@ -291,12 +475,14 @@ pub(crate) fn fetch_ui_catalog(
     ) {
         fetch_ui_fallback_font(ctx.clone());
     }
+    let request_id = req.id;
+    let setting = req.setting;
     let url = format!("./locales/{code}/coursecraft.tsv");
     let request = ehttp::Request::get(&url);
     ehttp::fetch(request, move |result| {
         let outcome = match result {
             Ok(response) if response.ok => match std::str::from_utf8(&response.bytes) {
-                Ok(text) if catalog_tsv_has_rows(text) => WebCatalogOutcome::Loaded {
+                Ok(text) if catalog_tsv_is_valid(&code, text) => WebCatalogOutcome::Loaded {
                     setting,
                     code,
                     tsv: text.to_owned(),
@@ -305,7 +491,10 @@ pub(crate) fn fetch_ui_catalog(
             },
             _ => WebCatalogOutcome::Failed { code, previous },
         };
-        let _ = tx.send(outcome);
+        let _ = tx.send(WebCatalogMessage {
+            request_id,
+            outcome,
+        });
         ctx.request_repaint();
     });
 }
@@ -390,31 +579,20 @@ pub(crate) fn run_main() {
                 eframe::WebOptions::default(),
                 Box::new(move |cc| {
                     coursecraft_ui_egui::install_fonts(&cc.egui_ctx);
+                    let mut lang_state = WebLanguageState::new(&editor.language);
                     let previous_lang = editor.language.clone();
-                    if let Some(saved_lang) = web_language() {
-                        let start_lang = coursecraft_ui_egui::i18n::resolve(&saved_lang);
-                        let start_code =
-                            coursecraft_ui_egui::i18n::I18N.code(start_lang).to_owned();
-                        if coursecraft_ui_egui::i18n::is_catalog_loaded(&start_code) {
-                            editor.set_language(&saved_lang);
-                        } else {
-                            fetch_ui_catalog(
-                                cc.egui_ctx.clone(),
-                                saved_lang,
-                                start_code,
-                                previous_lang,
-                                catalog_tx.clone(),
-                            );
+                    let requested = web_language().unwrap_or_else(|| editor.language.clone());
+                    let start_lang = coursecraft_ui_egui::i18n::resolve(&requested);
+                    let start_code = coursecraft_ui_egui::i18n::I18N.code(start_lang).to_owned();
+                    let loaded = coursecraft_ui_egui::i18n::is_catalog_loaded(&start_code);
+                    match lang_state.request(&requested, &start_code, loaded) {
+                        WebLanguageAction::ApplyNow { setting } => {
+                            editor.set_language(&setting);
                         }
-                    } else {
-                        let start_lang = coursecraft_ui_egui::i18n::resolve(&editor.language);
-                        let start_code =
-                            coursecraft_ui_egui::i18n::I18N.code(start_lang).to_owned();
-                        if !coursecraft_ui_egui::i18n::is_catalog_loaded(&start_code) {
+                        WebLanguageAction::Fetch(req) => {
                             fetch_ui_catalog(
                                 cc.egui_ctx.clone(),
-                                editor.language.clone(),
-                                start_code,
+                                req,
                                 previous_lang,
                                 catalog_tx.clone(),
                             );
@@ -446,6 +624,7 @@ pub(crate) fn run_main() {
                         scorm_import_rx,
                         catalog_tx,
                         catalog_rx,
+                        lang_state,
                         web_unsaved,
                         web_dirty,
                         web_publish: None,
@@ -948,13 +1127,14 @@ mod m111_s6_tests {
             "expected English failure message for HTML/empty body, got: {status:?}"
         );
 
-        // Valid TSV applies and persists.
+        // Valid complete catalog applies and persists.
         apply_web_catalog_outcome(
             &mut editor,
             WebCatalogOutcome::Loaded {
                 setting: "kn".to_owned(),
                 code: "kn".to_owned(),
-                tsv: "# header\n\tFile\tಫೈಲ್\n".to_owned(),
+                tsv: "# Kannada (kn) interface catalog for CourseCraft.\n\tFile\tಫೈಲ್\n# end-of-catalog 1\n"
+                    .to_owned(),
             },
             |code, _| installed.push(code.to_owned()),
             |lang| saved.push(lang.to_owned()),
@@ -962,5 +1142,173 @@ mod m111_s6_tests {
         assert_eq!(editor.language, "kn");
         assert_eq!(installed, vec!["kn"]);
         assert_eq!(saved, vec!["kn"]);
+    }
+
+    #[test]
+    fn m111_f3_web_language_state_rejects_stale_valid_catalog() {
+        let course = coursecraft_engine::Session::blank("Course").course;
+        let mut editor = coursecraft_ui_egui::Editor::new(course);
+        editor.set_language("de");
+        let mut state = WebLanguageState::new("de");
+        state.mark_loaded("de");
+        state.mark_loaded("fr");
+
+        // User requests Tamil (slow fetch in flight). Current language stays de.
+        let req_ta = match state.request("ta", "ta", false) {
+            WebLanguageAction::Fetch(req) => req,
+            WebLanguageAction::ApplyNow { .. } => panic!("ta should fetch"),
+        };
+        assert_eq!(state.current_setting(), "de");
+        assert_eq!(state.pending_id(), Some(req_ta.id));
+
+        // User switches to French (already loaded): applies immediately, clears pending.
+        assert_eq!(
+            state.request("fr", "fr", true),
+            WebLanguageAction::ApplyNow {
+                setting: "fr".to_owned()
+            }
+        );
+        editor.set_language("fr");
+        assert_eq!(state.current_setting(), "fr");
+        assert_eq!(state.pending_id(), None);
+
+        // Late valid complete Tamil catalog arrives: must be ignored.
+        let mut installed = Vec::new();
+        let mut saved = Vec::new();
+        let valid_ta =
+            "# Tamil (ta) interface catalog for CourseCraft.\n\tFile\tகோப்பு\n# end-of-catalog 1\n";
+        apply_web_catalog_message(
+            &mut editor,
+            &mut state,
+            WebCatalogMessage {
+                request_id: req_ta.id,
+                outcome: WebCatalogOutcome::Loaded {
+                    setting: "ta".to_owned(),
+                    code: "ta".to_owned(),
+                    tsv: valid_ta.to_owned(),
+                },
+            },
+            |code, _| installed.push(code.to_owned()),
+            |lang| saved.push(lang.to_owned()),
+        );
+        assert_eq!(editor.language, "fr");
+        assert_eq!(state.current_setting(), "fr");
+        assert!(installed.is_empty());
+        assert!(saved.is_empty());
+    }
+
+    #[test]
+    fn m111_f3_web_language_state_two_pending_only_newest_wins() {
+        let course = coursecraft_engine::Session::blank("Course").course;
+        let mut editor = coursecraft_ui_egui::Editor::new(course);
+        editor.set_language("en");
+        let mut state = WebLanguageState::new("en");
+
+        let req_ta = match state.request("ta", "ta", false) {
+            WebLanguageAction::Fetch(req) => req,
+            WebLanguageAction::ApplyNow { .. } => panic!("ta should fetch"),
+        };
+        let req_kn = match state.request("kn", "kn", false) {
+            WebLanguageAction::Fetch(req) => req,
+            WebLanguageAction::ApplyNow { .. } => panic!("kn should fetch"),
+        };
+        assert_ne!(req_ta.id, req_kn.id);
+
+        let mut installed = Vec::new();
+        let mut saved = Vec::new();
+        // Old ta fails late: must NOT overwrite pending kn or show an error.
+        apply_web_catalog_message(
+            &mut editor,
+            &mut state,
+            WebCatalogMessage {
+                request_id: req_ta.id,
+                outcome: WebCatalogOutcome::Failed {
+                    code: "ta".to_owned(),
+                    previous: "en".to_owned(),
+                },
+            },
+            |code, _| installed.push(code.to_owned()),
+            |lang| saved.push(lang.to_owned()),
+        );
+        assert!(editor.ui.status_message.is_none());
+        assert_eq!(state.pending_id(), Some(req_kn.id));
+
+        // Newest kn arrives valid and complete: installs, switches, persists.
+        let valid_kn =
+            "# Kannada (kn) interface catalog for CourseCraft.\n\tFile\tಫೈಲ್\n# end-of-catalog 1\n";
+        apply_web_catalog_message(
+            &mut editor,
+            &mut state,
+            WebCatalogMessage {
+                request_id: req_kn.id,
+                outcome: WebCatalogOutcome::Loaded {
+                    setting: "kn".to_owned(),
+                    code: "kn".to_owned(),
+                    tsv: valid_kn.to_owned(),
+                },
+            },
+            |code, _| installed.push(code.to_owned()),
+            |lang| saved.push(lang.to_owned()),
+        );
+        assert_eq!(editor.language, "kn");
+        assert_eq!(state.current_setting(), "kn");
+        assert!(state.is_loaded("kn"));
+        assert_eq!(installed, vec!["kn"]);
+        assert_eq!(saved, vec!["kn"]);
+    }
+
+    #[test]
+    fn m111_f3_web_catalog_validator_hostile_and_real_catalogs() {
+        // Hostile: missing header, wrong header, HTML with tabs, cut row, missing marker,
+        // mismatched row count, zero rows, garbage row between header and marker.
+        assert!(!catalog_tsv_is_valid("ta", ""));
+        assert!(!catalog_tsv_is_valid(
+            "ta",
+            "<html>\n\t<head>\t<title>404</title>\n\t</head>\n</html>\n"
+        ));
+        assert!(!catalog_tsv_is_valid(
+            "ta",
+            "# Tamil (ta) interface catalog for CourseCraft.\n\tFile\tகோப்பு\n\tSave\tசே"
+        ));
+        assert!(!catalog_tsv_is_valid(
+            "ta",
+            "# Tamil (ta) interface catalog for CourseCraft.\n\tFile\tகோப்பு\n"
+        ));
+        assert!(!catalog_tsv_is_valid(
+            "ta",
+            "# Tamil (ta) interface catalog for CourseCraft.\n\tFile\tகோப்பு\n# end-of-catalog 2\n"
+        ));
+        assert!(!catalog_tsv_is_valid(
+            "ta",
+            "# Tamil (ta) interface catalog for CourseCraft.\n# end-of-catalog 0\n"
+        ));
+        assert!(!catalog_tsv_is_valid(
+            "ta",
+            "# German (de) interface catalog for CourseCraft.\n\tFile\tDatei\n# end-of-catalog 1\n"
+        ));
+        assert!(!catalog_tsv_is_valid(
+            "ta",
+            "# Tamil (ta) interface catalog for CourseCraft.\n<div>oops</div>\n\tFile\tகோப்பு\n# end-of-catalog 1\n"
+        ));
+
+        // All 26 real repository catalogs pass strict validation.
+        let locales_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../locales");
+        let mut checked = 0usize;
+        for &code in coursecraft_ui_egui::i18n::OFFERED {
+            let path = locales_dir.join(code).join("coursecraft.tsv");
+            let tsv = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let res = coursecraft_ui_egui::i18n::validate_catalog_tsv(code, &tsv);
+            assert!(res.is_ok(), "{code} catalog failed validation: {res:?}");
+            checked += 1;
+        }
+        assert_eq!(checked, 26);
+
+        // Older catalog without closing marker still loads via install_runtime_catalog.
+        let old = "# Test\n\tSave\tSpeichern\n";
+        assert!(!catalog_tsv_is_valid("de", old));
+        let gen_before = coursecraft_ui_egui::i18n::catalog_generation();
+        coursecraft_ui_egui::i18n::install_runtime_catalog("zz-old", old);
+        assert!(coursecraft_ui_egui::i18n::catalog_generation() > gen_before);
     }
 }

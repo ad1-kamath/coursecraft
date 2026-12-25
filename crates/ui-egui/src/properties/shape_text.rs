@@ -984,7 +984,7 @@ pub(super) fn show_state_extras_list(
             &[("name", extra_name), ("kind", kind_tag)],
         );
         ui.horizontal(|ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                 let del_resp = crate::widgets::icon_button_danger(
                     ui,
                     coursecraft_render::Icon::X,

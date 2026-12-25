@@ -198,32 +198,60 @@ pub fn show_variables_tab(
     let own = editor.session.course.variables.len();
     // Course variables are course-wide, so a slide master lists and edits them too: its
     // triggers set them and its text shows them (`%Title%` set by a master trigger).
+    let course_tab_lbl = craft_i18n::fmt(tl!("Course ({n})"), &[("n", &own.to_string())]);
+    let builtin_tab_lbl =
+        craft_i18n::fmt(tl!("Built-in ({n})"), &[("n", &BUILTINS.len().to_string())]);
+    let btn_font = egui::TextStyle::Button.resolve(ui.style());
+    let tabs_w = ui.fonts_mut(|f| {
+        f.layout_no_wrap(course_tab_lbl.clone(), btn_font.clone(), p.text)
+            .size()
+            .x
+            + f.layout_no_wrap(builtin_tab_lbl.clone(), btn_font, p.text)
+                .size()
+                .x
+            + 36.0
+    });
+    // Keep LTR single-row layout pixel-identical; in RTL wrap the search bar onto
+    // its own row when the panel is too narrow for both tabs and the search field.
+    let search_fits_same_row = !crate::i18n::is_rtl() || ui.available_width() >= tabs_w + 210.0;
     ui.horizontal(|ui| {
         let state = &mut editor.ui.variables;
-        ui.selectable_value(
-            &mut state.view,
-            VariablesView::Course,
-            craft_i18n::fmt(tl!("Course ({n})"), &[("n", &own.to_string())]),
-        )
-        .on_hover_text(tl!("Variables you create for this course"));
-        ui.selectable_value(
-            &mut state.view,
-            VariablesView::Builtin,
-            craft_i18n::fmt(tl!("Built-in ({n})"), &[("n", &BUILTINS.len().to_string())]),
-        )
-        .on_hover_text(tl!("Read-only variables the player keeps up to date"));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.add(
-                TextEdit::singleline(&mut state.search)
-                    .hint_text(tl!("Search variables"))
-                    .desired_width(180.0),
-            );
+        ui.selectable_value(&mut state.view, VariablesView::Course, course_tab_lbl)
+            .on_hover_text(tl!("Variables you create for this course"));
+        ui.selectable_value(&mut state.view, VariablesView::Builtin, builtin_tab_lbl)
+            .on_hover_text(tl!("Read-only variables the player keeps up to date"));
+        if search_fits_same_row {
+            ui.with_layout(crate::i18n::trailing_layout(), |ui| {
+                ui.add(
+                    TextEdit::singleline(&mut state.search)
+                        .hint_text(tl!("Search variables"))
+                        .align(crate::i18n::text_edit_align())
+                        .desired_width(180.0),
+                );
+                ui.label(coursecraft_render::icon_text(
+                    coursecraft_render::Icon::MagnifyingGlass,
+                    "",
+                ));
+            });
+        }
+    });
+    if !search_fits_same_row {
+        ui.horizontal(|ui| {
+            let state = &mut editor.ui.variables;
+            ui.add_space(4.0);
             ui.label(coursecraft_render::icon_text(
                 coursecraft_render::Icon::MagnifyingGlass,
                 "",
             ));
+            let w = (ui.available_width() - 6.0).max(80.0);
+            ui.add(
+                TextEdit::singleline(&mut state.search)
+                    .hint_text(tl!("Search variables"))
+                    .align(crate::i18n::text_edit_align())
+                    .desired_width(w),
+            );
         });
-    });
+    }
     ui.separator();
 
     match editor.ui.variables.view {

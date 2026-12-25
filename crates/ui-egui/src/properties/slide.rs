@@ -1039,7 +1039,7 @@ fn show_slide_cursor_row(
             .size()
             .x;
         if single_w <= lbl_w {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                 if ui.button(btn_label).clicked() {
                     *mouse_requested = true;
                 }
@@ -1263,7 +1263,7 @@ fn notes_editor(
         if with_label {
             ui.label(coursecraft_render::body(tl!("Notes")).color(p.text_secondary));
         }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(crate::i18n::trailing_layout(), |ui| {
             if crate::quiet_button(ui, tl!("Narrate…"), crate::QuietTone::Accent, true).clicked()
             {
                 *narrate_requested = true;
@@ -1656,7 +1656,7 @@ pub fn show_animations_section(
                     // Path: name on the left, quiet delete on the right.
                     inspector_row(ui, "Path", |ui| {
                         ui.label(RichText::new(&path.id).monospace());
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.with_layout(crate::i18n::trailing_layout(), |ui| {
                             if crate::widgets::icon_button_danger(
                                 ui,
                                 coursecraft_render::Icon::Trash,

@@ -29,8 +29,13 @@
   (~2.3 MB gzip, ~9.1 MB uncompressed), `build.rs` embeds only each locale's `@id language.name`
   row so the picker shows native language names immediately; full catalogs are fetched on demand
   from `./locales/<code>/coursecraft.tsv` when a language is picked or auto-detected and saved in
-  `localStorage`. If fetching or parsing a catalog fails, the editor stays in the previous
+  `localStorage`. Generated catalogs start with `# <Language> (<code>) interface catalog for CourseCraft.`
+  and end with `# end-of-catalog <count>` followed by a newline. On the web, the loader checks
+  the header, every data row, the trailing newline, and the exact row count in the closing marker;
+  only the response to the newest request is applied. The current language stays shown until the
+  new catalog passes those checks. If fetching or parsing fails, the editor stays in the current
   language, shows an English status message, and never persists a language it could not load.
+  Older embedded catalogs without the closing marker line still load.
 - At start-up the UI builds one `I18n` from `CRAFT_I18N` and **CourseCraft's own list of offered
   languages** (`OFFERED` in `crates/ui-egui/src/i18n.rs`). Only offered languages appear in the
   picker; an embedded locale that is not offered still serves as a fallback.

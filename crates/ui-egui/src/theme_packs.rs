@@ -1761,7 +1761,7 @@ fn variant_list(ui: &mut Ui, theme: &Theme, save: &mut SaveDialog) {
         && let Some(colors) = pack_colors(theme)
     {
         let name = (1u32..)
-            .map(|n| translate_with("Variant {n}", &[("n", &n.to_string())]))
+            .map(|n| format!("Variant {n}"))
             .find(|name| save.variants.iter().all(|v| v.name != *name))
             .unwrap_or_default();
         save.variants.push(VariantDraft { name, colors });

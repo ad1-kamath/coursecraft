@@ -97,6 +97,8 @@ mod bughunt_m24_preview;
 mod bughunt_m25_versions;
 #[cfg(test)]
 mod files_tests;
+#[cfg(test)]
+mod hunt0210_d_web_tests;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod issue44_window_tests;
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -333,9 +335,12 @@ pub(crate) struct EditorApp {
     pub(crate) scorm_import_rx: std::sync::mpsc::Receiver<(String, Vec<u8>)>,
     /// On-demand UI locale catalog fetches in the browser.
     #[cfg(target_arch = "wasm32")]
-    pub(crate) catalog_tx: std::sync::mpsc::Sender<wasm_app::WebCatalogOutcome>,
+    pub(crate) catalog_tx: std::sync::mpsc::Sender<wasm_app::WebCatalogMessage>,
     #[cfg(target_arch = "wasm32")]
-    pub(crate) catalog_rx: std::sync::mpsc::Receiver<wasm_app::WebCatalogOutcome>,
+    pub(crate) catalog_rx: std::sync::mpsc::Receiver<wasm_app::WebCatalogMessage>,
+    /// State machine tracking the current and pending web interface language.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) lang_state: wasm_app::WebLanguageState,
     /// Unsaved-changes guard and pending action for the web editor.
     #[cfg(target_arch = "wasm32")]
     pub(crate) web_unsaved: web_state::WebUnsavedState,
@@ -1503,17 +1508,20 @@ impl EditorApp {
                             let previous = self.editor.language.clone();
                             let lang = coursecraft_ui_egui::i18n::resolve(&setting);
                             let code = coursecraft_ui_egui::i18n::I18N.code(lang).to_owned();
-                            if coursecraft_ui_egui::i18n::is_catalog_loaded(&code) {
-                                self.editor.set_language(&setting);
-                                wasm_app::persist_web_language(&self.editor.language);
-                            } else {
-                                wasm_app::fetch_ui_catalog(
-                                    ui.ctx().clone(),
-                                    setting,
-                                    code,
-                                    previous,
-                                    self.catalog_tx.clone(),
-                                );
+                            let loaded = coursecraft_ui_egui::i18n::is_catalog_loaded(&code);
+                            match self.lang_state.request(&setting, &code, loaded) {
+                                wasm_app::WebLanguageAction::ApplyNow { setting } => {
+                                    self.editor.set_language(&setting);
+                                    wasm_app::persist_web_language(&self.editor.language);
+                                }
+                                wasm_app::WebLanguageAction::Fetch(req) => {
+                                    wasm_app::fetch_ui_catalog(
+                                        ui.ctx().clone(),
+                                        req,
+                                        previous,
+                                        self.catalog_tx.clone(),
+                                    );
+                                }
                             }
                         }
                         ui.ctx().request_repaint();
@@ -1913,10 +1921,11 @@ impl EditorApp {
             self.editor.import_background_audio(&name, &bytes);
         }
 
-        while let Ok(outcome) = self.catalog_rx.try_recv() {
-            wasm_app::apply_web_catalog_outcome(
+        while let Ok(msg) = self.catalog_rx.try_recv() {
+            wasm_app::apply_web_catalog_message(
                 &mut self.editor,
-                outcome,
+                &mut self.lang_state,
+                msg,
                 coursecraft_ui_egui::i18n::install_runtime_catalog,
                 wasm_app::persist_web_language,
             );
