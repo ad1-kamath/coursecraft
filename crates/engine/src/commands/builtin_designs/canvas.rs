@@ -3,7 +3,7 @@
 //! slide, so places that do not overlap here do not overlap at any size.
 
 use coursecraft_course::{
-    Color, Course, Object, ObjectKind, Paragraph, PlaceholderKind, Rect, ShapeKind, Size,
+    Color, Course, Object, ObjectKind, Paragraph, PlaceholderKind, Rect, Rgba, ShapeKind, Size,
     TextInsets, TextStyle, ThemeColorSlot, VAlign, contrast_ratio, parse_color,
 };
 use serde_json::{Value as Json, json};
@@ -124,8 +124,14 @@ impl<'a> Canvas<'a> {
 
     // -------- colours
 
-    /// How readable `text` is on `fill`, drawn over the slide background.
+    /// How readable `text` is on `fill`, drawn over the slide background (which sits over white).
     pub(super) fn ratio(&self, text: &Color, fill: &Color) -> f64 {
+        const WHITE: Rgba = Rgba {
+            r: 255,
+            g: 255,
+            b: 255,
+            a: 255,
+        };
         let (Some(text), Some(fill), Some(under)) = (
             parse_color(text),
             parse_color(fill),
@@ -133,7 +139,7 @@ impl<'a> Canvas<'a> {
         ) else {
             return 0.0;
         };
-        let fill = fill.over(under);
+        let fill = fill.over(under.over(WHITE));
         contrast_ratio(text.over(fill), fill)
     }
 

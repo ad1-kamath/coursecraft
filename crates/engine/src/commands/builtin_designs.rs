@@ -510,6 +510,32 @@ pub(super) fn is_unedited(course: &Course, layout: &Slide) -> bool {
     unedited(course, layout).is_some()
 }
 
+/// Whether `wanted` (brought from another course with a built-in design id) is still the
+/// unedited built-in `design` AND `course` draws `design` the exact same way.
+pub(super) fn matches_here(course: &Course, design: &BuiltinDesign, wanted: &Slide) -> bool {
+    if wanted.master.is_none() {
+        return false;
+    }
+    let wanted_print = super::pack::print_of(wanted);
+    if let Some(existing_id) = existing_layout(course, design, None) {
+        return course.master(&existing_id).is_some_and(|existing| {
+            is_unedited(course, existing) && super::pack::print_of(existing) == wanted_print
+        });
+    }
+    let style = top_master(course, None)
+        .map(|parent| style_under(course, &parent))
+        .unwrap_or(Style::Standard);
+    let drawn = build_layout(
+        course,
+        design,
+        wanted.id.clone(),
+        String::new(),
+        right_to_left(course),
+        style,
+    );
+    super::pack::print_of(&drawn) == wanted_print
+}
+
 /// The design a layout id names, however numbered.
 pub(super) fn design_of(id: &str) -> Option<&'static BuiltinDesign> {
     let key = builtin_design_key(id)?;

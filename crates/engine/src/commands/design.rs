@@ -157,20 +157,15 @@ pub(super) fn place_media(
         object.set_frame_moving_states(frame);
         return false;
     }
-    let visible = if fills_its_frame(object) {
-        aspect(object.frame.w, object.frame.h)
-    } else {
-        natural
-    };
-    let (Some(visible), Some(wanted)) = (visible, aspect(place.w, place.h)) else {
+    let (Some(visible), Some(wanted)) = (natural, aspect(place.w, place.h)) else {
         let frame = fitted_frame(object, place);
         object.set_frame_moving_states(frame);
         return true;
     };
-    let window = used_crop(object).unwrap_or(CropRect::FULL);
-    match cover_window(window, visible, wanted) {
+    match cover_window(CropRect::FULL, visible, wanted) {
         Some(crop) => {
             set_crop(object, (!crop.is_full()).then_some(crop));
+            object.stretch = false;
             object.set_frame_moving_states(place);
             false
         }
@@ -232,7 +227,7 @@ fn restyle_runs(runs: &mut [TextRun], old_size: f32, new_size: f32) {
                     .clamp(1.0, coursecraft_course::MAX_TEXT_SIZE),
             );
         }
-        if color {
+        if color && run.link.is_none() {
             run.color = None;
         }
         if weight {
@@ -323,6 +318,7 @@ pub(super) struct Changed {
     stayed: Vec<String>,
     removed: Vec<String>,
     pub(super) unsized_pictures: Vec<String>,
+    pub(super) contrast_fixes: usize,
 }
 
 pub(super) fn apply_design(
@@ -415,11 +411,12 @@ pub(super) fn apply_design(
     apply_layout_to_question(&mut s.course, sid, false, false);
     builtin_designs::order_by_places(&mut s.course, sid);
     super::spotlight::sync_frames(slide_mut(s, sid)?);
-    fix_design_contrast(&mut s.course, sid, &placed_ids, &contrast_before);
+    let contrast_fixes = fix_design_contrast(&mut s.course, sid, &placed_ids, &contrast_before);
     Ok(Changed {
         stayed: fit.leftovers.clone(),
         removed: fit.removed.clone(),
         unsized_pictures,
+        contrast_fixes,
     })
 }
 

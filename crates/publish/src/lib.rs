@@ -1932,6 +1932,17 @@ fn build_package_entries(
         .map(|e| (e.src.to_owned(), e.bytes.clone()))
         .collect();
     let svg_fonts = collect_svg_font_lists_with_media(course, &svg_media);
+    let caption_media: Vec<_> = entries
+        .iter()
+        .filter(|e| {
+            e.src
+                .trim()
+                .rsplit('.')
+                .next()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("vtt"))
+        })
+        .map(|e| (e.src.to_owned(), e.bytes.clone()))
+        .collect();
     for entry in &mut entries {
         let mut faces = course.fonts.iter().filter(|face| face.src == entry.src);
         if let Some(face) = faces.next()
@@ -1939,7 +1950,13 @@ fn build_package_entries(
             && faces.next().is_none()
             && !in_web_folder(entry.src)
             && !non_fonts.contains(entry.src)
-            && let Ok(Some(subset)) = author_subset(course, &face.family, &entry.bytes, &svg_fonts)
+            && let Ok(Some(subset)) = author_subset(
+                course,
+                &face.family,
+                &entry.bytes,
+                &svg_fonts,
+                &caption_media,
+            )
             && subset.len() < entry.bytes.len()
         {
             entry.bytes = subset.into();
@@ -2888,6 +2905,7 @@ impl EmbedState {
         weight: u16,
         italic: bool,
         svg_fonts: &[coursecraft_media::SvgFontListUse],
+        media: &[(String, Arc<[u8]>)],
     ) -> EmbedAttempt {
         if self
             .course
@@ -2924,7 +2942,7 @@ impl EmbedState {
                     return EmbedAttempt::NotEmbeddable;
                 }
                 let (bytes, extension) =
-                    match author_subset(&self.course, family, &bytes, svg_fonts) {
+                    match author_subset(&self.course, family, &bytes, svg_fonts, media) {
                         Ok(Some(subset)) => {
                             let ext = if subset.starts_with(b"OTTO") {
                                 "otf"
@@ -2981,8 +2999,14 @@ impl EmbedState {
         media: &[(String, Arc<[u8]>)],
         provider: Option<&dyn PublishFontProvider>,
     ) {
+        let commented: Vec<&str> = self
+            .course
+            .comments
+            .iter()
+            .map(|c| c.slide_id.as_str())
+            .collect();
         let needed = fallback_groups_needed(
-            &self.course.without_unused_masters(&[]),
+            &self.course.without_unused_masters(&commented),
             media,
             &self.embedded_files,
         );
@@ -3266,7 +3290,34 @@ fn collect_marker_and_variable_text(course: &Course, texts: &mut Vec<String>) {
             }
         }
         let mut markers = |paragraphs: &[coursecraft_course::Paragraph]| {
-            texts.extend(paragraphs.iter().filter_map(|p| p.bullet.clone()));
+            use coursecraft_course::{ListKind, NumberScheme as N};
+            for p in paragraphs {
+                if let Some(bullet) = &p.bullet {
+                    texts.push(bullet.clone());
+                } else if p.list == ListKind::Bullet {
+                    texts.push("\u{2022}".to_owned());
+                }
+                if p.list == ListKind::Number {
+                    let chars = match p.number_scheme.unwrap_or(N::ArabicPeriod) {
+                        N::ArabicPeriod | N::ArabicParenR | N::ArabicParenBoth | N::ArabicPlain => {
+                            "0123456789.()"
+                        }
+                        N::AlphaLcPeriod | N::AlphaLcParenR | N::AlphaLcParenBoth => {
+                            "abcdefghijklmnopqrstuvwxyz.()"
+                        }
+                        N::AlphaUcPeriod | N::AlphaUcParenR | N::AlphaUcParenBoth => {
+                            "ABCDEFGHIJKLMNOPQRSTUVWXYZ.()"
+                        }
+                        N::RomanLcPeriod | N::RomanLcParenR | N::RomanLcParenBoth => {
+                            "ivxlcdm0123456789.()"
+                        }
+                        N::RomanUcPeriod | N::RomanUcParenR | N::RomanUcParenBoth => {
+                            "IVXLCDM0123456789.()"
+                        }
+                    };
+                    texts.push(chars.to_owned());
+                }
+            }
         };
         for object in slide
             .objects
@@ -3280,6 +3331,11 @@ fn collect_marker_and_variable_text(course: &Course, texts: &mut Vec<String>) {
                 ObjectKind::Shape {
                     text: Some(text), ..
                 } => markers(&text.paragraphs),
+                ObjectKind::Path { path } => {
+                    if let Some(text) = &path.text {
+                        markers(&text.paragraphs);
+                    }
+                }
                 ObjectKind::Table { rows, .. } => {
                     for cell in rows.iter().flat_map(|row| &row.cells) {
                         markers(&cell.paragraphs);
@@ -3297,6 +3353,11 @@ fn collect_marker_and_variable_text(course: &Course, texts: &mut Vec<String>) {
                         StateExtraKind::Shape {
                             text: Some(text), ..
                         } => markers(&text.paragraphs),
+                        StateExtraKind::Path { path } => {
+                            if let Some(text) = &path.text {
+                                markers(&text.paragraphs);
+                            }
+                        }
                         _ => {}
                     }
                 }
@@ -3560,6 +3621,7 @@ fn author_subset(
     family: &str,
     bytes: &[u8],
     svg_fonts: &[coursecraft_media::SvgFontListUse],
+    media: &[(String, Arc<[u8]>)],
 ) -> Result<Option<Vec<u8>>, ()> {
     use skrifa::raw::TableProvider as _;
     let Ok(font) = skrifa::FontRef::new(bytes) else {
@@ -3574,7 +3636,7 @@ fn author_subset(
     {
         return Ok(None);
     }
-    let Some(chars) = author_face_chars(course, family, bytes) else {
+    let Some(chars) = author_face_chars(course, family, bytes, media) else {
         return Ok(None);
     };
     if chars.is_empty() {
@@ -3584,9 +3646,16 @@ fn author_subset(
 }
 
 /// The run visitor omits caps styling, so include both displayed variants.
-/// Arbitrary text substitutions require the full face.
-fn author_face_chars(course: &Course, family: &str, bytes: &[u8]) -> Option<Vec<char>> {
-    use coursecraft_course::{ValueKind, builtin_variable_kind, variable_reference_spans};
+/// Arbitrary text substitutions and learner input require the full face.
+fn author_face_chars(
+    course: &Course,
+    family: &str,
+    bytes: &[u8],
+    media: &[(String, Arc<[u8]>)],
+) -> Option<Vec<char>> {
+    use coursecraft_course::{
+        ObjectKind, QuestionKind, ValueKind, builtin_variable_kind, variable_reference_spans,
+    };
     let mut seen = std::collections::BTreeSet::new();
     let mut unbounded = false;
     let mut push_text = |text: &str| {
@@ -3601,21 +3670,102 @@ fn author_face_chars(course: &Course, family: &str, bytes: &[u8]) -> Option<Vec<
                     .map(|v| v.value.kind())
             });
             match kind {
-                Some(ValueKind::Number) => seen.extend("-0123456789.".chars()),
+                Some(ValueKind::Number) => seen.extend("-0123456789.,%".chars()),
                 Some(ValueKind::Bool) => seen.extend("truefalse".chars()),
                 Some(ValueKind::Text) | None => unbounded = true,
             }
         }
     };
+    let target = family.trim();
+    let real_open_sans = course
+        .fonts
+        .iter()
+        .any(|face| face.family.trim().eq_ignore_ascii_case("Open Sans"));
+    let theme_body = {
+        let raw = course.theme.font.trim();
+        if !raw.is_empty() && (real_open_sans || !raw.eq_ignore_ascii_case("Open Sans")) {
+            raw
+        } else {
+            "Inter"
+        }
+    };
+    let is_target = |fam: &str| fam.trim().eq_ignore_ascii_case(target);
     coursecraft_course::visit_text_runs(course, |_, text, run_family, _, _| {
-        if run_family.trim().eq_ignore_ascii_case(family.trim()) {
+        if is_target(run_family) {
             push_text(text);
         }
     });
+    // Captions drawn in a custom caption font.
+    let mut missing_caption = false;
+    if course
+        .player
+        .caption_style
+        .font
+        .as_deref()
+        .is_some_and(is_target)
+    {
+        let mut vtt_paths = Vec::new();
+        visit_course_media(course, MediaScope::Publishable, &mut |r| {
+            if r.role == MediaRole::Caption {
+                let src = r.src.trim();
+                if !src.is_empty() {
+                    vtt_paths.push(src.to_owned());
+                }
+            }
+        });
+        for src in vtt_paths {
+            if let Some((_, vtt_bytes)) = media.iter().find(|(p, _)| p == &src) {
+                push_text(&String::from_utf8_lossy(vtt_bytes));
+            } else {
+                // Caption file not available at subset time: keep the full font.
+                missing_caption = true;
+            }
+        }
+    }
     let mut texts = Vec::new();
     collect_marker_and_variable_text(course, &mut texts);
     for text in course.strings.values().chain(&texts) {
         push_text(text);
+    }
+    drop(push_text);
+    if missing_caption {
+        unbounded = true;
+    }
+    // Learner-typed input and dynamic question digits/labels.
+    for slide in course
+        .slides()
+        .chain(&course.masters)
+        .chain(course.banks.iter().flat_map(|b| &b.slides))
+    {
+        if is_target(theme_body)
+            && slide
+                .objects
+                .iter()
+                .chain(slide.layers.iter().flat_map(|l| &l.objects))
+                .any(|o| matches!(o.kind, ObjectKind::TextEntry { .. }))
+        {
+            unbounded = true;
+        }
+        if let Some(q) = &slide.question {
+            let answer_family = q
+                .answer_style
+                .as_ref()
+                .map(|s| s.font.trim())
+                .filter(|f| {
+                    !f.is_empty() && (real_open_sans || !f.eq_ignore_ascii_case("Open Sans"))
+                })
+                .unwrap_or(theme_body);
+            if is_target(answer_family) {
+                match q.kind {
+                    QuestionKind::FillIn | QuestionKind::ShortAnswer | QuestionKind::Essay => {
+                        unbounded = true;
+                    }
+                    QuestionKind::Numeric => seen.extend("-0123456789.,+eE ".chars()),
+                    QuestionKind::Sequence => seen.extend("0123456789.".chars()),
+                    _ => {}
+                }
+            }
+        }
     }
     if unbounded || seen.len() > 30_000 {
         return None;
@@ -3920,15 +4070,20 @@ pub fn auto_embed_fonts_with_media(
     media: &[(String, Arc<[u8]>)],
     provider: Option<&dyn PublishFontProvider>,
 ) -> AutoEmbedResult {
-    // Only what a package plays needs a font: not masters and layouts nothing uses.
-    // The result still holds the whole course.
-    let played = course.without_unused_masters(&[]);
+    // Keep masters pinned by review comments too so review-copy publishing has their fonts;
+    // non-review packages prune unused masters and their fonts in `published_view`.
+    let commented: Vec<&str> = course
+        .comments
+        .iter()
+        .map(|c| c.slide_id.as_str())
+        .collect();
+    let played = course.without_unused_masters(&commented);
     let svg_fonts = collect_svg_font_lists_with_media(&played, media);
     let mut state = EmbedState::new(course);
 
     for (family, weight, italic) in collect_used_font_weights(&played) {
         let family_in_course = state.has_family(&family);
-        match state.try_embed_face(provider, &family, weight, italic, &svg_fonts) {
+        match state.try_embed_face(provider, &family, weight, italic, &svg_fonts, media) {
             EmbedAttempt::AlreadyPresent | EmbedAttempt::Embedded => {}
             EmbedAttempt::NotEmbeddable | EmbedAttempt::Missing => {
                 if !family_in_course {
@@ -3943,7 +4098,14 @@ pub fn auto_embed_fonts_with_media(
         let mut first_unavailable: Option<String> = None;
         for family in &list.families {
             let family_in_course = state.has_family(family);
-            match state.try_embed_face(provider, family, list.weight, list.italic, &svg_fonts) {
+            match state.try_embed_face(
+                provider,
+                family,
+                list.weight,
+                list.italic,
+                &svg_fonts,
+                media,
+            ) {
                 EmbedAttempt::AlreadyPresent | EmbedAttempt::Embedded => {
                     resolved = true;
                     break;

@@ -89,7 +89,7 @@ pub use course_map::{
 pub use caption_time::{retime_webvtt, retime_webvtt_through_edits};
 pub use diff::{Change, ChangeKind, MediaHashes, diff, diff_with_media};
 pub use feedback_layouts::{FEEDBACK_LAYOUTS_ID, FeedbackKind};
-pub use fonts_used::used_font_weights;
+pub use fonts_used::{all_used_font_families, used_font_weights};
 pub use media::{
     MediaOwner, MediaRef, MediaRole, MediaScope, SlideContainer, font_licence_keys, media_url,
     percent_encode_url_path, referenced_media_keys, transcript_sidecar_keys, visit_course_media,

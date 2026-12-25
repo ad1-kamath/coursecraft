@@ -54,6 +54,11 @@ pub fn used_font_weights(course: &Course) -> Vec<(String, u16, bool)> {
         for obj in &master.objects {
             collect_object_faces(&mut out, obj);
         }
+        for layer in &master.layers {
+            for obj in &layer.objects {
+                collect_object_faces(&mut out, obj);
+            }
+        }
     }
     for bank in &course.banks {
         for slide in &bank.slides {
@@ -71,6 +76,60 @@ pub fn used_font_weights(course: &Course) -> Vec<(String, u16, bool)> {
         }
     }
     out.faces
+}
+
+/// Every font family (trimmed, lower-case) referenced anywhere in `course`: theme, player
+/// captions, named text styles, scenes, banks, masters (and layers), templates, feedback
+/// layouts, questions, text, runs, states, and state extras.
+#[must_use]
+pub fn all_used_font_families(course: &Course) -> std::collections::HashSet<String> {
+    let mut out = Used {
+        faces: Vec::new(),
+        theme: &course.theme,
+        real_open_sans: true,
+    };
+    let mut families = std::collections::HashSet::new();
+    let mut add = |name: &str| {
+        let trimmed = name.trim();
+        if !trimmed.is_empty() {
+            families.insert(trimmed.to_lowercase());
+        }
+    };
+    add(&course.theme.font);
+    if let Some(heading) = &course.theme.heading_font {
+        add(heading);
+    }
+    if let Some(font) = &course.player.caption_style.font {
+        add(font);
+    }
+    for ts in &course.text_styles {
+        collect_runs_faces(&mut out, &ts.style, &[]);
+    }
+    for slide in course
+        .slides()
+        .chain(course.banks.iter().flat_map(|b| &b.slides))
+        .chain(&course.masters)
+        .chain(&course.templates)
+        .chain(course.feedback_layouts.as_ref())
+    {
+        if let Some(q) = &slide.question {
+            collect_question_faces(&mut out, q);
+            if q.answer_style.is_none() {
+                add(&course.theme.font);
+            }
+        }
+        for obj in slide
+            .objects
+            .iter()
+            .chain(slide.layers.iter().flat_map(|l| &l.objects))
+        {
+            collect_object_faces(&mut out, obj);
+        }
+    }
+    for (family, _, _) in out.faces {
+        add(&family);
+    }
+    families
 }
 
 /// The faces found so far, and whether "Open Sans" names the real font in this course.
@@ -169,6 +228,11 @@ fn collect_object_faces(out: &mut Used<'_>, obj: &Object) {
         ObjectKind::Shape {
             text: Some(text), ..
         } => collect_runs_faces(out, &text.style, &text.runs),
+        ObjectKind::Path { path } => {
+            if let Some(text) = &path.text {
+                collect_runs_faces(out, &text.style, &text.runs);
+            }
+        }
         ObjectKind::Table { rows, .. } => {
             for row in rows {
                 for cell in &row.cells {
@@ -192,6 +256,7 @@ fn collect_object_faces(out: &mut Used<'_>, obj: &Object) {
     let base_style = match &obj.kind {
         ObjectKind::Text { style, .. } => Some(style),
         ObjectKind::Shape { text: Some(t), .. } => Some(&t.style),
+        ObjectKind::Path { path } => path.text.as_ref().map(|t| &t.style),
         ObjectKind::Button { style, .. } => style.as_ref(),
         ObjectKind::Timer { style, .. } => Some(style),
         _ => None,
@@ -221,9 +286,12 @@ fn collect_object_faces(out: &mut Used<'_>, obj: &Object) {
                 } => {
                     collect_runs_faces(out, &text.style, &text.runs);
                 }
-                StateExtraKind::Shape { text: None, .. }
-                | StateExtraKind::Image { .. }
-                | StateExtraKind::Path { .. } => {}
+                StateExtraKind::Path { path } => {
+                    if let Some(text) = &path.text {
+                        collect_runs_faces(out, &text.style, &text.runs);
+                    }
+                }
+                StateExtraKind::Shape { text: None, .. } | StateExtraKind::Image { .. } => {}
             }
         }
     }

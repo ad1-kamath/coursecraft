@@ -6,9 +6,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use coursecraft_course::{
     ALL_THEME_COLOR_SLOTS, Course, FontStyle, Object, PackDescription, PlaceholderKind,
-    PlayerTheme, Scene, Severity, Slide, Theme, builtin_design_key, design_contrast_snapshot,
-    design_fit, fix_design_contrast, is_builtin_text_style, normalize_hex, stable_uid,
-    theme_pack_course_issues, theme_pack_media_keys, transcript_sidecar_src, used_font_weights,
+    PlayerTheme, Scene, Severity, Slide, Theme, all_used_font_families, builtin_design_key,
+    design_contrast_snapshot, design_fit, fix_design_contrast, is_builtin_text_style,
+    normalize_hex, stable_uid, theme_pack_course_issues, theme_pack_media_keys,
+    transcript_sidecar_src, used_font_weights,
 };
 use serde_json::{Value as Json, json};
 
@@ -280,19 +281,45 @@ fn target_theme(course: &Theme, pack: &Theme) -> Theme {
 
 // ---------------------------------------------------------------- fonts
 
+fn font_key(face: &coursecraft_course::FontFace) -> (String, String, u16) {
+    let bold = matches!(face.style, FontStyle::Bold | FontStyle::BoldItalic);
+    (
+        face.family.trim().to_lowercase(),
+        format!("{:?}", face.style),
+        face.weight.unwrap_or(if bold { 700 } else { 400 }),
+    )
+}
+
+/// Drop font faces brought by earlier packs when nothing in `course` uses their family any
+/// more (and the incoming pack does not bring the same face). Author-embedded faces are
+/// never in `earlier_pack_fonts` and are never removed.
+fn remove_unused_pack_fonts(
+    course: &mut Course,
+    pack: &Course,
+    earlier_pack_fonts: &BTreeSet<String>,
+) {
+    if earlier_pack_fonts.is_empty() {
+        return;
+    }
+    let used = all_used_font_families(course);
+    let incoming: HashSet<_> = pack.fonts.iter().map(font_key).collect();
+    course.fonts.retain(|face| {
+        !earlier_pack_fonts.contains(&face.src)
+            || incoming.contains(&font_key(face))
+            || used.contains(&face.family.trim().to_lowercase())
+    });
+    course
+        .editor
+        .pack_fonts
+        .retain(|src| course.fonts.iter().any(|face| face.src == *src));
+}
+
 fn add_fonts(course: &mut Course, pack: &Course, report: &mut Report) {
-    let key = |face: &coursecraft_course::FontFace| {
-        let bold = matches!(face.style, FontStyle::Bold | FontStyle::BoldItalic);
-        (
-            face.family.trim().to_lowercase(),
-            format!("{:?}", face.style),
-            face.weight.unwrap_or(if bold { 700 } else { 400 }),
-        )
-    };
-    let mut have: HashSet<_> = course.fonts.iter().map(key).collect();
+    let mut have: HashSet<_> = course.fonts.iter().map(font_key).collect();
     for face in &pack.fonts {
-        if have.insert(key(face)) {
+        if have.insert(font_key(face)) {
             course.fonts.push(face.clone());
+            course.editor.pack_fonts.insert(face.src.clone());
             report.fonts_added.push(face.family.clone());
         }
     }
@@ -330,9 +357,9 @@ fn free_id(base: &str, taken: &mut BTreeSet<String>) -> String {
 
 /// Rename the decorations, groups and other fixed objects of the pack's own designs, so
 /// that they cannot share an id with an object or group on a slide. Places and layers
-/// keep their ids; built-in designs stay as their builder draws them.
-fn prefix_objects(master: &mut Slide, pack_id: &str) {
-    if builtin_design_key(&master.id).is_some() {
+/// keep their ids; unedited built-in designs stay as their builder draws them.
+fn prefix_objects(master: &mut Slide, pack_id: &str, is_builtin: bool) {
+    if is_builtin {
         return;
     }
     let tag: String = stable_uid(&[b"pack", pack_id.as_bytes()])
@@ -538,7 +565,8 @@ fn bring_masters(
     let mut sources: Vec<Slide> = tops.chain(layouts).cloned().collect();
     let source_ids: Vec<String> = sources.iter().map(|m| m.id.clone()).collect();
     for master in &mut sources {
-        prefix_objects(master, pack_id);
+        let is_builtin = builtin_designs::is_unedited(pack, master);
+        prefix_objects(master, pack_id, is_builtin);
         master.pack.clear();
         master.uid.clear();
     }
@@ -954,6 +982,7 @@ fn move_slides(
             .entry(master.clone())
             .or_insert_with(|| candidates(&s.course, brought, &master));
         let mut chosen = None;
+        let mut keeping_waiting = None;
         let mut reason = None;
         if let Some(slide) = s.course.play_slide(&id) {
             for design in designs.iter() {
@@ -964,12 +993,24 @@ fn move_slides(
                         chosen = Some((design.clone(), fit));
                         break;
                     }
-                    Some(fit) => reason = reason.or(fit.reason),
+                    Some(fit) => {
+                        let only_existing_waiting = !fit.leftovers.is_empty()
+                            && fit.leftovers.iter().all(|oid| {
+                                slide
+                                    .object(oid)
+                                    .is_some_and(|(o, _)| o.place.as_deref() == Some(""))
+                            });
+                        if only_existing_waiting && keeping_waiting.is_none() {
+                            keeping_waiting = Some((design.clone(), fit));
+                        } else {
+                            reason = reason.or(fit.reason);
+                        }
+                    }
                     None => {}
                 }
             }
         }
-        let Some((design, fit)) = chosen else {
+        let Some((design, fit)) = chosen.or(keeping_waiting) else {
             report.keep(
                 &id,
                 reason.unwrap_or_else(|| {
@@ -980,24 +1021,29 @@ fn move_slides(
         };
         let changed = apply_design(s, &id, &design, &fit, sizes)?;
         report.fitted_inside.extend(changed.unsized_pictures);
+        report.contrast_fixes = report.contrast_fixes.saturating_add(changed.contrast_fixes);
         report.moved.push(json!({ "slide": id, "design": design }));
     }
     if let Some(main) = &brought.main
         && !top.is_empty()
     {
-        let places: HashSet<String> = s
+        let places: HashMap<String, PlaceholderKind> = s
             .course
             .design_places(main)
             .iter()
-            .map(|p| p.id.clone())
+            .filter_map(|p| Some((p.id.clone(), p.placeholder?)))
             .collect();
         for id in &top {
             let contrast_before = design_contrast_snapshot(&s.course, id);
             if let Some(slide) = s.course.play_slide_mut(id) {
                 slide.master = Some(main.clone());
-                slide.hidden_placeholders.retain(|p| places.contains(p));
+                slide.hidden_placeholders.retain(|p| places.contains_key(p));
                 for object in &mut slide.objects {
-                    if object.place.as_ref().is_some_and(|p| !places.contains(p)) {
+                    if object.place.as_deref().is_some_and(|p| {
+                        !places
+                            .get(p)
+                            .is_some_and(|kind| kind.matches_kind(&object.kind))
+                    }) {
                         object.place = None;
                     }
                 }
@@ -1128,12 +1174,12 @@ fn plan(course: &Course, was_valid: bool, cmd: &str, p: &Json) -> Result<(Course
         .find(|m| m.master.is_none())
         .map(|m| m.id.clone());
 
+    let earlier_pack_fonts = course.editor.pack_fonts.clone();
     let theme = target_theme(&course.theme, &pack.theme);
     let (mut out, themed) = builtin_designs::apply_theme(course, &theme)
         .map_err(|e| EngineError::Invalid(format!("{cmd}: {e}")))?;
     report.colors = themed.changed;
     report.contrast_fixes = themed.contrast_fixes;
-    add_fonts(&mut out, &pack, &mut report);
 
     if request.designs {
         let before_bring = (!clean.is_empty()).then(|| out.clone());
@@ -1162,6 +1208,8 @@ fn plan(course: &Course, was_valid: bool, cmd: &str, p: &Json) -> Result<(Course
         }
         remove_unused(&mut out, &brought, &removable, &mut report);
     }
+    remove_unused_pack_fonts(&mut out, &pack, &earlier_pack_fonts);
+    add_fonts(&mut out, &pack, &mut report);
     crate::connectors::reroute_connectors(&mut out);
     if was_valid && let Some(issue) = out.first_error() {
         return Err(EngineError::Invalid(format!(

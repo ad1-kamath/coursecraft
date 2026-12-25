@@ -326,6 +326,9 @@ fn title_of<'a>(
                 return None;
             }
             let heading = find(&|o| {
+                if is_blank_box(o) {
+                    return false;
+                }
                 let ObjectKind::Text {
                     text_style: Some(id),
                     ..

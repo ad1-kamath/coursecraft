@@ -4,6 +4,8 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
+- Published courses with a custom theme or heading font no longer lose characters used in question prompts and choices, buttons, checkboxes, radio options, entry placeholders, timers, numbered lists, captions, path text, state styles, or text boxes using an empty or legacy default font name; fonts that draw learner-typed input or text variables in controls or questions now ship whole.
+- Switching a slide whose name follows its title box onto a layout without a title placeholder now stops following instead of leaving a stale warning.
 - Slide designs and theme packs from the command line and for agents: `designs`, `set-design`, `packs`, `apply-pack` and `save-pack`, the same over `run`, `batch` and MCP, and a sample course, `examples/slide-designs`.
 - Six built-in theme packs (Atlas, Signal, Orchard, Harbour, Kite and Ledger), each with its own look for all twenty slide designs, three more colour variants and bundled fonts. Design › Themes shows every theme pack as a small tile in its own colours and font.
 - Theme packs in the editor: Design › Themes opens, saves and manages `.cctheme` files. A pack shows its designs and colour variants and says what will happen before you apply it; saving keeps your course as it is and lists what a pack cannot hold. The desktop keeps your own packs in a library, and the browser editor opens and downloads them.

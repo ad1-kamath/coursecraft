@@ -732,6 +732,7 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
     if let Some(follow) = follow_before {
         follow.apply(&mut s.course, &sid, &oid);
     }
+    clear_incompatible_place(&mut s.course, &sid, &oid);
     keep_valid(s, was_valid)?;
     if let Some(report) =
         media_replacement_report(cleared_cuts, cleared_splits, kept_cues, cues_past_end)
@@ -739,6 +740,43 @@ pub(super) fn object_update(s: &mut Session, p: &Json) -> Result<Json> {
         return Ok(report);
     }
     Ok(Json::Null)
+}
+
+/// If `oid` on `sid` names a `place` whose placeholder no longer matches `oid`'s current
+/// `ObjectKind`, clear `place` (and `title_from_slide` if the slide lost its title source).
+fn clear_incompatible_place(course: &mut coursecraft_course::Course, sid: &str, oid: &str) {
+    let incompatible = course.play_slide(sid).is_some_and(|slide| {
+        let Some(obj) = slide.objects.iter().find(|o| o.id == oid) else {
+            return false;
+        };
+        let Some(place) = obj.place.as_deref() else {
+            return false;
+        };
+        if place.is_empty() {
+            return false;
+        }
+        let Some(master) = slide.master.as_deref() else {
+            return true;
+        };
+        !course.design_places(master).iter().any(|ph| {
+            ph.id == place
+                && ph
+                    .placeholder
+                    .is_some_and(|kind| kind.matches_kind(&obj.kind))
+        })
+    });
+    if incompatible
+        && let Some(slide) = course.play_slide_mut(sid)
+        && let Some(obj) = slide.objects.iter_mut().find(|o| o.id == oid)
+    {
+        obj.place = None;
+    }
+    let lost_title = course.play_slide(sid).is_some_and(|slide| {
+        slide.title_from_slide == Some(true) && !course.slide_has_title_source(slide)
+    });
+    if lost_title && let Some(slide) = course.play_slide_mut(sid) {
+        slide.title_from_slide = None;
+    }
 }
 
 /// A spotlight kind given to `object.update` gets the checks `object.add` makes: opacity and
@@ -3256,6 +3294,7 @@ pub(super) fn object_replace_with_picture(s: &mut Session, p: &Json) -> Result<J
         (new_frame, lost_text, lost_states)
     };
 
+    clear_incompatible_place(&mut s.course, &sid, &oid);
     keep_valid(s, was_valid)?;
     Ok(json!({
         "id": oid,

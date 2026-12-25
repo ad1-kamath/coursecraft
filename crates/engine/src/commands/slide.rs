@@ -706,11 +706,17 @@ pub(super) fn slide_paste(s: &mut Session, p: &Json) -> Result<Json> {
     let old_id = source.id.clone();
     // The layout the slide used where it came from, and that layout's slide master.
     let layouts: Vec<Slide> = opt(C, p, "layouts")?.unwrap_or_default();
-    if let Some(mid) = source.master.clone()
-        && super::builtin_designs::design_of(&mid).is_none()
-        && let Some(id) = super::layout_copy::bring_layout(&mut s.course, &mid, &layouts)
-    {
-        source.master = Some(id);
+    if let Some(mid) = source.master.clone() {
+        let same_builtin = super::builtin_designs::design_of(&mid).filter(|design| {
+            layouts.iter().find(|m| m.id == mid).is_some_and(|wanted| {
+                super::builtin_designs::matches_here(&s.course, design, wanted)
+            })
+        });
+        if let Some(design) = same_builtin {
+            source.master = Some(super::builtin_designs::ensure(&mut s.course, design, None));
+        } else if let Some(id) = super::layout_copy::bring_layout(&mut s.course, &mid, &layouts) {
+            source.master = Some(id);
+        }
     }
     if let Some(mid) = source.master.clone()
         && s.course.master(&mid).is_none()
@@ -2288,19 +2294,26 @@ pub(super) fn slide_set_master(s: &mut Session, p: &Json) -> Result<Json> {
         if slides.iter().any(|id| id == &slide.id) {
             if master.is_none() {
                 slide.hide_master_graphics = false;
-                if slide.question.is_none() && slide.title_from_slide == Some(true) {
-                    slide.title_from_slide = None;
+                for obj in &mut slide.objects {
+                    obj.place = None;
+                }
+            } else {
+                for obj in &mut slide.objects {
+                    if obj.place.as_deref().is_some_and(|p| {
+                        p.is_empty()
+                            || !effective_placeholders.iter().any(|ph| {
+                                ph.id == p
+                                    && ph.placeholder.is_some_and(|k| k.matches_kind(&obj.kind))
+                            })
+                    }) {
+                        obj.place = None;
+                    }
                 }
             }
             slide
                 .hidden_placeholders
                 .retain(|id| effective_placeholders.iter().any(|ph| ph.id == *id));
             slide.master = master.clone();
-            if master.is_none() {
-                for obj in &mut slide.objects {
-                    obj.place = None;
-                }
-            }
             if master.is_some() && !slide.hide_master_graphics {
                 let fillers: Vec<(String, usize)> = effective_placeholders
                     .iter()
@@ -2324,6 +2337,12 @@ pub(super) fn slide_set_master(s: &mut Session, p: &Json) -> Result<Json> {
     }
     for id in slides {
         apply_layout_to_question(&mut s.course, &id, false, false);
+        let lost_title = s.course.play_slide(&id).is_some_and(|slide| {
+            slide.title_from_slide == Some(true) && !s.course.slide_has_title_source(slide)
+        });
+        if lost_title && let Some(slide) = s.course.play_slide_mut(&id) {
+            slide.title_from_slide = None;
+        }
     }
     keep_valid(s, was_valid)?;
     Ok(Json::Null)

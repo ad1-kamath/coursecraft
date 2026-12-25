@@ -114,15 +114,9 @@ fn check_places(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
         .filter_map(|p| Some((p.id.as_str(), p.placeholder?)))
         .collect();
     let mut claimed = BTreeSet::new();
-    // Base objects filling a place by id (`place: None`) claim it too, so a second object
-    // naming the same place in `place` produces a duplicate-place warning.
-    for object in &slide.objects {
-        if object.place.is_none() && places.contains_key(object.id.as_str()) {
-            claimed.insert(object.id.as_str());
-        }
-    }
-    let named = slide.objects.iter().filter(|o| o.place.is_some());
-    for object in named {
+    // Explicit `place` claims win over id-matched objects (`Slide::place_claimants`), so check
+    // explicit `place` claims first in z order and then warn on shadowed id-matched objects.
+    for object in slide.objects.iter().filter(|o| o.place.is_some()) {
         let place = object.place_id();
         if place.is_empty() {
             if slide.master.is_none() {
@@ -136,17 +130,39 @@ fn check_places(course: &Course, cx: &mut Ctx<'_>, slide: &Slide) {
             }
             continue;
         }
-        if !places.contains_key(place) {
+        let Some(&kind) = places.get(place) else {
             cx.warn_at(
                 "place",
                 format!("object {:?} names unknown place {place:?}", object.id),
             );
-        } else if !claimed.insert(place) {
+            continue;
+        };
+        if !kind.matches_kind(&object.kind) {
+            cx.warn_at(
+                "place",
+                format!(
+                    "object {:?} claims place {place:?}, which expects a different kind of content",
+                    object.id
+                ),
+            );
+        }
+        if !claimed.insert(place) {
             cx.warn_at(
                 "place",
                 format!(
                     "object {:?} claims place {place:?}, which an earlier object already fills",
                     object.id
+                ),
+            );
+        }
+    }
+    for object in slide.objects.iter().filter(|o| o.place.is_none()) {
+        if places.contains_key(object.id.as_str()) && !claimed.insert(object.id.as_str()) {
+            cx.warn_at(
+                "place",
+                format!(
+                    "object {:?} claims place {:?}, which an earlier object already fills",
+                    object.id, object.id
                 ),
             );
         }

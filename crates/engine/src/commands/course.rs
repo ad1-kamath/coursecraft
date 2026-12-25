@@ -1073,6 +1073,10 @@ pub(super) fn course_remove_font(s: &mut Session, p: &Json) -> Result<Json> {
     if removed == 0 {
         return Err(EngineError::NotFound("font face not found".to_string()));
     }
+    s.course
+        .editor
+        .pack_fonts
+        .retain(|path| s.course.fonts.iter().any(|face| face.src == *path));
     keep_valid(s, was_valid)?;
     Ok(json!({ "removed": removed }))
 }

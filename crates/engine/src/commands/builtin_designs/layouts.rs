@@ -265,11 +265,13 @@ pub(super) fn section_number(c: &Canvas<'_>) -> Vec<Object> {
     let m = c.m;
     let ink = c.text.clone();
     let (field, title, text) = if c.tall {
-        let side = (c.w * 0.72).min(c.h * 0.46);
+        let side = (c.w * 0.72).min(c.h * 0.44);
+        let top = side + 32.0;
+        let split = top + (c.h - m - top) * 0.54;
         (
             c.rect(0.0, 0.0, side, side),
-            c.span(m, side + 56.0, c.w - m, side + 260.0),
-            c.span(m, side + 284.0, c.w - m, c.h - m),
+            c.span(m, top, c.w - m, split - 12.0),
+            c.span(m, split + 12.0, c.w - m, c.h - m),
         )
     } else {
         let side = (c.w * 0.42).min(c.h * 0.8);
@@ -416,14 +418,25 @@ fn top_title(c: &Canvas<'_>) -> Object {
     )
 }
 
-/// `n` equal fields side by side, or stacked on a tall slide.
-fn cells(c: &Canvas<'_>, n: u8, top: f32, bottom: f32, gap: f32) -> Vec<Rect> {
+/// Whether `n` side-by-side columns would be narrower than `min_col` ref-units, so they
+/// should stack into rows instead.
+fn stack_cells(c: &Canvas<'_>, n: u8, gap: f32, min_col: f32) -> bool {
+    if c.tall {
+        return true;
+    }
+    let count = f32::from(n);
+    let col_w = (c.w - 2.0 * c.m - gap * (count - 1.0)) / count;
+    col_w < min_col
+}
+
+/// `n` equal fields side by side, or stacked when `stacked` is true.
+fn cells(c: &Canvas<'_>, n: u8, top: f32, bottom: f32, gap: f32, stacked: bool) -> Vec<Rect> {
     let m = c.m;
     let count = f32::from(n);
     (0..n)
         .map(|i| {
             let i = f32::from(i);
-            if c.tall {
+            if stacked {
                 let h = (bottom - top - gap * (count - 1.0)) / count;
                 c.rect(m, top + (h + gap) * i, c.w - 2.0 * m, h)
             } else {
@@ -484,10 +497,11 @@ fn card(c: &Canvas<'_>, i: usize, area: Rect, pad: f32, strip: &Color) -> [Objec
 }
 
 fn cards(c: &Canvas<'_>, n: u8, pad: f32) -> Vec<Object> {
-    let bottom = c.h * if c.tall { 0.93 } else { 0.86 };
+    let stacked = stack_cells(c, n, 32.0, 200.0);
+    let bottom = c.h * if stacked { 0.93 } else { 0.86 };
     let strips = [&c.accent, &c.accent_2, &c.accent_3];
     let mut out = vec![top_title(c)];
-    for (i, (area, strip)) in cells(c, n, 176.0, bottom, 32.0)
+    for (i, (area, strip)) in cells(c, n, 176.0, bottom, 32.0, stacked)
         .into_iter()
         .zip(strips)
         .enumerate()
@@ -736,7 +750,7 @@ pub(super) fn picture_full(c: &Canvas<'_>) -> Vec<Object> {
 /// Two pictures side by side, each with a caption under it.
 pub(super) fn picture_pair(c: &Canvas<'_>) -> Vec<Object> {
     let ink = c.text.clone();
-    let areas = cells(c, 2, 176.0, c.h - 40.0, 40.0);
+    let areas = cells(c, 2, 176.0, c.h - 40.0, 40.0, c.tall);
     let names = [
         (
             "deco-field",
@@ -878,12 +892,14 @@ pub(super) fn big_number(c: &Canvas<'_>) -> Vec<Object> {
     let m = c.m;
     let ink = c.text.clone();
     let (field, title, text, mark) = if c.tall {
-        let split = (c.h * 0.46).round();
+        let split = (c.h * 0.44).round();
+        let top = split + 32.0;
+        let line = top + (c.h - m - top) * 0.52;
         (
             c.span(0.0, 0.0, c.w, split),
-            c.span(m, split + 56.0, c.w - m, split + 248.0),
-            c.span(m, split + 292.0, c.w - m, c.h - m),
-            c.rect(m, split + 268.0, 96.0, 10.0),
+            c.span(m, top, c.w - m, line - 18.0),
+            c.span(m, line + 28.0, c.w - m, c.h - m),
+            c.rect(m, line, 96.0, 10.0),
         )
     } else {
         let split = (c.w * 0.48).round();
@@ -904,19 +920,23 @@ pub(super) fn big_number(c: &Canvas<'_>) -> Vec<Object> {
         c.rect(field.x, field.y + field.h - d, d, d),
         (0.0, 1.0),
     ));
+    let number_box = c.span(
+        field.x + 40.0,
+        field.y + 40.0,
+        field.x + field.w - 40.0,
+        field.y + field.h - d,
+    );
+    let number_size = ((field.w - 80.0) * 0.42)
+        .min(number_box.h * 0.78)
+        .min(220.0);
     out.push(
         c.text_place(
             c.words(
                 "number",
                 "Number",
                 TEXT,
-                c.span(
-                    field.x + 40.0,
-                    field.y + 40.0,
-                    field.x + field.w - 40.0,
-                    field.y + field.h - d,
-                ),
-                ((field.w - 80.0) * 0.42).min(220.0),
+                number_box,
+                number_size,
                 &panel.text,
             )
             .heading()
@@ -933,14 +953,14 @@ pub(super) fn big_number(c: &Canvas<'_>) -> Vec<Object> {
 // ---------------------------------------------------------------- steps
 
 /// A pointer from one step to the next, in the gap before the next one.
-fn pointer(c: &Canvas<'_>, i: usize, before: Rect, after: Rect) -> Option<Object> {
+fn pointer(c: &Canvas<'_>, i: usize, before: Rect, after: Rect, stacked: bool) -> Option<Object> {
     const IDS: [(&str, &str); 3] = [
         ("deco-arrow", "Arrow"),
         ("deco-arrow-2", "Arrow 2"),
         ("deco-arrow-3", "Arrow 3"),
     ];
     let (id, name) = IDS[i.min(2)];
-    let (frame, points): (Rect, [(f32, f32); 3]) = if c.tall {
+    let (frame, points): (Rect, [(f32, f32); 3]) = if stacked {
         let gap = after.y - (before.y + before.h);
         (
             c.rect(before.x + 72.0, before.y + before.h, 40.0, gap),
@@ -1003,14 +1023,15 @@ fn steps(c: &Canvas<'_>, n: u8) -> Vec<Object> {
     ];
     let panel = c.strong();
     let quiet = c.quiet();
-    let gap = if c.tall { 28.0 } else { 32.0 };
-    let bottom = c.h * if c.tall { 0.95 } else { 0.9 };
-    let areas = cells(c, n, 184.0, bottom, gap);
-    let pad = if n > 3 && !c.tall { 20.0 } else { 28.0 };
+    let stacked = stack_cells(c, n, 32.0, 175.0);
+    let gap = if stacked { 28.0 } else { 32.0 };
+    let bottom = c.h * if stacked { 0.95 } else { 0.9 };
+    let areas = cells(c, n, 184.0, bottom, gap, stacked);
+    let pad = if n > 3 && !stacked { 20.0 } else { 28.0 };
     let mut out = vec![top_title(c)];
     for (i, (area, ids)) in areas.iter().zip(IDS).enumerate() {
         let [hf, hf_name, bf, bf_name, head, head_name, id, name] = ids;
-        let (head_box, body_box) = if c.tall {
+        let (head_box, body_box) = if stacked {
             let split = area.x + area.w * 0.36;
             (
                 c.span(area.x, area.y, split, area.y + area.h),
@@ -1044,13 +1065,13 @@ fn steps(c: &Canvas<'_>, n: u8) -> Vec<Object> {
             id,
             name,
             TEXT,
-            inset(body_box, if c.tall { 16.0 } else { 28.0 }),
+            inset(body_box, if stacked { 16.0 } else { 28.0 }),
             26.0,
             &quiet.text,
         );
-        out.push(c.text_place(if c.tall { body.middle() } else { body }));
+        out.push(c.text_place(if stacked { body.middle() } else { body }));
         if let Some(next) = areas.get(i + 1) {
-            out.extend(pointer(c, i, *area, *next));
+            out.extend(pointer(c, i, *area, *next, stacked));
         }
     }
     out

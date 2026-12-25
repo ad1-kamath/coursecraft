@@ -989,6 +989,11 @@ pub struct EditorSettings {
     /// Course-wide default styling for newly inserted shapes. Omitted when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_shape: Option<DefaultShapeStyle>,
+    /// Font file `src` paths brought by a theme pack. Omitted when empty; authoring-only.
+    /// Only faces listed here may be removed automatically when switching packs leaves them
+    /// unused; author-embedded fonts are never listed.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub pack_fonts: BTreeSet<String>,
     /// Load diagnostics by slide and object id. Never written to course.json.
     #[serde(skip)]
     pub(crate) load_clamps: LoadClampMap,
@@ -1077,6 +1082,7 @@ impl EditorSettings {
             && self.last_publish.is_none()
             && self.retired_ids.is_empty()
             && self.default_shape.is_none()
+            && self.pack_fonts.is_empty()
     }
 }
 

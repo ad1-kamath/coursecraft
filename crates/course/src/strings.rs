@@ -92,6 +92,16 @@ pub struct ReplaceOutcome {
 trait StringSink {
     const NEEDS_LABELS: bool;
     fn emit(&mut self, location: Location, label: impl FnOnce() -> String, text: &str);
+    fn emit_themed(
+        &mut self,
+        location: Location,
+        label: impl FnOnce() -> String,
+        text: &str,
+        _style: Option<&crate::TextStyle>,
+        _heading: bool,
+    ) {
+        self.emit(location, label, text);
+    }
     fn styled(
         &mut self,
         location: Location,
@@ -103,6 +113,18 @@ trait StringSink {
         self.emit_runs(location, label, text, runs);
     }
 
+    /// Styled text that `visit_text_runs` needs for font coverage/subsetting (e.g. `Path.text`,
+    /// `Timer` digits, `state.text_style`-only states) without altering `course_strings`.
+    fn visit_extra_styled(
+        &mut self,
+        _location: Location,
+        _text: &str,
+        _runs: &[TextRun],
+        _style: Option<&crate::TextStyle>,
+        _fallback_theme_body: bool,
+    ) {
+    }
+
     fn emit_runs(
         &mut self,
         location: Location,
@@ -112,14 +134,157 @@ trait StringSink {
     );
 }
 
-/// Visit visible strings before joining runs, preserving font overrides.
+/// Visit visible strings before joining runs, preserving resolved font families and weights.
 pub fn visit_text_runs(course: &Course, visit: impl FnMut(&Location, &str, &str, u16, bool)) {
-    struct Visitor<F>(F);
-    impl<F: FnMut(&Location, &str, &str, u16, bool)> StringSink for Visitor<F> {
+    fn resolve_slot(raw: &str, real_open_sans: bool) -> &str {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() && (real_open_sans || !trimmed.eq_ignore_ascii_case("Open Sans")) {
+            trimmed
+        } else {
+            "Inter"
+        }
+    }
+    struct FontEnv<'a> {
+        course: &'a Course,
+        theme_body: &'a str,
+        theme_heading: &'a str,
+        real_open_sans: bool,
+    }
+    impl<'a> FontEnv<'a> {
+        fn resolve_family<'b>(&self, raw: &'b str, heading: bool) -> &'b str
+        where
+            'a: 'b,
+        {
+            let trimmed = raw.trim();
+            if trimmed.is_empty()
+                || (!self.real_open_sans && trimmed.eq_ignore_ascii_case("Open Sans"))
+            {
+                if heading {
+                    self.theme_heading
+                } else {
+                    self.theme_body
+                }
+            } else {
+                trimmed
+            }
+        }
+    }
+    let real_open_sans = course
+        .fonts
+        .iter()
+        .any(|face| face.family.trim().eq_ignore_ascii_case("Open Sans"));
+    let theme_body = resolve_slot(&course.theme.font, real_open_sans);
+    let theme_heading = {
+        let h = resolve_slot(course.theme.heading_font_or_body(), real_open_sans);
+        if h == "Inter" && course.theme.heading_font.is_none() {
+            theme_body
+        } else {
+            h
+        }
+    };
+    struct Visitor<'a, F> {
+        env: FontEnv<'a>,
+        visit: F,
+    }
+    impl<F: FnMut(&Location, &str, &str, u16, bool)> Visitor<'_, F> {
+        fn emit_styled(
+            &mut self,
+            loc: &Location,
+            text: &str,
+            runs: &[TextRun],
+            style: Option<&crate::TextStyle>,
+            fallback_theme_body: bool,
+        ) {
+            let default;
+            let style = match style {
+                Some(style) => style,
+                None => {
+                    default = crate::TextStyle {
+                        font: if fallback_theme_body {
+                            self.env.theme_body.to_owned()
+                        } else {
+                            "Inter".to_owned()
+                        },
+                        ..crate::TextStyle::default()
+                    };
+                    &default
+                }
+            };
+            let base_family = self.env.resolve_family(&style.font, false);
+            let inherited_weight = |family: &str, bold: bool, weight: Option<u16>| {
+                if !bold && weight.is_none() {
+                    self.env.course.theme.effective_font_weight(family)
+                } else {
+                    None
+                }
+            };
+            if runs.is_empty() {
+                let weight = crate::effective_weight(
+                    style.bold,
+                    style
+                        .weight
+                        .or_else(|| inherited_weight(base_family, style.bold, style.weight)),
+                );
+                (self.visit)(loc, text, base_family, weight, style.italic);
+            }
+            for run in runs {
+                let run_family = run
+                    .font
+                    .as_deref()
+                    .map_or(base_family, |f| self.env.resolve_family(f, false));
+                let bold = run.bold.unwrap_or(style.bold);
+                let raw_weight = crate::run_weight(style, run);
+                let weight = crate::effective_weight(
+                    bold,
+                    raw_weight.or_else(|| inherited_weight(run_family, bold, raw_weight)),
+                );
+                (self.visit)(
+                    loc,
+                    &run.text,
+                    run_family,
+                    weight,
+                    run.italic.unwrap_or(style.italic),
+                );
+            }
+        }
+    }
+    impl<F: FnMut(&Location, &str, &str, u16, bool)> StringSink for Visitor<'_, F> {
         const NEEDS_LABELS: bool = false;
 
         fn emit(&mut self, loc: Location, _: impl FnOnce() -> String, text: &str) {
-            (self.0)(&loc, text, "Inter", 400, false);
+            (self.visit)(&loc, text, "Inter", 400, false);
+        }
+
+        fn emit_themed(
+            &mut self,
+            loc: Location,
+            _: impl FnOnce() -> String,
+            text: &str,
+            style: Option<&crate::TextStyle>,
+            heading: bool,
+        ) {
+            let (family, weight, italic) = match style {
+                Some(s) => {
+                    let (raw, weight) = crate::question_layout::question_face(
+                        s,
+                        Some(&self.env.course.theme),
+                        heading,
+                    );
+                    let fam = self.env.resolve_family(raw.unwrap_or_default(), heading);
+                    (fam, weight, s.italic)
+                }
+                None if heading => (
+                    self.env.theme_heading,
+                    self.env.course.theme.heading_font_weight.unwrap_or(700),
+                    false,
+                ),
+                None => (
+                    self.env.theme_body,
+                    self.env.course.theme.font_weight.unwrap_or(400),
+                    false,
+                ),
+            };
+            (self.visit)(&loc, text, family, weight, italic);
         }
 
         fn emit_runs(
@@ -140,39 +305,32 @@ pub fn visit_text_runs(course: &Course, visit: impl FnMut(&Location, &str, &str,
             runs: &[TextRun],
             style: Option<&crate::TextStyle>,
         ) {
-            let default;
-            let style = match style {
-                Some(style) => style,
-                None => {
-                    default = crate::TextStyle::default();
-                    &default
-                }
-            };
-            if runs.is_empty() {
-                (self.0)(
-                    &loc,
-                    text,
-                    &style.font,
-                    crate::effective_weight(style.bold, style.weight),
-                    style.italic,
-                );
-            }
-            for run in runs {
-                let weight = crate::effective_weight(
-                    run.bold.unwrap_or(style.bold),
-                    crate::run_weight(style, run),
-                );
-                (self.0)(
-                    &loc,
-                    &run.text,
-                    run.font.as_deref().unwrap_or(&style.font),
-                    weight,
-                    run.italic.unwrap_or(style.italic),
-                );
-            }
+            self.emit_styled(&loc, text, runs, style, false);
+        }
+
+        fn visit_extra_styled(
+            &mut self,
+            loc: Location,
+            text: &str,
+            runs: &[TextRun],
+            style: Option<&crate::TextStyle>,
+            fallback_theme_body: bool,
+        ) {
+            self.emit_styled(&loc, text, runs, style, fallback_theme_body);
         }
     }
-    walk_course(course, &mut Visitor(visit));
+    walk_course(
+        course,
+        &mut Visitor {
+            env: FontEnv {
+                course,
+                theme_body,
+                theme_heading,
+                real_open_sans,
+            },
+            visit,
+        },
+    );
 }
 
 impl StringSink for Vec<StringItem> {
@@ -429,13 +587,22 @@ fn walk_object<S: StringSink>(
                 Some(style),
             );
         }
-        ObjectKind::Button { label, style, .. } => out.styled(
-            at("label".to_owned()),
-            || format!("{object_place} ▸ Button label"),
-            label,
-            &[],
-            style.as_ref(),
-        ),
+        ObjectKind::Button { label, style, .. } => match style {
+            Some(style) => out.styled(
+                at("label".to_owned()),
+                || format!("{object_place} ▸ Button label"),
+                label,
+                &[],
+                Some(style),
+            ),
+            None => out.emit_themed(
+                at("label".to_owned()),
+                || format!("{object_place} ▸ Button label"),
+                label,
+                None,
+                false,
+            ),
+        },
         ObjectKind::Hotspot { label, .. } => out.emit(
             at("label".to_owned()),
             || format!("{object_place} ▸ Hotspot label"),
@@ -476,22 +643,28 @@ fn walk_object<S: StringSink>(
                 }
             }
         }
-        ObjectKind::TextEntry { placeholder, .. } => out.emit(
+        ObjectKind::TextEntry { placeholder, .. } => out.emit_themed(
             at("placeholder".to_owned()),
             || format!("{object_place} ▸ Placeholder"),
             placeholder,
+            None,
+            false,
         ),
-        ObjectKind::Checkbox { label, .. } => out.emit(
+        ObjectKind::Checkbox { label, .. } => out.emit_themed(
             at("label".to_owned()),
             || format!("{object_place} ▸ Checkbox label"),
             label,
+            None,
+            false,
         ),
         ObjectKind::RadioGroup { options, .. } => {
             for (index, option) in options.iter().enumerate() {
-                out.emit(
+                out.emit_themed(
                     at(format!("options/{index}/label")),
                     || format!("{object_place} ▸ Radio option {}", index.saturating_add(1)),
                     &option.label,
+                    None,
+                    false,
                 );
             }
         }
@@ -510,15 +683,33 @@ fn walk_object<S: StringSink>(
                 runs,
             );
         }
+        ObjectKind::Path { path } => {
+            if let Some(text) = &path.text {
+                out.visit_extra_styled(
+                    at("text".to_owned()),
+                    &text.text,
+                    &text.runs,
+                    Some(&text.style),
+                    false,
+                );
+            }
+        }
+        ObjectKind::Timer { style, .. } => {
+            out.visit_extra_styled(
+                at("timer".to_owned()),
+                "0123456789:.",
+                &[],
+                Some(style),
+                false,
+            );
+        }
         ObjectKind::Shape { text: None, .. }
-        | ObjectKind::Path { .. }
         | ObjectKind::Icon { .. }
         | ObjectKind::Audio { .. }
         | ObjectKind::Video { .. }
         | ObjectKind::Slider { .. }
         | ObjectKind::Dial { .. }
         | ObjectKind::ScrollPanel { .. }
-        | ObjectKind::Timer { .. }
         | ObjectKind::ProgressMeter { .. }
         | ObjectKind::Web { .. }
         | ObjectKind::Lottie { .. }
@@ -531,24 +722,93 @@ fn walk_object<S: StringSink>(
             description,
         );
     }
+    let is_unstyled_button = matches!(object.kind, ObjectKind::Button { style: None, .. });
+    let base_style = match &object.kind {
+        ObjectKind::Text { style, .. } => Some(style),
+        ObjectKind::Shape {
+            text: Some(text), ..
+        } => Some(&text.style),
+        ObjectKind::Path { path } => path.text.as_ref().map(|text| &text.style),
+        ObjectKind::Button { style, .. } => style.as_ref(),
+        ObjectKind::Timer { style, .. } => Some(style),
+        _ => None,
+    };
     for state in &object.states {
         let runs = state.runs.as_deref().unwrap_or(&[]);
         let text = state.text.as_deref().unwrap_or("");
+        let effective_style = state.text_style.as_ref().or(base_style);
         if state.text.is_some() || !runs.is_empty() {
-            out.styled(
-                at(format!("state/{}/text", state.name)),
-                || format!("{object_place} ▸ State \"{}\" text", state.name),
-                text,
-                runs,
-                state.text_style.as_ref().or(match &object.kind {
-                    ObjectKind::Text { style, .. } => Some(style),
-                    ObjectKind::Shape {
-                        text: Some(text), ..
-                    } => Some(&text.style),
-                    ObjectKind::Button { style, .. } => style.as_ref(),
-                    _ => None,
-                }),
-            );
+            if is_unstyled_button && effective_style.is_none() && runs.is_empty() {
+                out.emit_themed(
+                    at(format!("state/{}/text", state.name)),
+                    || format!("{object_place} ▸ State \"{}\" text", state.name),
+                    text,
+                    None,
+                    false,
+                );
+            } else {
+                out.styled(
+                    at(format!("state/{}/text", state.name)),
+                    || format!("{object_place} ▸ State \"{}\" text", state.name),
+                    text,
+                    runs,
+                    effective_style,
+                );
+                if is_unstyled_button && effective_style.is_none() && !runs.is_empty() {
+                    out.visit_extra_styled(
+                        at(format!("state/{}/text", state.name)),
+                        text,
+                        runs,
+                        None,
+                        true,
+                    );
+                }
+            }
+        } else if let Some(ts) = &state.text_style {
+            match &object.kind {
+                ObjectKind::Text {
+                    text: bt, runs: br, ..
+                } => out.visit_extra_styled(
+                    at(format!("state/{}/text", state.name)),
+                    bt,
+                    br,
+                    Some(ts),
+                    false,
+                ),
+                ObjectKind::Shape { text: Some(bt), .. } => out.visit_extra_styled(
+                    at(format!("state/{}/text", state.name)),
+                    &bt.text,
+                    &bt.runs,
+                    Some(ts),
+                    false,
+                ),
+                ObjectKind::Path { path } => {
+                    if let Some(bt) = &path.text {
+                        out.visit_extra_styled(
+                            at(format!("state/{}/text", state.name)),
+                            &bt.text,
+                            &bt.runs,
+                            Some(ts),
+                            false,
+                        );
+                    }
+                }
+                ObjectKind::Button { label, .. } => out.visit_extra_styled(
+                    at(format!("state/{}/text", state.name)),
+                    label,
+                    &[],
+                    Some(ts),
+                    false,
+                ),
+                ObjectKind::Timer { .. } => out.visit_extra_styled(
+                    at(format!("state/{}/text", state.name)),
+                    "0123456789:.",
+                    &[],
+                    Some(ts),
+                    false,
+                ),
+                _ => {}
+            }
         }
         for extra in &state.extras {
             let extra_name = if extra.name.is_empty() {
@@ -585,6 +845,17 @@ fn walk_object<S: StringSink>(
                     &text.runs,
                     Some(&text.style),
                 ),
+                StateExtraKind::Path { path } => {
+                    if let Some(text) = &path.text {
+                        out.visit_extra_styled(
+                            at(format!("state/{}/extra/{}/text", state.name, extra.id)),
+                            &text.text,
+                            &text.runs,
+                            Some(&text.style),
+                            false,
+                        );
+                    }
+                }
                 StateExtraKind::Image { alt, .. } => out.emit(
                     at(format!("state/{}/extra/{}/alt", state.name, extra.id)),
                     || {
@@ -595,7 +866,7 @@ fn walk_object<S: StringSink>(
                     },
                     alt,
                 ),
-                StateExtraKind::Shape { text: None, .. } | StateExtraKind::Path { .. } => {}
+                StateExtraKind::Shape { text: None, .. } => {}
             }
         }
     }
@@ -603,16 +874,20 @@ fn walk_object<S: StringSink>(
 
 fn walk_question<S: StringSink>(out: &mut S, slide: &str, place: &str, question: &Question) {
     let at = |field: String| slide_location(slide, None, None, field);
-    out.emit(
+    out.emit_themed(
         at("question/prompt".to_owned()),
         || format!("{place} ▸ Question prompt"),
         &question.prompt,
+        question.prompt_style.as_ref(),
+        true,
     );
     for (index, choice) in question.choices.iter().enumerate() {
-        out.emit(
+        out.emit_themed(
             at(format!("question/choice/{}", choice.id)),
             || format!("{place} ▸ Choice {}", index.saturating_add(1)),
             &choice.text,
+            question.answer_style.as_ref(),
+            false,
         );
         if let Some(picture) = &choice.picture
             && !picture.alt.is_empty()
@@ -630,30 +905,38 @@ fn walk_question<S: StringSink>(out: &mut S, slide: &str, place: &str, question:
         }
     }
     for (index, answer) in question.accepted.iter().enumerate() {
-        out.emit(
+        out.emit_themed(
             at(format!("question/accepted/{index}")),
             || format!("{place} ▸ Accepted answer {}", index.saturating_add(1)),
             answer,
+            question.answer_style.as_ref(),
+            false,
         );
     }
     for pair in &question.pairs {
-        out.emit(
+        out.emit_themed(
             at(format!("question/pair/{}/left", pair.id)),
             || format!("{place} ▸ Pair {} left", pair.id),
             &pair.left,
+            question.answer_style.as_ref(),
+            false,
         );
-        out.emit(
+        out.emit_themed(
             at(format!("question/pair/{}/right", pair.id)),
             || format!("{place} ▸ Pair {} right", pair.id),
             &pair.right,
+            question.answer_style.as_ref(),
+            false,
         );
     }
     for (index, region) in question.regions.iter().enumerate() {
         if !region.label.is_empty() {
-            out.emit(
+            out.emit_themed(
                 at(format!("question/region/{}", region.id)),
                 || format!("{place} ▸ Hotspot region {}", index.saturating_add(1)),
                 &region.label,
+                question.answer_style.as_ref(),
+                false,
             );
         }
     }
