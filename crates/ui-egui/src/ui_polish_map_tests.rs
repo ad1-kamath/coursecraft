@@ -36,7 +36,7 @@ fn check_underlines(text: &str, align: Align, justify: bool, width: f32, zoom: f
         let output = TextEdit::multiline(&mut buffer)
             .id(Id::unique("aligned"))
             .desired_width(width)
-            .horizontal_align(align)
+            .align(egui::Align2([align, egui::Align::TOP]))
             .layouter(&mut layouter)
             .show(&mut child);
         seen = Some((output.galley, output.galley_pos, output.response.rect));
@@ -199,7 +199,8 @@ fn a_filled_place_is_called_by_its_text() {
 #[test]
 fn the_schematic_tells_the_layouts_apart() {
     let course = Session::new_course("Course").course;
-    let mut seen: Vec<(String, Vec<(Sign, [i32; 4])>)> = Vec::new();
+    type Drawn = Vec<(Sign, [i32; 4])>;
+    let mut seen: Vec<(String, Drawn)> = Vec::new();
     for entry in crate::new_slide_menu::gallery_entries(&course) {
         let signs: Vec<_> = layout_schematic::blocks(&course, &entry.layout)
             .iter()
