@@ -1594,7 +1594,7 @@ impl Preview {
                                                 if crate::widgets::icon_button(
                                                     ui,
                                                     coursecraft_render::Icon::X,
-                                                    "Close preview",
+                                                    crate::tl!("Close preview"),
                                                 )
                                                 .clicked()
                                                 {
@@ -1851,7 +1851,7 @@ impl Preview {
                                         if crate::widgets::icon_button(
                                             ui,
                                             coursecraft_render::Icon::X,
-                                            "Close preview",
+                                            crate::tl!("Close preview"),
                                         )
                                         .clicked()
                                         {
@@ -1860,12 +1860,12 @@ impl Preview {
                                         let (fs_icon, fs_tip) = if *fullscreen {
                                             (
                                                 coursecraft_render::Icon::CornersIn,
-                                                "Exit full screen (F11)",
+                                                crate::tl!("Exit full screen (F11)"),
                                             )
                                         } else {
                                             (
                                                 coursecraft_render::Icon::CornersOut,
-                                                "Full screen (F11)",
+                                                crate::tl!("Full screen (F11)"),
                                             )
                                         };
                                         if crate::widgets::icon_toggle(

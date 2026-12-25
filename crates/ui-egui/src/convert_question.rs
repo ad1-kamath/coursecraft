@@ -128,12 +128,8 @@ fn is_hotspot_picture(slide: &Slide, o: &Object) -> bool {
 }
 
 /// The name an object goes by in the dialog.
-fn name_of(o: &Object) -> String {
-    if o.name.trim().is_empty() {
-        o.id.clone()
-    } else {
-        o.name.clone()
-    }
+fn name_of(slide: &Slide, o: &Object) -> String {
+    crate::triggers::object_name(slide, &o.id)
 }
 
 impl ConvertDialogState {
@@ -332,7 +328,7 @@ impl ConvertDialogState {
         let name = |id: &str| {
             slide
                 .object(id)
-                .map_or_else(|| id.to_owned(), |(o, _)| name_of(o))
+                .map_or_else(|| id.to_owned(), |(o, _)| name_of(slide, o))
         };
         let mut lines = vec![craft_i18n::fmt(
             tl!("Becomes a {kind} question."),
@@ -343,9 +339,9 @@ impl ConvertDialogState {
                 for o in &slide.objects {
                     if self.answers.contains(&o.id) {
                         let line = if self.correct.contains(&o.id) {
-                            craft_i18n::fmt(tl!("{name}: correct"), &[("name", &name_of(o))])
+                            craft_i18n::fmt(tl!("{name}: correct"), &[("name", &name_of(slide, o))])
                         } else {
-                            craft_i18n::fmt(tl!("{name}: wrong"), &[("name", &name_of(o))])
+                            craft_i18n::fmt(tl!("{name}: wrong"), &[("name", &name_of(slide, o))])
                         };
                         lines.push(line);
                     }
@@ -356,7 +352,7 @@ impl ConvertDialogState {
                     if let Some(Some(target)) = self.drag.get(&o.id) {
                         lines.push(craft_i18n::fmt(
                             tl!("{item} belongs on {target}"),
-                            &[("item", &name_of(o)), ("target", &name(target))],
+                            &[("item", &name_of(slide, o)), ("target", &name(target))],
                         ));
                     }
                 }
@@ -466,7 +462,7 @@ fn body(ui: &mut egui::Ui, state: &mut ConvertDialogState, slide: &Slide) {
     let texts: Vec<(&str, String)> = objects
         .iter()
         .filter(|o| matches!(o.kind, ObjectKind::Text { .. }))
-        .map(|o| (o.id.as_str(), name_of(o)))
+        .map(|o| (o.id.as_str(), name_of(slide, o)))
         .collect();
     if !texts.is_empty() {
         let previous_prompt = state.prompt_object.clone();
@@ -507,7 +503,7 @@ fn body(ui: &mut egui::Ui, state: &mut ConvertDialogState, slide: &Slide) {
             }) {
                 ui.horizontal(|ui| {
                     let mut on = state.answers.contains(&o.id);
-                    if ui.checkbox(&mut on, name_of(o)).changed() {
+                    if ui.checkbox(&mut on, name_of(slide, o)).changed() {
                         if on {
                             state.answers.insert(o.id.clone());
                         } else {
@@ -547,14 +543,14 @@ fn body(ui: &mut egui::Ui, state: &mut ConvertDialogState, slide: &Slide) {
                     is_drop_target(slide, o)
                         && state.prompt_object.as_deref() != Some(o.id.as_str())
                 })
-                .map(|o| (o.id.as_str(), name_of(o)))
+                .map(|o| (o.id.as_str(), name_of(slide, o)))
                 .collect();
             for o in objects.iter().filter(|o| {
                 is_drag_item(slide, o) && state.prompt_object.as_deref() != Some(o.id.as_str())
             }) {
                 ui.horizontal(|ui| {
                     let mut on = state.drag.contains_key(&o.id);
-                    if ui.checkbox(&mut on, name_of(o)).changed() {
+                    if ui.checkbox(&mut on, name_of(slide, o)).changed() {
                         if on {
                             state.drag.insert(o.id.clone(), None);
                             state.extra_targets.remove(&o.id);
@@ -603,7 +599,7 @@ fn body(ui: &mut egui::Ui, state: &mut ConvertDialogState, slide: &Slide) {
                     continue;
                 }
                 let mut on = state.extra_targets.contains(&o.id);
-                if ui.checkbox(&mut on, name_of(o)).changed() {
+                if ui.checkbox(&mut on, name_of(slide, o)).changed() {
                     if on {
                         state.extra_targets.insert(o.id.clone());
                     } else {
@@ -616,7 +612,7 @@ fn body(ui: &mut egui::Ui, state: &mut ConvertDialogState, slide: &Slide) {
             let pictures: Vec<(&str, String)> = objects
                 .iter()
                 .filter(|o| is_hotspot_picture(slide, o))
-                .map(|o| (o.id.as_str(), name_of(o)))
+                .map(|o| (o.id.as_str(), name_of(slide, o)))
                 .collect();
             if pictures.is_empty() {
                 ui.label(tl!("This slide has no picture to use."));
@@ -631,7 +627,7 @@ fn body(ui: &mut egui::Ui, state: &mut ConvertDialogState, slide: &Slide) {
             let inputs: Vec<(&str, String)> = objects
                 .iter()
                 .filter(|o| matches!(o.kind, ObjectKind::TextEntry { .. }))
-                .map(|o| (o.id.as_str(), name_of(o)))
+                .map(|o| (o.id.as_str(), name_of(slide, o)))
                 .collect();
             if inputs.is_empty() {
                 ui.label(tl!("This slide has no text entry to use."));

@@ -44,6 +44,7 @@ pub(crate) fn color_picker_body(
         .show(ui, |ui| {
             ui.set_width(PICKER_WIDTH);
             show_fields_on_the_popup(ui);
+            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
             if let Some(hex) = swatches(ui) {
                 *color_hex = hex;
                 *pending = true;
@@ -138,7 +139,7 @@ fn typed_colour(text: &str, opacity: u8) -> Option<Rgba> {
 fn hex_row(ui: &mut Ui, rgba: &mut Rgba, has_colour: bool, id_salt: egui::Id, field_key: &str) {
     let text_id = id_salt.with("hex_text");
     ui.horizontal(|ui| {
-        let label = ui.label(tl!("Hex"));
+        let label = field_label(ui, tl!("Hex"));
         let [r, g, b, _] = *rgba;
         let stored = if has_colour {
             format!("#{r:02X}{g:02X}{b:02X}")
@@ -169,14 +170,18 @@ fn hex_row(ui: &mut Ui, rgba: &mut Rgba, has_colour: bool, id_salt: egui::Id, fi
         } else if field.has_focus() {
             ui.data_mut(|d| d.insert_temp(text_id, text));
         }
-        let eyedropper = ui
-            .button(coursecraft_render::icon_text(
+        let tip = tl!("Pick a colour from anywhere in the window (Esc cancels)");
+        // A longer translation leaves room for the icon alone.
+        let name_w = text_width(ui, tl!("Eyedropper")) + 40.0;
+        let eyedropper = if ui.available_width() >= name_w {
+            ui.button(coursecraft_render::icon_text(
                 Icon::Target,
                 tl!("Eyedropper"),
             ))
-            .on_hover_text(tl!(
-                "Pick a colour from anywhere in the window (Esc cancels)"
-            ));
+            .on_hover_text(tip)
+        } else {
+            crate::widgets::icon_button(ui, Icon::Target, tip)
+        };
         if eyedropper.clicked() {
             ui.close();
             crate::eyedropper::start_pick(ui.ctx(), field_key.to_owned());
@@ -184,9 +189,36 @@ fn hex_row(ui: &mut Ui, rgba: &mut Rgba, has_colour: bool, id_salt: egui::Id, fi
     });
 }
 
+fn text_width(ui: &Ui, text: &str) -> f32 {
+    egui::WidgetText::from(text)
+        .into_galley(
+            ui,
+            Some(egui::TextWrapMode::Extend),
+            f32::INFINITY,
+            egui::TextStyle::Body,
+        )
+        .size()
+        .x
+}
+
+/// A row's label, as wide as the widest one, so that the fields line up.
+fn field_label(ui: &mut Ui, text: &str) -> Response {
+    let width = text_width(ui, tl!("Hex")).max(text_width(ui, tl!("Opacity")));
+    let height = ui.spacing().interact_size.y;
+    ui.allocate_ui_with_layout(
+        vec2(width, height),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.set_min_width(width);
+            ui.label(text)
+        },
+    )
+    .inner
+}
+
 fn opacity_row(ui: &mut Ui, alpha: &mut u8) {
     ui.horizontal(|ui| {
-        let label = ui.label(tl!("Opacity"));
+        let label = field_label(ui, tl!("Opacity"));
         let shown = (f32::from(*alpha) / 2.55).round();
         let mut percent = shown;
         ui.spacing_mut().slider_width = 110.0;
@@ -194,7 +226,7 @@ fn opacity_row(ui: &mut Ui, alpha: &mut u8) {
             egui::Slider::new(&mut percent, 0.0..=100.0)
                 .step_by(1.0)
                 .fixed_decimals(0)
-                .suffix(" %")
+                .suffix("%")
                 .update_while_editing(false),
         )
         .labelled_by(label.id);
@@ -414,7 +446,7 @@ mod tests {
     /// Replace the text of the picker's hex field, without Enter.
     fn type_hex(h: &mut TestHarness, text: &str) {
         let hex = h.find_text_last("Hex").expect("Hex");
-        h.click_at(hex + vec2(50.0, 0.0));
+        h.click_at(hex + vec2(70.0, 0.0));
         h.press(Key::A, Modifiers::COMMAND);
         h.type_text(text);
         h.idle_frame();
