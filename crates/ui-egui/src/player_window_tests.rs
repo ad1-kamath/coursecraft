@@ -135,7 +135,7 @@ fn properties_has_three_tabs_and_old_saved_course_sections_are_harmless() {
     assert!(h.editor.ui.last_error.is_none());
 }
 
-// --- Draft, OK and Cancel ------------------------------------------------------
+// --- Draft, Apply and Cancel ------------------------------------------------------
 
 #[test]
 fn ok_applies_every_change_as_one_undo_step() {
@@ -145,8 +145,11 @@ fn ok_applies_every_change_as_one_undo_step() {
     click(&mut h, "Fixed side menu");
     click(&mut h, "Playback speed");
     assert_eq!(window(&h).course().player.layout, PlayerLayout::Sidebar);
-    assert_eq!(h.editor.session.course, before, "nothing applied before OK");
-    footer(&mut h, "OK");
+    assert_eq!(
+        h.editor.session.course, before,
+        "nothing applied before Apply"
+    );
+    footer(&mut h, "Apply");
     assert!(h.editor.player_window.is_none());
     let player = &h.editor.session.course.player;
     assert_eq!(player.layout, PlayerLayout::Sidebar);
@@ -177,7 +180,7 @@ fn cancel_leaves_the_course_as_it_was() {
 fn ok_with_nothing_changed_makes_no_undo_step() {
     let mut h = open(PlayerCategory::Features);
     let revision = h.editor.session.revision;
-    footer(&mut h, "OK");
+    footer(&mut h, "Apply");
     assert!(h.editor.player_window.is_none());
     assert_eq!(h.editor.session.revision, revision);
 }
@@ -195,7 +198,7 @@ fn an_edit_behind_the_window_is_kept_and_the_changes_go_on_top() {
     h.editor.run("edit.undo", json!({}));
     frames(&mut h, 2);
     assert_ne!(window(&h).course().title, "Renamed");
-    footer(&mut h, "OK");
+    footer(&mut h, "Apply");
     assert_eq!(h.editor.session.course.player.show_speed, speed);
     assert_ne!(h.editor.session.course.title, "Renamed");
 }
@@ -243,7 +246,7 @@ fn text_typed_but_not_committed_is_applied_by_ok() {
     settings
         .label_drafts
         .insert("nextSlide".to_owned(), "Continue".to_owned());
-    footer(&mut h, "OK");
+    footer(&mut h, "Apply");
     assert_eq!(
         h.editor
             .session
@@ -271,7 +274,7 @@ fn a_new_resource_and_its_later_edits_survive_a_rebase() {
         json!({ "title": "Other", "target": { "kind": "url", "url": "https://a.co" } }),
     );
     frames(&mut h, 2);
-    footer(&mut h, "OK");
+    footer(&mut h, "Apply");
     let titles: Vec<&str> = h
         .editor
         .session
@@ -420,7 +423,7 @@ fn an_unrelated_edit_keeps_asymmetric_swipe_directions() {
     h.editor.open_player_window();
     frames(&mut h, 2);
     click(&mut h, "Playback speed");
-    footer(&mut h, "OK");
+    footer(&mut h, "Apply");
     let player = &h.editor.session.course.player;
     assert!(player.swipe_prev && !player.swipe_next);
 }

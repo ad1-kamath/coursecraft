@@ -4,7 +4,7 @@
 //! player drawn from the settings as they stand ([`crate::player_preview`]).
 //!
 //! The window edits a **draft**: its own engine session on a copy of the course. Each
-//! change is an engine command run on the draft and remembered. OK runs the remembered
+//! change is an engine command run on the draft and remembered. Apply runs the remembered
 //! commands on the course as one batch, so one undo step; Cancel drops the draft. When
 //! the course changes behind the window (an undo, an agent's edit, a picture added to
 //! the project), the draft is made again from the new course and the commands are run on
@@ -16,7 +16,7 @@ use coursecraft_course::{
     PlayerLayout, PlayerOverrideField, SeekbarBehaviour, ThemeColorSlot,
 };
 use coursecraft_engine::Session;
-use coursecraft_render::{DrawerTab, SIZE_SMALL, SPACE_MD, SPACE_SM, SPACE_XS, palette};
+use coursecraft_render::{DrawerTab, SIZE_SMALL, SPACE_SM, SPACE_XS, palette};
 use egui::{DragValue, RichText, TextEdit, Ui, vec2};
 use serde_json::{Value as Json, json};
 
@@ -25,8 +25,7 @@ use crate::course_settings::{
     layout_picker, nav_mode_label, next_rule_editor, pending_player_edits, seekbar_hint,
     seekbar_label, show_labels_grid, slide_override_note,
 };
-use crate::dialog::{Dialog, Form};
-use crate::dialog_panes::{self as panes, group, heading, help};
+use crate::dialog::{Action, Actions, Category, Dialog, Form, check_help, help, intro, section};
 use crate::font_picker::{FontPickerAction, show_font_picker};
 use crate::player_preview::{PlayerPreview, PreviewPane};
 use crate::{Editor, EditorRequest, PlayerImage};
@@ -99,7 +98,7 @@ impl PlayerCategory {
     }
 }
 
-/// A command the author's change made, run on the draft and kept for OK.
+/// A command the author's change made, run on the draft and kept for Apply.
 struct Step {
     id: String,
     params: Json,
@@ -124,7 +123,7 @@ pub struct PlayerWindow {
     pub(crate) preview: PlayerPreview,
     /// Opened from the Publish window, which comes back when this one closes.
     from_publish: bool,
-    /// Installed fonts chosen for the captions, added to the project on OK.
+    /// Installed fonts chosen for the captions, added to the project on Apply.
     fonts: Vec<String>,
     /// Files added to the project from this window, taken out again on Cancel.
     added_media: Vec<String>,
@@ -171,7 +170,7 @@ impl PlayerWindow {
         self.version = self.version.wrapping_add(1);
     }
 
-    /// Run a command on the draft and keep it for OK.
+    /// Run a command on the draft and keep it for Apply.
     pub(crate) fn run(&mut self, id: &str, params: Json) -> Option<Json> {
         let before = self.draft.revision;
         match self.draft.execute(id, &params) {
@@ -331,7 +330,7 @@ impl Editor {
 /// What the author pressed in the footer.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Close {
-    Ok,
+    Apply,
     Cancel,
 }
 
@@ -360,31 +359,26 @@ pub fn show_player_window(editor: &mut Editor, ctx: &egui::Context) {
         .open(&mut open)
         .resizable(true)
         .close_on_escape(untouched)
-        .default_size(panes::window_size(ctx, 1160.0, 700.0))
+        .default_size(vec2(crate::dialog::DIALOG_WIDE, 700.0))
+        .fills()
         .show_with_footer(ctx, |dialog| {
-            let height = panes::panes_height(dialog);
-            dialog.body_unscrolled(|ui| {
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = SPACE_MD;
-                    panes::categories(ui, height, |ui| show_categories(ui, &mut window));
-                    // A narrow window keeps the options readable and shrinks the preview.
-                    let options_w = OPTIONS_WIDTH.min(ui.available_width() - 40.0).max(240.0);
-                    let name = window.category.label();
-                    panes::rows(ui, name, options_w, height, |ui| {
-                        show_options(editor, ui, &mut window);
-                    });
-                    panes::divider(ui, height);
-                    let preview_w = ui.available_width();
-                    if preview_w > 60.0 {
-                        ui.allocate_ui_with_layout(
-                            vec2(preview_w, height),
-                            egui::Layout::top_down(egui::Align::Min),
-                            |ui| show_preview(editor, ui, &mut window),
-                        );
-                    }
-                });
+            let categories =
+                PlayerCategory::ALL.map(|c| Category::new(c, c.icon(), crate::tl!(c.label())));
+            let mut category = window.category;
+            dialog.categories(&mut category, &categories, |dialog, category| {
+                if window.category != category {
+                    window.flush();
+                    window.category = category;
+                    window.pane = category.pane();
+                }
+                dialog.body_beside(
+                    &mut (&mut *editor, &mut *window),
+                    OPTIONS_WIDTH,
+                    |ui, (editor, window)| show_options(editor, ui, window),
+                    |ui, (editor, window)| show_preview(editor, ui, window),
+                );
             });
-            dialog.footer(|ui| close = show_footer(editor, ui, &mut window));
+            close = show_footer(editor, dialog, &mut window);
         });
     if !open {
         close = Some(Close::Cancel);
@@ -395,7 +389,7 @@ pub fn show_player_window(editor: &mut Editor, ctx: &egui::Context) {
             cancel(editor, &window);
             true
         }
-        Some(Close::Ok) => apply(editor, &mut window),
+        Some(Close::Apply) => apply(editor, &mut window),
     };
     if !done {
         editor.player_window = Some(window);
@@ -462,18 +456,6 @@ fn apply(editor: &mut Editor, window: &mut PlayerWindow) -> bool {
     true
 }
 
-fn show_categories(ui: &mut Ui, window: &mut PlayerWindow) {
-    for category in PlayerCategory::ALL {
-        let selected = window.category == category;
-        let name = crate::tl!(category.label());
-        if panes::category(ui, category.icon(), name, selected, true).clicked() && !selected {
-            window.flush();
-            window.category = category;
-            window.pane = category.pane();
-        }
-    }
-}
-
 fn show_options(editor: &mut Editor, ui: &mut Ui, window: &mut PlayerWindow) {
     match window.category {
         PlayerCategory::Features => show_features(editor, ui, window),
@@ -486,7 +468,7 @@ fn show_options(editor: &mut Editor, ui: &mut Ui, window: &mut PlayerWindow) {
     }
 }
 
-/// The indent that puts a help line under its check box's text.
+/// The indent that puts a control under its check box's text.
 fn under_check(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
         ui.add_space(ui.spacing().icon_width + ui.spacing().icon_spacing);
@@ -500,11 +482,7 @@ fn switch(ui: &mut Ui, on: &mut bool, label: &str, text: &str) -> bool {
         .checkbox(on, label)
         .on_disabled_hover_text(crate::tl!("Turn the player bar on to use this"))
         .changed();
-    ui.add_space(-panes::ROW_GAP * 0.5);
-    under_check(ui, |ui| {
-        let color = palette(ui.ctx()).text_secondary;
-        ui.label(RichText::new(text).size(SIZE_SMALL).color(color));
-    });
+    check_help(ui, text);
     changed
 }
 
@@ -514,7 +492,7 @@ fn show_features(editor: &mut Editor, ui: &mut Ui, window: &mut PlayerWindow) {
     let course = &window.draft.course;
     let state = &mut window.settings;
 
-    heading(ui, crate::tl!("Layout"));
+    section(ui, crate::tl!("Layout"));
     if let Some(layout) = layout_picker(ui, state.layout) {
         run = Some(json!({ "layout": layout }));
     }
@@ -526,7 +504,7 @@ fn show_features(editor: &mut Editor, ui: &mut Ui, window: &mut PlayerWindow) {
         );
     }
 
-    group(ui, crate::tl!("Player bar"));
+    section(ui, crate::tl!("Player bar"));
     if switch(
         ui,
         &mut state.show_bar,
@@ -541,8 +519,10 @@ fn show_features(editor: &mut Editor, ui: &mut Ui, window: &mut PlayerWindow) {
         PlayerOverrideField::ShowBar,
         None,
     ));
+    // `section` leaves the space above the first heading of a ui to its caller.
+    ui.add_space(crate::dialog::GROUP_GAP - crate::dialog::ROW_GAP);
     ui.add_enabled_ui(state.show_bar, |ui| {
-        group(ui, crate::tl!("Moving through the course"));
+        section(ui, crate::tl!("Moving through the course"));
         if switch(
             ui,
             &mut state.show_nav,
@@ -609,7 +589,7 @@ fn show_features(editor: &mut Editor, ui: &mut Ui, window: &mut PlayerWindow) {
             None,
         ));
 
-        group(ui, crate::tl!("Slide controls"));
+        section(ui, crate::tl!("Slide controls"));
         if switch(
             ui,
             &mut state.show_seekbar,
@@ -677,7 +657,7 @@ fn show_features(editor: &mut Editor, ui: &mut Ui, window: &mut PlayerWindow) {
             }
         }
 
-        group(ui, crate::tl!("Title and logo"));
+        section(ui, crate::tl!("Title and logo"));
         if switch(
             ui,
             &mut state.show_title,
@@ -748,7 +728,7 @@ fn show_menu(ui: &mut Ui, window: &mut PlayerWindow) {
         });
     });
 
-    group(ui, crate::tl!("Menu access"));
+    section(ui, crate::tl!("Menu access"));
     let hint = |mode: NavMode| match mode {
         NavMode::Free => crate::tl!("Learners can open any slide from the menu."),
         NavMode::Restricted => crate::tl!("Learners can open the slides they have already seen."),
@@ -768,8 +748,8 @@ fn show_menu(ui: &mut Ui, window: &mut PlayerWindow) {
         run = Some(json!({ "navigation": mode }));
     }
 
-    group(ui, crate::tl!("Slides in the menu"));
-    help(ui, crate::tl!("Checked slides appear in the player menu."));
+    section(ui, crate::tl!("Slides in the menu"));
+    intro(ui, crate::tl!("Checked slides appear in the player menu."));
     ui.add_space(SPACE_XS);
     for (index, scene) in course.scenes.iter().enumerate() {
         let title = if scene.title.trim().is_empty() {
@@ -812,7 +792,7 @@ fn show_menu(ui: &mut Ui, window: &mut PlayerWindow) {
 }
 
 fn show_resources(editor: &mut Editor, ui: &mut Ui, window: &mut PlayerWindow) {
-    panes::intro(
+    intro(
         ui,
         crate::tl!("Links and files the learner can open from the player's Resources tab."),
     );
@@ -831,7 +811,7 @@ fn show_resources(editor: &mut Editor, ui: &mut Ui, window: &mut PlayerWindow) {
 }
 
 fn show_glossary(ui: &mut Ui, window: &mut PlayerWindow) {
-    panes::intro(
+    intro(
         ui,
         crate::tl!("Words and what they mean, in the player's Glossary tab."),
     );
@@ -848,7 +828,7 @@ fn show_colours(ui: &mut Ui, window: &mut PlayerWindow) {
     let mut patch: Option<Json> = None;
     let theme = &window.draft.course.theme;
 
-    heading(ui, crate::tl!("Background and menu"));
+    section(ui, crate::tl!("Background and menu"));
     ui.horizontal(|ui| {
         for (mode, label, bar, bar_text) in [
             (
@@ -877,7 +857,7 @@ fn show_colours(ui: &mut Ui, window: &mut PlayerWindow) {
         crate::tl!("Sets the ground around the slide, the menu and matching bar colours."),
     );
 
-    group(ui, crate::tl!("Player bar"));
+    section(ui, crate::tl!("Player bar"));
     for (label, key, id, buffer, saved) in [
         (
             "Bar fill",
@@ -900,7 +880,7 @@ fn show_colours(ui: &mut Ui, window: &mut PlayerWindow) {
         }
     }
 
-    group(ui, crate::tl!("Accent"));
+    section(ui, crate::tl!("Accent"));
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::hover());
         if let Some(color) =
@@ -921,7 +901,7 @@ fn show_colours(ui: &mut Ui, window: &mut PlayerWindow) {
 }
 
 fn show_captions(editor: &mut Editor, ui: &mut Ui, window: &mut PlayerWindow) {
-    panes::intro(
+    intro(
         ui,
         crate::tl!(
             "How captions look by default. Learners can still make them larger from the Aa button in the player."
@@ -1000,10 +980,7 @@ fn show_captions(editor: &mut Editor, ui: &mut Ui, window: &mut PlayerWindow) {
             patch = Some(json!({ "size_permille": permille }));
         }
     });
-    ui.add_space(-panes::ROW_GAP * 0.5);
-    form.row(ui, "", |ui, _| {
-        panes::intro(ui, crate::tl!("A share of the slide's height."));
-    });
+    form.help(ui, crate::tl!("A share of the slide's height."));
     let saved = &window.draft.course.player.caption_style;
     for (label, key, id, buffer, saved) in [
         (
@@ -1072,7 +1049,7 @@ fn number_committed(response: &egui::Response) -> bool {
 }
 
 fn show_labels(ui: &mut Ui, window: &mut PlayerWindow) {
-    panes::intro(
+    intro(
         ui,
         crate::tl!("The player's own words. Change one to match your course or its language."),
     );
@@ -1156,10 +1133,12 @@ fn show_preview(editor: &mut Editor, ui: &mut Ui, window: &mut PlayerWindow) {
     );
 }
 
-fn show_footer(editor: &mut Editor, ui: &mut Ui, window: &mut PlayerWindow) -> Option<Close> {
-    let mut close = None;
-    ui.add_space(SPACE_SM);
-    ui.horizontal(|ui| {
+fn show_footer(
+    editor: &mut Editor,
+    dialog: &mut crate::dialog::DialogUi<'_>,
+    window: &mut PlayerWindow,
+) -> Option<Close> {
+    let ((), clicked) = dialog.actions_with(Actions::cancel_and(crate::tl!("Apply")), |ui| {
         if ui
             .button(crate::tl!("Save Player…"))
             .on_hover_text(crate::tl!(
@@ -1180,24 +1159,25 @@ fn show_footer(editor: &mut Editor, ui: &mut Ui, window: &mut PlayerWindow) -> O
                 .pending_requests
                 .push(EditorRequest::ImportPlayerSettings);
         }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if crate::primary_button(ui, crate::tl!("OK")).clicked() {
-                close = Some(Close::Ok);
-            }
-            if ui.button(crate::tl!("Cancel")).clicked() {
-                close = Some(Close::Cancel);
-            }
-            if let Some((text, error)) = &window.message {
-                let p = palette(ui.ctx());
-                let color = if *error { p.danger } else { p.text_secondary };
+        if let Some((text, error)) = &window.message {
+            let p = palette(ui.ctx());
+            let color = if *error { p.danger } else { p.text_secondary };
+            // The rest of the row, without the two buttons at its end.
+            let width = (ui.available_width() - 210.0).max(40.0);
+            ui.scope(|ui| {
+                ui.set_max_width(width);
                 ui.add(
                     egui::Label::new(RichText::new(text).size(SIZE_SMALL).color(color)).truncate(),
                 )
                 .on_hover_text(text);
-            }
-        });
+            });
+        }
     });
-    close
+    match clicked {
+        Some(Action::Primary) => Some(Close::Apply),
+        Some(_) => Some(Close::Cancel),
+        None => None,
+    }
 }
 
 /// Ask the app to save the draft's player settings as a `.ccplayer.json` file.

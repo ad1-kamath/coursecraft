@@ -1481,7 +1481,7 @@ fn m101_59_closed_font_controls_show_family_and_weight() {
 
 #[test]
 fn m101_59_long_font_weight_truncates_without_widening_and_shows_hover_tooltip_at_1280x720() {
-    let long_family = "Supercalifragilistic Display Serif";
+    let long_family = "Supercalifragilistic Expialidocious Display Serif";
     let full_label = format!("{long_family} ExtraBold");
 
     let mut course = course_with_text(long_family, &[]);

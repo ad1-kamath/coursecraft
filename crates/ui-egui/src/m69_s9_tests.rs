@@ -360,7 +360,7 @@ fn s9_theme_dialog_draws_through_tl_without_double_wrap() {
             "Accents",
             "Slide background",
             "Text colour",
-            "Reset to defaults",
+            "Reset to defaults…",
         ],
         "Theme colours window",
     );

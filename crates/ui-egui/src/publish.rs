@@ -1,7 +1,6 @@
 //! The Publish dialog: standard picker, pre-flight checks and publish results.
 
-use crate::dialog::{Dialog, Form};
-use crate::dialog_panes as panes;
+use crate::dialog::{Action, Actions, Category, Dialog, DialogUi, Form, section};
 use coursecraft_course::{
     ChromeMode, Course, ExternalLrsSettings, LmsStatus, PlayerLayout, PublishScope, PublishSettings,
 };
@@ -552,6 +551,9 @@ impl Editor {
 }
 
 /// Draw the Publish dialog when it is open.
+/// The LMS choices are long: the window takes what a large screen has.
+const PUBLISH_HEIGHT: f32 = 860.0;
+
 pub fn show_publish_dialog(
     editor: &mut Editor,
     ctx: &egui::Context,
@@ -570,11 +572,11 @@ pub fn show_publish_dialog(
     let mut open = true;
     let mut close_after = false;
 
-    let area = crate::dialog::dialog_area(ctx);
     let mut dialog = Dialog::new(tl!("Publish course"))
         .id(egui::Id::unique(("coursecraft_dialog", "Publish course")))
-        .default_size(panes::window_size(ctx, 820.0, 860.0))
+        .default_size([crate::dialog::DIALOG_LARGE, PUBLISH_HEIGHT])
         .resizable(true)
+        .fills()
         .close_on_escape(!busy);
     if !busy {
         dialog = dialog.open(&mut open);
@@ -584,47 +586,26 @@ pub fn show_publish_dialog(
         let validation_errors = editor.ui.validation_errors;
         let available = editor.publish_available;
         let missing_media = editor.missing_media();
-        let footer_reserve = if busy { 92.0 } else { 64.0 };
-        let window_inner_h = dialog.ui().available_height();
-        let max_area_body_h = (area.height() - 84.0 - footer_reserve).max(120.0);
-        let body_height = (window_inner_h - footer_reserve)
-            .min(max_area_body_h)
-            .max(120.0);
 
-        dialog.body_unscrolled(|ui| {
-            if success {
-                egui::ScrollArea::vertical()
-                    .id_salt("publish_success_scroll")
-                    .max_height(body_height)
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| {
-                        #[cfg(test)]
-                        crate::scroll_audit::record_scroll(
-                            ui.ctx(),
-                            ui.layer_id(),
-                            ui.clip_rect(),
-                            true,
-                            true,
-                        );
-                        ui.set_min_width(500.0);
-                        ui.label(
-                            small(editor.session.course.title.clone())
-                                .size(SIZE_BODY)
-                                .color(p.text_secondary),
-                        );
-                        ui.add_space(SPACE_MD);
-                        show_success_details(editor, ui);
-                    });
-                return;
-            }
-
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = SPACE_MD;
-                panes::categories(ui, body_height, |ui| {
-                    show_left_output_list(editor, ui, busy)
-                });
-                let width = ui.available_width();
-                panes::rows(ui, "publish", width, body_height, |ui| {
+        if success {
+            dialog.body(|ui| {
+                ui.label(
+                    small(editor.session.course.title.clone())
+                        .size(SIZE_BODY)
+                        .color(p.text_secondary),
+                );
+                ui.add_space(SPACE_MD);
+                show_success_details(editor, ui);
+            });
+        } else {
+            let categories = PublishDestination::ALL.map(|dest| {
+                Category::new(dest, dest.icon(), dest.label())
+                    .enabled(!busy, tl!("Wait for publishing to finish"))
+            });
+            let mut destination = editor.ui.publish.destination;
+            dialog.categories(&mut destination, &categories, |dialog, destination| {
+                choose_destination(editor, destination);
+                dialog.body(|ui| {
                     let form = publish_form(ui);
                     sync_title_buffer(editor);
                     let mut title_escape = false;
@@ -712,9 +693,9 @@ pub fn show_publish_dialog(
 
                     match editor.ui.publish.destination {
                         PublishDestination::Lms => {
-                            panes::group(ui, PublishDestination::Lms.label());
+                            section(ui, PublishDestination::Lms.label());
                             show_lms_standards(editor, ui, &form, busy);
-                            panes::group(ui, tl!("Tracking and reporting"));
+                            section(ui, tl!("Tracking and reporting"));
                             crate::course_settings::show_tracking(
                                 editor,
                                 ui,
@@ -724,11 +705,11 @@ pub fn show_publish_dialog(
                             show_external_lrs_section(editor, ui, busy);
                         }
                         PublishDestination::Review => {
-                            panes::group(ui, PublishDestination::Review.label());
+                            section(ui, PublishDestination::Review.label());
                             ui.label(PublishStandard::Review.help());
                         }
                         PublishDestination::Web => {
-                            panes::group(ui, PublishStandard::Web.label());
+                            section(ui, PublishStandard::Web.label());
                             ui.label(small(PublishStandard::Web.help()).color(p.text_secondary));
                             ui.label(
                                 small(tl!("Web packages do not report completion to an LMS."))
@@ -761,27 +742,24 @@ pub fn show_publish_dialog(
                     }
                 });
             });
-        });
+        }
 
         // The action buttons stay put below the scrolling body.
-        dialog.footer(|ui| {
-            ui.add_space(SPACE_SM);
-            if success {
-                show_success_buttons(editor, ui, requests, &mut close_after);
-            } else if busy {
-                show_publish_progress(editor, ui);
-            } else {
-                show_idle_footer(
-                    editor,
-                    ui,
-                    requests,
-                    &mut close_after,
-                    validation_errors,
-                    &missing_media,
-                    available,
-                );
-            }
-        });
+        if success {
+            show_success_buttons(editor, dialog, requests, &mut close_after);
+        } else if busy {
+            show_publish_progress(editor, dialog);
+        } else {
+            show_idle_footer(
+                editor,
+                dialog,
+                requests,
+                &mut close_after,
+                validation_errors,
+                &missing_media,
+                available,
+            );
+        }
     });
 
     if close_after || (!busy && !open) {
@@ -848,39 +826,35 @@ fn sync_destination_and_standard(editor: &mut Editor) {
     }
 }
 
-fn show_left_output_list(editor: &mut Editor, ui: &mut egui::Ui, busy: bool) {
-    for dest in PublishDestination::ALL {
-        let selected = editor.ui.publish.destination == dest;
-        let label = dest.label();
-        let resp = panes::category(ui, dest.icon(), label, selected, !busy)
-            .on_disabled_hover_text(tl!("Wait for publishing to finish"));
-        if resp.clicked() && editor.ui.publish.destination != dest {
-            editor.ui.publish.destination = dest;
-            match dest {
-                PublishDestination::Review => {
-                    editor.ui.publish.standard = PublishStandard::Review;
-                    clear_autopilot_results(editor);
-                }
-                PublishDestination::Web => {
-                    if editor.ui.publish.standard != PublishStandard::Web {
-                        editor.ui.publish.standard = PublishStandard::Web;
-                        clear_autopilot_results(editor);
-                    }
-                }
-                PublishDestination::Lms => {
-                    let target = if editor.ui.publish.lms_standard == PublishStandard::Web {
-                        PublishStandard::Scorm12
-                    } else {
-                        editor.ui.publish.lms_standard
-                    };
-                    if editor.ui.publish.standard != target {
-                        editor.ui.publish.standard = target;
-                        clear_autopilot_results(editor);
-                    }
-                }
-                PublishDestination::Video | PublishDestination::Word | PublishDestination::Pdf => {}
+/// Choose what to publish, and the standard that goes with it.
+fn choose_destination(editor: &mut Editor, dest: PublishDestination) {
+    if editor.ui.publish.destination == dest {
+        return;
+    }
+    editor.ui.publish.destination = dest;
+    match dest {
+        PublishDestination::Review => {
+            editor.ui.publish.standard = PublishStandard::Review;
+            clear_autopilot_results(editor);
+        }
+        PublishDestination::Web => {
+            if editor.ui.publish.standard != PublishStandard::Web {
+                editor.ui.publish.standard = PublishStandard::Web;
+                clear_autopilot_results(editor);
             }
         }
+        PublishDestination::Lms => {
+            let target = if editor.ui.publish.lms_standard == PublishStandard::Web {
+                PublishStandard::Scorm12
+            } else {
+                editor.ui.publish.lms_standard
+            };
+            if editor.ui.publish.standard != target {
+                editor.ui.publish.standard = target;
+                clear_autopilot_results(editor);
+            }
+        }
+        PublishDestination::Video | PublishDestination::Word | PublishDestination::Pdf => {}
     }
 }
 
@@ -957,15 +931,6 @@ fn publish_form(ui: &egui::Ui) -> Form {
             tl!("Report status as"),
         ],
     )
-}
-
-/// Small text under a field of `form`.
-fn row_help(ui: &mut egui::Ui, form: &Form, text: &str) {
-    ui.add_space(-panes::ROW_GAP * 0.5);
-    ui.horizontal_wrapped(|ui| {
-        ui.add_space(form.label_width() + Form::LABEL_GAP);
-        ui.label(small(text).color(palette(ui.ctx()).text_secondary));
-    });
 }
 
 /// A value set in another window, which a click opens.
@@ -1150,7 +1115,7 @@ fn show_preflight_notes(editor: &mut Editor, ui: &mut egui::Ui) {
     {
         return;
     }
-    panes::group(ui, tl!("Worth checking"));
+    section(ui, tl!("Worth checking"));
     for issue in warning_issues.iter().take(3) {
         let path_label = crate::status::format_issue_path(&editor.session.course, &issue.path);
         ui.label(small(format!("{path_label} — {}", issue.message)).color(p.warning));
@@ -1202,7 +1167,7 @@ fn show_preflight_notes(editor: &mut Editor, ui: &mut egui::Ui) {
 
 fn show_idle_footer(
     editor: &mut Editor,
-    ui: &mut egui::Ui,
+    dialog: &mut DialogUi<'_>,
     requests: &mut Vec<EditorRequest>,
     close_after: &mut bool,
     validation_errors: usize,
@@ -1210,127 +1175,86 @@ fn show_idle_footer(
     available: bool,
 ) {
     let destination = editor.ui.publish.destination;
+    let packaged = matches!(
+        destination,
+        PublishDestination::Lms | PublishDestination::Web | PublishDestination::Review
+    );
     let desktop = editor.file_ops_available && !cfg!(target_arch = "wasm32");
-    ui.horizontal(|ui| {
+    let blocked = if publish_title_is_too_long(editor) {
+        Some(publish_title_too_long_message())
+    } else if !packaged {
+        (!desktop).then(|| tl!("Available in the desktop app").to_owned())
+    } else if validation_errors > 0 {
+        Some(tl!("Fix validation problems before publishing").to_owned())
+    } else if !missing_media.is_empty() {
+        Some(tl!("Restore missing media files before publishing").to_owned())
+    } else {
+        (!available).then(|| tl!("Player bundle is not available in this build").to_owned())
+    };
+    let actions = Actions::new().cancel(tl!("Cancel")).primary_enabled(
+        tl!("Publish"),
+        blocked.is_none(),
+        blocked.as_deref().unwrap_or_default(),
+    );
+    let ((), clicked) = dialog.actions_with(actions, |ui| {
         if tests_course(destination) {
             show_test_course_button(editor, ui, validation_errors);
         }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-            match destination {
-                PublishDestination::Lms | PublishDestination::Web | PublishDestination::Review => {
-                    let title_too_long = publish_title_is_too_long(editor);
-                    let blocked = title_too_long
-                        || validation_errors > 0
-                        || !available
-                        || !missing_media.is_empty();
-                    if blocked {
-                        let reason = if title_too_long {
-                            publish_title_too_long_message()
-                        } else if validation_errors > 0 {
-                            tl!("Fix validation problems before publishing").to_owned()
-                        } else if !missing_media.is_empty() {
-                            tl!("Restore missing media files before publishing").to_owned()
-                        } else {
-                            tl!("Player bundle is not available in this build").to_owned()
-                        };
-                        ui.add_enabled(false, egui::Button::new(tl!("Publish")))
-                            .on_disabled_hover_text(reason);
-                    } else if publish_button(ui, tl!("Publish")).clicked()
-                        && commit_publish_title_if_changed(editor)
-                    {
-                        let enabled = editor
-                            .session
-                            .course
-                            .editor
-                            .last_publish
-                            .as_ref()
-                            .and_then(|lp| lp.external_lrs.as_ref())
-                            .is_some_and(|lrs| lrs.enabled);
-                        commit_external_lrs_if_changed(editor, enabled);
-                        editor.ui.publish.phase = PublishPhase::Idle;
-                        editor.ui.publish.status = None;
-                        let standard = editor.ui.publish.standard;
-                        let lms_status = editor
-                            .session
-                            .course
-                            .editor
-                            .last_publish
-                            .as_ref()
-                            .map_or(LmsStatus::Auto, |lp| lp.lms_status);
-                        editor.run(
-                            "view.set",
-                            serde_json::json!({
-                                "last_publish": {
-                                    "standard": standard.file_stem(),
-                                    "lms_status": lms_status,
-                                }
-                            }),
-                        );
-                        requests.push(EditorRequest::Publish {
-                            standard,
-                            scope: editor.ui.publish.scope.clone(),
-                        });
-                    }
-                }
-                PublishDestination::Video => {
-                    let title_too_long = publish_title_is_too_long(editor);
-                    let reason = if title_too_long {
-                        publish_title_too_long_message()
-                    } else {
-                        tl!("Available in the desktop app").to_owned()
-                    };
-                    if crate::primary_button_enabled(
-                        ui,
-                        tl!("Publish"),
-                        desktop && !title_too_long,
-                        reason.as_str(),
-                    )
-                    .clicked()
-                        && commit_publish_title_if_changed(editor)
-                    {
-                        requests.push(EditorRequest::ExportMp4 {
-                            width: editor.ui.export_width,
-                            fps: editor.ui.export_fps,
-                            scope: editor.ui.publish.scope.clone(),
-                        });
-                        *close_after = true;
-                    }
-                }
-                PublishDestination::Word | PublishDestination::Pdf => {
-                    let format = if destination == PublishDestination::Word {
-                        crate::ReviewFormat::Word
-                    } else {
-                        crate::ReviewFormat::Pdf
-                    };
-                    let title_too_long = publish_title_is_too_long(editor);
-                    let reason = if title_too_long {
-                        publish_title_too_long_message()
-                    } else {
-                        tl!("Available in the desktop app").to_owned()
-                    };
-                    if crate::primary_button_enabled(
-                        ui,
-                        tl!("Publish"),
-                        desktop && !title_too_long,
-                        reason.as_str(),
-                    )
-                    .clicked()
-                        && commit_publish_title_if_changed(editor)
-                    {
-                        requests.push(EditorRequest::ExportReview {
-                            format,
-                            options: editor.ui.review_options,
-                            scope: editor.ui.publish.scope.clone(),
-                        });
-                        *close_after = true;
-                    }
-                }
-            }
-            if ui.button(tl!("Cancel")).clicked() {
-                *close_after = true;
-            }
-        });
     });
+    match clicked {
+        Some(Action::Primary) if commit_publish_title_if_changed(editor) => {
+            start_publish(editor, requests, close_after);
+        }
+        Some(Action::Primary) | None => {}
+        Some(_) => *close_after = true,
+    }
+}
+
+/// Send the request for what is being published.
+fn start_publish(editor: &mut Editor, requests: &mut Vec<EditorRequest>, close_after: &mut bool) {
+    let scope = editor.ui.publish.scope.clone();
+    let format = match editor.ui.publish.destination {
+        PublishDestination::Lms | PublishDestination::Web | PublishDestination::Review => {
+            let last = editor.session.course.editor.last_publish.as_ref();
+            let lrs_enabled = last
+                .and_then(|lp| lp.external_lrs.as_ref())
+                .is_some_and(|lrs| lrs.enabled);
+            commit_external_lrs_if_changed(editor, lrs_enabled);
+            editor.ui.publish.phase = PublishPhase::Idle;
+            editor.ui.publish.status = None;
+            let standard = editor.ui.publish.standard;
+            let last = editor.session.course.editor.last_publish.as_ref();
+            let lms_status = last.map_or(LmsStatus::Auto, |lp| lp.lms_status);
+            editor.run(
+                "view.set",
+                serde_json::json!({
+                    "last_publish": {
+                        "standard": standard.file_stem(),
+                        "lms_status": lms_status,
+                    }
+                }),
+            );
+            requests.push(EditorRequest::Publish { standard, scope });
+            return;
+        }
+        PublishDestination::Video => {
+            requests.push(EditorRequest::ExportMp4 {
+                width: editor.ui.export_width,
+                fps: editor.ui.export_fps,
+                scope,
+            });
+            *close_after = true;
+            return;
+        }
+        PublishDestination::Word => crate::ReviewFormat::Word,
+        PublishDestination::Pdf => crate::ReviewFormat::Pdf,
+    };
+    requests.push(EditorRequest::ExportReview {
+        format,
+        options: editor.ui.review_options,
+        scope,
+    });
+    *close_after = true;
 }
 
 /// Width of the progress bar and of the elided current file name under it.
@@ -1339,8 +1263,8 @@ const PROGRESS_WIDTH: f32 = 390.0;
 /// The running publish: step label, progress bar with percentage, file count, current file and
 /// Cancel. Cancel only raises a flag; the app stops the job and calls
 /// [`Editor::set_publish_cancelled`].
-fn show_publish_progress(editor: &mut Editor, ui: &mut egui::Ui) {
-    let p = palette(ui.ctx());
+fn show_publish_progress(editor: &mut Editor, dialog: &mut DialogUi<'_>) {
+    let p = palette(dialog.ui().ctx());
     let info = editor.ui.publish.progress_info.clone();
     let fraction = info
         .as_ref()
@@ -1353,59 +1277,59 @@ fn show_publish_progress(editor: &mut Editor, ui: &mut egui::Ui) {
         info.as_ref().map_or(tl!("Publishing…"), |i| i.step.label())
     };
 
-    ui.vertical(|ui| {
-        ui.set_max_width(PROGRESS_WIDTH);
-        // One line of text and the bar, so the dialog grows as little as possible while busy.
-        ui.horizontal(|ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .add_enabled(!cancelling, egui::Button::new(tl!("Cancel")))
-                    .on_hover_text(tl!("Stop publishing. Nothing is written."))
-                    .on_disabled_hover_text(tl!("Stopping the publish…"))
-                    .clicked()
-                {
-                    editor.request_publish_cancel();
+    let actions = Actions::new().cancel_enabled(
+        tl!("Cancel"),
+        tl!("Stop publishing. Nothing is written."),
+        !cancelling,
+        tl!("Stopping the publish…"),
+    );
+    let ((), clicked) = dialog.actions_with(actions, |ui| {
+        ui.vertical(|ui| {
+            ui.set_max_width(PROGRESS_WIDTH.min((ui.available_width() - 100.0).max(80.0)));
+            ui.spacing_mut().item_spacing.y = SPACE_SM;
+            // One line of text and the bar, so the footer grows as little as possible.
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(heading).size(SIZE_BODY).color(p.text));
+                if let Some(info) = info.as_ref().filter(|i| i.total_files > 0) {
+                    let n = info
+                        .done_files
+                        .saturating_add(1)
+                        .min(info.total_files)
+                        .to_string();
+                    let m = info.total_files.to_string();
+                    ui.label(
+                        small(crate::i18n::translate_with(
+                            "File {n} of {m}",
+                            &[("n", &n), ("m", &m)],
+                        ))
+                        .color(p.text_secondary),
+                    );
                 }
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.label(RichText::new(heading).size(SIZE_BODY).color(p.text));
-                    if let Some(info) = info.as_ref().filter(|i| i.total_files > 0) {
-                        let n = info
-                            .done_files
-                            .saturating_add(1)
-                            .min(info.total_files)
-                            .to_string();
-                        let m = info.total_files.to_string();
-                        ui.label(
-                            small(crate::i18n::translate_with(
-                                "File {n} of {m}",
-                                &[("n", &n), ("m", &m)],
-                            ))
-                            .color(p.text_secondary),
-                        );
-                    }
-                    if let Some(current) = info.as_ref().and_then(|i| i.current.clone()) {
-                        ui.add(
-                            egui::Label::new(small(current).color(p.text_secondary))
-                                .truncate()
-                                .selectable(false),
-                        );
-                    }
-                });
+                if let Some(current) = info.as_ref().and_then(|i| i.current.clone()) {
+                    ui.add(
+                        egui::Label::new(small(current).color(p.text_secondary))
+                            .truncate()
+                            .selectable(false),
+                    );
+                }
             });
+            let bar = match fraction {
+                Some(f) => {
+                    let f = coursecraft_course::safe_clamp(f, 0.0, 1.0);
+                    let pct = ((f * 100.0).round() as u32).min(100).to_string();
+                    egui::ProgressBar::new(f).text(crate::i18n::translate_with(
+                        "{percent}%",
+                        &[("percent", &pct)],
+                    ))
+                }
+                None => egui::ProgressBar::new(0.0).animate(true),
+            };
+            ui.add(bar.desired_width(ui.available_width()));
         });
-        let bar = match fraction {
-            Some(f) => {
-                let f = coursecraft_course::safe_clamp(f, 0.0, 1.0);
-                let pct = ((f * 100.0).round() as u32).min(100).to_string();
-                egui::ProgressBar::new(f).text(crate::i18n::translate_with(
-                    "{percent}%",
-                    &[("percent", &pct)],
-                ))
-            }
-            None => egui::ProgressBar::new(0.0).animate(true),
-        };
-        ui.add(bar.desired_width(PROGRESS_WIDTH));
     });
+    if clicked.is_some() {
+        editor.request_publish_cancel();
+    }
 }
 
 const LMS_STATUS_TOOLTIP: &str =
@@ -1468,7 +1392,7 @@ fn show_lms_standards(editor: &mut Editor, ui: &mut egui::Ui, form: &Form, busy:
         editor.ui.publish.lms_standard = standard;
         clear_autopilot_results(editor);
     }
-    row_help(ui, form, standard.help());
+    form.help(ui, standard.help());
     if editor.ui.publish.standard == PublishStandard::Scorm12 {
         let current = editor
             .session
@@ -1496,7 +1420,7 @@ fn show_lms_standards(editor: &mut Editor, ui: &mut egui::Ui, form: &Form, busy:
                 .on_disabled_hover_text("Wait for publishing to finish");
             });
             if let Some(hint) = lms_status_hint(selected) {
-                row_help(ui, form, &hint);
+                form.help(ui, &hint);
             }
         })
         .response
@@ -1672,7 +1596,7 @@ fn show_external_lrs_section(editor: &mut Editor, ui: &mut egui::Ui, busy: bool)
         .and_then(|lp| lp.external_lrs.as_ref())
         .is_some_and(|lrs| lrs.enabled);
 
-    panes::group(ui, tl!("Learning record store"));
+    section(ui, tl!("Learning record store"));
     let toggle = ui
         .add_enabled(
             !busy,
@@ -1894,38 +1818,31 @@ fn show_success_details(editor: &mut Editor, ui: &mut egui::Ui) {
 }
 
 fn show_success_buttons(
-    editor: &mut Editor,
-    ui: &mut egui::Ui,
+    editor: &Editor,
+    dialog: &mut DialogUi<'_>,
     requests: &mut Vec<EditorRequest>,
     close_after: &mut bool,
 ) {
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-        if publish_button(ui, "Done").clicked() {
-            *close_after = true;
+    let standard = editor.ui.publish.standard;
+    let mut actions = Actions::new().primary(tl!("Done"));
+    let mut others = Vec::new();
+    if !cfg!(target_arch = "wasm32") {
+        actions = actions.other(tl!("Show in folder"));
+        others.push(EditorRequest::ShowPublished);
+        if standard != PublishStandard::Review {
+            actions = actions.other(if standard == PublishStandard::Web {
+                tl!("Open in browser")
+            } else {
+                tl!("Open in browser (preview, no LMS)")
+            });
+            others.push(EditorRequest::OpenPublishedInBrowser);
         }
-        if !cfg!(target_arch = "wasm32") {
-            let open_label = match editor.ui.publish.standard {
-                PublishStandard::Review | PublishStandard::Web => "Open in browser",
-                PublishStandard::Scorm12
-                | PublishStandard::Scorm2004
-                | PublishStandard::Cmi5
-                | PublishStandard::Xapi
-                | PublishStandard::Lti => "Open in browser (preview, no LMS)",
-            };
-            if editor.ui.publish.standard != PublishStandard::Review
-                && ui.button(open_label).clicked()
-            {
-                requests.push(EditorRequest::OpenPublishedInBrowser);
-            }
-            if ui.button("Show in folder").clicked() {
-                requests.push(EditorRequest::ShowPublished);
-            }
-        }
-    });
-}
-
-fn publish_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
-    crate::primary_button(ui, label)
+    }
+    match dialog.actions(actions) {
+        Some(Action::Other(index)) => requests.extend(others.into_iter().nth(index)),
+        Some(_) => *close_after = true,
+        None => {}
+    }
 }
 
 /// Clear any active Course Autopilot job and cached results.

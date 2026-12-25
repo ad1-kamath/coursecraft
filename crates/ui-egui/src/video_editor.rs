@@ -1328,16 +1328,14 @@ pub fn show_video_editor_window(editor: &mut Editor, ctx: &egui::Context) {
 
     Dialog::new(tl!("Video editor"))
         .id(Id::unique(("video_editor_dialog", 0_u64)))
-        .width(740.0)
+        .width(crate::dialog::DIALOG_LARGE)
         .open(&mut open)
         .show_with_footer(ctx, |dialog| {
             let p = coursecraft_render::palette(ctx);
             dialog.body(|ui| {
                 draw_body(ui, &mut editor.ui.video_editor, &p, &mut actions);
             });
-            dialog.footer(|ui| {
-                draw_footer(ui, &editor.ui.video_editor, &mut actions);
-            });
+            draw_footer(dialog, &editor.ui.video_editor, &mut actions);
         });
 
     apply_window_actions(editor, open, actions);
@@ -2078,20 +2076,23 @@ fn draw_action_bar(
     }
 }
 
-fn draw_footer(ui: &mut Ui, state: &VideoEditorState, actions: &mut WindowActions) {
+fn draw_footer(
+    dialog: &mut crate::dialog::DialogUi<'_>,
+    state: &VideoEditorState,
+    actions: &mut WindowActions,
+) {
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(job) = state.save_job.as_ref() {
         let frac = (job.progress.load(Ordering::Relaxed) as f32 / 1000.0).clamp(0.0, 1.0);
-        ui.horizontal(|ui| {
+        let buttons = crate::dialog::Actions::new().cancel(tl!("Cancel"));
+        let ((), stopped) = dialog.actions_with(buttons, |ui| {
             ui.add(
                 egui::ProgressBar::new(frac)
                     .show_percentage()
                     .desired_width(240.0),
             );
-            if ui.button(tl!("Cancel")).clicked() {
-                actions.cancel_save = true;
-            }
         });
+        actions.cancel_save |= stopped.is_some();
         return;
     }
 
@@ -2107,17 +2108,19 @@ fn draw_footer(ui: &mut Ui, state: &VideoEditorState, actions: &mut WindowAction
     } else {
         tl!("Make an edit first")
     };
-    ui.horizontal(|ui| {
-        if crate::primary_button_enabled(ui, tl!("Save"), can_save, disabled_reason).clicked() {
+    let buttons = crate::dialog::Actions::new()
+        .cancel(tl!("Cancel"))
+        .primary_enabled(tl!("Save"), can_save, disabled_reason);
+    match dialog.actions(buttons) {
+        Some(crate::dialog::Action::Primary) => {
             #[cfg(not(target_arch = "wasm32"))]
             {
                 actions.save = true;
             }
         }
-        if ui.button(tl!("Cancel")).clicked() {
-            actions.close_dialog = true;
-        }
-    });
+        Some(_) => actions.close_dialog = true,
+        None => {}
+    }
 }
 
 fn apply_window_actions(editor: &mut Editor, open: bool, actions: WindowActions) {

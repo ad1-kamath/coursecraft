@@ -159,40 +159,50 @@ pub fn show(editor: &mut Editor, ctx: &egui::Context) {
     crate::dialog::Dialog::new(tl!("Hyperlink"))
         .id(egui::Id::unique("ribbon_link_dialog"))
         .open(&mut open)
-        .show(ctx, |ui| {
-            ui.label(craft_i18n::fmt(
-                tl!("Text to link: {text}"),
-                &[("text", dialog.shown.as_str())],
-            ));
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut dialog.to_slide, false, tl!("Web address"));
-                ui.selectable_value(&mut dialog.to_slide, true, tl!("Slide"));
-            });
+        .width(crate::dialog::DIALOG_SMALL)
+        .show_with_footer(ctx, |frame| {
             let mut entered = false;
-            if dialog.to_slide {
-                let chosen = slides
-                    .iter()
-                    .find(|(id, _)| *id == dialog.target)
-                    .map_or_else(|| tl!("Choose a slide…").to_owned(), |(_, t)| t.clone());
-                crate::widgets::styled_combo(ui, "ribbon_link_slide", 260.0)
-                    .selected_text(chosen)
-                    .show_ui(ui, |ui| {
-                        for (id, title) in &slides {
-                            ui.selectable_value(&mut dialog.target, id.clone(), title);
-                        }
+            frame.body(|ui| {
+                ui.label(craft_i18n::fmt(
+                    tl!("Text to link: {text}"),
+                    &[("text", dialog.shown.as_str())],
+                ));
+                let form =
+                    crate::dialog::Form::new(ui, &[tl!("Link to"), tl!("Address"), tl!("Slide")]);
+                form.row(ui, tl!("Link to"), |ui, _| {
+                    ui.radio_value(&mut dialog.to_slide, false, tl!("Web address"));
+                    ui.radio_value(&mut dialog.to_slide, true, tl!("Slide"));
+                });
+                if dialog.to_slide {
+                    let chosen = slides
+                        .iter()
+                        .find(|(id, _)| *id == dialog.target)
+                        .map_or_else(|| tl!("Choose a slide…").to_owned(), |(_, t)| t.clone());
+                    form.row(ui, tl!("Slide"), |ui, width| {
+                        crate::widgets::styled_combo(ui, "ribbon_link_slide", width)
+                            .selected_text(chosen)
+                            .show_ui(ui, |ui| {
+                                for (id, title) in &slides {
+                                    ui.selectable_value(&mut dialog.target, id.clone(), title);
+                                }
+                            });
                     });
-            } else {
-                let field = ui.add(
-                    TextEdit::singleline(&mut dialog.url)
-                        .hint_text("https://example.com")
-                        .desired_width(260.0),
-                );
-                if !dialog.focused {
-                    field.request_focus();
-                    dialog.focused = true;
+                } else {
+                    form.row(ui, tl!("Address"), |ui, width| {
+                        let field = ui.add(
+                            TextEdit::singleline(&mut dialog.url)
+                                .hint_text("https://example.com")
+                                .desired_width(width),
+                        );
+                        if !dialog.focused {
+                            field.request_focus();
+                            dialog.focused = true;
+                        }
+                        entered =
+                            field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    });
                 }
-                entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            }
+            });
             let url = dialog.url.trim();
             let ready = if dialog.to_slide {
                 slides.iter().any(|(id, _)| *id == dialog.target)
@@ -204,24 +214,22 @@ pub fn show(editor: &mut Editor, ctx: &egui::Context) {
             } else {
                 tl!("The address must start with http://, https:// or mailto:")
             };
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                let apply = ui
-                    .add_enabled(ready, egui::Button::new(tl!("Apply")))
-                    .on_disabled_hover_text(reason)
-                    .clicked();
-                if ready && (apply || entered) {
-                    link = Some(if dialog.to_slide {
-                        json!({ "type": "slide", "slide": dialog.target })
-                    } else {
-                        json!({ "type": "url", "url": url })
-                    });
-                }
-                if ui.button(tl!("Remove link")).clicked() {
-                    link = Some(Json::Null);
-                }
-                close = ui.button(tl!("Cancel")).clicked();
-            });
+            let actions = crate::dialog::Actions::new()
+                .cancel(tl!("Cancel"))
+                .primary_enabled(tl!("Apply"), ready, reason);
+            let (remove, clicked) =
+                frame.actions_with(actions, |ui| ui.button(tl!("Remove link")).clicked());
+            if ready && (entered || clicked == Some(crate::dialog::Action::Primary)) {
+                link = Some(if dialog.to_slide {
+                    json!({ "type": "slide", "slide": dialog.target })
+                } else {
+                    json!({ "type": "url", "url": url })
+                });
+            }
+            if remove {
+                link = Some(Json::Null);
+            }
+            close = clicked == Some(crate::dialog::Action::Cancel);
         });
     if let Some(link) = link {
         editor.run("text.set_link", params(&dialog, link));

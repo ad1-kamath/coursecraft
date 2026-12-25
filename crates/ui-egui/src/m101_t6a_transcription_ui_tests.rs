@@ -415,6 +415,44 @@ fn texts_in_window_dialog(h: &mut TestHarness, dialog_key: &str) -> Vec<(String,
     collect_layer_texts(shapes)
 }
 
+const PARAKEET_NAME: &str = "Parakeet TDT 0.6B v2";
+const WHISPER_SMALL_NAME: &str = "Whisper Small (English)";
+
+/// The texts of the Preferences window, part by part: the window has one height for every
+/// category, so a long list of models scrolls. `visit` sees each part; the list starts at its
+/// top.
+fn scan_preferences<R>(
+    h: &mut TestHarness,
+    mut visit: impl FnMut(&mut TestHarness, &[(String, Rect, Rect)]) -> Option<R>,
+) -> Option<R> {
+    let over = h.screen_rect.center() + egui::vec2(100.0, 0.0);
+    h.scroll_over(over, 10_000.0);
+    for _ in 0..16 {
+        // Only what is wholly inside the visible part can be read and clicked.
+        let texts: Vec<_> = texts_in_window_dialog(h, "Preferences")
+            .into_iter()
+            .filter(|(_, rect, clip)| clip.expand(1.0).contains_rect(*rect))
+            .collect();
+        if let Some(found) = visit(h, &texts) {
+            return Some(found);
+        }
+        h.scroll_over(over, -90.0);
+    }
+    None
+}
+
+/// The place of the button or radio `label` in the entry of the model called `name`.
+fn model_control(h: &mut TestHarness, name: &str, label: &str) -> Option<Pos2> {
+    scan_preferences(h, |_, texts| {
+        let top = texts.iter().find(|(t, _, _)| t == name)?.1.min.y;
+        texts
+            .iter()
+            .filter(|(t, r, _)| t == label && r.max.y >= top)
+            .map(|(_, r, _)| r.center())
+            .min_by(|a, b| a.y.total_cmp(&b.y))
+    })
+}
+
 fn texts_in_foreground_popups(h: &mut TestHarness) -> Vec<(String, Rect, Rect)> {
     let layers = capture_frame_layers(h);
     let mut out = Vec::new();
@@ -534,7 +572,18 @@ fn m101_t6a_preferences_transcription_lists_models_and_combined_whisper_size() {
     h.idle_frame();
 
     // Assert every single model's metadata (name, licence, credit, speed note) in Preferences.
-    let prefs_texts = texts_in_window_dialog(&mut h, "Preferences");
+    let mut prefs_texts: Vec<(String, Rect, Rect)> = Vec::new();
+    let mut links: Vec<String> = Vec::new();
+    scan_preferences(&mut h, |h, texts| -> Option<()> {
+        prefs_texts.extend(texts.iter().cloned());
+        for (_, rect, _) in texts.iter().filter(|(t, _, _)| t == "Model page") {
+            let url = click_open_url(h, rect.center()).expect("Model page opens a URL");
+            if !links.contains(&url) {
+                links.push(url);
+            }
+        }
+        None
+    });
     for model in &models {
         assert!(
             prefs_texts.iter().any(|(t, _, _)| t == &model.display_name),
@@ -565,34 +614,15 @@ fn m101_t6a_preferences_transcription_lists_models_and_combined_whisper_size() {
     }
 
     // Exactly 5 "Model page" links (one per entry), and each opens its exact URL.
-    let link_positions: Vec<Pos2> = prefs_texts
-        .iter()
-        .filter(|(t, _, _)| t == "Model page")
-        .map(|(_, r, _)| r.center())
-        .collect();
+    let expected: Vec<String> = models.iter().map(|m| m.model_page_url.clone()).collect();
     assert_eq!(
-        link_positions.len(),
-        models.len(),
+        links, expected,
         "every model entry must render its own Model page link"
     );
-    for (model, pos) in models.iter().zip(link_positions.iter().copied()) {
-        let url = click_open_url(&mut h, pos);
-        assert_eq!(
-            url.as_deref(),
-            Some(model.model_page_url.as_str()),
-            "Model page link for {} must target its Hugging Face URL",
-            model.id
-        );
-    }
 
     // Whisper download: the helper is included and the combined size is shown in the dialog layer.
-    let downloads: Vec<Pos2> = prefs_texts
-        .iter()
-        .filter(|(t, _, _)| t == "Download")
-        .map(|(_, r, _)| r.center())
-        .collect();
-    assert_eq!(downloads.len(), 4, "four downloadable entries");
-    h.click_at(downloads[0]);
+    let whisper = model_control(&mut h, &models[0].display_name, "Download").expect("Download");
+    h.click_at(whisper);
     h.idle_frame();
     h.idle_frame();
     let whisper_dialog = texts_in_window_dialog(&mut h, "TranscribeDownload");
@@ -621,13 +651,8 @@ fn m101_t6a_preferences_transcription_lists_models_and_combined_whisper_size() {
     // Parakeet download: isolate the TranscribeDownload dialog layer itself
     // (NOT Preferences behind it) and verify NVIDIA CC-BY-4.0 credit, model
     // page URL, and toggling the optional helper checkbox through confirmation.
-    let prefs_texts = texts_in_window_dialog(&mut h, "Preferences");
-    let downloads: Vec<Pos2> = prefs_texts
-        .iter()
-        .filter(|(t, _, _)| t == "Download")
-        .map(|(_, r, _)| r.center())
-        .collect();
-    h.click_at(downloads[1]);
+    let download = model_control(&mut h, &models[2].display_name, "Download").expect("Download");
+    h.click_at(download);
     h.idle_frame();
     h.idle_frame();
 
@@ -722,13 +747,12 @@ fn m101_t6a_download_progress_cancel_remove_and_default_model() {
     h.idle_frame();
 
     // Default model radio: pick Parakeet (the first ready transcriber listed).
-    let defaults = h.find_texts("Default");
-    assert_eq!(
-        defaults.len(),
-        2,
+    assert!(
+        model_control(&mut h, WHISPER_SMALL_NAME, "Default").is_some(),
         "one Default radio per runnable installed transcriber"
     );
-    let reqs = h.click_at_requests(defaults[0]);
+    let default = model_control(&mut h, PARAKEET_NAME, "Default").expect("Parakeet Default radio");
+    let reqs = h.click_at_requests(default);
     h.idle_frame();
     assert_eq!(h.editor.transcription.default_model, "parakeet-tdt-0.6b-v2");
     assert!(
@@ -743,6 +767,7 @@ fn m101_t6a_download_progress_cancel_remove_and_default_model() {
     h.editor
         .set_transcribe_download_progress("whisper-tiny-en", 50_000_000, 153_467_752);
     h.idle_frame();
+    h.scroll_over(h.screen_rect.center() + egui::vec2(100.0, 0.0), 10_000.0);
     assert!(
         h.find_text_containing("50 of 153 MB").is_some(),
         "download progress bar shows bytes done of total"
@@ -760,13 +785,7 @@ fn m101_t6a_download_progress_cancel_remove_and_default_model() {
     );
 
     // Remove asks first, then sends TranscribeRemoveModel.
-    // The timeline behind the window has its own Remove: skip that one.
-    let header = h.editor.ui.timeline.media_remove_button_rect;
-    let remove = h
-        .find_texts("Remove")
-        .into_iter()
-        .find(|pos| header.is_none_or(|rect| !rect.contains(*pos)))
-        .expect("remove button");
+    let remove = model_control(&mut h, PARAKEET_NAME, "Remove").expect("remove button");
     h.click_at(remove);
     h.idle_frame();
     assert!(
@@ -1428,20 +1447,26 @@ fn m101_t6a_whisper_requires_helper_and_revalidates_on_remove_reinstall() {
     h.editor.open_transcription_preferences();
     h.idle_frame();
     h.idle_frame();
-    let prefs_texts = texts_in_window_dialog(&mut h, "Preferences");
-    assert_eq!(
-        prefs_texts
+    let mut defaults = 0;
+    let mut helper_note = false;
+    scan_preferences(&mut h, |_, texts| -> Option<()> {
+        defaults = defaults.max(texts.iter().filter(|(t, _, _)| t == "Default").count());
+        helper_note |= texts
             .iter()
-            .filter(|(t, _, _)| t == "Default")
-            .count(),
-        1,
+            .any(|(t, _, _)| t.contains("Download the word-timing helper"));
+        None
+    });
+    assert_eq!(
+        defaults, 1,
         "only Parakeet gets a Default radio while Whisper's helper is missing"
     );
     assert!(
-        prefs_texts
-            .iter()
-            .any(|(t, _, _)| t.contains("Download the word-timing helper")),
-        "Preferences explains how to restore the helper: {prefs_texts:?}"
+        model_control(&mut h, PARAKEET_NAME, "Default").is_some(),
+        "Parakeet has the Default radio"
+    );
+    assert!(
+        helper_note,
+        "Preferences explains how to restore the helper"
     );
     h.editor.ui.prefs.open = false;
 
@@ -2122,7 +2147,7 @@ fn m101_final_media_library_keeps_transcripts_and_drops_cached_orphans() {
     let delete_unused = h.find_text("Delete unused").unwrap();
     h.click_at(delete_unused);
     h.idle_frame();
-    let confirm = h.find_text_last("Delete").unwrap();
+    let confirm = h.find_text_last("Delete files").unwrap();
     h.click_at(confirm);
     h.idle_frame();
     assert!(h.editor.transcript_for("orphan.wav").is_none());

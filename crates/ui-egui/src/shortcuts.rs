@@ -8,8 +8,8 @@ use std::borrow::Cow;
 
 use coursecraft_engine::registry;
 use coursecraft_render::{
-    RADIUS_SM, RADIUS_XL, SIZE_BODY, SIZE_CAPTION, SIZE_HEADING, SIZE_SMALL, dialog_shadow,
-    palette, theme_mode,
+    RADIUS_SM, SIZE_BODY, SIZE_CAPTION, SIZE_HEADING, SIZE_SMALL, dialog_shadow, palette,
+    theme_mode,
 };
 use egui::{
     Align, Align2, Area, CornerRadius, Id, Key, Layout, Modifiers, Rect, RichText, Sense, Stroke,
@@ -183,7 +183,7 @@ pub fn show_shortcuts_dialog(editor: &mut Editor, ctx: &egui::Context) {
         .show(ctx, |ui| {
             let frame = egui::Frame::NONE
                 .fill(p.raised)
-                .corner_radius(RADIUS_XL as u8)
+                .corner_radius(RADIUS_SM as u8)
                 .stroke(Stroke::new(1.0, p.border))
                 .shadow(dialog_shadow(mode))
                 .inner_margin(16.0);

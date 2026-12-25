@@ -189,6 +189,7 @@ fn the_validation_window_offers_the_button_when_alt_is_missing() {
             .any(|finding| finding.check == "alt-text"),
         "the audit has an alt-text finding"
     );
+    h.editor.ui.check_tab = crate::status::CheckTab::Accessibility;
     h.editor.ui.show_validation_window = true;
     for _ in 0..5 {
         h.idle_frame();

@@ -4,7 +4,7 @@
 //! one), and click the picture preview to place its hotspot. Every choice
 //! goes through `slide.update {cursor}` in one undo step.
 
-use crate::dialog::Dialog;
+use crate::dialog::{Actions, Dialog, section};
 use coursecraft_course::{BuiltinCursor, SlideCursor};
 use egui::{Color32, CornerRadius, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 use serde_json::{Value as Json, json};
@@ -128,7 +128,9 @@ pub fn show_cursor_window(
     Dialog::new(crate::tl!("Mouse cursor"))
         .id(egui::Id::unique(("coursecraft_dialog", "Mouse cursor")))
         .open(&mut open)
-        .show(ctx, |ui| {
+        .width(crate::dialog::DIALOG_MEDIUM)
+        .show_with_footer(ctx, |dialog| {
+            dialog.body(|ui| {
             if editor
                 .session
                 .course
@@ -136,13 +138,10 @@ pub fn show_cursor_window(
                 .is_none()
             {
                 ui.label(crate::tl!("Select a slide first."));
-                if ui.button(crate::tl!("Close")).clicked() {
-                    close = true;
-                }
                 return;
             }
 
-            ui.heading(crate::tl!("Built-in cursor"));
+            section(ui, crate::tl!("Built-in cursor"));
             let builtins: [(Option<BuiltinCursor>, String); 9] = [
                 (None, crate::tl!("Default (arrow)").to_owned()),
                 (Some(BuiltinCursor::Pointer), builtin_label(BuiltinCursor::Pointer)),
@@ -181,8 +180,7 @@ pub fn show_cursor_window(
                 });
             }
 
-            ui.separator();
-            ui.heading(crate::tl!("Cursor picture"));
+            section(ui, crate::tl!("Cursor picture"));
             ui.label(crate::tl!(
                 "A PNG or SVG picture, drawn at most 64×64 over the slide. Over a clickable object the hand cursor still shows, unless this slide's cursor is Hidden."
             ));
@@ -228,8 +226,7 @@ pub fn show_cursor_window(
             }
 
             if let Some(src) = current_src.clone() {
-                ui.separator();
-                ui.heading(crate::tl!("Hotspot"));
+                section(ui, crate::tl!("Hotspot"));
                 ui.label(crate::tl!(
                     "Click the picture to place the hotspot, or type its position in pixels."
                 ));
@@ -273,8 +270,8 @@ pub fn show_cursor_window(
                 }
             }
 
-            ui.separator();
-            if ui.button(crate::tl!("Close")).clicked() {
+            });
+            if dialog.actions(Actions::close()).is_some() {
                 close = true;
             }
         });

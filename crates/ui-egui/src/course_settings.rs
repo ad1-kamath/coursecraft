@@ -7,8 +7,7 @@
 #[path = "course_settings_output.rs"]
 pub mod output;
 
-use crate::dialog::{Dialog, Form};
-use crate::dialog_panes as panes;
+use crate::dialog::{Actions, Category, Dialog, Form, section};
 use coursecraft_course::{
     Course, NavMode, NextRequirement, PlayerLayout, PlayerOverrideField, SeekbarBehaviour,
     ValueKind,
@@ -241,19 +240,6 @@ pub(crate) fn image_picker(
         });
     });
     chosen
-}
-
-/// A small secondary note lined up with the form's fields.
-fn hint(ui: &mut egui::Ui, form: &Form, text: &str) {
-    ui.add_space(-ui.spacing().item_spacing.y * 0.5);
-    ui.horizontal_wrapped(|ui| {
-        ui.add_space(form.label_width() + Form::LABEL_GAP);
-        ui.label(
-            egui::RichText::new(text)
-                .color(coursecraft_render::palette(ui.ctx()).text_secondary)
-                .size(coursecraft_render::SIZE_SMALL),
-        );
-    });
 }
 
 /// The player layouts the Player layout tab offers, in order.
@@ -761,22 +747,17 @@ fn show_course_id_language_rows(
         }
     });
     // The note, or the error that replaces it, lines up with the fields.
-    ui.add_space(-panes::ROW_GAP * 0.5);
-    ui.horizontal_wrapped(|ui| {
-        ui.add_space(form.label_width() + Form::LABEL_GAP);
-        let p = coursecraft_render::palette(ui.ctx());
-        if language_valid {
-            ui.label(
-                egui::RichText::new(crate::tl!(
-                    "Used by screen readers. For example en, fr or pt-BR."
-                ))
-                .color(p.text_secondary)
-                .size(coursecraft_render::SIZE_SMALL),
-            );
-        } else {
+    if language_valid {
+        form.help(
+            ui,
+            crate::tl!("Used by screen readers. For example en, fr or pt-BR."),
+        );
+    } else {
+        form.row(ui, "", |ui, _| {
+            let p = coursecraft_render::palette(ui.ctx());
             ui.colored_label(p.danger, crate::tl!("Use a tag such as en, fr or pt-BR."));
-        }
-    });
+        });
+    }
 }
 
 /// The cover image and background audio rows.
@@ -796,13 +777,12 @@ fn show_cover_and_media_rows(
     ) {
         outcome.cover_choice = Some(choice);
     }
-    hint(
+    form.help(
         ui,
-        form,
         crate::tl!("Shown behind the Play button before the published course starts."),
     );
 
-    panes::group(ui, crate::tl!("Background audio"));
+    section(ui, crate::tl!("Background audio"));
     if let Some(src) = editor.ui.course_settings.background_audio_src.clone() {
         ui.horizontal_wrapped(|ui| {
             ui.label(src);
@@ -861,7 +841,7 @@ fn show_cover_and_media_rows(
         if crate::quiet_primary_button(ui, crate::tl!("Choose…")).clicked() {
             outcome.pick_background_audio = true;
         }
-        panes::help(ui, crate::tl!("Plays under every slide."));
+        crate::dialog::help(ui, crate::tl!("Plays under every slide."));
     }
 }
 
@@ -890,7 +870,7 @@ fn show_quiz_tab(editor: &mut crate::Editor, ui: &mut egui::Ui) {
             serde_json::json!({ "passing_percent": percent }),
         );
     }
-    panes::group(ui, crate::tl!("Reporting to an LMS"));
+    section(ui, crate::tl!("Reporting to an LMS"));
     ui.label(crate::tl!(
         "When the course counts as complete is set where you publish it."
     ));
@@ -1073,56 +1053,36 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
     Dialog::new(crate::tl!("Course Info"))
         .id(egui::Id::unique(("coursecraft_dialog", "Course settings")))
         .open(&mut open)
-        .resizable(true)
-        .default_size(panes::window_size(ctx, 820.0, 520.0))
+        .width(crate::dialog::DIALOG_LARGE)
+        .height(crate::dialog::DIALOG_LARGE_HEIGHT)
         .show_with_footer(ctx, |dialog| {
-            let height = panes::panes_height(dialog);
-            dialog.body_unscrolled(|ui| {
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = coursecraft_render::SPACE_MD;
-                    panes::categories(ui, height, |ui| {
-                        for tab in CourseSettingsTab::ALL {
-                            let selected = editor.ui.course_settings.tab == tab;
-                            if panes::category(ui, tab.icon(), tab.label(), selected, true)
-                                .clicked()
-                                && !selected
-                            {
-                                // The fields left behind are not drawn again to commit
-                                // themselves.
-                                editor.flush_panel_edits();
-                                editor.ui.course_settings.tab = tab;
-                            }
+            let categories =
+                CourseSettingsTab::ALL.map(|tab| Category::new(tab, tab.icon(), tab.label()));
+            let mut tab = editor.ui.course_settings.tab;
+            dialog.categories(&mut tab, &categories, |dialog, tab| {
+                if editor.ui.course_settings.tab != tab {
+                    // The fields left behind are not drawn again to commit themselves.
+                    editor.flush_panel_edits();
+                    editor.ui.course_settings.tab = tab;
+                }
+                dialog.body(|ui| {
+                    // One label column for every category, so the fields never move.
+                    let form = course_settings_form(ui);
+                    match tab {
+                        CourseSettingsTab::General => {
+                            show_general_tab(editor, ui, &form, &mut outcome);
                         }
-                    });
-                    let tab = editor.ui.course_settings.tab;
-                    let width = ui.available_width();
-                    panes::rows(ui, tab.label(), width, height, |ui| {
-                        // One label column for every category, so the fields never move.
-                        let form = course_settings_form(ui);
-                        match tab {
-                            CourseSettingsTab::General => {
-                                show_general_tab(editor, ui, &form, &mut outcome);
-                            }
-                            CourseSettingsTab::Media => {
-                                show_cover_and_media_rows(editor, ui, &form, &mut outcome);
-                            }
-                            CourseSettingsTab::Output => {
-                                outcome.new_output =
-                                    output::output_quality_section(ui, &form, editor);
-                            }
-                            CourseSettingsTab::Quiz => show_quiz_tab(editor, ui),
+                        CourseSettingsTab::Media => {
+                            show_cover_and_media_rows(editor, ui, &form, &mut outcome);
                         }
-                    });
-                });
-            });
-            dialog.footer(|ui| {
-                ui.add_space(coursecraft_render::SPACE_SM);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                    if crate::primary_button(ui, crate::tl!("Close")).clicked() {
-                        close = true;
+                        CourseSettingsTab::Output => {
+                            outcome.new_output = output::output_quality_section(ui, &form, editor);
+                        }
+                        CourseSettingsTab::Quiz => show_quiz_tab(editor, ui),
                     }
                 });
             });
+            close = dialog.actions(Actions::close()).is_some();
         });
 
     apply_course_settings_outcome(editor, outcome);

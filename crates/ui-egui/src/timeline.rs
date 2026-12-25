@@ -1,7 +1,7 @@
 //! Timeline bottom panel: time ruler, object timing bars, move/resize dragging, and owner duration.
 
 use crate::Editor;
-use crate::dialog::Dialog;
+use crate::dialog::{Action, Actions, Dialog, Form};
 use coursecraft_course::{Course, Cue, ObjectKind, Timing};
 use egui::{
     Align2, Color32, CornerRadius, CursorIcon, FontId, Id, Key, Rect, RichText, Sense, Stroke,
@@ -4752,6 +4752,22 @@ fn show_object_rename_editor(
     }
 }
 
+/// The name row of the two cue rename dialogs. True when Enter was pressed in the field.
+fn cue_name_field(ui: &mut Ui, text: &mut String, error: &Option<String>, salt: &str) -> bool {
+    let form = Form::new(ui, &[tl!("Cue name")]);
+    let response = form.row(ui, tl!("Cue name"), |ui, width| {
+        ui.add(
+            TextEdit::singleline(text)
+                .id_salt(salt)
+                .desired_width(width),
+        )
+    });
+    if let Some(error) = error {
+        ui.colored_label(coursecraft_render::palette(ui.ctx()).danger, error);
+    }
+    (response.has_focus() || response.lost_focus()) && ui.input(|i| i.key_pressed(egui::Key::Enter))
+}
+
 /// Rename window opened by double-clicking a cue marker.
 fn show_cue_rename_window(
     editor: &mut Editor,
@@ -4765,33 +4781,22 @@ fn show_cue_rename_window(
     let mut commit = false;
     let mut cancel = false;
     Dialog::new("Rename cue")
-        .width(320.0)
+        .width(crate::dialog::DIALOG_SMALL)
         .open(&mut open)
         .show_with_footer(ui.ctx(), |dialog| {
             dialog.body(|ui| {
-                ui.label("Cue name");
-                let response = ui.add(
-                    TextEdit::singleline(&mut rename.text).id_salt("timeline_cue_rename_text"),
-                );
-                if (response.has_focus() || response.lost_focus())
-                    && ui.input(|i| i.key_pressed(egui::Key::Enter))
-                {
-                    commit = true;
-                }
-                if let Some(error) = &rename.error {
-                    ui.colored_label(coursecraft_render::palette(ui.ctx()).danger, error.clone());
-                }
+                commit = cue_name_field(
+                    ui,
+                    &mut rename.text,
+                    &rename.error,
+                    "timeline_cue_rename_text",
+                )
             });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    if ui.button("Cancel").clicked() {
-                        cancel = true;
-                    }
-                    if ui.button("Rename").clicked() {
-                        commit = true;
-                    }
-                });
-            });
+            match dialog.actions(Actions::cancel_and(tl!("Rename"))) {
+                Some(Action::Primary) => commit = true,
+                Some(_) => cancel = true,
+                None => {}
+            }
         });
     if !open {
         cancel = true;
@@ -4829,34 +4834,22 @@ fn show_slide_cue_rename_window(
     let mut commit = false;
     let mut cancel = false;
     Dialog::new("Rename timeline cue")
-        .width(320.0)
+        .width(crate::dialog::DIALOG_SMALL)
         .open(&mut open)
         .show_with_footer(ui.ctx(), |dialog| {
             dialog.body(|ui| {
-                ui.label("Cue name");
-                let response = ui.add(
-                    TextEdit::singleline(&mut rename.text)
-                        .id_salt("timeline_slide_cue_rename_text"),
-                );
-                if (response.has_focus() || response.lost_focus())
-                    && ui.input(|i| i.key_pressed(egui::Key::Enter))
-                {
-                    commit = true;
-                }
-                if let Some(error) = &rename.error {
-                    ui.colored_label(coursecraft_render::palette(ui.ctx()).danger, error.clone());
-                }
+                commit = cue_name_field(
+                    ui,
+                    &mut rename.text,
+                    &rename.error,
+                    "timeline_slide_cue_rename_text",
+                )
             });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    if ui.button("Cancel").clicked() {
-                        cancel = true;
-                    }
-                    if ui.button("Rename").clicked() {
-                        commit = true;
-                    }
-                });
-            });
+            match dialog.actions(Actions::cancel_and(tl!("Rename"))) {
+                Some(Action::Primary) => commit = true,
+                Some(_) => cancel = true,
+                None => {}
+            }
         });
     if !open {
         cancel = true;
@@ -4930,9 +4923,6 @@ pub(crate) fn show_cue_delete_confirm_window(editor: &mut Editor, ctx: &egui::Co
         editor.ui.timeline.pending_delete_cue = None;
         return;
     }
-    let mut open = true;
-    let mut confirm = false;
-    let mut cancel = false;
     let count_str = pending.trigger_count.to_string();
     let message = if pending.trigger_count == 1 {
         crate::i18n::translate_with(
@@ -4945,24 +4935,16 @@ pub(crate) fn show_cue_delete_confirm_window(editor: &mut Editor, ctx: &egui::Co
             &[("count", &count_str), ("name", &pending.cue_name)],
         )
     };
-    Dialog::new(tl!("Delete cue?"))
-        .width(360.0)
-        .open(&mut open)
-        .show_with_footer(ctx, |dialog| {
-            dialog.body(|ui| {
-                ui.label(message);
-            });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    if ui.button(tl!("Cancel")).clicked() {
-                        cancel = true;
-                    }
-                    if ui.button(tl!("Delete")).clicked() {
-                        confirm = true;
-                    }
-                });
-            });
-        });
+    let answer = crate::dialog::confirm(
+        ctx,
+        egui::Id::unique(("coursecraft_dialog", "Delete cue?")),
+        tl!("Delete cue?"),
+        &message,
+        Actions::new()
+            .cancel(tl!("Cancel"))
+            .danger(tl!("Delete cue")),
+    );
+    let confirm = answer == Some(Action::Primary);
     if confirm {
         if let Some(oid) = &pending.object {
             editor.run(
@@ -4986,7 +4968,7 @@ pub(crate) fn show_cue_delete_confirm_window(editor: &mut Editor, ctx: &egui::Co
             editor.ui.timeline.slide_cue_selected = None;
         }
         editor.ui.timeline.pending_delete_cue = None;
-    } else if cancel || !open {
+    } else if answer.is_some() {
         editor.ui.timeline.pending_delete_cue = None;
     }
 }

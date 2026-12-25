@@ -54,24 +54,33 @@ fn embedded_catalogs_have_no_malformed_rows() {
 
 #[test]
 fn preferences_window_draws_every_string_through_tl() {
+    use crate::preferences::PrefsTab;
     let mut h = harness();
     h.editor.set_language("pseudo");
     h.editor.open_preferences();
-    h.idle_frame();
-    for text in [
-        "Preferences",
-        "Autosave every",
-        "Writing",
-        "Check spelling as you type",
-        "Appearance",
-        "Language",
-        "Default slide size for new courses",
+    for (tab, texts) in [
+        (
+            PrefsTab::General,
+            &["Preferences", "New courses", "Your name", "Slide size"][..],
+        ),
+        (PrefsTab::Appearance, &["Appearance", "Theme"]),
+        (
+            PrefsTab::Editing,
+            &["Writing", "Check spelling as you type"],
+        ),
+        (PrefsTab::Saving, &["Autosave every", "Versions to keep"]),
+        (PrefsTab::Performance, &["Performance"]),
+        (PrefsTab::Language, &["Language"]),
     ] {
-        assert!(
-            h.find_text(&format!("⟦{text}⟧")).is_some(),
-            "{text:?} is not drawn through tl!"
-        );
-        assert!(h.find_text(text).is_none(), "{text:?} is drawn without tl!");
+        h.editor.ui.prefs.tab = tab;
+        h.idle_frame();
+        for text in texts {
+            assert!(
+                h.find_text(&format!("⟦{text}⟧")).is_some(),
+                "{text:?} is not drawn through tl!"
+            );
+            assert!(h.find_text(text).is_none(), "{text:?} is drawn without tl!");
+        }
     }
 }
 
@@ -79,6 +88,7 @@ fn preferences_window_draws_every_string_through_tl() {
 fn choosing_a_language_saves_it_and_applies_without_restart() {
     let mut h = harness();
     h.editor.open_preferences();
+    h.editor.ui.prefs.tab = crate::preferences::PrefsTab::Language;
     h.idle_frame();
     h.idle_frame();
     let combo = h

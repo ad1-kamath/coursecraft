@@ -241,6 +241,25 @@ pub const WINDOWS: &[WindowSpec] = &[
         e.ui.theme_dialog.category = crate::theme_dialog::ThemeCategory::Palette;
     }),
     window!("icons", "Icons", crate::icon_ui::open_picker),
+    window!("symbols", "Symbol", crate::insert_text::open_symbol_picker),
+    window!("bullets", "Bullets and Numbering", |e| {
+        // The dialog edits the selected text: take the first text object of the slide.
+        if e.selection.object.is_none() {
+            let text = e
+                .session
+                .course
+                .slide(&e.selection.slide)
+                .and_then(|slide| {
+                    slide
+                        .objects
+                        .iter()
+                        .find(|o| matches!(o.kind, coursecraft_course::ObjectKind::Text { .. }))
+                })
+                .map(|o| o.id.clone());
+            e.selection.object = text;
+        }
+        crate::bullets_dialog::open(e);
+    }),
     window!("text-styles", "Text styles", |e| {
         e.ui.open_text_styles_window = true;
     }),
@@ -282,6 +301,14 @@ pub const WINDOWS: &[WindowSpec] = &[
         e.show_version_history(Vec::new());
     }),
     window!("preferences", "Preferences", |e| e.open_preferences()),
+    window!("preferences-saving", "Preferences", |e| {
+        e.open_preferences();
+        e.ui.prefs.tab = crate::preferences::PrefsTab::Saving;
+    }),
+    window!("preferences-speed", "Preferences", |e| {
+        e.open_preferences();
+        e.ui.prefs.tab = crate::preferences::PrefsTab::Performance;
+    }),
     window!("publish", "Publish course", |e| {
         e.file_ops_available = true;
         e.open_publish_dialog();

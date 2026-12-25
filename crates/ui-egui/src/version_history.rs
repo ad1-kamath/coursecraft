@@ -2,7 +2,7 @@
 //! opened as a copy or deleted. The app owns the files; this window only shows
 //! the rows it is given and asks for an action through an [`EditorRequest`].
 
-use crate::dialog::Dialog;
+use crate::dialog::{Action, Actions, Dialog};
 use egui::{Button, Grid};
 
 use crate::{Editor, EditorRequest};
@@ -76,8 +76,9 @@ pub fn show_version_history_window(
     Dialog::new("Version history")
         .open(&mut open)
         .close_on_escape(!has_confirm)
+        .fills()
         .resizable(true)
-        .default_size(egui::vec2(540.0, 380.0))
+        .default_size(egui::vec2(crate::dialog::DIALOG_MEDIUM, 420.0))
         .show_with_footer(ctx, |dialog| {
             dialog.body(|ui| {
                 if editor.ui.versions.folder_project {
@@ -139,15 +140,7 @@ pub fn show_version_history_window(
                         }
                     });
             });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if crate::primary_button(ui, crate::tl!("Close")).clicked() {
-                            close = true;
-                        }
-                    });
-                });
-            });
+            close = dialog.actions(Actions::close()).is_some();
         });
     if !open || close {
         editor.ui.versions.open = false;
@@ -166,32 +159,27 @@ fn show_delete_confirm(
     let Some(row) = editor.ui.versions.confirm_delete.clone() else {
         return;
     };
-    let mut open = true;
-    let mut confirmed = false;
-    let mut cancel = false;
-    Dialog::new(crate::tl!("Delete version"))
-        .id(egui::Id::unique("version_history_delete_confirm"))
-        .open(&mut open)
-        .width(340.0)
-        .show(ctx, |ui| {
-            ui.label(crate::tl!(
-                "Delete this version? It is removed from the version history and cannot be restored."
-            ));
-            ui.label(design::caption(&row.when));
-            ui.add_space(design::SPACE_MD);
-            ui.horizontal(|ui| {
-                if crate::destructive_action_button(ui, crate::tl!("Delete")).clicked() {
-                    confirmed = true;
-                }
-                if ui.button(crate::tl!("Cancel")).clicked() {
-                    cancel = true;
-                }
-            });
-        });
+    let message = format!(
+        "{}\n\n{}",
+        crate::tl!(
+            "Delete this version? It is removed from the version history and cannot be restored."
+        ),
+        row.when
+    );
+    let answer = crate::dialog::confirm(
+        ctx,
+        egui::Id::unique("version_history_delete_confirm"),
+        crate::tl!("Delete version"),
+        &message,
+        Actions::new()
+            .cancel(crate::tl!("Cancel"))
+            .danger(crate::tl!("Delete version")),
+    );
+    let confirmed = answer == Some(Action::Primary);
     if confirmed {
         requests.push(EditorRequest::DeleteVersion { id: row.id });
     }
-    if confirmed || cancel || !open {
+    if answer.is_some() {
         editor.ui.versions.confirm_delete = None;
     }
 }

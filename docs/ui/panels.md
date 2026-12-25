@@ -235,7 +235,7 @@ with its folded edges. The map's own arrangement is never saved; the saved layou
 also when CourseCraft closes on the map. With docking off, the fixed slide list and bottom area
 hide in the same way.
 
-**Docking off** (Preferences › Interface, a legacy mode): the fixed right inspector draws
+**Docking off** (Preferences › Appearance, a legacy mode): the fixed right inspector draws
 Properties. Triggers, Variables and Question stay tabs of the fixed bottom area in this mode only
 (`Panel::bottom_tab()` returns them only with docking off), so asking for one expands a collapsed
 bottom area. The floating settings windows are gone

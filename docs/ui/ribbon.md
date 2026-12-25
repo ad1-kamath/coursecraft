@@ -83,7 +83,7 @@ Project commands (below the start actions once a course is open):
 | Export ▸ Video (MP4)…, Word for review…, PDF for review… | `ui:export.*` | ✅ | File › Export |
 | Course Info… | `course.info` | 🟡 | the Course Info window (`course_settings.rs`): General, Cover and sound, Output quality, Quiz |
 | Version History… | `ui:versionHistory` | ✅ | `version_history.rs` |
-| Preferences… | `ui:preferences` | ✅ | File › Preferences…; Interface section: Ribbon, Docked Panels, Text size unit (Points by default, or Pixels); Graphics section (desktop): renderer Automatic, DirectX 12, Vulkan, Metal or OpenGL, used from the next start; Transcription section (desktop): offline model manager and the "Use CPU for speech models" checkbox |
+| Preferences… | `ui:preferences` | ✅ | File › Preferences…, a dialog with side categories (shell-panels-dialogs.md › Dialogs); Appearance: theme, Ribbon, Docked panels; Editing: Text size unit (Points by default, or Pixels); Speed and graphics (desktop): renderer Automatic, DirectX 12, Vulkan, Metal or OpenGL, used from the next start; Transcription (desktop): offline model manager and the "Use CPU for speech models" checkbox |
 | Close | `ui:file.close` | ✅ | `EditorRequest::Close` (also Ctrl+W, desktop only): asks to save, then shows the start page with no course; disabled with no course open and in the browser |
 | Save Slide as Template | `template.save` | ✅ | Project › Save as Template |
 | Fonts ▸ Add Font…, Manage Fonts… | `ui:fonts.*` | ✅ | File › Add font…, Manage fonts… |
@@ -96,7 +96,7 @@ Shown when the Course Map view tab is active.
 
 > **In the code (M38 steps 1–2):** every main tab (Home in both variants, Insert, Slides, Design,
 > Transitions, Animations, View, Help) is drawn from
-> `crates/ui-egui/src/ribbon/spec.rs`; the ribbon is on by default (Preferences › Interface) and
+> `crates/ui-egui/src/ribbon/spec.rs`; the ribbon is on by default (Preferences › Appearance) and
 > replaces the flat toolbar, with Save, Undo and Redo in a quick access toolbar left of the tab
 > strip. The Status column is the feature's status. Controls whose feature isn't built are not
 > drawn. All group captions sit on one line. **Shape Fill, Shape Outline, Button Fill and Button
@@ -127,7 +127,7 @@ Shown when the Course Map view tab is active.
 | | Reset | S | `slide.reset_to_master` | ✅ | also **Reset slide** in the navigator slide menu; disabled with "This slide has no master" when the slide has none. Restores removed placeholders. Clears the slide's background override and hidden-master-graphics flag and restores the frame and formatting of base objects sharing a master object's id (their content stays); filled master placeholders match by id too, including a content placeholder filled with a picture. The Design tab has no layout group, so nothing to wire there |
 | | Duplicate | S | `slide.duplicate` | ✅ | |
 | | Record Screen | LS | — | 🚫 | Not planned (patent watch list: Assima) |
-| Player | Player | L | `ui:player.properties` | ✅ | opens the Player window (`player_window.rs`): categories (Features, Menu, Resources, Glossary, Colours, Captions, Text labels) on the left, their rows in the middle, and on the right the learner's own player drawn by the shared renderer around the current slide (`player_preview.rs`), with Slide, Menu, Transcript, Resources, Glossary, Captions and Start screen views. Edits run on a draft; **OK** applies them as one undo step, **Cancel** drops them. **Save Player…** and **Import Player…** work on the draft (`course.set_player`, `course.set_theme`, `course.set_strings`, `slide.update {hide_from_menu}`, `resource.*`, `glossary.*`, `course.export_player`, `course.import_player`) |
+| Player | Player | L | `ui:player.properties` | ✅ | opens the Player window (`player_window.rs`): categories (Features, Menu, Resources, Glossary, Colours, Captions, Text labels) on the left, their rows in the middle, and on the right the learner's own player drawn by the shared renderer around the current slide (`player_preview.rs`), with Slide, Menu, Transcript, Resources, Glossary, Captions and Start screen views. Edits run on a draft; **Apply** applies them as one undo step, **Cancel** drops them. **Save Player…** and **Import Player…** work on the draft (`course.set_player`, `course.set_theme`, `course.set_strings`, `slide.update {hide_from_menu}`, `resource.*`, `glossary.*`, `course.export_player`, `course.import_player`) |
 
 **In the tab strip**, at the right end:
 
@@ -167,7 +167,7 @@ Shown when the Course Map view tab is active.
 | | Duplicate | S | `slide.duplicate` | ✅ | |
 | Font ↘ (first row: family, size, Grow, Shrink, Clear Formatting; second: Bold, Italic, Underline, Strikethrough, Shadow, Character Spacing, Change Case; third: Font Colour, Highlight, Text Fill, Spelling) | Text Styles | LS | `text_style.apply`, `text_style.create` | ✅ | ▾ the built-in styles (Normal Text, Heading 1–4) then the course styles (hovering previews on selected text objects), New Style from Selection, Manage Styles… (built-ins can be reset, not renamed or deleted) |
 | | Font family | C | `text.style_range` `{font, weight?, bold?}` | ✅ | ▾ shared picker with search, course, recent and installed fonts, and Add font…. Closed box displays `Family Weight` for non-Regular weights (plain `Family` for Regular), truncating with `…` and showing the full name on hover. Families with weights beyond Regular and Bold expand to show those faces. Search matches face names even when the family is collapsed. A weight pick applies the family and weight together in one undo step. Picking an installed font copies its faces into the course and makes room by removing unused installed families (GitHub #35, #51, #59) |
-| | Font size | C | `text.style_range` `{size}` | ✅ | type any size from 1 to 400 px in the box (decimals allowed; Enter, Tab or a click elsewhere applies it to every selected text in one undo step, Escape leaves it), or ▾ 8–96 in the Preferences › Interface text size unit (points by default, or px; the course stores px, 1 pt = 4/3 px) |
+| | Font size | C | `text.style_range` `{size}` | ✅ | type any size from 1 to 400 px in the box (decimals allowed; Enter, Tab or a click elsewhere applies it to every selected text in one undo step, Escape leaves it), or ▾ 8–96 in the Preferences › Editing text size unit (points by default, or px; the course stores px, 1 pt = 4/3 px) |
 | | Grow Font / Shrink Font | S | `text.style_range` `{size}` | ✅ | next size in the list (points or px, as the unit) |
 | | Clear Formatting | S | `text.clear_formatting` | ✅ | keeps links; nothing at a bare caret |
 | | Bold / Italic / Underline | T | `text.style_range` | ✅ | |
@@ -213,11 +213,11 @@ the canvas says beside the pointer what a click and a drag do, as the status bar
 | | Caption *(in Special Text)* | LS | `object.add` `{shape: callout}` | ✅ | opens the shape gallery filtered to Callouts (`shape_gallery.rs`) |
 | | Slide Number *(in Special Text)* | LS | `ui:insertSlideNumber` | ✅ | ▾ Slide Number, Slide Number of Total; `%Course.SlideNumber%` at the caret or in a new text box |
 | | Reference *(in Special Text)* | S | `ui:insertReference` | ✅ | Reference window: the course's variables, then the built-ins under their group headings (descriptions as tooltips), inserted as `%Name%`; in Master View the built-ins only |
-| | Symbol *(in Special Text)* | S | `ui:insertSymbol` | ✅ | Symbol window (`insert_text.rs`; bullet mode adds the symbol-font tabs; 60 symbols across Common, Arrows, Shapes and check marks, Maths); the set is limited to the bundled fonts' glyphs |
+| | Symbol *(in Special Text)* | S | `ui:insertSymbol` | ✅ | Symbol window (`insert_text.rs`; bullet mode adds the symbol-font tabs; 60 symbols across Common, Arrows, Shapes and ticks, Maths); the set is limited to the bundled fonts' glyphs |
 | | Hyperlink *(in Special Text)* | S | `text.set_link` | ✅ | Hyperlink window (`ribbon/text_link.rs`): a web address or a slide, for the selected characters or the whole selected text; Remove Link; one undo step |
 | Media | Picture | LS | `object.add` `{image}` | ✅ | `Ctrl+J` / `Cmd+J` opens the picture picker; ▾ Picture from File… ✅ (PNG, JPEG, WebP, GIF, SVG; EMF and WMF converted to SVG, `coursecraft_media::metafile`; placed on the slide at once, selected and centred, or where you drop the file on the window, GitHub #39), Media Library… ✅ (`media_library.rs`), Screenshot ⛔ |
 | | Shape | LS | `object.add` `{shape}` | ✅ | `shape_gallery.rs` |
-| | Icons | S | `ui:insert.icon`, then `icon.insert` | ✅ | Icons window (`icon_ui.rs`): Material Design icons by Google (Apache-2.0), search by name, category chips, Filled / Outlined / Round / Sharp; a pick inserts a 96×96 vector icon at the slide centre in the theme text colour, selected, and opens Icon Tools › Format |
+| | Icons | S | `ui:insert.icon`, then `icon.insert` | ✅ | Icons window (`icon_ui.rs`): Material Design icons by Google (Apache-2.0), search by name, categories at the side, Filled / Outlined / Round / Sharp; a pick inserts a 96×96 vector icon at the slide centre in the theme text colour, selected, and opens Icon Tools › Format |
 | | Audio | LS | `object.add` `{audio}` | 🟡 | ▾ Audio from File… ✅ (placed on the slide at once, centred, or where you drop the file), Media Library… ✅, Record Mic… ✅ (`record_narration.rs`), Text-to-Speech… ✅ (`audio_ai.rs`), AI Audio ▸ ⛔, Background Audio ▸ ⛔ (not in the menu; set it in Course Info, `course.set_background_audio`), Options… ⛔ |
 | | Video | LS | `object.add` `{video}` | ✅ | ▾ Video from File… ✅ (placed on the slide at once, centred, or where you drop the file), From Website (embed) ✅ (`web_insert.rs`), Record Webcam… ✅ (desktop only; disabled on the web), Media Library… ✅ |
 | | Web & Animation | S | menu | ✅ | ▾ Web Object, Animation |
@@ -376,7 +376,7 @@ With the ribbon on, the menu bar is not drawn. File is the File page; the rest:
 | Project › Theme… | Design › Themes |
 | Project › AI Settings…, Suggest Alt Text…, Translate with AI… | AI tab; Translate with AI also File › Translation |
 | Project › Save as Template | File › Save Slide as Template |
-| View | View tab; Ribbon and Docked Panels in Preferences › Interface |
+| View | View tab; Ribbon and Docked Panels in Preferences › Appearance |
 | Help | Help tab; agent and automation controls on the AI tab |
 
 CourseCraft's old **Project** menu items (Course settings, Variables, Glossary, Resources, Audit,

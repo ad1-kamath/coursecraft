@@ -55,7 +55,7 @@ pub const RIBBON_H: f32 = STRIP_H + CONTROLS_H + CAPTION_H + 8.0;
 /// What the ribbon shows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RibbonState {
-    /// Drawn instead of the flat toolbar (Preferences › Interface › Ribbon).
+    /// Drawn instead of the flat toolbar (Preferences › Appearance › Ribbon).
     pub visible: bool,
     /// The open tab's id.
     pub tab: &'static str,

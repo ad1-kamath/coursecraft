@@ -60,7 +60,7 @@ Files and saving (new in M18)
 
 - [ ] File > New, add a slide, Save As to the Desktop, quit, reopen from File > Open Recent. Pass: the same course opens.
 - [ ] Save twice, then File > Version History. Pass: one version listed with a date, size and slide count. Click Open as Copy. Pass: a new unsaved course titled "... (restored ...)"; the original file on the Desktop is unchanged.
-- [ ] Preferences > Versions to keep: set 2, save four more times. Pass: only 2 versions remain. Set 0 and save: no new version. Set 100 and drag past it: it stops at 100.
+- [ ] Preferences > Saving and versions > Versions to keep: set 2, save four more times. Pass: only 2 versions remain. Set 0 and save: no new version. Set 100 and drag past it: it stops at 100.
 - [ ] Open the project file in a text editor, delete half of it, save, and open it in CourseCraft. Pass: a plain message ("can't be opened ... damaged"), the file is not changed, and "Open Latest Version" opens the newest version as a copy.
 - [ ] Open a project, then (in Finder) replace its file with another copy of the same project that has a different edit, then press Save. Pass: "This file changed since you opened it" with Overwrite, Save a Copy and Cancel; each button does what it says.
 - [ ] Autosave: edit, wait for the autosave interval, quit with the app killed (Force Quit). Reopen the file. Pass: the restore prompt appears and restores your edit.
@@ -73,7 +73,7 @@ Native dialogs and menus (M3, M7)
 
 Look and feel (M5)
 
-- [ ] Switch Preferences > Appearance between System, Light and Dark. Pass: the whole app, including the player preview, changes with no unreadable text.
+- [ ] Switch Preferences > Appearance > Theme between System, Light and Dark. Pass: the whole app, including the player preview, changes with no unreadable text.
 - [ ] Press `?` for the shortcut sheet and walk the first-run coach marks on a fresh prefs folder. Pass: they read right and can be dismissed.
 
 Authoring (M8, M11, M12, M13, M16)

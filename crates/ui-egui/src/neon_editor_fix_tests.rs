@@ -458,7 +458,7 @@ fn n103_theme_dialog_drops_drafts_and_translates_labels() {
     h.editor.ui.show_theme_window = true;
     h.idle_frame();
     h.idle_frame();
-    for text in ["Theme colours", "Accents", "Reset to defaults", "Close"] {
+    for text in ["Theme colours", "Accents", "Reset to defaults…", "Close"] {
         assert!(
             h.find_text(&format!("⟦{text}⟧")).is_some(),
             "{text:?} is not drawn through tl! in the Theme dialog"

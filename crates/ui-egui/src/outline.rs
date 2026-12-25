@@ -6,7 +6,7 @@
 //! command. It needs no file dialog or network, so it behaves the same on the
 //! web and on the desktop.
 
-use crate::dialog::Dialog;
+use crate::dialog::{Action, Actions, Dialog};
 use coursecraft_course::{CourseOutline, OutlineProblem, outline_from_markdown};
 use coursecraft_render::{SIZE_BODY, SIZE_SMALL, palette};
 use egui::{Id, Key, Modifiers, RichText, ScrollArea, TextEdit};
@@ -132,9 +132,8 @@ pub fn show_outline_dialog(editor: &mut Editor, ctx: &egui::Context) {
 
     Dialog::new("Slides from outline")
         .id(Id::unique(("slides_from_outline_dialog", 0_u64)))
-        .width(580.0)
+        .width(crate::dialog::DIALOG_MEDIUM)
         .open(&mut open)
-        .resizable(true)
         .show_with_footer(ctx, |dialog| {
             let p = palette(ctx);
             let mut can = false;
@@ -161,7 +160,7 @@ pub fn show_outline_dialog(editor: &mut Editor, ctx: &egui::Context) {
                 }
                 ui.add_space(6.0);
 
-                let field_height = (max_height - 340.0).clamp(100.0, 420.0);
+                let field_height = (max_height - 380.0).clamp(100.0, 420.0);
                 let response = ScrollArea::vertical()
                     .id_salt("outline_source_scroll")
                     .max_height(field_height)
@@ -215,23 +214,15 @@ pub fn show_outline_dialog(editor: &mut Editor, ctx: &egui::Context) {
                     }
                 }
             });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    if crate::primary_button_enabled(
-                        ui,
-                        crate::tl!("Add slides"),
-                        can,
-                        disabled_reason,
-                    )
-                    .clicked()
-                    {
-                        add_clicked = true;
-                    }
-                    if ui.button("Cancel").clicked() {
-                        cancel_clicked = true;
-                    }
-                });
-            });
+            match dialog.actions(Actions::new().cancel(crate::tl!("Cancel")).primary_enabled(
+                crate::tl!("Add slides"),
+                can,
+                disabled_reason,
+            )) {
+                Some(Action::Primary) => add_clicked = true,
+                Some(_) => cancel_clicked = true,
+                None => {}
+            }
         });
 
     if add_clicked {

@@ -20,15 +20,15 @@ Top to bottom:
 |---|---|---|---|
 | QAT: Save, Undo, Redo, Customize ▾ | Save, Undo, Redo, Undo History, pinned ribbon buttons, and Customize ▾ left of the ribbon tab strip (`ribbon/mod.rs`): right-click ribbon buttons to Add/Remove, right-click QAT buttons to Remove, Customize ▾ menu with Reset, persisted in prefs | ✅ | |
 | Title `name* - App` | window title | 🟡 | add the `*` |
-| Menu bar | drawn only when Preferences › Interface › Ribbon is off; with the ribbon, File is the File page and every other item has a ribbon home (ribbon.md › Where the menu bar went) | — | delete the code with the flat toolbar (step 4) |
-| Flat toolbar | `toolbar.rs`, drawn only when Preferences › Interface › Ribbon is off | — | its buttons are on Home, Insert, Slides and View; its Object, Animations, Slide and Course toggles pick the tab of the Properties panel (which draws its own tab row whenever the ribbon is on or docking is on); delete the code with the menu bar (step 4) |
+| Menu bar | drawn only when Preferences › Appearance › Ribbon is off; with the ribbon, File is the File page and every other item has a ribbon home (ribbon.md › Where the menu bar went) | — | delete the code with the flat toolbar (step 4) |
+| Flat toolbar | `toolbar.rs`, drawn only when Preferences › Appearance › Ribbon is off | — | its buttons are on Home, Insert, Slides and View; its Object, Animations, Slide and Course toggles pick the tab of the Properties panel (which draws its own tab row whenever the ribbon is on or docking is on); delete the code with the menu bar (step 4) |
 | Collapse ribbon (Ctrl+F1, double-click a tab) | double-click the open tab, Ctrl+F1 (not while a dialog or text field has focus); a click opens a tab and never collapses | ✅ | |
 | File page = start screen (left action column, Recent with thumbnails, news) | `file_page.rs` from the File tab and on launch (accent column with 2 px active indicator bar and pressed/selected-hover states, Start with the welcome screen's content, Recent with first-slide thumbnails, Import, Export, Translation, Fonts) | 🟡 | news |
 | Tooltips: name, shortcut, one sentence | `ribbon/mod.rs`, `ribbon/help.rs`: every visible ribbon control, split menu item, gallery and group `↘` launcher shows name, shortcut (shortcuts table and engine registry) and one sentence | ✅ | |
 | View tabs row with open slides | `doc_tabs.rs`: Course Map tab, pinned slide tabs, and one italic preview tab (pinned on double-click or edit; × closes; closing the shown one shows its neighbour, the last one the map; horizontal scroll with ‹ › buttons on overflow) | ✅ | breadcrumb tabs for sub-editors |
 | Device toggles in view row | — | ⛔ | they set the preview device |
 | Panels undock / float / dock back | docked by default (`dock.rs`); View › Panels closes and reopens; saved in prefs; Timeline, States, Triggers, Variables, Question and Notes are dock panels of their own, and Slide Layers sits beside them; undocked floating panels (`panels.rs`; with docking off, Grid and Guides and AI) enforce a 240×160 px minimum size, can be dragged out of the app window into their own OS window (desktop; off on Wayland, which reports no window positions), and keys typed there reach the editor's shortcuts. The layout is plain splits with craft-ui's side-edge zones (no dock columns): dropping a panel on the thin band along the window's bottom or top edge gives it a row across the whole width (the Timeline under Slides, canvas and Properties), on the left or right edge a full-height column; layouts saved with dock columns are converted on load | ✅ | — |
-| Check Course window | `status.rs`: validation issues (with Logic Guard one-click fixes) and accessibility findings, each a button to its place; notes draw in secondary text, never block publishing, and any issue or finding with objects (such as the once-per-slide off-slide-objects note) lists a compact **Jump to this object** button under it that selects the object's slide and layer, selects the object and scrolls the canvas work area straight to it; below them the Course report row (`course_report_ui.rs`): **By slide**, **Copy report** (Markdown), **Save report…** (`.md`) and **Save JSON…**. The report is checked for the Publish dialog's standard and includes the latest Test course run when it belongs to this revision and standard | ✅ | — |
+| Check Course window | `status.rs`: validation issues (with Logic Guard one-click fixes) and accessibility findings, in a dialog with side categories (Problems, Accessibility, Check by hand; the first two with their count), each a button to its place; notes draw in secondary text, never block publishing, and any issue or finding with objects (such as the once-per-slide off-slide-objects note) lists a compact **Jump to this object** button under it that selects the object's slide and layer, selects the object and scrolls the canvas work area straight to it; at the left of the footer the Course report row (`course_report_ui.rs`): **By slide**, **Copy report** (Markdown), **Save report…** (`.md`) and **Save JSON…**. The report is checked for the Publish dialog's standard and includes the latest Test course run when it belongs to this revision and standard | ✅ | — |
 | Status bar: Slide n of m, size, theme | `status.rs`: Slide n of m (or Master view / Feedback layouts / Question bank), slide size pill (opens Slide Size), theme name pill (opens Theme), check chip in words ("No problems", "2 things to check"; it leaves out advice about unfinished work, such as an empty new slide or layer or a course with no Finish button yet, which Check Course and Publish still list; accent fill and border while Check Course is open), 5 s toasts (truncated with … and full hover; clicking an error opens error history), finished export banners with Dismiss `×` | ✅ | |
 | Status bar: view buttons, zoom %, slider, fit | `status.rs`: Fit button, zoom % button (resets to 100%), and zoom slider with − and + buttons for both Slide View and Course Map | ✅ | |
 
@@ -198,8 +198,60 @@ New Slide ▸, New Scene, Apply Layout ▸, Duplicate, Delete, Rename, Move to S
 
 ## Dialogs
 
+Every dialog goes through `Dialog` (`dialog.rs`), and its rows through `dialog_form.rs`. The
+numbers are those of `DESIGN.md`, "The Three Rules of a Busy Screen".
+
+**Frame.** 4 px corners. A 38 px title bar: the title at the left (the dialog moves when it is
+dragged), the close button at the right. The body has a 20 px margin and scrolls on its own, with a
+slim scrollbar in the right margin. The footer is a strip of its own, set apart by a line, and never
+scrolls away. The dialog stays below the ribbon and inside the window. Escape closes it, or first an
+open menu inside it.
+
+**Size.** One of four widths, never another number:
+
+| Constant | Width | For |
+|---|---|---|
+| `DIALOG_SMALL` | 420 | a question, a warning, one or two short fields |
+| `DIALOG_MEDIUM` | 600 | one form or one list |
+| `DIALOG_LARGE` | 820 | side categories, a preview beside the settings, a table |
+| `DIALOG_WIDE` | 1160 | side categories, rows and a preview together |
+
+A dialog with categories has a fixed height (`DIALOG_LARGE_HEIGHT`, 560, or what the window has
+room for), so nothing moves when the category changes.
+
+**Three kinds.**
+
+- *Categories*: from three groups of settings on, or when a list is filtered by kind. Names with an
+  icon in a 188 px column at the left, the content at the right (`DialogUi::categories`). The column
+  is one Tab stop; Up, Down, Home and End move in it. The editor keeps the chosen category while the
+  app runs. A category that cannot be chosen now is disabled, with the reason in its
+  tooltip. A long list of names (the actions of a trigger) has no icons and stands under headings
+  (`Category::plain`, `Category::under`). In a narrow window the column shrinks to 148 px, then to icons with tooltips. No row of
+  tabs inside a dialog.
+- *Form*: one subject. Label column at the left, fields aligned in the next. No side column. A long
+  form in a large dialog stands in two columns (`two_columns`), or has its preview at the right
+  (`body_beside`).
+- *Question*: `dialog::confirm`. The title says what is about to happen, and the button repeats the
+  verb. A question the app must have answered before it goes on (unsaved changes, a file changed on
+  disk) uses `confirm_blocking`: the same frame, with the rest of the window dimmed.
+
+A dialog follows the height of its content. A window that is mostly a list (media library, find)
+is resizable and calls `Dialog::fills`, so the list takes the height the user gives it.
+
+**Buttons** (`Actions`), at the right of the footer in this order: other choices, Cancel, the
+primary action last. Help and secondary commands stand at the far left. The primary button is a verb
+that says what happens ("Delete scene", "Apply order"), never "OK". What destroys something is drawn
+in the danger colour. A window that applies each change at once has one Close button. A button that
+cannot be used stays in place, disabled, and its tooltip gives the reason.
+
+**Rows** (`dialog_form.rs`). `section` is a bold heading with 24 above it. `Form::row` puts the
+label in a column as wide as the longest label and gives the field the rest; rows are 8 apart.
+`Form::help` and `check_help` put the explanation 4 under its field, starting where the field
+starts. `check_row` is a checkbox on a row of its own. No lines between groups.
+
 | Dialog | Opened from | CourseCraft | Status |
 |---|---|---|---|
+| Preferences | File › Preferences… | `preferences.rs` | ✅ categories: General (your name, default slide size of new courses, updates), Appearance (theme, ribbon, docked panels), Editing (spelling while typing, text size unit, preview of choices on hover), Saving and versions (autosave, versions to keep), Speed and graphics (performance mode, renderer), Language, Transcription (desktop). Each change applies at once |
 | Slide Size | Design › Slide Size | `slide_size_dialog.rs` | ✅ Lock aspect ratio, Current Default Size (Use as default for new courses), and Scale existing content (Scale to fit, Fill, Keep) are built; the preview shows layer objects |
 | Preferences › Transcription | Preferences (desktop only) | `preferences.rs`, `transcription.rs` | ✅ model manager: every offline model grouped (Whisper, Parakeet, Cohere, Word-timing helper) with size, licence, CC-BY-4.0 credit where required, model-page link, speed note, Download/Resume/Cancel/Remove and a Default model radio; a "Use CPU for speech models" checkbox (automatic by default: Metal on macOS when it works, CPU otherwise, with a per-model CPU fallback remembered for the session); the download confirmation shows the combined Whisper + helper size or the optional helper offer |
 | Transcribe… | Timeline clip right-click menu, Media › Audio/Video Transcript row | `transcription.rs` | ✅ dialog: installed-model picker (or a jump to Preferences › Transcription when none is installed), optional script alignment (Audio only / Align to slide text / Align to slide notes), progress (`Part {done} of {total}`) and Cancel while running |
@@ -215,9 +267,9 @@ New Slide ▸, New Scene, Apply Layout ▸, Duplicate, Delete, Rename, Move to S
 | Restore autosave | opening a project with a newer autosave | `apps/coursecraft` | ✅ Restore or Discard; Escape or a click outside opens the saved file and keeps the autosave |
 | Create New Theme Fonts | Design › Fonts ▾ | `theme_dialog.rs` (`show_theme_fonts_window`) | ✅ separate heading and body families and weights, expandable weight rows in the shared font picker, live sample, Save as one `course.set_theme` command |
 | Trigger | Triggers › New / Edit | `triggers.rs` | ✅ a wide form of one size (820 px) alongside quick edits in the panel: the live summary on top, the actions in a list at the left under headings, the most used first (`trigger_pickers.rs`), and at the right the settings of the chosen action, When and Condition. The events are a pick list under headings. It starts on the selected object; with none selected the object fields say "Choose an object" and the primary button stays off, with the reason beside it, until one is chosen. States show the names the States tab gives them. Cancel and Add (Save for an existing trigger) are at the bottom right |
-| Insert Slide | New Slide ▾ | `insert_slide_dialog.rs`, `new_slide_menu.rs`, `interaction_gallery.rs` | ✅ unified dialog with category filters (All, Layouts, Graded, Survey, Custom, Templates, Interactions), In use toggle, search, sort, live preview pane, and multi-select batch insertion in one undo step |
+| Insert Slide | New Slide ▾ | `insert_slide_dialog.rs`, `new_slide_menu.rs`, `interaction_gallery.rs` | ✅ unified dialog with side categories (All, Layouts, Designs, Graded, Survey, Custom, Templates, Interactions), In use toggle, search, sort, live preview pane, and multi-select batch insertion in one undo step |
 | Insert Question | New Slide ▾ / Question ▾ | `insert_slide_dialog.rs`, `toolbar::insert_question` | ✅ Browse questions… opens the same unified dialog at Graded questions, with question tiles and use-count badges; a question goes on a slide of its own after the current one |
-| Player | Home › Player, the Player link in Publish (closing it returns to Publish) | `player_window.rs`, `player_preview.rs` | ✅ resizable, 1100×700 where the screen allows. Categories on the left (Features, Menu, Resources, Glossary, Colours, Captions, Text labels), rows with help in the middle, the live player with the current slide on the right. Changes go to a draft: **OK** applies them as one undo step, **Cancel** and × drop them, Escape closes only an unchanged window. An edit or undo behind the window is kept and the draft is replayed on top of it; a change that no longer applies is left out and said. Opening another course closes the window. **Save Player…** and **Import Player…** in the footer |
+| Player | Home › Player, the Player link in Publish (closing it returns to Publish) | `player_window.rs`, `player_preview.rs` | ✅ resizable, 1160×700 where the screen allows. Categories on the left (Features, Menu, Resources, Glossary, Colours, Captions, Text labels), rows with help in the middle, the live player with the current slide on the right. Changes go to a draft: **Apply** applies them as one undo step, **Cancel** and × drop them, Escape closes only an unchanged window. An edit or undo behind the window is kept and the draft is replayed on top of it; a change that no longer applies is left out and said. Opening another course closes the window. **Save Player…** and **Import Player…** in the footer |
 | Course Info | File › Course Info…, Design › Setup ↘ | `course_settings.rs` | ✅ categories at the left: General (title, course ID, language, slide count, slide size), Cover and sound, Output quality, and Quiz (grading, passing score, and **Open Publish…**, where completion is set) |
 | Import feedback (other-course warning) | File › Import feedback…, review CSVs dropped on the window | `feedback_import.rs` | ✅ when picked rows name another course, nothing imports until **Import anyway** is clicked (**Cancel** keeps the course untouched); shows the course ids and how many comments came from them |
 | Import feedback (summary) | after a feedback import | `feedback_import.rs` | ✅ counts for new, changed, replies, duplicates skipped, on deleted slides, from another course, from an older version and rejected rows, with each rejected row's file, row and reason; **Copy summary** copies the whole report as text |

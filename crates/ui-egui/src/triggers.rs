@@ -1,6 +1,6 @@
 //! Triggers bottom panel and Trigger Editor dialog.
 
-use crate::dialog::Dialog;
+use crate::dialog::{Action as DialogAction, Actions, Category, Dialog, section};
 use crate::trigger_pickers::{
     ACTION_GROUPS, EVENT_GROUPS, grouped_choices, keep_or_only, object_choice,
 };
@@ -4508,25 +4508,8 @@ impl TriggerRowGeometry {
     }
 }
 
-/// The trigger dialog: a wide form, the same size for every action.
-const TRIGGER_DIALOG_WIDTH: f32 = 820.0;
-const TRIGGER_DIALOG_BODY_HEIGHT: f32 = 560.0;
-/// What the dialog needs besides its body: the gap above it, title, summary and footer.
-const TRIGGER_DIALOG_CHROME: f32 = 244.0;
-const ACTION_LIST_WIDTH: f32 = 200.0;
-
-/// One side of the trigger dialog, scrolling by itself.
-fn pane(ui: &mut Ui, salt: &str, height: f32, add: impl FnOnce(&mut Ui)) {
-    ScrollArea::vertical()
-        .id_salt(salt)
-        .auto_shrink([false, false])
-        .max_height(height)
-        .show(ui, |ui| {
-            #[cfg(test)]
-            crate::scroll_audit::record_scroll(ui.ctx(), ui.layer_id(), ui.clip_rect(), true, true);
-            add(ui);
-        });
-}
+/// Height of the trigger dialog, the same for every action. The room is for the condition.
+const TRIGGER_DIALOG_HEIGHT: f32 = 700.0;
 
 /// The settings of the chosen action, then when it happens and under which condition.
 fn render_trigger_settings(
@@ -4535,11 +4518,7 @@ fn render_trigger_settings(
     slide: &Slide,
     course: &Course,
 ) {
-    let section = |ui: &mut Ui, title: &'static str| {
-        ui.label(coursecraft_render::heading(tl!(title)));
-        ui.add_space(coursecraft_render::SPACE_SM);
-    };
-    section(ui, form.action_tag.name());
+    section(ui, tl!(form.action_tag.name()));
     let top = ui.cursor().min.y;
     render_action_fields(form, ui, slide, course);
     if ui.cursor().min.y <= top + 0.5 {
@@ -4548,9 +4527,7 @@ fn render_trigger_settings(
             coursecraft_render::small(tl!("This action has no settings.")).color(p.text_secondary),
         );
     }
-    ui.add_space(coursecraft_render::SPACE_24);
-
-    section(ui, "When");
+    section(ui, tl!("When"));
     trigger_row(ui, "Event", |ui| {
         field_combo(ui, "trigger_event_combo")
             .selected_text(tl!(form.event_tag.name()))
@@ -4566,9 +4543,7 @@ fn render_trigger_settings(
             });
     });
     render_event_fields(form, ui, slide, course);
-    ui.add_space(coursecraft_render::SPACE_24);
-
-    section(ui, "Condition");
+    section(ui, tl!("Condition"));
     ui.checkbox(&mut form.condition_enabled, tl!("Enable condition"));
     if form.condition_enabled {
         ui.indent("condition_tree_indent", |ui| {
@@ -4625,98 +4600,66 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
     Dialog::new(title)
         .id(egui::Id::unique(("coursecraft_dialog", "trigger_editor")))
         .open(&mut open)
-        .width(TRIGGER_DIALOG_WIDTH)
-        .pinned_top()
+        .width(crate::dialog::DIALOG_LARGE)
+        .height(TRIGGER_DIALOG_HEIGHT)
         .show_with_footer(ctx, |dialog| {
             let p = coursecraft_render::palette(ctx);
-            if let Some(ref err) = form.error_message {
-                let ui = dialog.ui();
-                ui.colored_label(p.danger, err);
-                ui.separator();
-            }
-
-            dialog.body_unscrolled(|ui| {
-                render_live_summary_banner(ui, &form, slide, course);
-                ui.add_space(coursecraft_render::SPACE_MD);
-                // From the window, not from the room left in the dialog: the size never jumps.
-                let height = (crate::dialog::dialog_area(ctx).height() - TRIGGER_DIALOG_CHROME)
-                    .clamp(120.0, TRIGGER_DIALOG_BODY_HEIGHT);
-                let options = ActionTag::options(owner_is_master);
-                ui.horizontal_top(|ui| {
-                    // The actions at the side, the settings of the chosen one beside them.
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(ACTION_LIST_WIDTH, height),
-                        egui::Layout::top_down_justified(egui::Align::Min),
-                        |ui| {
-                            pane(ui, "trigger_actions", height, |ui| {
-                                ui.spacing_mut().item_spacing.y = coursecraft_render::SPACE_XS;
-                                grouped_choices(
-                                    ui,
-                                    &mut form.action_tag,
-                                    ACTION_GROUPS,
-                                    |tag| tag.name(),
-                                    |tag| options.contains(&tag),
-                                );
-                            });
-                        },
-                    );
-                    ui.add_space(coursecraft_render::SPACE_MD);
-                    let line = ui.cursor().min;
-                    ui.painter().vline(
-                        line.x,
-                        line.y..=line.y + height,
-                        egui::Stroke::new(1.0, p.border),
-                    );
-                    ui.add_space(coursecraft_render::SPACE_XL);
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(ui.available_width(), height),
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| {
-                            pane(ui, "trigger_settings", height, |ui| {
-                                render_trigger_settings(&mut form, ui, slide, course);
-                            });
-                        },
-                    );
-                });
-            });
-
-            dialog.footer(|ui| {
-                ui.add_space(coursecraft_render::SPACE_SM);
-                // What is still missing, in words, beside the button it holds back.
-                let missing = form.build_trigger(course).err();
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let reason = missing.as_deref().map_or("", |reason| tl!(reason));
-                        let action = if form.editing_index.is_some() {
-                            tl!("Save")
-                        } else {
-                            tl!("Add")
-                        };
-                        if crate::primary_button_enabled(ui, action, missing.is_none(), reason)
-                            .clicked()
-                        {
-                            commit_requested = true;
-                        }
-                        if ui.button(tl!("Cancel")).clicked() {
-                            close_dialog = true;
-                        }
-                        if missing.is_some() {
-                            ui.with_layout(
-                                egui::Layout::left_to_right(egui::Align::Center),
-                                |ui| {
-                                    ui.add(
-                                        egui::Label::new(
-                                            coursecraft_render::small(reason)
-                                                .color(p.text_secondary),
-                                        )
-                                        .truncate(),
-                                    );
-                                },
-                            );
-                        }
+            let options = ActionTag::options(owner_is_master);
+            let mut actions = Vec::new();
+            for (heading, tags) in ACTION_GROUPS {
+                let mut heading = Some(tl!(heading));
+                for &tag in tags.iter().filter(|tag| options.contains(tag)) {
+                    let row = Category::plain(tag, tl!(tag.name()));
+                    actions.push(match heading.take() {
+                        Some(heading) => row.under(heading),
+                        None => row,
                     });
-                });
+                }
+            }
+            let mut action = form.action_tag;
+            // The actions at the side, the settings of the chosen one beside them.
+            dialog.categories(&mut action, &actions, |dialog, action| {
+                form.action_tag = action;
+                let ui = dialog.ui();
+                if let Some(ref err) = form.error_message {
+                    ui.colored_label(p.danger, err);
+                }
+                render_live_summary_banner(ui, &form, slide, course);
+                dialog.body(|ui| render_trigger_settings(&mut form, ui, slide, course));
             });
+
+            // What is still missing, in words, beside the button it holds back.
+            let missing = form.build_trigger(course).err();
+            let reason = missing.as_deref().map_or("", |reason| tl!(reason));
+            let label = if form.editing_index.is_some() {
+                tl!("Save")
+            } else {
+                tl!("Add")
+            };
+            let buttons = Actions::new().cancel(tl!("Cancel")).primary_enabled(
+                label,
+                missing.is_none(),
+                reason,
+            );
+            let ((), clicked) = dialog.actions_with(buttons, |ui| {
+                if missing.is_some() {
+                    let width = (ui.available_width() - 200.0).max(40.0);
+                    ui.scope(|ui| {
+                        ui.set_max_width(width);
+                        ui.add(
+                            egui::Label::new(
+                                coursecraft_render::small(reason).color(p.text_secondary),
+                            )
+                            .truncate(),
+                        );
+                    });
+                }
+            });
+            match clicked {
+                Some(DialogAction::Primary) => commit_requested = true,
+                Some(_) => close_dialog = true,
+                None => {}
+            }
         });
 
     if !open {
