@@ -1226,9 +1226,9 @@ fn d10_6_scene_delete_last_scene_refused_and_cross_scene_trigger_cleanup_bug_d7(
 }
 
 #[test]
-fn d10_7_story_view_edge_arrows_more_chip_and_unreachable_badge() {
+fn d10_7_story_view_draws_every_jump_and_unreachable_badge() {
     let mut h = setup_harness(multi_scene_course());
-    // Add extra slides so s1 can have 15 distinct outgoing edges (triggering +N more).
+    // Add extra slides so s1 can have 15 distinct outgoing edges (they leave together, so none is left out).
     let mut targets = vec![
         "s1".to_owned(), // self-loop
         "s2".to_owned(),
@@ -1301,10 +1301,14 @@ fn d10_7_story_view_edge_arrows_more_chip_and_unreachable_badge() {
     h.idle_frame();
     h.idle_frame();
 
-    assert!(
-        h.find_text_containing("more").is_some(),
-        "+N more chip should render when >12 outgoing arrows"
-    );
+    // The page link leads to no slide, and the step to s2 is the short arrow.
+    let from_s1 = |h: &TestHarness| {
+        let drawn = &h.editor.ui.course_map.view.drawn_lines;
+        drawn.iter().filter(|(from, _, _)| from == "s1").count()
+    };
+    h.editor.selection.slide = "s1".into();
+    h.idle_frame();
+    assert_eq!(from_s1(&h), 13);
     let report = h.layout_report(2);
     assert!(
         report.findings.is_empty(),

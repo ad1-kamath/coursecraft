@@ -1425,7 +1425,7 @@ fn r1_06_media_store_stays_exact_across_all_mutations() {
 #[test]
 fn s11_spell_check_unicode_add_and_stale_key_safety() {
     let course = Course::from_json(
-        r#"{"schema_version":1,"id":"s11-spell","title":"S11 Spell","slide_size":{"w":1280,"h":720},"scenes":[{"id":"sc0","title":"Scene 0","slides":[{"id":"s0","title":"Slide 0","objects":[{"id":"t0","kind":{"type":"text","text":"Übertäx übertäx teh"},"frame":{"x":60,"y":60,"w":600,"h":120}}]}]}]}"#,
+        r#"{"schema_version":1,"id":"s11-spell","title":"S11 Spell","language":"en","slide_size":{"w":1280,"h":720},"scenes":[{"id":"sc0","title":"Scene 0","slides":[{"id":"s0","title":"Slide 0","objects":[{"id":"t0","kind":{"type":"text","text":"Übertäx übertäx teh"},"frame":{"x":60,"y":60,"w":600,"h":120}}]}]}]}"#,
     )
     .expect("course parses");
     let mut h = TestHarness::new(course);

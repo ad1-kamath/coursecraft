@@ -50,7 +50,7 @@ Top to bottom:
 ### Course Map
 
 ✅ exists (`course_map.rs`). Parity items: scene cards with a header menu ▾ ⛔, start-section flag ✅ (a small flag on each scene's start slide and on the course start slide, in the Course Map and the navigator; **Set as start slide** in the slide right-click menus of both sets it),
-zoom (buttons, Ctrl/⌘ + wheel, pinch), Fit, collapsible scene cards and lines between scenes ✅ (`course_map_view.rs`; editor state only), double-click a scene title to rename it ✅, double-click a slide's title to rename it inline in the map ✅ (the same inline rename starts with `F2` while a slide is selected), double-click a slide's thumbnail opens and pins a
+scene name, slide count and + (new slide at the end of the scene) on each card ✅, zoom (status bar, Ctrl/⌘ + wheel, pinch), Fit (also when the map is first opened), collapsible scene cards ✅ (`course_map_view.rs`; editor state only), jump lines for the selected slide and the one under the pointer, or for all with **Show all lines** ✅ (`course_map_lines.rs`: they run between and above the cards, never across a thumbnail), double-click a scene title to rename it ✅, double-click a slide's title to rename it inline in the map ✅ (the same inline rename starts with `F2` while a slide is selected), double-click a slide's thumbnail opens and pins a
 slide tab ✅ (Enter opens it in the preview tab; single-click selects it). Entering the Course Map or selecting a slide on it focuses the Slide tab of Properties in the right panel (`PropertiesTab::Slide`):
 
 | Field | Values | Action | Status |
@@ -108,7 +108,7 @@ The canvas shows a numbered pin for each positioned comment on the shown slide a
 ### What objects are called
 
 Timeline rows, the States header, trigger sentences and pickers, the question panel, Convert to
-Custom Question, Sync to narration, the problem list, the preview's "Why?" and Focus Order call an object by the same name (`object_names.rs`): the name the author gave it; else the first line of the text it shows, shortened; else its kind and a
+Custom Question, Sync to narration, the problem list, the preview's "Why?" and Focus Order call an object by the same name (`object_names.rs`): the name the author gave it (the name a layout's place came with, "Title placeholder", is not one: an empty title reads "Title"); else the first line of the text it shows, shortened; else its kind and a
 number, such as "Button 1" or "Picture 2". The empty Name field in Properties shows that name as
 its hint. Objects of one layer that would read the same get " (2)", " (3)" and so on, and pickers
 add the layer. Only the display changes: the course file, the CLI and MCP keep the id and the
@@ -226,7 +226,7 @@ New Slide ▸, New Scene, Apply Layout ▸, Duplicate, Delete, Rename, Move to S
 | Find and Replace | Home › Find / Replace | `find.rs` | ✅ |
 | Characters, Photos, Illustrations, Videos | Insert › Library | — | 🚫 |
 | Media Library | Insert › Picture ▾ | `media_library.rs` | ✅ |
-| Spelling | Home › Spelling | `spell_check.rs` | ✅ English only: a course in another language is not marked, and with no language set, text that does not look English is left out; the window says so |
+| Spelling | Home › Spelling | `spell_check.rs` | ✅ English only: a course in another language is not marked, and with no language set, text that does not look English is left out, also a short text without one English word while nothing in the course is English yet; the window says so |
 | Accessibility (Alt text) | context menu | `alt_text.rs` | ✅ |
 | Command Search | `Ctrl+K` / `Cmd+K`, ribbon strip Search button | `command_search.rs` | ✅ |
 | Preview | Preview this slide (`F12`), Preview whole course (`Shift+F12`) | `preview.rs`, `preview_why.rs`, `preview_lms.rs`: hidden-by-default side panels Effect log (`F2`), Variables (`F3`), "Why?" (`F4`) with trigger links, and LMS test panel (`F6`) with Close and reopen resume check | ✅ |
