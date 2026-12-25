@@ -2790,7 +2790,7 @@ fn show_hotspot(
                     ui,
                     can_toggle_correct,
                     &mut correct,
-                    "Correct",
+                    crate::tl!("Correct"),
                     crate::tl!("At least one region must be marked correct"),
                 )
                 .changed()
@@ -2873,7 +2873,7 @@ fn show_hotspot(
                     ui,
                     can_toggle_correct,
                     &mut correct,
-                    "Correct",
+                    crate::tl!("Correct"),
                     crate::tl!("At least one region must be marked correct"),
                 )
                 .changed()
