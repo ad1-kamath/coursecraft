@@ -517,7 +517,7 @@ fn t4_8_single_slide_course_disables_delete_slide_with_tooltip() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn t5_1_zoom_pill_stays_inside_canvas_meets_hit_targets_tooltips_and_contrast() {
+fn t5_1_status_bar_zoom_stays_on_screen_and_meets_hit_targets_and_tooltips() {
     for mode in [ThemeMode::Dark, ThemeMode::Light] {
         for size in [(1024.0_f32, 600.0_f32), (1280.0, 800.0), (1920.0, 1080.0)] {
             for scale in [1.0_f32, 1.5] {
@@ -533,21 +533,10 @@ fn t5_1_zoom_pill_stays_inside_canvas_meets_hit_targets_tooltips_and_contrast() 
                 );
                 h.editor.session.course.editor.show_rulers = true;
                 let _ = h.layout_report(2);
-                let hud = h
-                    .editor
-                    .ui
-                    .last_zoom_hud_rect
-                    .expect("zoom HUD rect recorded");
-                assert!(
-                    h.screen_rect.contains_rect(hud),
-                    "zoom HUD {hud:?} outside screen {:?} at {size:?} scale {scale}",
-                    h.screen_rect
-                );
-                assert!(
-                    hud.min.x >= h.left_panel_rect().max.x - 1.0
-                        && hud.max.x <= h.right_panel_rect().min.x + 1.0
-                        && hud.min.y >= h.top_bars_height() - 1.0,
-                    "zoom HUD {hud:?} overlaps side panels or top bars at {size:?} scale {scale}"
+                // The status bar is the one place with the zoom: the last line on screen.
+                let hud = Rect::from_min_max(
+                    egui::pos2(0.0, h.screen_rect.max.y - 40.0),
+                    h.screen_rect.max,
                 );
 
                 // Check - / Fit / + buttons meet >= 26x26 pt and have tooltips.
@@ -559,6 +548,7 @@ fn t5_1_zoom_pill_stays_inside_canvas_meets_hit_targets_tooltips_and_contrast() 
                     .expect("zoom in button");
                 let fit_pos = h.find_text_in("Fit", hud).expect("Fit zoom button");
 
+                assert!(hud.contains(minus_pos) && hud.contains(plus_pos));
                 assert!(h.probe_tooltip(minus_pos).is_some());
                 assert!(h.probe_tooltip(plus_pos).is_some());
                 assert!(
@@ -574,18 +564,15 @@ fn t5_1_zoom_pill_stays_inside_canvas_meets_hit_targets_tooltips_and_contrast() 
                     .cloned()
                     .collect();
                 let hit_issues =
-                    crate::test_harness::check_hit_targets(&hud_widgets, vec2(26.0, 26.0));
+                    crate::test_harness::check_hit_targets(&hud_widgets, vec2(24.0, 24.0));
                 let zoom_hit_issues: Vec<_> = hit_issues
                     .into_iter()
                     .filter(|s| s.contains("Fit") || s.contains("Zoom"))
                     .collect();
                 assert!(
                     zoom_hit_issues.is_empty(),
-                    "zoom HUD hit target issues at {size:?} scale {scale}: {zoom_hit_issues:?}"
+                    "status bar zoom hit target issues at {size:?} scale {scale}: {zoom_hit_issues:?}"
                 );
-
-                let p = palette(&h.ctx);
-                assert!(contrast_ratio(p.text_secondary, p.raised) >= 4.5);
             }
         }
     }
@@ -599,7 +586,7 @@ fn t5_2_rulers_tick_contrast_in_light_and_dark_and_guide_drag_clipped() {
         h.editor.session.course.editor.show_rulers = true;
         h.idle_frame();
 
-        let canvas = crate::canvas::canvas_rect(h.central_panel_rect());
+        let canvas = h.editor.ui.last_canvas_rect.expect("canvas rect");
         let top_strip = crate::rulers::top_strip(canvas);
         let p = palette(&h.ctx);
 

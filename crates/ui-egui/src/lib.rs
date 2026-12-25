@@ -205,6 +205,7 @@ pub mod version_history;
 pub mod web_insert;
 pub mod welcome;
 pub mod widgets;
+mod workspaces;
 
 #[cfg(test)]
 mod alt_text_tests;
@@ -712,6 +713,8 @@ mod variables_panel_tests;
 mod video_selection_tests;
 #[cfg(test)]
 mod walkthrough_tests;
+#[cfg(test)]
+mod workspace_tests;
 
 pub use ai_assess::{AiAssessState, show_ai_assess_windows};
 pub use ai_panel::AiPanelState;
@@ -1284,6 +1287,8 @@ impl Editor {
         self.ui.dock.enabled = prefs.docked;
         let (workspace, reset) =
             dock::load_saved_workspace(prefs.workspace.as_ref(), prefs.layout_generation);
+        self.ui.dock.aside = None;
+        self.ui.dock.question = workspaces::QuestionTab::default();
         self.ui.dock.workspace = workspace;
         self.ui.dock.collapsed = if reset {
             dock::CollapsedEdges::default()
@@ -1313,8 +1318,8 @@ impl Editor {
         dock::LayoutPrefs {
             ribbon: self.ui.ribbon.visible,
             docked: self.ui.dock.enabled,
-            workspace: serde_json::to_value(&self.ui.dock.workspace).ok(),
-            collapsed: self.ui.dock.collapsed.clone(),
+            workspace: serde_json::to_value(self.ui.dock.own_workspace()).ok(),
+            collapsed: self.ui.dock.own_collapsed().clone(),
             quick_access: self.ui.ribbon.quick_access.clone(),
             layout_generation: dock::LAYOUT_GENERATION,
             sections: self.ui.panels.sections.clone(),
@@ -1326,8 +1331,8 @@ impl Editor {
         let now = (
             self.ui.ribbon.visible,
             self.ui.dock.enabled,
-            &self.ui.dock.collapsed,
-            &self.ui.dock.workspace,
+            self.ui.dock.own_collapsed(),
+            self.ui.dock.own_workspace(),
             &self.ui.ribbon.quick_access,
             &self.ui.panels.sections,
         );
@@ -4440,10 +4445,14 @@ impl Editor {
         let states = states::collect_pending_edits(self, expected_rev);
         let course_settings = course_settings::collect_pending_edits(self, expected_rev);
         let theme = theme_dialog::collect_pending_edits(self, expected_rev);
+        let layer = properties::layer::pending(self);
         properties::apply_pending_edits(self, props);
         question::apply_pending_edits(self, question);
         question_form::apply_pending_edits(self, form);
         states::apply_pending_edits(self, states);
+        if let Some(params) = layer {
+            self.run("layer.update", params);
+        }
         for actions in [course_settings, theme] {
             if actions.len() > 1 {
                 let steps: Vec<(String, Json)> = actions
@@ -6142,10 +6151,11 @@ impl Editor {
             panels::show_floating(self, ui.ctx());
         }
         if self.ui.dock.enabled {
-            // 3–6 docked: collapsed edge bars/rails sit outside the CentralPanel so
-            // DockArea never enforces minimum sizes on them.
+            // 3–6 docked: collapsed side rails sit outside the CentralPanel so
+            // DockArea never enforces minimum sizes on them; the folded bottom panel is a
+            // line under the canvas, drawn by the canvas panel.
+            workspaces::follow_course_map(self);
             if self.ui.dock.collapsed.bottom {
-                dock::show_collapsed_bottom_bar(self, ui);
                 self.ui.timeline.panel_rect = None;
                 self.ui.timeline.focused = false;
             }
@@ -6176,7 +6186,12 @@ impl Editor {
             );
         } else {
             // 3. Bottom timeline panel (or one-line collapsed bar). Keep at least 200 px of canvas above it.
-            if self.ui.dock.collapsed.bottom {
+            // The Course Map takes this room and the slide list's.
+            workspaces::follow_course_map(self);
+            if self.ui.story_view {
+                self.ui.timeline.panel_rect = None;
+                self.ui.timeline.focused = false;
+            } else if self.ui.dock.collapsed.bottom {
                 dock::show_collapsed_bottom_bar(self, ui);
                 self.ui.timeline.panel_rect = None;
                 self.ui.timeline.focused = false;
@@ -6222,7 +6237,9 @@ impl Editor {
             }
 
             // 4. Left slides panel (or slim rail)
-            let slides_rect = if self.ui.dock.collapsed.left {
+            let slides_rect = if self.ui.story_view {
+                egui::Rect::NOTHING
+            } else if self.ui.dock.collapsed.left {
                 dock::show_collapsed_left_rail(self, ui)
             } else {
                 Panel::left("editor_slides_panel")

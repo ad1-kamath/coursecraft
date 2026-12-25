@@ -623,6 +623,10 @@ pub(super) fn show_slide_tab(
         );
         return;
     }
+    if super::layer::shown(editor) {
+        super::layer::show(editor, ui, actions_to_run);
+        return;
+    }
     let Some(is_master) = editor
         .session
         .course
@@ -761,7 +765,7 @@ pub(super) fn show_slide_tab(
             Section::SlideQuestion,
             false,
             |editor, ui, _| {
-                crate::question::show_question_section(editor, ui, actions_to_run);
+                crate::question::show_question_link(editor, ui);
             },
         );
     }
@@ -952,7 +956,7 @@ fn show_slide_options_controls(
         inspector_row(ui, "", |ui| {
             let mut hide = slide.hide_from_menu;
             let resp = ui
-                .checkbox(&mut hide, tl!("Hide slide from navigation"))
+                .checkbox(&mut hide, tl!("Hide from navigation"))
                 .on_hover_text(tl!(
                     "Leaves the slide out of the player's slide menu; it still plays in order"
                 ));

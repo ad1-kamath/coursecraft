@@ -393,7 +393,7 @@ fn rel0190_f6_locked_table_cell_text_is_disabled_in_properties() {
 
 /// C11 follow-up: show_slide_options_controls still has a single-slot
 /// action_to_run, so a Slide title edit committed by clicking another control
-/// in the same frame (Hide slide from navigation) is silently dropped.
+/// in the same frame (Hide from navigation) is silently dropped.
 #[test]
 fn hunt0191_f_slide_title_blur_and_hide_checkbox_same_frame_both_apply() {
     let mut h = harness(true, false, "txt1");
@@ -419,7 +419,7 @@ fn hunt0191_f_slide_title_blur_and_hide_checkbox_same_frame_both_apply() {
         .find_text_in("Slide title", panel)
         .expect("Slide title row");
     let hide_pos = h
-        .find_text_in("Hide slide from navigation", panel)
+        .find_text_in("Hide from navigation", panel)
         .expect("Hide slide checkbox");
     h.click_at(egui::pos2(panel.min.x + 180.0, title_row.y));
     h.frame(vec![
@@ -453,7 +453,7 @@ fn hunt0191_f_slide_title_blur_and_hide_checkbox_same_frame_both_apply() {
     let slide = h.editor.session.course.slide("sl1").expect("slide sl1");
     assert!(
         slide.hide_from_menu,
-        "Hide slide from navigation click took effect"
+        "Hide from navigation click took effect"
     );
     assert_eq!(
         slide.title.trim(),

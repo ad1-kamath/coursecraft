@@ -305,7 +305,7 @@ fn the_slide_inspector_hides_slide_settings_in_feedback_layouts() {
     h.idle_frame();
     h.idle_frame();
     for hidden in [
-        "Hide slide from navigation",
+        "Hide from navigation",
         "Next unlocks",
         "Player on this slide",
         "Create a master",

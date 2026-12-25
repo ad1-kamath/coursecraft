@@ -806,13 +806,16 @@ fn m96_t6_states_header_picture_button_reachable_at_three_window_sizes() {
                 );
 
                 if docked {
+                    // In the tab strip, just above the panel's body.
+                    let strip =
+                        egui::Rect::from_min_max(panel.min - egui::vec2(0.0, 32.0), panel.max);
                     let collapse_rect = h
                         .last_widgets
                         .iter()
                         .find(|n| {
                             n.role == egui::accesskit::Role::Button
                                 && n.label.as_deref() == Some("Collapse bottom panel")
-                                && panel.contains_rect(n.bounds)
+                                && strip.contains_rect(n.bounds)
                         })
                         .map(|n| n.bounds)
                         .unwrap_or_else(|| {

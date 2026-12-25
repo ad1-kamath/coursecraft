@@ -625,7 +625,7 @@ fn m67_s3_hotspot_region_label_fits_inside_narrow_right_panel() {
         let mut actions = Vec::new();
         let out = ctx.run_ui(raw, |ui| {
             egui::CentralPanel::default().show(ui, |ui| {
-                crate::question::show_question_section(&mut h.editor, ui, &mut actions);
+                crate::question::show_question_tab(&mut h.editor, ui, &mut actions);
             });
         });
         update = out.platform_output.accesskit_update.clone();

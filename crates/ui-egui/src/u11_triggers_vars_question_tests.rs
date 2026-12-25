@@ -677,15 +677,9 @@ fn t8_5_drag_drop_combos_fit_long_names_and_twelve_item_popup() {
 fn t8_6_question_points_and_attempts_display_units_and_undo() {
     let mut h = TestHarness::new_with_size(base_course_with_objects_and_vars(), (1280.0, 800.0));
     crate::toolbar::insert_question(&mut h.editor, QuestionKind::MultipleChoice);
-    h.editor.ui.bottom_tab = crate::BottomTab::Question;
-    let report = h.layout_report(1);
-
-    assert!(
-        report.painted(" pts"),
-        "Points DragValue must display ' pts' unit suffix"
-    );
-
-    let pts_pos = h.find_text_containing(" pts").expect("Points DragValue");
+    h.show_question_panel();
+    // The Points field shows its unit.
+    let pts_pos = crate::tests::scroll_question_to_text(&mut h, " pts");
     let before = h.editor.session.course.clone();
     h.set_field(pts_pos, "25");
     h.idle_frame();
@@ -729,11 +723,10 @@ fn t8_7_question_feedback_single_scroll_and_contrast_in_both_themes() {
 fn t8_8_question_edits_undo_atomically() {
     let mut h = TestHarness::new_with_size(base_course_with_objects_and_vars(), (1280.0, 800.0));
     crate::toolbar::insert_question(&mut h.editor, QuestionKind::MultipleChoice);
-    h.editor.ui.bottom_tab = crate::BottomTab::Question;
-    h.idle_frame();
+    h.show_question_panel();
 
     let before = h.editor.session.course.clone();
-    let shuffle_pos = h.find_text("Shuffle choices").expect("Shuffle choices");
+    let shuffle_pos = crate::tests::scroll_question_to_text(&mut h, "Shuffle choices");
     h.click_at(shuffle_pos);
     h.idle_frame();
     assert_ne!(h.editor.session.course, before);
