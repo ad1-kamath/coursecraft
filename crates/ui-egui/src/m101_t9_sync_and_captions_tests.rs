@@ -1389,3 +1389,84 @@ fn hunt0170_sync_command_shifts_group_emphasis_like_timing_updates() {
         "moving the whole group from 0 to 4000 with slide.sync_to_transcript must shift its group emphasis by +4000"
     );
 }
+
+fn ribbon_state(h: &TestHarness, action: crate::ribbon::spec::UiAction) -> Result<(), String> {
+    crate::ribbon::availability(&h.editor, crate::ribbon::spec::Action::Ui(action), None)
+}
+
+fn ribbon_run(h: &mut TestHarness, action: crate::ribbon::spec::UiAction) {
+    let ctx = h.ctx.clone();
+    crate::ribbon::dispatch_action(
+        &mut h.editor,
+        crate::ribbon::spec::Action::Ui(action),
+        &ctx,
+        &mut Vec::new(),
+    );
+}
+
+#[test]
+fn ai_tab_opens_transcribe_captions_sync_and_models() {
+    use crate::ribbon::spec::UiAction as U;
+    let mut h = TestHarness::new_with_size(sync_course(), (1280.0, 900.0));
+    // The browser editor cannot transcribe.
+    assert!(ribbon_state(&h, U::Transcribe).is_err());
+    assert!(ribbon_state(&h, U::SpeechModels).is_err());
+
+    h.editor.set_transcription_available(true);
+    h.editor
+        .media
+        .push("narration.wav".to_owned(), vec![7_u8; 2048].into());
+    // The slide's only clip needs no selection; the other two wait for a transcript.
+    assert_eq!(ribbon_state(&h, U::Transcribe), Ok(()));
+    assert_eq!(
+        ribbon_state(&h, U::CaptionsFromTranscript),
+        Err("Transcribe the clip first".to_owned())
+    );
+    assert!(ribbon_state(&h, U::SyncToNarration).is_err());
+    ribbon_run(&mut h, U::Transcribe);
+    let dialog = h.editor.transcription.transcribe_dialog.take();
+    assert_eq!(dialog.map(|d| d.object_id), Some("aud1".to_owned()));
+
+    seed_transcript_media(&mut h);
+    h.editor.clear_transcript_cache();
+    assert_eq!(ribbon_state(&h, U::CaptionsFromTranscript), Ok(()));
+    assert_eq!(ribbon_state(&h, U::SyncToNarration), Ok(()));
+    ribbon_run(&mut h, U::SyncToNarration);
+    assert!(h.editor.ui.sync_narration.open);
+    assert_eq!(h.editor.ui.sync_narration.clip_object_id, "aud1");
+    crate::sync_narration::close_sync_narration(&mut h.editor);
+    ribbon_run(&mut h, U::CaptionsFromTranscript);
+    assert!(h.editor.ui.captions_editor.open);
+    assert!(!h.editor.ui.captions_editor.cues.is_empty());
+    crate::captions_editor::close_captions_editor(&mut h.editor);
+
+    ribbon_run(&mut h, U::SpeechModels);
+    assert!(h.editor.ui.prefs.open);
+    assert_eq!(
+        h.editor.ui.prefs.tab,
+        crate::preferences::PrefsTab::Transcription
+    );
+}
+
+#[test]
+fn ai_tab_asks_which_clip_when_there_are_several() {
+    use crate::ribbon::spec::UiAction as U;
+    let mut h = TestHarness::new_with_size(
+        course_with(json!([
+            audio_object("aud1", None),
+            audio_object("aud2", None)
+        ])),
+        (1280.0, 900.0),
+    );
+    h.editor.set_transcription_available(true);
+    seed_transcript_media(&mut h);
+    assert_eq!(
+        ribbon_state(&h, U::Transcribe),
+        Err("Select an audio or video clip first".to_owned())
+    );
+    h.editor.selection.object = Some("aud2".to_owned());
+    assert_eq!(ribbon_state(&h, U::Transcribe), Ok(()));
+    ribbon_run(&mut h, U::Transcribe);
+    let dialog = h.editor.transcription.transcribe_dialog.take();
+    assert_eq!(dialog.map(|d| d.object_id), Some("aud2".to_owned()));
+}

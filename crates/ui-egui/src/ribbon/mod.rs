@@ -605,6 +605,25 @@ fn preview_available(editor: &Editor) -> Result<(), &'static str> {
     }
 }
 
+/// AI › Captions and Timing: transcripts, and what is made from them.
+fn speech_available(editor: &Editor, action: UiAction) -> Result<(), &'static str> {
+    if action == UiAction::SpeechModels {
+        return if editor.transcription_available {
+            Ok(())
+        } else {
+            Err("Transcription needs the desktop app")
+        };
+    }
+    ai_question_available(editor)?;
+    match action {
+        UiAction::Transcribe => crate::transcription::ribbon_clip(editor).map(|_| ()),
+        UiAction::CaptionsFromTranscript => {
+            crate::transcription::ribbon_transcribed_clip(editor).map(|_| ())
+        }
+        _ => crate::transcription::ribbon_any_transcript(editor),
+    }
+}
+
 pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'static str> {
     let master = editor.ui.master_view;
     let state = editor.is_editing_custom_state();
@@ -684,6 +703,10 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         UiAction::AiSummary => ai_summary_available(editor),
         UiAction::AiQuiz => Ok(()),
         UiAction::AiQuestion => ai_question_available(editor),
+        UiAction::Transcribe
+        | UiAction::CaptionsFromTranscript
+        | UiAction::SyncToNarration
+        | UiAction::SpeechModels => speech_available(editor, action),
         UiAction::RecordWebcam => record_webcam_available(editor),
         UiAction::FindReplace
         | UiAction::AltText
@@ -989,6 +1012,23 @@ fn run_ui(
         UiAction::AiSummary => crate::ai_write::open_summary(editor),
         UiAction::AiQuiz => crate::ai_assess::open_quiz(editor),
         UiAction::AiQuestion => crate::ai_assess::open_question(editor),
+        UiAction::Transcribe => {
+            if let Ok((object, src)) = crate::transcription::ribbon_clip(editor) {
+                let slide = editor.selection.slide.clone();
+                crate::transcription::open_transcribe_dialog(editor, &slide, &object, &src);
+            }
+        }
+        UiAction::CaptionsFromTranscript => {
+            if let Ok((object, _)) = crate::transcription::ribbon_transcribed_clip(editor) {
+                let slide = editor.selection.slide.clone();
+                editor.open_captions_editor_from_transcript(&slide, &object);
+            }
+        }
+        UiAction::SyncToNarration => {
+            let clip = editor.selection.object.clone();
+            editor.open_sync_to_narration(clip.as_deref());
+        }
+        UiAction::SpeechModels => editor.open_transcription_preferences(),
         UiAction::Spelling => crate::spell_check::open(editor),
         UiAction::FormatInspector => {
             crate::dock::request_properties_tab(editor, PropertiesTab::Object)

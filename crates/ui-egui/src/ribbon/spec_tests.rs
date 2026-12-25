@@ -771,7 +771,16 @@ fn groups_that_do_not_fit_shrink_to_one_button() {
 fn ai_controls_live_on_their_own_tab() {
     let ai = spec::tab("ai").expect("ai tab");
     let ids: Vec<&str> = ai.groups.iter().map(|g| g.id).collect();
-    assert_eq!(ids, ["ai.write", "ai.media", "ai.assess", "ai.agents"]);
+    assert_eq!(
+        ids,
+        [
+            "ai.write",
+            "ai.media",
+            "ai.captions",
+            "ai.assess",
+            "ai.agents"
+        ]
+    );
     for id in ["home", "help"] {
         let tab = spec::tab(id).expect("tab");
         for groups in [Some(tab.groups), tab.map_groups].into_iter().flatten() {

@@ -756,6 +756,18 @@ fn show_audio_tab(editor: &mut Editor, ui: &mut Ui) {
                 .desired_width(width),
         );
     });
+    if editor.transcription_available && !cfg!(target_arch = "wasm32") {
+        section(ui, crate::tl!("Speech models on this computer"));
+        ui.add(
+            egui::Label::new(crate::tl!(
+                "Transcription and word timing also work offline, without a provider, with models you download once."
+            ))
+            .wrap(),
+        );
+        if ui.button(crate::tl!("Manage speech models…")).clicked() {
+            editor.open_transcription_preferences();
+        }
+    }
 }
 
 fn show_agent_source(

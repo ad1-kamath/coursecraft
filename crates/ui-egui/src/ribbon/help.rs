@@ -503,6 +503,22 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
     ("ai.audio.effect", "Generate a sound effect with AI."),
     ("ai.audio.music", "Generate background music with AI."),
     (
+        "ai.transcribe",
+        "Write down what an audio or video clip says, with the time of each word. Works offline.",
+    ),
+    (
+        "ai.captions_from_transcript",
+        "Make the clip's captions from its transcript, ready to correct and save.",
+    ),
+    (
+        "ai.sync_narration",
+        "Make text and bullets appear when the narration says them.",
+    ),
+    (
+        "ai.speech_models",
+        "Download, choose or remove the speech models used on this computer.",
+    ),
+    (
         "ai.quiz",
         "Generate a multi-question quiz from the course content.",
     ),

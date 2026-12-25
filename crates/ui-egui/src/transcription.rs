@@ -297,6 +297,81 @@ pub fn media_src_for_object(editor: &Editor, slide_id: &str, object_id: &str) ->
     }
 }
 
+/// The clips of the slide or layer being edited, as `(object id, media src)`.
+fn clips_in_view(editor: &Editor) -> Vec<(String, String)> {
+    let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
+        return Vec::new();
+    };
+    let objects = match editor.selection.layer.as_deref() {
+        Some(id) => slide.layer(id).map_or(&[][..], |layer| &layer.objects),
+        None => &slide.objects,
+    };
+    objects
+        .iter()
+        .filter_map(|object| {
+            media_src_for_object(editor, &editor.selection.slide, &object.id)
+                .map(|src| (object.id.clone(), src))
+        })
+        .collect()
+}
+
+/// The selected clip, or the only one of `clips` when no clip is selected.
+fn pick_clip(
+    editor: &Editor,
+    mut clips: Vec<(String, String)>,
+) -> Result<(String, String), &'static str> {
+    if let Some(selected) = editor.selection.object.as_ref()
+        && let Some(index) = clips.iter().position(|(id, _)| id == selected)
+    {
+        return Ok(clips.swap_remove(index));
+    }
+    if clips.len() > 1 {
+        return Err("Select an audio or video clip first");
+    }
+    clips
+        .pop()
+        .ok_or("Insert an audio or video clip on this slide first")
+}
+
+fn has_transcript_file(editor: &Editor, src: &str) -> bool {
+    coursecraft_course::transcript_sidecar_src(src).is_some_and(|key| editor.media_contains(&key))
+}
+
+/// The clip AI › Transcribe acts on, or why it cannot.
+pub(crate) fn ribbon_clip(editor: &Editor) -> Result<(String, String), &'static str> {
+    if !editor.transcription_available {
+        return Err("Transcription needs the desktop app");
+    }
+    let clip = pick_clip(editor, clips_in_view(editor))?;
+    if editor.media_contains(&clip.1) {
+        Ok(clip)
+    } else {
+        Err("Media file not found in the media library")
+    }
+}
+
+/// The clip AI › Captions from Transcript acts on, or why it cannot.
+pub(crate) fn ribbon_transcribed_clip(editor: &Editor) -> Result<(String, String), &'static str> {
+    let clip = pick_clip(editor, clips_in_view(editor))?;
+    if has_transcript_file(editor, &clip.1) {
+        Ok(clip)
+    } else {
+        Err("Transcribe the clip first")
+    }
+}
+
+/// Whether a clip in view has a transcript to sync text to.
+pub(crate) fn ribbon_any_transcript(editor: &Editor) -> Result<(), &'static str> {
+    if clips_in_view(editor)
+        .iter()
+        .any(|(_, src)| has_transcript_file(editor, src))
+    {
+        Ok(())
+    } else {
+        Err("Transcribe an audio or video clip on this slide first.")
+    }
+}
+
 /// The script text for a hint source: slide text boxes or the slide's notes.
 #[must_use]
 pub fn script_hint_text(
