@@ -100,15 +100,15 @@ fn m50_s2_triggers_tab_keeps_execution_order_and_allows_up_down_when_selected() 
     h.idle_frame();
 
     let y1 = h
-        .find_text("Pause timeline when the user clicks First")
+        .find_trigger_row("Pause timeline when the user clicks First")
         .expect("row 1")
         .y;
     let y2 = h
-        .find_text("Resume timeline when the user clicks Second")
+        .find_trigger_row("Resume timeline when the user clicks Second")
         .expect("row 2")
         .y;
     let y3 = h
-        .find_text("Print slide when the user clicks First")
+        .find_trigger_row("Print slide when the user clicks First")
         .expect("row 3")
         .y;
     assert!(y1 < y2 && y2 < y3, "y1={y1} y2={y2} y3={y3}");
@@ -121,7 +121,7 @@ fn m50_s2_triggers_tab_keeps_execution_order_and_allows_up_down_when_selected() 
 
     // Hover the middle row to show action buttons, then click Move trigger up (ArrowUp).
     let row2_pos = h
-        .find_text("Resume timeline when the user clicks Second")
+        .find_trigger_row("Resume timeline when the user clicks Second")
         .expect("row 2");
     h.hover_at(row2_pos);
     let up_pos = h
@@ -137,7 +137,7 @@ fn m50_s2_triggers_tab_keeps_execution_order_and_allows_up_down_when_selected() 
 
     // Move it back down (ArrowDown) past the unselected row.
     let row0_pos = h
-        .find_text("Resume timeline when the user clicks Second")
+        .find_trigger_row("Resume timeline when the user clicks Second")
         .expect("moved row at index 0");
     h.hover_at(row0_pos);
     let down_pos = h
@@ -151,20 +151,14 @@ fn m50_s2_triggers_tab_keeps_execution_order_and_allows_up_down_when_selected() 
         "selected row should move down past unselected row"
     );
 
-    // Hovering a trigger row label (enabled and disabled) shows the full description tooltip.
+    // The whole sentence is in the row, so there is no tooltip that repeats it.
     let enabled_pos = h
-        .find_text("Pause timeline when the user clicks First")
+        .find_trigger_row("Pause timeline when the user clicks First")
         .expect("enabled row");
     h.hover_at(enabled_pos);
-    let enabled_tip = h
-        .probe_tooltip(enabled_pos)
-        .expect("hovering enabled trigger label should show full description tooltip");
-    assert!(
-        enabled_tip.contains("Pause timeline when the user clicks First"),
-        "unexpected enabled tooltip: {enabled_tip:?}"
-    );
+    assert_eq!(h.probe_tooltip(enabled_pos), None);
 
-    // Double-clicking the label still opens the trigger editor (hover tooltip doesn't swallow clicks).
+    // Double-clicking the label opens the trigger editor.
     h.double_click_at(enabled_pos);
     h.idle_frame();
     assert!(
@@ -173,20 +167,12 @@ fn m50_s2_triggers_tab_keeps_execution_order_and_allows_up_down_when_selected() 
     );
     h.editor.ui.trigger_form = None;
 
-    // Also verify disabled row tooltip (move pointer away first so clicking resets hover).
+    // A disabled row still shows its whole sentence.
     h.editor.session.course.scenes[0].slides[0].triggers[0].disabled = true;
     h.hover_at(egui::pos2(0.0, 0.0));
-    let disabled_pos = h
-        .find_text("Pause timeline when the user clicks First")
+    h.find_trigger_row("Pause timeline when the user clicks First")
         .expect("disabled row");
-    h.hover_at(disabled_pos);
-    let disabled_tip = h
-        .probe_tooltip(disabled_pos)
-        .expect("hovering disabled trigger label should show full description tooltip");
-    assert!(
-        disabled_tip.contains("Pause timeline when the user clicks First"),
-        "unexpected disabled tooltip: {disabled_tip:?}"
-    );
+    assert!(h.find_text("Off").is_some());
 }
 
 #[test]
@@ -613,6 +599,7 @@ fn m50_s2_variables_add_rejects_spaces_without_wiping_input() {
 
     let mut h = TestHarness::new_with_size(c, (1280.0, 800.0));
     h.editor.ui.bottom_tab = BottomTab::Variables;
+    h.editor.ui.variables.adding = true;
     h.editor.ui.variables.new_name = "bad name".into();
     h.idle_frame();
     h.idle_frame();
@@ -622,7 +609,7 @@ fn m50_s2_variables_add_rejects_spaces_without_wiping_input() {
             .is_some(),
         "inline validation hint should appear for space in variable name"
     );
-    let add_pos = h.find_text("+ Add").expect("+ Add button should exist");
+    let add_pos = h.find_text("Add").expect("Add button should exist");
     h.click_at(add_pos);
     h.idle_frame();
     assert_eq!(h.editor.ui.variables.new_name, "bad name");
@@ -636,23 +623,21 @@ fn m50_s2_variables_add_rejects_spaces_without_wiping_input() {
             .is_some(),
         "over-length variable name should show length hint"
     );
-    let add_pos = h.find_text("+ Add").expect("+ Add button");
+    let add_pos = h.find_text("Add").expect("Add button");
     h.click_at(add_pos);
     h.idle_frame();
     assert_eq!(h.editor.ui.variables.new_name.len(), 129);
     assert_eq!(h.editor.session.course.variables.len(), 1);
 
-    // Empty-state "+ Add variable" button also blocks invalid names without wiping input.
+    // On a course without variables the same form also blocks invalid names without wiping input.
     h.editor.session.course.variables.clear();
     h.editor.ui.variables.new_name = "bad name".into();
     h.idle_frame();
     h.idle_frame();
-    let empty_add_pos = h
-        .find_text("+ Add variable")
-        .expect("empty-state + Add variable button");
+    let empty_add_pos = h.find_text("Add").expect("Add button without variables");
     let tip = h
         .probe_tooltip(empty_add_pos)
-        .expect("disabled empty-state + Add variable button should show validation tooltip");
+        .expect("disabled Add button should show validation tooltip");
     assert_eq!(tip, "Use only letters, numbers, '_' or '-'");
     h.click_at(empty_add_pos);
     h.idle_frame();

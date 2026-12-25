@@ -259,33 +259,18 @@ fn n89_keys_do_not_leak_through_windows_and_the_start_page() {
     );
 }
 
-/// `N94` (updated M91 T3, step 7): Button Fill and Button Border open Properties ›
-/// Object › Style, which styles buttons and pictures too.
+/// `N94` (updated again when the ribbon got its palettes): Button Fill and Button Border open
+/// their own menus, not the shape style of another object.
 #[test]
 fn n94_button_format_controls_do_not_open_shape_style() {
-    use crate::dock::Panel;
-    use crate::panels::Section;
-    use crate::ribbon::spec::{Action, UiAction, all_items};
-    let fill = all_items()
-        .find(|item| item.id == "button_fmt.fill")
-        .expect("Button Fill");
-    assert!(matches!(
-        fill.action,
-        Action::Ui(UiAction::PanelAt(
-            Panel::Properties,
-            Some(Section::ObjectStyle)
-        ))
-    ));
-    let border = all_items()
-        .find(|item| item.id == "button_fmt.border")
-        .expect("Button Border");
-    assert!(matches!(
-        border.action,
-        Action::Ui(UiAction::PanelAt(
-            Panel::Properties,
-            Some(Section::ObjectStyle)
-        ))
-    ));
+    use crate::ribbon::spec::{Action, RibbonMenu, UiAction, all_items};
+    for (id, menu) in [
+        ("button_fmt.fill", RibbonMenu::Fill),
+        ("button_fmt.border", RibbonMenu::ButtonBorder),
+    ] {
+        let item = all_items().find(|item| item.id == id).expect(id);
+        assert_eq!(item.action, Action::Ui(UiAction::Open(menu)), "{id}");
+    }
 }
 
 /// `N95`: controls that cannot work in Master View or Edit-State Mode are disabled there.

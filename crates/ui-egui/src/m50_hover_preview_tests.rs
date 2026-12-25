@@ -77,7 +77,9 @@ fn m50_s8_hover_theme_changes_canvas_and_leave_restores() {
     let design_tab = find_widget_center(&h, "Design").expect("Design tab");
     h.click_at(design_tab);
 
-    let canvas_rect = h.central_panel_rect();
+    // Below the ribbon: a hovered tile there draws its own fill.
+    let mut canvas_rect = h.central_panel_rect();
+    canvas_rect.min.y = h.editor.ui.ribbon.rect.max.y;
     let base_shapes = h.frame_shapes(Vec::new());
     let base_fills = collect_rect_fills(&base_shapes, canvas_rect);
 

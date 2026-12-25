@@ -90,6 +90,7 @@ fn assert_editor_layout_clean_for_event(
     // Pair with ChangeState + video object so both the hover-restore checkbox
     // and the video click-to-pause note would render if not properly gated.
     form.action_tag = ActionTag::ChangeState;
+    form.change_state_object = "vid-1".to_owned();
     form.event_tag = tag;
     form.event_object = "vid-1".to_owned();
     h.editor.ui.trigger_form = Some(form);
@@ -206,7 +207,7 @@ fn assert_object_picker_and_round_trip(
         describe_with_course(&built, &slide, &h.editor.session.course).contains(expected_phrase)
     );
 
-    let ok_pos = h.find_text("OK").expect("OK button");
+    let ok_pos = h.find_text("Add").expect("Add button");
     h.click_at(ok_pos);
     h.idle_frame();
     assert!(

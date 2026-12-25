@@ -5774,7 +5774,9 @@ fn show_object_properties(
             let rem_w = (ui.available_width() - icon_w).max(30.0);
             let r = ui.add_sized(
                 [rem_w, coursecraft_render::CONTROL_COMPACT],
-                TextEdit::singleline(&mut props.name).id_salt("prop_obj_name"),
+                TextEdit::singleline(&mut props.name)
+                    .id_salt("prop_obj_name")
+                    .hint_text(crate::object_names::name_without_author(slide, obj)),
             );
             ui.label(
                 coursecraft_render::icon(crate::timeline_bars::kind_icon(&obj.kind), 16.0)

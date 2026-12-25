@@ -155,7 +155,10 @@ pub struct ObjectRename {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CachedTimelineObject {
     pub id: String,
+    /// The author's name, as stored; empty when there is none.
     pub name: String,
+    /// What the row is called (see [`crate::object_names`]).
+    pub(crate) label: String,
     pub timing: Timing,
     pub group: Option<String>,
     pub by_paragraph_entrance: bool,
@@ -781,7 +784,13 @@ impl TimelineState {
                     (Some(_), None) => &[],
                     (None, _) => slide.objects.as_slice(),
                 };
-                self.cached_objects = objs.iter().map(CachedTimelineObject::from).collect();
+                self.cached_objects = objs
+                    .iter()
+                    .map(|object| CachedTimelineObject {
+                        label: crate::triggers::object_name(slide, &object.id),
+                        ..CachedTimelineObject::from(object)
+                    })
+                    .collect();
                 let mut cues = match (&selection.layer, layer) {
                     (Some(_), Some(l)) => l.cue_points.clone(),
                     (Some(_), None) => Vec::new(),
@@ -2076,13 +2085,7 @@ fn paint_row_drag_label(
         [only] => objects
             .iter()
             .find(|object| &object.id == only)
-            .map(|CachedTimelineObject { id, name, .. }| {
-                if name.is_empty() {
-                    id.clone()
-                } else {
-                    name.clone()
-                }
-            })
+            .map(|object| object.label.clone())
             .unwrap_or_default(),
         many => format!("{} objects", many.len()),
     };
@@ -2728,11 +2731,7 @@ fn render_object_rows(
         };
         painter.rect_filled(header_bg_rect, CornerRadius::ZERO, row_bg);
 
-        let display_name = if oname.is_empty() {
-            oid.clone()
-        } else {
-            oname.clone()
-        };
+        let display_name = object.label.clone();
         let display_name = if object_is_trimmed(editor, oid) {
             format!("{display_name} (trimmed)")
         } else {
@@ -3596,11 +3595,7 @@ fn render_base_objects_section(
         .iter()
         .rev()
         .map(|obj| {
-            let name = if obj.name.is_empty() {
-                obj.id.clone()
-            } else {
-                obj.name.clone()
-            };
+            let name = crate::triggers::object_name(slide, &obj.id);
             let hidden_individually = hidden_base_objects.iter().any(|id| id == &obj.id);
             (obj.id.clone(), name, obj.timing, hidden_individually)
         })
@@ -4339,8 +4334,13 @@ fn render_group_row(
         .session
         .course
         .slide(&editor.selection.slide)
-        .and_then(|slide| slide.interactive_group(group))
-        .map(|(g, _)| (g.name.clone(), g.interactive));
+        .and_then(|slide| {
+            let (g, _) = slide.interactive_group(group)?;
+            Some((
+                crate::object_names::group_display_name(slide, group)?,
+                g.interactive,
+            ))
+        });
     paint_group_row_label(
         painter,
         &p,

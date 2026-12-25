@@ -43,8 +43,8 @@ The editor's layout is specified in `docs/ui/` (start at `docs/ui/README.md`).
    add it first in the matching task group.
 2. If it edits the course, add the engine command first (above). UIs only dispatch.
 3. In the ribbon spec, change its action from `NotYet(..)` to the command or UI action. A planned
-   control whose feature is missing stays in place, drawn disabled with its reason (`NotPlanned`
-   controls stay in the spec but are hidden from the UI).
+   control whose feature is missing (and a `NotPlanned` one) stays in the spec with its reason and
+   is not drawn.
 4. Update its status in the doc table and the feature's row and summary in
    `docs/ui/feature-parity.md`.
 5. Labels follow the naming conventions in `docs/ui/README.md` › Clean-room.

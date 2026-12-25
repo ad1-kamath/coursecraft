@@ -218,7 +218,9 @@ fn completion_and_grading_each_have_one_home() {
         h.find_text("Enable quiz grading and passing percentage")
             .is_none()
     );
-    let score = h.find_text("Not graded").expect("the passing score link");
+    let label = h.find_text("Passing score").expect("the passing score row");
+    let form_x = h.find_text("Entire course").expect("the scope row").x;
+    let score = egui::pos2(form_x - 30.0, label.y);
     h.click_at(score);
     h.idle_frame();
     assert!(h.editor.ui.show_course_settings_window);

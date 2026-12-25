@@ -26,13 +26,14 @@
 | 8 | **AI** | always; CourseCraft's own tab |
 | 9 | **Help** | always |
 | 10+ | contextual | see [contextual-tabs.md](contextual-tabs.md) |
-| right | **Search** button (`Ctrl+K`) | always; right-aligned pill at the end of the tab strip (`tab_strip_search_button`), shrinking to icon-only or hiding when the strip is narrow so it never overlaps tabs |
+| right | **Search** button (`Ctrl+K`) | always; a pill left of Preview and Publish (`tab_strip_search_button`). It is the first to shrink, to icon-only and then hidden, so it never overlaps a tab |
+| far right | **Preview** ▾ and **Publish** | always, on every tab and in every mode (`ribbon/strip.rs`, `spec::STRIP`); Publish is the primary button. In a narrow window they show their icons only, with the name as tooltip |
 
 In the Course Map, Insert, Transitions and Animations stay in the strip but every control in them is
 disabled with the tooltip `Open a slide first`. (This keeps the strip from jumping.)
 
-Every main tab but AI and Help ends with a **Publish** group (Preview at least). Its controls are the same
-everywhere and are specified once, under Home.
+Preview and Publish are in the strip and in no tab. **Player** is on Home (both variants) and
+Design.
 
 ## File
 
@@ -97,10 +98,11 @@ Shown when the Course Map view tab is active.
 > Transitions, Animations, View, Help) is drawn from
 > `crates/ui-egui/src/ribbon/spec.rs`; the ribbon is on by default (Preferences › Interface) and
 > replaces the flat toolbar, with Save, Undo and Redo in a quick access toolbar left of the tab
-> strip. The Status column is the feature's status. Built features that the ribbon doesn't reach
-> yet (Hyperlink, Apply Layout, Question Banks, Quick Styles) are drawn disabled with "Not
-> available yet: ribbon wiring". Shape Fill and Shape Outline open Properties › Object › Style,
-> and Shape Effect's Options… does too. Groups that
+> strip. The Status column is the feature's status. Controls whose feature isn't built are not
+> drawn. All group captions sit on one line. **Shape Fill, Shape Outline, Button Fill and Button
+> Border** open a palette below the button (`ribbon/style_menus.rs`, the Properties colour picker);
+> a pick applies to the whole selection as one undo step, and **More options…** opens Properties ›
+> Object › Style, as the ↘ does. Groups that
 > don't fit the window shrink to one button, rightmost first, which opens the group in a popup.
 >
 > **Font and Paragraph** go through `crates/ui-egui/src/text_format.rs`, the one place that
@@ -119,15 +121,20 @@ Shown when the Course Map view tab is active.
 | | Copy | S | `ui:edit.copy` | ✅ | |
 | Scenes | New Scene | L | `scene.add` | ✅ | `toolbar::add_new_scene` |
 | | Start Section | T | `scene.update` `{start_slide}` | ✅ | the selected slide becomes its scene's start slide (one undo step); pressed while it already is the scene's start slide (the scene's first slide when no start is stored). The same choice is **Set as start slide** in the slide right-click menus in the navigator and the Course Map, and a small flag marks the start slide (and the course start slide) in both. Disabled in Master View and with no scene slide selected. |
-| | Question Banks | LS | `bank.create`, `ui:banks.manage` | ⛔ | drawn disabled: ribbon wiring (use Question banks in the slides panel). ▾ New Question Bank, Manage Banks…, Import Questions from CSV… are in the panel |
+| | Question Banks | LS | `bank.create`, `bank.add_question`, `draw.insert` | ✅ | ▾ New Question Bank, then the course's banks, each with Add question and Draw from this bank (`ribbon/style_menus.rs`); a new bank opens in the slides panel |
 | Slide | New Slide | LS | `slide.add`, `slide.add_from_layout`, `slide.add_with_layout`, `template.add_slide` | ✅ | ▾ menu (`slides::show_new_slide_popup`) is one gallery of layout pictures, then Slide designs, Question, Import, My templates and **Browse all slides & questions…** (`new_slide_menu.rs`) |
 | | Apply Layout | SS | `slide.set_design`, `slide.set_master`, `master.add_standard_layouts` | ✅ | ▾ lists each master and its layouts (a master with layouts shows its title as a heading, then Master and the layouts; a master without layouts also offers **Add standard layouts** to populate the 9 standard layouts in one undo step); picking a layout moves each selected slide's content into its places (`slide.set_design`, keeping what does not fit where it was, with a status line saying how many objects stayed), and picking a top-level master sets it with `slide.set_master`, one undo step; new courses start with 9 standard layouts; disabled in Master View, in state editing and when the course has no masters |
 | | Reset | S | `slide.reset_to_master` | ✅ | also **Reset slide** in the navigator slide menu; disabled with "This slide has no master" when the slide has none. Restores removed placeholders. Clears the slide's background override and hidden-master-graphics flag and restores the frame and formatting of base objects sharing a master object's id (their content stays); filled master placeholders match by id too, including a content placeholder filled with a picture. The Design tab has no layout group, so nothing to wire there |
 | | Duplicate | S | `slide.duplicate` | ✅ | |
 | | Record Screen | LS | — | 🚫 | Not planned (patent watch list: Assima) |
-| Publish | Player | L | `ui:player.properties` | ✅ | opens the Player window (`player_window.rs`): categories (Features, Menu, Resources, Glossary, Colours, Captions, Text labels) on the left, their rows in the middle, and on the right the learner's own player drawn by the shared renderer around the current slide (`player_preview.rs`), with Slide, Menu, Transcript, Resources, Glossary, Captions and Start screen views. Edits run on a draft; **OK** applies them as one undo step, **Cancel** drops them. **Save Player…** and **Import Player…** work on the draft (`course.set_player`, `course.set_theme`, `course.set_strings`, `slide.update {hide_from_menu}`, `resource.*`, `glossary.*`, `course.export_player`, `course.import_player`) |
-| | Preview | LS | `ui:preview.*` | ✅ | ▾ menu (`menu.rs` `show_preview_menu_items`, shared by the top-level Preview menu and this popup): Preview this slide, Preview this scene, Preview from here, Preview selected slides, Preview whole course; preview window adds device size/orientation selector, Replay ▾ (Slide, Scene, Course), and Edit Slide |
-| | Publish | L | `ui:publish` | ✅ | two-pane Publish dialog (`publish.rs`): left output list (For review, Web, Video (MP4), Word (.docx), PDF, LMS) and right settings with the publish scope and links to Player, Quality and Passing score, LMS standard (one list, with a line of help for the chosen one), Tracking and reporting, External LRS, Logic Guard pre-flight, and Test course |
+| Player | Player | L | `ui:player.properties` | ✅ | opens the Player window (`player_window.rs`): categories (Features, Menu, Resources, Glossary, Colours, Captions, Text labels) on the left, their rows in the middle, and on the right the learner's own player drawn by the shared renderer around the current slide (`player_preview.rs`), with Slide, Menu, Transcript, Resources, Glossary, Captions and Start screen views. Edits run on a draft; **OK** applies them as one undo step, **Cancel** drops them. **Save Player…** and **Import Player…** work on the draft (`course.set_player`, `course.set_theme`, `course.set_strings`, `slide.update {hide_from_menu}`, `resource.*`, `glossary.*`, `course.export_player`, `course.import_player`) |
+
+**In the tab strip**, at the right end:
+
+| Control | Kind | Action | Status | Notes |
+|---|---|---|---|---|
+| Preview | SS | `ui:preview.*` | ✅ | ▾ menu (`menu.rs` `show_preview_menu_items`, shared by the top-level Preview menu and this popup): Preview this slide, Preview this scene, Preview from here, Preview selected slides, Preview whole course; the preview window has a device size and orientation selector, Replay ▾ (Slide, Scene, Course), and Edit Slide. Off with a reason in Master View; on a question-bank slide only the ▾ works, for the whole course |
+| Publish | S | `ui:publish` | ✅ | primary button; opens the two-pane Publish dialog (`publish.rs`): left output list (For review, Web, Video (MP4), Word (.docx), PDF, LMS) and right settings with the publish scope and links to Player, Quality and Passing score, LMS standard (one list, with a line of help for the chosen one), Tracking and reporting, External LRS, Logic Guard pre-flight, and Test course |
 
 **New Slide ▾** (shared by every tab that has New Slide):
 
@@ -158,7 +165,7 @@ Shown when the Course Map view tab is active.
 | | Apply Layout | SS | `slide.set_design`, `slide.set_master`, `master.add_standard_layouts` | ✅ | ▾ lists each master and its layouts (a master with layouts shows its title as a heading, then Master and the layouts; a master without layouts also offers **Add standard layouts** to populate the 9 standard layouts in one undo step); picking a layout moves each selected slide's content into its places (`slide.set_design`, keeping what does not fit where it was, with a status line saying how many objects stayed), and picking a top-level master sets it with `slide.set_master`, one undo step; new courses start with 9 standard layouts; disabled in Master View, in state editing and when the course has no masters |
 | | Focus Order | S | `ui:focusOrder` | ✅ | Focus Order window (`focus_order.rs`): grouped by layer (base first, each layer a section; reorder inside a section only), drag, reset; OK sets `focus_order` 1..n in one undo step; closes when the slide or course changes under it. Lists only keyboard-focusable objects: the player reads text and pictures to a screen reader in drawing order, so a reading-order list for them is a feature gap |
 | | Duplicate | S | `slide.duplicate` | ✅ | |
-| Font ↘ | Text Styles | LS | `text_style.apply`, `text_style.create` | ✅ | ▾ the built-in styles (Normal Text, Heading 1–4) then the course styles (hovering previews on selected text objects), New Style from Selection, Manage Styles… (built-ins can be reset, not renamed or deleted) |
+| Font ↘ (first row: family, size, Grow, Shrink, Clear Formatting; second: Bold, Italic, Underline, Strikethrough, Shadow, Character Spacing, Change Case; third: Font Colour, Highlight, Text Fill, Spelling) | Text Styles | LS | `text_style.apply`, `text_style.create` | ✅ | ▾ the built-in styles (Normal Text, Heading 1–4) then the course styles (hovering previews on selected text objects), New Style from Selection, Manage Styles… (built-ins can be reset, not renamed or deleted) |
 | | Font family | C | `text.style_range` `{font, weight?, bold?}` | ✅ | ▾ shared picker with search, course, recent and installed fonts, and Add font…. Closed box displays `Family Weight` for non-Regular weights (plain `Family` for Regular), truncating with `…` and showing the full name on hover. Families with weights beyond Regular and Bold expand to show those faces. Search matches face names even when the family is collapsed. A weight pick applies the family and weight together in one undo step. Picking an installed font copies its faces into the course and makes room by removing unused installed families (GitHub #35, #51, #59) |
 | | Font size | C | `text.style_range` `{size}` | ✅ | type any size from 1 to 400 px in the box (decimals allowed; Enter, Tab or a click elsewhere applies it to every selected text in one undo step, Escape leaves it), or ▾ 8–96 in the Preferences › Interface text size unit (points by default, or px; the course stores px, 1 pt = 4/3 px) |
 | | Grow Font / Shrink Font | S | `text.style_range` `{size}` | ✅ | next size in the list (points or px, as the unit) |
@@ -173,7 +180,7 @@ Shown when the Course Map view tab is active.
 | | Font Colour | SS | `text.style_range` `{color}` | ✅ | a bar under the icon shows the last colour picked (the theme accent at first); the main part applies it, ▾ opens the Properties colour picker (`properties::color_picker_body`): the 12 theme colours in one row, the palette, recent colours, a hex field with the eyedropper, and opacity; the spectrum and the red, green and blue values fold under More colours (one change per drag). Properties › Object also accepts a hex code on Enter or when the field loses focus. |
 | | Spelling | S | `ui:spellCheck` | ✅ | `spell_check.rs` |
 | | ↘ Font | — | `UiAction::PanelAt(Properties, ObjectText)` | ✅ | opens Properties › Object › Text with More… open: Font, Paragraph and Text Box ([panels.md](panels.md)) |
-| Paragraph ↘ | Bullets | SS | `text.set_paragraphs` `{list, bullet, bullet_icon, bullet_scale, bullet_color}` | ✅ | split: the main part toggles; Properties › Object › Text › More… › Paragraph has a Bullet… button for the same window; ▾ None, 12 ready styles drawn by the renderer, Recently used, and Bullets and Numbering… (window: styles, Symbol…, Icon…, size, colour, indents, live preview) |
+| Paragraph ↘ (lists and indents together, the four alignments in one row) | Bullets | SS | `text.set_paragraphs` `{list, bullet, bullet_icon, bullet_scale, bullet_color}` | ✅ | split: the main part toggles; Properties › Object › Text › More… › Paragraph has a Bullet… button for the same window; ▾ None, 12 ready styles drawn by the renderer, Recently used, and Bullets and Numbering… (window: styles, Symbol…, Icon…, size, colour, indents, live preview) |
 | | Numbering | SS | `text.set_paragraphs` `{list, number_scheme, start_at}` | ✅ | split: the main part toggles; ▾ the 16 schemes with samples, Start at and Bullets and Numbering… |
 | | Decrease / Increase Indent | S | `text.set_paragraphs` `{level}` | ✅ | levels 0–4 |
 | | Line Spacing | SS | `text.set_paragraphs` `{line_spacing}`, `{line_height}` | ✅ | ▾ 1.0–3.0, then Exactly and At least with a height in px |
@@ -185,53 +192,60 @@ Shown when the Course Map view tab is active.
 | | Find / Replace | SS | `course.find`, `course.replace` | ✅ | `find.rs` |
 | | ↘ Paragraph | — | `UiAction::PanelAt(Properties, ObjectText)` | ✅ | opens Properties › Object › Text with More… open (its Paragraph sub-heading) |
 | Drawing ↘ | Arrange | LS | `object.reorder`, `object.align`, `object.distribute`, `object.group`, `object.regroup`, `group.set_interactive` | ✅ | ▾ Order, Group, Ungroup, Regroup, Make button from group / Remove button behaviour, Align, Rotate (as Edit › Order/Align) |
-| | Quick Styles | LS | `object.apply_style` | ⛔ | drawn disabled: ribbon wiring (use Properties › Object) |
-| | Shape Fill | SS | `object.set_fill_style` | ✅ | opens Properties › Object › Style with More… open |
-| | Shape Outline | SS | `object.update` `{outline}` | ✅ | opens Properties › Object › Style with More… open |
+| | Quick Styles | LS | `object.update`, `object.set_fill_style`, `object.patch_state` | ✅ | ▾ tiles in the theme's colours: filled, soft fill with an outline, outline only (`ribbon/style_menus.rs`); a pick sets fill, outline and text colour of every selected object as one undo step |
+| | Shape Fill | SS | `object.set_fill_style`, `object.update`, `object.patch_state` | ✅ | ▾ the colour picker, No Fill, More options… (Properties › Object › Style); one undo step for the selection; edits the open state in Edit-State Mode; off with a reason when nothing selected takes a fill |
+| | Shape Outline | SS | `object.update` `{outline}`, `object.patch_state` | ✅ | ▾ the colour picker, No Outline, Weight, Dashes, More options… |
 | | Shape Effect | SS | `object.set_shadow`, `object.set_glow`, `object.set_effects` | ✅ | opens Shape Effects ▾ (Shadow, Glow, Reflection, Soft Edges, 3-D Rotation, Bevel, Depth; Options… opens Properties › Object › Style, `UiAction::EffectOptions`); see contextual-tabs.md |
 | | ↘ Format Shape | — | `UiAction::PanelAt(Properties, ObjectStyle)` | ✅ | opens Properties › Object › Style with More… open: shape, fill and outline, then gradient and picture fills, dashes and corners, and the effects ([panels.md](panels.md)) |
-| Publish | Player / Preview / Publish | | as Course Map | ✅ | |
+| Player | Player | L | as Course Map | ✅ | |
 
 ## Insert
 
+The controls used most are in view; the rest of each group is in a menu named after what it
+holds; rows marked *(in …)* say which. All of them are in Ctrl+K search. While a tool that places an object is armed,
+the canvas says beside the pointer what a click and a drag do, as the status bar does.
+
 | Group | Control | Kind | Action | Status | Notes |
 |---|---|---|---|---|---|
-| Slide | Slide Layer | L | `layer.add` | ✅ | `toolbar::add_new_layer`. **Insert is built in `spec.rs`**; the menu bar's Insert menu is hidden while the ribbon is on |
-| | Convert to Custom Question | L | `question.convert_slide` | ✅ | dialog (`convert_question.rs`): pick one, pick many, drag and drop, hotspot, text entry or custom; disabled with a reason in Master View, inside a state, and on a slide that has a question or is not a normal slide |
-| | Camera Zoom | L | — | ⛔ | camera zoom on part of the slide; left out 2026-12-09, no milestone |
-| AI | Insert Text, Edit Text, Insert Image, Insert Audio, Quiz, Question, Summary | | on the AI tab | | |
-| Library | Characters | L | — | 🚫 | Not planned: characters |
+| Text | Text Box | LS | `object.add` `{text}` | ✅ | `Ctrl+T` / `Cmd+T` inserts a text box at the canvas pointer (or slide centre) and starts typing |
+| | Table | LS | `object.add` `{table}` | ✅ | opens a grid of rows and columns (up to 8 × 10, `ribbon/table_grid.rs`); a click inserts the table at that size |
+| | Special Text | S | menu | ✅ | ▾ Caption, Slide Number, Slide Number of Total, Reference, Symbol, Hyperlink |
+| | Caption *(in Special Text)* | LS | `object.add` `{shape: callout}` | ✅ | opens the shape gallery filtered to Callouts (`shape_gallery.rs`) |
+| | Slide Number *(in Special Text)* | LS | `ui:insertSlideNumber` | ✅ | ▾ Slide Number, Slide Number of Total; `%Course.SlideNumber%` at the caret or in a new text box |
+| | Reference *(in Special Text)* | S | `ui:insertReference` | ✅ | Reference window: the course's variables, then the built-ins under their group headings (descriptions as tooltips), inserted as `%Name%`; in Master View the built-ins only |
+| | Symbol *(in Special Text)* | S | `ui:insertSymbol` | ✅ | Symbol window (`insert_text.rs`; bullet mode adds the symbol-font tabs; 60 symbols across Common, Arrows, Shapes and check marks, Maths); the set is limited to the bundled fonts' glyphs |
+| | Hyperlink *(in Special Text)* | S | `text.set_link` | ✅ | Hyperlink window (`ribbon/text_link.rs`): a web address or a slide, for the selected characters or the whole selected text; Remove Link; one undo step |
+| Media | Picture | LS | `object.add` `{image}` | ✅ | `Ctrl+J` / `Cmd+J` opens the picture picker; ▾ Picture from File… ✅ (PNG, JPEG, WebP, GIF, SVG; EMF and WMF converted to SVG, `coursecraft_media::metafile`; placed on the slide at once, selected and centred, or where you drop the file on the window, GitHub #39), Media Library… ✅ (`media_library.rs`), Screenshot ⛔ |
+| | Shape | LS | `object.add` `{shape}` | ✅ | `shape_gallery.rs` |
+| | Icons | S | `ui:insert.icon`, then `icon.insert` | ✅ | Icons window (`icon_ui.rs`): Material Design icons by Google (Apache-2.0), search by name, category chips, Filled / Outlined / Round / Sharp; a pick inserts a 96×96 vector icon at the slide centre in the theme text colour, selected, and opens Icon Tools › Format |
+| | Audio | LS | `object.add` `{audio}` | 🟡 | ▾ Audio from File… ✅ (placed on the slide at once, centred, or where you drop the file), Media Library… ✅, Record Mic… ✅ (`record_narration.rs`), Text-to-Speech… ✅ (`audio_ai.rs`), AI Audio ▸ ⛔, Background Audio ▸ ⛔ (not in the menu; set it in Course Info, `course.set_background_audio`), Options… ⛔ |
+| | Video | LS | `object.add` `{video}` | ✅ | ▾ Video from File… ✅ (placed on the slide at once, centred, or where you drop the file), From Website (embed) ✅ (`web_insert.rs`), Record Webcam… ✅ (desktop only; disabled on the web), Media Library… ✅ |
+| | Web & Animation | S | menu | ✅ | ▾ Web Object, Animation |
+| | Web Object *(in Web & Animation)* | L | `object.add` `{web}` | ✅ | `web_insert.rs` |
+| | Animation (Lottie) *(in Web & Animation)* | L | `object.set_lottie` | ✅ | CourseCraft extra; place after Web Object |
+| | 360° Image | LS | — | 🚫 | Not planned: 360° images |
+| Library (not drawn) | Characters | L | — | 🚫 | Not planned: characters |
 | | Photos | L | — | 🚫 | Not planned: stock asset library |
 | | Illustrations | L | — | 🚫 | |
-| | Icons | S | `ui:insert.icon`, then `icon.insert` | ✅ | Icons window (`icon_ui.rs`): Material Design icons by Google (Apache-2.0), search by name, category chips, Filled / Outlined / Round / Sharp; a pick inserts a 96×96 vector icon at the slide centre in the theme text colour, selected, and opens Icon Tools › Format |
 | | Videos | L | — | 🚫 | |
-| Media | Picture | LS | `object.add` `{image}` | ✅ | `Ctrl+J` / `Cmd+J` opens the picture picker; ▾ Picture from File… ✅ (PNG, JPEG, WebP, GIF, SVG; EMF and WMF converted to SVG, `coursecraft_media::metafile`; placed on the slide at once, selected and centred, or where you drop the file on the window, GitHub #39), Media Library… ✅ (`media_library.rs`), Screenshot ⛔ |
-| | 360° Image | LS | — | 🚫 | Not planned: 360° images |
-| | Shape | LS | `object.add` `{shape}` | ✅ | `shape_gallery.rs` |
-| | Caption | LS | `object.add` `{shape: callout}` | ✅ | opens the shape gallery filtered to Callouts (`shape_gallery.rs`) |
-| | Video | LS | `object.add` `{video}` | ✅ | ▾ Video from File… ✅ (placed on the slide at once, centred, or where you drop the file), From Website (embed) ✅ (`web_insert.rs`), Record Webcam… ✅ (desktop only; drawn disabled on the web), Media Library… ✅ |
-| | Audio | LS | `object.add` `{audio}` | 🟡 | ▾ Audio from File… ✅ (placed on the slide at once, centred, or where you drop the file), Media Library… ✅, Record Mic… ✅ (`record_narration.rs`), Text-to-Speech… ✅ (`audio_ai.rs`), AI Audio ▸ ⛔, Background Audio ▸ ⛔ (not in the menu; set it in Course Info, `course.set_background_audio`), Options… ⛔ |
-| | Web Object | L | `object.add` `{web}` | ✅ | `web_insert.rs` |
-| | Animation (Lottie) | L | `object.set_lottie` | ✅ | CourseCraft extra; place after Web Object |
-| Text | Text Box | LS | `object.add` `{text}` | ✅ | `Ctrl+T` / `Cmd+T` inserts a text box at the canvas pointer (or slide centre) and starts typing |
-| | Table | LS | `object.add` `{table}` | ✅ | grid picker on ▾ |
-| | Slide Number | LS | `ui:insertSlideNumber` | ✅ | ▾ Slide Number, Slide Number of Total; `%Course.SlideNumber%` at the caret or in a new text box |
-| | Symbol | S | `ui:insertSymbol` | ✅ | Symbol window (`insert_text.rs`; bullet mode adds the symbol-font tabs; 60 symbols across Common, Arrows, Shapes and check marks, Maths); the set is limited to the bundled fonts' glyphs |
-| | Reference | S | `ui:insertReference` | ✅ | Reference window: the course's variables, then the built-ins under their group headings (descriptions as tooltips), inserted as `%Name%`; in Master View the built-ins only |
-| | Hyperlink | S | `text.set_link` | ⛔ | drawn disabled: ribbon wiring (use Properties › Object) |
 | Interactive Objects ↘ | Button | LS | `object.add` `{button}` | ✅ | ▾ button styles; ↘ opens Triggers |
-| | Slider | LS | `object.add` `{slider}` | ✅ | `input_insert.rs`. The handle fits within the slider frame. |
-| | Dial | LS | `object.add` `{dial}` | ✅ | |
-| | Hotspot | LS | `object.add` `{hotspot}` | ✅ | split button (`PlacementTool::Hotspot`): Rectangle, Oval and Freeform (click vertices, Backspace removes last, double-click / Enter / click near start finishes with 3+ vertices); Properties › Object edits shape and accessible name (`object.set_hotspot`) |
 | | Input | LS | `object.add` `{text_entry}` / `object.set_input` | ✅ | ▾ Text Entry, Checkbox, Radio Buttons |
-| | Marker | LS | `object.set_marker` | ✅ | |
-| | Spotlight | L | `object.add` `{spotlight}` | ✅ | With objects selected it inserts a spotlight linked to them at once (a wholly selected group by its group id); with none it opens the shape gallery without the draw tools and the pick draws a standalone spotlight (`toolbar::insert_spotlight`, `PlacementTool::Spotlight`). While editing (playhead at 0, paused) the canvas draws no veil; on the timeline (Play, or the playhead scrubbed past 0) the veil shows only inside the spotlight's timing, with its entrance and exit, holes following their targets (`spotlight_timed_sample`), and it never takes a click; a selected spotlight's holes show a dashed outline with a thin connector to each target, and a click on that outline outside the target picks the spotlight (in drawing order, so an object above it wins); otherwise the spotlight is selected from the timeline or the Selection pane |
-| | Trigger | S | `trigger.add` | ✅ | |
-| | Scrolling Panel | S | `object.set_scroll_panel` | ✅ | |
-| | Mouse | SS | `slide.update` `{cursor}` | ✅ | Mouse dialog (`cursor_dialog.rs`): built-in choices (Default, Pointer, Hand, Crosshair, Text, Help, Wait, Not allowed, Hidden) plus a picture section (pick a PNG/SVG from the course media or Import picture…, then click the preview or type to place the hotspot, in picture pixels); also the Properties › Slide › General "Mouse cursor" row (current setting + Change… opens the same dialog). Disabled in Master View and inside a state. The editor canvas keeps the authoring cursor; Preview and the players show the slide's |
+| | Hotspot | LS | `object.add` `{hotspot}` | ✅ | split button (`PlacementTool::Hotspot`): Rectangle, Oval and Freeform (click vertices, Backspace removes last, double-click / Enter / click near start finishes with 3+ vertices); Properties › Object edits shape and accessible name (`object.set_hotspot`) |
 | | Interaction | L | `interaction.insert` | ✅ | CourseCraft extra (`interaction_gallery.rs`) |
-| | Variables | S | `UiAction::PanelAt(Variables)` | ✅ | opens Variables panel |
-| Publish | Preview | LS | | ✅ | |
+| | Trigger | S | `trigger.add` | ✅ | |
+| | Sliders & Markers | S | menu | ✅ | ▾ Slider, Dial, Marker, Spotlight, Scrolling Panel, Variables |
+| | Slider *(in Sliders & Markers)* | LS | `object.add` `{slider}` | ✅ | `input_insert.rs`. The handle fits within the slider frame. |
+| | Dial *(in Sliders & Markers)* | LS | `object.add` `{dial}` | ✅ | |
+| | Marker *(in Sliders & Markers)* | LS | `object.set_marker` | ✅ | |
+| | Spotlight *(in Sliders & Markers)* | L | `object.add` `{spotlight}` | ✅ | With objects selected it inserts a spotlight linked to them at once (a wholly selected group by its group id); with none it opens the shape gallery without the draw tools and the pick draws a standalone spotlight (`toolbar::insert_spotlight`, `PlacementTool::Spotlight`). While editing (playhead at 0, paused) the canvas draws no veil; on the timeline (Play, or the playhead scrubbed past 0) the veil shows only inside the spotlight's timing, with its entrance and exit, holes following their targets (`spotlight_timed_sample`), and it never takes a click; a selected spotlight's holes show a dashed outline with a thin connector to each target, and a click on that outline outside the target picks the spotlight (in drawing order, so an object above it wins); otherwise the spotlight is selected from the timeline or the Selection pane |
+| | Scrolling Panel *(in Sliders & Markers)* | S | `object.set_scroll_panel` | ✅ | |
+| | Variables *(in Sliders & Markers)* | S | `UiAction::PanelAt(Variables)` | ✅ | opens Variables panel |
+| Slide | Slide Layer | L | `layer.add` | ✅ | `toolbar::add_new_layer`. **Insert is built in `spec.rs`**; the menu bar's Insert menu is hidden while the ribbon is on |
+| | Question & Mouse | S | menu | ✅ | ▾ Convert to Custom Question, Mouse |
+| | Convert to Custom Question *(in Question & Mouse)* | L | `question.convert_slide` | ✅ | dialog (`convert_question.rs`): pick one, pick many, drag and drop, hotspot, text entry or custom; disabled with a reason in Master View, inside a state, and on a slide that has a question or is not a normal slide |
+| | Mouse *(in Question & Mouse)* | SS | `slide.update` `{cursor}` | ✅ | Mouse dialog (`cursor_dialog.rs`): built-in choices (Default, Pointer, Hand, Crosshair, Text, Help, Wait, Not allowed, Hidden) plus a picture section (pick a PNG/SVG from the course media or Import picture…, then click the preview or type to place the hotspot, in picture pixels); also the Properties › Slide › General "Mouse cursor" row (current setting + Change… opens the same dialog). Disabled in Master View and inside a state. The editor canvas keeps the authoring cursor; Preview and the players show the slide's |
+| | Camera Zoom | L | — | ⛔ | camera zoom on part of the slide; left out 2026-12-09, no milestone |
+| AI | Insert Text, Edit Text, Insert Image, Insert Audio, Quiz, Question, Summary | | on the AI tab | | |
 
 ## Slides
 
@@ -242,12 +256,11 @@ Shown when the Course Map view tab is active.
 | | Duplicate | S | `slide.duplicate` | ✅ |
 | Scene | New Scene | L | `scene.add` | ✅ |
 | Questions ↘ | Graded / Survey / Custom Question | LS | `question.insert` | ✅ (one Question ▾ with the kinds under Graded, Survey and Custom, then Browse questions… opening `insert_slide_dialog.rs`; a kind adds a slide with the question after the current one, in one undo step, or uses the current slide when nothing is on it; ↘ opens Question) |
-| | Question Banks | LS | `bank.*` | ⛔ drawn disabled: ribbon wiring (use Question banks in the slides panel) |
+| | Question Banks | LS | `bank.*` | ✅ as in Home (Course Map) |
 | | Results Slide | L | `results.insert` | ✅ |
 | | Certificate | L | `certificate.insert` | ✅ (CourseCraft extra) |
 | Masters | Slide Master | L | `ui:view.master` | ✅ |
 | | Feedback Layouts | L | `ui:view.feedback_layouts` | ✅ opens the Feedback Layouts view |
-| Publish | Preview | LS | | ✅ |
 
 ## Design
 
@@ -258,9 +271,9 @@ Shown when the Course Map view tab is active.
 | Slide designs | Slide designs | L | `slide.set_design` | ✅ | opens one panel under the ribbon with all twenty built-in designs in a flat grid under plain headings (Titles, Sections, Content, Columns, Pictures, Quotes and numbers, Steps, Closing), each a thumbnail drawn by the shared renderer in the current theme, then **Designs in this course** (the course's own layouts that are not one of them). The design in use is marked. A design with no place for the selected slides' content stays in the grid, disabled, and says why (with several slides, how many do not fit). Hovering shows the open slide in that design (desktop only); a click applies it to every selected slide in one undo step. Arrows, Home and End move, Enter picks, Escape closes and returns focus to the button. Disabled in Master View, Feedback Layouts, state editing and with no slide. Command search lists the panel and each design (`design_gallery.rs`) |
 | Theme options ↘ | Colours | S | `theme.set_color_slot`, `theme.set_palette` | ✅ | Opens the Theme colours window (↘ too), which has the named slots and the free palette in categories and offers optional recolouring with a use count. Colour pickers show named theme swatches before the free palette. |
 | | Fonts | SS | `UiAction::ThemeFonts` → `theme.apply` `{font, heading_font, font_weight, heading_font_weight}` | ✅ | the main button opens the Create New Theme Fonts window for heading and body families and weights; ▾ lists font pairs with a live hover preview and Create New Theme Fonts… |
-| Background ↘ | Background Styles | SS | `slide.set_background` | ✅ | A colour replaces an imported gradient or picture background (`background_fill`); ↘ opens Properties › Slide › Background with More… open |
+| Background ↘ | Background Styles | SS | `slide.set_background` | ✅ | ▾ the theme's backgrounds, soft tones of its accents, Use theme background, Other colour and More options… (`ribbon/style_menus.rs`). A colour replaces an imported gradient or picture background (`background_fill`); ↘ opens Properties › Slide › Background with More… open |
 | | Hide Background Graphics | K | `slide.update` `{hide_master_graphics}` | ✅ | checkbox, pressed while the slide hides its master's objects (the master's background still applies); disabled with "This slide has no master" when the slide has none (also in Properties › Slide › Background › More…) |
-| Publish | Preview | LS | | ✅ | |
+| Player | Player | L | `ui:player.properties` | ✅ | as Home |
 
 ## Transitions
 
@@ -270,7 +283,6 @@ Shown when the Course Map view tab is active.
 | | Effect Options | LS | `slide.set_transition` `{from, orientation, inout, shape, spokes}` | ✅ ▾ built from the registry like the animation menus: a compass of eight arrows for the moving and wiping transitions, rows with icons for orientation, in/out, shape and spokes; off for a transition without options |
 | Timing ↘ | Duration | N | `slide.set_transition` `{duration_ms}` | ✅ seconds, one undo step; ↘ opens Properties › Animations › Transition with More… open |
 | | Apply To All | S | `slide.set_transition_all` | ✅ every slide of every scene, one undo step (also Properties › Animations › Transition › More… › Apply to All) |
-| Publish | Preview | LS | | ✅ |
 
 ## Animations
 
@@ -280,7 +292,7 @@ Changing an entrance effect, duration or easing preserves custom paragraph start
 |---|---|---|---|---|---|
 | Advanced ↘ | Animation Painter | L | `ui:animationPainter` → `object.copy_animation` | ✅ | like the Format Painter: click arms it from the selected object or group, double-click keeps it on, a click on an object or group copies its entrance, exit and emphasis (emphasis keeps its offset from the start), Esc disarms |
 | Entrance Animations ↘ | effect gallery | G | `object.set_animation` `{entrance}` | ✅ | `ribbon/gallery.rs`: None plus every effect in the registry (26: Appear, Fade, Grow, Fly, Float, Split, Wipe, Shape, Wheel, Random bars, Zoom, Dissolve, Blinds, Peek, Float & peek, Expand, Rise up, Spin, Spin & grow, Grow & turn, Checkerboard, Strips, Flip, Swivel, Bounce, Pop), on every selected object or on a selected whole group; each tile's icon is the effect drawn by its own sample function on a small card (entrance green, exit red; it plays in a loop on hover; `ribbon/effect_art.rs`); hovering a tile also plays it on the selected objects or group on the canvas, and a pick plays once (`anim_preview.rs`, Auto-preview); ↘ opens Properties › Animations › Entrance animation with More… open (Advanced ↘ too; Exit, Emphasis and Motion Paths ↘ open their own sections); Add Motion Path runs `object.add_motion_path`. A tile can be disabled for the selection, with its reason on hover (`Tile::disabled`): with a spotlight selected the gallery offers None and the spotlight's own effects (Appear, Fade, Grow, Shrink from `SPOTLIGHT_EFFECTS`, drawn as veil and hole) and draws every other effect disabled ("A spotlight plays only Appear, Fade, Grow and Shrink"); a spotlight selected with other objects disables its own effects too ("Select one spotlight on its own"). The Animations tab's cards do the same for a spotlight, without options, emphasis or motion paths |
-| | Duration | N | `object.set_animation` `{duration_ms}` | ✅ | seconds |
+| | Duration | N | `object.set_animation` `{duration_ms}` | ✅ | seconds; off without a number for Appear and Disappear, which happen at once (by paragraph or letter the duration spreads the parts, so it stays on); the same in Properties › Animations |
 | | Effect Options | SS | `object.set_animation` `{from, shape, inout, spokes, orientation, distance, turn, sequence}` | ✅ | ▾ built from the registry, one section per option the current effect takes: Direction as a 3×3 compass of arrows (only the sides and corners the effect takes), Shape, In or out, Spokes, Orientation, Distance (50–300 px; 20–200 px for Float in) and Turn (90°–720°) as rows with icons; for an object with text, a Sequence section (As one object, By paragraph, By letter); off when there is nothing to choose |
 | Exit Animations ↘ | (same three) | | `object.set_animation` `{exit}` | ✅ | |
 | Emphasis Animations ↘ | Add Emphasis Animation | G | `object.add_emphasis` | ✅ | `ribbon/gallery.rs`: the 12 emphasis effects as amber tiles drawn by their own sample functions; a pick adds one to every selected object or to the selected whole group at the playhead (or at its start when the playhead is outside its time on screen) and plays it once; hovering plays it in a loop on the canvas; disabled with "A spotlight has no emphasis effects" when the selection holds a spotlight |
@@ -290,7 +302,6 @@ Changing an entrance effect, duration or easing preserves custom paragraph start
 | | Duration, Name | N, C | `object.update_motion_path` | ⛔ | edited in Properties › Animations › Motion paths; no ribbon control yet |
 | | Path Options | LS | `object.update_motion_path` | ✅ | ▾ with four checked rows (Relative, Orient to Path, Reverse, Play Back to Start; `ribbon/path_options.rs`); with several paths on the object the rows act on the first one, as listed in Properties › Animations › Motion paths; off with "Select an object with a motion path" |
 | Size and Position ↘ | Size and Position | L | `UiAction::PanelAt(Properties, ObjectSize)` | ✅ | the button and ↘ open Properties › Object › Size and Position with More… open (`object.set_frame`, `object.set_rotation`, `object.flip`, `object.lock`) |
-| Publish | Preview | LS | | ✅ | |
 
 For an entrance with **By paragraph** selected, expand the object's row in the [Timeline](panels.md) to edit or align paragraph starts to cues. Enter offsets in seconds or choose **Reset to even spacing** in Properties › Animations › Entrance animation › More… (Paragraph start times).
 
@@ -317,7 +328,6 @@ For an entrance with **By paragraph** selected, expand the object's row in the [
 | | More panels ▾ | S | `UiAction::MorePanels` (menu `UiMenu::Panels`) | ✅ (every panel, grouped Workspace, Properties, Tools; ticking one opens or closes it; docked panels are disabled while Docked Panels is off) |
 | | Reset Panels | S | `ui:panel.reset` | ✅ |
 | Theme | Light / Dark | T | `ui:theme` | ✅ (Light, Dark, Match System) |
-| Publish | Preview | LS | | ✅ |
 
 ## AI
 
@@ -329,11 +339,11 @@ CourseCraft's own tab: every AI control in one place, so Home keeps only editing
 | | Edit Text | L | `ui:ai.editText` | ✅ | rewrite selected text (`ai_write.rs`) |
 | | Summary | L | `ui:ai.summary` | ✅ | generate a bulleted summary slide for this scene or the whole course (`ai_write.rs`) |
 | | Suggest Alt Text | L | `ui:alt.suggest` | ✅ | describe the course's pictures for screen readers (`alt_text.rs`) |
-| Media | Insert Image | L | — | ⛔ | `Not available yet: AI media generation` |
+| Media | Insert Image | L | — | ⛔ | not drawn: AI media generation isn't built |
 | | Insert Audio | LS | `ui:narration.fromText` | 🟡 | ▾ Narration from Text… ✅ (`audio_ai.rs`; sources AI provider, ElevenLabs, This computer (`system_voice.rs`, desktop only), Kokoro (offline) (`kokoro_voice.rs`, desktop only)), Sound Effect ⛔ (`Not available yet: AI media generation`), Music ⛔ (`Not available yet: AI media generation`) |
 | Assess | Quiz | L | `ui:ai.quiz` | ✅ | draft a quiz from selected scenes through the user's AI source (`ai_assess.rs`) |
 | | Question | L | `ui:ai.question` | ✅ | draft one question from the current slide (`ai_assess.rs`) |
-| Agents | AI Panel, Connect an AI Agent…, AI Settings…, Allow Automation | S×4 | `ui:ai.*` | ✅ | AI Panel opens `Panel::Ai` (`ai_panel.rs`) |
+| Agents | AI Panel, Connect an AI Agent…, AI Settings…, Allow Automation | S×4 | `ui:ai.*` | ✅ | AI Panel opens `Panel::Ai` (`ai_panel.rs`); the tooltip of Allow Automation shows its port while it runs |
 
 ## Help
 
@@ -345,7 +355,7 @@ CourseCraft's own tab: every AI control in one place, so Home keeps only editing
 | Community | CourseCraft on GitHub, Report a Problem…, Suggest a Feature… | `ui:help.*` | ✅ |
 | Updates | Check for Updates | `ui:updates` | ✅ |
 | About | Copy System Info | `ui:help.system_info` | ✅ (desktop: copies version, OS, GPU and backend to the clipboard; drawn disabled on the web) |
-| | About CourseCraft | `ui:about` | ⛔ (no About window yet; drawn disabled) |
+| | About CourseCraft | `ui:about` | ⛔ (no About window yet; not drawn) |
 
 ### Where the menu bar went
 
@@ -361,7 +371,7 @@ With the ribbon on, the menu bar is not drawn. File is the File page; the rest:
 | Edit › Delete (object, slide, scene, layer, question) | Delete key and the right-click menus |
 | Insert | Insert and Slides tabs |
 | Arrange | Home › Drawing › Arrange |
-| Project › Course settings, Player Settings, Quiz Settings | Home › Publish › Player; File › Course Info… |
+| Project › Course settings, Player Settings, Quiz Settings | Home › Player; File › Course Info… |
 | Project › Variables | the Variables tab of the timeline panel |
 | Project › Theme… | Design › Themes |
 | Project › AI Settings…, Suggest Alt Text…, Translate with AI… | AI tab; Translate with AI also File › Translation |
@@ -371,6 +381,6 @@ With the ribbon on, the menu bar is not drawn. File is the File page; the rest:
 
 CourseCraft's old **Project** menu items (Course settings, Variables, Glossary, Resources, Audit,
 Accessibility check, Suggest Alt Text…) are grouped by task: Course settings and Player go under
-Home › Publish › Player; Glossary and Resources sit in the Player window, Variables in the
+Home › Player; Glossary and Resources sit in the Player window, Variables in the
 Triggers panel; Audit and Accessibility go under Review controls in View until a Review tab is
 decided.

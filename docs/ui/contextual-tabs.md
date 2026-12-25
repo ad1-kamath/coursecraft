@@ -5,8 +5,8 @@
 > **In the code (M38 step 3, 2026-11-24):** every contextual tab below is drawn from
 > `CONTEXT_TABS` in `crates/ui-egui/src/ribbon/spec.rs`; `ribbon/contextual.rs` decides which ones
 > the selection shows and runs the controls that act on the selected object. The coloured caption
-> sits in the tab strip, left of its tabs. Built features that the ribbon doesn't reach yet are
-> drawn disabled with "Not available yet: …" and the reason, one of "ribbon wiring (use Properties › Object)" or "(use the media rows in Properties › Object)"; the ↘
+> sits in the tab strip, left of its tabs. Controls whose feature isn't built are not
+> drawn; the ↘
 > launchers open the matching section of Properties (or the Grid and Guides panel). **Slide Master mode is
 > built** (2026-11-24): Master View opens on the Slide Master tab and the strip shows only Home,
 > Insert, Transitions, Animations, View and Help beside it (`MASTER_TAB`, `MASTER_STRIP`);
@@ -15,8 +15,9 @@
 
 ## When each one shows
 
-Contextual tabs sit right of Help under a coloured caption. Selecting the object does **not**
-switch to its tab, except when the object is just inserted.
+Contextual tabs sit right of Help under a coloured caption. Selecting or inserting an object shows
+its tab and does **not** open it: the author stays on the tab in use, so several objects can be
+inserted in a row.
 
 | Caption | Tab | Shown when the selection contains… |
 |---|---|---|
@@ -30,10 +31,10 @@ switch to its tab, except when the object is just inserted.
 | Spotlight Tools | **Format** | a spotlight (also with other objects selected, to link them) |
 | Question Tools | **Design** | the slide is a question slide (any selection) |
 
-Several captions can show at once (Question Tools + Drawing Tools). If the current tab disappears
-because the selection changed, the ribbon returns to Home. **Built:** all three rules, and the
-switch to the object's tab right after it is inserted (an object id the slide didn't have the
-frame before).
+Several captions can show at once (Question Tools + Drawing Tools). If the open tab disappears
+because the selection changed, the ribbon returns to the main tab the author was on before. Starting
+to edit text from a contextual tab without font controls opens Home, where they are; nothing moves
+the author away from Home (`ribbon/contextual.rs`, `follow_selection`).
 
 Modes replace the tab strip:
 
@@ -55,9 +56,9 @@ The text controls use the shared font picker described in [Panels](panels.md).
 | | Change Shape | SS | `shape.change_kind` | ✅ | the closed shapes of the shape gallery; keeps frame, fill, fill style, outline, effects and text; the shape's adjustment values go back to the new kind's defaults; refused when the shape holds text and the new kind is a line; one undo step |
 | | Edit Points | S | `ContextOp::EditPoints` | ✅ | a freeform (path) selected; not a `bezier` path (an imported vector graphic), which is moved and resized by its frame |
 | | Text Box | S | `object.add` `{text}` | ✅ | |
-| Shape Styles ↘ | style gallery | G | `object.apply_style` | ⛔ | drawn disabled ("the style gallery in the ribbon"); ↘ opens Properties › Object › Style with More… open, which sets fill, outline and effects |
-| | Shape Fill | SS | `object.set_fill_style` | ✅ | opens Properties › Object › Style with More… open |
-| | Shape Outline | SS | `object.update` `{outline}`, `object.set_outline_join` | ✅ | opens Properties › Object › Style with More… open |
+| Shape Styles ↘ | Quick Styles | LS | as Home | ✅ | ▾ styles in the theme's colours, as on Home; ↘ opens Properties › Object › Style with More… open, which sets fill, outline and effects |
+| | Shape Fill | SS | `object.set_fill_style` | ✅ | palette below the button, as on Home; More options… opens Properties › Object › Style |
+| | Shape Outline | SS | `object.update` `{outline}` | ✅ | palette, weight and dashes, as on Home |
 | | Shape Effect | SS | `object.set_shadow`, `object.set_glow`, `object.set_effects` `{reflection, soft_edge, effect_3d}` | ✅ | drawn disabled while a state is being edited (Edit-State Mode: these effects belong to the base object); the whole control opens Shape Effects ▾: Shadow (four presets) and Glow (three sizes) for every selected object; Reflection (five presets), Soft Edges (five widths) and the 3-D Rotation, Bevel and Depth submenus (same presets as pictures) for the selected shapes and buttons, drawn disabled when none is selected; "No …" in each submenu is the reset; Options… (`UiAction::EffectOptions`) opens Properties › Object › Style with More… open, where the Effects rows have the exact values |
 | Arrange and Align | Arrange | SS | `object.reorder`, `group.set_interactive` | ✅ | Bring to Front/Forward, Send Backward/to Back, Group/Ungroup/Regroup, Make button from group / Remove button behaviour |
 | | Group | SS | `object.group`, `object.ungroup`, `object.regroup` | ✅ | |
@@ -65,7 +66,6 @@ The text controls use the shared font picker described in [Panels](panels.md).
 | | Rotate | SS | `object.set_rotation`, `object.flip` | ✅ | opens Properties › Object › Size and Position |
 | | align grid (9) | S | `object.align`, `object.distribute`, `object.match_size` | ✅ | in the Arrange ▾ menu; Align to Slide toggle |
 | Size and Position ↘ | Position X/Y, Size W/H, rotation; More…: scale, aspect lock, flips, position from, lock | N | `object.set_frame` | ✅ | number fields; one edit is one undo step; ↘ opens Properties › Object › Size and Position. The Lock box (behind More…) locks the object: its size, position, rotation and flip are disabled there (only Lock stays on), and it can't be text-edited or deleted until unlocked, and Lock aspect ratio shrinks both sides to stay under the size limit |
-| Publish | Preview | LS | | ✅ | |
 
 ## Button Tools › Format
 
@@ -77,13 +77,12 @@ The text controls use the shared font picker described in [Panels](panels.md).
 | | Align Icon | S | `button.set_icon` `{position}` | ✅ | cycles left, right, top, icon only; the Object tab's Icon section has a position list |
 | | Icon Colour | S | `UiAction::PanelAt(Properties, ObjectKind)` | ✅ | opens the Icon rows of Properties › Object › Behaviour: colour field, "Follow label colour" |
 | | Remove Icon | S | `button.set_icon` `{icon: null}` | ✅ | |
-| Button Styles ↘ | style gallery | G | `object.apply_style` | ⛔ | drawn disabled ("the style gallery in the ribbon"); ↘ opens Properties › Object › Style with More… open (button fills incl. picture fills, outline and effects, state edits included) |
-| | Button Fill | SS | `UiAction::PanelAt(Properties, ObjectStyle)` | ✅ | opens Properties › Object › Style with More… open |
-| | Button Border | SS | `button.set_outline`, `object.patch_state` `{outline, clear_outline}` | ✅ | the split's main part opens Properties › Object › Style with More… open; its ▾ opens Button Border ▾ (`button_border.rs`): No Border, Colour (course accent and seven swatches), Weight (1 to 12 px), Dashes (solid, dashed, dotted, dash and dot) and Options… (the Object tab's Outline rows) for the selected buttons, one undo step; while a state of the one selected button is being edited (States tab, Edit-State Mode) a pick goes to that state, so hover, down, selected, visited and disabled can each carry their own border or hide it |
+| Button Styles ↘ | Quick Styles | LS | as Home | ✅ | ▾ styles in the theme's colours; ↘ opens Properties › Object › Style with More… open (button fills incl. picture fills, outline and effects, state edits included) |
+| | Button Fill | SS | `object.set_fill_style`, `object.patch_state` | ✅ | palette below the button; More options… opens Properties › Object › Style; edits the open state in Edit-State Mode |
+| | Button Border | SS | `button.set_outline`, `object.patch_state` `{outline, clear_outline}` | ✅ | the button opens Button Border ▾ (`button_border.rs`): No Border, the colour picker, Weight (1 to 12 px), Dashes (solid, dashed, dotted, dash and dot) and Options… (the Object tab's Outline rows) for the selected buttons, one undo step; while a state of the one selected button is being edited (States tab, Edit-State Mode) a pick goes to that state, so hover, down, selected, visited and disabled can each carry their own border or hide it |
 | | Button Effects | SS | as Shape Effect | ✅ | |
 | Arrange and Align | as Drawing Tools | | | ✅ | |
 | Size and Position ↘ | Position X/Y, Size W/H, rotation; More…: scale, aspect lock, flips, position from, lock | N | `object.update` | ✅ | ↘ opens Properties › Object › Size and Position |
-| Publish | Preview | LS | | ✅ | |
 
 Built-in button states (checked in M88, M93 & M96): a button has Normal as its own look, and a
 newly inserted button starts with theme-derived Hover, Down, Visited and Disabled states
@@ -116,7 +115,6 @@ Crop and Reset Picture act on one picture only.
 | Size and Position ↘ | Zoom Picture | L | `image.set_style` `{zoomable}` | ✅ | toggle: the learner clicks, or presses Enter or Space on, the picture to see it enlarged (see "Zoom picture" in `docs/spec/triggers.md`) |
 | | Crop | L | `object.set_crop` | ✅ | starts crop mode on the canvas (`crop.rs`) |
 | | Position X/Y, Size W/H | N | `object.update` | ✅ | rotation, scale and the rest are in Properties › Object › Size and Position |
-| Publish | Preview | LS | | ✅ | |
 
 ## Video Tools › Options
 
@@ -124,24 +122,23 @@ Mirrors Audio Tools plus video specifics.
 
 | Group | Control | Kind | Action | Status |
 |---|---|---|---|---|
-| Play | Preview | L | `ui:media.preview` | ⛔ drawn disabled ("playing one media object in the editor") |
+| Play | Preview | L | `ui:media.preview` | ⛔ not drawn ("playing one media object in the editor") |
 | Video Options ↘ | Volume | LS | `object.set_media` `{volume}` | ✅ wired (main click toggles mute/restore; ▾ picks 0%/25%/50%/75%/100% or opens Properties › Object › Video; dynamic speaker icon) |
 | | Video Editor | L | `ui:videoEditor` | ✅ desktop (`video_editor.rs`); disabled on web ("Video editing needs the desktop app") |
 | | Replace Video | SS | `object.update` `{src}` | ✅ wired |
 | | Export Video | S | `ui:media.export` | ✅ saves the video file to disk (a download on the web) |
 | | Show Video: On Slide / In New Window | SS | `object.set_media` `{new_window}` | ✅ wired (On slide / In new window) |
-| | Play Video: Automatically / When Clicked / From Trigger | C | `object.set_media` `{autoplay}` | ⛔ drawn disabled: use the media rows in Properties › Object |
+| | Play Video: Automatically / When clicked or triggered | SS | `object.set_media` `{autoplay}` | ✅ ▾ the choices with a check on the current one |
 | | Video Controls: None / On hover / Always | SS | `object.set_media` `{controls}` | ✅ wired (None, On hover, Always) |
 | | Compression | SS | `object.set_media` `{compression}` | ✅ wired (Course setting, Original, High, Standard, Light) |
 | Closed Captions | Add Captions (L), Import / Export ▾ / Delete (S) | | `object.set_captions` | ✅ wired (Captions Editor, WebVTT or SRT import & export, delete) |
 | Cue points | Add Cue / Question at time | | `video.add_cue`, `video.add_question_cue` | ⛔ (no ribbon control; cues are added in the timeline) |
-| Publish | Preview | LS | | ✅ |
 
 ## Audio Tools › Options
 
 | Group | Control | Kind | Action | Status |
 |---|---|---|---|---|
-| Play | Preview | L | `ui:media.preview` | ⛔ drawn disabled ("playing one media object in the editor") |
+| Play | Preview | L | `ui:media.preview` | ⛔ not drawn ("playing one media object in the editor") |
 | Audio Options ↘ | Audio Volume | LS | `object.set_media` `{volume}` | ✅ wired (main click toggles mute/restore; ▾ picks 0%/25%/50%/75%/100% or opens Properties › Object › Audio; dynamic speaker icon) |
 | | Audio Editor | L | `ui:audioEditor` | ✅ wired |
 | | Replace Audio | SS | `object.update` `{src}` | ✅ wired, from a file (▾ Record Mic, Text-to-Speech ⛔ here) |
@@ -149,7 +146,6 @@ Mirrors Audio Tools plus video specifics.
 | | Compression | SS | `object.set_media` `{compression}` | ✅ wired (Course setting, Original, High, Standard, Light) |
 | Closed Captions | Add Captions | L | `object.set_captions` | ✅ wired (`captions_editor.rs`) |
 | | Import / Export ▾ / Delete | S, SS | `object.set_captions` | ✅ wired (WebVTT or SRT import & export, delete) |
-| Publish | Preview | LS | | ✅ |
 
 ## Table Tools › Design and Layout
 
@@ -190,7 +186,6 @@ Colour, Padding and Background Border. Every edit there is one `icon.set`.
 | | No Background, Circle, Square, Rounded Square | S | `icon.set` `{background}` | ✅ | keeps the background colour; a new background is white with 20% padding |
 | Arrange and Align | as Drawing Tools | | | ✅ | Rotate holds the flips (`object.set_rotation`, `object.flip`) |
 | Size ↘ | Position X/Y, Size W/H, rotation; More…: scale, aspect lock, flips, position from, lock | N | `object.set_frame` | ✅ | ↘ opens Properties › Object › Size and Position |
-| Publish | Preview | LS | | ✅ | |
 
 ## Spotlight Tools › Format
 
@@ -216,7 +211,6 @@ them.
 | | Duration, Easing ▾, Preview | N, SS, S | `object.set_animation` | ✅ | Duration in seconds; Preview plays it once on the canvas: the veil and holes at the effect's sample, targets at rest (`spotlight_preview_sample`), the veil hidden again after it |
 | Hide | Hide Effects gallery | G | `object.set_animation` `{which: exit}` | ✅ | Disappear, Fade out, Open, Close |
 | | Duration, Easing ▾, Preview | N, SS, S | `object.set_animation` | ✅ | as Reveal |
-| Publish | Preview | LS | | ✅ | |
 
 ## Question Tools › Design
 
@@ -230,7 +224,6 @@ them.
 | | Attempts ▾: 1, 2, 3, 5, Unlimited | SS | `question.set` `{attempts}` | ✅ | menu only; any other number is set in the Question panel or the form; on a survey question (which locks after one submit) the menu shows "This question is not graded" instead |
 | View | Form View, Slide View | T×2 | `ui:question.form_view` (session setting, not in the course) | ✅ | pressed for the current view; also the Form View \| Slide View buttons in the Question panel |
 | Question | Edit Question | L | `ContextOp::QuestionPanel` | ✅ | opens the Question panel; the group is called Question in the ribbon. Insert Question has no ribbon control (⛔, not drawn) |
-| Publish | Player / Preview / Publish | | | ✅ | |
 
 **Question panel, placing text and answers (multiple choice, multiple response, true/false, likert).**
 On the canvas the drawn question text and each answer row are items: click one to pick it
@@ -257,7 +250,6 @@ The Question panel carries a **Form View | Slide View** toggle (wide panel: righ
 | Display, Scoring | as Question Tools › Design | as there |
 | AI | Edit Question, Insert Question | ⛔ |
 | Insert | Media ▾, Audio ▾ (per question/feedback) | ✅ (in the form body) |
-| Publish | Player, Preview, Publish | ✅ |
 
 ✅ Built (M41). Form View replaces the canvas area (`question_form::show`, called from
 `Editor::canvas_body`) while the selected slide is a question slide in the ordinary slide editor;
@@ -324,7 +316,7 @@ Master objects can carry custom paragraph entrance times. The Animations tab pre
 | | Title | K | `master.set_title_placeholder` `{enabled}` | ✅ checkbox, pressed while the master has a title placeholder; unticking removes it |
 | Edit Theme | Themes | G | `course.set_theme` | ✅ the theme gallery applies complete colour sets. The Theme colours window edits the named colour slots; Create New Theme Fonts sets the heading and body fonts and weights. |
 | | Colours / Fonts | SS | as Design | as Design |
-| Background ↘ | Background Styles | SS | `slide.set_background` | ⛔ drawn disabled: ribbon wiring (`↘` opens Properties › Slide › Background ✅) |
+| Background ↘ | Background Styles | SS | `slide.set_background` | ✅ as on Design (`↘` opens Properties › Slide › Background) |
 | | Hide Background Graphics | K | `slide.update` `{hide_master_graphics}`; in Master View `master.update` `{hide_master_graphics}` | ✅ outside Master View the same toggle as Design › Background; in Master View it is the selected layout's own flag (pressed while the layout hides its master's objects), disabled on a master with "Select a layout: a master has no master graphics to hide" |
 | Close | Close Master View | L | `ui:view.slide` | ✅ wired |
 

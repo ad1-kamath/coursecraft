@@ -123,28 +123,25 @@ fn t7_2_trigger_editor_tall_combo_width_and_twelve_item_height() {
         "Trigger editor should open"
     );
 
-    // Closed Action combo must have reasonable width (>= 120 pt), and its popup must fit >= 12 items.
-    let action_pos = h
-        .find_text("Jump to slide")
-        .expect("Action combo closed label");
-    let action_node = h
+    // The actions are a list at the side; the events keep a combo. Closed Event combo must have reasonable width (>= 120 pt), and its popup must fit >= 12 items.
+    let event_pos = h
+        .find_text("User clicks")
+        .expect("Event combo closed label");
+    let event_node = h
         .last_widgets
         .iter()
-        .find(|n| n.bounds.contains(action_pos))
-        .expect("Action combo widget node");
+        .find(|n| n.bounds.contains(event_pos))
+        .expect("Event combo widget node");
     assert!(
-        action_node.bounds.width() >= 120.0,
+        event_node.bounds.width() >= 120.0,
         "Closed tall_combo must be >= 120 pt wide, got {}",
-        action_node.bounds.width()
+        event_node.bounds.width()
     );
 
-    // Open Action combo (20+ actions) and verify popup height fits >= 12 items (~>= 240 pt).
-    let audit = h.audit_combo("Jump to slide");
-    assert!(
-        audit.is_empty(),
-        "Action tall_combo audit failed: {audit:?}"
-    );
-    h.click_at(action_pos);
+    // Open Event combo (20+ events) and verify popup height fits >= 12 items (~>= 240 pt).
+    let audit = h.audit_combo("User clicks");
+    assert!(audit.is_empty(), "Event tall_combo audit failed: {audit:?}");
+    h.click_at(event_pos);
     h.idle_frame();
     h.idle_frame();
     let layers = capture_layers(&h.ctx);
@@ -160,7 +157,7 @@ fn t7_2_trigger_editor_tall_combo_width_and_twelve_item_height() {
     {
         assert!(
             popup_rect.height() >= 240.0,
-            "Action tall_combo popup must fit >= 12 items (>= 240 pt), got {}",
+            "Event tall_combo popup must fit >= 12 items (>= 240 pt), got {}",
             popup_rect.height()
         );
     }
@@ -202,12 +199,12 @@ fn t7_4_trigger_editor_escape_closes_open_combo_before_dialog() {
     h.click_at(add_pos);
     h.idle_frame();
 
-    let action_pos = h.find_text("Jump to slide").expect("Action combo");
-    h.click_at(action_pos);
+    let event_pos = h.find_text("User clicks").expect("Event combo");
+    h.click_at(event_pos);
     h.idle_frame();
     assert!(
         egui::Popup::is_any_open(&h.ctx),
-        "Action combo popup must be open"
+        "Event combo popup must be open"
     );
 
     // First Esc closes only the combo.
@@ -309,7 +306,7 @@ fn t7_6_trigger_row_disabled_actions_explain_why_on_hover() {
         },
     ];
 
-    let mut h = TestHarness::new_with_size(course, (1280.0, 800.0));
+    let mut h = TestHarness::new_with_size(course, (1920.0, 1080.0)); // The dialog leaves the row free.
     h.editor.ui.bottom_tab = crate::BottomTab::Triggers;
     h.idle_frame();
 
@@ -375,6 +372,12 @@ fn t7_7_variables_tab_combo_width_disabled_add_tooltip_and_long_list() {
         "Empty Variables tab must show guidance"
     );
 
+    // The form that adds a variable opens on request.
+    let add_variable = h.find_text("+ Add variable").expect("+ Add variable");
+    h.click_at(add_variable);
+    h.idle_frame();
+    h.idle_frame();
+
     // Type combo must have explicit width (>= 120 pt)
     let type_pos = h.find_text("Number").expect("var_new_type_combo");
     let type_node = h
@@ -399,7 +402,7 @@ fn t7_7_variables_tab_combo_width_disabled_add_tooltip_and_long_list() {
     h.idle_frame();
 
     // Empty name -> + Add disabled with tooltip
-    let add_pos = h.find_text("+ Add").expect("+ Add button");
+    let add_pos = h.find_text("Add").expect("Add button");
     let tip_empty = h
         .probe_tooltip(add_pos)
         .expect("Disabled + Add with empty name must show tooltip");
@@ -412,6 +415,8 @@ fn t7_7_variables_tab_combo_width_disabled_add_tooltip_and_long_list() {
     h.editor.ui.variables.new_name =
         "long_variable_name_00_abcdefghijklmnopqrstuvwxyz_1234567890".to_owned();
     h.idle_frame();
+    // The error line above the button moved it down.
+    let add_pos = h.find_text("Add").expect("Add button");
     let tip_dup = h
         .probe_tooltip(add_pos)
         .expect("Disabled + Add with duplicate name must show tooltip");

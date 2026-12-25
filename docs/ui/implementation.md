@@ -60,7 +60,7 @@ embed (icon sets, fonts, CLDR data in `craft-i18n`).
 
 The ribbon is data, not hand-written layout per button. A single table in
 `crates/ui-egui/src/ribbon/spec.rs` lists every tab, group and control in order, and the drawing
-code walks it. This keeps the docs and the UI in step and makes "disabled, not missing" automatic.
+code walks it. This keeps the docs and the UI in step and hides controls whose feature is missing in one place.
 
 ```rust
 pub struct Tab { pub id: &'static str, pub label: &'static str, pub when: TabWhen, pub groups: &'static [Group] }
@@ -72,7 +72,7 @@ pub enum Kind { Large, LargeSplit, Small, SmallSplit, Toggle, Check, Combo { wid
 pub enum Action {
     Command(&'static str),          // engine command id; enabled = registry `enabled` check
     Ui(UiAction),                    // editor-side action (open dialog, switch view, preview)
-    NotYet(&'static str),            // drawn disabled: "Not available yet: {0}"
+    NotYet(&'static str),            // kept here, not drawn
     NotPlanned(&'static str),        // kept in spec for possible future use; hidden from the UI
 }
 
@@ -89,7 +89,7 @@ pub enum TabWhen { Always, SlideOpen, MasterMode, Contextual(Ctx) }
 - Every `label`, group caption, tooltip and reason is **English source text**, looked up through
   `tl!` when drawn, never stored translated. `Command` items look their label up with
   `I18N.tid(lang, id, label)` so translators can key it by command id (localization.md).
-- A split button's `menu` items follow the same rules: one disabled entry never hides the button.
+- A split button's `menu` items follow the same rules: one disabled or hidden entry never hides the button.
 
 ## 2. Ribbon widgets to port from DeckCraft
 
@@ -143,7 +143,7 @@ In `crates/ui-egui/src/ribbon/spec_tests.rs` (debug test builds only, like the o
 
 - every `Command(id)` exists in `coursecraft_engine::registry()`;
 - every `NotYet`/`NotPlanned` has a non-empty reason;
-- item ids are unique; no tab is empty; Publish is the last group of every main tab;
+- item ids are unique; no tab is empty; no tab repeats Preview or Publish, which are in the strip;
 - every command the old menu bar and toolbar reached is reachable from the ribbon or File menu
   (guards the removal of the menu bar);
 - tab order matches the documented strip (`ribbon.md` › Tab strip);
@@ -152,7 +152,7 @@ In `crates/ui-egui/src/ribbon/spec_tests.rs` (debug test builds only, like the o
 
 UI tests with `egui_kittest` (as the existing `*_tests.rs`): a disabled control shows its tooltip and
 does not dispatch; a contextual tab appears for a picture and goes when it is deselected; the ribbon
-returns to Home when the current contextual tab goes.
+returns to the main tab in use before when the current contextual tab goes.
 
 A small `cargo xtask ui-spec` (optional) can print the spec as Markdown tables so the docs can be
 diffed against the code.
