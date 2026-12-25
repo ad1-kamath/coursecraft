@@ -169,7 +169,8 @@ fn d5_2_non_mutating_commands_and_noop_mutations_do_not_touch_undo_or_redo() {
             | "history.info"
             | "commands.list"
             | "animation.effects"
-            | "design.list" => {
+            | "design.list"
+            | "theme.pack_list" => {
                 serde_json::json!({})
             }
             "course.export_xliff" => serde_json::json!({ "target_language": "fr" }),
