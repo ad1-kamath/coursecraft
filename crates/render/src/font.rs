@@ -784,8 +784,17 @@ pub(crate) fn sfnt_checksum(data: &[u8]) -> u32 {
     sum
 }
 
+fn tick_budget(steps_left: &mut usize) -> bool {
+    if *steps_left == 0 {
+        return false;
+    }
+    *steps_left -= 1;
+    true
+}
+
 struct ScriptFeatureRefs {
     bng2_features: Vec<usize>,
+    bng2_seen: Vec<bool>,
     other_script_features: Vec<bool>,
     required_features: Vec<bool>,
 }
@@ -795,7 +804,11 @@ fn record_lang_sys_features(
     is_bng2: bool,
     feature_count: usize,
     refs: &mut ScriptFeatureRefs,
+    steps_left: &mut usize,
 ) -> Option<()> {
+    if !tick_budget(steps_left) {
+        return None;
+    }
     let req_idx = be_u16(ls, 2)?;
     let f_count = usize::from(be_u16(ls, 4)?);
     if 6usize.checked_add(f_count.checked_mul(2)?)? > ls.len() {
@@ -805,18 +818,29 @@ fn record_lang_sys_features(
         let r = usize::from(req_idx);
         *refs.required_features.get_mut(r)? = true;
         if is_bng2 {
-            refs.bng2_features.push(r);
+            let seen = refs.bng2_seen.get_mut(r)?;
+            if !*seen {
+                *seen = true;
+                refs.bng2_features.push(r);
+            }
         } else {
             *refs.other_script_features.get_mut(r)? = true;
         }
     }
     for j in 0..f_count {
+        if !tick_budget(steps_left) {
+            return None;
+        }
         let fidx = usize::from(be_u16(ls, 6usize.checked_add(j.checked_mul(2)?)?)?);
         if fidx >= feature_count {
             return None;
         }
         if is_bng2 {
-            refs.bng2_features.push(fidx);
+            let seen = refs.bng2_seen.get_mut(fidx)?;
+            if !*seen {
+                *seen = true;
+                refs.bng2_features.push(fidx);
+            }
         } else {
             *refs.other_script_features.get_mut(fidx)? = true;
         }
@@ -824,7 +848,11 @@ fn record_lang_sys_features(
     Some(())
 }
 
-fn collect_script_feature_refs(sl: &[u8], feature_count: usize) -> Option<ScriptFeatureRefs> {
+fn collect_script_feature_refs(
+    sl: &[u8],
+    feature_count: usize,
+    steps_left: &mut usize,
+) -> Option<ScriptFeatureRefs> {
     let script_count = usize::from(be_u16(sl, 0)?);
     if 2usize.checked_add(script_count.checked_mul(6)?)? > sl.len() {
         return None;
@@ -832,38 +860,63 @@ fn collect_script_feature_refs(sl: &[u8], feature_count: usize) -> Option<Script
     let mut found_bng2 = false;
     let mut refs = ScriptFeatureRefs {
         bng2_features: Vec::new(),
+        bng2_seen: vec![false; feature_count],
         other_script_features: vec![false; feature_count],
         required_features: vec![false; feature_count],
     };
+    let mut seen_scripts = std::collections::HashSet::new();
+    let mut seen_lang_sys = std::collections::HashSet::new();
     for i in 0..script_count {
+        if !tick_budget(steps_left) {
+            return None;
+        }
         let rec = 2usize.checked_add(i.checked_mul(6)?)?;
         let is_bng2 = sl.get(rec..rec.checked_add(4)?)? == b"bng2";
         found_bng2 |= is_bng2;
-        let s_tbl = sl.get(usize::from(be_u16(sl, rec.checked_add(4)?)?)..)?;
+        let s_off = usize::from(be_u16(sl, rec.checked_add(4)?)?);
+        if !seen_scripts.insert((is_bng2, s_off)) {
+            continue;
+        }
+        let s_tbl = sl.get(s_off..)?;
         let default_ls_off = usize::from(be_u16(s_tbl, 0)?);
         let ls_count = usize::from(be_u16(s_tbl, 2)?);
         if 4usize.checked_add(ls_count.checked_mul(6)?)? > s_tbl.len() {
             return None;
         }
         if default_ls_off != 0 {
-            record_lang_sys_features(
-                s_tbl.get(default_ls_off..)?,
-                is_bng2,
-                feature_count,
-                &mut refs,
-            )?;
+            let abs_ls = s_off.checked_add(default_ls_off)?;
+            if seen_lang_sys.insert((is_bng2, abs_ls)) {
+                record_lang_sys_features(
+                    s_tbl.get(default_ls_off..)?,
+                    is_bng2,
+                    feature_count,
+                    &mut refs,
+                    steps_left,
+                )?;
+            }
         }
         for k in 0..ls_count {
+            if !tick_budget(steps_left) {
+                return None;
+            }
             let ls_rec = 4usize.checked_add(k.checked_mul(6)?)?;
             let ls_off = usize::from(be_u16(s_tbl, ls_rec.checked_add(4)?)?);
-            record_lang_sys_features(s_tbl.get(ls_off..)?, is_bng2, feature_count, &mut refs)?;
+            let abs_ls = s_off.checked_add(ls_off)?;
+            if seen_lang_sys.insert((is_bng2, abs_ls)) {
+                record_lang_sys_features(
+                    s_tbl.get(ls_off..)?,
+                    is_bng2,
+                    feature_count,
+                    &mut refs,
+                    steps_left,
+                )?;
+            }
         }
     }
     if !found_bng2 {
         return None;
     }
     refs.bng2_features.sort_unstable();
-    refs.bng2_features.dedup();
     Some(refs)
 }
 
@@ -872,9 +925,13 @@ fn find_unshared_vatu_count_offset(
     feature_count: usize,
     feature_records_end: usize,
     refs: &ScriptFeatureRefs,
+    steps_left: &mut usize,
 ) -> Option<usize> {
     let mut target_fidx: Option<usize> = None;
     for &fidx in &refs.bng2_features {
+        if !tick_budget(steps_left) {
+            return None;
+        }
         let rec = 2usize.checked_add(fidx.checked_mul(6)?)?;
         if fl.get(rec..rec.checked_add(4)?)? == b"vatu" {
             if target_fidx.is_some() {
@@ -909,6 +966,9 @@ fn find_unshared_vatu_count_offset(
 
     // Reject if any other FeatureRecord shares or overlaps the bytes we zero.
     for j in 0..feature_count {
+        if !tick_budget(steps_left) {
+            return None;
+        }
         if j == target_fidx {
             continue;
         }
@@ -965,9 +1025,15 @@ pub(crate) fn find_bng2_vatu_patch(bytes: &[u8]) -> Option<Bng2VatuPatch> {
         return None;
     }
 
-    let refs = collect_script_feature_refs(sl, feature_count)?;
-    let target_count_start =
-        find_unshared_vatu_count_offset(fl, feature_count, feature_records_end, &refs)?;
+    let mut steps_left = gsub.len().saturating_mul(8).min(8_000_000);
+    let refs = collect_script_feature_refs(sl, feature_count, &mut steps_left)?;
+    let target_count_start = find_unshared_vatu_count_offset(
+        fl,
+        feature_count,
+        feature_records_end,
+        &refs,
+        &mut steps_left,
+    )?;
 
     let lookup_count_off = gsub_off
         .checked_add(feature_list_off)?
@@ -1081,6 +1147,106 @@ pub fn without_bng2_vatu(bytes: &[u8]) -> Vec<u8> {
 /// text like `"3 ٹرگرز"` visually collapse to `"3ٹرگرز"`. Every offset is
 /// bounds-checked; malformed or unexpected tables leave `bytes` unchanged.
 #[must_use]
+fn collect_arab_kern_lookups(
+    sl: &[u8],
+    fl: &[u8],
+    lookup_count: usize,
+    steps_left: &mut usize,
+) -> Option<Vec<usize>> {
+    let script_count = be_u16(sl, 0).map(usize::from)?;
+    if script_count
+        .checked_mul(6)
+        .and_then(|n| 2usize.checked_add(n))?
+        > sl.len()
+    {
+        return None;
+    }
+    let mut arab_script_off = None;
+    for i in 0..script_count {
+        if !tick_budget(steps_left) {
+            return None;
+        }
+        let rec_off = 2usize.saturating_add(i.saturating_mul(6));
+        if sl.get(rec_off..rec_off.saturating_add(4)) == Some(b"arab") {
+            arab_script_off = be_u16(sl, rec_off.saturating_add(4)).map(usize::from);
+            break;
+        }
+    }
+    let arab_tbl = sl.get(arab_script_off?..)?;
+    let def_lang_off = be_u16(arab_tbl, 0).map(usize::from)?;
+    let lang_tbl = arab_tbl.get(def_lang_off..)?;
+    let feat_idx_count = be_u16(lang_tbl, 4).map(usize::from)?;
+    if feat_idx_count
+        .checked_mul(2)
+        .and_then(|n| 6usize.checked_add(n))?
+        > lang_tbl.len()
+    {
+        return None;
+    }
+    let feature_count = be_u16(fl, 0).map(usize::from)?;
+    if feature_count
+        .checked_mul(6)
+        .and_then(|n| 2usize.checked_add(n))?
+        > fl.len()
+    {
+        return None;
+    }
+    let mut seen_features = vec![false; feature_count];
+    let mut seen_lookups = vec![false; lookup_count];
+    let mut kern_lookups = Vec::new();
+    for i in 0..feat_idx_count {
+        if !tick_budget(steps_left) {
+            return None;
+        }
+        let Some(fi) =
+            be_u16(lang_tbl, 6usize.saturating_add(i.saturating_mul(2))).map(usize::from)
+        else {
+            continue;
+        };
+        if fi >= feature_count {
+            continue;
+        }
+        if let Some(seen) = seen_features.get_mut(fi) {
+            if *seen {
+                continue;
+            }
+            *seen = true;
+        }
+        let rec_off = 2usize.saturating_add(fi.saturating_mul(6));
+        if fl.get(rec_off..rec_off.saturating_add(4)) != Some(b"kern") {
+            continue;
+        }
+        let Some(ft_off) = be_u16(fl, rec_off.saturating_add(4)).map(usize::from) else {
+            continue;
+        };
+        let Some(ft) = fl.get(ft_off..) else {
+            continue;
+        };
+        let Some(lcount) = be_u16(ft, 2).map(usize::from) else {
+            continue;
+        };
+        if lcount.checked_mul(2).and_then(|n| 4usize.checked_add(n))? > ft.len() {
+            return None;
+        }
+        for j in 0..lcount {
+            if !tick_budget(steps_left) {
+                return None;
+            }
+            if let Some(li) =
+                be_u16(ft, 4usize.saturating_add(j.saturating_mul(2))).map(usize::from)
+                && li < lookup_count
+                && let Some(seen) = seen_lookups.get_mut(li)
+                && !*seen
+            {
+                *seen = true;
+                kern_lookups.push(li);
+            }
+        }
+    }
+    Some(kern_lookups)
+}
+
+#[must_use]
 pub fn without_strong_arab_pair_kern(bytes: &[u8]) -> Vec<u8> {
     if bytes.len() < 12 {
         return bytes.to_vec();
@@ -1118,71 +1284,29 @@ pub fn without_strong_arab_pair_kern(bytes: &[u8]) -> Vec<u8> {
     else {
         return bytes.to_vec();
     };
-    let Some(script_count) = be_u16(sl, 0).map(usize::from) else {
-        return bytes.to_vec();
-    };
-    let mut arab_script_off = None;
-    for i in 0..script_count {
-        let rec_off = 2usize.saturating_add(i.saturating_mul(6));
-        if sl.get(rec_off..rec_off.saturating_add(4)) == Some(b"arab") {
-            arab_script_off = be_u16(sl, rec_off.saturating_add(4)).map(usize::from);
-            break;
-        }
-    }
-    let Some(arab_off) = arab_script_off else {
-        return bytes.to_vec();
-    };
-    let Some(arab_tbl) = sl.get(arab_off..) else {
-        return bytes.to_vec();
-    };
-    let Some(def_lang_off) = be_u16(arab_tbl, 0).map(usize::from) else {
-        return bytes.to_vec();
-    };
-    let Some(lang_tbl) = arab_tbl.get(def_lang_off..) else {
-        return bytes.to_vec();
-    };
-    let Some(feat_idx_count) = be_u16(lang_tbl, 4).map(usize::from) else {
-        return bytes.to_vec();
-    };
-    let Some(feature_count) = be_u16(fl, 0).map(usize::from) else {
-        return bytes.to_vec();
-    };
-    let mut kern_lookups = Vec::new();
-    for i in 0..feat_idx_count {
-        let Some(fi) =
-            be_u16(lang_tbl, 6usize.saturating_add(i.saturating_mul(2))).map(usize::from)
-        else {
-            continue;
-        };
-        if fi >= feature_count {
-            continue;
-        }
-        let rec_off = 2usize.saturating_add(fi.saturating_mul(6));
-        if fl.get(rec_off..rec_off.saturating_add(4)) != Some(b"kern") {
-            continue;
-        }
-        let Some(ft_off) = be_u16(fl, rec_off.saturating_add(4)).map(usize::from) else {
-            continue;
-        };
-        let Some(ft) = fl.get(ft_off..) else {
-            continue;
-        };
-        let Some(lcount) = be_u16(ft, 2).map(usize::from) else {
-            continue;
-        };
-        for j in 0..lcount {
-            if let Some(li) =
-                be_u16(ft, 4usize.saturating_add(j.saturating_mul(2))).map(usize::from)
-            {
-                kern_lookups.push(li);
-            }
-        }
-    }
+    let mut steps_left = gpos.len().saturating_mul(8).min(8_000_000);
     let Some(lookup_count) = be_u16(ll, 0).map(usize::from) else {
         return bytes.to_vec();
     };
+    let Some(ll_end) = lookup_count
+        .checked_mul(2)
+        .and_then(|n| 2usize.checked_add(n))
+    else {
+        return bytes.to_vec();
+    };
+    if ll_end > ll.len() {
+        return bytes.to_vec();
+    }
+    let Some(kern_lookups) = collect_arab_kern_lookups(sl, fl, lookup_count, &mut steps_left)
+    else {
+        return bytes.to_vec();
+    };
+    let mut seen_subtables = std::collections::HashSet::new();
     let mut patch_offs: Vec<(usize, usize)> = Vec::new();
     for li in kern_lookups {
+        if !tick_budget(&mut steps_left) {
+            return bytes.to_vec();
+        }
         if li >= lookup_count {
             continue;
         }
@@ -1202,12 +1326,27 @@ pub fn without_strong_arab_pair_kern(bytes: &[u8]) -> Vec<u8> {
         let Some(st_count) = be_u16(lk, 4).map(usize::from) else {
             continue;
         };
+        let Some(lk_end) = st_count.checked_mul(2).and_then(|n| 6usize.checked_add(n)) else {
+            return bytes.to_vec();
+        };
+        if lk_end > lk.len() {
+            return bytes.to_vec();
+        }
         for s in 0..st_count {
+            if !tick_budget(&mut steps_left) {
+                return bytes.to_vec();
+            }
             let Some(st_rel) =
                 be_u16(lk, 6usize.saturating_add(s.saturating_mul(2))).map(usize::from)
             else {
                 continue;
             };
+            let Some(abs_st) = lk_rel.checked_add(st_rel) else {
+                continue;
+            };
+            if !seen_subtables.insert(abs_st) {
+                continue;
+            }
             let Some(st) = lk.get(st_rel..) else {
                 continue;
             };
@@ -1252,6 +1391,9 @@ pub fn without_strong_arab_pair_kern(bytes: &[u8]) -> Vec<u8> {
                 continue;
             };
             for r in 0..total_recs {
+                if !tick_budget(&mut steps_left) {
+                    return bytes.to_vec();
+                }
                 let rel = 16usize.saturating_add(r.saturating_mul(rec_size));
                 let (Some(xp), Some(xa)) = (
                     be_u16(st, rel).map(|v| v as i16),
@@ -4974,5 +5116,117 @@ mod open_sans_compose_tests {
             assert_ne!(patched, GOOGLE_SANS);
             assert_eq!(without_strong_arab_pair_kern(&patched), patched);
         }
+    }
+}
+
+#[cfg(test)]
+mod hunt0210_c_tests {
+    use super::*;
+
+    fn hostile_arab_kern_font(feature_index_count: u16, lookup_count: u16) -> Vec<u8> {
+        let sl_len = 8usize + 4 + 6 + 2 * usize::from(feature_index_count);
+        let fl_off = 10 + sl_len;
+        let ll_off = fl_off + 12;
+        let mut gpos = vec![0u8; ll_off + 2];
+        gpos[0..2].copy_from_slice(&1u16.to_be_bytes());
+        gpos[2..4].copy_from_slice(&0u16.to_be_bytes());
+        gpos[4..6].copy_from_slice(&10u16.to_be_bytes());
+        gpos[6..8].copy_from_slice(&(fl_off as u16).to_be_bytes());
+        gpos[8..10].copy_from_slice(&(ll_off as u16).to_be_bytes());
+        // ScriptList: 1 script, "arab" -> ScriptTable at 8.
+        gpos[10..12].copy_from_slice(&1u16.to_be_bytes());
+        gpos[12..16].copy_from_slice(b"arab");
+        gpos[16..18].copy_from_slice(&8u16.to_be_bytes());
+        let st = 10 + 8;
+        gpos[st..st + 2].copy_from_slice(&4u16.to_be_bytes());
+        gpos[st + 2..st + 4].copy_from_slice(&0u16.to_be_bytes());
+        let ls = st + 4;
+        gpos[ls..ls + 2].copy_from_slice(&0u16.to_be_bytes());
+        gpos[ls + 2..ls + 4].copy_from_slice(&0xFFFFu16.to_be_bytes());
+        gpos[ls + 4..ls + 6].copy_from_slice(&feature_index_count.to_be_bytes());
+        // FeatureList: 1 feature "kern" -> FeatureTable at 8 with lookupCount, no indices.
+        gpos[fl_off..fl_off + 2].copy_from_slice(&1u16.to_be_bytes());
+        gpos[fl_off + 2..fl_off + 6].copy_from_slice(b"kern");
+        gpos[fl_off + 6..fl_off + 8].copy_from_slice(&8u16.to_be_bytes());
+        gpos[fl_off + 8..fl_off + 10].copy_from_slice(&0u16.to_be_bytes());
+        gpos[fl_off + 10..fl_off + 12].copy_from_slice(&lookup_count.to_be_bytes());
+        let mut font = vec![0u8; 28];
+        font[0..4].copy_from_slice(b"\x00\x01\x00\x00");
+        font[4..6].copy_from_slice(&1u16.to_be_bytes());
+        font[12..16].copy_from_slice(b"GPOS");
+        font[20..24].copy_from_slice(&28u32.to_be_bytes());
+        font[24..28].copy_from_slice(&(gpos.len() as u32).to_be_bytes());
+        font.extend_from_slice(&gpos);
+        font
+    }
+
+    #[test]
+    fn hunt0210_c_hostile_gpos_kern_loop_is_quadratic() {
+        let font = hostile_arab_kern_font(4000, 65535);
+        let start = std::time::Instant::now();
+        let out = without_strong_arab_pair_kern(&font);
+        let elapsed = start.elapsed();
+        assert_eq!(out, font, "hostile font has no real pair to patch");
+        assert!(
+            elapsed < std::time::Duration::from_millis(200),
+            "hostile GPOS with empty feature table took {elapsed:?}; feature indices x lookup count loop is unbounded"
+        );
+    }
+
+    #[test]
+    fn m111_f2_gpos_kern_duplicates_and_full_array_bounded() {
+        // Build a GPOS where 2000 feature indices all reference feature 0 ("kern"),
+        // which carries 2000 real lookup index entries all referencing lookup 0.
+        // Without deduplication this pushes 4,000,000 entries and loops 4M times.
+        let feat_idx_count: u16 = 2000;
+        let lookup_idx_count: u16 = 2000;
+        let sl_len = 8 + 4 + 6 + 2 * usize::from(feat_idx_count);
+        let fl_off = 10 + sl_len;
+        let fl_len = 2 + 6 + 4 + 2 * usize::from(lookup_idx_count);
+        let ll_off = fl_off + fl_len;
+        let lk_off = 4; // relative to ll
+        let ll_len = 4 + 6 + 2; // 1 lookup entry, type 2, 1 subtable ref
+        let mut gpos = vec![0u8; ll_off + ll_len];
+        gpos[0..2].copy_from_slice(&1u16.to_be_bytes());
+        gpos[4..6].copy_from_slice(&10u16.to_be_bytes());
+        gpos[6..8].copy_from_slice(&(fl_off as u16).to_be_bytes());
+        gpos[8..10].copy_from_slice(&(ll_off as u16).to_be_bytes());
+        // ScriptList: arab -> ScriptTable at 8 -> DefaultLangSys at 4.
+        gpos[10..12].copy_from_slice(&1u16.to_be_bytes());
+        gpos[12..16].copy_from_slice(b"arab");
+        gpos[16..18].copy_from_slice(&8u16.to_be_bytes());
+        let st = 18;
+        gpos[st..st + 2].copy_from_slice(&4u16.to_be_bytes());
+        let ls = st + 4;
+        gpos[ls + 2..ls + 4].copy_from_slice(&0xFFFFu16.to_be_bytes());
+        gpos[ls + 4..ls + 6].copy_from_slice(&feat_idx_count.to_be_bytes());
+        // FeatureList: 1 feature "kern" with lookup_idx_count real zeros.
+        gpos[fl_off..fl_off + 2].copy_from_slice(&1u16.to_be_bytes());
+        gpos[fl_off + 2..fl_off + 6].copy_from_slice(b"kern");
+        gpos[fl_off + 6..fl_off + 8].copy_from_slice(&8u16.to_be_bytes());
+        gpos[fl_off + 10..fl_off + 12].copy_from_slice(&lookup_idx_count.to_be_bytes());
+        // LookupList: 1 lookup of type 2 pointing past end.
+        gpos[ll_off..ll_off + 2].copy_from_slice(&1u16.to_be_bytes());
+        gpos[ll_off + 2..ll_off + 4].copy_from_slice(&(lk_off as u16).to_be_bytes());
+        gpos[ll_off + lk_off..ll_off + lk_off + 2].copy_from_slice(&2u16.to_be_bytes());
+        gpos[ll_off + lk_off + 4..ll_off + lk_off + 6].copy_from_slice(&1u16.to_be_bytes());
+        gpos[ll_off + lk_off + 6..ll_off + lk_off + 8].copy_from_slice(&100u16.to_be_bytes());
+
+        let mut font = vec![0u8; 28];
+        font[0..4].copy_from_slice(b"\x00\x01\x00\x00");
+        font[4..6].copy_from_slice(&1u16.to_be_bytes());
+        font[12..16].copy_from_slice(b"GPOS");
+        font[20..24].copy_from_slice(&28u32.to_be_bytes());
+        font[24..28].copy_from_slice(&(gpos.len() as u32).to_be_bytes());
+        font.extend_from_slice(&gpos);
+
+        let start = std::time::Instant::now();
+        let out = without_strong_arab_pair_kern(&font);
+        let elapsed = start.elapsed();
+        assert_eq!(out, font);
+        assert!(
+            elapsed < std::time::Duration::from_millis(200),
+            "duplicate-heavy GPOS took {elapsed:?}"
+        );
     }
 }

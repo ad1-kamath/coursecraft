@@ -26,7 +26,7 @@
 | 8 | **AI** | always; CourseCraft's own tab |
 | 9 | **Help** | always |
 | 10+ | contextual | see [contextual-tabs.md](contextual-tabs.md) |
-| right | **Search** button (`Ctrl+K`) | always; right-aligned pill at the end of the tab strip (`tab_strip_search_button`), shrinking to icon-only or hiding when the strip is narrow so it never overlaps tabs |
+| right | **Search** button (`Ctrl+K`) | always; right-aligned pill at the end of the tab strip (`tab_strip_search_button`), shrinking to icon-only so it never overlaps tabs; when all tabs and Search do not fit on one row, overflowing tabs move into a **More tabs** menu (`ribbon_tab_more`) in reading order, reachable by keyboard and screen reader, with Search kept visible |
 
 In the Course Map, Insert, Transitions and Animations stay in the strip but every control in them is
 disabled with the tooltip `Open a slide first`. (This keeps the strip from jumping.)

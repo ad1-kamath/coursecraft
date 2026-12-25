@@ -127,19 +127,17 @@ pub fn show_cursor_window(
 
     Dialog::new(crate::tl!("Mouse cursor"), egui::Id::unique(("coursecraft_dialog", "Mouse cursor")))
         .open(&mut open)
-        .show(ctx, |ui| {
-            if editor
-                .session
-                .course
-                .play_slide(&slide_id)
-                .is_none()
-            {
-                ui.label(crate::tl!("Select a slide first."));
-                if ui.button(crate::tl!("Close")).clicked() {
-                    close = true;
+        .show_with_footer(ctx, |dialog| {
+            dialog.body(|ui| {
+                if editor
+                    .session
+                    .course
+                    .play_slide(&slide_id)
+                    .is_none()
+                {
+                    ui.label(crate::tl!("Select a slide first."));
+                    return;
                 }
-                return;
-            }
 
             ui.heading(crate::tl!("Built-in cursor"));
             let builtins: [(Option<BuiltinCursor>, String); 9] = [
@@ -272,10 +270,12 @@ pub fn show_cursor_window(
                 }
             }
 
-            ui.separator();
-            if ui.button(crate::tl!("Close")).clicked() {
-                close = true;
-            }
+            });
+            dialog.footer(|ui| {
+                if ui.button(crate::tl!("Close")).clicked() {
+                    close = true;
+                }
+            });
         });
 
     if let Some(cursor) = apply {

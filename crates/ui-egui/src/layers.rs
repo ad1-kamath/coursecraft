@@ -652,11 +652,85 @@ pub fn show_layers_panel(
     };
     let base_footer_h = if dim_row_wraps { 64.0 } else { 38.0 };
     let footer_height = base_footer_h + empty_msg_h;
+    let content_top = header_rect.max.y;
+    let content_avail = (panel_rect.max.y - content_top).max(0.0);
+    if content_avail < LAYER_ROW_HEIGHT + footer_height {
+        // Panel is too short for pinned Base row + footer: scroll rows, Base row and footer
+        // together beneath the header so the Base row never overlaps the header.
+        let body_rect = Rect::from_min_max(
+            pos2(panel_rect.min.x, content_top),
+            pos2(panel_rect.max.x, panel_rect.max.y.max(content_top)),
+        );
+        editor.ui.layers.base_row_rect = Some(Rect::from_min_size(
+            pos2(body_rect.min.x, content_top),
+            vec2(body_rect.width(), 0.0),
+        ));
+        let mut body_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(body_rect)
+                .layout(crate::i18n::column_layout()),
+        );
+        body_ui.set_clip_rect(body_rect.intersect(ui.clip_rect()));
+        let mut rows_bottom = content_top;
+        egui::ScrollArea::vertical()
+            .id_salt("slide_layers_scroll")
+            .auto_shrink([false, false])
+            .show(&mut body_ui, |ui| {
+                for (layer_id, layer_name) in &layers {
+                    let row_selected = editor.ui.layers.selected_layers.contains(layer_id)
+                        || selected_layer.as_deref() == Some(layer_id.as_str());
+                    show_layer_row(
+                        editor,
+                        ui,
+                        &slide_id,
+                        layer_id,
+                        layer_name,
+                        &layers,
+                        body_rect.width(),
+                        row_selected,
+                        actions,
+                    );
+                }
+                rows_bottom = ui.cursor().min.y;
+                let (scrolled_base, _) = ui
+                    .allocate_exact_size(vec2(body_rect.width(), LAYER_ROW_HEIGHT), Sense::hover());
+                editor.ui.layers.base_row_rect = Some(Rect::from_min_max(
+                    pos2(scrolled_base.min.x, scrolled_base.min.y.max(content_top)),
+                    pos2(scrolled_base.max.x, scrolled_base.max.y.max(content_top)),
+                ));
+                show_base_row(
+                    editor,
+                    ui,
+                    &slide_id,
+                    scrolled_base,
+                    selected_layer.is_none(),
+                    &p,
+                );
+                let footer_resp = ui.scope(|ui| {
+                    show_footer(
+                        editor,
+                        ui,
+                        &slide_id,
+                        selected_layer.as_deref(),
+                        layers.is_empty(),
+                        actions,
+                    );
+                });
+                let _ = footer_resp;
+            });
+        let rows_rect = Rect::from_min_max(
+            pos2(body_rect.min.x, content_top),
+            pos2(
+                body_rect.max.x,
+                rows_bottom.max(content_top).min(body_rect.max.y),
+            ),
+        );
+        handle_row_drag(editor, ui, &layers, rows_rect, actions);
+        return;
+    }
+
     let footer_rect = Rect::from_min_max(
-        pos2(
-            panel_rect.min.x,
-            (panel_rect.max.y - footer_height).max(header_rect.max.y),
-        ),
+        pos2(panel_rect.min.x, panel_rect.max.y - footer_height),
         panel_rect.max,
     );
     let base_row_rect = Rect::from_min_max(

@@ -207,10 +207,32 @@ fn span_line_rects(
     rects
 }
 
+fn galley_row_rects(galley: &egui::Galley, origin: Pos2) -> Vec<Rect> {
+    let mut rows = Vec::new();
+    for placed in &galley.rows {
+        let mut r = placed.rect().translate(origin.to_vec2());
+        for g in &placed.row.glyphs {
+            let x0 = origin.x + placed.pos.x + g.pos.x;
+            let x1 = x0 + g.advance_width.max(0.0);
+            if x1 > x0 {
+                r.min.x = r.min.x.min(x0);
+                r.max.x = r.max.x.max(x1);
+            }
+        }
+        if r.is_positive() {
+            rows.push(r);
+        }
+    }
+    rows
+}
+
 /// Render a trigger row's description as one single `LayoutJob` (`Galley`),
 /// wrapping cleanly across lines, painting clickable value spans with
 /// `accent` / `danger` + underline, and keeping every wrapped fragment of a
 /// clickable span interactive.
+///
+/// Returns the visual bounding rectangles of the laid-out glyph rows in screen
+/// coordinates so trailing action buttons can avoid covering any text.
 #[allow(clippy::too_many_arguments, clippy::cognitive_complexity)]
 pub(crate) fn render_trigger_description(
     ui: &mut Ui,
@@ -227,7 +249,7 @@ pub(crate) fn render_trigger_description(
     drag_moved_now: bool,
     p: &coursecraft_render::Palette,
     open_editor_for_row: &mut bool,
-) {
+) -> Vec<Rect> {
     let spans = extract_inline_spans(trig, slide, course, desc);
     let font_id = egui::TextStyle::Body.resolve(ui.style());
     let line_height = coursecraft_render::ui_line_height(ui.ctx(), font_id.size);
@@ -441,6 +463,7 @@ pub(crate) fn render_trigger_description(
             });
         }
     }
+    galley_row_rects(&galley, galley_origin)
 }
 
 fn initial_value_buffers(trig: &Trigger) -> (String, String) {

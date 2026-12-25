@@ -17,6 +17,8 @@ use egui::{
 
 /// Gap between a dialog and the window edge or the toolbar above it.
 pub const DIALOG_EDGE_GAP: f32 = 8.0;
+/// Width the window frame takes besides the body: left and right window margins plus border.
+const FRAME_CHROME_X: f32 = 2.0 * (coursecraft_render::PANEL_MARGIN + 2.0);
 /// Height the window frame takes besides the body: the title bar, the frame margins and the
 /// gap above the footer. A little generous, so a capped dialog never clips its footer.
 const FRAME_CHROME: f32 = 84.0;
@@ -27,6 +29,10 @@ fn top_inset_id() -> Id {
 
 fn footer_id(window: Id) -> Id {
     window.with("dialog_footer_height")
+}
+
+fn body_size_id(window: Id) -> Id {
+    window.with("dialog_body_natural_size")
 }
 
 /// The frame in which a popup already answered the Escape key. Dialogs drawn later in the same
@@ -61,15 +67,15 @@ pub fn dialog_area(ctx: &Context) -> Rect {
         .data(|d| d.get_temp::<f32>(top_inset_id()))
         .unwrap_or(crate::TOP_BAR_HEIGHT)
         .max(crate::TOP_BAR_HEIGHT);
-    let min = pos2(
-        screen.min.x + DIALOG_EDGE_GAP,
-        (screen.min.y + top + DIALOG_EDGE_GAP).min(screen.max.y - 40.0),
-    );
-    let max = pos2(
-        (screen.max.x - DIALOG_EDGE_GAP).max(min.x + 120.0),
-        (screen.max.y - DIALOG_EDGE_GAP).max(min.y + 80.0),
-    );
-    Rect::from_min_max(min, max)
+    let max_y = (screen.max.y - DIALOG_EDGE_GAP).max(screen.min.y + DIALOG_EDGE_GAP);
+    let min_x = screen.min.x + DIALOG_EDGE_GAP;
+    let max_x = (screen.max.x - DIALOG_EDGE_GAP).max(min_x);
+    let min_area_h = 200.0_f32.min((max_y - (screen.min.y + DIALOG_EDGE_GAP)).max(0.0));
+    let desired_min_y = screen.min.y + top + DIALOG_EDGE_GAP;
+    let min_y = desired_min_y
+        .min(max_y - min_area_h)
+        .max(screen.min.y + DIALOG_EDGE_GAP);
+    Rect::from_min_max(pos2(min_x, min_y), pos2(max_x, max_y))
 }
 
 /// A dialog window. See the module docs.
@@ -170,6 +176,23 @@ impl<'a> Dialog<'a> {
         content: impl FnOnce(&mut DialogUi<'_>) -> R,
     ) -> Option<InnerResponse<Option<R>>> {
         let area = dialog_area(ctx);
+        let font_h =
+            coursecraft_render::ui_line_height(ctx, coursecraft_render::SIZE_BODY).unwrap_or(20.0);
+        let margin_y = ctx.global_style().spacing.window_margin.sum().y;
+        // Keep exact 84.0 chrome for standard line heights (English / Latin) so
+        // normal-size dialogs keep their present look; grow only for taller scripts.
+        let (title_bar_h, frame_chrome) = if font_h > 22.0 {
+            let tbh = (font_h + 24.0).max(36.0);
+            (tbh, (tbh + margin_y + 24.0).max(FRAME_CHROME))
+        } else {
+            (32.0, FRAME_CHROME)
+        };
+        let max_inner_w = (area.width() - FRAME_CHROME_X).max(120.0);
+        let max_inner_h = if area.height() < 420.0 || font_h > 22.0 {
+            (area.height() - title_bar_h - margin_y).max(60.0)
+        } else {
+            area.height()
+        };
         let window_id = self.id;
         let mut window = Window::new(self.title)
             .id(window_id)
@@ -177,22 +200,25 @@ impl<'a> Dialog<'a> {
             .resizable(self.resizable)
             .movable(self.movable)
             .constrain_to(area)
-            .max_size(area.size());
+            .max_size(egui::vec2(max_inner_w, max_inner_h));
         window = if self.pinned_top {
-            window
-                .pivot(Align2::CENTER_TOP)
-                .default_pos(pos2(area.center().x, area.min.y + 40.0))
+            window.pivot(Align2::CENTER_TOP).default_pos(pos2(
+                area.center().x,
+                area.min.y + (area.height() * 0.1).min(40.0),
+            ))
         } else {
             window
                 .pivot(Align2::CENTER_CENTER)
                 .default_pos(area.center())
         };
         if let Some(size) = self.default_size {
-            window = window.default_size(size);
+            window =
+                window.default_size(egui::vec2(size.x.min(max_inner_w), size.y.min(max_inner_h)));
         } else if let Some(width) = self.width {
-            window = window.default_width(width);
+            window = window.default_width(width.min(max_inner_w));
         }
         let fixed_width = !self.resizable;
+        let auto_sized = self.width.is_none() && self.default_size.is_none();
         let popup_was_open = egui::Popup::is_any_open(ctx);
         let frame = ctx.cumulative_frame_nr();
         if popup_was_open && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
@@ -203,11 +229,14 @@ impl<'a> Dialog<'a> {
             window.show(ctx, move |ui| {
                 // Dialogs sit on `raised`: use the raised button rest and hover fills.
                 coursecraft_render::raised_widget_visuals(ui.visuals_mut());
+                if auto_sized {
+                    ui.set_max_width(max_inner_w);
+                }
                 let raw_footer_h = ui
                     .ctx()
                     .data(|d| d.get_temp::<f32>(footer_id(window_id)))
                     .unwrap_or(0.0);
-                let max_footer_h = (area.height() * 0.4).max(80.0);
+                let max_footer_h = (area.height() * 0.45).max(36.0);
                 let footer_h = if raw_footer_h.is_finite() {
                     raw_footer_h.clamp(0.0, max_footer_h)
                 } else {
@@ -217,9 +246,11 @@ impl<'a> Dialog<'a> {
                 let mut dialog = DialogUi {
                     ui,
                     window_id,
-                    max_body_height: (area.height() - FRAME_CHROME - footer_h).max(80.0),
+                    max_body_width: max_inner_w,
+                    max_body_height: (area.height() - frame_chrome - footer_h).max(16.0),
                     start_y,
                     fixed_width,
+                    force_wrap: auto_sized || max_inner_w < 720.0,
                 };
                 content(&mut dialog)
             })
@@ -258,9 +289,11 @@ impl<'a> Dialog<'a> {
 pub struct DialogUi<'u> {
     ui: &'u mut Ui,
     window_id: Id,
+    max_body_width: f32,
     max_body_height: f32,
     start_y: f32,
     fixed_width: bool,
+    force_wrap: bool,
 }
 
 /// Thin, space-reserving scrollbar matching the panels in both light and dark
@@ -284,63 +317,141 @@ impl DialogUi<'_> {
     /// height, then scrolls.
     pub fn body<R>(&mut self, add_body: impl FnOnce(&mut Ui) -> R) -> R {
         let fixed_width = self.fixed_width;
+        let force_wrap = self.force_wrap;
+        let max_w = self.max_body_width;
         // Whatever the dialog drew above the body (a tab row, say) is not available to it.
         let above = (self.ui.cursor().min.y - self.start_y).max(0.0);
         apply_thin_scrollbar(&mut self.ui.spacing_mut().scroll);
         // egui sizes a scroll area from the room it has, and a window's room is only what it
         // already is, so give the area its full height up front; it shrinks to its content.
-        let height = (self.max_body_height - above).max(60.0);
-        ScrollArea::vertical()
+        let height = (self.max_body_height - above).max(16.0);
+        let prev_size = self
+            .ui
+            .ctx()
+            .data(|d| d.get_temp::<Vec2>(body_size_id(self.window_id)))
+            .unwrap_or(Vec2::ZERO);
+        let needs_h_scroll = prev_size.x > max_w + 1.0;
+        let mut scroll = ScrollArea::new([needs_h_scroll, true])
             .id_salt(self.window_id.with("dialog_body"))
             .auto_shrink([true, true])
             .max_height(height)
-            .min_scrolled_height(height)
-            .show(self.ui, |ui| {
-                #[cfg(test)]
-                crate::scroll_audit::record_scroll(
-                    ui.ctx(),
-                    ui.layer_id(),
-                    ui.clip_rect(),
-                    true,
-                    true,
-                );
+            .min_scrolled_height(height);
+        if needs_h_scroll || self.ui.available_width() > max_w {
+            scroll = scroll.max_width(max_w);
+        }
+        let out = scroll.show(self.ui, |ui| {
+            #[cfg(test)]
+            crate::scroll_audit::record_scroll(ui.ctx(), ui.layer_id(), ui.clip_rect(), true, true);
+            if ui.available_width() > max_w {
+                ui.set_max_width(max_w);
+            }
+            if force_wrap {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+            }
+            if fixed_width {
+                ui.set_min_width(ui.available_width().min(max_w));
+            }
+            if crate::i18n::is_rtl() {
+                crate::i18n::column(ui, add_body).inner
+            } else {
+                add_body(ui)
+            }
+        });
+        let content_size = out.content_size;
+        self.ui
+            .ctx()
+            .data_mut(|d| d.insert_temp(body_size_id(self.window_id), content_size));
+        if (content_size.x > max_w + 1.0) != needs_h_scroll {
+            self.ui.ctx().request_repaint();
+        }
+        out.inner
+    }
+
+    /// The dialog's body without an outer [`ScrollArea`], for dialogs that manage their own
+    /// internal scrolling (such as a table or virtualised list) so they never nest vertical
+    /// scroll areas. When the window is too small to hold the body alongside the footer and
+    /// close button, it falls back to scrolling so every control stays reachable on screen.
+    pub fn body_unscrolled<R>(&mut self, add_body: impl FnOnce(&mut Ui) -> R) -> R {
+        let fixed_width = self.fixed_width;
+        let force_wrap = self.force_wrap;
+        let max_w = self.max_body_width;
+        let above = (self.ui.cursor().min.y - self.start_y).max(0.0);
+        let height = (self.max_body_height - above).max(16.0);
+        let window_tight = self.max_body_height < 360.0 || max_w < 720.0;
+        let prev_size = self
+            .ui
+            .ctx()
+            .data(|d| d.get_temp::<Vec2>(body_size_id(self.window_id)))
+            .unwrap_or(Vec2::ZERO);
+        let needs_h_scroll = window_tight && prev_size.x > max_w + 2.0;
+        let needs_v_scroll = window_tight && prev_size.y > height + 4.0;
+        if needs_h_scroll || needs_v_scroll {
+            apply_thin_scrollbar(&mut self.ui.spacing_mut().scroll);
+            let mut scroll = ScrollArea::new([needs_h_scroll, needs_v_scroll])
+                .id_salt(self.window_id.with("dialog_body_overflow"))
+                .auto_shrink([true, true])
+                .max_height(height);
+            if needs_h_scroll || self.ui.available_width() > max_w {
+                scroll = scroll.max_width(max_w);
+            }
+            let out = scroll.show(self.ui, |ui| {
+                if ui.available_width() > max_w {
+                    ui.set_max_width(max_w);
+                }
+                if force_wrap {
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                }
                 if fixed_width {
-                    ui.set_min_width(ui.available_width());
+                    ui.set_min_width(ui.available_width().min(max_w));
                 }
                 if crate::i18n::is_rtl() {
                     crate::i18n::column(ui, add_body).inner
                 } else {
                     add_body(ui)
                 }
-            })
-            .inner
-    }
-
-    /// The dialog's body without an outer [`ScrollArea`], for dialogs that manage their own
-    /// internal scrolling (such as a table or virtualised list) so they never nest vertical
-    /// scroll areas.
-    pub fn body_unscrolled<R>(&mut self, add_body: impl FnOnce(&mut Ui) -> R) -> R {
-        let fixed_width = self.fixed_width;
-        let above = (self.ui.cursor().min.y - self.start_y).max(0.0);
-        let height = (self.max_body_height - above).max(60.0);
-        self.ui
-            .scope(|ui| {
+            });
+            let content_size = out.content_size;
+            self.ui
+                .ctx()
+                .data_mut(|d| d.insert_temp(body_size_id(self.window_id), content_size));
+            if (content_size.x > max_w + 2.0) != needs_h_scroll
+                || (content_size.y > height + 4.0) != needs_v_scroll
+            {
+                self.ui.ctx().request_repaint();
+            }
+            out.inner
+        } else {
+            let scoped = self.ui.scope(|ui| {
                 if crate::i18n::is_rtl() {
                     apply_thin_scrollbar(&mut ui.spacing_mut().scroll);
+                }
+                if ui.available_width() > max_w {
+                    ui.set_max_width(max_w);
+                }
+                if force_wrap {
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                 }
                 if ui.available_height() > height {
                     ui.set_max_height(height);
                 }
                 if fixed_width {
-                    ui.set_min_width(ui.available_width());
+                    ui.set_min_width(ui.available_width().min(max_w));
                 }
                 if crate::i18n::is_rtl() {
                     crate::i18n::column(ui, add_body).inner
                 } else {
                     add_body(ui)
                 }
-            })
-            .inner
+            });
+            let content_size = scoped.response.rect.size();
+            self.ui
+                .ctx()
+                .data_mut(|d| d.insert_temp(body_size_id(self.window_id), content_size));
+            if content_size.x > max_w + 2.0 || content_size.y > height + 4.0 {
+                self.ui.ctx().request_repaint();
+            }
+            scoped.inner
+        }
     }
 
     /// The footer for the action buttons: below the body, separated by a hairline, never
@@ -354,11 +465,24 @@ impl DialogUi<'_> {
         } else {
             add_footer(self.ui)
         };
-        let height = (self.ui.min_rect().max.y - top).max(0.0);
+        let extra = if self.max_body_height < 360.0 {
+            self.ui.spacing().item_spacing.y
+        } else {
+            0.0
+        };
+        let height = (self.ui.min_rect().max.y - top + extra).max(0.0);
         let window_id = self.window_id;
+        let prev = self
+            .ui
+            .ctx()
+            .data(|d| d.get_temp::<f32>(footer_id(window_id)))
+            .unwrap_or(0.0);
         self.ui
             .ctx()
             .data_mut(|d| d.insert_temp(footer_id(window_id), height));
+        if (prev - height).abs() > 1.0 {
+            self.ui.ctx().request_repaint();
+        }
         result
     }
 

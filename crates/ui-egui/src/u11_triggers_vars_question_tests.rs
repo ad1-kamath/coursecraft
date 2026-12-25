@@ -319,24 +319,52 @@ fn t7_6_trigger_row_disabled_actions_explain_why_on_hover() {
     h.idle_frame();
 
     // Move Up on the first row must be disabled and explain why on hover.
+    // On narrower panels where quick buttons would cover the sentence, all row
+    // actions live inside the "More trigger actions" menu.
     let up_node = h
         .last_widgets
         .iter()
         .find(|n| n.label.as_deref() == Some("Already at the top"))
-        .expect("Disabled Move up button on first row");
-    assert!(up_node.disabled, "Move up on first row must be disabled");
-    let up_center = up_node.bounds.center();
-    h.hover_at(up_center);
-    h.idle_frame();
-    let up_tip = h
-        .probe_tooltip(up_center)
-        .expect("Disabled Move up must show tooltip");
-    assert!(
-        up_tip.to_ascii_lowercase().contains("top")
-            || up_tip.to_ascii_lowercase().contains("first")
-            || up_tip.to_ascii_lowercase().contains("already"),
-        "Disabled Move up tooltip should explain why it is disabled, got '{up_tip}'"
-    );
+        .cloned();
+    if let Some(up_node) = up_node {
+        assert!(up_node.disabled, "Move up on first row must be disabled");
+        let up_center = up_node.bounds.center();
+        h.hover_at(up_center);
+        h.idle_frame();
+        let up_tip = h
+            .probe_tooltip(up_center)
+            .expect("Disabled Move up must show tooltip");
+        assert!(
+            up_tip.to_ascii_lowercase().contains("top")
+                || up_tip.to_ascii_lowercase().contains("first")
+                || up_tip.to_ascii_lowercase().contains("already"),
+            "Disabled Move up tooltip should explain why it is disabled, got '{up_tip}'"
+        );
+    } else {
+        let more_pos = h
+            .find_icon(coursecraft_render::Icon::DotsThree)
+            .expect("More trigger actions button");
+        h.click_at(more_pos);
+        h.idle_frame();
+        h.idle_frame();
+        let up_pos = h
+            .find_text_last("Move trigger up")
+            .expect("Move trigger up menu item");
+        h.hover_at(up_pos);
+        h.idle_frame();
+        let up_tip = h
+            .probe_tooltip(up_pos)
+            .expect("Disabled Move trigger up must show tooltip");
+        assert!(
+            up_tip.to_ascii_lowercase().contains("top")
+                || up_tip.to_ascii_lowercase().contains("first")
+                || up_tip.to_ascii_lowercase().contains("already"),
+            "Disabled Move up tooltip should explain why it is disabled, got '{up_tip}'"
+        );
+        // Close the menu before double-clicking the row.
+        h.press(Key::Escape, Modifiers::NONE);
+        h.idle_frame();
+    }
 
     // Open Trigger Editor while row is active, then open row `...` menu and hover disabled Duplicate.
     h.double_click_at(first_row);

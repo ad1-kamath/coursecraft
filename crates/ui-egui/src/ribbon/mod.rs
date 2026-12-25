@@ -1997,13 +1997,274 @@ fn quick_access(
     }
 }
 
+enum TabOverflowEntry {
+    File,
+    Main(&'static Tab),
+    Context {
+        tab: &'static spec::ContextTab,
+        caption: &'static str,
+    },
+}
+
+struct TabContextGroup {
+    context: spec::Context,
+    caption: &'static str,
+    caption_w: f32,
+    tabs: Vec<(&'static spec::ContextTab, f32)>,
+}
+
+fn measure_tab_strip_groups(
+    editor: &Editor,
+    ui: &Ui,
+    caption_font: &FontId,
+    measure_tab_w: impl Fn(&Ui, &str) -> f32,
+) -> Vec<TabContextGroup> {
+    let visible = contextual::visible_tabs(editor);
+    let mut ctx_groups = Vec::new();
+    let mut gi = 0;
+    while let Some(first) = visible.get(gi) {
+        let context = first.context;
+        let tabs: Vec<(&'static spec::ContextTab, f32)> = visible[gi..]
+            .iter()
+            .take_while(|t| t.context == context)
+            .map(|&t| (t, measure_tab_w(ui, tl!(t.tab.label))))
+            .collect();
+        gi += tabs.len();
+        let caption = tl!(context.caption());
+        let caption_w = ui
+            .painter()
+            .layout_no_wrap(
+                caption.to_owned(),
+                caption_font.clone(),
+                egui::Color32::WHITE,
+            )
+            .size()
+            .x
+            + 12.0;
+        ctx_groups.push(TabContextGroup {
+            context,
+            caption,
+            caption_w,
+            tabs,
+        });
+    }
+    ctx_groups
+}
+
+fn render_tab_overflow_menu(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    overflow: &[TabOverflowEntry],
+    more_w: f32,
+    strip_h: f32,
+    x: &mut f32,
+) {
+    let rtl = crate::i18n::is_rtl();
+    let p = coursecraft_render::palette(ui.ctx());
+    let top = ui.max_rect().min;
+    let more_label = tl!("More tabs");
+    let active_in_overflow = overflow.iter().any(|entry| match entry {
+        TabOverflowEntry::File => false,
+        TabOverflowEntry::Main(t) => editor.ui.ribbon.tab == t.id,
+        TabOverflowEntry::Context { tab, .. } => editor.ui.ribbon.tab == tab.tab.id,
+    });
+    let more_rect = if rtl {
+        let r = Rect::from_min_size(pos2(*x - more_w, top.y + 2.0), vec2(more_w, strip_h - 4.0));
+        *x -= more_w + 4.0;
+        r
+    } else {
+        let r = Rect::from_min_size(pos2(*x, top.y + 2.0), vec2(more_w, strip_h - 4.0));
+        *x += more_w + 4.0;
+        r
+    };
+    let resp = ui.interact(
+        more_rect,
+        ui.scope_id().with("ribbon_tab_more"),
+        Sense::click(),
+    );
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, more_label));
+    let radius = egui::CornerRadius::same(coursecraft_render::RADIUS_SM as u8);
+    if resp.hovered() || active_in_overflow {
+        ui.painter().rect_filled(more_rect, radius, p.hover);
+    }
+    let icon_color = if active_in_overflow || resp.hovered() {
+        p.text
+    } else {
+        p.text_secondary
+    };
+    ui.painter().text(
+        more_rect.center(),
+        Align2::CENTER_CENTER,
+        crate::i18n::mirror_icon(Icon::CaretRight)
+            .codepoint()
+            .to_string(),
+        FontId::new(13.0, egui::FontFamily::Name("phosphor".into())),
+        icon_color,
+    );
+    if active_in_overflow {
+        ui.painter().rect_filled(
+            Rect::from_center_size(
+                pos2(more_rect.center().x, more_rect.max.y),
+                vec2((more_rect.width() - 8.0).max(8.0), 2.5),
+            ),
+            egui::CornerRadius::same(1),
+            p.accent,
+        );
+    }
+    crate::widgets::paint_focus_ring(ui, more_rect, radius, &resp);
+    let resp = crate::widgets::with_pointer(resp, true).on_hover_text(more_label);
+    egui::Popup::menu(&resp).show(|ui| {
+        for entry in overflow {
+            match entry {
+                TabOverflowEntry::File => {
+                    if ui.button(tl!("File")).clicked() {
+                        crate::file_page::open(editor);
+                        ui.close();
+                    }
+                }
+                TabOverflowEntry::Main(tab) => {
+                    let active = editor.ui.ribbon.tab == tab.id;
+                    let resp = ui.selectable_label(active, tab_label(tab));
+                    resp.widget_info(|| {
+                        egui::WidgetInfo::selected(egui::Role::Tab, true, active, tab_label(tab))
+                    });
+                    if resp.clicked() {
+                        editor.ui.ribbon.tab = tab.id;
+                        editor.ui.ribbon.collapsed = false;
+                        editor.ui.ribbon.tab_opened = Some((tab.id, ui.input(|i| i.time)));
+                        ui.close();
+                    }
+                }
+                TabOverflowEntry::Context { tab, caption } => {
+                    let active = editor.ui.ribbon.tab == tab.tab.id;
+                    let label = format!("{caption}: {}", tl!(tab.tab.label));
+                    let resp = ui.selectable_label(active, &label);
+                    resp.widget_info(|| {
+                        egui::WidgetInfo::selected(egui::Role::Tab, true, active, &label)
+                    });
+                    if resp.clicked() {
+                        editor.ui.ribbon.tab = tab.tab.id;
+                        editor.ui.ribbon.collapsed = false;
+                        editor.ui.ribbon.tab_opened = Some((tab.tab.id, ui.input(|i| i.time)));
+                        ui.close();
+                    }
+                }
+            }
+        }
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_tab_context_group(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    group: TabContextGroup,
+    strip_h: f32,
+    caption_font: &FontId,
+    tab_budget: f32,
+    used: &mut f32,
+    stopped: &mut bool,
+    overflow: &mut Vec<TabOverflowEntry>,
+    x: &mut f32,
+    tab_layout: impl Fn(&Ui, &mut f32, &str) -> (Rect, f32),
+) {
+    let TabContextGroup {
+        context,
+        caption,
+        caption_w,
+        tabs,
+    } = group;
+    let mut fitting_tabs: Vec<&'static spec::ContextTab> = Vec::new();
+    if !*stopped {
+        let mut trial = *used + 2.0 + caption_w;
+        for (t, w) in &tabs {
+            if !*stopped && trial + w + 2.0 <= tab_budget {
+                trial += w + 2.0;
+                fitting_tabs.push(t);
+            } else {
+                *stopped = true;
+                overflow.push(TabOverflowEntry::Context { tab: t, caption });
+            }
+        }
+        if !fitting_tabs.is_empty() {
+            *used = trial + 2.0;
+        }
+    } else {
+        for (t, _) in &tabs {
+            overflow.push(TabOverflowEntry::Context { tab: t, caption });
+        }
+    }
+    if fitting_tabs.is_empty() {
+        return;
+    }
+    let rtl = crate::i18n::is_rtl();
+    let top = ui.max_rect().min;
+    let color = contextual::caption_color(context, coursecraft_render::theme_mode(ui.ctx()));
+    let (block, rects, align, label_x) = if rtl {
+        let block_max = *x - 2.0;
+        *x = block_max - caption_w;
+        let mut rects = Vec::new();
+        for t in &fitting_tabs {
+            rects.push(tab_layout(ui, x, tl!(t.tab.label)));
+        }
+        let block = Rect::from_min_max(
+            pos2(*x, top.y + 1.0),
+            pos2(block_max, top.y + strip_h - 1.0),
+        );
+        *x -= 2.0;
+        (block, rects, Align2::RIGHT_CENTER, block.max.x - 6.0)
+    } else {
+        let block_min = *x + 2.0;
+        *x = block_min + caption_w;
+        let mut rects = Vec::new();
+        for t in &fitting_tabs {
+            rects.push(tab_layout(ui, x, tl!(t.tab.label)));
+        }
+        let block = Rect::from_min_max(
+            pos2(block_min, top.y + 1.0),
+            pos2(*x, top.y + strip_h - 1.0),
+        );
+        *x += 2.0;
+        (block, rects, Align2::LEFT_CENTER, block.min.x + 6.0)
+    };
+    ui.painter().rect_filled(
+        block,
+        egui::CornerRadius::same(coursecraft_render::RADIUS_SM as u8),
+        color.gamma_multiply(0.16),
+    );
+    ui.painter().rect_filled(
+        Rect::from_min_size(block.min, vec2(block.width(), 2.0)),
+        egui::CornerRadius::same(1),
+        color,
+    );
+    ui.painter().text(
+        pos2(label_x, block.center().y),
+        align,
+        caption,
+        caption_font.clone(),
+        color,
+    );
+    for (t, (r, overhang)) in fitting_tabs.iter().zip(rects) {
+        strip_tab(editor, ui, r, overhang, &t.tab, Some(caption));
+    }
+}
+
 fn tab_strip(editor: &mut Editor, ui: &mut Ui, strip_h: f32, requests: &mut Vec<EditorRequest>) {
     let rtl = crate::i18n::is_rtl();
     let p = coursecraft_render::palette(ui.ctx());
     let font = FontId::proportional(13.0);
+    let caption_font = FontId::proportional(10.0);
     let top = ui.max_rect().min;
+    let strip_min_x = ui.max_rect().min.x + 6.0;
+    let strip_max_x = ui.max_rect().max.x - 6.0;
     let qa_edge = quick_access(editor, ui, strip_h, requests);
     let mut x = if rtl { qa_edge - 4.0 } else { qa_edge + 4.0 };
+    let avail_total = if rtl {
+        (x - strip_min_x).max(0.0)
+    } else {
+        (strip_max_x - x).max(0.0)
+    };
+
     let tab_layout = |ui: &Ui, x: &mut f32, label: &str| {
         let galley = ui
             .painter()
@@ -2023,134 +2284,137 @@ fn tab_strip(editor: &mut Editor, ui: &mut Ui, strip_h: f32, requests: &mut Vec<
         };
         (r, left_overhang)
     };
-
-    // File: opens the full-window File page (ribbon.md › File).
-    let file = tl!("File");
-    let (r, file_overhang) = tab_layout(ui, &mut x, file);
-    let resp = ui.interact(r, ui.scope_id().with("ribbon_tab_file"), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Tab, true, file));
-    // Solid accent steps, as on primary buttons (a transparent fade read as lighter, not darker).
-    let fill = if resp.is_pointer_button_down_on() {
-        p.accent_pressed
-    } else if resp.hovered() {
-        p.accent_hover
-    } else {
-        p.accent
+    let measure_tab_w = |ui: &Ui, label: &str| -> f32 {
+        let galley = ui
+            .painter()
+            .layout_no_wrap(label.to_owned(), font.clone(), p.text);
+        let bounds = galley.rect.union(galley.mesh_bounds);
+        let left_overhang = (-bounds.min.x).max(0.0);
+        galley.size().x.max(bounds.width()) + left_overhang + 20.0
     };
-    let file_radius = egui::CornerRadius::same(coursecraft_render::RADIUS_SM as u8);
-    ui.painter().rect_filled(r.shrink(2.0), file_radius, fill);
-    ui.painter().text(
-        pos2(r.center().x + file_overhang * 0.5, r.center().y),
-        Align2::CENTER_CENTER,
-        file,
-        font.clone(),
-        crate::file_page::ON_ACCENT,
-    );
-    crate::widgets::paint_focus_ring(ui, r.shrink(2.0), file_radius, &resp);
-    if crate::widgets::with_pointer(resp, true)
-        .on_hover_text(tl!("New, open, save, import, export and publish"))
-        .clicked()
-    {
-        crate::file_page::open(editor);
+    let search_icon_w = ui
+        .painter()
+        .layout_no_wrap(
+            Icon::MagnifyingGlass.codepoint().to_string(),
+            FontId::new(13.0, egui::FontFamily::Name("phosphor".into())),
+            p.text_secondary,
+        )
+        .size()
+        .x;
+    let min_search_w = (strip_h - 4.0).max(search_icon_w + 10.0) + 8.0;
+
+    let file = tl!("File");
+    let file_w = measure_tab_w(ui, file);
+    let main_list = main_tabs(editor);
+    let main_ws: Vec<f32> = main_list
+        .iter()
+        .map(|tab| measure_tab_w(ui, tab_label(tab)))
+        .collect();
+    let ctx_groups = measure_tab_strip_groups(editor, ui, &caption_font, measure_tab_w);
+
+    let mut total_w = file_w + 2.0;
+    for &w in &main_ws {
+        total_w += w + 2.0;
+    }
+    for group in &ctx_groups {
+        total_w += 2.0 + group.caption_w;
+        for &(_, w) in &group.tabs {
+            total_w += w + 2.0;
+        }
+        total_w += 2.0;
     }
 
-    for tab in main_tabs(editor) {
-        let (r, overhang) = tab_layout(ui, &mut x, tab_label(tab));
-        strip_tab(editor, ui, r, overhang, tab, None);
+    let has_overflow = total_w + min_search_w > avail_total;
+    let more_w = (strip_h - 2.0).max(24.0);
+    let more_reserve = if has_overflow { more_w + 6.0 } else { 0.0 };
+    let tab_budget = if has_overflow {
+        (avail_total - min_search_w - more_reserve).max(0.0)
+    } else {
+        f32::INFINITY
+    };
+    let mut used = 0.0_f32;
+    let mut stopped = false;
+    let mut overflow: Vec<TabOverflowEntry> = Vec::new();
+
+    // File: opens the full-window File page (ribbon.md › File).
+    if used + file_w + 2.0 <= tab_budget {
+        used += file_w + 2.0;
+        let (r, file_overhang) = tab_layout(ui, &mut x, file);
+        let resp = ui.interact(r, ui.scope_id().with("ribbon_tab_file"), Sense::click());
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Tab, true, file));
+        // Solid accent steps, as on primary buttons (a transparent fade read as lighter, not darker).
+        let fill = if resp.is_pointer_button_down_on() {
+            p.accent_pressed
+        } else if resp.hovered() {
+            p.accent_hover
+        } else {
+            p.accent
+        };
+        let file_radius = egui::CornerRadius::same(coursecraft_render::RADIUS_SM as u8);
+        ui.painter().rect_filled(r.shrink(2.0), file_radius, fill);
+        ui.painter().text(
+            pos2(r.center().x + file_overhang * 0.5, r.center().y),
+            Align2::CENTER_CENTER,
+            file,
+            font.clone(),
+            crate::file_page::ON_ACCENT,
+        );
+        crate::widgets::paint_focus_ring(ui, r.shrink(2.0), file_radius, &resp);
+        if crate::widgets::with_pointer(resp, true)
+            .on_hover_text(tl!("New, open, save, import, export and publish"))
+            .clicked()
+        {
+            crate::file_page::open(editor);
+        }
+    } else {
+        stopped = true;
+        overflow.push(TabOverflowEntry::File);
+    }
+
+    for (tab, w) in main_list.iter().copied().zip(main_ws) {
+        if !stopped && used + w + 2.0 <= tab_budget {
+            used += w + 2.0;
+            let (r, overhang) = tab_layout(ui, &mut x, tab_label(tab));
+            strip_tab(editor, ui, r, overhang, tab, None);
+        } else {
+            stopped = true;
+            overflow.push(TabOverflowEntry::Main(tab));
+        }
     }
 
     // Contextual tabs, right of Help, each context under its coloured caption.
-    let visible = contextual::visible_tabs(editor);
-    let mut i = 0;
-    while let Some(first) = visible.get(i) {
-        let context = first.context;
-        let tabs: Vec<&'static spec::ContextTab> = visible[i..]
-            .iter()
-            .take_while(|t| t.context == context)
-            .copied()
-            .collect();
-        i += tabs.len();
-        let color = contextual::caption_color(context, coursecraft_render::theme_mode(ui.ctx()));
-        let caption = tl!(context.caption());
-        let caption_font = FontId::proportional(10.0);
-        let caption_w = ui
-            .painter()
-            .layout_no_wrap(caption.to_owned(), caption_font.clone(), color)
-            .size()
-            .x
-            + 12.0;
-        let block = if rtl {
-            let block_max = x - 2.0;
-            x = block_max - caption_w;
-            let mut rects = Vec::new();
-            for t in &tabs {
-                rects.push(tab_layout(ui, &mut x, tl!(t.tab.label)));
-            }
-            let block =
-                Rect::from_min_max(pos2(x, top.y + 1.0), pos2(block_max, top.y + strip_h - 1.0));
-            ui.painter().rect_filled(
-                block,
-                egui::CornerRadius::same(coursecraft_render::RADIUS_SM as u8),
-                color.gamma_multiply(0.16),
-            );
-            ui.painter().rect_filled(
-                Rect::from_min_size(block.min, vec2(block.width(), 2.0)),
-                egui::CornerRadius::same(1),
-                color,
-            );
-            ui.painter().text(
-                pos2(block.max.x - 6.0, block.center().y),
-                Align2::RIGHT_CENTER,
-                caption,
-                caption_font,
-                color,
-            );
-            for (t, (r, overhang)) in tabs.iter().zip(rects) {
-                strip_tab(editor, ui, r, overhang, &t.tab, Some(caption));
-            }
-            x -= 2.0;
-            continue;
-        } else {
-            let block_min = x + 2.0;
-            x = block_min + caption_w;
-            let mut rects = Vec::new();
-            for t in &tabs {
-                rects.push(tab_layout(ui, &mut x, tl!(t.tab.label)));
-            }
-            let block =
-                Rect::from_min_max(pos2(block_min, top.y + 1.0), pos2(x, top.y + strip_h - 1.0));
-            (block, rects)
-        };
-        let (block, rects) = block;
-        ui.painter().rect_filled(
-            block,
-            egui::CornerRadius::same(coursecraft_render::RADIUS_SM as u8),
-            color.gamma_multiply(0.16),
+    for group in ctx_groups {
+        render_tab_context_group(
+            editor,
+            ui,
+            group,
+            strip_h,
+            &caption_font,
+            tab_budget,
+            &mut used,
+            &mut stopped,
+            &mut overflow,
+            &mut x,
+            tab_layout,
         );
-        ui.painter().rect_filled(
-            Rect::from_min_size(block.min, vec2(block.width(), 2.0)),
-            egui::CornerRadius::same(1),
-            color,
-        );
-        ui.painter().text(
-            pos2(block.min.x + 6.0, block.center().y),
-            Align2::LEFT_CENTER,
-            caption,
-            caption_font,
-            color,
-        );
-        for (t, (r, overhang)) in tabs.iter().zip(rects) {
-            strip_tab(editor, ui, r, overhang, &t.tab, Some(caption));
-        }
-        x += 2.0;
     }
 
-    tab_strip_search_button(editor, ui, x, strip_h);
+    if !overflow.is_empty() {
+        render_tab_overflow_menu(editor, ui, &overflow, more_w, strip_h, &mut x);
+    }
+
+    tab_strip_search_button(editor, ui, x, strip_h, !overflow.is_empty());
 }
 
 /// Compact Command Search button at the trailing end of the ribbon tab strip
 /// (right in LTR, left in RTL). Shrinks to icon-only or hides when narrow.
-fn tab_strip_search_button(editor: &mut Editor, ui: &mut Ui, tabs_edge_x: f32, strip_h: f32) {
+fn tab_strip_search_button(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    tabs_edge_x: f32,
+    strip_h: f32,
+    force_icon_only: bool,
+) {
     let rtl = crate::i18n::is_rtl();
     let p = coursecraft_render::palette(ui.ctx());
     let top = ui.max_rect().min;
@@ -2190,7 +2454,13 @@ fn tab_strip_search_button(editor: &mut Editor, ui: &mut Ui, tabs_edge_x: f32, s
     let compact_w = pad_x * 2.0 + icon_w + gap + label_galley.size().x;
     let icon_only_w = (strip_h - 4.0).max(icon_w + 10.0);
 
-    let (btn_w, show_label, show_hint) = if avail >= full_w {
+    let (btn_w, show_label, show_hint) = if force_icon_only {
+        if avail >= icon_only_w {
+            (icon_only_w, false, false)
+        } else {
+            return;
+        }
+    } else if avail >= full_w {
         (full_w, true, true)
     } else if avail >= compact_w {
         (compact_w, true, false)

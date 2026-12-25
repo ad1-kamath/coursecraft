@@ -104,7 +104,8 @@ pub fn show_find_window(editor: &mut Editor, ctx: &egui::Context) {
         .show_with_footer(ctx, |dialog| {
             dialog.body_unscrolled(|ui| {
                 action = window_body(editor, ui);
-                ui.separator();
+            });
+            dialog.footer(|ui| {
                 if let Some(footer_action) = window_footer(editor, ui) {
                     action = footer_action;
                 }

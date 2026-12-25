@@ -762,10 +762,6 @@ pub fn show_speech_window(
                         if crate::primary_button(ui, crate::tl!("Open AI settings")).clicked() {
                             open_settings = true;
                         }
-                        ui.add_space(8.0);
-                        if ui.button(crate::tl!("Close")).clicked() {
-                            close_clicked = true;
-                        }
                         return;
                     }
                     if !ready {
@@ -776,18 +772,10 @@ pub fn show_speech_window(
                         if crate::primary_button(ui, crate::tl!("Open AI settings")).clicked() {
                             open_settings = true;
                         }
-                        ui.add_space(8.0);
-                        if ui.button(crate::tl!("Close")).clicked() {
-                            close_clicked = true;
-                        }
                         return;
                     }
                 } else if source == SpeechSource::Kokoro {
                     if !crate::kokoro_voice::show_settings(ui, editor, &mut kokoro_actions) {
-                        ui.add_space(8.0);
-                        if ui.button(crate::tl!("Close")).clicked() {
-                            close_clicked = true;
-                        }
                         return;
                     }
                 } else if source == SpeechSource::ThisComputer {
@@ -945,9 +933,6 @@ pub fn show_speech_window(
                             {
                                 generate = true;
                             }
-                            if ui.button(crate::tl!("Close")).clicked() {
-                                close_clicked = true;
-                            }
                         });
                     }
                     AudioPhase::Idle => {
@@ -958,9 +943,6 @@ pub fn show_speech_window(
                                 .clicked()
                             {
                                 generate = true;
-                            }
-                            if ui.button(crate::tl!("Close")).clicked() {
-                                close_clicked = true;
                             }
                         });
                         if let Some(reason) = elevenlabs_problem {
@@ -977,6 +959,13 @@ pub fn show_speech_window(
                     ui.add_space(6.0);
                     ui.label(RichText::new(crate::tl!(error.as_str())).color(p.danger));
                 }
+            });
+            dialog.footer(|ui| {
+                ui.horizontal(|ui| {
+                    if ui.button(crate::tl!("Close")).clicked() {
+                        close_clicked = true;
+                    }
+                });
             });
 
             // Dialog::open handles Escape (popup-first, disabled while running) and sets `open = false`.

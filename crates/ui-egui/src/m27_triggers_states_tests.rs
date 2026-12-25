@@ -254,10 +254,21 @@ fn d1_1_trigger_full_lifecycle_default_object_and_undo_redo() {
         .find_text_containing("state to visited")
         .expect("trigger row text");
     harness.click_at(row_pos);
-    let edit_pos = harness
-        .find_icon(coursecraft_render::Icon::PencilSimple)
-        .expect("edit trigger icon");
-    harness.click_at(edit_pos);
+    harness.idle_frame();
+    if let Some(edit_pos) = harness.find_icon(coursecraft_render::Icon::PencilSimple) {
+        harness.click_at(edit_pos);
+    } else {
+        // When the quick Edit button would cover a long sentence, use the More menu.
+        let more_pos = harness
+            .find_icon(coursecraft_render::Icon::DotsThree)
+            .expect("More trigger actions icon");
+        harness.click_at(more_pos);
+        harness.idle_frame();
+        let edit_item = harness
+            .find_text_last("Edit trigger")
+            .expect("Edit trigger menu item");
+        harness.click_at(edit_item);
+    }
     harness.idle_frame();
     {
         let form = harness
@@ -592,10 +603,21 @@ fn d1_3_nested_condition_builder_round_trip_and_invalid_condition_error() {
         .find_text_containing("Exit course")
         .expect("trigger row");
     harness.click_at(row_pos);
-    let edit_pos = harness
-        .find_icon(coursecraft_render::Icon::PencilSimple)
-        .expect("edit trigger icon");
-    harness.click_at(edit_pos);
+    harness.idle_frame();
+    if let Some(edit_pos) = harness.find_icon(coursecraft_render::Icon::PencilSimple) {
+        harness.click_at(edit_pos);
+    } else {
+        // When the quick Edit button would cover a long sentence, use the More menu.
+        let more_pos = harness
+            .find_icon(coursecraft_render::Icon::DotsThree)
+            .expect("More trigger actions icon");
+        harness.click_at(more_pos);
+        harness.idle_frame();
+        let edit_item = harness
+            .find_text_last("Edit trigger")
+            .expect("Edit trigger menu item");
+        harness.click_at(edit_item);
+    }
     harness.idle_frame();
     let reopened = harness
         .editor

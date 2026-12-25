@@ -2914,3 +2914,936 @@ fn m111_s6d_no_line_touch_across_indic_languages() {
         findings.join("\n")
     );
 }
+
+fn hunt_harness(size: (f32, f32), locale: &str, zoom: f32) -> TestHarness {
+    let course = make_sample_course();
+    let mut h = TestHarness::new_with_config(course, size, ThemeMode::Light, zoom, true);
+    coursecraft_render::install_fonts(&h.ctx);
+    let _ = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
+    h.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
+        ribbon: true,
+        docked: true,
+        ..crate::dock::LayoutPrefs::default()
+    });
+    h.editor.ui.show_welcome = false;
+    h.editor.ui.has_loaded_course = true;
+    h.editor.set_language(locale);
+    h.idle_frame();
+    h.idle_frame();
+    h
+}
+
+#[test]
+fn hunt0210_c_ribbon_tabs_offscreen_at_200_scale() {
+    for locale in ["ta", "te", "de", "ur"] {
+        let mut h = hunt_harness((1280.0, 720.0), locale, 2.0);
+        h.editor.ui.ribbon.tab = "home";
+        let (_, widgets) = render_with_texts(&mut h, locale);
+        let search_label = crate::tl!("Search").to_owned();
+        let search_btn = widgets
+            .iter()
+            .find(|w| {
+                w.role == egui::Role::Button && w.label.as_deref() == Some(search_label.as_str())
+            })
+            .unwrap_or_else(|| {
+                panic!("{locale}: Search button missing from the accessibility tree")
+            });
+        assert!(
+            search_btn.bounds.min.x >= h.screen_rect.min.x - 1.0
+                && search_btn.bounds.max.x <= h.screen_rect.max.x + 1.0
+                && search_btn.bounds.max.y <= h.screen_rect.max.y + 1.0,
+            "{locale}: Search button is outside 640x360 at 200% scale: {:?} vs {:?}",
+            search_btn.bounds,
+            h.screen_rect
+        );
+
+        let all_tabs = [
+            "File",
+            "Home",
+            "Insert",
+            "Slides",
+            "Design",
+            "Transitions",
+            "Animations",
+            "View",
+            "AI",
+            "Help",
+        ];
+        let mut overflowed = Vec::new();
+        for tab in all_tabs {
+            let label = crate::tl!(tab).to_owned();
+            if let Some(w) = widgets
+                .iter()
+                .find(|w| w.role == egui::Role::Tab && w.label.as_deref() == Some(label.as_str()))
+            {
+                assert!(
+                    w.bounds.min.x >= h.screen_rect.min.x - 1.0
+                        && w.bounds.max.x <= h.screen_rect.max.x + 1.0
+                        && w.bounds.max.y <= h.screen_rect.max.y + 1.0,
+                    "{locale}: visible ribbon tab {tab:?} is outside the {:.0}x{:.0} window at 200% scale: bounds {:?} screen {:?}",
+                    h.screen_rect.width(),
+                    h.screen_rect.height(),
+                    w.bounds,
+                    h.screen_rect
+                );
+            } else {
+                overflowed.push((tab, label));
+            }
+        }
+        if !overflowed.is_empty() {
+            let more_label = crate::tl!("More tabs").to_owned();
+            let more_btn = widgets
+                .iter()
+                .find(|w| {
+                    w.role == egui::Role::Button && w.label.as_deref() == Some(more_label.as_str())
+                })
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{locale}: tabs {overflowed:?} overflowed but {more_label:?} button is missing"
+                    )
+                })
+                .clone();
+            assert!(
+                more_btn.bounds.min.x >= h.screen_rect.min.x - 1.0
+                    && more_btn.bounds.max.x <= h.screen_rect.max.x + 1.0
+                    && more_btn.bounds.max.y <= h.screen_rect.max.y + 1.0,
+                "{locale}: More tabs button {:?} is outside screen {:?}",
+                more_btn.bounds,
+                h.screen_rect
+            );
+            h.click_at(more_btn.bounds.center());
+            h.idle_frame();
+            let (_, menu_widgets) = render_with_texts(&mut h, locale);
+            for (tab, label) in overflowed {
+                let found = menu_widgets
+                    .iter()
+                    .find(|w| w.label.as_deref() == Some(label.as_str()))
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{locale}: overflowed ribbon tab {tab:?} ({label:?}) missing from More tabs menu"
+                        )
+                    });
+                assert!(
+                    found.bounds.min.x >= h.screen_rect.min.x - 1.0
+                        && found.bounds.max.x <= h.screen_rect.max.x + 1.0
+                        && found.bounds.max.y <= h.screen_rect.max.y + 1.0,
+                    "{locale}: More tabs item {tab:?} {:?} is outside screen {:?}",
+                    found.bounds,
+                    h.screen_rect
+                );
+            }
+        }
+    }
+    crate::i18n::set_current(crate::i18n::Lang::EN);
+}
+
+#[test]
+fn m111_f2_ribbon_all_tabs_fit_has_no_more_button() {
+    let mut h = hunt_harness((1440.0, 900.0), "en", 1.0);
+    h.editor.ui.ribbon.tab = "home";
+    let (_, widgets) = render_with_texts(&mut h, "en");
+    assert!(
+        widgets
+            .iter()
+            .all(|w| w.label.as_deref() != Some("More tabs")),
+        "More tabs button must not appear when all tabs fit at 1440x900"
+    );
+    for tab in [
+        "File",
+        "Home",
+        "Insert",
+        "Slides",
+        "Design",
+        "Transitions",
+        "Animations",
+        "View",
+        "AI",
+        "Help",
+    ] {
+        assert!(
+            widgets
+                .iter()
+                .any(|w| w.role == egui::Role::Tab && w.label.as_deref() == Some(tab)),
+            "expected tab {tab:?} visible directly at 1440x900"
+        );
+    }
+}
+
+#[test]
+fn m111_f2_trigger_row_actions_never_cover_sentence() {
+    use crate::triggers_inline::InlineSlotKind;
+
+    for locale in ["en", "de", "ta", "ar"] {
+        for panel_w in [240.0_f32, 280.0, 400.0] {
+            let course: coursecraft_course::Course = serde_json::from_value(serde_json::json!({
+                "schema_version": 1,
+                "id": "c-f2",
+                "title": "F2 Triggers",
+                "slide_size": { "w": 1280, "h": 720 },
+                "scenes": [{
+                    "id": "sc1",
+                    "title": "Scene",
+                    "slides": [{
+                        "id": "s1",
+                        "title": "Slide 1",
+                        "duration_ms": 60000,
+                        "objects": [
+                            {
+                                "id": "short_btn",
+                                "name": "Go",
+                                "frame": { "x": 100, "y": 100, "w": 120, "h": 40 },
+                                "kind": { "type": "shape", "shape": "rectangle", "fill": "#2563EB" }
+                            },
+                            {
+                                "id": "long_btn",
+                                "name": "Primary Navigation Continue Button",
+                                "frame": { "x": 100, "y": 160, "w": 220, "h": 40 },
+                                "kind": { "type": "shape", "shape": "rectangle", "fill": "#10B981" }
+                            }
+                        ],
+                        "layers": [
+                            { "id": "l1", "name": "Tip", "objects": [] },
+                            { "id": "l2", "name": "Detailed Completion Feedback Layer", "objects": [] }
+                        ],
+                        "triggers": [
+                            {
+                                "when": { "event": "click", "object": "short_btn" },
+                                "action": { "action": "show_layer", "layer": "l1" }
+                            },
+                            {
+                                "when": { "event": "click", "object": "long_btn" },
+                                "action": { "action": "show_layer", "layer": "l2" }
+                            }
+                        ]
+                    }]
+                }]
+            }))
+            .expect("valid f2 course");
+
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            coursecraft_render::install_fonts(&ctx);
+            coursecraft_render::apply_style(&ctx, ThemeMode::Light);
+            let _ = coursecraft_render::install_ui_locale_font(&ctx, locale);
+            let mut editor = crate::Editor::new(course);
+            editor.set_language(locale);
+            // Apply thread-local CURRENT_LANG and RTL state matching `locale`.
+            {
+                let mut tmp = hunt_harness((280.0, 220.0), locale, 1.0);
+                tmp.idle_frame();
+            }
+
+            let mut frame_time = 0.0_f64;
+            let mut run_panel = |ctx: &egui::Context,
+                                 editor: &mut crate::Editor,
+                                 events: Vec<egui::Event>|
+             -> (Vec<Rect>, Vec<crate::test_harness::WidgetNode>) {
+                frame_time += 0.5;
+                editor.ui.triggers.inline_token_rects.clear();
+                let raw = egui::RawInput {
+                    time: Some(frame_time),
+                    screen_rect: Some(Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(panel_w, 420.0),
+                    )),
+                    events,
+                    ..Default::default()
+                };
+                let out = ctx.run_ui(raw, |ui| {
+                    let mut root = egui::Ui::new(
+                        ui.ctx().clone(),
+                        egui::Id::unique(("m111_f2_trig_root", locale, panel_w as u32)),
+                        egui::UiBuilder::new()
+                            .max_rect(Rect::from_min_size(
+                                egui::Pos2::ZERO,
+                                egui::vec2(panel_w, 420.0),
+                            ))
+                            .layer_id(egui::LayerId::background()),
+                    );
+                    let mut actions = Vec::new();
+                    crate::triggers::show_triggers_tab(&mut *editor, &mut root, &mut actions);
+                });
+                let mut text_rects = Vec::new();
+                for s in &out.shapes {
+                    if let egui::epaint::Shape::Text(t) = &s.shape {
+                        let txt = t.galley.text();
+                        // Skip Phosphor icon glyphs (rendered inside buttons themselves).
+                        if !txt.is_empty()
+                            && txt.chars().all(|c| ('\u{E000}'..='\u{F8FF}').contains(&c))
+                        {
+                            continue;
+                        }
+                        let origin = t.pos;
+                        for row in &t.galley.rows {
+                            let r = row.rect().translate(origin.to_vec2());
+                            if r.is_positive() {
+                                text_rects.push(r);
+                            }
+                        }
+                    }
+                }
+                let widgets = crate::test_harness::extract_widget_nodes(
+                    out.platform_output.accesskit_update.as_ref(),
+                );
+                out.drop_without_applying_deltas();
+                (text_rects, widgets)
+            };
+
+            // Warm up layout.
+            let _ = run_panel(&ctx, &mut editor, Vec::new());
+            let _ = run_panel(&ctx, &mut editor, Vec::new());
+            let base_tokens = editor.ui.triggers.inline_token_rects.clone();
+            let base_rows = editor.ui.triggers.row_rects.clone();
+            assert!(!base_rows.is_empty(), "{locale}@{panel_w}: no trigger rows");
+
+            for row_idx in [0usize, 1usize] {
+                let row_rect = base_rows[&row_idx];
+                // Move pointer to row first and settle one extra frame so pointer_reaches matches.
+                let _ = run_panel(
+                    &ctx,
+                    &mut editor,
+                    vec![egui::Event::PointerMoved(row_rect.center())],
+                );
+                let (text_rects, widgets) = run_panel(&ctx, &mut editor, Vec::new());
+                // Token rects must stay identical on hover.
+                for (key, before_r) in &base_tokens {
+                    if key.0 == row_idx {
+                        let after_r = editor.ui.triggers.inline_token_rects.get(key).unwrap_or_else(|| {
+                            panic!("{locale}@{panel_w} row {row_idx}: token {key:?} vanished on hover")
+                        });
+                        assert!(
+                            (before_r.min.x - after_r.min.x).abs() <= 0.5
+                                && (before_r.max.x - after_r.max.x).abs() <= 0.5
+                                && (before_r.min.y - after_r.min.y).abs() <= 0.5
+                                && (before_r.max.y - after_r.max.y).abs() <= 0.5,
+                            "{locale}@{panel_w} row {row_idx}: token {key:?} moved on hover: {before_r:?} -> {after_r:?}"
+                        );
+                    }
+                }
+
+                // Every action button inside this row must stay clear of all sentence glyph rows.
+                let row_tokens: Vec<Rect> = editor
+                    .ui
+                    .triggers
+                    .inline_token_rects
+                    .iter()
+                    .filter(|((r, _), _)| *r == row_idx)
+                    .map(|(_, rect)| *rect)
+                    .collect();
+                let sentence_rows: Vec<Rect> = text_rects
+                    .into_iter()
+                    .filter(|tr| {
+                        row_rect.intersects(*tr)
+                            && row_tokens.iter().any(|tok| {
+                                (tr.center().y - tok.center().y).abs()
+                                    < tr.height().max(tok.height())
+                            })
+                    })
+                    .collect();
+                for w in &widgets {
+                    if w.role != egui::Role::Button {
+                        continue;
+                    }
+                    // Exclude the row button itself (which covers the whole row).
+                    if w.bounds.width() > row_rect.width() * 0.6 {
+                        continue;
+                    }
+                    if !row_rect.contains(w.bounds.center()) {
+                        continue;
+                    }
+                    for tr in &sentence_rows {
+                        assert!(
+                            !w.bounds.shrink(0.5).intersects(tr.shrink(0.5)),
+                            "{locale}@{panel_w} row {row_idx}: button {:?} ({:?}) covers glyph row {:?}",
+                            w.label,
+                            w.bounds,
+                            tr
+                        );
+                    }
+                }
+
+                // More button menu must expose every row action.
+                let more_label = crate::tl!("More trigger actions").to_owned();
+                let more_btn = widgets
+                    .iter()
+                    .find(|w| {
+                        w.role == egui::Role::Button
+                            && w.label.as_deref() == Some(more_label.as_str())
+                            && row_rect.contains(w.bounds.center())
+                    })
+                    .unwrap_or_else(|| {
+                        panic!("{locale}@{panel_w} row {row_idx}: More trigger actions button missing on hover")
+                    })
+                    .clone();
+                let _ = run_panel(
+                    &ctx,
+                    &mut editor,
+                    vec![
+                        egui::Event::PointerMoved(more_btn.bounds.center()),
+                        egui::Event::PointerButton {
+                            pos: more_btn.bounds.center(),
+                            button: egui::PointerButton::Primary,
+                            pressed: true,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                        egui::Event::PointerButton {
+                            pos: more_btn.bounds.center(),
+                            button: egui::PointerButton::Primary,
+                            pressed: false,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                    ],
+                );
+                let (_, menu_widgets) = run_panel(&ctx, &mut editor, Vec::new());
+                for action_key in [
+                    "Edit trigger",
+                    "Move trigger up",
+                    "Move trigger down",
+                    "Duplicate",
+                    "Copy",
+                    "Disable",
+                    "Delete trigger",
+                ] {
+                    let action_label = crate::tl!(action_key).to_owned();
+                    assert!(
+                        menu_widgets
+                            .iter()
+                            .any(|w| w.label.as_deref() == Some(action_label.as_str())),
+                        "{locale}@{panel_w} row {row_idx}: More menu missing {action_key:?} ({action_label:?})"
+                    );
+                }
+                // Close menu.
+                let _ = run_panel(
+                    &ctx,
+                    &mut editor,
+                    vec![egui::Event::Key {
+                        key: egui::Key::Escape,
+                        physical_key: Some(egui::Key::Escape),
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                );
+                let _ = run_panel(&ctx, &mut editor, Vec::new());
+
+                // Clicking every token in the row opens its own picker.
+                for (slot, _) in [
+                    (0usize, InlineSlotKind::ActionLayer),
+                    (1usize, InlineSlotKind::EventObject),
+                ] {
+                    let Some(&tok_r) = base_tokens.get(&(row_idx, slot)) else {
+                        continue;
+                    };
+                    editor.ui.triggers.inline_picker = None;
+                    let _ = run_panel(
+                        &ctx,
+                        &mut editor,
+                        vec![egui::Event::PointerMoved(tok_r.center())],
+                    );
+                    let _ = run_panel(
+                        &ctx,
+                        &mut editor,
+                        vec![egui::Event::PointerButton {
+                            pos: tok_r.center(),
+                            button: egui::PointerButton::Primary,
+                            pressed: true,
+                            modifiers: egui::Modifiers::NONE,
+                        }],
+                    );
+                    let _ = run_panel(
+                        &ctx,
+                        &mut editor,
+                        vec![egui::Event::PointerButton {
+                            pos: tok_r.center(),
+                            button: egui::PointerButton::Primary,
+                            pressed: false,
+                            modifiers: egui::Modifiers::NONE,
+                        }],
+                    );
+                    let _ = run_panel(&ctx, &mut editor, Vec::new());
+                    assert!(
+                        editor
+                            .ui
+                            .triggers
+                            .inline_picker
+                            .as_ref()
+                            .is_some_and(|p| p.trigger_index == row_idx),
+                        "{locale}@{panel_w} row {row_idx} slot {slot}: clicking token {tok_r:?} did not open picker"
+                    );
+                    editor.ui.triggers.inline_picker = None;
+                }
+            }
+        }
+    }
+    crate::i18n::set_current(crate::i18n::Lang::EN);
+}
+
+#[test]
+#[ignore = "renders hovered trigger row review PNGs to target/m111/f2-pictures/"]
+fn m111_f2_render_trigger_row_pictures() {
+    use coursecraft_render::offscreen::{encode_png, render_ui};
+
+    let out_dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/m111/f2-pictures");
+    std::fs::create_dir_all(&out_dir).expect("create f2-pictures");
+
+    for locale in ["en", "ar"] {
+        for (kind, trig_obj, trig_layer) in [
+            ("short", "Go", "Tip"),
+            (
+                "long",
+                "Primary Navigation Continue Button",
+                "Detailed Completion Feedback Layer",
+            ),
+        ] {
+            let course: coursecraft_course::Course = serde_json::from_value(serde_json::json!({
+                "schema_version": 1,
+                "id": "c-f2-pic",
+                "title": "F2 Triggers",
+                "slide_size": { "w": 1280, "h": 720 },
+                "scenes": [{
+                    "id": "sc1",
+                    "title": "Scene",
+                    "slides": [{
+                        "id": "s1",
+                        "title": "Slide 1",
+                        "duration_ms": 60000,
+                        "objects": [{
+                            "id": "obj1",
+                            "name": trig_obj,
+                            "frame": { "x": 100, "y": 100, "w": 160, "h": 40 },
+                            "kind": { "type": "shape", "shape": "rectangle", "fill": "#2563EB" }
+                        }],
+                        "layers": [{ "id": "l1", "name": trig_layer, "objects": [] }],
+                        "triggers": [{
+                            "when": { "event": "click", "object": "obj1" },
+                            "action": { "action": "show_layer", "layer": "l1" }
+                        }]
+                    }]
+                }]
+            }))
+            .expect("valid f2 pic course");
+
+            let mut editor = crate::Editor::new(course);
+            editor.set_language(locale);
+            // Ensure thread-local CURRENT_LANG matches `locale`.
+            let _lang_warm = hunt_harness((280.0, 220.0), locale, 1.0);
+            for _ in 0..2 {
+                let _ = render_ui(
+                    280,
+                    220,
+                    2.0,
+                    |ctx| {
+                        coursecraft_render::install_fonts(ctx);
+                        coursecraft_render::apply_style(ctx, ThemeMode::Light);
+                        let _ = coursecraft_render::install_ui_locale_font(ctx, locale);
+                    },
+                    |ctx| {
+                        let mut root = egui::Ui::new(
+                            ctx.clone(),
+                            egui::Id::unique(("m111_f2_pic", locale, kind)),
+                            egui::UiBuilder::new()
+                                .max_rect(Rect::from_min_size(
+                                    egui::Pos2::ZERO,
+                                    egui::vec2(280.0, 220.0),
+                                ))
+                                .layer_id(egui::LayerId::background()),
+                        );
+                        let mut actions = Vec::new();
+                        crate::triggers::show_triggers_tab(&mut editor, &mut root, &mut actions);
+                    },
+                );
+            }
+            // Select row 0 after warmup so row action buttons render clearly.
+            editor.ui.triggers.selected_rows.insert(0);
+            editor.ui.triggers.selection_cursor = Some(0);
+            let img = render_ui(
+                280,
+                220,
+                2.0,
+                |ctx| {
+                    coursecraft_render::install_fonts(ctx);
+                    coursecraft_render::apply_style(ctx, ThemeMode::Light);
+                    let _ = coursecraft_render::install_ui_locale_font(ctx, locale);
+                },
+                |ctx| {
+                    let mut root = egui::Ui::new(
+                        ctx.clone(),
+                        egui::Id::unique(("m111_f2_pic", locale, kind)),
+                        egui::UiBuilder::new()
+                            .max_rect(Rect::from_min_size(
+                                egui::Pos2::ZERO,
+                                egui::vec2(280.0, 220.0),
+                            ))
+                            .layer_id(egui::LayerId::background()),
+                    );
+                    let mut actions = Vec::new();
+                    crate::triggers::show_triggers_tab(&mut editor, &mut root, &mut actions);
+                },
+            )
+            .expect("render trigger row");
+            let path = out_dir.join(format!("{locale}_{kind}_hovered_280.png"));
+            std::fs::write(&path, encode_png(&img).expect("encode png")).expect("write png");
+        }
+    }
+    crate::i18n::set_current(crate::i18n::Lang::EN);
+}
+
+#[test]
+fn m111_f2_all_dialogs_footer_in_window_at_640x360() {
+    type DialogEntry = (&'static str, fn(&mut crate::Editor));
+    let extra_dialogs: &[DialogEntry] = &[
+        ("history", |e| e.ui.show_history = true),
+        ("spell_check", crate::spell_check::open),
+        ("delete_unused_masters", |e| {
+            e.ui.pending_delete_unused_masters = true;
+        }),
+        ("paste_special", |e| e.open_paste_special()),
+        ("text_styles", |e| e.ui.open_text_styles_window = true),
+        ("reference", crate::insert_text::open_reference_picker),
+        ("symbol", crate::insert_text::open_symbol_picker),
+        ("bullets", |e| {
+            e.selection.object = e
+                .session
+                .course
+                .scenes
+                .first()
+                .and_then(|s| s.slides.first())
+                .and_then(|s| s.objects.first())
+                .map(|o| o.id.clone());
+            crate::bullets_dialog::open(e);
+        }),
+        ("cursor", crate::cursor_dialog::open_cursor_dialog),
+        ("timing", crate::timeline_timing::open_timing_dialog),
+        ("captions", |e| {
+            let sid = e.selection.slide.clone();
+            e.open_captions_editor(&sid, "obj1");
+        }),
+        ("ai_quiz", crate::ai_assess::open_quiz),
+        ("ai_question", crate::ai_assess::open_question),
+        ("ai_write_insert", crate::ai_write::open_insert_text),
+        ("ai_write_edit", |e| {
+            e.selection.object = e
+                .session
+                .course
+                .scenes
+                .first()
+                .and_then(|s| s.slides.first())
+                .and_then(|s| s.objects.first())
+                .map(|o| o.id.clone());
+            crate::ai_write::open_edit_text(e);
+        }),
+        ("ai_write_summary", crate::ai_write::open_summary),
+        ("theme_reset", |e| {
+            e.ui.show_theme_window = true;
+            e.ui.theme_dialog.confirm_reset = true;
+        }),
+        ("theme_fonts", crate::theme_dialog::open_theme_fonts_dialog),
+        ("record_webcam", |e| e.open_record_webcam()),
+        ("convert_question", crate::convert_question::open_dialog),
+        ("remove_font", |e| {
+            e.ui.pending_remove_font = Some((
+                "SampleFont".to_owned(),
+                coursecraft_course::FontStyle::Regular,
+            ));
+        }),
+        ("delete_files", |e| {
+            e.ui.show_media_library = true;
+            e.ui.media_library.confirm = Some(crate::media_library::DeleteTarget::Selected(
+                "sample.png".to_owned(),
+            ));
+        }),
+        ("sync_narration", |e| e.open_sync_to_narration(None)),
+        ("audio_editor", |e| {
+            let sid = e.selection.slide.clone();
+            e.open_audio_editor(&sid, "obj1");
+        }),
+        ("video_editor", |e| {
+            let sid = e.selection.slide.clone();
+            e.open_video_editor(&sid, "obj1");
+        }),
+        ("transcribe", |e| {
+            let sid = e.selection.slide.clone();
+            e.open_transcribe_dialog(&sid, "obj1", "audio.wav");
+        }),
+        ("link_dialog", |e| {
+            e.ui.properties_tab = crate::PropertiesTab::Object;
+            e.ui.properties.link_dialog_open = true;
+        }),
+        ("apply_feedback", |e| {
+            e.ui.pending_apply_feedback = Some(coursecraft_course::FeedbackKind::Correct);
+        }),
+    ];
+
+    let mut failures = Vec::new();
+    let footer_words = [
+        "OK",
+        "Cancel",
+        "Close",
+        "Save",
+        "Apply",
+        "Add",
+        "Add slides",
+        "Insert",
+        "Publish",
+        "Done",
+        "Export",
+        "Replace",
+        "Delete",
+        "Reset",
+        "Convert",
+        "Transcribe",
+        "Import",
+        "Remove",
+    ];
+    for locale in ["en", "ta", "de", "ur"] {
+        // Run one frame first so thread-local CURRENT_LANG matches `locale`.
+        let _warm = hunt_harness((1280.0, 720.0), locale, 2.0);
+        let translated_footer: Vec<String> = footer_words
+            .iter()
+            .map(|w| crate::tl!(w).to_owned())
+            .collect();
+        type NamedOpener = (String, fn(&mut crate::Editor));
+        let all_openers: Vec<NamedOpener> = crate::snapshot::WINDOWS
+            .iter()
+            .filter(|s| s.name != "welcome")
+            .map(|s| (format!("window:{}", s.name), s.open))
+            .chain(
+                extra_dialogs
+                    .iter()
+                    .map(|(n, f)| (format!("extra:{n}"), *f)),
+            )
+            .collect();
+        for (name, open) in all_openers {
+            let mut h = hunt_harness((1280.0, 720.0), locale, 2.0);
+            h.editor.selection.slide = h
+                .editor
+                .session
+                .course
+                .scenes
+                .first()
+                .and_then(|s| s.slides.first())
+                .map(|s| s.id.clone())
+                .unwrap_or_default();
+            h.editor.selection.object = h
+                .editor
+                .session
+                .course
+                .scenes
+                .first()
+                .and_then(|s| s.slides.first())
+                .and_then(|s| s.objects.first())
+                .map(|o| o.id.clone());
+            open(&mut h.editor);
+            h.idle_frame();
+            h.idle_frame();
+            h.idle_frame();
+            let raw = h.next_raw_input(Vec::new());
+            let out = h.ctx.run_ui(raw, |ui| {
+                let _ = h.editor.show(ui);
+            });
+            let layers = crate::test_harness::capture_layers(&h.ctx);
+            let widgets = crate::test_harness::extract_widget_nodes(
+                out.platform_output.accesskit_update.as_ref(),
+            );
+            out.drop_without_applying_deltas();
+            let screen = h.screen_rect;
+            for (layer_id, shapes) in &layers {
+                if layer_id.order == egui::Order::Middle && !shapes.is_empty() {
+                    let mut bounds = Rect::NOTHING;
+                    for s in shapes {
+                        let clipped = s.shape.visual_bounding_rect().intersect(s.clip_rect);
+                        if clipped.is_positive() {
+                            bounds = bounds.union(clipped);
+                        }
+                    }
+                    if bounds.is_positive()
+                        && (bounds.min.x < screen.min.x - 1.5
+                            || bounds.max.x > screen.max.x + 1.5
+                            || bounds.min.y < screen.min.y - 1.5
+                            || bounds.max.y > screen.max.y + 1.5)
+                    {
+                        failures.push(format!(
+                            "{locale} {name}: dialog window rect {:?} exceeds screen {:?}",
+                            bounds, screen
+                        ));
+                    }
+                }
+            }
+            for w in &widgets {
+                if w.role != egui::Role::Button {
+                    continue;
+                }
+                let Some(lbl) = w.label.as_deref() else {
+                    continue;
+                };
+                // Skip non-footer buttons that live inside a scrolled dialog body or toolbar.
+                let is_body_button = (name.ends_with("text-styles")
+                    || name.ends_with("text_styles"))
+                    && lbl == translated_footer[13]
+                    || name.ends_with("theme-pack-save") && lbl == translated_footer[17]
+                    || (name.ends_with("media-library") || name.ends_with("delete_files"))
+                        && lbl == translated_footer[12];
+                if !is_body_button
+                    && translated_footer.iter().any(|f| f == lbl)
+                    && (w.bounds.min.x < screen.min.x - 1.5
+                        || w.bounds.max.x > screen.max.x + 1.5
+                        || w.bounds.min.y < screen.min.y - 1.5
+                        || w.bounds.max.y > screen.max.y + 1.5)
+                {
+                    failures.push(format!(
+                        "{locale} {name}: footer button {lbl:?} {:?} outside screen {:?}",
+                        w.bounds, screen
+                    ));
+                }
+            }
+        }
+    }
+    crate::i18n::set_current(crate::i18n::Lang::EN);
+    assert!(
+        failures.is_empty(),
+        "dialogs overflowing 640x360:\n{}",
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn hunt0210_c_layers_header_overlaps_base_row_at_1024() {
+    let mut findings = Vec::new();
+    for locale in ["ta", "te"] {
+        let mut h = hunt_harness((1024.0, 640.0), locale, 1.0);
+        h.editor.ui.ribbon.tab = "home";
+        h.editor.ui.properties_tab = PropertiesTab::Slide;
+        crate::dock::reveal(&mut h.editor, Panel::Triggers);
+        let _ = render_with_texts(&mut h, locale);
+        let header = h.editor.ui.layers.header_rect.expect("layers header rect");
+        let base = h.editor.ui.layers.base_row_rect.expect("base row rect");
+        if base.min.y < header.max.y {
+            findings.push(format!(
+                "{locale}: layers base row {:?} overlaps header {:?} by {:.1}px",
+                base,
+                header,
+                header.max.y - base.min.y
+            ));
+        }
+    }
+    assert!(findings.is_empty(), "{}", findings.join("\n"));
+}
+
+#[test]
+fn hunt0210_c_media_library_close_unreachable_at_200_scale() {
+    let mut failures = Vec::new();
+    for locale in ["ta", "de", "ur"] {
+        let mut h = hunt_harness((1280.0, 720.0), locale, 2.0);
+        h.editor.ui.show_media_library = true;
+        h.idle_frame();
+        h.idle_frame();
+        let (_, widgets) = render_with_texts(&mut h, locale);
+        let close_label = crate::tl!("Close").to_owned();
+        let close = widgets
+            .iter()
+            .find(|w| {
+                w.role == egui::Role::Button && w.label.as_deref() == Some(close_label.as_str())
+            })
+            .or_else(|| {
+                widgets.iter().find(|w| {
+                    w.role == egui::Role::Button
+                        && w.label
+                            .as_deref()
+                            .is_some_and(|l| l == "Close" || l == close_label)
+                })
+            });
+        match close {
+            Some(w) => {
+                if w.bounds.max.y > h.screen_rect.max.y + 1.0
+                    || w.bounds.min.x < h.screen_rect.min.x - 1.0
+                    || w.bounds.max.x > h.screen_rect.max.x + 1.0
+                {
+                    failures.push(format!(
+                        "{locale}: Media library Close button {:?} is outside the screen {:?}",
+                        w.bounds, h.screen_rect
+                    ));
+                }
+            }
+            None => failures.push(format!(
+                "{locale}: Media library Close button not in the accessibility tree (buttons: {:?})",
+                widgets
+                    .iter()
+                    .filter(|w| w.role == egui::Role::Button)
+                    .filter_map(|w| w.label.clone())
+                    .take(20)
+                    .collect::<Vec<_>>()
+            )),
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn hunt0210_c_outline_footer_buttons_unreachable_at_200_scale() {
+    let mut failures = Vec::new();
+    for locale in ["ta", "de", "ur"] {
+        let mut h = hunt_harness((1280.0, 720.0), locale, 2.0);
+        h.editor
+            .set_outline_text_for_test("# Scene\n## Slide\n- line\n");
+        h.editor.open_outline_dialog();
+        h.idle_frame();
+        h.idle_frame();
+        let (_, widgets) = render_with_texts(&mut h, locale);
+        for label in [
+            crate::tl!("Add slides").to_owned(),
+            crate::tl!("Cancel").to_owned(),
+        ] {
+            let Some(w) = widgets.iter().find(|w| {
+                w.role == egui::Role::Button && w.label.as_deref() == Some(label.as_str())
+            }) else {
+                failures.push(format!("{locale}: outline button {label:?} not found"));
+                continue;
+            };
+            if w.bounds.max.y > h.screen_rect.max.y + 1.0
+                || w.bounds.min.x < h.screen_rect.min.x - 1.0
+                || w.bounds.max.x > h.screen_rect.max.x + 1.0
+                || w.bounds.min.y < h.screen_rect.min.y - 1.0
+            {
+                failures.push(format!(
+                    "{locale}: Slides from outline button {label:?} {:?} is outside the screen {:?}",
+                    w.bounds, h.screen_rect
+                ));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn hunt0210_c_web_dialog_input_offscreen_at_200_scale() {
+    let mut failures = Vec::new();
+    for locale in ["ta", "de", "ur"] {
+        let mut h = hunt_harness((1280.0, 720.0), locale, 2.0);
+        h.editor.ui.show_web_window = true;
+        h.idle_frame();
+        h.idle_frame();
+        let (_, widgets) = render_with_texts(&mut h, locale);
+        let inputs: Vec<_> = widgets
+            .iter()
+            .filter(|w| w.role == egui::Role::TextInput && w.bounds.width() > 150.0)
+            .collect();
+        if inputs.is_empty() {
+            failures.push(format!(
+                "{locale}: no web URL input in the accessibility tree"
+            ));
+        }
+        for w in inputs {
+            if w.bounds.min.x < h.screen_rect.min.x - 1.0
+                || w.bounds.max.x > h.screen_rect.max.x + 1.0
+                || w.bounds.max.y > h.screen_rect.max.y + 1.0
+            {
+                failures.push(format!(
+                    "{locale}: Insert web object URL field {:?} is outside the screen {:?}",
+                    w.bounds, h.screen_rect
+                ));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

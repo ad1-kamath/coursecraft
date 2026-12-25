@@ -311,6 +311,81 @@ fn m111_s1d_hostile_inputs_return_unchanged() {
     assert_eq!(without_bng2_vatu(&bad_font), bad_font);
 }
 
+#[test]
+fn m111_f2_bng2_vatu_aliased_tables_bounded() {
+    // Craft a GSUB where 400 scripts all alias one ScriptTable with 400 LangSys
+    // records all aliasing one LangSys table listing 400 feature indices (64M
+    // un-deduplicated visits in a ~5 KB font). Must finish fast and leave the
+    // font unpatched.
+    let script_count: u16 = 400;
+    let ls_count: u16 = 400;
+    let f_count: u16 = 400;
+    let s_off = 2 + 6 * usize::from(script_count);
+    let ls_off = 4 + 6 * usize::from(ls_count);
+    let ls_len = 6 + 2 * usize::from(f_count);
+    let sl_len = s_off + ls_off + ls_len;
+    let fl_off = 10 + sl_len;
+    // FeatureList: 1 feature "vatu" at offset 8 with lookupCount = 1.
+    let fl_len = 2 + 6 + 4 + 2;
+    let ll_off = fl_off + fl_len;
+    let mut gsub = vec![0u8; ll_off + 2];
+    gsub[0..2].copy_from_slice(&1u16.to_be_bytes());
+    gsub[2..4].copy_from_slice(&0u16.to_be_bytes());
+    gsub[4..6].copy_from_slice(&10u16.to_be_bytes());
+    gsub[6..8].copy_from_slice(&(fl_off as u16).to_be_bytes());
+    gsub[8..10].copy_from_slice(&(ll_off as u16).to_be_bytes());
+
+    let sl = 10;
+    gsub[sl..sl + 2].copy_from_slice(&script_count.to_be_bytes());
+    for i in 0..usize::from(script_count) {
+        let rec = sl + 2 + i * 6;
+        gsub[rec..rec + 4].copy_from_slice(b"bng2");
+        gsub[rec + 4..rec + 6].copy_from_slice(&(s_off as u16).to_be_bytes());
+    }
+    let st = sl + s_off;
+    gsub[st..st + 2].copy_from_slice(&(ls_off as u16).to_be_bytes());
+    gsub[st + 2..st + 4].copy_from_slice(&ls_count.to_be_bytes());
+    for k in 0..usize::from(ls_count) {
+        let rec = st + 4 + k * 6;
+        gsub[rec..rec + 4].copy_from_slice(b"TEST");
+        gsub[rec + 4..rec + 6].copy_from_slice(&(ls_off as u16).to_be_bytes());
+    }
+    let ls = st + ls_off;
+    gsub[ls + 2..ls + 4].copy_from_slice(&0xFFFFu16.to_be_bytes());
+    gsub[ls + 4..ls + 6].copy_from_slice(&f_count.to_be_bytes());
+    // Feature index 0 is "vatu".
+    gsub[fl_off..fl_off + 2].copy_from_slice(&1u16.to_be_bytes());
+    gsub[fl_off + 2..fl_off + 6].copy_from_slice(b"vatu");
+    gsub[fl_off + 6..fl_off + 8].copy_from_slice(&8u16.to_be_bytes());
+    gsub[fl_off + 10..fl_off + 12].copy_from_slice(&1u16.to_be_bytes());
+
+    let font = build_sfnt_with_gsub(&gsub, true);
+    let start = std::time::Instant::now();
+    let out = without_bng2_vatu(&font);
+    let elapsed = start.elapsed();
+    assert!(
+        elapsed < std::time::Duration::from_millis(200),
+        "aliased GSUB took {elapsed:?}"
+    );
+    // Dedup skips duplicates quickly; all 400 indices are 0 which is valid and
+    // unshared, so make a second variant with an out-of-range alias to ensure
+    // bounded rejection without panicking.
+    assert_eq!(out.len(), font.len());
+
+    let mut aliased_noop = gsub;
+    // Set one script to non-bng2 so it shares the same LangSys/feature cleanly.
+    aliased_noop[sl + 2..sl + 6].copy_from_slice(b"DFLT");
+    let shared_font = build_sfnt_with_gsub(&aliased_noop, true);
+    let start2 = std::time::Instant::now();
+    let out2 = without_bng2_vatu(&shared_font);
+    assert!(
+        start2.elapsed() < std::time::Duration::from_millis(200),
+        "shared aliased GSUB took {:?}",
+        start2.elapsed()
+    );
+    assert_eq!(out2, shared_font, "shared feature must stay unpatched");
+}
+
 #[cfg(all(feature = "ui-fonts", not(target_arch = "wasm32")))]
 mod bundled {
     use super::*;

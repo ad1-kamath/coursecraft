@@ -1525,3 +1525,79 @@ fn m111_s7c_dialog_scrollbar_thin_both_themes() {
         );
     }
 }
+
+#[test]
+fn hunt0210_c_rtl_trigger_inline_token_unclickable() {
+    use crate::triggers_inline::InlineSlotKind;
+    use coursecraft_course::{Action, Event, Trigger};
+    for locale in ["ar", "ur"] {
+        let mut h = new_docked_harness((1280.0, 720.0), locale);
+        let slide_id = h.editor.selection.slide.clone();
+        if let Some(slide) = h.editor.session.course.slide_mut(&slide_id) {
+            slide.triggers.clear();
+            slide.triggers.push(Trigger {
+                when: Event::TimelineStarts { layer: None },
+                action: Action::ShowLayer {
+                    layer: "زر".into()
+                },
+                condition: None,
+                disabled: false,
+            });
+        }
+        crate::dock::reveal(&mut h.editor, crate::dock::Panel::Triggers);
+        h.editor.set_language(locale);
+        let _ = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
+        h.idle_frame();
+        h.idle_frame();
+        h.editor.ui.triggers.inline_token_rects.clear();
+        let _ = render_with_texts_rtl_probe(&mut h, locale);
+        let rects: Vec<((usize, usize), Rect)> = {
+            let mut v: Vec<_> = h
+                .editor
+                .ui
+                .triggers
+                .inline_token_rects
+                .iter()
+                .map(|(k, r)| (*k, *r))
+                .collect();
+            v.sort_by_key(|(k, _)| *k);
+            v
+        };
+        let row = h.editor.ui.triggers.row_rects.get(&0).copied();
+        let Some((_, layer_rect)) = rects.iter().find(|((_, slot), _)| *slot == 0).copied() else {
+            panic!(
+                "{locale}: no rect for the Arabic action-layer token; rects={rects:?} row={row:?}"
+            );
+        };
+        // The action-layer token is the Arabic word; its clickable rect must cover only the
+        // token, not the whole panel/row, and clicking it must open its picker.
+        h.click_at(layer_rect.center());
+        let picker = h.editor.ui.triggers.inline_picker.as_ref();
+        assert!(
+            picker.is_some_and(|p| p.slot == InlineSlotKind::ActionLayer && p.trigger_index == 0),
+            "{locale}: clicking the Arabic action-layer token at {:?} did not open its picker; row={:?} rects={:?} picker={:?}",
+            layer_rect,
+            row,
+            rects,
+            picker.map(|p| p.slot)
+        );
+    }
+    i18n::set_current(i18n::Lang::EN);
+}
+
+fn render_with_texts_rtl_probe(h: &mut TestHarness, locale: &str) -> (usize, usize) {
+    h.editor.set_language(locale);
+    let _ = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
+    let raw = h.next_raw_input(Vec::new());
+    let out = h.ctx.run_ui(raw, |ui| {
+        let _ = h.editor.show(ui);
+    });
+    let texts = out.shapes.len();
+    let widgets = out
+        .platform_output
+        .accesskit_update
+        .as_ref()
+        .map_or(0, |u| u.nodes.len());
+    out.drop_without_applying_deltas();
+    (texts, widgets)
+}
