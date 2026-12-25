@@ -951,11 +951,11 @@ fn show_slide_options_controls(
 
         inspector_row(ui, "", |ui| {
             let mut hide = slide.hide_from_menu;
-            let resp = ui
-                .checkbox(&mut hide, tl!("Hide slide from navigation"))
-                .on_hover_text(tl!(
-                    "Leaves the slide out of the player's slide menu; it still plays in order"
-                ));
+            let resp =
+                crate::widgets::wrapping_checkbox(ui, &mut hide, tl!("Hide slide from navigation"))
+                    .on_hover_text(tl!(
+                        "Leaves the slide out of the player's slide menu; it still plays in order"
+                    ));
             if resp.changed() {
                 actions_to_run.push((
                     "slide.update",
@@ -1016,13 +1016,46 @@ fn show_slide_cursor_row(
 ) {
     inspector_row(ui, "Mouse cursor", |ui| {
         let summary = crate::cursor_dialog::cursor_summary(slide.cursor.as_ref());
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button(crate::tl!("Change…")).clicked() {
-                *mouse_requested = true;
-            }
-            ui.add(egui::Label::new(summary.as_str()).truncate())
-                .on_hover_text(summary);
-        });
+        let btn_label = crate::tl!("Change…");
+        let btn_w = ui
+            .painter()
+            .layout_no_wrap(
+                btn_label.to_owned(),
+                egui::TextStyle::Button.resolve(ui.style()),
+                egui::Color32::PLACEHOLDER,
+            )
+            .size()
+            .x
+            + ui.spacing().button_padding.x * 2.0
+            + 8.0;
+        let lbl_w = (ui.available_width() - btn_w - 4.0).max(40.0);
+        let single_w = ui
+            .painter()
+            .layout_no_wrap(
+                summary.clone(),
+                egui::TextStyle::Body.resolve(ui.style()),
+                egui::Color32::PLACEHOLDER,
+            )
+            .size()
+            .x;
+        if single_w <= lbl_w {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button(btn_label).clicked() {
+                    *mouse_requested = true;
+                }
+                ui.add(egui::Label::new(summary.as_str()).selectable(false))
+                    .on_hover_text(&summary);
+            });
+        } else {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.add(egui::Label::new(summary.as_str()).wrap())
+                    .on_hover_text(&summary);
+                if ui.button(btn_label).clicked() {
+                    *mouse_requested = true;
+                }
+            });
+        }
     });
 }
 

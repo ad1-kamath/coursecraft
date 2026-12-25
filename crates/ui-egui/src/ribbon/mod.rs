@@ -56,6 +56,8 @@ pub struct RibbonState {
     /// Each group's drawn width (group id, width), measured when it was last
     /// drawn whole; groups that don't fit shrink to one button, rightmost first.
     pub group_widths: Vec<(&'static str, f32)>,
+    /// The `(lang, font_epoch)` that `group_widths` was measured for.
+    pub(crate) group_widths_key: Option<(crate::i18n::Lang, u64)>,
     /// Where the ribbon was drawn last frame: a click there leaves the text
     /// being edited on the canvas open, so Bold acts on it.
     pub rect: Rect,
@@ -135,6 +137,7 @@ impl Default for RibbonState {
             tab: "home",
             collapsed: false,
             group_widths: Vec::new(),
+            group_widths_key: None,
             rect: Rect::NOTHING,
             text: Err(""),
             text_all_buttons: false,
@@ -159,6 +162,190 @@ pub fn height(state: &RibbonState) -> f32 {
         STRIP_H + 4.0
     } else {
         RIBBON_H
+    }
+}
+
+/// Measure ribbon heights for the current interface language and active font.
+///
+/// English keeps the baseline constants (`STRIP_H`, `CONTROLS_H`, `CAPTION_H`,
+/// `SMALL_H`) unchanged; scripts with taller line boxes grow by the exact extra
+/// height their laid-out text requires, with no hard-coded list of languages.
+#[must_use]
+pub fn measure_metrics(ctx: &egui::Context, editor: &Editor) -> widgets::RibbonMetrics {
+    let tab_id = if spec::tab(editor.ui.ribbon.tab).is_some() {
+        editor.ui.ribbon.tab
+    } else {
+        "home"
+    };
+    let lang = crate::i18n::current();
+    let font_epoch = coursecraft_render::font_epoch(ctx);
+    let cache_key = (
+        tab_id,
+        lang,
+        font_epoch,
+        editor.ui.story_view,
+        editor.ui.master_view,
+        editor.ui.feedback_layouts_view,
+        editor.selection.object.is_some(),
+    );
+    let cache_id = egui::Id::unique("ribbon_metrics_cache");
+    if let Some((saved_key, saved)) = ctx.data(|d| {
+        d.get_temp::<(
+            (&'static str, crate::i18n::Lang, u64, bool, bool, bool, bool),
+            widgets::RibbonMetrics,
+        )>(cache_id)
+    }) && saved_key == cache_key
+    {
+        return saved;
+    }
+
+    let col = egui::Color32::PLACEHOLDER;
+    let strip_font = FontId::proportional(13.0);
+    let caption_font = FontId::proportional(11.0);
+    let large_font = FontId::proportional(11.5);
+    let small_font = FontId::proportional(12.0);
+
+    let metrics = ctx.fonts_mut(|f| {
+        let base_strip_h = f
+            .layout_no_wrap("Ag".to_owned(), strip_font.clone(), col)
+            .size()
+            .y;
+        let mut max_strip_h = base_strip_h;
+        for label in [tl!("File"), tl!("Search")] {
+            max_strip_h = max_strip_h.max(
+                f.layout_no_wrap(label.to_owned(), strip_font.clone(), col)
+                    .size()
+                    .y,
+            );
+        }
+        for tab in main_tabs(editor) {
+            max_strip_h = max_strip_h.max(
+                f.layout_no_wrap(tab_label(tab).to_owned(), strip_font.clone(), col)
+                    .size()
+                    .y,
+            );
+        }
+        for ct in contextual::visible_tabs(editor) {
+            max_strip_h = max_strip_h.max(
+                f.layout_no_wrap(tl!(ct.tab.label).to_owned(), strip_font.clone(), col)
+                    .size()
+                    .y,
+            );
+        }
+        let strip_extra = (max_strip_h - base_strip_h).max(0.0).ceil();
+
+        let base_caption_h = f
+            .layout_no_wrap("Ag".to_owned(), caption_font.clone(), col)
+            .size()
+            .y;
+        let base_large_2h = f
+            .layout_job(egui::text::LayoutJob::simple(
+                "Ag\nAg".to_owned(),
+                large_font.clone(),
+                col,
+                f32::INFINITY,
+            ))
+            .size()
+            .y;
+        let base_small_h = f
+            .layout_no_wrap("Ag".to_owned(), small_font.clone(), col)
+            .size()
+            .y;
+
+        let mut max_caption_h = base_caption_h;
+        let mut max_large_h = base_large_2h;
+        let mut max_small_h = base_small_h;
+
+        if let Some(tab) = spec::tab(tab_id) {
+            let groups = match tab.map_groups {
+                Some(mg) if editor.ui.story_view => mg,
+                _ => tab.groups,
+            };
+            for group in groups {
+                if !group.has_visible_items() {
+                    continue;
+                }
+                let cap = tl!(group.label);
+                max_caption_h = max_caption_h.max(
+                    f.layout_no_wrap(cap.to_owned(), caption_font.clone(), col)
+                        .size()
+                        .y,
+                );
+                // A shrunk group renders its caption as a large split button.
+                let cap_lines = widgets::wrap_label(cap);
+                max_large_h = max_large_h.max(
+                    f.layout_job(egui::text::LayoutJob::simple(
+                        cap_lines.join("\n"),
+                        large_font.clone(),
+                        col,
+                        f32::INFINITY,
+                    ))
+                    .size()
+                    .y,
+                );
+                for item in group.items {
+                    if item.is_hidden() || !shown_for_selection(editor, item.action) {
+                        continue;
+                    }
+                    let label = tl!(item.label);
+                    match item.kind {
+                        Kind::Large | Kind::LargeSplit => {
+                            let lines = widgets::wrap_label(label);
+                            max_large_h = max_large_h.max(
+                                f.layout_job(egui::text::LayoutJob::simple(
+                                    lines.join("\n"),
+                                    large_font.clone(),
+                                    col,
+                                    f32::INFINITY,
+                                ))
+                                .size()
+                                .y,
+                            );
+                        }
+                        Kind::Small | Kind::SmallSplit => {
+                            max_small_h = max_small_h.max(
+                                f.layout_no_wrap(label.to_owned(), small_font.clone(), col)
+                                    .size()
+                                    .y,
+                            );
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+
+        let caption_extra = (max_caption_h - base_caption_h).max(0.0).ceil();
+        let raw_large_extra = (max_large_h - base_large_2h).max(0.0).ceil();
+        let large_extra = if raw_large_extra > 0.0 {
+            raw_large_extra + 4.0
+        } else {
+            0.0
+        };
+        let small_extra = (max_small_h - base_small_h).max(0.0).ceil();
+
+        let small_h = SMALL_H + small_extra;
+        let controls_h = (CONTROLS_H + large_extra).max(small_h * 3.0);
+        widgets::RibbonMetrics {
+            strip_h: STRIP_H + strip_extra,
+            controls_h,
+            caption_h: CAPTION_H + caption_extra,
+            small_h,
+        }
+    });
+
+    ctx.data_mut(|d| d.insert_temp(cache_id, (cache_key, metrics)));
+    metrics
+}
+
+/// Height the ribbon panel needs now for the active language and font.
+#[must_use]
+pub fn height_for(ctx: &egui::Context, editor: &Editor) -> f32 {
+    let m = measure_metrics(ctx, editor);
+    if editor.ui.ribbon.collapsed {
+        m.strip_h + 4.0
+    } else {
+        m.strip_h + m.controls_h + m.caption_h + 8.0
     }
 }
 
@@ -1394,9 +1581,18 @@ pub fn show(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorRequest>)
         editor.ui.ribbon.collapsed = !editor.ui.ribbon.collapsed;
     }
     contextual::follow_selection(editor);
+    let metrics = measure_metrics(ui.ctx(), editor);
+    let widths_key = (
+        crate::i18n::current(),
+        coursecraft_render::font_epoch(ui.ctx()),
+    );
+    if editor.ui.ribbon.group_widths_key != Some(widths_key) {
+        editor.ui.ribbon.group_widths.clear();
+        editor.ui.ribbon.group_widths_key = Some(widths_key);
+    }
     editor.ui.ribbon.rect = ui.max_rect();
     refresh_text_state(editor);
-    tab_strip(editor, ui, requests);
+    tab_strip(editor, ui, metrics.strip_h, requests);
     if editor.ui.ribbon.collapsed {
         return;
     }
@@ -1404,17 +1600,20 @@ pub fn show(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorRequest>)
         return;
     };
     let area = Rect::from_min_max(
-        pos2(ui.max_rect().min.x, ui.max_rect().min.y + STRIP_H + 2.0),
+        pos2(
+            ui.max_rect().min.x,
+            ui.max_rect().min.y + metrics.strip_h + 2.0,
+        ),
         ui.max_rect().max,
     );
-    let available = area.width() - 4.0;
+    let available = (area.width() - 16.0).max(SHRUNK_W);
     let mut body = ui.new_child(egui::UiBuilder::new().max_rect(area));
     egui::ScrollArea::horizontal()
         .id_salt("ribbon_groups")
         .show(&mut body, |ui| {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
-                show_tab(editor, ui, tab, available, requests);
+                show_tab(editor, ui, tab, available, metrics, requests);
             });
         });
 }
@@ -1671,13 +1870,18 @@ fn show_customize_menu(editor: &mut Editor, ui: &mut Ui) {
 
 /// The quick access toolbar: Save, Undo, Redo, Undo History, pinned items, and Customize ▾,
 /// left of the tab strip. Returns its right edge.
-fn quick_access(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorRequest>) -> f32 {
+fn quick_access(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    strip_h: f32,
+    requests: &mut Vec<EditorRequest>,
+) -> f32 {
     let top = ui.max_rect().min;
     let pinned = resolved_quick_access(editor);
     let button_count = 4 + pinned.len() + 1;
     let desired_w = (button_count as f32) * 28.0 + 10.0;
     let max_w = (ui.available_width() * 0.42).max(160.0);
-    let rect = Rect::from_min_size(top, vec2(desired_w.min(max_w), STRIP_H));
+    let rect = Rect::from_min_size(top, vec2(desired_w.min(max_w), strip_h));
     let mut bar = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(rect)
@@ -1767,33 +1971,34 @@ fn quick_access(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorReque
     ui.painter().line_segment(
         [
             pos2(right - 3.0, top.y + 6.0),
-            pos2(right - 3.0, top.y + STRIP_H - 6.0),
+            pos2(right - 3.0, top.y + strip_h - 6.0),
         ],
         egui::Stroke::new(1.0, coursecraft_render::palette(ui.ctx()).border),
     );
     right
 }
 
-fn tab_strip(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorRequest>) {
+fn tab_strip(editor: &mut Editor, ui: &mut Ui, strip_h: f32, requests: &mut Vec<EditorRequest>) {
     let p = coursecraft_render::palette(ui.ctx());
     let font = FontId::proportional(13.0);
     let top = ui.max_rect().min;
-    let mut x = quick_access(editor, ui, requests) + 4.0;
-    let tab_rect = |ui: &Ui, x: &mut f32, label: &str| {
-        let w = ui
+    let mut x = quick_access(editor, ui, strip_h, requests) + 4.0;
+    let tab_layout = |ui: &Ui, x: &mut f32, label: &str| {
+        let galley = ui
             .painter()
-            .layout_no_wrap(label.to_owned(), font.clone(), p.text)
-            .size()
-            .x
-            + 20.0;
-        let r = Rect::from_min_size(pos2(*x, top.y + 1.0), vec2(w, STRIP_H - 2.0));
+            .layout_no_wrap(label.to_owned(), font.clone(), p.text);
+        let bounds = galley.rect.union(galley.mesh_bounds);
+        let left_overhang = (-bounds.min.x).max(0.0);
+        let visual_w = galley.size().x.max(bounds.width()) + left_overhang;
+        let w = visual_w + 20.0;
+        let r = Rect::from_min_size(pos2(*x, top.y + 1.0), vec2(w, strip_h - 2.0));
         *x += w + 2.0;
-        r
+        (r, left_overhang)
     };
 
     // File: opens the full-window File page (ribbon.md › File).
     let file = tl!("File");
-    let r = tab_rect(ui, &mut x, file);
+    let (r, file_overhang) = tab_layout(ui, &mut x, file);
     let resp = ui.interact(r, ui.scope_id().with("ribbon_tab_file"), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Tab, true, file));
     // Solid accent steps, as on primary buttons (a transparent fade read as lighter, not darker).
@@ -1807,7 +2012,7 @@ fn tab_strip(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorRequest>
     let file_radius = egui::CornerRadius::same(coursecraft_render::RADIUS_SM as u8);
     ui.painter().rect_filled(r.shrink(2.0), file_radius, fill);
     ui.painter().text(
-        r.center(),
+        pos2(r.center().x + file_overhang * 0.5, r.center().y),
         Align2::CENTER_CENTER,
         file,
         font.clone(),
@@ -1822,8 +2027,8 @@ fn tab_strip(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorRequest>
     }
 
     for tab in main_tabs(editor) {
-        let r = tab_rect(ui, &mut x, tab_label(tab));
-        strip_tab(editor, ui, r, tab, None);
+        let (r, overhang) = tab_layout(ui, &mut x, tab_label(tab));
+        strip_tab(editor, ui, r, overhang, tab, None);
     }
 
     // Contextual tabs, right of Help, each context under its coloured caption.
@@ -1850,10 +2055,10 @@ fn tab_strip(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorRequest>
         x = block_min + caption_w;
         let mut rects = Vec::new();
         for t in &tabs {
-            rects.push(tab_rect(ui, &mut x, tl!(t.tab.label)));
+            rects.push(tab_layout(ui, &mut x, tl!(t.tab.label)));
         }
         let block =
-            Rect::from_min_max(pos2(block_min, top.y + 1.0), pos2(x, top.y + STRIP_H - 1.0));
+            Rect::from_min_max(pos2(block_min, top.y + 1.0), pos2(x, top.y + strip_h - 1.0));
         ui.painter().rect_filled(
             block,
             egui::CornerRadius::same(coursecraft_render::RADIUS_SM as u8),
@@ -1871,18 +2076,18 @@ fn tab_strip(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorRequest>
             caption_font,
             color,
         );
-        for (t, r) in tabs.iter().zip(rects) {
-            strip_tab(editor, ui, r, &t.tab, Some(caption));
+        for (t, (r, overhang)) in tabs.iter().zip(rects) {
+            strip_tab(editor, ui, r, overhang, &t.tab, Some(caption));
         }
         x += 2.0;
     }
 
-    tab_strip_search_button(editor, ui, x);
+    tab_strip_search_button(editor, ui, x, strip_h);
 }
 
 /// Compact Command Search button at the right end of the ribbon tab strip.
 /// Shrinks to icon-only or hides when the strip is narrow so it never overlaps tabs.
-fn tab_strip_search_button(editor: &mut Editor, ui: &mut Ui, tabs_right_x: f32) {
+fn tab_strip_search_button(editor: &mut Editor, ui: &mut Ui, tabs_right_x: f32, strip_h: f32) {
     let p = coursecraft_render::palette(ui.ctx());
     let top = ui.max_rect().min;
     let max_x = ui.max_rect().max.x - 6.0;
@@ -1914,7 +2119,7 @@ fn tab_strip_search_button(editor: &mut Editor, ui: &mut Ui, tabs_right_x: f32) 
     let full_w =
         pad_x * 2.0 + icon_w + gap + label_galley.size().x + hint_gap + hint_galley.size().x;
     let compact_w = pad_x * 2.0 + icon_w + gap + label_galley.size().x;
-    let icon_only_w = (STRIP_H - 4.0).max(icon_w + 10.0);
+    let icon_only_w = (strip_h - 4.0).max(icon_w + 10.0);
 
     let (btn_w, show_label, show_hint) = if avail >= full_w {
         (full_w, true, true)
@@ -1927,7 +2132,7 @@ fn tab_strip_search_button(editor: &mut Editor, ui: &mut Ui, tabs_right_x: f32) 
     };
 
     let btn_rect =
-        Rect::from_min_size(pos2(max_x - btn_w, top.y + 3.0), vec2(btn_w, STRIP_H - 6.0));
+        Rect::from_min_size(pos2(max_x - btn_w, top.y + 3.0), vec2(btn_w, strip_h - 6.0));
     let resp = ui.interact(
         btn_rect,
         ui.scope_id().with("ribbon_command_search"),
@@ -2017,7 +2222,14 @@ pub(crate) fn item_label(item: &Item) -> &'static str {
 }
 
 /// One tab of the strip; `caption` names a contextual tab's tools.
-fn strip_tab(editor: &mut Editor, ui: &mut Ui, r: Rect, tab: &'static Tab, caption: Option<&str>) {
+fn strip_tab(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    r: Rect,
+    overhang: f32,
+    tab: &'static Tab,
+    caption: Option<&str>,
+) {
     let p = coursecraft_render::palette(ui.ctx());
     let font = FontId::proportional(13.0);
     let label = tab_label(tab);
@@ -2038,8 +2250,13 @@ fn strip_tab(editor: &mut Editor, ui: &mut Ui, r: Rect, tab: &'static Tab, capti
     } else {
         p.text_secondary
     };
-    ui.painter()
-        .text(r.center(), Align2::CENTER_CENTER, label, font, color);
+    ui.painter().text(
+        pos2(r.center().x + overhang * 0.5, r.center().y),
+        Align2::CENTER_CENTER,
+        label,
+        font,
+        color,
+    );
     crate::widgets::paint_focus_ring(ui, r.shrink(2.0), tab_radius, &resp);
     let resp = crate::widgets::with_pointer(resp, true);
     if active {
@@ -2083,6 +2300,7 @@ fn show_tab(
     ui: &mut Ui,
     tab: &'static Tab,
     available: f32,
+    metrics: widgets::RibbonMetrics,
     requests: &mut Vec<EditorRequest>,
 ) {
     let map = editor.ui.story_view;
@@ -2103,22 +2321,198 @@ fn show_tab(
     let blocked = (tab.when == TabWhen::SlideOpen && map).then_some("Open a slide first");
     let visible_groups: Vec<&'static Group> =
         groups.iter().filter(|g| g.has_visible_items()).collect();
-    let shrunk = shrunk_groups(&editor.ui.ribbon, &visible_groups, available);
+    let shrunk = shrunk_groups_for(ui.ctx(), &editor.ui.ribbon, &visible_groups, available);
+    let mut grew = false;
     for (group, shrink) in visible_groups.into_iter().zip(shrunk) {
         if shrink {
-            shrunk_group(editor, ui, group, blocked, requests);
+            if !editor
+                .ui
+                .ribbon
+                .group_widths
+                .iter()
+                .any(|(id, _)| *id == group.id)
+            {
+                let est = estimate_group_width(ui.ctx(), group);
+                remember_width(&mut editor.ui.ribbon, group.id, est);
+            }
+            shrunk_group(editor, ui, group, blocked, metrics, requests);
         } else {
-            let width = show_group(editor, ui, group, blocked, requests);
+            let prev = editor
+                .ui
+                .ribbon
+                .group_widths
+                .iter()
+                .find(|(id, _)| *id == group.id)
+                .map(|(_, w)| *w);
+            let width = show_group(editor, ui, group, blocked, metrics, requests);
+            if prev != Some(width) {
+                grew = true;
+            }
             remember_width(&mut editor.ui.ribbon, group.id, width);
         }
+    }
+    if grew {
+        ui.ctx().request_repaint();
     }
 }
 
 /// Width of a group drawn as one button.
 const SHRUNK_W: f32 = 64.0;
 
+/// Exact width of a shrunk group button including its trailing separator and spacing.
+fn shrunk_group_width(ctx: &egui::Context, group: &'static Group) -> f32 {
+    let caption = tl!(group.label);
+    let lines = widgets::wrap_label(caption);
+    let font = FontId::proportional(11.5);
+    let col = egui::Color32::PLACEHOLDER;
+    let btn_w = ctx.fonts_mut(|f| {
+        let max_w = lines
+            .iter()
+            .map(|l| {
+                f.layout_no_wrap((*l).to_owned(), font.clone(), col)
+                    .size()
+                    .x
+            })
+            .fold(0.0_f32, f32::max);
+        let line2_w = if lines.len() >= 2 {
+            f.layout_no_wrap(lines[1].to_owned(), font.clone(), col)
+                .size()
+                .x
+        } else {
+            0.0
+        };
+        (max_w + 10.0)
+            .max(if lines.len() >= 2 {
+                line2_w + 22.0
+            } else {
+                0.0
+            })
+            .max(44.0)
+    });
+    (btn_w + 10.0).max(SHRUNK_W)
+}
+
+/// Measure a conservative width estimate for an unmeasured group in the current language.
+fn estimate_group_width(ctx: &egui::Context, group: &'static Group) -> f32 {
+    let col = egui::Color32::PLACEHOLDER;
+    let small_font = FontId::proportional(12.0);
+    let large_font = FontId::proportional(11.5);
+    let cap_font = FontId::proportional(11.0);
+    ctx.fonts_mut(|f| {
+        let cap_w = f
+            .layout_no_wrap(tl!(group.label).to_owned(), cap_font, col)
+            .size()
+            .x
+            + if group.launcher.is_some() { 22.0 } else { 8.0 };
+        let mut total_w = 0.0_f32;
+        let visible: Vec<&'static Item> = group.items.iter().filter(|i| !i.is_hidden()).collect();
+        let mut rest = visible.as_slice();
+        while let Some(first) = rest.first() {
+            let kind = run_of(first.kind);
+            let len = rest.iter().take_while(|i| run_of(i.kind) == kind).count();
+            let (run, tail) = rest.split_at(len);
+            rest = tail;
+            match kind {
+                Run::Large => {
+                    for item in run {
+                        if let Kind::Gallery { tiles } = item.kind {
+                            total_w += (tiles as f32) * 62.0 + 24.0;
+                        } else {
+                            let lines = widgets::wrap_label(tl!(item.label));
+                            let w = lines
+                                .iter()
+                                .map(|l| {
+                                    f.layout_no_wrap((*l).to_owned(), large_font.clone(), col)
+                                        .size()
+                                        .x
+                                })
+                                .fold(0.0_f32, f32::max);
+                            total_w += (w + 10.0).max(44.0) + 2.0;
+                        }
+                    }
+                }
+                Run::Columns => {
+                    for col_items in run.chunks(3) {
+                        let cw = col_items
+                            .iter()
+                            .map(|item| {
+                                let w = f
+                                    .layout_no_wrap(
+                                        tl!(item.label).to_owned(),
+                                        small_font.clone(),
+                                        col,
+                                    )
+                                    .size()
+                                    .x;
+                                24.0 + w + 6.0 + if item.kind.is_split() { 18.0 } else { 0.0 }
+                            })
+                            .fold(0.0_f32, f32::max);
+                        total_w += cw + 2.0;
+                    }
+                }
+                Run::Rows => {
+                    let rows = if run.len() <= 2 {
+                        1
+                    } else if run.len() <= 6 {
+                        2
+                    } else {
+                        3
+                    };
+                    let per_row = run.len().div_ceil(rows);
+                    let rw = run
+                        .chunks(per_row.max(1))
+                        .map(|row| {
+                            row.iter()
+                                .map(|item| match item.kind {
+                                    Kind::Toggle => 24.0,
+                                    Kind::ToggleSplit => 42.0,
+                                    Kind::Combo { width } | Kind::Number { width } => width,
+                                    _ => 24.0,
+                                })
+                                .sum::<f32>()
+                        })
+                        .fold(0.0_f32, f32::max);
+                    total_w += rw + 2.0;
+                }
+            }
+        }
+        total_w.max(cap_w) + 10.0
+    })
+}
+
 /// Which groups to draw as one button so the rest fit in `available`,
-/// rightmost first. A group not measured yet counts as a shrunk one.
+/// rightmost first. Uses measured widths when available and text-measured
+/// estimates otherwise, including the real width of each shrunk button.
+fn shrunk_groups_for(
+    ctx: &egui::Context,
+    state: &RibbonState,
+    groups: &[&'static Group],
+    available: f32,
+) -> Vec<bool> {
+    let width = |g: &&'static Group| {
+        state
+            .group_widths
+            .iter()
+            .find(|(id, _)| *id == g.id)
+            .map_or_else(|| estimate_group_width(ctx, g), |(_, w)| *w)
+    };
+    let mut shrunk = vec![false; groups.len()];
+    let mut total: f32 = groups.iter().map(width).sum();
+    for (i, group) in groups.iter().enumerate().rev() {
+        if total <= available {
+            break;
+        }
+        let w = width(group);
+        let sw = shrunk_group_width(ctx, group);
+        if w > sw {
+            shrunk[i] = true;
+            total -= w - sw;
+        }
+    }
+    shrunk
+}
+
+#[cfg(test)]
 fn shrunk_groups(state: &RibbonState, groups: &[&'static Group], available: f32) -> Vec<bool> {
     let width = |g: &&'static Group| {
         state
@@ -2159,6 +2553,7 @@ fn shrunk_group(
     ui: &mut Ui,
     group: &'static Group,
     blocked: Option<&'static str>,
+    metrics: widgets::RibbonMetrics,
     requests: &mut Vec<EditorRequest>,
 ) {
     let icon = group
@@ -2167,16 +2562,18 @@ fn shrunk_group(
         .find(|i| !i.is_hidden())
         .map_or(Icon::DotsThree, |i| i.icon);
     let caption = tl!(group.label);
+    let min_w = (shrunk_group_width(ui.ctx(), group) - 10.0).max(SHRUNK_W - 8.0);
     let inner = ui.vertical(|ui| {
-        ui.set_width(SHRUNK_W - 8.0);
-        let (main, arrow) = widgets::large(ui, icon, caption, true, true, false);
+        ui.set_width(min_w);
+        let (main, arrow) =
+            widgets::large_sized(ui, icon, caption, true, true, false, metrics.controls_h);
         let main = main.on_hover_text(caption);
         if let Some(arrow) = arrow {
             let arrow = arrow.on_hover_text(caption);
             widgets::split_popup(&main, &arrow, true).show(|ui| {
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
-                    show_group(editor, ui, group, blocked, requests);
+                    show_group(editor, ui, group, blocked, metrics, requests);
                 });
             });
         }
@@ -2219,6 +2616,7 @@ fn show_group(
     ui: &mut Ui,
     group: &'static Group,
     blocked: Option<&'static str>,
+    metrics: widgets::RibbonMetrics,
     requests: &mut Vec<EditorRequest>,
 ) -> f32 {
     let visible_items: Vec<&'static Item> = group
@@ -2239,7 +2637,7 @@ fn show_group(
     let inner = ui.vertical(|ui| {
         ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
         let controls = ui.horizontal_top(|ui| {
-            ui.set_min_height(CONTROLS_H);
+            ui.set_min_height(metrics.controls_h);
             ui.set_min_width(caption_w);
             let mut rest = visible_items.as_slice();
             while let Some(first) = rest.first() {
@@ -2250,7 +2648,7 @@ fn show_group(
                 match kind {
                     Run::Large => {
                         for item in run {
-                            control(editor, ui, item, blocked, requests);
+                            control(editor, ui, item, blocked, metrics, requests);
                         }
                     }
                     Run::Columns => {
@@ -2258,7 +2656,7 @@ fn show_group(
                             ui.vertical(|ui| {
                                 ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                                 for item in column {
-                                    control(editor, ui, item, blocked, requests);
+                                    control(editor, ui, item, blocked, metrics, requests);
                                 }
                             });
                         }
@@ -2274,11 +2672,12 @@ fn show_group(
                         let per_row = run.len().div_ceil(rows);
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing = vec2(1.0, 0.0);
+                            ui.spacing_mut().interact_size.y = metrics.small_h;
                             for row in run.chunks(per_row.max(1)) {
                                 ui.horizontal(|ui| {
-                                    ui.set_height(SMALL_H);
+                                    ui.set_height(metrics.small_h);
                                     for item in row {
-                                        control(editor, ui, item, blocked, requests);
+                                        control(editor, ui, item, blocked, metrics, requests);
                                     }
                                 });
                             }
@@ -2288,7 +2687,7 @@ fn show_group(
             }
         });
         let width = controls.response.rect.width().max(caption_w);
-        let (rect, _) = ui.allocate_exact_size(vec2(width, CAPTION_H), Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(vec2(width, metrics.caption_h), Sense::hover());
         let text_rect = if launcher.is_some() {
             Rect::from_min_max(rect.min, pos2(rect.max.x - 16.0, rect.max.y))
         } else {
@@ -2459,6 +2858,7 @@ fn control(
     ui: &mut Ui,
     item: &'static Item,
     blocked: Option<&'static str>,
+    metrics: widgets::RibbonMetrics,
     requests: &mut Vec<EditorRequest>,
 ) {
     if item.is_hidden() {
@@ -2483,9 +2883,15 @@ fn control(
     let icon = item_icon(editor, item);
     let mut combo_elided: Option<String> = None;
     let (main, arrow) = match item.kind {
-        Kind::Large | Kind::LargeSplit => {
-            widgets::large(ui, icon, label, enabled, item.kind.is_split(), selected)
-        }
+        Kind::Large | Kind::LargeSplit => widgets::large_sized(
+            ui,
+            icon,
+            label,
+            enabled,
+            item.kind.is_split(),
+            selected,
+            metrics.controls_h,
+        ),
         Kind::Small | Kind::SmallSplit => {
             let state = (enabled, selected, item.kind.is_split());
             match item.action {
@@ -2506,7 +2912,7 @@ fn control(
                         paint: Some(&paint),
                         bar: None,
                     };
-                    widgets::small_with(ui, icon, label, state, look)
+                    widgets::small_with_height(ui, icon, label, state, look, metrics.small_h)
                 }
                 // Shading shows the colour its main part applies.
                 Action::Ui(UiAction::Context(spec::ContextOp::TableShading)) => {
@@ -2514,12 +2920,22 @@ fn control(
                         paint: None,
                         bar: Some(contextual::shading_bar(editor)),
                     };
-                    widgets::small_with(ui, icon, label, state, look)
+                    widgets::small_with_height(ui, icon, label, state, look, metrics.small_h)
                 }
-                _ => widgets::small_with(ui, icon, label, state, widgets::SmallLook::default()),
+                _ => widgets::small_with_height(
+                    ui,
+                    icon,
+                    label,
+                    state,
+                    widgets::SmallLook::default(),
+                    metrics.small_h,
+                ),
             }
         }
-        Kind::Toggle => (widgets::toggle(ui, icon, label, enabled, selected), None),
+        Kind::Toggle => (
+            widgets::toggle_height(ui, icon, label, enabled, selected, metrics.small_h),
+            None,
+        ),
         Kind::ToggleSplit => {
             let bar = match item.action {
                 Action::Text(spec::TextOp::Color) => Some(font_color_bar(editor)),
@@ -2527,7 +2943,15 @@ fn control(
                 Action::Text(spec::TextOp::Fill) => Some(fill_bar(editor)),
                 _ => None,
             };
-            let (main, arrow) = widgets::toggle_split_bar(ui, icon, label, enabled, selected, bar);
+            let (main, arrow) = widgets::toggle_split_bar_height(
+                ui,
+                icon,
+                label,
+                enabled,
+                selected,
+                bar,
+                metrics.small_h,
+            );
             (main, Some(arrow))
         }
         Kind::Combo { width } if item.action == Action::Text(spec::TextOp::Size) => {

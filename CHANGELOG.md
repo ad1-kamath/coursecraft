@@ -10,6 +10,7 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - All editor menus, dialogs, status messages, tooltips, file dialog filters, and engine command labels now go through translation lookups with disambiguation contexts for words that have two meanings (English text is unchanged).
 - Trigger summaries, counts (replacing `(s)` templates such as "3 slide(s)" with proper singular/plural wording like "3 slides"), joined lists, and bracketed labels now translate as whole messages with placeholders, while keeping inline trigger editing aligned by placeholder position across reordered translations.
 - Added 26 interface translation catalogs in `locales/` (built into the desktop editor by default and loaded on demand on the web editor), offering 24 languages in Preferences › Language and from a globe button on the start screen (Arabic and Urdu wait for right-to-left layout), with `@msg` template translation for common engine errors, Latin digits (`0`–`9`) in every language, and native-script preview fonts with a bilingual notice when no Japanese, Chinese, or Korean font is installed.
+- The ribbon, panels, zoom control, status bar, and dialogs now measure and wrap translated text cleanly for taller and longer languages (keeping English unchanged), including wrapping trigger sentences with clickable parts on every line and safe web catalog loading that keeps the previous language and reports failures in English instead of saving an unloaded language.
 
 ## 0.20.0
 

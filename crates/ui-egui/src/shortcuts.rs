@@ -12,8 +12,8 @@ use coursecraft_render::{
     palette, theme_mode,
 };
 use egui::{
-    Align, Align2, Area, CornerRadius, Id, Key, Layout, Modifiers, Rect, RichText, Sense, Stroke,
-    Ui, pos2, vec2,
+    Align, Area, CornerRadius, Id, Key, Layout, Modifiers, Rect, RichText, Sense, Stroke, Ui, pos2,
+    vec2,
 };
 
 use crate::menu::shortcut_label;
@@ -244,22 +244,62 @@ pub fn show_shortcuts_dialog(editor: &mut Editor, ctx: &egui::Context) {
                             ui.spacing_mut().item_spacing.y = SHORTCUT_ROW_GAP;
 
                             for item in group.items {
+                                let formatted_key = shortcut_label(ui.ctx(), &item.shortcut);
+                                let key_w = ui
+                                    .painter()
+                                    .layout_no_wrap(
+                                        formatted_key.clone(),
+                                        egui::FontId::proportional(SIZE_SMALL),
+                                        p.text,
+                                    )
+                                    .size()
+                                    .x
+                                    + 12.0;
+                                let action_max_w = (ui.available_width() - key_w - 12.0).max(60.0);
+                                let single_w = ui
+                                    .painter()
+                                    .layout_no_wrap(
+                                        item.action.to_owned(),
+                                        egui::FontId::proportional(SIZE_BODY),
+                                        p.text,
+                                    )
+                                    .size()
+                                    .x;
+                                let action_galley = if single_w <= action_max_w {
+                                    ui.painter().layout_no_wrap(
+                                        item.action.to_owned(),
+                                        egui::FontId::proportional(SIZE_BODY),
+                                        p.text,
+                                    )
+                                } else {
+                                    let mut action_job = egui::text::LayoutJob::simple(
+                                        item.action.to_owned(),
+                                        egui::FontId::proportional(SIZE_BODY),
+                                        p.text,
+                                        action_max_w,
+                                    );
+                                    action_job.wrap =
+                                        egui::text::TextWrapping::wrap_at_width(action_max_w);
+                                    ui.painter().layout_job(action_job)
+                                };
+                                let row_h = if single_w <= action_max_w {
+                                    SHORTCUT_ROW_HEIGHT
+                                } else {
+                                    (action_galley.size().y + 6.0).max(SHORTCUT_ROW_HEIGHT)
+                                };
                                 let (row_rect, _) = ui.allocate_exact_size(
-                                    vec2(ui.available_width(), SHORTCUT_ROW_HEIGHT),
+                                    vec2(ui.available_width(), row_h),
                                     Sense::hover(),
                                 );
                                 if ui.is_rect_visible(row_rect) {
-                                    // Action name on the left
-                                    ui.painter().text(
-                                        pos2(row_rect.min.x, row_rect.center().y),
-                                        Align2::LEFT_CENTER,
-                                        item.action,
-                                        egui::FontId::proportional(SIZE_BODY),
-                                        p.text,
+                                    // Action name on the left, wrapped cleanly so it never touches the keycap.
+                                    let text_pos = pos2(
+                                        row_rect.min.x,
+                                        row_rect.center().y - action_galley.size().y * 0.5,
                                     );
+                                    ui.painter().galley(text_pos, action_galley, p.text);
 
                                     // Formatted keycap chip on the right
-                                    let formatted_key = shortcut_label(ui.ctx(), &item.shortcut);
                                     draw_keycap_chip(
                                         ui,
                                         row_rect.max.x,

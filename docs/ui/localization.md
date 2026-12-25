@@ -29,7 +29,8 @@
   (~2.3 MB gzip, ~9.1 MB uncompressed), `build.rs` embeds only each locale's `@id language.name`
   row so the picker shows native language names immediately; full catalogs are fetched on demand
   from `./locales/<code>/coursecraft.tsv` when a language is picked or auto-detected and saved in
-  `localStorage`.
+  `localStorage`. If fetching or parsing a catalog fails, the editor stays in the previous
+  language, shows an English status message, and never persists a language it could not load.
 - At start-up the UI builds one `I18n` from `CRAFT_I18N` and **CourseCraft's own list of offered
   languages** (`OFFERED` in `crates/ui-egui/src/i18n.rs`). Only offered languages appear in the
   picker; an embedded locale that is not offered still serves as a fallback.
@@ -73,9 +74,14 @@ let title = tl!("Preferences");
    `ltr()` before passing them so right-to-left text can't reorder them.
 4. **Numbers** shown or edited in the UI use the region `Format` (`craft-ui::localized`
    `NumberField` / `LocalizedDragValue`). Numbers written into the course file stay plain (`trn_plain`).
-5. **No layout by English width.** Ribbon groups and buttons size from the measured text (German
-   is about 30% longer); never fixed pixel widths for labels. The ribbon's shrink rules
-   (implementation.md › Narrow windows) handle the rest.
+5. **No layout by English width.** Ribbon groups, tab heights, buttons, captions, the status bar,
+   the canvas zoom pill, and panel footers size from the measured text (German is about 30%
+   longer; Indian scripts are taller); never fixed pixel widths or heights for labels. The
+   ribbon's shrink rules (implementation.md › Narrow windows) measure the real width of each
+   shrunk group button, reset cached group widths on language or font change, and handle the
+   rest. Gallery tiles elide to their tile width with the full label in the tooltip. Properties
+   labels grow up to a cap and then wrap, checkboxes wrap, and trigger rows wrap while keeping
+   every wrapped fragment of a clickable token interactive. English dimensions stay unchanged.
 6. **Keyboard shortcuts stay** on the same physical keys in every language; menu hints use
    localized key names (`get(lang, "key", …)`).
 7. **Product and feature names:** "CourseCraft" is never translated. Coined CourseCraft names
@@ -131,6 +137,19 @@ Dialog windows keep an id made from the English title, so they keep their place 
   never fails the build.
 - **`I18N.check_all()`** in a test with `CRAFT_I18N_DIR` set: no malformed rows in
   `coursecraft.tsv`.
+- **Long and tall text sweep:** `crates/ui-egui/src/i18n_layout_tests.rs` checks that English
+  ribbon and status-bar dimensions stay unchanged, taller fonts grow the ribbon cleanly,
+  Triggers headers/warnings/wrapped clickable spans do not overlap or clip, Properties
+  checkboxes wrap, Slide Layers `Dim` stays visible, and the canvas zoom pill never overlaps
+  the Triggers panel. `m111_s6_sweep_all_surfaces_no_clip_or_overlap` renders every main ribbon
+  tab, contextual tab, Properties tab, and core dialog at `1440×900` and `1280×720` in `de`,
+  `ru`, `ta`, `kn`, and `ja`, failing on horizontal clips, fixed-chrome vertical clips,
+  overlaps, or elided text without a tooltip. Translations that remain too long for compact
+  slots are listed in `target/m111/too-long.tsv`.
+- **Web asset test:** `m111_s6_web_index_copies_fetched_files` in `apps/coursecraft/src/wasm_app.rs`
+  verifies that every relative file fetched by `wasm_app.rs` is copied by `apps/coursecraft/index.html`,
+  and `m111_s6_web_catalog_fetch_failure_keeps_previous_and_never_saves` checks failed and hostile
+  catalog responses.
 - Hand checks: release checklist § 9 › Localization.
 
 ## Getting translations

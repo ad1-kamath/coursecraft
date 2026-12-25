@@ -18,6 +18,30 @@ pub const CAPTION_H: f32 = 16.0;
 /// Height of a small control; three fit in [`CONTROLS_H`].
 pub const SMALL_H: f32 = 22.0;
 
+/// Measured ribbon row heights for the active language's font.
+///
+/// English keeps the default constants (`CONTROLS_H`, `CAPTION_H`, `SMALL_H`,
+/// `super::STRIP_H`); taller scripts grow only by the extra height their laid-out
+/// text actually needs.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RibbonMetrics {
+    pub strip_h: f32,
+    pub controls_h: f32,
+    pub caption_h: f32,
+    pub small_h: f32,
+}
+
+impl Default for RibbonMetrics {
+    fn default() -> Self {
+        Self {
+            strip_h: super::STRIP_H,
+            controls_h: CONTROLS_H,
+            caption_h: CAPTION_H,
+            small_h: SMALL_H,
+        }
+    }
+}
+
 /// Width of the ▾ strip at the right of a small/toggle split control.
 const SMALL_SPLIT_ARROW_W: f32 = 18.0;
 const LABEL_SIZE: f32 = 11.5;
@@ -141,6 +165,19 @@ pub fn large(
     split: bool,
     selected: bool,
 ) -> (Response, Option<Response>) {
+    large_sized(ui, icon, label, enabled, split, selected, CONTROLS_H)
+}
+
+/// [`large`] with an explicit group control-area height (measured from the active font).
+pub fn large_sized(
+    ui: &mut Ui,
+    icon: Icon,
+    label: &str,
+    enabled: bool,
+    split: bool,
+    selected: bool,
+    controls_h: f32,
+) -> (Response, Option<Response>) {
     let p = palette(ui.ctx());
     let lines = wrap_label(label);
     let text_w = lines
@@ -156,10 +193,12 @@ pub fn large(
     );
     job.halign = egui::Align::Center;
     let galley = ui.painter().layout_job(job);
+    let galley_h = galley.size().y;
+    let btn_h = (controls_h - 2.0).max(CONTROLS_H - 2.0);
 
     if !split {
         let w = (text_w + 10.0).max(44.0);
-        let (rect, resp) = ui.allocate_exact_size(vec2(w, CONTROLS_H - 2.0), sense(enabled));
+        let (rect, resp) = ui.allocate_exact_size(vec2(w, btn_h), sense(enabled));
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
         let painter = ui.painter_at(rect.expand(1.0));
         let radius = CornerRadius::same(coursecraft_render::RADIUS_MD as u8);
@@ -173,7 +212,8 @@ pub fn large(
             LARGE_ICON,
             col,
         );
-        painter.galley(pos2(rect.center().x, rect.min.y + 37.0), galley, col);
+        let text_y = (rect.min.y + 37.0).min((rect.max.y - galley_h - 1.0).max(rect.min.y + 34.0));
+        painter.galley(pos2(rect.center().x, text_y), galley, col);
         let resp = finish(ui, resp, rect, radius, enabled);
         return (resp, None);
     }
@@ -190,7 +230,7 @@ pub fn large(
             0.0
         })
         .max(44.0);
-    let (rect, outer) = ui.allocate_exact_size(vec2(w, CONTROLS_H - 2.0), Sense::hover());
+    let (rect, outer) = ui.allocate_exact_size(vec2(w, btn_h), Sense::hover());
     let split_y = rect.min.y + 34.0;
     let main_rect = Rect::from_min_max(rect.min, pos2(rect.max.x, split_y));
     let arrow_rect = Rect::from_min_max(pos2(rect.min.x, split_y), rect.max);
@@ -235,14 +275,17 @@ pub fn large(
         col,
     );
     let text_center = rect.center().x;
-    let text_y = rect.min.y + 36.0;
+    let text_y = (rect.min.y + 36.0).min((rect.max.y - galley_h - 1.0).max(rect.min.y + 34.0));
     painter.galley(pos2(text_center, text_y), galley, col);
     if lines.len() >= 2 {
         let chevron_x = text_center + line2_w * 0.5 + 5.0;
-        let chevron_y = rect.min.y + 56.0;
+        let chevron_y = (text_y + galley_h * 0.75).min(rect.max.y - 4.0);
         chevron(&painter, pos2(chevron_x, chevron_y), 3.0, col);
     } else {
-        chevron(&painter, pos2(text_center, rect.min.y + 56.0), 3.0, col);
+        let chevron_y = (text_y + galley_h + 6.0)
+            .max(rect.min.y + 56.0)
+            .min(rect.max.y - 4.0);
+        chevron(&painter, pos2(text_center, chevron_y), 3.0, col);
     }
     let main = finish(ui, main, main_rect, top_radius, enabled);
     let arrow = finish(ui, arrow, arrow_rect, bot_radius, enabled);
@@ -287,11 +330,23 @@ pub fn small_with(
     state: (bool, bool, bool),
     look: SmallLook<'_>,
 ) -> (Response, Option<Response>) {
+    small_with_height(ui, icon, label, state, look, SMALL_H)
+}
+
+/// [`small_with`] with an explicit row height (measured from the active font).
+pub fn small_with_height(
+    ui: &mut Ui,
+    icon: Icon,
+    label: &str,
+    state: (bool, bool, bool),
+    look: SmallLook<'_>,
+    small_h: f32,
+) -> (Response, Option<Response>) {
     let (enabled, selected, split) = state;
     let p = palette(ui.ctx());
     let arrow_w = if split { SMALL_SPLIT_ARROW_W } else { 0.0 };
     let w = 24.0 + text_width(ui, label, SMALL_LABEL_SIZE) + 6.0 + arrow_w;
-    let (rect, outer) = ui.allocate_exact_size(vec2(w, SMALL_H), Sense::hover());
+    let (rect, outer) = ui.allocate_exact_size(vec2(w, small_h), Sense::hover());
     let main_rect = Rect::from_min_max(rect.min, pos2(rect.max.x - arrow_w, rect.max.y));
     let main = ui.interact(main_rect, outer.id.with("main"), sense(enabled));
     main.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
@@ -397,8 +452,20 @@ pub fn small_with(
 
 /// A square icon toggle (Bold, Align Left…), named by `name` for screen readers.
 pub fn toggle(ui: &mut Ui, icon: Icon, name: &str, enabled: bool, on: bool) -> Response {
+    toggle_height(ui, icon, name, enabled, on, SMALL_H)
+}
+
+/// [`toggle`] with an explicit row height.
+pub fn toggle_height(
+    ui: &mut Ui,
+    icon: Icon,
+    name: &str,
+    enabled: bool,
+    on: bool,
+    small_h: f32,
+) -> Response {
     let p = palette(ui.ctx());
-    let (rect, resp) = ui.allocate_exact_size(vec2(24.0, SMALL_H), sense(enabled));
+    let (rect, resp) = ui.allocate_exact_size(vec2(24.0, small_h), sense(enabled));
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, on, name));
     let painter = ui.painter_at(rect);
     let radius = CornerRadius::same(coursecraft_render::RADIUS_SM as u8);
@@ -430,9 +497,22 @@ pub fn toggle_split_bar(
     on: bool,
     bar: Option<Color32>,
 ) -> (Response, Response) {
+    toggle_split_bar_height(ui, icon, name, enabled, on, bar, SMALL_H)
+}
+
+/// [`toggle_split_bar`] with an explicit row height.
+pub fn toggle_split_bar_height(
+    ui: &mut Ui,
+    icon: Icon,
+    name: &str,
+    enabled: bool,
+    on: bool,
+    bar: Option<Color32>,
+    small_h: f32,
+) -> (Response, Response) {
     let p = palette(ui.ctx());
     let arrow_w = SMALL_SPLIT_ARROW_W;
-    let (rect, outer) = ui.allocate_exact_size(vec2(24.0 + arrow_w, SMALL_H), Sense::hover());
+    let (rect, outer) = ui.allocate_exact_size(vec2(24.0 + arrow_w, small_h), Sense::hover());
     let main_rect = Rect::from_min_max(rect.min, pos2(rect.max.x - arrow_w, rect.max.y));
     let arrow_rect = Rect::from_min_max(pos2(rect.max.x - arrow_w, rect.min.y), rect.max);
     let main = ui.interact(main_rect, outer.id.with("main"), sense(enabled));

@@ -200,10 +200,82 @@ pub(crate) fn fetch_ui_fallback_font(ctx: egui::Context) {
     });
 }
 
+/// Outcome of fetching a single locale catalog file on demand in the web editor.
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum WebCatalogOutcome {
+    Loaded {
+        setting: String,
+        code: String,
+        tsv: String,
+    },
+    Failed {
+        code: String,
+        previous: String,
+    },
+}
+
+/// True when `tsv` contains at least one valid non-comment 3-column catalog row.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn catalog_tsv_has_rows(tsv: &str) -> bool {
+    let text = tsv.strip_prefix('\u{feff}').unwrap_or(tsv);
+    text.lines().any(|raw| {
+        let line = raw.trim_end_matches('\r');
+        if line.is_empty() || line.starts_with('#') {
+            return false;
+        }
+        let mut cols = line.splitn(3, '\t');
+        matches!(
+            (cols.next(), cols.next(), cols.next()),
+            (Some(_), Some(src), Some(tr)) if !src.is_empty() && !tr.is_empty() && !tr.contains('\t')
+        )
+    })
+}
+
+/// Apply the result of a web locale catalog fetch.
+///
+/// On failure, the editor stays in `previous`, reports the problem in English,
+/// and never calls `save` so an unloaded language is never persisted.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn apply_web_catalog_outcome(
+    editor: &mut coursecraft_ui_egui::Editor,
+    outcome: WebCatalogOutcome,
+    install: impl FnOnce(&str, &str),
+    save: impl FnOnce(&str),
+) {
+    match outcome {
+        WebCatalogOutcome::Loaded { setting, code, tsv } => {
+            if !catalog_tsv_has_rows(&tsv) {
+                editor.set_status(format!(
+                    "Could not load the \"{code}\" language file. Staying in the previous language."
+                ));
+                return;
+            }
+            install(&code, &tsv);
+            editor.set_language(&setting);
+            save(&editor.language);
+        }
+        WebCatalogOutcome::Failed { code, previous } => {
+            if !previous.is_empty() {
+                editor.set_language(&previous);
+            }
+            editor.set_status(format!(
+                "Could not load the \"{code}\" language file. Staying in the previous language."
+            ));
+        }
+    }
+}
+
 /// Fetch a single locale's translation catalog on demand in the web editor, so
 /// the wasm download never embeds all 26 full catalogs (> 1.5 MB compressed).
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn fetch_ui_catalog(ctx: egui::Context, code: String) {
+pub(crate) fn fetch_ui_catalog(
+    ctx: egui::Context,
+    setting: String,
+    code: String,
+    previous: String,
+    tx: std::sync::mpsc::Sender<WebCatalogOutcome>,
+) {
     let code = code.trim().to_ascii_lowercase();
     if code.is_empty()
         || code == "en"
@@ -222,13 +294,19 @@ pub(crate) fn fetch_ui_catalog(ctx: egui::Context, code: String) {
     let url = format!("./locales/{code}/coursecraft.tsv");
     let request = ehttp::Request::get(&url);
     ehttp::fetch(request, move |result| {
-        if let Ok(response) = result
-            && response.ok
-            && let Ok(text) = std::str::from_utf8(&response.bytes)
-        {
-            coursecraft_ui_egui::i18n::install_runtime_catalog(&code, text);
-            ctx.request_repaint();
-        }
+        let outcome = match result {
+            Ok(response) if response.ok => match std::str::from_utf8(&response.bytes) {
+                Ok(text) if catalog_tsv_has_rows(text) => WebCatalogOutcome::Loaded {
+                    setting,
+                    code,
+                    tsv: text.to_owned(),
+                },
+                _ => WebCatalogOutcome::Failed { code, previous },
+            },
+            _ => WebCatalogOutcome::Failed { code, previous },
+        };
+        let _ = tx.send(outcome);
+        ctx.request_repaint();
     });
 }
 
@@ -301,6 +379,7 @@ pub(crate) fn run_main() {
         let (theme_pack_open_tx, theme_pack_open_rx) = std::sync::mpsc::channel();
         let (pptx_import_tx, pptx_import_rx) = std::sync::mpsc::channel();
         let (scorm_import_tx, scorm_import_rx) = std::sync::mpsc::channel();
+        let (catalog_tx, catalog_rx) = std::sync::mpsc::channel();
         let mut web_unsaved = web_state::WebUnsavedState::new(editor.session.revision);
         if web_save_notice_seen() {
             web_unsaved.dismiss_download_notice();
@@ -311,12 +390,36 @@ pub(crate) fn run_main() {
                 eframe::WebOptions::default(),
                 Box::new(move |cc| {
                     coursecraft_ui_egui::install_fonts(&cc.egui_ctx);
+                    let previous_lang = editor.language.clone();
                     if let Some(saved_lang) = web_language() {
-                        editor.set_language(&saved_lang);
+                        let start_lang = coursecraft_ui_egui::i18n::resolve(&saved_lang);
+                        let start_code =
+                            coursecraft_ui_egui::i18n::I18N.code(start_lang).to_owned();
+                        if coursecraft_ui_egui::i18n::is_catalog_loaded(&start_code) {
+                            editor.set_language(&saved_lang);
+                        } else {
+                            fetch_ui_catalog(
+                                cc.egui_ctx.clone(),
+                                saved_lang,
+                                start_code,
+                                previous_lang,
+                                catalog_tx.clone(),
+                            );
+                        }
+                    } else {
+                        let start_lang = coursecraft_ui_egui::i18n::resolve(&editor.language);
+                        let start_code =
+                            coursecraft_ui_egui::i18n::I18N.code(start_lang).to_owned();
+                        if !coursecraft_ui_egui::i18n::is_catalog_loaded(&start_code) {
+                            fetch_ui_catalog(
+                                cc.egui_ctx.clone(),
+                                editor.language.clone(),
+                                start_code,
+                                previous_lang,
+                                catalog_tx.clone(),
+                            );
+                        }
                     }
-                    let start_lang = coursecraft_ui_egui::i18n::resolve(&editor.language);
-                    let start_code = coursecraft_ui_egui::i18n::I18N.code(start_lang).to_owned();
-                    fetch_ui_catalog(cc.egui_ctx.clone(), start_code);
                     coursecraft_ui_egui::coursecraft_render::apply_style(
                         &cc.egui_ctx,
                         resolve_web_theme(&cc.egui_ctx),
@@ -341,6 +444,8 @@ pub(crate) fn run_main() {
                         pptx_import_rx,
                         scorm_import_tx,
                         scorm_import_rx,
+                        catalog_tx,
+                        catalog_rx,
                         web_unsaved,
                         web_dirty,
                         web_publish: None,
@@ -712,4 +817,150 @@ pub(crate) fn web_download_bytes(file_name: &str, bytes: &[u8], mime: &str) -> R
     let _ = body.remove_child(&anchor);
     let _ = web_sys::Url::revoke_object_url(&url);
     Ok(())
+}
+
+#[cfg(test)]
+mod m111_s6_tests {
+    use super::*;
+
+    fn extract_relative_fetch_roots(source: &str) -> Vec<String> {
+        let mut roots = Vec::new();
+        // Match string literals starting with "./" inside Request::get(...) or format!("./...")
+        // used to build fetch URLs in wasm_app.rs.
+        let mut from = 0;
+        while let Some(off) = source.get(from..).and_then(|s| s.find("\"./")) {
+            let start = from + off + 3;
+            let Some(end_off) = source.get(start..).and_then(|s| s.find('"')) else {
+                break;
+            };
+            let rel = &source[start..start + end_off];
+            from = start + end_off + 1;
+            let top = rel.split('/').next().unwrap_or_default();
+            if !top.is_empty() && !top.contains('{') && !roots.iter().any(|r| r == top) {
+                roots.push(top.to_owned());
+            }
+        }
+        roots
+    }
+
+    fn extract_trunk_copied_names(index_html: &str) -> Vec<String> {
+        let mut copied = Vec::new();
+        for line in index_html.lines() {
+            let trimmed = line.trim();
+            if !trimmed.contains("data-trunk") {
+                continue;
+            }
+            if !trimmed.contains("rel=\"copy-file\"") && !trimmed.contains("rel=\"copy-dir\"") {
+                continue;
+            }
+            if let Some(after_href) = trimmed.split("href=\"").nth(1)
+                && let Some(href) = after_href.split('"').next()
+                && let Some(name) = href.rsplit('/').next()
+                && !name.is_empty()
+            {
+                copied.push(name.to_owned());
+            }
+        }
+        copied
+    }
+
+    #[test]
+    fn m111_s6_web_index_copies_fetched_files() {
+        let app_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let wasm_src =
+            std::fs::read_to_string(app_dir.join("src/wasm_app.rs")).expect("read wasm_app.rs");
+        let wasm_prod = wasm_src
+            .split("#[cfg(test)]\nmod m111_s6_tests")
+            .next()
+            .unwrap_or(&wasm_src);
+        let index_html =
+            std::fs::read_to_string(app_dir.join("index.html")).expect("read index.html");
+
+        let fetched = extract_relative_fetch_roots(wasm_prod);
+        assert!(
+            !fetched.is_empty(),
+            "expected at least one relative fetch in wasm_app.rs"
+        );
+        let copied = extract_trunk_copied_names(&index_html);
+
+        for name in &fetched {
+            assert!(
+                copied.iter().any(|c| c == name),
+                "wasm_app.rs fetches ./{name} but apps/coursecraft/index.html does not copy it (copied: {copied:?})"
+            );
+        }
+    }
+
+    #[test]
+    fn m111_s6_web_catalog_fetch_failure_keeps_previous_and_never_saves() {
+        let course = coursecraft_engine::Session::blank("Course").course;
+        let mut editor = coursecraft_ui_egui::Editor::new(course);
+        editor.set_language("de");
+
+        let mut installed = Vec::new();
+        let mut saved = Vec::new();
+        apply_web_catalog_outcome(
+            &mut editor,
+            WebCatalogOutcome::Failed {
+                code: "ta".to_owned(),
+                previous: "de".to_owned(),
+            },
+            |code, _| installed.push(code.to_owned()),
+            |lang| saved.push(lang.to_owned()),
+        );
+        assert_eq!(editor.language, "de");
+        assert!(installed.is_empty());
+        assert!(saved.is_empty());
+        let status = editor
+            .ui
+            .status_message
+            .as_ref()
+            .map(|(m, _)| m.as_str())
+            .unwrap_or_default();
+        assert!(
+            status.contains("Could not load") && status.contains("ta"),
+            "expected English failure message, got: {status:?}"
+        );
+
+        // Hostile empty/HTML body disguised as Loaded also keeps previous and never saves.
+        editor.ui.status_message = None;
+        apply_web_catalog_outcome(
+            &mut editor,
+            WebCatalogOutcome::Loaded {
+                setting: "kn".to_owned(),
+                code: "kn".to_owned(),
+                tsv: "<!doctype html><html>404</html>".to_owned(),
+            },
+            |code, _| installed.push(code.to_owned()),
+            |lang| saved.push(lang.to_owned()),
+        );
+        assert_eq!(editor.language, "de");
+        assert!(installed.is_empty());
+        assert!(saved.is_empty());
+        let status = editor
+            .ui
+            .status_message
+            .as_ref()
+            .map(|(m, _)| m.as_str())
+            .unwrap_or_default();
+        assert!(
+            status.contains("Could not load") && status.contains("kn"),
+            "expected English failure message for HTML/empty body, got: {status:?}"
+        );
+
+        // Valid TSV applies and persists.
+        apply_web_catalog_outcome(
+            &mut editor,
+            WebCatalogOutcome::Loaded {
+                setting: "kn".to_owned(),
+                code: "kn".to_owned(),
+                tsv: "# header\n\tFile\tಫೈಲ್\n".to_owned(),
+            },
+            |code, _| installed.push(code.to_owned()),
+            |lang| saved.push(lang.to_owned()),
+        );
+        assert_eq!(editor.language, "kn");
+        assert_eq!(installed, vec!["kn"]);
+        assert_eq!(saved, vec!["kn"]);
+    }
 }

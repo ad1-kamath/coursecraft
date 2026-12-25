@@ -1304,13 +1304,18 @@ fn tile(ui: &mut Ui, t: &Tile, enabled: bool, extra_tip: Option<&str>) -> Respon
             }
         },
     }
-    ui.painter().text(
-        egui::pos2(rect.center().x, rect.max.y - 9.0),
-        Align2::CENTER_CENTER,
-        label,
-        FontId::proportional(10.5),
-        ink,
+    let label_max_w = (rect.width() - 4.0).max(16.0);
+    let mut label_job =
+        egui::text::LayoutJob::simple_singleline(label.to_owned(), FontId::proportional(10.5), ink);
+    label_job.wrap = egui::text::TextWrapping::truncate_at_width(label_max_w);
+    let label_galley = ui.painter().layout_job(label_job);
+    let label_pos = egui::pos2(
+        rect.center().x - label_galley.size().x * 0.5,
+        rect.max.y - 9.0 - label_galley.size().y * 0.5,
     );
+    ui.painter()
+        .with_clip_rect(ui.clip_rect().intersect(rect))
+        .galley(label_pos, label_galley, ink);
     let resp = crate::widgets::with_pointer(resp, enabled);
     resp.on_hover_text(tile_tooltip(label, gallery_enabled, t.disabled, extra_tip))
 }

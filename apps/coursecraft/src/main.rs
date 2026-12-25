@@ -331,6 +331,11 @@ pub(crate) struct EditorApp {
     pub(crate) scorm_import_tx: std::sync::mpsc::Sender<(String, Vec<u8>)>,
     #[cfg(target_arch = "wasm32")]
     pub(crate) scorm_import_rx: std::sync::mpsc::Receiver<(String, Vec<u8>)>,
+    /// On-demand UI locale catalog fetches in the browser.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) catalog_tx: std::sync::mpsc::Sender<wasm_app::WebCatalogOutcome>,
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) catalog_rx: std::sync::mpsc::Receiver<wasm_app::WebCatalogOutcome>,
     /// Unsaved-changes guard and pending action for the web editor.
     #[cfg(target_arch = "wasm32")]
     pub(crate) web_unsaved: web_state::WebUnsavedState,
@@ -1489,13 +1494,27 @@ impl EditorApp {
                         });
                     }
                     EditorRequest::SetLanguage(setting) => {
-                        self.editor.set_language(&setting);
+                        #[cfg(not(target_arch = "wasm32"))]
+                        {
+                            self.editor.set_language(&setting);
+                        }
                         #[cfg(target_arch = "wasm32")]
                         {
-                            wasm_app::persist_web_language(&self.editor.language);
-                            let lang = coursecraft_ui_egui::i18n::resolve(&self.editor.language);
+                            let previous = self.editor.language.clone();
+                            let lang = coursecraft_ui_egui::i18n::resolve(&setting);
                             let code = coursecraft_ui_egui::i18n::I18N.code(lang).to_owned();
-                            wasm_app::fetch_ui_catalog(ui.ctx().clone(), code);
+                            if coursecraft_ui_egui::i18n::is_catalog_loaded(&code) {
+                                self.editor.set_language(&setting);
+                                wasm_app::persist_web_language(&self.editor.language);
+                            } else {
+                                wasm_app::fetch_ui_catalog(
+                                    ui.ctx().clone(),
+                                    setting,
+                                    code,
+                                    previous,
+                                    self.catalog_tx.clone(),
+                                );
+                            }
                         }
                         ui.ctx().request_repaint();
                     }
@@ -1892,6 +1911,15 @@ impl EditorApp {
 
         while let Ok((name, bytes)) = self.background_audio_rx.try_recv() {
             self.editor.import_background_audio(&name, &bytes);
+        }
+
+        while let Ok(outcome) = self.catalog_rx.try_recv() {
+            wasm_app::apply_web_catalog_outcome(
+                &mut self.editor,
+                outcome,
+                coursecraft_ui_egui::i18n::install_runtime_catalog,
+                wasm_app::persist_web_language,
+            );
         }
 
         while let Ok(msg) = self.import_rx.try_recv() {

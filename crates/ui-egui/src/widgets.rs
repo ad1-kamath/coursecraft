@@ -184,6 +184,15 @@ pub fn with_pointer(resp: Response, enabled: bool) -> Response {
     }
 }
 
+/// A checkbox whose label wraps cleanly to the available width instead of clipping.
+pub(crate) fn wrapping_checkbox(ui: &mut Ui, checked: &mut bool, text: &str) -> Response {
+    ui.scope(|ui| {
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+        ui.add(egui::Checkbox::new(checked, text))
+    })
+    .inner
+}
+
 /// Paint the keyboard focus ring: a 2 px `accent_text` line 1 px outside `rect`.
 ///
 /// Draws only while `resp` has keyboard focus (egui gives focus by Tab, not by a click).

@@ -8,6 +8,30 @@ use egui::{RichText, Ui};
 
 pub const STATUS_BAR_HEIGHT: f32 = 26.0;
 
+/// Status bar height measured from the active language's font.
+/// English keeps [`STATUS_BAR_HEIGHT`] unchanged.
+#[must_use]
+pub fn status_bar_height(ctx: &egui::Context) -> f32 {
+    let font = egui::TextStyle::Small.resolve(&ctx.global_style());
+    let col = egui::Color32::PLACEHOLDER;
+    ctx.fonts_mut(|f| {
+        let base = f
+            .layout_no_wrap("Ag".to_owned(), font.clone(), col)
+            .size()
+            .y;
+        let sample = [
+            tl!("Preview course"),
+            tl!("Preview slide"),
+            tl!("Fit"),
+            tl!("Course Map"),
+        ]
+        .into_iter()
+        .map(|s| f.layout_no_wrap(s.to_owned(), font.clone(), col).size().y)
+        .fold(base, f32::max);
+        STATUS_BAR_HEIGHT + (sample - base).max(0.0).ceil()
+    })
+}
+
 /// Parse an issue path and navigate the selection to the referenced slide, layer, and object if possible.
 /// Returns true if a slide was selected.
 pub fn navigate_to_issue_path(
@@ -918,7 +942,7 @@ fn draw_status_pill_enabled(
         .painter()
         .layout_no_wrap(text.to_owned(), font, text_color);
     let pill_w = (10.0 + galley.size().x + 10.0).max(24.0);
-    if ui.available_width() < pill_w.max(min_guard_w) {
+    if ui.available_width() < pill_w.max(min_guard_w) + 12.0 {
         return false;
     }
     let pill_h = 24.0;
@@ -1181,7 +1205,7 @@ fn show_status_right_strip(
         let galley = ui
             .painter()
             .layout_no_wrap(pos_label.clone(), font, p.text_secondary);
-        if ui.available_width() >= galley.size().x + 12.0 {
+        if ui.available_width() >= galley.size().x + 24.0 {
             ui.label(coursecraft_render::small(&pos_label).color(p.text_secondary));
         }
     }

@@ -325,6 +325,8 @@ mod hunt0191_b_tests;
 #[cfg(test)]
 mod huntm109_a_tests;
 #[cfg(test)]
+mod i18n_layout_tests;
+#[cfg(test)]
 mod i18n_tests;
 #[cfg(test)]
 mod idle_tests;
@@ -6087,7 +6089,7 @@ impl Editor {
         self.ui.ribbon.rect = egui::Rect::NOTHING;
         let top_panel = if self.ui.ribbon.visible {
             Panel::top("editor_ribbon")
-                .exact_size(ribbon::height(&self.ui.ribbon))
+                .exact_size(ribbon::height_for(ui.ctx(), self))
                 .resizable(false)
                 .frame(egui::Frame::NONE.fill(p.panel).inner_margin(edge_margin))
                 .show_separator_line(true)
@@ -6123,9 +6125,9 @@ impl Editor {
         // Dialogs open below the toolbar or the ribbon.
         dialog::set_top_inset(ui.ctx(), top_bottom);
 
-        // 2. Bottom status bar (26 px, panel fill, hairline above)
+        // 2. Bottom status bar (26 px minimum; grows if active script is taller)
         let status_bar = Panel::bottom("editor_status_bar")
-            .exact_size(STATUS_BAR_HEIGHT)
+            .exact_size(status::status_bar_height(ui.ctx()))
             .resizable(false)
             .frame(egui::Frame::NONE.fill(p.panel).inner_margin(edge_margin))
             .show_separator_line(true)

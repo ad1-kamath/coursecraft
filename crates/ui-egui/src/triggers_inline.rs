@@ -131,10 +131,70 @@ pub fn extract_inline_spans(
         .collect()
 }
 
+/// Measure the wrapped height of a trigger row's description at `text_max_w`.
+pub(crate) fn measure_trigger_description_height(ui: &Ui, desc: &str, text_max_w: f32) -> f32 {
+    let font_id = egui::TextStyle::Body.resolve(ui.style());
+    let mut job = LayoutJob::simple(
+        desc.to_owned(),
+        font_id,
+        egui::Color32::PLACEHOLDER,
+        text_max_w.max(40.0),
+    );
+    job.wrap = TextWrapping::wrap_at_width(text_max_w.max(40.0));
+    ui.painter().layout_job(job).size().y
+}
+
+fn span_line_rects(
+    galley: &egui::Galley,
+    origin: Pos2,
+    clip_rect: Rect,
+    clip_right: f32,
+    char_start: usize,
+    char_end: usize,
+) -> Vec<Rect> {
+    let mut rects = Vec::new();
+    let p_start = galley.pos_from_cursor(CCursor::new(char_start));
+    let p_end = galley.pos_from_cursor(CCursor::new(char_end));
+    for placed in &galley.rows {
+        let row_rect = placed.rect().translate(origin.to_vec2());
+        if row_rect.max.y <= origin.y + p_start.top() + 0.5
+            || row_rect.min.y >= origin.y + p_end.bottom() - 0.5
+        {
+            continue;
+        }
+        let left = if row_rect.min.y <= origin.y + p_start.top() + 0.5
+            && origin.y + p_start.top() < row_rect.max.y
+        {
+            origin.x + p_start.left()
+        } else {
+            row_rect.min.x
+        };
+        let right = if row_rect.min.y <= origin.y + p_end.top() + 0.5
+            && origin.y + p_end.top() < row_rect.max.y
+        {
+            origin.x + p_end.left()
+        } else {
+            row_rect.max.x
+        };
+        let right = right.min(clip_right);
+        if right - left >= 3.0 && left < clip_right - 4.0 {
+            let rect = Rect::from_min_max(
+                Pos2::new(left, row_rect.min.y),
+                Pos2::new(right, row_rect.max.y),
+            )
+            .intersect(clip_rect);
+            if rect.is_positive() && rect.width() >= 3.0 && rect.height() >= 3.0 {
+                rects.push(rect);
+            }
+        }
+    }
+    rects
+}
+
 /// Render a trigger row's description as one single `LayoutJob` (`Galley`),
-/// paint clickable value spans with `accent` / `danger` + underline, and
-/// handle single-click to open the inline picker (preserving Shift/Ctrl
-/// multi-select and double-click to open the Trigger Editor).
+/// wrapping cleanly across lines, painting clickable value spans with
+/// `accent` / `danger` + underline, and keeping every wrapped fragment of a
+/// clickable span interactive.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn render_trigger_description(
     ui: &mut Ui,
@@ -161,7 +221,7 @@ pub(crate) fn render_trigger_description(
     };
 
     let mut job = LayoutJob {
-        wrap: TextWrapping::truncate_at_width(text_max_w),
+        wrap: TextWrapping::wrap_at_width(text_max_w.max(40.0)),
         ..Default::default()
     };
     let mut byte_cursor = 0usize;
@@ -229,51 +289,67 @@ pub(crate) fn render_trigger_description(
     let clip_right = galley_rect.min.x + text_max_w;
 
     for span in &spans {
-        let start_pos = galley.pos_from_cursor(CCursor::new(span.char_range.start));
-        let end_pos = galley.pos_from_cursor(CCursor::new(span.char_range.end));
-        let left = galley_rect.min.x + start_pos.left();
-        let right = (galley_rect.min.x + end_pos.right()).min(clip_right);
-        if right - left < 3.0 || left >= clip_right - 4.0 {
-            continue;
-        }
-        let token_rect = Rect::from_min_max(
-            Pos2::new(left, galley_rect.min.y),
-            Pos2::new(right, galley_rect.max.y),
+        let rects = span_line_rects(
+            &galley,
+            galley_rect.min,
+            ui.clip_rect(),
+            clip_right,
+            span.char_range.start,
+            span.char_range.end,
         );
+        let Some(&first_rect) = rects.first() else {
+            continue;
+        };
         triggers_state
             .inline_token_rects
-            .insert((idx, span.slot_index), token_rect);
+            .insert((idx, span.slot_index), first_rect);
 
         if !no_mod_keys {
             continue;
         }
 
-        let token_id = ui.scope_id().with(("inline_tok", idx, span.slot_index));
-        let token_resp = ui
-            .interact(token_rect, token_id, Sense::click())
-            .on_hover_cursor(CursorIcon::PointingHand);
-
-        if token_resp.hovered() {
-            let line_y = token_rect.max.y - 1.0;
+        let mut hovered_any = false;
+        let mut clicked_rect = None;
+        let mut double_clicked = false;
+        for (line_i, token_rect) in rects.iter().enumerate() {
+            let token_id = ui
+                .scope_id()
+                .with(("inline_tok", idx, span.slot_index, line_i));
+            let token_resp = ui
+                .interact(*token_rect, token_id, Sense::click())
+                .on_hover_cursor(CursorIcon::PointingHand);
+            if token_resp.hovered() {
+                hovered_any = true;
+            }
+            if span.missing {
+                token_resp
+                    .clone()
+                    .on_hover_text(crate::tl!("Missing target — click to choose a valid one"));
+            }
+            if token_resp.double_clicked() {
+                double_clicked = true;
+            } else if token_resp.clicked() && !form_open && !drag_moved_now {
+                clicked_rect = Some(*token_rect);
+            }
+        }
+        if hovered_any {
             let stroke_color = if span.missing { p.danger } else { p.accent };
-            ui.painter().line_segment(
-                [
-                    Pos2::new(token_rect.min.x, line_y),
-                    Pos2::new(token_rect.max.x, line_y),
-                ],
-                Stroke::new(1.5, stroke_color),
-            );
-        }
-        if span.missing {
-            token_resp
-                .clone()
-                .on_hover_text(crate::tl!("Missing target — click to choose a valid one"));
+            for token_rect in &rects {
+                let line_y = token_rect.max.y - 1.0;
+                ui.painter().line_segment(
+                    [
+                        Pos2::new(token_rect.min.x, line_y),
+                        Pos2::new(token_rect.max.x, line_y),
+                    ],
+                    Stroke::new(1.5, stroke_color),
+                );
+            }
         }
 
-        if token_resp.double_clicked() {
+        if double_clicked {
             triggers_state.inline_picker = None;
             *open_editor_for_row = true;
-        } else if token_resp.clicked() && !form_open && !drag_moved_now {
+        } else if let Some(anchor) = clicked_rect {
             triggers_state.list_focused = true;
             triggers_state.selected_rows.clear();
             triggers_state.selected_rows.insert(idx);
@@ -286,7 +362,7 @@ pub(crate) fn render_trigger_description(
                 opened_revision: revision,
                 trigger_index: idx,
                 slot: span.kind,
-                anchor: token_rect,
+                anchor,
                 text_buf,
                 num_buf,
                 error: None,

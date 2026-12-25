@@ -662,7 +662,10 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
         .data(|d| d.get_temp::<Rect>(egui::Id::unique("coursecraft_screen_rect")))
         .unwrap_or_else(|| ui.ctx().content_rect());
     let hud_bounds = viewport_rect.intersect(screen);
-    let zoom_hud_w = 132.0;
+    let zoom_label = editor.ui.zoom.label();
+    let zoom_val_w = zoom_value_button_width(ui, &zoom_label);
+    let zoom_hud_w =
+        (8.0 + coursecraft_render::CONTROL_COMPACT * 2.0 + 4.0 + zoom_val_w + 10.0).max(132.0);
     let zoom_hud_h = 32.0;
     let zoom_hud_pos = pos2(
         (hud_bounds.max.x - zoom_hud_w - 8.0).max(hud_bounds.min.x + 4.0),
@@ -1756,6 +1759,25 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
         });
 }
 
+fn zoom_value_button_width(ui: &Ui, label: &str) -> f32 {
+    let font = FontId::proportional(coursecraft_render::SIZE_BODY);
+    let galley_w = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font, Color32::PLACEHOLDER)
+        .size()
+        .x;
+    let caret_w = ui
+        .painter()
+        .layout_no_wrap(
+            coursecraft_render::Icon::CaretDown.codepoint().to_string(),
+            FontId::new(10.0, egui::FontFamily::Name("phosphor".into())),
+            Color32::PLACEHOLDER,
+        )
+        .size()
+        .x;
+    (6.0 + galley_w + 4.0 + caret_w + 4.0).max(56.0)
+}
+
 /// Quiet zoom value button: `text_secondary` at rest, `text` on hover, with a caret.
 fn zoom_value_button(ui: &mut Ui, label: &str) -> egui::Response {
     let p = coursecraft_render::palette(ui.ctx());
@@ -1763,7 +1785,13 @@ fn zoom_value_button(ui: &mut Ui, label: &str) -> egui::Response {
     let galley = ui
         .painter()
         .layout_no_wrap(label.to_owned(), font, Color32::PLACEHOLDER);
-    let (rect, resp) = ui.allocate_exact_size(vec2(56.0, 26.0), Sense::click());
+    let caret = ui.painter().layout_no_wrap(
+        coursecraft_render::Icon::CaretDown.codepoint().to_string(),
+        FontId::new(10.0, egui::FontFamily::Name("phosphor".into())),
+        p.text_secondary,
+    );
+    let btn_w = (6.0 + galley.size().x + 4.0 + caret.size().x + 4.0).max(56.0);
+    let (rect, resp) = ui.allocate_exact_size(vec2(btn_w, 26.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, label.to_owned()));
     if ui.is_rect_visible(rect) {
         let hovered = resp.hovered();
@@ -1778,11 +1806,6 @@ fn zoom_value_button(ui: &mut Ui, label: &str) -> egui::Response {
         let text_pos = pos2(rect.left() + 6.0, rect.center().y - galley.size().y * 0.5);
         ui.painter().galley(text_pos, galley, color);
 
-        let caret = ui.painter().layout_no_wrap(
-            coursecraft_render::Icon::CaretDown.codepoint().to_string(),
-            FontId::new(10.0, egui::FontFamily::Name("phosphor".into())),
-            color,
-        );
         let caret_pos = pos2(
             rect.right() - caret.size().x - 4.0,
             rect.center().y - caret.size().y * 0.5,

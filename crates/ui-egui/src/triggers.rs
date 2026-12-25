@@ -3549,50 +3549,100 @@ pub fn show_triggers_tab(
             .collect();
 
         let p = coursecraft_render::palette(ui.ctx());
-        // Header row: caption on the left, quiet "+ Add trigger" on the right.
-        ui.horizontal(|ui| {
-            let header = match &selected_layer {
-                Some(lid) => craft_i18n::fmt(
-                    tl!("Triggers on layer {name}"),
-                    &[("name", layer_name(slide, lid).as_str())],
-                ),
-                None => tl!("Triggers on this slide").to_string(),
-            };
-            ui.label(coursecraft_render::caption(header).color(p.text_secondary));
-            let can_paste = !editor_ui.copied_triggers.is_empty();
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if !triggers.is_empty()
-                    && crate::quiet_button(ui, tl!("+ Add trigger"), crate::QuietTone::Accent, true)
-                        .clicked()
-                {
-                    let default_target = default_trigger_target(selection, &session.course, slide);
-                    editor_ui.trigger_form = Some(
-                        TriggerFormState::new_for_owner(
-                            slide,
-                            selected_layer.as_deref(),
-                            &session.course,
-                        )
-                        .with_selected_object(slide, default_target.as_deref()),
-                    );
-                }
-                if can_paste
-                    && crate::quiet_button(
-                        ui,
-                        tl!("Paste triggers"),
-                        crate::QuietTone::Accent,
-                        true,
+        // Inset the panel body so text never touches the dock divider.
+        egui::Frame::NONE
+            .inner_margin(egui::Margin {
+                left: coursecraft_render::SPACE_6 as i8,
+                right: coursecraft_render::SPACE_SM as i8,
+                top: 0,
+                bottom: 0,
+            })
+            .show(ui, |ui| {
+        let panel_content_w = (tab_rect.width()
+            - coursecraft_render::SPACE_6
+            - coursecraft_render::SPACE_SM)
+            .max(80.0);
+        ui.set_max_width(panel_content_w);
+        // Header row: caption on the left, quiet actions on the right.
+        // When the row is too narrow for both, put the caption on row 1
+        // (truncated with a tooltip if still wider than the panel) and
+        // wrap the actions onto row 2 so nothing ever overlaps.
+        let header = match &selected_layer {
+            Some(lid) => craft_i18n::fmt(
+                tl!("Triggers on layer {name}"),
+                &[("name", layer_name(slide, lid).as_str())],
+            ),
+            None => tl!("Triggers on this slide").to_string(),
+        };
+        let can_paste = !editor_ui.copied_triggers.is_empty();
+        let btn_font = egui::TextStyle::Button.resolve(ui.style());
+        let cap_font = egui::FontId::new(
+            coursecraft_render::SIZE_CAPTION,
+            egui::FontFamily::Name("ui-semibold".into()),
+        );
+        let text_w = |ctx: &egui::Context, s: &str, f: egui::FontId| {
+            ctx.fonts_mut(|fonts| {
+                fonts
+                    .layout_no_wrap(s.to_owned(), f, egui::Color32::PLACEHOLDER)
+                    .size()
+                    .x
+            })
+        };
+        let ui_ctx = ui.ctx().clone();
+        let header_w = text_w(&ui_ctx, &header, cap_font);
+        let mut actions_w = text_w(&ui_ctx, tl!("Variables"), btn_font.clone()) + 14.0;
+        if can_paste {
+            actions_w += text_w(&ui_ctx, tl!("Paste triggers"), btn_font.clone()) + 18.0;
+        }
+        if !triggers.is_empty() {
+            actions_w += text_w(&ui_ctx, tl!("+ Add trigger"), btn_font) + 18.0;
+        }
+        let header_fits_one_row = header_w + actions_w + 12.0 <= ui.available_width();
+        let mut draw_header_actions = |ui: &mut Ui| {
+            if !triggers.is_empty()
+                && crate::quiet_button(ui, tl!("+ Add trigger"), crate::QuietTone::Accent, true)
+                    .clicked()
+            {
+                let default_target = default_trigger_target(selection, &session.course, slide);
+                editor_ui.trigger_form = Some(
+                    TriggerFormState::new_for_owner(
+                        slide,
+                        selected_layer.as_deref(),
+                        &session.course,
                     )
+                    .with_selected_object(slide, default_target.as_deref()),
+                );
+            }
+            if can_paste
+                && crate::quiet_button(ui, tl!("Paste triggers"), crate::QuietTone::Accent, true)
                     .clicked()
-                {
-                    paste_clicked = true;
-                }
-                if crate::quiet_button(ui, tl!("Variables"), crate::QuietTone::Secondary, true)
-                    .clicked()
-                {
-                    open_variables = true;
-                }
+            {
+                paste_clicked = true;
+            }
+            if crate::quiet_button(ui, tl!("Variables"), crate::QuietTone::Secondary, true)
+                .clicked()
+            {
+                open_variables = true;
+            }
+        };
+        if header_fits_one_row {
+            ui.horizontal(|ui| {
+                ui.label(coursecraft_render::caption(&header).color(p.text_secondary));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    draw_header_actions(ui);
+                });
             });
-        });
+        } else {
+            let lbl = ui.add(
+                egui::Label::new(coursecraft_render::caption(&header).color(p.text_secondary))
+                    .truncate(),
+            );
+            lbl.on_hover_text(&header);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                draw_header_actions(ui);
+            });
+        }
 
         ui.separator();
 
@@ -3624,24 +3674,21 @@ pub fn show_triggers_tab(
                     &[("n", &n.to_string())],
                 ),
             };
-            ui.horizontal(|ui| {
-                ui.label(
-                    coursecraft_render::icon(
-                        coursecraft_render::Icon::Warning,
-                        coursecraft_render::ICON_SM,
-                    )
-                    .color(note_color),
-                );
-                ui.label(coursecraft_render::small(note).color(note_color));
+            let warn_btn_label = tl!("Fix the first one");
+            let warn_btn_w = text_w(
+                &ui_ctx,
+                warn_btn_label,
+                egui::TextStyle::Button.resolve(ui.style()),
+            ) + 18.0;
+            let warn_note_w = text_w(&ui_ctx, &note, egui::TextStyle::Small.resolve(ui.style()));
+            let warn_icon_w = coursecraft_render::ICON_SM + ui.spacing().item_spacing.x;
+            let warn_one_row = problem_indices.is_empty()
+                || (warn_icon_w + warn_note_w + warn_btn_w + 12.0 <= panel_content_w);
+            let mut draw_fix_btn = |ui: &mut Ui| {
                 if let Some(&first_idx) = problem_indices.first()
                     && let Some(trig) = triggers.get(first_idx)
-                    && crate::quiet_button(
-                        ui,
-                        tl!("Fix the first one"),
-                        crate::QuietTone::Accent,
-                        true,
-                    )
-                    .clicked()
+                    && crate::quiet_button(ui, warn_btn_label, crate::QuietTone::Accent, true)
+                        .clicked()
                 {
                     new_active_row = Some(first_idx);
                     editor_ui.trigger_form = Some(TriggerFormState::from_existing(
@@ -3652,22 +3699,69 @@ pub fn show_triggers_tab(
                         &session.course,
                     ));
                 }
-            });
+            };
+            if warn_one_row {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        coursecraft_render::icon(
+                            coursecraft_render::Icon::Warning,
+                            coursecraft_render::ICON_SM,
+                        )
+                        .color(note_color),
+                    );
+                    ui.add(
+                        egui::Label::new(coursecraft_render::small(&note).color(note_color)).wrap(),
+                    );
+                    draw_fix_btn(ui);
+                });
+            } else {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        coursecraft_render::icon(
+                            coursecraft_render::Icon::Warning,
+                            coursecraft_render::ICON_SM,
+                        )
+                        .color(note_color),
+                    );
+                    ui.add_sized(
+                        [
+                            (panel_content_w - warn_icon_w - 4.0).max(40.0),
+                            coursecraft_render::ICON_SM,
+                        ],
+                        egui::Label::new(coursecraft_render::small(&note).color(note_color)).wrap(),
+                    );
+                });
+                ui.horizontal(|ui| {
+                    ui.add_space(warn_icon_w);
+                    draw_fix_btn(ui);
+                });
+            }
         }
 
         type TriggerRow<'a> = (usize, &'a Trigger, String);
         let mut visible: Vec<TriggerRow<'_>> = Vec::new();
         let mut show_footer_bar = false;
         if !triggers.is_empty() {
-            let panel_width = ui.available_width();
+            let panel_width = panel_content_w;
             let inline_selection = panel_width >= 760.0;
-            let filter_w = (panel_width - 340.0).clamp(100.0, 200.0);
-            let draw_filter_controls = |ui: &mut Ui, triggers_ui: &mut TriggersState| {
+            let filter_w = if inline_selection {
+                (panel_width - 340.0).clamp(100.0, 200.0)
+            } else {
+                let clear_reserve = if triggers.is_empty() || editor_ui.triggers.filter.is_empty() {
+                    0.0
+                } else {
+                    28.0
+                };
+                (panel_width - clear_reserve - 4.0).max(80.0)
+            };
+            let draw_filter_input = |ui: &mut Ui, triggers_ui: &mut TriggersState| {
+                let hint = tl!("Filter triggers…");
                 ui.add(
                     egui::TextEdit::singleline(&mut triggers_ui.filter)
-                        .hint_text(tl!("Filter triggers…"))
+                        .hint_text(hint)
                         .desired_width(filter_w),
-                );
+                )
+                .on_hover_text(hint);
                 if !triggers_ui.filter.is_empty()
                     && crate::widgets::icon_button(
                         ui,
@@ -3678,20 +3772,32 @@ pub fn show_triggers_tab(
                 {
                     triggers_ui.filter.clear();
                 }
-                if ui
-                    .checkbox(&mut triggers_ui.group_by_object, tl!("Group by object"))
-                    .changed()
+            };
+            let draw_group_toggles = |ui: &mut Ui, triggers_ui: &mut TriggersState| {
+                if crate::widgets::wrapping_checkbox(
+                    ui,
+                    &mut triggers_ui.group_by_object,
+                    tl!("Group by object"),
+                )
+                .changed()
                     && triggers_ui.group_by_object
                 {
                     triggers_ui.group_by_event = false;
                 }
-                if ui
-                    .checkbox(&mut triggers_ui.group_by_event, tl!("Group by event"))
-                    .changed()
+                if crate::widgets::wrapping_checkbox(
+                    ui,
+                    &mut triggers_ui.group_by_event,
+                    tl!("Group by event"),
+                )
+                .changed()
                     && triggers_ui.group_by_event
                 {
                     triggers_ui.group_by_object = false;
                 }
+            };
+            let draw_filter_controls = |ui: &mut Ui, triggers_ui: &mut TriggersState| {
+                draw_filter_input(ui, triggers_ui);
+                draw_group_toggles(ui, triggers_ui);
             };
             let filter_and_prune = |triggers_ui: &mut TriggersState| -> Vec<TriggerRow<'_>> {
                 let filter_lower = triggers_ui.filter.trim().to_ascii_lowercase();
@@ -3747,9 +3853,38 @@ pub fn show_triggers_tab(
                     }
                 });
             } else {
-                ui.horizontal_wrapped(|ui| {
-                    draw_filter_controls(ui, &mut editor_ui.triggers);
+                ui.horizontal(|ui| {
+                    draw_filter_input(ui, &mut editor_ui.triggers);
                 });
+                let body_font = egui::TextStyle::Body.resolve(ui.style());
+                let obj_w = text_w(&ui_ctx, tl!("Group by object"), body_font.clone()) + 26.0;
+                let evt_w = text_w(&ui_ctx, tl!("Group by event"), body_font) + 26.0;
+                if obj_w + evt_w + 8.0 <= panel_width {
+                    ui.horizontal(|ui| {
+                        draw_group_toggles(ui, &mut editor_ui.triggers);
+                    });
+                } else {
+                    if crate::widgets::wrapping_checkbox(
+                        ui,
+                        &mut editor_ui.triggers.group_by_object,
+                        tl!("Group by object"),
+                    )
+                    .changed()
+                        && editor_ui.triggers.group_by_object
+                    {
+                        editor_ui.triggers.group_by_event = false;
+                    }
+                    if crate::widgets::wrapping_checkbox(
+                        ui,
+                        &mut editor_ui.triggers.group_by_event,
+                        tl!("Group by event"),
+                    )
+                    .changed()
+                        && editor_ui.triggers.group_by_event
+                    {
+                        editor_ui.triggers.group_by_object = false;
+                    }
+                }
                 visible = filter_and_prune(&mut editor_ui.triggers);
                 show_footer_bar = !editor_ui.triggers.selected_rows.is_empty();
             }
@@ -3943,22 +4078,41 @@ pub fn show_triggers_tab(
                     for (pos, (idx, trig, desc)) in rows.into_iter().enumerate() {
                         ui.push_id(idx, |ui| {
                         let (prev_idx, next_idx) = row_neighbors[pos];
-                        let row_rect = egui::Rect::from_min_size(
+                        let avail_w = ui.available_width().min(panel_content_w);
+                        let has_issue = trigger_issues.get(idx).is_some_and(|v| !v.is_empty());
+                        let prefix_w = coursecraft_render::SPACE_SM
+                            + coursecraft_render::SPACE_20
+                            + ui.spacing().item_spacing.x * 2.0
+                            + if has_issue {
+                                coursecraft_render::ICON_SM + ui.spacing().item_spacing.x
+                            } else {
+                                0.0
+                            };
+                        let is_selected = editor_ui.triggers.selected_rows.contains(&idx);
+                        let est_base_h =
+                            measure_trigger_row_height(ui, &desc, avail_w, prefix_w, false, false);
+                        let est_row_rect = egui::Rect::from_min_size(
                             ui.cursor().min,
-                            egui::vec2(ui.available_width(), TRIGGER_ROW_HEIGHT),
+                            egui::vec2(avail_w, est_base_h),
                         );
-                        editor_ui.triggers.row_rects.insert(idx, row_rect);
                         // No row hover while a menu or popup covers the pointer.
                         let hovered = ui.ctx().pointer_hover_pos().is_some_and(|pos| {
-                            ui.clip_rect().intersect(row_rect).contains(pos)
+                            ui.clip_rect().intersect(est_row_rect).contains(pos)
                                 && crate::widgets::pointer_reaches(ui, pos)
                         });
-                        let is_selected = editor_ui.triggers.selected_rows.contains(&idx);
                         let show_actions = hovered
                             || active_row == Some(idx)
                             || (is_selected
                                 && (editor_ui.triggers.selected_rows.len() == 1
                                     || editor_ui.triggers.selection_cursor == Some(idx)));
+                        // Keep row height stable across hover/selection so subsequent rows
+                        // never jump under the pointer while clicking or dragging.
+                        let row_h = est_base_h;
+                        let row_rect = egui::Rect::from_min_size(
+                            ui.cursor().min,
+                            egui::vec2(avail_w, row_h),
+                        );
+                        editor_ui.triggers.row_rects.insert(idx, row_rect);
                         let interact_rect = if show_actions {
                             egui::Rect::from_min_max(
                                 row_rect.min,
@@ -4162,7 +4316,7 @@ pub fn show_triggers_tab(
                                 ui.add_space(coursecraft_render::SPACE_SM);
                                 // Fixed-width index column keeps the descriptions aligned.
                                 ui.allocate_ui_with_layout(
-                                    egui::vec2(coursecraft_render::SPACE_20, TRIGGER_ROW_HEIGHT),
+                                    egui::vec2(coursecraft_render::SPACE_20, row_h),
                                     egui::Layout::left_to_right(egui::Align::Center),
                                     |ui| {
                                         ui.set_min_width(coursecraft_render::SPACE_20);
@@ -4205,7 +4359,7 @@ pub fn show_triggers_tab(
                                     text_max_w
                                 };
                                 ui.allocate_ui_with_layout(
-                                    egui::vec2(text_max_w, TRIGGER_ROW_HEIGHT),
+                                    egui::vec2(text_max_w, row_h),
                                     egui::Layout::left_to_right(egui::Align::Center),
                                     |ui| {
                                         crate::triggers_inline::render_trigger_description(
@@ -4448,6 +4602,7 @@ pub fn show_triggers_tab(
         } else if clear_active_row {
             ui.data_mut(|d| d.remove::<(String, usize)>(active_id));
         }
+        });
     }
     if let Some(batch) = pending_move_batch {
         apply_trigger_move_batch(
@@ -5004,6 +5159,25 @@ fn report_trigger_gone(editor: &mut crate::Editor) -> String {
 
 /// Height of one row in the Triggers tab list.
 const TRIGGER_ROW_HEIGHT: f32 = coursecraft_render::CONTROL_COMPACT + coursecraft_render::SPACE_SM;
+
+fn measure_trigger_row_height(
+    ui: &Ui,
+    desc: &str,
+    avail_w: f32,
+    prefix_w: f32,
+    show_actions: bool,
+    disabled: bool,
+) -> f32 {
+    let action_reserve = if show_actions { 180.0 } else { 0.0 };
+    let text_w = (avail_w - prefix_w - action_reserve).max(60.0);
+    let desc_w = if disabled {
+        (text_w - 32.0).max(50.0)
+    } else {
+        text_w
+    };
+    let h = crate::triggers_inline::measure_trigger_description_height(ui, desc, desc_w);
+    (h + coursecraft_render::SPACE_SM).max(TRIGGER_ROW_HEIGHT)
+}
 
 /// Render the Trigger Editor window dialog.
 pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Context) {

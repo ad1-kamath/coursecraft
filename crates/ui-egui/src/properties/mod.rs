@@ -124,6 +124,16 @@ fn properties_tabs(editor: &mut crate::Editor, ui: &mut Ui) {
         let caption_widths = widths(&caption);
         (caption, caption_widths)
     };
+    let tab_h = PropertiesTab::ALL
+        .iter()
+        .map(|tab| {
+            ui.painter()
+                .layout_no_wrap(tl!(tab.name()).to_owned(), font.clone(), Color32::WHITE)
+                .size()
+                .y
+                + 6.0
+        })
+        .fold(24.0_f32, f32::max);
     // Share the spare width out evenly, so the row fills the panel.
     let spare = ((available - total(&natural)) / natural.len() as f32).max(0.0);
     ui.horizontal(|ui| {
@@ -148,7 +158,7 @@ fn properties_tabs(editor: &mut crate::Editor, ui: &mut Ui) {
                         let text = RichText::new(name).font(font.clone());
                         let resp = ui
                             .add_sized(
-                                [width + spare, 24.0],
+                                [width + spare, tab_h],
                                 egui::Button::selectable(active, text),
                             )
                             .on_hover_text(craft_i18n::fmt(
@@ -1965,80 +1975,109 @@ fn inspector_row_inner<R>(
         _ => tl!(trimmed),
     };
     let row_h = coursecraft_render::CONTROL_COMPACT;
-    let align = egui::Align::Center;
-    ui.allocate_ui_with_layout(
-        vec2(ui.available_width(), row_h),
-        egui::Layout::left_to_right(align),
-        |ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            let (label_rect, label_resp) =
-                ui.allocate_exact_size(vec2(LABEL_COL_WIDTH, row_h), Sense::hover());
-            if ui.is_rect_visible(label_rect) {
-                let text_max_w = if indicator.is_some() {
-                    (label_rect.width() - 10.0).max(10.0)
-                } else {
-                    label_rect.width()
-                };
-                let mut job = LayoutJob::simple_singleline(
-                    label.to_owned(),
-                    FontId::proportional(coursecraft_render::SIZE_BODY),
-                    p.text_secondary,
-                );
-                job.wrap = TextWrapping::truncate_at_width(text_max_w);
-                let galley = ui.painter().layout_job(job);
-                let elided = galley.elided;
-                let pos = egui::pos2(
-                    label_rect.min.x,
-                    label_rect.center().y - galley.size().y * 0.5,
-                );
-                ui.painter()
-                    .with_clip_rect(ui.clip_rect().intersect(label_rect))
-                    .galley(pos, galley, p.text_secondary);
-                if let Some(ref ind) = indicator {
-                    let dot_center = egui::pos2(label_rect.right() - 4.0, label_rect.center().y);
-                    ui.painter().circle_filled(dot_center, 3.0, p.accent);
-                    label_resp.clone().on_hover_text(craft_i18n::fmt(
-                        tl!("Overridden in \u{201C}{state}\u{201D}"),
-                        &[("state", ind.state_name)],
-                    ));
-                } else if elided {
-                    label_resp.on_hover_text(label);
-                }
-            }
-            let reset_reserve = if indicator.is_some() { 34.0 } else { 0.0 };
-            let rem_w = (ui.available_width() - reset_reserve).max(30.0);
-            let origin = ui.cursor().min;
-            let max_h = row_h;
-            let layout = egui::Layout::left_to_right(align);
-            let mut child = ui.new_child(
-                egui::UiBuilder::new()
-                    .max_rect(Rect::from_min_size(origin, vec2(rem_w, max_h)))
-                    .layout(layout),
-            );
-            child.spacing_mut().button_padding = vec2(4.0, 2.0);
-            child.spacing_mut().item_spacing.x = 4.0;
-            child.spacing_mut().text_edit_width =
-                child.spacing().text_edit_width.min((rem_w - 8.0).max(30.0));
-            let inner = add_contents(&mut child);
-            let used = child.min_rect();
-            ui.allocate_rect(
-                Rect::from_min_size(origin, vec2(rem_w, used.height().max(row_h))),
-                Sense::hover(),
-            );
-            if let Some(ref mut ind) = indicator
-                && crate::widgets::icon_button(
+    let total_w = ui.available_width();
+    let gap = 6.0;
+    let dot_reserve = if indicator.is_some() { 10.0 } else { 0.0 };
+    let font_id = FontId::proportional(coursecraft_render::SIZE_BODY);
+
+    // Measure label width: keep LABEL_COL_WIDTH whenever it fits (English stays
+    // identical); if a translation is wider, grow the label column up to a cap
+    // and then wrap onto additional lines instead of clipping.
+    let single_w = if label.is_empty() {
+        0.0
+    } else {
+        ui.painter()
+            .layout_no_wrap(label.to_owned(), font_id.clone(), p.text_secondary)
+            .size()
+            .x
+            + dot_reserve
+    };
+    let max_label_col_w = (total_w * 0.46).clamp(LABEL_COL_WIDTH, 156.0);
+    let label_col_w = if single_w > LABEL_COL_WIDTH {
+        single_w.min(max_label_col_w)
+    } else {
+        LABEL_COL_WIDTH
+    };
+    let text_max_w = (label_col_w - dot_reserve).max(10.0);
+    let mut job = LayoutJob::simple(label.to_owned(), font_id, p.text_secondary, text_max_w);
+    job.wrap = TextWrapping::wrap_at_width(text_max_w);
+    let label_galley = ui.painter().layout_job(job);
+    let label_h = if label.is_empty() {
+        row_h
+    } else {
+        label_galley.size().y.max(row_h)
+    };
+
+    let reset_reserve = if indicator.is_some() { 34.0 } else { 0.0 };
+    let rem_w = (total_w - label_col_w - gap - reset_reserve).max(30.0);
+    let row_origin = ui.cursor().min;
+
+    // Paint the label BEFORE the control so paint order matches previous rows
+    // (label first, then control value) for both accessibility and hit-testing.
+    let label_rect = Rect::from_min_size(row_origin, vec2(label_col_w, label_h));
+    if ui.is_rect_visible(label_rect) {
+        let label_resp = ui.interact(
+            label_rect,
+            ui.scope_id()
+                .with(("inspector_label", trimmed, row_origin.y.to_bits())),
+            Sense::hover(),
+        );
+        let elided = label_galley.elided;
+        let label_y = row_origin.y + (row_h - label_galley.size().y).max(0.0) * 0.5;
+        let pos = egui::pos2(label_rect.min.x, label_y);
+        ui.painter()
+            .with_clip_rect(ui.clip_rect().intersect(label_rect))
+            .galley(pos, label_galley, p.text_secondary);
+        if let Some(ref ind) = indicator {
+            let dot_center = egui::pos2(label_rect.right() - 4.0, row_origin.y + row_h * 0.5);
+            ui.painter().circle_filled(dot_center, 3.0, p.accent);
+            label_resp.clone().on_hover_text(craft_i18n::fmt(
+                tl!("Overridden in \u{201C}{state}\u{201D}"),
+                &[("state", ind.state_name)],
+            ));
+        } else if elided {
+            label_resp.on_hover_text(label);
+        }
+    }
+
+    // Reserve label space on the left, render controls on the right so wrapped
+    // controls (like multi-line checkboxes) can grow the row height cleanly.
+    let control_origin = egui::pos2(row_origin.x + label_col_w + gap, row_origin.y);
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(Rect::from_min_size(control_origin, vec2(rem_w, row_h)))
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    child.spacing_mut().button_padding = vec2(4.0, 2.0);
+    child.spacing_mut().item_spacing.x = 4.0;
+    child.spacing_mut().text_edit_width =
+        child.spacing().text_edit_width.min((rem_w - 8.0).max(30.0));
+    let inner = add_contents(&mut child);
+    let control_h = child.min_rect().height().max(row_h);
+    let actual_h = label_h.max(control_h).max(row_h);
+
+    let row_rect = Rect::from_min_size(row_origin, vec2(total_w, actual_h));
+    ui.advance_cursor_after_rect(row_rect);
+    if let Some(ref mut ind) = indicator {
+        let reset_rect = Rect::from_min_size(
+            egui::pos2(row_rect.max.x - reset_reserve + 4.0, row_origin.y),
+            vec2(reset_reserve - 4.0, row_h),
+        );
+        if ui
+            .scope_builder(egui::UiBuilder::new().max_rect(reset_rect), |ui| {
+                crate::widgets::icon_button(
                     ui,
                     coursecraft_render::Icon::ArrowCounterClockwise,
                     &ind.reset_tooltip,
                 )
-                .clicked()
-            {
-                *ind.reset_clicked = true;
-            }
-            inner
-        },
-    )
-    .inner
+            })
+            .inner
+            .clicked()
+        {
+            *ind.reset_clicked = true;
+        }
+    }
+    inner
 }
 
 /// Indented validation/error message aligned to the inspector control column.
