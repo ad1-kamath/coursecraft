@@ -526,7 +526,7 @@ pub fn show_sync_narration_window(editor: &mut Editor, ctx: &egui::Context) {
 
     Dialog::new(tl!("Sync to narration"))
         .id(egui::Id::unique("sync_to_narration_dialog"))
-        .width(600.0)
+        .width(crate::dialog::DIALOG_MEDIUM)
         .open(&mut open)
         .show_with_footer(ctx, |dialog| {
             dialog.body(|ui| {
@@ -540,9 +540,10 @@ pub fn show_sync_narration_window(editor: &mut Editor, ctx: &egui::Context) {
                         .iter()
                         .find(|(id, _)| id == &current)
                         .map_or_else(|| current.clone(), |(_, name)| name.clone());
-                    ui.horizontal(|ui| {
-                        ui.label(tl!("Clip"));
+                    let form = crate::dialog::Form::new(ui, &[tl!("Clip")]);
+                    form.row(ui, tl!("Clip"), |ui, width| {
                         egui::ComboBox::from_id_salt("sync_narration_clip_picker")
+                            .width(width)
                             .selected_text(selected_name)
                             .show_ui(ui, |ui| {
                                 for (id, name) in &clips {
@@ -583,16 +584,11 @@ pub fn show_sync_narration_window(editor: &mut Editor, ctx: &egui::Context) {
                 }
             });
 
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    if crate::primary_button(ui, tl!("Apply")).clicked() {
-                        apply = true;
-                    }
-                    if ui.button(tl!("Cancel")).clicked() {
-                        cancel = true;
-                    }
-                });
-            });
+            match dialog.actions(crate::dialog::Actions::cancel_and(tl!("Apply"))) {
+                Some(crate::dialog::Action::Primary) => apply = true,
+                Some(_) => cancel = true,
+                None => {}
+            }
         });
 
     if let Some(clip_id) = switch_clip {

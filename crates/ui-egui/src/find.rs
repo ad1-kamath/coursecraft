@@ -6,13 +6,13 @@
 //! on the query, the options and the course revision, so they refresh after
 //! typing, undo, redo and every other course change.
 
-use crate::dialog::Dialog;
+use crate::dialog::{Action as DialogAction, Actions, Dialog};
 use std::collections::BTreeSet;
 
 use coursecraft_course::{Hit, MAX_HITS};
 use coursecraft_render::{SIZE_BODY, SIZE_SMALL, palette};
 use egui::text::{LayoutJob, TextFormat};
-use egui::{Button, FontId, Id, Key, Modifiers, RichText, ScrollArea, TextEdit};
+use egui::{FontId, Id, Key, Modifiers, RichText, ScrollArea, TextEdit};
 use serde_json::{Value as Json, json};
 
 use crate::Editor;
@@ -95,23 +95,28 @@ pub fn show_find_window(editor: &mut Editor, ctx: &egui::Context) {
     let window_id = Id::unique("find_and_replace_window");
     let mut open = true;
     let mut action = Action::None;
+    let mut close = false;
     Dialog::new("Find and replace")
         .id(window_id)
         // Pinned by its top edge, so the window doesn't jump as its height changes.
         .pinned_top()
         .resizable(true)
-        .default_size(egui::vec2(440.0, 590.0))
+        .default_size(egui::vec2(
+            crate::dialog::DIALOG_MEDIUM,
+            crate::dialog::DIALOG_LARGE_HEIGHT,
+        ))
         .open(&mut open)
         .show_with_footer(ctx, |dialog| {
             dialog.body_unscrolled(|ui| {
                 action = window_body(editor, ui);
-                ui.separator();
-                if let Some(footer_action) = window_footer(editor, ui) {
-                    action = footer_action;
-                }
             });
+            let (footer_action, closed) = window_footer(editor, dialog);
+            if let Some(footer_action) = footer_action {
+                action = footer_action;
+            }
+            close = closed;
         });
-    if !open {
+    if !open || close {
         editor.ui.find.open = false;
     }
     match action {
@@ -239,9 +244,12 @@ fn window_body(editor: &mut Editor, ui: &mut egui::Ui) -> Action {
     action
 }
 
-fn window_footer(editor: &Editor, ui: &mut egui::Ui) -> Option<Action> {
-    let p = palette(ui.ctx());
-    let mut action = None;
+/// The footer: Replace, Replace all and Close, with what the last replace did at the left.
+/// Returns the action to run and whether Close was clicked.
+fn window_footer(
+    editor: &Editor,
+    dialog: &mut crate::dialog::DialogUi<'_>,
+) -> (Option<Action>, bool) {
     let query_len = editor.ui.find.query.len();
     let replacement_too_long = editor.ui.find.replacement.len() > MAX_TEXT_BYTES;
     let searchable = !editor.ui.find.query.is_empty() && query_len <= MAX_TEXT_BYTES;
@@ -261,33 +269,36 @@ fn window_footer(editor: &Editor, ui: &mut egui::Ui) -> Option<Action> {
         "Enter search text with at least one match"
     };
 
-    ui.horizontal(|ui| {
-        let replace_one = ui
-            .add_enabled(can_replace && selected < hits_len, Button::new("Replace"))
-            .on_hover_text("Replaces every match in this text")
-            .on_disabled_hover_text(disabled_reason);
-        if replace_one.clicked() {
-            action = Some(Action::ReplaceOne(selected));
-        }
-        if ui
-            .add_enabled(can_replace, Button::new("Replace all"))
-            .on_disabled_hover_text(disabled_reason)
-            .clicked()
-        {
-            action = Some(Action::ReplaceAll);
+    let actions = Actions::new()
+        .other_enabled(crate::tl!("Replace all"), can_replace, disabled_reason)
+        .cancel(crate::tl!("Close"))
+        .primary_enabled(
+            crate::tl!("Replace"),
+            can_replace && selected < hits_len,
+            disabled_reason,
+        );
+    let ((), clicked) = dialog.actions_with(actions, |ui| {
+        let p = palette(ui.ctx());
+        if replacement_too_long {
+            ui.label(
+                RichText::new(format!("Replacement exceeds {MAX_TEXT_BYTES} bytes."))
+                    .size(SIZE_SMALL)
+                    .color(p.danger),
+            );
+        } else if let Some(message) = &editor.ui.find.message {
+            ui.label(
+                RichText::new(message.as_str())
+                    .size(SIZE_SMALL)
+                    .color(p.text_secondary),
+            );
         }
     });
-    if replacement_too_long {
-        ui.label(
-            RichText::new(format!("Replacement exceeds {MAX_TEXT_BYTES} bytes."))
-                .size(SIZE_SMALL)
-                .color(p.danger),
-        );
+    match clicked {
+        Some(DialogAction::Primary) => (Some(Action::ReplaceOne(selected)), false),
+        Some(DialogAction::Other(_)) => (Some(Action::ReplaceAll), false),
+        Some(DialogAction::Cancel) => (None, true),
+        None => (None, false),
     }
-    if let Some(message) = &editor.ui.find.message {
-        ui.label(RichText::new(message.as_str()).color(p.text_secondary));
-    }
-    action
 }
 
 /// Re-run the search when the query, the options or the course changed.

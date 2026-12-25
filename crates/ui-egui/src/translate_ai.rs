@@ -5,7 +5,7 @@
 //! that goes through `course.import_xliff`, so the checks, the report and
 //! the single undo step are the importer's.
 
-use crate::dialog::Dialog;
+use crate::dialog::{Action, Actions, Dialog, Form};
 use std::collections::BTreeMap;
 
 use coursecraft_ai::{
@@ -482,23 +482,27 @@ pub fn show_translate_window(
     let mut save = false;
     let mut open_settings = false;
 
-    Dialog::new("Translate with AI")
-        .id(Id::unique(("translate_with_ai_dialog", 0_u64)))
-        .default_size(vec2(760.0, 560.0))
-        .pinned_top()
-        .open(&mut open)
-        .resizable(true)
+    let frame = Dialog::new("Translate with AI").open(&mut open);
+    // Without an AI there is only a note and a button: no reason for a large window.
+    let frame = if ready {
+        frame
+            .id(Id::unique(("translate_with_ai_dialog", 0_u64)))
+            .default_size(vec2(
+                crate::dialog::DIALOG_LARGE,
+                crate::dialog::DIALOG_LARGE_HEIGHT,
+            ))
+            .pinned_top()
+            .resizable(true)
+    } else {
+        frame.width(crate::dialog::DIALOG_MEDIUM)
+    };
+    frame
         .show_with_footer(ctx, |dialog| {
             let p = palette(ctx);
             dialog.body_unscrolled(|ui| {
-                ui.set_max_width(760.0);
                 if !ready {
                     if crate::ai_settings::show_ai_not_ready(ui, "translate this course") {
                         open_settings = true;
-                    }
-                    ui.add_space(8.0);
-                    if ui.button("Cancel").clicked() {
-                        close_clicked = true;
                     }
                     return;
                 }
@@ -513,8 +517,8 @@ pub fn show_translate_window(
                 );
                 ui.add_space(6.0);
 
-                ui.horizontal(|ui| {
-                    ui.label("Translate to");
+                let form = Form::new(ui, &[crate::tl!("Translate to")]);
+                form.row(ui, crate::tl!("Translate to"), |ui, _| {
                     ui.add(
                         TextEdit::singleline(&mut editor.ui.translate.target_language)
                             .desired_width(80.0)
@@ -712,49 +716,46 @@ pub fn show_translate_window(
                         });
                 }
             });
-            if ready {
-                dialog.footer(|ui| {
-                    ui.horizontal(|ui| {
-                        if !editor.ui.translate.rows.is_empty() {
-                            let valid_count = valid_targets(editor).len();
-                            let valid =
-                                is_language_tag_valid(editor.ui.translate.target_language.trim());
-                            let can_apply = valid
-                                && !editor.ui.translate.running
-                                && !editor.ui.translate.changed
-                                && valid_count > 0;
-                            let apply_reason = if !valid {
-                                "Enter a valid BCP-47 language tag (for example, fr or pt-BR)"
-                            } else if editor.ui.translate.changed {
-                                "The course changed; translate again first"
-                            } else if editor.ui.translate.running {
-                                "Wait for translation to finish"
-                            } else {
-                                "Enter at least one translation first"
-                            };
-                            if ui
-                                .add_enabled(can_apply, Button::new(format!("Apply {valid_count}")))
-                                .on_disabled_hover_text(apply_reason)
-                                .clicked()
-                            {
-                                apply = true;
-                            }
-                            if editor.file_ops_available {
-                                if ui.button("Save as XLIFF…").clicked() {
-                                    save = true;
-                                }
-                            } else {
-                                ui.add_enabled(false, Button::new("Save as XLIFF…"))
-                                    .on_disabled_hover_text(
-                                        "Saving files is desktop-only in this version",
-                                    );
-                            }
-                        }
-                        if ui.button("Close").clicked() {
-                            close_clicked = true;
-                        }
-                    });
-                });
+            if !ready {
+                close_clicked |= dialog.actions(Actions::close()).is_some();
+                return;
+            }
+            if editor.ui.translate.rows.is_empty() {
+                close_clicked |= dialog
+                    .actions(Actions::new().cancel("Close"))
+                    .is_some();
+                return;
+            }
+            let valid_count = valid_targets(editor).len();
+            let valid = is_language_tag_valid(editor.ui.translate.target_language.trim());
+            let can_apply = valid
+                && !editor.ui.translate.running
+                && !editor.ui.translate.changed
+                && valid_count > 0;
+            let apply_reason = if !valid {
+                "Enter a valid BCP-47 language tag (for example, fr or pt-BR)"
+            } else if editor.ui.translate.changed {
+                "The course changed; translate again first"
+            } else if editor.ui.translate.running {
+                "Wait for translation to finish"
+            } else {
+                "Enter at least one translation first"
+            };
+            let apply_label = format!("Apply {valid_count}");
+            let can_save = editor.file_ops_available;
+            let actions = Actions::new()
+                .cancel("Close")
+                .primary_enabled(&apply_label, can_apply, apply_reason);
+            let (save_clicked, action) = dialog.actions_with(actions, |ui| {
+                ui.add_enabled(can_save, Button::new("Save as XLIFF…"))
+                    .on_disabled_hover_text("Saving files is desktop-only in this version")
+                    .clicked()
+            });
+            save = save_clicked;
+            match action {
+                Some(Action::Primary) => apply = true,
+                Some(_) => close_clicked = true,
+                None => {}
             }
         });
 

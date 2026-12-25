@@ -3,7 +3,7 @@
 //! The list lives outside `course.json`, so Import, Replace and Delete change
 //! only the editor's media store. They are not undoable; the window says so.
 
-use crate::dialog::Dialog;
+use crate::dialog::{Actions, Dialog};
 use coursecraft_course::{MediaReference, media_references};
 use coursecraft_render::{Icon, MediaView, RADIUS_SM, SIZE_SMALL, icon, palette};
 use egui::{
@@ -124,21 +124,16 @@ pub fn show_media_library(editor: &mut Editor, ctx: &Context) {
         .id(egui::Id::unique("media_library_window"))
         .open(&mut open)
         .close_on_escape(!has_confirm)
-        .default_size(vec2(720.0, 560.0))
+        .default_size(vec2(
+            crate::dialog::DIALOG_LARGE,
+            crate::dialog::DIALOG_LARGE_HEIGHT,
+        ))
         .resizable(true)
         .show_with_footer(ctx, |dialog| {
             dialog.body_unscrolled(|ui| {
                 action = window_body(editor, ui);
             });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if crate::primary_button(ui, crate::tl!("Close")).clicked() {
-                            close = true;
-                        }
-                    });
-                });
-            });
+            close = dialog.actions(Actions::close()).is_some();
         });
     editor.ui.show_media_library = open && !close;
     if !open || close {
@@ -586,30 +581,25 @@ fn show_confirm(editor: &mut Editor, ctx: &Context) {
         return;
     }
     let count = to_delete.len();
-    let mut open = true;
-    let mut confirmed = false;
-    let mut cancel = false;
-    Dialog::new("Delete files")
-        .id(egui::Id::unique("media_library_delete_confirm"))
-        .open(&mut open)
-        .width(340.0)
-        .show(ctx, |ui| {
-            ui.label(crate::i18n::I18N.trn(
-                crate::i18n::current(),
-                u64::try_from(count).unwrap_or(u64::MAX),
-                "Delete 1 file? This cannot be undone.",
-                "Delete {n} files? This cannot be undone.",
-            ));
-            ui.horizontal(|ui| {
-                if crate::destructive_action_button(ui, tl!("Delete")).clicked() {
-                    confirmed = true;
-                }
-                if ui.button(tl!("Cancel")).clicked() {
-                    cancel = true;
-                }
-            });
-        });
-    if confirmed {
+    let message = crate::i18n::I18N.trn(
+        crate::i18n::current(),
+        u64::try_from(count).unwrap_or(u64::MAX),
+        "Delete 1 file? This cannot be undone.",
+        "Delete {n} files? This cannot be undone.",
+    );
+    let (title, verb) = if count == 1 {
+        (tl!("Delete file"), tl!("Delete file"))
+    } else {
+        (tl!("Delete files"), tl!("Delete files"))
+    };
+    let choice = crate::dialog::confirm(
+        ctx,
+        egui::Id::unique("media_library_delete_confirm"),
+        title,
+        &message,
+        Actions::new().cancel(tl!("Cancel")).danger(verb),
+    );
+    if choice == Some(crate::dialog::Action::Primary) {
         editor
             .media
             .retain(|(src, _)| !to_delete.iter().any(|deleted| deleted == src));
@@ -633,7 +623,7 @@ fn show_confirm(editor: &mut Editor, ctx: &Context) {
             "Deleted {n} files. File operations are not undoable.",
         ));
         editor.ui.media_library.confirm = None;
-    } else if cancel || !open {
+    } else if choice.is_some() {
         editor.ui.media_library.confirm = None;
     }
 }

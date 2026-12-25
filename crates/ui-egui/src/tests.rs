@@ -21967,6 +21967,16 @@ fn static_sentence_case_lint_for_dialogs_menus_toolbar_and_slides() {
             check_sentence_case(&title, &format!("{file_name} Dialog::new"), &mut violations);
         }
 
+        // A short question passes its title through `confirm`, not `Dialog::new`.
+        for title in collect_nth_string_arg_after(&prod, "dialog::confirm(", 2) {
+            dialog_count += 1;
+            check_sentence_case(
+                &title,
+                &format!("{file_name} dialog::confirm"),
+                &mut violations,
+            );
+        }
+
         if matches!(file_name, "menu.rs" | "toolbar.rs" | "slides.rs") {
             for needle in ["Button::new(", ".button(", ".menu_button("] {
                 for label in collect_first_string_arg_after(&prod, needle) {

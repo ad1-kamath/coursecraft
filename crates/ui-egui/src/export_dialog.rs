@@ -1,7 +1,7 @@
 //! File ▸ Export ▸ Video (MP4)…, PDF/Word for review, and the status bar's
 //! export progress.
 
-use crate::dialog::Dialog;
+use crate::dialog::{Action, Actions, Dialog, Form};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -99,30 +99,22 @@ impl Editor {
 pub(crate) fn show_video_export_settings(editor: &mut Editor, ui: &mut egui::Ui, enabled: bool) {
     let p = palette(ui.ctx());
     ui.add_enabled_ui(enabled, |ui| {
-        ui.label(
-            small(crate::tl!("Size"))
-                .size(SIZE_BODY)
-                .color(p.text_secondary),
-        );
-        for (label, width) in [("720p", 1280u32), ("1080p", 1920u32)] {
-            if ui
-                .add(egui::RadioButton::new(
-                    editor.ui.export_width == width,
-                    label,
-                ))
-                .clicked()
-            {
-                editor.ui.export_width = width;
+        let form = Form::new(ui, &[crate::tl!("Size"), crate::tl!("Frame rate")]);
+        form.row(ui, crate::tl!("Size"), |ui, _| {
+            ui.spacing_mut().item_spacing.x = coursecraft_render::SPACE_XL;
+            for (label, width) in [("720p", 1280u32), ("1080p", 1920u32)] {
+                if ui
+                    .add(egui::RadioButton::new(
+                        editor.ui.export_width == width,
+                        label,
+                    ))
+                    .clicked()
+                {
+                    editor.ui.export_width = width;
+                }
             }
-        }
-        ui.add_space(SPACE_SM);
-
-        ui.horizontal(|ui| {
-            ui.label(
-                small(crate::tl!("Frame rate"))
-                    .size(SIZE_BODY)
-                    .color(p.text_secondary),
-            );
+        });
+        form.row(ui, crate::tl!("Frame rate"), |ui, _| {
             crate::widgets::styled_combo(ui, "export-video-fps", crate::widgets::COMBO_MIN_WIDTH)
                 .selected_text(format!("{} fps", editor.ui.export_fps))
                 .show_ui(ui, |ui| {
@@ -131,7 +123,6 @@ pub(crate) fn show_video_export_settings(editor: &mut Editor, ui: &mut egui::Ui,
                     }
                 });
         });
-        ui.add_space(SPACE_MD);
 
         ui.label(
             small(crate::tl!(
@@ -207,41 +198,36 @@ pub fn show_export_dialog(
     let desktop = editor.file_ops_available && !cfg!(target_arch = "wasm32");
 
     Dialog::new(crate::tl!("Export video"))
-        .width(380.0)
+        .width(crate::dialog::DIALOG_MEDIUM)
         .open(&mut open)
-        .show(ctx, |ui| {
+        .show_with_footer(ctx, |dialog| {
             let p = palette(ctx);
-            ui.set_max_width(380.0);
+            dialog.body(|ui| {
+                show_video_export_settings(editor, ui, true);
+                ui.add_space(SPACE_MD);
 
-            show_video_export_settings(editor, ui, true);
-            ui.add_space(SPACE_MD);
-
-            if !desktop {
-                ui.label(small(crate::tl!("Available in the desktop app")).color(p.text_secondary));
-                ui.add_space(SPACE_SM);
-            }
-
-            ui.horizontal(|ui| {
-                // Same primary button in both builds: disabled (not shrunk) in the browser.
-                if crate::primary_button_enabled(
-                    ui,
-                    "Export…",
-                    desktop,
-                    "Available in the desktop app",
-                )
-                .clicked()
-                {
-                    requests.push(EditorRequest::ExportMp4 {
-                        width: editor.ui.export_width,
-                        fps: editor.ui.export_fps,
-                        scope: coursecraft_course::PublishScope::EntireCourse,
-                    });
-                    close_after = true;
-                }
-                if ui.button(crate::tl!("Cancel")).clicked() {
-                    close_after = true;
+                if !desktop {
+                    ui.label(
+                        small(crate::tl!("Available in the desktop app")).color(p.text_secondary),
+                    );
+                    ui.add_space(SPACE_SM);
                 }
             });
+            // Same primary button in both builds: disabled (not shrunk) in the browser.
+            let actions = Actions::new().cancel(crate::tl!("Cancel")).primary_enabled(
+                "Export…",
+                desktop,
+                "Available in the desktop app",
+            );
+            let action = dialog.actions(actions);
+            if action == Some(Action::Primary) {
+                requests.push(EditorRequest::ExportMp4 {
+                    width: editor.ui.export_width,
+                    fps: editor.ui.export_fps,
+                    scope: coursecraft_course::PublishScope::EntireCourse,
+                });
+            }
+            close_after = action.is_some();
         });
 
     if close_after || !open {
@@ -263,41 +249,36 @@ pub fn show_export_review_dialog(
     let mut close_after = false;
     let desktop = editor.file_ops_available && !cfg!(target_arch = "wasm32");
     Dialog::new(crate::tl!("Export for review"))
-        .width(380.0)
+        .width(crate::dialog::DIALOG_MEDIUM)
         .open(&mut open)
-        .show(ctx, |ui| {
+        .show_with_footer(ctx, |dialog| {
             let p = palette(ctx);
-            ui.set_max_width(380.0);
+            dialog.body(|ui| {
+                show_review_export_settings(editor, ui, editor.ui.review_format, true);
+                ui.add_space(SPACE_MD);
 
-            show_review_export_settings(editor, ui, editor.ui.review_format, true);
-            ui.add_space(SPACE_MD);
-
-            if !desktop {
-                ui.label(small(crate::tl!("Available in the desktop app")).color(p.text_secondary));
-                ui.add_space(SPACE_SM);
-            }
-
-            ui.horizontal(|ui| {
-                // Same primary button in both builds: disabled (not shrunk) in the browser.
-                if crate::primary_button_enabled(
-                    ui,
-                    "Export…",
-                    desktop,
-                    "Available in the desktop app",
-                )
-                .clicked()
-                {
-                    requests.push(EditorRequest::ExportReview {
-                        format: editor.ui.review_format,
-                        options: editor.ui.review_options,
-                        scope: coursecraft_course::PublishScope::EntireCourse,
-                    });
-                    close_after = true;
-                }
-                if ui.button(crate::tl!("Cancel")).clicked() {
-                    close_after = true;
+                if !desktop {
+                    ui.label(
+                        small(crate::tl!("Available in the desktop app")).color(p.text_secondary),
+                    );
+                    ui.add_space(SPACE_SM);
                 }
             });
+            // Same primary button in both builds: disabled (not shrunk) in the browser.
+            let actions = Actions::new().cancel(crate::tl!("Cancel")).primary_enabled(
+                "Export…",
+                desktop,
+                "Available in the desktop app",
+            );
+            let action = dialog.actions(actions);
+            if action == Some(Action::Primary) {
+                requests.push(EditorRequest::ExportReview {
+                    format: editor.ui.review_format,
+                    options: editor.ui.review_options,
+                    scope: coursecraft_course::PublishScope::EntireCourse,
+                });
+            }
+            close_after = action.is_some();
         });
 
     if close_after || !open {

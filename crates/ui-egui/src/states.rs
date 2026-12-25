@@ -704,39 +704,16 @@ pub(crate) fn show_pending_rename_modal(editor: &mut Editor, ctx: &egui::Context
         return;
     }
 
-    let mut cancel = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-    let mut confirm = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
-
-    let resp = egui::Modal::new(egui::Id::unique("confirm_builtin_state_rename"))
-        .backdrop_color(crate::modal_backdrop_color(coursecraft_render::theme_mode(
-            ctx,
-        )))
-        .show(ctx, |ui| {
-            ui.set_max_width(360.0);
-            ui.heading(crate::tl!("Rename built-in state?"));
-            ui.add_space(8.0);
-            ui.add(
-                egui::Label::new(crate::tl!(
-                    "This state will no longer change automatically."
-                ))
-                .wrap(),
-            );
-            ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button(crate::tl!("Rename")).clicked() {
-                        confirm = true;
-                    }
-                    if ui.button(crate::tl!("Cancel")).clicked() {
-                        cancel = true;
-                    }
-                });
-            });
-        });
-
-    if resp.should_close() {
-        cancel = true;
-    }
+    let enter = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+    let choice = crate::dialog::confirm(
+        ctx,
+        egui::Id::unique("confirm_builtin_state_rename"),
+        crate::tl!("Rename built-in state?"),
+        crate::tl!("This state will no longer change automatically."),
+        crate::dialog::Actions::cancel_and(crate::tl!("Rename state")),
+    );
+    let confirm = enter || choice == Some(crate::dialog::Action::Primary);
+    let cancel = !confirm && choice.is_some();
 
     if confirm {
         let rev_before = editor.session.revision;

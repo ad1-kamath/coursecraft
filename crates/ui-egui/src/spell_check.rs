@@ -16,7 +16,7 @@ use egui::text::{CCursor, LayoutJob, TextFormat};
 use egui::{Color32, Galley, Painter, Pos2, Rect, RichText, Stroke, Ui, pos2};
 use serde_json::{Value as Json, json};
 
-use crate::dialog::{Dialog, Form};
+use crate::dialog::{Action, Actions, Dialog, Form, section};
 use crate::{Editor, EditorRequest};
 
 /// Theme-aware colour of the wavy line drawn under a misspelled word.
@@ -807,17 +807,36 @@ pub fn show_spelling_window(editor: &mut Editor, ctx: &egui::Context) {
     let mut action = WindowAction::None;
     let mut change_to = editor.ui.spell_check.change_to.clone();
     Dialog::new("Check spelling")
-        .width(520.0)
+        .width(crate::dialog::DIALOG_MEDIUM)
         .open(&mut open)
-        .show(ctx, |ui| {
-            window_body(
-                &editor.ui.spell_check,
-                &suggestions,
-                unsupported_lang.as_deref(),
-                ui,
-                &mut change_to,
-                &mut action,
-            );
+        .show_with_footer(ctx, |dialog| {
+            let state = &editor.ui.spell_check;
+            dialog.body(|ui| {
+                window_body(
+                    state,
+                    &suggestions,
+                    unsupported_lang.as_deref(),
+                    ui,
+                    &mut change_to,
+                    &mut action,
+                );
+            });
+            if unsupported_lang.is_some() || state.issues.is_empty() {
+                if dialog.actions(Actions::close()).is_some() {
+                    action = WindowAction::Close;
+                }
+                return;
+            }
+            let actions = Actions::new()
+                .other(crate::tl!("Change all"))
+                .cancel(crate::tl!("Close"))
+                .primary(crate::tl!("Change"));
+            match dialog.actions(actions) {
+                Some(Action::Primary) => action = WindowAction::Change,
+                Some(Action::Other(_)) => action = WindowAction::ChangeAll,
+                Some(Action::Cancel) => action = WindowAction::Close,
+                None => {}
+            }
         });
     if !open {
         editor.ui.spell_check.open = false;
@@ -918,8 +937,7 @@ fn window_body(
         );
     });
 
-    ui.add_space(6.0);
-    ui.label(RichText::new("Suggestions").color(p.text_secondary).small());
+    section(ui, crate::tl!("Suggestions"));
     if suggestions.is_empty() {
         ui.label(RichText::new(crate::tl!("No suggestions")).color(p.text_secondary));
     } else {
@@ -933,14 +951,8 @@ fn window_body(
         }
     }
 
-    ui.separator();
+    section(ui, crate::tl!("Not a mistake?"));
     ui.horizontal_wrapped(|ui| {
-        if ui.button("Change").clicked() {
-            *action = WindowAction::Change;
-        }
-        if ui.button("Change all").clicked() {
-            *action = WindowAction::ChangeAll;
-        }
         if ui.button("Ignore").clicked() {
             *action = WindowAction::Ignore;
         }
@@ -949,9 +961,6 @@ fn window_body(
         }
         if ui.button("Add to dictionary").clicked() {
             *action = WindowAction::Add;
-        }
-        if ui.button("Close").clicked() {
-            *action = WindowAction::Close;
         }
     });
 }

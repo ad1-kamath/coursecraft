@@ -9,7 +9,7 @@
 //! is built in `coursecraft_ai`; the app owns the transport. A late answer is
 //! dropped when it is for another `src`, or after Cancel.
 
-use crate::dialog::Dialog;
+use crate::dialog::{Action, Actions, Dialog};
 use std::sync::Arc;
 
 use coursecraft_ai::{
@@ -377,21 +377,15 @@ pub fn show_alt_text_window(
 
     Dialog::new("Suggest alt text")
         .id(Id::unique(("suggest_alt_text_dialog", 0_u64)))
-        .width(620.0)
+        .width(crate::dialog::DIALOG_LARGE)
         .open(&mut open)
-        .resizable(true)
         .close_on_escape(!editor.ui.alt.running)
         .show_with_footer(ctx, |dialog| {
             let p = palette(ctx);
             dialog.body(|ui| {
-                ui.set_max_width(620.0);
                 if !ready {
                     if crate::ai_settings::show_ai_not_ready(ui, "suggest alt text") {
                         open_settings = true;
-                    }
-                    ui.add_space(8.0);
-                    if ui.button("Cancel").clicked() {
-                        close_clicked = true;
                     }
                     return;
                 }
@@ -464,19 +458,6 @@ pub fn show_alt_text_window(
                         {
                             suggest = true;
                         }
-                        let any_ticked = editor
-                            .ui
-                            .alt
-                            .rows
-                            .iter()
-                            .any(|row| row.ticked && !row.suggestion.trim().is_empty());
-                        if ui
-                            .add_enabled(any_ticked, Button::new("Apply"))
-                            .on_disabled_hover_text("Tick at least one row with a suggestion")
-                            .clicked()
-                        {
-                            apply = true;
-                        }
                     });
                 }
 
@@ -527,14 +508,30 @@ pub fn show_alt_text_window(
                     ui.separator();
                 }
             });
-            if ready {
-                dialog.footer(|ui| {
-                    ui.horizontal(|ui| {
-                        if ui.button("Close").clicked() {
-                            close_clicked = true;
-                        }
-                    });
-                });
+            if !ready {
+                close_clicked |= dialog.actions(Actions::close()).is_some();
+                return;
+            }
+            let any_ticked = editor
+                .ui
+                .alt
+                .rows
+                .iter()
+                .any(|row| row.ticked && !row.suggestion.trim().is_empty());
+            let can_apply = any_ticked && !editor.ui.alt.running;
+            let actions = Actions::new().cancel("Close").primary_enabled(
+                "Apply",
+                can_apply,
+                if editor.ui.alt.running {
+                    "Wait for the suggestions to finish"
+                } else {
+                    "Tick at least one row with a suggestion"
+                },
+            );
+            match dialog.actions(actions) {
+                Some(Action::Primary) => apply = true,
+                Some(_) => close_clicked = true,
+                None => {}
             }
 
             // Dialog::open handles Escape (popup-first, disabled while running) and sets `open = false`.

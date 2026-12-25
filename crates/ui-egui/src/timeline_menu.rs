@@ -4,7 +4,7 @@
 //! entries live here and wrap it.
 
 use crate::Editor;
-use crate::dialog::Dialog;
+use crate::dialog::{Action, Actions};
 use crate::timeline::{CachedTimelineObject, bullets};
 use crate::timeline_timing::{self as timing, EndMode};
 use egui::Ui;
@@ -609,27 +609,19 @@ pub fn show_clear_cues_confirm(editor: &mut Editor, ctx: &egui::Context) {
             ],
         )
     };
-    let mut open = true;
-    let mut confirm = false;
-    let mut cancel = false;
-    Dialog::new(tl!("Remove all cue points?"))
-        .width(360.0)
-        .open(&mut open)
-        .show_with_footer(ctx, |dialog| {
-            dialog.body(|ui| {
-                ui.label(message);
-            });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    cancel = ui.button(tl!("Cancel")).clicked();
-                    confirm = ui.button(tl!("Remove")).clicked();
-                });
-            });
-        });
-    if confirm {
+    let answer = crate::dialog::confirm(
+        ctx,
+        egui::Id::unique(("coursecraft_dialog", "Remove all cue points?")),
+        tl!("Remove all cue points?"),
+        &message,
+        Actions::new()
+            .cancel(tl!("Cancel"))
+            .danger(tl!("Remove all")),
+    );
+    if answer == Some(Action::Primary) {
         clear_cues(editor, &pending.slide, pending.layer.as_deref());
         editor.ui.timeline.pending_clear_cues = None;
-    } else if cancel || !open {
+    } else if answer.is_some() {
         editor.ui.timeline.pending_clear_cues = None;
     }
 }

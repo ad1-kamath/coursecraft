@@ -1,7 +1,7 @@
 //! Slides left panel: scenes, slides list, thumbnails, and reordering.
 
 use crate::Editor;
-use crate::dialog::Dialog;
+use crate::dialog::{Action, Actions};
 use coursecraft_course::{Course, Slide};
 use coursecraft_render::{DrawItem, Highlight, SlideTransform, compose_authoring, paint};
 use egui::{
@@ -2155,6 +2155,27 @@ pub(crate) fn request_master_delete(editor: &mut Editor, master_id: &str) {
     }
 }
 
+/// Ask before something is deleted. `title` is the English source text and also names the
+/// button; without anything to delete there is only Cancel.
+fn delete_question(
+    ctx: &egui::Context,
+    title: &'static str,
+    message: &str,
+    can_delete: bool,
+) -> Option<Action> {
+    let mut actions = Actions::new().cancel(crate::tl!("Cancel"));
+    if can_delete {
+        actions = actions.danger(crate::tl!(title));
+    }
+    crate::dialog::confirm(
+        ctx,
+        egui::Id::unique(("coursecraft_dialog", title)),
+        crate::tl!(title),
+        message,
+        actions,
+    )
+}
+
 /// Confirmation dialog before deleting a master that slides still use.
 pub fn show_master_delete_dialog(editor: &mut Editor, ctx: &egui::Context) {
     let Some(master_id) = editor.ui.pending_delete_master.clone() else {
@@ -2166,28 +2187,12 @@ pub fn show_master_delete_dialog(editor: &mut Editor, ctx: &egui::Context) {
     };
     let title = master.title.clone();
     let count = slides_using_master(&editor.session.course, &master_id);
-    let mut close = false;
-    let mut delete = false;
-    let mut open = true;
-    Dialog::new(crate::tl!("Delete master"))
-        .open(&mut open)
-        .show(ctx, |ui| {
-            ui.label(format!(
-            "Delete the master \"{title}\"? {count} slide(s) use it and will draw with no master."
-        ));
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if crate::destructive_action_button(ui, crate::tl!("Delete master")).clicked() {
-                    delete = true;
-                }
-                if ui.button(crate::tl!("Cancel")).clicked() {
-                    close = true;
-                }
-            });
-        });
-    if !open {
-        close = true;
-    }
+    let message = format!(
+        "Delete the master \"{title}\"? {count} slide(s) use it and will draw with no master."
+    );
+    let answer = delete_question(ctx, "Delete master", &message, true);
+    let delete = answer == Some(Action::Primary);
+    let close = answer.is_some();
     if delete {
         editor.run("master.delete", serde_json::json!({ "master": master_id }));
         editor.ui.pending_delete_master = None;
@@ -2203,34 +2208,13 @@ pub fn show_delete_unused_masters_dialog(editor: &mut Editor, ctx: &egui::Contex
         return;
     }
     let count = unused_master_count(&editor.session.course);
-    let mut close = false;
-    let mut delete = false;
-    let mut open = true;
-    Dialog::new(crate::tl!("Delete unused masters"))
-        .open(&mut open)
-        .show(ctx, |ui| {
-            ui.label(craft_i18n::fmt(
-                crate::tl!(
-                    "Delete {count} unused master(s)? Masters in use and preserved masters stay."
-                ),
-                &[("count", &count.to_string())],
-            ));
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if count > 0
-                    && crate::destructive_action_button(ui, crate::tl!("Delete unused masters"))
-                        .clicked()
-                {
-                    delete = true;
-                }
-                if ui.button(crate::tl!("Cancel")).clicked() {
-                    close = true;
-                }
-            });
-        });
-    if !open {
-        close = true;
-    }
+    let message = craft_i18n::fmt(
+        crate::tl!("Delete {count} unused master(s)? Masters in use and preserved masters stay."),
+        &[("count", &count.to_string())],
+    );
+    let answer = delete_question(ctx, "Delete unused masters", &message, count > 0);
+    let delete = answer == Some(Action::Primary);
+    let close = answer.is_some();
     if delete {
         editor.run("master.delete_unused", serde_json::json!({}));
         editor.ui.pending_delete_unused_masters = false;
@@ -4167,32 +4151,14 @@ pub fn show_scene_delete_dialog(editor: &mut Editor, ctx: &egui::Context) {
     };
     let slide_count = scene.slides.len();
     let title = scene.title.clone();
-    let mut close = false;
-    let mut delete = false;
-    let mut open = true;
-    Dialog::new(crate::tl!("Delete scene"))
-        .open(&mut open)
-        .show(ctx, |ui| {
-            if slide_count == 0 {
-                ui.label(format!("Delete the scene \"{title}\"?"));
-            } else {
-                ui.label(format!(
-                    "Delete the scene \"{title}\"? {slide_count} slide(s) will be deleted."
-                ));
-            }
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if crate::destructive_action_button(ui, crate::tl!("Delete scene")).clicked() {
-                    delete = true;
-                }
-                if ui.button(crate::tl!("Cancel")).clicked() {
-                    close = true;
-                }
-            });
-        });
-    if !open {
-        close = true;
-    }
+    let message = if slide_count == 0 {
+        format!("Delete the scene \"{title}\"?")
+    } else {
+        format!("Delete the scene \"{title}\"? {slide_count} slide(s) will be deleted.")
+    };
+    let answer = delete_question(ctx, "Delete scene", &message, true);
+    let delete = answer == Some(Action::Primary);
+    let close = answer.is_some();
     if delete {
         editor.run("scene.delete", serde_json::json!({ "scene": scene_id }));
         editor.ui.pending_delete_scene = None;
