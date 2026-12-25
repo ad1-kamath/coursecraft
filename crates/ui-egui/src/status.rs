@@ -740,10 +740,7 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
                 editor.ui.feedback_layouts_view = false;
                 editor.ui.pending_apply_feedback = None;
                 editor.ui.master_view_return_slide = None;
-                crate::dock::request_properties_tab(
-                    editor,
-                    crate::properties::PropertiesTab::Course,
-                );
+                editor.open_course_info(crate::course_settings::CourseSettingsTab::General);
             } else {
                 let previous = editor.selection.slide.clone();
                 if navigate_to_audit_finding(
@@ -1145,15 +1142,11 @@ fn show_status_right_strip(
         ui,
         theme_name,
         &theme_a11y,
-        tl!("Open Theme settings"),
+        tl!("Change the theme colours"),
         56.0,
         p,
     ) {
-        crate::panels::open_at(
-            editor,
-            crate::dock::Panel::Properties,
-            Some(crate::panels::Section::CourseTheme),
-        );
+        crate::theme_dialog::open_theme_colours(editor);
     }
 
     if let Some(pos_label) = slide_position_label(editor) {

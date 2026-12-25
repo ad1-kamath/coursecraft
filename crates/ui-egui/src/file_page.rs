@@ -426,11 +426,7 @@ fn column_entries(editor: &mut Editor, ui: &mut Ui, ink: egui::Color32, pick: &m
         "Course Info…",
         !no_course,
         needs,
-        Pick::Run(|e| {
-            e.ui.course_settings.open_resources = false;
-            e.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::General;
-            e.ui.show_course_settings_window = true;
-        }),
+        Pick::Run(|e| e.open_course_info(crate::course_settings::CourseSettingsTab::General)),
     );
     act(
         ui,

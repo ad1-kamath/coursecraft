@@ -1,5 +1,5 @@
 //! Step u8 regression tests: inspector combos, numeric units, States, Animate,
-//! Slide, Course tabs, and Shape Outline Corners (`Outline.join`).
+//! Slide and Animations tabs, and Shape Outline Corners (`Outline.join`).
 
 use crate::properties::PropertiesTab;
 use crate::test_harness::{TestHarness, capture_layers, check_layout};
@@ -492,7 +492,7 @@ fn animate_panel_empty_state_and_motion_path_undo() {
 }
 
 #[test]
-fn slide_and_course_tabs_fit_at_scale_1_5_without_clipping() {
+fn slide_and_animations_tabs_fit_at_scale_1_5_without_clipping() {
     for theme in [ThemeMode::Dark, ThemeMode::Light] {
         let mut h = TestHarness::new_with_config(
             inspector_test_course(),
@@ -501,7 +501,7 @@ fn slide_and_course_tabs_fit_at_scale_1_5_without_clipping() {
             1.5,
             true,
         );
-        for tab in [PropertiesTab::Slide, PropertiesTab::Course] {
+        for tab in [PropertiesTab::Slide, PropertiesTab::Animations] {
             h.editor.ui.properties_tab = tab;
             h.idle_frame();
             let layers = capture_layers(&h.ctx);

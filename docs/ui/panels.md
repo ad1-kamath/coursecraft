@@ -10,7 +10,8 @@ Every setting has **one predictable home**, and the screen is laid out by scope:
 left, what the selection is and does on the right, time and the slide's working tabs at the bottom.
 
 The ↘ in a group's caption reveals the **Properties** panel at the section that holds the group's
-settings. It never opens a modal dialog. The panel stays open while the author works, follows the
+settings. Only the course-wide groups of the Design tab open a window instead
+([below](#course-settings-not-in-properties)). The panel stays open while the author works, follows the
 selection, tabs and docks like any other panel, and closes.
 
 ## Before 2026-12-20
@@ -26,14 +27,13 @@ Properties panel and a scoped dock layout" is the old model.
 ## Properties panel
 
 `Panel::Properties`, family Properties (`Family::Inspectors` in code until renamed), closable, default place: top of the right column. Its tab
-row is **Object | Animations | Slide | Course** (`PropertiesTab`, replacing `InspectorTab`).
+row is **Object | Animations | Slide** (`PropertiesTab`).
 No panel is called Format, Animate, Slide Properties, Course and Player, Shape Style or Animation
 any more.
 
 **The tab follows the selection.** Selecting an object shows Object, unless Animations is showing,
 which stays. Clearing the selection or selecting a slide shows Slide. Entering the Course Map shows
-Slide. Course is chosen only by the author or by a launcher. A selection change only retargets the
-tab; it does not bring Properties forward over another panel open beside it (Comments, AI, Grid and
+Slide. A selection change only retargets the tab; it does not bring Properties forward over another panel open beside it (Comments, AI, Grid and
 Guides) — an explicit tab button or launcher does.
 
 **Sections.** Each section shows its **common rows**. A **More…** link expands the full rows inline,
@@ -96,31 +96,20 @@ Background › More… holds Hide background graphics. Player on this slide has 
 Previous and Swipe Next are common rows there. Slides › Slide ↘ opens General; Design › Background ↘ and Slide Master ›
 Background ↘ open Background. The Slide tab's own ↘ to the Slide Properties panel is gone.
 
-### Course tab
+### Course settings: not in Properties
 
-One collapsible section per former Player Properties tab, plus General, Theme and Quiz. Every
-section applies whatever is selected, so a Course launcher never shows a hint. Sections with a
-More… open it under their common rows; Resources and Glossary are one list each and have none.
+Properties holds what belongs to the selection and its slide. Settings of the whole course are not
+a tab of it: each has one window, opened from the command that names it.
 
-| Section | Common rows | More… |
-|---|---|---|
-| General | Title, slide count, Slide size (Change…) | Course ID, Language, Cover image, Background audio, Output quality |
-| Theme | Font name (body font), Theme fonts… (opens the Create New Theme Fonts window, which stays a window) | the named colour slots with Recolour matching uses, the free palette, Reset to defaults (asks first) |
-| Player features | the live player preview (drawer tabs, Start screen), the layout cards, Player bar, Show navigation, Swipe to navigate, Show slide menu, Show seekbar | playback speed, full screen, transcript, Title / Volume / Captions, Logo, Seekbar, Next unlocks, Save Player…, Import Player… |
-| Menu | Menu access | the slides shown in the player menu |
-| Resources | the resources list | none |
-| Glossary | the glossary | none |
-| Player colours and effects | Chrome mode (Dark, Light), Bar fill, Bar text, Accent colour | Captions (font, size, colours, opacity, position) |
-| Text labels | search, Reset All, live sample | the label grid (typing in the search opens it) |
-| Quiz & tracking | quiz grading, Passing score, a tracking summary (while More… is closed) | the Tracking controls, with the Add Finish button fix |
+| Settings | Window |
+|---|---|
+| Layout, player bar, controls, navigation, swipe, Next unlocks, seekbar, logo, menu, menu access, slides in the menu, transcript, resources, glossary, player colours, captions, text labels, Save Player…, Import Player… | **Player** (Home › Player; the Player link in Publish) |
+| Theme colour slots, recolouring, free palette, Reset to defaults | **Theme colours** (Design › Colours; the status bar theme pill) |
+| Theme fonts and weights | **Create New Theme Fonts** (Design › Fonts) |
+| Title, slide count, slide size, course ID, language, cover image, background audio, output quality | **Course Info** › General (File › Course Info…; Design › Setup ↘) |
+| Quiz grading, passing score, tracking and reporting | **Publish** › LMS, and **Course Info** › Quiz and tracking for a course that is not being published now: the same rows, drawn by one function |
 
-The Player Properties dialog's **Other** tab rows are kept once: Seekbar and Next unlocks in Player
-features, Cover image in General. The player chrome rows that the Theme panel and Player
-Properties both had live once, in Player colours and effects. The Player Properties dialog and
-the Course inspector's **Theme…** and **Course settings…** buttons are **retired**. Home › Player
-(and the Publish dialog's Player link, which closes the dialog) opens Course at Player features.
-The rows are the Course settings window's (File › Course Info…), shared through
-`course_settings.rs`, so both apply the same commands.
+The former Course tab's section ids may still be in saved preferences: they are ignored.
 
 ## Launchers (↘)
 
@@ -148,13 +137,12 @@ it.
 | Insert › Interactive Objects | Triggers (a panel of the right column, with the Variables button) |
 | Slides › Slide | Slide › Slide |
 | Slides › Questions | Question panel |
-| Design › Setup | Course › General |
-| Design › Themes, Design › Theme Options | Course › Theme |
+| Design › Setup | the Course Info window |
+| Design › Themes, Design › Theme Options | the Theme colours window |
 | Design › Background | Slide › Background |
 | Animations › Size and Position | Object › Size and Position |
 | Animations › Entrance, Exit, Emphasis, Motion Paths, Advanced | Animations tab |
 | Transitions › Transition to This Slide, Transitions › Timing | Animations › Transition, More… open |
-| Home › Player | Course › Player features |
 | View › Show | Grid and Guides (Tools) |
 | Contextual: Shape Styles, Button Styles, Picture Styles | Object › Style |
 | Contextual: Size and Position (Drawing, Button, Picture tools) | Object › Size and Position |
@@ -162,10 +150,9 @@ it.
 | Contextual: Table Tools groups | Object › Table |
 | Contextual: Question settings | Question panel |
 | Contextual: Background | Slide › Background |
-| Status bar theme pill | Course › Theme |
 
-The Course inspector's **Theme…** and **Course settings…** buttons are retired: their content is the
-Course tab's Theme and General sections. Every other group has no ↘. The contextual groups are listed in
+The course-wide launchers open a window because their settings have no place in Properties. Home ›
+Player and the status bar theme pill open theirs too. Every other group has no ↘. The contextual groups are listed in
 [contextual-tabs.md](contextual-tabs.md).
 
 ## Panels that stay
@@ -321,6 +308,7 @@ Every step updates this file, [ribbon.md](ribbon.md) or [contextual-tabs.md](con
 | 8 | Animation, Transition and Slide Properties into the Animations and Slide tabs (`properties/slide.rs`; the panels draw nothing until step 10) | ✅ |
 | 9 | Accessibility into Object and Slide (`properties/a11y.rs`; `a11y_panel.rs` removed, the panel draws nothing until step 10) | ✅ |
 | 10 | Remove the retired panels and floating settings windows, final docs pass, parity counts (`Panel` keeps only today's panels, `Family::Settings` is gone) | ✅ |
+| 11 | The Course tab leaves Properties: Player window with the live player (`player_window.rs`, `player_preview.rs`), Course Info, Theme colours, tracking in Publish (`properties/course.rs` removed) | ✅ |
 
 Steps 0, 1 and 2 run in order. Steps 3 to 9 can run in parallel, except that 8 and 9 both touch the
 Slide tab and 3 and 7 both touch Object rows in `properties/mod.rs`; shared registry lines and docs

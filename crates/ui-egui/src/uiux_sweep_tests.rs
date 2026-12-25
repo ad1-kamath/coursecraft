@@ -85,7 +85,6 @@ fn all_surfaces() -> Vec<SurfaceCase> {
         ("inspector-format", PropertiesTab::Object),
         ("inspector-animate", PropertiesTab::Animations),
         ("inspector-slide", PropertiesTab::Slide),
-        ("inspector-course", PropertiesTab::Course),
     ] {
         cases.push(SurfaceCase {
             label: name.to_owned(),
@@ -499,7 +498,6 @@ fn uiux_sweep_scale_2_and_fixtures() {
     let core_labels = [
         "inspector-format",
         "inspector-slide",
-        "inspector-course",
         "bottom-timeline",
         "bottom-states-1",
         "edit-state-mode",
@@ -1198,15 +1196,11 @@ fn audit_tr_18_surface_frame(
 ) {
     let mut h = TestHarness::new_with_config(course.clone(), size, mode, scale, true);
     case.select.apply(&mut h.editor);
-    if case.label == "inspector-course" {
-        h.editor.selection.clear_objects();
-        h.editor.ui.properties_tab = PropertiesTab::Course;
-    }
     if let Some(setup) = case.extra_setup {
         setup(&mut h.editor);
     }
     if case.label == "window-course-settings" {
-        h.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Tracking;
+        h.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Quiz;
     }
     let report = h.audit_surface_report(3, mode);
     if scale <= 1.0
@@ -1228,37 +1222,20 @@ fn audit_tr_18_surface_frame(
 
     // Also scroll so the entire Tracking section (down to its last control)
     // is visibly painted inside clip_rect and audited in every viewport.
-    if case.label == "inspector-course" {
-        let right = h.right_panel_rect();
-        let pos = h
-            .find_text_in("Slides", right)
-            .unwrap_or_else(|| right.center());
-        for _ in 0..24 {
-            if h.find_text_last("Tracking").is_some() {
-                break;
-            }
-            h.scroll_over(pos, -80.0);
-        }
+    let anchor = if case.label == "window-course-settings" {
+        "Slides viewed"
     } else {
-        let anchor = if case.label == "window-course-settings" {
-            "Slides viewed"
-        } else {
-            "SCORM 1.2"
-        };
-        scroll_dialog_to_tracking(&mut h, anchor);
-    }
-    let scrolled_report = h.audit_surface_report(2, mode);
-    let required_needles: &[&str] = if case.label == "inspector-course" {
-        &["Tracking", "Slides viewed (2)"]
-    } else {
-        &[
-            "Slides viewed",
-            "At least",
-            "Quiz result",
-            "Results slide",
-            "Completion triggers are always active",
-        ]
+        "SCORM 1.2"
     };
+    scroll_dialog_to_tracking(&mut h, anchor);
+    let scrolled_report = h.audit_surface_report(2, mode);
+    let required_needles: &[&str] = &[
+        "Slides viewed",
+        "At least",
+        "Quiz result",
+        "Results slide",
+        "Completion triggers are always active",
+    ];
     for &needle in required_needles {
         if !scrolled_report.painted(needle) {
             unopened.push(format!(
@@ -1293,8 +1270,7 @@ fn audit_tr_18_tooltips_and_popups(
                 h.editor.open_publish_dialog();
             } else {
                 h.editor.ui.show_course_settings_window = true;
-                h.editor.ui.course_settings.tab =
-                    crate::course_settings::CourseSettingsTab::Tracking;
+                h.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Quiz;
             }
             let _ = h.audit_surface_report(3, mode);
             let anchor = if is_publish {
@@ -1365,7 +1341,7 @@ fn audit_tr_18_tooltips_and_popups(
 }
 
 /// TR-18: M28 UI/UX sweep with non-default Tracking enabled across `course-settings`,
-/// `publish`, and `inspector-course` at all matrix sizes, themes, and scales (`0 MUST violations`).
+/// and `publish` at all matrix sizes, themes, and scales (`0 MUST violations`).
 #[test]
 fn tr_18_tracking_surfaces_zero_must_violations() {
     use coursecraft_course::{QuizTracking, SlidesViewedTracking, TrackingSettings};
@@ -1376,11 +1352,7 @@ fn tr_18_tracking_surfaces_zero_must_violations() {
         quiz: Some(QuizTracking { slide: None }),
     };
 
-    let target_labels = [
-        "window-course-settings",
-        "window-publish",
-        "inspector-course",
-    ];
+    let target_labels = ["window-course-settings", "window-publish"];
     let surfaces: Vec<SurfaceCase> = all_surfaces()
         .into_iter()
         .filter(|c| target_labels.contains(&c.label.as_str()))
@@ -1473,11 +1445,10 @@ fn m67_s9_dialog_and_picker_custom_controls_expose_accessible_names() {
         }
     }
 
-    // 2. Course settings layout cards: Role::RadioButton, accessible name >= 3 chars, >= 24x24.
+    // 2. Player window layout cards: Role::RadioButton, accessible name >= 3 chars, >= 24x24.
     {
         let mut h = TestHarness::new_with_size(showcase(), (1280.0, 800.0));
-        h.editor.ui.show_course_settings_window = true;
-        h.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Layout;
+        h.editor.open_player_window();
         h.idle_frame();
         h.idle_frame();
         let layout_radios: Vec<_> = h

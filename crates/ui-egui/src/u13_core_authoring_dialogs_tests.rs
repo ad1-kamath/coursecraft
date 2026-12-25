@@ -53,36 +53,34 @@ fn t10_1_uniform_sentence_case_dialog_titles_and_form_alignment() {
     h.editor.ui.show_course_settings_window = true;
     h.idle_frame();
     assert!(
-        h.find_text("Course settings").is_some(),
-        "Expected sentence-case title 'Course settings'"
+        h.find_text("Course Info").is_some(),
+        "Expected title 'Course Info'"
     );
     assert!(
         h.find_text("Course title").is_some(),
         "Expected sentence-case label 'Course title'"
     );
-    let player_tab = h
-        .find_text("Player settings")
-        .expect("Expected sentence-case tab 'Player settings'");
-    h.click_at(player_tab);
+    h.editor.ui.show_course_settings_window = false;
+    h.editor.open_player_window();
     h.idle_frame();
     assert!(
-        h.find_text("Show seekbar").is_some(),
-        "Expected sentence-case checkbox 'Show seekbar'"
+        h.find_text("Show the player bar").is_some(),
+        "Expected sentence-case checkbox 'Show the player bar'"
     );
-    h.editor.ui.show_course_settings_window = false;
+    h.editor.player_window = None;
     h.idle_frame();
 
     // Theme
     h.editor.ui.show_theme_window = true;
     h.idle_frame();
-    assert!(h.find_text("Theme").is_some());
+    assert!(h.find_text("Theme colours").is_some());
     assert!(
         h.find_text("Slide background").is_some(),
         "Expected sentence-case label 'Slide background'"
     );
     assert!(
-        h.find_text("Player chrome").is_some(),
-        "Expected sentence-case heading 'Player chrome'"
+        h.find_text("Text and background").is_some(),
+        "Expected sentence-case heading 'Text and background'"
     );
     h.editor.ui.show_theme_window = false;
     h.idle_frame();
@@ -171,13 +169,12 @@ fn t10_1_uniform_sentence_case_dialog_titles_and_form_alignment() {
 fn t10_2_centralized_dialog_escape_and_popup_first() {
     let mut h = TestHarness::new_with_size(base_course(), (1280.0, 800.0));
 
-    // Course settings: open Navigation combo, first Esc closes combo, second Esc closes dialog.
-    h.editor.ui.show_course_settings_window = true;
-    h.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Player;
+    // Player: open the Menu access combo, first Esc closes it, second Esc closes the window.
+    h.editor
+        .open_player_window_at(crate::PlayerCategory::Menu, false);
     h.idle_frame();
-    let combo_pos = h
-        .find_text("Free")
-        .expect("Navigation combo in Course settings");
+    h.idle_frame();
+    let combo_pos = h.find_text("Free").expect("Menu access combo in Player");
     h.click_at(combo_pos);
     h.idle_frame();
     assert!(
@@ -187,14 +184,14 @@ fn t10_2_centralized_dialog_escape_and_popup_first() {
     h.press(Key::Escape, Modifiers::NONE);
     h.idle_frame();
     assert!(
-        h.editor.ui.show_course_settings_window,
-        "First Esc must close only the open combo, not Course settings"
+        h.editor.player_window.is_some(),
+        "First Esc must close only the open combo, not Player"
     );
     h.press(Key::Escape, Modifiers::NONE);
     h.idle_frame();
     assert!(
-        !h.editor.ui.show_course_settings_window,
-        "Second Esc must close Course settings"
+        h.editor.player_window.is_none(),
+        "Second Esc must close Player"
     );
 
     // Theme
@@ -310,12 +307,11 @@ fn t10_3_course_settings_resizable_combos_and_resources_growth() {
     }
 
     let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
-    h.editor.ui.show_course_settings_window = true;
-    h.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Player;
+    h.editor.open_player_window();
     h.idle_frame();
     h.idle_frame();
 
-    let rect_before = dialog_rect(&h, "Course settings").expect("Course settings rect");
+    let rect_before = dialog_rect_by_id(&h, Id::unique("player_window")).expect("Player rect");
     h.drag_by(
         rect_before.right_bottom() - Vec2::new(3.0, 3.0),
         Vec2::new(100.0, 0.0),
@@ -323,14 +319,27 @@ fn t10_3_course_settings_resizable_combos_and_resources_growth() {
         Modifiers::NONE,
     );
     h.idle_frame();
-    let rect_after = dialog_rect(&h, "Course settings").expect("Course settings rect after");
+    let rect_after = dialog_rect_by_id(&h, Id::unique("player_window")).expect("Player rect after");
     assert!(
         rect_after.width() > rect_before.width() + 20.0,
-        "Course settings must be resizable: before={rect_before:?}, after={rect_after:?}"
+        "Player must be resizable: before={rect_before:?}, after={rect_after:?}"
     );
 
     // Disabled Clear button next to Logo combo must explain why on hover.
-    let clear_pos = h.find_text("Clear").expect("Clear logo button");
+    let mut clear_pos = None;
+    for _ in 0..40 {
+        clear_pos = h
+            .find_texts_clipped("Clear")
+            .into_iter()
+            .find(|(pos, clip)| clip.shrink(8.0).contains(*pos))
+            .map(|(pos, _)| pos);
+        if clear_pos.is_some() {
+            break;
+        }
+        h.scroll_over(rect_after.left_center() + Vec2::new(300.0, 0.0), -80.0);
+        h.idle_frame();
+    }
+    let clear_pos = clear_pos.expect("Clear logo button");
     let clear_tip = h
         .probe_tooltip(clear_pos)
         .expect("Disabled Clear logo button must explain why on hover");

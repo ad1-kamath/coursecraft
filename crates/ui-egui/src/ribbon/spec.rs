@@ -370,6 +370,9 @@ pub enum UiAction {
     ThemeSystem,
     // Design, Transitions, Animations
     SlideSize,
+    /// The Setup group's corner button: File › Course Info.
+    CourseInfo,
+    /// The Theme colours window.
     Themes,
     /// Design › Slide designs: the panel of slide designs.
     SlideDesigns,
@@ -2280,10 +2283,7 @@ const DESIGN: &[Group] = &[
     Group {
         id: "design.setup",
         label: "Setup",
-        launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Properties,
-            Some(crate::panels::Section::CourseGeneral),
-        ))),
+        launcher: Some(Ui(UiAction::CourseInfo)),
         items: &[helped(
             item(
                 "design.slide_size",
@@ -2298,10 +2298,7 @@ const DESIGN: &[Group] = &[
     Group {
         id: "design.themes",
         label: "Themes",
-        launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Properties,
-            Some(crate::panels::Section::CourseTheme),
-        ))),
+        launcher: Some(Ui(UiAction::Themes)),
         items: &[helped(
             item(
                 "design.themes",
@@ -2331,10 +2328,7 @@ const DESIGN: &[Group] = &[
     Group {
         id: "design.options",
         label: "Theme Options",
-        launcher: Some(Ui(UiAction::PanelAt(
-            crate::dock::Panel::Properties,
-            Some(crate::panels::Section::CourseTheme),
-        ))),
+        launcher: Some(Ui(UiAction::Themes)),
         items: &[
             item(
                 "design.colors",

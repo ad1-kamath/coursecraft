@@ -2729,11 +2729,7 @@ fn render_open_window_menu_item(
             "course.find" => crate::find::open(editor),
             "course.import_outline" => editor.open_outline_dialog(),
             "edit.history" => editor.ui.show_history = true,
-            _ => crate::panels::open_at(
-                editor,
-                crate::dock::Panel::Properties,
-                Some(crate::panels::Section::CourseTheme),
-            ),
+            _ => crate::theme_dialog::open_theme_colours(editor),
         }
         ui.close();
     }
@@ -2812,13 +2808,13 @@ fn render_registry_menu_item(
 
     if cmd.id == "course.update" || cmd.id == "course.set_player" || cmd.id == "course.set_quiz" {
         if menu_button(ui, label, cmd.shortcut, true, None).clicked() {
-            editor.ui.course_settings.open_resources = false;
-            editor.ui.course_settings.tab = match cmd.id {
-                "course.set_player" => crate::course_settings::CourseSettingsTab::Player,
-                "course.set_quiz" => crate::course_settings::CourseSettingsTab::Quiz,
-                _ => crate::course_settings::CourseSettingsTab::General,
-            };
-            editor.ui.show_course_settings_window = true;
+            match cmd.id {
+                "course.set_player" => editor.open_player_window(),
+                "course.set_quiz" => {
+                    editor.open_course_info(crate::course_settings::CourseSettingsTab::Quiz)
+                }
+                _ => editor.open_course_info(crate::course_settings::CourseSettingsTab::General),
+            }
             ui.close();
         }
         return;
@@ -3081,12 +3077,8 @@ fn render_extra_category_items(
 
     if category == "Project" {
         ui.separator();
-        if ui.button("Theme…").clicked() {
-            crate::panels::open_at(
-                editor,
-                crate::dock::Panel::Properties,
-                Some(crate::panels::Section::CourseTheme),
-            );
+        if ui.button("Theme colours…").clicked() {
+            crate::theme_dialog::open_theme_colours(editor);
             ui.close();
         }
         if ui.button("AI settings…").clicked() {

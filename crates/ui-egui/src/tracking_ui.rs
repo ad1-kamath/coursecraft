@@ -1,6 +1,6 @@
-//! Shared LMS completion tracking controls for Course Settings, Publish, and Course Inspector.
+//! Shared LMS completion tracking controls of Course Info and Publish.
 
-use coursecraft_course::{Course, QuizTracking, SlidesViewedTracking};
+use coursecraft_course::{QuizTracking, SlidesViewedTracking};
 use coursecraft_render::{SIZE_SMALL, SPACE_SM, palette};
 use egui::RichText;
 
@@ -237,33 +237,5 @@ pub fn show_tracking_controls(
                 "quiz": next_tracking.quiz,
             }),
         );
-    }
-}
-
-/// Concise localized summary of the course's active LMS tracking options.
-#[must_use]
-pub fn tracking_summary(course: &Course) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    if let Some(sv) = course.tracking.slides_viewed {
-        match sv {
-            SlidesViewedTracking::All => {
-                parts.push(tl!("Slides viewed (all)").to_owned());
-            }
-            SlidesViewedTracking::AtLeast { count } => {
-                parts.push(craft_i18n::fmt(
-                    tl!("Slides viewed ({count})"),
-                    &[("count", &count.to_string())],
-                ));
-            }
-        }
-    }
-    if course.tracking.quiz.is_some() {
-        parts.push(tl!("Quiz result").to_owned());
-    }
-    if parts.is_empty() {
-        tl!("Triggers only").to_owned()
-    } else {
-        parts.push(tl!("Triggers").to_owned());
-        parts.join(", ")
     }
 }

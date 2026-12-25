@@ -878,17 +878,22 @@ fn m101_media_panel_and_ribbon_video_controls_edit_undo_and_guards() {
     );
     h.editor.ui.editing_state = None;
 
-    // Course settings › Text labels lists videoPlay and videoPosition.
+    // Player › Text labels lists videoPlay and videoPosition.
     // Assert both the grid key (>= 2 occurrences: search box + grid row) and the
     // English label so the search box text alone cannot satisfy the check.
-    h.editor.ui.show_course_settings_window = true;
-    h.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Labels;
+    h.editor
+        .open_player_window_at(crate::PlayerCategory::Labels, false);
     assert_text_label_listed(&mut h, "videoPlay", "Play video");
     assert_text_label_listed(&mut h, "videoPosition", "Video position");
 }
 
 fn assert_text_label_listed(h: &mut TestHarness, key: &str, english: &str) {
-    h.editor.ui.course_settings.label_search = key.into();
+    h.editor
+        .player_window
+        .as_mut()
+        .expect("Player window")
+        .settings
+        .label_search = key.into();
     frames(h, 2);
     assert!(
         h.find_texts(key).len() >= 2,

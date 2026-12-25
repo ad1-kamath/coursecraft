@@ -19,7 +19,7 @@ pub enum Family {
     /// tabs beside it (states, triggers, variables, question).
     Workspace,
     /// The selection's settings: the Properties panel (Object, Animations,
-    /// Slide, Course).
+    /// Slide).
     Inspectors,
     /// Panels for working aids: Grid and Guides, AI.
     Tools,
@@ -57,12 +57,8 @@ pub enum Section {
     AiChat,
     SlideBackground,
     SlidePlayer,
-    CourseGeneral,
-    CourseLabels,
-    CourseQuiz,
     // The Properties panel's sections (`docs/ui/panels.md`). Transition,
-    // SlideBackground, SlidePlayer, CourseGeneral, CourseLabels and CourseQuiz
-    // above are Properties sections too.
+    // SlideBackground and SlidePlayer above are Properties sections too.
     ObjectStyle,
     ObjectText,
     ObjectSize,
@@ -84,12 +80,6 @@ pub enum Section {
     SlideQuestion,
     SlideA11y,
     SlideNotes,
-    CourseTheme,
-    CoursePlayerFeatures,
-    CourseMenu,
-    CourseResources,
-    CourseGlossary,
-    CoursePlayerColours,
 }
 
 impl Section {
@@ -104,9 +94,6 @@ impl Section {
             Section::AiChat => "AI Chat",
             Section::SlideBackground => "Background",
             Section::SlidePlayer => "Player overrides",
-            Section::CourseGeneral => "General",
-            Section::CourseLabels => "Text labels",
-            Section::CourseQuiz => "Quiz & tracking",
             Section::ObjectStyle => "Style",
             Section::ObjectText => "Text",
             Section::ObjectSize => "Size and Position",
@@ -128,12 +115,6 @@ impl Section {
             Section::SlideQuestion => "Question",
             Section::SlideA11y => "Accessibility",
             Section::SlideNotes => "Notes",
-            Section::CourseTheme => "Theme",
-            Section::CoursePlayerFeatures => "Player features",
-            Section::CourseMenu => "Menu",
-            Section::CourseResources => "Resources",
-            Section::CourseGlossary => "Glossary",
-            Section::CoursePlayerColours => "Player colours and effects",
         }
     }
 
@@ -148,9 +129,6 @@ impl Section {
             Section::AiChat => "ai_chat",
             Section::SlideBackground => "slide_background",
             Section::SlidePlayer => "slide_player",
-            Section::CourseGeneral => "course_general",
-            Section::CourseLabels => "course_labels",
-            Section::CourseQuiz => "course_quiz",
             Section::ObjectStyle => "object_style",
             Section::ObjectText => "object_text",
             Section::ObjectSize => "object_size",
@@ -172,12 +150,6 @@ impl Section {
             Section::SlideQuestion => "slide_question",
             Section::SlideA11y => "slide_a11y",
             Section::SlideNotes => "slide_notes",
-            Section::CourseTheme => "course_theme",
-            Section::CoursePlayerFeatures => "course_player_features",
-            Section::CourseMenu => "course_menu",
-            Section::CourseResources => "course_resources",
-            Section::CourseGlossary => "course_glossary",
-            Section::CoursePlayerColours => "course_player_colours",
         }
     }
 
@@ -210,15 +182,6 @@ impl Section {
             | Section::SlideQuestion
             | Section::SlideA11y
             | Section::SlideNotes => Some(PropertiesTab::Slide),
-            Section::CourseGeneral
-            | Section::CourseTheme
-            | Section::CoursePlayerFeatures
-            | Section::CourseMenu
-            | Section::CourseResources
-            | Section::CourseGlossary
-            | Section::CoursePlayerColours
-            | Section::CourseLabels
-            | Section::CourseQuiz => Some(PropertiesTab::Course),
             Section::Grid | Section::Guides | Section::Rulers | Section::AiChat => None,
         }
     }
@@ -253,24 +216,14 @@ impl Section {
             Section::ObjectKind | Section::ObjectAdvanced => {
                 "Select an object to change its settings"
             }
-            Section::Grid
-            | Section::Guides
-            | Section::Rulers
-            | Section::AiChat
-            | Section::CourseGeneral
-            | Section::CourseLabels
-            | Section::CourseQuiz
-            | Section::CourseTheme
-            | Section::CoursePlayerFeatures
-            | Section::CourseMenu
-            | Section::CourseResources
-            | Section::CourseGlossary
-            | Section::CoursePlayerColours => "This section is not available here yet",
+            Section::Grid | Section::Guides | Section::Rulers | Section::AiChat => {
+                "This section is not available here yet"
+            }
         }
     }
 
     /// The Properties panel's own sections, tab by tab, top to bottom.
-    pub const PROPERTIES: [Section; 33] = [
+    pub const PROPERTIES: [Section; 24] = [
         Section::ObjectStyle,
         Section::ObjectText,
         Section::ObjectSize,
@@ -295,15 +248,6 @@ impl Section {
         Section::SlideQuestion,
         Section::SlideNotes,
         Section::SlideA11y,
-        Section::CourseGeneral,
-        Section::CourseTheme,
-        Section::CoursePlayerFeatures,
-        Section::CourseMenu,
-        Section::CourseResources,
-        Section::CourseGlossary,
-        Section::CoursePlayerColours,
-        Section::CourseLabels,
-        Section::CourseQuiz,
     ];
 
     /// The panel the section belongs to.
@@ -335,16 +279,7 @@ impl Section {
             | Section::SlideDraw
             | Section::SlideQuestion
             | Section::SlideA11y
-            | Section::SlideNotes
-            | Section::CourseGeneral
-            | Section::CourseTheme
-            | Section::CoursePlayerFeatures
-            | Section::CourseMenu
-            | Section::CourseResources
-            | Section::CourseGlossary
-            | Section::CoursePlayerColours
-            | Section::CourseLabels
-            | Section::CourseQuiz => Panel::Properties,
+            | Section::SlideNotes => Panel::Properties,
         }
     }
 }
@@ -477,10 +412,6 @@ fn has_floating_body(panel: Panel) -> bool {
 
 /// Close `panel` (View › Panels, a floating window's ×).
 pub fn close(editor: &mut Editor, panel: Panel) {
-    if panel == Panel::Properties {
-        // A theme Reset asked from Properties › Course does not outlive the panel.
-        editor.ui.theme_dialog.confirm_reset = false;
-    }
     if editor.ui.dock.enabled {
         crate::dock::set_open(editor, panel, false);
     } else {

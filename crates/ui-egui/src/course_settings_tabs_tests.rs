@@ -1,23 +1,20 @@
-//! The tabbed Course settings dialog: tabs, player layout cards, course image,
-//! logo Add button and output quality (presets, codec knobs, estimate).
+//! File › Course Info: its two tabs, the cover image and output quality (presets,
+//! codec knobs, estimate).
 
 use crate::course_settings::CourseSettingsTab;
 use crate::test_harness::TestHarness;
 use crate::{EditorRequest, PlayerImage};
 use coursecraft_codecs::{OutputQuality, Preset};
-use coursecraft_course::{Course, PlayerLayout, PublishSettings};
+use coursecraft_course::{Course, PublishSettings};
 
 fn hello() -> Course {
     Course::from_json(include_str!("../../../examples/hello-course/course.json"))
         .expect("hello course")
 }
 
-fn open(tab: Option<CourseSettingsTab>) -> TestHarness {
+fn open() -> TestHarness {
     let mut h = TestHarness::new_with_size(hello(), (1280.0, 900.0));
     h.editor.ui.show_course_settings_window = true;
-    if let Some(tab) = tab {
-        h.editor.ui.course_settings.tab = tab;
-    }
     h.idle_frame();
     h.idle_frame();
     h
@@ -25,88 +22,36 @@ fn open(tab: Option<CourseSettingsTab>) -> TestHarness {
 
 #[test]
 fn the_dialog_opens_on_general_and_lists_every_tab() {
-    let mut h = open(None);
-    for label in [
-        "General",
-        "Player layout",
-        "Player settings",
-        "Quiz settings",
-        "Tracking",
-        "Resources",
-    ] {
+    let mut h = open();
+    for label in ["Course Info", "General", "Quiz and tracking"] {
         assert!(h.find_text(label).is_some(), "tab {label:?} is missing");
     }
     assert!(h.find_text("Course title").is_some());
-    assert!(h.find_text("Course image").is_some());
+    assert!(h.find_text("1280 × 720 px (16:9)").is_some());
+    assert!(h.find_text("Cover image").is_some());
     assert!(h.find_text("Background audio").is_some());
     assert!(h.find_text("Output quality").is_some());
-    assert!(
-        h.find_text("Show seekbar").is_none(),
-        "player options sit on their own tab"
-    );
 
-    let tab = h.find_text("Player settings").expect("tab");
+    let tab = h.find_text("Quiz and tracking").expect("tab");
     h.click_at(tab);
     h.idle_frame();
-    assert_eq!(h.editor.ui.course_settings.tab, CourseSettingsTab::Player);
-    assert!(h.find_text("Show seekbar").is_some());
+    assert_eq!(h.editor.ui.course_settings.tab, CourseSettingsTab::Quiz);
+    assert!(h.find_text("Slides viewed").is_some());
+    assert!(
+        h.find_text("Enable quiz grading and passing percentage")
+            .is_some()
+    );
     assert!(h.find_text("Course title").is_none());
 }
 
 #[test]
-fn clicking_a_layout_card_sets_the_player_layout() {
-    let mut h = open(Some(CourseSettingsTab::Layout));
-    assert!(h.find_text("Classic").is_some());
-    let card = h.find_text("Fixed side menu").expect("sidebar card");
-    h.click_at(card);
-    h.idle_frame();
-    assert_eq!(h.editor.session.course.player.layout, PlayerLayout::Sidebar);
-
-    let card = h.find_text("Classic").expect("classic card");
-    h.click_at(card);
-    h.idle_frame();
-    assert_eq!(h.editor.session.course.player.layout, PlayerLayout::Classic);
-    h.editor.session.undo().expect("undo");
-    h.idle_frame();
-    assert_eq!(h.editor.session.course.player.layout, PlayerLayout::Sidebar);
-}
-
-#[test]
-fn the_sidebar_card_warns_when_the_menu_is_off() {
-    let mut course = hello();
-    course.player.layout = PlayerLayout::Sidebar;
-    course.player.show_menu = false;
-    let mut h = TestHarness::new_with_size(course, (1280.0, 900.0));
-    h.editor.ui.show_course_settings_window = true;
-    h.editor.ui.course_settings.tab = CourseSettingsTab::Layout;
-    h.idle_frame();
-    h.idle_frame();
-    assert!(
-        h.find_text(
-            "The menu column needs the player bar and the slide menu: turn them on in Player settings."
-        )
-        .is_some()
-    );
-}
-
-#[test]
-fn add_buttons_ask_the_shell_for_a_logo_or_a_course_image() {
-    let mut h = open(None);
+fn the_add_button_asks_the_shell_for_a_cover_image() {
+    let mut h = open();
     let add = h.find_text("Add…").expect("course image Add button");
     let requests = h.click_at_requests(add);
     assert!(
         requests.contains(&EditorRequest::PickPlayerImage {
             target: PlayerImage::Cover
-        }),
-        "{requests:?}"
-    );
-
-    let mut h = open(Some(CourseSettingsTab::Player));
-    let add = h.find_text("Add…").expect("logo Add button");
-    let requests = h.click_at_requests(add);
-    assert!(
-        requests.contains(&EditorRequest::PickPlayerImage {
-            target: PlayerImage::Logo
         }),
         "{requests:?}"
     );
@@ -135,7 +80,7 @@ fn open_with(publish: PublishSettings) -> TestHarness {
 
 #[test]
 fn output_quality_preset_dispatches_command() {
-    let mut h = open(None);
+    let mut h = open();
     // The topmost "Original" is the preset combo.
     let preset = *h.find_texts("Original").first().expect("preset combo");
     h.click_at(preset);
@@ -170,7 +115,7 @@ fn editing_a_knob_switches_to_custom() {
 
 #[test]
 fn original_codec_hides_knobs() {
-    let mut h = open(None);
+    let mut h = open();
     assert_eq!(h.find_texts("Original files").len(), 3);
     for knob in [
         "Quality",
@@ -201,7 +146,7 @@ fn original_codec_hides_knobs() {
 
 #[test]
 fn estimate_is_cached_not_recomputed_every_frame() {
-    let mut h = open(None);
+    let mut h = open();
     let first = h.editor.ui.course_settings.estimate.computed;
     assert!(first >= 1);
     for _ in 0..5 {

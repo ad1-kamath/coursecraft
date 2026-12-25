@@ -228,40 +228,6 @@ fn rel0190_f4_reset_theme_confirm_blocks_delete_shortcut() {
     assert_eq!(after, before, "Delete behind Reset theme must not delete");
 }
 
-/// C15: typing in Search labels (Common) must reveal the label grid (More).
-#[test]
-fn rel0190_f4_labels_search_reveals_grid() {
-    let mut h = hello_harness();
-    h.editor.ui.properties_tab = PropertiesTab::Course;
-    h.editor
-        .ui
-        .panels
-        .sections
-        .set_more_open(Section::CourseLabels, false);
-    // Bring the section into the panel's scroll viewport first.
-    h.editor.ui.panels.focus = Some(Section::CourseLabels);
-    h.editor.ui.panels.focus_tries = 0;
-    for _ in 0..10 {
-        h.idle_frame();
-    }
-    h.editor.ui.course_settings.label_search = "Next".to_owned();
-    for _ in 0..6 {
-        h.idle_frame();
-    }
-    assert!(
-        h.editor
-            .ui
-            .panels
-            .sections
-            .is_more_open(Section::CourseLabels),
-        "a non-empty label search opens the grid's More rows"
-    );
-    assert!(
-        h.find_text("Course text").is_some(),
-        "the label grid header is drawn for the search"
-    );
-}
-
 /// C16: stale Advanced, animation sections for multi/master, state extras.
 #[test]
 fn rel0190_f4_section_applies_matches_what_is_drawn() {
@@ -352,31 +318,15 @@ fn rel0190_f4_section_applies_false_for_parent_sections_of_selected_extra() {
     );
 }
 
-/// C17: only the Course settings dialog may consume the scroll-to-quality flag;
-/// the Properties panel drawing the same section first must leave it in place.
+/// C17: Publish's Quality link opens Course Info scrolled to Output quality, once.
 #[test]
-fn rel0190_f4_output_scroll_not_consumed_by_properties_panel() {
+fn rel0190_f4_course_info_consumes_the_output_quality_scroll() {
     let mut h = hello_harness();
-    h.editor.ui.properties_tab = PropertiesTab::Course;
-    h.editor
-        .ui
-        .panels
-        .sections
-        .set_more_open(Section::CourseGeneral, true);
-    h.editor.ui.course_settings.scroll_to_output = true;
-    h.idle_frame();
-    h.idle_frame();
-    assert!(
-        h.editor.ui.course_settings.scroll_to_output,
-        "Properties drew Output quality but must not consume the dialog's scroll request"
-    );
     h.editor.open_output_quality();
+    assert!(h.editor.ui.course_settings.scroll_to_output);
     h.idle_frame();
     h.idle_frame();
-    assert!(
-        !h.editor.ui.course_settings.scroll_to_output,
-        "the Course settings dialog consumes the scroll request"
-    );
+    assert!(!h.editor.ui.course_settings.scroll_to_output);
 }
 
 /// C2 follow-up: a panel opened with no anchor must actually be drawn with a

@@ -722,12 +722,12 @@ pub fn show_publish_dialog(
                                     ui.separator();
                                     ui.add_space(SPACE_SM);
                                     ui.label(
-                                        RichText::new(tl!("Tracking"))
+                                        RichText::new(tl!("Tracking and reporting"))
                                             .size(SIZE_BODY)
                                             .strong()
                                             .color(p.text),
                                     );
-                                    crate::tracking_ui::show_tracking_controls(
+                                    crate::course_settings::show_quiz_and_tracking(
                                         editor,
                                         ui,
                                         !busy,
@@ -1084,10 +1084,12 @@ fn show_properties_card(editor: &mut Editor, ui: &mut egui::Ui, busy: bool) {
                             .on_disabled_hover_text(tl!("Wait for publishing to finish"))
                             .clicked()
                         {
-                            // The player settings live in Properties: close the
-                            // dialog so the panel shows.
+                            // The Player window brings this one back when it closes.
                             editor.ui.publish.open = false;
-                            editor.open_player_features();
+                            editor.open_player_window_at(
+                                crate::player_window::PlayerCategory::Features,
+                                true,
+                            );
                         }
                         ui.add_space(SPACE_MD);
                         ui.label(small(tl!("Quality")).color(p.text_secondary));
@@ -1310,7 +1312,7 @@ fn show_idle_footer(
 ) {
     let destination = editor.ui.publish.destination;
     let desktop = editor.file_ops_available && !cfg!(target_arch = "wasm32");
-    ui.horizontal(|ui| {
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
         match destination {
             PublishDestination::Lms | PublishDestination::Web | PublishDestination::Review => {
                 let title_too_long = publish_title_is_too_long(editor);
@@ -1543,21 +1545,29 @@ fn lms_status_hint(status: LmsStatus) -> Option<String> {
 
 fn show_lms_standards(editor: &mut Editor, ui: &mut egui::Ui, busy: bool) {
     let p = palette(ui.ctx());
-    for standard in PublishStandard::LMS {
-        let selected = editor.ui.publish.standard == standard;
-        if ui
-            .add_enabled(!busy, egui::RadioButton::new(selected, standard.label()))
-            .on_disabled_hover_text("Wait for publishing to finish")
-            .clicked()
-            && editor.ui.publish.standard != standard
-        {
-            editor.ui.publish.standard = standard;
-            editor.ui.publish.lms_standard = standard;
-            clear_autopilot_results(editor);
-        }
-        ui.label(small(standard.help()).color(p.text_secondary));
-        ui.add_space(2.0);
+    let mut standard = editor.ui.publish.standard;
+    ui.add_enabled_ui(!busy, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(tl!("LMS standard"));
+            crate::widgets::styled_combo(ui, "publish_lms_standard", 260.0)
+                .selected_text(standard.label())
+                .show_ui(ui, |ui| {
+                    for choice in PublishStandard::LMS {
+                        ui.selectable_value(&mut standard, choice, choice.label())
+                            .on_hover_text(choice.help());
+                    }
+                })
+                .response
+                .on_disabled_hover_text(tl!("Wait for publishing to finish"));
+        });
+    });
+    if standard != editor.ui.publish.standard {
+        editor.ui.publish.standard = standard;
+        editor.ui.publish.lms_standard = standard;
+        clear_autopilot_results(editor);
     }
+    ui.label(small(standard.help()).color(p.text_secondary));
+    ui.add_space(SPACE_SM);
     if editor.ui.publish.standard == PublishStandard::Scorm12 {
         let current = editor
             .session
@@ -1999,7 +2009,10 @@ fn show_success_buttons(
     requests: &mut Vec<EditorRequest>,
     close_after: &mut bool,
 ) {
-    ui.horizontal(|ui| {
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+        if publish_button(ui, "Done").clicked() {
+            *close_after = true;
+        }
         if !cfg!(target_arch = "wasm32") {
             let open_label = match editor.ui.publish.standard {
                 PublishStandard::Review | PublishStandard::Web => "Open in browser",
@@ -2017,9 +2030,6 @@ fn show_success_buttons(
             if ui.button("Show in folder").clicked() {
                 requests.push(EditorRequest::ShowPublished);
             }
-        }
-        if publish_button(ui, "Done").clicked() {
-            *close_after = true;
         }
     });
 }

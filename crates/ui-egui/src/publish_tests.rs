@@ -233,10 +233,7 @@ fn m43_s4_publish_dialog_hides_external_lrs_for_cmi5_and_xapi() {
         "SCORM 1.2 must show External LRS option"
     );
 
-    let scorm2004 = harness
-        .find_text("SCORM 2004 (4th edition)")
-        .expect("SCORM 2004 radio");
-    harness.click_at(scorm2004);
+    harness.pick_combo("SCORM 1.2", "SCORM 2004 (4th edition)");
     harness.idle_frame();
     assert!(
         harness
@@ -264,8 +261,11 @@ fn m43_s4_publish_dialog_hides_external_lrs_for_cmi5_and_xapi() {
         "xAPI (Tin Can)",
         "LTI 1.3 (for the CourseCraft LTI server)",
     ] {
-        let radio = harness.find_text(label).expect("standard radio");
-        harness.click_at(radio);
+        let combo = harness.find_text("LMS standard").expect("LMS standard row");
+        harness.click_at(combo + egui::vec2(130.0, 0.0));
+        harness.idle_frame();
+        let choice = harness.find_text_last(label).expect("standard in the list");
+        harness.click_at(choice);
         harness.idle_frame();
         assert!(
             harness
@@ -512,30 +512,25 @@ fn m90_t5_publish_dialog_property_links_open_player_quality_and_set_scope() {
     harness.editor.open_publish_dialog();
     harness.idle_frame();
 
-    // Player link closes the dialog and opens Properties › Course › Player features
+    // The Player link puts the Player window in this one's place until it closes.
     let player_link = harness
         .find_text_last("Classic · Dark")
         .expect("Player summary link");
     harness.click_at(player_link);
     harness.idle_frame();
     assert!(!harness.editor.ui.publish.open);
-    assert!(crate::dock::is_open(
-        &harness.editor,
-        crate::dock::Panel::Properties
-    ));
-    assert_eq!(
-        harness.editor.ui.properties_tab,
-        crate::PropertiesTab::Course
-    );
+    assert!(harness.editor.player_window.is_some());
+    harness.idle_frame();
+    let ok = harness
+        .find_text_last("OK")
+        .expect("OK in the Player window");
+    harness.click_at(ok);
+    harness.idle_frame();
+    assert!(harness.editor.player_window.is_none());
     assert!(
-        harness
-            .editor
-            .ui
-            .panels
-            .sections
-            .is_more_open(crate::panels::Section::CoursePlayerFeatures)
+        harness.editor.ui.publish.open,
+        "closing the Player window returns to Publish"
     );
-    harness.editor.open_publish_dialog();
     harness.idle_frame();
 
     // Quality link opens Course Settings > General

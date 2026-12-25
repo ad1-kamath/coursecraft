@@ -3,7 +3,7 @@
 //! Provides the 52 px toolbar panel below the menu row:
 //! - Left: Add Slide (with caret dropdown for New slide/scene/layer) and Preview;
 //! - Centre: Text, Shape (dropdown), Image, Media (dropdown), Button, Question, Trigger;
-//! - Right: Undo, Redo, thin separator, and Properties tab toggles (Object, Animations, Slide, Course).
+//! - Right: Undo, Redo, thin separator, and Properties tab toggles (Object, Animations, Slide).
 //!
 //! Shares actions with the menu bar and navigator.
 
@@ -696,27 +696,13 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
     );
     format_painter_clicked(editor, &painter_resp);
 
-    // 2. Right group: Undo, Redo, separator, and Properties tab toggles (Object, Animations, Slide, Course)
+    // 2. Right group: Undo, Redo, separator, and Properties tab toggles (Object, Animations, Slide)
     let mut right_ui = ui.new_child(
         UiBuilder::new()
             .max_rect(right_rect)
             .layout(Layout::right_to_left(Align::Center)),
     );
     right_ui.spacing_mut().item_spacing.x = 6.0;
-
-    // Course tab toggle
-    let course_active = editor.ui.properties_tab == PropertiesTab::Course;
-    if widgets::toolbar_toggle(
-        &mut right_ui,
-        Icon::GraduationCap,
-        "Course",
-        course_active,
-        "Course properties",
-    )
-    .clicked()
-    {
-        crate::dock::request_properties_tab(editor, PropertiesTab::Course);
-    }
 
     // Slide tab toggle
     let slide_active = editor.ui.properties_tab == PropertiesTab::Slide;

@@ -16,7 +16,6 @@ use egui::{Button, FontId, Id, Key, Modifiers, RichText, ScrollArea, TextEdit};
 use serde_json::{Value as Json, json};
 
 use crate::Editor;
-use crate::properties::PropertiesTab;
 use crate::status::navigate_to_audit_finding;
 
 /// Longest search or replacement the engine accepts (the engine's text limit).
@@ -461,10 +460,11 @@ pub(crate) fn go_to(editor: &mut Editor, hit: &Hit) {
             );
         }
     } else if hit.field.starts_with("glossary/") {
-        editor.ui.show_course_settings_window = true;
-        editor.ui.course_settings.open_resources = true;
+        editor.open_player_window_at(crate::player_window::PlayerCategory::Glossary, false);
+    } else if hit.field.starts_with("resource/") {
+        editor.open_player_window_at(crate::player_window::PlayerCategory::Resources, false);
     } else {
-        crate::dock::request_properties_tab(editor, PropertiesTab::Course);
+        editor.open_course_info(crate::course_settings::CourseSettingsTab::General);
     }
 
     if hit.field.starts_with("question/") {

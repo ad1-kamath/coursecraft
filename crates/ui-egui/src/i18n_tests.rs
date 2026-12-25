@@ -112,21 +112,19 @@ fn tr_16_tracking_ui_draws_every_string_through_tl() {
     );
     h.editor.set_language("pseudo");
 
-    // 1. Course Settings + Properties › Course (Quiz & tracking shows the summary)
-    h.editor.ui.properties_tab = crate::PropertiesTab::Course;
-    h.collapse_sections_except(&[crate::panels::Section::CourseQuiz]);
-    h.editor.ui.show_course_settings_window = true;
-    h.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Tracking;
+    // 1. Course Info › Quiz and tracking
+    h.editor
+        .open_course_info(crate::course_settings::CourseSettingsTab::Quiz);
     for _ in 0..3 {
         h.idle_frame();
     }
-    if let Some(pos) = h.find_text_last("⟦Tracking⟧") {
+    if let Some(pos) = h.find_text_last("⟦Slides viewed⟧") {
         h.scroll_over(pos, -250.0);
         h.idle_frame();
     }
 
     for text in [
-        "Tracking",
+        "Quiz and tracking",
         "Report completion to the LMS when any selected option is met.",
         "Slides viewed",
         "All slides (1)",
@@ -142,23 +140,13 @@ fn tr_16_tracking_ui_draws_every_string_through_tl() {
     ] {
         assert!(
             h.find_text(&format!("⟦{text}⟧")).is_some(),
-            "{text:?} is not drawn through tl! in Course Settings / Inspector"
+            "{text:?} is not drawn through tl! in Course Info"
         );
         assert!(
             h.find_text(text).is_none(),
-            "{text:?} is drawn without tl! in Course Settings / Inspector"
+            "{text:?} is drawn without tl! in Course Info"
         );
     }
-    assert!(
-        h.find_text("⟦Slides viewed (3)⟧, ⟦Quiz result⟧, ⟦Triggers⟧")
-            .is_some(),
-        "tracking_summary is not drawn through tl! in Course Inspector"
-    );
-    assert!(
-        h.find_text("Slides viewed (3), Quiz result, Triggers")
-            .is_none(),
-        "tracking_summary is drawn without tl! in Course Inspector"
-    );
 
     // 2. Publish dialog (LMS standard)
     h.editor.ui.show_course_settings_window = false;
@@ -168,7 +156,7 @@ fn tr_16_tracking_ui_draws_every_string_through_tl() {
     }
 
     for text in [
-        "Tracking",
+        "Tracking and reporting",
         "Slides viewed",
         "Quiz result",
         "Completion triggers are always active",
@@ -213,7 +201,7 @@ fn tr_16_tracking_ui_draws_every_string_through_tl() {
     for _ in 0..3 {
         h.idle_frame();
     }
-    if let Some(pos) = h.find_text_last("⟦Tracking⟧") {
+    if let Some(pos) = h.find_text_last("⟦Slides viewed⟧") {
         h.scroll_over(pos, -250.0);
         h.idle_frame();
     }
@@ -228,23 +216,4 @@ fn tr_16_tracking_ui_draws_every_string_through_tl() {
         );
         assert!(h.find_text(text).is_none(), "{text:?} is drawn without tl!");
     }
-    assert!(
-        h.find_text("⟦Slides viewed (all)⟧, ⟦Quiz result⟧, ⟦Triggers⟧")
-            .is_some(),
-        "all-slides summary is not drawn through tl!"
-    );
-
-    h.editor.run(
-        "course.set_tracking",
-        serde_json::json!({ "slides_viewed": null, "quiz": null }),
-    );
-    h.idle_frame();
-    assert!(
-        h.find_text("⟦Triggers only⟧").is_some(),
-        "Triggers only summary is not drawn through tl!"
-    );
-    assert!(
-        h.find_text("Triggers only").is_none(),
-        "Triggers only summary is drawn without tl!"
-    );
 }

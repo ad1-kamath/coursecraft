@@ -760,6 +760,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         }
         UiAction::SlideSize
         | UiAction::Themes
+        | UiAction::CourseInfo
         | UiAction::ThemeFonts
         | UiAction::SlideInspector
         | UiAction::AnimateInspector
@@ -961,7 +962,7 @@ fn run_ui(
         }
         // Its menu opens on click.
         UiAction::Arrange | UiAction::MorePanels => {}
-        UiAction::Player => editor.open_player_features(),
+        UiAction::Player => editor.open_player_window(),
         UiAction::Preview => crate::toolbar::preview_slide(editor, requests),
         UiAction::Publish => editor.open_publish_dialog(),
         UiAction::SlideLayer => crate::toolbar::add_new_layer(editor),
@@ -1122,11 +1123,10 @@ fn run_ui(
         UiAction::ThemeDark => set_theme(editor, ThemePref::Dark, requests),
         UiAction::ThemeSystem => set_theme(editor, ThemePref::System, requests),
         UiAction::SlideSize => editor.open_slide_size_dialog(),
-        UiAction::Themes => crate::panels::open_at(
-            editor,
-            crate::dock::Panel::Properties,
-            Some(crate::panels::Section::CourseTheme),
-        ),
+        UiAction::Themes => crate::theme_dialog::open_theme_colours(editor),
+        UiAction::CourseInfo => {
+            editor.open_course_info(crate::course_settings::CourseSettingsTab::General)
+        }
         UiAction::ThemeFonts => crate::theme_dialog::open_theme_fonts_dialog(editor),
         UiAction::SlideInspector => {
             crate::dock::request_properties_tab(editor, PropertiesTab::Slide)
