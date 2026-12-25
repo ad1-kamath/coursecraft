@@ -152,7 +152,19 @@ components:
     rounded: "{rounded.lg}"
   dialog:
     backgroundColor: "{colors.raised}"
-    rounded: "{rounded.xl}"
+    rounded: "{rounded.sm}"
+    padding: "20px"
+  dialog-title-bar:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.text}"
+    height: "38px"
+  dialog-category:
+    textColor: "{colors.text}"
+    height: "32px"
+    width: "188px"
+  dialog-category-selected:
+    backgroundColor: "{colors.accent-subtle}"
+    textColor: "{colors.text}"
   player-strip:
     backgroundColor: "{colors.player-strip}"
     textColor: "#FFFFFF"
@@ -223,8 +235,8 @@ One cool teal accent on layered charcoal (dark) or soft grey (light) surfaces; s
 
 ### Hierarchy
 - **Display** (semibold, 28 pt): the welcome screen wordmark.
-- **Heading** (semibold, 20 pt): dialog titles, empty-state titles, "Course complete".
-- **Title** (semibold, 15 pt): panel titles such as the inspector header (Format, Animate, Slide, Course).
+- **Heading** (semibold, 20 pt): empty-state titles, "Course complete".
+- **Title** (semibold, 15 pt): dialog titles, at the left of the title bar, and panel titles such as the inspector header (Format, Animate, Slide, Course).
 - **Body** (regular, 13 pt; medium on buttons): default UI text, buttons, fields.
 - **Body strong** (semibold, 13 pt): emphasised labels, the player strip's slide title.
 - **Caption** (semibold, 11 pt, secondary): section headers inside panels, in sentence case (never uppercase).
@@ -286,7 +298,8 @@ do not add structure to something that is already simple.
 
 | Where | Space |
 |---|---|
-| Label to its field, icon to its text | 8 |
+| Icon to its text, a checkbox to its text | 8 |
+| Label column to the fields of a dialog | 12 (with 8 the longest label reads as part of its field) |
 | Between rows of a form | 8 |
 | Field to its help text | 4 |
 | Heading to its first row | 8 |
@@ -296,7 +309,7 @@ do not add structure to something that is already simple.
 | Side categories | 180–200 wide, rows 32 high |
 
 - Wide before tall. A dialog that scrolls while half the screen is empty at its sides is wrong.
-  Widths: small 420, medium 600, large 820; the Player window is larger.
+  Widths: small 420, medium 600, large 820, wide 1040 (side categories and a preview together); the Player window is larger.
 - Text is never cut without a tooltip, and never touches an edge or another control.
 - Dialogs and floating panels have 4 px corners. They are work surfaces, not cards.
 
@@ -322,7 +335,7 @@ The system is mostly flat with tonal layering: app ground, then canvas, panel, r
 
 ## Shapes
 
-Radii form a four-step scale: 4 (checkboxes, swatches, keycap chips), 6 (buttons, inputs, thumbnails, timeline bars), 8 (popovers, menus, toolbar buttons, cards) and 12 (dialogs, the welcome card, the player strip, the player card). Pills, such as layer pills, use half their height. Selection is a 2 px accent ring drawn outside the shape. Focus is a 2 px `accent_text` ring drawn 1 px outside the control, and only for keyboard focus (a click never shows it). Every clickable control shows the hand pointer when enabled; tooltips appear after 0.35 s.
+Radii form a four-step scale: 4 (checkboxes, swatches, keycap chips, dialogs and floating panels), 6 (buttons, inputs, thumbnails, timeline bars), 8 (popovers, menus, toolbar buttons, cards) and 12 (the welcome card, the player strip, the player card). Pills, such as layer pills, use half their height. Selection is a 2 px accent ring drawn outside the shape. Focus is a 2 px `accent_text` ring drawn 1 px outside the control, and only for keyboard focus (a click never shows it). Every clickable control shows the hand pointer when enabled; tooltips appear after 0.35 s.
 
 Course shapes are one fill with no outline, drawn from their own contours. Detail is measured from the frame's smaller side, so arrowheads and corner cuts keep their proportions when a shape is stretched. The Shape gallery is 340 px wide and at most 420 px tall: a search field, then each category's small header and a wrapped grid of 32 px icon buttons. Icons are `text_secondary` at rest, use the hover fill or selection wash behind them, and show the shape's label as a tooltip. The toolbar and Inspector open the same gallery; the Insert menu opens it as a small floating window so its search field can take typing.
 

@@ -5,6 +5,10 @@
 /// the save is done. The backdrop takes all pointer input.
 pub fn show_saving_modal(ctx: &egui::Context, mode: coursecraft_render::ThemeMode) {
     egui::Modal::new(egui::Id::unique("saving_modal"))
+        .frame(
+            egui::Frame::window(&ctx.global_style())
+                .inner_margin(coursecraft_render::SPACE_20 as i8),
+        )
         .backdrop_color(crate::modal_backdrop_color(mode))
         .show(ctx, |ui| {
             ui.set_max_width(360.0);
