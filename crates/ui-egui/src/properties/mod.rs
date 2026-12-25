@@ -5765,11 +5765,7 @@ fn show_object_properties(
             .map(|object| {
                 (
                     object.id.clone(),
-                    if object.name.trim().is_empty() {
-                        object.id.clone()
-                    } else {
-                        object.name.clone()
-                    },
+                    crate::triggers::object_name(slide, &object.id),
                 )
             })
             .collect()

@@ -406,6 +406,53 @@ pub(crate) fn layer_label(slide: &Slide, id: Option<&str>) -> String {
     }
 }
 
+/// The panel on a slide without a question: a button for a new one, and the way to grade what is
+/// on the slide already. The words say where the question goes ([`crate::toolbar::insert_question`]
+/// puts it on this slide only while the slide is empty).
+fn show_no_question(editor: &mut crate::Editor, ui: &mut Ui) {
+    let p = coursecraft_render::palette(ui.ctx());
+    let course = &editor.session.course;
+    let slide = editor.selection.slide.as_str();
+    let empty = course
+        .play_slide(slide)
+        .or_else(|| course.bank_slide(slide))
+        .is_some_and(crate::toolbar::slide_is_untouched);
+    let button = if empty {
+        crate::tl!("Add a question")
+    } else {
+        crate::tl!("Add a question slide")
+    };
+    ui.vertical_centered(|ui| {
+        ui.add_space(20.0);
+        ui.label(
+            RichText::new(crate::tl!("This slide has no question."))
+                .color(p.text_secondary)
+                .size(coursecraft_render::SIZE_BODY),
+        );
+        ui.add_space(12.0);
+        if crate::primary_button(ui, button).clicked() {
+            crate::toolbar::insert_question(editor, QuestionKind::MultipleChoice);
+        }
+        if !empty && crate::convert_question::available(editor).is_ok() {
+            ui.add_space(24.0);
+            ui.label(
+                RichText::new(crate::tl!(
+                    "Or turn what is already on this slide into a question."
+                ))
+                .color(p.text_secondary)
+                .size(coursecraft_render::SIZE_BODY),
+            );
+            ui.add_space(8.0);
+            if ui
+                .button(crate::tl!("Convert to Custom Question…"))
+                .clicked()
+            {
+                crate::convert_question::open_dialog(editor);
+            }
+        }
+    });
+}
+
 /// Names of visible base-layer text objects that overlap the question prompt.
 ///
 /// Uses the renderer's prompt rect so the warning and the painted prompt agree.
@@ -436,13 +483,9 @@ pub(crate) fn prompt_overlap_names(
         .filter(|object| object.initial_state != "hidden")
         .filter_map(|object| {
             let frame = coursecraft_render::compose::validate_frame(&object.frame)?;
-            frame.intersects(prompt).then(|| {
-                if object.name.is_empty() {
-                    object.id.clone()
-                } else {
-                    object.name.clone()
-                }
-            })
+            frame
+                .intersects(prompt)
+                .then(|| crate::triggers::object_name(slide, &object.id))
         })
         .collect()
 }
@@ -716,20 +759,7 @@ pub fn show_question_tab(
     let p = coursecraft_render::palette(ui.ctx());
     let has_question = slide_clone.question.is_some();
     if !has_question {
-        ui.vertical_centered(|ui| {
-            ui.add_space(20.0);
-            ui.label(
-                RichText::new(crate::tl!(
-                    "This slide has no question. Insert one from the toolbar."
-                ))
-                .color(p.text_secondary)
-                .size(coursecraft_render::SIZE_BODY),
-            );
-            ui.add_space(12.0);
-            if crate::primary_button(ui, "Question").clicked() {
-                crate::toolbar::insert_question(editor, QuestionKind::MultipleChoice);
-            }
-        });
+        show_no_question(editor, ui);
         return;
     }
 
@@ -1480,14 +1510,7 @@ pub(crate) fn choice_object_candidates(slide: &Slide, choice: &str) -> Vec<(Stri
                     .iter()
                     .any(|c| c.id != choice && c.object.as_deref() == Some(o.id.as_str()))
         })
-        .map(|o| {
-            let name = if o.name.trim().is_empty() {
-                o.id.clone()
-            } else {
-                o.name.clone()
-            };
-            (o.id.clone(), name)
-        })
+        .map(|o| (o.id.clone(), crate::triggers::object_name(slide, &o.id)))
         .collect()
 }
 
@@ -2373,27 +2396,18 @@ fn show_hotspot(
     // 1. Image picker row
     ui.horizontal(|ui| {
         ui.label(RichText::new(crate::tl!("Hotspot image")).strong());
-        let base_images: Vec<(&str, &str)> = slide
+        let base_images: Vec<(&str, String)> = slide
             .objects
             .iter()
             .filter(|o| matches!(o.kind, ObjectKind::Image { .. }))
-            .map(|o| {
-                (
-                    o.id.as_str(),
-                    if o.name.is_empty() {
-                        o.id.as_str()
-                    } else {
-                        o.name.as_str()
-                    },
-                )
-            })
+            .map(|o| (o.id.as_str(), crate::triggers::object_name(slide, &o.id)))
             .collect();
 
         let current_image_id = editor.ui.question.hotspot_image.as_deref().unwrap_or("");
         let current_image_name = base_images
             .iter()
             .find(|(id, _)| *id == current_image_id)
-            .map(|(_, name)| *name)
+            .map(|(_, name)| name.as_str())
             .unwrap_or(if current_image_id.is_empty() {
                 "Select an image…"
             } else {
@@ -2410,7 +2424,7 @@ fn show_hotspot(
         .show_ui(ui, |ui| {
             for (id, name) in &base_images {
                 let is_selected = *id == current_image_id;
-                if ui.selectable_label(is_selected, *name).clicked() && !is_selected {
+                if ui.selectable_label(is_selected, name).clicked() && !is_selected {
                     structural.push((
                         "question.set_hotspot_image",
                         serde_json::json!({
@@ -2971,20 +2985,7 @@ fn show_drag_drop(
     let drag_items = editor.ui.question.drag_items.clone();
     let n = drag_items.len();
 
-    let obj_name = |id: &str| -> String {
-        slide
-            .objects
-            .iter()
-            .find(|o| o.id == id)
-            .map(|o| {
-                if o.name.is_empty() {
-                    o.id.clone()
-                } else {
-                    o.name.clone()
-                }
-            })
-            .unwrap_or_else(|| id.to_owned())
-    };
+    let obj_name = |id: &str| crate::triggers::object_name(slide, id);
 
     let blocked = drag_blocked_ids(slide);
     // Objects that can still become a drag item: not already an item or a drop
@@ -3261,7 +3262,7 @@ fn show_drag_drop(
         }
         let is_required = drag_items.iter().any(|d| d.target.as_ref() == Some(&o.id));
         let mut is_checked = updated_targets.contains(&o.id);
-        let name = if o.name.is_empty() { &o.id } else { &o.name };
+        let name = obj_name(&o.id);
 
         let cb = ui
             .add_enabled(!is_required, egui::Checkbox::new(&mut is_checked, name))
