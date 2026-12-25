@@ -82,7 +82,7 @@ Project commands (below the start actions once a course is open):
 | Export ▸ Video (MP4)…, Word for review…, PDF for review… | `ui:export.*` | ✅ | File › Export |
 | Course Info… | `course.info` | 🟡 | Course settings |
 | Version History… | `ui:versionHistory` | ✅ | `version_history.rs` |
-| Preferences… | `ui:preferences` | ✅ | File › Preferences…; Interface section: Ribbon, Docked Panels, Text size unit (Points by default, or Pixels); Graphics section (desktop): renderer Automatic, DirectX 12, Vulkan, Metal or OpenGL, used from the next start; Transcription section (desktop): offline model manager and the "Use CPU for speech models" checkbox |
+| Preferences… | `ui:preferences` | ✅ | File › Preferences…, a dialog with side categories (shell-panels-dialogs.md › Dialogs); Appearance: theme, Ribbon, Docked panels; Editing: Text size unit (Points by default, or Pixels); Speed and graphics (desktop): renderer Automatic, DirectX 12, Vulkan, Metal or OpenGL, used from the next start; Transcription (desktop): offline model manager and the "Use CPU for speech models" checkbox |
 | Close | `ui:file.close` | ✅ | `EditorRequest::Close` (also Ctrl+W, desktop only): asks to save, then shows the start page with no course; disabled with no course open and in the browser |
 | Save Slide as Template | `template.save` | ✅ | Project › Save as Template |
 | Fonts ▸ Add Font…, Manage Fonts… | `ui:fonts.*` | ✅ | File › Add font…, Manage fonts… |
@@ -95,7 +95,7 @@ Shown when the Course Map view tab is active.
 
 > **In the code (M38 steps 1–2):** every main tab (Home in both variants, Insert, Slides, Design,
 > Transitions, Animations, View, Help) is drawn from
-> `crates/ui-egui/src/ribbon/spec.rs`; the ribbon is on by default (Preferences › Interface) and
+> `crates/ui-egui/src/ribbon/spec.rs`; the ribbon is on by default (Preferences › Appearance) and
 > replaces the flat toolbar, with Save, Undo and Redo in a quick access toolbar left of the tab
 > strip. The Status column is the feature's status. Built features that the ribbon doesn't reach
 > yet (Hyperlink, Apply Layout, Question Banks, Quick Styles) are drawn disabled with "Not
@@ -160,7 +160,7 @@ Shown when the Course Map view tab is active.
 | | Duplicate | S | `slide.duplicate` | ✅ | |
 | Font ↘ | Text Styles | LS | `text_style.apply`, `text_style.create` | ✅ | ▾ the built-in styles (Normal Text, Heading 1–4) then the course styles (hovering previews on selected text objects), New Style from Selection, Manage Styles… (built-ins can be reset, not renamed or deleted) |
 | | Font family | C | `text.style_range` `{font, weight?, bold?}` | ✅ | ▾ shared picker with search, course, recent and installed fonts, and Add font…. Closed box displays `Family Weight` for non-Regular weights (plain `Family` for Regular), truncating with `…` and showing the full name on hover. Families with weights beyond Regular and Bold expand to show those faces. Search matches face names even when the family is collapsed. A weight pick applies the family and weight together in one undo step. Picking an installed font copies its faces into the course and makes room by removing unused installed families (GitHub #35, #51, #59) |
-| | Font size | C | `text.style_range` `{size}` | ✅ | type any size from 1 to 400 px in the box (decimals allowed; Enter, Tab or a click elsewhere applies it to every selected text in one undo step, Escape leaves it), or ▾ 8–96 in the Preferences › Interface text size unit (points by default, or px; the course stores px, 1 pt = 4/3 px) |
+| | Font size | C | `text.style_range` `{size}` | ✅ | type any size from 1 to 400 px in the box (decimals allowed; Enter, Tab or a click elsewhere applies it to every selected text in one undo step, Escape leaves it), or ▾ 8–96 in the Preferences › Editing text size unit (points by default, or px; the course stores px, 1 pt = 4/3 px) |
 | | Grow Font / Shrink Font | S | `text.style_range` `{size}` | ✅ | next size in the list (points or px, as the unit) |
 | | Clear Formatting | S | `text.clear_formatting` | ✅ | keeps links; nothing at a bare caret |
 | | Bold / Italic / Underline | T | `text.style_range` | ✅ | |
@@ -216,7 +216,7 @@ Shown when the Course Map view tab is active.
 | Text | Text Box | LS | `object.add` `{text}` | ✅ | `Ctrl+T` / `Cmd+T` inserts a text box at the canvas pointer (or slide centre) and starts typing |
 | | Table | LS | `object.add` `{table}` | ✅ | grid picker on ▾ |
 | | Slide Number | LS | `ui:insertSlideNumber` | ✅ | ▾ Slide Number, Slide Number of Total; `%Course.SlideNumber%` at the caret or in a new text box |
-| | Symbol | S | `ui:insertSymbol` | ✅ | Symbol window (`insert_text.rs`; bullet mode adds the symbol-font tabs; 60 symbols across Common, Arrows, Shapes and check marks, Maths); the set is limited to the bundled fonts' glyphs |
+| | Symbol | S | `ui:insertSymbol` | ✅ | Symbol window (`insert_text.rs`; bullet mode adds the symbol-font tabs; 60 symbols across Common, Arrows, Shapes and ticks, Maths); the set is limited to the bundled fonts' glyphs |
 | | Reference | S | `ui:insertReference` | ✅ | Reference window: the course's variables, then the built-ins under their group headings (descriptions as tooltips), inserted as `%Name%`; in Master View the built-ins only |
 | | Hyperlink | S | `text.set_link` | ⛔ | drawn disabled: ribbon wiring (use Properties › Object) |
 | Interactive Objects ↘ | Button | LS | `object.add` `{button}` | ✅ | ▾ button styles; ↘ opens Triggers |
@@ -366,7 +366,7 @@ With the ribbon on, the menu bar is not drawn. File is the File page; the rest:
 | Project › Theme… | Design › Themes |
 | Project › AI Settings…, Suggest Alt Text…, Translate with AI… | AI tab; Translate with AI also File › Translation |
 | Project › Save as Template | File › Save Slide as Template |
-| View | View tab; Ribbon and Docked Panels in Preferences › Interface |
+| View | View tab; Ribbon and Docked Panels in Preferences › Appearance |
 | Help | Help tab; agent and automation controls on the AI tab |
 
 CourseCraft's old **Project** menu items (Course settings, Variables, Glossary, Resources, Audit,

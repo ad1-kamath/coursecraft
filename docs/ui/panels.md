@@ -208,7 +208,7 @@ The right column splits Properties about 60 % and Triggers about 40 %. Triggers,
 Question stop being tabs of the bottom group: `Panel::bottom_tab()` keeps only Timeline and States,
 and code that reveals the others goes through `dock::reveal`.
 
-**Docking off** (Preferences › Interface, a legacy mode): the fixed right inspector draws
+**Docking off** (Preferences › Appearance, a legacy mode): the fixed right inspector draws
 Properties. Triggers, Variables and Question stay tabs of the fixed bottom area in this mode only
 (`Panel::bottom_tab()` returns them only with docking off), so asking for one expands a collapsed
 bottom area. The floating settings windows are gone

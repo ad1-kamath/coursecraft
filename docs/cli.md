@@ -7,7 +7,7 @@ This is the page to give Claude Code, Codex or any other agent. It says how to g
 The CourseCraft app contains both agent tools, so there is nothing else to install.
 
 1. Open the app.
-2. Choose **Help ▸ Connect an AI agent**. This opens **AI settings** on its **Agents** tab.
+2. Choose **Help ▸ Connect an AI agent**. This opens **AI settings** at **Agents**.
 3. Connect the agent, or open **Set up by hand** and copy the line for your agent to run once in a terminal.
 
 The lines look like this, with your app's real location filled in:

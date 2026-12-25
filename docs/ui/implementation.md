@@ -183,13 +183,13 @@ Each step is one commit, `cargo xtask ci` green, docs status updated in the same
    `EditorRequest::SaveLayout` once a gesture ends, and fitted with `Workspace::reconcile` on
    load (a file that doesn't load gives the default arrangement). View › Panels closes and
    reopens the slides, timeline and Properties panels where they were; the canvas can't close.
-   Ribbon and docking are on by default and Preferences › Interface turns either off; the test
+   Ribbon and docking are on by default and Preferences › Appearance turns either off; the test
    harness keeps the old layout for the existing UI tests, and new tests turn the new one on.
    Still open: the Triggers, Slide Layers, States and Notes panels as dock panels of their own
    (today they are tabs inside the timeline panel), step 6.
 2. Fill every main tab from ribbon.md with the right `Action`s (most ✅ wire to existing commands;
    the rest are `NotYet`). **Insert, Slides and View built.** With them the ribbon replaces the
-   flat toolbar (drawn only when Preferences › Interface › Ribbon is off) and the menu bar's
+   flat toolbar (drawn only when Preferences › Appearance › Ribbon is off) and the menu bar's
    Insert menu (hidden while the ribbon is on); `spec_tests.rs` checks that every Insert-menu
    command and every toolbar button has a ribbon home. Where the toolbar's other pieces went:
    Undo and Redo to a quick access toolbar (Save, Undo, Redo) left of the tab strip; Map to
