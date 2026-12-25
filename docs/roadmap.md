@@ -1279,6 +1279,32 @@ and several kinds and quiz options have no place in the model yet.
 - Word import fidelity (rarely needed; parked by the owner).
 - Find and Replace in glossary entries.
 
+### Controls taken out of view (UI review, 2026-12-25)
+
+The review ([ui-review-2026-12-25](testing/ui-review-2026-12-25/README.md)) hides controls whose
+feature is not built instead of drawing them disabled. They stay in `ribbon/spec.rs` and come back
+into view when the feature is built.
+
+Not built, no milestone yet:
+
+- Insert › Picture › Screenshot: take a picture of the screen and insert it.
+- Video Options › Play: play one video on the slide while editing.
+- Audio Options › Play: play one sound while editing.
+- Insert › Audio › Options…: the course audio options.
+- Help › About CourseCraft: an About window.
+- Start page: news. The page shows none today.
+
+Left out by the owner on 2026-12-09, listed so they are not lost:
+
+- Insert › Camera Zoom.
+- AI › Insert Image, Sound Effect and Music, and Insert › Audio › AI Audio.
+
+Start page without a course: these entries are hidden and come back as soon as a course is open.
+Nothing has to be built for them: Back to course, Save, Save As…, Save As Project Folder…, Save
+Slide as Template, Version History…, Export, Translation, Fonts, Publish…, Course Info…, Check
+Course and Close. The Blank template tile and the second Open went for good, because New blank course and
+Open… do the same.
+
 ## Not planned for now
 
 Rarely used in practice; revisit only once the core is complete and stable.
