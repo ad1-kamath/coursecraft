@@ -323,6 +323,8 @@ mod hunt0191_a_tests;
 #[cfg(test)]
 mod hunt0191_b_tests;
 #[cfg(test)]
+mod hunt0210_a_tests;
+#[cfg(test)]
 mod huntm109_a_tests;
 #[cfg(test)]
 mod i18n_layout_tests;
@@ -949,7 +951,7 @@ pub enum QuietTone {
 ///
 /// A disabled button is painted in `text_disabled`, never highlights and does not sense clicks.
 pub fn quiet_button(ui: &mut Ui, text: &str, tone: QuietTone, enabled: bool) -> egui::Response {
-    quiet_button_enabled(ui, text, tone, enabled, "Not available right now")
+    quiet_button_enabled(ui, text, tone, enabled, tl!("Not available right now"))
 }
 
 /// A quiet text button with an explicit disabled hover reason.

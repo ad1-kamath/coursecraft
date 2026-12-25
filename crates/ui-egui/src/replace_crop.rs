@@ -229,8 +229,7 @@ pub fn show_replace_crop(editor: &mut Editor, ctx: &Context) {
     let frame_aspect = aspect(pending.frame.w, pending.frame.h).unwrap_or(1.0);
     let mut open = true;
     let mut choice = None;
-    Dialog::new(tl!("Replace picture"))
-        .id(egui::Id::unique("replace_picture_crop"))
+    Dialog::new(tl!("Replace picture"), egui::Id::unique("replace_picture_crop"))
         .open(&mut open)
         .width(PREVIEW.0 + 32.0)
         .show_with_footer(ctx, |dialog| {

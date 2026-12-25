@@ -18,48 +18,47 @@ fn show_export_prompt(editor: &mut Editor, ctx: &egui::Context, requests: &mut V
         return;
     }
     let mut open = true;
-    Dialog::new(crate::tl!("Export translation"))
-        .id(egui::Id::unique((
-            "coursecraft_dialog",
-            "Export translation",
-        )))
-        .open(&mut open)
-        .show(ctx, |ui| {
-            ui.label(crate::tl!(
-                "Target language (BCP 47, for example fr or pt-BR)"
-            ));
-            ui.text_edit_singleline(&mut editor.ui.translation_target_language);
-            let target = editor.ui.translation_target_language.trim().to_owned();
-            let valid = coursecraft_course::is_language_tag_valid(&target);
-            if !valid && !target.is_empty() {
-                ui.label(
-                    egui::RichText::new(crate::tl!("Use a tag such as fr, en-GB or pt-BR."))
-                        .color(coursecraft_render::palette(ui.ctx()).danger),
-                );
+    Dialog::new(
+        crate::tl!("Export translation"),
+        egui::Id::unique(("coursecraft_dialog", "Export translation")),
+    )
+    .open(&mut open)
+    .show(ctx, |ui| {
+        ui.label(crate::tl!(
+            "Target language (BCP 47, for example fr or pt-BR)"
+        ));
+        ui.text_edit_singleline(&mut editor.ui.translation_target_language);
+        let target = editor.ui.translation_target_language.trim().to_owned();
+        let valid = coursecraft_course::is_language_tag_valid(&target);
+        if !valid && !target.is_empty() {
+            ui.label(
+                egui::RichText::new(crate::tl!("Use a tag such as fr, en-GB or pt-BR."))
+                    .color(coursecraft_render::palette(ui.ctx()).danger),
+            );
+        }
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(valid, egui::Button::new(crate::tl!("Export…")))
+                .on_disabled_hover_text(crate::tl!(
+                    "Enter a valid BCP-47 language tag (for example, fr or es-MX)"
+                ))
+                .clicked()
+            {
+                requests.push(EditorRequest::ExportTranslation {
+                    target_language: target.clone(),
+                });
+                editor.ui.show_export_translation = false;
             }
-            ui.horizontal(|ui| {
-                if ui
-                    .add_enabled(valid, egui::Button::new(crate::tl!("Export…")))
-                    .on_disabled_hover_text(crate::tl!(
-                        "Enter a valid BCP-47 language tag (for example, fr or es-MX)"
-                    ))
-                    .clicked()
-                {
-                    requests.push(EditorRequest::ExportTranslation {
-                        target_language: target.clone(),
-                    });
-                    editor.ui.show_export_translation = false;
-                }
-                if ui.button(crate::tl!("Translate with AI…")).clicked() {
-                    editor.open_translate_dialog();
-                    editor.ui.translate.target_language = target.clone();
-                    editor.ui.show_export_translation = false;
-                }
-                if ui.button(crate::tl!("Cancel")).clicked() {
-                    editor.ui.show_export_translation = false;
-                }
-            });
+            if ui.button(crate::tl!("Translate with AI…")).clicked() {
+                editor.open_translate_dialog();
+                editor.ui.translate.target_language = target.clone();
+                editor.ui.show_export_translation = false;
+            }
+            if ui.button(crate::tl!("Cancel")).clicked() {
+                editor.ui.show_export_translation = false;
+            }
         });
+    });
     if !open {
         editor.ui.show_export_translation = false;
     }
@@ -108,23 +107,22 @@ fn show_report(editor: &mut Editor, ctx: &egui::Context) {
         return;
     };
     let mut open = true;
-    Dialog::new(crate::tl!("Translation import report"))
-        .id(egui::Id::unique((
-            "coursecraft_dialog",
-            "Translation import report",
-        )))
-        .open(&mut open)
-        .resizable(true)
-        .show_with_footer(ctx, |dialog| {
-            dialog.body(|ui| {
-                ui.label(report);
-            });
-            dialog.footer(|ui| {
-                if ui.button(crate::tl!("OK")).clicked() {
-                    editor.ui.translation_report = None;
-                }
-            });
+    Dialog::new(
+        crate::tl!("Translation import report"),
+        egui::Id::unique(("coursecraft_dialog", "Translation import report")),
+    )
+    .open(&mut open)
+    .resizable(true)
+    .show_with_footer(ctx, |dialog| {
+        dialog.body(|ui| {
+            ui.label(report);
         });
+        dialog.footer(|ui| {
+            if ui.button(crate::tl!("OK")).clicked() {
+                editor.ui.translation_report = None;
+            }
+        });
+    });
     if !open {
         editor.ui.translation_report = None;
     }

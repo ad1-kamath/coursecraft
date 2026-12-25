@@ -733,164 +733,166 @@ fn show_quiz_window(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
     let mut insert = false;
     let mut cancel_request = false;
 
-    Dialog::new(crate::tl!("Generate quiz with AI"))
-        .id(egui::Id::unique("ai_assess_quiz_dialog"))
-        .width(620.0)
-        .open(&mut open)
-        .resizable(true)
-        .show_with_footer(ctx, |dialog| {
-            dialog.body(|ui| {
-                let state = &mut editor.ui.ai_assess.quiz;
+    Dialog::new(
+        crate::tl!("Generate quiz with AI"),
+        egui::Id::unique("ai_assess_quiz_dialog"),
+    )
+    .width(620.0)
+    .open(&mut open)
+    .resizable(true)
+    .show_with_footer(ctx, |dialog| {
+        dialog.body(|ui| {
+            let state = &mut editor.ui.ai_assess.quiz;
 
-                ui.label(crate::tl!("Source scenes:"));
-                for scene in &mut state.scenes {
-                    ui.add_enabled(
+            ui.label(crate::tl!("Source scenes:"));
+            for scene in &mut state.scenes {
+                ui.add_enabled(
+                    !state.running,
+                    egui::Checkbox::new(&mut scene.include, &scene.title),
+                )
+                .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"));
+            }
+
+            ui.add_space(SPACE_SM);
+            ui.horizontal(|ui| {
+                ui.label(crate::tl!("Number of questions:"));
+                let mut count = state.count as u32;
+                if ui
+                    .add_enabled(
                         !state.running,
-                        egui::Checkbox::new(&mut scene.include, &scene.title),
+                        egui::DragValue::new(&mut count).range(1..=(MAX_QUIZ_QUESTIONS as u32)),
                     )
-                    .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"));
+                    .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"))
+                    .changed()
+                {
+                    state.count = (count as usize).clamp(1, MAX_QUIZ_QUESTIONS);
                 }
-
-                ui.add_space(SPACE_SM);
-                ui.horizontal(|ui| {
-                    ui.label(crate::tl!("Number of questions:"));
-                    let mut count = state.count as u32;
-                    if ui
-                        .add_enabled(
-                            !state.running,
-                            egui::DragValue::new(&mut count).range(1..=(MAX_QUIZ_QUESTIONS as u32)),
-                        )
-                        .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"))
-                        .changed()
-                    {
-                        state.count = (count as usize).clamp(1, MAX_QUIZ_QUESTIONS);
-                    }
-                    ui.add_space(SPACE_MD);
-                    ui.label(crate::tl!("Passing score (%):"));
-                    let mut pass = u32::from(state.passing_percent);
-                    if ui
-                        .add_enabled(
-                            !state.running,
-                            egui::DragValue::new(&mut pass).range(0..=100),
-                        )
-                        .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"))
-                        .changed()
-                    {
-                        state.passing_percent = u8::try_from(pass.min(100)).unwrap_or(80);
-                    }
-                });
-
-                ui.add_space(SPACE_SM);
-                ui.horizontal(|ui| {
-                    ui.label(crate::tl!("Question types:"));
-                    let mc_only = state.allow_mc && !state.allow_mr && !state.allow_tf;
-                    let mr_only = !state.allow_mc && state.allow_mr && !state.allow_tf;
-                    let tf_only = !state.allow_mc && !state.allow_mr && state.allow_tf;
-                    ui.add_enabled(
-                        !state.running && !mc_only,
-                        egui::Checkbox::new(&mut state.allow_mc, crate::tl!("Multiple choice")),
+                ui.add_space(SPACE_MD);
+                ui.label(crate::tl!("Passing score (%):"));
+                let mut pass = u32::from(state.passing_percent);
+                if ui
+                    .add_enabled(
+                        !state.running,
+                        egui::DragValue::new(&mut pass).range(0..=100),
                     )
-                    .on_disabled_hover_text(crate::tl!("Keep at least one question type selected"));
-                    ui.add_enabled(
-                        !state.running && !mr_only,
-                        egui::Checkbox::new(&mut state.allow_mr, crate::tl!("Multiple response")),
-                    )
-                    .on_disabled_hover_text(crate::tl!("Keep at least one question type selected"));
-                    ui.add_enabled(
-                        !state.running && !tf_only,
-                        egui::Checkbox::new(&mut state.allow_tf, crate::tl!("True / False")),
-                    )
-                    .on_disabled_hover_text(crate::tl!("Keep at least one question type selected"));
-                });
-
-                ui.add_space(SPACE_SM);
-                ui.horizontal(|ui| {
-                    let any_scene = state.scenes.iter().any(|s| s.include);
-                    let any_kind = state.allow_mc || state.allow_mr || state.allow_tf;
-                    let can_generate = !state.running && any_scene && any_kind;
-                    let label = if state.has_reply {
-                        crate::tl!("Try Again")
-                    } else {
-                        crate::tl!("Generate")
-                    };
-                    if ui
-                        .add_enabled(can_generate, Button::new(label))
-                        .on_disabled_hover_text(crate::tl!("Select at least one scene"))
-                        .clicked()
-                    {
-                        generate = true;
-                    }
-                    if state.running {
-                        crate::widgets::spinner(ui);
-                        ui.label(crate::tl!("Drafting quiz…"));
-                        if ui.button(crate::tl!("Cancel")).clicked() {
-                            cancel_request = true;
-                        }
-                    }
-                });
-
-                if let Some(err) = &state.error {
-                    ui.add_space(SPACE_SM);
-                    ui.label(RichText::new(err).color(p.danger));
+                    .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"))
+                    .changed()
+                {
+                    state.passing_percent = u8::try_from(pass.min(100)).unwrap_or(80);
                 }
+            });
 
-                if state.has_reply {
-                    ui.add_space(SPACE_MD);
-                    if !state.dropped.is_empty() {
-                        ui.label(
-                            RichText::new(craft_i18n::fmt(
-                                crate::tl!("Some invalid items were skipped ({count}):"),
-                                &[("count", &state.dropped.len().to_string())],
-                            ))
-                            .small()
-                            .color(p.text_secondary),
-                        );
-                        for note in &state.dropped {
-                            ui.label(
-                                RichText::new(format!("• {note}"))
-                                    .small()
-                                    .color(p.text_secondary),
-                            );
-                        }
-                        ui.add_space(SPACE_SM);
-                    }
-                    ui.label(crate::tl!("Review before inserting:"));
-                    ui.add_space(SPACE_SM);
-                    for (qi, item) in state.questions.iter_mut().enumerate() {
-                        ui.group(|ui| {
-                            ui.checkbox(
-                                &mut item.include,
-                                craft_i18n::fmt(
-                                    crate::tl!("Include question {n}"),
-                                    &[("n", &(qi + 1).to_string())],
-                                ),
-                            );
-                            edit_question_fields(ui, &mut item.draft, &format!("quiz_q_{qi}"));
-                        });
-                        ui.add_space(SPACE_SM);
+            ui.add_space(SPACE_SM);
+            ui.horizontal(|ui| {
+                ui.label(crate::tl!("Question types:"));
+                let mc_only = state.allow_mc && !state.allow_mr && !state.allow_tf;
+                let mr_only = !state.allow_mc && state.allow_mr && !state.allow_tf;
+                let tf_only = !state.allow_mc && !state.allow_mr && state.allow_tf;
+                ui.add_enabled(
+                    !state.running && !mc_only,
+                    egui::Checkbox::new(&mut state.allow_mc, crate::tl!("Multiple choice")),
+                )
+                .on_disabled_hover_text(crate::tl!("Keep at least one question type selected"));
+                ui.add_enabled(
+                    !state.running && !mr_only,
+                    egui::Checkbox::new(&mut state.allow_mr, crate::tl!("Multiple response")),
+                )
+                .on_disabled_hover_text(crate::tl!("Keep at least one question type selected"));
+                ui.add_enabled(
+                    !state.running && !tf_only,
+                    egui::Checkbox::new(&mut state.allow_tf, crate::tl!("True / False")),
+                )
+                .on_disabled_hover_text(crate::tl!("Keep at least one question type selected"));
+            });
+
+            ui.add_space(SPACE_SM);
+            ui.horizontal(|ui| {
+                let any_scene = state.scenes.iter().any(|s| s.include);
+                let any_kind = state.allow_mc || state.allow_mr || state.allow_tf;
+                let can_generate = !state.running && any_scene && any_kind;
+                let label = if state.has_reply {
+                    crate::tl!("Try Again")
+                } else {
+                    crate::tl!("Generate")
+                };
+                if ui
+                    .add_enabled(can_generate, Button::new(label))
+                    .on_disabled_hover_text(crate::tl!("Select at least one scene"))
+                    .clicked()
+                {
+                    generate = true;
+                }
+                if state.running {
+                    crate::widgets::spinner(ui);
+                    ui.label(crate::tl!("Drafting quiz…"));
+                    if ui.button(crate::tl!("Cancel")).clicked() {
+                        cancel_request = true;
                     }
                 }
             });
 
-            dialog.footer(|ui| {
-                let state = &editor.ui.ai_assess.quiz;
+            if let Some(err) = &state.error {
                 ui.add_space(SPACE_SM);
-                ui.horizontal(|ui| {
-                    let any_included = state.questions.iter().any(|q| q.include);
-                    let can_insert = state.has_reply && !state.running && any_included;
-                    if ui
-                        .add_enabled(can_insert, Button::new(crate::tl!("Insert Quiz")))
-                        .on_disabled_hover_text(crate::tl!("Generate a quiz first"))
-                        .clicked()
-                    {
-                        insert = true;
+                ui.label(RichText::new(err).color(p.danger));
+            }
+
+            if state.has_reply {
+                ui.add_space(SPACE_MD);
+                if !state.dropped.is_empty() {
+                    ui.label(
+                        RichText::new(craft_i18n::fmt(
+                            crate::tl!("Some invalid items were skipped ({count}):"),
+                            &[("count", &state.dropped.len().to_string())],
+                        ))
+                        .small()
+                        .color(p.text_secondary),
+                    );
+                    for note in &state.dropped {
+                        ui.label(
+                            RichText::new(format!("• {note}"))
+                                .small()
+                                .color(p.text_secondary),
+                        );
                     }
-                    if ui.button(crate::tl!("Cancel")).clicked() {
-                        close = true;
-                    }
-                });
+                    ui.add_space(SPACE_SM);
+                }
+                ui.label(crate::tl!("Review before inserting:"));
+                ui.add_space(SPACE_SM);
+                for (qi, item) in state.questions.iter_mut().enumerate() {
+                    ui.group(|ui| {
+                        ui.checkbox(
+                            &mut item.include,
+                            craft_i18n::fmt(
+                                crate::tl!("Include question {n}"),
+                                &[("n", &(qi + 1).to_string())],
+                            ),
+                        );
+                        edit_question_fields(ui, &mut item.draft, &format!("quiz_q_{qi}"));
+                    });
+                    ui.add_space(SPACE_SM);
+                }
+            }
+        });
+
+        dialog.footer(|ui| {
+            let state = &editor.ui.ai_assess.quiz;
+            ui.add_space(SPACE_SM);
+            ui.horizontal(|ui| {
+                let any_included = state.questions.iter().any(|q| q.include);
+                let can_insert = state.has_reply && !state.running && any_included;
+                if ui
+                    .add_enabled(can_insert, Button::new(crate::tl!("Insert Quiz")))
+                    .on_disabled_hover_text(crate::tl!("Generate a quiz first"))
+                    .clicked()
+                {
+                    insert = true;
+                }
+                if ui.button(crate::tl!("Cancel")).clicked() {
+                    close = true;
+                }
             });
         });
+    });
 
     if !open {
         close = true;
@@ -979,88 +981,90 @@ fn show_question_window(
     let mut insert = false;
     let mut cancel_request = false;
 
-    Dialog::new(crate::tl!("Generate question with AI"))
-        .id(egui::Id::unique("ai_assess_question_dialog"))
-        .width(540.0)
-        .open(&mut open)
-        .resizable(true)
-        .show_with_footer(ctx, |dialog| {
-            dialog.body(|ui| {
-                let state = &mut editor.ui.ai_assess.question;
-                ui.horizontal(|ui| {
-                    ui.label(crate::tl!("Question type:"));
-                    for kind in [
-                        DraftQuestionKind::MultipleChoice,
-                        DraftQuestionKind::MultipleResponse,
-                        DraftQuestionKind::TrueFalse,
-                    ] {
-                        if ui
-                            .add_enabled(
-                                !state.running,
-                                egui::RadioButton::new(state.kind == kind, kind_label(kind)),
-                            )
-                            .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"))
-                            .clicked()
-                        {
-                            state.kind = kind;
-                        }
-                    }
-                });
-
-                ui.add_space(SPACE_SM);
-                ui.horizontal(|ui| {
-                    let label = if state.draft.is_some() {
-                        crate::tl!("Try Again")
-                    } else {
-                        crate::tl!("Generate")
-                    };
+    Dialog::new(
+        crate::tl!("Generate question with AI"),
+        egui::Id::unique("ai_assess_question_dialog"),
+    )
+    .width(540.0)
+    .open(&mut open)
+    .resizable(true)
+    .show_with_footer(ctx, |dialog| {
+        dialog.body(|ui| {
+            let state = &mut editor.ui.ai_assess.question;
+            ui.horizontal(|ui| {
+                ui.label(crate::tl!("Question type:"));
+                for kind in [
+                    DraftQuestionKind::MultipleChoice,
+                    DraftQuestionKind::MultipleResponse,
+                    DraftQuestionKind::TrueFalse,
+                ] {
                     if ui
-                        .add_enabled(!state.running, Button::new(label))
+                        .add_enabled(
+                            !state.running,
+                            egui::RadioButton::new(state.kind == kind, kind_label(kind)),
+                        )
                         .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"))
                         .clicked()
                     {
-                        generate = true;
+                        state.kind = kind;
                     }
-                    if state.running {
-                        crate::widgets::spinner(ui);
-                        ui.label(crate::tl!("Drafting question…"));
-                        if ui.button(crate::tl!("Cancel")).clicked() {
-                            cancel_request = true;
-                        }
-                    }
-                });
-
-                if let Some(err) = &state.error {
-                    ui.add_space(SPACE_SM);
-                    ui.label(RichText::new(err).color(p.danger));
-                }
-
-                if let Some(draft) = &mut state.draft {
-                    ui.add_space(SPACE_MD);
-                    ui.label(crate::tl!("Review before inserting:"));
-                    ui.add_space(SPACE_SM);
-                    edit_question_fields(ui, draft, "single_q");
                 }
             });
 
-            dialog.footer(|ui| {
-                let state = &editor.ui.ai_assess.question;
-                ui.add_space(SPACE_SM);
-                ui.horizontal(|ui| {
-                    let can_insert = state.draft.is_some() && !state.running;
-                    if ui
-                        .add_enabled(can_insert, Button::new(crate::tl!("Insert Slide")))
-                        .on_disabled_hover_text(crate::tl!("Generate a question first"))
-                        .clicked()
-                    {
-                        insert = true;
-                    }
+            ui.add_space(SPACE_SM);
+            ui.horizontal(|ui| {
+                let label = if state.draft.is_some() {
+                    crate::tl!("Try Again")
+                } else {
+                    crate::tl!("Generate")
+                };
+                if ui
+                    .add_enabled(!state.running, Button::new(label))
+                    .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"))
+                    .clicked()
+                {
+                    generate = true;
+                }
+                if state.running {
+                    crate::widgets::spinner(ui);
+                    ui.label(crate::tl!("Drafting question…"));
                     if ui.button(crate::tl!("Cancel")).clicked() {
-                        close = true;
+                        cancel_request = true;
                     }
-                });
+                }
+            });
+
+            if let Some(err) = &state.error {
+                ui.add_space(SPACE_SM);
+                ui.label(RichText::new(err).color(p.danger));
+            }
+
+            if let Some(draft) = &mut state.draft {
+                ui.add_space(SPACE_MD);
+                ui.label(crate::tl!("Review before inserting:"));
+                ui.add_space(SPACE_SM);
+                edit_question_fields(ui, draft, "single_q");
+            }
+        });
+
+        dialog.footer(|ui| {
+            let state = &editor.ui.ai_assess.question;
+            ui.add_space(SPACE_SM);
+            ui.horizontal(|ui| {
+                let can_insert = state.draft.is_some() && !state.running;
+                if ui
+                    .add_enabled(can_insert, Button::new(crate::tl!("Insert Slide")))
+                    .on_disabled_hover_text(crate::tl!("Generate a question first"))
+                    .clicked()
+                {
+                    insert = true;
+                }
+                if ui.button(crate::tl!("Cancel")).clicked() {
+                    close = true;
+                }
             });
         });
+    });
 
     if !open {
         close = true;

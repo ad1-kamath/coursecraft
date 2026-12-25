@@ -577,11 +577,13 @@ pub fn show_publish_dialog(
 
     let area = crate::dialog::dialog_area(ctx);
     let dlg_h = (area.height() - 16.0).clamp(160.0, 1080.0);
-    let mut dialog = Dialog::new(tl!("Publish course"))
-        .id(egui::Id::unique(("coursecraft_dialog", "Publish course")))
-        .default_size(egui::vec2(740.0, dlg_h))
-        .resizable(true)
-        .close_on_escape(!busy);
+    let mut dialog = Dialog::new(
+        tl!("Publish course"),
+        egui::Id::unique(("coursecraft_dialog", "Publish course")),
+    )
+    .default_size(egui::vec2(740.0, dlg_h))
+    .resizable(true)
+    .close_on_escape(!busy);
     if !busy {
         dialog = dialog.open(&mut open);
     }
@@ -1412,9 +1414,9 @@ fn show_preflight_checks(
     if !available {
         ui.add_space(SPACE_SM);
         ui.label(
-            small(
-                "This build doesn't include the player. Run cargo xtask build-player and rebuild.",
-            )
+            small(tl!(
+                "This build doesn't include the player. Run cargo xtask build-player and rebuild."
+            ))
             .color(p.danger),
         );
     }
@@ -2140,12 +2142,12 @@ fn show_success_buttons(
     ui.horizontal(|ui| {
         if !cfg!(target_arch = "wasm32") {
             let open_label = match editor.ui.publish.standard {
-                PublishStandard::Review | PublishStandard::Web => "Open in browser",
+                PublishStandard::Review | PublishStandard::Web => tl!("Open in browser"),
                 PublishStandard::Scorm12
                 | PublishStandard::Scorm2004
                 | PublishStandard::Cmi5
                 | PublishStandard::Xapi
-                | PublishStandard::Lti => "Open in browser (preview, no LMS)",
+                | PublishStandard::Lti => tl!("Open in browser (preview, no LMS)"),
             };
             if editor.ui.publish.standard != PublishStandard::Review
                 && ui.button(open_label).clicked()
@@ -2156,7 +2158,7 @@ fn show_success_buttons(
                 requests.push(EditorRequest::ShowPublished);
             }
         }
-        if publish_button(ui, "Done").clicked() {
+        if publish_button(ui, tl!("Done")).clicked() {
             *close_after = true;
         }
     });

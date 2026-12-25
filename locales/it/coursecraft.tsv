@@ -4833,6 +4833,7 @@
 @plural	Replaced {n}.|Replaced {n}.	Sostituzioni: {n}.|Sostituzioni: {n}.
 @plural	Skipped {n} inside a variable reference.|Skipped {n} inside variable references.	Saltata {n} dentro un riferimento a variabile.|Saltate {n} dentro riferimenti a variabili.
 @plural	Skipped {n} text that would be left empty, such as a glossary term or a title.|Skipped {n} texts that would be left empty, such as a glossary term or a title.	Saltato {n} testo che resterebbe vuoto, per esempio un termine del glossario o un titolo.|Saltati {n} testi che resterebbero vuoti, per esempio un termine del glossario o un titolo.
+@plural	and {n} more|and {n} more	e un altro|e altri {n}
 @plural	{n} of {total} selected slides does not fit: {reason}|{n} of {total} selected slides do not fit: {reason}	{n} slide selezionata su {total} non si adatta: {reason}|{n} slide selezionate su {total} non si adattano: {reason}
 colour	Black	Nero
 colour	Blue	Blu

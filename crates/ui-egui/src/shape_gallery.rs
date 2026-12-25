@@ -378,29 +378,31 @@ pub fn show_shape_gallery_window(editor: &mut crate::Editor, ctx: &egui::Context
     }
     let mut open = true;
     let mut picked = None;
-    Dialog::new(crate::tl!("Shapes"))
-        .id(egui::Id::unique(("coursecraft_dialog", "Shapes")))
-        .open(&mut open)
-        .width(GALLERY_WIDTH)
-        .show_with_footer(ctx, |dialog| {
-            dialog.body_unscrolled(|ui| {
-                let category = editor.ui.shape_gallery_category;
-                // Insert › Spotlight picks a hole shape: the draw tools make no hole.
-                let draw_tools = !editor.ui.shape_gallery_spotlight;
-                let output = show_shape_gallery_inner(
-                    ui,
-                    &mut editor.ui.shape_gallery_query,
-                    None,
-                    false,
-                    category,
-                    draw_tools,
-                    &mut |pick| picked = Some(pick),
-                );
-                editor.ui.shape_gallery_rects = output.icons;
-                editor.ui.shape_gallery_draw_rects = output.draw_icons;
-                editor.ui.shape_gallery_search_rect = output.search_rect;
-            });
+    Dialog::new(
+        crate::tl!("Shapes"),
+        egui::Id::unique(("coursecraft_dialog", "Shapes")),
+    )
+    .open(&mut open)
+    .width(GALLERY_WIDTH)
+    .show_with_footer(ctx, |dialog| {
+        dialog.body_unscrolled(|ui| {
+            let category = editor.ui.shape_gallery_category;
+            // Insert › Spotlight picks a hole shape: the draw tools make no hole.
+            let draw_tools = !editor.ui.shape_gallery_spotlight;
+            let output = show_shape_gallery_inner(
+                ui,
+                &mut editor.ui.shape_gallery_query,
+                None,
+                false,
+                category,
+                draw_tools,
+                &mut |pick| picked = Some(pick),
+            );
+            editor.ui.shape_gallery_rects = output.icons;
+            editor.ui.shape_gallery_draw_rects = output.draw_icons;
+            editor.ui.shape_gallery_search_rect = output.search_rect;
         });
+    });
     if let Some(pick) = picked {
         match pick {
             GalleryPick::Shape(kind) if editor.ui.shape_gallery_spotlight => {

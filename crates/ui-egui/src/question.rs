@@ -727,7 +727,7 @@ pub fn show_question_tab(
                 .size(coursecraft_render::SIZE_BODY),
             );
             ui.add_space(12.0);
-            if crate::primary_button(ui, "Question").clicked() {
+            if crate::primary_button(ui, crate::tl!("Question")).clicked() {
                 crate::toolbar::insert_question(editor, QuestionKind::MultipleChoice);
             }
         });
@@ -818,7 +818,7 @@ fn show_question_editor_body(
                             "No control on this slide submits the question: add a Submit button"
                         ),
                     );
-                    if crate::quiet_primary_button(ui, "Add Submit button").clicked() {
+                    if crate::quiet_primary_button(ui, crate::tl!("Add Submit button")).clicked() {
                         actions.push((
                             "question.add_submit_button",
                             serde_json::json!({ "slide": slide_clone.id }),
@@ -827,7 +827,8 @@ fn show_question_editor_body(
                 }
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if crate::destructive_action_button(ui, "Remove question").clicked() {
+                    if crate::destructive_action_button(ui, crate::tl!("Remove question")).clicked()
+                    {
                         actions.push((
                             "question.delete",
                             serde_json::json!({
@@ -873,7 +874,7 @@ fn show_question_editor_body(
                     ))
                     .color(p.warning),
                 );
-                if crate::quiet_primary_button(ui, "Add Submit button").clicked() {
+                if crate::quiet_primary_button(ui, crate::tl!("Add Submit button")).clicked() {
                     actions.push((
                         "question.add_submit_button",
                         serde_json::json!({ "slide": slide_clone.id }),
@@ -883,7 +884,7 @@ fn show_question_editor_body(
 
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
-                if crate::destructive_action_button(ui, "Remove question").clicked() {
+                if crate::destructive_action_button(ui, crate::tl!("Remove question")).clicked() {
                     actions.push((
                         "question.delete",
                         serde_json::json!({
@@ -1180,7 +1181,7 @@ fn show_choice_rows(
             ));
         }
         let show_add = list_edit && (marks || editor.ui.question.choices.len() < 11);
-        if show_add && crate::quiet_primary_button(ui, "+ Add choice").clicked() {
+        if show_add && crate::quiet_primary_button(ui, crate::tl!("+ Add choice")).clicked() {
             let next_id = next_choice_id(&editor.ui.question.choices);
             let is_first = editor.ui.question.choices.is_empty();
             editor.ui.question.choices.push(Choice {
@@ -2450,7 +2451,7 @@ fn show_hotspot(
                     .size(coursecraft_render::SIZE_BODY),
             );
             if let Some((image_id, _)) = hotspot_image.as_ref()
-                && crate::quiet_primary_button(ui, "Choose image…").clicked()
+                && crate::quiet_primary_button(ui, crate::tl!("Choose image…")).clicked()
             {
                 editor.pending_image_pick =
                     Some(crate::PendingImagePick::ReplaceObject(image_id.clone()));
@@ -2476,7 +2477,7 @@ fn show_hotspot(
             );
         });
         if let Some((image_id, _)) = hotspot_image.as_ref()
-            && crate::quiet_primary_button(ui, "Choose image…").clicked()
+            && crate::quiet_primary_button(ui, crate::tl!("Choose image…")).clicked()
         {
             editor.pending_image_pick =
                 Some(crate::PendingImagePick::ReplaceObject(image_id.clone()));
@@ -3691,7 +3692,7 @@ pub(crate) fn add_feedback_button(
     {
         return;
     }
-    if crate::quiet_primary_button(ui, "Add feedback layers").clicked() {
+    if crate::quiet_primary_button(ui, crate::tl!("Add feedback layers")).clicked() {
         structural.push((
             "question.add_feedback_layers",
             serde_json::json!({ "slide": slide.id }),
@@ -3709,7 +3710,7 @@ pub(crate) fn add_try_again_button(
     if editor.ui.question.attempts == 1 || editor.ui.question.try_again_layer.is_some() {
         return;
     }
-    if crate::quiet_primary_button(ui, "Add Try Again layer").clicked() {
+    if crate::quiet_primary_button(ui, crate::tl!("Add Try Again layer")).clicked() {
         structural.push((
             "question.add_try_again_layer",
             serde_json::json!({ "slide": slide.id }),

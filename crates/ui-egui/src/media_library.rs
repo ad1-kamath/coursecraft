@@ -120,26 +120,28 @@ pub fn show_media_library(editor: &mut Editor, ctx: &Context) {
     let mut close = false;
     let mut action = None;
     let has_confirm = editor.ui.media_library.confirm.is_some();
-    Dialog::new(tl!("Media library"))
-        .id(egui::Id::unique("media_library_window"))
-        .open(&mut open)
-        .close_on_escape(!has_confirm)
-        .default_size(vec2(720.0, 560.0))
-        .resizable(true)
-        .show_with_footer(ctx, |dialog| {
-            dialog.body_unscrolled(|ui| {
-                action = window_body(editor, ui);
-            });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    ui.with_layout(crate::i18n::trailing_layout(), |ui| {
-                        if crate::primary_button(ui, crate::tl!("Close")).clicked() {
-                            close = true;
-                        }
-                    });
+    Dialog::new(
+        tl!("Media library"),
+        egui::Id::unique("media_library_window"),
+    )
+    .open(&mut open)
+    .close_on_escape(!has_confirm)
+    .default_size(vec2(720.0, 560.0))
+    .resizable(true)
+    .show_with_footer(ctx, |dialog| {
+        dialog.body_unscrolled(|ui| {
+            action = window_body(editor, ui);
+        });
+        dialog.footer(|ui| {
+            ui.horizontal(|ui| {
+                ui.with_layout(crate::i18n::trailing_layout(), |ui| {
+                    if crate::primary_button(ui, crate::tl!("Close")).clicked() {
+                        close = true;
+                    }
                 });
             });
         });
+    });
     editor.ui.show_media_library = open && !close;
     if !open || close {
         editor.ui.media_library.confirm = None;
@@ -605,26 +607,28 @@ fn show_confirm(editor: &mut Editor, ctx: &Context) {
     let mut open = true;
     let mut confirmed = false;
     let mut cancel = false;
-    Dialog::new(tl!("Delete files"))
-        .id(egui::Id::unique("media_library_delete_confirm"))
-        .open(&mut open)
-        .width(340.0)
-        .show(ctx, |ui| {
-            ui.label(crate::i18n::I18N.trn(
-                crate::i18n::current(),
-                u64::try_from(count).unwrap_or(u64::MAX),
-                "Delete {n} file? This cannot be undone.",
-                "Delete {n} files? This cannot be undone.",
-            ));
-            ui.horizontal(|ui| {
-                if crate::destructive_action_button(ui, tl!("Delete")).clicked() {
-                    confirmed = true;
-                }
-                if ui.button(tl!("Cancel")).clicked() {
-                    cancel = true;
-                }
-            });
+    Dialog::new(
+        tl!("Delete files"),
+        egui::Id::unique("media_library_delete_confirm"),
+    )
+    .open(&mut open)
+    .width(340.0)
+    .show(ctx, |ui| {
+        ui.label(crate::i18n::I18N.trn(
+            crate::i18n::current(),
+            u64::try_from(count).unwrap_or(u64::MAX),
+            "Delete {n} file? This cannot be undone.",
+            "Delete {n} files? This cannot be undone.",
+        ));
+        ui.horizontal(|ui| {
+            if crate::destructive_action_button(ui, tl!("Delete")).clicked() {
+                confirmed = true;
+            }
+            if ui.button(tl!("Cancel")).clicked() {
+                cancel = true;
+            }
         });
+    });
     if confirmed {
         editor
             .media

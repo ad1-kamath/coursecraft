@@ -399,13 +399,18 @@ pub(crate) fn fmt_rendered_pattern(pat: &str, args: &[(&str, RenderedArg<'_>)]) 
                     missing,
                 } => {
                     let start = text.len();
-                    text.push_str(s);
+                    let (shown, is_missing) = if s.trim().is_empty() {
+                        (tl!("Choose…"), true)
+                    } else {
+                        (*s, *missing)
+                    };
+                    text.push_str(shown);
                     let end = text.len();
                     if end > start {
                         spans.push(RenderedSpan {
                             kind: *kind,
                             byte_range: start..end,
-                            missing: *missing,
+                            missing: is_missing,
                         });
                     }
                 }
@@ -4170,8 +4175,10 @@ pub fn show_triggers_tab(
                                 0.0
                             };
                         let is_selected = editor_ui.triggers.selected_rows.contains(&idx);
+                        // Keep row width constant across hover/selection so text never shifts or
+                        // rewraps in LTR or RTL; row actions overlay the trailing edge when shown.
                         let est_base_h =
-                            measure_trigger_row_height(ui, &desc, avail_w, prefix_w, false, false);
+                            measure_trigger_row_height(ui, &desc, avail_w, prefix_w, false, trig.disabled);
                         let est_row_rect = egui::Rect::from_min_size(
                             ui.cursor().min,
                             egui::vec2(avail_w, est_base_h),
@@ -4194,17 +4201,8 @@ pub fn show_triggers_tab(
                             egui::vec2(avail_w, row_h),
                         );
                         editor_ui.triggers.row_rects.insert(idx, row_rect);
-                        let interact_rect = if show_actions {
-                            egui::Rect::from_min_max(
-                                row_rect.min,
-                                egui::pos2(
-                                    (row_rect.max.x - 200.0).max(row_rect.min.x),
-                                    row_rect.max.y,
-                                ),
-                            )
-                        } else {
-                            row_rect
-                        };
+                        let interact_rect =
+                            trigger_row_interact_rect(row_rect, show_actions);
                         // Registered before the row's widgets so the buttons win clicks over the row.
                         let row_resp = ui.interact(
                             interact_rect,
@@ -4336,14 +4334,15 @@ pub fn show_triggers_tab(
                             .as_ref()
                             .is_some_and(|d| d.moved && d.dragged.contains(&idx));
                         let pressed = row_resp.is_pointer_button_down_on();
-                        if let Some(fill) = trigger_row_fill(
+                        let row_fill = trigger_row_fill(
                             ui,
                             &p,
                             is_being_dragged,
                             pressed,
                             is_selected,
                             hovered,
-                        ) {
+                        );
+                        if let Some(fill) = row_fill {
                             ui.painter().rect_filled(
                                 row_rect,
                                 egui::CornerRadius::same(coursecraft_render::RADIUS_SM as u8),
@@ -4433,11 +4432,7 @@ pub fn show_triggers_tab(
                                         .on_hover_text(tooltip);
                                     warn_hovered = warn_resp.contains_pointer();
                                 }
-                                let text_max_w = if show_actions {
-                                    (ui.available_width() - 180.0).max(80.0)
-                                } else {
-                                    ui.available_width().max(80.0)
-                                };
+                                let text_max_w = ui.available_width().max(80.0);
                                 let mut open_editor_for_row = false;
                                 let desc_max_w = if trig.disabled {
                                     (text_max_w - 32.0).max(60.0)
@@ -4485,141 +4480,160 @@ pub fn show_triggers_tab(
                                         &session.course,
                                     ));
                                 }
-
-                                if !show_actions {
-                                    return;
-                                }
-                                ui.with_layout(
-                                    crate::i18n::trailing_layout(),
-                                    |ui| {
-                                        let form_open = editor_ui.trigger_form.is_some();
-                                        // More: duplicate, copy, disable or enable
-                                        let more = crate::widgets::icon_button(
-                                            ui,
-                                            coursecraft_render::Icon::DotsThree,
-                                            tl!("More trigger actions"),
-                                        );
-                                        // The row stays active so the menu below survives the pointer leaving it.
-                                        if more.clicked() {
-                                            new_active_row = Some(idx);
-                                        }
-                                        egui::Popup::menu(&more).show(|ui| {
-                                            if ui
-                                                .add_enabled(
-                                                    !form_open,
-                                                    egui::Button::new(tl!("Duplicate")),
-                                                )
-                                                .on_disabled_hover_text(tl!(
-                                                    "Close the trigger editor to duplicate triggers"
-                                                ))
-                                                .clicked()
-                                            {
-                                                actions.push((
-                                                    "trigger.add",
-                                                    trigger_params(
-                                                        &slide.id,
-                                                        selected_layer.as_deref(),
-                                                        trig,
-                                                        Some(idx + 1),
-                                                        None,
-                                                    ),
-                                                ));
-                                                ui.close();
-                                            }
-                                            if ui.button(tl!("Copy")).clicked() {
-                                                if editor_ui.triggers.selected_rows.contains(&idx)
-                                                    && editor_ui.triggers.selected_rows.len() > 1
-                                                {
-                                                    copy_selected_clicked = true;
-                                                } else {
-                                                    editor_ui.copied_triggers = vec![trig.clone()];
-                                                    copy_clicked = true;
-                                                }
-                                                ui.close();
-                                            }
-                                            let label = if trig.disabled {
-                                                tl!("Enable")
-                                            } else {
-                                                tl!("Disable")
-                                            };
-                                            if ui.button(label).clicked() {
-                                                let mut toggled = trig.clone();
-                                                toggled.disabled = !toggled.disabled;
-                                                actions.push((
-                                                    "trigger.update",
-                                                    trigger_params(
-                                                        &slide.id,
-                                                        selected_layer.as_deref(),
-                                                        &toggled,
-                                                        None,
-                                                        Some(idx),
-                                                    ),
-                                                ));
-                                                ui.close();
-                                            }
-                                        });
-
-                                        // Delete
-                                        if crate::widgets::icon_button_danger_reason(
-                                            ui,
-                                            coursecraft_render::Icon::Trash,
-                                            !form_open,
-                                            tl!("Delete trigger"),
-                                            tl!("Close the trigger editor first"),
-                                        )
-                                        .clicked()
-                                        {
-                                            let params = match &selected_layer {
-                                                Some(lid) => serde_json::json!({
-                                                    "slide": slide.id,
-                                                    "layer": lid,
-                                                    "index": idx,
-                                                }),
-                                                None => serde_json::json!({
-                                                    "slide": slide.id,
-                                                    "index": idx,
-                                                }),
-                                            };
-                                            actions.push(("trigger.delete", params));
-                                        }
-
-                                        render_trigger_move_buttons(
-                                            ui,
-                                            &mut editor_ui.triggers,
-                                            &slide.id,
-                                            selected_layer.as_deref(),
-                                            triggers.len(),
-                                            idx,
-                                            is_selected,
-                                            prev_idx,
-                                            next_idx,
-                                            form_open,
-                                            actions,
-                                            &mut new_active_row,
-                                            &mut pending_move_batch,
-                                        );
-
-                                        // Edit
-                                        if crate::widgets::icon_button(
-                                            ui,
-                                            coursecraft_render::Icon::PencilSimple,
-                                            tl!("Edit trigger"),
-                                        )
-                                        .clicked()
-                                        {
-                                            editor_ui.trigger_form =
-                                                Some(TriggerFormState::from_existing(
-                                                    idx,
-                                                    trig,
-                                                    slide,
-                                                    selected_layer.as_deref(),
-                                                    &session.course,
-                                                ));
-                                        }
-                                    },
-                                );
                             });
                         });
+                        if show_actions {
+                            let (overlay_rect, overlay_bg) = trigger_action_overlay(
+                                row_rect,
+                                TRIGGER_ACTION_RESERVE,
+                                row_fill,
+                                p.panel,
+                            );
+                            ui.painter().rect_filled(
+                                overlay_rect,
+                                egui::CornerRadius::same(coursecraft_render::RADIUS_SM as u8),
+                                overlay_bg,
+                            );
+                            ui.scope_builder(
+                                egui::UiBuilder::new().max_rect(overlay_rect),
+                                |ui| {
+                                    ui.with_layout(
+                                        crate::i18n::trailing_layout(),
+                                        |ui| {
+                                            let form_open = editor_ui.trigger_form.is_some();
+                                            // More: duplicate, copy, disable or enable
+                                            let more = crate::widgets::icon_button(
+                                                ui,
+                                                coursecraft_render::Icon::DotsThree,
+                                                tl!("More trigger actions"),
+                                            );
+                                            // The row stays active so the menu below survives the pointer leaving it.
+                                            if more.clicked() {
+                                                new_active_row = Some(idx);
+                                            }
+                                            egui::Popup::menu(&more).show(|ui| {
+                                                if ui
+                                                    .add_enabled(
+                                                        !form_open,
+                                                        egui::Button::new(tl!("Duplicate")),
+                                                    )
+                                                    .on_disabled_hover_text(tl!(
+                                                        "Close the trigger editor to duplicate triggers"
+                                                    ))
+                                                    .clicked()
+                                                {
+                                                    actions.push((
+                                                        "trigger.add",
+                                                        trigger_params(
+                                                            &slide.id,
+                                                            selected_layer.as_deref(),
+                                                            trig,
+                                                            Some(idx + 1),
+                                                            None,
+                                                        ),
+                                                    ));
+                                                    ui.close();
+                                                }
+                                                if ui.button(tl!("Copy")).clicked() {
+                                                    if editor_ui
+                                                        .triggers
+                                                        .selected_rows
+                                                        .contains(&idx)
+                                                        && editor_ui.triggers.selected_rows.len()
+                                                            > 1
+                                                    {
+                                                        copy_selected_clicked = true;
+                                                    } else {
+                                                        editor_ui.copied_triggers =
+                                                            vec![trig.clone()];
+                                                        copy_clicked = true;
+                                                    }
+                                                    ui.close();
+                                                }
+                                                let label = if trig.disabled {
+                                                    tl!("Enable")
+                                                } else {
+                                                    tl!("Disable")
+                                                };
+                                                if ui.button(label).clicked() {
+                                                    let mut toggled = trig.clone();
+                                                    toggled.disabled = !toggled.disabled;
+                                                    actions.push((
+                                                        "trigger.update",
+                                                        trigger_params(
+                                                            &slide.id,
+                                                            selected_layer.as_deref(),
+                                                            &toggled,
+                                                            None,
+                                                            Some(idx),
+                                                        ),
+                                                    ));
+                                                    ui.close();
+                                                }
+                                            });
+
+                                            // Delete
+                                            if crate::widgets::icon_button_danger_reason(
+                                                ui,
+                                                coursecraft_render::Icon::Trash,
+                                                !form_open,
+                                                tl!("Delete trigger"),
+                                                tl!("Close the trigger editor first"),
+                                            )
+                                            .clicked()
+                                            {
+                                                let params = match &selected_layer {
+                                                    Some(lid) => serde_json::json!({
+                                                        "slide": slide.id,
+                                                        "layer": lid,
+                                                        "index": idx,
+                                                    }),
+                                                    None => serde_json::json!({
+                                                        "slide": slide.id,
+                                                        "index": idx,
+                                                    }),
+                                                };
+                                                actions.push(("trigger.delete", params));
+                                            }
+
+                                            render_trigger_move_buttons(
+                                                ui,
+                                                &mut editor_ui.triggers,
+                                                &slide.id,
+                                                selected_layer.as_deref(),
+                                                triggers.len(),
+                                                idx,
+                                                is_selected,
+                                                prev_idx,
+                                                next_idx,
+                                                form_open,
+                                                actions,
+                                                &mut new_active_row,
+                                                &mut pending_move_batch,
+                                            );
+
+                                            // Edit
+                                            if crate::widgets::icon_button(
+                                                ui,
+                                                coursecraft_render::Icon::PencilSimple,
+                                                tl!("Edit trigger"),
+                                            )
+                                            .clicked()
+                                            {
+                                                editor_ui.trigger_form =
+                                                    Some(TriggerFormState::from_existing(
+                                                        idx,
+                                                        trig,
+                                                        slide,
+                                                        selected_layer.as_deref(),
+                                                        &session.course,
+                                                    ));
+                                            }
+                                        },
+                                    );
+                                },
+                            );
+                        }
                         crate::widgets::paint_focus_ring(
                             ui,
                             row_rect.shrink(1.0),
@@ -5246,6 +5260,61 @@ fn report_trigger_gone(editor: &mut crate::Editor) -> String {
 /// Height of one row in the Triggers tab list.
 const TRIGGER_ROW_HEIGHT: f32 = coursecraft_render::CONTROL_COMPACT + coursecraft_render::SPACE_SM;
 
+/// Horizontal width of the row action overlay strip pinned to the trailing edge
+/// of a trigger row on hover/selection (text never shifts or rewraps).
+const TRIGGER_ACTION_RESERVE: f32 = 180.0;
+
+fn trigger_row_interact_rect(row_rect: egui::Rect, show_actions: bool) -> egui::Rect {
+    if !show_actions {
+        return row_rect;
+    }
+    if crate::i18n::is_rtl() {
+        egui::Rect::from_min_max(
+            egui::pos2((row_rect.min.x + 200.0).min(row_rect.max.x), row_rect.min.y),
+            row_rect.max,
+        )
+    } else {
+        egui::Rect::from_min_max(
+            row_rect.min,
+            egui::pos2((row_rect.max.x - 200.0).max(row_rect.min.x), row_rect.max.y),
+        )
+    }
+}
+
+fn trigger_action_overlay(
+    row_rect: egui::Rect,
+    max_width: f32,
+    row_fill: Option<egui::Color32>,
+    base_bg: egui::Color32,
+) -> (egui::Rect, egui::Color32) {
+    let overlay_w = max_width.min(row_rect.width());
+    let overlay_rect = if crate::i18n::is_rtl() {
+        egui::Rect::from_min_max(
+            row_rect.min,
+            egui::pos2(row_rect.min.x + overlay_w, row_rect.max.y),
+        )
+    } else {
+        egui::Rect::from_min_max(
+            egui::pos2(row_rect.max.x - overlay_w, row_rect.min.y),
+            row_rect.max,
+        )
+    };
+    let blend = |bg: u8, fg: u8, alpha: u8| -> u8 {
+        let a = u16::from(alpha);
+        ((u16::from(fg) * a + u16::from(bg) * (255 - a) + 127) / 255) as u8
+    };
+    let overlay_bg = match row_fill {
+        Some(c) if c.a() == 255 => c,
+        Some(c) => egui::Color32::from_rgb(
+            blend(base_bg.r(), c.r(), c.a()),
+            blend(base_bg.g(), c.g(), c.a()),
+            blend(base_bg.b(), c.b(), c.a()),
+        ),
+        None => base_bg,
+    };
+    (overlay_rect, overlay_bg)
+}
+
 fn measure_trigger_row_height(
     ui: &Ui,
     desc: &str,
@@ -5254,7 +5323,11 @@ fn measure_trigger_row_height(
     show_actions: bool,
     disabled: bool,
 ) -> f32 {
-    let action_reserve = if show_actions { 180.0 } else { 0.0 };
+    let action_reserve = if show_actions {
+        TRIGGER_ACTION_RESERVE
+    } else {
+        0.0
+    };
     let text_w = (avail_w - prefix_w - action_reserve).max(60.0);
     let desc_w = if disabled {
         (text_w - 32.0).max(50.0)
@@ -5310,80 +5383,82 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
     let mut commit_requested = false;
     let popup_was_open = egui::Popup::is_any_open(ctx);
 
-    Dialog::new(title)
-        .id(egui::Id::unique(("coursecraft_dialog", "trigger_editor")))
-        .open(&mut open)
-        .default_size([550.0, 600.0])
-        .resizable(true)
-        .pinned_top()
-        .show_with_footer(ctx, |dialog| {
-            let p = coursecraft_render::palette(ctx);
-            if let Some(ref err) = form.error_message {
-                let ui = dialog.ui();
-                ui.colored_label(p.danger, err);
-                ui.separator();
-            }
+    Dialog::new(
+        title,
+        egui::Id::unique(("coursecraft_dialog", "trigger_editor")),
+    )
+    .open(&mut open)
+    .default_size([550.0, 600.0])
+    .resizable(true)
+    .pinned_top()
+    .show_with_footer(ctx, |dialog| {
+        let p = coursecraft_render::palette(ctx);
+        if let Some(ref err) = form.error_message {
+            let ui = dialog.ui();
+            ui.colored_label(p.danger, err);
+            ui.separator();
+        }
 
-            dialog.body(|ui| {
-                render_live_summary_banner(ui, &form, slide, course);
+        dialog.body(|ui| {
+            render_live_summary_banner(ui, &form, slide, course);
 
-                // ---------------- 1. Action ----------------
-                ui.heading(tl!("1. Action"));
-                trigger_row(ui, "Action", |ui| {
-                    tall_combo(ui, "trigger_action_combo")
-                        .selected_text(tl!(form.action_tag.name()))
-                        .show_ui(ui, |ui| {
-                            ui.spacing_mut().item_spacing.y = 4.0;
-                            for tag in ActionTag::options(owner_is_master) {
-                                ui.selectable_value(&mut form.action_tag, tag, tl!(tag.name()));
-                            }
-                        });
-                });
-
-                render_action_fields(&mut form, ui, slide, course);
-
-                ui.add_space(8.0);
-                ui.separator();
-
-                // ---------------- 2. When ----------------
-                ui.heading(tl!("2. When"));
-                trigger_row(ui, "When", |ui| {
-                    tall_combo(ui, "trigger_event_combo")
-                        .selected_text(tl!(form.event_tag.name()))
-                        .show_ui(ui, |ui| {
-                            for tag in EventKindTag::ALL {
-                                ui.selectable_value(&mut form.event_tag, tag, tl!(tag.name()));
-                            }
-                        });
-                });
-
-                render_event_fields(&mut form, ui, slide, course);
-
-                ui.add_space(8.0);
-                ui.separator();
-
-                // ---------------- 3. Conditions ----------------
-                ui.heading(tl!("3. Conditions (optional)"));
-                ui.checkbox(&mut form.condition_enabled, tl!("Enable condition"));
-                if form.condition_enabled {
-                    ui.indent("condition_tree_indent", |ui| {
-                        render_condition_editor(&mut form.condition_root, ui, slide, course, 1);
+            // ---------------- 1. Action ----------------
+            ui.heading(tl!("1. Action"));
+            trigger_row(ui, "Action", |ui| {
+                tall_combo(ui, "trigger_action_combo")
+                    .selected_text(tl!(form.action_tag.name()))
+                    .show_ui(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 4.0;
+                        for tag in ActionTag::options(owner_is_master) {
+                            ui.selectable_value(&mut form.action_tag, tag, tl!(tag.name()));
+                        }
                     });
+            });
+
+            render_action_fields(&mut form, ui, slide, course);
+
+            ui.add_space(8.0);
+            ui.separator();
+
+            // ---------------- 2. When ----------------
+            ui.heading(tl!("2. When"));
+            trigger_row(ui, "When", |ui| {
+                tall_combo(ui, "trigger_event_combo")
+                    .selected_text(tl!(form.event_tag.name()))
+                    .show_ui(ui, |ui| {
+                        for tag in EventKindTag::ALL {
+                            ui.selectable_value(&mut form.event_tag, tag, tl!(tag.name()));
+                        }
+                    });
+            });
+
+            render_event_fields(&mut form, ui, slide, course);
+
+            ui.add_space(8.0);
+            ui.separator();
+
+            // ---------------- 3. Conditions ----------------
+            ui.heading(tl!("3. Conditions (optional)"));
+            ui.checkbox(&mut form.condition_enabled, tl!("Enable condition"));
+            if form.condition_enabled {
+                ui.indent("condition_tree_indent", |ui| {
+                    render_condition_editor(&mut form.condition_root, ui, slide, course, 1);
+                });
+            }
+        });
+
+        dialog.footer(|ui| {
+            ui.add_space(coursecraft_render::SPACE_SM);
+            ui.horizontal(|ui| {
+                if crate::primary_button(ui, tl!("OK")).clicked() {
+                    commit_requested = true;
+                }
+                if ui.button(tl!("Cancel")).clicked() {
+                    close_dialog = true;
                 }
             });
-
-            dialog.footer(|ui| {
-                ui.add_space(coursecraft_render::SPACE_SM);
-                ui.horizontal(|ui| {
-                    if crate::primary_button(ui, tl!("OK")).clicked() {
-                        commit_requested = true;
-                    }
-                    if ui.button(tl!("Cancel")).clicked() {
-                        close_dialog = true;
-                    }
-                });
-            });
         });
+    });
 
     if !open {
         close_dialog = true;

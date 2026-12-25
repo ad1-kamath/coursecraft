@@ -237,8 +237,7 @@ pub fn show_icon_window(editor: &mut crate::Editor, ctx: &egui::Context) {
     } else {
         tl!("Icons")
     };
-    let response = Dialog::new(title)
-        .id(Id::unique("insert_icon_window"))
+    let response = Dialog::new(title, Id::unique("insert_icon_window"))
         .pinned_top()
         .open(&mut open)
         .width(520.0)

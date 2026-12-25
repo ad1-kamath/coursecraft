@@ -1466,9 +1466,12 @@ fn show_masters_panel(editor: &mut Editor, ui: &mut Ui, _panel_rect: Rect) {
         .show(ui, |ui| {
             ui.centered_and_justified(|ui| {
                 let add_btn = egui::Button::new(
-                    coursecraft_render::icon_text(coursecraft_render::Icon::Plus, "New master")
-                        .color(p.accent_text)
-                        .size(coursecraft_render::SIZE_BODY),
+                    coursecraft_render::icon_text(
+                        coursecraft_render::Icon::Plus,
+                        crate::tl!("New master"),
+                    )
+                    .color(p.accent_text)
+                    .size(coursecraft_render::SIZE_BODY),
                 )
                 .frame(false)
                 .min_size(vec2(
@@ -2204,24 +2207,27 @@ pub fn show_master_delete_dialog(editor: &mut Editor, ctx: &egui::Context) {
     let mut close = false;
     let mut delete = false;
     let mut open = true;
-    Dialog::new(crate::tl!("Delete master"))
-        .open(&mut open)
-        .show(ctx, |ui| {
-            let slides = crate::i18n::trn_count(count, "{n} slide", "{n} slides");
-            ui.label(crate::i18n::translate_with(
-                "Delete the master \"{title}\"? {slides} use it and will draw with no master.",
-                &[("title", &title), ("slides", &slides)],
-            ));
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if crate::destructive_action_button(ui, crate::tl!("Delete master")).clicked() {
-                    delete = true;
-                }
-                if ui.button(crate::tl!("Cancel")).clicked() {
-                    close = true;
-                }
-            });
+    Dialog::new(
+        crate::tl!("Delete master"),
+        egui::Id::unique(("coursecraft_dialog", "Delete master")),
+    )
+    .open(&mut open)
+    .show(ctx, |ui| {
+        let slides = crate::i18n::trn_count(count, "{n} slide", "{n} slides");
+        ui.label(crate::i18n::translate_with(
+            "Delete the master \"{title}\"? {slides} use it and will draw with no master.",
+            &[("title", &title), ("slides", &slides)],
+        ));
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if crate::destructive_action_button(ui, crate::tl!("Delete master")).clicked() {
+                delete = true;
+            }
+            if ui.button(crate::tl!("Cancel")).clicked() {
+                close = true;
+            }
         });
+    });
     if !open {
         close = true;
     }
@@ -2243,27 +2249,30 @@ pub fn show_delete_unused_masters_dialog(editor: &mut Editor, ctx: &egui::Contex
     let mut close = false;
     let mut delete = false;
     let mut open = true;
-    Dialog::new(crate::tl!("Delete unused masters"))
-        .open(&mut open)
-        .show(ctx, |ui| {
-            ui.label(crate::i18n::trn_count(
-                count,
-                "Delete {n} unused master? Masters in use and preserved masters stay.",
-                "Delete {n} unused masters? Masters in use and preserved masters stay.",
-            ));
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if count > 0
-                    && crate::destructive_action_button(ui, crate::tl!("Delete unused masters"))
-                        .clicked()
-                {
-                    delete = true;
-                }
-                if ui.button(crate::tl!("Cancel")).clicked() {
-                    close = true;
-                }
-            });
+    Dialog::new(
+        crate::tl!("Delete unused masters"),
+        egui::Id::unique(("coursecraft_dialog", "Delete unused masters")),
+    )
+    .open(&mut open)
+    .show(ctx, |ui| {
+        ui.label(crate::i18n::trn_count(
+            count,
+            "Delete {n} unused master? Masters in use and preserved masters stay.",
+            "Delete {n} unused masters? Masters in use and preserved masters stay.",
+        ));
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if count > 0
+                && crate::destructive_action_button(ui, crate::tl!("Delete unused masters"))
+                    .clicked()
+            {
+                delete = true;
+            }
+            if ui.button(crate::tl!("Cancel")).clicked() {
+                close = true;
+            }
         });
+    });
     if !open {
         close = true;
     }
@@ -2318,7 +2327,7 @@ pub fn show_new_slide_popup(ui: &mut Ui, editor: &mut Editor) {
         ("Picture and text", "picture_text"),
         ("Question", "question"),
     ] {
-        if ui.button(label).clicked() {
+        if ui.button(crate::tl!(label)).clicked() {
             let mut params = serde_json::json!({ "layout": layout });
             if let Some(ref after) = after {
                 params["after"] = serde_json::json!(after);
@@ -2408,7 +2417,7 @@ pub fn show_new_slide_popup(ui: &mut Ui, editor: &mut Editor) {
                         if library_available
                             && crate::quiet_button(
                                 ui,
-                                "Save to my library",
+                                crate::tl!("Save to my library"),
                                 crate::QuietTone::Accent,
                                 true,
                             )
@@ -2421,8 +2430,13 @@ pub fn show_new_slide_popup(ui: &mut Ui, editor: &mut Editor) {
                             );
                             ui.close();
                         }
-                        if crate::quiet_button(ui, "Delete", crate::QuietTone::Danger, true)
-                            .clicked()
+                        if crate::quiet_button(
+                            ui,
+                            crate::tl!("Delete"),
+                            crate::QuietTone::Danger,
+                            true,
+                        )
+                        .clicked()
                         {
                             add = Some((
                                 "template.delete",
@@ -2439,9 +2453,9 @@ pub fn show_new_slide_popup(ui: &mut Ui, editor: &mut Editor) {
         ui.separator();
         ui.label(coursecraft_render::small(crate::tl!("My library")).strong());
         if editor.library_templates.is_empty() {
-            ui.label(coursecraft_render::design::caption(
-                "No saved templates yet.",
-            ));
+            ui.label(coursecraft_render::design::caption(crate::tl!(
+                "No saved templates yet."
+            )));
         } else {
             let library = editor.library_templates.clone();
             egui::ScrollArea::vertical()
@@ -2466,7 +2480,7 @@ pub fn show_new_slide_popup(ui: &mut Ui, editor: &mut Editor) {
                             {
                                 if crate::quiet_button(
                                     ui,
-                                    "Confirm",
+                                    crate::tl!("Confirm"),
                                     crate::QuietTone::Danger,
                                     true,
                                 )
@@ -2482,7 +2496,7 @@ pub fn show_new_slide_popup(ui: &mut Ui, editor: &mut Editor) {
                                 }
                                 if crate::quiet_button(
                                     ui,
-                                    "Cancel",
+                                    crate::tl!("Cancel"),
                                     crate::QuietTone::Secondary,
                                     true,
                                 )
@@ -2492,7 +2506,7 @@ pub fn show_new_slide_popup(ui: &mut Ui, editor: &mut Editor) {
                                 }
                             } else if crate::quiet_button(
                                 ui,
-                                "Delete",
+                                crate::tl!("Delete"),
                                 crate::QuietTone::Danger,
                                 true,
                             )
@@ -4510,31 +4524,34 @@ pub fn show_scene_delete_dialog(editor: &mut Editor, ctx: &egui::Context) {
     let mut close = false;
     let mut delete = false;
     let mut open = true;
-    Dialog::new(crate::tl!("Delete scene"))
-        .open(&mut open)
-        .show(ctx, |ui| {
-            if slide_count == 0 {
-                ui.label(crate::i18n::translate_with(
-                    "Delete the scene \"{title}\"?",
-                    &[("title", &title)],
-                ));
-            } else {
-                let slides = crate::i18n::trn_count(slide_count, "{n} slide", "{n} slides");
-                ui.label(crate::i18n::translate_with(
-                    "Delete the scene \"{title}\"? {slides} will be deleted.",
-                    &[("title", &title), ("slides", &slides)],
-                ));
+    Dialog::new(
+        crate::tl!("Delete scene"),
+        egui::Id::unique(("coursecraft_dialog", "Delete scene")),
+    )
+    .open(&mut open)
+    .show(ctx, |ui| {
+        if slide_count == 0 {
+            ui.label(crate::i18n::translate_with(
+                "Delete the scene \"{title}\"?",
+                &[("title", &title)],
+            ));
+        } else {
+            let slides = crate::i18n::trn_count(slide_count, "{n} slide", "{n} slides");
+            ui.label(crate::i18n::translate_with(
+                "Delete the scene \"{title}\"? {slides} will be deleted.",
+                &[("title", &title), ("slides", &slides)],
+            ));
+        }
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if crate::destructive_action_button(ui, crate::tl!("Delete scene")).clicked() {
+                delete = true;
             }
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if crate::destructive_action_button(ui, crate::tl!("Delete scene")).clicked() {
-                    delete = true;
-                }
-                if ui.button(crate::tl!("Cancel")).clicked() {
-                    close = true;
-                }
-            });
+            if ui.button(crate::tl!("Cancel")).clicked() {
+                close = true;
+            }
         });
+    });
     if !open {
         close = true;
     }

@@ -2316,21 +2316,24 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    crate::dialog::Dialog::new("Nested Scroll Test")
-                        .open(&mut open)
-                        .width(420.0)
-                        .show_with_footer(ui.ctx(), |d| {
-                            d.body(|ui| {
-                                egui::ScrollArea::vertical()
-                                    .id_salt("inner_vert")
-                                    .max_height(100.0)
-                                    .show(ui, |ui| {
-                                        for i in 0..20 {
-                                            ui.label(format!("Inner row {i}"));
-                                        }
-                                    });
-                            });
+                    crate::dialog::Dialog::new(
+                        "Nested Scroll Test",
+                        egui::Id::unique(("coursecraft_dialog", "Nested Scroll Test")),
+                    )
+                    .open(&mut open)
+                    .width(420.0)
+                    .show_with_footer(ui.ctx(), |d| {
+                        d.body(|ui| {
+                            egui::ScrollArea::vertical()
+                                .id_salt("inner_vert")
+                                .max_height(100.0)
+                                .show(ui, |ui| {
+                                    for i in 0..20 {
+                                        ui.label(format!("Inner row {i}"));
+                                    }
+                                });
                         });
+                    });
                     layers = capture_layers(ui.ctx());
                     scrolls = crate::scroll_audit::recorded_scrolls(ui.ctx());
                 },
@@ -2355,23 +2358,25 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    crate::dialog::Dialog::new("Horizontal Inside Body")
-                        .open(&mut h_open)
-                        .width(420.0)
-                        .show_with_footer(ui.ctx(), |d| {
-                            d.body(|ui| {
-                                egui::ScrollArea::horizontal().id_salt("inner_horiz").show(
-                                    ui,
-                                    |ui| {
-                                        ui.horizontal(|ui| {
-                                            for i in 0..20 {
-                                                ui.label(format!("Col {i}"));
-                                            }
-                                        });
-                                    },
-                                );
-                            });
+                    crate::dialog::Dialog::new(
+                        "Horizontal Inside Body",
+                        egui::Id::unique(("coursecraft_dialog", "Horizontal Inside Body")),
+                    )
+                    .open(&mut h_open)
+                    .width(420.0)
+                    .show_with_footer(ui.ctx(), |d| {
+                        d.body(|ui| {
+                            egui::ScrollArea::horizontal()
+                                .id_salt("inner_horiz")
+                                .show(ui, |ui| {
+                                    ui.horizontal(|ui| {
+                                        for i in 0..20 {
+                                            ui.label(format!("Col {i}"));
+                                        }
+                                    });
+                                });
                         });
+                    });
                     h_layers = capture_layers(ui.ctx());
                     h_scrolls = crate::scroll_audit::recorded_scrolls(ui.ctx());
                 },

@@ -1705,7 +1705,7 @@ impl Preview {
                                         ui,
                                         coursecraft_render::Icon::Notepad,
                                         *show_log,
-                                        "Effect log (F2)",
+                                        tl!("Effect log (F2)"),
                                     )
                                     .clicked()
                                     {
@@ -1715,7 +1715,7 @@ impl Preview {
                                         ui,
                                         coursecraft_render::Icon::BracketsCurly,
                                         *show_variables,
-                                        "Variables (F3)",
+                                        tl!("Variables (F3)"),
                                     )
                                     .clicked()
                                     {

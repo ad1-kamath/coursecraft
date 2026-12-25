@@ -722,20 +722,22 @@ pub fn show_spelling_window(editor: &mut Editor, ctx: &egui::Context) {
     let mut open = true;
     let mut action = WindowAction::None;
     let mut change_to = editor.ui.spell_check.change_to.clone();
-    Dialog::new(crate::tl!("Check spelling"))
-        .id(egui::Id::unique(("coursecraft_dialog", "Check spelling")))
-        .width(520.0)
-        .open(&mut open)
-        .show(ctx, |ui| {
-            window_body(
-                &editor.ui.spell_check,
-                &suggestions,
-                unsupported_lang.as_deref(),
-                ui,
-                &mut change_to,
-                &mut action,
-            );
-        });
+    Dialog::new(
+        crate::tl!("Check spelling"),
+        egui::Id::unique(("coursecraft_dialog", "Check spelling")),
+    )
+    .width(520.0)
+    .open(&mut open)
+    .show(ctx, |ui| {
+        window_body(
+            &editor.ui.spell_check,
+            &suggestions,
+            unsupported_lang.as_deref(),
+            ui,
+            &mut change_to,
+            &mut action,
+        );
+    });
     if !open {
         editor.ui.spell_check.open = false;
     }

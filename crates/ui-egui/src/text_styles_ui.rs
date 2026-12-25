@@ -208,59 +208,61 @@ pub fn show_manage_styles_window(editor: &mut crate::Editor, ctx: &Context) {
     let mut open = true;
     let mut close = false;
     let mut actions: Vec<Action> = Vec::new();
-    Dialog::new(crate::tl!("Text styles"))
-        .id(Id::unique(("coursecraft_dialog", "Text styles")))
-        .open(&mut open)
-        .width(360.0)
-        .default_size(egui::vec2(360.0, 360.0))
-        .resizable(true)
-        .show_with_footer(ctx, |dialog| {
-            dialog.body(|ui| {
-                let course = &editor.session.course;
-                for named in all_text_styles(course) {
-                    ui.horizontal(|ui| {
-                        if is_builtin_text_style(&named.id) {
-                            // Built-ins keep their name and cannot be deleted;
-                            // a changed one can go back to its default look.
-                            ui.add_sized(
-                                [200.0, 20.0],
-                                egui::Label::new(crate::tl!(named.name.as_str())),
-                            );
-                            let changed = course.text_styles.iter().any(|s| s.id == named.id);
-                            if ui
-                                .add_enabled(changed, egui::Button::new(crate::tl!("Reset")))
-                                .on_hover_text(crate::tl!(
-                                    "Return this built-in style to its default look"
-                                ))
-                                .on_disabled_hover_text(crate::tl!(
-                                    "This built-in style already has its default look"
-                                ))
-                                .clicked()
-                            {
-                                actions.push(("text_style.delete", json!({"id": named.id})));
-                            }
-                            return;
-                        }
-                        let key = Id::unique(("text_style_name", &named.id));
-                        let (name, committed) = buffered_field(ui, key, &named.name, 200.0);
-                        if committed && !name.trim().is_empty() && name.trim() != named.name {
-                            actions.push((
-                                "text_style.update",
-                                json!({"id": named.id, "name": name.trim()}),
-                            ));
-                        }
-                        if crate::destructive_action_button(ui, tl!("Delete")).clicked() {
+    Dialog::new(
+        crate::tl!("Text styles"),
+        Id::unique(("coursecraft_dialog", "Text styles")),
+    )
+    .open(&mut open)
+    .width(360.0)
+    .default_size(egui::vec2(360.0, 360.0))
+    .resizable(true)
+    .show_with_footer(ctx, |dialog| {
+        dialog.body(|ui| {
+            let course = &editor.session.course;
+            for named in all_text_styles(course) {
+                ui.horizontal(|ui| {
+                    if is_builtin_text_style(&named.id) {
+                        // Built-ins keep their name and cannot be deleted;
+                        // a changed one can go back to its default look.
+                        ui.add_sized(
+                            [200.0, 20.0],
+                            egui::Label::new(crate::tl!(named.name.as_str())),
+                        );
+                        let changed = course.text_styles.iter().any(|s| s.id == named.id);
+                        if ui
+                            .add_enabled(changed, egui::Button::new(crate::tl!("Reset")))
+                            .on_hover_text(crate::tl!(
+                                "Return this built-in style to its default look"
+                            ))
+                            .on_disabled_hover_text(crate::tl!(
+                                "This built-in style already has its default look"
+                            ))
+                            .clicked()
+                        {
                             actions.push(("text_style.delete", json!({"id": named.id})));
                         }
-                    });
-                }
-            });
-            dialog.footer(|ui| {
-                if crate::primary_button(ui, crate::tl!("Close")).clicked() {
-                    close = true;
-                }
-            });
+                        return;
+                    }
+                    let key = Id::unique(("text_style_name", &named.id));
+                    let (name, committed) = buffered_field(ui, key, &named.name, 200.0);
+                    if committed && !name.trim().is_empty() && name.trim() != named.name {
+                        actions.push((
+                            "text_style.update",
+                            json!({"id": named.id, "name": name.trim()}),
+                        ));
+                    }
+                    if crate::destructive_action_button(ui, tl!("Delete")).clicked() {
+                        actions.push(("text_style.delete", json!({"id": named.id})));
+                    }
+                });
+            }
         });
+        dialog.footer(|ui| {
+            if crate::primary_button(ui, crate::tl!("Close")).clicked() {
+                close = true;
+            }
+        });
+    });
     for (id, params) in actions {
         editor.run(id, params);
     }

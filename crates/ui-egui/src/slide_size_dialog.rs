@@ -574,8 +574,7 @@ pub fn show_slide_size_dialog(
     let p = coursecraft_render::palette(ctx);
     let was_editing_text = ctx.egui_wants_keyboard_input();
 
-    Dialog::new(crate::tl!("Slide size"))
-        .id(egui::Id::unique(("coursecraft_dialog", "Slide size")))
+    Dialog::new(crate::tl!("Slide size"), egui::Id::unique(("coursecraft_dialog", "Slide size")))
         .open(&mut open)
         .width(500.0)
         .show_with_footer(ctx, |dialog| {

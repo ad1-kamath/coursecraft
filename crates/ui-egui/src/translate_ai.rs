@@ -482,8 +482,7 @@ pub fn show_translate_window(
     let mut save = false;
     let mut open_settings = false;
 
-    Dialog::new(crate::tl!("Translate with AI"))
-        .id(Id::unique(("translate_with_ai_dialog", 0_u64)))
+    Dialog::new(crate::tl!("Translate with AI"), Id::unique(("translate_with_ai_dialog", 0_u64)))
         .default_size(vec2(760.0, 560.0))
         .pinned_top()
         .open(&mut open)

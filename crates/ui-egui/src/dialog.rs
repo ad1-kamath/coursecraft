@@ -75,7 +75,7 @@ pub fn dialog_area(ctx: &Context) -> Rect {
 /// A dialog window. See the module docs.
 pub struct Dialog<'a> {
     title: WidgetText,
-    id: Option<Id>,
+    id: Id,
     open: Option<&'a mut bool>,
     width: Option<f32>,
     default_size: Option<Vec2>,
@@ -86,11 +86,13 @@ pub struct Dialog<'a> {
 }
 
 impl<'a> Dialog<'a> {
-    /// A dialog with `title`. It is movable by its title bar, not resizable, not collapsible.
-    pub fn new(title: impl Into<WidgetText>) -> Self {
+    /// A dialog with `title` and a fixed language-independent `id` (so its position,
+    /// size and scroll state survive interface language changes).
+    /// It is movable by its title bar, not resizable, not collapsible.
+    pub fn new(title: impl Into<WidgetText>, id: Id) -> Self {
         Self {
             title: title.into(),
-            id: None,
+            id,
             open: None,
             width: None,
             default_size: None,
@@ -99,13 +101,6 @@ impl<'a> Dialog<'a> {
             pinned_top: false,
             close_on_escape: true,
         }
-    }
-
-    /// Use `id` instead of an id derived from the title.
-    #[must_use]
-    pub fn id(mut self, id: Id) -> Self {
-        self.id = Some(id);
-        self
     }
 
     /// Show a close button in the title bar that clears `open`.
@@ -175,9 +170,7 @@ impl<'a> Dialog<'a> {
         content: impl FnOnce(&mut DialogUi<'_>) -> R,
     ) -> Option<InnerResponse<Option<R>>> {
         let area = dialog_area(ctx);
-        let window_id = self
-            .id
-            .unwrap_or_else(|| Id::unique(("coursecraft_dialog", self.title.text())));
+        let window_id = self.id;
         let mut window = Window::new(self.title)
             .id(window_id)
             .collapsible(false)
@@ -484,18 +477,21 @@ mod tests {
             if open_popup {
                 egui::Popup::open_id(ui.ctx(), popup_id);
             }
-            Dialog::new("Test Esc Dialog")
-                .open(open)
-                .show_with_footer(ui.ctx(), |dialog| {
-                    dialog.body(|ui| {
-                        let resp = ui.button("Trigger");
-                        egui::Popup::from_toggle_button_response(&resp)
-                            .id(popup_id)
-                            .show(|ui| {
-                                ui.label("Popup item");
-                            });
-                    });
+            Dialog::new(
+                "Test Esc Dialog",
+                Id::unique(("coursecraft_dialog", "Test Esc Dialog")),
+            )
+            .open(open)
+            .show_with_footer(ui.ctx(), |dialog| {
+                dialog.body(|ui| {
+                    let resp = ui.button("Trigger");
+                    egui::Popup::from_toggle_button_response(&resp)
+                        .id(popup_id)
+                        .show(|ui| {
+                            ui.label("Popup item");
+                        });
                 });
+            });
         });
         output.drop_without_applying_deltas();
     }
@@ -544,24 +540,27 @@ mod tests {
             ..Default::default()
         };
         let output = ctx.run_ui(raw, |ui| {
-            Dialog::new("Unscrolled Dialog")
-                .open(&mut open)
-                .show_with_footer(ui.ctx(), |dialog| {
-                    dialog.body_unscrolled(|ui| {
-                        ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
-                            crate::scroll_audit::record_scroll(
-                                ui.ctx(),
-                                ui.layer_id(),
-                                ui.clip_rect(),
-                                true,
-                                false,
-                            );
-                            for i in 0..30 {
-                                ui.label(format!("Row {i}"));
-                            }
-                        });
+            Dialog::new(
+                "Unscrolled Dialog",
+                Id::unique(("coursecraft_dialog", "Unscrolled Dialog")),
+            )
+            .open(&mut open)
+            .show_with_footer(ui.ctx(), |dialog| {
+                dialog.body_unscrolled(|ui| {
+                    ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
+                        crate::scroll_audit::record_scroll(
+                            ui.ctx(),
+                            ui.layer_id(),
+                            ui.clip_rect(),
+                            true,
+                            false,
+                        );
+                        for i in 0..30 {
+                            ui.label(format!("Row {i}"));
+                        }
                     });
                 });
+            });
             let scrolls = crate::scroll_audit::recorded_scrolls(ui.ctx());
             recorded_count = scrolls.iter().filter(|s| s.from_dialog_body).count();
             let layers = crate::test_harness::capture_layers(ui.ctx());

@@ -252,7 +252,7 @@ pub fn show_apply_dialog(editor: &mut Editor, ctx: &egui::Context) {
     let mut close = false;
     let mut apply = false;
     let mut open = true;
-    crate::dialog::Dialog::new(tl!("Apply to existing questions"))
+    crate::dialog::Dialog::new(tl!("Apply to existing questions"), egui::Id::unique(("coursecraft_dialog", "Apply to existing questions")))
         .open(&mut open)
         .show(ctx, |ui| {
             let layers = crate::i18n::trn_count(

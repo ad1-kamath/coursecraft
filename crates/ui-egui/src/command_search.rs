@@ -792,38 +792,38 @@ fn collect_entries(editor: &Editor) -> Vec<SearchEntry> {
     entries
 }
 
-/// Forgiving case-insensitive matcher returning a score (higher is better).
-fn match_text_score(haystack: &str, query_lc: &str) -> Option<i32> {
-    if query_lc.is_empty() {
+/// Forgiving case- and accent-insensitive matcher returning a score (higher is better).
+fn match_text_score(haystack: &str, query_key: &str, folder: craft_i18n::Folder) -> Option<i32> {
+    if query_key.is_empty() {
         return Some(0);
     }
     if haystack.is_empty() {
         return None;
     }
-    let hay_lc = crate::i18n::strip_rlm(haystack).to_lowercase();
-    if hay_lc == query_lc {
+    let hay_key = folder.key(&crate::i18n::strip_rlm(haystack));
+    if hay_key == query_key {
         return Some(1000);
     }
-    if hay_lc.starts_with(query_lc) {
+    if hay_key.starts_with(query_key) {
         return Some(850);
     }
     // Word-boundary prefix
-    if hay_lc
+    if hay_key
         .split(|c: char| !c.is_alphanumeric())
-        .any(|word| word.starts_with(query_lc))
+        .any(|word| word.starts_with(query_key))
     {
         return Some(750);
     }
     // Substring match
-    if let Some(pos) = hay_lc.find(query_lc) {
+    if let Some(pos) = hay_key.find(query_key) {
         return Some(650 - pos.min(100) as i32);
     }
     // Ordered subsequence match (e.g. "algn" -> "Align", "s2" -> "Slide 2")
-    let mut q_chars = query_lc.chars();
+    let mut q_chars = query_key.chars();
     let mut current = q_chars.next()?;
     let mut gaps = 0i32;
     let mut started = false;
-    for hc in hay_lc.chars() {
+    for hc in hay_key.chars() {
         if hc == current {
             started = true;
             if let Some(next_q) = q_chars.next() {
@@ -839,22 +839,28 @@ fn match_text_score(haystack: &str, query_lc: &str) -> Option<i32> {
 }
 
 /// Non-fuzzy substring / word-boundary matcher for longer prose such as help text.
-fn match_help_score(haystack: &str, query_lc: &str) -> Option<i32> {
-    if query_lc.is_empty() || haystack.is_empty() {
+fn match_help_score(haystack: &str, query_key: &str, folder: craft_i18n::Folder) -> Option<i32> {
+    if query_key.is_empty() || haystack.is_empty() {
         return None;
     }
-    let hay_lc = crate::i18n::strip_rlm(haystack).to_lowercase();
-    if hay_lc
+    let hay_key = folder.key(&crate::i18n::strip_rlm(haystack));
+    if hay_key
         .split(|c: char| !c.is_alphanumeric())
-        .any(|word| word.starts_with(query_lc))
+        .any(|word| word.starts_with(query_key))
     {
         return Some(620);
     }
-    hay_lc.find(query_lc).map(|pos| 520 - pos.min(100) as i32)
+    hay_key.find(query_key).map(|pos| 520 - pos.min(100) as i32)
 }
 
-fn score_entry(entry: &SearchEntry, query_lc: &str) -> Option<i32> {
-    if query_lc.is_empty() {
+fn score_entry(
+    entry: &SearchEntry,
+    query_ui: &str,
+    query_en: &str,
+    ui_folder: craft_i18n::Folder,
+    en_folder: craft_i18n::Folder,
+) -> Option<i32> {
+    if query_ui.is_empty() && query_en.is_empty() {
         if let Some(rank) = entry.recent_rank {
             return Some(1000 - rank.min(1000) as i32);
         }
@@ -872,24 +878,33 @@ fn score_entry(entry: &SearchEntry, query_lc: &str) -> Option<i32> {
         }
     };
 
-    consider(match_text_score(&entry.label, query_lc), 0);
-    consider(match_text_score(&entry.english_label, query_lc), 20);
-    consider(match_text_score(&entry.synonyms, query_lc), 60);
-    consider(match_text_score(&entry.category, query_lc), 120);
-    consider(match_text_score(&entry.english_category, query_lc), 140);
-    consider(match_text_score(&entry.id, query_lc), 160);
-    consider(match_help_score(&entry.help, query_lc), 180);
-    consider(match_help_score(entry.english_help, query_lc), 200);
+    consider(match_text_score(&entry.label, query_ui, ui_folder), 0);
+    consider(
+        match_text_score(&entry.english_label, query_en, en_folder),
+        20,
+    );
+    consider(match_text_score(&entry.synonyms, query_ui, ui_folder), 60);
+    consider(match_text_score(&entry.category, query_ui, ui_folder), 120);
+    consider(
+        match_text_score(&entry.english_category, query_en, en_folder),
+        140,
+    );
+    consider(match_text_score(&entry.id, query_en, en_folder), 160);
+    consider(match_help_score(&entry.help, query_ui, ui_folder), 180);
+    consider(
+        match_help_score(entry.english_help, query_en, en_folder),
+        200,
+    );
 
     // Multi-word query fallback: all whitespace-separated tokens must match somewhere
-    if best.is_none() && query_lc.contains(' ') {
-        let combined = format!(
+    if best.is_none() && query_ui.contains(' ') {
+        let combined_ui = format!(
             "{} {} {} {} {} {}",
             entry.label, entry.english_label, entry.category, entry.synonyms, entry.help, entry.id
         );
-        let all_match = query_lc
+        let all_match = query_ui
             .split_whitespace()
-            .all(|tok| match_text_score(&combined, tok).is_some());
+            .all(|tok| match_text_score(&combined_ui, tok, ui_folder).is_some());
         if all_match {
             best = Some(300);
         }
@@ -1007,11 +1022,16 @@ fn build_results(editor: &mut Editor, query: &str) -> Vec<ScoredEntry> {
     let mut entries = collect_entries(editor);
     push_design_entries(editor, designs, &mut entries);
     push_theme_pack_entries(editor, &mut entries);
-    let query_lc = crate::i18n::strip_rlm(query.trim()).to_lowercase();
+    let trimmed = crate::i18n::strip_rlm(query.trim());
+    let ui_code = crate::i18n::I18N.code(crate::i18n::current());
+    let ui_folder = craft_i18n::Folder::new(ui_code);
+    let en_folder = craft_i18n::Folder::new("en");
+    let query_ui = ui_folder.key(&trimmed);
+    let query_en = en_folder.key(&trimmed);
     let mut scored: Vec<ScoredEntry> = entries
         .into_iter()
         .filter_map(|entry| {
-            let score = score_entry(&entry, &query_lc)?;
+            let score = score_entry(&entry, &query_ui, &query_en, ui_folder, en_folder)?;
             Some(ScoredEntry { entry, score })
         })
         .collect();
@@ -1022,7 +1042,7 @@ fn build_results(editor: &mut Editor, query: &str) -> Vec<ScoredEntry> {
             .then_with(|| a.entry.label.cmp(&b.entry.label))
     });
 
-    if query_lc.is_empty() {
+    if query_ui.is_empty() && query_en.is_empty() {
         // Recent items first (up to MAX_RECENT_EMPTY), then common actions
         let mut recent_count = 0usize;
         scored.retain(|s| {

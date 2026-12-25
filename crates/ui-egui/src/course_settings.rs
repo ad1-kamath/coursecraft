@@ -1866,76 +1866,79 @@ pub fn show_course_settings_window(editor: &mut crate::Editor, ctx: &egui::Conte
     let bool_names = bool_variable_names(&editor.session.course);
 
     let tab_width = 600.0;
-    Dialog::new(crate::tl!("Course settings"))
-        .open(&mut open)
-        .resizable(true)
-        .default_size(egui::vec2(tab_width, 560.0))
-        .show_with_footer(ctx, |dialog| {
-            let tabs = dialog.ui();
-            crate::i18n::column(tabs, |tabs| {
-                tabs.horizontal_wrapped(|ui| {
-                    for tab in CourseSettingsTab::ALL {
-                        ui.selectable_value(&mut editor.ui.course_settings.tab, tab, tab.label());
-                    }
-                });
-            });
-            tabs.add_space(coursecraft_render::SPACE_SM);
-            if editor.ui.course_settings.tab == CourseSettingsTab::Labels {
-                dialog.body_unscrolled(|ui| {
-                    let (reset_all, updates) = show_labels_tab(
-                        ui,
-                        &editor.session.course,
-                        &mut editor.ui.course_settings,
-                        Some(72.0),
-                        true,
-                    );
-                    if reset_all {
-                        outcome.reset_all_strings = true;
-                    }
-                    outcome.pending_string_updates.extend(updates);
-                });
-            } else {
-                dialog.body(|ui| {
-                    // One label column for the whole dialog, so every field starts at the same x.
-                    let form = course_settings_form(ui);
-                    match editor.ui.course_settings.tab {
-                        CourseSettingsTab::General => {
-                            show_general_tab(editor, ui, &form, &mut outcome);
-                        }
-                        CourseSettingsTab::Layout => {
-                            show_layout_tab(editor, ui, false, &mut outcome);
-                        }
-                        CourseSettingsTab::Player => {
-                            show_player_tab(editor, ui, &form, &bool_names, &mut outcome);
-                        }
-                        CourseSettingsTab::Labels => {}
-                        CourseSettingsTab::Quiz => {
-                            show_quiz_tab(editor, ui, &form, &mut outcome);
-                        }
-                        CourseSettingsTab::Tracking => {
-                            show_tracking_tab(
-                                editor,
-                                ui,
-                                needs_result,
-                                "course_settings_tracking",
-                                &mut outcome,
-                            );
-                        }
-                        CourseSettingsTab::Resources => {
-                            show_resources_tab(editor, ui, &mut outcome);
-                        }
-                    }
-                });
-            }
-            dialog.footer(|ui| {
-                ui.add_space(coursecraft_render::SPACE_SM);
-                ui.horizontal(|ui| {
-                    if crate::primary_button(ui, crate::tl!("Close")).clicked() {
-                        close = true;
-                    }
-                });
+    Dialog::new(
+        crate::tl!("Course settings"),
+        egui::Id::unique(("coursecraft_dialog", "Course settings")),
+    )
+    .open(&mut open)
+    .resizable(true)
+    .default_size(egui::vec2(tab_width, 560.0))
+    .show_with_footer(ctx, |dialog| {
+        let tabs = dialog.ui();
+        crate::i18n::column(tabs, |tabs| {
+            tabs.horizontal_wrapped(|ui| {
+                for tab in CourseSettingsTab::ALL {
+                    ui.selectable_value(&mut editor.ui.course_settings.tab, tab, tab.label());
+                }
             });
         });
+        tabs.add_space(coursecraft_render::SPACE_SM);
+        if editor.ui.course_settings.tab == CourseSettingsTab::Labels {
+            dialog.body_unscrolled(|ui| {
+                let (reset_all, updates) = show_labels_tab(
+                    ui,
+                    &editor.session.course,
+                    &mut editor.ui.course_settings,
+                    Some(72.0),
+                    true,
+                );
+                if reset_all {
+                    outcome.reset_all_strings = true;
+                }
+                outcome.pending_string_updates.extend(updates);
+            });
+        } else {
+            dialog.body(|ui| {
+                // One label column for the whole dialog, so every field starts at the same x.
+                let form = course_settings_form(ui);
+                match editor.ui.course_settings.tab {
+                    CourseSettingsTab::General => {
+                        show_general_tab(editor, ui, &form, &mut outcome);
+                    }
+                    CourseSettingsTab::Layout => {
+                        show_layout_tab(editor, ui, false, &mut outcome);
+                    }
+                    CourseSettingsTab::Player => {
+                        show_player_tab(editor, ui, &form, &bool_names, &mut outcome);
+                    }
+                    CourseSettingsTab::Labels => {}
+                    CourseSettingsTab::Quiz => {
+                        show_quiz_tab(editor, ui, &form, &mut outcome);
+                    }
+                    CourseSettingsTab::Tracking => {
+                        show_tracking_tab(
+                            editor,
+                            ui,
+                            needs_result,
+                            "course_settings_tracking",
+                            &mut outcome,
+                        );
+                    }
+                    CourseSettingsTab::Resources => {
+                        show_resources_tab(editor, ui, &mut outcome);
+                    }
+                }
+            });
+        }
+        dialog.footer(|ui| {
+            ui.add_space(coursecraft_render::SPACE_SM);
+            ui.horizontal(|ui| {
+                if crate::primary_button(ui, crate::tl!("Close")).clicked() {
+                    close = true;
+                }
+            });
+        });
+    });
 
     apply_course_settings_outcome(editor, outcome);
 

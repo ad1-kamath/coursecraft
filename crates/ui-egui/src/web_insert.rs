@@ -68,8 +68,7 @@ pub fn show_web_insert_window(
     let mut chosen_entry: Option<String> = None;
     let mut cancel_pending = false;
 
-    Dialog::new(crate::tl!("Insert web object"))
-        .id(egui::Id::unique(("coursecraft_dialog", "Insert web object")))
+    Dialog::new(crate::tl!("Insert web object"), egui::Id::unique(("coursecraft_dialog", "Insert web object")))
         .open(&mut open)
         .show(ctx, |ui| {
             if let Some(pending) = editor.ui.web_pending_folder.as_ref() {

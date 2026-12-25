@@ -1721,13 +1721,26 @@ pub(super) fn draw_placeholder_hints(
             return;
         }
         let prompt = placeholder_prompt_style(object, t.scale(), p.text);
-        let (font, slant) = coursecraft_render::font::slide_font_styled(
-            ui.ctx(),
-            prompt.family.as_deref(),
-            prompt.weight,
-            prompt.italic,
-            prompt.px,
-        );
+        // Placeholder hints are interface text, not slide content: draw them with
+        // the editor's UI font family (Inter + Google Sans fallback) so Indic and
+        // Arabic scripts shape properly on web without changing published output.
+        let family = if prompt.weight >= 700 {
+            if prompt.italic {
+                egui::FontFamily::Name("ui-bold-italic".into())
+            } else {
+                egui::FontFamily::Name("ui-bold".into())
+            }
+        } else if prompt.weight >= 600 {
+            egui::FontFamily::Name("ui-semibold".into())
+        } else if prompt.weight >= 500 {
+            egui::FontFamily::Name("ui-medium".into())
+        } else if prompt.italic {
+            egui::FontFamily::Name("ui-italic".into())
+        } else {
+            egui::FontFamily::Proportional
+        };
+        let font = egui::FontId::new(prompt.px, family);
+        let slant = prompt.italic && (500..700).contains(&prompt.weight);
         let clipped = painter.with_clip_rect(clip);
         // The prompt sits where typed text will go: a text placeholder's own alignment
         // and insets (GitHub #37); other placeholders centre it.

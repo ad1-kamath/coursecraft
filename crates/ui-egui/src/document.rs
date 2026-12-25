@@ -292,8 +292,7 @@ pub fn show_document_dialog(
     let mut choose_file = false;
     let mut open_settings = false;
 
-    Dialog::new(crate::tl!("Course from document"))
-        .id(Id::unique(("course_from_document_dialog", 0_u64)))
+    Dialog::new(crate::tl!("Course from document"), Id::unique(("course_from_document_dialog", 0_u64)))
         .width(640.0)
         .open(&mut open)
         .resizable(true)

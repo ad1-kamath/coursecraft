@@ -422,24 +422,26 @@ pub fn show_record_webcam_window(editor: &mut Editor, ctx: &egui::Context) {
 
     let mut open = true;
     let mut close = false;
-    Dialog::new(tl!("Record webcam"))
-        .id(Id::unique(("record_webcam_dialog", 0_u64)))
-        .width(520.0)
-        .open(&mut open)
-        .show(ctx, |ui| {
-            #[cfg(not(target_arch = "wasm32"))]
-            {
-                close = desktop_contents(editor, ui);
+    Dialog::new(
+        tl!("Record webcam"),
+        Id::unique(("record_webcam_dialog", 0_u64)),
+    )
+    .width(520.0)
+    .open(&mut open)
+    .show(ctx, |ui| {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            close = desktop_contents(editor, ui);
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            ui.label(tl!("Webcam recording needs the desktop app"));
+            ui.add_space(8.0);
+            if ui.button(tl!("Close")).clicked() {
+                close = true;
             }
-            #[cfg(target_arch = "wasm32")]
-            {
-                ui.label(tl!("Webcam recording needs the desktop app"));
-                ui.add_space(8.0);
-                if ui.button(tl!("Close")).clicked() {
-                    close = true;
-                }
-            }
-        });
+        }
+    });
 
     if !open || close {
         close_record_webcam(editor);

@@ -910,4 +910,44 @@ mod m111_s6c_tests {
             ctx.fonts_mut(|f| f.row_height(&FontId::new(16.0, FontFamily::Name("ui".into()))));
         assert_eq!(restored_ui_h, base_ui_h);
     }
+
+    #[test]
+    fn m111_f1_language_names_subset_covers_non_cjk_names() {
+        let bytes = include_bytes!("../fonts/GoogleSans-LanguageNames.ttf");
+        assert!(
+            bytes.len() < 128 * 1024,
+            "subset font should stay compact (<128 KiB), got {} bytes",
+            bytes.len()
+        );
+        assert!(
+            coursecraft_media::font_face_drawable(bytes, 0),
+            "GoogleSans-LanguageNames.ttf must parse as a drawable font face"
+        );
+        let subset_text = [
+            "العربية",
+            "বাংলা",
+            "ગુજરાતી",
+            "हिन्दी",
+            "ಕನ್ನಡ",
+            "മലയാളം",
+            "मराठी",
+            "ଓଡ଼ିଆ",
+            "ਪੰਜਾਬੀ",
+            "Русский",
+            "தமிழ்",
+            "తెలుగు",
+            "اردو",
+        ]
+        .join("");
+        let mut missing = Vec::new();
+        for ch in subset_text.chars() {
+            if !ch.is_whitespace() && !coursecraft_media::font_covers_char(bytes, 0, ch) {
+                missing.push(ch);
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "GoogleSans-LanguageNames.ttf missing glyphs: {missing:?}"
+        );
+    }
 }

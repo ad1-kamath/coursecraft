@@ -4017,45 +4017,47 @@ pub(super) fn show_paragraph_controls(
         let mut close = false;
         let mut apply = false;
         let mut remove = false;
-        crate::dialog::Dialog::new(tl!("Link"))
-            .id(egui::Id::unique(("link_dialog", id_prefix, obj_id)))
-            .show(ui.ctx(), |ui| {
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut props.link_use_slide, false, tl!("URL"));
-                    ui.selectable_value(&mut props.link_use_slide, true, tl!("Slide"));
-                });
-                if props.link_use_slide {
-                    let chosen = slides
-                        .iter()
-                        .find(|(id, _)| id == &props.link_slide)
-                        .map(|(_, title)| title.clone())
-                        .unwrap_or_else(|| tl!("Choose a slide…").to_owned());
-                    crate::widgets::styled_combo(ui, ("link_slide_pick", id_prefix, obj_id), 180.0)
-                        .selected_text(chosen)
-                        .show_ui(ui, |ui| {
-                            for (id, title) in slides {
-                                ui.selectable_value(&mut props.link_slide, id.clone(), title);
-                            }
-                        });
-                } else {
-                    ui.add(
-                        TextEdit::singleline(&mut props.link_url)
-                            .hint_text("https://example.com")
-                            .desired_width(240.0),
-                    );
-                }
-                ui.horizontal(|ui| {
-                    if ui.button(tl!("Apply")).clicked() {
-                        apply = true;
-                    }
-                    if ui.button(tl!("Remove link")).clicked() {
-                        remove = true;
-                    }
-                    if ui.button(tl!("Cancel")).clicked() {
-                        close = true;
-                    }
-                });
+        crate::dialog::Dialog::new(
+            tl!("Link"),
+            egui::Id::unique(("link_dialog", id_prefix, obj_id)),
+        )
+        .show(ui.ctx(), |ui| {
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut props.link_use_slide, false, tl!("URL"));
+                ui.selectable_value(&mut props.link_use_slide, true, tl!("Slide"));
             });
+            if props.link_use_slide {
+                let chosen = slides
+                    .iter()
+                    .find(|(id, _)| id == &props.link_slide)
+                    .map(|(_, title)| title.clone())
+                    .unwrap_or_else(|| tl!("Choose a slide…").to_owned());
+                crate::widgets::styled_combo(ui, ("link_slide_pick", id_prefix, obj_id), 180.0)
+                    .selected_text(chosen)
+                    .show_ui(ui, |ui| {
+                        for (id, title) in slides {
+                            ui.selectable_value(&mut props.link_slide, id.clone(), title);
+                        }
+                    });
+            } else {
+                ui.add(
+                    TextEdit::singleline(&mut props.link_url)
+                        .hint_text("https://example.com")
+                        .desired_width(240.0),
+                );
+            }
+            ui.horizontal(|ui| {
+                if ui.button(tl!("Apply")).clicked() {
+                    apply = true;
+                }
+                if ui.button(tl!("Remove link")).clicked() {
+                    remove = true;
+                }
+                if ui.button(tl!("Cancel")).clicked() {
+                    close = true;
+                }
+            });
+        });
         if apply {
             let link = if props.link_use_slide {
                 serde_json::json!({ "type": "slide", "slide": props.link_slide })

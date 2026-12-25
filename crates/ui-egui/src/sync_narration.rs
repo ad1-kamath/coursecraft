@@ -524,76 +524,78 @@ pub fn show_sync_narration_window(editor: &mut Editor, ctx: &egui::Context) {
             .collect()
     };
 
-    Dialog::new(tl!("Sync to narration"))
-        .id(egui::Id::unique("sync_to_narration_dialog"))
-        .width(600.0)
-        .open(&mut open)
-        .show_with_footer(ctx, |dialog| {
-            dialog.body(|ui| {
-                let state = &mut editor.ui.sync_narration;
-                let p = coursecraft_render::palette(ctx);
+    Dialog::new(
+        tl!("Sync to narration"),
+        egui::Id::unique("sync_to_narration_dialog"),
+    )
+    .width(600.0)
+    .open(&mut open)
+    .show_with_footer(ctx, |dialog| {
+        dialog.body(|ui| {
+            let state = &mut editor.ui.sync_narration;
+            let p = coursecraft_render::palette(ctx);
 
-                if state.available_clips.len() > 1 {
-                    let clips = state.available_clips.clone();
-                    let current = state.clip_object_id.clone();
-                    let selected_name = clips
-                        .iter()
-                        .find(|(id, _)| id == &current)
-                        .map_or_else(|| current.clone(), |(_, name)| name.clone());
-                    ui.horizontal(|ui| {
-                        ui.label(tl!("Clip"));
-                        egui::ComboBox::from_id_salt("sync_narration_clip_picker")
-                            .selected_text(selected_name)
-                            .show_ui(ui, |ui| {
-                                for (id, name) in &clips {
-                                    if ui.selectable_label(id == &current, name).clicked()
-                                        && id != &current
-                                    {
-                                        switch_clip = Some(id.clone());
-                                    }
-                                }
-                            });
-                    });
-                    ui.add_space(coursecraft_render::SPACE_SM);
-                }
-
-                if state.rows.is_empty() {
-                    if state.error.is_none() {
-                        ui.weak(tl!("No text on this slide to sync."));
-                    }
-                } else {
-                    ui.horizontal(|ui| {
-                        ui.add_sized(
-                            [24.0, 18.0],
-                            egui::Label::new(RichText::new(tl!("Use")).strong()),
-                        );
-                        ui.label(RichText::new(tl!("Text")).strong());
-                    });
-                    ui.separator();
-                    // The body scrolls as a whole, so rows just stack inside it.
-                    for (idx, row) in state.rows.iter_mut().enumerate() {
-                        let locked = locked_ids.contains(&row.object_id);
-                        row_card(ui, row, idx, &p, locked);
-                    }
-                }
-
-                if let Some(error) = state.error.as_deref() {
-                    ui.add_space(coursecraft_render::SPACE_SM);
-                    ui.colored_label(p.danger, error);
-                }
-            });
-
-            dialog.footer(|ui| {
+            if state.available_clips.len() > 1 {
+                let clips = state.available_clips.clone();
+                let current = state.clip_object_id.clone();
+                let selected_name = clips
+                    .iter()
+                    .find(|(id, _)| id == &current)
+                    .map_or_else(|| current.clone(), |(_, name)| name.clone());
                 ui.horizontal(|ui| {
-                    if crate::primary_button(ui, tl!("Apply")).clicked() {
-                        apply = true;
-                    }
-                    if ui.button(tl!("Cancel")).clicked() {
-                        cancel = true;
-                    }
+                    ui.label(tl!("Clip"));
+                    egui::ComboBox::from_id_salt("sync_narration_clip_picker")
+                        .selected_text(selected_name)
+                        .show_ui(ui, |ui| {
+                            for (id, name) in &clips {
+                                if ui.selectable_label(id == &current, name).clicked()
+                                    && id != &current
+                                {
+                                    switch_clip = Some(id.clone());
+                                }
+                            }
+                        });
                 });
+                ui.add_space(coursecraft_render::SPACE_SM);
+            }
+
+            if state.rows.is_empty() {
+                if state.error.is_none() {
+                    ui.weak(tl!("No text on this slide to sync."));
+                }
+            } else {
+                ui.horizontal(|ui| {
+                    ui.add_sized(
+                        [24.0, 18.0],
+                        egui::Label::new(RichText::new(tl!("Use")).strong()),
+                    );
+                    ui.label(RichText::new(tl!("Text")).strong());
+                });
+                ui.separator();
+                // The body scrolls as a whole, so rows just stack inside it.
+                for (idx, row) in state.rows.iter_mut().enumerate() {
+                    let locked = locked_ids.contains(&row.object_id);
+                    row_card(ui, row, idx, &p, locked);
+                }
+            }
+
+            if let Some(error) = state.error.as_deref() {
+                ui.add_space(coursecraft_render::SPACE_SM);
+                ui.colored_label(p.danger, error);
+            }
+        });
+
+        dialog.footer(|ui| {
+            ui.horizontal(|ui| {
+                if crate::primary_button(ui, tl!("Apply")).clicked() {
+                    apply = true;
+                }
+                if ui.button(tl!("Cancel")).clicked() {
+                    cancel = true;
+                }
             });
         });
+    });
 
     if let Some(clip_id) = switch_clip {
         let mut state = std::mem::take(&mut editor.ui.sync_narration);

@@ -814,76 +814,78 @@ pub fn show_captions_editor_window(editor: &mut Editor, ctx: &egui::Context) {
     let mut fill_from_transcript = false;
     let mut remove_idx = None;
 
-    Dialog::new(tl!("Closed captions"))
-        .id(Id::unique(("captions_editor_dialog", 0_u64)))
-        .width(700.0)
-        .open(&mut open)
-        .show_with_footer(ctx, |dialog| {
-            let p = palette(ctx);
-            dialog.body(|ui| {
-                let state = &mut editor.ui.captions_editor;
+    Dialog::new(
+        tl!("Closed captions"),
+        Id::unique(("captions_editor_dialog", 0_u64)),
+    )
+    .width(700.0)
+    .open(&mut open)
+    .show_with_footer(ctx, |dialog| {
+        let p = palette(ctx);
+        dialog.body(|ui| {
+            let state = &mut editor.ui.captions_editor;
 
-                ui.horizontal_wrapped(|ui| {
-                    if state.playing {
-                        if ui.button(tl!("Stop")).clicked() {
-                            stop_play = true;
-                        }
-                    } else if ui
-                        .add_enabled(has_media, egui::Button::new(tl!("Play")))
-                        .on_disabled_hover_text(tl!("Media file not found in the media library."))
-                        .clicked()
-                    {
-                        start_play = true;
+            ui.horizontal_wrapped(|ui| {
+                if state.playing {
+                    if ui.button(tl!("Stop")).clicked() {
+                        stop_play = true;
                     }
-                    ui.label(RichText::new(format_cue_time(state.playhead_ms)).monospace());
-                    ui.separator();
-                    if ui
-                        .add_enabled(
-                            state.cues.len() < MAX_CUES,
-                            egui::Button::new(tl!("Add cue")),
-                        )
-                        .on_disabled_hover_text(tl!("Maximum cue limit reached"))
-                        .clicked()
-                    {
-                        add_cue = true;
-                    }
-                    if has_transcript && ui.button(tl!("Fill from transcript")).clicked() {
-                        fill_from_transcript = true;
-                    }
-                    ui.weak(crate::i18n::trn_count(
-                        state.cues.len(),
-                        "{n} cue",
-                        "{n} cues",
-                    ));
-                });
-
-                ui.add_space(coursecraft_render::SPACE_SM);
-                draw_cues_table(ui, state, &p, &mut remove_idx);
-                ui.add_space(coursecraft_render::SPACE_SM);
-                draw_live_preview(ui, state, &p);
-
-                if let Some(note) = state.note.as_deref() {
-                    ui.add_space(coursecraft_render::SPACE_SM);
-                    ui.weak(note);
+                } else if ui
+                    .add_enabled(has_media, egui::Button::new(tl!("Play")))
+                    .on_disabled_hover_text(tl!("Media file not found in the media library."))
+                    .clicked()
+                {
+                    start_play = true;
                 }
-
-                if let Some(error) = state.error.as_deref() {
-                    ui.add_space(coursecraft_render::SPACE_SM);
-                    ui.colored_label(p.danger, error);
+                ui.label(RichText::new(format_cue_time(state.playhead_ms)).monospace());
+                ui.separator();
+                if ui
+                    .add_enabled(
+                        state.cues.len() < MAX_CUES,
+                        egui::Button::new(tl!("Add cue")),
+                    )
+                    .on_disabled_hover_text(tl!("Maximum cue limit reached"))
+                    .clicked()
+                {
+                    add_cue = true;
                 }
+                if has_transcript && ui.button(tl!("Fill from transcript")).clicked() {
+                    fill_from_transcript = true;
+                }
+                ui.weak(crate::i18n::trn_count(
+                    state.cues.len(),
+                    "{n} cue",
+                    "{n} cues",
+                ));
             });
 
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    if crate::primary_button(ui, tl!("Save")).clicked() {
-                        save = true;
-                    }
-                    if ui.button(tl!("Cancel")).clicked() {
-                        cancel = true;
-                    }
-                });
+            ui.add_space(coursecraft_render::SPACE_SM);
+            draw_cues_table(ui, state, &p, &mut remove_idx);
+            ui.add_space(coursecraft_render::SPACE_SM);
+            draw_live_preview(ui, state, &p);
+
+            if let Some(note) = state.note.as_deref() {
+                ui.add_space(coursecraft_render::SPACE_SM);
+                ui.weak(note);
+            }
+
+            if let Some(error) = state.error.as_deref() {
+                ui.add_space(coursecraft_render::SPACE_SM);
+                ui.colored_label(p.danger, error);
+            }
+        });
+
+        dialog.footer(|ui| {
+            ui.horizontal(|ui| {
+                if crate::primary_button(ui, tl!("Save")).clicked() {
+                    save = true;
+                }
+                if ui.button(tl!("Cancel")).clicked() {
+                    cancel = true;
+                }
             });
         });
+    });
 
     if fill_from_transcript {
         let media_src = editor.ui.captions_editor.media_src.clone();

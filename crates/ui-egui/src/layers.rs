@@ -1924,13 +1924,16 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
             &[("n", &target.layers.len().to_string())],
         )
     } else {
-        format!("Layer settings: {}", state.original_name)
+        craft_i18n::fmt(
+            crate::tl!("Layer settings: {name}"),
+            &[("name", &state.original_name)],
+        )
     };
     let mut open = true;
     let mut close = false;
     let mut commit = false;
 
-    Dialog::new(title)
+    Dialog::new(title, egui::Id::unique(("coursecraft_dialog", "Layer settings")))
         .width(360.0)
         .open(&mut open)
         .show_with_footer(ctx, |dialog| {
@@ -2089,7 +2092,7 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                     &mut state.hide_base_objects,
                     &mut state.mixed_hide_base_objects,
                     &mut state.changed_hide_base_objects,
-                    "Hide objects on the base layer",
+                    crate::tl!("Hide objects on the base layer"),
                 )
             } else {
                 ui.checkbox(
@@ -2298,10 +2301,10 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                 let disabled_tip = if is_multi {
                     crate::tl!("Enter a duration from 0.1 to 86400 seconds")
                 } else {
-                    "Enter a layer name"
+                    crate::tl!("Enter a layer name")
                 };
                 let ok =
-                    crate::primary_button_enabled(ui, "OK", ok_enabled, disabled_tip);
+                    crate::primary_button_enabled(ui, crate::tl!("OK"), ok_enabled, disabled_tip);
                 state.ok_rect = Some(ok.rect);
                 if ok.clicked() {
                     commit = true;

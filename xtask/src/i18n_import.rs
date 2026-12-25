@@ -44,6 +44,20 @@ pub const LOCALES: &[(&str, &str, &str, usize)] = &[
     ("zh-hant", "Chinese (Traditional)", "繁體中文", 1),
 ];
 
+/// Plural form indices whose CLDR cardinal category stands for exactly one whole number,
+/// so a natural translation may omit `{n}` in those forms while keeping all other placeholders.
+fn single_number_plural_indices(code: &str) -> &'static [usize] {
+    match code {
+        // CLDR: zero=0, one=1, two=2
+        "ar" => &[0, 1, 2],
+        // CLDR: one is strictly i=1 and v=0
+        "de" | "es" | "it" | "ml" | "mr" | "nl" | "or" | "pl" | "ta" | "te" | "tr" | "ur" => &[0],
+        // Others: one covers multiple numbers (e.g. fr/hi/bn/pt-br cover 0 and 1; ru covers 1,21,31…)
+        // or the locale has a single `other` form.
+        _ => &[],
+    }
+}
+
 /// Product and built-in theme-pack names that stay identical in every language.
 const UNTRANSLATED_NAMES: &[&str] = &[
     "CourseCraft",
@@ -182,7 +196,21 @@ fn has_invisible_control(s: &str) -> bool {
         .any(|c| c != '\n' && c != '\t' && (c.is_control() || c == '\u{feff}'))
 }
 
-fn valid_translation(context: &str, source: &str, translation: &str, plural_forms: usize) -> bool {
+fn placeholders_without_n(s: &str) -> Vec<&str> {
+    let mut out = placeholders(s);
+    if let Some(pos) = out.iter().position(|&p| p == "n") {
+        out.remove(pos);
+    }
+    out
+}
+
+fn valid_translation(
+    code: &str,
+    context: &str,
+    source: &str,
+    translation: &str,
+    plural_forms: usize,
+) -> bool {
     if translation.is_empty() || translation.trim().is_empty() || has_invisible_control(translation)
     {
         return false;
@@ -195,16 +223,30 @@ fn valid_translation(context: &str, source: &str, translation: &str, plural_form
         let [one, other] = eng.as_slice() else {
             return false;
         };
-        if one.is_empty() || other.is_empty() || placeholders(one) != placeholders(other) {
+        if one.is_empty() || other.is_empty() {
             return false;
         }
         let expected = placeholders(other);
+        let expected_no_n = placeholders_without_n(other);
+        let one_ph = placeholders(one);
+        if one_ph != expected && one_ph != expected_no_n {
+            return false;
+        }
         let forms: Vec<&str> = translation.split('|').collect();
         if forms.len() != plural_forms || forms.iter().any(|f| f.trim().is_empty()) {
             return false;
         }
-        if forms.iter().any(|f| placeholders(f) != expected) {
-            return false;
+        let single_indices = single_number_plural_indices(code);
+        for (idx, form) in forms.iter().enumerate() {
+            let ph = placeholders(form);
+            let ok = if single_indices.contains(&idx) {
+                ph == expected || ph == expected_no_n
+            } else {
+                ph == expected
+            };
+            if !ok {
+                return false;
+            }
         }
         return true;
     }
@@ -379,6 +421,88 @@ fn note_for_translator(ctx: &str, src: &str, reason: &str) -> String {
     notes.join("; ")
 }
 
+type CatalogKey = (String, String);
+type CatalogRows = BTreeMap<CatalogKey, String>;
+type MissingPlurals = BTreeSet<CatalogKey>;
+
+fn build_locale_catalog_rows(
+    code: &str,
+    native_name: &str,
+    plural_forms: usize,
+    source_keys: impl IntoIterator<Item = CatalogKey>,
+    rows_json: &[(String, String, String)],
+    cmd_labels: &BTreeMap<String, String>,
+    work_map: &CatalogRows,
+) -> (CatalogRows, MissingPlurals) {
+    // Plain-text lookup table for @id command label fallback and context fallback.
+    let plain_map: BTreeMap<&str, &str> = work_map
+        .iter()
+        .filter(|((c, _), _)| c.is_empty())
+        .map(|((_, s), t)| (s.as_str(), t.as_str()))
+        .collect();
+
+    let mut catalog_rows: BTreeMap<(String, String), String> = BTreeMap::new();
+    let mut missing_plurals: BTreeSet<(String, String)> = BTreeSet::new();
+    catalog_rows.insert(
+        ("@id".to_owned(), "language.name".to_owned()),
+        native_name.to_owned(),
+    );
+
+    for (ctx, src) in source_keys {
+        if ctx == "@id" {
+            if let Some(label) = cmd_labels.get(&src)
+                && let Some(&tr) = plain_map.get(label.as_str())
+                && valid_translation(code, "@id", &src, tr, plural_forms)
+            {
+                catalog_rows.insert((ctx, src), tr.to_owned());
+            }
+            continue;
+        }
+        if ctx == "@plural" {
+            if let Some(tr) = work_map.get(&(ctx.clone(), src.clone()))
+                && valid_translation(code, "@plural", &src, tr, plural_forms)
+            {
+                catalog_rows.insert((ctx, src), tr.clone());
+            } else {
+                missing_plurals.insert((ctx, src));
+            }
+            continue;
+        }
+        let candidate = work_map
+            .get(&(ctx.clone(), src.clone()))
+            .map(String::as_str)
+            .or_else(|| {
+                if !ctx.is_empty() {
+                    plain_map.get(src.as_str()).copied()
+                } else {
+                    None
+                }
+            });
+        if let Some(tr) = candidate
+            && valid_translation(code, &ctx, &src, tr, plural_forms)
+        {
+            catalog_rows.insert((ctx, src), tr.to_owned());
+        }
+    }
+
+    // Import `@msg` rows (engine error templates and any `@msg` entries in rows.json).
+    let mut msg_keys: BTreeSet<&str> = ENGINE_MSG_TEMPLATES.iter().copied().collect();
+    for (ctx, src, _) in rows_json {
+        if ctx == "@msg" {
+            msg_keys.insert(src.as_str());
+        }
+    }
+    for src in msg_keys {
+        if let Some(tr) = work_map.get(&("@msg".to_owned(), src.to_owned()))
+            && valid_translation(code, "@msg", src, tr, plural_forms)
+        {
+            catalog_rows.insert(("@msg".to_owned(), src.to_owned()), tr.clone());
+        }
+    }
+
+    (catalog_rows, missing_plurals)
+}
+
 pub fn run(args: &[String]) -> Result<(), String> {
     let Some(work_root_arg) = args.first() else {
         return Err("usage: cargo xtask i18n-import <folder>".to_owned());
@@ -413,55 +537,16 @@ pub fn run(args: &[String]) -> Result<(), String> {
             ));
         }
         let work_map = load_locale_work(&locale_dir, &rows_json)?;
-        // Plain-text lookup table for @id command label fallback and context fallback.
-        let plain_map: BTreeMap<&str, &str> = work_map
-            .iter()
-            .filter(|((c, _), _)| c.is_empty())
-            .map(|((_, s), t)| (s.as_str(), t.as_str()))
-            .collect();
-
-        let mut catalog_rows: BTreeMap<(String, String), String> = BTreeMap::new();
-        catalog_rows.insert(
-            ("@id".to_owned(), "language.name".to_owned()),
-            native_name.to_owned(),
+        let (catalog_rows, locale_missing_plurals) = build_locale_catalog_rows(
+            code,
+            native_name,
+            plural_forms,
+            source_map.keys().cloned(),
+            &rows_json,
+            &cmd_labels,
+            &work_map,
         );
-
-        for (ctx, src) in source_map.keys() {
-            if ctx == "@id" {
-                if let Some(label) = cmd_labels.get(src)
-                    && let Some(&tr) = plain_map.get(label.as_str())
-                    && valid_translation("@id", src, tr, plural_forms)
-                {
-                    catalog_rows.insert((ctx.clone(), src.clone()), tr.to_owned());
-                }
-                continue;
-            }
-            if ctx == "@plural" {
-                if let Some(tr) = work_map.get(&(ctx.clone(), src.clone()))
-                    && valid_translation("@plural", src, tr, plural_forms)
-                {
-                    catalog_rows.insert((ctx.clone(), src.clone()), tr.clone());
-                } else {
-                    missing_plurals.insert((ctx.clone(), src.clone()));
-                }
-                continue;
-            }
-            let candidate = work_map
-                .get(&(ctx.clone(), src.clone()))
-                .map(String::as_str)
-                .or_else(|| {
-                    if !ctx.is_empty() {
-                        plain_map.get(src.as_str()).copied()
-                    } else {
-                        None
-                    }
-                });
-            if let Some(tr) = candidate
-                && valid_translation(ctx, src, tr, plural_forms)
-            {
-                catalog_rows.insert((ctx.clone(), src.clone()), tr.to_owned());
-            }
-        }
+        missing_plurals.extend(locale_missing_plurals);
 
         // Write `locales/<locale>/coursecraft.tsv` (sorted by context, then source).
         let out_dir = repo_root.join("locales").join(code);
@@ -526,4 +611,127 @@ pub fn run(args: &[String]) -> Result<(), String> {
         todo_path.display()
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn m111_f1_valid_translation_plural_single_number_rule() {
+        // Arabic: zero (0), one (1), two (2) may omit {n}; few/many/other must keep {n}.
+        assert!(valid_translation(
+            "ar",
+            "@plural",
+            "Imported {n} file.|Imported {n} files.",
+            "لا ملفات.|ملف واحد.|ملفان.|{n} ملفات.|{n} ملف.|{n} ملف.",
+            6,
+        ));
+        assert!(!valid_translation(
+            "ar",
+            "@plural",
+            "Imported {n} file.|Imported {n} files.",
+            "لا ملفات.|ملف واحد.|ملفان.|ملفات.|{n} ملف.|{n} ملف.",
+            6,
+        ));
+        // Other placeholders (like {slides}) remain required even in zero/one/two.
+        assert!(!valid_translation(
+            "ar",
+            "@plural",
+            "Pasted {slides} slides; skipped {n} trigger|Pasted {slides} slides; skipped {n} triggers",
+            "صفر|واحد|اثنان|{slides} و {n}|{slides} و {n}|{slides} و {n}",
+            6,
+        ));
+        assert!(valid_translation(
+            "ar",
+            "@plural",
+            "Pasted {slides} slides; skipped {n} trigger|Pasted {slides} slides; skipped {n} triggers",
+            "{slides} صفر|{slides} واحد|{slides} اثنان|{slides} و {n}|{slides} و {n}|{slides} و {n}",
+            6,
+        ));
+        // Italian: `one` is strictly 1, so `e un altro|e altri {n}` is valid.
+        assert!(valid_translation(
+            "it",
+            "@plural",
+            "and {n} more|and {n} more",
+            "e un altro|e altri {n}",
+            2,
+        ));
+        // Russian: `one` covers 1, 21, 31..., so omitting {n} is rejected.
+        assert!(!valid_translation(
+            "ru",
+            "@plural",
+            "and {n} more|and {n} more",
+            "и ещё один|и ещё {n}",
+            3,
+        ));
+        // French: `one` covers 0 and 1, so omitting {n} is rejected.
+        assert!(!valid_translation(
+            "fr",
+            "@plural",
+            "and {n} more|and {n} more",
+            "et un autre|et {n} autres",
+            2,
+        ));
+        // Hostile: wrong placeholder in `@msg` is rejected; matching placeholder accepted.
+        assert!(valid_translation(
+            "de",
+            "@msg",
+            "slide \"{id}\" does not exist",
+            "Folie \"{id}\" gibt es nicht",
+            2,
+        ));
+        assert!(!valid_translation(
+            "de",
+            "@msg",
+            "slide \"{id}\" does not exist",
+            "Folie gibt es nicht",
+            2,
+        ));
+    }
+
+    #[test]
+    fn m111_f1_import_keeps_msg_rows() {
+        let dir = std::env::temp_dir().join(format!("coursecraft-m111-f1-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let work_dir = dir.join("work/de");
+        let out_dir = work_dir.join("out");
+        std::fs::create_dir_all(&out_dir).expect("mkdir");
+        let rows = serde_json::json!([
+            ["@msg", "slide \"{id}\" does not exist", ""],
+            ["@msg", "bad row \"{id}\"", ""]
+        ]);
+        std::fs::write(dir.join("rows.json"), rows.to_string()).expect("rows.json");
+        std::fs::write(
+            out_dir.join("00.tsv"),
+            "0\tFolie \"{id}\" gibt es nicht\n1\tOhne Platzhalter\n",
+        )
+        .expect("00.tsv");
+        let rows_vec: Vec<(String, String, String)> =
+            serde_json::from_value(rows).expect("rows vec");
+        let work_map = load_locale_work(&work_dir, &rows_vec).expect("load_locale_work");
+        let _ = std::fs::remove_dir_all(&dir);
+        let (catalog_rows, _) = build_locale_catalog_rows(
+            "de",
+            "Deutsch",
+            2,
+            std::iter::empty(),
+            &rows_vec,
+            &BTreeMap::new(),
+            &work_map,
+        );
+        assert_eq!(
+            catalog_rows
+                .get(&(
+                    "@msg".to_owned(),
+                    "slide \"{id}\" does not exist".to_owned()
+                ))
+                .map(String::as_str),
+            Some("Folie \"{id}\" gibt es nicht")
+        );
+        assert!(
+            !catalog_rows.contains_key(&("@msg".to_owned(), "bad row \"{id}\"".to_owned())),
+            "invalid @msg row must be rejected"
+        );
+    }
 }

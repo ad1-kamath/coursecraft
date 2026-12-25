@@ -15,7 +15,7 @@ use coursecraft_course::{
     Action, BACKGROUND_AUDIO_ID, BUILTINS, Course, Event, ObjectKind, Slide, SlideTarget,
     TimelineTarget, Trigger, Value, ValueKind, ValueSource, VarOp,
 };
-use egui::text::{CCursor, LayoutJob, TextFormat, TextWrapping};
+use egui::text::{LayoutJob, TextFormat, TextWrapping};
 use egui::{
     CornerRadius, CursorIcon, Frame, Id, Key, Margin, Order, Pos2, Rect, ScrollArea, Sense, Stroke,
     TextEdit, Ui,
@@ -157,40 +157,52 @@ fn span_line_rects(
     char_end: usize,
 ) -> Vec<Rect> {
     let mut rects = Vec::new();
-    let p_start = galley.pos_from_cursor(CCursor::new(char_start));
-    let p_end = galley.pos_from_cursor(CCursor::new(char_end));
+    let mut row_char_start = 0usize;
     for placed in &galley.rows {
-        let row_rect = placed.rect().translate(origin.to_vec2());
-        if row_rect.max.y <= origin.y + p_start.top() + 0.5
-            || row_rect.min.y >= origin.y + p_end.bottom() - 0.5
-        {
-            continue;
-        }
-        let left = if row_rect.min.y <= origin.y + p_start.top() + 0.5
-            && origin.y + p_start.top() < row_rect.max.y
-        {
-            origin.x + p_start.left()
-        } else {
-            row_rect.min.x
-        };
-        let right = if row_rect.min.y <= origin.y + p_end.top() + 0.5
-            && origin.y + p_end.top() < row_rect.max.y
-        {
-            origin.x + p_end.left()
-        } else {
-            row_rect.max.x
-        };
-        let right = right.min(clip_right);
-        if right - left >= 3.0 && left < clip_right - 4.0 {
-            let rect = Rect::from_min_max(
-                Pos2::new(left, row_rect.min.y),
-                Pos2::new(right, row_rect.max.y),
-            )
-            .intersect(clip_rect);
-            if rect.is_positive() && rect.width() >= 3.0 && rect.height() >= 3.0 {
-                rects.push(rect);
+        let row_chars = placed.row.glyphs.len();
+        let row_char_end = row_char_start + row_chars;
+        let overlap_start = char_start.max(row_char_start);
+        let overlap_end = char_end.min(row_char_end);
+        if overlap_start < overlap_end {
+            let row_rect = placed.rect().translate(origin.to_vec2());
+            // Use the shaped glyphs' actual visual positions so RTL runs inside LTR lines,
+            // LTR runs inside RTL lines, and mixed-direction names all get click areas.
+            let lo = overlap_start - row_char_start;
+            let hi = overlap_end - row_char_start;
+            let mut intervals: Vec<(f32, f32)> = Vec::new();
+            for g in placed.row.glyphs.iter().take(hi).skip(lo) {
+                let x0 = origin.x + placed.pos.x + g.pos.x;
+                let x1 = x0 + g.advance_width.max(0.0);
+                if x1 > x0 {
+                    intervals.push((x0, x1));
+                }
+            }
+            intervals.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut merged: Vec<(f32, f32)> = Vec::new();
+            for (x0, x1) in intervals {
+                if let Some(last) = merged.last_mut()
+                    && x0 <= last.1 + 1.0
+                {
+                    last.1 = last.1.max(x1);
+                } else {
+                    merged.push((x0, x1));
+                }
+            }
+            for (left, right) in merged {
+                let right = right.min(clip_right);
+                if right - left >= 3.0 && left < clip_right - 4.0 {
+                    let rect = Rect::from_min_max(
+                        Pos2::new(left, row_rect.min.y),
+                        Pos2::new(right, row_rect.max.y),
+                    )
+                    .intersect(clip_rect);
+                    if rect.is_positive() && rect.width() >= 3.0 && rect.height() >= 3.0 {
+                        rects.push(rect);
+                    }
+                }
             }
         }
+        row_char_start += row_chars + usize::from(placed.ends_with_newline);
     }
     rects
 }

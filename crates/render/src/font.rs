@@ -1307,6 +1307,9 @@ pub fn without_strong_arab_pair_kern(bytes: &[u8]) -> Vec<u8> {
 const GOOGLE_SANS: &[u8] = include_bytes!("../fonts/GoogleSans.ttf");
 
 const UI_FALLBACK_REGULAR: &str = "ui_fallback_regular";
+const UI_LANGUAGE_NAMES_FALLBACK: &str = "ui_language_names_fallback";
+#[cfg(not(all(feature = "ui-fonts", not(target_arch = "wasm32"))))]
+const GOOGLE_SANS_LANGUAGE_NAMES: &[u8] = include_bytes!("../fonts/GoogleSans-LanguageNames.ttf");
 const UI_FALLBACK_MEDIUM: &str = "ui_fallback_medium";
 const UI_FALLBACK_SEMIBOLD: &str = "ui_fallback_semibold";
 const UI_FALLBACK_BOLD: &str = "ui_fallback_bold";
@@ -1397,6 +1400,7 @@ fn is_ui_only_data_key(key: &str) -> bool {
             | UI_FALLBACK_MEDIUM
             | UI_FALLBACK_SEMIBOLD
             | UI_FALLBACK_BOLD
+            | UI_LANGUAGE_NAMES_FALLBACK
             | UI_METRIC_REGULAR
             | UI_METRIC_MEDIUM
             | UI_METRIC_SEMIBOLD
@@ -1553,6 +1557,24 @@ pub(crate) fn bundled_ui_fallback_blob() -> Option<egui::epaint::text::Blob> {
     }
 }
 
+/// Tiny subset of Google Sans containing only the native language names,
+/// embedded when full `GoogleSans.ttf` is fetched on demand (web editor) so
+/// Indic and Arabic names render shaped and joined before any network fetch.
+pub(crate) fn bundled_ui_language_names_blob() -> Option<egui::epaint::text::Blob> {
+    #[cfg(not(all(feature = "ui-fonts", not(target_arch = "wasm32"))))]
+    {
+        static PATCHED: std::sync::OnceLock<egui::epaint::text::Blob> = std::sync::OnceLock::new();
+        Some(Arc::clone(PATCHED.get_or_init(|| {
+            let b = without_bng2_vatu(GOOGLE_SANS_LANGUAGE_NAMES);
+            Arc::new(without_strong_arab_pair_kern(&b))
+        })))
+    }
+    #[cfg(all(feature = "ui-fonts", not(target_arch = "wasm32")))]
+    {
+        None
+    }
+}
+
 pub(crate) fn runtime_ui_fallback_blob(bytes: Arc<[u8]>) -> egui::epaint::text::Blob {
     static CACHE: std::sync::Mutex<Option<(std::sync::Weak<[u8]>, egui::epaint::text::Blob)>> =
         std::sync::Mutex::new(None);
@@ -1611,6 +1633,7 @@ fn apply_ui_fallbacks(
         UI_FALLBACK_MEDIUM,
         UI_FALLBACK_SEMIBOLD,
         UI_FALLBACK_BOLD,
+        UI_LANGUAGE_NAMES_FALLBACK,
         UI_METRIC_REGULAR,
         UI_METRIC_MEDIUM,
         UI_METRIC_SEMIBOLD,
@@ -1622,6 +1645,11 @@ fn apply_ui_fallbacks(
     ] {
         defs.font_data.remove(key);
     }
+    let names_blob = if ui_blob.is_none() {
+        bundled_ui_language_names_blob()
+    } else {
+        None
+    };
     if let Some(blob) = ui_blob {
         defs.font_data.insert(
             UI_FALLBACK_REGULAR.to_owned(),
@@ -1638,6 +1666,11 @@ fn apply_ui_fallbacks(
         defs.font_data.insert(
             UI_FALLBACK_BOLD.to_owned(),
             Arc::new(ui_fallback_font_data(blob, 700.0)),
+        );
+    } else if let Some(blob) = names_blob.as_ref() {
+        defs.font_data.insert(
+            UI_LANGUAGE_NAMES_FALLBACK.to_owned(),
+            Arc::new(ui_fallback_font_data(blob, 400.0)),
         );
     }
     let has_bold_locale = if let Some(lf) = locale_font {
@@ -1666,7 +1699,11 @@ fn apply_ui_fallbacks(
         } else {
             base_primary
         };
-        let fb = ui_blob.map(|_| fallback_key);
+        let fb = if ui_blob.is_some() {
+            Some(fallback_key)
+        } else {
+            names_blob.as_ref().map(|_| UI_LANGUAGE_NAMES_FALLBACK)
+        };
         let is_bold_family = matches!(ui_name, "ui-semibold" | "ui-bold" | "ui-bold-italic");
         let locale_key = locale_font.map(|_| {
             if is_bold_family && has_bold_locale {
@@ -1685,7 +1722,11 @@ fn apply_ui_fallbacks(
         } else {
             "inter_regular"
         };
-        let fb = ui_blob.map(|_| UI_FALLBACK_REGULAR);
+        let fb = if ui_blob.is_some() {
+            Some(UI_FALLBACK_REGULAR)
+        } else {
+            names_blob.as_ref().map(|_| UI_LANGUAGE_NAMES_FALLBACK)
+        };
         let locale_key = locale_font.map(|_| UI_LOCALE_CJK_KEY);
         insert_ui_fallbacks_into_chain(chain, "inter_regular", active_primary, fb, locale_key);
     }

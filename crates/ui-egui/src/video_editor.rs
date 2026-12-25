@@ -1326,19 +1326,21 @@ pub fn show_video_editor_window(editor: &mut Editor, ctx: &egui::Context) {
     let mut open = true;
     let mut actions = WindowActions::default();
 
-    Dialog::new(tl!("Video editor"))
-        .id(Id::unique(("video_editor_dialog", 0_u64)))
-        .width(740.0)
-        .open(&mut open)
-        .show_with_footer(ctx, |dialog| {
-            let p = coursecraft_render::palette(ctx);
-            dialog.body(|ui| {
-                draw_body(ui, &mut editor.ui.video_editor, &p, &mut actions);
-            });
-            dialog.footer(|ui| {
-                draw_footer(ui, &editor.ui.video_editor, &mut actions);
-            });
+    Dialog::new(
+        tl!("Video editor"),
+        Id::unique(("video_editor_dialog", 0_u64)),
+    )
+    .width(740.0)
+    .open(&mut open)
+    .show_with_footer(ctx, |dialog| {
+        let p = coursecraft_render::palette(ctx);
+        dialog.body(|ui| {
+            draw_body(ui, &mut editor.ui.video_editor, &p, &mut actions);
         });
+        dialog.footer(|ui| {
+            draw_footer(ui, &editor.ui.video_editor, &mut actions);
+        });
+    });
 
     apply_window_actions(editor, open, actions);
 

@@ -515,7 +515,7 @@ pub fn show_timing_dialog(editor: &mut Editor, ctx: &egui::Context) {
     let mode = dialog.mode;
     let mut new_mode = mode;
     let mut start_changed = false;
-    Dialog::new(tl!("Timing"))
+    Dialog::new(tl!("Timing"), egui::Id::unique(("coursecraft_dialog", "Timing")))
         .width(340.0)
         .open(&mut open)
         .show_with_footer(ctx, |frame| {

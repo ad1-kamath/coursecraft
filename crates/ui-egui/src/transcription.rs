@@ -841,8 +841,7 @@ pub fn show_download_dialog(
         tl!("Download {name}"),
         &[("name", &model_display_name(&model))],
     );
-    Dialog::new(title)
-        .id(egui::Id::unique(("coursecraft_dialog", "TranscribeDownload")))
+    Dialog::new(title, egui::Id::unique(("coursecraft_dialog", "TranscribeDownload")))
         .open(&mut open)
         .width(480.0)
         .show_with_footer(ctx, |dialog| {
@@ -986,8 +985,7 @@ pub fn show_transcribe_dialog(
     let mut open_prefs = false;
     let p = coursecraft_render::palette(ctx);
     let in_progress = active_job.is_some();
-    Dialog::new(tl!("Transcribe…"))
-        .id(egui::Id::unique(("coursecraft_dialog", "TranscribeClip")))
+    Dialog::new(tl!("Transcribe…"), egui::Id::unique(("coursecraft_dialog", "TranscribeClip")))
         .open(&mut open)
         .width(460.0)
         .show_with_footer(ctx, |dialog| {

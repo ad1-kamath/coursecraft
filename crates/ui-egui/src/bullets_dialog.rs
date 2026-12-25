@@ -437,111 +437,112 @@ pub fn show(editor: &mut crate::Editor, ctx: &egui::Context) {
     let mut want_symbol = false;
     let mut want_icon = false;
     let ready = ready_choices();
-    let response = Dialog::new(tl!("Bullets and Numbering"))
-        .id(Id::unique("bullets_numbering_window"))
-        .open(&mut open)
-        .width(460.0)
-        .show_with_footer(ctx, |dialog| {
-            let recent = editor.ui.insert_text.bullets.recent.clone();
-            let draft = &mut editor.ui.insert_text.bullets.draft;
-            dialog.body(|ui| {
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut draft.tab, Tab::Bulleted, tl!("Bulleted"));
-                    ui.selectable_value(&mut draft.tab, Tab::Numbered, tl!("Numbered"));
-                });
-                ui.separator();
-                match draft.tab {
-                    Tab::Bulleted => {
-                        if let Some(c) = bullet_gallery(ui, draft.bullet.as_ref(), &ready) {
+    let response = Dialog::new(
+        tl!("Bullets and Numbering"),
+        Id::unique("bullets_numbering_window"),
+    )
+    .open(&mut open)
+    .width(460.0)
+    .show_with_footer(ctx, |dialog| {
+        let recent = editor.ui.insert_text.bullets.recent.clone();
+        let draft = &mut editor.ui.insert_text.bullets.draft;
+        dialog.body(|ui| {
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut draft.tab, Tab::Bulleted, tl!("Bulleted"));
+                ui.selectable_value(&mut draft.tab, Tab::Numbered, tl!("Numbered"));
+            });
+            ui.separator();
+            match draft.tab {
+                Tab::Bulleted => {
+                    if let Some(c) = bullet_gallery(ui, draft.bullet.as_ref(), &ready) {
+                        draft.bullet = Some(c);
+                    }
+                    if !recent.is_empty() {
+                        ui.add_space(coursecraft_render::SPACE_SM);
+                        ui.label(RichText::new(tl!("Recently used")).small().weak());
+                        if let Some(c) = bullet_gallery(ui, draft.bullet.as_ref(), &recent) {
                             draft.bullet = Some(c);
                         }
-                        if !recent.is_empty() {
-                            ui.add_space(coursecraft_render::SPACE_SM);
-                            ui.label(RichText::new(tl!("Recently used")).small().weak());
-                            if let Some(c) = bullet_gallery(ui, draft.bullet.as_ref(), &recent) {
-                                draft.bullet = Some(c);
+                    }
+                    ui.add_space(coursecraft_render::SPACE_SM);
+                    ui.horizontal(|ui| {
+                        want_symbol = ui.button(tl!("Symbol…")).clicked();
+                        want_icon = ui.button(tl!("Icon…")).clicked();
+                    });
+                }
+                Tab::Numbered => {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = Vec2::splat(4.0);
+                        for scheme in NumberScheme::ALL {
+                            let sample = crate::ribbon::scheme_sample(scheme);
+                            if tile(ui, &scheme_style(scheme), draft.scheme == scheme, &sample)
+                                .clicked()
+                            {
+                                draft.scheme = scheme;
                             }
                         }
-                        ui.add_space(coursecraft_render::SPACE_SM);
-                        ui.horizontal(|ui| {
-                            want_symbol = ui.button(tl!("Symbol…")).clicked();
-                            want_icon = ui.button(tl!("Icon…")).clicked();
-                        });
-                    }
-                    Tab::Numbered => {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing = Vec2::splat(4.0);
-                            for scheme in NumberScheme::ALL {
-                                let sample = crate::ribbon::scheme_sample(scheme);
-                                if tile(ui, &scheme_style(scheme), draft.scheme == scheme, &sample)
-                                    .clicked()
-                                {
-                                    draft.scheme = scheme;
-                                }
-                            }
-                        });
-                        ui.add_space(coursecraft_render::SPACE_SM);
-                        ui.horizontal(|ui| {
-                            ui.label(tl!("Start at"));
-                            ui.add(
-                                egui::DragValue::new(&mut draft.start_at)
-                                    .range(1..=99_999)
-                                    .speed(0.2),
-                            );
-                        });
-                    }
+                    });
+                    ui.add_space(coursecraft_render::SPACE_SM);
+                    ui.horizontal(|ui| {
+                        ui.label(tl!("Start at"));
+                        ui.add(
+                            egui::DragValue::new(&mut draft.start_at)
+                                .range(1..=99_999)
+                                .speed(0.2),
+                        );
+                    });
                 }
-                ui.add_space(coursecraft_render::SPACE_SM);
-                let size_lbl = tl!("Size");
-                let color_lbl = tl!("Colour");
-                let start_lbl = tl!("Text starts at");
-                let marker_lbl = tl!("Marker position");
-                let form =
-                    crate::dialog::Form::new(ui, &[size_lbl, color_lbl, start_lbl, marker_lbl]);
-                form.row(ui, size_lbl, |ui, _| {
-                    ui.add(
-                        egui::DragValue::new(&mut draft.size_pct)
-                            .range(25.0..=400.0)
-                            .speed(1.0)
-                            .suffix(" %"),
-                    );
-                });
-                form.row(ui, color_lbl, |ui, _| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut draft.color)
-                            .hint_text(tl!("Same as text"))
-                            .desired_width(110.0),
-                    );
-                    if draft.color_value().is_none() && !draft.color.trim().is_empty() {
-                        ui.label(RichText::new(tl!("Use #RRGGBB")).small().weak());
-                    }
-                });
-                form.row(ui, start_lbl, |ui, _| {
-                    unit_field(ui, &mut draft.margin_left, unit, false);
-                });
-                form.row(ui, marker_lbl, |ui, _| {
-                    unit_field(ui, &mut draft.indent, unit, true);
-                });
-                ui.add_space(coursecraft_render::SPACE_SM);
-                ui.label(RichText::new(tl!("Preview")).small().weak());
-                let (rect, _) =
-                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 84.0), Sense::hover());
-                ui.painter().rect_filled(
-                    rect,
-                    coursecraft_render::RADIUS_SM,
-                    ui.visuals().extreme_bg_color,
+            }
+            ui.add_space(coursecraft_render::SPACE_SM);
+            let size_lbl = tl!("Size");
+            let color_lbl = tl!("Colour");
+            let start_lbl = tl!("Text starts at");
+            let marker_lbl = tl!("Marker position");
+            let form = crate::dialog::Form::new(ui, &[size_lbl, color_lbl, start_lbl, marker_lbl]);
+            form.row(ui, size_lbl, |ui, _| {
+                ui.add(
+                    egui::DragValue::new(&mut draft.size_pct)
+                        .range(25.0..=400.0)
+                        .speed(1.0)
+                        .suffix(" %"),
                 );
-                let sample = [tl!("First item"), tl!("Second item"), tl!("Third item")];
-                let lines: Vec<&str> = sample.to_vec();
-                paint_sample(ui, rect.shrink(6.0), &draft.paragraph(), &lines, 16.0);
             });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    apply = crate::primary_button_enabled(ui, tl!("OK"), true, "").clicked();
-                    cancel = ui.button(tl!("Cancel")).clicked();
-                });
+            form.row(ui, color_lbl, |ui, _| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut draft.color)
+                        .hint_text(tl!("Same as text"))
+                        .desired_width(110.0),
+                );
+                if draft.color_value().is_none() && !draft.color.trim().is_empty() {
+                    ui.label(RichText::new(tl!("Use #RRGGBB")).small().weak());
+                }
+            });
+            form.row(ui, start_lbl, |ui, _| {
+                unit_field(ui, &mut draft.margin_left, unit, false);
+            });
+            form.row(ui, marker_lbl, |ui, _| {
+                unit_field(ui, &mut draft.indent, unit, true);
+            });
+            ui.add_space(coursecraft_render::SPACE_SM);
+            ui.label(RichText::new(tl!("Preview")).small().weak());
+            let (rect, _) =
+                ui.allocate_exact_size(Vec2::new(ui.available_width(), 84.0), Sense::hover());
+            ui.painter().rect_filled(
+                rect,
+                coursecraft_render::RADIUS_SM,
+                ui.visuals().extreme_bg_color,
+            );
+            let sample = [tl!("First item"), tl!("Second item"), tl!("Third item")];
+            let lines: Vec<&str> = sample.to_vec();
+            paint_sample(ui, rect.shrink(6.0), &draft.paragraph(), &lines, 16.0);
+        });
+        dialog.footer(|ui| {
+            ui.horizontal(|ui| {
+                apply = crate::primary_button_enabled(ui, tl!("OK"), true, "").clicked();
+                cancel = ui.button(tl!("Cancel")).clicked();
             });
         });
+    });
     editor.ui.insert_text.bullets.rect = response.map(|r| r.response.rect);
     if want_symbol {
         crate::insert_text::open_symbol_for_bullet(editor);

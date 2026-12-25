@@ -125,8 +125,7 @@ pub fn show_cursor_window(
         .filter(|name| is_cursor_picture(name))
         .collect();
 
-    Dialog::new(crate::tl!("Mouse cursor"))
-        .id(egui::Id::unique(("coursecraft_dialog", "Mouse cursor")))
+    Dialog::new(crate::tl!("Mouse cursor"), egui::Id::unique(("coursecraft_dialog", "Mouse cursor")))
         .open(&mut open)
         .show(ctx, |ui| {
             if editor

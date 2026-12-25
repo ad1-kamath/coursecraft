@@ -357,29 +357,28 @@ fn show_crash_prompt(editor: &mut Editor, ctx: &Context, requests: &mut Vec<Edit
         return;
     }
     let mut open = true;
-    Dialog::new(crate::tl!("CourseCraft closed unexpectedly"))
-        .id(egui::Id::unique((
-            "coursecraft_dialog",
-            "CourseCraft closed unexpectedly",
-        )))
-        .open(&mut open)
-        .show(ctx, |ui| {
-            ui.label(crate::tl!(
-                "CourseCraft closed unexpectedly last time. Report it?"
-            ));
-            ui.add_space(design::SPACE_MD);
-            ui.horizontal(|ui| {
-                if ui.add(Button::new(crate::tl!("Report…"))).clicked() {
-                    editor.report_crash(requests);
-                }
-                if ui.add(Button::new(crate::tl!("Not now"))).clicked() {
-                    editor.dismiss_crash(requests);
-                }
-                if ui.add(Button::new(crate::tl!("Don't ask again"))).clicked() {
-                    editor.dismiss_crash(requests);
-                }
-            });
+    Dialog::new(
+        crate::tl!("CourseCraft closed unexpectedly"),
+        egui::Id::unique(("coursecraft_dialog", "CourseCraft closed unexpectedly")),
+    )
+    .open(&mut open)
+    .show(ctx, |ui| {
+        ui.label(crate::tl!(
+            "CourseCraft closed unexpectedly last time. Report it?"
+        ));
+        ui.add_space(design::SPACE_MD);
+        ui.horizontal(|ui| {
+            if ui.add(Button::new(crate::tl!("Report…"))).clicked() {
+                editor.report_crash(requests);
+            }
+            if ui.add(Button::new(crate::tl!("Not now"))).clicked() {
+                editor.dismiss_crash(requests);
+            }
+            if ui.add(Button::new(crate::tl!("Don't ask again"))).clicked() {
+                editor.dismiss_crash(requests);
+            }
         });
+    });
     if !open && editor.ui.report.crash_prompt {
         editor.dismiss_crash(requests);
     }
@@ -391,18 +390,20 @@ fn show_report_window(editor: &mut Editor, ctx: &Context) {
     }
     let mut open = true;
     let mut done = false;
-    Dialog::new(crate::tl!("Report a problem"))
-        .id(egui::Id::unique(("coursecraft_dialog", "Report a problem")))
-        .open(&mut open)
-        .width(520.0)
-        .resizable(true)
-        .show_with_footer(ctx, |dialog| {
-            dialog.body(|ui| report_fields(&mut editor.ui.report, ui));
-            done = dialog.footer(|ui| {
-                ui.add_space(design::SPACE_SM);
-                report_buttons(&editor.ui.report, ui, ctx)
-            });
+    Dialog::new(
+        crate::tl!("Report a problem"),
+        egui::Id::unique(("coursecraft_dialog", "Report a problem")),
+    )
+    .open(&mut open)
+    .width(520.0)
+    .resizable(true)
+    .show_with_footer(ctx, |dialog| {
+        dialog.body(|ui| report_fields(&mut editor.ui.report, ui));
+        done = dialog.footer(|ui| {
+            ui.add_space(design::SPACE_SM);
+            report_buttons(&editor.ui.report, ui, ctx)
         });
+    });
     if done || !open {
         editor.ui.report.open = false;
     }

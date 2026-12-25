@@ -73,8 +73,7 @@ pub fn show_version_history_window(
     let mut open = true;
     let mut close = false;
     let has_confirm = editor.ui.versions.confirm_delete.is_some();
-    Dialog::new(crate::tl!("Version history"))
-        .id(egui::Id::unique(("coursecraft_dialog", "Version history")))
+    Dialog::new(crate::tl!("Version history"), egui::Id::unique(("coursecraft_dialog", "Version history")))
         .open(&mut open)
         .close_on_escape(!has_confirm)
         .resizable(true)
@@ -174,25 +173,27 @@ fn show_delete_confirm(
     let mut open = true;
     let mut confirmed = false;
     let mut cancel = false;
-    Dialog::new(crate::tl!("Delete version"))
-        .id(egui::Id::unique("version_history_delete_confirm"))
-        .open(&mut open)
-        .width(340.0)
-        .show(ctx, |ui| {
-            ui.label(crate::tl!(
-                "Delete this version? It is removed from the version history and cannot be restored."
-            ));
-            ui.label(design::caption(&row.when));
-            ui.add_space(design::SPACE_MD);
-            ui.horizontal(|ui| {
-                if crate::destructive_action_button(ui, crate::tl!("Delete")).clicked() {
-                    confirmed = true;
-                }
-                if ui.button(crate::tl!("Cancel")).clicked() {
-                    cancel = true;
-                }
-            });
+    Dialog::new(
+        crate::tl!("Delete version"),
+        egui::Id::unique("version_history_delete_confirm"),
+    )
+    .open(&mut open)
+    .width(340.0)
+    .show(ctx, |ui| {
+        ui.label(crate::tl!(
+            "Delete this version? It is removed from the version history and cannot be restored."
+        ));
+        ui.label(design::caption(&row.when));
+        ui.add_space(design::SPACE_MD);
+        ui.horizontal(|ui| {
+            if crate::destructive_action_button(ui, crate::tl!("Delete")).clicked() {
+                confirmed = true;
+            }
+            if ui.button(crate::tl!("Cancel")).clicked() {
+                cancel = true;
+            }
         });
+    });
     if confirmed {
         requests.push(EditorRequest::DeleteVersion { id: row.id });
     }

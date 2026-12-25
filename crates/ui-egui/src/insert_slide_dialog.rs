@@ -1425,9 +1425,8 @@ pub fn show_insert_slide_dialog(editor: &mut Editor, ctx: &egui::Context) {
 
     let on_top = editor.escape_window() == Some(crate::shortcuts::EscapeWindow::InsertSlide);
     let short = crate::dialog::dialog_area(ctx).height() < 400.0;
-    Dialog::new(tl!("Insert slide"))
+    Dialog::new(tl!("Insert slide"), Id::unique("insert_slide_dialog"))
         .close_on_escape(on_top)
-        .id(Id::unique("insert_slide_dialog"))
         .width(DIALOG_WIDTH)
         .open(&mut open)
         .show_with_footer(ctx, |dialog| {

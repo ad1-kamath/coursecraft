@@ -1504,74 +1504,76 @@ pub fn show_paste_special_window(editor: &mut Editor, ctx: &egui::Context) {
     let mut open = true;
     let mut ok = false;
     let mut cancel = false;
-    crate::dialog::Dialog::new(tl!("Paste Special"))
-        .open(&mut open)
-        .width(340.0)
-        .show_with_footer(ctx, |dialog| {
-            dialog.body(|ui| {
-                ui.label(tl!("As:"));
-                let objects_label = tl!("CourseCraft objects");
-                let slides_label = tl!("CourseCraft slides");
-                let text_label = tl!("Clipboard text");
-                let objects_on_clipboard = has_objects(editor);
-                for (format, available) in formats {
-                    let label = match format {
-                        PasteFormat::Objects if objects_on_clipboard => objects_label,
-                        PasteFormat::Objects => text_label,
-                        PasteFormat::Slides => slides_label,
-                    };
-                    let response = ui.add_enabled(
-                        available.is_ok(),
-                        egui::RadioButton::new(editor.ui.paste_special.format == format, label),
-                    );
+    crate::dialog::Dialog::new(
+        tl!("Paste Special"),
+        egui::Id::unique(("coursecraft_dialog", "Paste Special")),
+    )
+    .open(&mut open)
+    .width(340.0)
+    .show_with_footer(ctx, |dialog| {
+        dialog.body(|ui| {
+            ui.label(tl!("As:"));
+            let objects_label = tl!("CourseCraft objects");
+            let slides_label = tl!("CourseCraft slides");
+            let text_label = tl!("Clipboard text");
+            let objects_on_clipboard = has_objects(editor);
+            for (format, available) in formats {
+                let label = match format {
+                    PasteFormat::Objects if objects_on_clipboard => objects_label,
+                    PasteFormat::Objects => text_label,
+                    PasteFormat::Slides => slides_label,
+                };
+                let response = ui.add_enabled(
+                    available.is_ok(),
+                    egui::RadioButton::new(editor.ui.paste_special.format == format, label),
+                );
+                if response.clicked() {
+                    editor.ui.paste_special.format = format;
+                }
+                if let Err(reason) = available {
+                    response.on_disabled_hover_text(tl!(reason));
+                }
+            }
+            if editor.ui.paste_special.format == PasteFormat::Objects {
+                ui.add_space(6.0);
+                ui.separator();
+                ui.label(tl!("Formatting:"));
+                let mode = &mut editor.ui.paste_special.mode;
+                // Text has no source formatting or theme to follow.
+                let styled = objects_on_clipboard;
+                let reason = tl!("The clipboard holds text only, so it has no formatting");
+                for (value, label) in [
+                    (PasteMode::DestinationTheme, tl!("Use Destination Theme")),
+                    (PasteMode::KeepSource, tl!("Keep Source Formatting")),
+                ] {
+                    let selected = styled && *mode == value;
+                    let response = ui.add_enabled(styled, egui::RadioButton::new(selected, label));
                     if response.clicked() {
-                        editor.ui.paste_special.format = format;
+                        *mode = value;
                     }
-                    if let Err(reason) = available {
-                        response.on_disabled_hover_text(tl!(reason));
-                    }
+                    response.on_disabled_hover_text(reason);
                 }
-                if editor.ui.paste_special.format == PasteFormat::Objects {
-                    ui.add_space(6.0);
-                    ui.separator();
-                    ui.label(tl!("Formatting:"));
-                    let mode = &mut editor.ui.paste_special.mode;
-                    // Text has no source formatting or theme to follow.
-                    let styled = objects_on_clipboard;
-                    let reason = tl!("The clipboard holds text only, so it has no formatting");
-                    for (value, label) in [
-                        (PasteMode::DestinationTheme, tl!("Use Destination Theme")),
-                        (PasteMode::KeepSource, tl!("Keep Source Formatting")),
-                    ] {
-                        let selected = styled && *mode == value;
-                        let response =
-                            ui.add_enabled(styled, egui::RadioButton::new(selected, label));
-                        if response.clicked() {
-                            *mode = value;
-                        }
-                        response.on_disabled_hover_text(reason);
-                    }
-                    ui.radio_value(mode, PasteMode::TextOnly, tl!("Keep Text Only"));
-                }
-            });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    let can_paste = formats.iter().any(|(format, available)| {
-                        *format == editor.ui.paste_special.format && available.is_ok()
-                    });
-                    if ui
-                        .add_enabled(can_paste, egui::Button::new(tl!("OK")))
-                        .on_disabled_hover_text(tl!("The clipboard has nothing of this kind"))
-                        .clicked()
-                    {
-                        ok = true;
-                    }
-                    if ui.button(tl!("Cancel")).clicked() {
-                        cancel = true;
-                    }
+                ui.radio_value(mode, PasteMode::TextOnly, tl!("Keep Text Only"));
+            }
+        });
+        dialog.footer(|ui| {
+            ui.horizontal(|ui| {
+                let can_paste = formats.iter().any(|(format, available)| {
+                    *format == editor.ui.paste_special.format && available.is_ok()
                 });
+                if ui
+                    .add_enabled(can_paste, egui::Button::new(tl!("OK")))
+                    .on_disabled_hover_text(tl!("The clipboard has nothing of this kind"))
+                    .clicked()
+                {
+                    ok = true;
+                }
+                if ui.button(tl!("Cancel")).clicked() {
+                    cancel = true;
+                }
             });
         });
+    });
     if ok {
         paste_special_ok(editor, ctx);
         open = false;

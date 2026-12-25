@@ -1335,8 +1335,7 @@ fn show_pack_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
     let mut apply = false;
     let mut cancel = false;
     let mut add = None;
-    Dialog::new(tl!("Theme pack"))
-        .id(Id::unique("theme_pack_dialog"))
+    Dialog::new(tl!("Theme pack"), Id::unique("theme_pack_dialog"))
         .width(780.0)
         .close_on_escape(top == Some(EscapeWindow::Pack))
         .open(&mut open)
@@ -1452,8 +1451,7 @@ fn show_error(editor: &mut Editor, ctx: &egui::Context) {
     };
     let mut open = true;
     let mut close = false;
-    Dialog::new(tl!("Theme pack problem"))
-        .id(Id::unique("theme_pack_error"))
+    Dialog::new(tl!("Theme pack problem"), Id::unique("theme_pack_error"))
         .width(420.0)
         .close_on_escape(top == Some(EscapeWindow::PackError))
         .open(&mut open)
@@ -1813,8 +1811,7 @@ fn show_save_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
     let mut open = true;
     let mut cancel = false;
     let mut target = None;
-    Dialog::new(tl!("Save theme as pack"))
-        .id(Id::unique("theme_pack_save"))
+    Dialog::new(tl!("Save theme as pack"), Id::unique("theme_pack_save"))
         .width(720.0)
         .close_on_escape(top == Some(EscapeWindow::PackSave))
         .open(&mut open)
@@ -1973,8 +1970,7 @@ fn show_manager(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec<Edi
     let library = state.library.clone();
     let builtin = state.builtin();
     let mut export = None;
-    Dialog::new(tl!("Manage theme packs"))
-        .id(Id::unique("theme_pack_manager"))
+    Dialog::new(tl!("Manage theme packs"), Id::unique("theme_pack_manager"))
         .width(640.0)
         // Escape belongs to what is on top.
         .close_on_escape(on_top && state.rename.is_none())
@@ -2227,8 +2223,7 @@ fn show_delete_confirm(
     };
     let mut open = true;
     let mut done = None;
-    Dialog::new(tl!("Delete theme pack"))
-        .id(Id::unique("theme_pack_delete"))
+    Dialog::new(tl!("Delete theme pack"), Id::unique("theme_pack_delete"))
         .width(380.0)
         .close_on_escape(top == Some(EscapeWindow::PackDelete))
         .open(&mut open)

@@ -242,8 +242,7 @@ pub fn show_focus_order_window(editor: &mut Editor, ctx: &egui::Context) {
     let mut open = true;
     let mut ok = false;
     let mut cancel = false;
-    Dialog::new(tl!("Focus Order"))
-        .id(egui::Id::unique("focus_order_dialog"))
+    Dialog::new(tl!("Focus Order"), egui::Id::unique("focus_order_dialog"))
         .open(&mut open)
         .width(380.0)
         .show_with_footer(ctx, |dialog| {

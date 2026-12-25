@@ -41,20 +41,164 @@ struct MsgTemplate {
 #[derive(Default)]
 struct RuntimeCatalog {
     rows: HashMap<(String, String), String>,
+    plurals: HashMap<String, String>,
     msg_templates: Vec<MsgTemplate>,
 }
+
+/// Probe catalogs returning each CLDR plural category index as ASCII digits (`0`..`5`).
+static PLURAL_PROBE_EMBEDDED: &craft_i18n::Embedded = &[
+    ("ar", "@plural\t1|2\t0|1|2|3|4|5\n", ""),
+    ("bn", "@plural\t1|2\t0|1\n", ""),
+    ("de", "@plural\t1|2\t0|1\n", ""),
+    ("es", "@plural\t1|2\t0|1\n", ""),
+    ("fr", "@plural\t1|2\t0|1\n", ""),
+    ("gu", "@plural\t1|2\t0|1\n", ""),
+    ("hi", "@plural\t1|2\t0|1\n", ""),
+    ("id", "@plural\t1|2\t0\n", ""),
+    ("it", "@plural\t1|2\t0|1\n", ""),
+    ("ja", "@plural\t1|2\t0\n", ""),
+    ("kn", "@plural\t1|2\t0|1\n", ""),
+    ("ko", "@plural\t1|2\t0\n", ""),
+    ("ml", "@plural\t1|2\t0|1\n", ""),
+    ("mr", "@plural\t1|2\t0|1\n", ""),
+    ("nl", "@plural\t1|2\t0|1\n", ""),
+    ("or", "@plural\t1|2\t0|1\n", ""),
+    ("pa", "@plural\t1|2\t0|1\n", ""),
+    ("pl", "@plural\t1|2\t0|1|2\n", ""),
+    ("pt-br", "@plural\t1|2\t0|1\n", ""),
+    ("ru", "@plural\t1|2\t0|1|2\n", ""),
+    ("ta", "@plural\t1|2\t0|1\n", ""),
+    ("te", "@plural\t1|2\t0|1\n", ""),
+    ("tr", "@plural\t1|2\t0|1\n", ""),
+    ("ur", "@plural\t1|2\t0|1\n", ""),
+    ("zh-hans", "@plural\t1|2\t0\n", ""),
+    ("zh-hant", "@plural\t1|2\t0\n", ""),
+];
+
+static PLURAL_PROBE_I18N: LazyLock<craft_i18n::I18n> = LazyLock::new(|| {
+    let (i18n, _) = craft_i18n::I18n::new(PLURAL_PROBE_EMBEDDED, OFFERED);
+    i18n
+});
+
+/// Expected number of CLDR cardinal plural forms for `code`.
+#[must_use]
+pub fn plural_form_count(code: &str) -> usize {
+    match code.trim().to_ascii_lowercase().as_str() {
+        "ar" => 6,
+        "pl" | "ru" | "uk" | "cs" | "sk" | "hr" | "sr" | "sr-latn" | "ro" | "lt" | "he" => 3,
+        "id" | "ja" | "ko" | "vi" | "th" | "ms" | "zh-hans" | "zh-hant" => 1,
+        _ => 2,
+    }
+}
+
+/// Plural form indices whose CLDR cardinal category stands for exactly one whole number,
+/// so a natural translation may omit `{n}` in those forms while keeping all other placeholders.
+pub(crate) fn single_number_plural_indices(code: &str) -> &'static [usize] {
+    match code.trim().to_ascii_lowercase().as_str() {
+        // CLDR: zero=0, one=1, two=2
+        "ar" => &[0, 1, 2],
+        // CLDR: one is strictly i=1 and v=0
+        "de" | "es" | "it" | "ml" | "mr" | "nl" | "or" | "pl" | "ta" | "te" | "tr" | "ur" => &[0],
+        // Others: one covers multiple numbers (e.g. fr/hi/bn/pt-br cover 0 and 1; ru covers 1,21,31…)
+        // or the locale has a single `other` form.
+        _ => &[],
+    }
+}
+
+fn sorted_placeholders(s: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = s;
+    while let Some((_, after)) = rest.split_once('{') {
+        let Some((name, after)) = after.split_once('}') else {
+            break;
+        };
+        out.push(name);
+        rest = after;
+    }
+    out.sort_unstable();
+    out
+}
+
+fn sorted_placeholders_without_n(s: &str) -> Vec<&str> {
+    let mut out = sorted_placeholders(s);
+    if let Some(pos) = out.iter().position(|&p| p == "n") {
+        out.remove(pos);
+    }
+    out
+}
+
+fn check_plural_row(code: &str, source: &str, translation: &str) -> Result<(), String> {
+    let eng: Vec<&str> = source.split('|').collect();
+    let [one, other] = eng.as_slice() else {
+        return Err("plural source text must be one|other".to_owned());
+    };
+    if one.is_empty() || other.is_empty() {
+        return Err("plural source forms must be nonempty".to_owned());
+    }
+    let expected = sorted_placeholders(other);
+    let expected_no_n = sorted_placeholders_without_n(other);
+    let one_ph = sorted_placeholders(one);
+    if one_ph != expected && one_ph != expected_no_n {
+        return Err("plural source forms must have the same placeholders".to_owned());
+    }
+    let forms_expected = plural_form_count(code);
+    let forms: Vec<&str> = translation.split('|').collect();
+    if forms.len() != forms_expected || forms.iter().any(|f| f.trim().is_empty()) {
+        return Err(format!("expected {forms_expected} nonempty plural forms"));
+    }
+    let single_indices = single_number_plural_indices(code);
+    for (idx, form) in forms.iter().enumerate() {
+        let ph = sorted_placeholders(form);
+        let ok = if single_indices.contains(&idx) {
+            ph == expected || ph == expected_no_n
+        } else {
+            ph == expected
+        };
+        if !ok {
+            return Err("plural form placeholders differ from the source text".to_owned());
+        }
+    }
+    Ok(())
+}
+
+/// Compiled `@plural` rows per locale from `CRAFT_I18N`, accepting single-number forms
+/// that omit `{n}` (which `craft-i18n` v0.1.0 skips).
+static EMBEDDED_PLURALS: LazyLock<HashMap<String, HashMap<String, String>>> = LazyLock::new(|| {
+    let mut by_locale = HashMap::new();
+    for &(code, shared, app) in CRAFT_I18N {
+        let lower = code.to_ascii_lowercase();
+        let mut plurals = HashMap::new();
+        for text in [shared, app] {
+            let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+            for line in text.split('\n') {
+                let line = line.strip_suffix('\r').unwrap_or(line);
+                if !line.starts_with("@plural\t") {
+                    continue;
+                }
+                if let Ok((_, src, tr)) = parse_catalog_row(&lower, line) {
+                    plurals.insert(src, tr);
+                }
+            }
+        }
+        if !plurals.is_empty() {
+            by_locale.insert(lower, plurals);
+        }
+    }
+    by_locale
+});
 
 /// Compiled `@msg` templates per locale from `CRAFT_I18N`.
 static EMBEDDED_MSGS: LazyLock<HashMap<String, Vec<MsgTemplate>>> = LazyLock::new(|| {
     let mut by_locale = HashMap::new();
     for &(code, shared, app) in CRAFT_I18N {
+        let lower = code.to_ascii_lowercase();
         let mut templates = Vec::new();
         for text in [shared, app] {
-            parse_msg_templates_from_tsv(text, &mut templates);
+            parse_msg_templates_from_tsv(&lower, text, &mut templates);
         }
         sort_msg_templates(&mut templates);
         if !templates.is_empty() {
-            by_locale.insert(code.to_ascii_lowercase(), templates);
+            by_locale.insert(lower, templates);
         }
     }
     by_locale
@@ -390,30 +534,113 @@ pub fn is_catalog_loaded(code: &str) -> bool {
         .is_some_and(|map| map.contains_key(&lower))
 }
 
+/// Validate and parse one catalog TSV row using the same rules as `craft-i18n`,
+/// except that `@plural` forms whose CLDR category stands for exactly one whole
+/// number may omit `{n}` while preserving every other placeholder.
+fn parse_catalog_row(code: &str, line: &str) -> Result<(String, String, String), String> {
+    let mut cols = line.split('\t');
+    let (Some(raw_ctx), Some(raw_src), Some(raw_tr), None) =
+        (cols.next(), cols.next(), cols.next(), cols.next())
+    else {
+        let count = line.split('\t').count();
+        return Err(format!("{count} columns; expected 3"));
+    };
+    if line
+        .chars()
+        .any(|c| c != '\t' && (c.is_control() || c == '\u{feff}'))
+    {
+        return Err("invisible character in the row".to_owned());
+    }
+    let ctx = unescape_tsv_strict(raw_ctx)?;
+    let src = unescape_tsv_strict(raw_src)?;
+    let tr = unescape_tsv_strict(raw_tr)?;
+    if src.is_empty() || tr.is_empty() || tr.trim().is_empty() {
+        return Err("empty source text or translation".to_owned());
+    }
+    match ctx.as_str() {
+        "@id" => {}
+        "@plural" => check_plural_row(code, &src, &tr)?,
+        c if c.starts_with('@') && c != "@msg" => {
+            return Err(format!("unknown reserved context {c:?}"));
+        }
+        _ => {
+            if sorted_placeholders(&src) != sorted_placeholders(&tr) {
+                return Err("placeholders differ from the source text".to_owned());
+            }
+            if src.ends_with('…') != tr.ends_with('…') {
+                return Err("trailing … differs from the source text".to_owned());
+            }
+        }
+    }
+    Ok((ctx, src, tr))
+}
+
+/// Validate all embedded catalogs under CourseCraft's catalog rules (including
+/// single-number `@plural` forms omitting `{n}`).
+#[cfg(test)]
+pub(crate) fn check_embedded_catalogs() -> Vec<String> {
+    use std::collections::HashSet;
+    let mut problems = Vec::new();
+    for &(code, shared, app) in CRAFT_I18N {
+        let lower = code.to_ascii_lowercase();
+        for (name, tsv) in [("common", shared), ("app", app)] {
+            let text = tsv.strip_prefix('\u{feff}').unwrap_or(tsv);
+            let mut seen = HashSet::new();
+            for (i, line) in text.split('\n').enumerate() {
+                let line = line.strip_suffix('\r').unwrap_or(line);
+                if line.is_empty() || line.starts_with('#') {
+                    continue;
+                }
+                match parse_catalog_row(&lower, line) {
+                    Ok((ctx, src, _)) => {
+                        if !seen.insert((ctx, src)) {
+                            problems.push(format!(
+                                "{lower}/{name}: line {}: defined twice (same context and source text); the first is kept",
+                                i + 1
+                            ));
+                        }
+                    }
+                    Err(e) => problems.push(format!("{lower}/{name}: line {}: {e}", i + 1)),
+                }
+            }
+        }
+    }
+    problems
+}
+
 /// Install a fetched catalog TSV for `code` at runtime (web on-demand loading).
+/// Rows are validated one by one using the same rules as embedded catalogs;
+/// invalid rows are skipped and logged.
 pub fn install_runtime_catalog(code: &str, tsv: &str) {
+    use std::collections::HashSet;
     let lower = code.trim().to_ascii_lowercase();
     if lower.is_empty() || lower == "en" || lower == "pseudo" {
         return;
     }
     let mut cat = RuntimeCatalog::default();
+    let mut seen: HashSet<(String, String)> = HashSet::new();
     let text = tsv.strip_prefix('\u{feff}').unwrap_or(tsv);
-    for line in text.split('\n') {
+    for (i, line) in text.split('\n').enumerate() {
         let line = line.strip_suffix('\r').unwrap_or(line);
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let mut cols = line.splitn(3, '\t');
-        let (Some(ctx), Some(src), Some(tr)) = (cols.next(), cols.next(), cols.next()) else {
-            continue;
+        let (ctx, src, tr) = match parse_catalog_row(&lower, line) {
+            Ok(row) => row,
+            Err(e) => {
+                log::warn!("runtime catalog {lower}: line {}: {e}; row skipped", i + 1);
+                continue;
+            }
         };
-        if tr.is_empty() || tr.contains('\t') {
+        if !seen.insert((ctx.clone(), src.clone())) {
+            log::warn!(
+                "runtime catalog {lower}: line {}: duplicate row; the first is kept",
+                i + 1
+            );
             continue;
         }
-        let ctx = unescape_tsv(ctx);
-        let src = unescape_tsv(src);
-        let tr = unescape_tsv(tr);
-        if src.is_empty() || tr.is_empty() {
+        if ctx == "@plural" {
+            cat.plurals.insert(src, tr);
             continue;
         }
         if ctx == "@msg"
@@ -429,6 +656,28 @@ pub fn install_runtime_catalog(code: &str, tsv: &str) {
         map.insert(lower, cat);
         CATALOG_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
+}
+
+fn unescape_tsv_strict(s: &str) -> Result<String, String> {
+    if !s.contains('\\') {
+        return Ok(s.to_owned());
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some('\\') => out.push('\\'),
+            Some(other) => return Err(format!("unknown escape \\{other}")),
+            None => return Err("trailing backslash".to_owned()),
+        }
+    }
+    Ok(out)
 }
 
 fn unescape_tsv(s: &str) -> String {
@@ -492,21 +741,17 @@ fn parse_msg_template(source: &str, translation: &str) -> Option<MsgTemplate> {
     })
 }
 
-fn parse_msg_templates_from_tsv(tsv: &str, out: &mut Vec<MsgTemplate>) {
+fn parse_msg_templates_from_tsv(code: &str, tsv: &str, out: &mut Vec<MsgTemplate>) {
     let text = tsv.strip_prefix('\u{feff}').unwrap_or(tsv);
     for line in text.split('\n') {
         let line = line.strip_suffix('\r').unwrap_or(line);
         if !line.starts_with("@msg\t") {
             continue;
         }
-        let mut cols = line.splitn(3, '\t');
-        let (Some(_ctx), Some(src), Some(tr)) = (cols.next(), cols.next(), cols.next()) else {
+        let Ok((_, src, tr)) = parse_catalog_row(code, line) else {
             continue;
         };
-        let src = unescape_tsv(src);
-        let tr = unescape_tsv(tr);
         if src.contains('{')
-            && !tr.is_empty()
             && let Some(tpl) = parse_msg_template(&src, &tr)
         {
             out.push(tpl);
@@ -816,6 +1061,9 @@ pub fn t_msg(message: &str) -> String {
     if let Some(exact) = runtime_lookup(lang, "", message) {
         return with_rtl_mark_owned(exact);
     }
+    if let Some(exact) = runtime_lookup(lang, "@msg", message) {
+        return with_rtl_mark_owned(exact);
+    }
     if let Some(exact) = I18N.get(lang, "", message) {
         return with_rtl_mark_owned(exact.to_owned());
     }
@@ -942,21 +1190,89 @@ pub fn tid<'a>(id: &str, label: &'a str) -> &'a str {
     with_rtl_mark_str(I18N.tid(lang, id, label))
 }
 
+fn lookup_plural_forms(lang: Lang, key: &str) -> Option<String> {
+    let code = I18N.code(lang);
+    if (cfg!(target_arch = "wasm32") || RUNTIME_CATALOGS.read().ok().is_some_and(|m| !m.is_empty()))
+        && let Ok(map) = RUNTIME_CATALOGS.read()
+        && let Some(forms) = map.get(code).and_then(|c| c.plurals.get(key))
+    {
+        return Some(forms.clone());
+    }
+    EMBEDDED_PLURALS.get(code).and_then(|m| m.get(key)).cloned()
+}
+
+fn plural_index_for_integer(code: &str, n: u64) -> Option<usize> {
+    let probe_lang = PLURAL_PROBE_I18N.from_code(code)?;
+    let idx_str = PLURAL_PROBE_I18N.trn(probe_lang, n, "1", "2");
+    idx_str.parse::<usize>().ok()
+}
+
+#[cfg(test)]
+pub(crate) fn plural_index_for_integer_for_test(code: &str, n: u64) -> Option<usize> {
+    plural_index_for_integer(code, n)
+}
+
+fn plural_index_for_decimal(code: &str, count: f64, decimals: usize) -> Option<usize> {
+    // Polish CLDR cardinal decimals are `other`, which is absent from Polish's 3-form
+    // `[one, few, many]` catalog; use `many` (index 2, e.g. `1.5 plików`) instead of
+    // `craft-i18n`'s `few` fallback (which is for Russian/Ukrainian genitive singular).
+    if code.eq_ignore_ascii_case("pl") && (decimals > 0 || !count.is_finite()) {
+        return Some(2);
+    }
+    let probe_lang = PLURAL_PROBE_I18N.from_code(code)?;
+    let idx_str = PLURAL_PROBE_I18N.trn_decimal(probe_lang, count, decimals, "1", "2");
+    idx_str.parse::<usize>().ok()
+}
+
+fn format_integer_with_current_format(n: u64) -> String {
+    #[cfg(test)]
+    if let Some(formatted) =
+        TEST_I18N.with(|cell| cell.borrow().as_ref().map(|i18n| i18n.format().integer(n)))
+    {
+        return formatted;
+    }
+    I18N.format().integer(n)
+}
+
+fn format_decimal_with_current_format(count: f64, decimals: usize) -> String {
+    #[cfg(test)]
+    if let Some(formatted) = TEST_I18N.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .map(|i18n| i18n.format().number(count, decimals))
+    }) {
+        return formatted;
+    }
+    I18N.format().number(count, decimals)
+}
+
 /// `one` or `other` (English, with `{n}` in `other`) by `count`, in the current language.
 #[must_use]
 pub fn trn_count(count: usize, one: &str, other: &str) -> String {
     #[cfg(test)]
     record_lookup("@plural", &format!("{one}|{other}"));
+    let lang = current();
     let n = u64::try_from(count).unwrap_or(u64::MAX);
+    if lang != Lang::EN && lang != Lang::PSEUDO {
+        let key = format!("{one}|{other}");
+        let code = I18N.code(lang);
+        if let Some(forms) = lookup_plural_forms(lang, &key)
+            && let Some(idx) = plural_index_for_integer(code, n)
+            && let Some(form) = forms.split('|').nth(idx)
+        {
+            let formatted = format_integer_with_current_format(n);
+            return with_rtl_mark_owned(craft_i18n::fmt(form, &[("n", &ltr(&formatted))]));
+        }
+    }
     #[cfg(test)]
     if let Some(formatted) = TEST_I18N.with(|cell| {
         cell.borrow()
             .as_ref()
-            .map(|i18n| i18n.trn(current(), n, one, other))
+            .map(|i18n| i18n.trn(lang, n, one, other))
     }) {
         return with_rtl_mark_owned(formatted);
     }
-    with_rtl_mark_owned(I18N.trn(current(), n, one, other))
+    with_rtl_mark_owned(I18N.trn(lang, n, one, other))
 }
 
 /// `one` or `other` (English, with `{n}` in `other`) by decimal `count`, in the current language.
@@ -964,15 +1280,27 @@ pub fn trn_count(count: usize, one: &str, other: &str) -> String {
 pub fn trn_decimal(count: f64, decimals: usize, one: &str, other: &str) -> String {
     #[cfg(test)]
     record_lookup("@plural", &format!("{one}|{other}"));
+    let lang = current();
+    if lang != Lang::EN && lang != Lang::PSEUDO {
+        let key = format!("{one}|{other}");
+        let code = I18N.code(lang);
+        if let Some(forms) = lookup_plural_forms(lang, &key)
+            && let Some(idx) = plural_index_for_decimal(code, count, decimals)
+            && let Some(form) = forms.split('|').nth(idx)
+        {
+            let formatted = format_decimal_with_current_format(count, decimals);
+            return with_rtl_mark_owned(craft_i18n::fmt(form, &[("n", &ltr(&formatted))]));
+        }
+    }
     #[cfg(test)]
     if let Some(formatted) = TEST_I18N.with(|cell| {
         cell.borrow()
             .as_ref()
-            .map(|i18n| i18n.trn_decimal(current(), count, decimals, one, other))
+            .map(|i18n| i18n.trn_decimal(lang, count, decimals, one, other))
     }) {
         return with_rtl_mark_owned(formatted);
     }
-    with_rtl_mark_owned(I18N.trn_decimal(current(), count, decimals, one, other))
+    with_rtl_mark_owned(I18N.trn_decimal(lang, count, decimals, one, other))
 }
 
 /// The language for a saved setting: [`AUTO`] (or empty) follows the system,

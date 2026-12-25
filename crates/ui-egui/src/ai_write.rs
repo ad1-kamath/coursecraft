@@ -917,91 +917,94 @@ fn show_insert_text_window(
     let mut insert = false;
     let mut cancel_request = false;
 
-    Dialog::new(crate::tl!("Insert Text with AI"))
-        .width(480.0)
-        .open(&mut open)
-        .resizable(true)
-        .show_with_footer(ctx, |dialog| {
-            dialog.body(|ui| {
-                let state = &mut editor.ui.ai_write.insert;
-                ui.label(crate::tl!("What should this text say?"));
-                ui.add_space(SPACE_SM);
-                let prompt_edit = TextEdit::multiline(&mut state.prompt)
-                    .desired_rows(3)
-                    .desired_width(f32::INFINITY)
-                    .char_limit(MAX_PROMPT_CHARS);
-                ui.add_enabled(!state.running, prompt_edit)
-                    .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"));
+    Dialog::new(
+        crate::tl!("Insert Text with AI"),
+        egui::Id::unique(("coursecraft_dialog", "Insert Text with AI")),
+    )
+    .width(480.0)
+    .open(&mut open)
+    .resizable(true)
+    .show_with_footer(ctx, |dialog| {
+        dialog.body(|ui| {
+            let state = &mut editor.ui.ai_write.insert;
+            ui.label(crate::tl!("What should this text say?"));
+            ui.add_space(SPACE_SM);
+            let prompt_edit = TextEdit::multiline(&mut state.prompt)
+                .desired_rows(3)
+                .desired_width(f32::INFINITY)
+                .char_limit(MAX_PROMPT_CHARS);
+            ui.add_enabled(!state.running, prompt_edit)
+                .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"));
 
-                ui.add_space(SPACE_SM);
-                ui.horizontal(|ui| {
-                    let can_generate = !state.running && !state.prompt.trim().is_empty();
-                    let label = if state.has_reply {
-                        crate::tl!("Try Again")
-                    } else {
-                        crate::tl!("Generate")
-                    };
-                    if ui
-                        .add_enabled(can_generate, Button::new(label))
-                        .on_disabled_hover_text(crate::tl!("Enter a prompt first"))
-                        .clicked()
-                    {
-                        generate = true;
-                    }
-                    if state.running {
-                        crate::widgets::spinner(ui);
-                        ui.label(crate::tl!("Drafting text…"));
-                        if ui.button(crate::tl!("Cancel")).clicked() {
-                            cancel_request = true;
-                        }
-                    }
-                });
-
-                if let Some(err) = &state.error {
-                    ui.add_space(SPACE_SM);
-                    ui.label(RichText::new(err).color(p.danger));
+            ui.add_space(SPACE_SM);
+            ui.horizontal(|ui| {
+                let can_generate = !state.running && !state.prompt.trim().is_empty();
+                let label = if state.has_reply {
+                    crate::tl!("Try Again")
+                } else {
+                    crate::tl!("Generate")
+                };
+                if ui
+                    .add_enabled(can_generate, Button::new(label))
+                    .on_disabled_hover_text(crate::tl!("Enter a prompt first"))
+                    .clicked()
+                {
+                    generate = true;
                 }
-
-                if state.has_reply {
-                    ui.add_space(SPACE_MD);
-                    ui.label(crate::tl!("Review before inserting:"));
-                    if state.truncated {
-                        ui.label(
-                            RichText::new(crate::tl!(
-                                "The reply was shortened to fit the maximum length."
-                            ))
-                            .small()
-                            .color(p.text_secondary),
-                        );
+                if state.running {
+                    crate::widgets::spinner(ui);
+                    ui.label(crate::tl!("Drafting text…"));
+                    if ui.button(crate::tl!("Cancel")).clicked() {
+                        cancel_request = true;
                     }
-                    ui.add_space(SPACE_SM);
-                    ui.add(
-                        TextEdit::multiline(&mut state.reply)
-                            .desired_rows(6)
-                            .desired_width(f32::INFINITY),
+                }
+            });
+
+            if let Some(err) = &state.error {
+                ui.add_space(SPACE_SM);
+                ui.label(RichText::new(err).color(p.danger));
+            }
+
+            if state.has_reply {
+                ui.add_space(SPACE_MD);
+                ui.label(crate::tl!("Review before inserting:"));
+                if state.truncated {
+                    ui.label(
+                        RichText::new(crate::tl!(
+                            "The reply was shortened to fit the maximum length."
+                        ))
+                        .small()
+                        .color(p.text_secondary),
                     );
                 }
-            });
-
-            dialog.footer(|ui| {
-                let state = &editor.ui.ai_write.insert;
                 ui.add_space(SPACE_SM);
-                ui.horizontal(|ui| {
-                    let can_insert =
-                        state.has_reply && !state.running && !state.reply.trim().is_empty();
-                    if ui
-                        .add_enabled(can_insert, Button::new(crate::tl!("Insert")))
-                        .on_disabled_hover_text(crate::tl!("Generate text first"))
-                        .clicked()
-                    {
-                        insert = true;
-                    }
-                    if ui.button(crate::tl!("Cancel")).clicked() {
-                        close = true;
-                    }
-                });
+                ui.add(
+                    TextEdit::multiline(&mut state.reply)
+                        .desired_rows(6)
+                        .desired_width(f32::INFINITY),
+                );
+            }
+        });
+
+        dialog.footer(|ui| {
+            let state = &editor.ui.ai_write.insert;
+            ui.add_space(SPACE_SM);
+            ui.horizontal(|ui| {
+                let can_insert =
+                    state.has_reply && !state.running && !state.reply.trim().is_empty();
+                if ui
+                    .add_enabled(can_insert, Button::new(crate::tl!("Insert")))
+                    .on_disabled_hover_text(crate::tl!("Generate text first"))
+                    .clicked()
+                {
+                    insert = true;
+                }
+                if ui.button(crate::tl!("Cancel")).clicked() {
+                    close = true;
+                }
             });
         });
+    });
 
     if !open {
         close = true;
@@ -1051,121 +1054,124 @@ fn show_edit_text_window(
     let mut replace = false;
     let mut cancel_request = false;
 
-    Dialog::new(crate::tl!("Edit Text with AI"))
-        .width(520.0)
-        .open(&mut open)
-        .resizable(true)
-        .show_with_footer(ctx, |dialog| {
-            dialog.body(|ui| {
-                let state = &mut editor.ui.ai_write.edit;
-                ui.label(crate::tl!("Choose how to rewrite the selected text:"));
-                ui.add_space(SPACE_SM);
-                ui.horizontal_wrapped(|ui| {
-                    for choice in EditModeChoice::ALL {
-                        ui.add_enabled_ui(!state.running, |ui| {
-                            ui.selectable_value(&mut state.mode, choice, choice.label());
-                        })
-                        .response
-                        .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"));
-                    }
-                });
-                if state.mode == EditModeChoice::Custom {
-                    ui.add_space(SPACE_SM);
-                    ui.add_enabled(
-                        !state.running,
-                        TextEdit::singleline(&mut state.custom_instruction)
-                            .hint_text(crate::tl!("Describe how to rewrite the text…"))
-                            .desired_width(f32::INFINITY)
-                            .char_limit(MAX_PROMPT_CHARS),
-                    )
+    Dialog::new(
+        crate::tl!("Edit Text with AI"),
+        egui::Id::unique(("coursecraft_dialog", "Edit Text with AI")),
+    )
+    .width(520.0)
+    .open(&mut open)
+    .resizable(true)
+    .show_with_footer(ctx, |dialog| {
+        dialog.body(|ui| {
+            let state = &mut editor.ui.ai_write.edit;
+            ui.label(crate::tl!("Choose how to rewrite the selected text:"));
+            ui.add_space(SPACE_SM);
+            ui.horizontal_wrapped(|ui| {
+                for choice in EditModeChoice::ALL {
+                    ui.add_enabled_ui(!state.running, |ui| {
+                        ui.selectable_value(&mut state.mode, choice, choice.label());
+                    })
+                    .response
                     .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"));
                 }
-
+            });
+            if state.mode == EditModeChoice::Custom {
                 ui.add_space(SPACE_SM);
-                ui.horizontal(|ui| {
-                    let custom_ok = state.mode != EditModeChoice::Custom
-                        || !state.custom_instruction.trim().is_empty();
-                    let can_generate = !state.running && custom_ok && state.target.is_some();
-                    let label = if state.has_reply {
-                        crate::tl!("Try Again")
-                    } else {
-                        crate::tl!("Generate")
-                    };
-                    if ui
-                        .add_enabled(can_generate, Button::new(label))
-                        .on_disabled_hover_text(crate::tl!("Enter an editing instruction first"))
-                        .clicked()
-                    {
-                        generate = true;
-                    }
-                    if state.running {
-                        crate::widgets::spinner(ui);
-                        ui.label(crate::tl!("Rewriting text…"));
-                        if ui.button(crate::tl!("Cancel")).clicked() {
-                            cancel_request = true;
-                        }
-                    }
-                });
+                ui.add_enabled(
+                    !state.running,
+                    TextEdit::singleline(&mut state.custom_instruction)
+                        .hint_text(crate::tl!("Describe how to rewrite the text…"))
+                        .desired_width(f32::INFINITY)
+                        .char_limit(MAX_PROMPT_CHARS),
+                )
+                .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"));
+            }
 
-                if let Some(err) = &state.error {
-                    ui.add_space(SPACE_SM);
-                    ui.label(RichText::new(err).color(p.danger));
+            ui.add_space(SPACE_SM);
+            ui.horizontal(|ui| {
+                let custom_ok = state.mode != EditModeChoice::Custom
+                    || !state.custom_instruction.trim().is_empty();
+                let can_generate = !state.running && custom_ok && state.target.is_some();
+                let label = if state.has_reply {
+                    crate::tl!("Try Again")
+                } else {
+                    crate::tl!("Generate")
+                };
+                if ui
+                    .add_enabled(can_generate, Button::new(label))
+                    .on_disabled_hover_text(crate::tl!("Enter an editing instruction first"))
+                    .clicked()
+                {
+                    generate = true;
                 }
-
-                if let Some(target) = &state.target {
-                    ui.add_space(SPACE_MD);
-                    ui.label(RichText::new(crate::tl!("Before")).strong());
-                    let mut before_preview = target.old_plain.clone();
-                    ui.add_enabled(
-                        false,
-                        TextEdit::multiline(&mut before_preview)
-                            .desired_rows(4)
-                            .desired_width(f32::INFINITY),
-                    )
-                    .on_disabled_hover_text(crate::tl!("Original text (read-only)"));
-                }
-
-                if state.has_reply {
-                    ui.add_space(SPACE_SM);
-                    ui.label(RichText::new(crate::tl!("After")).strong());
-                    if state.truncated {
-                        ui.label(
-                            RichText::new(crate::tl!(
-                                "The reply was shortened to fit the maximum length."
-                            ))
-                            .small()
-                            .color(p.text_secondary),
-                        );
+                if state.running {
+                    crate::widgets::spinner(ui);
+                    ui.label(crate::tl!("Rewriting text…"));
+                    if ui.button(crate::tl!("Cancel")).clicked() {
+                        cancel_request = true;
                     }
-                    ui.add(
-                        TextEdit::multiline(&mut state.reply)
-                            .desired_rows(5)
-                            .desired_width(f32::INFINITY),
+                }
+            });
+
+            if let Some(err) = &state.error {
+                ui.add_space(SPACE_SM);
+                ui.label(RichText::new(err).color(p.danger));
+            }
+
+            if let Some(target) = &state.target {
+                ui.add_space(SPACE_MD);
+                ui.label(RichText::new(crate::tl!("Before")).strong());
+                let mut before_preview = target.old_plain.clone();
+                ui.add_enabled(
+                    false,
+                    TextEdit::multiline(&mut before_preview)
+                        .desired_rows(4)
+                        .desired_width(f32::INFINITY),
+                )
+                .on_disabled_hover_text(crate::tl!("Original text (read-only)"));
+            }
+
+            if state.has_reply {
+                ui.add_space(SPACE_SM);
+                ui.label(RichText::new(crate::tl!("After")).strong());
+                if state.truncated {
+                    ui.label(
+                        RichText::new(crate::tl!(
+                            "The reply was shortened to fit the maximum length."
+                        ))
+                        .small()
+                        .color(p.text_secondary),
                     );
                 }
-            });
+                ui.add(
+                    TextEdit::multiline(&mut state.reply)
+                        .desired_rows(5)
+                        .desired_width(f32::INFINITY),
+                );
+            }
+        });
 
-            dialog.footer(|ui| {
-                let state = &editor.ui.ai_write.edit;
-                ui.add_space(SPACE_SM);
-                ui.horizontal(|ui| {
-                    let can_replace = state.has_reply
-                        && !state.running
-                        && !state.reply.trim().is_empty()
-                        && state.target.is_some();
-                    if ui
-                        .add_enabled(can_replace, Button::new(crate::tl!("Replace")))
-                        .on_disabled_hover_text(crate::tl!("Generate rewritten text first"))
-                        .clicked()
-                    {
-                        replace = true;
-                    }
-                    if ui.button(crate::tl!("Cancel")).clicked() {
-                        close = true;
-                    }
-                });
+        dialog.footer(|ui| {
+            let state = &editor.ui.ai_write.edit;
+            ui.add_space(SPACE_SM);
+            ui.horizontal(|ui| {
+                let can_replace = state.has_reply
+                    && !state.running
+                    && !state.reply.trim().is_empty()
+                    && state.target.is_some();
+                if ui
+                    .add_enabled(can_replace, Button::new(crate::tl!("Replace")))
+                    .on_disabled_hover_text(crate::tl!("Generate rewritten text first"))
+                    .clicked()
+                {
+                    replace = true;
+                }
+                if ui.button(crate::tl!("Cancel")).clicked() {
+                    close = true;
+                }
             });
         });
+    });
 
     if !open {
         close = true;
@@ -1216,101 +1222,104 @@ fn show_summary_window(
     let mut insert = false;
     let mut cancel_request = false;
 
-    Dialog::new(crate::tl!("Summary Slide with AI"))
-        .width(500.0)
-        .open(&mut open)
-        .resizable(true)
-        .show_with_footer(ctx, |dialog| {
-            dialog.body(|ui| {
-                let state = &mut editor.ui.ai_write.summary;
-                ui.label(crate::tl!("What should the summary cover?"));
-                ui.add_space(SPACE_SM);
-                ui.horizontal(|ui| {
-                    ui.add_enabled_ui(!state.running, |ui| {
-                        ui.radio_value(
-                            &mut state.scope,
-                            SummaryScope::ThisScene,
-                            crate::tl!("This scene"),
-                        );
-                        ui.radio_value(
-                            &mut state.scope,
-                            SummaryScope::WholeCourse,
-                            crate::tl!("Whole course"),
-                        );
-                    })
-                    .response
-                    .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"));
-                });
+    Dialog::new(
+        crate::tl!("Summary Slide with AI"),
+        egui::Id::unique(("coursecraft_dialog", "Summary Slide with AI")),
+    )
+    .width(500.0)
+    .open(&mut open)
+    .resizable(true)
+    .show_with_footer(ctx, |dialog| {
+        dialog.body(|ui| {
+            let state = &mut editor.ui.ai_write.summary;
+            ui.label(crate::tl!("What should the summary cover?"));
+            ui.add_space(SPACE_SM);
+            ui.horizontal(|ui| {
+                ui.add_enabled_ui(!state.running, |ui| {
+                    ui.radio_value(
+                        &mut state.scope,
+                        SummaryScope::ThisScene,
+                        crate::tl!("This scene"),
+                    );
+                    ui.radio_value(
+                        &mut state.scope,
+                        SummaryScope::WholeCourse,
+                        crate::tl!("Whole course"),
+                    );
+                })
+                .response
+                .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"));
+            });
 
-                ui.add_space(SPACE_SM);
-                ui.horizontal(|ui| {
-                    let can_generate = !state.running;
-                    let label = if state.has_reply {
-                        crate::tl!("Try Again")
-                    } else {
-                        crate::tl!("Generate")
-                    };
-                    if ui
-                        .add_enabled(can_generate, Button::new(label))
-                        .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"))
-                        .clicked()
-                    {
-                        generate = true;
-                    }
-                    if state.running {
-                        crate::widgets::spinner(ui);
-                        ui.label(crate::tl!("Generating summary…"));
-                        if ui.button(crate::tl!("Cancel")).clicked() {
-                            cancel_request = true;
-                        }
-                    }
-                });
-
-                if let Some(err) = &state.error {
-                    ui.add_space(SPACE_SM);
-                    ui.label(RichText::new(err).color(p.danger));
+            ui.add_space(SPACE_SM);
+            ui.horizontal(|ui| {
+                let can_generate = !state.running;
+                let label = if state.has_reply {
+                    crate::tl!("Try Again")
+                } else {
+                    crate::tl!("Generate")
+                };
+                if ui
+                    .add_enabled(can_generate, Button::new(label))
+                    .on_disabled_hover_text(crate::tl!("Wait for the AI reply to finish"))
+                    .clicked()
+                {
+                    generate = true;
                 }
-
-                if state.has_reply {
-                    ui.add_space(SPACE_MD);
-                    ui.label(crate::tl!("Review bullet points (one per line):"));
-                    if state.truncated {
-                        ui.label(
-                            RichText::new(crate::tl!(
-                                "The reply was shortened to fit the maximum length."
-                            ))
-                            .small()
-                            .color(p.text_secondary),
-                        );
+                if state.running {
+                    crate::widgets::spinner(ui);
+                    ui.label(crate::tl!("Generating summary…"));
+                    if ui.button(crate::tl!("Cancel")).clicked() {
+                        cancel_request = true;
                     }
-                    ui.add_space(SPACE_SM);
-                    ui.add(
-                        TextEdit::multiline(&mut state.reply_text)
-                            .desired_rows(8)
-                            .desired_width(f32::INFINITY),
+                }
+            });
+
+            if let Some(err) = &state.error {
+                ui.add_space(SPACE_SM);
+                ui.label(RichText::new(err).color(p.danger));
+            }
+
+            if state.has_reply {
+                ui.add_space(SPACE_MD);
+                ui.label(crate::tl!("Review bullet points (one per line):"));
+                if state.truncated {
+                    ui.label(
+                        RichText::new(crate::tl!(
+                            "The reply was shortened to fit the maximum length."
+                        ))
+                        .small()
+                        .color(p.text_secondary),
                     );
                 }
-            });
-
-            dialog.footer(|ui| {
-                let state = &editor.ui.ai_write.summary;
                 ui.add_space(SPACE_SM);
-                ui.horizontal(|ui| {
-                    let can_insert =
-                        state.has_reply && !state.running && !state.reply_text.trim().is_empty();
-                    if ui
-                        .add_enabled(can_insert, Button::new(crate::tl!("Insert Slide")))
-                        .on_disabled_hover_text(crate::tl!("Generate summary first"))
-                        .clicked()
-                    {
-                        insert = true;
-                    }
-                    if ui.button(crate::tl!("Cancel")).clicked() {
-                        close = true;
-                    }
-                });
+                ui.add(
+                    TextEdit::multiline(&mut state.reply_text)
+                        .desired_rows(8)
+                        .desired_width(f32::INFINITY),
+                );
+            }
+        });
+
+        dialog.footer(|ui| {
+            let state = &editor.ui.ai_write.summary;
+            ui.add_space(SPACE_SM);
+            ui.horizontal(|ui| {
+                let can_insert =
+                    state.has_reply && !state.running && !state.reply_text.trim().is_empty();
+                if ui
+                    .add_enabled(can_insert, Button::new(crate::tl!("Insert Slide")))
+                    .on_disabled_hover_text(crate::tl!("Generate summary first"))
+                    .clicked()
+                {
+                    insert = true;
+                }
+                if ui.button(crate::tl!("Cancel")).clicked() {
+                    close = true;
+                }
             });
         });
+    });
 
     if !open {
         close = true;

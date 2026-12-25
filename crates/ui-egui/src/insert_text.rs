@@ -432,8 +432,7 @@ pub fn show_symbol_window(editor: &mut crate::Editor, ctx: &egui::Context) {
         Err(reason) if !for_bullet => tl!(reason),
         _ => tl!("Select a symbol first"),
     };
-    let response = Dialog::new(tl!("Symbol"))
-        .id(Id::unique("insert_symbol_window"))
+    let response = Dialog::new(tl!("Symbol"), Id::unique("insert_symbol_window"))
         .pinned_top()
         .open(&mut open)
         .width(420.0)
@@ -602,8 +601,7 @@ pub fn show_reference_window(editor: &mut crate::Editor, ctx: &egui::Context) {
         Ok(()) => tl!("Select or type a valid variable name"),
     };
     let entries: Vec<ReferenceEntry> = reference_entries(&editor.session.course);
-    let response = Dialog::new(tl!("Reference"))
-        .id(Id::unique("insert_reference_window"))
+    let response = Dialog::new(tl!("Reference"), Id::unique("insert_reference_window"))
         .open(&mut open)
         .width(380.0)
         .show_with_footer(ctx, |dialog| {

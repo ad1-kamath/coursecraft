@@ -170,8 +170,7 @@ pub fn show_preferences_window(
     let autosave = tl!("Autosave every");
     let versions = tl!("Versions to keep");
     // Keyed by the English title, so the window keeps its place when the language changes.
-    Dialog::new(tl!("Preferences"))
-        .id(egui::Id::unique(("coursecraft_dialog", "Preferences")))
+    Dialog::new(tl!("Preferences"), egui::Id::unique(("coursecraft_dialog", "Preferences")))
         .open(&mut open)
         .width(if transcription_available && prefs_tab == PrefsTab::Transcription {
             560.0

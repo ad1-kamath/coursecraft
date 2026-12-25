@@ -612,20 +612,23 @@ pub fn show_clear_cues_confirm(editor: &mut Editor, ctx: &egui::Context) {
     let mut open = true;
     let mut confirm = false;
     let mut cancel = false;
-    Dialog::new(tl!("Remove all cue points?"))
-        .width(360.0)
-        .open(&mut open)
-        .show_with_footer(ctx, |dialog| {
-            dialog.body(|ui| {
-                ui.label(message);
-            });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    cancel = ui.button(tl!("Cancel")).clicked();
-                    confirm = ui.button(tl!("Remove")).clicked();
-                });
+    Dialog::new(
+        tl!("Remove all cue points?"),
+        egui::Id::unique(("coursecraft_dialog", "Remove all cue points?")),
+    )
+    .width(360.0)
+    .open(&mut open)
+    .show_with_footer(ctx, |dialog| {
+        dialog.body(|ui| {
+            ui.label(message);
+        });
+        dialog.footer(|ui| {
+            ui.horizontal(|ui| {
+                cancel = ui.button(tl!("Cancel")).clicked();
+                confirm = ui.button(tl!("Remove")).clicked();
             });
         });
+    });
     if confirm {
         clear_cues(editor, &pending.slide, pending.layer.as_deref());
         editor.ui.timeline.pending_clear_cues = None;

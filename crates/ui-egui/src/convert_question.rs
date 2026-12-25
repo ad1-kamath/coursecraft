@@ -685,31 +685,33 @@ pub fn show_dialog(editor: &mut Editor, ctx: &egui::Context) {
     let mut convert = false;
     let mut cancel = false;
     let ready = state.request(&slide);
-    Dialog::new(tl!("Convert to custom question"))
-        .id(egui::Id::unique(("coursecraft_dialog", "convert_question")))
-        .width(520.0)
-        .open(&mut open)
-        .show_with_footer(ctx, |dialog| {
-            dialog.body(|ui| body(ui, &mut state, &slide));
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    let button = ui.add_enabled(ready.is_ok(), egui::Button::new(tl!("Convert")));
-                    let button = match &ready {
-                        Err(why) => button.on_disabled_hover_text(why.as_str()),
-                        Ok(_) => button,
-                    };
-                    if button.clicked() {
-                        convert = true;
-                    }
-                    if ui.button(tl!("Cancel")).clicked() {
-                        cancel = true;
-                    }
-                    if let Err(why) = &ready {
-                        ui.label(why.as_str());
-                    }
-                });
+    Dialog::new(
+        tl!("Convert to custom question"),
+        egui::Id::unique(("coursecraft_dialog", "convert_question")),
+    )
+    .width(520.0)
+    .open(&mut open)
+    .show_with_footer(ctx, |dialog| {
+        dialog.body(|ui| body(ui, &mut state, &slide));
+        dialog.footer(|ui| {
+            ui.horizontal(|ui| {
+                let button = ui.add_enabled(ready.is_ok(), egui::Button::new(tl!("Convert")));
+                let button = match &ready {
+                    Err(why) => button.on_disabled_hover_text(why.as_str()),
+                    Ok(_) => button,
+                };
+                if button.clicked() {
+                    convert = true;
+                }
+                if ui.button(tl!("Cancel")).clicked() {
+                    cancel = true;
+                }
+                if let Err(why) = &ready {
+                    ui.label(why.as_str());
+                }
             });
         });
+    });
     if convert && let Ok(params) = state.request(&slide) {
         // A failed conversion keeps the dialog and its picks, so the author
         // can fix them instead of starting over.

@@ -4826,6 +4826,15 @@
 @id	view.guides.move	نقل خط الإرشاد
 @id	view.guides.remove	إزالة خط الإرشاد
 @id	view.set	إعدادات عرض المحرر
+@plural	Imported {n} file.|Imported {n} files.	لم يُستورد أي ملف.|تم استيراد ملف واحد.|تم استيراد ملفين.|تم استيراد {n} ملفات.|تم استيراد {n} ملف.|تم استيراد {n} ملف.
+@plural	Pasted 1 slide; skipped {n} trigger|Pasted 1 slide; skipped {n} triggers	تم لصق شريحة واحدة؛ ولم يتم تخطي أي محفّز|تم لصق شريحة واحدة؛ وتم تخطي محفّز واحد|تم لصق شريحة واحدة؛ وتم تخطي محفّزين|تم لصق شريحة واحدة؛ وتم تخطي {n} محفّزات|تم لصق شريحة واحدة؛ وتم تخطي {n} محفّز|تم لصق شريحة واحدة؛ وتم تخطي {n} محفّز
+@plural	Pasted {slides} slides; skipped {n} trigger|Pasted {slides} slides; skipped {n} triggers	تم لصق {slides} شرائح؛ ولم يتم تخطي أي محفّز|تم لصق {slides} شرائح؛ وتم تخطي محفّز واحد|تم لصق {slides} شرائح؛ وتم تخطي محفّزين|تم لصق {slides} شرائح؛ وتم تخطي {n} محفّزات|تم لصق {slides} شرائح؛ وتم تخطي {n} محفّز|تم لصق {slides} شرائح؛ وتم تخطي {n} محفّز
+@plural	Pasted, but {n} media file could not be copied from the other project|Pasted, but {n} media files could not be copied from the other project	تم اللصق، ولم يتعذّر نسخ أي ملف وسائط من المشروع الآخر|تم اللصق، لكن تعذّر نسخ ملف وسائط واحد من المشروع الآخر|تم اللصق، لكن تعذّر نسخ ملفي وسائط من المشروع الآخر|تم اللصق، لكن تعذّر نسخ {n} ملفات وسائط من المشروع الآخر|تم اللصق، لكن تعذّر نسخ {n} ملف وسائط من المشروع الآخر|تم اللصق، لكن تعذّر نسخ {n} ملف وسائط من المشروع الآخر
+@plural	Replaced {n}.|Replaced {n}.	لم يُستبدل أي تطابق.|تم استبدال تطابق واحد.|تم استبدال تطابقين.|تم استبدال {n} تطابقات.|تم استبدال {n} تطابق.|تم استبدال {n} تطابق.
+@plural	Skipped {n} inside a variable reference.|Skipped {n} inside variable references.	لم يتم تخطي أي تطابق داخل مرجع متغير.|تم تخطي تطابق واحد داخل مرجع متغير.|تم تخطي تطابقين داخل مراجع متغيرات.|تم تخطي {n} تطابقات داخل مراجع متغيرات.|تم تخطي {n} تطابق داخل مراجع متغيرات.|تم تخطي {n} تطابق داخل مراجع متغيرات.
+@plural	Skipped {n} text that would be left empty, such as a glossary term or a title.|Skipped {n} texts that would be left empty, such as a glossary term or a title.	لم يتم تخطي أي نص كان سيبقى فارغاً.|تم تخطي نص واحد كان سيبقى فارغاً، مثل مصطلح في المسرد أو عنوان.|تم تخطي نصين كانا سيبقيان فارغين، مثل مصطلح في المسرد أو عنوان.|تم تخطي {n} نصوص كانت ستبقى فارغة، مثل مصطلح في المسرد أو عنوان.|تم تخطي {n} نصاً كان سيبقى فارغاً، مثل مصطلح في المسرد أو عنوان.|تم تخطي {n} نص كان سيبقى فارغاً، مثل مصطلح في المسرد أو عنوان.
+@plural	and {n} more|and {n} more	و0 غيرها|وواحد آخر|واثنان آخران|و{n} أخرى|و{n} آخر|و{n} آخر
+@plural	{n} of {total} selected slides does not fit: {reason}|{n} of {total} selected slides do not fit: {reason}	0 من أصل {total} من الشرائح المحددة لا تناسب التصميم: {reason}|شريحة واحدة من أصل {total} من الشرائح المحددة لا تناسب التصميم: {reason}|شريحتان من أصل {total} من الشرائح المحددة لا تناسبان التصميم: {reason}|{n} من أصل {total} من الشرائح المحددة لا تناسب التصميم: {reason}|{n} من أصل {total} من الشرائح المحددة لا تناسب التصميم: {reason}|{n} من أصل {total} من الشرائح المحددة لا تناسب التصميم: {reason}
 colour	Black	أسود
 colour	Blue	أزرق
 colour	Green	أخضر

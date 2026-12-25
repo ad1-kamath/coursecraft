@@ -95,8 +95,7 @@ pub fn show_find_window(editor: &mut Editor, ctx: &egui::Context) {
     let window_id = Id::unique("find_and_replace_window");
     let mut open = true;
     let mut action = Action::None;
-    Dialog::new(crate::tl!("Find and replace"))
-        .id(window_id)
+    Dialog::new(crate::tl!("Find and replace"), window_id)
         // Pinned by its top edge, so the window doesn't jump as its height changes.
         .pinned_top()
         .resizable(true)

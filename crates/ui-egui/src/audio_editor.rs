@@ -452,8 +452,7 @@ pub fn show_audio_editor_window(editor: &mut Editor, ctx: &egui::Context) {
     let mut do_fade_out = false;
     let mut do_volume = false;
 
-    Dialog::new(tl!("Audio editor"))
-        .id(Id::unique(("audio_editor_dialog", 0_u64)))
+    Dialog::new(tl!("Audio editor"), Id::unique(("audio_editor_dialog", 0_u64)))
         .width(720.0)
         .open(&mut open)
         .show_with_footer(ctx, |dialog| {

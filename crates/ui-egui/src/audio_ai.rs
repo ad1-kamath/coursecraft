@@ -463,8 +463,7 @@ pub fn show_captions_window(
 
     let replace = editor.ui.captions.had_captions;
 
-    Dialog::new(crate::tl!("Generate captions"))
-        .id(Id::unique(("generate_captions_dialog", 0_u64)))
+    Dialog::new(crate::tl!("Generate captions"), Id::unique(("generate_captions_dialog", 0_u64)))
         .width(560.0)
         .open(&mut open)
         .resizable(true)
@@ -718,8 +717,7 @@ pub fn show_speech_window(
     }
     advance_speech_preview(editor);
 
-    Dialog::new(crate::tl!("Narration from text"))
-        .id(Id::unique(("narration_from_text_dialog", 0_u64)))
+    Dialog::new(crate::tl!("Narration from text"), Id::unique(("narration_from_text_dialog", 0_u64)))
         .width(560.0)
         .open(&mut open)
         .resizable(true)

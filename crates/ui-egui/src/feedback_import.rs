@@ -338,32 +338,35 @@ fn show_other_course_warning(editor: &mut Editor, ctx: &egui::Context) {
     };
     let mut open = true;
     let ids = crate::i18n::join_list(&pending.other_course_ids);
-    Dialog::new(tl!("Comments from another course"))
-        .open(&mut open)
-        .show_with_footer(ctx, |dialog| {
-            dialog.body(|ui| {
-                ui.label(tl!(
-                    "Some of these comments were exported from another course. They can still be \
+    Dialog::new(
+        tl!("Comments from another course"),
+        egui::Id::unique(("coursecraft_dialog", "Comments from another course")),
+    )
+    .open(&mut open)
+    .show_with_footer(ctx, |dialog| {
+        dialog.body(|ui| {
+            ui.label(tl!(
+                "Some of these comments were exported from another course. They can still be \
                      added to this course: their pins follow slide ids, so a pin whose slide is \
                      not here shows as on a deleted slide."
-                ));
-                ui.label(craft_i18n::fmt(
-                    tl!("Comments from another course: {n}"),
-                    &[("n", &pending.other_course_rows.to_string())],
-                ));
-                if !ids.is_empty() {
-                    ui.label(craft_i18n::fmt(tl!("Course ids: {ids}"), &[("ids", &ids)]));
-                }
-            });
-            dialog.footer(|ui| {
-                if ui.button(tl!("Cancel")).clicked() {
-                    editor.cancel_pending_feedback_import();
-                }
-                if ui.button(tl!("Import anyway")).clicked() {
-                    editor.confirm_pending_feedback_import();
-                }
-            });
+            ));
+            ui.label(craft_i18n::fmt(
+                tl!("Comments from another course: {n}"),
+                &[("n", &pending.other_course_rows.to_string())],
+            ));
+            if !ids.is_empty() {
+                ui.label(craft_i18n::fmt(tl!("Course ids: {ids}"), &[("ids", &ids)]));
+            }
         });
+        dialog.footer(|ui| {
+            if ui.button(tl!("Cancel")).clicked() {
+                editor.cancel_pending_feedback_import();
+            }
+            if ui.button(tl!("Import anyway")).clicked() {
+                editor.confirm_pending_feedback_import();
+            }
+        });
+    });
     if !open {
         editor.cancel_pending_feedback_import();
     }
@@ -374,26 +377,29 @@ fn show_summary(editor: &mut Editor, ctx: &egui::Context) {
         return;
     };
     let mut open = true;
-    Dialog::new(tl!("Feedback imported"))
-        .open(&mut open)
-        .width(480.0)
-        .resizable(true)
-        .show_with_footer(ctx, |dialog| {
-            dialog.body(|ui| {
-                for line in report.text().lines() {
-                    ui.label(line.to_owned());
-                }
-            });
-            dialog.footer(|ui| {
-                if ui.button(tl!("Copy summary")).clicked() {
-                    ui.ctx().copy_text(report.text());
-                    editor.set_status(tl!("Feedback summary copied"));
-                }
-                if ui.button(tl!("Close")).clicked() {
-                    editor.ui.feedback_report = None;
-                }
-            });
+    Dialog::new(
+        tl!("Feedback imported"),
+        egui::Id::unique(("coursecraft_dialog", "Feedback imported")),
+    )
+    .open(&mut open)
+    .width(480.0)
+    .resizable(true)
+    .show_with_footer(ctx, |dialog| {
+        dialog.body(|ui| {
+            for line in report.text().lines() {
+                ui.label(line.to_owned());
+            }
         });
+        dialog.footer(|ui| {
+            if ui.button(tl!("Copy summary")).clicked() {
+                ui.ctx().copy_text(report.text());
+                editor.set_status(tl!("Feedback summary copied"));
+            }
+            if ui.button(tl!("Close")).clicked() {
+                editor.ui.feedback_report = None;
+            }
+        });
+    });
     if !open {
         editor.ui.feedback_report = None;
     }

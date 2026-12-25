@@ -453,58 +453,60 @@ pub fn show_ai_settings_window(
         560.0
     };
 
-    Dialog::new(crate::tl!("AI settings"))
-        .id(egui::Id::unique(("coursecraft_dialog", "AI settings")))
-        .width(max_width)
-        .open(&mut open)
-        .resizable(true)
-        .show_with_footer(ctx, |dialog| {
-            let tabs = dialog.ui();
-            tabs.set_max_width(max_width);
-            tabs.horizontal(|ui| {
-                ui.selectable_value(
-                    &mut editor.ui.ai.tab,
-                    AiSettingsTab::Agents,
-                    crate::tl!("Agents"),
-                );
-                ui.selectable_value(
-                    &mut editor.ui.ai.tab,
-                    AiSettingsTab::Features,
-                    crate::tl!("AI features"),
-                );
-            });
-            tabs.add_space(coursecraft_render::SPACE_SM);
-
-            dialog.body(|ui| match editor.ui.ai.tab {
-                AiSettingsTab::Features => show_features_tab(editor, ui, requests),
-                AiSettingsTab::Agents => show_agents_tab(editor, ui, requests),
-            });
-
-            // Outside the scrolling body, so the way out never scrolls off.
-            dialog.footer(|ui| {
-                ui.add_space(coursecraft_render::SPACE_SM);
-                ui.horizontal(|ui| match editor.ui.ai.tab {
-                    AiSettingsTab::Features => {
-                        if crate::primary_button(ui, crate::tl!("Save")).clicked() {
-                            save = true;
-                        }
-                        if ui.button(crate::tl!("Cancel")).clicked() {
-                            close = true;
-                        }
-                        if ui.button(crate::tl!("Remove")).clicked() {
-                            remove = true;
-                        }
-                    }
-                    AiSettingsTab::Agents => {
-                        if ui.button(crate::tl!("Close")).clicked() {
-                            close = true;
-                        }
-                    }
-                });
-            });
-
-            // Dialog::open handles Escape (popup-first) and sets `open = false`.
+    Dialog::new(
+        crate::tl!("AI settings"),
+        egui::Id::unique(("coursecraft_dialog", "AI settings")),
+    )
+    .width(max_width)
+    .open(&mut open)
+    .resizable(true)
+    .show_with_footer(ctx, |dialog| {
+        let tabs = dialog.ui();
+        tabs.set_max_width(max_width);
+        tabs.horizontal(|ui| {
+            ui.selectable_value(
+                &mut editor.ui.ai.tab,
+                AiSettingsTab::Agents,
+                crate::tl!("Agents"),
+            );
+            ui.selectable_value(
+                &mut editor.ui.ai.tab,
+                AiSettingsTab::Features,
+                crate::tl!("AI features"),
+            );
         });
+        tabs.add_space(coursecraft_render::SPACE_SM);
+
+        dialog.body(|ui| match editor.ui.ai.tab {
+            AiSettingsTab::Features => show_features_tab(editor, ui, requests),
+            AiSettingsTab::Agents => show_agents_tab(editor, ui, requests),
+        });
+
+        // Outside the scrolling body, so the way out never scrolls off.
+        dialog.footer(|ui| {
+            ui.add_space(coursecraft_render::SPACE_SM);
+            ui.horizontal(|ui| match editor.ui.ai.tab {
+                AiSettingsTab::Features => {
+                    if crate::primary_button(ui, crate::tl!("Save")).clicked() {
+                        save = true;
+                    }
+                    if ui.button(crate::tl!("Cancel")).clicked() {
+                        close = true;
+                    }
+                    if ui.button(crate::tl!("Remove")).clicked() {
+                        remove = true;
+                    }
+                }
+                AiSettingsTab::Agents => {
+                    if ui.button(crate::tl!("Close")).clicked() {
+                        close = true;
+                    }
+                }
+            });
+        });
+
+        // Dialog::open handles Escape (popup-first) and sets `open = false`.
+    });
 
     if !open {
         close = true;
@@ -1099,10 +1101,10 @@ fn show_setup_by_hand(editor: &mut Editor, ui: &mut Ui, expanded: bool) {
             );
             ui.add_space(coursecraft_render::SPACE_LG);
             ui.label(
-                coursecraft_render::small(
+                coursecraft_render::small(crate::tl!(
                     "The CLI and the MCP connection run the same commands. If one fails, an agent \
-                     can use the other. Both need this app open to change the open course.",
-                )
+                     can use the other. Both need this app open to change the open course."
+                ))
                 .color(p.text_secondary),
             );
         });

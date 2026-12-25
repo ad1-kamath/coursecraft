@@ -151,111 +151,112 @@ pub fn show_theme_fonts_window(editor: &mut crate::Editor, ctx: &egui::Context) 
     let mut open = true;
     let mut close = false;
     let mut save = false;
-    Dialog::new(tl!("Create New Theme Fonts"))
-        .id(egui::Id::unique("theme_fonts_dialog"))
-        .open(&mut open)
-        .width(420.0)
-        .show_with_footer(ctx, |dialog| {
-            dialog.body(|ui| {
-                for heading in [true, false] {
-                    let label = if heading { "Heading font" } else { "Body font" };
-                    let state = &mut editor.ui;
-                    let draft = &mut state.course.theme_dialog;
-                    let (current, current_weight) = if heading {
-                        (&mut draft.fonts_heading, &mut draft.fonts_heading_weight)
-                    } else {
-                        (&mut draft.fonts_body, &mut draft.fonts_body_weight)
-                    };
-                    let picked = crate::properties::inspector_row(ui, label, |ui| {
-                        show_font_picker(
-                            ui,
-                            if heading {
-                                "theme_fonts_heading"
-                            } else {
-                                "theme_fonts_body"
-                            },
-                            current,
-                            *current_weight,
-                            true,
-                            &state.properties_lists.font_families,
-                            &mut state.properties.recent_fonts,
-                            state.system_fonts.as_deref(),
-                            &mut state.properties.system_fonts_list_requested,
-                            &mut state.properties.system_font_search,
-                            &mut editor.pending_requests,
-                        )
-                    });
-                    let choice = match picked {
-                        Some(FontPickerAction::PickCourseOrRecent { family, weight }) => {
-                            Some((family, weight))
-                        }
-                        Some(FontPickerAction::PickSystem { family, weight }) => {
-                            let request = if let Some(weight) = weight {
-                                EditorRequest::AddWeightedSystemFont {
-                                    family: family.clone(),
-                                    weight,
-                                    steps: Vec::new(),
-                                }
-                            } else {
-                                EditorRequest::AddSystemFont {
-                                    family: family.clone(),
-                                    apply: None,
-                                }
-                            };
-                            editor.pending_requests.push(request);
-                            Some((family, weight))
-                        }
-                        Some(FontPickerAction::AddFont) => {
-                            editor.pending_requests.push(EditorRequest::PickFonts);
-                            None
-                        }
-                        None => None,
-                    };
-                    if let Some((family, weight)) = choice {
-                        *current_weight =
-                            selected_weight(current, *current_weight, &family, weight);
-                        *current = family;
-                    }
-                }
-                ui.add_space(8.0);
-                ui.separator();
-                let p = coursecraft_render::palette(ui.ctx());
-                let heading_font = coursecraft_render::slide_font_weighted(
-                    ui.ctx(),
-                    Some(&editor.ui.theme_dialog.fonts_heading),
-                    editor.ui.theme_dialog.fonts_heading_weight.unwrap_or(700),
-                    false,
-                    24.0,
-                );
-                let body_font = coursecraft_render::slide_font_weighted(
-                    ui.ctx(),
-                    Some(&editor.ui.theme_dialog.fonts_body),
-                    editor.ui.theme_dialog.fonts_body_weight.unwrap_or(400),
-                    false,
-                    15.0,
-                );
-                ui.label(
-                    egui::RichText::new(tl!("Heading"))
-                        .font(heading_font)
-                        .color(p.text),
-                );
-                ui.label(
-                    egui::RichText::new(tl!("Body text sample"))
-                        .font(body_font)
-                        .color(p.text),
-                );
-            });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    if crate::primary_button(ui, tl!("Save")).clicked() {
-                        save = true;
-                    }
-                    if ui.button(tl!("Cancel")).clicked() {
-                        close = true;
-                    }
+    Dialog::new(
+        tl!("Create New Theme Fonts"),
+        egui::Id::unique("theme_fonts_dialog"),
+    )
+    .open(&mut open)
+    .width(420.0)
+    .show_with_footer(ctx, |dialog| {
+        dialog.body(|ui| {
+            for heading in [true, false] {
+                let label = if heading { "Heading font" } else { "Body font" };
+                let state = &mut editor.ui;
+                let draft = &mut state.course.theme_dialog;
+                let (current, current_weight) = if heading {
+                    (&mut draft.fonts_heading, &mut draft.fonts_heading_weight)
+                } else {
+                    (&mut draft.fonts_body, &mut draft.fonts_body_weight)
+                };
+                let picked = crate::properties::inspector_row(ui, label, |ui| {
+                    show_font_picker(
+                        ui,
+                        if heading {
+                            "theme_fonts_heading"
+                        } else {
+                            "theme_fonts_body"
+                        },
+                        current,
+                        *current_weight,
+                        true,
+                        &state.properties_lists.font_families,
+                        &mut state.properties.recent_fonts,
+                        state.system_fonts.as_deref(),
+                        &mut state.properties.system_fonts_list_requested,
+                        &mut state.properties.system_font_search,
+                        &mut editor.pending_requests,
+                    )
                 });
+                let choice = match picked {
+                    Some(FontPickerAction::PickCourseOrRecent { family, weight }) => {
+                        Some((family, weight))
+                    }
+                    Some(FontPickerAction::PickSystem { family, weight }) => {
+                        let request = if let Some(weight) = weight {
+                            EditorRequest::AddWeightedSystemFont {
+                                family: family.clone(),
+                                weight,
+                                steps: Vec::new(),
+                            }
+                        } else {
+                            EditorRequest::AddSystemFont {
+                                family: family.clone(),
+                                apply: None,
+                            }
+                        };
+                        editor.pending_requests.push(request);
+                        Some((family, weight))
+                    }
+                    Some(FontPickerAction::AddFont) => {
+                        editor.pending_requests.push(EditorRequest::PickFonts);
+                        None
+                    }
+                    None => None,
+                };
+                if let Some((family, weight)) = choice {
+                    *current_weight = selected_weight(current, *current_weight, &family, weight);
+                    *current = family;
+                }
+            }
+            ui.add_space(8.0);
+            ui.separator();
+            let p = coursecraft_render::palette(ui.ctx());
+            let heading_font = coursecraft_render::slide_font_weighted(
+                ui.ctx(),
+                Some(&editor.ui.theme_dialog.fonts_heading),
+                editor.ui.theme_dialog.fonts_heading_weight.unwrap_or(700),
+                false,
+                24.0,
+            );
+            let body_font = coursecraft_render::slide_font_weighted(
+                ui.ctx(),
+                Some(&editor.ui.theme_dialog.fonts_body),
+                editor.ui.theme_dialog.fonts_body_weight.unwrap_or(400),
+                false,
+                15.0,
+            );
+            ui.label(
+                egui::RichText::new(tl!("Heading"))
+                    .font(heading_font)
+                    .color(p.text),
+            );
+            ui.label(
+                egui::RichText::new(tl!("Body text sample"))
+                    .font(body_font)
+                    .color(p.text),
+            );
+        });
+        dialog.footer(|ui| {
+            ui.horizontal(|ui| {
+                if crate::primary_button(ui, tl!("Save")).clicked() {
+                    save = true;
+                }
+                if ui.button(tl!("Cancel")).clicked() {
+                    close = true;
+                }
             });
         });
+    });
     if save {
         let mut params = font_pair_params(
             &editor.ui.theme_dialog.fonts_heading,
@@ -866,8 +867,7 @@ pub fn show_theme_dialog_window(editor: &mut crate::Editor, ctx: &egui::Context)
 
     let has_confirm = editor.ui.theme_dialog.confirm_reset;
     // The id stays English, so a changed language keeps the window where it was.
-    Dialog::new(tl!("Theme"))
-        .id(egui::Id::unique("theme_dialog"))
+    Dialog::new(tl!("Theme"), egui::Id::unique("theme_dialog"))
         .open(&mut open)
         .close_on_escape(!has_confirm)
         .width(420.0)
@@ -932,8 +932,7 @@ fn show_reset_confirm(state: &mut ThemeDialogState, ctx: &egui::Context) -> bool
     let mut open = true;
     let mut confirmed = false;
     let mut cancel = false;
-    Dialog::new(tl!("Reset theme"))
-        .id(egui::Id::unique("theme_reset_confirm"))
+    Dialog::new(tl!("Reset theme"), egui::Id::unique("theme_reset_confirm"))
         .open(&mut open)
         .width(340.0)
         .show(ctx, |ui| {
