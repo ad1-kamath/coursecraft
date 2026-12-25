@@ -1241,7 +1241,7 @@ fn g06_check_spelling_ignore_and_add_run_zero_speller_checks() {
         ));
     }
     let json = format!(
-        r#"{{"schema_version":1,"id":"g06-spelling","title":"G-06 Spelling","slide_size":{{"w":1280,"h":720}},"scenes":[{{"id":"sc0","title":"Scene 0","slides":[{}]}}]}}"#,
+        r#"{{"schema_version":1,"id":"g06-spelling","language":"en","title":"G-06 Spelling","slide_size":{{"w":1280,"h":720}},"scenes":[{{"id":"sc0","title":"Scene 0","slides":[{}]}}]}}"#,
         slides.join(",")
     );
     let course = Course::from_json(&json).expect("g06 spelling course parses");

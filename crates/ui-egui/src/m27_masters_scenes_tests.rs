@@ -561,7 +561,7 @@ fn d9_6_slide_set_master_sets_and_clears_on_question_bank_slide() {
 }
 
 #[test]
-fn d9_7_all_six_builtin_layouts_via_popup_and_undo() {
+fn d9_7_all_basic_layouts_via_popup_and_undo() {
     let mut h = setup_harness(multi_scene_course());
     let layouts = [
         "Blank",
@@ -569,7 +569,6 @@ fn d9_7_all_six_builtin_layouts_via_popup_and_undo() {
         "Title and content",
         "Two columns",
         "Picture and text",
-        "Question",
     ];
 
     for label in layouts {
@@ -578,12 +577,13 @@ fn d9_7_all_six_builtin_layouts_via_popup_and_undo() {
             .expect("toolbar caret");
         h.click_at(caret);
         h.idle_frame();
+        // The Question layout is the menu's Question entry, not a tile.
         let btn = h.find_text_last(label).expect("layout button");
         h.click_at(btn);
         h.idle_frame();
     }
 
-    assert_eq!(h.editor.session.course.slides().count(), 8 + 6);
+    assert_eq!(h.editor.session.course.slides().count(), 8 + 5);
     assert!(
         h.editor
             .session
@@ -593,8 +593,8 @@ fn d9_7_all_six_builtin_layouts_via_popup_and_undo() {
             .all(|i| i.severity != coursecraft_course::Severity::Error)
     );
 
-    // Undo x 6 removes all 6 layout slides cleanly.
-    for _ in 0..6 {
+    // Undo x 5 removes all 5 layout slides cleanly.
+    for _ in 0..5 {
         h.editor
             .run("edit.undo", serde_json::json!({}))
             .expect("undo");
@@ -727,6 +727,13 @@ fn d9_9_shared_library_templates_requests_and_delete_confirm() {
         .expect("toolbar caret");
     h.click_at(caret);
     h.idle_frame();
+    let templates = h
+        .find_text_containing_last("My templates")
+        .expect("My templates submenu");
+    h.click_at(templates);
+    for _ in 0..3 {
+        h.idle_frame();
+    }
     let lib_btn = h.find_text("Library Card").expect("Library Card button");
     let reqs = h.click_at_requests(lib_btn);
     assert!(reqs.iter().any(|r| matches!(
@@ -740,6 +747,13 @@ fn d9_9_shared_library_templates_requests_and_delete_confirm() {
         .expect("toolbar caret");
     h.click_at(caret);
     h.idle_frame();
+    let templates = h
+        .find_text_containing_last("My templates")
+        .expect("My templates submenu");
+    h.click_at(templates);
+    for _ in 0..3 {
+        h.idle_frame();
+    }
     let del_btn = h.find_text_last("Delete").expect("Delete button");
     h.click_at(del_btn);
     h.idle_frame();

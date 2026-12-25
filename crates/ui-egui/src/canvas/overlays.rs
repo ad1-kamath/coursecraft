@@ -2086,6 +2086,21 @@ pub(super) fn draw_hotspot_regions(
     }
 }
 
+/// Whether the slide has an empty place with a "Click to add…" prompt of its own.
+pub(super) fn slide_invites_content(
+    course: &coursecraft_course::Course,
+    slide: &coursecraft_course::Slide,
+) -> bool {
+    let claimed = course.question_claimed_placeholder_ids(slide);
+    course.slide_placeholders(slide).iter().any(|place| {
+        place.placeholder.is_some()
+            && !place.editor_hidden
+            && !claimed.contains(&place.id)
+            && !slide.place_is_filled(&place.id)
+    })
+}
+
+/// The card on a slide or layer with nothing on it and no places to fill.
 pub(super) fn draw_empty_slide_hint(editor: &mut Editor, ui: &mut Ui, t: &SlideTransform) {
     let p = coursecraft_render::palette(ui.ctx());
     let s_rect = t.slide_rect();
@@ -2107,9 +2122,13 @@ pub(super) fn draw_empty_slide_hint(editor: &mut Editor, ui: &mut Ui, t: &SlideT
         ui.new_child(egui::UiBuilder::new().max_rect(hint_rect.shrink2(vec2(8.0, 8.0))));
     child.vertical_centered(|ui| {
         ui.label(
-            RichText::new(tl!("Add something to this slide"))
-                .size(coursecraft_render::SIZE_BODY)
-                .color(p.text_secondary),
+            RichText::new(if editor.selection.layer.is_some() {
+                tl!("Add something to this layer")
+            } else {
+                tl!("Add something to this slide")
+            })
+            .size(coursecraft_render::SIZE_BODY)
+            .color(p.text_secondary),
         );
         ui.add_space(8.0);
         ui.horizontal(|ui| {
