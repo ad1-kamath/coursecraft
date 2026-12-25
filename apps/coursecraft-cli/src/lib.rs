@@ -39,6 +39,8 @@ mod m105_s10_tests;
 #[cfg(test)]
 mod m109_s10_tests;
 #[cfg(test)]
+mod m110_b2_tests;
+#[cfg(test)]
 mod m110_s10_tests;
 #[cfg(test)]
 mod m110_s6_tests;
@@ -1089,6 +1091,13 @@ fn run_a11y_check(course: PathBuf, json: bool) -> Res<ExitCode> {
 }
 
 fn write(p: &Path, course: &Course) -> Res<()> {
+    if coursecraft_format::is_theme_pack_path(p) {
+        return Err(format!(
+            "{}: {}",
+            p.display(),
+            coursecraft_format::FormatError::ThemePackName
+        ));
+    }
     let json = course.to_json().map_err(|e| e.to_string())?;
     std::fs::write(p, json + "\n").map_err(|e| format!("{}: {e}", p.display()))
 }
@@ -2215,7 +2224,8 @@ struct LoadedProject {
 }
 
 fn load_project_any(p: &Path) -> Res<LoadedProject> {
-    if is_ccraft_path(p) || p.is_dir() {
+    // `open_any_project` says that a theme pack is not a course.
+    if coursecraft_format::is_theme_pack_path(p) || is_ccraft_path(p) || p.is_dir() {
         let opened =
             coursecraft_format::open_any_project(p).map_err(|e| format!("{}: {e}", p.display()))?;
         return Ok(LoadedProject {

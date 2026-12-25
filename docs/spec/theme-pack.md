@@ -37,7 +37,8 @@ A pack is look only:
 - a slide master or design has no triggers;
 - a template may have triggers that act inside its slide or move to the next, previous or last-visited slide, with no dangling targets, no course-ending or quiz-wide actions, no scripts and no web addresses;
 - no web objects, links to web addresses or media outside the pack, anywhere;
-- SVG and compressed SVG (`.svgz`) media hold no scripts, event handlers, `<foreignObject>`, custom XML entities, or external URLs.
+- SVG and compressed SVG (`.svgz`) media hold no scripts, event handlers, `<foreignObject>`, custom XML entities, `xml:base` or external URLs. In any attribute, style or animation value, `url(...)` may name only a `#fragment` or an embedded picture or font; `@import`, `image-set()`, `image()`, `src()` and `cross-fade()` are refused.
+- SVG is found by its content too: markup with an `<svg` tag anywhere in it, plain or gzipped, whatever the file is called. A gzipped file that cannot be unpacked within 5 MiB is refused.
 
 ## Limits
 
@@ -51,7 +52,14 @@ A pack is look only:
 | Slide masters and designs together | 100 |
 | Templates | 100 |
 
-Unsafe paths and repeated entries are refused, as for a course.
+Unsafe paths and repeated entries are refused, as for a course. A pack is also refused for:
+
+- a symbolic link;
+- an entry that differs from `theme.json` or `course.json` only in letter case;
+- two media names that differ only in letter case, or a media file that is also the folder of another;
+- a media name with hidden or text-direction characters, or with a letter spelt as a base letter and separate accent mark (rename the file).
+
+A course with any of these still opens.
 
 ## Checking
 

@@ -513,6 +513,9 @@ pub fn save_project_folder_with<B: AsRef<[u8]> + Sync>(
     record: &mut FolderRecord,
     hooks: &SaveHooks<'_>,
 ) -> Result<SaveReport, FormatError> {
+    if crate::is_theme_pack_path(dir) {
+        return Err(FormatError::ThemePackName);
+    }
     let mut course_json = course.to_json()?;
     course_json.push('\n');
 

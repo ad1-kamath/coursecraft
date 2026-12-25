@@ -51,6 +51,9 @@ pub enum PackError {
     /// `theme.json` cannot be used.
     #[error("theme.json: {0}")]
     Description(String),
+    /// The archive holds an entry a pack may not.
+    #[error("the theme pack cannot be used: {0}")]
+    Entry(String),
     /// More slide masters, designs or templates than a pack may hold.
     #[error("the theme pack holds too many {0}")]
     TooMany(&'static str),
@@ -149,6 +152,22 @@ fn read_description(bytes: &[u8]) -> Result<PackDescription, PackError> {
 pub fn read_theme_pack(bytes: &[u8]) -> Result<ThemePack, PackError> {
     let entries = read_entries(Cursor::new(bytes), PACK_LIMITS)?;
     let theme = entries.theme_json.ok_or(PackError::NotAThemePack)?;
+    if let Some(name) = entries.link {
+        return Err(PackError::Entry(format!(
+            "{name:?} is a link, and a pack holds only files"
+        )));
+    }
+    // `THEME.JSON` beside `theme.json` replaces it where letter case is ignored.
+    let shadow = entries.names.iter().find(|name| {
+        [PACK_DESCRIPTION_FILE, "course.json"]
+            .iter()
+            .any(|own| name.as_str() != *own && pack_media_key(name.trim_end_matches('/')) == *own)
+    });
+    if let Some(name) = shadow {
+        return Err(PackError::Entry(format!(
+            "{name:?} repeats one of the pack's own files"
+        )));
+    }
     let description = read_description(&theme)?;
     if entries
         .course_json
@@ -180,6 +199,90 @@ pub fn is_bundled_font(family: &str) -> bool {
     )
 }
 
+/// Whether a theme pack may hold a media file under `name`. Stricter than a course:
+/// no characters that hide or reorder a name, and no letters spelt with a separate
+/// accent mark, so two names that look the same cannot both be there.
+#[must_use]
+pub fn is_safe_pack_media_name(name: &str) -> bool {
+    is_safe_relative_path(name) && !name.chars().any(|c| hides_text(c) || is_decomposed(c))
+}
+
+fn hides_text(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061c}'
+            | '\u{200b}'
+            | '\u{200e}'
+            | '\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{feff}'
+    )
+}
+
+/// Separate accent marks, loose Korean letter parts and the second form of some
+/// Chinese characters: each is another spelling of a single character.
+fn is_decomposed(c: char) -> bool {
+    matches!(
+        c,
+        '\u{0300}'..='\u{036f}'
+            | '\u{1100}'..='\u{11ff}'
+            | '\u{1ab0}'..='\u{1aff}'
+            | '\u{1dc0}'..='\u{1dff}'
+            | '\u{20d0}'..='\u{20ff}'
+            | '\u{3099}'..='\u{309a}'
+            | '\u{a960}'..='\u{a97f}'
+            | '\u{d7b0}'..='\u{d7ff}'
+            | '\u{f900}'..='\u{faff}'
+            | '\u{fe20}'..='\u{fe2f}'
+            | '\u{2f800}'..='\u{2fa1f}'
+    )
+}
+
+/// What a file system that ignores letter case sees in `name`: two pack media names
+/// with the same key are one file there.
+#[must_use]
+pub fn pack_media_key(name: &str) -> String {
+    name.chars()
+        .flat_map(char::to_uppercase)
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+fn media_name_issues(names: &[&str], out: &mut Vec<Issue>) {
+    let mut error = |message: String| {
+        out.push(Issue {
+            severity: Severity::Error,
+            path: "/media".to_owned(),
+            message,
+            font: None,
+            objects: Vec::new(),
+        });
+    };
+    let mut seen = HashSet::new();
+    for name in names {
+        if !is_safe_pack_media_name(name) {
+            error(format!(
+                "{name:?} is an unsafe media name: rename the file without separate accent \
+                 marks or hidden characters"
+            ));
+        } else if !seen.insert(pack_media_key(name)) {
+            error(format!("{name:?} is a repeated media name"));
+        }
+    }
+    for name in names {
+        let key = pack_media_key(name);
+        if key
+            .match_indices('/')
+            .any(|(at, _)| seen.contains(&key[..at]))
+        {
+            error(format!(
+                "{name:?} lies in a folder that is also a media file"
+            ));
+        }
+    }
+}
+
 /// Everything wrong with a pack. Errors make it unusable; warnings do not.
 #[must_use]
 pub fn check_theme_pack(pack: &ThemePack) -> Vec<Issue> {
@@ -191,18 +294,7 @@ pub fn check_theme_pack(pack: &ThemePack) -> Vec<Issue> {
         &names,
         &is_bundled_font,
     ));
-    let mut seen = HashSet::new();
-    for name in &names {
-        if !is_safe_relative_path(name) || !seen.insert(name.to_ascii_lowercase()) {
-            out.push(Issue {
-                severity: Severity::Error,
-                path: "/media".to_owned(),
-                message: format!("{name:?} is an unsafe or repeated media name"),
-                font: None,
-                objects: Vec::new(),
-            });
-        }
-    }
+    media_name_issues(&names, &mut out);
     crate::pack_svg::check_pack_svg_media(&pack.media, &mut out);
     out
 }

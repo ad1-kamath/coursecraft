@@ -30,6 +30,7 @@ use serde_json::{Value as Json, json};
 
 use crate::dialog::Dialog;
 use crate::i18n::{ltr, translate_with, trn_count};
+use crate::shortcuts::EscapeWindow;
 use crate::{Editor, EditorRequest, MediaStore, MemoryMediaSource};
 
 /// Thumbnails composed in one frame at most.
@@ -243,6 +244,10 @@ pub fn pack_error_words(error: &PackError) -> String {
         PackError::TooMany(_) => {
             tl!("This theme pack holds too many slide designs or templates.").to_owned()
         }
+        PackError::Entry(detail) => detailed(
+            "The pack has a problem that stops it being used: {detail}",
+            &ltr(detail),
+        ),
         PackError::Refused(issues) => detailed(
             "The pack has a problem that stops it being used: {detail}",
             &ltr(issues
@@ -527,6 +532,12 @@ impl Editor {
         let state = &mut self.ui.theme_packs;
         state.library = entries;
         state.manager_pictures.clear();
+        if let Some((key, _)) = &state.rename
+            && !state.library.iter().any(|e| &e.key == key)
+        {
+            state.rename = None;
+            state.rename_focus = false;
+        }
         if let Some(mut dialog) = state.dialog.take() {
             dialog.installed = state.installed(&dialog.loaded.pack);
             state.dialog = Some(dialog);
@@ -565,6 +576,8 @@ impl Editor {
     /// Show the pack dialog for a pack that was read, or why it could not be. Nothing is
     /// added to the course or the library.
     pub fn open_theme_pack(&mut self, read: Result<LoadedPack, String>, from_file: bool) {
+        // A dropped or picked file can arrive over Insert Slide: the pack takes its place.
+        self.ui.insert_slide_dialog.open = false;
         match read {
             Ok(loaded) => {
                 let variant = current_variant(&self.session.course.theme, &loaded.pack.description);
@@ -1275,6 +1288,8 @@ fn choices(ui: &mut Ui, dialog: &mut PackDialog) {
                 if let Some(colors) = colors {
                     swatches(ui, &colors);
                 }
+                // A long name wraps instead of widening the dialog.
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                 if ui.radio(dialog.variant == value, name).clicked() {
                     dialog.variant = value;
                 }
@@ -1301,6 +1316,7 @@ fn choices(ui: &mut Ui, dialog: &mut PackDialog) {
 }
 
 fn show_pack_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec<EditorRequest>) {
+    let top = editor.escape_window();
     let Some(mut dialog) = editor.ui.theme_packs.dialog.take() else {
         return;
     };
@@ -1318,7 +1334,7 @@ fn show_pack_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
     Dialog::new(tl!("Theme pack"))
         .id(Id::unique("theme_pack_dialog"))
         .width(780.0)
-        .close_on_escape(editor.ui.theme_packs.error.is_none())
+        .close_on_escape(top == Some(EscapeWindow::Pack))
         .open(&mut open)
         .show_with_footer(ctx, |d| {
             d.body(|ui| {
@@ -1426,6 +1442,7 @@ fn show_pack_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
 }
 
 fn show_error(editor: &mut Editor, ctx: &egui::Context) {
+    let top = editor.escape_window();
     let Some(reason) = editor.ui.theme_packs.error.clone() else {
         return;
     };
@@ -1434,6 +1451,7 @@ fn show_error(editor: &mut Editor, ctx: &egui::Context) {
     Dialog::new(tl!("Theme pack problem"))
         .id(Id::unique("theme_pack_error"))
         .width(420.0)
+        .close_on_escape(top == Some(EscapeWindow::PackError))
         .open(&mut open)
         .show_with_footer(ctx, |d| {
             d.body(|ui| {
@@ -1780,6 +1798,7 @@ fn save_blocker(save: &SaveDialog, checked: &Checked) -> Option<&'static str> {
 }
 
 fn show_save_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec<EditorRequest>) {
+    let top = editor.escape_window();
     let Some(mut save) = editor.ui.theme_packs.save.take() else {
         return;
     };
@@ -1793,9 +1812,7 @@ fn show_save_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
     Dialog::new(tl!("Save theme as pack"))
         .id(Id::unique("theme_pack_save"))
         .width(720.0)
-        .close_on_escape(
-            editor.ui.theme_packs.dialog.is_none() && editor.ui.theme_packs.error.is_none(),
-        )
+        .close_on_escape(top == Some(EscapeWindow::PackSave))
         .open(&mut open)
         .show_with_footer(ctx, |d| {
             d.body(|ui| {
@@ -1947,6 +1964,7 @@ fn show_manager(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec<Edi
     let mut open = true;
     let mut close = false;
     let mut import = false;
+    let on_top = editor.escape_window() == Some(EscapeWindow::PackManager);
     let state = &mut editor.ui.theme_packs;
     let library = state.library.clone();
     let builtin = state.builtin();
@@ -1955,19 +1973,13 @@ fn show_manager(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec<Edi
         .id(Id::unique("theme_pack_manager"))
         .width(640.0)
         // Escape belongs to what is on top.
-        .close_on_escape(
-            state.confirm_delete.is_none()
-                && state.rename.is_none()
-                && state.save.is_none()
-                && state.dialog.is_none()
-                && state.error.is_none(),
-        )
+        .close_on_escape(on_top && state.rename.is_none())
         .open(&mut open)
         .show_with_footer(ctx, |d| {
             d.body(|ui| {
                 let p = palette(ui.ctx());
                 for entry in builtin.iter() {
-                    manager_row(ui, state, entry, requests, &mut export);
+                    manager_row(ui, state, entry, requests, &mut export, on_top);
                     ui.separator();
                 }
                 if library.is_empty() {
@@ -1981,7 +1993,7 @@ fn show_manager(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec<Edi
                     if i > 0 {
                         ui.separator();
                     }
-                    manager_row(ui, state, entry, requests, &mut export);
+                    manager_row(ui, state, entry, requests, &mut export, on_top);
                 }
             });
             d.footer(|ui| {
@@ -2022,6 +2034,8 @@ fn manager_row(
     requests: &mut Vec<EditorRequest>,
     // A built-in pack to apply (`true`) or export.
     asked: &mut Option<(String, bool)>,
+    // Whether Escape belongs to the manager.
+    on_top: bool,
 ) {
     let p = palette(ui.ctx());
     let fixed = is_builtin(&entry.key);
@@ -2076,11 +2090,18 @@ fn manager_row(
                         }
                         let enter =
                             field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                        if (ui.button(tl!("OK")).clicked() || enter) && !name.trim().is_empty() {
+                        let named = !name.trim().is_empty();
+                        if enter && !named {
+                            field.request_focus();
+                        }
+                        let ok = ui
+                            .add_enabled(named, egui::Button::new(tl!("OK")))
+                            .on_disabled_hover_text(tl!("Give the pack a name"));
+                        if (ok.clicked() || enter) && named {
                             done = Some(true);
                         }
                         if ui.button(tl!("Cancel")).clicked()
-                            || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                            || (on_top && ui.input(|i| i.key_pressed(egui::Key::Escape)))
                         {
                             done = Some(false);
                         }
@@ -2186,6 +2207,7 @@ fn show_delete_confirm(
     ctx: &egui::Context,
     requests: &mut Vec<EditorRequest>,
 ) {
+    let top = editor.escape_window();
     let Some(key) = editor.ui.theme_packs.confirm_delete.clone() else {
         return;
     };
@@ -2205,11 +2227,7 @@ fn show_delete_confirm(
     Dialog::new(tl!("Delete theme pack"))
         .id(Id::unique("theme_pack_delete"))
         .width(380.0)
-        .close_on_escape(
-            editor.ui.theme_packs.save.is_none()
-                && editor.ui.theme_packs.dialog.is_none()
-                && editor.ui.theme_packs.error.is_none(),
-        )
+        .close_on_escape(top == Some(EscapeWindow::PackDelete))
         .open(&mut open)
         .show_with_footer(ctx, |d| {
             d.body(|ui| {
@@ -2408,7 +2426,10 @@ pub(crate) fn list_section(editor: &mut Editor, ui: &mut Ui) {
     if let Some(action) = chosen {
         editor.ui.hover_preview.clear();
         run_action(editor, &action, &mut requests);
-    } else if let Some(entry) = hovered
+    } else if editor.ui.editing_state.is_none()
+        // On the web the tile's own picture is the preview.
+        && !cfg!(target_arch = "wasm32")
+        && let Some(entry) = hovered
         && let Some(look) = entry.look
     {
         let mut theme = editor.session.course.theme.clone();

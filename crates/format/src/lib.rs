@@ -24,7 +24,8 @@ mod pack_svg;
 pub use pack::{
     MAX_PACK_COURSE_BYTES, MAX_PACK_DESCRIPTION_BYTES, PACK_DESCRIPTION_FILE, PACK_EXTENSION,
     PACK_LIMITS, PackError, ThemePack, check_theme_pack, holds_theme_pack, is_bundled_font,
-    is_theme_pack_path, new_pack_id, read_theme_pack, write_theme_pack,
+    is_safe_pack_media_name, is_theme_pack_path, new_pack_id, pack_media_key, read_theme_pack,
+    write_theme_pack,
 };
 pub use pack_svg::{check_pack_svg_entry, is_safe_pack_svg_entry};
 pub mod review_csv;
@@ -144,6 +145,9 @@ pub enum FormatError {
     /// The file is a theme pack, which holds a look and no course.
     #[error("this is a theme pack, not a course")]
     ThemePack,
+    /// The course would be written under a theme pack's file name.
+    #[error("a course cannot be written to a theme pack's file name")]
+    ThemePackName,
     /// Archive is missing the required `course.json` file.
     #[error("missing course.json")]
     MissingCourseJson,
@@ -523,6 +527,10 @@ struct Entries {
     course_json: Option<Vec<u8>>,
     theme_json: Option<Vec<u8>>,
     media: Vec<(String, Vec<u8>)>,
+    /// Every entry name, and the first that is a symbolic link: only a theme pack
+    /// is refused for them.
+    names: HashSet<String>,
+    link: Option<String>,
 }
 
 fn read_entries<R: std::io::Read + std::io::Seek>(
@@ -545,6 +553,7 @@ fn read_entries<R: std::io::Read + std::io::Seek>(
     let mut course_json_bytes = None;
     let mut theme_json_bytes = None;
     let mut media = Vec::new();
+    let mut link = None;
     let mut sizes = EntrySizes::default();
 
     for i in 0..archive.len() {
@@ -553,6 +562,12 @@ fn read_entries<R: std::io::Read + std::io::Seek>(
 
         if !seen_entries.insert(name.clone()) {
             return Err(FormatError::DuplicateEntry(name));
+        }
+        if file
+            .unix_mode()
+            .is_some_and(|mode| mode & 0o170_000 == 0o120_000)
+        {
+            link.get_or_insert_with(|| name.clone());
         }
 
         if let Some(dir_path) = name.strip_suffix('/') {
@@ -608,5 +623,7 @@ fn read_entries<R: std::io::Read + std::io::Seek>(
         course_json: course_json_bytes,
         theme_json: theme_json_bytes,
         media,
+        names: seen_entries,
+        link,
     })
 }

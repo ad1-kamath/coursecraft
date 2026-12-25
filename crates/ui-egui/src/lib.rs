@@ -464,6 +464,8 @@ mod m109_s8_timeline_trim_tests;
 #[cfg(test)]
 mod m109_s9_tests;
 #[cfg(test)]
+mod m110_b2_tests;
+#[cfg(test)]
 mod m110_s1_tests;
 #[cfg(test)]
 mod m110_s2_tests;
@@ -4596,6 +4598,7 @@ impl Editor {
         preview.frame.reduced_motion = self.reduced_motion;
         preview.set_initial_size(self.ui.preview_size);
         preview.set_device(self.ui.preview_device);
+        self.ui.hover_preview.clear();
         self.preview = Some(preview);
     }
 
@@ -4616,6 +4619,7 @@ impl Editor {
         preview.frame.reduced_motion = self.reduced_motion;
         preview.set_initial_size(self.ui.preview_size);
         preview.set_device(self.ui.preview_device);
+        self.ui.hover_preview.clear();
         self.preview = Some(preview);
     }
 
@@ -4644,6 +4648,7 @@ impl Editor {
         preview.frame.reduced_motion = self.reduced_motion;
         preview.set_initial_size(self.ui.preview_size);
         preview.set_device(self.ui.preview_device);
+        self.ui.hover_preview.clear();
         self.preview = Some(preview);
     }
 

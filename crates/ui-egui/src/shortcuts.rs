@@ -552,6 +552,20 @@ pub(crate) fn registry_shortcuts() -> &'static [RegistryShortcut] {
 /// Repeats of a held arrow key within this time stay one undo step.
 const NUDGE_BURST_SECS: f64 = 1.0;
 
+/// See [`Editor::escape_window`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EscapeWindow {
+    CommandSearch,
+    Other,
+    InsertSlide,
+    PackError,
+    Pack,
+    PackSave,
+    PackDelete,
+    PackManager,
+    SlideDesigns,
+}
+
 impl Editor {
     /// True when a dialog or window that owns the keyboard is open.
     ///
@@ -561,6 +575,15 @@ impl Editor {
     /// course live, so Undo works behind them and they close or refresh with it.
     #[must_use]
     pub(crate) fn modal_dialog_open(&self) -> bool {
+        self.other_dialog_open()
+            || self.theme_pack_window_open()
+            || self.ui.command_search.open
+            || self.ui.insert_slide_dialog.open
+            || self.ui.design_gallery.open
+    }
+
+    /// The modal dialogs that [`Editor::escape_window`] does not tell apart.
+    fn other_dialog_open(&self) -> bool {
         let ui = &self.ui;
         ui.ai.open
             || ui.alt.open
@@ -585,8 +608,6 @@ impl Editor {
             || ui.theme_dialog.fonts_open
             || ui.theme_dialog.confirm_reset
             || ui.show_shortcuts_dialog
-            || ui.command_search.open
-            || ui.design_gallery.open
             || ui.show_outline_dialog
             || ui.show_export_video
             || ui.show_export_review
@@ -603,8 +624,52 @@ impl Editor {
             || ui.timeline.timing_dialog.is_some()
             || ui.timeline.pending_clear_cues.is_some()
             || ui.replace_crop.is_some()
-            || ui.insert_slide_dialog.open
             || ui.states.pending_builtin_rename.is_some()
+            || ui.pending_delete_unused_masters
+            || ui.pending_apply_feedback.is_some()
+            || ui.pending_feedback_import.is_some()
+            || ui.feedback_report.is_some()
+            || ui.pptx_import_report.is_some()
+            || ui.translation_report.is_some()
+            || ui.ai_write.insert.open
+            || ui.ai_write.edit.open
+            || ui.ai_write.summary.open
+            || ui.ai_assess.quiz.open
+            || ui.ai_assess.question.open
+    }
+
+    fn theme_pack_window_open(&self) -> bool {
+        let packs = &self.ui.theme_packs;
+        packs.manager_open
+            || packs.dialog.is_some()
+            || packs.save.is_some()
+            || packs.confirm_delete.is_some()
+            || packs.error.is_some()
+    }
+
+    /// The window the Escape key belongs to, of those that can lie over one another.
+    /// Ask before a window takes its own state out to draw itself.
+    #[must_use]
+    pub(crate) fn escape_window(&self) -> Option<EscapeWindow> {
+        let ui = &self.ui;
+        let packs = &ui.theme_packs;
+        [
+            (ui.command_search.open, EscapeWindow::CommandSearch),
+            (ui.insert_slide_dialog.open, EscapeWindow::InsertSlide),
+            // Opened from a menu, so over any window below.
+            (
+                self.other_dialog_open() || ui.publish.open,
+                EscapeWindow::Other,
+            ),
+            (packs.error.is_some(), EscapeWindow::PackError),
+            (packs.dialog.is_some(), EscapeWindow::Pack),
+            (packs.save.is_some(), EscapeWindow::PackSave),
+            (packs.confirm_delete.is_some(), EscapeWindow::PackDelete),
+            (packs.manager_open, EscapeWindow::PackManager),
+            (ui.design_gallery.open, EscapeWindow::SlideDesigns),
+        ]
+        .into_iter()
+        .find_map(|(open, window)| open.then_some(window))
     }
 
     fn narration_dialog_open(&self) -> bool {
@@ -633,6 +698,7 @@ impl Editor {
             || ui.layer_settings.is_open()
             || ui.show_media_library
             || ui.show_fonts_window
+            || ui.timeline.cue_rename.is_some()
             || ui.timeline.slide_cue_rename.is_some()
     }
 

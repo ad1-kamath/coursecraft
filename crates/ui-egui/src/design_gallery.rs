@@ -152,7 +152,7 @@ pub(crate) fn available(editor: &Editor) -> Result<(), &'static str> {
         Err("Not available in Feedback Layouts")
     } else if editor.ui.master_view {
         Err(crate::ribbon::MASTER)
-    } else if editor.is_editing_custom_state() {
+    } else if editor.ui.editing_state.is_some() {
         Err(crate::ribbon::STATE)
     } else if editor
         .session
@@ -177,6 +177,8 @@ pub(crate) fn toggle(editor: &mut Editor, button: Option<(Id, Rect)>) {
 
 /// Open the panel on the Design tab.
 pub(crate) fn open(editor: &mut Editor, button: Option<(Id, Rect)>) {
+    // What fits is judged from the text as typed.
+    editor.flush_pending_edits();
     if let Err(reason) = available(editor) {
         editor.set_status(tl!(reason));
         return;
@@ -241,11 +243,16 @@ fn entries(course: &Course, family: &Family) -> Vec<DesignEntry> {
         .iter()
         .filter_map(|d| {
             let (_, layout) = family.layouts.iter().find(|(k, _)| *k == d.key)?;
+            // A layout the author has named keeps that name.
+            let own = course
+                .master(layout)
+                .map(|m| m.title.as_str())
+                .filter(|title| *title != d.title);
             Some(DesignEntry {
                 id: format!("{BUILTIN}{}", d.key),
                 layout: layout.clone(),
-                name: tl!(d.title).to_owned(),
-                english_name: d.title.to_owned(),
+                name: own.map_or_else(|| tl!(d.title).to_owned(), str::to_owned),
+                english_name: own.unwrap_or(d.title).to_owned(),
                 group: tl!(d.group).to_owned(),
                 english_group: d.group,
                 builtin: true,
@@ -255,10 +262,12 @@ fn entries(course: &Course, family: &Family) -> Vec<DesignEntry> {
     let taken: std::collections::HashSet<&str> =
         family.layouts.iter().map(|(_, id)| id.as_str()).collect();
     for m in &course.masters {
-        if course.is_layout(&m.id)
-            && !taken.contains(m.id.as_str())
-            && builtin_design_key(&m.id).is_none()
-        {
+        let standard = builtin_design_key(&m.id).is_some_and(|key| {
+            builtin_design_list()
+                .iter()
+                .any(|d| d.key == key && d.title == m.title)
+        });
+        if course.is_layout(&m.id) && !taken.contains(m.id.as_str()) && !standard {
             out.push(DesignEntry {
                 id: m.id.clone(),
                 layout: m.id.clone(),
@@ -1013,7 +1022,9 @@ pub(crate) fn show(editor: &mut Editor, ctx: &egui::Context) {
         close(editor, None);
         return;
     }
-    if take_key(ctx, Key::Escape) {
+    // Behind a window opened over it, the panel leaves that window the keyboard.
+    let keys = editor.escape_window() == Some(crate::shortcuts::EscapeWindow::SlideDesigns);
+    if keys && take_key(ctx, Key::Escape) {
         close(editor, Some(ctx));
         return;
     }
@@ -1039,7 +1050,7 @@ pub(crate) fn show(editor: &mut Editor, ctx: &egui::Context) {
     if editor.ui.design_gallery.cursor >= entries.len() {
         editor.ui.design_gallery.cursor = 0;
     }
-    if !entries.is_empty() {
+    if keys && !entries.is_empty() {
         let last = entries.len().saturating_sub(1);
         if ctx.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::Tab)) {
             let cur = editor.ui.design_gallery.cursor;
@@ -1059,7 +1070,7 @@ pub(crate) fn show(editor: &mut Editor, ctx: &egui::Context) {
         Key::Home,
         Key::End,
     ] {
-        if take_key(ctx, key) {
+        if keys && take_key(ctx, key) {
             editor.ui.design_gallery.cursor =
                 neighbour(&layout.tiles, editor.ui.design_gallery.cursor, key);
             editor.ui.design_gallery.focus_cursor = true;

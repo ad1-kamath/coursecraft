@@ -19,6 +19,9 @@ What changed in each release, newest first. Versions follow [semantic versioning
 - A cue point at the very end of a video now fires when the clip ends: the last second of the clip is checked against the last position the player knows when the host reports the end without reporting that final position, so a cue in that last stretch (or, for a clip started past its end, every cue) is no longer lost.
 - A video or audio file whose sound starts late in the file (for example a second of silence before the sound begins) now keeps that silence in the editor, the audio editor, the desktop player, waveforms, speech-to-text timings, exports and published files, instead of the sound starting at once; ordinary files decode exactly as before. The publish cache encodes sound and video once more after the update, so files it kept from earlier versions are not reused.
 - A portrait phone video now shows upright in the editor, the desktop player and exports instead of sideways, and a clip rendered from it at publish holds the picture upright in its pixels; existing courses keep their object sizes.
+- Shortcuts such as Delete and Undo no longer act on the slide behind an open report, AI writing or quiz window, "apply to existing questions" or "delete unused masters".
+- Starting a preview while the pointer had a theme previewing on the slide no longer leaves that preview on the editing slide.
+- In a very small window the Insert Slide dialog now scrolls, so Insert and Cancel stay on screen.
 
 ## 0.19.1
 

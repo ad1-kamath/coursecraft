@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use coursecraft_control::{PackWords, expand_params, save_pack, used_files};
-use coursecraft_course::{Course, builtin_design_key, design_fit};
+use coursecraft_course::{Course, Slide, builtin_design_key, design_fit};
 use coursecraft_engine::{Session, builtin_design_list, builtin_design_probe};
 use serde_json::{Value as Json, json};
 
@@ -47,15 +47,24 @@ fn print_json(out: &mut impl Write, value: &Json) -> Res<()> {
     print(out, &value.to_string())
 }
 
-/// Refuse an output that cannot hold a course, or that is an input.
+/// Refuse an output that cannot hold a course, or that is an input or lies inside an
+/// input project folder, where its media would land among the input's.
 fn check_course_output(course: &Path, out: &Path) -> Res<()> {
     if coursecraft_format::is_theme_pack_path(out) {
         return Err(format!(
-            "{}: a course cannot be written to a theme pack's file name",
+            "{}: {}",
+            out.display(),
+            coursecraft_format::FormatError::ThemePackName
+        ));
+    }
+    refuse_input_as_output(course, out)?;
+    if course.is_dir() && coursecraft_publish::output_folder_contains_course(course, out) {
+        return Err(format!(
+            "{}: the output must not be inside the input course's folder; choose another path",
             out.display()
         ));
     }
-    refuse_input_as_output(course, out)
+    Ok(())
 }
 
 fn texts<'a>(value: &'a Json, key: &str) -> Vec<&'a str> {
@@ -67,6 +76,16 @@ fn texts<'a>(value: &'a Json, key: &str) -> Vec<&'a str> {
 
 // ---------------------------------------------------------------- designs
 
+/// Whether `layout` is a built-in design under its own name, which the list of
+/// built-in designs already stands for.
+fn is_builtin_design(layout: &Slide) -> bool {
+    builtin_design_key(&layout.id).is_some_and(|key| {
+        builtin_design_list()
+            .iter()
+            .any(|d| d.key == key && d.title == layout.title)
+    })
+}
+
 /// `(name to give `set-design`, title, layout id in `probe`)` of every design a slide
 /// under `master` can take, as the editor's gallery lists them.
 fn designs_under(course: &Course, master: Option<&str>) -> (Course, Vec<(String, String, String)>) {
@@ -75,9 +94,11 @@ fn designs_under(course: &Course, master: Option<&str>) -> (Course, Vec<(String,
         .iter()
         .filter_map(|d| {
             let (_, layout) = layouts.iter().find(|(key, _)| *key == d.key)?;
+            // A layout the author has named keeps that name.
+            let title = probe.master(layout).map_or(d.title, |m| m.title.as_str());
             Some((
                 format!("builtin:{}", d.key),
-                d.title.to_owned(),
+                title.to_owned(),
                 layout.clone(),
             ))
         })
@@ -85,7 +106,7 @@ fn designs_under(course: &Course, master: Option<&str>) -> (Course, Vec<(String,
     for m in &course.masters {
         if course.is_layout(&m.id)
             && !layouts.iter().any(|(_, id)| *id == m.id)
-            && builtin_design_key(&m.id).is_none()
+            && !is_builtin_design(m)
         {
             out.push((m.id.clone(), m.title.clone(), m.id.clone()));
         }
@@ -126,7 +147,15 @@ fn designs_report(course: &Course, slides: &[String]) -> Res<Json> {
         let mut fits = Vec::new();
         let mut unfit = Vec::new();
         for (name, title, layout) in designs.iter() {
-            listed.entry(name.clone()).or_insert_with(|| title.clone());
+            // The course's own name for a design wins over the built-in one.
+            let standard = builtin_design_list()
+                .iter()
+                .any(|d| name.strip_prefix("builtin:") == Some(d.key) && d.title == title);
+            if standard {
+                listed.entry(name.clone()).or_insert_with(|| title.clone());
+            } else {
+                listed.insert(name.clone(), title.clone());
+            }
             let Some(fit) = design_fit(probe, slide, layout) else {
                 continue;
             };

@@ -1416,12 +1416,15 @@ pub fn show_insert_slide_dialog(editor: &mut Editor, ctx: &egui::Context) {
     let mut open = true;
     let mut trigger_insert: Option<Vec<Tile>> = None;
 
+    let on_top = editor.escape_window() == Some(crate::shortcuts::EscapeWindow::InsertSlide);
+    let short = crate::dialog::dialog_area(ctx).height() < 400.0;
     Dialog::new(tl!("Insert slide"))
+        .close_on_escape(on_top)
         .id(Id::unique("insert_slide_dialog"))
         .width(DIALOG_WIDTH)
         .open(&mut open)
         .show_with_footer(ctx, |dialog| {
-            dialog.body_unscrolled(|ui| {
+            let content = |ui: &mut egui::Ui| {
                 // Category filter strip
                 ui.horizontal_wrapped(|ui| {
                     for &filter in InsertSlideFilter::ALL {
@@ -1467,7 +1470,14 @@ pub fn show_insert_slide_dialog(editor: &mut Editor, ctx: &egui::Context) {
 
                 let visible = visible_tiles(&catalog, &editor.ui.insert_slide_dialog);
 
-                let body_h = ui.available_height().clamp(140.0, 420.0);
+                // In a low window the whole body scrolls and the two panes are as tall as
+                // they need: there is no room for panes that scroll on their own.
+                let body_h = if short {
+                    0.0
+                } else {
+                    ui.available_height().clamp(140.0, 420.0)
+                };
+                let pane_max = if short { f32::INFINITY } else { body_h };
                 let grid_w = (ui.available_width() - PREVIEW_PANE_W - 16.0).max(260.0);
 
                 ui.horizontal_top(|ui| {
@@ -1477,8 +1487,8 @@ pub fn show_insert_slide_dialog(editor: &mut Editor, ctx: &egui::Context) {
                         |ui| {
                             ScrollArea::vertical()
                                 .id_salt("insert_slide_grid")
-                                .max_height(body_h)
-                                .auto_shrink([false, false])
+                                .max_height(pane_max)
+                                .auto_shrink([false, short])
                                 .show(ui, |ui| {
                                     let mut dbl: Option<Tile> = None;
                                     draw_tile_grid(editor, ui, &visible, &p, &mut dbl);
@@ -1497,8 +1507,8 @@ pub fn show_insert_slide_dialog(editor: &mut Editor, ctx: &egui::Context) {
                         |ui| {
                             ScrollArea::vertical()
                                 .id_salt("insert_slide_preview")
-                                .max_height(body_h)
-                                .auto_shrink([false, false])
+                                .max_height(pane_max)
+                                .auto_shrink([false, short])
                                 .show(ui, |ui| {
                                     let focused_id = editor
                                         .ui
@@ -1528,7 +1538,12 @@ pub fn show_insert_slide_dialog(editor: &mut Editor, ctx: &egui::Context) {
                         },
                     );
                 });
-            });
+            };
+            if short {
+                dialog.body(content);
+            } else {
+                dialog.body_unscrolled(content);
+            }
 
             dialog.footer(|ui| {
                 let selected_tiles: Vec<Tile> = editor

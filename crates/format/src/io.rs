@@ -133,6 +133,9 @@ pub fn save_ccraft_atomic<B: AsRef<[u8]>>(
     course: &Course,
     media: &[(String, B)],
 ) -> Result<(), SaveCcraftError> {
+    if crate::is_theme_pack_path(target) {
+        return Err(SaveCcraftError::Save(FormatError::ThemePackName));
+    }
     if let Some(parent) = target.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -228,6 +231,9 @@ pub fn write_course_json_atomic<B: AsRef<[u8]>>(
     course: &Course,
     media: &[(String, B)],
 ) -> Result<(), FormatError> {
+    if crate::is_theme_pack_path(target) {
+        return Err(FormatError::ThemePackName);
+    }
     let mut json = course.to_json()?;
     json.push('\n');
     write_sibling_media(target, media)?;

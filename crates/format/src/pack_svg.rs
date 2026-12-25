@@ -44,10 +44,15 @@ pub fn check_pack_svg_entry(name: &str, bytes: &[u8], out: &mut Vec<Issue>) {
     }
     // Sniff non-SVG-extension entries in case an SVG was renamed.
     if is_gzip(bytes) {
-        if let Ok(xml) = decompress_gzip_bounded(bytes, MAX_PACK_SVGZ_BYTES)
-            && looks_like_svg(&xml)
-        {
-            check_svg_xml(&path, &xml, out);
+        match decompress_gzip_bounded(bytes, MAX_PACK_SVGZ_BYTES) {
+            Ok(xml) if looks_like_svg(&xml) => check_svg_xml(&path, &xml, out),
+            Ok(_) => {}
+            // What cannot be unpacked cannot be checked.
+            Err(_) => push_error(
+                out,
+                &path,
+                "compressed file cannot be checked: it is damaged or too large",
+            ),
         }
     } else if looks_like_svg(bytes) {
         check_svg_xml(&path, bytes, out);
@@ -83,44 +88,28 @@ fn is_gzip(bytes: &[u8]) -> bool {
     bytes.len() >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b
 }
 
-/// Whether `bytes` begins like an SVG or an XML document containing an `<svg` root.
+/// Whether `bytes` is markup that holds an `<svg` tag anywhere, however far in.
 fn looks_like_svg(bytes: &[u8]) -> bool {
-    let bytes = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes);
-    let trimmed = trim_leading_ascii_ws(bytes);
-    let head_len = trimmed.len().min(4096);
-    let head = &trimmed[..head_len];
-    let lower: Vec<u8> = head.iter().map(u8::to_ascii_lowercase).collect();
-    if starts_with_svg_tag(&lower) {
-        return true;
+    // UTF-16 markup is found too, and then refused for not being UTF-8.
+    if matches!(bytes.get(..2), Some([0xff, 0xfe] | [0xfe, 0xff])) {
+        let narrow: Vec<u8> = bytes.iter().skip(2).copied().filter(|&b| b != 0).collect();
+        return is_svg_markup(&narrow);
     }
-    let starts_xml = lower.starts_with(b"<?xml")
-        || lower.starts_with(b"<!doctype")
-        || lower.starts_with(b"<!--");
-    starts_xml && contains_svg_tag(&lower)
+    is_svg_markup(bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes))
 }
 
-fn trim_leading_ascii_ws(mut bytes: &[u8]) -> &[u8] {
-    while let Some((&b, rest)) = bytes.split_first() {
-        if b.is_ascii_whitespace() {
-            bytes = rest;
-        } else {
-            break;
-        }
-    }
-    bytes
+fn is_svg_markup(bytes: &[u8]) -> bool {
+    let first = bytes.iter().find(|b| !b.is_ascii_whitespace());
+    first == Some(&b'<') && contains_svg_tag(bytes)
 }
 
-fn starts_with_svg_tag(lower: &[u8]) -> bool {
-    lower.starts_with(b"<svg")
-        && lower
-            .get(4)
-            .is_some_and(|b| b.is_ascii_whitespace() || matches!(*b, b'>' | b'/' | b':'))
-}
-
-fn contains_svg_tag(lower: &[u8]) -> bool {
-    lower.windows(5).any(|w| {
-        (w.starts_with(b"<svg") || w.starts_with(b":svg"))
-            && (w[4].is_ascii_whitespace() || matches!(w[4], b'>' | b'/' | b':'))
+fn contains_svg_tag(bytes: &[u8]) -> bool {
+    bytes.windows(5).any(|w| {
+        matches!(w, [b'<' | b':', s, v, g, end]
+            if s.eq_ignore_ascii_case(&b's')
+                && v.eq_ignore_ascii_case(&b'v')
+                && g.eq_ignore_ascii_case(&b'g')
+                && (end.is_ascii_whitespace() || matches!(*end, b'>' | b'/' | b':')))
     })
 }
 
@@ -515,6 +504,11 @@ fn check_element(
             continue;
         }
         let key_local = local_name(attr.key.as_ref()).to_ascii_lowercase();
+        // `xml:base` would turn a plain `#fragment` into a link elsewhere.
+        if raw_key.eq_ignore_ascii_case("xml:base") {
+            problems.insert("SVG cannot reference external URLs");
+            continue;
+        }
         if is_event_attr(&key_local) {
             problems.insert("SVG cannot hold event handler attributes");
             continue;
@@ -524,10 +518,14 @@ fn check_element(
             problems.insert("SVG attribute uses an invalid or custom XML entity");
             continue;
         };
+        let animated = is_anim && matches!(key_local.as_str(), "to" | "from" | "by" | "values");
         if is_url_attr(&key_local) {
             check_svg_url(&val, problems);
-        } else if is_css_url_attr(&key_local) {
+        } else if animated || is_css_url_attr(&key_local) {
             check_css(&val, problems);
+        } else {
+            // Any other attribute may still be read as a style by a viewer.
+            check_css_fetches(&val, problems);
         }
         if is_anim {
             check_animation_attr(&key_local, &val, problems);
@@ -609,29 +607,45 @@ fn check_svg_url(raw: &str, problems: &mut BTreeSet<&'static str>) {
     }
 }
 
-/// Strip CSS `/* ... */` comments and decode CSS backslash escapes (`\hex` or `\char`)
-/// so obfuscated `@import` or `url(...)` cannot bypass inspection.
-fn normalize_css(raw: &str) -> String {
-    let mut no_comments = String::with_capacity(raw.len());
-    let bytes = raw.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes.get(i..i + 2) == Some(b"/*") {
-            i += 2;
-            while i < bytes.len() && bytes.get(i..i + 2) != Some(b"*/") {
-                i += 1;
-            }
-            i = (i + 2).min(bytes.len());
-            no_comments.push(' ');
-        } else if let Some(ch) = raw.get(i..).and_then(|s| s.chars().next()) {
-            no_comments.push(ch);
-            i += ch.len_utf8();
-        } else {
-            break;
+/// Strip CSS `/* ... */` comments, leaving those inside quoted strings.
+fn strip_css_comments(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars().peekable();
+    let mut quote: Option<char> = None;
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            out.push(c);
+            out.extend(chars.next());
+            continue;
         }
+        if let Some(open) = quote {
+            // A string cannot run past the end of its line.
+            if c == open || c == '\n' {
+                quote = None;
+            }
+        } else if c == '"' || c == '\'' {
+            quote = Some(c);
+        } else if c == '/' && chars.next_if_eq(&'*').is_some() {
+            let mut star = false;
+            for inside in chars.by_ref() {
+                if star && inside == '/' {
+                    break;
+                }
+                star = inside == '*';
+            }
+            out.push(' ');
+            continue;
+        }
+        out.push(c);
     }
-    let mut out = String::with_capacity(no_comments.len());
-    let mut chars = no_comments.chars().peekable();
+    out
+}
+
+/// Decode CSS backslash escapes (`\hex` or `\char`), so an obfuscated `@import` or
+/// `url(...)` cannot bypass inspection.
+fn decode_css_escapes(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars().peekable();
     while let Some(c) = chars.next() {
         if c != '\\' {
             out.push(c);
@@ -659,12 +673,37 @@ fn normalize_css(raw: &str) -> String {
     out
 }
 
-fn check_css(raw: &str, problems: &mut BTreeSet<&'static str>) {
-    let decoded = normalize_css(raw);
-    let lower = decoded.to_ascii_lowercase();
-    if lower.contains("@import") {
-        problems.insert("SVG style cannot use @import");
+/// Refuse anything in `raw`, read as CSS, that would load something: only a plain
+/// `#fragment` or an allowed embedded picture or font may be named.
+fn check_css_fetches(raw: &str, problems: &mut BTreeSet<&'static str>) {
+    if !raw.contains(['(', '@', '\\']) {
+        return;
     }
+    // Read once without comments and once whole: an unquoted `url(a/*)` holds no
+    // comment, and hiding behind one must not work either way.
+    for text in [strip_css_comments(raw), raw.to_owned()] {
+        let lower = decode_css_escapes(&text).to_ascii_lowercase();
+        if lower.contains("@import") {
+            problems.insert("SVG style cannot use @import");
+        }
+        if ["image-set(", "image(", "src(", "cross-fade("]
+            .iter()
+            .any(|function| lower.contains(function))
+        {
+            problems.insert("SVG cannot reference external URLs");
+        }
+        let mut rest = lower.as_str();
+        while let Some(pos) = rest.find("url(") {
+            let after = &rest[pos + 4..];
+            check_svg_url(extract_css_url_arg(after), problems);
+            rest = after;
+        }
+    }
+}
+
+fn check_css(raw: &str, problems: &mut BTreeSet<&'static str>) {
+    check_css_fetches(raw, problems);
+    let lower = decode_css_escapes(&strip_css_comments(raw)).to_ascii_lowercase();
     if lower.contains("javascript:") || lower.contains("vbscript:") {
         problems.insert("SVG style cannot hold script URLs");
     }
@@ -673,13 +712,6 @@ fn check_css(raw: &str, problems: &mut BTreeSet<&'static str>) {
         || lower.contains("behavior:")
     {
         problems.insert("SVG style cannot use CSS expressions or external bindings");
-    }
-    let mut rest = lower.as_str();
-    while let Some(pos) = rest.find("url(") {
-        let after = &rest[pos + 4..];
-        let arg = extract_css_url_arg(after);
-        check_svg_url(arg, problems);
-        rest = after;
     }
 }
 

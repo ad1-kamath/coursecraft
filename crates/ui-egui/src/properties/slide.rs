@@ -482,7 +482,7 @@ fn show_master_picker_row(
     slide_id: &str,
     actions_to_run: &mut Vec<(&'static str, Json)>,
 ) {
-    let editing_state = editor.is_editing_custom_state();
+    let editing_state = editor.ui.editing_state.is_some();
     let masters = editor.session.course.masters.clone();
     if masters.is_empty() {
         inspector_row(ui, "Master", |ui| {
@@ -567,6 +567,8 @@ fn show_master_picker_row(
         return;
     }
     if let Some(master) = set_to {
+        // Typed text is its own undo step, before the master or layout.
+        editor.flush_pending_edits();
         editor.ui.hover_preview.clear();
         match master {
             // A layout is applied to the focused slide only, using `slide.set_design`.

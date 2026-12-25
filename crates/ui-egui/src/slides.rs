@@ -524,6 +524,12 @@ pub(crate) fn apply_layout_to(editor: &mut Editor, slides: &[String], layout: &s
     if slides.is_empty() {
         return;
     }
+    // Typed text is its own undo step, before the design moves it.
+    editor.flush_pending_edits();
+    if editor.ui.editing_state.is_some() {
+        editor.set_status(crate::tl!(crate::ribbon::STATE));
+        return;
+    }
     editor.ui.hover_preview.clear();
     if !layout.starts_with(crate::design_gallery::BUILTIN)
         && !editor.session.course.is_layout(layout)
