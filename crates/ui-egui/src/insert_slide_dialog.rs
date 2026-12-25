@@ -194,7 +194,7 @@ fn question_description(kind: QuestionKind) -> &'static str {
     }
 }
 
-const GRADED_KINDS: [QuestionKind; 10] = [
+pub(crate) const GRADED_KINDS: [QuestionKind; 10] = [
     QuestionKind::MultipleChoice,
     QuestionKind::MultipleResponse,
     QuestionKind::TrueFalse,
@@ -207,13 +207,13 @@ const GRADED_KINDS: [QuestionKind; 10] = [
     QuestionKind::DragDrop,
 ];
 
-const SURVEY_KINDS: [QuestionKind; 3] = [
+pub(crate) const SURVEY_KINDS: [QuestionKind; 3] = [
     QuestionKind::Likert,
     QuestionKind::ShortAnswer,
     QuestionKind::Essay,
 ];
 
-const BUILTIN_LAYOUTS: [(&str, &str, &str); 6] = [
+pub(crate) const BUILTIN_LAYOUTS: [(&str, &str, &str); 6] = [
     ("blank", "Blank", "An empty slide with no placeholders."),
     ("title", "Title", "Title and subtitle centred on the slide."),
     (
@@ -802,28 +802,12 @@ pub(crate) fn insert_selected(editor: &mut Editor, tiles: &[Tile]) {
             }
             TileAction::Question(kind) => {
                 let new_id = first_free_slide_id(&mut taken, "slide_item");
-                let kind_name = crate::question::question_kind_name(*kind);
-                let mut slide_params = serde_json::json!({
-                    "id": new_id,
-                    "title": kind_name,
-                });
-                add_placement(&mut slide_params, after.as_deref(), scene.as_deref());
                 slide_producing_step_indices.push(steps.len());
-                steps.push(("slide.add".to_owned(), slide_params));
-                steps.push((
-                    "question.insert".to_owned(),
-                    serde_json::json!({
-                        "slide": new_id,
-                        "kind": kind,
-                    }),
-                ));
-                steps.push((
-                    "slide.update".to_owned(),
-                    serde_json::json!({
-                        "slide": new_id,
-                        "title": kind_name,
-                        "title_from_slide": true,
-                    }),
+                steps.extend(crate::toolbar::question_slide_steps(
+                    &new_id,
+                    *kind,
+                    after.as_deref(),
+                    scene.as_deref(),
                 ));
                 saw_question = true;
             }
@@ -903,7 +887,12 @@ fn extract_slide_id(value: serde_json::Value) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn draw_builtin_layout_preview(painter: &egui::Painter, area: Rect, slug: &str, p: &Palette) {
+pub(crate) fn draw_builtin_layout_preview(
+    painter: &egui::Painter,
+    area: Rect,
+    slug: &str,
+    p: &Palette,
+) {
     let r = area.shrink(4.0);
     painter.rect_filled(r, CornerRadius::same(3), p.canvas);
     painter.rect_stroke(

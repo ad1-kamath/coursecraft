@@ -294,7 +294,7 @@ fn validation_chip_reflects_show_validation_window() {
         .find(|w| {
             w.label
                 .as_deref()
-                .is_some_and(|l| l.contains("error") && l.contains("warning"))
+                .is_some_and(|l| l == "No problems" || l.contains("to check"))
         })
         .expect("validation chip widget")
         .bounds;

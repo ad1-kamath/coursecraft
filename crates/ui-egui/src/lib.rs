@@ -134,6 +134,7 @@ pub mod audio_editor;
 pub mod captions_editor;
 pub mod focus_order;
 pub mod menu;
+mod new_slide_menu;
 pub mod outline;
 pub mod preferences;
 pub mod preview;
@@ -150,6 +151,8 @@ pub mod record_webcam;
 pub mod replace_crop;
 pub mod report;
 mod requests;
+#[cfg(test)]
+mod start_and_slides_tests;
 pub mod video_editor;
 pub use requests::{AiPurpose, EditorRequest, PendingImagePick, PlayerImage};
 pub mod resources_ui;

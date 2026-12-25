@@ -120,7 +120,7 @@ Shown when the Course Map view tab is active.
 | Scenes | New Scene | L | `scene.add` | ✅ | `toolbar::add_new_scene` |
 | | Start Section | T | `scene.update` `{start_slide}` | ✅ | the selected slide becomes its scene's start slide (one undo step); pressed while it already is the scene's start slide (the scene's first slide when no start is stored). The same choice is **Set as start slide** in the slide right-click menus in the navigator and the Course Map, and a small flag marks the start slide (and the course start slide) in both. Disabled in Master View and with no scene slide selected. |
 | | Question Banks | LS | `bank.create`, `ui:banks.manage` | ⛔ | drawn disabled: ribbon wiring (use Question banks in the slides panel). ▾ New Question Bank, Manage Banks…, Import Questions from CSV… are in the panel |
-| Slide | New Slide | LS | `slide.add`, `slide.add_from_layout`, `slide.add_with_layout`, `template.add_slide` | ✅ | ▾ menu (`slides::show_new_slide_popup`) lists layouts, master layouts, templates, and **Browse all slides & questions…** which opens the unified Insert Slide / Question dialog (`insert_slide_dialog.rs`) |
+| Slide | New Slide | LS | `slide.add`, `slide.add_from_layout`, `slide.add_with_layout`, `template.add_slide` | ✅ | ▾ menu (`slides::show_new_slide_popup`) is one gallery of layout pictures, then Slide designs, Question, Import, My templates and **Browse all slides & questions…** (`new_slide_menu.rs`) |
 | | Apply Layout | SS | `slide.set_design`, `slide.set_master`, `master.add_standard_layouts` | ✅ | ▾ lists each master and its layouts (a master with layouts shows its title as a heading, then Master and the layouts; a master without layouts also offers **Add standard layouts** to populate the 9 standard layouts in one undo step); picking a layout moves each selected slide's content into its places (`slide.set_design`, keeping what does not fit where it was, with a status line saying how many objects stayed), and picking a top-level master sets it with `slide.set_master`, one undo step; new courses start with 9 standard layouts; disabled in Master View, in state editing and when the course has no masters |
 | | Reset | S | `slide.reset_to_master` | ✅ | also **Reset slide** in the navigator slide menu; disabled with "This slide has no master" when the slide has none. Restores removed placeholders. Clears the slide's background override and hidden-master-graphics flag and restores the frame and formatting of base objects sharing a master object's id (their content stays); filled master placeholders match by id too, including a content placeholder filled with a picture. The Design tab has no layout group, so nothing to wire there |
 | | Duplicate | S | `slide.duplicate` | ✅ | |
@@ -134,12 +134,13 @@ Shown when the Course Map view tab is active.
 | Item | Action | Status |
 |---|---|---|
 | Library… | — | 🚫 Not planned: stock asset library |
-| Slide designs ▸ (submenu: the twenty built-in ones as pictures; the course's own layouts are under Master layouts) | `slide.add_with_layout` `{layout: "builtin:<key>"}` | ✅ |
-| My Templates… | `template.add_slide` | ✅ (`slides::show_new_slide_popup`) |
+| Layouts: one gallery of small pictures, the course's own layouts first (headed by the theme name when there are several masters), then the basic layouts the course has no like of | `slide.add_with_layout`, `slide.add_from_layout` | ✅ (`new_slide_menu.rs`; three across, scrolls) |
+| Slide designs ▸ (submenu: the twenty built-in ones as pictures) | `slide.add_with_layout` `{layout: "builtin:<key>"}` | ✅ |
+| My templates ▸ (the course's templates and My library) | `template.add_slide` | ✅ |
 | Team Slides… | — | — not drawn |
-| Basic Layouts ▸ (gallery of the course's slide layouts, headed by the theme name) | `slide.add_from_layout` | ✅ |
-| Import ▸ PowerPoint…, SCORM Package…, Questions from CSV… | `ui:file.import.*` | ✅ |
-| Graded Question… / Survey Question… / Custom Question… | `question.insert` | ✅ |
+| Import ▸ PowerPoint…, SCORM Package…, Questions from CSV…, Course from Document…, Slides from Outline… | `ui:file.import.*` | ✅ |
+| Question ▸ the kinds under Graded, Survey and Custom, then Browse questions… | `slide.add` + `question.insert` in one undo step | ✅ |
+| Browse all slides & questions… | — | ✅ opens the Insert Slide / Question dialog (`insert_slide_dialog.rs`) |
 | Interaction… | `interaction.insert` | ✅ (CourseCraft extra) |
 | Results… | `results.insert` | ✅ |
 | Record Screen… | — | 🚫 |
@@ -240,7 +241,7 @@ Shown when the Course Map view tab is active.
 | | Import | LS | `ui:file.import.*` | ✅ ▾ PowerPoint…, SCORM Package…, Questions from CSV…, Course from Document…, Slides from Outline… |
 | | Duplicate | S | `slide.duplicate` | ✅ |
 | Scene | New Scene | L | `scene.add` | ✅ |
-| Questions ↘ | Graded / Survey / Custom Question | LS | `question.insert` | ✅ (one Question ▾ listing the kinds plus Browse questions…, Browse survey questions…, and Insert slide… opening `insert_slide_dialog.rs`; ↘ opens Question) |
+| Questions ↘ | Graded / Survey / Custom Question | LS | `question.insert` | ✅ (one Question ▾ with the kinds under Graded, Survey and Custom, then Browse questions… opening `insert_slide_dialog.rs`; a kind adds a slide with the question after the current one, in one undo step, or uses the current slide when nothing is on it; ↘ opens Question) |
 | | Question Banks | LS | `bank.*` | ⛔ drawn disabled: ribbon wiring (use Question banks in the slides panel) |
 | | Results Slide | L | `results.insert` | ✅ |
 | | Certificate | L | `certificate.insert` | ✅ (CourseCraft extra) |
