@@ -1245,7 +1245,9 @@ fn collect_web_folder(
 pub fn pick_image_file() -> Option<PathBuf> {
     rfd::FileDialog::new()
         .add_filter(
-            "Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)",
+            coursecraft_ui_egui::tl!(
+                "Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)"
+            ),
             &["png", "jpg", "jpeg", "webp", "gif", "svg", "emf", "wmf"],
         )
         .pick_file()
@@ -1257,7 +1259,9 @@ pub fn pick_image_file() -> Option<PathBuf> {
 pub fn pick_image_files() -> Option<Vec<PathBuf>> {
     rfd::FileDialog::new()
         .add_filter(
-            "Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)",
+            coursecraft_ui_egui::tl!(
+                "Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)"
+            ),
             &["png", "jpg", "jpeg", "webp", "gif", "svg", "emf", "wmf"],
         )
         .pick_files()
@@ -1269,7 +1273,7 @@ pub fn pick_image_files() -> Option<Vec<PathBuf>> {
 pub fn pick_audio_file() -> Option<PathBuf> {
     rfd::FileDialog::new()
         .add_filter(
-            "Audio (*.mp3, *.wav, *.ogg, *.m4a)",
+            coursecraft_ui_egui::tl!("Audio (*.mp3, *.wav, *.ogg, *.m4a)"),
             &["mp3", "wav", "ogg", "m4a"],
         )
         .pick_file()
@@ -1281,7 +1285,7 @@ pub fn pick_audio_file() -> Option<PathBuf> {
 pub fn pick_video_file() -> Option<PathBuf> {
     rfd::FileDialog::new()
         .add_filter(
-            "Video (*.mp4, *.webm, *.mov, *.m4v)",
+            coursecraft_ui_egui::tl!("Video (*.mp4, *.webm, *.mov, *.m4v)"),
             &coursecraft_ui_egui::VIDEO_IMPORT_EXTENSIONS,
         )
         .pick_file()
@@ -1299,7 +1303,10 @@ pub fn pick_web_folder() -> Option<PathBuf> {
 #[must_use]
 pub fn pick_web_file() -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .add_filter("HTML (*.html, *.htm)", &["html", "htm"])
+        .add_filter(
+            coursecraft_ui_egui::tl!("HTML (*.html, *.htm)"),
+            &["html", "htm"],
+        )
         .pick_file()
 }
 
@@ -1308,7 +1315,7 @@ pub fn pick_web_file() -> Option<PathBuf> {
 #[must_use]
 pub fn pick_web_pdf_file() -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .add_filter("PDF (*.pdf)", &["pdf"])
+        .add_filter(coursecraft_ui_egui::tl!("PDF (*.pdf)"), &["pdf"])
         .pick_file()
 }
 
@@ -1317,7 +1324,10 @@ pub fn pick_web_pdf_file() -> Option<PathBuf> {
 #[must_use]
 pub fn pick_lottie_file() -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .add_filter("Lottie (*.json, *.lottie)", &["json", "lottie"])
+        .add_filter(
+            coursecraft_ui_egui::tl!("Lottie (*.json, *.lottie)"),
+            &["json", "lottie"],
+        )
         .pick_file()
 }
 
@@ -1326,7 +1336,10 @@ pub fn pick_lottie_file() -> Option<PathBuf> {
 #[must_use]
 pub fn pick_font_files() -> Vec<PathBuf> {
     rfd::FileDialog::new()
-        .add_filter("Fonts (*.ttf, *.otf)", &["ttf", "otf"])
+        .add_filter(
+            coursecraft_ui_egui::tl!("Fonts (*.ttf, *.otf)"),
+            &["ttf", "otf"],
+        )
         .pick_files()
         .unwrap_or_default()
 }
@@ -1336,7 +1349,10 @@ pub fn pick_font_files() -> Vec<PathBuf> {
 #[must_use]
 pub fn pick_captions_file() -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .add_filter("Captions (*.vtt, *.srt)", &["vtt", "srt"])
+        .add_filter(
+            coursecraft_ui_egui::tl!("Captions (*.vtt, *.srt)"),
+            &["vtt", "srt"],
+        )
         .pick_file()
 }
 
@@ -1345,7 +1361,10 @@ pub fn pick_captions_file() -> Option<PathBuf> {
 #[must_use]
 pub fn pick_pptx_file() -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .add_filter("PowerPoint Presentation (*.pptx)", &["pptx"])
+        .add_filter(
+            coursecraft_ui_egui::tl!("PowerPoint Presentation (*.pptx)"),
+            &["pptx"],
+        )
         .pick_file()
 }
 
@@ -1354,7 +1373,7 @@ pub fn pick_pptx_file() -> Option<PathBuf> {
 #[must_use]
 pub fn pick_scorm_file() -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .add_filter("SCORM package (*.zip)", &["zip"])
+        .add_filter(coursecraft_ui_egui::tl!("SCORM package (*.zip)"), &["zip"])
         .pick_file()
 }
 
@@ -1363,7 +1382,10 @@ pub fn pick_scorm_file() -> Option<PathBuf> {
 #[must_use]
 pub fn pick_document_file() -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .add_filter("Documents (*.docx, *.txt, *.md)", &["docx", "txt", "md"])
+        .add_filter(
+            coursecraft_ui_egui::tl!("Documents (*.docx, *.txt, *.md)"),
+            &["docx", "txt", "md"],
+        )
         .pick_file()
 }
 
@@ -1372,7 +1394,10 @@ pub fn pick_document_file() -> Option<PathBuf> {
 #[must_use]
 pub fn pick_xliff_file() -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .add_filter("XLIFF Translation (*.xlf, *.xliff)", &["xlf", "xliff"])
+        .add_filter(
+            coursecraft_ui_egui::tl!("XLIFF Translation (*.xlf, *.xliff)"),
+            &["xlf", "xliff"],
+        )
         .pick_file()
 }
 
@@ -1381,7 +1406,7 @@ pub fn pick_xliff_file() -> Option<PathBuf> {
 #[must_use]
 pub fn pick_csv_file() -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .add_filter("Questions (*.csv)", &["csv"])
+        .add_filter(coursecraft_ui_egui::tl!("Questions (*.csv)"), &["csv"])
         .pick_file()
 }
 
@@ -1391,7 +1416,10 @@ pub fn pick_csv_file() -> Option<PathBuf> {
 #[must_use]
 pub fn pick_feedback_csv_files() -> Option<Vec<PathBuf>> {
     rfd::FileDialog::new()
-        .add_filter("Review feedback (*.csv)", &["csv"])
+        .add_filter(
+            coursecraft_ui_egui::tl!("Review feedback (*.csv)"),
+            &["csv"],
+        )
         .pick_files()
 }
 
@@ -1409,7 +1437,10 @@ pub fn pick_xliff_save_file(default_title: &str) -> Option<PathBuf> {
         &sanitized_title
     };
     let res = rfd::FileDialog::new()
-        .add_filter("XLIFF Translation (*.xlf)", &["xlf"])
+        .add_filter(
+            coursecraft_ui_egui::tl!("XLIFF Translation (*.xlf)"),
+            &["xlf"],
+        )
         .set_file_name(format!("{stem}.xlf"))
         .save_file();
     res.map(|mut path| {
@@ -1431,7 +1462,7 @@ pub fn pick_image_save_file(default_name: &str) -> Option<PathBuf> {
         name
     };
     let res = rfd::FileDialog::new()
-        .add_filter("PNG image (*.png)", &["png"])
+        .add_filter(coursecraft_ui_egui::tl!("PNG image (*.png)"), &["png"])
         .set_file_name(name)
         .save_file();
     res.map(|mut path| {
@@ -1449,7 +1480,7 @@ pub fn pick_text_save_file(default_name: &str) -> Option<PathBuf> {
     if default_name.ends_with(".ccplayer.json") {
         return rfd::FileDialog::new()
             .add_filter(
-                "CourseCraft Player (*.ccplayer.json)",
+                coursecraft_ui_egui::tl!("CourseCraft Player (*.ccplayer.json)"),
                 &["ccplayer.json", "json"],
             )
             .set_file_name(default_name)
@@ -1474,9 +1505,9 @@ pub fn pick_text_save_file(default_name: &str) -> Option<PathBuf> {
         .unwrap_or("txt")
         .to_owned();
     let label = match ext.as_str() {
-        "md" => "Markdown (*.md)",
-        "json" => "JSON (*.json)",
-        _ => "Text (*.txt)",
+        "md" => coursecraft_ui_egui::tl!("Markdown (*.md)"),
+        "json" => coursecraft_ui_egui::tl!("JSON (*.json)"),
+        _ => coursecraft_ui_egui::tl!("Text (*.txt)"),
     };
     rfd::FileDialog::new()
         .add_filter(label, &[ext.as_str()])
@@ -1496,7 +1527,7 @@ pub fn pick_text_save_file(default_name: &str) -> Option<PathBuf> {
 pub fn pick_player_preset_file() -> Option<PathBuf> {
     rfd::FileDialog::new()
         .add_filter(
-            "CourseCraft Player (*.ccplayer.json)",
+            coursecraft_ui_egui::tl!("CourseCraft Player (*.ccplayer.json)"),
             &["ccplayer.json", "json"],
         )
         .pick_file()
@@ -1518,7 +1549,10 @@ pub fn pick_media_save_file(default_name: &str) -> Option<PathBuf> {
         .filter(|e| !e.is_empty() && e.chars().all(|c| c.is_ascii_alphanumeric()));
     if let Some(ref ext) = ext {
         dialog = dialog.add_filter(
-            format!("{} file (*.{ext})", ext.to_ascii_uppercase()),
+            coursecraft_ui_egui::i18n::translate_with(
+                "{upper} file (*.{ext})",
+                &[("upper", &ext.to_ascii_uppercase()), ("ext", ext)],
+            ),
             &[ext],
         );
     }
@@ -1547,7 +1581,7 @@ pub fn pick_publish_save_file(default_title: &str, standard: &str) -> Option<Pat
     };
     let default_name = format!("{stem}-{standard}.zip");
     let res = rfd::FileDialog::new()
-        .add_filter("Zip archive (*.zip)", &["zip"])
+        .add_filter(coursecraft_ui_egui::tl!("Zip archive (*.zip)"), &["zip"])
         .set_file_name(&default_name)
         .save_file();
     res.map(|mut path| {
@@ -1567,23 +1601,32 @@ pub fn pick_open_file() -> Option<PathBuf> {
     let dialog = if coursecraft_story::IMPORT_ENABLED {
         dialog
             .add_filter(
-                "Projects (*.ccraft, *.json, *.story)",
+                coursecraft_ui_egui::tl!("Projects (*.ccraft, *.json, *.story)"),
                 &["ccraft", "json", "story", "cctheme"],
             )
             .add_filter(
-                "CourseCraft Project (*.ccraft, *.json)",
+                coursecraft_ui_egui::tl!("CourseCraft Project (*.ccraft, *.json)"),
                 &["ccraft", "json"],
             )
-            .add_filter("Storyline Project, experimental (*.story)", &["story"])
-            .add_filter("SCORM package (*.zip)", &["zip"])
-            .add_filter("Theme pack (*.cctheme)", &["cctheme"])
+            .add_filter(
+                coursecraft_ui_egui::tl!("Storyline Project, experimental (*.story)"),
+                &["story"],
+            )
+            .add_filter(coursecraft_ui_egui::tl!("SCORM package (*.zip)"), &["zip"])
+            .add_filter(
+                coursecraft_ui_egui::tl!("Theme pack (*.cctheme)"),
+                &["cctheme"],
+            )
     } else {
         dialog
             .add_filter(
-                "CourseCraft Project (*.ccraft, *.json)",
+                coursecraft_ui_egui::tl!("CourseCraft Project (*.ccraft, *.json)"),
                 &["ccraft", "json", "cctheme"],
             )
-            .add_filter("Theme pack (*.cctheme)", &["cctheme"])
+            .add_filter(
+                coursecraft_ui_egui::tl!("Theme pack (*.cctheme)"),
+                &["cctheme"],
+            )
     };
     dialog.pick_file()
 }
@@ -1593,7 +1636,10 @@ pub fn pick_open_file() -> Option<PathBuf> {
 #[must_use]
 pub fn pick_theme_pack_file() -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .add_filter("Theme pack (*.cctheme)", &["cctheme"])
+        .add_filter(
+            coursecraft_ui_egui::tl!("Theme pack (*.cctheme)"),
+            &["cctheme"],
+        )
         .pick_file()
 }
 
@@ -1602,7 +1648,10 @@ pub fn pick_theme_pack_file() -> Option<PathBuf> {
 #[must_use]
 pub fn pick_theme_pack_save_file(file_name: &str) -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .add_filter("Theme pack (*.cctheme)", &["cctheme"])
+        .add_filter(
+            coursecraft_ui_egui::tl!("Theme pack (*.cctheme)"),
+            &["cctheme"],
+        )
         .set_file_name(file_name)
         .save_file()
         .map(|mut path| {
@@ -1660,7 +1709,10 @@ pub fn pick_save_file(default_title: &str) -> Option<PathBuf> {
     };
     let default_name = format!("{title_stem}.ccraft");
     let res = rfd::FileDialog::new()
-        .add_filter("CourseCraft Project (*.ccraft)", &["ccraft"])
+        .add_filter(
+            coursecraft_ui_egui::tl!("CourseCraft Project (*.ccraft)"),
+            &["ccraft"],
+        )
         .set_file_name(&default_name)
         .save_file();
 

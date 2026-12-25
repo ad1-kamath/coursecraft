@@ -471,10 +471,10 @@ pub fn button_icon_section(
         ("button.set_icon", params)
     };
     let mut action = None;
-    crate::properties::inspector_row(ui, tl!("Icon"), |ui| {
+    crate::properties::inspector_row(ui, "Icon", |ui| {
         ui.label(icon.name.replace('_', " "));
     });
-    crate::properties::inspector_row(ui, tl!("Position"), |ui| {
+    crate::properties::inspector_row(ui, "Position", |ui| {
         egui::ComboBox::from_id_salt(("button_icon_position", &object.id))
             .selected_text(tl!(button_position_label(icon.position)))
             .show_ui(ui, |ui| {

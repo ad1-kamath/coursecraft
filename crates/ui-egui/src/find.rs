@@ -95,7 +95,7 @@ pub fn show_find_window(editor: &mut Editor, ctx: &egui::Context) {
     let window_id = Id::unique("find_and_replace_window");
     let mut open = true;
     let mut action = Action::None;
-    Dialog::new("Find and replace")
+    Dialog::new(crate::tl!("Find and replace"))
         .id(window_id)
         // Pinned by its top edge, so the window doesn't jump as its height changes.
         .pinned_top()
@@ -138,7 +138,7 @@ fn window_body(editor: &mut Editor, ui: &mut egui::Ui) -> Action {
     form.row(ui, crate::tl!("Find"), |ui, width| {
         let response = ui.add(
             TextEdit::singleline(&mut editor.ui.find.query)
-                .hint_text("Text to find")
+                .hint_text(crate::tl!("Text to find"))
                 .desired_width(width),
         );
         if editor.ui.find.focus_query {
@@ -153,20 +153,20 @@ fn window_body(editor: &mut Editor, ui: &mut egui::Ui) -> Action {
     form.row(ui, crate::tl!("Replace"), |ui, width| {
         ui.add(
             TextEdit::singleline(&mut editor.ui.find.replacement)
-                .hint_text("Replacement text")
+                .hint_text(crate::tl!("Replacement text"))
                 .desired_width(width),
         );
     });
     ui.horizontal(|ui| {
         if ui
-            .checkbox(&mut editor.ui.find.case_sensitive, "Match case")
+            .checkbox(&mut editor.ui.find.case_sensitive, crate::tl!("Match case"))
             .changed()
         {
             editor.ui.find.message = None;
             editor.ui.find.selected = 0;
         }
         if ui
-            .checkbox(&mut editor.ui.find.whole_word, "Whole word")
+            .checkbox(&mut editor.ui.find.whole_word, crate::tl!("Whole word"))
             .changed()
         {
             editor.ui.find.message = None;
@@ -185,11 +185,11 @@ fn window_body(editor: &mut Editor, ui: &mut egui::Ui) -> Action {
 
     ui.add_space(4.0);
     let summary = if editor.ui.find.query.is_empty() {
-        "Type to search every string in the course.".to_owned()
+        crate::tl!("Type to search every string in the course.").to_owned()
     } else if query_len > MAX_TEXT_BYTES {
-        "That search is too long.".to_owned()
+        crate::tl!("That search is too long.").to_owned()
     } else if hits.is_empty() {
-        "No matches".to_owned()
+        crate::tl!("No matches").to_owned()
     } else {
         let slides = hits
             .iter()
@@ -205,9 +205,12 @@ fn window_body(editor: &mut Editor, ui: &mut egui::Ui) -> Action {
     ui.label(RichText::new(summary).color(p.text_secondary));
     if truncated {
         ui.label(
-            RichText::new(format!("Showing the first {MAX_HITS} matches."))
-                .size(SIZE_SMALL)
-                .color(p.text_tertiary),
+            RichText::new(crate::i18n::translate_with(
+                "Showing the first {max} matches.",
+                &[("max", &crate::i18n::ltr(&MAX_HITS.to_string()))],
+            ))
+            .size(SIZE_SMALL)
+            .color(p.text_tertiary),
         );
     }
 
@@ -254,23 +257,26 @@ fn window_footer(editor: &Editor, ui: &mut egui::Ui) -> Option<Action> {
     let selected = editor.ui.find.selected;
     let can_replace = searchable && !replacement_too_long && hits_len > 0;
     let disabled_reason = if query_len > MAX_TEXT_BYTES {
-        "Search text is too long"
+        crate::tl!("Search text is too long")
     } else if replacement_too_long {
-        "Replacement text is too long"
+        crate::tl!("Replacement text is too long")
     } else {
-        "Enter search text with at least one match"
+        crate::tl!("Enter search text with at least one match")
     };
 
     ui.horizontal(|ui| {
         let replace_one = ui
-            .add_enabled(can_replace && selected < hits_len, Button::new("Replace"))
-            .on_hover_text("Replaces every match in this text")
+            .add_enabled(
+                can_replace && selected < hits_len,
+                Button::new(crate::tl!("Replace")),
+            )
+            .on_hover_text(crate::tl!("Replaces every match in this text"))
             .on_disabled_hover_text(disabled_reason);
         if replace_one.clicked() {
             action = Some(Action::ReplaceOne(selected));
         }
         if ui
-            .add_enabled(can_replace, Button::new("Replace all"))
+            .add_enabled(can_replace, Button::new(crate::tl!("Replace all")))
             .on_disabled_hover_text(disabled_reason)
             .clicked()
         {
@@ -279,9 +285,12 @@ fn window_footer(editor: &Editor, ui: &mut egui::Ui) -> Option<Action> {
     });
     if replacement_too_long {
         ui.label(
-            RichText::new(format!("Replacement exceeds {MAX_TEXT_BYTES} bytes."))
-                .size(SIZE_SMALL)
-                .color(p.danger),
+            RichText::new(crate::i18n::translate_with(
+                "Replacement exceeds {max} bytes.",
+                &[("max", &crate::i18n::ltr(&MAX_TEXT_BYTES.to_string()))],
+            ))
+            .size(SIZE_SMALL)
+            .color(p.danger),
         );
     }
     if let Some(message) = &editor.ui.find.message {

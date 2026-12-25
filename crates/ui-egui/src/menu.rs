@@ -69,7 +69,7 @@ pub fn menu_button(
         ui.add(btn)
     } else {
         ui.add_enabled(false, btn)
-            .on_disabled_hover_text("Not available right now")
+            .on_disabled_hover_text(tl!("Not available right now"))
     };
     if let Some(sc) = shortcut {
         resp = resp.on_hover_text(tooltip_with_shortcut(ui.ctx(), label, Some(sc)));
@@ -748,10 +748,10 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
 
     MenuBar::new().ui(ui, |ui| {
         // 1. File menu (always first, combining shell requests and any File/* commands)
-        ui.menu_button("File", |ui| {
+        ui.menu_button(tl!("File"), |ui| {
             if menu_button(
                 ui,
-                "New",
+                tl!("New"),
                 Some(shortcut_for_action(ShortcutAction::NewCourse)),
                 true,
                 None,
@@ -766,10 +766,10 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
 
             if menu_button(
                 ui,
-                "Open…",
+                crate::tc!("verb", "Open…"),
                 Some(shortcut_for_action(ShortcutAction::OpenCourse)),
                 editor.file_ops_available,
-                Some(FILE_OPS_DISABLED_MSG),
+                Some(tl!(FILE_OPS_DISABLED_MSG)),
             )
             .clicked()
             {
@@ -787,11 +787,12 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
             );
 
             if desktop_file_ops {
-                ui.menu_button("Open recent", |ui| {
+                ui.menu_button(tl!("Open recent"), |ui| {
                     if editor.recent_files.is_empty() {
                         let p = coursecraft_render::palette(ui.ctx());
                         ui.label(
-                            coursecraft_render::small("No recent files").color(p.text_disabled),
+                            coursecraft_render::small(tl!("No recent files"))
+                                .color(p.text_disabled),
                         );
                     } else {
                         for (idx, full_path) in editor.recent_files.iter().enumerate() {
@@ -807,7 +808,7 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
                     }
                 });
             } else {
-                ui.add_enabled(false, Button::new("Open recent"))
+                ui.add_enabled(false, Button::new(tl!("Open recent")))
                     .on_disabled_hover_text(crate::tl!("Recent files are desktop-only"));
             }
 
@@ -815,10 +816,10 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
 
             if menu_button(
                 ui,
-                "Save",
+                tl!("Save"),
                 Some(shortcut_for_action(ShortcutAction::Save)),
                 editor.file_ops_available,
-                Some(FILE_OPS_DISABLED_MSG),
+                Some(tl!(FILE_OPS_DISABLED_MSG)),
             )
             .clicked()
             {
@@ -829,10 +830,10 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
 
             if menu_button(
                 ui,
-                "Save as…",
+                tl!("Save as…"),
                 Some(shortcut_for_action(ShortcutAction::SaveAs)),
                 editor.file_ops_available,
-                Some(FILE_OPS_DISABLED_MSG),
+                Some(tl!(FILE_OPS_DISABLED_MSG)),
             )
             .clicked()
             {
@@ -855,11 +856,11 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
             }
 
             let history_ready = desktop_file_ops && editor.ui.versions.has_file;
-            let history = ui.add_enabled(history_ready, Button::new("Version history…"));
+            let history = ui.add_enabled(history_ready, Button::new(tl!("Version history…")));
             let history = if desktop_file_ops {
-                history.on_disabled_hover_text("Save the course first to start its history.")
+                history.on_disabled_hover_text(tl!("Save the course first to start its history."))
             } else {
-                history.on_disabled_hover_text(FILE_OPS_DISABLED_MSG)
+                history.on_disabled_hover_text(tl!(FILE_OPS_DISABLED_MSG))
             };
             if history.clicked() {
                 requests.push(EditorRequest::ShowVersionHistory);
@@ -870,7 +871,7 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
 
             if menu_button(
                 ui,
-                "Preferences…",
+                tl!("Preferences…"),
                 Some(shortcut_for_action(ShortcutAction::Preferences)),
                 true,
                 None,
@@ -880,7 +881,7 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
                 editor.open_preferences();
                 ui.close();
             }
-            if ui.button("Slide size…").clicked() {
+            if ui.button(tl!("Slide size…")).clicked() {
                 editor.open_slide_size_dialog();
                 ui.close();
             }
@@ -895,8 +896,8 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
 
             ui.separator();
 
-            ui.menu_button("Import", |ui| {
-                if ui.button("PowerPoint (.pptx)…").clicked() {
+            ui.menu_button(tl!("Import"), |ui| {
+                if ui.button(tl!("PowerPoint (.pptx)…")).clicked() {
                     requests.push(EditorRequest::PickPptx);
                     ui.close();
                 }
@@ -904,11 +905,11 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
                     requests.push(EditorRequest::PickScorm);
                     ui.close();
                 }
-                if ui.button("Course from document…").clicked() {
+                if ui.button(tl!("Course from document…")).clicked() {
                     editor.open_document_dialog();
                     ui.close();
                 }
-                if ui.button("Slides from outline…").clicked() {
+                if ui.button(tl!("Slides from outline…")).clicked() {
                     editor.open_outline_dialog();
                     ui.close();
                 }
@@ -917,15 +918,15 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
                         desktop_file_ops,
                         Button::new(crate::tl!("Questions from spreadsheet (CSV)…")),
                     )
-                    .on_disabled_hover_text(FILE_OPS_DISABLED_MSG)
+                    .on_disabled_hover_text(tl!(FILE_OPS_DISABLED_MSG))
                     .clicked()
                 {
                     requests.push(EditorRequest::ImportQuestionsCsv);
                     ui.close();
                 }
                 if ui
-                    .add_enabled(desktop_file_ops, Button::new("Translation (XLIFF)…"))
-                    .on_disabled_hover_text(FILE_OPS_DISABLED_MSG)
+                    .add_enabled(desktop_file_ops, Button::new(tl!("Translation (XLIFF)…")))
+                    .on_disabled_hover_text(tl!(FILE_OPS_DISABLED_MSG))
                     .clicked()
                 {
                     requests.push(EditorRequest::ImportTranslation);
@@ -936,7 +937,7 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
                         desktop_file_ops,
                         Button::new(crate::tl!("Import feedback…")),
                     )
-                    .on_disabled_hover_text(FILE_OPS_DISABLED_MSG)
+                    .on_disabled_hover_text(tl!(FILE_OPS_DISABLED_MSG))
                     .clicked()
                 {
                     requests.push(EditorRequest::ImportFeedbackCsv);
@@ -944,35 +945,35 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
                 }
                 ui.separator();
                 if ui
-                    .add_enabled(desktop_file_ops, Button::new("Media files…"))
-                    .on_disabled_hover_text(FILE_OPS_DISABLED_MSG)
+                    .add_enabled(desktop_file_ops, Button::new(tl!("Media files…")))
+                    .on_disabled_hover_text(tl!(FILE_OPS_DISABLED_MSG))
                     .clicked()
                 {
                     requests.push(EditorRequest::PickMediaFiles);
                     ui.close();
                 }
-                if ui.button("Font…").clicked() {
+                if ui.button(tl!("Font…")).clicked() {
                     requests.push(EditorRequest::PickFonts);
                     ui.close();
                 }
             });
 
-            ui.menu_button("Export", |ui| {
-                if ui.button("Video (MP4)…").clicked() {
+            ui.menu_button(tl!("Export"), |ui| {
+                if ui.button(tl!("Video (MP4)…")).clicked() {
                     editor.open_export_dialog();
                     ui.close();
                 }
-                if ui.button("PDF for review…").clicked() {
+                if ui.button(tl!("PDF for review…")).clicked() {
                     editor.open_export_review(crate::ReviewFormat::Pdf);
                     ui.close();
                 }
-                if ui.button("Word for review…").clicked() {
+                if ui.button(tl!("Word for review…")).clicked() {
                     editor.open_export_review(crate::ReviewFormat::Word);
                     ui.close();
                 }
                 if ui
-                    .add_enabled(desktop_file_ops, Button::new("Translation (XLIFF)…"))
-                    .on_disabled_hover_text(FILE_OPS_DISABLED_MSG)
+                    .add_enabled(desktop_file_ops, Button::new(tl!("Translation (XLIFF)…")))
+                    .on_disabled_hover_text(tl!(FILE_OPS_DISABLED_MSG))
                     .clicked()
                 {
                     editor.ui.show_export_translation = true;
@@ -980,7 +981,7 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
                 }
             });
 
-            if ui.button("Manage fonts…").clicked() {
+            if ui.button(tl!("Manage fonts…")).clicked() {
                 editor.ui.show_fonts_window = true;
                 ui.close();
             }
@@ -989,10 +990,10 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
 
             if menu_button(
                 ui,
-                "Publish…",
+                tl!("Publish…"),
                 Some(shortcut_for_action(ShortcutAction::Publish)),
                 editor.file_ops_available,
-                Some(FILE_OPS_DISABLED_MSG),
+                Some(tl!(FILE_OPS_DISABLED_MSG)),
             )
             .clicked()
             {
@@ -1048,32 +1049,32 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
                 continue;
             }
             if category == "Edit" {
-                ui.menu_button("Edit", |ui| {
+                ui.menu_button(tl!("Edit"), |ui| {
                     show_edit_menu(editor, ui, &mut action_to_run);
                 });
                 continue;
             }
-            ui.menu_button(category, |ui| {
+            ui.menu_button(tl!(category), |ui| {
                 render_category_menu_items(editor, ui, category, &mut action_to_run, requests);
             });
         }
 
         // Slide menu
-        ui.menu_button("Slide", |ui| {
-            if ui.button("Slide size…").clicked() {
+        ui.menu_button(tl!("Slide"), |ui| {
+            if ui.button(tl!("Slide size…")).clicked() {
                 editor.open_slide_size_dialog();
                 ui.close();
             }
         });
 
         // View menu (Theme preference selection)
-        ui.menu_button("View", |ui| {
+        ui.menu_button(tl!("View"), |ui| {
             let mut masters_on = editor.ui.master_view;
-            if ui.checkbox(&mut masters_on, "Slide masters").changed() {
+            if ui.checkbox(&mut masters_on, tl!("Slide masters")).changed() {
                 editor.toggle_master_view();
                 ui.close();
             }
-            ui.checkbox(&mut editor.ui.show_media_library, "Media library");
+            ui.checkbox(&mut editor.ui.show_media_library, tl!("Media library"));
             ui.checkbox(&mut editor.ui.ribbon.visible, tl!("Ribbon"))
                 .on_hover_text(tl!(
                     "Commands in tabs above the slide. Off shows the older toolbar."
@@ -1085,10 +1086,10 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
             panels_menu(editor, ui);
             if menu_button(
                 ui,
-                "Course map",
+                tl!("Course map"),
                 Some(shortcut_for_action(ShortcutAction::CourseMap)),
                 !editor.ui.master_view,
-                Some("Not available in slide masters"),
+                Some(tl!("Not available in slide masters")),
             )
             .clicked()
             {
@@ -1099,7 +1100,7 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
             ui.separator();
             if menu_button(
                 ui,
-                "Zoom to fit",
+                tl!("Zoom to fit"),
                 Some(shortcut_for_action(ShortcutAction::ZoomFit)),
                 true,
                 None,
@@ -1111,7 +1112,7 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
             }
             if menu_button(
                 ui,
-                "Zoom in",
+                tl!("Zoom in"),
                 Some(shortcut_for_action(ShortcutAction::ZoomIn)),
                 true,
                 None,
@@ -1123,7 +1124,7 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
             }
             if menu_button(
                 ui,
-                "Zoom out",
+                tl!("Zoom out"),
                 Some(shortcut_for_action(ShortcutAction::ZoomOut)),
                 true,
                 None,
@@ -1134,14 +1135,19 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
                 ui.close();
             }
             ui.separator();
-            ui.menu_button("Theme", |ui| {
+            ui.menu_button(tl!("Theme"), |ui| {
                 let current = editor.theme_pref;
                 for (pref, label) in [
                     (coursecraft_render::ThemePref::Dark, "Dark"),
                     (coursecraft_render::ThemePref::Light, "Light"),
                     (coursecraft_render::ThemePref::System, "Match system"),
                 ] {
-                    if ui.radio(current == pref, label).clicked() {
+                    let loc = if label == "Light" {
+                        crate::tc!("theme", "Light")
+                    } else {
+                        tl!(label)
+                    };
+                    if ui.radio(current == pref, loc).clicked() {
                         editor.theme_pref = pref;
                         requests.push(EditorRequest::SetTheme(pref));
                         ui.close();
@@ -1149,7 +1155,7 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
                 }
             });
             ui.separator();
-            ui.checkbox(&mut editor.ui.snap_to_guides, "Snap to guides");
+            ui.checkbox(&mut editor.ui.snap_to_guides, tl!("Snap to guides"));
             let mut flow_arrows = editor.ui.prefs.flow_arrows;
             if ui
                 .checkbox(&mut flow_arrows, crate::tl!("Flow arrows"))
@@ -1170,25 +1176,28 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
             }
             ui.separator();
             let mut show_rulers = editor.session.course.editor.show_rulers;
-            if ui.checkbox(&mut show_rulers, "Rulers").changed() {
+            if ui.checkbox(&mut show_rulers, tl!("Rulers")).changed() {
                 editor.run(
                     "view.set",
                     serde_json::json!({ "show_rulers": show_rulers }),
                 );
             }
             let mut show_grid = editor.session.course.editor.show_grid;
-            if ui.checkbox(&mut show_grid, "Grid").changed() {
+            if ui.checkbox(&mut show_grid, tl!("Grid")).changed() {
                 editor.run("view.set", serde_json::json!({ "show_grid": show_grid }));
             }
             let mut snap_to_grid = editor.session.course.editor.snap_to_grid;
-            if ui.checkbox(&mut snap_to_grid, "Snap to grid").changed() {
+            if ui
+                .checkbox(&mut snap_to_grid, tl!("Snap to grid"))
+                .changed()
+            {
                 editor.run(
                     "view.set",
                     serde_json::json!({ "snap_to_grid": snap_to_grid }),
                 );
             }
             let mut show_guides = editor.session.course.editor.show_guides;
-            if ui.checkbox(&mut show_guides, "Guides").changed() {
+            if ui.checkbox(&mut show_guides, tl!("Guides")).changed() {
                 editor.run(
                     "view.set",
                     serde_json::json!({ "show_guides": show_guides }),
@@ -1200,9 +1209,9 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
             if ui
                 .add_enabled(
                     !hidden_ids.is_empty(),
-                    Button::new("Show all hidden objects"),
+                    Button::new(tl!("Show all hidden objects")),
                 )
-                .on_disabled_hover_text("No hidden objects on this slide")
+                .on_disabled_hover_text(tl!("No hidden objects on this slide"))
                 .clicked()
             {
                 let slide_id = editor.selection.slide.clone();
@@ -1217,8 +1226,11 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
                 ui.close();
             }
             if ui
-                .add_enabled(!locked_ids.is_empty(), Button::new("Unlock all objects"))
-                .on_disabled_hover_text("No locked objects on this slide")
+                .add_enabled(
+                    !locked_ids.is_empty(),
+                    Button::new(tl!("Unlock all objects")),
+                )
+                .on_disabled_hover_text(tl!("No locked objects on this slide"))
                 .clicked()
             {
                 let slide_id = editor.selection.slide.clone();
@@ -1235,15 +1247,15 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
         });
 
         // 3. Preview menu
-        ui.menu_button("Preview", |ui| {
+        ui.menu_button(tl!("Preview"), |ui| {
             show_preview_menu_items(editor, ui, requests);
         });
 
         // 4. Help menu
-        ui.menu_button("Help", |ui| {
+        ui.menu_button(tl!("Help"), |ui| {
             if menu_button(
                 ui,
-                "Keyboard shortcuts",
+                tl!("Keyboard shortcuts"),
                 Some(shortcut_for_action(ShortcutAction::KeyboardShortcuts)),
                 true,
                 None,
@@ -1256,7 +1268,7 @@ pub fn show_menu_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
             if editor.automation_available {
                 ui.separator();
                 let mut enabled = editor.automation_enabled;
-                if ui.checkbox(&mut enabled, "Allow automation").changed() {
+                if ui.checkbox(&mut enabled, tl!("Allow automation")).changed() {
                     editor.automation_enabled = enabled;
                     requests.push(EditorRequest::SetAutomation(enabled));
                 }
@@ -1336,7 +1348,7 @@ pub(crate) fn show_preview_menu_items(
 
     if menu_button(
         ui,
-        "Preview this slide",
+        tl!("Preview this slide"),
         Some(shortcut_for_action(ShortcutAction::PreviewThisSlide)),
         can_preview_current,
         Some(current_disabled_reason),
@@ -1373,7 +1385,7 @@ pub(crate) fn show_preview_menu_items(
 
     if menu_button(
         ui,
-        "Preview from here",
+        tl!("Preview from here"),
         Some(shortcut_for_action(ShortcutAction::PreviewFromHere)),
         can_preview_current,
         Some(current_disabled_reason),
@@ -1394,13 +1406,13 @@ pub(crate) fn show_preview_menu_items(
         .count();
     let can_preview_selected = !master_view && selected_non_bank_count >= 2;
     let selected_disabled_reason = if master_view {
-        "Not available in slide masters"
+        tl!("Not available in slide masters")
     } else {
-        "Select two or more slides to preview them"
+        tl!("Select two or more slides to preview them")
     };
     if menu_button(
         ui,
-        "Preview selected slides",
+        tl!("Preview selected slides"),
         None,
         can_preview_selected,
         Some(selected_disabled_reason),
@@ -1416,10 +1428,10 @@ pub(crate) fn show_preview_menu_items(
 
     if menu_button(
         ui,
-        "Preview whole course",
+        tl!("Preview whole course"),
         Some(shortcut_for_action(ShortcutAction::PreviewWholeCourse)),
         !master_view,
-        Some("Not available in slide masters"),
+        Some(tl!("Not available in slide masters")),
     )
     .clicked()
     {
@@ -1437,19 +1449,19 @@ fn show_project_help_items(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<
     use crate::project_links::REPO_URL;
     use crate::report::{open_feature_request, open_link};
 
-    if ui.button("Report a problem…").clicked() {
+    if ui.button(tl!("Report a problem…")).clicked() {
         editor.open_report();
         ui.close();
     }
-    if ui.button("Suggest a feature…").clicked() {
+    if ui.button(tl!("Suggest a feature…")).clicked() {
         open_feature_request(ui.ctx());
         ui.close();
     }
-    if ui.button("CourseCraft on GitHub").clicked() {
+    if ui.button(tl!("CourseCraft on GitHub")).clicked() {
         open_link(ui.ctx(), REPO_URL);
         ui.close();
     }
-    if editor.updates_available && ui.button("Check for updates…").clicked() {
+    if editor.updates_available && ui.button(tl!("Check for updates…")).clicked() {
         requests.push(EditorRequest::CheckForUpdates);
         ui.close();
     }
@@ -1554,21 +1566,21 @@ fn show_edit_menu(
             let label = match id {
                 "edit.undo" => {
                     if let Some(name) = editor.session.undo_names().first() {
-                        dynamic_label = format_undo_redo_label("Undo", name);
+                        dynamic_label = format_undo_redo_label(tl!("Undo"), name);
                         dynamic_label.as_str()
                     } else {
-                        cmd.label
+                        crate::i18n::tid(cmd.id, cmd.label)
                     }
                 }
                 "edit.redo" => {
                     if let Some(name) = editor.session.redo_names().first() {
-                        dynamic_label = format_undo_redo_label("Redo", name);
+                        dynamic_label = format_undo_redo_label(tl!("Redo"), name);
                         dynamic_label.as_str()
                     } else {
-                        cmd.label
+                        crate::i18n::tid(cmd.id, cmd.label)
                     }
                 }
-                _ => cmd.label,
+                _ => crate::i18n::tid(cmd.id, cmd.label),
             };
             render_registry_menu_item(editor, ui, cmd, label, action_to_run);
         }
@@ -1578,7 +1590,7 @@ fn show_edit_menu(
     let rules = clipboard_rules(editor);
     if menu_button(
         ui,
-        "Cut",
+        tl!("Cut"),
         Some(shortcut_for_action(ShortcutAction::Cut)),
         rules.cut.is_ok(),
         rules.cut.err(),
@@ -1591,7 +1603,7 @@ fn show_edit_menu(
 
     if menu_button(
         ui,
-        "Copy",
+        tl!("Copy"),
         Some(shortcut_for_action(ShortcutAction::Copy)),
         rules.copy.is_ok(),
         rules.copy.err(),
@@ -1604,7 +1616,7 @@ fn show_edit_menu(
 
     if menu_button(
         ui,
-        "Paste",
+        tl!("Paste"),
         Some(shortcut_for_action(ShortcutAction::Paste)),
         rules.paste.is_ok(),
         rules.paste.err(),
@@ -1617,7 +1629,7 @@ fn show_edit_menu(
 
     if menu_button(
         ui,
-        "Select all",
+        tl!("Select all"),
         Some(shortcut_for_action(ShortcutAction::SelectAll)),
         true,
         None,
@@ -1631,7 +1643,7 @@ fn show_edit_menu(
     ui.separator();
     if menu_button(
         ui,
-        "Check spelling…",
+        tl!("Check spelling…"),
         Some(shortcut_for_action(ShortcutAction::CheckSpelling)),
         true,
         None,
@@ -1648,7 +1660,13 @@ fn show_edit_menu(
             && cmd.id != "edit.undo"
             && cmd.id != "edit.redo"
         {
-            render_registry_menu_item(editor, ui, cmd, label, action_to_run);
+            render_registry_menu_item(
+                editor,
+                ui,
+                cmd,
+                crate::i18n::tid(cmd.id, label),
+                action_to_run,
+            );
         }
     }
 }
@@ -1673,7 +1691,13 @@ fn render_category_menu_items(
     let prefix = format!("{category}/");
     for cmd in registry() {
         if let Some(label) = cmd.menu.strip_prefix(&prefix) {
-            render_registry_menu_item(editor, ui, cmd, label, action_to_run);
+            render_registry_menu_item(
+                editor,
+                ui,
+                cmd,
+                crate::i18n::tid(cmd.id, label),
+                action_to_run,
+            );
         }
     }
     render_extra_category_items(editor, ui, category, requests, action_to_run);
@@ -1710,45 +1734,45 @@ fn render_reorder_menu_item(editor: &mut Editor, ui: &mut Ui) {
     let can_forward = can_reorder(editor, 1);
     let can_backward = can_reorder(editor, -1);
     let forward_reason = if editor.selection.object.is_none() {
-        "Select an object first"
+        tl!("Select an object first")
     } else {
-        "Object is already at the front"
+        tl!("Object is already at the front")
     };
     let backward_reason = if editor.selection.object.is_none() {
-        "Select an object first"
+        tl!("Select an object first")
     } else {
-        "Object is already at the back"
+        tl!("Object is already at the back")
     };
 
     if can_forward {
-        if ui.button("Bring to front").clicked() {
+        if ui.button(tl!("Bring to front")).clicked() {
             editor.reorder_selection_to(true);
             ui.close();
         }
-        if ui.button("Bring forward").clicked() {
+        if ui.button(tl!("Bring forward")).clicked() {
             editor.reorder_selection(1);
             ui.close();
         }
     } else {
-        ui.add_enabled(false, Button::new("Bring to front"))
+        ui.add_enabled(false, Button::new(tl!("Bring to front")))
             .on_disabled_hover_text(forward_reason);
-        ui.add_enabled(false, Button::new("Bring forward"))
+        ui.add_enabled(false, Button::new(tl!("Bring forward")))
             .on_disabled_hover_text(forward_reason);
     }
 
     if can_backward {
-        if ui.button("Send backward").clicked() {
+        if ui.button(tl!("Send backward")).clicked() {
             editor.reorder_selection(-1);
             ui.close();
         }
-        if ui.button("Send to back").clicked() {
+        if ui.button(tl!("Send to back")).clicked() {
             editor.reorder_selection_to(false);
             ui.close();
         }
     } else {
-        ui.add_enabled(false, Button::new("Send backward"))
+        ui.add_enabled(false, Button::new(tl!("Send backward")))
             .on_disabled_hover_text(backward_reason);
-        ui.add_enabled(false, Button::new("Send to back"))
+        ui.add_enabled(false, Button::new(tl!("Send to back")))
             .on_disabled_hover_text(backward_reason);
     }
 }
@@ -1763,13 +1787,13 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
 
     let cut_enabled = has_selection && !master_view;
     let cut_reason = if master_view {
-        "Not available in slide masters"
+        tl!("Not available in slide masters")
     } else {
-        "Select an object first"
+        tl!("Select an object first")
     };
     if menu_button(
         ui,
-        "Cut",
+        tl!("Cut"),
         Some(shortcut_for_action(ShortcutAction::Cut)),
         cut_enabled,
         Some(cut_reason),
@@ -1782,13 +1806,13 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
 
     let copy_enabled = has_selection && !master_view;
     let copy_reason = if master_view {
-        "Not available in slide masters"
+        tl!("Not available in slide masters")
     } else {
-        "Select an object first"
+        tl!("Select an object first")
     };
     if menu_button(
         ui,
-        "Copy",
+        tl!("Copy"),
         Some(shortcut_for_action(ShortcutAction::Copy)),
         copy_enabled,
         Some(copy_reason),
@@ -1801,13 +1825,13 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
 
     let paste_enabled = paste_enabled(editor);
     let paste_reason = if master_view {
-        "Not available in slide masters"
+        tl!("Not available in slide masters")
     } else {
-        "Nothing copied yet"
+        tl!("Nothing copied yet")
     };
     if menu_button(
         ui,
-        "Paste",
+        tl!("Paste"),
         Some(shortcut_for_action(ShortcutAction::Paste)),
         paste_enabled,
         Some(paste_reason),
@@ -1821,10 +1845,10 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
 
     if menu_button(
         ui,
-        "Duplicate",
+        tl!("Duplicate"),
         shortcut_for_command("object.duplicate"),
         has_selection,
-        Some("Select an object first"),
+        Some(tl!("Select an object first")),
     )
     .clicked()
     {
@@ -1834,10 +1858,10 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
 
     if menu_button(
         ui,
-        "Delete",
+        tl!("Delete"),
         shortcut_for_command("object.delete"),
         has_selection,
-        Some("Select an object first"),
+        Some(tl!("Select an object first")),
     )
     .clicked()
     {
@@ -1860,7 +1884,7 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
             matches!(&object.kind, coursecraft_course::ObjectKind::Path { path }
                 if crate::canvas::path_points_editable(path))
         });
-    if path_selected && ui.button("Edit points").clicked() {
+    if path_selected && ui.button(tl!("Edit points")).clicked() {
         if let Some(id) = editor.selection.object.clone() {
             crate::canvas::start_path_edit(editor, &id);
         }
@@ -1872,15 +1896,15 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
     render_shape_and_text_menu_items(editor, ui, all_shapes, any_locked, edit_text_target);
 
     let single_non_master = has_selection && !editor.selection.is_multi() && !master_view;
-    let edit_states = Button::new("Edit states…");
+    let edit_states = Button::new(tl!("Edit states…"));
     if ui
         .add_enabled(single_non_master, edit_states)
         .on_disabled_hover_text(if master_view {
-            "Master objects don't have states"
+            tl!("Master objects don't have states")
         } else if editor.selection.is_multi() {
-            "Select a single object"
+            tl!("Select a single object")
         } else {
-            "Select an object first"
+            tl!("Select an object first")
         })
         .clicked()
     {
@@ -1938,14 +1962,14 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
     ui.add_enabled_ui(!state_edit_locked, |ui| {
         render_group_ungroup_items(editor, ui, true);
         ui.separator();
-        ui.menu_button("Order", |ui| {
+        ui.menu_button(tl!("Order"), |ui| {
             render_reorder_menu_item(editor, ui);
         });
-        ui.menu_button("Align", |ui| {
+        ui.menu_button(tl!("Align"), |ui| {
             let mut action_to_run: Option<(&'static str, Json)> = None;
             render_align_actions(editor, ui, &mut action_to_run);
             ui.separator();
-            ui.checkbox(&mut editor.ui.align_to_slide, "Align to slide");
+            ui.checkbox(&mut editor.ui.align_to_slide, tl!("Align to slide"));
             if let Some((cmd, params)) = action_to_run {
                 editor.run(cmd, params);
             }
@@ -1957,12 +1981,12 @@ pub(crate) fn show_object_row_menu(editor: &mut Editor, ui: &mut Ui) {
         }
     })
     .response
-    .on_disabled_hover_text(crate::STATE_LOCK_TOOLTIP);
+    .on_disabled_hover_text(tl!(crate::STATE_LOCK_TOOLTIP));
     ui.separator();
 
     if menu_button(
         ui,
-        "Select all",
+        tl!("Select all"),
         Some(shortcut_for_action(ShortcutAction::SelectAll)),
         true,
         None,
@@ -2281,10 +2305,10 @@ fn render_group_ungroup_items(editor: &mut Editor, ui: &mut Ui, shortcuts: bool)
         .flatten();
     if menu_button(
         ui,
-        "Group",
+        tl!("Group"),
         group_sc,
         group_params.is_some(),
-        Some("Select at least two objects"),
+        Some(tl!("Select at least two objects")),
     )
     .clicked()
     {
@@ -2300,10 +2324,10 @@ fn render_group_ungroup_items(editor: &mut Editor, ui: &mut Ui, shortcuts: bool)
         .flatten();
     if menu_button(
         ui,
-        "Ungroup",
+        tl!("Ungroup"),
         ungroup_sc,
         ungroup_params.is_some(),
-        Some("This object isn't in a group"),
+        Some(tl!("This object isn't in a group")),
     )
     .clicked()
     {
@@ -2376,7 +2400,7 @@ pub(crate) fn show_state_extra_menu(editor: &mut Editor, ui: &mut Ui) {
         return;
     };
 
-    if ui.button("Duplicate extra").clicked() {
+    if ui.button(tl!("Duplicate extra")).clicked() {
         let mut cloned = extra;
         cloned.id.clear();
         cloned.frame.x += 16.0;
@@ -2399,8 +2423,8 @@ pub(crate) fn show_state_extra_menu(editor: &mut Editor, ui: &mut Ui) {
 
     let can_forward = idx + 1 < count;
     if ui
-        .add_enabled(can_forward, Button::new("Bring forward"))
-        .on_disabled_hover_text("Already in front")
+        .add_enabled(can_forward, Button::new(tl!("Bring forward")))
+        .on_disabled_hover_text(tl!("Already in front"))
         .clicked()
     {
         editor.run(
@@ -2418,8 +2442,8 @@ pub(crate) fn show_state_extra_menu(editor: &mut Editor, ui: &mut Ui) {
 
     let can_backward = idx > 0;
     if ui
-        .add_enabled(can_backward, Button::new("Send backward"))
-        .on_disabled_hover_text("Already at back")
+        .add_enabled(can_backward, Button::new(tl!("Send backward")))
+        .on_disabled_hover_text(tl!("Already at back"))
         .clicked()
     {
         editor.run(
@@ -2458,7 +2482,7 @@ pub(crate) fn show_canvas_special_menu(editor: &mut Editor, ui: &mut Ui) {
         ui.separator();
         render_reorder_menu_item(editor, ui);
         ui.separator();
-        if ui.button("Duplicate").clicked() {
+        if ui.button(tl!("Duplicate")).clicked() {
             editor.duplicate_selection();
             ui.close();
         }
@@ -2498,13 +2522,13 @@ pub(crate) fn show_placeholder_menu(editor: &mut Editor, ui: &mut Ui) {
 pub(crate) fn show_canvas_background_menu(editor: &mut Editor, ui: &mut Ui) {
     let can_paste = paste_enabled(editor);
     let paste_reason = if editor.ui.master_view {
-        "Not available in slide masters"
+        tl!("Not available in slide masters")
     } else {
-        "Nothing copied yet"
+        tl!("Nothing copied yet")
     };
     if menu_button(
         ui,
-        "Paste",
+        tl!("Paste"),
         Some(shortcut_for_action(ShortcutAction::Paste)),
         can_paste,
         Some(paste_reason),
@@ -2566,7 +2590,7 @@ pub(crate) fn show_canvas_background_menu(editor: &mut Editor, ui: &mut Ui) {
 
     if menu_button(
         ui,
-        "Select all",
+        tl!("Select all"),
         Some(shortcut_for_action(ShortcutAction::SelectAll)),
         true,
         None,
@@ -2796,7 +2820,7 @@ fn render_registry_menu_item(
             label,
             cmd.shortcut,
             enabled,
-            Some("Select an object first"),
+            Some(tl!("Select an object first")),
         )
         .clicked()
         {
@@ -2980,13 +3004,13 @@ fn arrange_menu_item(
     action_to_run: &mut Option<(&'static str, Json)>,
 ) {
     if let Some(params) = params {
-        if ui.button(label).clicked() {
+        if ui.button(tl!(label)).clicked() {
             *action_to_run = Some((command, params));
             ui.close();
         }
     } else {
-        ui.add_enabled(false, Button::new(label))
-            .on_disabled_hover_text(reason);
+        ui.add_enabled(false, Button::new(tl!(label)))
+            .on_disabled_hover_text(tl!(reason));
     }
 }
 
@@ -3065,7 +3089,7 @@ fn render_arrange_extras(
     ui.separator();
     render_align_actions(editor, ui, action_to_run);
     ui.separator();
-    ui.checkbox(&mut editor.ui.align_to_slide, "Align to slide");
+    ui.checkbox(&mut editor.ui.align_to_slide, tl!("Align to slide"));
 }
 
 fn render_extra_category_items(
@@ -3081,7 +3105,7 @@ fn render_extra_category_items(
 
     if category == "Project" {
         ui.separator();
-        if ui.button("Theme…").clicked() {
+        if ui.button(tl!("Theme…")).clicked() {
             crate::panels::open_at(
                 editor,
                 crate::dock::Panel::Properties,
@@ -3089,23 +3113,23 @@ fn render_extra_category_items(
             );
             ui.close();
         }
-        if ui.button("AI settings…").clicked() {
+        if ui.button(tl!("AI settings…")).clicked() {
             editor.open_ai_settings();
             ui.close();
         }
-        if ui.button("Suggest alt text…").clicked() {
+        if ui.button(tl!("Suggest alt text…")).clicked() {
             editor.open_alt_text_dialog();
             ui.close();
         }
-        if ui.button("Translate with AI…").clicked() {
+        if ui.button(tl!("Translate with AI…")).clicked() {
             editor.open_translate_dialog();
             ui.close();
         }
         let template_slide = editor.selection.slide.clone();
         let can_template = editor.session.course.play_slide(&template_slide).is_some();
         if ui
-            .add_enabled(can_template, Button::new("Save as template"))
-            .on_disabled_hover_text("Select a slide first")
+            .add_enabled(can_template, Button::new(tl!("Save as template")))
+            .on_disabled_hover_text(tl!("Select a slide first"))
             .clicked()
         {
             *action_to_run = Some((
@@ -3118,7 +3142,7 @@ fn render_extra_category_items(
 
     if category == "Insert" {
         let state_locked = editor.is_editing_custom_state();
-        let state_tip = "Not available inside a state";
+        let state_tip = tl!("Not available inside a state");
         ui.separator();
         if menu_button(
             ui,
@@ -3134,9 +3158,9 @@ fn render_extra_category_items(
         }
         let master = editor.ui.master_view;
         if ui
-            .add_enabled(!state_locked && !master, egui::Button::new("Table"))
+            .add_enabled(!state_locked && !master, egui::Button::new(tl!("Table")))
             .on_disabled_hover_text(if master {
-                "Not available in Master View"
+                tl!("Not available in Master View")
             } else {
                 state_tip
             })
@@ -3146,14 +3170,14 @@ fn render_extra_category_items(
             ui.close();
         }
         if ui
-            .add_enabled(!state_locked, egui::Button::new("Button"))
+            .add_enabled(!state_locked, egui::Button::new(tl!("Button")))
             .on_disabled_hover_text(state_tip)
             .clicked()
         {
             crate::toolbar::insert_button(editor);
             ui.close();
         }
-        if ui.button("Shape").clicked() {
+        if ui.button(tl!("Shape")).clicked() {
             editor.ui.shape_gallery_category = None;
             editor.ui.shape_gallery_spotlight = false;
             editor.ui.show_shape_gallery_window = true;
@@ -3172,7 +3196,7 @@ fn render_extra_category_items(
             ui.close();
         }
         if ui
-            .add_enabled(!state_locked, egui::Button::new("Audio"))
+            .add_enabled(!state_locked, egui::Button::new(tl!("Audio")))
             .on_disabled_hover_text(state_tip)
             .clicked()
         {
@@ -3180,7 +3204,7 @@ fn render_extra_category_items(
             ui.close();
         }
         if ui
-            .add_enabled(!state_locked, egui::Button::new("Video"))
+            .add_enabled(!state_locked, egui::Button::new(tl!("Video")))
             .on_disabled_hover_text(state_tip)
             .clicked()
         {
@@ -3188,7 +3212,7 @@ fn render_extra_category_items(
             ui.close();
         }
         if ui
-            .add_enabled(!state_locked, egui::Button::new("Lottie…"))
+            .add_enabled(!state_locked, egui::Button::new(tl!("Lottie…")))
             .on_disabled_hover_text(state_tip)
             .clicked()
         {
@@ -3196,24 +3220,24 @@ fn render_extra_category_items(
             ui.close();
         }
         ui.add_enabled_ui(!state_locked, |ui| {
-            ui.menu_button("Input", |ui| {
-                if ui.button("Text entry").clicked() {
+            ui.menu_button(tl!("Input"), |ui| {
+                if ui.button(tl!("Text entry")).clicked() {
                     crate::input_insert::insert_text_entry(editor);
                     ui.close();
                 }
-                if ui.button("Slider").clicked() {
+                if ui.button(tl!("Slider")).clicked() {
                     crate::input_insert::insert_slider(editor);
                     ui.close();
                 }
-                if ui.button("Dial").clicked() {
+                if ui.button(tl!("Dial")).clicked() {
                     crate::input_insert::insert_dial(editor);
                     ui.close();
                 }
-                if ui.button("Checkbox").clicked() {
+                if ui.button(tl!("Checkbox")).clicked() {
                     crate::input_insert::insert_checkbox(editor);
                     ui.close();
                 }
-                if ui.button("Radio buttons").clicked() {
+                if ui.button(tl!("Radio buttons")).clicked() {
                     crate::input_insert::insert_radio_group(editor);
                     ui.close();
                 }
@@ -3222,7 +3246,7 @@ fn render_extra_category_items(
             .on_disabled_hover_text(state_tip);
         });
         if ui
-            .add_enabled(!state_locked, egui::Button::new("Interaction…"))
+            .add_enabled(!state_locked, egui::Button::new(tl!("Interaction…")))
             .on_disabled_hover_text(state_tip)
             .clicked()
         {
@@ -3230,7 +3254,7 @@ fn render_extra_category_items(
             ui.close();
         }
         if ui
-            .add_enabled(!state_locked, egui::Button::new("Web object…"))
+            .add_enabled(!state_locked, egui::Button::new(tl!("Web object…")))
             .on_disabled_hover_text(state_tip)
             .clicked()
         {
@@ -3242,12 +3266,12 @@ fn render_extra_category_items(
         ui.separator();
         let audio_off = state_locked || master;
         let audio_tip = if master {
-            "Not available in Master View"
+            tl!("Not available in Master View")
         } else {
             state_tip
         };
         if ui
-            .add_enabled(!audio_off, egui::Button::new("Record narration…"))
+            .add_enabled(!audio_off, egui::Button::new(tl!("Record narration…")))
             .on_disabled_hover_text(audio_tip)
             .clicked()
         {
@@ -3255,7 +3279,7 @@ fn render_extra_category_items(
             ui.close();
         }
         if ui
-            .add_enabled(!audio_off, egui::Button::new("Narration from text…"))
+            .add_enabled(!audio_off, egui::Button::new(tl!("Narration from text…")))
             .on_disabled_hover_text(audio_tip)
             .clicked()
         {
@@ -3276,9 +3300,11 @@ fn file_op_item(
     requests: &mut Vec<EditorRequest>,
 ) {
     if !available {
-        ui.add_enabled(false, Button::new(label))
-            .on_disabled_hover_text("Opening and saving files is desktop-only in this version");
-    } else if ui.button(label).on_hover_text(hint).clicked() {
+        ui.add_enabled(false, Button::new(tl!(label)))
+            .on_disabled_hover_text(tl!(
+                "Opening and saving files is desktop-only in this version"
+            ));
+    } else if ui.button(tl!(label)).on_hover_text(tl!(hint)).clicked() {
         requests.push(request);
         ui.close();
     }

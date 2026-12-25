@@ -2106,7 +2106,7 @@ fn show_states_tab_inner(
                                 &slide,
                                 &obj,
                                 "normal",
-                                crate::tl!("Normal"),
+                                crate::tc!("object state", "Normal"),
                                 obj.initial_state == "normal",
                                 normal_active,
                                 None,

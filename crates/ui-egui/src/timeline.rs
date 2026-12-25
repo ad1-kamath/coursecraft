@@ -4465,10 +4465,18 @@ fn render_group_row(
         ui.scope_id().with("timeline_group_bar").with(group),
         Sense::hover(),
     )
-    .on_hover_text(format!(
-        "{} – {} (drag to move the whole group)",
-        format_seconds(u64::from(span_start)),
-        format_seconds(u64::from(span_end))
+    .on_hover_text(crate::i18n::translate_with(
+        "{start} – {end} (drag to move the whole group)",
+        &[
+            (
+                "start",
+                &crate::i18n::ltr(&format_seconds(u64::from(span_start))),
+            ),
+            (
+                "end",
+                &crate::i18n::ltr(&format_seconds(u64::from(span_end))),
+            ),
+        ],
     ));
 
     let hit = GroupRowHit {
@@ -4766,12 +4774,13 @@ fn show_cue_rename_window(
     let mut open = true;
     let mut commit = false;
     let mut cancel = false;
-    Dialog::new("Rename cue")
+    Dialog::new(crate::tl!("Rename cue"))
+        .id(egui::Id::unique(("coursecraft_dialog", "Rename cue")))
         .width(320.0)
         .open(&mut open)
         .show_with_footer(ui.ctx(), |dialog| {
             dialog.body(|ui| {
-                ui.label("Cue name");
+                ui.label(crate::tl!("Cue name"));
                 let response = ui.add(
                     TextEdit::singleline(&mut rename.text).id_salt("timeline_cue_rename_text"),
                 );
@@ -4786,10 +4795,10 @@ fn show_cue_rename_window(
             });
             dialog.footer(|ui| {
                 ui.horizontal(|ui| {
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(crate::tl!("Cancel")).clicked() {
                         cancel = true;
                     }
-                    if ui.button("Rename").clicked() {
+                    if ui.button(crate::tl!("Rename")).clicked() {
                         commit = true;
                     }
                 });
@@ -4801,7 +4810,7 @@ fn show_cue_rename_window(
     if commit {
         let name = rename.text.trim();
         if name.is_empty() {
-            rename.error = Some("Cue name cannot be empty".to_owned());
+            rename.error = Some(crate::tl!("Cue name cannot be empty").to_owned());
             editor.ui.timeline.cue_rename = Some(rename);
         } else {
             actions.push((
@@ -4830,12 +4839,16 @@ fn show_slide_cue_rename_window(
     let mut open = true;
     let mut commit = false;
     let mut cancel = false;
-    Dialog::new("Rename timeline cue")
+    Dialog::new(crate::tl!("Rename timeline cue"))
+        .id(egui::Id::unique((
+            "coursecraft_dialog",
+            "Rename timeline cue",
+        )))
         .width(320.0)
         .open(&mut open)
         .show_with_footer(ui.ctx(), |dialog| {
             dialog.body(|ui| {
-                ui.label("Cue name");
+                ui.label(crate::tl!("Cue name"));
                 let response = ui.add(
                     TextEdit::singleline(&mut rename.text)
                         .id_salt("timeline_slide_cue_rename_text"),
@@ -4851,10 +4864,10 @@ fn show_slide_cue_rename_window(
             });
             dialog.footer(|ui| {
                 ui.horizontal(|ui| {
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(crate::tl!("Cancel")).clicked() {
                         cancel = true;
                     }
-                    if ui.button("Rename").clicked() {
+                    if ui.button(crate::tl!("Rename")).clicked() {
                         commit = true;
                     }
                 });

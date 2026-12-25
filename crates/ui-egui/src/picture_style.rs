@@ -450,7 +450,7 @@ pub(crate) fn border_menu(editor: &mut Editor, ui: &mut Ui) {
         colours.extend(
             BORDER_COLORS
                 .iter()
-                .map(|(name, hex)| (tl!(*name).to_owned(), (*hex).to_owned())),
+                .map(|(name, hex)| (crate::tc!("colour", *name).to_owned(), (*hex).to_owned())),
         );
         for (name, hex) in colours {
             let selected = current.as_deref() == Some(hex.to_uppercase().as_str());

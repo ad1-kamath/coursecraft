@@ -771,7 +771,7 @@ fn media_compression_label(compression: Option<MediaCompression>) -> &'static st
         Some(MediaCompression::Original) => tl!("Original"),
         Some(MediaCompression::High) => tl!("High"),
         Some(MediaCompression::Standard) => tl!("Standard"),
-        Some(MediaCompression::Light) => tl!("Light"),
+        Some(MediaCompression::Light) => crate::tc!("compression", "Light"),
     }
 }
 

@@ -162,8 +162,9 @@ impl<'a> coursecraft_control::ControlHost for EditorHostAdapter<'a> {
                 let title = &self.editor.session.course.title;
                 if let Err(e) = versions::snapshot_before_save(dir, &target, keep, title) {
                     eprintln!("Couldn't keep a version of {}: {e}", target.display());
-                    self.editor
-                        .set_status("Couldn't keep a version of this file");
+                    self.editor.set_status(coursecraft_ui_egui::tl!(
+                        "Couldn't keep a version of this file"
+                    ));
                 }
             }
             files::save_to_arc(&target, &self.editor.session.course, &media)

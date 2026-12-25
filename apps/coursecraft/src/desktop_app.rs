@@ -436,7 +436,7 @@ impl EditorApp {
         #[cfg(not(test))]
         let picked = rfd::FileDialog::new()
             .add_filter(
-                "Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)",
+                coursecraft_ui_egui::tl!("Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg)"),
                 &["png", "jpg", "jpeg", "webp", "gif", "svg"],
             )
             .pick_file();
@@ -457,7 +457,10 @@ impl EditorApp {
         };
         if !coursecraft_course::is_image_src(&name) {
             self.editor
-                .set_status(format!("{name} is not a picture CourseCraft can show."));
+                .set_status(coursecraft_ui_egui::i18n::translate_with(
+                    "{name} is not a picture CourseCraft can show.",
+                    &[("name", &coursecraft_ui_egui::i18n::ltr(&name))],
+                ));
             return;
         }
         if let Some(src) = self.editor.add_media_bytes(&name, &bytes) {
@@ -504,7 +507,7 @@ impl EditorApp {
         }
         rfd::FileDialog::new()
             .add_filter(
-                "Media (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.mov, *.m4v, *.json, *.lottie, *.vtt, *.srt, *.ttf, *.otf)",
+                coursecraft_ui_egui::tl!("Media (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.mov, *.m4v, *.json, *.lottie, *.vtt, *.srt, *.ttf, *.otf)"),
                 &[
                     "png", "jpg", "jpeg", "webp", "gif", "svg", "emf", "wmf", "mp3", "wav", "ogg",
                     "m4a", "mp4", "webm", "mov", "m4v", "json", "lottie", "vtt", "srt", "ttf", "otf",
@@ -521,7 +524,7 @@ impl EditorApp {
         }
         rfd::FileDialog::new()
             .add_filter(
-                "Media (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.mov, *.m4v, *.json, *.lottie, *.vtt, *.srt, *.ttf, *.otf)",
+                coursecraft_ui_egui::tl!("Media (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf, *.mp3, *.wav, *.ogg, *.m4a, *.mp4, *.webm, *.mov, *.m4v, *.json, *.lottie, *.vtt, *.srt, *.ttf, *.otf)"),
                 &[
                     "png", "jpg", "jpeg", "webp", "gif", "svg", "emf", "wmf", "mp3", "wav", "ogg",
                     "m4a", "mp4", "webm", "mov", "m4v", "json", "lottie", "vtt", "srt", "ttf", "otf",
@@ -1470,7 +1473,10 @@ impl EditorApp {
                                 .collect(),
                         );
                         self.editor
-                            .set_status(format!("Saved “{}” to My library.", saved.title));
+                            .set_status(coursecraft_ui_egui::i18n::translate_with(
+                                "Saved “{title}” to My library.",
+                                &[("title", &saved.title)],
+                            ));
                     }
                     Err(err) => {
                         self.editor.set_status(err);
@@ -1546,7 +1552,13 @@ impl EditorApp {
                         Err(error) => {
                             self.editor.pending_image_pick = None;
                             self.editor
-                                .set_status(format!("Couldn't read {name}: {error}"));
+                                .set_status(coursecraft_ui_egui::i18n::translate_with(
+                                    "Couldn't read {name}: {error}",
+                                    &[
+                                        ("name", &coursecraft_ui_egui::i18n::ltr(&name)),
+                                        ("error", &error.to_string()),
+                                    ],
+                                ));
                         }
                     }
                 }
@@ -1577,7 +1589,13 @@ impl EditorApp {
                             Err(error) => {
                                 self.editor.pending_image_pick = None;
                                 self.editor
-                                    .set_status(format!("Couldn't read {name}: {error}"));
+                                    .set_status(coursecraft_ui_egui::i18n::translate_with(
+                                        "Couldn't read {name}: {error}",
+                                        &[
+                                            ("name", &coursecraft_ui_egui::i18n::ltr(&name)),
+                                            ("error", &error.to_string()),
+                                        ],
+                                    ));
                             }
                         }
                     }
@@ -1602,9 +1620,16 @@ impl EditorApp {
                         Ok(bytes) => {
                             self.editor.import_captions(&name, &bytes);
                         }
-                        Err(error) => self
-                            .editor
-                            .set_status(format!("Couldn't read {name}: {error}")),
+                        Err(error) => {
+                            self.editor
+                                .set_status(coursecraft_ui_egui::i18n::translate_with(
+                                    "Couldn't read {name}: {error}",
+                                    &[
+                                        ("name", &coursecraft_ui_egui::i18n::ltr(&name)),
+                                        ("error", &error.to_string()),
+                                    ],
+                                ))
+                        }
                     }
                 }
             }
@@ -2199,7 +2224,12 @@ impl EditorApp {
             Ok(()) => self
                 .editor
                 .set_status(coursecraft_ui_egui::tl!("Translation file saved")),
-            Err(e) => self.error_modal = Some(format!("Failed to write translation: {e}")),
+            Err(e) => {
+                self.error_modal = Some(coursecraft_ui_egui::i18n::translate_with(
+                    "Failed to write translation: {error}",
+                    &[("error", &e.to_string())],
+                ));
+            }
         }
     }
 
@@ -2219,8 +2249,24 @@ impl EditorApp {
             return;
         }
         match files::write_atomic(path, text.as_bytes()) {
-            Ok(()) => self.editor.set_status(format!("Saved {}", path.display())),
-            Err(e) => self.error_modal = Some(format!("Failed to save {file_name}: {e}")),
+            Ok(()) => self
+                .editor
+                .set_status(coursecraft_ui_egui::i18n::translate_with(
+                    "Saved {path}",
+                    &[(
+                        "path",
+                        &coursecraft_ui_egui::i18n::ltr(&path.display().to_string()),
+                    )],
+                )),
+            Err(e) => {
+                self.error_modal = Some(coursecraft_ui_egui::i18n::translate_with(
+                    "Failed to save {file_name}: {error}",
+                    &[
+                        ("file_name", &coursecraft_ui_egui::i18n::ltr(file_name)),
+                        ("error", &e.to_string()),
+                    ],
+                ));
+            }
         }
     }
 
@@ -2239,8 +2285,21 @@ impl EditorApp {
             return;
         }
         match files::write_atomic(path, png) {
-            Ok(()) => self.editor.set_status(format!("Saved {}", path.display())),
-            Err(e) => self.error_modal = Some(format!("Failed to save image: {e}")),
+            Ok(()) => self
+                .editor
+                .set_status(coursecraft_ui_egui::i18n::translate_with(
+                    "Saved {path}",
+                    &[(
+                        "path",
+                        &coursecraft_ui_egui::i18n::ltr(&path.display().to_string()),
+                    )],
+                )),
+            Err(e) => {
+                self.error_modal = Some(coursecraft_ui_egui::i18n::translate_with(
+                    "Failed to save image: {error}",
+                    &[("error", &e.to_string())],
+                ));
+            }
         }
     }
 
@@ -2254,7 +2313,10 @@ impl EditorApp {
         {
             Ok(text) => text,
             Err(e) => {
-                self.error_modal = Some(format!("Failed to read the questions file: {e}"));
+                self.error_modal = Some(coursecraft_ui_egui::i18n::translate_with(
+                    "Failed to read the questions file: {error}",
+                    &[("error", &e.to_string())],
+                ));
                 return;
             }
         };
@@ -2264,9 +2326,16 @@ impl EditorApp {
                 .get("imported")
                 .and_then(serde_json::Value::as_u64)
                 .unwrap_or(0);
-            self.editor.set_status(format!(
-                "Imported {count} question(s) into the question bank"
-            ));
+            self.editor
+                .set_status(coursecraft_ui_egui::i18n::translate_with(
+                    "Imported {count} question(s) into the question bank",
+                    &[(
+                        "count",
+                        &coursecraft_ui_egui::i18n::format_integer(
+                            usize::try_from(count).unwrap_or(usize::MAX),
+                        ),
+                    )],
+                ));
         }
     }
 
@@ -2301,14 +2370,20 @@ impl EditorApp {
         let bytes = match std::fs::read(&path) {
             Ok(bytes) => bytes,
             Err(e) => {
-                self.error_modal = Some(format!("Failed to read translation: {e}"));
+                self.error_modal = Some(coursecraft_ui_egui::i18n::translate_with(
+                    "Failed to read translation: {error}",
+                    &[("error", &e.to_string())],
+                ));
                 return;
             }
         };
         let xliff = match String::from_utf8(bytes) {
             Ok(text) => text,
             Err(e) => {
-                self.error_modal = Some(format!("Translation is not valid UTF-8: {e}"));
+                self.error_modal = Some(coursecraft_ui_egui::i18n::translate_with(
+                    "Translation is not valid UTF-8: {error}",
+                    &[("error", &e.to_string())],
+                ));
                 return;
             }
         };

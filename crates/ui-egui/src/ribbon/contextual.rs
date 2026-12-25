@@ -2048,7 +2048,12 @@ pub fn video_show_mode_menu(editor: &mut Editor, ui: &mut Ui) {
     let choices: [(bool, &str); 2] = [(false, "On slide"), (true, "In new window")];
     for (choice, label) in choices {
         let selected = current == choice;
-        let mut button = egui::Button::selectable(selected, crate::tl!(label));
+        let loc = if label == "Light" {
+            crate::tc!("compression", "Light")
+        } else {
+            crate::tl!(label)
+        };
+        let mut button = egui::Button::selectable(selected, loc);
         if selected {
             button = button.shortcut_text("✓");
         }
@@ -2088,7 +2093,12 @@ pub fn video_controls_menu(editor: &mut Editor, ui: &mut Ui) {
     ];
     for (choice, label) in choices {
         let selected = current == choice;
-        let mut button = egui::Button::selectable(selected, crate::tl!(label));
+        let loc = if label == "Light" {
+            crate::tc!("compression", "Light")
+        } else {
+            crate::tl!(label)
+        };
+        let mut button = egui::Button::selectable(selected, loc);
         if selected {
             button = button.shortcut_text("✓");
         }
@@ -2213,7 +2223,12 @@ pub fn media_volume_menu(editor: &mut Editor, ui: &mut Ui) {
     ];
     for (level, label) in levels {
         let selected = current.is_finite() && (current - level).abs() < 0.005;
-        let mut button = egui::Button::selectable(selected, crate::tl!(label));
+        let loc = if label == "Light" {
+            crate::tc!("compression", "Light")
+        } else {
+            crate::tl!(label)
+        };
+        let mut button = egui::Button::selectable(selected, loc);
         if selected {
             button = button.shortcut_text("✓");
         }
@@ -2270,7 +2285,12 @@ pub fn media_compression_menu(editor: &mut Editor, ui: &mut Ui) {
     ];
     for (choice, label) in choices {
         let selected = current == choice;
-        let mut button = egui::Button::selectable(selected, crate::tl!(label));
+        let loc = if label == "Light" {
+            crate::tc!("compression", "Light")
+        } else {
+            crate::tl!(label)
+        };
+        let mut button = egui::Button::selectable(selected, loc);
         if selected {
             button = button.shortcut_text("✓");
         }

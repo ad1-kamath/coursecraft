@@ -4401,8 +4401,17 @@ const TRIGGER_ROW_LABELS: &[&str] = &[
 
 /// One label-plus-field row of the trigger dialog.
 fn trigger_row<R>(ui: &mut Ui, label: &str, add_field: impl FnOnce(&mut Ui) -> R) -> R {
-    let refs: Vec<&str> = TRIGGER_ROW_LABELS.iter().map(|l| tl!(l)).collect();
-    crate::dialog::Form::new(ui, &refs).row(ui, tl!(label), |ui, _| add_field(ui))
+    let translate = |l: &str| -> String {
+        match l {
+            "State" => crate::tc!("object state", "State").to_owned(),
+            "Cue" => crate::tc!("timeline", "Cue").to_owned(),
+            other => tl!(other).to_owned(),
+        }
+    };
+    let owned: Vec<String> = TRIGGER_ROW_LABELS.iter().map(|l| translate(l)).collect();
+    let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
+    let row_label = translate(label);
+    crate::dialog::Form::new(ui, &refs).row(ui, &row_label, |ui, _| add_field(ui))
 }
 
 /// Pick one of the slide's timers (base layer and layers).

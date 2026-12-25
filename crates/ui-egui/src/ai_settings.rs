@@ -425,13 +425,11 @@ impl Editor {
 }
 
 /// The shared "AI isn't set up yet" state. Returns true when the author clicked
-/// `Open AI Settings`.
-pub fn show_ai_not_ready(ui: &mut Ui, what: &str) -> bool {
-    ui.label(format!(
-        "AI isn't set up yet. CourseCraft can {what} once an AI is set up in AI settings."
-    ));
+/// `Open AI settings`. `message` is the full localized sentence.
+pub fn show_ai_not_ready(ui: &mut Ui, message: &str) -> bool {
+    ui.label(message);
     ui.add_space(8.0);
-    crate::primary_button(ui, "Open AI settings").clicked()
+    crate::primary_button(ui, crate::tl!("Open AI settings")).clicked()
 }
 
 /// Draw the AI Settings dialog when it is open.
@@ -455,7 +453,8 @@ pub fn show_ai_settings_window(
         560.0
     };
 
-    Dialog::new("AI settings")
+    Dialog::new(crate::tl!("AI settings"))
+        .id(egui::Id::unique(("coursecraft_dialog", "AI settings")))
         .width(max_width)
         .open(&mut open)
         .resizable(true)
@@ -463,11 +462,15 @@ pub fn show_ai_settings_window(
             let tabs = dialog.ui();
             tabs.set_max_width(max_width);
             tabs.horizontal(|ui| {
-                ui.selectable_value(&mut editor.ui.ai.tab, AiSettingsTab::Agents, "Agents");
+                ui.selectable_value(
+                    &mut editor.ui.ai.tab,
+                    AiSettingsTab::Agents,
+                    crate::tl!("Agents"),
+                );
                 ui.selectable_value(
                     &mut editor.ui.ai.tab,
                     AiSettingsTab::Features,
-                    "AI features",
+                    crate::tl!("AI features"),
                 );
             });
             tabs.add_space(coursecraft_render::SPACE_SM);
@@ -482,18 +485,18 @@ pub fn show_ai_settings_window(
                 ui.add_space(coursecraft_render::SPACE_SM);
                 ui.horizontal(|ui| match editor.ui.ai.tab {
                     AiSettingsTab::Features => {
-                        if crate::primary_button(ui, "Save").clicked() {
+                        if crate::primary_button(ui, crate::tl!("Save")).clicked() {
                             save = true;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(crate::tl!("Cancel")).clicked() {
                             close = true;
                         }
-                        if ui.button("Remove").clicked() {
+                        if ui.button(crate::tl!("Remove")).clicked() {
                             remove = true;
                         }
                     }
                     AiSettingsTab::Agents => {
-                        if ui.button("Close").clicked() {
+                        if ui.button(crate::tl!("Close")).clicked() {
                             close = true;
                         }
                     }
@@ -547,16 +550,15 @@ fn show_features_tab(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
         ui.label(RichText::new(notice).color(p.accent_text));
         ui.add_space(coursecraft_render::SPACE_SM);
     }
-    ui.label(
-        "Optional. CourseCraft works fully without this. Your content is only \
-         sent when you ask for an AI feature.",
-    );
+    ui.label(crate::tl!(
+        "Optional. CourseCraft works fully without this. Your content is only sent when you ask for an AI feature."
+    ));
     ui.add_space(coursecraft_render::SPACE_MD);
 
     let cli_agents_available = !cfg!(target_arch = "wasm32") && editor.automation_available;
     let mut chosen = None;
     ui.vertical(|ui| {
-        ui.label("Use");
+        ui.label(crate::tl!("Use"));
         ui.horizontal(|ui| {
             for option in AiSource::ALL {
                 let enabled = !option.is_agent() || cli_agents_available;
@@ -595,8 +597,8 @@ fn show_features_tab(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
         AiTestState::Running { .. } => {
             ui.horizontal(|ui| {
                 crate::widgets::spinner(ui);
-                ui.label("Testing…");
-                if ui.button("Cancel").clicked() {
+                ui.label(crate::tl!("Testing…"));
+                if ui.button(crate::tl!("Cancel")).clicked() {
                     editor.ui.ai.test = AiTestState::Idle;
                     requests.push(EditorRequest::CancelAi(AiPurpose::TestConnection));
                 }
@@ -604,8 +606,11 @@ fn show_features_tab(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
         }
         AiTestState::Success { host } => {
             let text = match host {
-                Some(host) => format!("Connected to {host}."),
-                None => "Connected.".to_string(),
+                Some(host) => crate::i18n::translate_with(
+                    "Connected to {host}.",
+                    &[("host", &crate::i18n::ltr(&host))],
+                ),
+                None => crate::tl!("Connected.").to_string(),
             };
             ui.label(RichText::new(text).color(p.accent_text));
         }
@@ -618,12 +623,12 @@ fn show_features_tab(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Editor
     ui.add_space(coursecraft_render::SPACE_SM);
     ui.horizontal(|ui| {
         let disabled_reason = if source.is_agent() {
-            "Install and connect the agent first"
+            crate::tl!("Install and connect the agent first")
         } else {
-            "Enter an API URL and model"
+            crate::tl!("Enter an API URL and model")
         };
         if ui
-            .add_enabled(ready, Button::new("Test connection"))
+            .add_enabled(ready, Button::new(crate::tl!("Test connection")))
             .on_disabled_hover_text(disabled_reason)
             .clicked()
         {
@@ -692,9 +697,9 @@ fn show_endpoint_settings(editor: &mut Editor, ui: &mut Ui) -> bool {
     ui.add_space(coursecraft_render::SPACE_SM);
     form.row(ui, crate::tl!("API key"), |ui, _| {
         let label = if editor.ui.ai.show_key {
-            "Hide"
+            crate::tl!("Hide")
         } else {
-            "Show"
+            crate::tl!("Show")
         };
         // The Show / Hide button sits at the right edge; the field takes the rest, so both
         // end where the other fields end.
@@ -713,20 +718,19 @@ fn show_endpoint_settings(editor: &mut Editor, ui: &mut Ui) -> bool {
     // Notes under a field line up with the fields.
     ui.horizontal(|ui| {
         ui.add_space(form.label_width() + Form::LABEL_GAP);
-        ui.small("Leave empty for a local server");
+        ui.small(crate::tl!("Leave empty for a local server"));
     });
     #[cfg(target_arch = "wasm32")]
-    ui.small("Kept for this session only.");
+    ui.small(crate::tl!("Kept for this session only."));
 
     ui.add_space(coursecraft_render::SPACE_MD);
-    egui::CollapsingHeader::new(RichText::new("Audio").strong())
+    egui::CollapsingHeader::new(RichText::new(crate::tl!("Audio")).strong())
         .id_salt("ai_audio_section")
         .default_open(false)
         .show(ui, |ui| {
-            ui.small(
-                "Optional. Each audio feature uses its own model; leave one \
-                 empty and that feature stays off.",
-            );
+            ui.small(crate::tl!(
+                "Optional. Each audio feature uses its own model; leave one empty and that feature stays off."
+            ));
             let audio = Form::new(
                 ui,
                 &[
@@ -817,12 +821,20 @@ fn show_agent_source(
         }
     });
     if matches!(&status, AgentStatus::NotInstalled)
-        && crate::quiet_button(ui, "How to install", crate::QuietTone::Accent, true).clicked()
+        && crate::quiet_button(
+            ui,
+            crate::tl!("How to install"),
+            crate::QuietTone::Accent,
+            true,
+        )
+        .clicked()
     {
         ui.ctx().open_url(egui::OpenUrl::new_tab(id.install_url()));
     }
     if !found && !matches!(&status, AgentStatus::Checking) {
-        ui.small("CourseCraft uses your plan through this app. Nothing is sent until you ask.");
+        ui.small(crate::tl!(
+            "CourseCraft uses your plan through this app. Nothing is sent until you ask."
+        ));
     }
 
     found
@@ -840,9 +852,11 @@ fn show_agents_tab(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorRe
         ui.horizontal(|ui| {
             ui.colored_label(
                 p.warning,
-                "Automation is off, so agents can't reach this app.",
+                crate::tl!("Automation is off, so agents can't reach this app."),
             );
-            if crate::quiet_button(ui, "Turn on", crate::QuietTone::Accent, true).clicked() {
+            if crate::quiet_button(ui, crate::tl!("Turn on"), crate::QuietTone::Accent, true)
+                .clicked()
+            {
                 editor.automation_enabled = true;
                 requests.push(EditorRequest::SetAutomation(true));
             }
@@ -851,8 +865,10 @@ fn show_agents_tab(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorRe
     }
 
     ui.label(
-        RichText::new("These tools can work on the open course while this app is running.")
-            .color(p.text_secondary),
+        RichText::new(crate::tl!(
+            "These tools can work on the open course while this app is running."
+        ))
+        .color(p.text_secondary),
     );
     ui.add_space(coursecraft_render::SPACE_SM);
 
@@ -864,7 +880,7 @@ fn show_agents_tab(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorRe
     if editor.ui.ai.detection_running {
         ui.horizontal(|ui| {
             crate::widgets::spinner(ui);
-            ui.label(RichText::new("Checking…").color(p.text_secondary));
+            ui.label(RichText::new(crate::tl!("Checking…")).color(p.text_secondary));
         });
     }
 
@@ -935,14 +951,14 @@ fn show_agent_row(editor: &mut Editor, ui: &mut Ui, index: usize) -> Option<(Age
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if busy {
                         crate::widgets::spinner(ui);
-                        ui.label(RichText::new("Working…").color(p.text_secondary));
+                        ui.label(RichText::new(crate::tl!("Working…")).color(p.text_secondary));
                         return;
                     }
                     match &status {
                         AgentStatus::NotInstalled => {
                             if crate::quiet_button(
                                 ui,
-                                "How to install",
+                                crate::tl!("How to install"),
                                 crate::QuietTone::Accent,
                                 true,
                             )
@@ -954,10 +970,10 @@ fn show_agent_row(editor: &mut Editor, ui: &mut Ui, index: usize) -> Option<(Age
                         AgentStatus::Found => {
                             if crate::quiet_button_enabled(
                                 ui,
-                                "Connect",
+                                crate::tl!("Connect"),
                                 crate::QuietTone::Accent,
                                 can_act,
-                                "Wait for the current agent check to finish",
+                                crate::tl!("Wait for the current agent check to finish"),
                             )
                             .clicked()
                             {
@@ -967,10 +983,10 @@ fn show_agent_row(editor: &mut Editor, ui: &mut Ui, index: usize) -> Option<(Age
                         AgentStatus::Connected => {
                             if crate::quiet_button_enabled(
                                 ui,
-                                "Disconnect",
+                                crate::tl!("Disconnect"),
                                 crate::QuietTone::Danger,
                                 can_act,
-                                "Wait for the current agent check to finish",
+                                crate::tl!("Wait for the current agent check to finish"),
                             )
                             .clicked()
                             {
@@ -978,10 +994,10 @@ fn show_agent_row(editor: &mut Editor, ui: &mut Ui, index: usize) -> Option<(Age
                             }
                             if crate::quiet_button_enabled(
                                 ui,
-                                "Test",
+                                crate::tl!("Test"),
                                 crate::QuietTone::Secondary,
                                 can_act,
-                                "Wait for the current agent check to finish",
+                                crate::tl!("Wait for the current agent check to finish"),
                             )
                             .clicked()
                             {
@@ -991,10 +1007,10 @@ fn show_agent_row(editor: &mut Editor, ui: &mut Ui, index: usize) -> Option<(Age
                         AgentStatus::Problem(_) => {
                             if crate::quiet_button_enabled(
                                 ui,
-                                "Try again",
+                                crate::tl!("Try again"),
                                 crate::QuietTone::Accent,
                                 can_act,
-                                "Wait for the current agent check to finish",
+                                crate::tl!("Wait for the current agent check to finish"),
                             )
                             .clicked()
                             {
@@ -1041,19 +1057,20 @@ fn show_agent_row(editor: &mut Editor, ui: &mut Ui, index: usize) -> Option<(Age
 
 fn show_setup_by_hand(editor: &mut Editor, ui: &mut Ui, expanded: bool) {
     let p = coursecraft_render::palette(ui.ctx());
-    egui::CollapsingHeader::new(RichText::new("Set up by hand").strong())
+    egui::CollapsingHeader::new(RichText::new(crate::tl!("Set up by hand")).strong())
         .id_salt("agents_setup_by_hand")
         .default_open(expanded)
         .show(ui, |ui| {
             let Some(exe) = editor.agent_exe_path.clone() else {
-                ui.label("This build can't find its own location, so see docs/cli.md to connect.");
+                ui.label(crate::tl!(
+                    "This build can't find its own location, so see docs/cli.md to connect."
+                ));
                 return;
             };
             ui.label(
-                RichText::new(
-                    "Run a line once in your terminal. After that, your agent can work on the \
-                     course whenever this app is open.",
-                )
+                RichText::new(crate::tl!(
+                    "Run a line once in your terminal. After that, your agent can work on the course whenever this app is open."
+                ))
                 .color(p.text_secondary),
             );
             if let Some(warning) = crate::connect_agent::exe_location_warning(&exe) {

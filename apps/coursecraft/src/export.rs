@@ -44,7 +44,7 @@ pub enum ExportUpdate {
 pub fn pick_export_save_file(default_title: &str) -> Option<PathBuf> {
     let default_name = format!("{}.mp4", default_file_stem(default_title));
     let res = rfd::FileDialog::new()
-        .add_filter("MP4 video (*.mp4)", &["mp4"])
+        .add_filter(coursecraft_ui_egui::tl!("MP4 video (*.mp4)"), &["mp4"])
         .set_file_name(&default_name)
         .save_file();
     res.map(|mut path| {
@@ -60,7 +60,13 @@ pub fn pick_export_save_file(default_title: &str) -> Option<PathBuf> {
 pub fn pick_review_save_file(default_title: &str, format: ReviewFormat) -> Option<PathBuf> {
     let extension = format.extension();
     let default_name = format!("{}.{extension}", default_file_stem(default_title));
-    let filter = format!("{} document (*.{extension})", format.label());
+    let filter = coursecraft_ui_egui::i18n::translate_with(
+        "{format} document (*.{extension})",
+        &[
+            ("format", coursecraft_ui_egui::tl!(format.label())),
+            ("extension", extension),
+        ],
+    );
     let res = rfd::FileDialog::new()
         .add_filter(filter, &[extension])
         .set_file_name(&default_name)

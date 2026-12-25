@@ -602,7 +602,7 @@ pub fn write(editor: &mut Editor, mut clipboard: Clipboard, message: String) {
 /// Copy the current object selection (or the slide when the navigator is active).
 pub fn copy(editor: &mut Editor) {
     if editor.ui.master_view {
-        editor.set_status("Not available in slide masters");
+        editor.set_status(tl!("Not available in slide masters"));
         return;
     }
     if editor.ui.last_active_area == crate::ActiveArea::Navigator {
@@ -614,7 +614,7 @@ pub fn copy(editor: &mut Editor) {
 
 fn copy_objects_action(editor: &mut Editor) {
     let Some((clipboard, skipped)) = copy_objects(editor) else {
-        editor.set_status("Select an object to copy");
+        editor.set_status(tl!("Select an object to copy"));
         return;
     };
     let count = clipboard.objects.len();
@@ -628,7 +628,7 @@ fn copy_objects_action(editor: &mut Editor) {
 
 fn copy_slide_action(editor: &mut Editor) {
     let Some(clipboard) = copy_slide(editor) else {
-        editor.set_status("Select a slide to copy");
+        editor.set_status(tl!("Select a slide to copy"));
         return;
     };
     let message = if clipboard.slides.len() > 1 {
@@ -642,7 +642,7 @@ fn copy_slide_action(editor: &mut Editor) {
 /// Cut the current selection. Cut is copy then delete; the delete is one undo.
 pub fn cut(editor: &mut Editor) {
     if editor.ui.master_view {
-        editor.set_status("Not available in slide masters");
+        editor.set_status(tl!("Not available in slide masters"));
         return;
     }
     if editor.ui.last_active_area == crate::ActiveArea::Navigator {
@@ -654,7 +654,7 @@ pub fn cut(editor: &mut Editor) {
 
 fn cut_objects_action(editor: &mut Editor) {
     let Some((clipboard, skipped)) = copy_objects(editor) else {
-        editor.set_status("Select an object to cut");
+        editor.set_status(tl!("Select an object to cut"));
         return;
     };
     let count = clipboard.objects.len();
@@ -669,16 +669,16 @@ fn cut_objects_action(editor: &mut Editor) {
 
 fn cut_slide_action(editor: &mut Editor) {
     if editor.session.course.slides().count() <= 1 {
-        editor.set_status("Can't cut the only slide");
+        editor.set_status(tl!("Can't cut the only slide"));
         return;
     }
     let Some(clipboard) = copy_slide(editor) else {
-        editor.set_status("Select a slide to cut");
+        editor.set_status(tl!("Select a slide to cut"));
         return;
     };
     // A course keeps at least one slide: cutting all of them would leave none.
     if clipboard.slides.len() >= editor.session.course.slides().count() {
-        editor.set_status("A course needs at least one slide");
+        editor.set_status(tl!("A course needs at least one slide"));
         return;
     }
     let message = if clipboard.slides.len() > 1 {
@@ -758,14 +758,14 @@ pub fn expire_pending_paste_mode(editor: &mut Editor, frame: u64) {
 pub fn paste_private_at(editor: &mut Editor, centre: Option<egui::Pos2>) {
     let Some(clipboard) = editor.ui.clipboard.clone() else {
         if editor.ui.master_view {
-            editor.set_status("Not available in slide masters");
+            editor.set_status(tl!("Not available in slide masters"));
         } else {
-            editor.set_status("Nothing to paste");
+            editor.set_status(tl!("Nothing to paste"));
         }
         return;
     };
     if editor.ui.master_view && clipboard.kind != ClipboardKind::Triggers {
-        editor.set_status("Not available in slide masters");
+        editor.set_status(tl!("Not available in slide masters"));
         return;
     }
     paste_at(editor, clipboard, centre, PasteMode::default());
@@ -778,7 +778,7 @@ pub fn paste_private_at(editor: &mut Editor, centre: Option<egui::Pos2>) {
 pub fn paste_text(editor: &mut Editor, text: &str) {
     let mode = editor.ui.pending_paste_mode.take().unwrap_or_default();
     if text.len() > MAX_CLIPBOARD_BYTES {
-        editor.set_status("Clipboard is too large to paste");
+        editor.set_status(tl!("Clipboard is too large to paste"));
         return;
     }
     let parsed = Clipboard::from_text(text).or_else(|| {
@@ -792,14 +792,14 @@ pub fn paste_text(editor: &mut Editor, text: &str) {
         {
             paste_with(editor, clipboard, mode);
         } else {
-            editor.set_status("Not available in slide masters");
+            editor.set_status(tl!("Not available in slide masters"));
         }
         return;
     }
     if let Some(clipboard) = parsed {
         paste_with(editor, clipboard, mode);
     } else if text.contains(CLIPBOARD_KEY) {
-        editor.set_status("That clipboard payload is not valid CourseCraft data");
+        editor.set_status(tl!("That clipboard payload is not valid CourseCraft data"));
     } else {
         paste_plain_text(editor, text);
     }
@@ -1136,7 +1136,7 @@ fn paste_objects(
     let Ok(objects) = serde_json::to_value(&objects) else {
         editor.media.truncate(imported.media_len_before);
         editor.clear_transcript_cache();
-        editor.set_status("That clipboard payload can't be pasted");
+        editor.set_status(tl!("That clipboard payload can't be pasted"));
         return;
     };
     let mut params = serde_json::json!({
@@ -1188,9 +1188,15 @@ fn paste_objects(
         .and_then(serde_json::Value::as_u64)
         .unwrap_or(0);
     if skipped == 0 {
-        editor.set_status("Pasted");
+        editor.set_status(tl!("Pasted"));
     } else {
-        editor.set_status(format!("Pasted; skipped {skipped} trigger(s)"));
+        editor.set_status(crate::i18n::translate_with(
+            "Pasted; skipped {skipped} trigger(s)",
+            &[(
+                "skipped",
+                &crate::i18n::format_integer(usize::try_from(skipped).unwrap_or(usize::MAX)),
+            )],
+        ));
     }
     missing_media_note(editor, &imported);
 }
@@ -1229,7 +1235,7 @@ fn paste_slide(editor: &mut Editor, clipboard: &Clipboard) {
 
 fn paste_one_slide(editor: &mut Editor, clipboard: &Clipboard) -> bool {
     let Some(slide) = clipboard.slides.first().cloned() else {
-        editor.set_status("That clipboard payload has no slide");
+        editor.set_status(tl!("That clipboard payload has no slide"));
         return false;
     };
     let after = if editor
@@ -1243,7 +1249,7 @@ fn paste_one_slide(editor: &mut Editor, clipboard: &Clipboard) -> bool {
         None
     };
     let Some(mut params) = slide_paste_params(&editor.session.course, clipboard, &slide) else {
-        editor.set_status("That clipboard payload can't be pasted");
+        editor.set_status(tl!("That clipboard payload can't be pasted"));
         return false;
     };
     if let Some(after) = after {
@@ -1286,7 +1292,7 @@ fn paste_slides(editor: &mut Editor, clipboard: &Clipboard) -> bool {
     let mut steps: Vec<(String, serde_json::Value)> = Vec::new();
     for slide in clipboard.slides.iter().rev() {
         let Some(mut params) = slide_paste_params(&editor.session.course, clipboard, slide) else {
-            editor.set_status("That clipboard payload can't be pasted");
+            editor.set_status(tl!("That clipboard payload can't be pasted"));
             return false;
         };
         if let Some(ref after) = after {

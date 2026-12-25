@@ -338,7 +338,7 @@ fn collect_ribbon_item(
             ctx.entries.push(SearchEntry {
                 synonyms: localized_synonyms_for(item.label, &id),
                 id,
-                label: tl!(item.label).to_owned(),
+                label: crate::ribbon::item_label(item).to_owned(),
                 english_label: item.label.to_owned(),
                 category: path_loc.to_owned(),
                 english_category: path_en.to_owned(),
@@ -400,8 +400,8 @@ fn collect_registry_entries(
             .join(" › ");
         entries.push(SearchEntry {
             synonyms: localized_synonyms_for(eng_label, &id),
+            label: crate::i18n::tid(&id, eng_label).to_owned(),
             id,
-            label: tl!(eng_label).to_owned(),
             english_label: eng_label.to_owned(),
             category: menu_loc,
             english_category: cmd.menu.replace('/', " › "),
@@ -558,7 +558,7 @@ fn collect_entries(editor: &Editor) -> Vec<SearchEntry> {
 
     for tab in all_tabs {
         let slide_open_only = tab.when == TabWhen::SlideOpen;
-        let tab_loc = tl!(tab.label);
+        let tab_loc = crate::ribbon::tab_label(tab);
         for group in tab.groups {
             if !group.has_visible_items() {
                 continue;
@@ -593,8 +593,8 @@ fn collect_entries(editor: &Editor) -> Vec<SearchEntry> {
         let eng_label = panel.label();
         entries.push(SearchEntry {
             synonyms: localized_synonyms_for(eng_label, &id),
+            label: crate::i18n::tid(&id, eng_label).to_owned(),
             id,
-            label: tl!(eng_label).to_owned(),
             english_label: eng_label.to_owned(),
             category: tl!("Panel").to_owned(),
             english_category: "Panel".to_owned(),

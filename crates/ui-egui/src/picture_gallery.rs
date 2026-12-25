@@ -417,7 +417,7 @@ fn colour_menu(editor: &mut Editor, ui: &mut Ui, t: &Target, accent: bool) {
         colours.extend(
             BORDER_COLORS
                 .iter()
-                .map(|(name, hex)| (tl!(*name).to_string(), (*hex).to_owned())),
+                .map(|(name, hex)| (crate::tc!("colour", *name).to_string(), (*hex).to_owned())),
         );
         colours.extend([
             (tl!("Warm paper").to_string(), "#F6F3EE".to_owned()),

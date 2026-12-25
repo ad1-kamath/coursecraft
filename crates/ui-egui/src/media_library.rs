@@ -120,7 +120,7 @@ pub fn show_media_library(editor: &mut Editor, ctx: &Context) {
     let mut close = false;
     let mut action = None;
     let has_confirm = editor.ui.media_library.confirm.is_some();
-    Dialog::new("Media library")
+    Dialog::new(tl!("Media library"))
         .id(egui::Id::unique("media_library_window"))
         .open(&mut open)
         .close_on_escape(!has_confirm)
@@ -168,11 +168,11 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
     let desktop_file_ops = editor.file_ops_available && !cfg!(target_arch = "wasm32");
 
     ui.horizontal(|ui| {
-        let import = ui.add_enabled(desktop_file_ops, Button::new("Import…"));
+        let import = ui.add_enabled(desktop_file_ops, Button::new(tl!("Import…")));
         let import = if desktop_file_ops {
             import
         } else {
-            import.on_disabled_hover_text("Available in the desktop app")
+            import.on_disabled_hover_text(tl!("Available in the desktop app"))
         };
         if import.clicked() {
             action = Some(Action::Import);
@@ -182,13 +182,13 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
         let insertable = selected
             .as_deref()
             .is_some_and(|src| insert_kind(kind_for(src)));
-        let insert = ui.add_enabled(insertable && has_slide, Button::new("Insert on slide"));
+        let insert = ui.add_enabled(insertable && has_slide, Button::new(tl!("Insert on slide")));
         let insert = if editor.ui.master_view {
-            insert.on_disabled_hover_text("Not available in slide masters")
+            insert.on_disabled_hover_text(tl!("Not available in slide masters"))
         } else if !has_slide {
-            insert.on_disabled_hover_text("Select a slide first")
+            insert.on_disabled_hover_text(tl!("Select a slide first"))
         } else if !insertable {
-            insert.on_disabled_hover_text("Select an image, audio, video or Lottie file")
+            insert.on_disabled_hover_text(tl!("Select an image, audio, video or Lottie file"))
         } else {
             insert
         };
@@ -200,12 +200,12 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
 
         let replace = ui.add_enabled(
             selected.is_some() && desktop_file_ops,
-            Button::new("Replace file…"),
+            Button::new(tl!("Replace file…")),
         );
         let replace = if !desktop_file_ops {
-            replace.on_disabled_hover_text("Available in the desktop app")
+            replace.on_disabled_hover_text(tl!("Available in the desktop app"))
         } else if selected.is_none() {
-            replace.on_disabled_hover_text("Select a file to replace")
+            replace.on_disabled_hover_text(tl!("Select a file to replace"))
         } else {
             replace
         };
@@ -271,13 +271,13 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
     });
 
     ui.horizontal(|ui| {
-        ui.label("Filter");
+        ui.label(tl!("Filter"));
         ui.add(
             TextEdit::singleline(&mut editor.ui.media_library.filter)
-                .hint_text("File name")
+                .hint_text(tl!("File name"))
                 .desired_width(240.0),
         );
-        ui.label("Kind");
+        ui.label(tl!("Kind"));
         crate::widgets::styled_combo(ui, "media_library_kind", 120.0)
             .selected_text(editor.ui.media_library.kind.label())
             .show_ui(ui, |ui| {
@@ -321,9 +321,13 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
     ui.add_space(4.0);
     if rows.is_empty() {
         let empty_msg = if desktop_file_ops {
-            "No media files in this course yet. Use Import… to add images, audio, video, or fonts."
+            tl!(
+                "No media files in this course yet. Use Import… to add images, audio, video, or fonts."
+            )
         } else {
-            "No media files in this course yet. Insert images, audio, or video on a slide to add them here."
+            tl!(
+                "No media files in this course yet. Insert images, audio, or video on a slide to add them here."
+            )
         };
         ui.label(RichText::new(empty_msg).color(p.text_secondary));
         ui.add_space(4.0);
@@ -350,10 +354,10 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
                     .spacing([12.0, 6.0])
                     .show(ui, |ui| {
                         ui.label("");
-                        ui.strong("Name");
-                        ui.strong("Kind");
-                        ui.strong("Size");
-                        ui.strong("Used by");
+                        ui.strong(tl!("Name"));
+                        ui.strong(tl!("Kind"));
+                        ui.strong(tl!("Size"));
+                        ui.strong(tl!("Used by"));
                         ui.end_row();
                         for (src, size, kind) in &rows {
                             if kind_filter != MediaKindFilter::All && *kind != kind_filter {
@@ -381,9 +385,16 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
                             let size_resp =
                                 ui.add(Label::new(format_size(*size)).sense(Sense::click()));
                             let used_resp = ui.add(
-                                Label::new(format!(
-                                    "Used by {}",
-                                    used_count(&references, &licences, src)
+                                Label::new(crate::i18n::translate_with(
+                                    "Used by {count}",
+                                    &[(
+                                        "count",
+                                        &crate::i18n::format_integer(used_count(
+                                            &references,
+                                            &licences,
+                                            src,
+                                        )),
+                                    )],
                                 ))
                                 .sense(Sense::click()),
                             );
@@ -487,7 +498,7 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
             };
             ui.label(RichText::new(label).color(p.text_secondary));
         } else {
-            ui.label(RichText::new("Places using this file").strong());
+            ui.label(RichText::new(tl!("Places using this file")).strong());
             ScrollArea::vertical()
                 .id_salt("media_library_places")
                 .max_height(120.0)
@@ -529,7 +540,7 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
         });
     });
     ui.label(
-        RichText::new("File operations are not undoable.")
+        RichText::new(tl!("File operations are not undoable."))
             .size(SIZE_SMALL)
             .color(p.text_tertiary),
     );
@@ -552,12 +563,12 @@ fn apply(editor: &mut Editor, action: Option<Action>) {
             if editor.media.contains(&src) && used_count(&references, &licences, &src) == 0 {
                 editor.ui.media_library.confirm = Some(DeleteTarget::Selected(src));
             } else {
-                editor.set_status("That file is used; remove its references first.");
+                editor.set_status(tl!("That file is used; remove its references first."));
             }
         }
         Action::DeleteUnused => {
             if unused_srcs(editor).is_empty() {
-                editor.set_status("Every file is used.");
+                editor.set_status(tl!("Every file is used."));
             } else {
                 editor.ui.media_library.confirm = Some(DeleteTarget::Unused);
             }
@@ -589,7 +600,7 @@ fn show_confirm(editor: &mut Editor, ctx: &Context) {
     let mut open = true;
     let mut confirmed = false;
     let mut cancel = false;
-    Dialog::new("Delete files")
+    Dialog::new(tl!("Delete files"))
         .id(egui::Id::unique("media_library_delete_confirm"))
         .open(&mut open)
         .width(340.0)
@@ -731,7 +742,10 @@ fn insert_on_slide(editor: &mut Editor, src: &str) {
         if let Some((mk, _, duration_ms)) = fitted {
             editor.note_timeline_fitted(editor.selection.layer.is_some(), mk, duration_ms);
         } else {
-            editor.set_status(format!("Inserted “{src}”."));
+            editor.set_status(crate::i18n::translate_with(
+                "Inserted “{src}”.",
+                &[("src", &crate::i18n::ltr(src))],
+            ));
         }
     }
 }

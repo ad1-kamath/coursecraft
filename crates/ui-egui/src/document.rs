@@ -292,7 +292,7 @@ pub fn show_document_dialog(
     let mut choose_file = false;
     let mut open_settings = false;
 
-    Dialog::new("Course from document")
+    Dialog::new(crate::tl!("Course from document"))
         .id(Id::unique(("course_from_document_dialog", 0_u64)))
         .width(640.0)
         .open(&mut open)
@@ -302,21 +302,25 @@ pub fn show_document_dialog(
             dialog.body_unscrolled(|ui| {
                 ui.set_max_width(640.0);
                 if !ready {
-                    if crate::ai_settings::show_ai_not_ready(ui, "turn a document into a course") {
+                    if crate::ai_settings::show_ai_not_ready(
+                        ui,
+                        crate::tl!(
+                            "AI isn't set up yet. CourseCraft can turn a document into a course once an AI is set up in AI settings."
+                        ),
+                    ) {
                         open_settings = true;
                     }
                     ui.add_space(8.0);
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(crate::tl!("Cancel")).clicked() {
                         close_clicked = true;
                     }
                     return;
                 }
 
                 ui.label(
-                    RichText::new(
-                        "Paste the document, or choose a .docx, .txt or .md file. You'll \
-                             review the outline before anything is added to the course.",
-                    )
+                    RichText::new(crate::tl!(
+                        "Paste the document, or choose a .docx, .txt or .md file. You'll review the outline before anything is added to the course."
+                    ))
                     .size(SIZE_SMALL)
                     .color(p.text_secondary),
                 );
@@ -332,7 +336,7 @@ pub fn show_document_dialog(
                         ui.add(
                             TextEdit::multiline(&mut editor.ui.document.text)
                                 .id_salt("document_dialog_source")
-                                .hint_text("Paste your document here")
+                                .hint_text(crate::tl!("Paste your document here"))
                                 .desired_width(f32::INFINITY)
                                 .desired_rows(14),
                         )
@@ -351,17 +355,17 @@ pub fn show_document_dialog(
                             .color(p.text_tertiary),
                     );
                     if editor.ui.document.file_available {
-                        if ui.button("Choose file…").clicked() {
+                        if ui.button(crate::tl!("Choose file…")).clicked() {
                             choose_file = true;
                         }
                         ui.label(
-                            RichText::new(".docx, .txt or .md")
+                            RichText::new(crate::tl!(".docx, .txt or .md"))
                                 .size(SIZE_SMALL)
                                 .color(p.text_tertiary),
                         );
                     } else {
                         ui.label(
-                            RichText::new("Paste only in the browser.")
+                            RichText::new(crate::tl!("Paste only in the browser."))
                                 .size(SIZE_SMALL)
                                 .color(p.text_tertiary),
                         );
@@ -371,35 +375,41 @@ pub fn show_document_dialog(
                     let part_count = split_document(&editor.ui.document.text).len();
                     if part_count > MAX_DOCUMENT_PARTS {
                         ui.label(
-                            RichText::new(OVER_PART_LIMIT)
+                            RichText::new(crate::tl!(OVER_PART_LIMIT))
                                 .size(SIZE_SMALL)
                                 .color(p.warning),
                         );
                     } else if part_count > 1 {
                         ui.label(
-                            RichText::new(format!("Will be sent in {part_count} parts."))
-                                .size(SIZE_SMALL)
-                                .color(p.text_secondary),
+                            RichText::new(crate::i18n::translate_with(
+                                "Will be sent in {count} parts.",
+                                &[("count", &crate::i18n::format_integer(part_count))],
+                            ))
+                            .size(SIZE_SMALL)
+                            .color(p.text_secondary),
                         );
                     }
                 }
 
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    ui.label("About how many slides");
+                    ui.label(crate::tl!("About how many slides"));
                     ui.add(
                         TextEdit::singleline(&mut editor.ui.document.slides)
                             .id_salt("document_dialog_slides")
-                            .hint_text("Any")
+                            .hint_text(crate::tl!("Any"))
                             .desired_width(64.0),
                     );
                     ui.label(
-                        RichText::new("optional, 1 to 100")
+                        RichText::new(crate::tl!("optional, 1 to 100"))
                             .size(SIZE_SMALL)
                             .color(p.text_tertiary),
                     );
                 });
-                ui.checkbox(&mut editor.ui.document.questions, "Include quiz questions");
+                ui.checkbox(
+                    &mut editor.ui.document.questions,
+                    crate::tl!("Include quiz questions"),
+                );
 
                 ui.add_space(8.0);
                 ui.separator();
@@ -416,17 +426,25 @@ pub fn show_document_dialog(
                     DocumentRequestState::Running => {
                         let total = editor.ui.document.parts.len();
                         let status = if total > 1 {
-                            format!(
-                                "Reading part {} of {total}",
-                                editor.ui.document.part_index + 1
+                            crate::i18n::translate_with(
+                                "Reading part {part} of {total}",
+                                &[
+                                    (
+                                        "part",
+                                        &crate::i18n::format_integer(
+                                            editor.ui.document.part_index + 1,
+                                        ),
+                                    ),
+                                    ("total", &crate::i18n::format_integer(total)),
+                                ],
                             )
                         } else {
-                            "Generating…".to_string()
+                            crate::tl!("Generating…").to_string()
                         };
                         ui.horizontal(|ui| {
                             crate::widgets::spinner(ui);
                             ui.label(status);
-                            if ui.button("Cancel").clicked() {
+                            if ui.button(crate::tl!("Cancel")).clicked() {
                                 cancel = true;
                             }
                         });
@@ -444,15 +462,15 @@ pub fn show_document_dialog(
                         let can_generate = !editor.ui.document.text.trim().is_empty();
                         if crate::primary_button_enabled(
                             ui,
-                            "Generate outline",
+                            crate::tl!("Generate outline"),
                             can_generate,
-                            "Paste a document first",
+                            crate::tl!("Paste a document first"),
                         )
                         .clicked()
                         {
                             generate = true;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(crate::tl!("Cancel")).clicked() {
                             close_clicked = true;
                         }
                     });

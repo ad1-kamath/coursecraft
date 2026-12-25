@@ -278,7 +278,9 @@ pub fn show_settings(
                     }
                 }
             });
-        if crate::widgets::icon_button(ui, Icon::ArrowClockwise, "Refresh voices").clicked() {
+        if crate::widgets::icon_button(ui, Icon::ArrowClockwise, crate::tl!("Refresh voices"))
+            .clicked()
+        {
             *refresh = true;
         }
     });

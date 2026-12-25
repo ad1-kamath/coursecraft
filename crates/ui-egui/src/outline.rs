@@ -130,7 +130,7 @@ pub fn show_outline_dialog(editor: &mut Editor, ctx: &egui::Context) {
     let mut add_clicked = false;
     let mut cancel_clicked = false;
 
-    Dialog::new("Slides from outline")
+    Dialog::new(crate::tl!("Slides from outline"))
         .id(Id::unique(("slides_from_outline_dialog", 0_u64)))
         .width(580.0)
         .open(&mut open)
@@ -141,10 +141,9 @@ pub fn show_outline_dialog(editor: &mut Editor, ctx: &egui::Context) {
             let mut disabled_reason = "";
             dialog.body_unscrolled(|ui| {
                 ui.label(
-                    RichText::new(
-                        "Paste an outline: `#` starts a scene, `##` a slide, `-` a body line, \
-                     `>` speaker notes, `?` a question and `[x]` / `[ ]` its choices.",
-                    )
+                    RichText::new(crate::tl!(
+                        "Paste an outline: `#` starts a scene, `##` a slide, `-` a body line, `>` speaker notes, `?` a question and `[x]` / `[ ]` its choices."
+                    ))
                     .size(SIZE_SMALL)
                     .color(p.text_secondary),
                 );
@@ -171,7 +170,7 @@ pub fn show_outline_dialog(editor: &mut Editor, ctx: &egui::Context) {
                         ui.add(
                             TextEdit::multiline(&mut editor.ui.outline_text)
                                 .id_salt("outline_source")
-                                .hint_text("Paste your outline here")
+                                .hint_text(crate::tl!("Paste your outline here"))
                                 .desired_width(f32::INFINITY)
                                 .desired_rows(14),
                         )
@@ -227,7 +226,7 @@ pub fn show_outline_dialog(editor: &mut Editor, ctx: &egui::Context) {
                     {
                         add_clicked = true;
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(crate::tl!("Cancel")).clicked() {
                         cancel_clicked = true;
                     }
                 });

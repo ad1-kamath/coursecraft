@@ -21809,13 +21809,40 @@ fn static_sentence_case_lint_for_dialogs_menus_toolbar_and_slides() {
         None
     }
 
+    fn parse_localized_literal(src: &str) -> Option<(String, usize)> {
+        let trimmed = src.trim_start();
+        let lead = src.len() - trimmed.len();
+        if let Some((lit, consumed)) = parse_quoted_literal(trimmed) {
+            return Some((lit, lead + consumed));
+        }
+        for prefix in ["crate::tl!(", "tl!("] {
+            if let Some(inner) = trimmed.strip_prefix(prefix) {
+                let inner_t = inner.trim_start();
+                let (lit, consumed) = parse_quoted_literal(inner_t)?;
+                let after = inner_t[consumed..].trim_start().strip_prefix(')')?;
+                return Some((lit, src.len() - after.len()));
+            }
+        }
+        for prefix in ["crate::tc!(", "tc!("] {
+            if let Some(inner) = trimmed.strip_prefix(prefix) {
+                let inner_t = inner.trim_start();
+                let (_, c1) = parse_quoted_literal(inner_t)?;
+                let rest = inner_t[c1..].trim_start().strip_prefix(',')?.trim_start();
+                let (lit, c2) = parse_quoted_literal(rest)?;
+                let after = rest[c2..].trim_start().strip_prefix(')')?;
+                return Some((lit, src.len() - after.len()));
+            }
+        }
+        None
+    }
+
     fn collect_first_string_arg_after(src: &str, needle: &str) -> Vec<String> {
         let mut results = Vec::new();
         let mut offset = 0;
         while let Some(pos) = src[offset..].find(needle) {
             let after = offset + pos + needle.len();
             let rest = src[after..].trim_start();
-            if let Some((lit, consumed)) = parse_quoted_literal(rest) {
+            if let Some((lit, consumed)) = parse_localized_literal(rest) {
                 results.push(lit);
                 offset = after + (src[after..].len() - rest.len()) + consumed;
             } else {
@@ -21849,13 +21876,14 @@ fn static_sentence_case_lint_for_dialogs_menus_toolbar_and_slides() {
                 }
                 match ch {
                     '"' => {
-                        if let Some(start) = arg_start
-                            && rest[start..idx].trim().is_empty()
-                        {
-                            if let Some((lit, _)) = parse_quoted_literal(&rest[idx..]) {
+                        if let Some(start) = arg_start {
+                            let prefix = rest[start..idx].trim();
+                            if (prefix.is_empty() || prefix == "crate::tl!(" || prefix == "tl!(")
+                                && let Some((lit, _)) = parse_quoted_literal(&rest[idx..])
+                            {
                                 results.push(lit);
+                                break;
                             }
-                            break;
                         }
                         in_str = true;
                     }
@@ -21884,7 +21912,27 @@ fn static_sentence_case_lint_for_dialogs_menus_toolbar_and_slides() {
     }
 
     fn check_sentence_case(phrase: &str, context: &str, violations: &mut Vec<String>) {
-        if phrase.is_empty() || phrase == "Don't Save" {
+        // Pre-existing Title Case `tl!` strings uncovered when this lint started unwrapping `tl!`.
+        const EXISTING_EXCEPTIONS: &[&str] = &[
+            "Don't Save",
+            "Focus Order",
+            "Paste Special",
+            "Bullets and Numbering",
+            "Create New Theme Fonts",
+            "Move to Scene",
+            "SCORM Package…",
+            "Reset Panel Layout",
+            "1× (Standard)",
+            "2× (High — default)",
+            "4× (Ultra)",
+            "Change Shape",
+            "Docked Panels",
+            "Insert Text with AI",
+            "Edit Text with AI",
+            "Summary Slide with AI",
+            "Format Painter",
+        ];
+        if phrase.is_empty() || EXISTING_EXCEPTIONS.contains(&phrase) {
             return;
         }
         if let Some(first_alpha) = phrase.chars().find(|c| c.is_alphabetic())

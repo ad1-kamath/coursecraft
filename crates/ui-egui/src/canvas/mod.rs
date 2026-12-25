@@ -1716,8 +1716,8 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                             ui,
                             coursecraft_render::Icon::MagnifyingGlassMinus,
                             minus_enabled,
-                            "Zoom out",
-                            "Already at the smallest zoom",
+                            crate::tl!("Zoom out"),
+                            crate::tl!("Already at the smallest zoom"),
                         )
                         .clicked()
                             && minus_enabled
@@ -1743,8 +1743,8 @@ pub fn show_canvas_and_layers(editor: &mut Editor, ui: &mut Ui) {
                             ui,
                             coursecraft_render::Icon::MagnifyingGlassPlus,
                             plus_enabled,
-                            "Zoom in",
-                            "Already at the largest zoom",
+                            crate::tl!("Zoom in"),
+                            crate::tl!("Already at the largest zoom"),
                         )
                         .clicked()
                             && plus_enabled
@@ -1789,7 +1789,7 @@ fn zoom_value_button(ui: &mut Ui, label: &str) -> egui::Response {
         );
         ui.painter().galley(caret_pos, caret, color);
     }
-    resp.on_hover_text("Zoom level")
+    resp.on_hover_text(crate::tl!("Zoom level"))
         .on_hover_cursor(CursorIcon::PointingHand)
 }
 

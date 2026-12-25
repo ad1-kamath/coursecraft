@@ -462,8 +462,9 @@ fn show_prompt_overlap_warning(ui: &mut Ui, names: &[String]) {
             ui.vertical(|ui| {
                 ui.add(
                     egui::Label::new(
-                        RichText::new(format!(
-                            "The question prompt overlaps \"{name}\". Move it or remove it."
+                        RichText::new(crate::i18n::translate_with(
+                            "The question prompt overlaps \"{name}\". Move it or remove it.",
+                            &[("name", name)],
                         ))
                         .color(p.warning)
                         .size(coursecraft_render::SIZE_BODY),
@@ -1258,8 +1259,8 @@ fn show_choice_rows(
                     ui,
                     Icon::ArrowUp,
                     idx > 0,
-                    "Move up",
-                    "Already first",
+                    crate::tl!("Move up"),
+                    crate::tl!("Already first"),
                 )
                 .clicked()
                 {
@@ -1269,8 +1270,8 @@ fn show_choice_rows(
                     ui,
                     Icon::ArrowDown,
                     idx + 1 < choices_count,
-                    "Move down",
-                    "Already last",
+                    crate::tl!("Move down"),
+                    crate::tl!("Already last"),
                 )
                 .clicked()
                 {
@@ -1287,7 +1288,7 @@ fn show_choice_rows(
                     ui,
                     Icon::Trash,
                     can_remove,
-                    "Remove choice",
+                    crate::tl!("Remove choice"),
                     remove_reason,
                 )
                 .clicked()
@@ -1582,8 +1583,8 @@ pub(crate) fn show_fill_in(
                 ui,
                 Icon::Trash,
                 n > 1,
-                "Remove answer",
-                "At least one answer is required",
+                crate::tl!("Remove answer"),
+                crate::tl!("At least one answer is required"),
             )
             .clicked()
             {
@@ -2019,37 +2020,42 @@ pub(crate) fn show_sequence(
         };
         let stack = ui.available_width() - 22.0 - 130.0 < MIN_INLINE_TEXT_WIDTH;
         let mut text_indent = 0.0_f32;
-        let draw_buttons = |ui: &mut Ui,
-                            reorder: &mut Option<(String, usize)>,
-                            remove: &mut Option<usize>| {
-            if icon_button_enabled_reason(ui, Icon::ArrowUp, idx > 0, "Move up", "Already first")
+        let draw_buttons =
+            |ui: &mut Ui, reorder: &mut Option<(String, usize)>, remove: &mut Option<usize>| {
+                if icon_button_enabled_reason(
+                    ui,
+                    Icon::ArrowUp,
+                    idx > 0,
+                    crate::tl!("Move up"),
+                    crate::tl!("Already first"),
+                )
                 .clicked()
-            {
-                *reorder = Some((cid.clone(), idx - 1));
-            }
-            if icon_button_enabled_reason(
-                ui,
-                Icon::ArrowDown,
-                idx + 1 < n,
-                "Move down",
-                "Already last",
-            )
-            .clicked()
-            {
-                *reorder = Some((cid.clone(), idx + 1));
-            }
-            if icon_button_danger_reason(
-                ui,
-                Icon::Trash,
-                n > 2,
-                "Remove choice",
-                "At least two choices are required",
-            )
-            .clicked()
-            {
-                *remove = Some(idx);
-            }
-        };
+                {
+                    *reorder = Some((cid.clone(), idx - 1));
+                }
+                if icon_button_enabled_reason(
+                    ui,
+                    Icon::ArrowDown,
+                    idx + 1 < n,
+                    crate::tl!("Move down"),
+                    crate::tl!("Already last"),
+                )
+                .clicked()
+                {
+                    *reorder = Some((cid.clone(), idx + 1));
+                }
+                if icon_button_danger_reason(
+                    ui,
+                    Icon::Trash,
+                    n > 2,
+                    crate::tl!("Remove choice"),
+                    crate::tl!("At least two choices are required"),
+                )
+                .clicked()
+                {
+                    *remove = Some(idx);
+                }
+            };
         ui.horizontal(|ui| {
             let row_start_x = ui.cursor().min.x;
             if stack {
@@ -2212,8 +2218,8 @@ pub(crate) fn show_pairs(
                     ui,
                     Icon::ArrowUp,
                     idx > 0,
-                    "Move up",
-                    "Already first",
+                    crate::tl!("Move up"),
+                    crate::tl!("Already first"),
                 )
                 .clicked()
                 {
@@ -2223,8 +2229,8 @@ pub(crate) fn show_pairs(
                     ui,
                     Icon::ArrowDown,
                     idx + 1 < n,
-                    "Move down",
-                    "Already last",
+                    crate::tl!("Move down"),
+                    crate::tl!("Already last"),
                 )
                 .clicked()
                 {
@@ -2234,8 +2240,8 @@ pub(crate) fn show_pairs(
                     ui,
                     Icon::Trash,
                     n > 2,
-                    "Remove pair",
-                    "At least two pairs are required",
+                    crate::tl!("Remove pair"),
+                    crate::tl!("At least two pairs are required"),
                 )
                 .clicked()
                 {
@@ -2290,8 +2296,14 @@ pub(crate) fn show_pairs(
             if singleline_done(ui, &right_res) && current != saved {
                 *committed = true;
             }
-            if icon_button_enabled_reason(ui, Icon::ArrowUp, idx > 0, "Move up", "Already first")
-                .clicked()
+            if icon_button_enabled_reason(
+                ui,
+                Icon::ArrowUp,
+                idx > 0,
+                crate::tl!("Move up"),
+                crate::tl!("Already first"),
+            )
+            .clicked()
             {
                 reorder = Some((pair_id.clone(), idx - 1));
             }
@@ -2299,8 +2311,8 @@ pub(crate) fn show_pairs(
                 ui,
                 Icon::ArrowDown,
                 idx + 1 < n,
-                "Move down",
-                "Already last",
+                crate::tl!("Move down"),
+                crate::tl!("Already last"),
             )
             .clicked()
             {
@@ -2310,8 +2322,8 @@ pub(crate) fn show_pairs(
                 ui,
                 Icon::Trash,
                 n > 2,
-                "Remove pair",
-                "At least two pairs are required",
+                crate::tl!("Remove pair"),
+                crate::tl!("At least two pairs are required"),
             )
             .clicked()
             {
@@ -2590,7 +2602,11 @@ fn show_hotspot(
                 .selected_text(shape_text)
                 .show_ui(ui, |ui| {
                     if ui
-                        .selectable_value(&mut r.shape.clone(), HotspotShape::Rect, "Rectangle")
+                        .selectable_value(
+                            &mut r.shape.clone(),
+                            HotspotShape::Rect,
+                            crate::tl!("Rectangle"),
+                        )
                         .clicked()
                         && current_shape != HotspotShape::Rect
                     {
@@ -2604,7 +2620,11 @@ fn show_hotspot(
                         ));
                     }
                     if ui
-                        .selectable_value(&mut r.shape.clone(), HotspotShape::Ellipse, "Ellipse")
+                        .selectable_value(
+                            &mut r.shape.clone(),
+                            HotspotShape::Ellipse,
+                            crate::tl!("Ellipse"),
+                        )
                         .clicked()
                         && current_shape != HotspotShape::Ellipse
                     {
@@ -2731,7 +2751,7 @@ fn show_hotspot(
                     ui,
                     Icon::Trash,
                     can_delete,
-                    "Remove region",
+                    crate::tl!("Remove region"),
                     remove_reason,
                 )
                 .clicked()
@@ -2815,7 +2835,7 @@ fn show_hotspot(
                     ui,
                     Icon::Trash,
                     can_delete,
-                    "Remove region",
+                    crate::tl!("Remove region"),
                     remove_reason,
                 )
                 .clicked()
@@ -3307,7 +3327,7 @@ fn layer_picker(
         .selected_text(layer_label(slide, current.as_deref()))
         .show_ui(ui, |ui| {
             let is_none = current.is_none();
-            if ui.selectable_label(is_none, "(None)").clicked() && !is_none {
+            if ui.selectable_label(is_none, crate::tl!("(None)")).clicked() && !is_none {
                 *current = None;
                 *committed = true;
             }
@@ -3332,7 +3352,10 @@ pub(crate) fn points_ui(
     }
     if editor.ui.question.scoring == Scoring::PerAnswer {
         let n = editor.ui.question.to_question().max_points();
-        ui.label(format!("Worth {n} points"));
+        ui.label(crate::i18n::translate_with(
+            "Worth {n} points",
+            &[("n", &crate::i18n::ltr(&n.to_string()))],
+        ));
         return;
     }
     ui.label(crate::tl!("Points"));
@@ -3576,8 +3599,8 @@ fn feedback_rows(
             )
             .selected_text(label)
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut by, false, "By question");
-                ui.selectable_value(&mut by, true, "By choice");
+                ui.selectable_value(&mut by, false, crate::tl!("By question"));
+                ui.selectable_value(&mut by, true, crate::tl!("By choice"));
             });
             if by != q.by_choice {
                 q.by_choice = by;

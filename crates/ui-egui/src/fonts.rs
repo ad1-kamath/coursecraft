@@ -40,20 +40,23 @@ pub fn show_fonts_window(editor: &mut Editor, ctx: &Context) {
     let mut open = true;
     let mut action: Option<Action> = None;
     let has_confirm = editor.ui.pending_remove_font.is_some();
-    Dialog::new("Fonts")
+    Dialog::new(crate::tl!("Fonts"))
+        .id(egui::Id::unique(("coursecraft_dialog", "Fonts")))
         .open(&mut open)
         .close_on_escape(!has_confirm)
         .width(420.0)
         .resizable(true)
         .show(ctx, |ui| {
             ui.label(
-                RichText::new("Inter is always available. Add a .ttf or .otf to use its family in the course.")
-                    .size(coursecraft_render::SIZE_SMALL),
+                RichText::new(crate::tl!(
+                    "Inter is always available. Add a .ttf or .otf to use its family in the course."
+                ))
+                .size(coursecraft_render::SIZE_SMALL),
             );
             ui.add_space(coursecraft_render::SPACE_SM);
             if editor.session.course.fonts.is_empty() {
                 ui.label(
-                    RichText::new("No custom fonts yet.")
+                    RichText::new(crate::tl!("No custom fonts yet."))
                         .color(coursecraft_render::palette(ctx).text_secondary),
                 );
             }
@@ -75,11 +78,13 @@ pub fn show_fonts_window(editor: &mut Editor, ctx: &Context) {
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
-                            .button("Remove")
-                            .on_hover_text(format!(
-                                "Remove {} ({})",
-                                face.family,
-                                style_label(face.style)
+                            .button(crate::tl!("Remove"))
+                            .on_hover_text(crate::i18n::translate_with(
+                                "Remove {family} ({style})",
+                                &[
+                                    ("family", &face.family),
+                                    ("style", crate::tl!(style_label(face.style))),
+                                ],
                             ))
                             .clicked()
                         {
@@ -108,8 +113,10 @@ pub fn show_fonts_window(editor: &mut Editor, ctx: &Context) {
                 }
             }
             ui.separator();
-            if ui.button("Add font…").clicked() {
-                editor.pending_requests.push(crate::EditorRequest::PickFonts);
+            if ui.button(crate::tl!("Add font…")).clicked() {
+                editor
+                    .pending_requests
+                    .push(crate::EditorRequest::PickFonts);
             }
         });
 
@@ -129,22 +136,24 @@ pub fn show_fonts_window(editor: &mut Editor, ctx: &Context) {
 
     if let Some((family, style)) = editor.ui.pending_remove_font.clone() {
         let mut confirm_open = true;
-        Dialog::new("Remove font?")
+        Dialog::new(crate::tl!("Remove font?"))
+            .id(egui::Id::unique(("coursecraft_dialog", "Remove font?")))
             .open(&mut confirm_open)
             .show(ctx, |ui| {
-                ui.label(format!(
-                    "\"{family}\" is used by text in this course. Removing it leaves that text in Inter. Remove it anyway?"
+                ui.label(crate::i18n::translate_with(
+                    "\"{family}\" is used by text in this course. Removing it leaves that text in Inter. Remove it anyway?",
+                    &[("family", &family)],
                 ));
                 ui.add_space(coursecraft_render::SPACE_SM);
                 ui.horizontal(|ui| {
-                    if ui.button("Remove").clicked() {
+                    if ui.button(crate::tl!("Remove")).clicked() {
                         editor.ui.pending_remove_font = None;
                         let _ = editor.run(
                             "course.remove_font",
                             serde_json::json!({ "family": family, "style": style }),
                         );
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(crate::tl!("Cancel")).clicked() {
                         editor.ui.pending_remove_font = None;
                     }
                 });

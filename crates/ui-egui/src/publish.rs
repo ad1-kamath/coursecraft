@@ -1002,7 +1002,7 @@ fn player_summary_label(course: &Course) -> String {
     };
     let mode = match course.theme.player.mode {
         ChromeMode::Dark => tl!("Dark"),
-        ChromeMode::Light => tl!("Light"),
+        ChromeMode::Light => crate::tc!("theme", "Light"),
     };
     format!("{layout} · {mode}")
 }
@@ -1202,12 +1202,13 @@ fn show_preflight_checks(
     if validation_errors > 0 {
         ui.add_space(SPACE_SM);
         ui.label(
-            RichText::new(format!(
-                "This course has {validation_errors} problem(s) to fix before publishing."
+            RichText::new(crate::i18n::translate_with(
+                "This course has {count} problem(s) to fix before publishing.",
+                &[("count", &crate::i18n::format_integer(validation_errors))],
             ))
             .color(p.danger),
         );
-        if ui.button("Show problems").clicked() {
+        if ui.button(tl!("Show problems")).clicked() {
             editor.ui.show_validation_window = true;
         }
     } else if warnings > 0 {
@@ -1251,9 +1252,12 @@ fn show_preflight_checks(
         ui.add_space(SPACE_SM);
         for src in missing_media {
             ui.label(
-                RichText::new(format!("Missing media: {src}"))
-                    .color(p.danger)
-                    .size(SIZE_BODY),
+                RichText::new(crate::i18n::translate_with(
+                    "Missing media: {src}",
+                    &[("src", &crate::i18n::ltr(src))],
+                ))
+                .color(p.danger)
+                .size(SIZE_BODY),
             );
         }
     }
@@ -1267,7 +1271,7 @@ fn show_preflight_checks(
                 ))
                 .color(p.text_secondary),
             );
-            if ui.button("Show findings").clicked() {
+            if ui.button(tl!("Show findings")).clicked() {
                 editor.ui.show_validation_window = true;
             }
         });
@@ -1421,7 +1425,7 @@ fn show_idle_footer(
                 }
             }
         }
-        if ui.button("Cancel").clicked() {
+        if ui.button(tl!("Cancel")).clicked() {
             *close_after = true;
         }
     });
@@ -1547,7 +1551,7 @@ fn show_lms_standards(editor: &mut Editor, ui: &mut egui::Ui, busy: bool) {
         let selected = editor.ui.publish.standard == standard;
         if ui
             .add_enabled(!busy, egui::RadioButton::new(selected, standard.label()))
-            .on_disabled_hover_text("Wait for publishing to finish")
+            .on_disabled_hover_text(tl!("Wait for publishing to finish"))
             .clicked()
             && editor.ui.publish.standard != standard
         {
@@ -1570,7 +1574,7 @@ fn show_lms_standards(editor: &mut Editor, ui: &mut egui::Ui, busy: bool) {
         ui.add_enabled_ui(!busy, |ui| {
             ui.horizontal(|ui| {
                 ui.label(
-                    small("Report status as")
+                    small(tl!("Report status as"))
                         .size(SIZE_BODY)
                         .color(p.text_secondary),
                 )
@@ -1588,14 +1592,14 @@ fn show_lms_standards(editor: &mut Editor, ui: &mut egui::Ui, busy: bool) {
                 })
                 .response
                 .on_hover_text(LMS_STATUS_TOOLTIP)
-                .on_disabled_hover_text("Wait for publishing to finish");
+                .on_disabled_hover_text(tl!("Wait for publishing to finish"));
             });
             if let Some(hint) = lms_status_hint(selected) {
                 ui.label(small(&hint).color(p.text_secondary));
             }
         })
         .response
-        .on_disabled_hover_text("Wait for publishing to finish");
+        .on_disabled_hover_text(tl!("Wait for publishing to finish"));
         if selected != current {
             editor.run(
                 "course.set_publish_settings",
@@ -1895,10 +1899,13 @@ fn show_success_details(editor: &mut Editor, ui: &mut egui::Ui) {
     };
 
     ui.label(
-        RichText::new(format!("Published to {file_name}"))
-            .size(SIZE_BODY)
-            .strong()
-            .color(p.text),
+        RichText::new(crate::i18n::translate_with(
+            "Published to {file_name}",
+            &[("file_name", &crate::i18n::ltr(file_name))],
+        ))
+        .size(SIZE_BODY)
+        .strong()
+        .color(p.text),
     );
     ui.add_space(SPACE_SM);
     let megabytes = bytes as f64 / (1024.0 * 1024.0);
@@ -1966,7 +1973,7 @@ fn show_success_details(editor: &mut Editor, ui: &mut egui::Ui) {
 
     if !editor.ui.publish.pending_save_fonts.is_empty() {
         ui.add_space(SPACE_SM);
-        if ui.button("Save embedded fonts to project").clicked() {
+        if ui.button(tl!("Save embedded fonts to project")).clicked() {
             let to_save = std::mem::take(&mut editor.ui.publish.pending_save_fonts);
             for (face, bytes) in to_save {
                 if !editor
@@ -2014,7 +2021,7 @@ fn show_success_buttons(
             {
                 requests.push(EditorRequest::OpenPublishedInBrowser);
             }
-            if ui.button("Show in folder").clicked() {
+            if ui.button(tl!("Show in folder")).clicked() {
                 requests.push(EditorRequest::ShowPublished);
             }
         }

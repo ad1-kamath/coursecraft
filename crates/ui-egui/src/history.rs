@@ -31,7 +31,8 @@ pub fn show_history_window(editor: &mut Editor, ctx: &Context) {
     let mut open = true;
     let mut action: Option<HistoryAction> = None;
 
-    Dialog::new("History")
+    Dialog::new(crate::tl!("History"))
+        .id(egui::Id::unique(("coursecraft_dialog", "History")))
         .open(&mut open)
         .width(300.0)
         .resizable(true)
@@ -40,9 +41,12 @@ pub fn show_history_window(editor: &mut Editor, ctx: &Context) {
 
             if editor.session.history_truncated() {
                 ui.label(
-                    RichText::new(format!(
-                        "Older steps were removed (CourseCraft keeps the last {}).",
-                        coursecraft_engine::MAX_HISTORY
+                    RichText::new(crate::i18n::translate_with(
+                        "Older steps were removed (CourseCraft keeps the last {max}).",
+                        &[(
+                            "max",
+                            &crate::i18n::format_integer(coursecraft_engine::MAX_HISTORY),
+                        )],
                     ))
                     .size(coursecraft_render::SIZE_SMALL)
                     .color(p.text_secondary),
@@ -68,7 +72,11 @@ pub fn show_history_window(editor: &mut Editor, ctx: &Context) {
                 .inner_margin(egui::Margin::symmetric(6, 3))
                 .show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
-                    ui.label(RichText::new("Now").strong().color(p.accent_text));
+                    ui.label(
+                        RichText::new(crate::tl!("Now"))
+                            .strong()
+                            .color(p.accent_text),
+                    );
                 });
 
             for (idx, name) in undo_names.iter().enumerate() {
@@ -84,10 +92,13 @@ pub fn show_history_window(editor: &mut Editor, ctx: &Context) {
             }
 
             if undo_names.is_empty() {
-                ui.label(RichText::new("Opened").color(p.text_secondary));
+                ui.label(RichText::new(crate::tl!("Opened")).color(p.text_secondary));
             } else if ui
                 .push_id("opened", |ui| {
-                    ui.selectable_label(false, RichText::new("Opened").color(p.text_secondary))
+                    ui.selectable_label(
+                        false,
+                        RichText::new(crate::tl!("Opened")).color(p.text_secondary),
+                    )
                 })
                 .inner
                 .clicked()

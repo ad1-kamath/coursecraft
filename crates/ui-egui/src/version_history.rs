@@ -73,7 +73,8 @@ pub fn show_version_history_window(
     let mut open = true;
     let mut close = false;
     let has_confirm = editor.ui.versions.confirm_delete.is_some();
-    Dialog::new("Version history")
+    Dialog::new(crate::tl!("Version history"))
+        .id(egui::Id::unique(("coursecraft_dialog", "Version history")))
         .open(&mut open)
         .close_on_escape(!has_confirm)
         .resizable(true)
@@ -81,20 +82,21 @@ pub fn show_version_history_window(
         .show_with_footer(ctx, |dialog| {
             dialog.body(|ui| {
                 if editor.ui.versions.folder_project {
-                    ui.label(
-                        "This project is a folder, so git is its history. CourseCraft keeps no \
-                         versions of it. Use git to see or restore earlier states.",
-                    );
+                    ui.label(crate::tl!(
+                        "This project is a folder, so git is its history. CourseCraft keeps no versions of it. Use git to see or restore earlier states."
+                    ));
                     return;
                 }
                 let rows = editor.ui.versions.rows.clone();
                 if rows.is_empty() {
-                    ui.label("No earlier versions yet. A version is kept each time you save over an existing file.");
+                    ui.label(crate::tl!(
+                        "No earlier versions yet. A version is kept each time you save over an existing file."
+                    ));
                     return;
                 }
-                ui.label(design::caption(
-                    "Each save keeps the file it replaced. Open as copy never changes your project.",
-                ));
+                ui.label(design::caption(crate::tl!(
+                    "Each save keeps the file it replaced. Open as copy never changes your project."
+                )));
                 ui.add_space(design::SPACE_MD);
                 Grid::new("version_history_rows")
                     .num_columns(4)
@@ -118,10 +120,10 @@ pub fn show_version_history_window(
                             ui.horizontal(|ui| {
                                 if row.slides.is_some()
                                     && ui
-                                        .add(Button::new("Open as copy"))
-                                        .on_hover_text(format!(
-                                            "Open the version from {} as a new copy",
-                                            row.when
+                                        .add(Button::new(crate::tl!("Open as copy")))
+                                        .on_hover_text(crate::i18n::translate_with(
+                                            "Open the version from {when} as a new copy",
+                                            &[("when", &crate::i18n::ltr(&row.when))],
                                         ))
                                         .clicked()
                                 {
@@ -129,7 +131,10 @@ pub fn show_version_history_window(
                                         .push(EditorRequest::OpenVersionCopy { id: row.id.clone() });
                                 }
                                 if crate::destructive_action_button(ui, crate::tl!("Delete"))
-                                    .on_hover_text(format!("Delete the version from {}", row.when))
+                                    .on_hover_text(crate::i18n::translate_with(
+                                        "Delete the version from {when}",
+                                        &[("when", &crate::i18n::ltr(&row.when))],
+                                    ))
                                     .clicked()
                                 {
                                     editor.ui.versions.confirm_delete = Some(row.clone());

@@ -671,7 +671,7 @@ pub fn start_content(
             ui,
             tile_size,
             Icon::FolderOpen,
-            tl!("Open…"),
+            crate::tc!("verb", "Open…"),
             tl!("Open an existing course file"),
             editor.file_ops_available,
             open_tooltip,

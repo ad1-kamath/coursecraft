@@ -46,6 +46,10 @@ The code is `crates/ui-egui/src/i18n.rs`:
   else → English. `normalize` keeps unknown codes, so a setting made by a build with more
   languages survives one with fewer.
 - `tl!("…")`: `I18N.t(current(), "…")`, exported from the crate for the app's own strings.
+- `tc!("context", "…")`: `I18N.tc(current(), "context", "…")`, exported for words with two meanings.
+- `tid(id, label)`: `I18N.tid(current(), id, label)`, for engine command labels (`@id` row, then English label).
+- `trn_count` / `trn_decimal`: pluralised counts with region-formatted `{n}`.
+- `translate_with(template, args)`: looks up `template` and fills `{name}` placeholders.
 
 ```rust
 ui.label(tl!("Language"));
@@ -101,9 +105,18 @@ Dialog windows keep an id made from the English title, so they keep their place 
 ## Testing
 
 - **Pseudo locale:** `Lang::PSEUDO` marks every looked-up string as `⟦…⟧`; debug builds accept
-  the setting `"pseudo"`. `crates/ui-egui/src/i18n_tests.rs` draws a surface in it and fails on
-  unmarked text. Today it covers the Preferences window; each surface moved onto `tl!` joins the
-  test, until it draws every ribbon tab, contextual tab, panel and dialog.
+  the setting `"pseudo"`. `crates/ui-egui/src/i18n_tests.rs` draws the Preferences window,
+  tracking UI, start screen, file page sections, and core dialogs in it, and checks every ribbon
+  tab, contextual tab, and panel label.
+- **Plain-literal checker:** `m111_s2_no_plain_ui_literals` in `crates/ui-egui/src/i18n_tests.rs`
+  scans `crates/ui-egui/src` and `apps/coursecraft/src` (non-test code) for plain string literals
+  passed to egui widgets, dialogs, status messages, and file dialog filters without a lookup, with
+  an explicit allow-list where each entry states its reason.
+- **Source-text extraction:** `python3 scripts/extract-i18n.py` writes every extracted lookup,
+  disambiguation context, command id label, plural, and template with one source location to
+  `target/m111/source-texts.tsv`.
+- **Sentences built from pieces:** `target/m111/pieces.md` lists remaining fragment-built
+  sentences (trigger summaries, `(s)` templates, joined lists) queued for step 3.
 - **`I18N.looked_up()`** lists the English source texts the app used; with `CRAFT_I18N_DIR` set,
   the build prints which have no translation and which translations are no longer used. The report
   never fails the build.
@@ -113,8 +126,8 @@ Dialog windows keep an id made from the English title, so they keep their place 
 
 ## Getting translations
 
-1. The English source texts come from the code (the `looked_up()` report); there is no English
-   catalog file.
+1. The English source texts come from the code (`python3 scripts/extract-i18n.py` and the
+   `looked_up()` report); there is no English catalog file.
 2. Open a PR in the craft-i18n data repository adding `locales/<locale>/coursecraft.tsv` for each
    language (partial catalogs are welcome), following its `docs/catalog-format.md`. Strings
    already in `common.tsv` (Save, Cancel, Undo…) need no app row.

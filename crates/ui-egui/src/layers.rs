@@ -1958,7 +1958,7 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
             } else {
                 ui.checkbox(
                     &mut state.hide_base_objects,
-                    "Hide objects on the base layer",
+                    crate::tl!("Hide objects on the base layer"),
                 )
             };
             state.hide_base_rect = Some(hide_base.rect);
@@ -2049,19 +2049,31 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                     .selected_text(selected_text)
                     .show_ui(ui, |ui| {
                         if ui
-                            .selectable_value(&mut state.allow_seek, SeekMode::Auto, "Automatic")
+                            .selectable_value(
+                                &mut state.allow_seek,
+                                SeekMode::Auto,
+                                crate::tl!("Automatic"),
+                            )
                             .clicked()
                         {
                             picked = true;
                         }
                         if ui
-                            .selectable_value(&mut state.allow_seek, SeekMode::Yes, "Yes")
+                            .selectable_value(
+                                &mut state.allow_seek,
+                                SeekMode::Yes,
+                                crate::tl!("Yes"),
+                            )
                             .clicked()
                         {
                             picked = true;
                         }
                         if ui
-                            .selectable_value(&mut state.allow_seek, SeekMode::No, "No")
+                            .selectable_value(
+                                &mut state.allow_seek,
+                                SeekMode::No,
+                                crate::tl!("No"),
+                            )
                             .clicked()
                         {
                             picked = true;
@@ -2095,13 +2107,21 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                     .selected_text(selected_text)
                     .show_ui(ui, |ui| {
                         if ui
-                            .selectable_value(&mut state.revisit, RevisitMode::Auto, "Automatic")
+                            .selectable_value(
+                                &mut state.revisit,
+                                RevisitMode::Auto,
+                                crate::tl!("Automatic"),
+                            )
                             .clicked()
                         {
                             picked = true;
                         }
                         if ui
-                            .selectable_value(&mut state.revisit, RevisitMode::Reset, "Start over")
+                            .selectable_value(
+                                &mut state.revisit,
+                                RevisitMode::Reset,
+                                crate::tl!("Start over"),
+                            )
                             .clicked()
                         {
                             picked = true;
@@ -2110,7 +2130,7 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                             .selectable_value(
                                 &mut state.revisit,
                                 RevisitMode::Resume,
-                                "Resume where it left off",
+                                crate::tl!("Resume where it left off"),
                             )
                             .clicked()
                         {

@@ -1554,7 +1554,7 @@ pub(crate) fn show_player_chrome_rows(
                 ),
                 (
                     ChromeMode::Light,
-                    crate::tl!("Light"),
+                    crate::tc!("theme", "Light"),
                     LIGHT_BAR_COLOR.to_owned(),
                     LIGHT_BAR_TEXT_COLOR.to_owned(),
                 ),

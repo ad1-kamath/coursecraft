@@ -482,7 +482,7 @@ pub fn show_translate_window(
     let mut save = false;
     let mut open_settings = false;
 
-    Dialog::new("Translate with AI")
+    Dialog::new(crate::tl!("Translate with AI"))
         .id(Id::unique(("translate_with_ai_dialog", 0_u64)))
         .default_size(vec2(760.0, 560.0))
         .pinned_top()
@@ -493,35 +493,39 @@ pub fn show_translate_window(
             dialog.body_unscrolled(|ui| {
                 ui.set_max_width(760.0);
                 if !ready {
-                    if crate::ai_settings::show_ai_not_ready(ui, "translate this course") {
+                    if crate::ai_settings::show_ai_not_ready(
+                        ui,
+                        crate::tl!(
+                            "AI isn't set up yet. CourseCraft can translate this course once an AI is set up in AI settings."
+                        ),
+                    ) {
                         open_settings = true;
                     }
                     ui.add_space(8.0);
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(crate::tl!("Cancel")).clicked() {
                         close_clicked = true;
                     }
                     return;
                 }
 
                 ui.label(
-                    RichText::new(
-                        "CourseCraft fills the exported XLIFF for you. Nothing changes until \
-                             Apply, and Apply is the normal translation import.",
-                    )
+                    RichText::new(crate::tl!(
+                        "CourseCraft fills the exported XLIFF for you. Nothing changes until Apply, and Apply is the normal translation import."
+                    ))
                     .size(SIZE_SMALL)
                     .color(p.text_secondary),
                 );
                 ui.add_space(6.0);
 
                 ui.horizontal(|ui| {
-                    ui.label("Translate to");
+                    ui.label(crate::tl!("Translate to"));
                     ui.add(
                         TextEdit::singleline(&mut editor.ui.translate.target_language)
                             .desired_width(80.0)
                             .hint_text("fr"),
                     );
                     crate::widgets::styled_combo(ui, "translate_common_language", 220.0)
-                        .selected_text("Common languages")
+                        .selected_text(crate::tl!("Common languages"))
                         .show_ui(ui, |ui| {
                             for (name, tag) in COMMON_LANGUAGES {
                                 if ui
@@ -540,7 +544,8 @@ pub fn show_translate_window(
                 let valid = is_language_tag_valid(&target);
                 if !valid && !target.is_empty() {
                     ui.label(
-                        RichText::new("Use a tag such as fr, en-GB or pt-BR.").color(p.danger),
+                        RichText::new(crate::tl!("Use a tag such as fr, en-GB or pt-BR."))
+                            .color(p.danger),
                     );
                 }
                 ui.label(
@@ -552,10 +557,9 @@ pub fn show_translate_window(
                 );
                 if language_may_lack_glyphs(&target) {
                     ui.label(
-                        RichText::new(
-                            "This language uses a script the bundled font may not draw. \
-                                 The translation will still be saved.",
-                        )
+                        RichText::new(crate::tl!(
+                            "This language uses a script the bundled font may not draw. The translation will still be saved."
+                        ))
                         .size(SIZE_SMALL)
                         .color(p.warning),
                     );
@@ -563,7 +567,7 @@ pub fn show_translate_window(
                 ui.add_space(4.0);
 
                 if units_count == 0 {
-                    ui.label("This course has no text to translate.");
+                    ui.label(crate::tl!("This course has no text to translate."));
                 } else {
                     ui.label(
                         RichText::new(consent_line(editor, units_count))
@@ -578,7 +582,10 @@ pub fn show_translate_window(
                 }
                 if editor.ui.translate.changed {
                     ui.add_space(4.0);
-                    ui.label(RichText::new("The course changed. Translate again.").color(p.danger));
+                    ui.label(
+                        RichText::new(crate::tl!("The course changed. Translate again."))
+                            .color(p.danger),
+                    );
                 }
 
                 if editor.ui.translate.running {
@@ -591,11 +598,17 @@ pub fn show_translate_window(
                             .pending
                             .as_ref()
                             .map_or(1, |pending| pending.batch.saturating_add(1));
-                        ui.label(format!(
-                            "Batch {number} of {}",
-                            editor.ui.translate.total_batches
+                        ui.label(crate::i18n::translate_with(
+                            "Batch {number} of {total}",
+                            &[
+                                ("number", &crate::i18n::format_integer(number)),
+                                (
+                                    "total",
+                                    &crate::i18n::format_integer(editor.ui.translate.total_batches),
+                                ),
+                            ],
                         ));
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(crate::tl!("Cancel")).clicked() {
                             cancel = true;
                         }
                     });
@@ -604,12 +617,12 @@ pub fn show_translate_window(
                     ui.horizontal(|ui| {
                         let can_translate = valid && units_count > 0;
                         let translate_reason = if units_count == 0 {
-                            "This course has no text to translate"
+                            crate::tl!("This course has no text to translate")
                         } else {
-                            "Enter a valid BCP-47 language tag (for example, fr or pt-BR)"
+                            crate::tl!("Enter a valid BCP-47 language tag (for example, fr or pt-BR)")
                         };
                         if ui
-                            .add_enabled(can_translate, Button::new("Translate"))
+                            .add_enabled(can_translate, Button::new(crate::tl!("Translate")))
                             .on_disabled_hover_text(translate_reason)
                             .clicked()
                         {
@@ -623,27 +636,31 @@ pub fn show_translate_window(
                     ui.separator();
                     ui.horizontal(|ui| {
                         ui.label(
-                            RichText::new(format!(
-                                "{translated} translated, {attention} need attention."
+                            RichText::new(crate::i18n::translate_with(
+                                "{translated} translated, {attention} need attention.",
+                                &[
+                                    ("translated", &crate::i18n::format_integer(translated)),
+                                    ("attention", &crate::i18n::format_integer(attention)),
+                                ],
                             ))
                             .strong(),
                         );
                         ui.checkbox(
                             &mut editor.ui.translate.only_attention,
-                            "Show only those needing attention",
+                            crate::tl!("Show only those needing attention"),
                         );
                     });
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
                         ui.add_sized(
                             [190.0, CONTROL_COMPACT],
-                            Label::new(RichText::new("Location").strong()).truncate(),
+                            Label::new(RichText::new(crate::tl!("Location")).strong()).truncate(),
                         );
                         ui.add_sized(
                             [220.0, CONTROL_COMPACT],
-                            Label::new(RichText::new("Source").strong()).truncate(),
+                            Label::new(RichText::new(crate::tl!("Source")).strong()).truncate(),
                         );
-                        ui.label(RichText::new("Target").strong());
+                        ui.label(RichText::new(crate::tl!("Target")).strong());
                     });
 
                     let avail_table_height = coursecraft_course::safe_clamp(
@@ -695,7 +712,7 @@ pub fn show_translate_window(
                                                 [width, CONTROL_COMPACT],
                                                 TextEdit::singleline(&mut row.target)
                                                     .id_salt(("translate_target", row_index))
-                                                    .hint_text("Translation"),
+                                                    .hint_text(crate::tl!("Translation")),
                                             );
                                         });
                                         if let Some(problem) = &row.problem {
@@ -724,33 +741,41 @@ pub fn show_translate_window(
                                 && !editor.ui.translate.changed
                                 && valid_count > 0;
                             let apply_reason = if !valid {
-                                "Enter a valid BCP-47 language tag (for example, fr or pt-BR)"
+                                crate::tl!(
+                                    "Enter a valid BCP-47 language tag (for example, fr or pt-BR)"
+                                )
                             } else if editor.ui.translate.changed {
-                                "The course changed; translate again first"
+                                crate::tl!("The course changed; translate again first")
                             } else if editor.ui.translate.running {
-                                "Wait for translation to finish"
+                                crate::tl!("Wait for translation to finish")
                             } else {
-                                "Enter at least one translation first"
+                                crate::tl!("Enter at least one translation first")
                             };
                             if ui
-                                .add_enabled(can_apply, Button::new(format!("Apply {valid_count}")))
+                                .add_enabled(
+                                    can_apply,
+                                    Button::new(crate::i18n::translate_with(
+                                        "Apply {count}",
+                                        &[("count", &crate::i18n::format_integer(valid_count))],
+                                    )),
+                                )
                                 .on_disabled_hover_text(apply_reason)
                                 .clicked()
                             {
                                 apply = true;
                             }
                             if editor.file_ops_available {
-                                if ui.button("Save as XLIFF…").clicked() {
+                                if ui.button(crate::tl!("Save as XLIFF…")).clicked() {
                                     save = true;
                                 }
                             } else {
-                                ui.add_enabled(false, Button::new("Save as XLIFF…"))
-                                    .on_disabled_hover_text(
-                                        "Saving files is desktop-only in this version",
-                                    );
+                                ui.add_enabled(false, Button::new(crate::tl!("Save as XLIFF…")))
+                                    .on_disabled_hover_text(crate::tl!(
+                                        "Saving files is desktop-only in this version"
+                                    ));
                             }
                         }
-                        if ui.button("Close").clicked() {
+                        if ui.button(crate::tl!("Close")).clicked() {
                             close_clicked = true;
                         }
                     });

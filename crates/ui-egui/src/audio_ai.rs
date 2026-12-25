@@ -181,7 +181,7 @@ impl Editor {
     /// Open the narration window with an empty field.
     pub fn open_speech_dialog(&mut self) {
         if self.ui.master_view {
-            self.set_status("Not available in slide masters");
+            self.set_status(crate::tl!("Not available in slide masters"));
             return;
         }
         self.ui.speech = SpeechState {
@@ -194,7 +194,7 @@ impl Editor {
     /// Open the narration window filled with a slide's notes.
     pub fn open_narration_from_notes(&mut self, slide_id: &str) {
         if self.ui.master_view {
-            self.set_status("Not available in slide masters");
+            self.set_status(crate::tl!("Not available in slide masters"));
             return;
         }
         let Some(slide) = self.session.course.slide(slide_id) else {
@@ -463,7 +463,7 @@ pub fn show_captions_window(
 
     let replace = editor.ui.captions.had_captions;
 
-    Dialog::new("Generate captions")
+    Dialog::new(crate::tl!("Generate captions"))
         .id(Id::unique(("generate_captions_dialog", 0_u64)))
         .width(560.0)
         .open(&mut open)
@@ -474,10 +474,9 @@ pub fn show_captions_window(
             dialog.body(|ui| {
                 ui.set_max_width(560.0);
                 ui.label(
-                    RichText::new(
-                        "CourseCraft sends the file as it is and turns the answer into \
-                             WebVTT captions. Nothing changes until you use them.",
-                    )
+                    RichText::new(crate::tl!(
+                        "CourseCraft sends the file as it is and turns the answer into WebVTT captions. Nothing changes until you use them."
+                    ))
                     .size(SIZE_SMALL)
                     .color(p.text_secondary),
                 );
@@ -488,11 +487,11 @@ pub fn show_captions_window(
                             .color(p.text_secondary),
                     );
                     ui.add_space(8.0);
-                    if crate::primary_button(ui, "Open AI settings").clicked() {
+                    if crate::primary_button(ui, crate::tl!("Open AI settings")).clicked() {
                         open_settings = true;
                     }
                     ui.add_space(8.0);
-                    if ui.button("Close").clicked() {
+                    if ui.button(crate::tl!("Close")).clicked() {
                         close_clicked = true;
                     }
                     return;
@@ -507,11 +506,11 @@ pub fn show_captions_window(
                 if !ready {
                     ui.label(RichText::new(problem.unwrap_or_default()).color(p.danger));
                     ui.add_space(8.0);
-                    if crate::primary_button(ui, "Open AI settings").clicked() {
+                    if crate::primary_button(ui, crate::tl!("Open AI settings")).clicked() {
                         open_settings = true;
                     }
                     ui.add_space(8.0);
-                    if ui.button("Close").clicked() {
+                    if ui.button(crate::tl!("Close")).clicked() {
                         close_clicked = true;
                     }
                     return;
@@ -521,16 +520,22 @@ pub fn show_captions_window(
                     AudioPhase::Running => {
                         ui.horizontal(|ui| {
                             crate::widgets::spinner(ui);
-                            ui.label("Transcribing…");
-                            if ui.button("Cancel").clicked() {
+                            ui.label(crate::tl!("Transcribing…"));
+                            if ui.button(crate::tl!("Cancel")).clicked() {
                                 cancel = true;
                             }
                         });
                     }
                     AudioPhase::Ready => {
                         let count = editor.ui.captions.cue_count;
-                        let plural = if count == 1 { "cue" } else { "cues" };
-                        ui.label(RichText::new(format!("Found {count} {plural}.")).strong());
+                        ui.label(
+                            RichText::new(crate::i18n::trn_count(
+                                count,
+                                "Found 1 cue.",
+                                "Found {n} cues.",
+                            ))
+                            .strong(),
+                        );
                         let preview = preview_text(&editor.ui.captions.preview);
                         let mut shown = preview;
                         ui.add(
@@ -542,24 +547,24 @@ pub fn show_captions_window(
                         ui.add_space(6.0);
                         ui.horizontal(|ui| {
                             let label = if replace {
-                                "Replace captions"
+                                crate::tl!("Replace captions")
                             } else {
-                                "Use these captions"
+                                crate::tl!("Use these captions")
                             };
                             if crate::primary_button(ui, label).clicked() {
                                 use_captions = true;
                             }
-                            if ui.button("Close").clicked() {
+                            if ui.button(crate::tl!("Close")).clicked() {
                                 close_clicked = true;
                             }
                         });
                     }
                     AudioPhase::Idle => {
                         ui.horizontal(|ui| {
-                            if ui.add(Button::new("Generate")).clicked() {
+                            if ui.add(Button::new(crate::tl!("Generate"))).clicked() {
                                 generate = true;
                             }
-                            if ui.button("Close").clicked() {
+                            if ui.button(crate::tl!("Close")).clicked() {
                                 close_clicked = true;
                             }
                         });
@@ -625,7 +630,7 @@ fn start_captions(editor: &mut Editor, requests: &mut Vec<EditorRequest>) {
     state.error = None;
     state.vtt = None;
     let Some(bytes) = media_bytes(&editor.media, &state.file_name) else {
-        state.error = Some("The file is missing.".to_string());
+        state.error = Some(crate::tl!("The file is missing.").to_string());
         return;
     };
     let model = config.speech_to_text_model.trim().to_string();
@@ -657,10 +662,13 @@ fn apply_captions(editor: &mut Editor) {
     let Some(saved) = editor.set_generated_captions(&state.slide, &state.object, &file_name, &vtt)
     else {
         editor.ui.captions.error =
-            Some("Couldn't save the captions. Nothing was changed.".to_string());
+            Some(crate::tl!("Couldn't save the captions. Nothing was changed.").to_string());
         return;
     };
-    editor.set_status(format!("Saved captions as “{saved}”."));
+    editor.set_status(crate::i18n::translate_with(
+        "Saved captions as “{saved}”.",
+        &[("saved", &crate::i18n::ltr(&saved))],
+    ));
     editor.ui.captions = CaptionsState::default();
 }
 
@@ -710,7 +718,7 @@ pub fn show_speech_window(
     }
     advance_speech_preview(editor);
 
-    Dialog::new("Narration from text")
+    Dialog::new(crate::tl!("Narration from text"))
         .id(Id::unique(("narration_from_text_dialog", 0_u64)))
         .width(560.0)
         .open(&mut open)
@@ -721,7 +729,7 @@ pub fn show_speech_window(
             dialog.body(|ui| {
                 ui.set_max_width(560.0);
                 ui.horizontal(|ui| {
-                    ui.label("Voice source");
+                    ui.label(crate::tl!("Voice source"));
                     for option in system_voice::offered_sources(cfg!(target_arch = "wasm32")) {
                         let selected = editor.ui.speech_source == option;
                         if ui
@@ -747,15 +755,17 @@ pub fn show_speech_window(
                 if source == SpeechSource::AiProvider {
                     if agent_source {
                         ui.label(
-                            RichText::new("Narration needs an API endpoint or ElevenLabs")
-                                .color(p.text_secondary),
+                            RichText::new(crate::tl!(
+                                "Narration needs an API endpoint or ElevenLabs"
+                            ))
+                            .color(p.text_secondary),
                         );
                         ui.add_space(8.0);
-                        if crate::primary_button(ui, "Open AI settings").clicked() {
+                        if crate::primary_button(ui, crate::tl!("Open AI settings")).clicked() {
                             open_settings = true;
                         }
                         ui.add_space(8.0);
-                        if ui.button("Close").clicked() {
+                        if ui.button(crate::tl!("Close")).clicked() {
                             close_clicked = true;
                         }
                         return;
@@ -765,11 +775,11 @@ pub fn show_speech_window(
                             RichText::new(problem.clone().unwrap_or_default()).color(p.danger),
                         );
                         ui.add_space(8.0);
-                        if crate::primary_button(ui, "Open AI settings").clicked() {
+                        if crate::primary_button(ui, crate::tl!("Open AI settings")).clicked() {
                             open_settings = true;
                         }
                         ui.add_space(8.0);
-                        if ui.button("Close").clicked() {
+                        if ui.button(crate::tl!("Close")).clicked() {
                             close_clicked = true;
                         }
                         return;
@@ -812,7 +822,7 @@ pub fn show_speech_window(
                     TextEdit::multiline(&mut editor.ui.speech.text)
                         .id_salt("narration_text")
                         .desired_rows(6)
-                        .hint_text("Type the words to speak"),
+                        .hint_text(crate::tl!("Type the words to speak")),
                 );
                 let count_color = if characters > limit {
                     p.danger
@@ -820,25 +830,30 @@ pub fn show_speech_window(
                     p.text_secondary
                 };
                 ui.label(
-                    RichText::new(format!("{characters} of {limit} characters"))
-                        .size(SIZE_SMALL)
-                        .color(count_color),
+                    RichText::new(crate::i18n::translate_with(
+                        "{characters} of {limit} characters",
+                        &[
+                            ("characters", &crate::i18n::format_integer(characters)),
+                            ("limit", &crate::i18n::format_integer(limit)),
+                        ],
+                    ))
+                    .size(SIZE_SMALL)
+                    .color(count_color),
                 );
                 if has_variable_reference(&editor.ui.speech.text) {
                     ui.label(
-                        RichText::new(
-                            "%name% references are read aloud literally, because speech is \
-                                 made once.",
-                        )
+                        RichText::new(crate::tl!(
+                            "%name% references are read aloud literally, because speech is made once."
+                        ))
                         .size(SIZE_SMALL)
                         .color(p.warning),
                     );
                 }
                 ui.add_space(6.0);
                 let consent = match source {
-                    SpeechSource::ElevenLabs => Some(format!(
-                        "This sends {characters} characters to ElevenLabs, which uses your \
-                             account's credits."
+                    SpeechSource::ElevenLabs => Some(crate::i18n::translate_with(
+                        "This sends {characters} characters to ElevenLabs, which uses your account's credits.",
+                        &[("characters", &crate::i18n::format_integer(characters))],
                     )),
                     SpeechSource::AiProvider => Some(speech_consent_line(editor, characters)),
                     // Nothing leaves this computer.
@@ -851,10 +866,9 @@ pub fn show_speech_window(
                             .color(p.text_secondary),
                     );
                     ui.label(
-                        RichText::new(
-                            "Tell your learners this voice is AI-generated, if your provider's \
-                                 terms require it.",
-                        )
+                        RichText::new(crate::tl!(
+                            "Tell your learners this voice is AI-generated, if your provider's terms require it."
+                        ))
                         .size(SIZE_SMALL)
                         .color(p.text_tertiary),
                     );
@@ -882,9 +896,9 @@ pub fn show_speech_window(
                 let disabled_reason = if source != SpeechSource::AiProvider {
                     elevenlabs_problem.as_deref().unwrap_or("")
                 } else if editor.ui.speech.text.trim().is_empty() {
-                    "Type the words to speak first"
+                    crate::tl!("Type the words to speak first")
                 } else {
-                    "Shorten the text to fit the character limit"
+                    crate::tl!("Shorten the text to fit the character limit")
                 };
 
                 match editor.ui.speech.phase {
@@ -897,7 +911,7 @@ pub fn show_speech_window(
                             {
                                 stop_preview = true;
                             }
-                            if ui.button("Cancel").clicked() {
+                            if ui.button(crate::tl!("Cancel")).clicked() {
                                 cancel = true;
                             }
                         });
@@ -905,22 +919,25 @@ pub fn show_speech_window(
                     AudioPhase::Ready => {
                         let size = editor.ui.speech.mp3.as_ref().map_or(0, |bytes| bytes.len());
                         ui.label(
-                            RichText::new(format!(
-                                "Audio is ready ({:.1} KB).",
-                                size as f64 / 1024.0
+                            RichText::new(crate::i18n::translate_with(
+                                "Audio is ready ({size} KB).",
+                                &[(
+                                    "size",
+                                    &crate::i18n::ltr(&format!("{:.1}", size as f64 / 1024.0)),
+                                )],
                             ))
                             .strong(),
                         );
                         ui.add_space(6.0);
                         ui.horizontal(|ui| {
                             if editor.ui.speech.playing {
-                                if ui.button("Stop playback").clicked() {
+                                if ui.button(crate::tl!("Stop playback")).clicked() {
                                     stop_playback = true;
                                 }
-                            } else if ui.button("Play").clicked() {
+                            } else if ui.button(crate::tl!("Play")).clicked() {
                                 play = true;
                             }
-                            if crate::primary_button(ui, "Add to slide").clicked() {
+                            if crate::primary_button(ui, crate::tl!("Add to slide")).clicked() {
                                 add_to_slide = true;
                             }
                             if ui
@@ -930,7 +947,7 @@ pub fn show_speech_window(
                             {
                                 generate = true;
                             }
-                            if ui.button("Close").clicked() {
+                            if ui.button(crate::tl!("Close")).clicked() {
                                 close_clicked = true;
                             }
                         });
@@ -938,13 +955,13 @@ pub fn show_speech_window(
                     AudioPhase::Idle => {
                         ui.horizontal(|ui| {
                             if ui
-                                .add_enabled(can_generate, Button::new("Generate"))
+                                .add_enabled(can_generate, Button::new(crate::tl!("Generate")))
                                 .on_disabled_hover_text(disabled_reason)
                                 .clicked()
                             {
                                 generate = true;
                             }
-                            if ui.button("Close").clicked() {
+                            if ui.button(crate::tl!("Close")).clicked() {
                                 close_clicked = true;
                             }
                         });
@@ -1096,14 +1113,18 @@ fn show_elevenlabs_settings(
     let state = &mut editor.ui.elevenlabs;
 
     ui.horizontal(|ui| {
-        ui.label("API key");
+        ui.label(crate::tl!("API key"));
         let response = ui.add(
             TextEdit::singleline(&mut state.config.api_key)
                 .id_salt("elevenlabs_api_key")
                 .password(!state.show_key)
                 .desired_width(260.0),
         );
-        let label = if state.show_key { "Hide" } else { "Show" };
+        let label = if state.show_key {
+            crate::tl!("Hide")
+        } else {
+            crate::tl!("Show")
+        };
         if ui.button(label).clicked() {
             state.show_key = !state.show_key;
         }
@@ -1112,14 +1133,17 @@ fn show_elevenlabs_settings(
         }
     });
     ui.horizontal(|ui| {
-        ui.hyperlink_to("Get a key", "https://elevenlabs.io/app/settings/api-keys");
+        ui.hyperlink_to(
+            crate::tl!("Get a key"),
+            "https://elevenlabs.io/app/settings/api-keys",
+        );
     });
     if let Some(error) = &state.models_error {
         ui.label(RichText::new(error).color(p.warning));
     }
 
     ui.horizontal(|ui| {
-        ui.label("Model");
+        ui.label(crate::tl!("Model"));
         let selected = state.model_label();
         crate::widgets::styled_combo(ui, "elevenlabs_model", 260.0)
             .selected_text(selected)
@@ -1136,11 +1160,11 @@ fn show_elevenlabs_settings(
     let voice_count = state.voices.len();
     if voice_count > 12 {
         ui.horizontal(|ui| {
-            ui.label("Filter");
+            ui.label(crate::tl!("Filter"));
             ui.add(
                 TextEdit::singleline(&mut state.voice_filter)
                     .id_salt("elevenlabs_voice_filter")
-                    .hint_text("Filter voices")
+                    .hint_text(crate::tl!("Filter voices"))
                     .desired_width(220.0),
             );
         });
@@ -1151,7 +1175,7 @@ fn show_elevenlabs_settings(
         .map(|voice| (voice.id.clone(), voice.name.clone(), voice.category.clone()))
         .collect();
     ui.horizontal(|ui| {
-        ui.label("Voice");
+        ui.label(crate::tl!("Voice"));
         let selected = state.voice_label();
         crate::widgets::styled_combo(ui, "elevenlabs_voice", 260.0)
             .selected_text(selected)
@@ -1168,13 +1192,15 @@ fn show_elevenlabs_settings(
                     }
                 }
             });
-        if crate::widgets::icon_button(ui, Icon::ArrowClockwise, "Refresh voices").clicked() {
+        if crate::widgets::icon_button(ui, Icon::ArrowClockwise, crate::tl!("Refresh voices"))
+            .clicked()
+        {
             *refresh_voices = true;
         }
     });
     if state.voices_loaded && state.voices.is_empty() {
         ui.label(
-            RichText::new("No voices came back. Paste a voice ID instead.")
+            RichText::new(crate::tl!("No voices came back. Paste a voice ID instead."))
                 .size(SIZE_SMALL)
                 .color(p.text_secondary),
         );
@@ -1184,11 +1210,11 @@ fn show_elevenlabs_settings(
     }
 
     ui.horizontal(|ui| {
-        ui.label("Or paste a voice ID");
+        ui.label(crate::tl!("Or paste a voice ID"));
         let response = ui.add(
             TextEdit::singleline(&mut state.pasted_id)
                 .id_salt("elevenlabs_pasted_voice")
-                .hint_text("From your ElevenLabs voice library")
+                .hint_text(crate::tl!("From your ElevenLabs voice library"))
                 .desired_width(300.0),
         );
         if response.lost_focus()
@@ -1381,7 +1407,7 @@ fn apply_speech(editor: &mut Editor) {
             editor.mark_media_changed();
         }
     }
-    editor.set_status("Added the narration to the slide.");
+    editor.set_status(crate::tl!("Added the narration to the slide."));
     editor.ui.speech = SpeechState::default();
 }
 

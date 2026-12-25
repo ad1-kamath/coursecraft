@@ -1308,7 +1308,9 @@ impl EditorApp {
                         wasm_bindgen_futures::spawn_local(async move {
                             let file = rfd::AsyncFileDialog::new()
                                 .add_filter(
-                                    "Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)",
+                                    coursecraft_ui_egui::tl!(
+                                        "Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)"
+                                    ),
                                     &["png", "jpg", "jpeg", "webp", "gif", "svg", "emf", "wmf"],
                                 )
                                 .pick_file()
@@ -1329,7 +1331,9 @@ impl EditorApp {
                         wasm_bindgen_futures::spawn_local(async move {
                             let files = rfd::AsyncFileDialog::new()
                                 .add_filter(
-                                    "Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)",
+                                    coursecraft_ui_egui::tl!(
+                                        "Images (*.png, *.jpg, *.jpeg, *.webp, *.gif, *.svg, *.emf, *.wmf)"
+                                    ),
                                     &["png", "jpg", "jpeg", "webp", "gif", "svg", "emf", "wmf"],
                                 )
                                 .pick_files()
@@ -1357,7 +1361,10 @@ impl EditorApp {
                         let ctx = ui.ctx().clone();
                         wasm_bindgen_futures::spawn_local(async move {
                             let files = rfd::AsyncFileDialog::new()
-                                .add_filter("Fonts (*.ttf, *.otf)", &["ttf", "otf"])
+                                .add_filter(
+                                    coursecraft_ui_egui::tl!("Fonts (*.ttf, *.otf)"),
+                                    &["ttf", "otf"],
+                                )
                                 .pick_files()
                                 .await;
                             if let Some(files) = files {
@@ -1376,7 +1383,7 @@ impl EditorApp {
                         wasm_bindgen_futures::spawn_local(async move {
                             let file = rfd::AsyncFileDialog::new()
                                 .add_filter(
-                                    "Audio (*.mp3, *.wav, *.ogg, *.m4a)",
+                                    coursecraft_ui_egui::tl!("Audio (*.mp3, *.wav, *.ogg, *.m4a)"),
                                     &["mp3", "wav", "ogg", "m4a"],
                                 )
                                 .pick_file()
@@ -1397,7 +1404,7 @@ impl EditorApp {
                         wasm_bindgen_futures::spawn_local(async move {
                             let file = rfd::AsyncFileDialog::new()
                                 .add_filter(
-                                    "Audio (*.mp3, *.wav, *.ogg, *.m4a)",
+                                    coursecraft_ui_egui::tl!("Audio (*.mp3, *.wav, *.ogg, *.m4a)"),
                                     &["mp3", "wav", "ogg", "m4a"],
                                 )
                                 .pick_file()
@@ -1419,7 +1426,7 @@ impl EditorApp {
                         wasm_bindgen_futures::spawn_local(async move {
                             let file = rfd::AsyncFileDialog::new()
                                 .add_filter(
-                                    "Video (*.mp4, *.webm, *.mov, *.m4v)",
+                                    coursecraft_ui_egui::tl!("Video (*.mp4, *.webm, *.mov, *.m4v)"),
                                     &coursecraft_ui_egui::VIDEO_IMPORT_EXTENSIONS,
                                 )
                                 .pick_file()
@@ -1439,7 +1446,10 @@ impl EditorApp {
                         let ctx = ui.ctx().clone();
                         wasm_bindgen_futures::spawn_local(async move {
                             let file = rfd::AsyncFileDialog::new()
-                                .add_filter("Lottie (*.json, *.lottie)", &["json", "lottie"])
+                                .add_filter(
+                                    coursecraft_ui_egui::tl!("Lottie (*.json, *.lottie)"),
+                                    &["json", "lottie"],
+                                )
                                 .pick_file()
                                 .await;
                             if let Some(file) = file {
@@ -1464,7 +1474,7 @@ impl EditorApp {
                         wasm_bindgen_futures::spawn_local(async move {
                             let file = rfd::AsyncFileDialog::new()
                                 .add_filter(
-                                    "Documents (*.docx, *.txt, *.md)",
+                                    coursecraft_ui_egui::tl!("Documents (*.docx, *.txt, *.md)"),
                                     &["docx", "txt", "md"],
                                 )
                                 .pick_file()
@@ -1791,7 +1801,10 @@ impl EditorApp {
                 let ctx = ctx.clone();
                 wasm_bindgen_futures::spawn_local(async move {
                     let file = rfd::AsyncFileDialog::new()
-                        .add_filter("Theme pack (*.cctheme)", &["cctheme"])
+                        .add_filter(
+                            coursecraft_ui_egui::tl!("Theme pack (*.cctheme)"),
+                            &["cctheme"],
+                        )
                         .pick_file()
                         .await;
                     if let Some(file) = file {
@@ -1944,7 +1957,10 @@ impl EditorApp {
         let ctx = ctx.clone();
         wasm_bindgen_futures::spawn_local(async move {
             let file = rfd::AsyncFileDialog::new()
-                .add_filter("CourseCraft Player", &["ccplayer.json", "json"])
+                .add_filter(
+                    coursecraft_ui_egui::tl!("CourseCraft Player"),
+                    &["ccplayer.json", "json"],
+                )
                 .pick_file()
                 .await;
             if let Some(file) = file {

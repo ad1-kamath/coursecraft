@@ -97,6 +97,7 @@ fn open_top_preview_menu(harness: &mut TestHarness) {
     );
     let pos = harness
         .find_text_in("Preview", menu_bar)
+        .or_else(|| harness.find_text_in("⟦Preview⟧", menu_bar))
         .expect("top-level Preview menu");
     harness.click_at(pos);
     harness.idle_frame();

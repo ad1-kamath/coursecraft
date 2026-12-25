@@ -251,11 +251,11 @@ pub fn show_word_menu(
     }
     if !outcome.replace.is_some() {
         ui.separator();
-        if ui.button("Add to dictionary").clicked() {
+        if ui.button(crate::tl!("Add to dictionary")).clicked() {
             outcome.add = Some(word.word.clone());
             ui.close();
         }
-        if ui.button("Ignore").clicked() {
+        if ui.button(crate::tl!("Ignore")).clicked() {
             outcome.ignore = Some(word.word.clone());
             ui.close();
         }
@@ -298,7 +298,10 @@ impl Editor {
                     }
                     self.spell = Some(speller);
                 }
-                Err(error) => self.set_status(format!("Spell check unavailable: {error}")),
+                Err(error) => self.set_status(crate::i18n::translate_with(
+                    "Spell check unavailable: {error}",
+                    &[("error", &error.to_string())],
+                )),
             }
         }
         self.spell.as_mut()
@@ -719,7 +722,8 @@ pub fn show_spelling_window(editor: &mut Editor, ctx: &egui::Context) {
     let mut open = true;
     let mut action = WindowAction::None;
     let mut change_to = editor.ui.spell_check.change_to.clone();
-    Dialog::new("Check spelling")
+    Dialog::new(crate::tl!("Check spelling"))
+        .id(egui::Id::unique(("coursecraft_dialog", "Check spelling")))
         .width(520.0)
         .open(&mut open)
         .show(ctx, |ui| {
@@ -769,20 +773,26 @@ fn window_body(
         return;
     }
     if state.issues.is_empty() {
-        ui.label(RichText::new("Spelling check complete.").color(p.text));
+        ui.label(RichText::new(crate::tl!("Spelling check complete.")).color(p.text));
         return;
     }
     let index = state.index.min(state.issues.len().saturating_sub(1));
     let issue = &state.issues[index];
     let done = index.saturating_add(1);
     ui.label(
-        RichText::new(format!("{} of {}", done, state.issues.len()))
-            .color(p.text_secondary)
-            .small(),
+        RichText::new(crate::i18n::translate_with(
+            "{done} of {total}",
+            &[
+                ("done", &crate::i18n::format_integer(done)),
+                ("total", &crate::i18n::format_integer(state.issues.len())),
+            ],
+        ))
+        .color(p.text_secondary)
+        .small(),
     );
     ui.horizontal(|ui| {
         ui.label(RichText::new(&issue.item.label).strong());
-        if ui.link("Go to").clicked() {
+        if ui.link(crate::tl!("Go to")).clicked() {
             *action = WindowAction::Goto(index);
         }
     });
@@ -819,13 +829,17 @@ fn window_body(
     form.row(ui, crate::tl!("Change to"), |ui, width| {
         ui.add(
             egui::TextEdit::singleline(change_to)
-                .hint_text("Type a replacement")
+                .hint_text(crate::tl!("Type a replacement"))
                 .desired_width(width),
         );
     });
 
     ui.add_space(6.0);
-    ui.label(RichText::new("Suggestions").color(p.text_secondary).small());
+    ui.label(
+        RichText::new(crate::tl!("Suggestions"))
+            .color(p.text_secondary)
+            .small(),
+    );
     if suggestions.is_empty() {
         ui.label(RichText::new(crate::tl!("No suggestions")).color(p.text_secondary));
     } else {
@@ -841,22 +855,22 @@ fn window_body(
 
     ui.separator();
     ui.horizontal_wrapped(|ui| {
-        if ui.button("Change").clicked() {
+        if ui.button(crate::tl!("Change")).clicked() {
             *action = WindowAction::Change;
         }
-        if ui.button("Change all").clicked() {
+        if ui.button(crate::tl!("Change all")).clicked() {
             *action = WindowAction::ChangeAll;
         }
-        if ui.button("Ignore").clicked() {
+        if ui.button(crate::tl!("Ignore")).clicked() {
             *action = WindowAction::Ignore;
         }
-        if ui.button("Ignore all").clicked() {
+        if ui.button(crate::tl!("Ignore all")).clicked() {
             *action = WindowAction::IgnoreAll;
         }
-        if ui.button("Add to dictionary").clicked() {
+        if ui.button(crate::tl!("Add to dictionary")).clicked() {
             *action = WindowAction::Add;
         }
-        if ui.button("Close").clicked() {
+        if ui.button(crate::tl!("Close")).clicked() {
             *action = WindowAction::Close;
         }
     });

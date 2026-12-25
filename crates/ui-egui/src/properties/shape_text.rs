@@ -120,7 +120,7 @@ pub(crate) fn weight_label(weight: u16) -> String {
     let name = WEIGHTS
         .iter()
         .find(|(w, _)| *w == weight)
-        .map_or("", |(_, name)| tl!(name));
+        .map_or("", |(_, name)| crate::tc!("font weight", name));
     craft_i18n::fmt(
         tl!("{name} ({weight})"),
         &[("name", name), ("weight", &weight.to_string())],

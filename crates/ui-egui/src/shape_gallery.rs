@@ -85,7 +85,7 @@ fn show_shape_gallery_inner(
     ui.set_max_width(GALLERY_WIDTH);
     let search = ui.add(
         TextEdit::singleline(query)
-            .hint_text("Search shapes")
+            .hint_text(crate::tl!("Search shapes"))
             .desired_width(f32::INFINITY)
             .id_salt("shape_gallery_search"),
     );
@@ -122,7 +122,7 @@ fn show_shape_gallery_inner(
                     .collect();
                 if !draw_matches.is_empty() {
                     any = true;
-                    ui.label(caption("Draw"));
+                    ui.label(caption(crate::tc!("pen", "Draw")));
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = vec2(ICON_GAP, ICON_GAP);
                         for tool in draw_matches {
@@ -236,7 +236,10 @@ fn show_shape_gallery_inner(
                 ui.add_space(4.0);
             }
             if !any {
-                ui.label(RichText::new("No shapes match").color(palette(ui.ctx()).text_secondary));
+                ui.label(
+                    RichText::new(crate::tl!("No shapes match"))
+                        .color(palette(ui.ctx()).text_secondary),
+                );
             }
         });
 
@@ -364,7 +367,7 @@ pub fn shape_picker_button(ui: &mut Ui, kind: ShapeKind, width: f32) -> Response
         galley,
         p.text,
     );
-    crate::widgets::with_pointer(response, true).on_hover_text("Choose a shape")
+    crate::widgets::with_pointer(response, true).on_hover_text(crate::tl!("Choose a shape"))
 }
 
 /// The Insert menu's floating shape gallery. Search needs a real text field,
@@ -375,7 +378,8 @@ pub fn show_shape_gallery_window(editor: &mut crate::Editor, ctx: &egui::Context
     }
     let mut open = true;
     let mut picked = None;
-    Dialog::new("Shapes")
+    Dialog::new(crate::tl!("Shapes"))
+        .id(egui::Id::unique(("coursecraft_dialog", "Shapes")))
         .open(&mut open)
         .width(GALLERY_WIDTH)
         .show_with_footer(ctx, |dialog| {

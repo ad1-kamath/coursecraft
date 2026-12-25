@@ -106,7 +106,7 @@ pub(crate) fn displayed_font_with_weight(family: &str, weight: Option<u16>) -> S
     let Some((_, weight_name)) = PICKER_WEIGHT_NAMES.iter().find(|&&(w, _)| w == weight) else {
         return family;
     };
-    let translated_weight = tl!(weight_name);
+    let translated_weight = crate::tc!("font weight", weight_name);
     let lower = family.to_lowercase();
     if lower.ends_with(&format!(" {}", weight_name.to_lowercase()))
         || lower.ends_with(&format!(" {}", translated_weight.to_lowercase()))
@@ -314,7 +314,10 @@ fn build_rows(
                     .filter_map(|&(weight, weight_name)| {
                         let label = craft_i18n::fmt(
                             tl!("{family} {weight}"),
-                            &[("family", name), ("weight", tl!(weight_name))],
+                            &[
+                                ("family", name),
+                                ("weight", crate::tc!("font weight", weight_name)),
+                            ],
                         );
                         matches(&label).then(|| FontRow::Font {
                             name: name.to_owned(),

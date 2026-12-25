@@ -42,11 +42,11 @@ fn insert(
     kind: ObjectKind,
 ) -> Option<String> {
     if editor.ui.master_view {
-        editor.set_status("Not available in slide masters");
+        editor.set_status(crate::tl!("Not available in slide masters"));
         return None;
     }
     if editor.selection.slide.is_empty() {
-        editor.set_status("Select a slide first");
+        editor.set_status(crate::tl!("Select a slide first"));
         return None;
     }
     let variable = unique_variable(editor, base_variable);

@@ -579,12 +579,24 @@ pub fn show_floating(editor: &mut Editor, ctx: &egui::Context) {
     }
 }
 
+impl Section {
+    /// Localized heading for this section.
+    #[must_use]
+    pub fn localized_label(self) -> &'static str {
+        match self {
+            Section::SlideDraw => crate::tc!("question bank", "Draw"),
+            other => crate::tl!(other.label()),
+        }
+    }
+}
+
 /// A section heading in a Tools panel; scrolls into view when a launcher
 /// asked for it. A panel that just opened is still settling its size, so the
 /// scroll is asked again until the heading is on screen, for a few frames at most.
 pub fn section_header(state: &mut PanelsState, ui: &mut egui::Ui, section: Section) {
     let before = ui.cursor().min;
-    crate::properties::inspector_section_header(ui, section.label());
+    ui.label(coursecraft_render::caption(section.localized_label()));
+    ui.add_space(8.0);
     if state.focus != Some(section) || ui.is_sizing_pass() {
         return;
     }

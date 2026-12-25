@@ -422,7 +422,7 @@ impl EditorApp {
                 wasm_bindgen_futures::spawn_local(async move {
                     let file = rfd::AsyncFileDialog::new()
                         .add_filter(
-                            "CourseCraft Project (*.ccraft, *.json)",
+                            coursecraft_ui_egui::tl!("CourseCraft Project (*.ccraft, *.json)"),
                             &["ccraft", "json", "cctheme"],
                         )
                         .pick_file()
@@ -448,7 +448,7 @@ impl EditorApp {
                 let ctx = ctx.clone();
                 wasm_bindgen_futures::spawn_local(async move {
                     let file = rfd::AsyncFileDialog::new()
-                        .add_filter("PowerPoint (*.pptx)", &["pptx"])
+                        .add_filter(coursecraft_ui_egui::tl!("PowerPoint (*.pptx)"), &["pptx"])
                         .pick_file()
                         .await;
                     if let Some(file) = file {
@@ -464,7 +464,7 @@ impl EditorApp {
                 let ctx = ctx.clone();
                 wasm_bindgen_futures::spawn_local(async move {
                     let file = rfd::AsyncFileDialog::new()
-                        .add_filter("SCORM package (*.zip)", &["zip"])
+                        .add_filter(coursecraft_ui_egui::tl!("SCORM package (*.zip)"), &["zip"])
                         .pick_file()
                         .await;
                     if let Some(file) = file {
@@ -514,19 +514,32 @@ impl EditorApp {
                         self.web_unsaved
                             .mark_saved_as(self.editor.session.revision, file_name.clone());
                         self.web_unsaved.record_download_save();
-                        self.editor.set_status(format!("Downloaded {file_name}"));
+                        self.editor
+                            .set_status(coursecraft_ui_egui::i18n::translate_with(
+                                "Downloaded {file_name}",
+                                &[("file_name", &coursecraft_ui_egui::i18n::ltr(&file_name))],
+                            ));
                         true
                     }
                     Err(err) => {
                         self.editor
-                            .set_status(format!("Couldn't download {file_name}: {err}"));
+                            .set_status(coursecraft_ui_egui::i18n::translate_with(
+                                "Couldn't download {file_name}: {err}",
+                                &[
+                                    ("file_name", &coursecraft_ui_egui::i18n::ltr(&file_name)),
+                                    ("err", &err),
+                                ],
+                            ));
                         false
                     }
                 }
             }
             Err(err) => {
                 self.editor
-                    .set_status(format!("Couldn't save project: {err}"));
+                    .set_status(coursecraft_ui_egui::i18n::translate_with(
+                        "Couldn't save project: {err}",
+                        &[("err", &err.to_string())],
+                    ));
                 false
             }
         }
@@ -546,11 +559,21 @@ impl EditorApp {
                     self.editor.set_media(into_arc_media(project.media));
                     self.web_unsaved
                         .mark_saved_as(self.editor.session.revision, name.to_owned());
-                    self.editor.set_status(format!("Opened {name}"));
+                    self.editor
+                        .set_status(coursecraft_ui_egui::i18n::translate_with(
+                            "Opened {name}",
+                            &[("name", &coursecraft_ui_egui::i18n::ltr(name))],
+                        ));
                 }
                 Err(err) => {
                     self.editor
-                        .set_status(format!("Couldn't open {name}: {err}"));
+                        .set_status(coursecraft_ui_egui::i18n::translate_with(
+                            "Couldn't open {name}: {err}",
+                            &[
+                                ("name", &coursecraft_ui_egui::i18n::ltr(name)),
+                                ("err", &err.to_string()),
+                            ],
+                        ));
                 }
             }
         } else if lower.ends_with(".json") {
@@ -563,16 +586,27 @@ impl EditorApp {
                     self.editor.set_media(Vec::new());
                     self.web_unsaved
                         .mark_saved_as(self.editor.session.revision, name.to_owned());
-                    self.editor.set_status(format!("Opened {name}"));
+                    self.editor
+                        .set_status(coursecraft_ui_egui::i18n::translate_with(
+                            "Opened {name}",
+                            &[("name", &coursecraft_ui_egui::i18n::ltr(name))],
+                        ));
                 }
                 Err(err) => {
                     self.editor
-                        .set_status(format!("Couldn't open {name}: {err}"));
+                        .set_status(coursecraft_ui_egui::i18n::translate_with(
+                            "Couldn't open {name}: {err}",
+                            &[
+                                ("name", &coursecraft_ui_egui::i18n::ltr(name)),
+                                ("err", &err.to_string()),
+                            ],
+                        ));
                 }
             }
         } else {
-            self.editor
-                .set_status("Choose a .ccraft or course.json file to open.");
+            self.editor.set_status(coursecraft_ui_egui::tl!(
+                "Choose a .ccraft or course.json file to open."
+            ));
         }
     }
 }

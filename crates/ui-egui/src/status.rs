@@ -323,10 +323,11 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
     ui.horizontal(|ui| {
         // Placement mode prompt
         if let Some(ref tool) = editor.ui.placement_tool {
+            let tool_name = tool.name();
             ui.label(
-                RichText::new(format!(
-                    "Click for the default size, or drag to draw {}",
-                    tool.name()
+                RichText::new(crate::i18n::translate_with(
+                    "Click for the default size, or drag to draw {tool}",
+                    &[("tool", crate::tl!(tool_name.as_str()))],
                 ))
                 .strong()
                 .color(p.accent_text),
@@ -425,7 +426,7 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
         ui.painter().galley(text_pos, galley, p.text);
 
         if resp
-            .on_hover_text("Click to view validation issues")
+            .on_hover_text(tl!("Click to view validation issues"))
             .clicked()
         {
             editor.ui.show_validation_window = !editor.ui.show_validation_window;
@@ -458,15 +459,16 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
             && let Some((ref err_msg, _)) = editor.ui.last_error
         {
             ui.separator();
+            let err_loc = tl!(err_msg.as_str());
             let clicked = ui
                 .scope(|ui| {
                     ui.set_max_width(toast_max_w);
                     ui.add(
-                        egui::Button::new(coursecraft_render::small(err_msg).color(p.danger))
+                        egui::Button::new(coursecraft_render::small(err_loc).color(p.danger))
                             .truncate(),
                     )
                     .on_hover_ui(|ui| {
-                        ui.label(err_msg);
+                        ui.label(err_loc);
                         ui.label(
                             coursecraft_render::small(tl!("Click to view error history"))
                                 .color(p.text_secondary),
@@ -515,8 +517,11 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
         // Automation chip when running
         if let Some(port) = editor.automation_port {
             ui.separator();
-            ui.label(coursecraft_render::small("Automation on").color(p.success))
-                .on_hover_text(format!("Port {port}"));
+            ui.label(coursecraft_render::small(tl!("Automation on")).color(p.success))
+                .on_hover_text(crate::i18n::translate_with(
+                    "Port {port}",
+                    &[("port", &crate::i18n::ltr(&port.to_string()))],
+                ));
         }
 
         // Right-aligned status strip: zoom controls (Fit, %, slider), slide size,
@@ -543,13 +548,14 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
             .iter()
             .any(|finding| finding.check == "alt-text");
         let mut open = editor.ui.show_validation_window;
-        Dialog::new("Check course")
+        Dialog::new(tl!("Check course"))
+            .id(egui::Id::unique(("coursecraft_dialog", "Check course")))
             .open(&mut open)
             .default_size([500.0, 300.0])
             .resizable(true)
             .show(ui.ctx(), |ui| {
                 if editor.ui.validation_issues.is_empty() {
-                    ui.label("No validation issues found.");
+                    ui.label(tl!("No validation issues found."));
                 } else {
                     for (idx, issue) in editor.ui.validation_issues.iter().enumerate() {
                         let color = match issue.severity.as_str() {
@@ -561,7 +567,7 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
                         let label = format!("{path_label} — {}", issue.message);
                         if ui
                             .add(egui::Button::new(RichText::new(label).color(color)).wrap())
-                            .on_hover_text("Click to select referenced slide/object")
+                            .on_hover_text(tl!("Click to select referenced slide/object"))
                             .clicked()
                         {
                             let single = if issue.objects.len() == 1 {
@@ -611,14 +617,14 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
 
                 ui.separator();
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Accessibility").strong());
-                    if has_missing_alt && ui.button("Suggest alt text…").clicked() {
+                    ui.label(RichText::new(tl!("Accessibility")).strong());
+                    if has_missing_alt && ui.button(tl!("Suggest alt text…")).clicked() {
                         suggest_alt = true;
                     }
                 });
                 if editor.ui.audit_findings.is_empty() {
                     ui.label(
-                        coursecraft_render::small("No automated accessibility findings.")
+                        coursecraft_render::small(tl!("No automated accessibility findings."))
                             .color(p.text_secondary),
                     );
                 } else {
@@ -638,7 +644,7 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
                         );
                         if ui
                             .add(egui::Button::new(RichText::new(label).color(color)).wrap())
-                            .on_hover_text("Click to select the referenced slide and object")
+                            .on_hover_text(tl!("Click to select the referenced slide and object"))
                             .clicked()
                         {
                             let target_object = if finding.objects.len() == 1 {
@@ -778,16 +784,17 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
     // Error history popup window
     if editor.ui.show_error_history_window {
         let mut open = editor.ui.show_error_history_window;
-        Dialog::new("Error history")
+        Dialog::new(tl!("Error history"))
+            .id(egui::Id::unique(("coursecraft_dialog", "Error history")))
             .open(&mut open)
             .default_size([500.0, 300.0])
             .resizable(true)
             .show(ui.ctx(), |ui| {
                 if editor.ui.error_history.is_empty() {
-                    ui.label("No errors recorded.");
+                    ui.label(tl!("No errors recorded."));
                 } else {
                     for (idx, err) in editor.ui.error_history.iter().enumerate() {
-                        ui.label(format!("{}. {}", idx + 1, err));
+                        ui.label(format!("{}. {}", idx + 1, tl!(err.as_str())));
                     }
                 }
             });
@@ -798,7 +805,8 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
     if let Some(ref report) = editor.ui.pptx_import_report.clone() {
         let mut open = true;
         let mut dismissed = false;
-        Dialog::new("Import report")
+        Dialog::new(tl!("Import report"))
+            .id(egui::Id::unique(("coursecraft_dialog", "Import report")))
             .open(&mut open)
             .default_size([450.0, 220.0])
             .resizable(true)
@@ -809,7 +817,7 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
                 dialog.footer(|ui| {
                     ui.horizontal(|ui| {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button("Dismiss").clicked() {
+                            if ui.button(tl!("Dismiss")).clicked() {
                                 dismissed = true;
                             }
                         });

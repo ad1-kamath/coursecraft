@@ -571,7 +571,8 @@ pub fn show_slide_size_dialog(
     let p = coursecraft_render::palette(ctx);
     let was_editing_text = ctx.egui_wants_keyboard_input();
 
-    Dialog::new("Slide size")
+    Dialog::new(crate::tl!("Slide size"))
+        .id(egui::Id::unique(("coursecraft_dialog", "Slide size")))
         .open(&mut open)
         .width(500.0)
         .show_with_footer(ctx, |dialog| {
@@ -581,13 +582,18 @@ pub fn show_slide_size_dialog(
                 let form = Form::new(ui, &[crate::tl!("Preset"), crate::tl!("Dimensions"), crate::tl!("Aspect ratio")]);
 
                 form.row(ui, crate::tl!("Preset"), |ui, _| {
-                    let selected_label = state.preset_index().map_or("Custom", |i| PRESETS[i].label);
+                    let selected_label = state
+                        .preset_index()
+                        .map_or(crate::tl!("Custom"), |i| crate::tl!(PRESETS[i].label));
                     styled_combo(ui, "slide_size_preset_combo", 260.0)
                         .selected_text(selected_label)
                         .show_ui(ui, |ui| {
                             for (idx, preset) in PRESETS.iter().enumerate() {
                                 if ui
-                                    .selectable_label(state.preset_index() == Some(idx), preset.label)
+                                    .selectable_label(
+                                        state.preset_index() == Some(idx),
+                                        crate::tl!(preset.label),
+                                    )
                                     .clicked()
                                 {
                                     state.w = preset.w;
@@ -597,7 +603,11 @@ pub fn show_slide_size_dialog(
                                 }
                             }
                             let is_custom = state.preset_index().is_none();
-                            if ui.selectable_label(is_custom, "Custom").clicked() && !is_custom {
+                            if ui
+                                .selectable_label(is_custom, crate::tl!("Custom"))
+                                .clicked()
+                                && !is_custom
+                            {
                                 state.w = state.w.saturating_add(1).min(7680);
                                 if state.lock_aspect {
                                     apply_locked_dimension(
@@ -657,7 +667,7 @@ pub fn show_slide_size_dialog(
                 if !state.valid() {
                     ui.colored_label(
                         p.danger,
-                        "Width must be 100 to 7680 px and height 100 to 4320 px.",
+                        crate::tl!("Width must be 100 to 7680 px and height 100 to 4320 px."),
                     );
                 }
 
@@ -665,7 +675,10 @@ pub fn show_slide_size_dialog(
 
                 form.row(ui, crate::tl!("Aspect ratio"), |ui, _| {
                     ui.horizontal(|ui| {
-                        let lock_resp = ui.checkbox(&mut state.lock_aspect, "Lock aspect ratio");
+                        let lock_resp = ui.checkbox(
+                            &mut state.lock_aspect,
+                            crate::tl!("Lock aspect ratio"),
+                        );
                         if lock_resp.changed() && state.lock_aspect && state.h > 0 {
                             state.locked_ratio = f64::from(state.w) / f64::from(state.h);
                         }
@@ -691,14 +704,14 @@ pub fn show_slide_size_dialog(
                     let is_already_default = (state.w, state.h) == default_slide;
                     let can_save_default = state.valid() && !is_already_default;
                     let disabled_tip = if !state.valid() {
-                        "Width must be 100 to 7680 px and height 100 to 4320 px."
+                        crate::tl!("Width must be 100 to 7680 px and height 100 to 4320 px.")
                     } else {
-                        "Already the default for new courses"
+                        crate::tl!("Already the default for new courses")
                     };
                     if ui
                         .add_enabled(
                             can_save_default,
-                            egui::Button::new("Use as default for new courses"),
+                            egui::Button::new(crate::tl!("Use as default for new courses")),
                         )
                         .on_disabled_hover_text(disabled_tip)
                         .clicked()
@@ -707,7 +720,7 @@ pub fn show_slide_size_dialog(
                         state.saved_default_notice = true;
                     }
                     if state.saved_default_notice {
-                        ui.colored_label(p.success, "Saved as default");
+                        ui.colored_label(p.success, crate::tl!("Saved as default"));
                     }
                 });
 
@@ -715,7 +728,7 @@ pub fn show_slide_size_dialog(
                 ui.separator();
                 ui.add_space(coursecraft_render::SPACE_SM);
 
-                ui.label(egui::RichText::new("Existing content").strong());
+                ui.label(egui::RichText::new(crate::tl!("Existing content")).strong());
                 ui.add_space(coursecraft_render::SPACE_XS);
                 for (mode, label, helper) in [
                     (
@@ -734,9 +747,13 @@ pub fn show_slide_size_dialog(
                         "Changes only the slide size; objects stay at their current positions and sizes.",
                     ),
                 ] {
-                    ui.radio_value(&mut state.mode, mode, label);
+                    ui.radio_value(&mut state.mode, mode, crate::tl!(label));
                     ui.indent(label, |ui| {
-                        ui.label(egui::RichText::new(helper).small().color(p.text_secondary));
+                        ui.label(
+                            egui::RichText::new(crate::tl!(helper))
+                                .small()
+                                .color(p.text_secondary),
+                        );
                     });
                     ui.add_space(2.0);
                 }
@@ -778,7 +795,7 @@ pub fn show_slide_size_dialog(
                         ui.add_space(coursecraft_render::SPACE_SM);
                         if let Some((_, impact)) = &state.impact_cache {
                             ui.vertical(|ui| {
-                                ui.label(egui::RichText::new("Preview").strong());
+                                ui.label(egui::RichText::new(crate::tl!("Preview")).strong());
                                 ui.add_space(2.0);
                                 ui.label(
                                     egui::RichText::new(&impact.hint)
@@ -789,42 +806,34 @@ pub fn show_slide_size_dialog(
                                     ui.add_space(4.0);
                                     if impact.outside == 0 && impact.clipped == 0 {
                                         ui.label(
-                                            egui::RichText::new("0 outside, 0 clipped")
+                                            egui::RichText::new(crate::tl!("0 outside, 0 clipped"))
                                                 .small()
                                                 .color(p.text_secondary),
                                         );
                                     } else {
                                         if impact.outside > 0 {
-                                            let noun = if impact.outside == 1 {
-                                                "object"
-                                            } else {
-                                                "objects"
-                                            };
                                             ui.label(
-                                                egui::RichText::new(format!(
-                                                    "{} outside ({} {} will sit outside the slide)",
-                                                    impact.outside, impact.outside, noun
+                                                egui::RichText::new(crate::i18n::trn_count(
+                                                    impact.outside,
+                                                    "1 outside (1 object will sit outside the slide)",
+                                                    "{n} outside ({n} objects will sit outside the slide)",
                                                 ))
                                                 .small()
                                                 .color(p.warning),
                                             );
                                         } else {
                                             ui.label(
-                                                egui::RichText::new("0 outside")
+                                                egui::RichText::new(crate::tl!("0 outside"))
                                                     .small()
                                                     .color(p.text_secondary),
                                             );
                                         }
                                         if impact.clipped > 0 {
-                                            let noun = if impact.clipped == 1 {
-                                                "object"
-                                            } else {
-                                                "objects"
-                                            };
                                             ui.label(
-                                                egui::RichText::new(format!(
-                                                    "{} clipped ({} {} will extend past an edge)",
-                                                    impact.clipped, impact.clipped, noun
+                                                egui::RichText::new(crate::i18n::trn_count(
+                                                    impact.clipped,
+                                                    "1 clipped (1 object will extend past an edge)",
+                                                    "{n} clipped ({n} objects will extend past an edge)",
                                                 ))
                                                 .small()
                                                 .color(p.warning),
@@ -855,18 +864,18 @@ pub fn show_slide_size_dialog(
             let same_size = state.w == current_size.w && state.h == current_size.h;
             let can_apply = state.valid() && !same_size;
             let disabled_reason = if !state.valid() {
-                "Width must be 100 to 7680 px and height 100 to 4320 px."
+                crate::tl!("Width must be 100 to 7680 px and height 100 to 4320 px.")
             } else {
-                "Slide size is already at these dimensions"
+                crate::tl!("Slide size is already at these dimensions")
             };
 
             dialog.footer(|ui| {
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let apply_resp = if can_apply {
-                            crate::primary_button(ui, "Apply")
+                            crate::primary_button(ui, crate::tl!("Apply"))
                         } else {
-                            let btn = egui::Button::new("Apply")
+                            let btn = egui::Button::new(crate::tl!("Apply"))
                                 .corner_radius(coursecraft_render::RADIUS_MD as u8)
                                 .min_size(egui::vec2(0.0, coursecraft_render::CONTROL_PRIMARY));
                             ui.add_enabled(false, btn)
@@ -875,7 +884,7 @@ pub fn show_slide_size_dialog(
                         if apply_resp.clicked() {
                             apply = true;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(crate::tl!("Cancel")).clicked() {
                             cancel = true;
                         }
                     });

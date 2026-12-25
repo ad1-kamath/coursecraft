@@ -357,19 +357,25 @@ fn show_crash_prompt(editor: &mut Editor, ctx: &Context, requests: &mut Vec<Edit
         return;
     }
     let mut open = true;
-    Dialog::new("CourseCraft closed unexpectedly")
+    Dialog::new(crate::tl!("CourseCraft closed unexpectedly"))
+        .id(egui::Id::unique((
+            "coursecraft_dialog",
+            "CourseCraft closed unexpectedly",
+        )))
         .open(&mut open)
         .show(ctx, |ui| {
-            ui.label("CourseCraft closed unexpectedly last time. Report it?");
+            ui.label(crate::tl!(
+                "CourseCraft closed unexpectedly last time. Report it?"
+            ));
             ui.add_space(design::SPACE_MD);
             ui.horizontal(|ui| {
-                if ui.add(Button::new("Report…")).clicked() {
+                if ui.add(Button::new(crate::tl!("Report…"))).clicked() {
                     editor.report_crash(requests);
                 }
-                if ui.add(Button::new("Not now")).clicked() {
+                if ui.add(Button::new(crate::tl!("Not now"))).clicked() {
                     editor.dismiss_crash(requests);
                 }
-                if ui.add(Button::new("Don't ask again")).clicked() {
+                if ui.add(Button::new(crate::tl!("Don't ask again"))).clicked() {
                     editor.dismiss_crash(requests);
                 }
             });
@@ -385,7 +391,8 @@ fn show_report_window(editor: &mut Editor, ctx: &Context) {
     }
     let mut open = true;
     let mut done = false;
-    Dialog::new("Report a problem")
+    Dialog::new(crate::tl!("Report a problem"))
+        .id(egui::Id::unique(("coursecraft_dialog", "Report a problem")))
         .open(&mut open)
         .width(520.0)
         .resizable(true)
@@ -402,22 +409,27 @@ fn show_report_window(editor: &mut Editor, ctx: &Context) {
 }
 
 fn report_fields(state: &mut ReportState, ui: &mut egui::Ui) {
-    ui.label("What happened?");
+    ui.label(crate::tl!("What happened?"));
     ui.add(
         TextEdit::multiline(&mut state.what)
             .desired_rows(3)
             .desired_width(f32::INFINITY),
     );
     ui.add_space(design::SPACE_SM);
-    ui.label("Steps to reproduce");
+    ui.label(crate::tl!("Steps to reproduce"));
     ui.add(
         TextEdit::multiline(&mut state.steps)
             .desired_rows(3)
             .desired_width(f32::INFINITY),
     );
     ui.add_space(design::SPACE_MD);
-    ui.checkbox(&mut state.include_details, "Include technical details");
-    ui.label("Technical details (this is everything that would be shared besides your text)");
+    ui.checkbox(
+        &mut state.include_details,
+        crate::tl!("Include technical details"),
+    );
+    ui.label(crate::tl!(
+        "Technical details (this is everything that would be shared besides your text)"
+    ));
     let details = state.technical_details();
     ui.add_enabled_ui(state.include_details, |ui| {
         ui.add(
@@ -426,9 +438,9 @@ fn report_fields(state: &mut ReportState, ui: &mut egui::Ui) {
                 .desired_width(f32::INFINITY)
                 .font(egui::TextStyle::Monospace),
         )
-        .on_disabled_hover_text(
-            "Check \"Include technical details\" above to preview or share them",
-        );
+        .on_disabled_hover_text(crate::tl!(
+            "Check \"Include technical details\" above to preview or share them"
+        ));
     });
 }
 
@@ -436,22 +448,24 @@ fn report_fields(state: &mut ReportState, ui: &mut egui::Ui) {
 fn report_buttons(state: &ReportState, ui: &mut egui::Ui, ctx: &Context) -> bool {
     let mut close = false;
     ui.horizontal(|ui| {
-        if ui.add(Button::new("Open on GitHub")).clicked() {
+        if ui.add(Button::new(crate::tl!("Open on GitHub"))).clicked() {
             open_link(ctx, &state.issue_url());
             close = true;
         }
-        if ui.add(Button::new("Copy to clipboard")).clicked() {
+        if ui
+            .add(Button::new(crate::tl!("Copy to clipboard")))
+            .clicked()
+        {
             ctx.copy_text(state.report_text());
         }
-        if ui.add(Button::new("Cancel")).clicked() {
+        if ui.add(Button::new(crate::tl!("Cancel"))).clicked() {
             close = true;
         }
     });
     ui.add_space(design::SPACE_SM);
-    ui.label(design::caption(
-        "This opens GitHub in your browser. Nothing is sent until you submit it there. \
-         You need a free GitHub account; if you don't have one, use Copy.",
-    ));
+    ui.label(design::caption(crate::tl!(
+        "This opens GitHub in your browser. Nothing is sent until you submit it there. You need a free GitHub account; if you don't have one, use Copy."
+    )));
     close
 }
 

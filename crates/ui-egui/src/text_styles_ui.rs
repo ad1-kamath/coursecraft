@@ -147,12 +147,15 @@ fn style_menu(
     let more = crate::widgets::icon_button(
         ui,
         coursecraft_render::Icon::DotsThree,
-        "Text style options",
+        crate::tl!("Text style options"),
     );
     egui::Popup::menu(&more).show(|ui| {
         let new = ui
-            .add_enabled(!full, egui::Button::new("New style from selection"))
-            .on_disabled_hover_text("A course holds at most 50 text styles");
+            .add_enabled(
+                !full,
+                egui::Button::new(crate::tl!("New style from selection")),
+            )
+            .on_disabled_hover_text(crate::tl!("A course holds at most 50 text styles"));
         if new.clicked() {
             let name = format!("Style {}", course.text_styles.len() + 1);
             action = Some((
@@ -162,11 +165,11 @@ fn style_menu(
             ui.close();
         }
         if let Some(id) = linked_id {
-            if ui.button("Update style from selection").clicked() {
+            if ui.button(crate::tl!("Update style from selection")).clicked() {
                 action = update_from_selection(id, object);
                 ui.close();
             }
-            if ui.button("Reset to style").clicked() {
+            if ui.button(crate::tl!("Reset to style")).clicked() {
                 action = Some((
                     "text_style.apply",
                     json!({"id": id, "slide": slide_id, "objects": [object.id], "clear_overrides": true}),
@@ -174,7 +177,7 @@ fn style_menu(
                 ui.close();
             }
         }
-        if ui.button("Manage styles…").clicked() {
+        if ui.button(crate::tl!("Manage styles…")).clicked() {
             set_manage_open(ui.ctx(), true);
             ui.close();
         }
@@ -205,7 +208,8 @@ pub fn show_manage_styles_window(editor: &mut crate::Editor, ctx: &Context) {
     let mut open = true;
     let mut close = false;
     let mut actions: Vec<Action> = Vec::new();
-    Dialog::new("Text styles")
+    Dialog::new(crate::tl!("Text styles"))
+        .id(Id::unique(("coursecraft_dialog", "Text styles")))
         .open(&mut open)
         .width(360.0)
         .default_size(egui::vec2(360.0, 360.0))
@@ -221,11 +225,13 @@ pub fn show_manage_styles_window(editor: &mut crate::Editor, ctx: &Context) {
                             ui.add_sized([200.0, 20.0], egui::Label::new(&named.name));
                             let changed = course.text_styles.iter().any(|s| s.id == named.id);
                             if ui
-                                .add_enabled(changed, egui::Button::new("Reset"))
-                                .on_hover_text("Return this built-in style to its default look")
-                                .on_disabled_hover_text(
-                                    "This built-in style already has its default look",
-                                )
+                                .add_enabled(changed, egui::Button::new(crate::tl!("Reset")))
+                                .on_hover_text(crate::tl!(
+                                    "Return this built-in style to its default look"
+                                ))
+                                .on_disabled_hover_text(crate::tl!(
+                                    "This built-in style already has its default look"
+                                ))
                                 .clicked()
                             {
                                 actions.push(("text_style.delete", json!({"id": named.id})));

@@ -1579,7 +1579,7 @@ fn show_pinned_quick_access_button(
     );
     let state = availability(editor, item.action, blocked);
     let enabled = state.is_ok();
-    let label = tl!(item.label);
+    let label = item_label(item);
     let tip = tooltip(
         bar.ctx(),
         label,
@@ -1630,7 +1630,8 @@ fn show_customize_menu(editor: &mut Editor, ui: &mut Ui) {
         };
         let pinned = pinned_items.iter().any(|p| p.id == item.id);
         let at_limit = !pinned && full;
-        let btn = egui::Button::new(tl!(item.label)).shortcut_text(if pinned { "✓" } else { "" });
+        let btn =
+            egui::Button::new(item_label(item)).shortcut_text(if pinned { "✓" } else { "" });
         if ui
             .add_enabled(!at_limit, btn)
             .on_disabled_hover_text(tl!("Quick Access Toolbar is full"))
@@ -1647,7 +1648,7 @@ fn show_customize_menu(editor: &mut Editor, ui: &mut Ui) {
     if !extra_pinned.is_empty() {
         ui.separator();
         for item in extra_pinned {
-            let btn = egui::Button::new(tl!(item.label)).shortcut_text("✓");
+            let btn = egui::Button::new(item_label(item)).shortcut_text("✓");
             if ui.add(btn).clicked() {
                 unpin_quick_access(editor, item.id);
                 ui.close();
@@ -1821,7 +1822,7 @@ fn tab_strip(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorRequest>
     }
 
     for tab in main_tabs(editor) {
-        let r = tab_rect(ui, &mut x, tl!(tab.label));
+        let r = tab_rect(ui, &mut x, tab_label(tab));
         strip_tab(editor, ui, r, tab, None);
     }
 
@@ -1997,11 +1998,29 @@ fn tab_strip_search_button(editor: &mut Editor, ui: &mut Ui, tabs_right_x: f32) 
     }
 }
 
+/// Localized label for a ribbon tab, with context for words that have two meanings.
+pub(crate) fn tab_label(tab: &Tab) -> &'static str {
+    if tab.label == "Format" {
+        crate::tc!("verb", "Format")
+    } else {
+        tl!(tab.label)
+    }
+}
+
+/// Localized label for a ribbon item, with context for words that have two meanings.
+pub(crate) fn item_label(item: &Item) -> &'static str {
+    match item.label {
+        "Characters" => crate::tc!("people", "Characters"),
+        "Light" => crate::tc!("theme", "Light"),
+        other => tl!(other),
+    }
+}
+
 /// One tab of the strip; `caption` names a contextual tab's tools.
 fn strip_tab(editor: &mut Editor, ui: &mut Ui, r: Rect, tab: &'static Tab, caption: Option<&str>) {
     let p = coursecraft_render::palette(ui.ctx());
     let font = FontId::proportional(13.0);
-    let label = tl!(tab.label);
+    let label = tab_label(tab);
     let resp = ui.interact(
         r,
         ui.scope_id().with(("ribbon_tab", tab.id)),
@@ -2558,7 +2577,7 @@ fn control(
             let resp = gallery::show(editor, ui, item, g, tiles, &state);
             let tip = tooltip(
                 ui.ctx(),
-                tl!(item.label),
+                item_label(item),
                 shortcut_of(item.action),
                 help::effective_help(item),
                 &state,
@@ -3154,7 +3173,7 @@ fn fill_menu(editor: &Editor, ui: &mut Ui, picked: &mut Option<crate::text_forma
     }
     let standard: Vec<(String, String)> = [("White", "#FFFFFF"), ("Black", "#000000")]
         .iter()
-        .map(|(name, hex)| (tl!(*name).to_owned(), (*hex).to_owned()))
+        .map(|(name, hex)| (crate::tc!("colour", *name).to_owned(), (*hex).to_owned()))
         .collect();
     if let Some(hex) = crate::properties::swatch_row(ui, "Standard colours", &standard) {
         *picked = Some(Change::Fill(Some(hex)));
@@ -3361,7 +3380,11 @@ fn line_height_menu(
         let mut value = edited_before.unwrap_or(original);
         ui.horizontal(|ui| {
             // The kind in use reads strong.
-            let text = egui::RichText::new(tl!(label));
+            let text = if label == "Normal" {
+                egui::RichText::new(crate::tc!("spacing", "Normal"))
+            } else {
+                egui::RichText::new(tl!(label))
+            };
             ui.label(if current.is_some() {
                 text.strong()
             } else {

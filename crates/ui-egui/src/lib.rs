@@ -1225,9 +1225,9 @@ impl Editor {
 
         if !self.ui.memory_pressure_warned && self.media.total_bytes() > THRESHOLD {
             self.ui.memory_pressure_warned = true;
-            self.set_status(
-                "Large media library detected. Consider saving as a project folder or switching Preferences to Lite mode.",
-            );
+            self.set_status(tl!(
+                "Large media library detected. Consider saving as a project folder or switching Preferences to Lite mode."
+            ));
         }
     }
 
@@ -2561,12 +2561,12 @@ impl Editor {
     /// changing the course in Master View or when no slide is selected.
     pub fn paste_image_png(&mut self, png_bytes: &[u8]) -> bool {
         if self.ui.master_view {
-            self.set_status("Not available in slide masters");
+            self.set_status(tl!("Not available in slide masters"));
             return false;
         }
         let slide_id = self.selection.slide.clone();
         if self.session.course.slide(&slide_id).is_none() {
-            self.set_status("Select a slide to paste into");
+            self.set_status(tl!("Select a slide to paste into"));
             return false;
         }
 
@@ -2802,9 +2802,9 @@ impl Editor {
         self.media.push(src.clone(), arc_bytes);
 
         if is_svg && bytes.windows(5).any(|w| w.eq_ignore_ascii_case(b"<text")) {
-            self.set_status(
-                "This SVG has text, which CourseCraft draws only as shapes. Convert text to outlines in your drawing app.",
-            );
+            self.set_status(tl!(
+                "This SVG has text, which CourseCraft draws only as shapes. Convert text to outlines in your drawing app."
+            ));
         }
         if let Some(shrunk) = shrunk.as_ref() {
             self.note_shrunk_picture(file_name, shrunk);
@@ -3025,9 +3025,9 @@ impl Editor {
                 return None;
             }
             if is_svg && bytes.windows(5).any(|w| w.eq_ignore_ascii_case(b"<text")) {
-                self.set_status(
-                    "This SVG has text, which CourseCraft draws only as shapes. Convert text to outlines in your drawing app.",
-                );
+                self.set_status(tl!(
+                    "This SVG has text, which CourseCraft draws only as shapes. Convert text to outlines in your drawing app."
+                ));
             }
             if let Some(shrunk) = shrunk.as_ref() {
                 self.note_shrunk_picture(file_name, shrunk);
@@ -3105,9 +3105,9 @@ impl Editor {
                 session.selected_extra = Some(id.to_owned());
             }
             if is_svg && bytes.windows(5).any(|w| w.eq_ignore_ascii_case(b"<text")) {
-                self.set_status(
-                    "This SVG has text, which CourseCraft draws only as shapes. Convert text to outlines in your drawing app.",
-                );
+                self.set_status(tl!(
+                    "This SVG has text, which CourseCraft draws only as shapes. Convert text to outlines in your drawing app."
+                ));
             }
             if let Some(shrunk) = shrunk.as_ref() {
                 self.note_shrunk_picture(file_name, shrunk);
@@ -3199,9 +3199,9 @@ impl Editor {
                 return None;
             }
             if is_svg && bytes.windows(5).any(|w| w.eq_ignore_ascii_case(b"<text")) {
-                self.set_status(
-                    "This SVG has text, which CourseCraft draws only as shapes. Convert text to outlines in your drawing app.",
-                );
+                self.set_status(tl!(
+                    "This SVG has text, which CourseCraft draws only as shapes. Convert text to outlines in your drawing app."
+                ));
             }
             if let Some(shrunk) = shrunk.as_ref() {
                 self.note_shrunk_picture(file_name, shrunk);
@@ -3276,9 +3276,9 @@ impl Editor {
         }
 
         if is_svg && bytes.windows(5).any(|w| w.eq_ignore_ascii_case(b"<text")) {
-            self.set_status(
-                "This SVG has text, which CourseCraft draws only as shapes. Convert text to outlines in your drawing app.",
-            );
+            self.set_status(tl!(
+                "This SVG has text, which CourseCraft draws only as shapes. Convert text to outlines in your drawing app."
+            ));
         }
         if let Some(shrunk) = shrunk.as_ref() {
             self.note_shrunk_picture(file_name, shrunk);
@@ -4803,7 +4803,7 @@ impl Editor {
         }
         let all_ids = self.selected_object_ids();
         if all_ids.is_empty() {
-            self.set_status("Select an object to delete");
+            self.set_status(tl!("Select an object to delete"));
             return;
         }
         // Locked objects are not deleted by a keystroke, whatever put them in the selection.
@@ -4845,7 +4845,7 @@ impl Editor {
         }
         let total = self.session.course.slides().count();
         if valid_ids.len() >= total {
-            self.set_status("A course needs at least one slide");
+            self.set_status(tl!("A course needs at least one slide"));
             return;
         }
         let steps: Vec<(String, Json)> = valid_ids
@@ -4868,7 +4868,7 @@ impl Editor {
     pub fn duplicate_selection(&mut self) {
         let ids = self.selected_object_ids();
         if ids.is_empty() {
-            self.set_status("Select an object to duplicate");
+            self.set_status(tl!("Select an object to duplicate"));
             return;
         }
         let slide = self.selection.slide.clone();
@@ -5382,11 +5382,11 @@ impl Editor {
             .get("removed_triggers")
             .and_then(Json::as_u64)
             .unwrap_or(0);
-        if removed == 1 {
-            self.set_status("Deleted, with 1 trigger that used it (Undo brings it back)");
-        } else if removed > 1 {
-            self.set_status(format!(
-                "Deleted, with {removed} triggers that used it (Undo brings them back)"
+        if removed > 0 {
+            self.set_status(i18n::trn_count(
+                usize::try_from(removed).unwrap_or(usize::MAX),
+                "Deleted, with 1 trigger that used it (Undo brings it back)",
+                "Deleted, with {n} triggers that used it (Undo brings them back)",
             ));
         }
     }

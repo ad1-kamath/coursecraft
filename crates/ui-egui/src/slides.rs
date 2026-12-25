@@ -2172,9 +2172,13 @@ pub fn show_master_delete_dialog(editor: &mut Editor, ctx: &egui::Context) {
     Dialog::new(crate::tl!("Delete master"))
         .open(&mut open)
         .show(ctx, |ui| {
-            ui.label(format!(
-            "Delete the master \"{title}\"? {count} slide(s) use it and will draw with no master."
-        ));
+            ui.label(crate::i18n::translate_with(
+                "Delete the master \"{title}\"? {count} slide(s) use it and will draw with no master.",
+                &[
+                    ("title", &title),
+                    ("count", &crate::i18n::format_integer(count)),
+                ],
+            ));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if crate::destructive_action_button(ui, crate::tl!("Delete master")).clicked() {
@@ -2518,7 +2522,7 @@ fn show_slide_menu_items(
 
     if crate::menu::menu_button(
         ui,
-        "New slide after",
+        crate::tl!("New slide after"),
         crate::shortcuts::shortcut_for_command("slide.add"),
         true,
         None,
@@ -2563,7 +2567,7 @@ fn show_slide_menu_items(
     }
     if crate::menu::menu_button(
         ui,
-        "Rename",
+        crate::tl!("Rename"),
         Some(crate::shortcuts::shortcut_for_action(
             crate::shortcuts::ShortcutAction::RenameSlide,
         )),
@@ -2641,12 +2645,12 @@ fn show_slide_menu_items(
     };
     if crate::menu::menu_button(
         ui,
-        "Cut",
+        crate::tl!("Cut"),
         Some(crate::shortcuts::shortcut_for_action(
             crate::shortcuts::ShortcutAction::Cut,
         )),
         can_cut,
-        Some("A course needs at least one slide"),
+        Some(crate::tl!("A course needs at least one slide")),
     )
     .clicked()
     {
@@ -2655,7 +2659,7 @@ fn show_slide_menu_items(
     }
     if crate::menu::menu_button(
         ui,
-        "Copy",
+        crate::tl!("Copy"),
         Some(crate::shortcuts::shortcut_for_action(
             crate::shortcuts::ShortcutAction::Copy,
         )),
@@ -2669,12 +2673,12 @@ fn show_slide_menu_items(
     }
     if crate::menu::menu_button(
         ui,
-        "Paste",
+        crate::tl!("Paste"),
         Some(crate::shortcuts::shortcut_for_action(
             crate::shortcuts::ShortcutAction::Paste,
         )),
         can_paste,
-        Some("Nothing copied yet"),
+        Some(crate::tl!("Nothing copied yet")),
     )
     .clicked()
     {
@@ -3126,7 +3130,7 @@ fn show_scene_header_menu(
     }
     if crate::menu::menu_button(
         ui,
-        "New slide",
+        crate::tl!("New slide"),
         crate::shortcuts::shortcut_for_command("slide.add"),
         true,
         None,
@@ -3185,12 +3189,12 @@ fn show_slides_empty_menu(editor: &mut Editor, ui: &mut Ui) {
     let can_paste = editor.ui.clipboard.is_some();
     if crate::menu::menu_button(
         ui,
-        "Paste",
+        crate::tl!("Paste"),
         Some(crate::shortcuts::shortcut_for_action(
             crate::shortcuts::ShortcutAction::Paste,
         )),
         can_paste,
-        Some("Nothing copied yet"),
+        Some(crate::tl!("Nothing copied yet")),
     )
     .clicked()
     {
@@ -4404,10 +4408,17 @@ pub fn show_scene_delete_dialog(editor: &mut Editor, ctx: &egui::Context) {
         .open(&mut open)
         .show(ctx, |ui| {
             if slide_count == 0 {
-                ui.label(format!("Delete the scene \"{title}\"?"));
+                ui.label(crate::i18n::translate_with(
+                    "Delete the scene \"{title}\"?",
+                    &[("title", &title)],
+                ));
             } else {
-                ui.label(format!(
-                    "Delete the scene \"{title}\"? {slide_count} slide(s) will be deleted."
+                ui.label(crate::i18n::translate_with(
+                    "Delete the scene \"{title}\"? {count} slide(s) will be deleted.",
+                    &[
+                        ("title", &title),
+                        ("count", &crate::i18n::format_integer(slide_count)),
+                    ],
                 ));
             }
             ui.add_space(8.0);

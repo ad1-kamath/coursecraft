@@ -375,7 +375,7 @@ pub fn show_alt_text_window(
     let mut apply = false;
     let mut open_settings = false;
 
-    Dialog::new("Suggest alt text")
+    Dialog::new(crate::tl!("Suggest alt text"))
         .id(Id::unique(("suggest_alt_text_dialog", 0_u64)))
         .width(620.0)
         .open(&mut open)
@@ -386,28 +386,32 @@ pub fn show_alt_text_window(
             dialog.body(|ui| {
                 ui.set_max_width(620.0);
                 if !ready {
-                    if crate::ai_settings::show_ai_not_ready(ui, "suggest alt text") {
+                    if crate::ai_settings::show_ai_not_ready(
+                        ui,
+                        crate::tl!(
+                            "AI isn't set up yet. CourseCraft can suggest alt text once an AI is set up in AI settings."
+                        ),
+                    ) {
                         open_settings = true;
                     }
                     ui.add_space(8.0);
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(crate::tl!("Cancel")).clicked() {
                         close_clicked = true;
                     }
                     return;
                 }
 
                 ui.label(
-                    RichText::new(
-                        "CourseCraft sends each image with a little of its slide's text, \
-                             then shows the suggestion here. Nothing changes until Apply.",
-                    )
+                    RichText::new(crate::tl!(
+                        "CourseCraft sends each image with a little of its slide's text, then shows the suggestion here. Nothing changes until Apply."
+                    ))
                     .size(SIZE_SMALL)
                     .color(p.text_secondary),
                 );
                 ui.add_space(6.0);
 
                 if editor.ui.alt.rows.is_empty() {
-                    ui.label("No images need alt text.");
+                    ui.label(crate::tl!("No images need alt text."));
                 } else {
                     ui.label(
                         RichText::new(consent_line(editor, editor.ui.alt.total))
@@ -442,8 +446,14 @@ pub fn show_alt_text_window(
                             .pending
                             .as_ref()
                             .map_or(1, |pending| pending.number);
-                        ui.label(format!("Image {number} of {}", editor.ui.alt.total));
-                        if ui.button("Cancel").clicked() {
+                        ui.label(crate::i18n::translate_with(
+                            "Image {number} of {total}",
+                            &[
+                                ("number", &crate::i18n::format_integer(number)),
+                                ("total", &crate::i18n::format_integer(editor.ui.alt.total)),
+                            ],
+                        ));
+                        if ui.button(crate::tl!("Cancel")).clicked() {
                             cancel = true;
                         }
                     });
@@ -453,12 +463,12 @@ pub fn show_alt_text_window(
                         let can_suggest =
                             !editor.ui.alt.queue.is_empty() && editor.ui.alt.inline.is_none();
                         let suggest_reason = if editor.ui.alt.inline.is_some() {
-                            "Finish the inline suggestion first"
+                            crate::tl!("Finish the inline suggestion first")
                         } else {
-                            "All images already have suggestions"
+                            crate::tl!("All images already have suggestions")
                         };
                         if ui
-                            .add_enabled(can_suggest, Button::new("Suggest"))
+                            .add_enabled(can_suggest, Button::new(crate::tl!("Suggest")))
                             .on_disabled_hover_text(suggest_reason)
                             .clicked()
                         {
@@ -471,8 +481,10 @@ pub fn show_alt_text_window(
                             .iter()
                             .any(|row| row.ticked && !row.suggestion.trim().is_empty());
                         if ui
-                            .add_enabled(any_ticked, Button::new("Apply"))
-                            .on_disabled_hover_text("Tick at least one row with a suggestion")
+                            .add_enabled(any_ticked, Button::new(crate::tl!("Apply")))
+                            .on_disabled_hover_text(crate::tl!(
+                                "Tick at least one row with a suggestion"
+                            ))
                             .clicked()
                         {
                             apply = true;
@@ -516,7 +528,7 @@ pub fn show_alt_text_window(
                                 ],
                                 TextEdit::singleline(&mut row.suggestion)
                                     .id_salt(("alt_suggestion", index))
-                                    .hint_text("A description of the image"),
+                                    .hint_text(crate::tl!("A description of the image")),
                             );
                             if let Some(error) = &row.error {
                                 ui.label(RichText::new(error).size(SIZE_SMALL).color(p.danger));
@@ -530,7 +542,7 @@ pub fn show_alt_text_window(
             if ready {
                 dialog.footer(|ui| {
                     ui.horizontal(|ui| {
-                        if ui.button("Close").clicked() {
+                        if ui.button(crate::tl!("Close")).clicked() {
                             close_clicked = true;
                         }
                     });

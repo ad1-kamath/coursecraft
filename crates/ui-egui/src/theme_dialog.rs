@@ -425,7 +425,7 @@ fn show_theme_body(
                 ),
                 (
                     ChromeMode::Light,
-                    tl!("Light"),
+                    crate::tc!("theme", "Light"),
                     LIGHT_BAR_COLOR.to_owned(),
                     LIGHT_BAR_TEXT_COLOR.to_owned(),
                 ),
@@ -722,17 +722,17 @@ fn show_theme_slots(
                 if count.is_none() && ui.is_rect_visible(controls.response.rect) {
                     *count = coursecraft_course::count_color_uses(course, &old.0).ok();
                 }
-                ui.small(
-                    tl!("{} uses").replace(
-                        "{}",
-                        &if recolor {
+                ui.small(crate::i18n::translate_with(
+                    "{count} uses",
+                    &[(
+                        "count",
+                        &crate::i18n::format_integer(if recolor {
                             count.unwrap_or_default()
                         } else {
                             0
-                        }
-                        .to_string(),
-                    ),
-                );
+                        }),
+                    )],
+                ));
                 if recolor && slot_color_is_shared(&course.theme, slot, &old.0) {
                     ui.small(tl!(
                         "Shared with another colour; only course objects change"

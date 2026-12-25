@@ -70,7 +70,7 @@ pub fn maybe_paste_image(ctx: &egui::Context, editor: &mut Editor) {
             Some(png) => {
                 editor.paste_image_png(&png);
             }
-            None => editor.set_status("Couldn't paste the image"),
+            None => editor.set_status(coursecraft_ui_egui::tl!("Couldn't paste the image")),
         }
     }
 

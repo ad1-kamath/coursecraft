@@ -117,7 +117,7 @@ pub(crate) fn preset_label(p: Preset) -> &'static str {
         Preset::Original => crate::tl!("Original"),
         Preset::High => crate::tl!("High"),
         Preset::Standard => crate::tl!("Standard"),
-        Preset::Light => crate::tl!("Light"),
+        Preset::Light => crate::tc!("theme", "Light"),
         Preset::Custom => crate::tl!("Custom"),
     }
 }
@@ -290,7 +290,7 @@ pub(crate) fn output_quality_section(
             ];
             if let Some(c) = combo(
                 ui,
-                crate::tl!("Format"),
+                crate::tc!("noun", "Format"),
                 "output_picture_codec",
                 q.pictures.codec,
                 &codecs,

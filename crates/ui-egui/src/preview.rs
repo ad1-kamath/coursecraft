@@ -760,11 +760,11 @@ fn show_variables_panel(
     now: f64,
 ) {
     let p = coursecraft_render::palette(ui.ctx());
-    ui.label(egui::RichText::new("Variables").strong());
+    ui.label(egui::RichText::new(tl!("Variables")).strong());
     if course.variables.is_empty() {
         ui.add_space(4.0);
         ui.label(
-            egui::RichText::new("No variables in this course.")
+            egui::RichText::new(tl!("No variables in this course."))
                 .small()
                 .color(p.text_secondary),
         );
@@ -1431,8 +1431,10 @@ impl Preview {
     /// Render validation error messages when the course cannot be previewed.
     fn show_errors(&self, ui: &mut Ui) {
         let p = coursecraft_render::palette(ui.ctx());
-        ui.heading("Course validation errors");
-        ui.label("This course cannot be previewed because it has validation errors:");
+        ui.heading(tl!("Course validation errors"));
+        ui.label(tl!(
+            "This course cannot be previewed because it has validation errors:"
+        ));
         ui.add_space(8.0);
         ScrollArea::vertical().show(ui, |ui| {
             for err in &self.errors {
@@ -1594,7 +1596,7 @@ impl Preview {
                                                 if crate::widgets::icon_button(
                                                     ui,
                                                     coursecraft_render::Icon::X,
-                                                    "Close preview",
+                                                    tl!("Close preview"),
                                                 )
                                                 .clicked()
                                                 {
@@ -1855,7 +1857,7 @@ impl Preview {
                                         if crate::widgets::icon_button(
                                             ui,
                                             coursecraft_render::Icon::X,
-                                            "Close preview",
+                                            tl!("Close preview"),
                                         )
                                         .clicked()
                                         {
@@ -2187,7 +2189,7 @@ impl Preview {
                                                                 SidePanelKind::Log => {
                                                                     ui.label(
                                                                         egui::RichText::new(
-                                                                            "Effect log",
+                                                                            tl!("Effect log"),
                                                                         )
                                                                         .strong(),
                                                                     );
@@ -2352,13 +2354,14 @@ impl Preview {
                             ui.set_max_width(360.0);
                             ui.horizontal(|ui| {
                                 ui.label(
-                                    egui::RichText::new("This is the end of the preview").strong(),
+                                    egui::RichText::new(tl!("This is the end of the preview"))
+                                        .strong(),
                                 );
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                     if crate::widgets::icon_button(
                                         ui,
                                         coursecraft_render::Icon::X,
-                                        "Close popup",
+                                        tl!("Close popup"),
                                     )
                                     .clicked()
                                     {
@@ -2368,18 +2371,18 @@ impl Preview {
                             });
                             ui.add_space(4.0);
                             ui.label(
-                                egui::RichText::new(
-                                    "Partial preview — only the selected slide(s) are included.",
-                                )
+                                egui::RichText::new(tl!(
+                                    "Partial preview — only the selected slide(s) are included."
+                                ))
                                 .small()
                                 .color(p.text_secondary),
                             );
                             ui.add_space(12.0);
                             ui.horizontal(|ui| {
-                                if ui.button("Replay slide(s)").clicked() {
+                                if ui.button(tl!("Replay slide(s)")).clicked() {
                                     popup_replay = true;
                                 }
-                                if ui.button("Close preview").clicked() {
+                                if ui.button(tl!("Close preview")).clicked() {
                                     popup_close_preview = true;
                                 }
                             });

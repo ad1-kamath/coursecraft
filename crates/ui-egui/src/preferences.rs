@@ -257,7 +257,12 @@ pub fn show_preferences_window(
                         (ThemePref::Light, "Light"),
                         (ThemePref::Dark, "Dark"),
                     ] {
-                        if ui.radio(theme == pref, tl!(label)).clicked() {
+                        let loc = if label == "Light" {
+                            crate::tc!("theme", "Light")
+                        } else {
+                            tl!(label)
+                        };
+                        if ui.radio(theme == pref, loc).clicked() {
                             theme = pref;
                         }
                     }

@@ -30,7 +30,7 @@ pub fn next_slide_title(course: &coursecraft_course::Course) -> String {
 /// Add a new slide to the current or first scene, after current selection if any.
 pub fn add_new_slide(editor: &mut Editor) {
     if editor.ui.master_view {
-        editor.set_status("Not available in slide masters");
+        editor.set_status(tl!("Not available in slide masters"));
         return;
     }
     let scene_id = editor
@@ -60,7 +60,7 @@ pub fn add_new_slide(editor: &mut Editor) {
 /// slide are one undo step.
 pub fn add_new_scene(editor: &mut Editor) {
     if editor.ui.master_view {
-        editor.set_status("Not available in slide masters");
+        editor.set_status(tl!("Not available in slide masters"));
         return;
     }
     let course = &editor.session.course;
@@ -91,7 +91,7 @@ fn first_free_id<'a>(prefix: &str, taken: impl Iterator<Item = &'a str>) -> Stri
 /// Add a new layer to the currently selected slide.
 pub fn add_new_layer(editor: &mut Editor) {
     if editor.ui.master_view {
-        editor.set_status("Not available in slide masters");
+        editor.set_status(tl!("Not available in slide masters"));
         return;
     }
     if !editor.selection.slide.is_empty() {
@@ -117,7 +117,7 @@ pub fn insert_text_box(editor: &mut Editor) {
 /// Insert a 3x3 table centred on the slide.
 pub fn insert_table(editor: &mut Editor) {
     if editor.ui.master_view {
-        editor.set_status("Not available in slide masters");
+        editor.set_status(tl!("Not available in slide masters"));
         return;
     }
     let size = editor.session.course.slide_size;
@@ -311,7 +311,7 @@ pub fn insert_image(editor: &mut Editor, requests: &mut Vec<EditorRequest>) {
 /// Request video file picker for insertion.
 pub fn insert_video(editor: &mut Editor, requests: &mut Vec<EditorRequest>) {
     if editor.ui.master_view {
-        editor.set_status("Not available in slide masters");
+        editor.set_status(tl!("Not available in slide masters"));
         return;
     }
     editor.pending_image_pick = None;
@@ -321,7 +321,7 @@ pub fn insert_video(editor: &mut Editor, requests: &mut Vec<EditorRequest>) {
 /// Request audio file picker for insertion.
 pub fn insert_audio(editor: &mut Editor, requests: &mut Vec<EditorRequest>) {
     if editor.ui.master_view {
-        editor.set_status("Not available in slide masters");
+        editor.set_status(tl!("Not available in slide masters"));
         return;
     }
     editor.pending_image_pick = None;
@@ -331,7 +331,7 @@ pub fn insert_audio(editor: &mut Editor, requests: &mut Vec<EditorRequest>) {
 /// Request Lottie file picker for insertion.
 pub fn insert_lottie(editor: &mut Editor, requests: &mut Vec<EditorRequest>) {
     if editor.ui.master_view {
-        editor.set_status("Not available in slide masters");
+        editor.set_status(tl!("Not available in slide masters"));
         return;
     }
     editor.pending_image_pick = None;
@@ -341,7 +341,7 @@ pub fn insert_lottie(editor: &mut Editor, requests: &mut Vec<EditorRequest>) {
 /// Insert a question on the current slide and open the Question panel.
 pub fn insert_question(editor: &mut Editor, kind: coursecraft_course::QuestionKind) {
     if editor.ui.master_view {
-        editor.set_status("Not available in slide masters");
+        editor.set_status(tl!("Not available in slide masters"));
         return;
     }
     let slide_id = editor.selection.slide.clone();
@@ -355,7 +355,7 @@ pub fn insert_question(editor: &mut Editor, kind: coursecraft_course::QuestionKi
         .slide(&slide_id)
         .is_some_and(|slide| slide.draw.is_some())
     {
-        editor.set_status("This slide draws questions from a bank");
+        editor.set_status(tl!("This slide draws questions from a bank"));
         return;
     }
     if editor
@@ -375,7 +375,7 @@ pub fn insert_question(editor: &mut Editor, kind: coursecraft_course::QuestionKi
 /// Insert a results slide after the selected slide and select it.
 pub fn insert_results_slide(editor: &mut Editor) {
     if editor.ui.master_view {
-        editor.set_status("Not available in slide masters");
+        editor.set_status(tl!("Not available in slide masters"));
         return;
     }
     let mut params = serde_json::json!({});
@@ -396,7 +396,7 @@ pub fn insert_results_slide(editor: &mut Editor) {
 /// Insert a certificate slide after the selected slide and select it.
 pub fn insert_certificate_slide(editor: &mut Editor) {
     if editor.ui.master_view {
-        editor.set_status("Not available in slide masters");
+        editor.set_status(tl!("Not available in slide masters"));
         return;
     }
     let mut params = serde_json::json!({});
@@ -417,7 +417,7 @@ pub fn insert_certificate_slide(editor: &mut Editor) {
 /// Insert a trigger on the current slide/layer.
 pub fn insert_trigger(editor: &mut Editor) {
     if editor.ui.master_view {
-        editor.set_status("Not available in slide masters");
+        editor.set_status(tl!("Not available in slide masters"));
         return;
     }
     if let Some(slide) = editor.session.course.slide(&editor.selection.slide) {
@@ -564,14 +564,14 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
             .show(|ui| {
                 crate::slides::show_new_slide_popup(ui, editor);
                 ui.separator();
-                if ui.button("New scene").clicked() {
+                if ui.button(tl!("New scene")).clicked() {
                     add_new_scene(editor);
                     ui.close();
                 }
                 let can_add_layer = !editor.selection.slide.is_empty();
                 if ui
-                    .add_enabled(can_add_layer, egui::Button::new("New layer"))
-                    .on_disabled_hover_text("Select a slide first")
+                    .add_enabled(can_add_layer, egui::Button::new(tl!("New layer")))
+                    .on_disabled_hover_text(tl!("Select a slide first"))
                     .clicked()
                 {
                     add_new_layer(editor);
@@ -709,9 +709,9 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
     if widgets::toolbar_toggle(
         &mut right_ui,
         Icon::GraduationCap,
-        "Course",
+        tl!("Course"),
         course_active,
-        "Course properties",
+        tl!("Course properties"),
     )
     .clicked()
     {
@@ -723,9 +723,9 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
     if widgets::toolbar_toggle(
         &mut right_ui,
         Icon::Presentation,
-        "Slide",
+        tl!("Slide"),
         slide_active,
-        "Slide properties",
+        tl!("Slide properties"),
     )
     .clicked()
     {
@@ -737,9 +737,9 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
     if widgets::toolbar_toggle(
         &mut right_ui,
         Icon::Sparkle,
-        "Animations",
+        tl!("Animations"),
         anim_active,
-        "Animation properties",
+        tl!("Animation properties"),
     )
     .clicked()
     {
@@ -751,9 +751,9 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
     if widgets::toolbar_toggle(
         &mut right_ui,
         Icon::SlidersHorizontal,
-        "Object",
+        tl!("Object"),
         fmt_active,
-        "Object properties",
+        tl!("Object properties"),
     )
     .clicked()
     {
@@ -765,14 +765,17 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
 
     // Redo button
     let can_redo = editor.session.can_redo();
-    let redo_tooltip =
-        tooltip_with_shortcut(right_ui.ctx(), "Redo", shortcut_for_command("edit.redo"));
+    let redo_tooltip = tooltip_with_shortcut(
+        right_ui.ctx(),
+        tl!("Redo"),
+        shortcut_for_command("edit.redo"),
+    );
     if widgets::icon_button_enabled_reason(
         &mut right_ui,
         Icon::ArrowClockwise,
         can_redo,
         &redo_tooltip,
-        "Nothing to redo",
+        tl!("Nothing to redo"),
     )
     .clicked()
         && let Some(p) = crate::menu::adapter(editor, "edit.redo")
@@ -782,14 +785,17 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
 
     // Undo button
     let can_undo = editor.session.can_undo();
-    let undo_tooltip =
-        tooltip_with_shortcut(right_ui.ctx(), "Undo", shortcut_for_command("edit.undo"));
+    let undo_tooltip = tooltip_with_shortcut(
+        right_ui.ctx(),
+        tl!("Undo"),
+        shortcut_for_command("edit.undo"),
+    );
     if widgets::icon_button_enabled_reason(
         &mut right_ui,
         Icon::ArrowCounterClockwise,
         can_undo,
         &undo_tooltip,
-        "Nothing to undo",
+        tl!("Nothing to undo"),
     )
     .clicked()
         && let Some(p) = crate::menu::adapter(editor, "edit.undo")
@@ -815,7 +821,7 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
     if widgets::toolbar_toggle(
         &mut center_ui,
         Icon::TextT,
-        "Text",
+        tl!("Text"),
         text_active,
         &text_tooltip,
     )
@@ -836,9 +842,9 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
     let shape_resp = widgets::toolbar_toggle(
         &mut center_ui,
         Icon::Shapes,
-        "Shape",
+        tl!("Shape"),
         shape_active,
-        "Insert shape",
+        tl!("Insert shape"),
     );
     egui::Popup::menu(&shape_resp)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
@@ -865,23 +871,24 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
         tl!("Insert image"),
         Some(shortcut_for_action(ShortcutAction::InsertPicture)),
     );
-    if widgets::toolbar_button(&mut center_ui, Icon::Image, "Image", &image_tooltip).clicked() {
+    if widgets::toolbar_button(&mut center_ui, Icon::Image, tl!("Image"), &image_tooltip).clicked()
+    {
         insert_image(editor, requests);
     }
 
     // Media dropdown (Video…, Audio…)
     let non_visual_enabled = !master_view && !state_edit_locked;
     let media_tooltip = if state_edit_locked {
-        "Not available inside a state"
+        tl!("Not available inside a state")
     } else if master_view {
-        "Not available in slide masters"
+        tl!("Not available in slide masters")
     } else {
-        "Insert media"
+        tl!("Insert media")
     };
     let media_resp = widgets::toolbar_button_enabled(
         &mut center_ui,
         Icon::FilmStrip,
-        "Media",
+        tl!("Media"),
         false,
         non_visual_enabled,
         media_tooltip,
@@ -892,19 +899,19 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
             ui.label(coursecraft_render::small(media_tooltip).color(p.text_disabled));
             return;
         }
-        if ui.button("Video…").clicked() {
+        if ui.button(tl!("Video…")).clicked() {
             insert_video(editor, requests);
             ui.close();
         }
-        if ui.button("Audio…").clicked() {
+        if ui.button(tl!("Audio…")).clicked() {
             insert_audio(editor, requests);
             ui.close();
         }
-        if ui.button("Lottie…").clicked() {
+        if ui.button(tl!("Lottie…")).clicked() {
             insert_lottie(editor, requests);
             ui.close();
         }
-        if ui.button("Record narration…").clicked() {
+        if ui.button(tl!("Record narration…")).clicked() {
             editor.open_record_narration();
             ui.close();
         }
@@ -913,9 +920,9 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
     // Button placement tool
     let btn_active = editor.ui.placement_tool == Some(PlacementTool::Button);
     let btn_tooltip = if state_edit_locked {
-        "Not available inside a state"
+        tl!("Not available inside a state")
     } else {
-        "Insert button"
+        tl!("Insert button")
     };
     if widgets::toolbar_button_enabled(
         &mut center_ui,

@@ -169,9 +169,9 @@ impl EditorApp {
         let media = self.editor.used_media();
         let kind = save_kind(&path, self.project.folder.is_some(), !media.is_empty());
         if kind == SaveKind::JsonNeedsSaveAs {
-            self.editor.set_status(
-                "Plain JSON files cannot store imported media; save as a .ccraft project instead.",
-            );
+            self.editor.set_status(coursecraft_ui_egui::tl!(
+                "Plain JSON files cannot store imported media; save as a .ccraft project instead."
+            ));
             return self.begin_save_as(then, rollback);
         }
         self.bump_save_epoch();
@@ -260,8 +260,9 @@ impl EditorApp {
                 if outcome.version_kept {
                     self.editor.set_status(coursecraft_ui_egui::tl!("Saved"));
                 } else {
-                    self.editor
-                        .set_status("Couldn't keep a version of this file");
+                    self.editor.set_status(coursecraft_ui_egui::tl!(
+                        "Couldn't keep a version of this file"
+                    ));
                 }
                 (true, then)
             }

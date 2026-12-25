@@ -392,7 +392,11 @@ pub fn show_interaction_gallery_window(editor: &mut Editor, ctx: &egui::Context)
     }
     let mut open = true;
     let mut picked = None;
-    Dialog::new("Insert interaction")
+    Dialog::new(crate::tl!("Insert interaction"))
+        .id(egui::Id::unique((
+            "coursecraft_dialog",
+            "Insert interaction",
+        )))
         .open(&mut open)
         .width(GALLERY_WIDTH)
         .default_size(vec2(GALLERY_WIDTH, 520.0))

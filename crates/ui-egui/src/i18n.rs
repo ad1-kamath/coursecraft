@@ -87,6 +87,12 @@ pub fn format_integer(count: usize) -> String {
     craft_i18n::ltr(&I18N.format().integer(n))
 }
 
+/// `label` for engine command `id` in the current language (`@id` row, then plain `label`).
+#[must_use]
+pub fn tid<'a>(id: &str, label: &'a str) -> &'a str {
+    I18N.tid(current(), id, label)
+}
+
 /// `one` or `other` (English, with `{n}` in `other`) by `count`, in the current language.
 #[must_use]
 pub fn trn_count(count: usize, one: &str, other: &str) -> String {
@@ -100,6 +106,20 @@ pub fn trn_count(count: usize, one: &str, other: &str) -> String {
         return formatted;
     }
     I18N.trn(current(), n, one, other)
+}
+
+/// `one` or `other` (English, with `{n}` in `other`) by decimal `count`, in the current language.
+#[must_use]
+pub fn trn_decimal(count: f64, decimals: usize, one: &str, other: &str) -> String {
+    #[cfg(test)]
+    if let Some(formatted) = TEST_I18N.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .map(|i18n| i18n.trn_decimal(current(), count, decimals, one, other))
+    }) {
+        return formatted;
+    }
+    I18N.trn_decimal(current(), count, decimals, one, other)
 }
 
 /// The language for a saved setting: [`AUTO`] (or empty) follows the system,
@@ -136,5 +156,17 @@ pub fn normalize(setting: &str) -> String {
 macro_rules! tl {
     ($source:expr) => {
         $crate::i18n::I18N.t($crate::i18n::current(), $source)
+    };
+}
+
+/// `source` in the current language with a disambiguating `context` (for words with two meanings).
+///
+/// ```ignore
+/// ui.label(tc!("comment status", "Open"));
+/// ```
+#[macro_export]
+macro_rules! tc {
+    ($context:expr, $source:expr) => {
+        $crate::i18n::I18N.tc($crate::i18n::current(), $context, $source)
     };
 }

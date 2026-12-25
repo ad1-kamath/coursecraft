@@ -123,7 +123,10 @@ pub fn show_report_actions(editor: &mut Editor, ui: &mut egui::Ui) {
                     text,
                     file_name: format!("{}.json", report_stem(editor)),
                 }),
-                Err(e) => editor.set_status(format!("Couldn't write the report: {e}")),
+                Err(e) => editor.set_status(crate::i18n::translate_with(
+                    "Couldn't write the report: {error}",
+                    &[("error", &e.to_string())],
+                )),
             }
         }
     });

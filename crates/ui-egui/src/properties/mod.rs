@@ -1958,7 +1958,12 @@ fn inspector_row_inner<R>(
     // Keynote style: labels never carry a trailing colon. Every label of the shared Format,
     // Text and Shape Style rows goes through the lookup here (`N109`); a label that was
     // translated already is not in the catalog and stays as it is.
-    let label = tl!(label.trim_end_matches(':'));
+    let trimmed = label.trim_end_matches(':');
+    let label = match trimmed {
+        "Format" => crate::tc!("noun", "Format"),
+        "Position" => crate::tc!("object position", "Position"),
+        _ => tl!(trimmed),
+    };
     let row_h = coursecraft_render::CONTROL_COMPACT;
     let align = egui::Align::Center;
     ui.allocate_ui_with_layout(
@@ -4685,7 +4690,7 @@ pub(crate) fn default_shape_text_style_for_default(
 
 fn format_group_state_label(state: &str) -> String {
     match state {
-        "normal" => tl!("Normal").to_owned(),
+        "normal" => crate::tc!("object state", "Normal").to_owned(),
         "hidden" => tl!("Hidden").to_owned(),
         "disabled" => tl!("Disabled").to_owned(),
         other => other.to_owned(),

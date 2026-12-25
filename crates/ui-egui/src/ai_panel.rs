@@ -245,7 +245,12 @@ pub fn show(editor: &mut Editor, ui: &mut egui::Ui) {
     ui.add_space(SPACE_SM);
 
     if !editor.ai_ready() {
-        if crate::ai_settings::show_ai_not_ready(ui, "chat with an AI assistant") {
+        if crate::ai_settings::show_ai_not_ready(
+            ui,
+            crate::tl!(
+                "AI isn't set up yet. CourseCraft can chat with an AI assistant once an AI is set up in AI settings."
+            ),
+        ) {
             editor.open_ai_settings();
         }
         ui.add_space(SPACE_SM);

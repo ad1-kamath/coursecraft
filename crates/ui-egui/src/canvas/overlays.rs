@@ -1413,7 +1413,7 @@ pub(super) fn show_edit_state_banner(editor: &mut Editor, ui: &mut Ui) {
     let mut do_reset = false;
     let mut do_done = false;
     let display_state = if session.is_normal() {
-        tl!("Normal")
+        crate::tc!("object state", "Normal")
     } else {
         session.state_name.as_str()
     };

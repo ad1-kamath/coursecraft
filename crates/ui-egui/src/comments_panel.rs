@@ -312,7 +312,7 @@ pub fn draw_canvas_pins(
             .on_hover_text(if pin.members.len() > 1 {
                 group_label(pin.members.len())
             } else if pin.text.trim().is_empty() {
-                tl!(status_label(pin.status)).to_owned()
+                crate::tc!("comment status", status_label(pin.status)).to_owned()
             } else {
                 pin.text.clone()
             });
@@ -1069,7 +1069,7 @@ fn filters(editor: &mut Editor, ui: &mut egui::Ui, reviewers: &[String], rounds:
     ui.horizontal_wrapped(|ui| {
         let status_text = state.status_filter.map_or_else(
             || tl!("All statuses").to_owned(),
-            |s| tl!(status_label(s)).to_owned(),
+            |s| crate::tc!("comment status", status_label(s)).to_owned(),
         );
         egui::ComboBox::from_id_salt("comments_status_filter")
             .selected_text(status_text)
@@ -1088,7 +1088,7 @@ fn filters(editor: &mut Editor, ui: &mut egui::Ui, reviewers: &[String], rounds:
                     if ui
                         .selectable_label(
                             state.status_filter == Some(status),
-                            tl!(status_label(status)),
+                            crate::tc!("comment status", status_label(status)),
                         )
                         .clicked()
                     {
@@ -1300,7 +1300,7 @@ fn comment_body(
         }
     }
     ui.horizontal_wrapped(|ui| {
-        let current = tl!(status_label(comment.status)).to_owned();
+        let current = crate::tc!("comment status", status_label(comment.status)).to_owned();
         egui::ComboBox::from_id_salt(("comment_status", comment.id.clone()))
             .selected_text(current)
             .show_ui(ui, |ui| {
@@ -1310,7 +1310,10 @@ fn comment_body(
                     CommentStatus::WontFix,
                 ] {
                     if ui
-                        .selectable_label(comment.status == status, tl!(status_label(status)))
+                        .selectable_label(
+                            comment.status == status,
+                            crate::tc!("comment status", status_label(status)),
+                        )
                         .clicked()
                         && status != comment.status
                     {
