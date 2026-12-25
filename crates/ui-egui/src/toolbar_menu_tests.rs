@@ -365,9 +365,7 @@ fn canvas_object_context_menu_clamps_inside_screen_near_bottom_right() {
     h.layout_report(2);
 
     let central = h.central_panel_rect();
-    // Just left of the floating zoom HUD, which owns the canvas's corner.
-    let hud = h.editor.ui.last_zoom_hud_rect.expect("zoom hud rect");
-    let click_pos = pos2(hud.min.x - 12.0, central.max.y - 20.0);
+    let click_pos = pos2(central.max.x - 20.0, central.max.y - 20.0);
     h.right_click_at(click_pos);
     h.idle_frame();
     h.idle_frame();
@@ -1464,11 +1462,7 @@ fn disabled_controls_show_explanatory_hover_reasons() {
     let dd_course = Course::from_json(&dd_json.to_string()).expect("valid dd course");
     let mut h_dd =
         TestHarness::new_with_config(dd_course, (1280.0, 1200.0), ThemeMode::Dark, 1.0, true);
-    h_dd.editor.ui.properties_tab = crate::PropertiesTab::Slide;
-    // The Question section at the top of Properties › Slide.
-    h_dd.collapse_sections_except(&[crate::panels::Section::SlideQuestion]);
-    h_dd.idle_frame();
-    h_dd.idle_frame();
+    h_dd.show_question_panel();
 
     let remove_item_w = h_dd
         .last_widgets

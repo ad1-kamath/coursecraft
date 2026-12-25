@@ -2400,13 +2400,6 @@ fn eye_and_dim_are_editor_only_and_leave_revision_alone() {
     let extra = harness.editor.ui.layers.extra_layer_ids(slide, Some("l2"));
     assert_eq!(extra, vec!["l1".to_owned()]);
     assert!(!extra.iter().any(|id| id == "l3"));
-
-    let dim = harness.editor.ui.layers.dim_rect.expect("dim toggle");
-    harness.click_at(dim.center());
-    harness.idle_frame();
-    assert!(!harness.editor.ui.layers.dim_other_layers);
-    assert_eq!(harness.editor.session.revision, rev_before);
-    assert_eq!(harness.editor.session.course, before);
 }
 
 #[test]
@@ -4835,7 +4828,12 @@ fn quiz_question_harness(w: f32, h: f32, ppp: f32) -> TestHarness {
 /// Scroll the Question tab until the painted text `label` is inside its scroll
 /// area, and return where it is.
 pub(crate) fn scroll_question_to_text(harness: &mut TestHarness, label: &str) -> egui::Pos2 {
-    for _ in 0..12 {
+    // From the top, so a row above the current scroll is found too.
+    let inner = harness.editor.ui.question.scroll_inner_rect;
+    for _ in 0..4 {
+        harness.scroll_over(inner.center(), 600.0);
+    }
+    for _ in 0..30 {
         let inner = harness.editor.ui.question.scroll_inner_rect;
         if let Some(pos) = harness.find_text_containing(label)
             && inner.shrink(12.0).contains(pos)
@@ -7537,19 +7535,16 @@ fn switching_question_kind_to_word_bank_shows_the_word_bank_form() {
     assert_eq!(q.word_bank_text, "The cat {sat} on the mat.");
     assert_eq!(q.word_bank_distractors, ["ran", "slept"]);
     assert!(!q.word_bank_reuse);
-    assert!(
-        harness.find_text("Sentence").is_some()
-            || harness.scroll_right_panel_to("Sentence").is_some(),
-        "sentence editor shows"
-    );
-    assert!(harness.scroll_right_panel_to("Insert blank").is_some());
-    assert!(harness.find_text("Blank 1: sat").is_some());
-    assert!(harness.find_text("Extra bank words").is_some());
-    assert!(harness.find_text("+ Add word").is_some());
-    assert!(
-        harness.find_text("Shuffled each attempt").is_some(),
-        "bank order note shows"
-    );
+    scroll_question_to_text(&mut harness, "Sentence");
+    scroll_question_to_text(&mut harness, "Insert blank");
+    for row in [
+        "Blank 1: sat",
+        "Extra bank words",
+        "+ Add word",
+        "Shuffled each attempt",
+    ] {
+        scroll_question_to_text(&mut harness, row);
+    }
     scroll_question_to_text(&mut harness, "Words can be reused");
     assert!(harness.find_text("Words can be reused").is_some());
     assert!(harness.find_text("+ Add choice").is_none());
@@ -7622,13 +7617,12 @@ fn freeform_question_shows_the_condition_builder_and_applies_a_change() {
         harness.find_text("Scoring").is_none(),
         "freeform has no scoring picker"
     );
-    assert!(harness.find_text("Points").is_some());
+    scroll_question_to_text(&mut harness, "Points");
     assert!(harness.find_text("+ Add choice").is_none());
 
-    let panel = harness.editor.ui.timeline.panel_rect.expect("panel rect");
-    let scroll_pos = egui::pos2(panel.center().x, panel.max.y - 30.0);
-    harness.scroll_over(scroll_pos, -160.0);
-
+    scroll_question_to_text(&mut harness, "Compare variable");
+    harness.advance_time(1.0);
+    harness.idle_frame();
     harness.pick_combo("Compare variable", "Not");
     harness.idle_frame();
     harness.idle_frame();
@@ -7695,7 +7689,7 @@ fn survey_question_shows_not_graded_and_no_points() {
     harness.idle_frame();
     let q = quiz_question(&harness);
     assert_eq!(q.kind, QuestionKind::Likert);
-    assert!(harness.find_text("Not graded").is_some());
+    scroll_question_to_text(&mut harness, "Not graded");
     assert!(harness.find_text("Points").is_none());
 }
 
@@ -7795,15 +7789,11 @@ fn switching_question_kind_to_hotspot_shows_the_hotspot_form_and_adds_region() {
     // "Learner must find every correct area" is on by default; the checkbox turns it off
     // and on through question.set_markers.
     assert!(q.require_all_regions);
-    let find_all = harness
-        .find_text("Learner must find every correct area")
-        .expect("find-all checkbox");
+    let find_all = scroll_question_to_text(&mut harness, "Learner must find every correct area");
     harness.click_at(find_all);
     harness.idle_frame();
     assert!(!quiz_question(&harness).require_all_regions);
-    let find_all = harness
-        .find_text("Learner must find every correct area")
-        .expect("find-all checkbox");
+    let find_all = scroll_question_to_text(&mut harness, "Learner must find every correct area");
     harness.click_at(find_all);
     harness.idle_frame();
     assert!(quiz_question(&harness).require_all_regions);
@@ -7836,9 +7826,7 @@ fn switching_question_kind_to_hotspot_shows_the_hotspot_form_and_adds_region() {
         harness.find_text(warning).is_some(),
         "too-few-markers warning"
     );
-    let find_all = harness
-        .find_text("Learner must find every correct area")
-        .expect("find-all checkbox");
+    let find_all = scroll_question_to_text(&mut harness, "Learner must find every correct area");
     harness.click_at(find_all);
     harness.idle_frame();
     harness.idle_frame();
@@ -8367,25 +8355,15 @@ fn toolbar_narrow_width_drops_labels_icon_only() {
 }
 
 #[test]
-fn test_fit_zoom_hud_floats_and_reserves_no_space_at_1440x900_and_1024x768() {
+fn test_fit_zoom_leaves_the_same_margin_above_and_below_at_1440x900_and_1024x768() {
     let course = Course::from_json(COURSE_JSON).expect("valid course");
     for size in [(1440.0, 900.0), (1024.0, 768.0)] {
         let mut h = TestHarness::new_with_size(course.clone(), size);
         h.editor.ui.zoom = ZoomLevel::Fit;
         h.idle_frame();
         let slide = h.editor.ui.last_slide_rect.expect("slide rect");
-        let hud = h.editor.ui.last_zoom_hud_rect.expect("zoom hud rect");
         let canvas = crate::canvas_rect(h.central_panel_rect());
-        // The HUD floats in the canvas corner, inside the viewport.
-        assert!(
-            canvas.contains_rect(hud),
-            "zoom HUD {hud:?} must sit inside the canvas {canvas:?} at {size:?}"
-        );
-        assert!(
-            canvas.max.y - hud.max.y <= 12.0,
-            "zoom HUD {hud:?} must hug the canvas bottom at {size:?}"
-        );
-        // The slide keeps no band for the HUD: when height-bound, the gap under
+        // No band is kept for anything under the slide: when height-bound, the gap under
         // it is the same small margin as above it.
         let gap_below = canvas.max.y - slide.max.y;
         let gap_above = slide.min.y - canvas.min.y;

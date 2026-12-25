@@ -17,14 +17,9 @@ fn right_panel_shows_question_editor_for_question_slide_and_edits_prompt() {
     let mut harness = TestHarness::new(hello());
     harness.editor.selection.slide = "s-quiz".into();
     harness.editor.selection.object = None;
-    harness.idle_frame();
-    harness.idle_frame();
+    harness.show_question_panel();
 
     let panel = harness.right_panel_rect();
-    assert!(
-        harness.scroll_right_panel_to("Question").is_some(),
-        "right panel should show a Question section on a question slide"
-    );
     let prompt_pos = harness
         .scroll_right_panel_to("You see a spill in the corridor. What do you do first?")
         .expect("question prompt field should be visible in the right panel");
@@ -75,121 +70,57 @@ fn right_panel_shows_question_editor_for_question_object_and_hides_otherwise() {
     harness.idle_frame();
     harness.idle_frame();
 
-    let panel = harness.right_panel_rect();
+    // The section names the kind and leads to the panel where the question is edited.
+    let edit = harness
+        .scroll_right_panel_to("Edit question")
+        .expect("question-related object shows the Question section");
     assert!(
-        harness.scroll_right_panel_to("Question").is_some(),
-        "question-related object should show Question section in Format tab"
+        harness.find_text("Prompt").is_none(),
+        "the question is edited in one place"
     );
-    let prompt_pos = harness
-        .scroll_right_panel_to("You see a spill in the corridor. What do you do first?")
-        .expect("question prompt field should be visible in Format tab");
-    let click_away = harness.find_text_in("Prompt", panel).expect("Prompt label");
-    harness.set_multiline_field(prompt_pos, "Edited from submit button", click_away);
-
-    let prompt = harness
-        .editor
-        .session
-        .course
-        .slide("s-quiz")
-        .and_then(|s| s.question.as_ref())
-        .map(|q| q.prompt.as_str())
-        .expect("question on s-quiz");
-    assert_eq!(prompt, "Edited from submit button");
+    harness.click_at(edit);
+    harness.idle_frame();
+    harness.idle_frame();
+    assert_eq!(harness.editor.ui.bottom_tab, crate::BottomTab::Question);
+    assert!(harness.find_text("Prompt").is_some());
 }
 
 #[test]
-fn bottom_question_tab_and_right_panel_both_work_together_and_undo_redo() {
+fn the_question_panel_edits_undoes_and_redoes_a_prompt() {
     let mut harness = TestHarness::new(hello());
     harness.editor.selection.slide = "s-quiz".into();
     harness.editor.selection.object = None;
-    harness.editor.ui.bottom_tab = crate::BottomTab::Question;
-    harness.idle_frame();
-    harness.idle_frame();
-
-    // Edit in the right panel while the bottom Question tab is also open.
-    let right_panel = harness.right_panel_rect();
-    let right_prompt = harness
-        .scroll_right_panel_to("You see a spill in the corridor. What do you do first?")
-        .expect("prompt in right panel");
-    let right_away = harness
-        .find_text_in("Prompt", right_panel)
-        .expect("Prompt label in right panel");
-    harness.set_multiline_field(right_prompt, "Edited in right panel", right_away);
-
-    assert_eq!(
-        harness
-            .editor
+    harness.show_question_panel();
+    let before = "You see a spill in the corridor. What do you do first?";
+    let prompt_now = |h: &TestHarness| {
+        h.editor
             .session
             .course
             .slide("s-quiz")
             .and_then(|s| s.question.as_ref())
-            .map(|q| q.prompt.as_str()),
-        Some("Edited in right panel")
-    );
+            .map(|q| q.prompt.clone())
+            .unwrap_or_default()
+    };
+    let prompt = harness.scroll_right_panel_to(before).expect("prompt");
+    let away = harness.find_text("Prompt").expect("Prompt label");
+    harness.set_multiline_field(prompt, "Edited in the panel", away);
+    assert_eq!(prompt_now(&harness), "Edited in the panel");
 
-    // Edit in the bottom Question tab while the right panel is also open.
-    let bottom_top = harness.bottom_panel_top();
-    let bottom_rect = egui::Rect::from_min_max(
-        egui::pos2(0.0, bottom_top),
-        egui::pos2(right_panel.min.x, 900.0),
-    );
-    let bottom_prompt = harness
-        .find_text_in("Edited in right panel", bottom_rect)
-        .expect("prompt in bottom Question tab");
-    let bottom_away = harness
-        .find_text_in("Prompt", bottom_rect)
-        .expect("Prompt label in bottom Question tab");
-    harness.set_multiline_field(bottom_prompt, "Edited in bottom tab", bottom_away);
-
-    assert_eq!(
-        harness
-            .editor
-            .session
-            .course
-            .slide("s-quiz")
-            .and_then(|s| s.question.as_ref())
-            .map(|q| q.prompt.as_str()),
-        Some("Edited in bottom tab")
-    );
-
-    // Undo and redo update both panels.
     harness.editor.session.undo().expect("undo");
     harness.idle_frame();
     harness.idle_frame();
-    assert_eq!(
-        harness
-            .editor
-            .session
-            .course
-            .slide("s-quiz")
-            .and_then(|s| s.question.as_ref())
-            .map(|q| q.prompt.as_str()),
-        Some("Edited in right panel")
-    );
-    assert!(
-        harness
-            .find_text_in("Edited in right panel", right_panel)
-            .is_some(),
-        "right panel should reflect undone prompt"
-    );
+    assert_eq!(prompt_now(&harness), before);
+    assert!(harness.find_text(before).is_some(), "the panel follows");
 
     harness.editor.session.redo().expect("redo");
     harness.idle_frame();
     harness.idle_frame();
-    assert_eq!(
-        harness
-            .editor
-            .session
-            .course
-            .slide("s-quiz")
-            .and_then(|s| s.question.as_ref())
-            .map(|q| q.prompt.as_str()),
-        Some("Edited in bottom tab")
-    );
+    assert_eq!(prompt_now(&harness), "Edited in the panel");
+    assert!(harness.find_text("Edited in the panel").is_some());
 }
 
 #[test]
-fn narrow_panel_stacks_choice_buttons_and_keeps_wide_panel_single_row() {
+fn choice_buttons_sit_on_the_choice_s_row_in_narrow_and_wide_panels() {
     use coursecraft_render::ThemeMode;
     use egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
 
@@ -214,11 +145,10 @@ fn narrow_panel_stacks_choice_buttons_and_keeps_wide_panel_single_row() {
         editor: crate::Editor,
         screen: Rect,
         time: f64,
-        as_tab: bool,
     }
 
     impl PanelRunner {
-        fn new(width: f32, height: f32, as_tab: bool) -> Self {
+        fn new(width: f32, height: f32) -> Self {
             let ctx = Context::default();
             ctx.enable_accesskit();
             coursecraft_render::apply_style(&ctx, ThemeMode::Light);
@@ -234,7 +164,6 @@ fn narrow_panel_stacks_choice_buttons_and_keeps_wide_panel_single_row() {
                 editor,
                 screen: Rect::from_min_size(pos2(0.0, 0.0), vec2(width, height)),
                 time: 0.0,
-                as_tab,
             }
         }
 
@@ -250,11 +179,7 @@ fn narrow_panel_stacks_choice_buttons_and_keeps_wide_panel_single_row() {
             let mut actions = Vec::new();
             let output = self.ctx.run_ui(raw, |ui| {
                 egui::CentralPanel::default().show(ui, |ui| {
-                    if self.as_tab {
-                        crate::question::show_question_tab(&mut self.editor, ui, &mut actions);
-                    } else {
-                        crate::question::show_question_section(&mut self.editor, ui, &mut actions);
-                    }
+                    crate::question::show_question_tab(&mut self.editor, ui, &mut actions);
                 });
             });
             for (cmd, params) in actions {
@@ -319,16 +244,16 @@ fn narrow_panel_stacks_choice_buttons_and_keeps_wide_panel_single_row() {
         out
     }
 
-    // 1. Narrow (~260 pt) panel: choice text field is >= 180 pt wide, controls stack below
-    // indented under the text field, and Move up / Move down / Remove choice are clickable.
-    let mut narrow = PanelRunner::new(260.0, 900.0, false);
+    // 1. Narrow (320 pt, the right column) panel: the buttons stand after the choice's text
+    // on its own row, inside the panel, and Move up / Move down / Remove choice are clickable.
+    let mut narrow = PanelRunner::new(320.0, 900.0);
     narrow.frame(Vec::new());
     let update = narrow.frame(Vec::new()).expect("accesskit update");
 
     let text_rect = choice_text_rect(&update, LONG_CHOICE);
     assert!(
-        text_rect.width() >= 180.0,
-        "choice text field in 260 pt panel must be >= 180 pt wide, got {}",
+        text_rect.width() >= 140.0,
+        "choice text field in 320 pt panel must be >= 140 pt wide, got {}",
         text_rect.width()
     );
 
@@ -352,14 +277,12 @@ fn narrow_panel_stacks_choice_buttons_and_keeps_wide_panel_single_row() {
         ("Remove choice", remove0),
     ] {
         assert!(
-            rect.min.y >= text_rect.max.y - 1.0,
-            "{label} should sit on the second row below choice text ({rect:?} vs {text_rect:?})"
+            rect.min.x >= text_rect.max.x - 1.0
+                && rect.max.x <= 320.0
+                && text_rect.y_range().contains(rect.center().y),
+            "{label} should sit on the choice's row ({rect:?} vs {text_rect:?})"
         );
     }
-    assert!(
-        (up0.min.x - text_rect.min.x).abs() <= 4.0,
-        "stacked buttons should be indented under the text field ({up0:?} vs {text_rect:?})"
-    );
 
     // Click Move down on choice 0 -> long choice moves to index 1.
     narrow.click(down0.center());
@@ -401,7 +324,7 @@ fn narrow_panel_stacks_choice_buttons_and_keeps_wide_panel_single_row() {
     assert_eq!(texts(&narrow).len(), 2, "Remove choice deleted choice 0");
 
     // 2. Wide (900 pt) panel: single-row layout preserved exactly as before.
-    let mut wide = PanelRunner::new(900.0, 400.0, true);
+    let mut wide = PanelRunner::new(900.0, 400.0);
     wide.frame(Vec::new());
     let wide_update = wide.frame(Vec::new()).expect("wide accesskit update");
 

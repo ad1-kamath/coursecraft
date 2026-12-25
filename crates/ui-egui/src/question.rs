@@ -711,23 +711,36 @@ pub(crate) fn sync_question_slide(editor: &mut crate::Editor) -> Option<std::syn
     editor_ui.question.cached_slide.clone()
 }
 
-/// Render the Question section inside the right properties panel.
-pub fn show_question_section(
+/// The Question section of Properties: what the slide asks, and the way to the Question
+/// panel, the one place a question is edited in.
+pub fn show_question_link(editor: &mut crate::Editor, ui: &mut Ui) {
+    let Some(kind) = editor
+        .session
+        .course
+        .slide(&editor.selection.slide)
+        .and_then(|slide| slide.question.as_ref())
+        .map(|question| question.kind)
+    else {
+        return;
+    };
+    crate::properties::inspector_row(ui, "Kind", |ui| {
+        ui.label(crate::tl!(question_kind_name(kind)));
+    });
+    if crate::quiet_primary_button(ui, "Edit question").clicked() {
+        crate::dock::request_bottom_tab(editor, crate::BottomTab::Question);
+    }
+}
+
+/// Render the Question panel.
+pub fn show_question_tab(
     editor: &mut crate::Editor,
     ui: &mut Ui,
     actions: &mut Vec<(&'static str, Json)>,
 ) {
-    let Some(slide_arc) = sync_question_slide(editor) else {
-        return;
-    };
-    if slide_arc.question.is_none() {
-        return;
-    }
-    show_question_editor_body(editor, ui, &slide_arc, actions, "right_question_panel");
+    crate::triggers::column_panel_frame(editor).show(ui, |ui| question_panel(editor, ui, actions));
 }
 
-/// Render the Question bottom panel.
-pub fn show_question_tab(
+fn question_panel(
     editor: &mut crate::Editor,
     ui: &mut Ui,
     actions: &mut Vec<(&'static str, Json)>,
@@ -744,9 +757,12 @@ pub fn show_question_tab(
         };
         // A draw slide has no question of its own; its questions come from a bank.
         if slide.draw.is_some() {
-            ui.label(crate::tl!(
-                "This slide draws questions from a bank. Edit the draw in Properties."
-            ));
+            ui.add(
+                egui::Label::new(crate::tl!(
+                    "This slide draws questions from a bank. Edit the draw in Properties."
+                ))
+                .wrap(),
+            );
             return;
         }
         let Some(slide_arc) = sync_question_slide(editor) else {
@@ -761,14 +777,39 @@ pub fn show_question_tab(
         return;
     }
 
-    let scroll_out = ScrollArea::vertical()
-        .id_salt("question_panel_scroll")
-        .auto_shrink([false, false])
-        // Rows below the fold are reached by scrolling; show the bar so that is visible.
-        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
-        .show(ui, |ui| {
-            show_question_editor_body(editor, ui, slide_clone, actions, "bottom_question_panel");
-        });
+    // Docked, the scroll bar runs in the panel's right margin, clear of the fields.
+    let margin = if editor.ui.dock.enabled {
+        coursecraft_render::PANEL_MARGIN
+    } else {
+        0.0
+    };
+    let mut room = ui.available_rect_before_wrap();
+    room.max.x += margin;
+    let scroll_out = ui
+        .scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
+            ScrollArea::vertical()
+                .id_salt("question_panel_scroll")
+                .auto_shrink([false, false])
+                // Rows below the fold are reached by scrolling; show the bar so that is visible.
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+                .show(ui, |ui| {
+                    egui::Frame::NONE
+                        .inner_margin(egui::Margin {
+                            right: margin as i8,
+                            ..egui::Margin::ZERO
+                        })
+                        .show(ui, |ui| {
+                            show_question_editor_body(
+                                editor,
+                                ui,
+                                slide_clone,
+                                actions,
+                                "bottom_question_panel",
+                            );
+                        });
+                })
+        })
+        .inner;
     editor.ui.question.scroll_offset_y = scroll_out.state.clamped_offset().y;
     editor.ui.question.scroll_inner_rect = scroll_out.inner_rect;
     editor.ui.question.scroll_overflow_y =
@@ -866,29 +907,29 @@ fn show_question_editor_body(
             });
         } else {
             ui.horizontal(|ui| {
-                ui.label(RichText::new(crate::tl!("Kind")).strong());
+                setting_label(ui, crate::tl!("Kind"));
                 let prev_kind = editor.ui.question.kind;
-                crate::widgets::styled_combo(
-                    ui,
-                    "question_kind_combo",
-                    ui.available_width().clamp(120.0, 200.0),
-                )
-                .truncate()
-                .selected_text(crate::tl!(question_kind_name(editor.ui.question.kind)))
-                .show_ui(ui, |ui| {
-                    for kind in ALL_QUESTION_KINDS {
-                        ui.selectable_value(
-                            &mut editor.ui.question.kind,
-                            kind,
-                            crate::tl!(question_kind_name(kind)),
-                        );
-                    }
-                });
+                crate::widgets::styled_combo(ui, "question_kind_combo", ui.available_width())
+                    .truncate()
+                    .selected_text(crate::tl!(question_kind_name(editor.ui.question.kind)))
+                    .show_ui(ui, |ui| {
+                        for kind in ALL_QUESTION_KINDS {
+                            ui.selectable_value(
+                                &mut editor.ui.question.kind,
+                                kind,
+                                crate::tl!(question_kind_name(kind)),
+                            );
+                        }
+                    });
 
                 if editor.ui.question.kind != prev_kind {
                     kind_change = Some(editor.ui.question.kind);
                     editor.ui.question.kind = prev_kind;
                 }
+            });
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                crate::question_form::view_toggle(editor, ui, false);
             });
 
             if needs_submit_button {
@@ -907,19 +948,6 @@ fn show_question_editor_body(
                     ));
                 }
             }
-
-            ui.add_space(4.0);
-            ui.horizontal_wrapped(|ui| {
-                if crate::destructive_action_button(ui, "Remove question").clicked() {
-                    actions.push((
-                        "question.delete",
-                        serde_json::json!({
-                            "slide": slide_clone.id,
-                        }),
-                    ));
-                }
-                crate::question_form::view_toggle(editor, ui, false);
-            });
         }
 
         ui.add_space(4.0);
@@ -969,9 +997,9 @@ fn show_question_editor_body(
                 );
             });
         } else {
+            ui.add_space(coursecraft_render::SPACE_MD);
             show_prompt_and_choices(editor, ui, slide_clone, &mut committed, &mut structural);
-            ui.add_space(8.0);
-            ui.separator();
+            ui.add_space(coursecraft_render::SPACE_24);
             show_settings(
                 editor,
                 ui,
@@ -980,6 +1008,14 @@ fn show_question_editor_body(
                 &mut structural,
                 true,
             );
+            ui.add_space(coursecraft_render::SPACE_24);
+            if crate::destructive_action_button(ui, "Remove question").clicked() {
+                actions.push((
+                    "question.delete",
+                    serde_json::json!({ "slide": slide_clone.id }),
+                ));
+            }
+            ui.add_space(coursecraft_render::SPACE_MD);
         }
     });
 
@@ -1186,20 +1222,27 @@ fn show_choice_rows(
     (single, list_edit, marks): (bool, bool, bool),
 ) {
     let p = coursecraft_render::palette(ui.ctx());
+    let narrow_panel = is_narrow(ui);
     ui.horizontal(|ui| {
-        ui.label(coursecraft_render::caption(crate::tl!("Choices")).color(p.text_secondary));
+        if narrow_panel {
+            ui.label(RichText::new(crate::tl!("Choices")).strong());
+        } else {
+            ui.label(coursecraft_render::caption(crate::tl!("Choices")).color(p.text_secondary));
+        }
         let moved = slide.question.as_ref().is_some_and(layout_is_changed);
-        if crate::quiet_button_enabled(
-            ui,
-            crate::tl!("Reset layout"),
-            crate::QuietTone::Secondary,
-            moved,
-            crate::tl!("Nothing has been moved"),
-        )
-        .on_hover_text(crate::tl!(
-            "Put the question text and the answers back in their places"
-        ))
-        .clicked()
+        // The narrow panel offers it when there is something to put back.
+        if (moved || !narrow_panel)
+            && crate::quiet_button_enabled(
+                ui,
+                crate::tl!("Reset layout"),
+                crate::QuietTone::Secondary,
+                moved,
+                crate::tl!("Nothing has been moved"),
+            )
+            .on_hover_text(crate::tl!(
+                "Put the question text and the answers back in their places"
+            ))
+            .clicked()
         {
             structural.push((
                 "question.reset_layout",
@@ -1228,9 +1271,24 @@ fn show_choice_rows(
     let mut choice_to_remove = None;
     let mut choice_to_swap = None;
     let per_answer = editor.ui.question.scoring == Scoring::PerAnswer;
-    let has_trailing = per_answer || list_edit;
-    let mut reserve = if list_edit { 170.0 } else { 48.0 };
-    if per_answer {
+    // In a narrow panel the buttons sit close together, so the row stays one line.
+    let button_gap = if narrow_panel {
+        0.0
+    } else {
+        ui.spacing().item_spacing.x
+    };
+    let mut reserve = if narrow_panel {
+        if list_edit {
+            3.0 * coursecraft_render::CONTROL_COMPACT + 4.0
+        } else {
+            0.0
+        }
+    } else if list_edit {
+        170.0
+    } else {
+        48.0
+    };
+    if per_answer && !narrow_panel {
         reserve += 64.0;
     }
     // Width of the `{cid}.` label plus optional radio/checkbox in single-row mode.
@@ -1247,15 +1305,12 @@ fn show_choice_rows(
             continue;
         };
         let row_avail = ui.available_width();
-        let tight = row_avail - prefix_est - reserve < MIN_INLINE_TEXT_WIDTH;
-        let stack = has_trailing && tight;
+        let tight = narrow_panel || row_avail - prefix_est - reserve < MIN_INLINE_TEXT_WIDTH;
+        // The points of an answer take a line of their own under it in a narrow panel.
+        let stack = per_answer && tight;
         let mut text_indent = 0.0_f32;
 
-        let draw_trailing = |ui: &mut Ui,
-                             editor: &mut crate::Editor,
-                             committed: &mut bool,
-                             choice_to_swap: &mut Option<(usize, usize)>,
-                             choice_to_remove: &mut Option<usize>| {
+        let draw_points = |ui: &mut Ui, editor: &mut crate::Editor, committed: &mut bool| {
             if per_answer {
                 let saved = slide
                     .question
@@ -1280,7 +1335,11 @@ fn show_choice_rows(
                     *committed = true;
                 }
             }
-
+        };
+        let draw_buttons = |ui: &mut Ui,
+                            choice_to_swap: &mut Option<(usize, usize)>,
+                            choice_to_remove: &mut Option<usize>| {
+            ui.spacing_mut().item_spacing.x = button_gap;
             if list_edit {
                 if icon_button_enabled_reason(
                     ui,
@@ -1330,7 +1389,9 @@ fn show_choice_rows(
             if tight {
                 ui.spacing_mut().item_spacing.x = 4.0;
             }
-            ui.label(RichText::new(format!("{cid}.")).strong());
+            if !narrow_panel {
+                ui.label(RichText::new(format!("{cid}.")).strong());
+            }
 
             if marks {
                 let prev_interact_x = ui.spacing().interact_size.x;
@@ -1374,7 +1435,8 @@ fn show_choice_rows(
             // hotspot_missing warning + button needs ~700 pt to sit on one line
             let narrow = tight || ui.available_width() < 700.0;
             let text_w = if tight {
-                f32::INFINITY
+                // The width left beside the buttons, less the field's own margins.
+                (ui.available_width() - reserve - 8.0).max(40.0)
             } else {
                 (ui.available_width() - reserve).clamp(40.0, 320.0)
             };
@@ -1402,14 +1464,9 @@ fn show_choice_rows(
             }
 
             if !stack {
-                draw_trailing(
-                    ui,
-                    editor,
-                    committed,
-                    &mut choice_to_swap,
-                    &mut choice_to_remove,
-                );
+                draw_points(ui, editor, committed);
             }
+            draw_buttons(ui, &mut choice_to_swap, &mut choice_to_remove);
         });
 
         if stack {
@@ -1417,17 +1474,16 @@ fn show_choice_rows(
                 if text_indent > 0.0 {
                     ui.add_space(text_indent);
                 }
-                draw_trailing(
-                    ui,
-                    editor,
-                    committed,
-                    &mut choice_to_swap,
-                    &mut choice_to_remove,
-                );
+                draw_points(ui, editor, committed);
             });
             ui.add_space(4.0);
         }
-        show_choice_text_box_picker(ui, slide, &cid, structural);
+        if !narrow_panel {
+            show_choice_text_box_picker(ui, slide, &cid, structural);
+        }
+    }
+    if narrow_panel {
+        show_choice_text_boxes(editor, ui, slide, structural);
     }
     // With nothing to offer, one disabled line says the feature exists and what it needs.
     if let Some(first) = editor.ui.question.choices.first()
@@ -1438,6 +1494,7 @@ fn show_choice_rows(
             .iter()
             .all(|c| c.object.is_none())
         && choice_object_candidates(slide, &first.id).is_empty()
+        && !narrow_panel
     {
         crate::quiet_button_enabled(
             ui,
@@ -1467,6 +1524,41 @@ fn show_choice_rows(
         }
         *committed = true;
     }
+}
+
+/// The answers that can take their text and look from a text box on the slide, folded under
+/// one heading in a narrow panel: most questions never use it.
+fn show_choice_text_boxes(
+    editor: &crate::Editor,
+    ui: &mut Ui,
+    slide: &Slide,
+    structural: &mut Vec<(&'static str, Json)>,
+) {
+    let choices = &editor.ui.question.choices;
+    let set = choices.iter().filter(|c| c.object.is_some()).count();
+    if set == 0
+        && choices
+            .iter()
+            .all(|c| choice_object_candidates(slide, &c.id).is_empty())
+    {
+        return;
+    }
+    let heading = match set {
+        0 => crate::tl!("Answers from text boxes").to_owned(),
+        n => craft_i18n::fmt(
+            crate::tl!("Answers from text boxes ({n})"),
+            &[("n", &n.to_string())],
+        ),
+    };
+    ui.add_space(4.0);
+    egui::CollapsingHeader::new(heading)
+        .id_salt("choice_text_boxes")
+        .show(ui, |ui| {
+            for choice in choices {
+                ui.add(egui::Label::new(choice.text.as_str()).truncate());
+                show_choice_text_box_picker(ui, slide, &choice.id, structural);
+            }
+        });
 }
 
 /// Whether any prompt or answer of `question` has been moved off its automatic place.
@@ -3300,8 +3392,8 @@ fn layer_picker(
     slide: &Slide,
     committed: &mut bool,
 ) {
-    ui.label(label);
-    crate::widgets::styled_combo(ui, salt, ui.available_width().clamp(100.0, 140.0))
+    setting_label(ui, label);
+    crate::widgets::styled_combo(ui, salt, setting_width(ui))
         .truncate()
         .selected_text(layer_label(slide, current.as_deref()))
         .show_ui(ui, |ui| {
@@ -3334,7 +3426,7 @@ pub(crate) fn points_ui(
         ui.label(format!("Worth {n} points"));
         return;
     }
-    ui.label(crate::tl!("Points"));
+    setting_label(ui, crate::tl!("Points"));
     let pr = ui.add(
         DragValue::new(&mut editor.ui.question.points)
             .speed(1.0)
@@ -3362,30 +3454,26 @@ pub(crate) fn scoring_ui(editor: &mut crate::Editor, ui: &mut Ui, committed: &mu
     if options.is_empty() {
         return;
     }
-    ui.label(crate::tl!("Scoring"));
+    setting_label(ui, crate::tl!("Scoring"));
     let current = editor.ui.question.scoring;
     let selected = scoring_label(current);
-    crate::widgets::styled_combo(
-        ui,
-        "question_scoring_combo",
-        ui.available_width().clamp(100.0, 140.0),
-    )
-    .truncate()
-    .selected_text(selected)
-    .show_ui(ui, |ui| {
-        for &scoring in options {
-            let label = scoring_label(scoring);
-            if ui.selectable_label(scoring == current, label).clicked() && scoring != current {
-                // Going to per-answer points prices the correct choices, so the question
-                // is not left worth nothing.
-                let mut q = editor.ui.question.to_question();
-                q.set_scoring(scoring);
-                editor.ui.question.scoring = q.scoring;
-                editor.ui.question.choices = q.choices;
-                *committed = true;
+    crate::widgets::styled_combo(ui, "question_scoring_combo", setting_width(ui))
+        .truncate()
+        .selected_text(selected)
+        .show_ui(ui, |ui| {
+            for &scoring in options {
+                let label = scoring_label(scoring);
+                if ui.selectable_label(scoring == current, label).clicked() && scoring != current {
+                    // Going to per-answer points prices the correct choices, so the question
+                    // is not left worth nothing.
+                    let mut q = editor.ui.question.to_question();
+                    q.set_scoring(scoring);
+                    editor.ui.question.scoring = q.scoring;
+                    editor.ui.question.choices = q.choices;
+                    *committed = true;
+                }
             }
-        }
-    });
+        });
 }
 
 pub(crate) fn attempts_ui(
@@ -3397,12 +3485,18 @@ pub(crate) fn attempts_ui(
     if editor.ui.question.to_question().is_survey() {
         return;
     }
-    ui.label(crate::tl!("Attempts (0 = unlimited)"));
-    let ar = ui.add(
-        DragValue::new(&mut editor.ui.question.attempts)
-            .speed(1.0)
-            .range(0..=100),
-    );
+    if is_narrow(ui) {
+        setting_label(ui, crate::tl!("Attempts"));
+    } else {
+        ui.label(crate::tl!("Attempts (0 = unlimited)"));
+    }
+    let ar = ui
+        .add(
+            DragValue::new(&mut editor.ui.question.attempts)
+                .speed(1.0)
+                .range(0..=100),
+        )
+        .on_hover_text(crate::tl!("0 = unlimited"));
     let enter = ar.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
     if (ar.drag_stopped() || ar.lost_focus() || enter)
         && Some(editor.ui.question.attempts) != slide.question.as_ref().map(|q| q.attempts)
@@ -3439,8 +3533,8 @@ pub(crate) fn shuffle_ui(editor: &mut crate::Editor, ui: &mut Ui, committed: &mu
     }
 }
 
-/// Points / attempts / shuffle and the correct / incorrect layer targets. `stacked` puts every
-/// setting on its own row (narrow side column); otherwise they flow in two wide rows.
+/// Feedback layers, then points, attempts and shuffle. `stacked` puts every setting on its
+/// own row (narrow side column); otherwise they flow in two wide rows.
 fn show_settings(
     editor: &mut crate::Editor,
     ui: &mut Ui,
@@ -3451,26 +3545,15 @@ fn show_settings(
 ) {
     let is_survey = editor.ui.question.to_question().is_survey();
     if stacked {
-        if is_survey {
-            ui.horizontal(|ui| {
-                ui.label(crate::tl!("Not graded"));
-            });
-        } else {
-            ui.horizontal(|ui| points_ui(editor, ui, slide, committed));
-        }
-        ui.horizontal(|ui| scoring_ui(editor, ui, committed));
-        ui.horizontal(|ui| attempts_ui(editor, ui, slide, committed));
-        ui.horizontal(|ui| shuffle_ui(editor, ui, committed));
-        if !is_survey {
-            ui.horizontal(|ui| practice_ui(editor, ui, committed));
-        }
+        ui.label(RichText::new(crate::tl!("Feedback")).strong());
+        ui.add_space(4.0);
         feedback_rows(editor, ui, slide, committed, true);
         if editor.ui.question.attempts != 1 || editor.ui.question.try_again_layer.is_some() {
             ui.horizontal(|ui| {
                 let q = &mut editor.ui.question;
                 layer_picker(
                     ui,
-                    "Try Again layer",
+                    crate::tl!("Try Again layer"),
                     "try_again_layer_combo",
                     &mut q.try_again_layer,
                     slide,
@@ -3480,6 +3563,21 @@ fn show_settings(
         }
         add_feedback_button(editor, ui, slide, structural);
         add_try_again_button(editor, ui, slide, structural);
+
+        ui.add_space(coursecraft_render::SPACE_24);
+        ui.label(RichText::new(crate::tl!("Scoring and attempts")).strong());
+        ui.add_space(4.0);
+        if is_survey {
+            ui.label(crate::tl!("Not graded"));
+        } else {
+            ui.horizontal(|ui| points_ui(editor, ui, slide, committed));
+        }
+        ui.horizontal(|ui| scoring_ui(editor, ui, committed));
+        ui.horizontal(|ui| attempts_ui(editor, ui, slide, committed));
+        ui.horizontal(|ui| shuffle_ui(editor, ui, committed));
+        if !is_survey {
+            ui.horizontal(|ui| practice_ui(editor, ui, committed));
+        }
         return;
     }
     ui.horizontal(|ui| {
@@ -3565,19 +3663,15 @@ fn feedback_rows(
     let q = &mut editor.ui.question;
     if takes_choice_feedback(q.kind) {
         ui.horizontal(|ui| {
-            ui.label(crate::tl!("Feedback"));
+            setting_label(ui, crate::tl!("Show"));
             let mut by = q.by_choice;
             let label = if by { "By choice" } else { "By question" };
-            crate::widgets::styled_combo(
-                ui,
-                "feedback_mode_combo",
-                ui.available_width().clamp(100.0, 140.0),
-            )
-            .selected_text(label)
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut by, false, "By question");
-                ui.selectable_value(&mut by, true, "By choice");
-            });
+            crate::widgets::styled_combo(ui, "feedback_mode_combo", setting_width(ui))
+                .selected_text(label)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut by, false, "By question");
+                    ui.selectable_value(&mut by, true, "By choice");
+                });
             if by != q.by_choice {
                 q.by_choice = by;
                 if !by && q.choices.iter().any(|c| c.feedback_layer.is_some()) {
@@ -3696,3 +3790,38 @@ const MIN_INLINE_TEXT_WIDTH: f32 = 180.0;
 const TWO_COLUMN_MIN_WIDTH: f32 = 760.0;
 /// Width reserved for the settings column in the two-column layout.
 const SETTINGS_COLUMN_WIDTH: f32 = 250.0;
+/// Below this width a form is a side column: one setting per row, labels in one column.
+const NARROW_WIDTH: f32 = 400.0;
+/// Width of the label column of a narrow form.
+const SETTING_LABEL_WIDTH: f32 = 104.0;
+
+fn is_narrow(ui: &Ui) -> bool {
+    ui.max_rect().width() < NARROW_WIDTH
+}
+
+/// The label of a setting on the current row: in a narrow form it fills the label column,
+/// so the fields under each other line up. A cut label shows whole in a tooltip.
+fn setting_label(ui: &mut Ui, label: &str) {
+    if !is_narrow(ui) {
+        ui.label(label);
+        return;
+    }
+    let size = egui::vec2(SETTING_LABEL_WIDTH, coursecraft_render::CONTROL_COMPACT);
+    ui.allocate_ui_with_layout(
+        size,
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.set_min_width(SETTING_LABEL_WIDTH);
+            ui.add(egui::Label::new(label).truncate());
+        },
+    );
+}
+
+/// Width of a setting's combo box: the rest of the row in a narrow form.
+fn setting_width(ui: &Ui) -> f32 {
+    if is_narrow(ui) {
+        ui.available_width().max(100.0)
+    } else {
+        ui.available_width().clamp(100.0, 140.0)
+    }
+}

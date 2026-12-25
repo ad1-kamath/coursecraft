@@ -406,12 +406,22 @@ impl TestHarness {
         self.find_text_last(&text)
     }
 
-    /// Close Triggers so the Properties panel and the panels beside it take
+    /// Dock the panels and bring the right column's Question panel forward: the narrow
+    /// layout of the question editor. With docking off it is the wide bottom tab.
+    pub fn show_question_panel(&mut self) {
+        self.editor.ui.dock.enabled = true;
+        crate::dock::reveal(&mut self.editor, crate::dock::Panel::Question);
+        for _ in 0..3 {
+            self.idle_frame();
+        }
+    }
+
+    /// Close Slide Layers so the Properties panel and the panels beside it take
     /// the whole right column. Only for tests of editing behaviour that do not depend
     /// on how much of a panel is in view; layout and reachability tests use the
     /// default layout.
     pub fn inspectors_take_the_right_column(&mut self) {
-        crate::dock::set_open(&mut self.editor, crate::dock::Panel::Triggers, false);
+        crate::dock::set_open(&mut self.editor, crate::dock::Panel::Layers, false);
     }
 
     /// Widen the right column to what the old bottom group had: the window less the
@@ -419,7 +429,7 @@ impl TestHarness {
     /// tables tuned to a wide panel; the default layout is tested without it.
     ///
     /// The split path is hard-coded to the default layout (root, then the centre/right
-    /// split; the right column holds Properties over Triggers). A change of the default
+    /// split; the right column holds its tabs over Slide Layers). A change of the default
     /// layout's shape must update it.
     pub fn widen_right_column(&mut self) {
         let width = (self.screen_rect.width() - 800.0).max(320.0);
@@ -428,6 +438,19 @@ impl TestHarness {
             vec![craft_ui::docking::Action::ResizeSplit {
                 path: vec![true],
                 size: craft_ui::layout::SplitSize::FixedSecond(width),
+            }],
+        );
+    }
+
+    /// Leave the bottom panel `width` points: the default layout gives it the whole width
+    /// under the canvas, and an author may drag the right column over it.
+    pub fn narrow_bottom_panel(&mut self, width: f32) {
+        let right = self.screen_rect.width() - 220.0 - width;
+        crate::dock::apply(
+            &mut self.editor,
+            vec![craft_ui::docking::Action::ResizeSplit {
+                path: vec![true],
+                size: craft_ui::layout::SplitSize::FixedSecond(right),
             }],
         );
     }
@@ -703,24 +726,36 @@ impl TestHarness {
         self.idle_frame();
     }
 
-    /// Scroll the right column (the Properties panel) down until `label` is drawn inside it,
+    /// Scroll the right column (Properties, or Question when it is in front) down until `label` is drawn inside it,
     /// clear of its edges, and return where. The panel stacks its sections in a fixed order,
     /// so a row further down needs scrolling to before a test can click it. `None` when the
     /// end of the panel is reached without finding it.
     pub fn scroll_right_panel_to(&mut self, label: &str) -> Option<Pos2> {
         // Docked, the Properties panel shares the column with the panels below it.
-        let panel = self
-            .editor
-            .ui
-            .dock
-            .rect(crate::dock::Panel::Properties)
+        let dock = &self.editor.ui.dock;
+        let panel = dock
+            .rect(crate::dock::Panel::Question)
+            .or_else(|| dock.rect(crate::dock::Panel::Properties))
             .filter(|_| self.editor.ui.dock.enabled)
             .unwrap_or_else(|| self.right_panel_rect());
         let clear = |p: Pos2| p.y > panel.top() + 30.0 && p.y < panel.bottom() - 40.0;
-        if let Some(p) = self.find_text_in(label, panel)
-            && clear(p)
-        {
-            return Some(p);
+        // A row scrolled under the panel's tab row is painted but cut away: not in view.
+        let in_view = |h: &mut Self| {
+            h.find_texts_clipped(label)
+                .into_iter()
+                .find(|(p, clip)| panel.contains(*p) && clear(*p) && clip.contains(*p))
+                .map(|(p, _)| p)
+        };
+        if let Some(mut at) = in_view(self) {
+            // A launcher may still be scrolling its section into view: wait for the row to rest.
+            for _ in 0..30 {
+                self.idle_frame();
+                match in_view(self) {
+                    Some(now) if now == at => return Some(at),
+                    Some(now) => at = now,
+                    None => break,
+                }
+            }
         }
         // Start from the top, so a row above the current scroll is found too.
         let mut top = self.find_texts_in_rect(panel);
@@ -732,11 +767,11 @@ impl TestHarness {
             }
             top = now;
         }
+        // A short panel shows few rows at a time: smaller steps skip none.
+        let step = if panel.height() < 300.0 { 48.0 } else { 120.0 };
         let mut last_seen = None;
-        for _ in 0..60 {
-            if let Some(p) = self.find_text_in(label, panel)
-                && clear(p)
-            {
+        for _ in 0..90 {
+            if let Some(p) = in_view(self) {
                 // Let the scroll settle, so hover tooltips show again.
                 self.advance_time(1.0);
                 self.idle_frame();
@@ -747,7 +782,7 @@ impl TestHarness {
                 break;
             }
             last_seen = Some(probe);
-            self.scroll_over(panel.center(), -120.0);
+            self.scroll_over(panel.center(), -step);
         }
         self.find_text_in(label, panel)
     }

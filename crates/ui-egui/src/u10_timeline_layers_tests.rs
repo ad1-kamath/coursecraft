@@ -317,12 +317,11 @@ fn t6_5_narrow_layers_pane_200px_truncates_long_names_with_tooltip_in_both_theme
             "[{mode:?}] narrow layers pane should truncate long layer name with full tooltip, got {tip:?}"
         );
 
-        // Footer controls (+ New layer, Duplicate, Delete, Dim) must all fit inside panel_rect.
+        // Footer controls (+ New layer, Duplicate, Delete) must all fit inside panel_rect.
         for (label, rect) in [
             ("add", h.editor.ui.layers.add_button_rect),
             ("duplicate", h.editor.ui.layers.duplicate_button_rect),
             ("delete", h.editor.ui.layers.delete_button_rect),
-            ("dim", h.editor.ui.layers.dim_rect),
         ] {
             let rect = rect.expect(label);
             assert!(

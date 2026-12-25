@@ -398,23 +398,10 @@ fn m95_layout_layers_panel_and_multi_settings_reachable_at_all_target_sizes() {
                 ("duplicate layer", h.editor.ui.layers.duplicate_button_rect),
                 ("delete layer", h.editor.ui.layers.delete_button_rect),
                 ("layer settings", h.editor.ui.layers.settings_button_rect),
-                ("dim checkbox", h.editor.ui.layers.dim_rect),
             ] {
                 let rect = opt_rect.expect("footer control rect");
                 assert_reachable(rect, panel_bounds, label, &ctx);
             }
-
-            let settings_rect = h
-                .editor
-                .ui
-                .layers
-                .settings_button_rect
-                .expect("settings button rect");
-            let dim_rect = h.editor.ui.layers.dim_rect.expect("dim checkbox rect");
-            assert!(
-                settings_rect.max.x <= dim_rect.min.x,
-                "settings button ({settings_rect:?}) overlaps Dim checkbox ({dim_rect:?}) ({ctx})"
-            );
 
             // Select 2 layers and open multi-layer Layer settings.
             let l1_pos = h.editor.ui.layers.layer_row_rects["l1"].center();

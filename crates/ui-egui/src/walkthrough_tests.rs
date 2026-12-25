@@ -366,7 +366,7 @@ fn build_intro_slide(harness: &mut TestHarness) {
     harness.set_field(layer_dur_rect.center(), "3");
 
     let prev_chk = harness
-        .find_text("Block clicks on the base layer")
+        .find_text_last("Block clicks on the base layer")
         .expect("Block clicks checkbox");
     harness.click_at(prev_chk);
     harness.idle_frame();
@@ -1083,21 +1083,13 @@ fn build_quiz_slide(harness: &mut TestHarness) {
     harness.click_at(b_label + vec2(15.0, 0.0));
     harness.idle_frame();
 
-    // Scroll down to reveal attempts and layer combos, a step at a time so the
-    // attempts row stays in view above them.
+    // Scroll down to reveal the feedback layers, a step at a time.
     for _ in 0..10 {
         if harness.find_text("Incorrect layer").is_some() {
             break;
         }
         harness.scroll_over(pos2(600.0, 750.0), -60.0);
     }
-
-    // Attempts: 2
-    let att_pos = harness
-        .find_text("Attempts (0 = unlimited)")
-        .map(|p| p + vec2(100.0, 0.0))
-        .expect("Attempts field");
-    harness.set_field(att_pos, "2");
 
     // Correct layer: Correct (first (None))
     let first_none = harness.find_text("(None)").expect("Correct layer combo");
@@ -1118,6 +1110,10 @@ fn build_quiz_slide(harness: &mut TestHarness) {
         .expect("Incorrect layer item");
     harness.click_at(incorr_item);
     harness.idle_frame();
+
+    // Attempts: 2, below the feedback.
+    let att_pos = crate::tests::scroll_question_to_text(harness, "Attempts") + vec2(100.0, 0.0);
+    harness.set_field(att_pos, "2");
 
     // The submit_question trigger on btn-submit was created with the question.
 }
@@ -1785,13 +1781,8 @@ fn wav_bytes(ms: u32) -> Vec<u8> {
 }
 
 fn click_slide_center(harness: &mut TestHarness) {
-    let c_rect = canvas_rect(harness.central_panel_rect());
-    let transform = SlideTransform::fit(
-        c_rect.shrink(16.0),
-        harness.editor.session.course.slide_size,
-    )
-    .expect("transform");
-    harness.click_at(transform.slide_rect().center());
+    let slide = harness.editor.ui.last_slide_rect.expect("slide drawn");
+    harness.click_at(slide.center());
     harness.idle_frame();
 }
 

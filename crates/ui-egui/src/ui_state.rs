@@ -666,7 +666,6 @@ pub struct CourseUiState {
     pub(crate) work_area_default_scroll: Option<egui::Vec2>,
     /// Actual canvas `ScrollArea` offset last frame (in content-local pixels).
     pub(crate) work_area_scroll_offset: Option<egui::Vec2>,
-    pub last_zoom_hud_rect: Option<egui::Rect>,
     /// Slide point under the pointer when the canvas context menu opened.
     pub canvas_context_pos: Option<egui::Pos2>,
     /// Screen-space anchor for a keyboard-opened canvas context menu (`Shift+F10`).
@@ -888,7 +887,6 @@ impl Default for CourseUiState {
             work_area_bounds: None,
             work_area_default_scroll: None,
             work_area_scroll_offset: None,
-            last_zoom_hud_rect: None,
             canvas_context_pos: None,
             canvas_kb_menu_anchor: None,
             last_active_area: ActiveArea::Canvas,

@@ -1930,6 +1930,9 @@ fn assert_states_header_reachable(
     header_rects.push(("Initial combo".to_owned(), combo_rect));
 
     if docked {
+        // The one fold button stands in the tab strip, just above the panel's body.
+        let container =
+            &egui::Rect::from_min_max(container.min - egui::vec2(0.0, 32.0), container.max);
         let collapse_rect = h
             .last_widgets
             .iter()
@@ -2031,6 +2034,7 @@ fn m93_t3_states_header_reachable_at_three_window_sizes() {
     h.editor
         .set_layout_prefs(&crate::dock::LayoutPrefs::default());
     crate::dock::reveal(&mut h.editor, crate::dock::Panel::States);
+    h.narrow_bottom_panel(480.0);
     h.editor.selection.set_many(["btn1".to_owned()]);
     h.idle_frame();
     h.idle_frame();
@@ -2052,13 +2056,15 @@ fn m93_t3_states_header_reachable_at_three_window_sizes() {
             .any(|(pos, _)| container.contains(*pos)),
         "a narrow panel leaves the badge out: the Initial combo shows Hidden"
     );
+    // In the tab strip, just above the panel's body.
+    let strip = egui::Rect::from_min_max(container.min - egui::vec2(0.0, 32.0), container.max);
     let collapse_rect = h
         .last_widgets
         .iter()
         .find(|n| {
             n.role == egui::accesskit::Role::Button
                 && n.label.as_deref() == Some("Collapse bottom panel")
-                && container.contains_rect(n.bounds)
+                && strip.contains_rect(n.bounds)
         })
         .map(|n| n.bounds)
         .expect("collapse button with hidden initial_state");

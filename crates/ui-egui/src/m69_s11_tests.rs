@@ -235,7 +235,7 @@ fn empty_states_for_builtin_vars_media_library_spell_and_effect_log() {
 }
 
 #[test]
-fn selected_states_for_flip_zoom_spell_and_table_margins() {
+fn selected_states_for_flip_spell_and_table_margins() {
     // 1. Flip H/V selected state in Properties › Size and Position
     let mut h = TestHarness::new_with_size(course_with_button_layer_and_table(), (1280.0, 800.0));
     h.editor.selection.set_many(["btn1".to_owned()]);
@@ -271,26 +271,7 @@ fn selected_states_for_flip_zoom_spell_and_table_margins() {
         "Flip vertical should report unselected state when flip_v is false, got: {flip_v_nodes:?}"
     );
 
-    // 2. Zoom preset selected state in canvas zoom popup
-    let zoom_btn = h
-        .find_text_in(&h.editor.ui.zoom.label(), h.central_panel_rect())
-        .expect("canvas zoom button");
-    h.click_at(zoom_btn);
-    h.idle_frame();
-    let current_zoom = h.editor.ui.zoom.label();
-    let zoom_nodes: Vec<_> = h
-        .last_widgets
-        .iter()
-        .filter(|n| n.label.as_deref() == Some(current_zoom.as_str()))
-        .collect();
-    assert!(
-        zoom_nodes
-            .iter()
-            .any(|n| n.toggled == Some(egui::accesskit::Toggled::True)),
-        "active zoom preset {current_zoom:?} must be marked selected in the popup"
-    );
-
-    // 3. Spell suggestion selected state
+    // 2. Spell suggestion selected state
     let mut spell_course = Session::blank("Spell Sel").course;
     spell_course.scenes[0].slides[0].objects.push(
         serde_json::from_value(serde_json::json!({
@@ -328,7 +309,7 @@ fn selected_states_for_flip_zoom_spell_and_table_margins() {
         "matching spell suggestion {first_suggestion:?} should be marked selected"
     );
 
-    // 4. Table Margins menu selected state
+    // 3. Table Margins menu selected state
     let mut editor = crate::Editor::new(course_with_button_layer_and_table());
     editor.selection.set_many(["tbl1".to_owned()]);
     editor.ui.table_cell = Some((0, 0));
