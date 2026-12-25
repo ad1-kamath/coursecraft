@@ -480,6 +480,16 @@ impl TestHarness {
         self.frame(Vec::new())
     }
 
+    /// Open the submenu `label` of the menu that is open.
+    pub(crate) fn open_submenu(&mut self, label: &str) {
+        let at = self
+            .find_text_last(label)
+            .unwrap_or_else(|| panic!("submenu {label:?}"));
+        self.hover_at(at);
+        self.idle_frame();
+        self.idle_frame();
+    }
+
     /// Move the pointer to `pos` and run a frame so hover-only UI is laid out.
     pub fn hover_at(&mut self, pos: Pos2) {
         self.frame(vec![Event::PointerMoved(pos)]);

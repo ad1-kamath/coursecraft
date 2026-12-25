@@ -20,6 +20,8 @@ pub const SUGGESTED_STATE_NAMES: &[&str] = &["visited", "selected", "disabled", 
 
 const MAX_STATE_NAME_LEN: usize = 64;
 const CARD_WIDTH: f32 = 140.0;
+/// Space between two state cards.
+const CARD_GAP: f32 = 8.0;
 /// Tallest card. In a low panel the picture shrinks and the name row stays whole.
 const CARD_HEIGHT: f32 = 128.0;
 const CARD_MIN_HEIGHT: f32 = 84.0;
@@ -112,6 +114,8 @@ pub struct StatesState {
     pub show_new_state_input: bool,
     /// The name field opened this frame and takes the keyboard.
     pub new_state_just_opened: bool,
+    /// The panel has no room for the add tile: the cards' menus add states.
+    pub add_in_card_menu: bool,
     /// The object and state whose card was last scrolled into view.
     pub shown_card: Option<(String, String)>,
     pub focus_override_bar: bool,
@@ -1443,6 +1447,14 @@ fn select_card_state(editor: &mut Editor, obj: &Object, state_name: &str) {
     editor.ui.preview_state = preview;
 }
 
+/// The width of the strip that shows as many whole cards as `available` holds, at least
+/// one: a card cut at the strip's edge would cut its menu button too.
+fn whole_cards_width(available: f32) -> f32 {
+    let step = CARD_WIDTH + CARD_GAP;
+    let lead = coursecraft_render::PANEL_MARGIN - CARD_GAP;
+    lead + step * ((available - lead) / step).floor().max(1.0)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn show_state_card(
     editor: &mut Editor,
@@ -1589,12 +1601,19 @@ fn show_state_card(
             }
         } else {
             let label_resp = ui
-                .add_sized(
+                .allocate_ui_with_layout(
                     vec2(label_w, 24.0),
-                    egui::Label::new(RichText::new(display_name).strong())
-                        .truncate()
-                        .sense(Sense::click()),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        ui.set_min_width(label_w);
+                        ui.add(
+                            egui::Label::new(RichText::new(display_name).strong())
+                                .truncate()
+                                .sense(Sense::click()),
+                        )
+                    },
                 )
+                .inner
                 .on_hover_text(display_name);
             let state_label =
                 craft_i18n::fmt(crate::tl!("State {name}"), &[("name", display_name)]);
@@ -1630,11 +1649,23 @@ fn show_state_card(
             let menu_btn = ui
                 .scope(|ui| {
                     ui.spacing_mut().interact_size = vec2(24.0, 24.0);
+                    ui.spacing_mut().button_padding.x = 4.0;
                     ui.menu_button(icon(coursecraft_render::Icon::DotsThree, 16.0), |ui| {
                         menu_clicked = true;
                         if ui.button(crate::tl!("Edit state")).clicked() {
                             enter_card_edit_state(editor, &slide.id, &obj.id, state_name);
                             ui.close();
+                        }
+                        if editor.ui.states.add_in_card_menu {
+                            let at_limit =
+                                obj.states.len() >= coursecraft_course::MAX_STATES_PER_OBJECT;
+                            ui.add_enabled_ui(!at_limit, |ui| {
+                                ui.menu_button(crate::tl!("Add state"), |ui| {
+                                    show_add_state_menu(editor, ui, slide, obj);
+                                })
+                                .response
+                                .on_disabled_hover_text(state_limit_tooltip());
+                            });
                         }
                         if is_custom && ui.button(crate::tl!("Duplicate")).clicked() {
                             actions.push((
@@ -2028,17 +2059,20 @@ fn show_states_tab_inner(
                                  actions: &mut Vec<(&'static str, Json)>,
                                  max_name_w: f32,
                                  include_hidden_badge: bool| {
-                ui.scope(|ui| {
-                    ui.set_max_width(max_name_w);
-                    ui.add(
-                        egui::Label::new(RichText::new(obj_display_name.as_str()).strong())
-                            .truncate(),
-                    )
-                    .on_hover_text(obj_display_name.as_str());
-                });
-                ui.label(RichText::new(&count_label).color(p.text_secondary));
-
-                ui.separator();
+                // A very narrow panel has room for the controls alone; Properties shows the
+                // object's name.
+                if avail_w >= 440.0 {
+                    ui.scope(|ui| {
+                        ui.set_max_width(max_name_w);
+                        ui.add(
+                            egui::Label::new(RichText::new(obj_display_name.as_str()).strong())
+                                .truncate(),
+                        )
+                        .on_hover_text(obj_display_name.as_str());
+                    });
+                    ui.label(RichText::new(&count_label).color(p.text_secondary));
+                    ui.separator();
+                }
                 ui.label(crate::tl!("Initial"));
                 let mut initial = obj.initial_state.clone();
                 let mut initial_choices = vec!["normal".to_owned(), "hidden".to_owned()];
@@ -2072,7 +2106,7 @@ fn show_states_tab_inner(
                 }
             };
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.spacing_mut().item_spacing.x = if avail_w < 480.0 { 4.0 } else { 8.0 };
                 show_edit_btn(ui, editor);
                 ui.separator();
                 let max_name_w = if avail_w < 540.0 { 72.0 } else { 116.0 };
@@ -2088,15 +2122,26 @@ fn show_states_tab_inner(
 
     ui.separator();
 
-    let active_custom_state = editor
+    let avail_w = ui.available_width();
+    let mut active_custom_state = editor
         .ui
         .preview_state
         .as_deref()
         .and_then(|name| obj.states.iter().find(|s| s.name == name))
         .cloned();
+    // A card, the add tile and the state's fields do not fit side by side in a very narrow
+    // panel. The cards' menus then add states, and typing a name takes the fields' place.
+    let crowded = active_custom_state.is_some() && avail_w < 440.0;
+    editor.ui.states.add_in_card_menu = crowded;
+    if crowded && editor.ui.states.show_new_state_input {
+        active_custom_state = None;
+    }
+    let show_tile = !crowded || editor.ui.states.show_new_state_input;
 
-    let avail_w = ui.available_width();
-    let override_w = if active_custom_state.is_some() {
+    let override_w = if active_custom_state.is_some() && crowded {
+        // What one card and the line between leave.
+        (avail_w - whole_cards_width(0.0) - 24.0).max(140.0)
+    } else if active_custom_state.is_some() {
         (avail_w * 0.34)
             .clamp(180.0, 320.0)
             .min((avail_w - 184.0).max(140.0))
@@ -2121,18 +2166,22 @@ fn show_states_tab_inner(
             |ui| {
                 // The add tile stays in view beside the cards, however many there are, and
                 // gives them room in a narrow panel. Typing a name needs its full width.
-                let tile_w = if editor.ui.states.show_new_state_input {
+                let tile_w = if !show_tile {
+                    0.0
+                } else if editor.ui.states.show_new_state_input {
                     CARD_WIDTH
                 } else {
                     (strip_w * 0.28).clamp(88.0, CARD_WIDTH)
                 };
+                let cards_w = whole_cards_width(strip_w - tile_w - 24.0);
                 egui::ScrollArea::horizontal()
                     .id_salt("states_card_strip")
                     .auto_shrink([true, true])
-                    .max_width((strip_w - tile_w - 24.0).max(CARD_WIDTH))
+                    .max_width(cards_w)
                     .max_height(strip_h)
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = CARD_GAP;
                             ui.add_space(coursecraft_render::PANEL_MARGIN);
                             let editing_name = editor
                                 .ui
@@ -2204,7 +2253,9 @@ fn show_states_tab_inner(
                             }
                         });
                     });
-                show_add_state_tile(editor, ui, &slide, &obj, vec2(tile_w, card_height));
+                if show_tile {
+                    show_add_state_tile(editor, ui, &slide, &obj, vec2(tile_w, card_height));
+                }
             },
         );
 
@@ -2450,14 +2501,24 @@ fn show_states_tab_inner(
                     if let Some((_, cmd)) = committed {
                         actions.push(cmd);
                     }
-                    if crate::quiet_button(
-                        ui,
-                        crate::tl!("Reset"),
-                        crate::QuietTone::Secondary,
-                        state.scale.is_some(),
-                    )
-                    .clicked()
-                    {
+                    let reset = if crowded {
+                        state.scale.is_some()
+                            && crate::widgets::icon_button(
+                                ui,
+                                coursecraft_render::Icon::ArrowCounterClockwise,
+                                crate::tl!("Reset"),
+                            )
+                            .clicked()
+                    } else {
+                        crate::quiet_button(
+                            ui,
+                            crate::tl!("Reset"),
+                            crate::QuietTone::Secondary,
+                            state.scale.is_some(),
+                        )
+                        .clicked()
+                    };
+                    if reset {
                         actions.push((
                             "object.patch_state",
                             serde_json::json!({
@@ -2470,6 +2531,9 @@ fn show_states_tab_inner(
                     }
                 });
                 ui.horizontal(|ui| {
+                    if crowded {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                    }
                     // How long the object eases between looks when its state, hover or press
                     // changes (M87 S3).
                     ui.label(crate::tl!("Transition"));
@@ -2483,7 +2547,12 @@ fn show_states_tab_inner(
                         }
                     };
                     let current_ms = obj.state_transition_ms;
-                    crate::widgets::styled_combo(ui, "states_tab_transition_combo", 84.0)
+                    let mut combo =
+                        crate::widgets::styled_combo(ui, "states_tab_transition_combo", 84.0);
+                    if crowded {
+                        combo = combo.width(ui.available_width() - 8.0);
+                    }
+                    combo
                         .selected_text(transition_label(current_ms))
                         .show_ui(ui, |ui| {
                             for ms in [0u32, 100, 200, 300, 500] {

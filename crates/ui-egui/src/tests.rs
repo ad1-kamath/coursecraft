@@ -12174,17 +12174,15 @@ fn timeline_row_menu_shows_every_item_and_disables_forward_at_the_front() {
         "Paste",
         "Duplicate",
         "Delete",
-        "Group",
-        "Order",
-        "Align",
-        "Select all",
+        "Arrange",
+        "Accessibility…",
     ] {
         assert!(
             harness.find_text(label).is_some(),
             "row menu must show {label}"
         );
     }
-    let order = harness.find_text("Order").expect("Order submenu");
+    let order = harness.find_text("Arrange").expect("Arrange submenu");
     harness.click_at(order);
     harness.idle_frame();
     for label in [
@@ -12195,7 +12193,7 @@ fn timeline_row_menu_shows_every_item_and_disables_forward_at_the_front() {
     ] {
         assert!(
             harness.find_text(label).is_some(),
-            "Order submenu must show {label}"
+            "Arrange submenu must show {label}"
         );
     }
     let revision = harness.editor.session.revision;
@@ -12220,7 +12218,7 @@ fn timeline_row_menu_disables_backward_at_the_back() {
 
     harness.right_click_at(timeline_row_point(&harness, "title"));
     harness.idle_frame();
-    let order = harness.find_text("Order").expect("Order submenu");
+    let order = harness.find_text("Arrange").expect("Arrange submenu");
     harness.click_at(order);
     harness.idle_frame();
     let revision = harness.editor.session.revision;
@@ -12245,7 +12243,7 @@ fn timeline_row_menu_brings_the_middle_row_forward() {
 
     harness.right_click_at(timeline_row_point(&harness, "btn-start"));
     harness.idle_frame();
-    let order = harness.find_text("Order").expect("Order submenu");
+    let order = harness.find_text("Arrange").expect("Arrange submenu");
     harness.click_at(order);
     harness.idle_frame();
     let forward = harness.find_text("Bring forward").expect("Bring forward");
@@ -13961,16 +13959,12 @@ fn ungroup_is_disabled_for_an_ungrouped_object_in_the_canvas_menu() {
     let revision = harness.editor.session.revision;
     harness.right_click_at(lone.center());
     harness.idle_frame();
-    let group = harness.find_text_last("Group").expect("Group submenu");
-    harness.click_at(group);
-    harness.idle_frame();
-    let ungroup = harness.find_text("Ungroup").expect("Ungroup menu item");
-    harness.click_at(ungroup);
-    harness.idle_frame();
-    assert_eq!(
-        harness.editor.session.revision, revision,
-        "a disabled Ungroup menu item must not run a command"
+    assert!(harness.find_text("Duplicate").is_some(), "the menu is open");
+    assert!(
+        harness.find_text_last("Group").is_none(),
+        "one object that was never in a group has nothing to group"
     );
+    assert_eq!(harness.editor.session.revision, revision);
     harness.press(Key::Escape, Modifiers::NONE);
     harness.idle_frame();
 

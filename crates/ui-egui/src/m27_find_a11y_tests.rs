@@ -816,6 +816,7 @@ fn d12_3_clicking_findings_across_base_layer_and_master() {
             serde_json::json!({
                 "slide": "s1",
                 "id": "base_img",
+                "name": "Named base_img",
                 "kind": { "type": "image", "src": "a.png" },
                 "frame": { "x": 20.0, "y": 20.0, "w": 100.0, "h": 100.0 }
             }),
@@ -839,6 +840,7 @@ fn d12_3_clicking_findings_across_base_layer_and_master() {
                 "slide": "s1",
                 "layer": layer_id,
                 "id": "layer_btn",
+                "name": "Named layer_btn",
                 "kind": { "type": "button", "label": "" },
                 "frame": { "x": 20.0, "y": 140.0, "w": 100.0, "h": 40.0 }
             }),
@@ -858,6 +860,7 @@ fn d12_3_clicking_findings_across_base_layer_and_master() {
             serde_json::json!({
                 "slide": master_id,
                 "id": "master_img",
+                "name": "Named master_img",
                 "kind": { "type": "image", "src": "m.png" },
                 "frame": { "x": 20.0, "y": 260.0, "w": 100.0, "h": 100.0 }
             }),
@@ -868,15 +871,21 @@ fn d12_3_clicking_findings_across_base_layer_and_master() {
     h.idle_frame();
 
     for (needle, exp_slide, exp_layer, exp_obj, exp_master) in [
-        ("base_img", "s1", None, "base_img", false),
+        ("Named base_img", "s1", None, "base_img", false),
         (
-            "layer_btn",
+            "Named layer_btn",
             "s1",
             Some(layer_id.as_str()),
             "layer_btn",
             false,
         ),
-        ("master_img", master_id.as_str(), None, "master_img", true),
+        (
+            "Named master_img",
+            master_id.as_str(),
+            None,
+            "master_img",
+            true,
+        ),
     ] {
         // A finding is an accessibility finding or a problem: look in both categories.
         h.editor.ui.check_tab = crate::status::CheckTab::Accessibility;

@@ -124,10 +124,8 @@ pub fn show_media_library(editor: &mut Editor, ctx: &Context) {
         .id(egui::Id::unique("media_library_window"))
         .open(&mut open)
         .close_on_escape(!has_confirm)
-        .default_size(vec2(
-            crate::dialog::DIALOG_LARGE,
-            crate::dialog::DIALOG_LARGE_HEIGHT,
-        ))
+        // Taller than the other large windows: a list, and under it the places of the file.
+        .default_size(vec2(crate::dialog::DIALOG_LARGE, 640.0))
         .fills()
         .resizable(true)
         .show_with_footer(ctx, |dialog| {

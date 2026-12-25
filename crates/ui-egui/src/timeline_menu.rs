@@ -1,7 +1,7 @@
 //! The timeline's own right-click menus: object rows and bars, and the empty track area.
 //!
-//! The shared object menu (`menu::show_object_row_menu`) also serves the canvas, so the timing
-//! entries live here and wrap it.
+//! The shared object menu (`menu::object_menu`) also serves the canvas. Here the timing entries
+//! stand above it; on the canvas they are its "Timing and animation" submenu.
 
 use crate::Editor;
 use crate::dialog::{Action, Actions};
@@ -119,6 +119,18 @@ fn show_media_cut_menu(editor: &mut Editor, ui: &mut Ui, _object_id: &str) {
 }
 
 pub(crate) fn show_object_timing_menu(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    object: Option<&CachedTimelineObject>,
+) {
+    show_timing_items(editor, ui, object);
+    ui.separator();
+    crate::menu::show_object_menu_after_timing(editor, ui);
+}
+
+/// The timing entries of the selected objects and, for a clip, those that cut and transcribe
+/// it. The canvas shows them in a submenu of the object menu.
+pub(crate) fn show_timing_items(
     editor: &mut Editor,
     ui: &mut Ui,
     object: Option<&CachedTimelineObject>,
@@ -306,8 +318,14 @@ pub(crate) fn show_object_timing_menu(
         editor.open_sync_to_narration(None);
         ui.close();
     }
-    ui.separator();
-    crate::menu::show_object_row_menu(editor, ui);
+    if !editor.selection.is_multi() && ui.button(tl!("Animations…")).clicked() {
+        crate::panels::open_at(
+            editor,
+            crate::dock::Panel::Properties,
+            Some(crate::panels::Section::AnimEntrance),
+        );
+        ui.close();
+    }
 }
 
 pub(crate) fn show_bullet_menu(

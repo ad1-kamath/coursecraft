@@ -187,6 +187,7 @@ fn u06_compact_format_row_and_context_menu_edit_states() {
         .expect("Primary Button row in timeline");
     h.right_click_at(row_pos);
     h.idle_frame();
+    h.open_submenu("States");
     let edit_states_pos = h
         .find_text("Edit states…")
         .expect("context menu must include 'Edit states…'");
@@ -878,4 +879,86 @@ fn state_cards_fit_the_default_panel_whole() {
         let hover = h.editor.ui.states.state_row_rects["hover"];
         assert!(h.find_text_in(&dots, hover).is_some(), "{size:?}: menu");
     }
+}
+
+#[test]
+fn the_card_strip_shows_only_whole_cards() {
+    for width in [1024.0, 1100.0, 1280.0, 1366.0] {
+        let mut h = TestHarness::new_with_size(course_with_states(10), (width, 768.0));
+        h.editor.selection.object = Some("btn1".to_owned());
+        h.editor.ui.bottom_tab = BottomTab::States;
+        h.idle_frame();
+        h.idle_frame();
+        let tile = h
+            .last_widgets
+            .iter()
+            .find(|w| w.label.as_deref() == Some("Add state"))
+            .expect("add tile")
+            .bounds;
+        for (state, card) in &h.editor.ui.states.state_row_rects {
+            assert!(
+                card.right() <= tile.left() || card.left() >= tile.left() - 1.0,
+                "{width}: {state} {card:?} is cut at the tile {tile:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_narrow_panel_keeps_the_header_controls_whole() {
+    let mut h = TestHarness::new_with_size(course_with_states(3), (1024.0, 600.0));
+    h.editor
+        .set_layout_prefs(&crate::dock::LayoutPrefs::default());
+    crate::dock::reveal(&mut h.editor, crate::dock::Panel::States);
+    h.editor.selection.object = Some("btn1".to_owned());
+    h.idle_frame();
+    h.idle_frame();
+    let panel = h
+        .editor
+        .ui
+        .dock
+        .rect(crate::dock::Panel::States)
+        .expect("States panel");
+    let controls: Vec<egui::Rect> = h
+        .last_widgets
+        .iter()
+        .filter(|w| {
+            panel.contains(w.bounds.left_center())
+                && (w.role == egui::accesskit::Role::ComboBox
+                    || w.label.as_deref() == Some("Collapse bottom panel"))
+        })
+        .map(|w| w.bounds)
+        .collect();
+    assert_eq!(controls.len(), 2, "{controls:?}");
+    assert!(
+        controls.iter().all(|r| panel.contains_rect(*r)) && !controls[0].intersects(controls[1]),
+        "{controls:?} in {panel:?}"
+    );
+}
+
+#[test]
+fn a_narrow_panel_adds_states_from_the_card_menu() {
+    let mut h = TestHarness::new_with_size(course_with_states(1), (1024.0, 600.0));
+    h.editor
+        .set_layout_prefs(&crate::dock::LayoutPrefs::default());
+    crate::dock::reveal(&mut h.editor, crate::dock::Panel::States);
+    h.editor.selection.object = Some("btn1".to_owned());
+    h.editor.enter_edit_state("s1", "btn1", "hover");
+    for _ in 0..30 {
+        h.idle_frame();
+    }
+    assert!(h.find_text("+ Add state").is_none(), "no room for the tile");
+    let card = h.editor.ui.states.state_row_rects["hover"];
+    let dots = coursecraft_render::Icon::DotsThree.codepoint().to_string();
+    let menu = h.find_text_in(&dots, card).expect("card menu");
+    h.click_at(menu);
+    h.idle_frame();
+    let add = h.find_text_last("Add state").expect("Add state entry");
+    h.click_at(add);
+    h.idle_frame();
+    let down = h.find_text_last("Down").expect("Down entry");
+    h.click_at(down);
+    h.idle_frame();
+    let slide = h.editor.session.course.slide("s1").unwrap();
+    assert!(slide.object("btn1").unwrap().0.has_state("down"));
 }

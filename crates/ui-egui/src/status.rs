@@ -123,7 +123,7 @@ pub fn navigate_to_issue_path(
     false
 }
 
-pub use coursecraft_course::issue_path::format_issue_path;
+pub use crate::issue_text::format_issue_path;
 
 fn select_slide_subpath(
     slide: &coursecraft_course::Slide,
@@ -227,16 +227,7 @@ fn render_object_jump_buttons(
     ui.horizontal_wrapped(|ui| {
         ui.add_space(12.0);
         for object_id in objects {
-            let label = slide
-                .object(object_id)
-                .map(|(object, _)| {
-                    if object.name.trim().is_empty() {
-                        object.id.clone()
-                    } else {
-                        object.name.clone()
-                    }
-                })
-                .unwrap_or_else(|| object_id.clone());
+            let label = crate::triggers::object_name(slide, object_id);
             if ui
                 .small_button(label)
                 .on_hover_text(tl!("Jump to this object"))
@@ -660,7 +651,17 @@ pub fn show_status_bar(
                                         };
                                         let path_label =
                                             format_issue_path(&editor.session.course, &issue.path);
-                                        let label = format!("{path_label} — {}", issue.message);
+                                        let slide = slide_id_for_issue_path(
+                                            &editor.session.course,
+                                            &issue.path,
+                                        );
+                                        let message = crate::issue_text::message_for_people(
+                                            slide
+                                                .as_deref()
+                                                .and_then(|id| editor.session.course.slide(id)),
+                                            &issue.message,
+                                        );
+                                        let label = format!("{path_label} — {message}");
                                         if ui
                                             .add(
                                                 egui::Button::new(
@@ -744,16 +745,27 @@ pub fn show_status_bar(
                                             "warning" => p.warning,
                                             _ => p.text_secondary,
                                         };
-                                        let object = finding
-                                            .object
+                                        let slide = finding
+                                            .slide
                                             .as_deref()
-                                            .map_or_else(String::new, |id| format!(" {id}"));
+                                            .and_then(|id| editor.session.course.slide(id));
+                                        let object = finding.object.as_deref().map_or_else(
+                                            String::new,
+                                            |id| {
+                                                let name = slide.map_or_else(
+                                                    || id.to_owned(),
+                                                    |slide| crate::triggers::object_name(slide, id),
+                                                );
+                                                format!(" {name}")
+                                            },
+                                        );
+                                        let message = crate::issue_text::message_for_people(
+                                            slide,
+                                            &finding.message,
+                                        );
                                         let label = format!(
                                             "{} [{}]{} — {}",
-                                            finding.severity,
-                                            finding.criterion,
-                                            object,
-                                            finding.message
+                                            finding.severity, finding.criterion, object, message
                                         );
                                         if ui
                                             .add(

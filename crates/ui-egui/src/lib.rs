@@ -135,6 +135,7 @@ pub use theme_packs::{
 pub mod audio_editor;
 pub mod captions_editor;
 pub mod focus_order;
+pub mod issue_text;
 pub mod menu;
 mod new_slide_menu;
 pub mod object_names;

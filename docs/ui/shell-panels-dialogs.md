@@ -86,7 +86,7 @@ Notes tab: per-slide text, background follows the player colours, optional learn
 (Properties › Course › Player features › More… › Show notes as transcript) 🟡 — notes exist; check the player tab and the background.
 Rows restack by drag and groups expand with ▸ ✅ (verify group rows).
 
-States tab: leading `Edit state` / `Done` toggle at the start of the header (alongside the canvas banner's `Done editing` button), Initial state combo, one card per state, whole at the default panel height (built-in states show a translated name such as `Hover` or `Drag over`, custom states the name as typed; stored names do not change), then the **+ Add state** tile, the one way to add a state: its menu lists the built-in states the object lacks (`Drag over` on drop targets only), then **New state…**, which asks for a name in the tile, `Auto` pill badges with hover tooltips on automatic built-in states (`hover`, `down`, `visited`, `selected`, `disabled`, `drop_correct`, `drop_incorrect`, `drag_over`), a confirmation modal when renaming a built-in state to a custom name (and a non-blocking status notice when renaming a custom state to a built-in name), and **Add states from pictures…** in the same menu for picture objects (imports multiple pictures in one undo step, automatically matching built-in state names such as `hover`, `down`, `visited`, `selected`, `disabled`, and drag states from file names) ✅ (M29, M93, M96). Hovering a state card outside Edit-State Mode previews that state on the canvas without changing selection or history. Edit-State Mode works on `Normal` as well as custom states, and clicking another state card or adding a state while in Edit-State Mode switches editing to it without leaving the mode. The Edit-State Mode banner includes a **Dim other objects** toggle (on by default, remembered per session; the colour eyedropper always samples undimmed colours). Double-clicking an object while one of its custom states is showing enters Edit-State Mode for that state, so the typed text goes to the state (GitHub #33), and changing a state's wording preserves its formatting.
+States tab: leading `Edit state` / `Done` toggle at the start of the header (alongside the canvas banner's `Done editing` button), Initial state combo, one card per state, whole at the default panel height (built-in states show a translated name such as `Hover` or `Drag over`, custom states the name as typed; stored names do not change), then the **+ Add state** tile, the one way to add a state: its menu lists the built-in states the object lacks (`Drag over` on drop targets only), then **New state…**, which asks for a name in the tile (the strip shows whole cards only; in a panel too narrow for a card, the tile and the state's fields together, the tile gives way to **Add state** in each card's menu), `Auto` pill badges with hover tooltips on automatic built-in states (`hover`, `down`, `visited`, `selected`, `disabled`, `drop_correct`, `drop_incorrect`, `drag_over`), a confirmation modal when renaming a built-in state to a custom name (and a non-blocking status notice when renaming a custom state to a built-in name), and **Add states from pictures…** in the same menu for picture objects (imports multiple pictures in one undo step, automatically matching built-in state names such as `hover`, `down`, `visited`, `selected`, `disabled`, and drag states from file names) ✅ (M29, M93, M96). Hovering a state card outside Edit-State Mode previews that state on the canvas without changing selection or history. Edit-State Mode works on `Normal` as well as custom states, and clicking another state card or adding a state while in Edit-State Mode switches editing to it without leaving the mode. The Edit-State Mode banner includes a **Dim other objects** toggle (on by default, remembered per session; the colour eyedropper always samples undimmed colours). Double-clicking an object while one of its custom states is showing enters Edit-State Mode for that state, so the typed text goes to the state (GitHub #33), and changing a state's wording preserves its formatting.
 
 ### Comments panel
 
@@ -107,8 +107,8 @@ The canvas shows a numbered pin for each positioned comment on the shown slide a
 
 ### What objects are called
 
-Timeline rows, the States header, trigger sentences and pickers, the preview's "Why?" and Focus
-Order call an object by the same name (`object_names.rs`): the name the author gave it; else the first line of the text it shows, shortened; else its kind and a
+Timeline rows, the States header, trigger sentences and pickers, the question panel, Convert to
+Custom Question, Sync to narration, the problem list, the preview's "Why?" and Focus Order call an object by the same name (`object_names.rs`): the name the author gave it; else the first line of the text it shows, shortened; else its kind and a
 number, such as "Button 1" or "Picture 2". The empty Name field in Properties shows that name as
 its hint. Objects of one layer that would read the same get " (2)", " (3)" and so on, and pickers
 add the layer. Only the display changes: the course file, the CLI and MCP keep the id and the
@@ -120,28 +120,35 @@ Pressing `Shift+F10` opens the canvas context menu (anchored at the selected obj
 
 ### Object on the canvas
 
-| Item | Action | Status |
-|---|---|---|
-| Add trigger… (first; opens the New trigger dialog on the object or group), Triggers on this object (n) when it has any (opens the Triggers panel) | `trigger.add` | ✅ |
-| Cut, Copy | `ui:edit.*` | ✅ |
-| Paste Options (3), Paste Special… | `object.paste` | ✅ |
-| Edit Text | `inline_edit::start_inline_edit` (single text box, button, or text-bearing shape) | ✅ |
-| Change Shape ▸ | `shape.change_kind` (one or more shapes) | ✅ |
-| Group ▸ Group / Ungroup / Regroup | `object.group`, `object.ungroup`, `object.regroup` | ✅ |
-| Bring to Front ▸ / Send to Back ▸ | `object.reorder` | ✅ |
-| Selection group ▸ Create, Add to ▸, Remove from group | `object.set_button_set` (shown when a button, or an object with a Selected state, is selected; one undo step) | ✅ |
-| Drag and Drop ▸ | `object.set_drag` | ✅ |
-| Add new horizontal / vertical guide line | `view.guides.add` | ✅ |
-| Replace Picture… / Add states from pictures… / Export Picture… | `object.update` / `object.add_state` / `ui:media.export` (pictures) | ✅ |
-| Replace with Picture… | `object.replace_with_picture` (shapes, icons, text boxes) | ✅ |
-| Save as Picture ▸ (`1×`, `2×`, `4×`) | `coursecraft_render::render_objects_picture_png` (`SaveImage`, transparent PNG) | ✅ |
-| Default shape ▸ Set as Default Shape / Reset Default Shape | `course.set_default_shape` (single shape) | ✅ |
-| Show in Media Library… | `ui:mediaLibrary.reveal` | ✅ |
-| Rename "<name>" | `ui:rename` | ✅ |
-| Size and Position… | `UiAction::PanelAt(Properties, ObjectSize)` | ✅ (`properties/size.rs`, `show_object_row_menu`) |
-| Accessibility… | `panels::open_at(Properties, ObjectA11y)` | ✅ (Properties › Object › Accessibility, `properties/a11y.rs`) |
-| Edit States… | `ui:states` | ✅ (M29) |
-| Format Shape / Picture… | `ui:inspector.format` | ✅ |
+The first level holds about ten entries, most used first. Everything else is in a submenu named
+after what it holds. An entry that makes no sense for the selection is not shown; one the author
+could make work is disabled and says why. The same menu, below the timing entries, serves the
+timeline rows (`menu/object_menu.rs`).
+
+| Item | Action | Shown for | Status |
+|---|---|---|---|
+| Add trigger… | `trigger.add` (opens the New trigger dialog on the object or group) | always | ✅ |
+| Triggers on this object (n) | opens the Triggers panel | an object or group that has triggers | ✅ |
+| Cut, Copy, Paste, Duplicate, Delete | `ui:edit.*`, `object.duplicate`, `object.delete` | always | ✅ |
+| Edit Text | `inline_edit::start_inline_edit` | one text box, button or shape that holds text | ✅ |
+| Edit points | `canvas::start_path_edit` | one drawing | ✅ |
+| Arrange ▸ Bring to front, Bring forward, Send backward, Send to back | `object.reorder` | always | ✅ |
+| Arrange ▸ Align and distribute ▸ | `object.align`, `object.distribute`, `object.match_size` | always | ✅ |
+| Arrange ▸ Size and Position… | `UiAction::PanelAt(Properties, ObjectSize)` | always | ✅ |
+| Group ▸ Group / Ungroup / Regroup / Make button from group | `object.group`, `object.ungroup`, `object.regroup`, `group.set_interactive` | several objects, or one that is or was in a group | ✅ |
+| Edit states… (in States ▸ when there is more than this) | `ui:states` | one object, not in slide masters | ✅ |
+| States ▸ Add states from pictures… | `object.add_state` | one picture | ✅ |
+| Selection group ▸ Create, Add to ▸, Remove from group (in States ▸ for one object) | `object.set_button_set` | a button, or an object with a Selected state; one undo step | ✅ |
+| Timing and animation ▸ Timing…, Align to Playhead, Align to Cue Point ▸, Reset Timing, Show Until End, Show Always, Animations… | the timeline's own entries (`timeline_menu::show_timing_items`), with those that cut and transcribe a clip | objects on the timeline | ✅ |
+| Accessibility… | `panels::open_at(Properties, ObjectA11y)` | one object | ✅ |
+| Shape ▸ (Shapes ▸ for several) Change Shape ▸ | `shape.change_kind` | shapes | ✅ |
+| Shape ▸ Set as Default Shape / Reset Default Shape | `course.set_default_shape` | one shape | ✅ |
+| Shape ▸, Icon ▸, Text box ▸ Replace with Picture… | `object.replace_with_picture` | one shape, icon or text box | ✅ |
+| Picture ▸ Replace Picture… / Export Picture… | `object.update` / `ui:media.export` | one picture | ✅ |
+| Picture ▸, Video ▸, Audio ▸, Lottie animation ▸ Show in Media Library… | `ui:mediaLibrary.reveal` | one object with a media file | ✅ |
+| Save as Picture ▸ (`1×`, `2×`, `4×`), in the submenu above when there is one | `coursecraft_render::render_objects_picture_png` (`SaveImage`, transparent PNG) | always | ✅ |
+
+Paste Special… and Select all are in the menu of the empty canvas and in the ribbon and menu bar.
 
 ### Unfilled placeholder
 
@@ -157,15 +164,17 @@ Paste ✅ · Paste Special… ✅ · Insert Picture… (places at the right-clic
 
 ### Timeline row
 
-Cut, Copy, Paste, Paste Special… ✅ · Rename ✅ · Show in Media Library… ✅ · Bring to Front ▸,
-Send to Back ▸ ✅ · Create Cue Point at Playhead ✅ (empty track menu) · Fit Timeline to Longest
+The timing entries stand at the top level, then the object menu above without its Timing and
+animation submenu.
+
+Rename ✅ · Create Cue Point at Playhead ✅ (empty track menu) · Fit Timeline to Longest
 Object ✅ (empty track menu) · Reset Timeline to Default ✅ (Reset Timing) · Alignment ▸ (to playhead,
 to cue point) ✅ · Show Until End / Show Always ✅ · Timing… ✅ (dialog, `timeline_timing.rs`) ·
 Split at playhead / Mark start / Mark end / Remove / Restore ✅ (audio/video rows, `timeline_cuts.rs`;
 Split at playhead and Remove are also in the timeline header, each disabled with its reason) ·
 Transcribe… / Re-transcribe… ✅ on audio and video rows (desktop only; disabled with a reason on
 the web editor or when the clip file is missing; opens the Transcribe dialog, `transcription.rs`) ·
-Accessibility… ✅.
+Animations… ✅ (the Animation section of Properties).
 
 | Menu entry | Availability |
 |---|---|

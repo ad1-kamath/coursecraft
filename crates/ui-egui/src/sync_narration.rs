@@ -99,6 +99,14 @@ fn owner_objects(editor: &Editor, slide_id: &str, layer_id: Option<&str>) -> Vec
     }
 }
 
+/// What the editor calls the object `object_id` of `slide_id`.
+fn shown_name(editor: &Editor, slide_id: &str, object_id: &str) -> String {
+    editor.session.course.slide(slide_id).map_or_else(
+        || object_id.to_owned(),
+        |slide| crate::triggers::object_name(slide, object_id),
+    )
+}
+
 /// Transcribed Audio/Video clips on the editor's current slide/layer owner,
 /// as `(object_id, display_name)`.
 pub(crate) fn transcribed_clips(
@@ -111,11 +119,7 @@ pub(crate) fn transcribed_clips(
     for obj in &objects {
         let Some(src) = clip_src(obj) else { continue };
         if editor.transcript_for(src).is_some() {
-            let name = if obj.name.trim().is_empty() {
-                src.to_owned()
-            } else {
-                obj.name.clone()
-            };
+            let name = shown_name(editor, slide_id, &obj.id);
             out.push((obj.id.clone(), name));
         }
     }
@@ -263,7 +267,7 @@ impl Editor {
                     }
                     expanded.push(Expanded {
                         object_id: obj.id.clone(),
-                        object_name: obj.name.clone(),
+                        object_name: shown_name(self, &state.slide_id, &obj.id),
                         part: Some(part),
                         text: para.clone(),
                         enable_by_paragraph: enable,
@@ -274,7 +278,7 @@ impl Editor {
             } else {
                 expanded.push(Expanded {
                     object_id: obj.id.clone(),
-                    object_name: obj.name.clone(),
+                    object_name: shown_name(self, &state.slide_id, &obj.id),
                     part: None,
                     text: text.into_owned(),
                     enable_by_paragraph: false,
@@ -611,11 +615,7 @@ fn row_card(
     p: &coursecraft_render::Palette,
     locked: bool,
 ) {
-    let name = if row.object_name.trim().is_empty() {
-        row.object_id.as_str()
-    } else {
-        row.object_name.as_str()
-    };
+    let name = row.object_name.as_str();
     let label = match row.part {
         Some(part) => craft_i18n::fmt(
             tl!("{name} — bullet {number}"),

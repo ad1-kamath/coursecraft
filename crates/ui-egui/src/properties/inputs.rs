@@ -65,11 +65,7 @@ pub(super) fn show_drag_controls(
                         continue;
                     }
                     let mut is_target = props.drag.targets.iter().any(|t| t == &candidate.id);
-                    let label = if candidate.name.is_empty() {
-                        candidate.id.clone()
-                    } else {
-                        format!("{} ({})", candidate.name, candidate.id)
-                    };
+                    let label = crate::triggers::object_label(slide, &candidate.id);
                     if ui.checkbox(&mut is_target, label).changed() {
                         if is_target {
                             if !props.drag.targets.iter().any(|t| t == &candidate.id) {

@@ -595,3 +595,152 @@ fn the_variables_open_in_a_window_and_come_back() {
     h.idle_frame();
     assert!(h.find_text_in("score_total", panel).is_some());
 }
+
+/// The labels of the object menu's first level for `ids`.
+fn object_menu_rows(h: &mut TestHarness, ids: &[&str]) -> Vec<String> {
+    h.editor.selection.set_many(ids.iter().copied());
+    let ctx = h.ctx.clone();
+    let raw = h.next_raw_input(Vec::new());
+    let output = ctx.run_ui(raw, |ui| {
+        crate::menu::show_object_row_menu(&mut h.editor, ui);
+    });
+    let mut rows: Vec<(f32, f32, String)> = Vec::new();
+    for clipped in &output.shapes {
+        if let egui::Shape::Text(t) = &clipped.shape {
+            rows.push((t.pos.y, t.pos.x, t.galley.text().to_owned()));
+        }
+    }
+    output.drop_without_applying_deltas();
+    let left = rows.iter().map(|row| row.1).fold(f32::MAX, f32::min);
+    // Shortcuts and submenu arrows stand at the right of the labels.
+    rows.retain(|row| row.1 < left + 4.0);
+    rows.into_iter().map(|row| row.2).collect()
+}
+
+#[test]
+fn the_object_menu_is_short_and_offers_only_what_suits_the_selection() {
+    let shape = |id: &str| {
+        serde_json::json!({
+            "id": id,
+            "kind": { "type": "shape", "shape": "rectangle", "fill": "#336699" },
+            "frame": { "x": 500.0, "y": 300.0, "w": 160.0, "h": 80.0 }
+        })
+    };
+    let c = course(
+        vec![
+            shape("shape1"),
+            shape("shape2"),
+            picture("image1"),
+            button("button1", "", "Go"),
+        ],
+        serde_json::json!([]),
+    );
+    let (mut h, _) = docked(c, (1366.0, 768.0), Panel::Triggers, 346.0);
+    let clipboard = [
+        "Add trigger…",
+        "Cut",
+        "Copy",
+        "Paste",
+        "Duplicate",
+        "Delete",
+    ];
+    for (ids, rest) in [
+        (
+            &["shape1"][..],
+            &[
+                "Edit Text",
+                "Arrange",
+                "Edit states…",
+                "Timing and animation",
+                "Accessibility…",
+                "Shape",
+            ][..],
+        ),
+        (
+            &["image1"],
+            &[
+                "Arrange",
+                "States",
+                "Timing and animation",
+                "Accessibility…",
+                "Picture",
+            ],
+        ),
+        (
+            &["button1"],
+            &[
+                "Edit Text",
+                "Arrange",
+                "States",
+                "Timing and animation",
+                "Accessibility…",
+                "Save as Picture",
+            ],
+        ),
+        (
+            &["shape1", "shape2"],
+            &["Arrange", "Group", "Timing and animation", "Shapes"],
+        ),
+        (
+            &["shape1", "image1"],
+            &[
+                "Arrange",
+                "Group",
+                "Timing and animation",
+                "Save as Picture",
+            ],
+        ),
+    ] {
+        let mut expected = clipboard.to_vec();
+        expected.extend(rest);
+        assert_eq!(object_menu_rows(&mut h, ids), expected, "{ids:?}");
+    }
+}
+
+#[test]
+fn an_incomplete_trigger_reads_as_a_sentence_with_gaps() {
+    let c = course(vec![button("button1", "", "Go")], serde_json::json!([]));
+    let (mut h, _) = docked(c, (1366.0, 768.0), Panel::Triggers, 346.0);
+    h.editor.selection.object = None;
+    crate::triggers::open_new_trigger(&mut h.editor);
+    h.idle_frame();
+    h.idle_frame();
+    assert!(
+        h.find_text("Jump to next slide when the user clicks …")
+            .is_some()
+    );
+    let form = h.editor.ui.trigger_form.as_mut().expect("form");
+    form.action_tag = ActionTag::ChangeState;
+    form.change_state_state.clear();
+    form.change_state_object.clear();
+    let form = form.clone();
+    let course = &h.editor.session.course;
+    assert_eq!(
+        crate::triggers::live_summary_text(&form, course.slide("s1").expect("slide"), course),
+        "Set … state to … when the user clicks …"
+    );
+    // The gaps are only words: the form still has nothing chosen and Add stays off.
+    assert!(form.event_object.is_empty());
+    assert!(form.build_trigger(course).is_err());
+}
+
+#[test]
+fn the_question_panel_says_where_the_question_goes() {
+    let c = course(vec![button("button1", "", "Go")], serde_json::json!([]));
+    let (mut h, _) = docked(c, (1366.0, 768.0), Panel::Question, 346.0);
+    let slides = |h: &TestHarness| h.editor.session.course.scenes[0].slides.len();
+    assert!(h.find_text("This slide has no question.").is_some());
+    let convert = h
+        .find_text("Convert to Custom Question…")
+        .expect("the way to use what is on the slide");
+    h.click_at(convert);
+    h.idle_frame();
+    assert!(h.editor.ui.convert_dialog.is_some());
+    h.editor.ui.convert_dialog = None;
+    h.idle_frame();
+    let before = slides(&h);
+    let add = h.find_text("Add a question slide").expect("button");
+    h.click_at(add);
+    h.idle_frame();
+    assert_eq!(slides(&h), before + 1);
+}
