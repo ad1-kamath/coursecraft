@@ -553,6 +553,12 @@ fn m95_layout_timeline_base_hide_toggles_reachable_at_all_target_sizes() {
                 &ctx,
             );
 
+            // In a low window the bottom panel shows three rows: the wheel brings up the rest.
+            if docked {
+                h.scroll_over(panel_bounds.center() + vec2(0.0, 40.0), -200.0);
+                h.advance_time(1.0);
+                h.idle_frame();
+            }
             for id in ["b1", "b2"] {
                 let toggle_rect = h
                     .editor

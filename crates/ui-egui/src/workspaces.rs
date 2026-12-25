@@ -69,6 +69,69 @@ pub(crate) fn follow_course_map(editor: &mut Editor) {
     }
 }
 
+/// A window lower than this gives its room to the slide first.
+const COMPACT_BELOW: f32 = 850.0;
+
+/// Give the slide more room in a low window: the bottom panel and the slide list take their
+/// smaller default size there and the usual one in a taller window. Only a size that is still
+/// a default changes; one the author dragged stays.
+pub(crate) fn follow_window(editor: &mut Editor, height: f32) {
+    if !height.is_finite() || height <= 0.0 {
+        return;
+    }
+    let compact = height < COMPACT_BELOW;
+    editor.ui.dock.compact = compact;
+    if editor.ui.dock.aside.is_some() {
+        return;
+    }
+    let Some(mut root) = editor.ui.dock.workspace.layout.root.clone() else {
+        return;
+    };
+    if !set_default_sizes(&mut root, compact) {
+        return;
+    }
+    // The window made this change, not the author: it is not a reason to save the layout.
+    let saved = editor.saved_layout.3 == editor.ui.dock.workspace;
+    editor.ui.dock.workspace.layout.root = Some(root);
+    if saved {
+        editor.saved_layout.3 = editor.ui.dock.workspace.clone();
+    }
+}
+
+/// Swap the default sizes under `node` for those of a low or a tall window. Returns whether
+/// one changed.
+fn set_default_sizes(node: &mut Node<Panel>, compact: bool) -> bool {
+    let Node::Split {
+        size,
+        first,
+        second,
+        ..
+    } = node
+    else {
+        return false;
+    };
+    let holds = |node: &Node<Panel>, panel| matches!(node, Node::Tabs { panels, .. } if panels.contains(&panel));
+    let pick = |now: f32, tall: f32, low: f32| {
+        let (from, to) = if compact { (tall, low) } else { (low, tall) };
+        ((now - from).abs() < f32::EPSILON).then_some(to)
+    };
+    let new = match *size {
+        SplitSize::FixedFirst(now) if holds(first, Panel::Slides) => {
+            pick(now, dock::SLIDES_WIDTH, dock::SLIDES_WIDTH_COMPACT).map(SplitSize::FixedFirst)
+        }
+        SplitSize::FixedSecond(now) if holds(second, Panel::Timeline) => {
+            pick(now, dock::BOTTOM_HEIGHT, dock::BOTTOM_HEIGHT_COMPACT).map(SplitSize::FixedSecond)
+        }
+        _ => None,
+    };
+    if let Some(new) = new {
+        *size = new;
+    }
+    let first = set_default_sizes(first, compact);
+    let second = set_default_sizes(second, compact);
+    new.is_some() || first || second
+}
+
 /// How the Question tab came to be shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct QuestionTab {

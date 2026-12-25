@@ -249,6 +249,9 @@ pub struct DockState {
     /// The panels that were in front of their group when their edge collapsed:
     /// they come back in front.
     collapsed_in_front: Vec<Panel>,
+    /// The window is low: panels start smaller and the slide gets the room
+    /// (see [`crate::workspaces::follow_window`]).
+    pub(crate) compact: bool,
     /// The author's workspace, set aside while the Course Map has its own.
     pub(crate) aside: Option<Box<crate::workspaces::SetAside>>,
     /// How the Question tab came to be shown (see [`crate::workspaces::follow_question`]).
@@ -270,6 +273,7 @@ impl Default for DockState {
             collapsed_right_panels: Vec::new(),
             collapsed_bottom_panels: Vec::new(),
             collapsed_in_front: Vec::new(),
+            compact: false,
             aside: None,
             question: crate::workspaces::QuestionTab::default(),
         }
@@ -934,14 +938,14 @@ pub fn default_layout() -> Layout<Panel> {
     };
     let centre = Node::Split {
         axis: SplitAxis::Vertical,
-        size: SplitSize::FixedSecond(220.0),
+        size: SplitSize::FixedSecond(BOTTOM_HEIGHT),
         first: tabs(vec![Panel::Canvas]),
         second: tabs(BOTTOM_EDGE_PANELS.to_vec()),
     };
     Layout {
         root: Some(Node::Split {
             axis: SplitAxis::Horizontal,
-            size: SplitSize::FixedFirst(220.0),
+            size: SplitSize::FixedFirst(SLIDES_WIDTH),
             first: tabs(vec![Panel::Slides]),
             second: Box::new(Node::Split {
                 axis: SplitAxis::Horizontal,
@@ -953,6 +957,13 @@ pub fn default_layout() -> Layout<Panel> {
         floating: Vec::new(),
     }
 }
+
+/// The default height of the bottom panel and width of the slide list, and what they are in
+/// a low window.
+pub(crate) const BOTTOM_HEIGHT: f32 = 220.0;
+pub(crate) const BOTTOM_HEIGHT_COMPACT: f32 = 188.0;
+pub(crate) const SLIDES_WIDTH: f32 = 220.0;
+pub(crate) const SLIDES_WIDTH_COMPACT: f32 = 180.0;
 
 /// Height of Slide Layers under the right column's tabs: its tab, four rows and the footer.
 const LAYERS_HEIGHT: f32 = 196.0;
@@ -1121,6 +1132,7 @@ impl DockContent<Panel> for Content<'_> {
 /// and apply the user's layout changes.
 pub fn show(editor: &mut Editor, ui: &mut Ui) {
     crate::workspaces::follow_course_map(editor);
+    crate::workspaces::follow_window(editor, ui.ctx().content_rect().height());
     crate::workspaces::follow_question(editor);
     reveal_inspector(editor);
     reveal_bottom_tab(editor);

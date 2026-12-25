@@ -214,6 +214,12 @@ does not get it back until they ask for it.
 their tab strip folds them to one line, and ⌃ on that line (or a click on one of its names) opens
 them again at the tab that was in front. The fold is remembered.
 
+**A low window gives its room to the slide.** Below 850 px high the slide list starts at 180 px
+instead of 220 and the bottom panel at 188 px instead of 220 (three timeline rows), a fitted slide
+keeps 8 px around it, and a slide without layers takes the room of the layer chips too. A taller
+window brings the usual sizes back. Only a size that is still a default changes: one the author
+dragged stays, and the change by itself is never saved.
+
 **A panel is named once,** by its tab. `Panel::bottom_tab()` keeps only Timeline and States, and
 code that reveals the others goes through `dock::reveal`.
 

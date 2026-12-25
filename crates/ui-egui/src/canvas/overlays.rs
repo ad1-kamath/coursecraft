@@ -127,8 +127,13 @@ pub(super) fn show_layer_bar(editor: &mut Editor, ui: &mut Ui) {
     }
     // Without layers there is nothing to switch between: the first one is added from the
     // Slide Layers panel or the Insert tab. The room stays, so the slide keeps its size and
-    // place from slide to slide and when it gets its first layer.
+    // place from slide to slide and when it gets its first layer. A low window has no room to
+    // spare: the slide takes it there.
+    let compact = editor.ui.dock.enabled && editor.ui.dock.compact;
     if !has_layers {
+        if compact {
+            return;
+        }
         let fill = coursecraft_render::palette(ui.ctx()).canvas;
         let (rect, _) = ui.allocate_exact_size(
             vec2(ui.available_width(), super::LAYER_BAR_MIN_H),
@@ -138,11 +143,12 @@ pub(super) fn show_layer_bar(editor: &mut Editor, ui: &mut Ui) {
         return;
     }
     let p = coursecraft_render::palette(ui.ctx());
+    let pad_y = if compact { 1 } else { 4 };
     let frame_resp = egui::Frame::NONE
         .fill(p.canvas)
         .inner_margin(egui::Margin::symmetric(
             coursecraft_render::PANEL_MARGIN as i8,
-            4,
+            pad_y,
         ))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());

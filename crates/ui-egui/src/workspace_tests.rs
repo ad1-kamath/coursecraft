@@ -401,3 +401,164 @@ fn the_panels_keep_the_margin_on_both_sides() {
         }
     }
 }
+
+fn fixed_sizes(h: &TestHarness) -> (f32, f32) {
+    let width = |panel| h.editor.ui.dock.rect(panel).expect("drawn").width();
+    let height = |panel| h.editor.ui.dock.rect(panel).expect("drawn").height();
+    (width(Panel::Slides), height(Panel::Timeline))
+}
+
+#[test]
+fn a_low_window_gives_the_slide_the_room_and_keeps_the_authors_sizes() {
+    let low = egui::vec2(1366.0, 768.0);
+    let tall = egui::vec2(1366.0, 1000.0);
+    let mut h = docked();
+    h.screen_rect = egui::Rect::from_min_size(egui::Pos2::ZERO, tall);
+    settle(&mut h);
+    let usual = fixed_sizes(&h);
+    let _ = h.editor.layout_changed();
+
+    h.screen_rect = egui::Rect::from_min_size(egui::Pos2::ZERO, low);
+    settle(&mut h);
+    let small = fixed_sizes(&h);
+    assert!(
+        small.0 < usual.0 && small.1 < usual.1,
+        "{small:?} {usual:?}"
+    );
+    let slide = h.editor.ui.last_slide_rect.expect("slide drawn");
+    assert!(slide.width() >= 560.0, "slide is {} wide", slide.width());
+    assert!(
+        h.editor.layout_changed().is_none(),
+        "the window's change is not the author's: nothing to save"
+    );
+
+    h.screen_rect = egui::Rect::from_min_size(egui::Pos2::ZERO, tall);
+    settle(&mut h);
+    assert_eq!(
+        fixed_sizes(&h),
+        usual,
+        "a taller window brings the sizes back"
+    );
+
+    // The author's own height stays in both windows.
+    dock::apply(
+        &mut h.editor,
+        vec![craft_ui::docking::Action::ResizeSplit {
+            path: vec![true, false],
+            size: craft_ui::layout::SplitSize::FixedSecond(260.0),
+        }],
+    );
+    settle(&mut h);
+    let own = fixed_sizes(&h).1;
+    assert!(own > usual.1);
+    h.screen_rect = egui::Rect::from_min_size(egui::Pos2::ZERO, low);
+    settle(&mut h);
+    assert_eq!(fixed_sizes(&h).1, own, "a size set by hand stays");
+}
+
+/// Whether the canvas paints the veil that fades what lies off the slide.
+fn veiled(h: &mut TestHarness) -> bool {
+    fn has(shape: &egui::Shape, veil: egui::Color32) -> bool {
+        match shape {
+            egui::Shape::Rect(rect) => rect.fill == veil,
+            egui::Shape::Vec(shapes) => shapes.iter().any(|s| has(s, veil)),
+            _ => false,
+        }
+    }
+    let veil = coursecraft_render::palette(&h.ctx)
+        .canvas
+        .gamma_multiply(0.75);
+    let raw = h.next_raw_input(Vec::new());
+    let output = h.ctx.run_ui(raw, |ui| {
+        let _ = h.editor.show(ui);
+    });
+    let shapes = output.shapes.clone();
+    output.drop_without_applying_deltas();
+    shapes.iter().any(|clipped| has(&clipped.shape, veil))
+}
+
+#[test]
+fn what_lies_off_the_slide_is_faded_and_can_still_be_dragged() {
+    let mut h = docked();
+    settle(&mut h);
+    assert!(!veiled(&mut h), "nothing lies off this slide");
+    let slide = h.editor.selection.slide.clone();
+    let object = h
+        .editor
+        .session
+        .course
+        .slide(&slide)
+        .expect("slide")
+        .objects[0]
+        .clone();
+    h.editor
+        .run(
+            "object.set_frame",
+            serde_json::json!({
+                "slide": slide, "object": object.id,
+                "frame": { "x": -100.0, "y": 200.0, "w": 200.0, "h": 100.0 }
+            }),
+        )
+        .expect("move");
+    settle(&mut h);
+    assert!(veiled(&mut h), "{:?}", h.editor.ui.work_area_bounds);
+
+    let drawn = h.editor.ui.last_slide_rect.expect("slide drawn");
+    let scale = drawn.width() / h.editor.session.course.slide_size.w as f32;
+    let outside = drawn.min + egui::vec2(-20.0, 250.0) * scale;
+    h.drag_by(
+        outside,
+        egui::vec2(0.0, 100.0 * scale),
+        5,
+        egui::Modifiers::NONE,
+    );
+    settle(&mut h);
+    let moved = h.editor.session.course.slide(&slide).expect("slide");
+    let (moved, _) = moved.object(&object.id).expect("object");
+    assert!(
+        moved.frame.y > 250.0,
+        "dragged from outside: {:?}",
+        moved.frame
+    );
+    assert_eq!(
+        h.editor.selection.object.as_deref(),
+        Some(object.id.as_str())
+    );
+
+    h.editor.set_show_off_slide_objects(false);
+    settle(&mut h);
+    assert!(!veiled(&mut h), "the View option hides them as before");
+}
+
+#[test]
+fn a_trigger_sentence_never_shows_a_path_id() {
+    let h = docked();
+    let mut slide = h
+        .editor
+        .session
+        .course
+        .slide(&h.editor.selection.slide)
+        .expect("slide")
+        .clone();
+    let object = slide.objects[0].id.clone();
+    let path = |id: &str| -> coursecraft_course::MotionPath {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "points": [{ "x": 0.0, "y": 0.0 }, { "x": 50.0, "y": 0.0 }]
+        }))
+        .expect("path")
+    };
+    let sentence = |slide: &coursecraft_course::Slide, id: &str| {
+        crate::triggers::describe_action(
+            &coursecraft_course::Action::MoveOnPath {
+                object: object.clone(),
+                path: id.into(),
+            },
+            slide,
+        )
+    };
+    slide.objects[0].motion_paths = vec![path("p_a")];
+    assert!(sentence(&slide, "p_a").ends_with(" along a motion path"));
+    slide.objects[0].motion_paths.push(path("p_b"));
+    assert!(sentence(&slide, "p_b").ends_with(" along motion path 2"));
+    assert!(sentence(&slide, "gone").ends_with(" along a motion path"));
+}

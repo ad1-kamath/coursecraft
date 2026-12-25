@@ -47,7 +47,7 @@ pub struct LayerRowDrag {
 }
 
 /// Editor-only view state and interaction state for the Slide Layers panel.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct LayersState {
     pub last_synced_revision: crate::SyncRevision,
     pub last_synced_selection: crate::Selection,
@@ -83,35 +83,6 @@ pub struct LayersState {
     pub delete_button_rect: Option<Rect>,
     pub settings_button_rect: Option<Rect>,
     pub rename_edit_rect: Option<Rect>,
-}
-
-impl Default for LayersState {
-    fn default() -> Self {
-        Self {
-            last_synced_revision: crate::SyncRevision::default(),
-            last_synced_selection: crate::Selection::default(),
-            shown_layers: BTreeSet::new(),
-            eye_slide: String::new(),
-            copied_layers: Vec::new(),
-            panel_focused: false,
-            rename: None,
-            active_row_drag: None,
-            selected_layers: BTreeSet::new(),
-            selection_anchor: None,
-            fields: LayerSettingsState::default(),
-            panel_rect: None,
-            header_rect: None,
-            base_row_rect: None,
-            layer_row_rects: HashMap::new(),
-            eye_rects: HashMap::new(),
-            gear_rects: HashMap::new(),
-            add_button_rect: None,
-            duplicate_button_rect: None,
-            delete_button_rect: None,
-            settings_button_rect: None,
-            rename_edit_rect: None,
-        }
-    }
 }
 
 impl LayersState {
