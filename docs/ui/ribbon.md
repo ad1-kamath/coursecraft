@@ -42,9 +42,11 @@ Version History…, Start, Recent, Import, Export, Translation, Fonts, Publish�
 Course, Preferences…, Close, Quit), and the chosen section's choices on the right. Every action
 closes the page; Esc and Back return. **It is also the launch page** (2026-11-24): with the ribbon
 on, CourseCraft opens on the File page at **Start** (new blank course, open, PowerPoint, the
-examples, the templates and recent courses, `welcome::start_content`); until a course is open,
-Back, Esc and the entries that need a course are off ("Open or create a course first"), and
-Help › Welcome opens it again. With the ribbon off the old welcome card is drawn. Recent courses
+examples, the templates and recent courses, `welcome::start_content`); until a course is open the
+column holds only Start, New, Open…, Open Folder…, Recent, Import, Preferences… and Quit, and
+Esc does nothing. With a course open every entry shows, in groups divided by thin lines.
+Recent courses come first on Start, as cards with a thumbnail, when there are any.
+Help › Welcome opens the page again. With the ribbon off the old welcome card is drawn. Recent courses
 show their first slide as a thumbnail (the desktop app reads each `course.json` once in the
 background, `apps/coursecraft/src/recent_previews.rs`; media isn't loaded, so pictures show as
 placeholders). Still to do: news.
