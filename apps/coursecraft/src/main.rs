@@ -1058,198 +1058,150 @@ impl EditorApp {
 
             // Unsaved changes confirmation modal
             if self.pending_action.is_some() {
-                let modal_id = egui::Id::unique("unsaved_changes_modal");
-                let mode = self.prefs.theme.resolve(ui.ctx());
-                let modal = egui::Modal::new(modal_id)
-                    .backdrop_color(coursecraft_ui_egui::modal_backdrop_color(mode))
-                    .show(ui.ctx(), |ui| {
-                        ui.set_max_width(480.0);
-                        let name = self.project.file_name_display();
-                        ui.heading(coursecraft_ui_egui::i18n::translate_with(
-                            "Save changes to {name}?",
-                            &[("name", &coursecraft_ui_egui::i18n::ltr(&name))],
-                        ));
-                        ui.add_space(8.0);
-                        ui.add(
-                            egui::Label::new(coursecraft_ui_egui::tl!(
-                                "Your changes will be lost if you don't save them."
-                            ))
-                            .wrap(),
-                        );
-                        ui.add_space(12.0);
-                        ui.horizontal(|ui| {
-                            if coursecraft_ui_egui::primary_button(
-                                ui,
-                                coursecraft_ui_egui::tl!("Save"),
-                            )
-                            .clicked()
-                            {
-                                // The action resumes when the save has finished.
-                                let then = self.pending_action.clone();
-                                if self.begin_save(then) {
-                                    self.pending_action = None;
-                                }
-                            }
-                            if ui.button(coursecraft_ui_egui::tl!("Don't Save")).clicked()
-                                && let Some(action) = self.pending_action.take()
-                            {
-                                self.execute_pending_action(action, ui.ctx());
-                            }
-                            if ui.button(coursecraft_ui_egui::tl!("Cancel")).clicked() {
-                                self.pending_action = None;
-                            }
-                        });
-                    });
-                if modal.should_close() || shell_modal_esc {
+                let name = self.project.file_name_display();
+                let title = coursecraft_ui_egui::i18n::translate_with(
+                    "Save changes to {name}?",
+                    &[("name", &coursecraft_ui_egui::i18n::ltr(&name))],
+                );
+                let answer = coursecraft_ui_egui::dialog::confirm_blocking(
+                    ui.ctx(),
+                    egui::Id::unique("unsaved_changes_modal"),
+                    &title,
+                    coursecraft_ui_egui::tl!("Your changes will be lost if you don't save them."),
+                    coursecraft_ui_egui::dialog::Actions::cancel_and(coursecraft_ui_egui::tl!(
+                        "Save"
+                    ))
+                    .other(coursecraft_ui_egui::tl!("Don't Save")),
+                );
+                match answer {
+                    Some(coursecraft_ui_egui::dialog::Action::Primary) => {
+                        // The action resumes when the save has finished.
+                        let then = self.pending_action.clone();
+                        if self.begin_save(then) {
+                            self.pending_action = None;
+                        }
+                    }
+                    Some(coursecraft_ui_egui::dialog::Action::Other(_)) => {
+                        if let Some(action) = self.pending_action.take() {
+                            self.execute_pending_action(action, ui.ctx());
+                        }
+                    }
+                    Some(coursecraft_ui_egui::dialog::Action::Cancel) => self.pending_action = None,
+                    None => {}
+                }
+                if shell_modal_esc {
                     self.pending_action = None;
                 }
             }
 
             // The file changed on disk since it was opened or saved.
             if let Some(prompt) = self.conflict_prompt.clone() {
-                let modal_id = egui::Id::unique("changed_on_disk_modal");
-                let mode = self.prefs.theme.resolve(ui.ctx());
-                let mut done = false;
-                let modal = egui::Modal::new(modal_id)
-                    .backdrop_color(coursecraft_ui_egui::modal_backdrop_color(mode))
-                    .show(ui.ctx(), |ui| {
-                        ui.set_max_width(480.0);
-                        let name = self.project.file_name_display();
-                        if prompt.files.is_empty() {
-                            ui.heading(coursecraft_ui_egui::tl!("This file changed since you opened it"));
-                            ui.add_space(8.0);
-                            ui.add(
-                                egui::Label::new(coursecraft_ui_egui::i18n::translate_with(
-                                    "{name} was changed by another app or computer. Overwrite it with what you have here, or keep both by saving a copy.",
-                                    &[("name", &coursecraft_ui_egui::i18n::ltr(&name))],
-                                ))
-                                .wrap(),
-                            );
+                let name = self.project.file_name_display();
+                let (title, message) = if prompt.files.is_empty() {
+                    (
+                        coursecraft_ui_egui::tl!("This file changed since you opened it"),
+                        coursecraft_ui_egui::i18n::translate_with(
+                            "{name} was changed by another app or computer. Overwrite it with what you have here, or keep both by saving a copy.",
+                            &[("name", &coursecraft_ui_egui::i18n::ltr(&name))],
+                        ),
+                    )
+                } else {
+                    (
+                        coursecraft_ui_egui::tl!("This folder changed since you opened it"),
+                        changed_files_message(&name, &prompt.files),
+                    )
+                };
+                let answer = coursecraft_ui_egui::dialog::confirm_blocking(
+                    ui.ctx(),
+                    egui::Id::unique("changed_on_disk_modal"),
+                    title,
+                    &message,
+                    coursecraft_ui_egui::dialog::Actions::cancel_and(coursecraft_ui_egui::tl!(
+                        "Overwrite"
+                    ))
+                    .other(coursecraft_ui_egui::tl!("Save a copy")),
+                );
+                match answer {
+                    Some(coursecraft_ui_egui::dialog::Action::Primary) => {
+                        self.start_save(true, prompt.then.clone(), None);
+                    }
+                    Some(coursecraft_ui_egui::dialog::Action::Other(_)) => {
+                        if self.project.is_folder() {
+                            self.begin_save_as_folder(prompt.then.clone());
                         } else {
-                            ui.heading(coursecraft_ui_egui::tl!("This folder changed since you opened it"));
-                            ui.add_space(8.0);
-                            ui.add(
-                                egui::Label::new(changed_files_message(&name, &prompt.files))
-                                    .wrap(),
-                            );
+                            self.begin_save_as(prompt.then.clone(), None);
                         }
-                        ui.add_space(12.0);
-                        ui.horizontal(|ui| {
-                            if coursecraft_ui_egui::primary_button(ui, coursecraft_ui_egui::tl!("Overwrite")).clicked() {
-                                self.start_save(true, prompt.then.clone(), None);
-                                done = true;
-                            }
-                            if ui.button(coursecraft_ui_egui::tl!("Save a copy")).clicked() {
-                                if self.project.is_folder() {
-                                    self.begin_save_as_folder(prompt.then.clone());
-                                } else {
-                                    self.begin_save_as(prompt.then.clone(), None);
-                                }
-                                done = true;
-                            }
-                            if ui.button(coursecraft_ui_egui::tl!("Cancel")).clicked() {
-                                done = true;
-                            }
-                        });
-                    });
-                if done || modal.should_close() || shell_modal_esc {
+                    }
+                    _ => {}
+                }
+                if answer.is_some() || shell_modal_esc {
                     self.conflict_prompt = None;
                 }
             }
 
             // Restore autosave modal
             if let Some(prompt) = self.restore_prompt.clone() {
-                let modal_id = egui::Id::unique("restore_autosave_modal");
-                let mode = self.prefs.theme.resolve(ui.ctx());
-                let modal = egui::Modal::new(modal_id)
-                    .backdrop_color(coursecraft_ui_egui::modal_backdrop_color(mode))
-                    .show(ui.ctx(), |ui| {
-                        ui.set_max_width(480.0);
-                        ui.heading(coursecraft_ui_egui::tl!("Restore unsaved changes?"));
-                        ui.add_space(8.0);
-                        ui.add(
-                            egui::Label::new(coursecraft_ui_egui::i18n::translate_with(
-                                "Restore unsaved changes from {time}?",
-                                &[("time", &coursecraft_ui_egui::i18n::ltr(&prompt.time_str))],
-                            ))
-                            .wrap(),
-                        );
-                        ui.add_space(12.0);
-                        let mut dismiss = false;
-                        ui.horizontal(|ui| {
-                            if coursecraft_ui_egui::primary_button(
-                                ui,
-                                coursecraft_ui_egui::tl!("Restore"),
-                            )
-                            .clicked()
-                            {
-                                self.restore_autosave(&prompt);
-                                dismiss = true;
-                            }
-                            if ui.button(coursecraft_ui_egui::tl!("Discard")).clicked() {
-                                self.bump_save_epoch();
-                                autosave::delete_untitled_autosave(&prompt.autosave_path);
-                                autosave::delete_autosave(&prompt.autosave_path);
-                                if let Some(ref file_path) = prompt.file_path {
-                                    self.finish_open(file_path, Some(file_path.clone()), false);
-                                }
-                                dismiss = true;
-                            }
-                        });
-                        if dismiss {
-                            self.restore_prompt = None;
-                        }
-                    });
-                // Esc (or a click outside) closes the prompt like Discard does,
-                // opening the saved file, but keeps the autosave on disk: a key
-                // press alone never deletes unsaved work.
-                if modal.should_close() && self.restore_prompt.is_some() {
-                    self.restore_prompt = None;
-                    if let Some(ref file_path) = prompt.file_path {
-                        self.finish_open(file_path, Some(file_path.clone()), false);
+                let message = coursecraft_ui_egui::i18n::translate_with(
+                    "Restore unsaved changes from {time}?",
+                    &[("time", &coursecraft_ui_egui::i18n::ltr(&prompt.time_str))],
+                );
+                let answer = coursecraft_ui_egui::dialog::confirm_blocking(
+                    ui.ctx(),
+                    egui::Id::unique("restore_autosave_modal"),
+                    coursecraft_ui_egui::tl!("Restore unsaved changes?"),
+                    &message,
+                    coursecraft_ui_egui::dialog::Actions::new()
+                        .other(coursecraft_ui_egui::tl!("Discard"))
+                        .primary(coursecraft_ui_egui::tl!("Restore")),
+                );
+                match answer {
+                    Some(coursecraft_ui_egui::dialog::Action::Primary) => {
+                        self.restore_autosave(&prompt);
+                        self.restore_prompt = None;
                     }
+                    Some(coursecraft_ui_egui::dialog::Action::Other(_)) => {
+                        self.bump_save_epoch();
+                        autosave::delete_untitled_autosave(&prompt.autosave_path);
+                        autosave::delete_autosave(&prompt.autosave_path);
+                        if let Some(ref file_path) = prompt.file_path {
+                            self.finish_open(file_path, Some(file_path.clone()), false);
+                        }
+                        self.restore_prompt = None;
+                    }
+                    // Esc (or a click outside) closes the prompt like Discard does,
+                    // opening the saved file, but keeps the autosave on disk: a key
+                    // press alone never deletes unsaved work.
+                    Some(coursecraft_ui_egui::dialog::Action::Cancel) => {
+                        self.restore_prompt = None;
+                        if let Some(ref file_path) = prompt.file_path {
+                            self.finish_open(file_path, Some(file_path.clone()), false);
+                        }
+                    }
+                    None => {}
                 }
             }
 
             // Modal error dialog
             if let Some(ref msg) = self.error_modal.clone() {
-                let modal_id = egui::Id::unique("error_modal");
-                let mode = self.prefs.theme.resolve(ui.ctx());
-                let modal = egui::Modal::new(modal_id)
-                    .backdrop_color(coursecraft_ui_egui::modal_backdrop_color(mode))
-                    .show(ui.ctx(), |ui| {
-                        ui.set_max_width(480.0);
-                        ui.heading(coursecraft_ui_egui::tl!("Error"));
-                        ui.add_space(8.0);
-                        ui.add(egui::Label::new(msg).wrap());
-                        ui.add_space(12.0);
-                        ui.horizontal(|ui| {
-                            if let Some(version) = self.open_latest_offer.clone()
-                                && ui
-                                    .button(coursecraft_ui_egui::tl!("Open latest version"))
-                                    .on_hover_text(coursecraft_ui_egui::tl!(
-                                        "Open the newest kept version of this file as a copy"
-                                    ))
-                                    .clicked()
-                            {
-                                self.error_modal = None;
-                                self.open_latest_offer = None;
-                                self.open_version_copy(&version);
-                            }
-                            if coursecraft_ui_egui::primary_button(
-                                ui,
-                                coursecraft_ui_egui::tl!("OK"),
-                            )
-                            .clicked()
-                            {
-                                self.error_modal = None;
-                                self.open_latest_offer = None;
-                            }
-                        });
-                    });
-                if modal.should_close() || shell_modal_esc {
+                let mut actions = coursecraft_ui_egui::dialog::Actions::close();
+                if self.open_latest_offer.is_some() {
+                    actions = actions.other(coursecraft_ui_egui::tl!("Open latest version"));
+                }
+                let answer = coursecraft_ui_egui::dialog::confirm_blocking(
+                    ui.ctx(),
+                    egui::Id::unique("error_modal"),
+                    coursecraft_ui_egui::tl!("Error"),
+                    msg,
+                    actions,
+                );
+                if answer.is_some() || shell_modal_esc {
                     self.error_modal = None;
-                    self.open_latest_offer = None;
+                    let version = self.open_latest_offer.take();
+                    if matches!(answer, Some(coursecraft_ui_egui::dialog::Action::Other(_)))
+                        && let Some(version) = version
+                    {
+                        self.open_version_copy(&version);
+                    }
                 }
             }
 
@@ -1667,81 +1619,55 @@ impl EditorApp {
 
             // Unsaved changes confirmation modal
             if self.web_unsaved.pending.is_some() {
-                let modal_id = egui::Id::unique("web_unsaved_changes_modal");
-                let mode = self.editor.theme_pref.resolve(ui.ctx());
-                let modal = egui::Modal::new(modal_id)
-                    .backdrop_color(coursecraft_ui_egui::modal_backdrop_color(mode))
-                    .show(ui.ctx(), |ui| {
-                        ui.set_max_width(480.0);
-                        let name = self.web_unsaved.file_name_display().to_owned();
-                        ui.heading(coursecraft_ui_egui::i18n::translate_with(
-                            "Save changes to {name}?",
-                            &[("name", &coursecraft_ui_egui::i18n::ltr(&name))],
-                        ));
-                        ui.add_space(8.0);
-                        ui.add(
-                            egui::Label::new(coursecraft_ui_egui::tl!(
-                                "Your changes will be lost if you don't save them."
-                            ))
-                            .wrap(),
-                        );
-                        ui.add_space(12.0);
-                        ui.horizontal(|ui| {
-                            if coursecraft_ui_egui::primary_button(
-                                ui,
-                                coursecraft_ui_egui::tl!("Save"),
-                            )
-                            .clicked()
-                                && self.perform_web_save()
-                                && let Some(action) = self.web_unsaved.take_pending()
-                            {
-                                self.execute_web_pending_action(action, ui.ctx());
-                            }
-                            if ui.button(coursecraft_ui_egui::tl!("Don't Save")).clicked()
-                                && let Some(action) = self.web_unsaved.take_pending()
-                            {
-                                self.execute_web_pending_action(action, ui.ctx());
-                            }
-                            if ui.button(coursecraft_ui_egui::tl!("Cancel")).clicked() {
-                                self.web_unsaved.cancel();
-                            }
-                        });
-                    });
-                if modal.should_close() || web_modal_esc {
+                let name = self.web_unsaved.file_name_display().to_owned();
+                let title = coursecraft_ui_egui::i18n::translate_with(
+                    "Save changes to {name}?",
+                    &[("name", &coursecraft_ui_egui::i18n::ltr(&name))],
+                );
+                let answer = coursecraft_ui_egui::dialog::confirm_blocking(
+                    ui.ctx(),
+                    egui::Id::unique("web_unsaved_changes_modal"),
+                    &title,
+                    coursecraft_ui_egui::tl!("Your changes will be lost if you don't save them."),
+                    coursecraft_ui_egui::dialog::Actions::cancel_and(coursecraft_ui_egui::tl!(
+                        "Save"
+                    ))
+                    .other(coursecraft_ui_egui::tl!("Don't Save")),
+                );
+                match answer {
+                    Some(coursecraft_ui_egui::dialog::Action::Primary) => {
+                        if self.perform_web_save()
+                            && let Some(action) = self.web_unsaved.take_pending()
+                        {
+                            self.execute_web_pending_action(action, ui.ctx());
+                        }
+                    }
+                    Some(coursecraft_ui_egui::dialog::Action::Other(_)) => {
+                        if let Some(action) = self.web_unsaved.take_pending() {
+                            self.execute_web_pending_action(action, ui.ctx());
+                        }
+                    }
+                    Some(coursecraft_ui_egui::dialog::Action::Cancel) => self.web_unsaved.cancel(),
+                    None => {}
+                }
+                if web_modal_esc {
                     self.web_unsaved.cancel();
                 }
             }
 
             // One-time browser download save notice
             if self.web_unsaved.show_download_notice {
-                let modal_id = egui::Id::unique("web_download_save_notice_modal");
-                let mode = self.editor.theme_pref.resolve(ui.ctx());
-                let modal = egui::Modal::new(modal_id)
-                    .backdrop_color(coursecraft_ui_egui::modal_backdrop_color(mode))
-                    .show(ui.ctx(), |ui| {
-                        ui.set_max_width(480.0);
-                        ui.heading(coursecraft_ui_egui::tl!("Saved as a download"));
-                        ui.add_space(8.0);
-                        ui.add(
-                            egui::Label::new(coursecraft_ui_egui::tl!(
-                                "Saved as a download. In the browser, this downloaded .ccraft file is your only copy — keep it safe."
-                            ))
-                            .wrap(),
-                        );
-                        ui.add_space(12.0);
-                        ui.horizontal(|ui| {
-                            if coursecraft_ui_egui::primary_button(
-                                ui,
-                                coursecraft_ui_egui::tl!("Got it"),
-                            )
-                            .clicked()
-                            {
-                                self.web_unsaved.dismiss_download_notice();
-                                wasm_app::persist_web_save_notice_seen();
-                            }
-                        });
-                    });
-                if modal.should_close() || web_modal_esc {
+                let answer = coursecraft_ui_egui::dialog::confirm_blocking(
+                    ui.ctx(),
+                    egui::Id::unique("web_download_save_notice_modal"),
+                    coursecraft_ui_egui::tl!("Saved as a download"),
+                    coursecraft_ui_egui::tl!(
+                        "Saved as a download. In the browser, this downloaded .ccraft file is your only copy — keep it safe."
+                    ),
+                    coursecraft_ui_egui::dialog::Actions::new()
+                        .primary(coursecraft_ui_egui::tl!("Got it")),
+                );
+                if answer.is_some() || web_modal_esc {
                     self.web_unsaved.dismiss_download_notice();
                     wasm_app::persist_web_save_notice_seen();
                 }
