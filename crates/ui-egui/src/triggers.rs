@@ -205,6 +205,15 @@ const CHOOSE_VIDEO: &str = "Choose a video with cues";
 const CHOOSE_MARKER: &str = "Choose a marker";
 const CHOOSE_TARGET: &str = "Choose a drop target";
 
+/// Stands in a sentence for what has still to be chosen.
+const GAP: &str = "…";
+
+fn fill_gap(field: &mut String) {
+    if field.trim().is_empty() {
+        GAP.clone_into(field);
+    }
+}
+
 /// `id`, or why the form cannot be saved while it is empty.
 fn chosen(id: &str, missing: &str) -> Result<String, String> {
     if id.trim().is_empty() {
@@ -1094,6 +1103,26 @@ impl ConditionNode {
                 Ok(Condition::Any(conds))
             }
             Self::Not(inner) => Ok(Condition::Not(Box::new(inner.to_condition()?))),
+        }
+    }
+
+    /// Put [`GAP`] wherever something has still to be chosen.
+    fn fill_gaps(&mut self) {
+        match self {
+            Self::Compare {
+                variable, value, ..
+            } => {
+                fill_gap(variable);
+                if let ValueSource::Variable { variable } = value {
+                    fill_gap(variable);
+                }
+            }
+            Self::ObjectState { object, state, .. } => {
+                fill_gap(object);
+                fill_gap(state);
+            }
+            Self::All(list) | Self::Any(list) => list.iter_mut().for_each(Self::fill_gaps),
+            Self::Not(inner) => inner.fill_gaps(),
         }
     }
 
@@ -2167,6 +2196,44 @@ impl TriggerFormState {
             condition,
             disabled: self.disabled,
         })
+    }
+
+    /// The form with [`GAP`] wherever something has still to be chosen.
+    fn with_gaps(&self) -> Self {
+        let mut form = self.clone();
+        for field in [
+            &mut form.jump_slide_id,
+            &mut form.jump_scene_id,
+            &mut form.show_layer_id,
+            &mut form.change_state_object,
+            &mut form.change_state_state,
+            &mut form.set_var_name,
+            &mut form.set_var_src_var,
+            &mut form.media_object,
+            &mut form.move_path_object,
+            &mut form.move_path_id,
+            &mut form.move_to_start_object,
+            &mut form.emph_object,
+            &mut form.javascript_code,
+            &mut form.lightbox_slide_id,
+            &mut form.timer_object,
+            &mut form.event_cue,
+            &mut form.event_key,
+            &mut form.event_drop_target,
+            &mut form.event_intersect_other,
+            &mut form.anim_complete_object,
+            &mut form.event_timer_object,
+            &mut form.event_var,
+            &mut form.open_url,
+        ] {
+            fill_gap(field);
+        }
+        // An empty answer means any answer.
+        if form.event_tag != EventKindTag::ChoiceSelected {
+            fill_gap(&mut form.event_object);
+        }
+        form.condition_root.fill_gaps();
+        form
     }
 
     /// Where the trigger being edited is now. The stored index when the trigger
@@ -4633,17 +4700,17 @@ pub fn show_trigger_editor_window(editor: &mut crate::Editor, ctx: &egui::Contex
     }
 }
 
-fn live_summary_text(form: &TriggerFormState, slide: &Slide, course: &Course) -> String {
-    match form.build_trigger(course) {
-        Ok(trig) => describe_with_course(&trig, slide, course),
-        Err(err) => craft_i18n::fmt(
-            tl!("{action} when {when} ({missing})"),
-            &[
-                ("action", tl!(form.action_tag.name()).as_ref()),
-                ("when", tl!(form.event_tag.name()).as_ref()),
-                ("missing", tl!(err.as_str()).as_ref()),
-            ],
-        ),
+/// The trigger as a sentence. Until everything is chosen it is the same sentence with a gap for
+/// each thing that is missing, so it reads the same before and after the choice.
+pub(crate) fn live_summary_text(form: &TriggerFormState, slide: &Slide, course: &Course) -> String {
+    let missing = match form.build_trigger(course) {
+        Ok(trigger) => return describe_with_course(&trigger, slide, course),
+        Err(missing) => missing,
+    };
+    match form.with_gaps().build_trigger(course) {
+        Ok(trigger) => describe_with_course(&trigger, slide, course),
+        // Something is wrong rather than missing: say what.
+        Err(_) => tl!(missing.as_str()).to_owned(),
     }
 }
 

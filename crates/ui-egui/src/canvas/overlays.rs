@@ -1443,15 +1443,11 @@ pub(super) fn show_edit_state_banner(editor: &mut Editor, ui: &mut Ui) {
         .session
         .course
         .slide(&session.slide_id)
-        .and_then(|s| s.object(&session.object_id))
+        .and_then(|slide| Some((slide, slide.object(&session.object_id)?.0)))
         .map_or_else(
             || (session.object_id.clone(), false),
-            |(obj, _)| {
-                let label = if obj.name.trim().is_empty() {
-                    obj.id.clone()
-                } else {
-                    obj.name.clone()
-                };
+            |(slide, obj)| {
+                let label = crate::triggers::object_name(slide, &obj.id);
                 let has = session.is_custom()
                     && obj
                         .states
