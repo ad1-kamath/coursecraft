@@ -1430,6 +1430,22 @@ fn add_dynamic_contexts(map: &mut SourceMap) {
     }
 }
 
+/// A file's path below the repository, with `/` on every system.
+fn relative_name(repo_root: &Path, path: &Path) -> String {
+    path.strip_prefix(repo_root)
+        .unwrap_or(path)
+        .display()
+        .to_string()
+        .replace('\\', "/")
+}
+
+/// Read a source file with plain line ends (a Windows checkout may have CRLF).
+fn read_source(path: &Path) -> Result<String, String> {
+    std::fs::read_to_string(path)
+        .map(|raw| raw.replace("\r\n", "\n"))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
 pub fn extract(repo_root: &Path) -> Result<SourceMap, String> {
     let mut map: SourceMap = BTreeMap::new();
 
@@ -1437,13 +1453,8 @@ pub fn extract(repo_root: &Path) -> Result<SourceMap, String> {
         let mut files = Vec::new();
         collect_rs_files(&repo_root.join(base), &mut files);
         for path in files {
-            let rel = path
-                .strip_prefix(repo_root)
-                .unwrap_or(&path)
-                .display()
-                .to_string();
-            let raw =
-                std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let rel = relative_name(repo_root, &path);
+            let raw = read_source(&path)?;
             let stripped = strip_cfg_test_mods(&raw);
             let tokens = tokenize(&stripped);
             scan_calls(&rel, &tokens, &mut map);
@@ -1464,11 +1475,7 @@ pub fn extract(repo_root: &Path) -> Result<SourceMap, String> {
     let mut course_files = Vec::new();
     collect_rs_files(&repo_root.join("crates/course/src"), &mut course_files);
     for path in course_files {
-        let rel = path
-            .strip_prefix(repo_root)
-            .unwrap_or(&path)
-            .display()
-            .to_string();
+        let rel = relative_name(repo_root, &path);
         let wanted = rel.ends_with("effects.rs")
             || rel.ends_with("shapes.rs")
             || rel.ends_with("table_style.rs")
@@ -1480,7 +1487,7 @@ pub fn extract(repo_root: &Path) -> Result<SourceMap, String> {
         if !wanted {
             continue;
         }
-        let raw = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let raw = read_source(&path)?;
         let stripped = strip_cfg_test_mods(&raw);
         let tokens = tokenize(&stripped);
         if rel.ends_with("model/objects.rs") {
@@ -1498,8 +1505,7 @@ pub fn extract(repo_root: &Path) -> Result<SourceMap, String> {
     let reg_path = repo_root.join("crates/transcribe/src/registry.rs");
     if reg_path.is_file() {
         let rel = "crates/transcribe/src/registry.rs";
-        let raw = std::fs::read_to_string(&reg_path)
-            .map_err(|e| format!("{}: {e}", reg_path.display()))?;
+        let raw = read_source(&reg_path)?;
         let stripped = strip_cfg_test_mods(&raw);
         let tokens = tokenize(&stripped);
         scan_tables(rel, &tokens, &mut map, false);
@@ -1523,8 +1529,7 @@ pub fn extract(repo_root: &Path) -> Result<SourceMap, String> {
     let agents_path = repo_root.join("crates/ai/src/agents.rs");
     if agents_path.is_file() {
         let rel = "crates/ai/src/agents.rs";
-        let raw = std::fs::read_to_string(&agents_path)
-            .map_err(|e| format!("{}: {e}", agents_path.display()))?;
+        let raw = read_source(&agents_path)?;
         let stripped = strip_cfg_test_mods(&raw);
         let tokens = tokenize(&stripped);
         scan_label_fns(rel, &tokens, &mut map);
@@ -1536,12 +1541,8 @@ pub fn extract(repo_root: &Path) -> Result<SourceMap, String> {
     let mut engine_files = Vec::new();
     collect_rs_files(&repo_root.join("crates/engine/src"), &mut engine_files);
     for path in engine_files {
-        let rel = path
-            .strip_prefix(repo_root)
-            .unwrap_or(&path)
-            .display()
-            .to_string();
-        let raw = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let rel = relative_name(repo_root, &path);
+        let raw = read_source(&path)?;
         let stripped = strip_cfg_test_mods(&raw);
         let tokens = tokenize(&stripped);
         scan_engine_commands(&rel, &tokens, &mut map);
@@ -1675,4 +1676,53 @@ pub fn run(args: &[String]) -> Result<(), String> {
         check_recorded(&map, &rec)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every translated row must belong to a text the app still shows. The list is
+    /// read from the sources here, so the check needs no generated file.
+    #[test]
+    fn catalog_rows_are_in_the_source_list() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("workspace root");
+        let source = extract(root).expect("source texts");
+        let keys: std::collections::BTreeSet<(String, String)> = source
+            .keys()
+            .map(|(ctx, src)| (escape_tsv(ctx), escape_tsv(src)))
+            .collect();
+        let mut catalogs = 0usize;
+        let mut bad = Vec::new();
+        for entry in std::fs::read_dir(root.join("locales")).expect("locales") {
+            let path = entry.expect("locale entry").path().join("coursecraft.tsv");
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            catalogs += 1;
+            for line in text.lines() {
+                if line.is_empty() || line.starts_with('#') {
+                    continue;
+                }
+                let mut cols = line.split('\t');
+                let (Some(ctx), Some(src)) = (cols.next(), cols.next()) else {
+                    continue;
+                };
+                if ctx == "@msg" || (ctx == "@id" && src == "language.name") {
+                    continue;
+                }
+                if !keys.contains(&(ctx.to_owned(), src.to_owned())) {
+                    bad.push(format!("{}: {ctx:?} {src:?}", path.display()));
+                }
+            }
+        }
+        assert_eq!(catalogs, 26, "one catalog per offered language");
+        assert!(
+            bad.is_empty(),
+            "rows not in the source list:\n{}",
+            bad.join("\n")
+        );
+    }
 }

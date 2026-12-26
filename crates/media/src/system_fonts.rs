@@ -886,7 +886,7 @@ impl SystemFontIndex {
 
     /// Number of large font files (`> MAX_FONT_BYTES`) currently cached inside
     /// this index. Always `0` or `1`.
-    #[cfg(test)]
+    #[cfg(all(test, target_os = "macos"))]
     pub(crate) fn cached_large_file_count(&self) -> usize {
         self.large_bytes_cache
             .lock()

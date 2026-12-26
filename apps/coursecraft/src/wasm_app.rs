@@ -1053,6 +1053,8 @@ mod m111_s6_tests {
         let app_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let wasm_src =
             std::fs::read_to_string(app_dir.join("src/wasm_app.rs")).expect("read wasm_app.rs");
+        // A Windows checkout may have CRLF line ends.
+        let wasm_src = wasm_src.replace("\r\n", "\n");
         let wasm_prod = wasm_src
             .split("#[cfg(test)]\nmod m111_s6_tests")
             .next()

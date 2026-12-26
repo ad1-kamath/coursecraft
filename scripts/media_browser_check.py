@@ -232,6 +232,9 @@ def press(locator):
     seconds, in which a playing clip runs past the moment under test.
     """
     expect(locator).to_be_attached(timeout=60000)
+    # A click on a disabled button does nothing: Save, for one, turns on only
+    # in the frame after the typed text arrives.
+    expect(locator).to_be_enabled(timeout=60000)
     reachable = locator.evaluate("""el => {
         el.scrollIntoView({block: 'nearest', inline: 'nearest'});
         const box = el.getBoundingClientRect();
@@ -317,6 +320,26 @@ def seek_video(page, seconds):
         """(target) => {
             const video = [...document.querySelectorAll('video')].pop();
             video.currentTime = target;
+        }""",
+        seconds,
+    )
+
+
+def pause_at(page, seconds):
+    """Have the page itself press Pause once the clip reaches `seconds`.
+
+    Every step from outside can take seconds on a slow machine, in which a
+    clip that cannot seek back runs past the part under test."""
+    pause = page.get_by_role("button", name="Pause", exact=True).first
+    expect(pause).to_be_enabled(timeout=30000)
+    pause.evaluate(
+        """(button, seconds) => {
+            const timer = setInterval(() => {
+                const video = [...document.querySelectorAll('video')].pop();
+                if (!video || video.currentTime < seconds) return;
+                clearInterval(timer);
+                if (!video.paused) button.click();
+            }, 20);
         }""",
         seconds,
     )
@@ -563,16 +586,19 @@ def check_cut_clip(page):
         wait_plays_through(page, CUT_JOIN_1_S + 1.0, CUT_JOIN_1_S - 2.1)
     else:
         before = video_state(page)["time"]
-        wait_plays_through(page, CUT_JOIN_1_S + 1.5, before - 0.1)
+        pause_time = CUT_JOIN_1_S + 2.5
+        pause_at(page, pause_time)
+        wait_plays_through(page, CUT_JOIN_1_S + 1.5, before - 0.1, cue=pause_time)
 
     # Pause before the second join, hold still exactly on it, then Play from
     # before it, through it. The moves around the join happen while paused: a
     # slow machine can take seconds between two steps, and a playing clip
     # would run into the pausing cue meanwhile. For the same reason the clip
-    # goes back a little before Pause: the click itself may take seconds.
+    # goes back a little before Pause: the click itself may take seconds. A clip
+    # that cannot seek was paused by the page itself, above.
     if seekable:
         seek_video(page, CUT_JOIN_1_S - 1.0)
-    click_button(page, "Pause")
+        click_button(page, "Pause")
     wait_until(page, lambda: (video_state(page) or {}).get("paused"), timeout=30000)
     wait_still_paused(page, seconds=1.2)
     # A clip that can seek may stop after the join, as long as the cue has not
