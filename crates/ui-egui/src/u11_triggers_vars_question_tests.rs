@@ -123,28 +123,25 @@ fn t7_2_trigger_editor_tall_combo_width_and_twelve_item_height() {
         "Trigger editor should open"
     );
 
-    // Closed Action combo must have reasonable width (>= 120 pt), and its popup must fit >= 12 items.
-    let action_pos = h
-        .find_text("Jump to slide")
-        .expect("Action combo closed label");
-    let action_node = h
+    // The actions are a list at the side; the events keep a combo. Closed Event combo must have reasonable width (>= 120 pt), and its popup must fit >= 12 items.
+    let event_pos = h
+        .find_text("User clicks")
+        .expect("Event combo closed label");
+    let event_node = h
         .last_widgets
         .iter()
-        .find(|n| n.bounds.contains(action_pos))
-        .expect("Action combo widget node");
+        .find(|n| n.bounds.contains(event_pos))
+        .expect("Event combo widget node");
     assert!(
-        action_node.bounds.width() >= 120.0,
+        event_node.bounds.width() >= 120.0,
         "Closed tall_combo must be >= 120 pt wide, got {}",
-        action_node.bounds.width()
+        event_node.bounds.width()
     );
 
-    // Open Action combo (20+ actions) and verify popup height fits >= 12 items (~>= 240 pt).
-    let audit = h.audit_combo("Jump to slide");
-    assert!(
-        audit.is_empty(),
-        "Action tall_combo audit failed: {audit:?}"
-    );
-    h.click_at(action_pos);
+    // Open Event combo (20+ events) and verify popup height fits >= 12 items (~>= 240 pt).
+    let audit = h.audit_combo("User clicks");
+    assert!(audit.is_empty(), "Event tall_combo audit failed: {audit:?}");
+    h.click_at(event_pos);
     h.idle_frame();
     h.idle_frame();
     let layers = capture_layers(&h.ctx);
@@ -160,7 +157,7 @@ fn t7_2_trigger_editor_tall_combo_width_and_twelve_item_height() {
     {
         assert!(
             popup_rect.height() >= 240.0,
-            "Action tall_combo popup must fit >= 12 items (>= 240 pt), got {}",
+            "Event tall_combo popup must fit >= 12 items (>= 240 pt), got {}",
             popup_rect.height()
         );
     }
@@ -202,12 +199,12 @@ fn t7_4_trigger_editor_escape_closes_open_combo_before_dialog() {
     h.click_at(add_pos);
     h.idle_frame();
 
-    let action_pos = h.find_text("Jump to slide").expect("Action combo");
-    h.click_at(action_pos);
+    let event_pos = h.find_text("User clicks").expect("Event combo");
+    h.click_at(event_pos);
     h.idle_frame();
     assert!(
         egui::Popup::is_any_open(&h.ctx),
-        "Action combo popup must be open"
+        "Event combo popup must be open"
     );
 
     // First Esc closes only the combo.
@@ -309,7 +306,7 @@ fn t7_6_trigger_row_disabled_actions_explain_why_on_hover() {
         },
     ];
 
-    let mut h = TestHarness::new_with_size(course, (1280.0, 800.0));
+    let mut h = TestHarness::new_with_size(course, (1920.0, 1080.0)); // The dialog leaves the row free.
     h.editor.ui.bottom_tab = crate::BottomTab::Triggers;
     h.idle_frame();
 
@@ -375,6 +372,12 @@ fn t7_7_variables_tab_combo_width_disabled_add_tooltip_and_long_list() {
         "Empty Variables tab must show guidance"
     );
 
+    // The form that adds a variable opens on request.
+    let add_variable = h.find_text("+ Add variable").expect("+ Add variable");
+    h.click_at(add_variable);
+    h.idle_frame();
+    h.idle_frame();
+
     // Type combo must have explicit width (>= 120 pt)
     let type_pos = h.find_text("Number").expect("var_new_type_combo");
     let type_node = h
@@ -399,7 +402,7 @@ fn t7_7_variables_tab_combo_width_disabled_add_tooltip_and_long_list() {
     h.idle_frame();
 
     // Empty name -> + Add disabled with tooltip
-    let add_pos = h.find_text("+ Add").expect("+ Add button");
+    let add_pos = h.find_text("Add").expect("Add button");
     let tip_empty = h
         .probe_tooltip(add_pos)
         .expect("Disabled + Add with empty name must show tooltip");
@@ -412,6 +415,8 @@ fn t7_7_variables_tab_combo_width_disabled_add_tooltip_and_long_list() {
     h.editor.ui.variables.new_name =
         "long_variable_name_00_abcdefghijklmnopqrstuvwxyz_1234567890".to_owned();
     h.idle_frame();
+    // The error line above the button moved it down.
+    let add_pos = h.find_text("Add").expect("Add button");
     let tip_dup = h
         .probe_tooltip(add_pos)
         .expect("Disabled + Add with duplicate name must show tooltip");
@@ -548,11 +553,10 @@ fn t8_3_non_question_slide_shows_empty_state_guidance_and_action() {
         "Non-question slide must show clear explanation"
     );
     assert!(
-        h.find_text("Add question")
-            .or_else(|| h.find_text("Question"))
-            .is_some(),
-        "Non-question slide must offer a single quiet/primary action to add a question"
+        h.find_text("Add a question slide").is_some(),
+        "the button says that the question goes on a slide of its own"
     );
+    assert!(h.find_text("Convert to Custom Question…").is_some());
 }
 
 #[test]
@@ -673,15 +677,9 @@ fn t8_5_drag_drop_combos_fit_long_names_and_twelve_item_popup() {
 fn t8_6_question_points_and_attempts_display_units_and_undo() {
     let mut h = TestHarness::new_with_size(base_course_with_objects_and_vars(), (1280.0, 800.0));
     crate::toolbar::insert_question(&mut h.editor, QuestionKind::MultipleChoice);
-    h.editor.ui.bottom_tab = crate::BottomTab::Question;
-    let report = h.layout_report(1);
-
-    assert!(
-        report.painted(" pts"),
-        "Points DragValue must display ' pts' unit suffix"
-    );
-
-    let pts_pos = h.find_text_containing(" pts").expect("Points DragValue");
+    h.show_question_panel();
+    // The Points field shows its unit.
+    let pts_pos = crate::tests::scroll_question_to_text(&mut h, " pts");
     let before = h.editor.session.course.clone();
     h.set_field(pts_pos, "25");
     h.idle_frame();
@@ -725,11 +723,10 @@ fn t8_7_question_feedback_single_scroll_and_contrast_in_both_themes() {
 fn t8_8_question_edits_undo_atomically() {
     let mut h = TestHarness::new_with_size(base_course_with_objects_and_vars(), (1280.0, 800.0));
     crate::toolbar::insert_question(&mut h.editor, QuestionKind::MultipleChoice);
-    h.editor.ui.bottom_tab = crate::BottomTab::Question;
-    h.idle_frame();
+    h.show_question_panel();
 
     let before = h.editor.session.course.clone();
-    let shuffle_pos = h.find_text("Shuffle choices").expect("Shuffle choices");
+    let shuffle_pos = crate::tests::scroll_question_to_text(&mut h, "Shuffle choices");
     h.click_at(shuffle_pos);
     h.idle_frame();
     assert_ne!(h.editor.session.course, before);

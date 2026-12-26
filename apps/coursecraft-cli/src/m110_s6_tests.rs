@@ -57,7 +57,10 @@ fn m110_s6_a_pack_of_the_built_in_designs_has_no_errors() {
 fn m110_s6_validate_prints_pack_problems_as_json() {
     let path = pack_file("json");
     let mut out = Vec::new();
-    run_validate_json(&path, &mut out).expect("validate");
+    assert_eq!(
+        run_validate_json(&path, &mut out).expect("validate"),
+        std::process::ExitCode::SUCCESS
+    );
     let report: Value = serde_json::from_slice(&out).expect("json");
     assert_eq!(report["errors"], 0, "{report}");
     assert!(report["issues"].is_array());

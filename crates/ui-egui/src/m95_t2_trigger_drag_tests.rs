@@ -129,6 +129,8 @@ fn harness() -> TestHarness {
     h.editor.selection.layer = None;
     h.editor.selection.object = None;
     h.editor.ui.bottom_tab = BottomTab::Triggers;
+    // A row takes two lines or more: the list needs more than the default height.
+    h.editor.ui.timeline.panel_height = 420.0;
     h.idle_frame();
     h.idle_frame();
     h

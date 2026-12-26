@@ -102,17 +102,32 @@ fn tab_strip_matches_the_documented_order() {
 }
 
 #[test]
-fn every_built_tab_ends_with_publish() {
-    // Help and AI have no Publish group (ribbon.md › Help, AI).
-    for tab in TABS.iter().filter(|t| !matches!(t.id, "help" | "ai")) {
+fn preview_and_publish_are_in_the_strip_and_in_no_tab() {
+    // They were a group at the end of most tabs; the strip shows them on every tab instead.
+    let every_tab = TABS
+        .iter()
+        .chain(spec::CONTEXT_TABS.iter().map(|c| &c.tab))
+        .chain([&spec::MASTER_TAB, &spec::FEEDBACK_TAB]);
+    for tab in every_tab {
         for groups in [Some(tab.groups), tab.map_groups].into_iter().flatten() {
-            if let Some(last) = groups.last() {
-                assert_eq!(last.label, "Publish", "{} must end with Publish", tab.id);
+            for item in groups.iter().flat_map(|g| g.items) {
+                assert!(
+                    !matches!(
+                        item.action,
+                        Action::Ui(spec::UiAction::Preview | spec::UiAction::Publish)
+                    ),
+                    "{}: {} repeats the strip",
+                    tab.id,
+                    item.id
+                );
             }
         }
     }
+    // Player stays on Home, in both variants, and on Design.
+    let has_player = |groups: &[spec::Group]| groups.iter().any(|g| g.label == "Player");
     let home = spec::tab("home").expect("home tab");
-    assert!(!home.groups.is_empty() && home.map_groups.is_some());
+    assert!(has_player(home.groups) && home.map_groups.is_some_and(has_player));
+    assert!(has_player(spec::tab("design").expect("design").groups));
 }
 
 #[test]
@@ -157,6 +172,8 @@ fn home_draws_its_groups_and_tab_strip() {
         "Font",
         "Paragraph",
         "Drawing",
+        "Player",
+        "Preview",
         "Publish",
         "New\nSlide",
         "Format Painter",
@@ -167,15 +184,11 @@ fn home_draws_its_groups_and_tab_strip() {
 
 #[test]
 fn disabled_control_explains_and_does_nothing() {
+    // Controls of missing features aren't drawn any more; one that lacks a selection is.
     let mut h = harness_with_ribbon();
-    h.editor.ui.ribbon.tab = "ai";
-    h.idle_frame();
-    let pos = h.find_text("Insert\nImage").expect("Insert Image");
+    let pos = h.find_text("Shape Fill").expect("Shape Fill");
     let tip = h.probe_tooltip(pos).unwrap_or_default();
-    assert!(
-        tip.contains("Not available yet: AI media generation"),
-        "tooltip was {tip:?}"
-    );
+    assert!(tip.contains("Select"), "tooltip was {tip:?}");
     let before = h.editor.session.course.clone();
     h.click_at(pos);
     h.idle_frame();
@@ -697,12 +710,14 @@ fn the_ribbon_replaces_the_toolbar_and_the_insert_menu() {
 #[test]
 fn properties_tabs_switch_the_inspector() {
     let mut h = harness_with_ribbon();
-    let pos = h.find_text("Course").expect("Course inspector tab");
+    let pos = h
+        .find_text_last("Animations")
+        .expect("Animations inspector tab");
     h.click_at(pos);
     h.idle_frame();
     assert_eq!(
         h.editor.ui.properties_tab,
-        crate::properties::PropertiesTab::Course
+        crate::properties::PropertiesTab::Animations
     );
 }
 
@@ -734,11 +749,12 @@ fn groups_that_do_not_fit_shrink_to_one_button() {
     let course = Course::from_json(HELLO_COURSE).expect("hello course parses");
     let mut h = TestHarness::new_with_size(course, (1000.0, 800.0));
     h.editor.ui.ribbon.visible = true;
-    h.editor.ui.ribbon.tab = "insert";
+    // Insert fits here since it got its More menus; Home doesn't.
+    h.editor.ui.ribbon.tab = "home";
     for _ in 0..3 {
         h.idle_frame();
     }
-    let tab = spec::tab("insert").expect("insert");
+    let tab = spec::tab("home").expect("home");
     let visible: Vec<&'static spec::Group> = tab
         .groups
         .iter()
@@ -755,7 +771,16 @@ fn groups_that_do_not_fit_shrink_to_one_button() {
 fn ai_controls_live_on_their_own_tab() {
     let ai = spec::tab("ai").expect("ai tab");
     let ids: Vec<&str> = ai.groups.iter().map(|g| g.id).collect();
-    assert_eq!(ids, ["ai.write", "ai.media", "ai.assess", "ai.agents"]);
+    assert_eq!(
+        ids,
+        [
+            "ai.write",
+            "ai.media",
+            "ai.captions",
+            "ai.assess",
+            "ai.agents"
+        ]
+    );
     for id in ["home", "help"] {
         let tab = spec::tab(id).expect("tab");
         for groups in [Some(tab.groups), tab.map_groups].into_iter().flatten() {
@@ -871,21 +896,17 @@ fn not_planned_controls_stay_in_spec_but_are_never_rendered_or_focusable() {
         "visible sibling control Duplicate must still render in Course Map Slide group"
     );
 
-    // 3. On Insert tab, verify no empty gaps in Library or Media groups and
+    // 3. On Insert tab, verify no empty gaps in the Media group, no Library group (all its
+    //    controls are hidden; Icons moved to Media) and that
     //    keyboard Tab traversal never reaches any NotPlanned widget.
     h.editor.ui.story_view = false;
     h.editor.ui.ribbon.tab = "insert";
     h.idle_frame();
     let ribbon = h.editor.ui.ribbon.rect;
-    let icons_pos = h
-        .find_text_in("Icons", ribbon)
-        .expect("Library › Icons (NotYet) must still render");
-    let lib_caption = h
-        .find_text_in("Library", ribbon)
-        .expect("Library group caption must still render");
+    assert!(h.find_text_in("Icons", ribbon).is_some());
     assert!(
-        (icons_pos.x - lib_caption.x).abs() < 40.0,
-        "Icons should sit centred in Library without gaps from hidden buttons"
+        h.find_text_in("Library", ribbon).is_none(),
+        "a group without visible controls draws no caption"
     );
     let picture = h
         .last_widgets
@@ -944,9 +965,20 @@ fn insert_caption_opens_callout_shapes_and_arms_placement() {
     h.editor.ui.ribbon.tab = "insert";
     h.idle_frame();
 
+    let ribbon = h.editor.ui.ribbon.rect;
+    let more = h
+        .last_widgets
+        .iter()
+        .find(|w| {
+            w.label.as_deref() == Some("Special Text options") && ribbon.contains(w.bounds.center())
+        })
+        .map(|w| w.bounds.center())
+        .expect("the Special Text button");
+    h.click_at(more);
+    h.idle_frame();
     let pos = h
-        .find_text_in("Caption", h.editor.ui.ribbon.rect)
-        .expect("Insert › Media › Caption");
+        .find_text("Caption")
+        .expect("Insert › Text › Special Text › Caption");
     h.click_at(pos);
     h.idle_frame();
 
@@ -1357,9 +1389,10 @@ fn m90_t6_quick_access_ignores_unknown_and_non_pinnable_ids() {
         .filter(|w| w.bounds.max.y <= crate::ribbon::STRIP_H + 4.0)
         .filter_map(|w| w.label.as_deref())
         .collect();
+    // The strip's own Publish is at the right end, not on the toolbar.
     let publish_count = qat_widgets
         .iter()
-        .filter(|l| l.starts_with("Publish"))
+        .filter(|l| l.starts_with("Publish") && **l != "Publish")
         .count();
     assert_eq!(
         publish_count, 1,
@@ -1607,5 +1640,38 @@ fn every_properties_launcher_and_button_names_its_section() {
     }
     for item in spec::all_items() {
         check(item.action, item.id);
+    }
+}
+
+/// A control hidden because its feature is missing must stay on record in the roadmap.
+#[test]
+fn hidden_controls_are_listed_in_the_roadmap() {
+    let roadmap = include_str!("../../../../docs/roadmap.md");
+    let section = roadmap
+        .split("### Controls taken out of view")
+        .nth(1)
+        .and_then(|rest| rest.split("\n## ").next())
+        .expect("the roadmap section");
+    let mut hidden = 0;
+    for item in spec::all_items().filter(|i| i.action.is_hidden()) {
+        hidden += 1;
+        assert!(
+            section.contains(&format!("`{}`", item.id)),
+            "{} ({}) is hidden but not in docs/roadmap.md",
+            item.id,
+            item.label
+        );
+    }
+    assert!(hidden > 0, "no hidden control was checked");
+    // And the other way: a listed control is still hidden.
+    for id in section
+        .lines()
+        .filter(|l| l.starts_with('|'))
+        .filter_map(|l| l.split('`').nth(1))
+    {
+        assert!(
+            spec::all_items().any(|i| i.id == id && i.action.is_hidden()),
+            "{id} is listed as missing but is not a hidden control"
+        );
     }
 }

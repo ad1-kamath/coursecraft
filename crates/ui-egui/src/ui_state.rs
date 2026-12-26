@@ -585,6 +585,10 @@ pub struct CourseUiState {
     pub show_shape_gallery_window: bool,
     /// Optional category filter for the floating shape gallery.
     pub shape_gallery_category: Option<coursecraft_course::ShapeCategory>,
+    /// The category the Check course dialog shows.
+    pub check_tab: crate::status::CheckTab,
+    /// The Check course window was drawn in the last frame.
+    pub check_shown: bool,
     /// The shape gallery was opened by Insert › Spotlight: the draw tools are hidden and a
     /// pick arms [`PlacementTool::Spotlight`].
     pub shape_gallery_spotlight: bool,
@@ -628,8 +632,6 @@ pub struct CourseUiState {
     /// Buffers and test hooks of the question form view.
     pub question_form: crate::question_form::QuestionFormState,
     pub course_settings: CourseSettingsState,
-    /// The live player preview in Properties › Course › Player features.
-    pub player_preview: crate::player_preview::PlayerPreviewState,
     pub theme_dialog: ThemeDialogState,
     /// Suggest Alt Text window and the inspector's one-image request.
     pub alt: AltTextState,
@@ -668,7 +670,6 @@ pub struct CourseUiState {
     pub(crate) work_area_default_scroll: Option<egui::Vec2>,
     /// Actual canvas `ScrollArea` offset last frame (in content-local pixels).
     pub(crate) work_area_scroll_offset: Option<egui::Vec2>,
-    pub last_zoom_hud_rect: Option<egui::Rect>,
     /// Slide point under the pointer when the canvas context menu opened.
     pub canvas_context_pos: Option<egui::Pos2>,
     /// Screen-space anchor for a keyboard-opened canvas context menu (`Shift+F10`).
@@ -844,6 +845,8 @@ impl Default for CourseUiState {
             shape_gallery_search_rect: None,
             show_shape_gallery_window: false,
             shape_gallery_category: None,
+            check_tab: crate::status::CheckTab::default(),
+            check_shown: false,
             shape_gallery_spotlight: false,
             show_interaction_gallery: false,
             insert_slide_dialog: crate::insert_slide_dialog::InsertSlideDialogState::default(),
@@ -870,7 +873,6 @@ impl Default for CourseUiState {
             variables: VariablesState::default(),
             question: QuestionState::default(),
             course_settings: CourseSettingsState::default(),
-            player_preview: crate::player_preview::PlayerPreviewState::default(),
             theme_dialog: ThemeDialogState::default(),
             alt: AltTextState::default(),
             captions: CaptionsState::default(),
@@ -891,7 +893,6 @@ impl Default for CourseUiState {
             work_area_bounds: None,
             work_area_default_scroll: None,
             work_area_scroll_offset: None,
-            last_zoom_hud_rect: None,
             canvas_context_pos: None,
             canvas_kb_menu_anchor: None,
             last_active_area: ActiveArea::Canvas,

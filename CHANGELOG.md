@@ -4,6 +4,32 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
+A full review of the editor's interface: what authors use every day is in view, the rest is one clear step away, and every setting has one place.
+
+### A calmer editor
+- **The right column** has the full height for Properties, Triggers (with their number) and Question, with Slide Layers below. Selecting an object no longer takes you out of Triggers. The timeline has the whole width and folds to one line. A saved panel layout is reset once.
+- **Ribbon:** tabs no longer jump while you type or insert, Preview and Publish are always at the top right, the Font and Paragraph groups are in a clear order, and Shape Fill, Shape Outline, Button Fill and Button Border open a palette. Table asks for rows and columns. Controls whose feature is not built are hidden instead of grey.
+- **Triggers** read on separate lines, never cut: the action, when it happens, and its condition. A new trigger never picks an object for you. Right-click an object to add one.
+- **AI tab:** Transcribe, Captions from Transcript, Sync to Narration and Speech Models are now here; before, they were only in the timeline's right-click menu, Properties and Preferences. AI Settings links to the speech models too.
+- **Command search** finds every kind of question, and adds it.
+- **Names:** objects are called by your name for them, else by their text, else "Button 1", not by an internal id.
+- **Course Map** uses the whole window, and shows the jumps of the slide you select or point at; Show all lines shows the rest.
+- **Start page** without a course shows only what you can do there.
+
+### Dialogs
+- Every dialog has the same frame, with squarer corners, wider forms and its buttons at the bottom right. Dialogs with many settings list their categories at the left.
+- **Player window:** all player settings beside a live preview of the real player. OK applies them in one undo step.
+- The Course tab of Properties is gone: its settings are in the Player window, Course Info, Design and Publish. `--inspector course` is gone from the command line.
+- **Publish** chooses SCORM 1.2 unless you say otherwise, and warns when nothing in the course can mark it complete.
+
+### Fixes
+- The first-run tour waits while a dialog is open, instead of covering it.
+- A question from the ribbon or New Slide gets a slide of its own instead of covering the slide you were on.
+- Checkboxes and radio buttons that are off can be seen in both themes.
+- Menu arrows and the subscript button no longer show as boxes.
+- "Appear" no longer shows a duration.
+- Spelling underlines sit under the words in centred, right-aligned and justified text, and a new course in another language is no longer marked as misspelt English.
+
 ## 0.20.0
 
 Cut any part out of a video or sound right on the timeline, and give a whole course a finished look: twenty slide designs that keep your content when you switch, themes that recolour everything in one step, and six theme packs, with your own to save and share. A deliberate attempt to break it all found about 50 more bugs before release; all of them are fixed. Built in M109 and M110.

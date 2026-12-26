@@ -152,10 +152,18 @@ fn master_trigger_target_list_has_only_master_objects() {
     h.idle_frame();
     let form = h.editor.ui.trigger_form.as_ref().expect("form opens");
     assert_eq!(form.owner_slide, "m-1");
-    assert_eq!(
-        form.event_object, "master-btn",
-        "first master object, not a slide's"
-    );
+    assert_eq!(form.event_object, "", "nothing is chosen for the author");
+    let master_slide = h.editor.session.course.slide("m-1").expect("master");
+    let offered: Vec<String> = crate::triggers_inline::collect_object_choices(
+        master_slide,
+        &h.editor.session.course,
+        crate::triggers_inline::ObjectFilter::AllWithGroups,
+    )
+    .into_iter()
+    .map(|(id, _)| id)
+    .collect();
+    assert!(offered.contains(&"master-btn".to_owned()), "{offered:?}");
+    assert!(!offered.contains(&"slide-btn".to_owned()), "{offered:?}");
     let master = h.editor.session.course.slide("m-1").expect("master");
     assert!(master.layers.is_empty(), "no layer actions to offer");
     assert!(master.objects.iter().all(|o| o.id != "slide-btn"));

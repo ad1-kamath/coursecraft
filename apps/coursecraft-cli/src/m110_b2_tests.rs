@@ -131,7 +131,10 @@ fn m110_b2_designs_lists_a_renamed_design_under_its_own_name() {
     let path = dir.join("course.json");
     write_course_output(&path, &session.course, &Vec::<(String, Vec<u8>)>::new()).expect("write");
     let mut out = Vec::new();
-    crate::themes::run_designs(&path, &[], true, &mut out).expect("designs");
+    assert_eq!(
+        crate::themes::run_designs(&path, &[], true, &mut out).expect("designs"),
+        std::process::ExitCode::SUCCESS
+    );
     let report = String::from_utf8(out).expect("utf8");
     assert!(report.contains("My Custom Cover"), "{report}");
     std::fs::remove_dir_all(&dir).ok();

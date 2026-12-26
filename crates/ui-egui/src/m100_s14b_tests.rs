@@ -1,6 +1,7 @@
 //! M100 s14b: Check Course off-slide notes, per-object jumps and canvas scroll.
 
 use crate::EditorRequest;
+use crate::status::CheckTab;
 use crate::test_harness::TestHarness;
 use coursecraft_course::Course;
 use egui::Pos2;
@@ -116,66 +117,51 @@ fn m100_s14b_check_course_shows_one_note_with_jump_buttons_and_scrolls_to_each_o
         "{} — {message}",
         crate::status::format_issue_path(course, "/scenes/0/slides/0")
     );
-    assert!(
-        h.find_text(&validation_label).is_some(),
-        "validation section shows the once-per-slide note"
-    );
     let audit_label = format!("note [2.4.3] — {message}");
-    assert!(
-        h.find_text(&audit_label).is_some(),
-        "accessibility section shows the once-per-slide note"
-    );
 
-    let dialog_clip = h
-        .find_texts_clipped(&validation_label)
-        .first()
-        .map(|(_, clip)| *clip)
-        .expect("Check Course note clip rect");
-    let jump_positions = |h: &mut TestHarness, label: &str| -> Vec<Pos2> {
-        h.find_texts_clipped(label)
-            .into_iter()
-            .filter(|(_, clip)| *clip == dialog_clip)
-            .map(|(pos, _)| pos)
-            .collect()
-    };
-
-    // Each section renders one jump button per object (two occurrences each
-    // inside the Check Course window; the timeline also draws object names).
-    assert_eq!(
-        jump_positions(&mut h, "Base Draft").len(),
-        2,
-        "validation and accessibility each have a Base Draft jump button"
-    );
-    assert_eq!(
-        jump_positions(&mut h, "Layer Draft").len(),
-        2,
-        "validation and accessibility each have a Layer Draft jump button"
-    );
-
-    // Click every jump button: each switches slide/layer, selects the object,
-    // sets scroll_to_object, and the next frames bring it into the canvas.
-    for (label, object_id, layer_id, audit_index) in [
-        ("Base Draft", "base_off", None, 0usize),
-        ("Layer Draft", "layer_off", Some("layer1"), 0usize),
-        ("Base Draft", "base_off", None, 1usize),
-        ("Layer Draft", "layer_off", Some("layer1"), 1usize),
+    // Problems and Accessibility each show the note once, with one jump button per object.
+    // Every button switches slide/layer, selects the object, sets scroll_to_object, and the
+    // next frames bring it into the canvas.
+    for (tab, note) in [
+        (CheckTab::Problems, &validation_label),
+        (CheckTab::Accessibility, &audit_label),
     ] {
-        let positions = jump_positions(&mut h, label);
-        assert_eq!(positions.len(), 2, "{label} jump buttons");
-        h.editor.selection.slide = "s1".to_owned();
-        h.editor.selection.layer = None;
-        h.editor.selection.object = None;
-        h.click_at(positions[audit_index]);
-        assert_eq!(h.editor.selection.slide, "s1");
-        assert_eq!(h.editor.selection.layer.as_deref(), layer_id);
-        assert_eq!(h.editor.selection.object.as_deref(), Some(object_id));
-        settle_frames(&mut h);
-        let centre = object_screen_center(&h, "s1", object_id);
-        let canvas = h.editor.ui.last_canvas_rect.expect("canvas rect");
-        assert!(
-            canvas.contains(centre),
-            "{object_id} scrolled into the visible canvas: {centre:?} in {canvas:?}"
-        );
+        h.editor.ui.check_tab = tab;
+        h.idle_frame();
+        h.idle_frame();
+        assert_eq!(h.find_texts(note).len(), 1, "{tab:?} shows the note once");
+        let dialog_clip = h
+            .find_texts_clipped(note)
+            .first()
+            .map(|(_, clip)| *clip)
+            .expect("Check Course note clip rect");
+        for (label, object_id, layer_id) in [
+            ("Base Draft", "base_off", None),
+            ("Layer Draft", "layer_off", Some("layer1")),
+        ] {
+            // The timeline also draws object names, outside the dialog's clip.
+            let positions: Vec<Pos2> = h
+                .find_texts_clipped(label)
+                .into_iter()
+                .filter(|(_, clip)| *clip == dialog_clip)
+                .map(|(pos, _)| pos)
+                .collect();
+            assert_eq!(positions.len(), 1, "{tab:?}: one {label} jump button");
+            h.editor.selection.slide = "s1".to_owned();
+            h.editor.selection.layer = None;
+            h.editor.selection.object = None;
+            h.click_at(positions[0]);
+            assert_eq!(h.editor.selection.slide, "s1");
+            assert_eq!(h.editor.selection.layer.as_deref(), layer_id);
+            assert_eq!(h.editor.selection.object.as_deref(), Some(object_id));
+            settle_frames(&mut h);
+            let centre = object_screen_center(&h, "s1", object_id);
+            let canvas = h.editor.ui.last_canvas_rect.expect("canvas rect");
+            assert!(
+                canvas.contains(centre),
+                "{object_id} scrolled into the visible canvas: {centre:?} in {canvas:?}"
+            );
+        }
     }
 
     // Closing Check Course and opening Publish: the note never blocks publishing.
@@ -244,68 +230,60 @@ fn m100_s14b_check_course_many_off_slide_objects_scroll_areas_have_unique_ids() 
     h.idle_frame();
     h.idle_frame();
 
-    // Egui debug builds paint an ID clash warning if two ScrollAreas share an ID.
-    assert!(
-        h.find_text_containing("ID clash").is_none() && h.find_text_containing("same id").is_none(),
-        "Validation and Accessibility jump-button scroll areas must not collide in egui IDs"
-    );
-
-    // Find the two jump buttons for "Off-slide Draft Item 01" inside the Check Course window
-    // (one in Validation, one in Accessibility), excluding the timeline by matching the
-    // dialog's x range.
-    let note_pos = h
-        .find_text_containing("15 objects are off the slide")
-        .expect("off-slide note in Check Course");
+    // The jump buttons for `label` in the open category, without the timeline's names.
     let dialog_buttons = |h: &mut TestHarness, label: &str| -> Vec<Pos2> {
-        let mut pts: Vec<Pos2> = h
-            .find_texts(label)
+        let note = h
+            .find_text_containing("15 objects are off the slide")
+            .expect("off-slide note in Check Course");
+        h.find_texts(label)
             .into_iter()
-            .filter(|p| (p.x - note_pos.x).abs() < 300.0 && p.y > note_pos.y - 20.0)
-            .collect();
-        pts.sort_by(|a, b| a.y.total_cmp(&b.y));
-        pts
+            .filter(|p| (p.x - note.x).abs() < 300.0 && p.y > note.y - 20.0)
+            .collect()
+    };
+    let show = |h: &mut TestHarness, tab: CheckTab| {
+        h.editor.ui.check_tab = tab;
+        h.idle_frame();
+        h.idle_frame();
+        // Egui debug builds paint an ID clash warning if two ScrollAreas share an ID.
+        assert!(
+            h.find_text_containing("ID clash").is_none()
+                && h.find_text_containing("same id").is_none(),
+            "{tab:?}: jump-button scroll areas must not collide in egui IDs"
+        );
     };
 
-    let before = dialog_buttons(&mut h, "Off-slide Draft Item 01");
-    assert_eq!(
-        before.len(),
-        2,
-        "both Validation and Accessibility render Off-slide Draft Item 01 jump buttons: {before:?}"
-    );
-    let val_btn_before = before[0];
-    let audit_btn_before = before[1];
-    assert!(
-        audit_btn_before.y > val_btn_before.y + 20.0,
-        "Accessibility scroll area lies below Validation scroll area: {before:?}"
-    );
+    show(&mut h, CheckTab::Accessibility);
+    let audit_before = dialog_buttons(&mut h, "Off-slide Draft Item 01");
+    assert_eq!(audit_before.len(), 1, "one button in Accessibility");
+    show(&mut h, CheckTab::Problems);
+    let problem_before = dialog_buttons(&mut h, "Off-slide Draft Item 01");
+    assert_eq!(problem_before.len(), 1, "one button in Problems");
 
-    // Scroll only the Validation jump-button ScrollArea down via mouse wheel.
-    // If both ScrollAreas shared an ID, the Accessibility ScrollArea would move in lockstep.
-    h.scroll_over(val_btn_before, -40.0);
-
-    let after = dialog_buttons(&mut h, "Off-slide Draft Item 01");
+    // Scrolling the list in Problems moves that list only.
+    h.scroll_over(problem_before[0], -40.0);
+    let problem_after = dialog_buttons(&mut h, "Off-slide Draft Item 01");
     assert!(
-        after.iter().any(|p| (p.y - audit_btn_before.y).abs() < 0.5),
-        "Accessibility scroll area must stay unmoved when Validation scroll area scrolls: before={before:?}, after={after:?}"
+        !problem_after
+            .iter()
+            .any(|p| (p.y - problem_before[0].y).abs() < 0.5),
+        "the Problems list scrolled: {problem_before:?} -> {problem_after:?}"
     );
-    assert!(
-        !after.iter().any(|p| (p.y - val_btn_before.y).abs() < 0.5),
-        "Validation scroll area should have scrolled away from its initial y: before={before:?}, after={after:?}"
-    );
-
-    // Click a jump button in the Accessibility section (unscrolled Off-slide Draft Item 01)
-    // and one visible in the Validation section (Off-slide Draft Item 05).
+    let fifth = dialog_buttons(&mut h, "Off-slide Draft Item 05");
+    assert_eq!(fifth.len(), 1, "item 05 is in view after scrolling");
     h.editor.selection.object = None;
-    h.click_at(audit_btn_before);
-    assert_eq!(h.editor.selection.slide, "s1");
-    assert_eq!(h.editor.selection.object.as_deref(), Some("off_01"));
-
-    let val_fifth = dialog_buttons(&mut h, "Off-slide Draft Item 05")
-        .into_iter()
-        .find(|p| p.y < audit_btn_before.y)
-        .expect("visible Off-slide Draft Item 05 button in Validation scroll area");
-    h.editor.selection.object = None;
-    h.click_at(val_fifth);
+    h.click_at(fifth[0]);
     assert_eq!(h.editor.selection.slide, "s1");
     assert_eq!(h.editor.selection.object.as_deref(), Some("off_05"));
+
+    show(&mut h, CheckTab::Accessibility);
+    let audit_after = dialog_buttons(&mut h, "Off-slide Draft Item 01");
+    assert_eq!(audit_after.len(), 1);
+    assert!(
+        (audit_after[0].y - audit_before[0].y).abs() < 0.5,
+        "the Accessibility list stayed where it was: {audit_before:?} -> {audit_after:?}"
+    );
+    h.editor.selection.object = None;
+    h.click_at(audit_after[0]);
+    assert_eq!(h.editor.selection.slide, "s1");
+    assert_eq!(h.editor.selection.object.as_deref(), Some("off_01"));
 }

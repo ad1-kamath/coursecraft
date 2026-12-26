@@ -43,7 +43,6 @@ fn cases() -> Vec<Case> {
         ("format", PropertiesTab::Object),
         ("animate", PropertiesTab::Animations),
         ("slide", PropertiesTab::Slide),
-        ("course", PropertiesTab::Course),
     ] {
         cases.push(Case {
             label: format!("inspector-{name}"),

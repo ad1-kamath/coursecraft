@@ -45,6 +45,8 @@ fn insert_shape_object(harness: &mut TestHarness, kind: ShapeKind) {
     harness.idle_frame();
     let shape_menu = harness.find_text_last("Shape").expect("Shape menu item");
     harness.click_at(shape_menu);
+    // The gallery window finds its place on its second frame.
+    harness.idle_frame();
     harness.idle_frame();
     let icon = harness
         .editor
@@ -190,11 +192,9 @@ fn add_button_with_visited(
     // Add state "visited" in BottomTab::States
     let prev_bottom_tab = harness.editor.ui.bottom_tab;
     harness.editor.ui.bottom_tab = crate::BottomTab::States;
-    harness.editor.ui.states.show_new_state_input = true;
     harness.idle_frame();
 
-    let vis_chip = harness.find_text("+ Visited").expect("+ Visited");
-    harness.click_at(vis_chip);
+    // A new button already has its Visited state.
     harness.editor.ui.preview_state = Some("visited".to_owned());
     harness.idle_frame();
 
@@ -267,9 +267,7 @@ fn configure_course_settings(harness: &mut TestHarness) {
         .expect("Course ID field");
     harness.set_field(id_pos, "hello-course");
 
-    let quiz_tab = harness
-        .find_text_last("Quiz settings")
-        .expect("Quiz settings tab");
+    let quiz_tab = harness.find_text("Quiz").expect("Quiz category");
     harness.click_at(quiz_tab);
     harness.idle_frame();
     let quiz_chk = (0..10)
@@ -370,11 +368,13 @@ fn build_intro_slide(harness: &mut TestHarness) {
     harness.set_field(layer_dur_rect.center(), "3");
 
     let prev_chk = harness
-        .find_text("Block clicks on the base layer")
+        .find_text_last("Block clicks on the base layer")
         .expect("Block clicks checkbox");
     harness.click_at(prev_chk);
     harness.idle_frame();
-    let ok = harness.find_text_last("OK").expect("Layer Settings OK");
+    let ok = harness
+        .find_text_last("Apply")
+        .expect("Layer Settings Apply");
     harness.click_at(ok);
     harness.idle_frame();
 
@@ -419,12 +419,8 @@ fn build_intro_slide(harness: &mut TestHarness) {
         .unwrap()
         .event_object
         .clone();
-    let current_label = crate::triggers::object_label(
-        harness.editor.session.course.slide("slide1").unwrap(),
-        &current_obj,
-    );
-    harness.pick_combo(&current_label, "btn-close (About)");
-    let ok_btn = harness.find_text_last("OK").expect("OK button");
+    pick_object(harness, "slide1", &current_obj, "btn-close (About)");
+    let ok_btn = harness.find_text_last("Add").expect("Add button");
     harness.click_at(ok_btn);
     harness.idle_frame();
 
@@ -450,12 +446,8 @@ fn build_intro_slide(harness: &mut TestHarness) {
         .unwrap()
         .event_object
         .clone();
-    let current_label = crate::triggers::object_label(
-        harness.editor.session.course.slide("slide1").unwrap(),
-        &current_obj,
-    );
-    harness.pick_combo(&current_label, "btn-start");
-    let ok_btn = harness.find_text_last("OK").expect("OK button");
+    pick_object(harness, "slide1", &current_obj, "btn-start");
+    let ok_btn = harness.find_text_last("Add").expect("Add button");
     harness.click_at(ok_btn);
     harness.idle_frame();
 
@@ -474,13 +466,58 @@ fn build_intro_slide(harness: &mut TestHarness) {
         .unwrap()
         .event_object
         .clone();
-    let current_label = crate::triggers::object_label(
-        harness.editor.session.course.slide("slide1").unwrap(),
-        &current_obj,
-    );
-    harness.pick_combo(&current_label, "btn-about");
-    let ok_btn = harness.find_text_last("OK").expect("OK button");
+    pick_object(harness, "slide1", &current_obj, "btn-about");
+    let ok_btn = harness.find_text_last("Add").expect("Add button");
     harness.click_at(ok_btn);
+    harness.idle_frame();
+}
+
+/// Pick `item` in the grouped list of the combo showing `combo`, scrolling the list at `seen`:
+/// the list is longer than the window.
+fn pick_further_down(harness: &mut TestHarness, combo: &str, seen: &str, item: &str) {
+    let combo = harness.find_text_last(combo).expect("combo");
+    harness.click_at(combo);
+    harness.idle_frame();
+    harness.idle_frame();
+    let seen = harness.find_text_last(seen).expect("a choice in view");
+    let mut found = None;
+    for _ in 0..20 {
+        // Half a row inside what the list shows, so the click reaches it.
+        found = harness
+            .find_texts_clipped(item)
+            .into_iter()
+            .map(|(at, clip)| (at, clip.shrink(12.0)))
+            .find_map(|(at, clip)| clip.contains(at).then_some(at));
+        if found.is_some() {
+            break;
+        }
+        harness.scroll_over(seen, -60.0);
+        harness.idle_frame();
+    }
+    harness.click_at(found.unwrap_or_else(|| panic!("{item:?} is not in the list")));
+    harness.idle_frame();
+}
+
+/// Choose `item` in the trigger dialog's object field that holds `current`: the topmost empty
+/// one when nothing is chosen yet.
+fn pick_object(harness: &mut TestHarness, slide: &str, current: &str, item: &str) {
+    if !current.is_empty() {
+        let slide = harness.editor.session.course.slide(slide).expect("slide");
+        let label = crate::triggers::object_label(slide, current);
+        harness.pick_combo(&label, item);
+        return;
+    }
+    let field = harness
+        .find_texts("Choose an object")
+        .into_iter()
+        .min_by(|a, b| a.y.total_cmp(&b.y))
+        .expect("empty object field");
+    harness.click_at(field);
+    harness.idle_frame();
+    let choice = harness
+        .find_text_last(item)
+        .unwrap_or_else(|| panic!("{item:?} is not offered"));
+    harness.click_at(choice);
     harness.idle_frame();
 }
 
@@ -517,16 +554,15 @@ fn build_tabs_slide(harness: &mut TestHarness) {
     harness.click_at(var_tab);
     harness.idle_frame();
 
-    let add_var_label = harness
-        .find_text("Add variable")
-        .expect("Add variable label");
-    harness.set_field(add_var_label + vec2(80.0, 0.0), "tabs_seen");
-
     let add_btn = harness
         .find_text("+ Add variable")
-        .or_else(|| harness.find_text("+ Add"))
         .expect("+ Add variable button");
     harness.click_at(add_btn);
+    harness.idle_frame();
+    harness.idle_frame();
+    // The name field has the keyboard, and Enter adds.
+    harness.type_text("tabs_seen");
+    harness.press(Key::Enter, Modifiers::NONE);
     harness.idle_frame();
 
     // Buttons tab1, tab2, tab3
@@ -543,11 +579,9 @@ fn build_tabs_slide(harness: &mut TestHarness) {
 
     let prev_bottom_tab = harness.editor.ui.bottom_tab;
     harness.editor.ui.bottom_tab = crate::BottomTab::States;
-    harness.editor.ui.states.show_new_state_input = true;
     harness.idle_frame();
 
-    let dis_chip = harness.find_text("+ Disabled").expect("+ Disabled");
-    harness.click_at(dis_chip);
+    // A new button already has its Disabled state.
     harness.editor.ui.preview_state = Some("disabled".to_owned());
     harness.idle_frame();
 
@@ -559,7 +593,10 @@ fn build_tabs_slide(harness: &mut TestHarness) {
         .get("disabled")
         .copied()
         .expect("disabled card rect");
-    let mut menu_pos = harness.find_text_in("⋯", disabled_card);
+    let mut menu_pos = harness.find_text_in(
+        &coursecraft_render::Icon::DotsThree.codepoint().to_string(),
+        disabled_card,
+    );
     if menu_pos.is_none()
         && let Some(normal_card) = harness
             .editor
@@ -587,7 +624,10 @@ fn build_tabs_slide(harness: &mut TestHarness) {
                 .get("disabled")
                 .copied()
                 .expect("disabled card rect");
-            menu_pos = harness.find_text_in("⋯", disabled_card);
+            menu_pos = harness.find_text_in(
+                &coursecraft_render::Icon::DotsThree.codepoint().to_string(),
+                disabled_card,
+            );
             if menu_pos.is_some() {
                 break;
             }
@@ -688,11 +728,7 @@ fn build_tabs_slide(harness: &mut TestHarness) {
             .unwrap()
             .event_object
             .clone();
-        let cur_label = crate::triggers::object_label(
-            harness.editor.session.course.slide(&slide2_id).unwrap(),
-            &cur_obj,
-        );
-        harness.pick_combo(&cur_label, tab);
+        pick_object(harness, &slide2_id, &cur_obj, tab);
 
         let cond_chk = harness
             .find_text("Enable condition")
@@ -711,13 +747,9 @@ fn build_tabs_slide(harness: &mut TestHarness) {
             crate::triggers::ConditionNode::ObjectState { object, .. } => object.clone(),
             _ => panic!("expected ObjectState condition"),
         };
-        let cur_cond_label = crate::triggers::object_label(
-            harness.editor.session.course.slide(&slide2_id).unwrap(),
-            &cur_cond_obj,
-        );
-        harness.pick_combo(&cur_cond_label, tab);
+        pick_object(harness, &slide2_id, &cur_cond_obj, tab);
 
-        let ok_btn = harness.find_text_last("OK").expect("OK button");
+        let ok_btn = harness.find_text_last("Add").expect("Add button");
         harness.click_at(ok_btn);
         harness.idle_frame();
     }
@@ -754,13 +786,9 @@ fn build_tabs_slide(harness: &mut TestHarness) {
             .unwrap()
             .event_object
             .clone();
-        let cur_label = crate::triggers::object_label(
-            harness.editor.session.course.slide(&slide2_id).unwrap(),
-            &cur_obj,
-        );
-        harness.pick_combo(&cur_label, tab);
+        pick_object(harness, &slide2_id, &cur_obj, tab);
 
-        let ok_btn = harness.find_text_last("OK").expect("OK button");
+        let ok_btn = harness.find_text_last("Add").expect("Add button");
         harness.click_at(ok_btn);
         harness.idle_frame();
     }
@@ -772,7 +800,12 @@ fn build_tabs_slide(harness: &mut TestHarness) {
     harness.click_at(new_trig);
     harness.idle_frame();
 
-    harness.pick_combo("User clicks", "Variable changes");
+    pick_further_down(
+        harness,
+        "User clicks",
+        "Timeline starts",
+        "Variable changes",
+    );
     harness.pick_combo("Jump to slide", "Change state");
 
     let cur_obj = harness
@@ -783,11 +816,7 @@ fn build_tabs_slide(harness: &mut TestHarness) {
         .unwrap()
         .change_state_object
         .clone();
-    let cur_label = crate::triggers::object_label(
-        harness.editor.session.course.slide(&slide2_id).unwrap(),
-        &cur_obj,
-    );
-    harness.pick_combo(&cur_label, "btn-next");
+    pick_object(harness, &slide2_id, &cur_obj, "btn-next");
 
     let cond_chk = harness
         .find_text("Enable condition")
@@ -801,7 +830,7 @@ fn build_tabs_slide(harness: &mut TestHarness) {
         .expect("compare value DragValue");
     harness.set_field(zero, "3");
 
-    let ok_btn = harness.find_text_last("OK").expect("OK button");
+    let ok_btn = harness.find_text_last("Add").expect("Add button");
     harness.click_at(ok_btn);
     harness.idle_frame();
 
@@ -820,13 +849,9 @@ fn build_tabs_slide(harness: &mut TestHarness) {
         .unwrap()
         .event_object
         .clone();
-    let cur_label = crate::triggers::object_label(
-        harness.editor.session.course.slide(&slide2_id).unwrap(),
-        &cur_obj,
-    );
-    harness.pick_combo(&cur_label, "btn-next");
+    pick_object(harness, &slide2_id, &cur_obj, "btn-next");
 
-    let ok_btn = harness.find_text_last("OK").expect("OK button");
+    let ok_btn = harness.find_text_last("Add").expect("Add button");
     harness.click_at(ok_btn);
     harness.idle_frame();
 }
@@ -889,12 +914,8 @@ fn build_quiz_slide(harness: &mut TestHarness) {
         .unwrap()
         .event_object
         .clone();
-    let cur_label = crate::triggers::object_label(
-        harness.editor.session.course.slide(&slide3_id).unwrap(),
-        &cur_obj,
-    );
-    harness.pick_combo(&cur_label, "btn-continue-ok (Correct)");
-    let ok_btn = harness.find_text_last("OK").expect("OK button");
+    pick_object(harness, &slide3_id, &cur_obj, "btn-continue-ok (Correct)");
+    let ok_btn = harness.find_text_last("Add").expect("Add button");
     harness.click_at(ok_btn);
     harness.idle_frame();
 
@@ -927,12 +948,8 @@ fn build_quiz_slide(harness: &mut TestHarness) {
         .unwrap()
         .event_object
         .clone();
-    let cur_label = crate::triggers::object_label(
-        harness.editor.session.course.slide(&slide3_id).unwrap(),
-        &cur_obj,
-    );
-    harness.pick_combo(&cur_label, "btn-try-again (Incorrect)");
-    let ok_btn = harness.find_text_last("OK").expect("OK button");
+    pick_object(harness, &slide3_id, &cur_obj, "btn-try-again (Incorrect)");
+    let ok_btn = harness.find_text_last("Add").expect("Add button");
     harness.click_at(ok_btn);
     harness.idle_frame();
 
@@ -941,9 +958,6 @@ fn build_quiz_slide(harness: &mut TestHarness) {
     harness.click_at(q_tab);
     harness.idle_frame();
 
-    let add_q_btn = harness
-        .find_text_last("Question")
-        .expect("Add Question button");
     let layers_before: Vec<String> = harness
         .editor
         .session
@@ -951,7 +965,15 @@ fn build_quiz_slide(harness: &mut TestHarness) {
         .slide(&slide3_id)
         .map(|slide| slide.layers.iter().map(|layer| layer.id.clone()).collect())
         .unwrap_or_default();
-    harness.click_at(add_q_btn);
+    // The insert button puts a question on a slide of its own. This slide already has its
+    // feedback layers, so the question goes on it with the command.
+    harness
+        .editor
+        .run(
+            "question.insert",
+            serde_json::json!({ "slide": slide3_id.clone(), "kind": "multiple_choice" }),
+        )
+        .expect("question.insert");
     harness.idle_frame();
 
     // `question.insert` now seeds its own Correct/Incorrect feedback layers.
@@ -1065,21 +1087,13 @@ fn build_quiz_slide(harness: &mut TestHarness) {
     harness.click_at(b_label + vec2(15.0, 0.0));
     harness.idle_frame();
 
-    // Scroll down to reveal attempts and layer combos, a step at a time so the
-    // attempts row stays in view above them.
+    // Scroll down to reveal the feedback layers, a step at a time.
     for _ in 0..10 {
         if harness.find_text("Incorrect layer").is_some() {
             break;
         }
         harness.scroll_over(pos2(600.0, 750.0), -60.0);
     }
-
-    // Attempts: 2
-    let att_pos = harness
-        .find_text("Attempts (0 = unlimited)")
-        .map(|p| p + vec2(100.0, 0.0))
-        .expect("Attempts field");
-    harness.set_field(att_pos, "2");
 
     // Correct layer: Correct (first (None))
     let first_none = harness.find_text("(None)").expect("Correct layer combo");
@@ -1100,6 +1114,10 @@ fn build_quiz_slide(harness: &mut TestHarness) {
         .expect("Incorrect layer item");
     harness.click_at(incorr_item);
     harness.idle_frame();
+
+    // Attempts: 2, below the feedback.
+    let att_pos = crate::tests::scroll_question_to_text(harness, "Attempts") + vec2(100.0, 0.0);
+    harness.set_field(att_pos, "2");
 
     // The submit_question trigger on btn-submit was created with the question.
 }
@@ -1148,10 +1166,15 @@ fn build_results_slide(harness: &mut TestHarness) {
     harness.click_at(new_trig);
     harness.idle_frame();
 
-    harness.pick_combo("Jump to slide", "Submit results");
-    harness.pick_combo("User clicks", "Timeline starts");
+    pick_further_down(harness, "Jump to slide", "Play media", "Submit results");
+    pick_further_down(
+        harness,
+        "User clicks",
+        "User double-clicks",
+        "Timeline starts",
+    );
 
-    let ok_btn = harness.find_text_last("OK").expect("OK button");
+    let ok_btn = harness.find_text_last("Add").expect("Add button");
     harness.click_at(ok_btn);
     harness.idle_frame();
 }
@@ -1762,13 +1785,8 @@ fn wav_bytes(ms: u32) -> Vec<u8> {
 }
 
 fn click_slide_center(harness: &mut TestHarness) {
-    let c_rect = canvas_rect(harness.central_panel_rect());
-    let transform = SlideTransform::fit(
-        c_rect.shrink(16.0),
-        harness.editor.session.course.slide_size,
-    )
-    .expect("transform");
-    harness.click_at(transform.slide_rect().center());
+    let slide = harness.editor.ui.last_slide_rect.expect("slide drawn");
+    harness.click_at(slide.center());
     harness.idle_frame();
 }
 

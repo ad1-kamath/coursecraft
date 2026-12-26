@@ -1,10 +1,10 @@
 //! What a ribbon group's ↘ launcher opens (`docs/ui/panels.md`).
 //!
 //! Every dock panel belongs to a [`Family`]. The Properties panel holds every
-//! setting of the selection, in [`Section`]s of its four tabs; a launcher opens
-//! it at one section. It also opens by itself when the author starts work that
-//! needs it (editing text opens Properties › Object › Text), so the controls are
-//! there without a click. The Tools panels (Grid and Guides, AI) have sections
+//! setting of the selection, in [`Section`]s of its tabs; a launcher opens
+//! it at one section. Work that needs it turns it to the right section by itself
+//! (editing text shows Properties › Object › Text), but never takes the author out
+//! of another tab of the column. The Tools panels (Grid and Guides, AI) have sections
 //! too. With docking off, a launcher opens a Tools panel as a floating window;
 //! the work in hand does not, since it would cover the canvas.
 
@@ -15,11 +15,11 @@ use crate::properties::{PropertiesTab, SectionPrefs};
 /// The kinds of panel, in View › Panels order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {
-    /// Where the course is built: slides, canvas, the timeline and the bottom
-    /// tabs beside it (states, triggers, variables, question).
+    /// Where the course is built: slides, canvas, the bottom tabs (timeline,
+    /// states, notes), triggers, question, variables and layers.
     Workspace,
     /// The selection's settings: the Properties panel (Object, Animations,
-    /// Slide, Course).
+    /// Slide).
     Inspectors,
     /// Panels for working aids: Grid and Guides, AI.
     Tools,
@@ -57,12 +57,8 @@ pub enum Section {
     AiChat,
     SlideBackground,
     SlidePlayer,
-    CourseGeneral,
-    CourseLabels,
-    CourseQuiz,
     // The Properties panel's sections (`docs/ui/panels.md`). Transition,
-    // SlideBackground, SlidePlayer, CourseGeneral, CourseLabels and CourseQuiz
-    // above are Properties sections too.
+    // SlideBackground and SlidePlayer above are Properties sections too.
     ObjectStyle,
     ObjectText,
     ObjectSize,
@@ -84,12 +80,6 @@ pub enum Section {
     SlideQuestion,
     SlideA11y,
     SlideNotes,
-    CourseTheme,
-    CoursePlayerFeatures,
-    CourseMenu,
-    CourseResources,
-    CourseGlossary,
-    CoursePlayerColours,
 }
 
 impl Section {
@@ -104,9 +94,6 @@ impl Section {
             Section::AiChat => "AI Chat",
             Section::SlideBackground => "Background",
             Section::SlidePlayer => "Player overrides",
-            Section::CourseGeneral => "General",
-            Section::CourseLabels => "Text labels",
-            Section::CourseQuiz => "Quiz & tracking",
             Section::ObjectStyle => "Style",
             Section::ObjectText => "Text",
             Section::ObjectSize => "Size and Position",
@@ -128,12 +115,6 @@ impl Section {
             Section::SlideQuestion => "Question",
             Section::SlideA11y => "Accessibility",
             Section::SlideNotes => "Notes",
-            Section::CourseTheme => "Theme",
-            Section::CoursePlayerFeatures => "Player features",
-            Section::CourseMenu => "Menu",
-            Section::CourseResources => "Resources",
-            Section::CourseGlossary => "Glossary",
-            Section::CoursePlayerColours => "Player colours and effects",
         }
     }
 
@@ -148,9 +129,6 @@ impl Section {
             Section::AiChat => "ai_chat",
             Section::SlideBackground => "slide_background",
             Section::SlidePlayer => "slide_player",
-            Section::CourseGeneral => "course_general",
-            Section::CourseLabels => "course_labels",
-            Section::CourseQuiz => "course_quiz",
             Section::ObjectStyle => "object_style",
             Section::ObjectText => "object_text",
             Section::ObjectSize => "object_size",
@@ -172,12 +150,6 @@ impl Section {
             Section::SlideQuestion => "slide_question",
             Section::SlideA11y => "slide_a11y",
             Section::SlideNotes => "slide_notes",
-            Section::CourseTheme => "course_theme",
-            Section::CoursePlayerFeatures => "course_player_features",
-            Section::CourseMenu => "course_menu",
-            Section::CourseResources => "course_resources",
-            Section::CourseGlossary => "course_glossary",
-            Section::CoursePlayerColours => "course_player_colours",
         }
     }
 
@@ -210,15 +182,6 @@ impl Section {
             | Section::SlideQuestion
             | Section::SlideA11y
             | Section::SlideNotes => Some(PropertiesTab::Slide),
-            Section::CourseGeneral
-            | Section::CourseTheme
-            | Section::CoursePlayerFeatures
-            | Section::CourseMenu
-            | Section::CourseResources
-            | Section::CourseGlossary
-            | Section::CoursePlayerColours
-            | Section::CourseLabels
-            | Section::CourseQuiz => Some(PropertiesTab::Course),
             Section::Grid | Section::Guides | Section::Rulers | Section::AiChat => None,
         }
     }
@@ -253,24 +216,14 @@ impl Section {
             Section::ObjectKind | Section::ObjectAdvanced => {
                 "Select an object to change its settings"
             }
-            Section::Grid
-            | Section::Guides
-            | Section::Rulers
-            | Section::AiChat
-            | Section::CourseGeneral
-            | Section::CourseLabels
-            | Section::CourseQuiz
-            | Section::CourseTheme
-            | Section::CoursePlayerFeatures
-            | Section::CourseMenu
-            | Section::CourseResources
-            | Section::CourseGlossary
-            | Section::CoursePlayerColours => "This section is not available here yet",
+            Section::Grid | Section::Guides | Section::Rulers | Section::AiChat => {
+                "This section is not available here yet"
+            }
         }
     }
 
     /// The Properties panel's own sections, tab by tab, top to bottom.
-    pub const PROPERTIES: [Section; 33] = [
+    pub const PROPERTIES: [Section; 24] = [
         Section::ObjectStyle,
         Section::ObjectText,
         Section::ObjectSize,
@@ -295,15 +248,6 @@ impl Section {
         Section::SlideQuestion,
         Section::SlideNotes,
         Section::SlideA11y,
-        Section::CourseGeneral,
-        Section::CourseTheme,
-        Section::CoursePlayerFeatures,
-        Section::CourseMenu,
-        Section::CourseResources,
-        Section::CourseGlossary,
-        Section::CoursePlayerColours,
-        Section::CourseLabels,
-        Section::CourseQuiz,
     ];
 
     /// The panel the section belongs to.
@@ -335,16 +279,7 @@ impl Section {
             | Section::SlideDraw
             | Section::SlideQuestion
             | Section::SlideA11y
-            | Section::SlideNotes
-            | Section::CourseGeneral
-            | Section::CourseTheme
-            | Section::CoursePlayerFeatures
-            | Section::CourseMenu
-            | Section::CourseResources
-            | Section::CourseGlossary
-            | Section::CoursePlayerColours
-            | Section::CourseLabels
-            | Section::CourseQuiz => Panel::Properties,
+            | Section::SlideNotes => Panel::Properties,
         }
     }
 }
@@ -424,24 +359,40 @@ pub fn open_at(editor: &mut Editor, panel: Panel, section: Option<Section>) {
 }
 
 /// Reveal `panel` at `section` for the work in hand (rule 10): as [`open_at`],
-/// but the section's More… keeps the state the author left it in.
+/// but the section's More… keeps the state the author left it in, and a Properties
+/// panel behind another tab (Triggers, Question, Comments) turns to the section
+/// without coming forward: the ribbon holds the text controls too.
 fn open_for_work(editor: &mut Editor, panel: Panel, section: Option<Section>) {
     reveal_at(editor, panel, section, false);
 }
 
-fn reveal_at(editor: &mut Editor, panel: Panel, section: Option<Section>, open_more: bool) {
+fn reveal_at(editor: &mut Editor, panel: Panel, section: Option<Section>, launched: bool) {
+    let stays_behind = !launched
+        && panel == Panel::Properties
+        && editor.ui.dock.enabled
+        && crate::dock::is_open(editor, panel)
+        && !crate::dock::is_visible(editor, panel);
     if panel == Panel::Properties
         && let Some(section) = section
     {
         if let Some(tab) = section.tab() {
             editor.ui.properties_tab = tab;
-            // A launcher explicitly asked for this tab: Properties comes forward.
-            editor.ui.dock.reveal_inspector_requested = true;
+            if stays_behind {
+                editor.ui.dock.shown_inspector = tab;
+            } else {
+                // A launcher explicitly asked for this tab: Properties comes forward.
+                editor.ui.dock.reveal_inspector_requested = true;
+            }
+            // The slide's own settings are those of its base layer.
+            if tab == PropertiesTab::Slide && crate::properties::layer::shown(editor) {
+                editor.selection.layer = None;
+                editor.selection.repair(&editor.session.course);
+            }
         }
         // Reveal the section: expanded, its More… open (launchers only), a hint if it
         // does not apply. Only a section drawn in a Properties tab can leave a hint there.
         editor.ui.panels.sections.set_collapsed(section, false);
-        if open_more {
+        if launched {
             editor.ui.panels.sections.set_more_open(section, true);
         }
         editor.ui.panels.hint = section.tab().map(|_| section);
@@ -456,7 +407,9 @@ fn reveal_at(editor: &mut Editor, panel: Panel, section: Option<Section>, open_m
     }
     editor.ui.panels.focus = section.filter(|s| s.panel() == panel);
     editor.ui.panels.focus_tries = 0;
-    if editor.ui.dock.enabled {
+    if stays_behind {
+        // The author's tab stays in front.
+    } else if editor.ui.dock.enabled {
         crate::dock::reveal(editor, panel);
     } else if panel == Panel::Properties {
         // The fixed right inspector draws Properties: a collapsed right edge would hide it.
@@ -477,10 +430,6 @@ fn has_floating_body(panel: Panel) -> bool {
 
 /// Close `panel` (View › Panels, a floating window's ×).
 pub fn close(editor: &mut Editor, panel: Panel) {
-    if panel == Panel::Properties {
-        // A theme Reset asked from Properties › Course does not outlive the panel.
-        editor.ui.theme_dialog.confirm_reset = false;
-    }
     if editor.ui.dock.enabled {
         crate::dock::set_open(editor, panel, false);
     } else {

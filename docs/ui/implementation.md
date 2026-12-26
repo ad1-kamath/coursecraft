@@ -60,7 +60,7 @@ embed (icon sets, fonts, CLDR data in `craft-i18n`).
 
 The ribbon is data, not hand-written layout per button. A single table in
 `crates/ui-egui/src/ribbon/spec.rs` lists every tab, group and control in order, and the drawing
-code walks it. This keeps the docs and the UI in step and makes "disabled, not missing" automatic.
+code walks it. This keeps the docs and the UI in step and hides controls whose feature is missing in one place.
 
 ```rust
 pub struct Tab { pub id: &'static str, pub label: &'static str, pub when: TabWhen, pub groups: &'static [Group] }
@@ -72,7 +72,7 @@ pub enum Kind { Large, LargeSplit, Small, SmallSplit, Toggle, Check, Combo { wid
 pub enum Action {
     Command(&'static str),          // engine command id; enabled = registry `enabled` check
     Ui(UiAction),                    // editor-side action (open dialog, switch view, preview)
-    NotYet(&'static str),            // drawn disabled: "Not available yet: {0}"
+    NotYet(&'static str),            // kept here, not drawn
     NotPlanned(&'static str),        // kept in spec for possible future use; hidden from the UI
 }
 
@@ -89,7 +89,7 @@ pub enum TabWhen { Always, SlideOpen, MasterMode, Contextual(Ctx) }
 - Every `label`, group caption, tooltip and reason is **English source text**, looked up through
   `tl!` when drawn, never stored translated. `Command` items look their label up with
   `I18N.tid(lang, id, label)` so translators can key it by command id (localization.md).
-- A split button's `menu` items follow the same rules: one disabled entry never hides the button.
+- A split button's `menu` items follow the same rules: one disabled or hidden entry never hides the button.
 
 ## 2. Ribbon widgets to port from DeckCraft
 
@@ -143,7 +143,7 @@ In `crates/ui-egui/src/ribbon/spec_tests.rs` (debug test builds only, like the o
 
 - every `Command(id)` exists in `coursecraft_engine::registry()`;
 - every `NotYet`/`NotPlanned` has a non-empty reason;
-- item ids are unique; no tab is empty; Publish is the last group of every main tab;
+- item ids are unique; no tab is empty; no tab repeats Preview or Publish, which are in the strip;
 - every command the old menu bar and toolbar reached is reachable from the ribbon or File menu
   (guards the removal of the menu bar);
 - tab order matches the documented strip (`ribbon.md` › Tab strip);
@@ -152,7 +152,7 @@ In `crates/ui-egui/src/ribbon/spec_tests.rs` (debug test builds only, like the o
 
 UI tests with `egui_kittest` (as the existing `*_tests.rs`): a disabled control shows its tooltip and
 does not dispatch; a contextual tab appears for a picture and goes when it is deselected; the ribbon
-returns to Home when the current contextual tab goes.
+returns to the main tab in use before when the current contextual tab goes.
 
 A small `cargo xtask ui-spec` (optional) can print the spec as Markdown tables so the docs can be
 diffed against the code.
@@ -183,18 +183,18 @@ Each step is one commit, `cargo xtask ci` green, docs status updated in the same
    `EditorRequest::SaveLayout` once a gesture ends, and fitted with `Workspace::reconcile` on
    load (a file that doesn't load gives the default arrangement). View › Panels closes and
    reopens the slides, timeline and Properties panels where they were; the canvas can't close.
-   Ribbon and docking are on by default and Preferences › Interface turns either off; the test
+   Ribbon and docking are on by default and Preferences › Appearance turns either off; the test
    harness keeps the old layout for the existing UI tests, and new tests turn the new one on.
    Still open: the Triggers, Slide Layers, States and Notes panels as dock panels of their own
    (today they are tabs inside the timeline panel), step 6.
 2. Fill every main tab from ribbon.md with the right `Action`s (most ✅ wire to existing commands;
    the rest are `NotYet`). **Insert, Slides and View built.** With them the ribbon replaces the
-   flat toolbar (drawn only when Preferences › Interface › Ribbon is off) and the menu bar's
+   flat toolbar (drawn only when Preferences › Appearance › Ribbon is off) and the menu bar's
    Insert menu (hidden while the ribbon is on); `spec_tests.rs` checks that every Insert-menu
    command and every toolbar button has a ribbon home. Where the toolbar's other pieces went:
    Undo and Redo to a quick access toolbar (Save, Undo, Redo) left of the tab strip; Map to
    View › Course Map; the inspector became one dock panel, Properties, with the tabs Object,
-   Animations, Slide and Course ([panels.md](panels.md)), which can be moved, split off, floated
+   Animations and Slide ([panels.md](panels.md)), which can be moved, split off, floated
    or closed (View › Panels). A ribbon button or a new selection that picks a tab opens Properties
    at it and brings it forward. With docking off, the fixed Properties panel keeps its tab row in
    its header. The AI
@@ -202,7 +202,7 @@ Each step is one commit, `cargo xtask ci` green, docs status updated in the same
    (§ 4) shrink groups from the right to one button that opens the group in a popup; each
    group's width is measured when it is last drawn whole. Design, Transitions, Animations and
    Help are built too: their controls open the dialog or Properties tab that does the work
-   (Properties › Course, Slide and Animations) until the theme, transition and animation galleries
+   (Properties › Slide and Animations) until the theme, transition and animation galleries
    are wired. The File tab opens the File page (`file_page.rs`), and with the ribbon on the
    menu bar is no longer drawn: every item has a ribbon home (ribbon.md › Where the menu bar
    went). Still open: merging the launch screen into the File page, and the galleries.

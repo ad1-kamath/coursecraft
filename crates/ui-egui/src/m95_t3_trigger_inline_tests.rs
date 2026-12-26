@@ -85,6 +85,8 @@ fn harness_with_triggers(triggers: serde_json::Value) -> TestHarness {
     h.editor.selection.layer = None;
     h.editor.selection.object = None;
     h.editor.ui.bottom_tab = BottomTab::Triggers;
+    // A row takes two lines or more: the list needs more than the default height.
+    h.editor.ui.timeline.panel_height = 420.0;
     h.idle_frame();
     h.idle_frame();
     h
@@ -129,7 +131,7 @@ fn m95_t3_inline_edit_object_and_state_in_one_undo() {
     // Click action state token (slot 1) on row 0 and pick "visited".
     h.click_at(token_center(&h, 0, 1));
     assert!(h.editor.ui.triggers.inline_picker.is_some());
-    let pick_visited = h.find_text_last("visited").expect("visited in picker");
+    let pick_visited = h.find_text_last("Visited").expect("visited in picker");
     h.click_at(pick_visited);
     assert_eq!(
         h.editor.session.course.slide("s1").unwrap().triggers[0].action,
@@ -353,7 +355,7 @@ fn m95_t3_invalid_choices_not_offered() {
     // while "celebrating" (defined only on btn2, not on btn1) must NOT be offered.
     h.click_at(token_center(&h, 1, 1));
     assert!(h.editor.ui.triggers.inline_picker.is_some());
-    assert!(h.find_text_last("hidden").is_some());
+    assert!(h.find_text_last("Hidden").is_some());
     assert!(h.find_text_last("celebrating").is_none());
 }
 
@@ -745,6 +747,7 @@ fn m95_t3_cue_reached_move_on_path_and_timeline_reaches_stay_valid() {
     h.editor.selection.slide = "s1".into();
     h.editor.selection.layer = None;
     h.editor.ui.bottom_tab = BottomTab::Triggers;
+    h.editor.ui.timeline.panel_height = 420.0;
     h.idle_frame();
     h.idle_frame();
 

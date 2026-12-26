@@ -336,7 +336,7 @@ fn freeform_question_insert_works_when_the_first_variable_is_a_boolean() {
             .editor
             .session
             .course
-            .slide("welcome")
+            .slide(&harness.editor.selection.slide)
             .is_some_and(|s| s.question.is_some()),
         "the freeform question was added: {:?}",
         harness.editor.ui.last_error

@@ -10,7 +10,8 @@ Every setting has **one predictable home**, and the screen is laid out by scope:
 left, what the selection is and does on the right, time and the slide's working tabs at the bottom.
 
 The ↘ in a group's caption reveals the **Properties** panel at the section that holds the group's
-settings. It never opens a modal dialog. The panel stays open while the author works, follows the
+settings. Only the course-wide groups of the Design tab open a window instead
+([below](#course-settings-not-in-properties)). The panel stays open while the author works, follows the
 selection, tabs and docks like any other panel, and closes.
 
 ## Before 2026-12-20
@@ -26,15 +27,23 @@ Properties panel and a scoped dock layout" is the old model.
 ## Properties panel
 
 `Panel::Properties`, family Properties (`Family::Inspectors` in code until renamed), closable, default place: top of the right column. Its tab
-row is **Object | Animations | Slide | Course** (`PropertiesTab`, replacing `InspectorTab`).
+row is **Object | Animations | Slide** (`PropertiesTab`).
 No panel is called Format, Animate, Slide Properties, Course and Player, Shape Style or Animation
 any more.
 
 **The tab follows the selection.** Selecting an object shows Object, unless Animations is showing,
 which stays. Clearing the selection or selecting a slide shows Slide. Entering the Course Map shows
-Slide. Course is chosen only by the author or by a launcher. A selection change only retargets the
-tab; it does not bring Properties forward over another panel open beside it (Comments, AI, Grid and
-Guides) — an explicit tab button or launcher does.
+Slide. A selection change only retargets the
+tab; it does not bring Properties forward over another panel open beside it (Triggers, Question,
+Comments, AI, Grid and Guides) — an explicit tab button or launcher does.
+
+**While a layer is being edited, the Slide tab is the layer's.** It is called **Layer** and shows the
+selected layer's settings, not the slide's (`properties/layer.rs`): name, duration and Show as (with
+the dialog's title and description), then **While this layer shows** (hide other layers, hide the base
+layer's objects, pause the base timeline, block clicks on it, hide when its timeline ends), then **For
+the learner** (seeking, revisiting). Each edit applies at once as one `layer.update`. **Edit the slide
+instead** goes back to the base layer, and so does a launcher that asks for a slide section. With
+several layers selected the tab offers the Layer Settings window, which edits them together.
 
 **Sections.** Each section shows its **common rows**. A **More…** link expands the full rows inline,
 under the common ones. Every section collapses. Collapsed and More… states are remembered per
@@ -60,7 +69,7 @@ does not apply is disabled with its reason.
 | Picture / Video / Audio (one per kind) | the rows Format shows today; Video and Audio add a **Transcript** row under Captions: `None` or `{n} words`, **Transcribe…** / **Re-transcribe…** (opens the Transcribe dialog, desktop only), `Part {done} of {total}` progress with **Cancel** while that clip is transcribed, and **Sync…** and **Captions…** once a transcript exists (M101), and the **Trim start** and **Trim end** rows (M108: always in view, as in the old Format inspector) with a **Removed parts** list under them (M109): one row per removed part with exact start/end fields committed like the Trim rows, **Restore** per row, **Restore all**, the clip's new length, and, with no removed parts, a hint to use Split at playhead on the timeline | Picture: numeric Crop, Compression. Video: Fade in and out, Compression. Audio: Fade in and out, Loop, Compression | Format, Media (retired, step 4) |
 | Table | rows, columns, cell | Style, Layout and Borders (Borders: pen colour, width and dash with samples; a clickable border diagram of the selected cell, or of the whole table as a 2×2 grid with inside edges, each edge showing its stored line or a faint guide, a tooltip naming the line and where it comes from, a click clearing a stored line or drawing the pen as one `table.format_cells`; All / Outside / Inside / None with icons; Outer and Inner) | Format, Table panel (retired, step 5) |
 | Kind-specific (Slider, Marker, Draggable, Input, Timer, Meter, Scroll panel, Button…) | as Format today | none | Format |
-| Question | as Format today | none | Format |
+| Question | the question's kind and **Edit question**, which opens the Question panel | none | Format |
 | States | compact states list | none | Format |
 | Accessibility | Description, Decorative (hidden from screen readers); alt text and a hotspot's accessible name stay with their Picture and Behaviour rows | the object's Focus order, Bulk alt text… | Format, Accessibility panel (retired, step 9) |
 | Advanced | ID | none | Format |
@@ -89,38 +98,31 @@ Transitions › Timing ↘ opens Transition.
 ### Slide tab
 
 Slide (title, master or layout, duration, advance, revisit, hide from navigation), Background,
-Player on this slide, Draw, Question, Notes (only while the Notes panel is closed, as today) and
+Player on this slide, Draw, Question (its kind and **Edit question**, which opens the Question panel:
+the one place a question is edited in), Notes (only while the Notes panel is closed, as today) and
 Accessibility (focus order, contrast check). Slide Properties' extras are More…: General › More…
 holds Use the title on the slide (for a slide whose title box or question can name it),
 Background › More… holds Hide background graphics. Player on this slide has no More…: Swipe
 Previous and Swipe Next are common rows there. Slides › Slide ↘ opens General; Design › Background ↘ and Slide Master ›
 Background ↘ open Background. The Slide tab's own ↘ to the Slide Properties panel is gone.
 
-### Course tab
+### Course settings: not in Properties
 
-One collapsible section per former Player Properties tab, plus General, Theme and Quiz. Every
-section applies whatever is selected, so a Course launcher never shows a hint. Sections with a
-More… open it under their common rows; Resources and Glossary are one list each and have none.
+Properties holds what belongs to the selection and its slide. Settings of the whole course are not
+a tab of it: each has one window, opened from the command that names it.
 
-| Section | Common rows | More… |
-|---|---|---|
-| General | Title, slide count, Slide size (Change…) | Course ID, Language, Cover image, Background audio, Output quality |
-| Theme | Font name (body font), Theme fonts… (opens the Create New Theme Fonts window, which stays a window) | the named colour slots with Recolour matching uses, the free palette, Reset to defaults (asks first) |
-| Player features | the live player preview (drawer tabs, Start screen), the layout cards, Player bar, Show navigation, Swipe to navigate, Show slide menu, Show seekbar | playback speed, full screen, transcript, Title / Volume / Captions, Logo, Seekbar, Next unlocks, Save Player…, Import Player… |
-| Menu | Menu access | the slides shown in the player menu |
-| Resources | the resources list | none |
-| Glossary | the glossary | none |
-| Player colours and effects | Chrome mode (Dark, Light), Bar fill, Bar text, Accent colour | Captions (font, size, colours, opacity, position) |
-| Text labels | search, Reset All, live sample | the label grid (typing in the search opens it) |
-| Quiz & tracking | quiz grading, Passing score, a tracking summary (while More… is closed) | the Tracking controls, with the Add Finish button fix |
+| Settings | Window |
+|---|---|
+| Layout, player bar, controls, navigation, swipe, Next unlocks, seekbar, logo, menu, menu access, slides in the menu, transcript, resources, glossary, player colours, captions, text labels, Save Player…, Import Player… | **Player** (Home › Player; the Player link in Publish) |
+| Theme colour slots, recolouring, free palette, Reset to defaults | **Theme colours** (Design › Colours; the status bar theme pill): Text and background, Accents, Links, Palette |
+| Theme fonts and weights | **Create New Theme Fonts** (Design › Fonts) |
+| Title, course ID, language, slide count, slide size | **Course Info** › General (File › Course Info…; Design › Setup ↘) |
+| Cover image, background audio | **Course Info** › Cover and sound |
+| Output quality | **Course Info** › Output quality; the Quality link in Publish opens it |
+| Quiz grading, passing score | **Course Info** › Quiz; the Passing score link in Publish › LMS opens it |
+| Tracking and reporting | **Publish** › LMS; **Open Publish…** in Course Info › Quiz leads there |
 
-The Player Properties dialog's **Other** tab rows are kept once: Seekbar and Next unlocks in Player
-features, Cover image in General. The player chrome rows that the Theme panel and Player
-Properties both had live once, in Player colours and effects. The Player Properties dialog and
-the Course inspector's **Theme…** and **Course settings…** buttons are **retired**. Home › Player
-(and the Publish dialog's Player link, which closes the dialog) opens Course at Player features.
-The rows are the Course settings window's (File › Course Info…), shared through
-`course_settings.rs`, so both apply the same commands.
+The former Course tab's section ids may still be in saved preferences: they are ignored.
 
 ## Launchers (↘)
 
@@ -148,13 +150,12 @@ it.
 | Insert › Interactive Objects | Triggers (a panel of the right column, with the Variables button) |
 | Slides › Slide | Slide › Slide |
 | Slides › Questions | Question panel |
-| Design › Setup | Course › General |
-| Design › Themes, Design › Theme Options | Course › Theme |
+| Design › Setup | the Course Info window |
+| Design › Themes, Design › Theme Options | the Theme colours window |
 | Design › Background | Slide › Background |
 | Animations › Size and Position | Object › Size and Position |
 | Animations › Entrance, Exit, Emphasis, Motion Paths, Advanced | Animations tab |
 | Transitions › Transition to This Slide, Transitions › Timing | Animations › Transition, More… open |
-| Home › Player | Course › Player features |
 | View › Show | Grid and Guides (Tools) |
 | Contextual: Shape Styles, Button Styles, Picture Styles | Object › Style |
 | Contextual: Size and Position (Drawing, Button, Picture tools) | Object › Size and Position |
@@ -162,10 +163,9 @@ it.
 | Contextual: Table Tools groups | Object › Table |
 | Contextual: Question settings | Question panel |
 | Contextual: Background | Slide › Background |
-| Status bar theme pill | Course › Theme |
 
-The Course inspector's **Theme…** and **Course settings…** buttons are retired: their content is the
-Course tab's Theme and General sections. Every other group has no ↘. The contextual groups are listed in
+The course-wide launchers open a window because their settings have no place in Properties. Home ›
+Player and the status bar theme pill open theirs too. Every other group has no ↘. The contextual groups are listed in
 [contextual-tabs.md](contextual-tabs.md).
 
 ## Panels that stay
@@ -177,13 +177,13 @@ heading per family (`panels.rs`, `family()`).
 |---|---|---|
 | **Workspace** | Slides | left column |
 | | Canvas | centre (not closable) |
-| | Triggers | right column, below Properties |
-| | Variables | closed; opens as a tab beside Triggers (Triggers header, Insert › Variables) |
-| | Question | closed; opens as a tab beside Triggers (Slides › Questions ↘, Question Tools) |
+| | Triggers | right column, a tab beside Properties; the tab shows its count ("Triggers 5") |
+| | Variables | closed; opens as a tab of the right column (Triggers header, Insert › Variables) |
+| | Question | right column, a tab beside Properties and Triggers, only while the slide has a question or while the author opened it (Slides › Questions ↘, Question Tools) |
 | | Timeline, States, Notes | bottom group, tabs in that order |
-| | Slide Layers | right of the bottom group |
+| | Slide Layers | right column, under the tabs, at a modest height |
 | | Comments (M105) | closed; opens in the right column (View › Comments); floats when docking is off |
-| **Properties** (`Family::Inspectors` in code until renamed) | Properties | right column, top |
+| **Properties** (`Family::Inspectors` in code until renamed) | Properties | right column, first tab |
 | **Tools** (new family) | Grid and Guides | closed; opens beside Properties (View › Show ↘) |
 | | AI | closed; opens beside Properties (AI › AI Panel) |
 
@@ -197,36 +197,63 @@ the right edge instead, so asking for a panel always opens it.
 
 ```
 ┌────────┬──────────────────────────────┬──────────────┐
-│ Slides │ Canvas                       │ Properties   │
+│ Slides │ Canvas                       │ Properties │ Triggers 5 │ Question
 │        │                              │              │
-│        ├───────────────────┬──────────┤──────────────┤
-│        │ Timeline│States│Notes│Layers │ Triggers     │
-└────────┴───────────────────┴──────────┴──────────────┘
+│        ├──────────────────────────────┤──────────────┤
+│        │ Timeline │ States │ Notes  ⌄ │ Slide Layers │
+└────────┴──────────────────────────────┴──────────────┘
 ```
 
-The right column splits Properties about 60 % and Triggers about 40 %. Triggers, Variables and
-Question stop being tabs of the bottom group: `Panel::bottom_tab()` keeps only Timeline and States,
-and code that reveals the others goes through `dock::reveal`.
+**Right column.** One tab group at nearly the full height: Properties, Triggers and, on a question
+slide, Question. Slide Layers sits under it. The **Question** tab follows the slide
+(`workspaces.rs`): it joins the group without coming to the front, and leaves on the next slide
+without a question. An author who opens it on a slide without one keeps it; an author who closes it
+does not get it back until they ask for it.
 
-**Docking off** (Preferences › Interface, a legacy mode): the fixed right inspector draws
+**Bottom.** Timeline, States and Notes have the whole width under the canvas. The ⌄ at the end of
+their tab strip folds them to one line, and ⌃ on that line (or a click on one of its names) opens
+them again at the tab that was in front. The fold is remembered.
+
+**A low window gives its room to the slide.** Below 850 px high the slide list starts at 180 px
+instead of 220 and the bottom panel at 188 px instead of 220 (three timeline rows), a fitted slide
+keeps 8 px around it, and a slide without layers takes the room of the layer chips too. A taller
+window brings the usual sizes back. Only a size that is still a default changes: one the author
+dragged stays, and the change by itself is never saved.
+
+**A panel is named once,** by its tab. `Panel::bottom_tab()` keeps only Timeline and States, and
+code that reveals the others goes through `dock::reveal`.
+
+**Margins.** A panel's content keeps `PANEL_MARGIN` (12 px) from both edges; only a row's highlight
+and the lines between rows reach the edge.
+
+## Course Map workspace
+
+While the Course Map is the active view the panels are the map's: the map takes the room, with
+Properties at the right on the slide's settings. The slide list, the bottom panel, Triggers and
+Slide Layers go away, floating panels too. Leaving the map puts the author's layout back exactly,
+with its folded edges. The map's own arrangement is never saved; the saved layout is the author's,
+also when CourseCraft closes on the map. With docking off, the fixed slide list and bottom area
+hide in the same way.
+
+**Docking off** (Preferences › Appearance, a legacy mode): the fixed right inspector draws
 Properties. Triggers, Variables and Question stay tabs of the fixed bottom area in this mode only
 (`Panel::bottom_tab()` returns them only with docking off), so asking for one expands a collapsed
 bottom area. The floating settings windows are gone
 with the settings panels. Grid and Guides and AI still float, with a ×.
 
 **Saved layouts.** A preference `layout_generation` (absent means 1) is added in step 2, so one
-reset covers both the new layout and Properties. On load, a layout saved with a generation below 2
-is replaced once by the new default, and a status toast says "Panel layout updated to the new
-arrangement. View › Reset Panel Layout restores it any time." Names the build no longer knows,
-such as the removed settings panels (`shape_style`, `media`, …) in a generation 2 layout, are
-dropped by `dock::forget_unknown_panels`: they leave their tab groups and stacks, a group left empty
-gives its space to its neighbour, and a floating window holding nothing else closes; the rest of the
-layout is kept. Step 1 changes only the default layout.
+reset covers both the new layout and Properties; generation 3 is the one tab group at the right. On
+load, a layout saved with a generation below 3 is replaced once by the new default, and a status
+toast says "Panel layout updated to the new arrangement. View › Reset Panel Layout restores it any
+time." Names the build no longer knows, such as the removed settings panels (`shape_style`, `media`,
+…) in a kept layout, are dropped by `dock::forget_unknown_panels`: they leave their tab groups and
+stacks, a group left empty gives its space to its neighbour, and a floating window holding nothing
+else closes; the rest of the layout is kept. Step 1 changes only the default layout.
 
 ## Rules
 
 1. **Every ↘ opens Properties at a section** (or a Tools panel). No launcher opens a dialog. A
-   launcher whose feature is not built is drawn disabled with its reason.
+   launcher whose feature is not built is not drawn.
 2. **One section, many launchers.** Font ↘ and Paragraph ↘ both open Object › Text with its More…
    open, at the section's header; neither scrolls to a sub-heading.
 3. **↘ only reveals.** It never collapses or closes.
@@ -238,14 +265,16 @@ layout is kept. Step 1 changes only the default layout.
 5. **One body of code per section,** drawn Quick or Full.
 6. **Properties follows the selection.** Sections that do not apply to the selected kind are not
    drawn. Controls inside a drawn section that do not apply are disabled with their reason.
-7. **Missing features are drawn disabled,** as in the ribbon, and counted in
+7. **Missing features are not drawn,** as in the ribbon, and counted in
    [feature-parity.md](feature-parity.md).
 8. **Every change is an engine command.** Panels dispatch; undo works as everywhere else.
 9. **A saved layout survives new panels.** A panel the saved layout does not know opens at its
-   default place; a name the build does not know is dropped. Generation 2 is the one-time reset
+   default place; a name the build does not know is dropped. Generation 3 is the one-time reset
    above.
-10. **The work opens its section or panel.** Editing text on the canvas reveals Properties at
-    Object › Text. Editing a table cell reveals Object › Table. Edit-State Mode reveals States.
+10. **The work opens its section or panel, and never takes the author's tab away.** Editing text
+    on the canvas turns Properties to Object › Text, and editing a table cell to Object › Table. If
+    Properties is closed it opens; if another tab of the column is in front (Triggers, Question),
+    that tab stays, because the ribbon holds the text controls too. Edit-State Mode reveals States.
     The work shows the tab and expands the section, but leaves its More… as the author left it:
     only a launcher opens More….
     Only the start of the work counts: a panel the author closes while working stays closed until
@@ -289,6 +318,8 @@ come later, on top of this model. In order:
 ## Code
 
 - `crates/ui-egui/src/panels.rs`: the `Panel` registry, families, sections; `panels::wanted`.
+- `crates/ui-egui/src/workspaces.rs`: the Course Map workspace and the Question tab that follows the
+  slide (tests: `workspace_tests.rs`).
 - `crates/ui-egui/src/properties/`: one function per section, `fn show(editor, ui, mode:
   SectionMode)`. Quick and Full come from the same body.
 - `ribbon/spec.rs`: `UiAction::PanelAt(Panel, Section)`; launchers point there.
@@ -298,7 +329,7 @@ come later, on top of this model. In order:
   opens Properties at one of its sections, or is `NotYet`; ↘ on a closed panel opens it, on a shown
   panel keeps it shown; every panel but Canvas closes and comes back from View › Panels; a layout
   saved without a panel loads and the panel opens at its default place; a layout naming an unknown
-  panel loads without it; a layout saved before generation 2 is replaced once; a generation 2
+  panel loads without it; a layout saved before the current generation is replaced once; a kept
   layout naming removed settings panels, docked or floating, loads without them
   (`m101_properties_tests.rs`).
 
@@ -321,6 +352,7 @@ Every step updates this file, [ribbon.md](ribbon.md) or [contextual-tabs.md](con
 | 8 | Animation, Transition and Slide Properties into the Animations and Slide tabs (`properties/slide.rs`; the panels draw nothing until step 10) | ✅ |
 | 9 | Accessibility into Object and Slide (`properties/a11y.rs`; `a11y_panel.rs` removed, the panel draws nothing until step 10) | ✅ |
 | 10 | Remove the retired panels and floating settings windows, final docs pass, parity counts (`Panel` keeps only today's panels, `Family::Settings` is gone) | ✅ |
+| 11 | The Course tab leaves Properties: Player window with the live player (`player_window.rs`, `player_preview.rs`), Course Info, Theme colours, tracking in Publish (`properties/course.rs` removed) | ✅ |
 
 Steps 0, 1 and 2 run in order. Steps 3 to 9 can run in parallel, except that 8 and 9 both touch the
 Slide tab and 3 and 7 both touch Object rows in `properties/mod.rs`; shared registry lines and docs

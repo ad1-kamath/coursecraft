@@ -206,15 +206,60 @@ fn open_test_course(editor: &mut Editor) {
 
 /// Every window and dialog the editor can open, by `--window` name.
 pub const WINDOWS: &[WindowSpec] = &[
-    window!("course-settings", "Course settings", |e| {
+    window!("course-settings", "Course Info", |e| {
         e.ui.show_course_settings_window = true;
     }),
-    window!("theme", "Theme", |e| e.ui.show_theme_window = true),
+    window!("course-cover", "Cover image", |e| {
+        e.open_course_info(crate::course_settings::CourseSettingsTab::Media);
+    }),
+    window!("course-quality", "Preset", Editor::open_output_quality),
+    window!("course-quiz", "Reporting to an LMS", |e| {
+        e.open_course_info(crate::course_settings::CourseSettingsTab::Quiz);
+    }),
+    window!("player", "Import Player…", Editor::open_player_window),
+    window!("player-menu", "Import Player…", |e| {
+        e.open_player_window_at(crate::PlayerCategory::Menu, false);
+    }),
+    window!("player-resources", "Import Player…", |e| {
+        e.open_player_window_at(crate::PlayerCategory::Resources, false);
+    }),
+    window!("player-glossary", "Import Player…", |e| {
+        e.open_player_window_at(crate::PlayerCategory::Glossary, false);
+    }),
+    window!("player-colours", "Import Player…", |e| {
+        e.open_player_window_at(crate::PlayerCategory::Colours, false);
+    }),
+    window!("player-captions", "Import Player…", |e| {
+        e.open_player_window_at(crate::PlayerCategory::Captions, false);
+    }),
+    window!("player-labels", "Import Player…", |e| {
+        e.open_player_window_at(crate::PlayerCategory::Labels, false);
+    }),
+    window!("theme", "Theme colours", |e| e.ui.show_theme_window = true),
     window!("palette", "Palette", |e| {
         e.ui.show_theme_window = true;
-        e.ui.theme_dialog.scroll_to_palette = true;
+        e.ui.theme_dialog.category = crate::theme_dialog::ThemeCategory::Palette;
     }),
     window!("icons", "Icons", crate::icon_ui::open_picker),
+    window!("symbols", "Symbol", crate::insert_text::open_symbol_picker),
+    window!("bullets", "Bullets and Numbering", |e| {
+        // The dialog edits the selected text: take the first text object of the slide.
+        if e.selection.object.is_none() {
+            let text = e
+                .session
+                .course
+                .slide(&e.selection.slide)
+                .and_then(|slide| {
+                    slide
+                        .objects
+                        .iter()
+                        .find(|o| matches!(o.kind, coursecraft_course::ObjectKind::Text { .. }))
+                })
+                .map(|o| o.id.clone());
+            e.selection.object = text;
+        }
+        crate::bullets_dialog::open(e);
+    }),
     window!("text-styles", "Text styles", |e| {
         e.ui.open_text_styles_window = true;
     }),
@@ -256,6 +301,14 @@ pub const WINDOWS: &[WindowSpec] = &[
         e.show_version_history(Vec::new());
     }),
     window!("preferences", "Preferences", |e| e.open_preferences()),
+    window!("preferences-saving", "Preferences", |e| {
+        e.open_preferences();
+        e.ui.prefs.tab = crate::preferences::PrefsTab::Saving;
+    }),
+    window!("preferences-speed", "Preferences", |e| {
+        e.open_preferences();
+        e.ui.prefs.tab = crate::preferences::PrefsTab::Performance;
+    }),
     window!("publish", "Publish course", |e| {
         e.file_ops_available = true;
         e.open_publish_dialog();

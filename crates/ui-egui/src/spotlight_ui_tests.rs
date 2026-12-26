@@ -158,7 +158,7 @@ fn insert_without_selection_arms_gallery() {
         "the shape gallery opens"
     );
     assert!(h.editor.ui.shape_gallery_spotlight, "in spotlight mode");
-    frames(&mut h, 2);
+    frames(&mut h, 4);
     assert!(
         h.editor.ui.shape_gallery_draw_rects.is_empty(),
         "the draw tools are hidden"

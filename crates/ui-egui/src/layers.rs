@@ -1,5 +1,5 @@
 //! Slide Layers panel: base pinned at the bottom, front-to-back rows, drag
-//! reorder, rename, duplicate/delete, eye and Dim, and the Layer Settings window.
+//! reorder, rename, duplicate/delete and eye, and the Layer Settings window.
 
 use crate::Editor;
 use crate::dialog::Dialog;
@@ -22,6 +22,9 @@ pub const LAYERS_PANEL_NARROW_BELOW: f32 = 900.0;
 /// Height of one layer row.
 pub const LAYER_ROW_HEIGHT: f32 = 30.0;
 const LAYERS_HEADER_HEIGHT: f32 = 28.0;
+/// Left edge of a row's icon and of its name: the icon starts at the panel margin.
+const ROW_ICON_CENTRE: f32 = coursecraft_render::PANEL_MARGIN + 8.0;
+const ROW_NAME_LEFT: f32 = coursecraft_render::PANEL_MARGIN + 24.0;
 
 /// In-place rename of a layer row.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,15 +47,13 @@ pub struct LayerRowDrag {
 }
 
 /// Editor-only view state and interaction state for the Slide Layers panel.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct LayersState {
     pub last_synced_revision: crate::SyncRevision,
     pub last_synced_selection: crate::Selection,
 
     /// Layers whose eye the author turned on (opt-in). Never course data.
     pub shown_layers: BTreeSet<String>,
-    /// Dim everything except a focused layer. Never course data.
-    pub dim_other_layers: bool,
     /// The slide the eye states belong to; changing slide clears them.
     eye_slide: String,
 
@@ -67,6 +68,8 @@ pub struct LayersState {
     pub selected_layers: BTreeSet<String>,
     /// Anchor layer id for Shift+click range selection.
     pub selection_anchor: Option<String>,
+    /// The selected layer's fields in Properties (`properties/layer.rs`).
+    pub(crate) fields: LayerSettingsState,
 
     // Tracked rects for test interaction
     pub panel_rect: Option<Rect>,
@@ -79,38 +82,7 @@ pub struct LayersState {
     pub duplicate_button_rect: Option<Rect>,
     pub delete_button_rect: Option<Rect>,
     pub settings_button_rect: Option<Rect>,
-    pub dim_rect: Option<Rect>,
     pub rename_edit_rect: Option<Rect>,
-}
-
-impl Default for LayersState {
-    fn default() -> Self {
-        Self {
-            last_synced_revision: crate::SyncRevision::default(),
-            last_synced_selection: crate::Selection::default(),
-            shown_layers: BTreeSet::new(),
-            dim_other_layers: true,
-            eye_slide: String::new(),
-            copied_layers: Vec::new(),
-            panel_focused: false,
-            rename: None,
-            active_row_drag: None,
-            selected_layers: BTreeSet::new(),
-            selection_anchor: None,
-            panel_rect: None,
-            header_rect: None,
-            base_row_rect: None,
-            layer_row_rects: HashMap::new(),
-            eye_rects: HashMap::new(),
-            gear_rects: HashMap::new(),
-            add_button_rect: None,
-            duplicate_button_rect: None,
-            delete_button_rect: None,
-            settings_button_rect: None,
-            dim_rect: None,
-            rename_edit_rect: None,
-        }
-    }
 }
 
 impl LayersState {
@@ -357,7 +329,7 @@ impl LayerSettingsState {
     }
 }
 
-fn load_layer_settings(
+pub(crate) fn load_layer_settings(
     state: &mut LayerSettingsState,
     slide: &Slide,
     layer: &Layer,
@@ -597,39 +569,17 @@ pub fn show_layers_panel(
     editor.ui.layers.gear_rects.clear();
     editor.ui.layers.rename_edit_rect = None;
 
-    let header_rect = Rect::from_min_size(
-        panel_rect.min,
-        vec2(panel_rect.width(), LAYERS_HEADER_HEIGHT),
-    );
+    // Docked, the panel's tab names it; the fixed bottom area has no tab for it.
+    let header_h = if editor.ui.dock.enabled {
+        coursecraft_render::SPACE_XS
+    } else {
+        LAYERS_HEADER_HEIGHT
+    };
+    let header_rect = Rect::from_min_size(panel_rect.min, vec2(panel_rect.width(), header_h));
     editor.ui.layers.header_rect = Some(header_rect);
-    painter_header(ui, header_rect, &p);
-    if editor.ui.dock.enabled {
-        let btn_size = vec2(
-            coursecraft_render::CONTROL_COMPACT,
-            coursecraft_render::CONTROL_COMPACT,
-        );
-        let btn_rect = Rect::from_center_size(
-            pos2(
-                header_rect.right() - 4.0 - btn_size.x * 0.5,
-                header_rect.center().y,
-            ),
-            btn_size,
-        );
-        if ui
-            .scope_builder(egui::UiBuilder::new().max_rect(btn_rect), |ui| {
-                crate::widgets::icon_button(
-                    ui,
-                    coursecraft_render::Icon::CaretDown,
-                    crate::tl!("Collapse bottom panel"),
-                )
-            })
-            .inner
-            .clicked()
-        {
-            crate::dock::set_edge_collapsed(editor, crate::dock::CollapseEdge::Bottom, true);
-        }
+    if !editor.ui.dock.enabled {
+        painter_header(ui, header_rect, &p);
     }
-
     let footer_height = if layers.is_empty() { 76.0 } else { 38.0 };
     let footer_rect = Rect::from_min_max(
         pos2(
@@ -715,7 +665,10 @@ pub fn show_layers_panel(
 fn painter_header(ui: &Ui, rect: Rect, p: &coursecraft_render::Palette) {
     let painter = ui.painter_at(rect);
     painter.text(
-        pos2(rect.left() + 8.0, rect.center().y),
+        pos2(
+            rect.left() + coursecraft_render::PANEL_MARGIN,
+            rect.center().y,
+        ),
         Align2::LEFT_CENTER,
         crate::tl!("Slide Layers"),
         FontId::new(
@@ -772,8 +725,18 @@ fn show_base_row(
     } else if response.hovered() {
         painter.rect_filled(rect, CornerRadius::ZERO, p.hover);
     }
+    let icon_rect = Rect::from_center_size(
+        pos2(rect.left() + ROW_ICON_CENTRE, rect.center().y),
+        vec2(26.0, 26.0),
+    );
+    paint_icon(
+        ui,
+        icon_rect,
+        coursecraft_render::Icon::Stack,
+        p.text_tertiary,
+    );
     painter.text(
-        pos2(rect.left() + 8.0, rect.center().y),
+        pos2(rect.left() + ROW_NAME_LEFT, rect.center().y),
         Align2::LEFT_CENTER,
         crate::tl!("Base layer"),
         FontId::proportional(coursecraft_render::SIZE_BODY),
@@ -967,15 +930,15 @@ fn show_layer_row(
     }
 
     let eye_rect = Rect::from_center_size(
-        pos2(row_rect.left() + 15.0, row_rect.center().y),
+        pos2(row_rect.left() + ROW_ICON_CENTRE, row_rect.center().y),
         vec2(26.0, 26.0),
     );
     let gear_rect = Rect::from_center_size(
-        pos2(row_rect.right() - 15.0, row_rect.center().y),
+        pos2(row_rect.right() - ROW_ICON_CENTRE, row_rect.center().y),
         vec2(26.0, 26.0),
     );
     let name_rect = Rect::from_min_max(
-        pos2(eye_rect.right() + 4.0, row_rect.top()),
+        pos2(row_rect.left() + ROW_NAME_LEFT, row_rect.top()),
         pos2(gear_rect.left() - 4.0, row_rect.bottom()),
     );
     let name_color = if selected { p.text } else { p.text_secondary };
@@ -1384,20 +1347,23 @@ fn show_footer(
     let p = coursecraft_render::palette(ui.ctx());
     if no_layers {
         ui.add_space(4.0);
-        // Same 8 pt inner margin as the rows above.
-        ui.horizontal(|ui| {
-            ui.add_space(8.0);
-            ui.add(
-                egui::Label::new(
-                    RichText::new(crate::tl!(
-                        "Layers show extra content on top of the slide, like popups and feedback."
-                    ))
-                    .color(p.text_secondary)
-                    .size(coursecraft_render::SIZE_SMALL),
-                )
-                .wrap(),
-            );
-        });
+        egui::Frame::NONE
+            .inner_margin(egui::Margin::symmetric(
+                coursecraft_render::PANEL_MARGIN as i8,
+                0,
+            ))
+            .show(ui, |ui| {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(crate::tl!(
+                            "Layers show extra content on top of the slide, like popups and feedback."
+                        ))
+                        .color(p.text_secondary)
+                        .size(coursecraft_render::SIZE_SMALL),
+                    )
+                    .wrap(),
+                );
+            });
         ui.add_space(4.0);
     }
     let mut footer = ui.new_child(
@@ -1407,6 +1373,8 @@ fn show_footer(
     );
     let narrow = footer.available_width() < 230.0;
     footer.spacing_mut().item_spacing.x = if narrow { 2.0 } else { 4.0 };
+    // The button's own padding brings its text to the panel margin.
+    footer.add_space(coursecraft_render::PANEL_MARGIN - footer.spacing().button_padding.x);
 
     let add_label = if narrow {
         crate::tl!("+ New")
@@ -1502,12 +1470,6 @@ fn show_footer(
     if settings.clicked() && has_selection {
         open_multi_layer_settings(editor, slide_id, &selected_ids);
     }
-
-    footer.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        let dim = ui.checkbox(&mut editor.ui.layers.dim_other_layers, crate::tl!("Dim"));
-        editor.ui.layers.dim_rect = Some(dim.rect);
-        dim.on_hover_text(crate::tl!("Dim everything except the focused layer"));
-    });
 }
 
 fn drop_slot(display: &[(String, String)], row_rects: &HashMap<String, Rect>, y: f32) -> usize {
@@ -1604,7 +1566,7 @@ fn handle_row_drag(
     }
 }
 
-fn seek_label(mode: SeekMode) -> &'static str {
+pub(crate) fn seek_label(mode: SeekMode) -> &'static str {
     match mode {
         SeekMode::Auto => "Automatic",
         SeekMode::Yes => "Yes",
@@ -1612,7 +1574,7 @@ fn seek_label(mode: SeekMode) -> &'static str {
     }
 }
 
-fn revisit_label(mode: RevisitMode) -> &'static str {
+pub(crate) fn revisit_label(mode: RevisitMode) -> &'static str {
     match mode {
         RevisitMode::Auto => "Automatic",
         RevisitMode::Reset => "Start over",
@@ -1636,7 +1598,7 @@ fn revisit_value(mode: RevisitMode) -> &'static str {
     }
 }
 
-fn presentation_label(mode: LayerPresentation) -> &'static str {
+pub(crate) fn presentation_label(mode: LayerPresentation) -> &'static str {
     match mode {
         LayerPresentation::Standard => crate::tl!("Standard layer"),
         LayerPresentation::Dialog => crate::tl!("Dialog"),
@@ -1655,7 +1617,7 @@ fn truncate_dialog_label(text: &str) -> String {
 }
 
 /// Text objects on `layer` that can name or describe a dialog.
-fn dialog_text_objects(layer: &Layer) -> Vec<(String, String)> {
+pub(crate) fn dialog_text_objects(layer: &Layer) -> Vec<(String, String)> {
     layer
         .objects
         .iter()
@@ -1692,7 +1654,7 @@ fn dialog_choice_label(selected: &Option<String>, text_objects: &[(String, Strin
     }
 }
 
-fn dialog_object_picker(
+pub(crate) fn dialog_object_picker(
     ui: &mut Ui,
     id_salt: &str,
     width: f32,
@@ -1795,10 +1757,10 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
     let mut commit = false;
 
     Dialog::new(title)
-        .width(360.0)
+        .width(crate::dialog::DIALOG_LARGE)
         .open(&mut open)
         .show_with_footer(ctx, |dialog| {
-            dialog.body(|ui| {
+            dialog.body(|ui| crate::dialog::two_columns(ui, |ui, right| {
             let form = crate::dialog::Form::new(
                 ui,
                 &[
@@ -1928,13 +1890,8 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
             .response
             .on_disabled_hover_text(dialog_disabled_tip);
 
-            ui.add_space(6.0);
-            ui.separator();
-            ui.label(
-                RichText::new(crate::tl!("While this layer shows"))
-                    .strong()
-                    .color(coursecraft_render::palette(ui.ctx()).text_secondary),
-            );
+            let ui = right;
+            crate::dialog::section(ui, crate::tl!("While this layer shows"));
             let hide = if is_multi {
                 multi_checkbox(
                     ui,
@@ -2011,13 +1968,7 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                 state.prevent_clicks_rect = Some(prevent.rect);
             }
 
-            ui.add_space(6.0);
-            ui.separator();
-            ui.label(
-                RichText::new(crate::tl!("When its timeline ends"))
-                    .strong()
-                    .color(coursecraft_render::palette(ui.ctx()).text_secondary),
-            );
+            crate::dialog::section(ui, crate::tl!("When its timeline ends"));
             let ends = if is_multi {
                 multi_checkbox(
                     ui,
@@ -2031,13 +1982,7 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
             };
             state.hide_when_ends_rect = Some(ends.rect);
 
-            ui.add_space(6.0);
-            ui.separator();
-            ui.label(
-                RichText::new(crate::tl!("Learner seeking"))
-                    .strong()
-                    .color(coursecraft_render::palette(ui.ctx()).text_secondary),
-            );
+            crate::dialog::section(ui, crate::tl!("Learner seeking"));
             form.row(ui, crate::tl!("Allow seeking"), |ui, width| {
                 let selected_text = if is_multi && state.mixed_allow_seek {
                     crate::tl!("Mixed")
@@ -2077,13 +2022,7 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                 );
             });
 
-            ui.add_space(6.0);
-            ui.separator();
-            ui.label(
-                RichText::new(crate::tl!("When shown again"))
-                    .strong()
-                    .color(coursecraft_render::palette(ui.ctx()).text_secondary),
-            );
+            crate::dialog::section(ui, crate::tl!("When shown again"));
             form.row(ui, crate::tl!("When revisiting"), |ui, width| {
                 let selected_text = if is_multi && state.mixed_revisit {
                     crate::tl!("Mixed")
@@ -2124,34 +2063,28 @@ pub fn show_layer_settings_window(editor: &mut crate::Editor, ctx: &egui::Contex
                 state.revisit_rect = Some(combo.response.rect);
             });
 
-            });
-            dialog.footer(|ui| {
-            ui.add_space(coursecraft_render::SPACE_SM);
-            ui.horizontal(|ui| {
-                let cancel = ui.button(crate::tl!("Cancel"));
-                state.cancel_rect = Some(cancel.rect);
-                if cancel.clicked() {
-                    close = true;
-                }
-                let ok_enabled = if is_multi {
-                    state.multi_duration_text.trim().is_empty()
-                        || parse_duration_seconds_ms(&state.multi_duration_text).is_some()
-                } else {
-                    !state.name.trim().is_empty()
-                };
-                let disabled_tip = if is_multi {
-                    crate::tl!("Enter a duration from 0.1 to 86400 seconds")
-                } else {
-                    "Enter a layer name"
-                };
-                let ok =
-                    crate::primary_button_enabled(ui, "OK", ok_enabled, disabled_tip);
-                state.ok_rect = Some(ok.rect);
-                if ok.clicked() {
-                    commit = true;
-                }
-            });
-            });
+            }));
+            let ok_enabled = if is_multi {
+                state.multi_duration_text.trim().is_empty()
+                    || parse_duration_seconds_ms(&state.multi_duration_text).is_some()
+            } else {
+                !state.name.trim().is_empty()
+            };
+            let disabled_tip = if is_multi {
+                crate::tl!("Enter a duration from 0.1 to 86400 seconds")
+            } else {
+                "Enter a layer name"
+            };
+            let actions = crate::dialog::Actions::new()
+                .cancel(crate::tl!("Cancel"))
+                .primary_enabled(crate::tl!("Apply"), ok_enabled, disabled_tip);
+            match dialog.actions(actions) {
+                Some(crate::dialog::Action::Primary) => commit = true,
+                Some(_) => close = true,
+                None => {}
+            }
+            state.ok_rect = dialog.action_rect(crate::dialog::Action::Primary);
+            state.cancel_rect = dialog.action_rect(crate::dialog::Action::Cancel);
         });
 
     if !open {
@@ -2257,9 +2190,19 @@ fn commit_single_layer_settings(
     target: &LayerSettingsTarget,
     state: &LayerSettingsState,
 ) {
+    if let Some(params) = single_layer_changes(target, state) {
+        editor.run("layer.update", params);
+    }
+}
+
+/// The `layer.update` for the fields of `state` that differ from the layer, if any.
+pub(crate) fn single_layer_changes(
+    target: &LayerSettingsTarget,
+    state: &LayerSettingsState,
+) -> Option<Json> {
     let name = state.name.trim().to_owned();
     let mut changes = Map::new();
-    if name != state.original_name {
+    if name != state.original_name && !name.is_empty() {
         changes.insert("name".to_owned(), Json::String(name));
     }
     if state.duration_ms != state.original_duration_ms {
@@ -2335,11 +2278,12 @@ fn commit_single_layer_settings(
                 .map_or(Json::Null, Json::String),
         );
     }
-    if !changes.is_empty() {
-        changes.insert("slide".to_owned(), Json::String(target.slide.clone()));
-        changes.insert("layer".to_owned(), Json::String(target.layer.clone()));
-        editor.run("layer.update", Json::Object(changes));
+    if changes.is_empty() {
+        return None;
     }
+    changes.insert("slide".to_owned(), Json::String(target.slide.clone()));
+    changes.insert("layer".to_owned(), Json::String(target.layer.clone()));
+    Some(Json::Object(changes))
 }
 
 /// Handle focused Copy/Paste keys while the Slide Layers panel owns focus.

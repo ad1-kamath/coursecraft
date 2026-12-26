@@ -41,7 +41,7 @@ pub struct Location {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StringItem {
     pub location: Location,
-    /// Human label such as `Slide 3 ▸ Title`.
+    /// Human label such as `Slide 3 › Title`.
     pub label: String,
     /// The text as the author sees it: the joined runs when there are runs.
     pub text: String,
@@ -436,7 +436,7 @@ fn walk_course<S: StringSink>(course: &Course, out: &mut S) {
             layer: None,
             field: "course/title".to_owned(),
         },
-        || "Course ▸ Title".to_owned(),
+        || "Course › Title".to_owned(),
         &course.title,
     );
     let mut number = 0usize;
@@ -448,7 +448,7 @@ fn walk_course<S: StringSink>(course: &Course, out: &mut S) {
                 layer: None,
                 field: format!("scene/{}/title", scene.id),
             },
-            || format!("Scene {} ▸ Title", scene_index.saturating_add(1)),
+            || format!("Scene {} › Title", scene_index.saturating_add(1)),
             &scene.title,
         );
         for slide in &scene.slides {
@@ -501,7 +501,7 @@ fn walk_course<S: StringSink>(course: &Course, out: &mut S) {
                 layer: None,
                 field: format!("glossary/{}/term", entry.id),
             },
-            || format!("Glossary ▸ {} ▸ Term", entry.term),
+            || format!("Glossary › {} › Term", entry.term),
             &entry.term,
         );
         out.emit(
@@ -511,7 +511,7 @@ fn walk_course<S: StringSink>(course: &Course, out: &mut S) {
                 layer: None,
                 field: format!("glossary/{}/definition", entry.id),
             },
-            || format!("Glossary ▸ {} ▸ Definition", entry.term),
+            || format!("Glossary › {} › Definition", entry.term),
             &entry.definition,
         );
     }
@@ -523,7 +523,7 @@ fn walk_course<S: StringSink>(course: &Course, out: &mut S) {
                 layer: None,
                 field: format!("resource/{}/title", resource.id),
             },
-            || format!("Resource ▸ {} ▸ Title", resource.title),
+            || format!("Resource › {} › Title", resource.title),
             &resource.title,
         );
     }
@@ -547,12 +547,12 @@ fn walk_slide<S: StringSink>(out: &mut S, slide: &Slide, place: &str) {
     let sid = slide.id.as_str();
     out.emit(
         slide_location(sid, None, None, "title".to_owned()),
-        || format!("{place} ▸ Title"),
+        || format!("{place} › Title"),
         &slide.title,
     );
     out.emit(
         slide_location(sid, None, None, "notes".to_owned()),
-        || format!("{place} ▸ Notes"),
+        || format!("{place} › Notes"),
         &slide.notes,
     );
     for object in &slide.objects {
@@ -565,7 +565,7 @@ fn walk_slide<S: StringSink>(out: &mut S, slide: &Slide, place: &str) {
             } else {
                 layer.name.as_str()
             };
-            format!("{place} ▸ Layer \"{name}\"")
+            format!("{place} › Layer \"{name}\"")
         } else {
             String::new()
         };
@@ -591,7 +591,7 @@ fn walk_object<S: StringSink>(
         } else {
             object.name.as_str()
         };
-        format!("{place} ▸ {name}")
+        format!("{place} › {name}")
     } else {
         String::new()
     };
@@ -602,7 +602,7 @@ fn walk_object<S: StringSink>(
         } => {
             out.styled(
                 at("text".to_owned()),
-                || format!("{object_place} ▸ Text"),
+                || format!("{object_place} › Text"),
                 text,
                 runs,
                 Some(style),
@@ -611,14 +611,14 @@ fn walk_object<S: StringSink>(
         ObjectKind::Button { label, style, .. } => match style {
             Some(style) => out.styled(
                 at("label".to_owned()),
-                || format!("{object_place} ▸ Button label"),
+                || format!("{object_place} › Button label"),
                 label,
                 &[],
                 Some(style),
             ),
             None => out.emit_themed(
                 at("label".to_owned()),
-                || format!("{object_place} ▸ Button label"),
+                || format!("{object_place} › Button label"),
                 label,
                 None,
                 false,
@@ -626,12 +626,12 @@ fn walk_object<S: StringSink>(
         },
         ObjectKind::Hotspot { label, .. } => out.emit(
             at("label".to_owned()),
-            || format!("{object_place} ▸ Hotspot label"),
+            || format!("{object_place} › Hotspot label"),
             label,
         ),
         ObjectKind::Image { alt, .. } => out.emit(
             at("alt".to_owned()),
-            || format!("{object_place} ▸ Alt text"),
+            || format!("{object_place} › Alt text"),
             alt,
         ),
         ObjectKind::Shape {
@@ -639,7 +639,7 @@ fn walk_object<S: StringSink>(
         } => {
             out.styled(
                 at("text".to_owned()),
-                || format!("{object_place} ▸ Shape text"),
+                || format!("{object_place} › Shape text"),
                 &text.text,
                 &text.runs,
                 Some(&text.style),
@@ -652,7 +652,7 @@ fn walk_object<S: StringSink>(
                         at(format!("table/{row_index}/{column}/text")),
                         || {
                             format!(
-                                "{object_place} ▸ Table cell {},{}",
+                                "{object_place} › Table cell {},{}",
                                 row_index.saturating_add(1),
                                 column.saturating_add(1)
                             )
@@ -666,14 +666,14 @@ fn walk_object<S: StringSink>(
         }
         ObjectKind::TextEntry { placeholder, .. } => out.emit_themed(
             at("placeholder".to_owned()),
-            || format!("{object_place} ▸ Placeholder"),
+            || format!("{object_place} › Placeholder"),
             placeholder,
             None,
             false,
         ),
         ObjectKind::Checkbox { label, .. } => out.emit_themed(
             at("label".to_owned()),
-            || format!("{object_place} ▸ Checkbox label"),
+            || format!("{object_place} › Checkbox label"),
             label,
             None,
             false,
@@ -682,7 +682,7 @@ fn walk_object<S: StringSink>(
             for (index, option) in options.iter().enumerate() {
                 out.emit_themed(
                     at(format!("options/{index}/label")),
-                    || format!("{object_place} ▸ Radio option {}", index.saturating_add(1)),
+                    || format!("{object_place} › Radio option {}", index.saturating_add(1)),
                     &option.label,
                     None,
                     false,
@@ -694,12 +694,12 @@ fn walk_object<S: StringSink>(
         } => {
             out.emit(
                 at("title".to_owned()),
-                || format!("{object_place} ▸ Marker title"),
+                || format!("{object_place} › Marker title"),
                 title,
             );
             out.emit_runs(
                 at("body".to_owned()),
-                || format!("{object_place} ▸ Marker body"),
+                || format!("{object_place} › Marker body"),
                 body,
                 runs,
             );
@@ -739,7 +739,7 @@ fn walk_object<S: StringSink>(
     if let Some(description) = &object.description {
         out.emit(
             at("description".to_owned()),
-            || format!("{object_place} ▸ Description"),
+            || format!("{object_place} › Description"),
             description,
         );
     }
@@ -762,7 +762,7 @@ fn walk_object<S: StringSink>(
             if is_unstyled_button && effective_style.is_none() && runs.is_empty() {
                 out.emit_themed(
                     at(format!("state/{}/text", state.name)),
-                    || format!("{object_place} ▸ State \"{}\" text", state.name),
+                    || format!("{object_place} › State \"{}\" text", state.name),
                     text,
                     None,
                     false,
@@ -770,7 +770,7 @@ fn walk_object<S: StringSink>(
             } else {
                 out.styled(
                     at(format!("state/{}/text", state.name)),
-                    || format!("{object_place} ▸ State \"{}\" text", state.name),
+                    || format!("{object_place} › State \"{}\" text", state.name),
                     text,
                     runs,
                     effective_style,
@@ -844,7 +844,7 @@ fn walk_object<S: StringSink>(
                     at(format!("state/{}/extra/{}/text", state.name, extra.id)),
                     || {
                         format!(
-                            "{object_place} ▸ State \"{}\" ▸ {extra_name} text",
+                            "{object_place} › State \"{}\" › {extra_name} text",
                             state.name
                         )
                     },
@@ -858,7 +858,7 @@ fn walk_object<S: StringSink>(
                     at(format!("state/{}/extra/{}/text", state.name, extra.id)),
                     || {
                         format!(
-                            "{object_place} ▸ State \"{}\" ▸ {extra_name} text",
+                            "{object_place} › State \"{}\" › {extra_name} text",
                             state.name
                         )
                     },
@@ -881,7 +881,7 @@ fn walk_object<S: StringSink>(
                     at(format!("state/{}/extra/{}/alt", state.name, extra.id)),
                     || {
                         format!(
-                            "{object_place} ▸ State \"{}\" ▸ {extra_name} alt text",
+                            "{object_place} › State \"{}\" › {extra_name} alt text",
                             state.name
                         )
                     },
@@ -897,7 +897,7 @@ fn walk_question<S: StringSink>(out: &mut S, slide: &str, place: &str, question:
     let at = |field: String| slide_location(slide, None, None, field);
     out.emit_themed(
         at("question/prompt".to_owned()),
-        || format!("{place} ▸ Question prompt"),
+        || format!("{place} › Question prompt"),
         &question.prompt,
         question.prompt_style.as_ref(),
         true,
@@ -905,7 +905,7 @@ fn walk_question<S: StringSink>(out: &mut S, slide: &str, place: &str, question:
     for (index, choice) in question.choices.iter().enumerate() {
         out.emit_themed(
             at(format!("question/choice/{}", choice.id)),
-            || format!("{place} ▸ Choice {}", index.saturating_add(1)),
+            || format!("{place} › Choice {}", index.saturating_add(1)),
             &choice.text,
             question.answer_style.as_ref(),
             false,
@@ -917,7 +917,7 @@ fn walk_question<S: StringSink>(out: &mut S, slide: &str, place: &str, question:
                 at(format!("question/choice/{}/picture/alt", choice.id)),
                 || {
                     format!(
-                        "{place} ▸ Choice {} picture alt text",
+                        "{place} › Choice {} picture alt text",
                         index.saturating_add(1)
                     )
                 },
@@ -928,7 +928,7 @@ fn walk_question<S: StringSink>(out: &mut S, slide: &str, place: &str, question:
     for (index, answer) in question.accepted.iter().enumerate() {
         out.emit_themed(
             at(format!("question/accepted/{index}")),
-            || format!("{place} ▸ Accepted answer {}", index.saturating_add(1)),
+            || format!("{place} › Accepted answer {}", index.saturating_add(1)),
             answer,
             question.answer_style.as_ref(),
             false,
@@ -937,14 +937,14 @@ fn walk_question<S: StringSink>(out: &mut S, slide: &str, place: &str, question:
     for pair in &question.pairs {
         out.emit_themed(
             at(format!("question/pair/{}/left", pair.id)),
-            || format!("{place} ▸ Pair {} left", pair.id),
+            || format!("{place} › Pair {} left", pair.id),
             &pair.left,
             question.answer_style.as_ref(),
             false,
         );
         out.emit_themed(
             at(format!("question/pair/{}/right", pair.id)),
-            || format!("{place} ▸ Pair {} right", pair.id),
+            || format!("{place} › Pair {} right", pair.id),
             &pair.right,
             question.answer_style.as_ref(),
             false,
@@ -954,7 +954,7 @@ fn walk_question<S: StringSink>(out: &mut S, slide: &str, place: &str, question:
         if !region.label.is_empty() {
             out.emit_themed(
                 at(format!("question/region/{}", region.id)),
-                || format!("{place} ▸ Hotspot region {}", index.saturating_add(1)),
+                || format!("{place} › Hotspot region {}", index.saturating_add(1)),
                 &region.label,
                 question.answer_style.as_ref(),
                 false,

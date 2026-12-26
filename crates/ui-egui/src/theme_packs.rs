@@ -28,7 +28,7 @@ use coursecraft_render::{
 use egui::{Color32, CornerRadius, Id, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::{Value as Json, json};
 
-use crate::dialog::Dialog;
+use crate::dialog::{Action as DialogAction, Actions, Dialog};
 use crate::i18n::{ltr, translate_with, trn_count};
 use crate::shortcuts::EscapeWindow;
 use crate::{Editor, EditorRequest, MediaStore, MemoryMediaSource};
@@ -1291,6 +1291,7 @@ fn choices(ui: &mut Ui, dialog: &mut PackDialog) {
                 }
                 // A long name wraps instead of widening the dialog.
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                coursecraft_render::outline_toggles(ui.visuals_mut());
                 if ui.radio(dialog.variant == value, name).clicked() {
                     dialog.variant = value;
                 }
@@ -1334,7 +1335,7 @@ fn show_pack_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
     let mut add = None;
     Dialog::new(tl!("Theme pack"))
         .id(Id::unique("theme_pack_dialog"))
-        .width(780.0)
+        .width(crate::dialog::DIALOG_LARGE)
         .close_on_escape(top == Some(EscapeWindow::Pack))
         .open(&mut open)
         .show_with_footer(ctx, |d| {
@@ -1374,50 +1375,44 @@ fn show_pack_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
                     });
                 });
             });
-            d.footer(|ui| {
-                ui.horizontal(|ui| {
-                    if library && dialog.from_file {
-                        match &installed {
-                            Some((_, true)) => {
-                                ui.add_enabled(false, egui::Button::new(tl!("In my theme packs")))
-                                    .on_disabled_hover_text(tl!(
-                                        "This pack is already in your theme packs"
-                                    ));
-                            }
-                            Some((key, false)) => {
-                                if ui.button(tl!("Replace my copy")).clicked() {
-                                    add = Some(Some(key.clone()));
-                                }
-                            }
-                            None => {
-                                if ui.button(tl!("Add to my theme packs")).clicked() {
-                                    add = Some(None);
-                                }
-                            }
+            let label = if new_course {
+                tl!("New course with this pack")
+            } else {
+                tl!("Apply")
+            };
+            let actions = Actions::new().cancel(tl!("Cancel")).primary_enabled(
+                label,
+                can_apply,
+                why_not.unwrap_or(""),
+            );
+            let ((), action) = d.actions_with(actions, |ui| {
+                if !library || !dialog.from_file {
+                    return;
+                }
+                match &installed {
+                    Some((_, true)) => {
+                        ui.add_enabled(false, egui::Button::new(tl!("In my theme packs")))
+                            .on_disabled_hover_text(tl!(
+                                "This pack is already in your theme packs"
+                            ));
+                    }
+                    Some((key, false)) => {
+                        if ui.button(tl!("Replace my copy")).clicked() {
+                            add = Some(Some(key.clone()));
                         }
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let label = if new_course {
-                            tl!("New course with this pack")
-                        } else {
-                            tl!("Apply")
-                        };
-                        if crate::primary_button_enabled(
-                            ui,
-                            label,
-                            can_apply,
-                            why_not.unwrap_or(""),
-                        )
-                        .clicked()
-                        {
-                            apply = true;
+                    None => {
+                        if ui.button(tl!("Add to my theme packs")).clicked() {
+                            add = Some(None);
                         }
-                        if ui.button(tl!("Cancel")).clicked() {
-                            cancel = true;
-                        }
-                    });
-                });
+                    }
+                }
             });
+            match action {
+                Some(DialogAction::Primary) => apply = true,
+                Some(_) => cancel = true,
+                None => {}
+            }
         });
     if let Some(replace) = add {
         match write_theme_pack(&dialog.loaded.pack) {
@@ -1451,7 +1446,7 @@ fn show_error(editor: &mut Editor, ctx: &egui::Context) {
     let mut close = false;
     Dialog::new(tl!("Theme pack problem"))
         .id(Id::unique("theme_pack_error"))
-        .width(420.0)
+        .width(crate::dialog::DIALOG_SMALL)
         .close_on_escape(top == Some(EscapeWindow::PackError))
         .open(&mut open)
         .show_with_footer(ctx, |d| {
@@ -1463,13 +1458,7 @@ fn show_error(editor: &mut Editor, ctx: &egui::Context) {
                 );
                 secondary(ui, &p, reason.clone());
             });
-            d.footer(|ui| {
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        close = crate::primary_button(ui, tl!("Close")).clicked();
-                    });
-                });
-            });
+            close = d.actions(Actions::close()).is_some();
         });
     if close || !open {
         editor.ui.theme_packs.error = None;
@@ -1812,7 +1801,7 @@ fn show_save_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
     let mut target = None;
     Dialog::new(tl!("Save theme as pack"))
         .id(Id::unique("theme_pack_save"))
-        .width(720.0)
+        .width(crate::dialog::DIALOG_LARGE)
         .close_on_escape(top == Some(EscapeWindow::PackSave))
         .open(&mut open)
         .show_with_footer(ctx, |d| {
@@ -1858,8 +1847,11 @@ fn show_save_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
                                     &[("name", &ltr(&entry.name))],
                                 ),
                             );
-                            ui.radio_value(&mut save.replace, false, tl!("Keep both"));
-                            ui.radio_value(&mut save.replace, true, tl!("Replace it"));
+                            ui.scope(|ui| {
+                                coursecraft_render::outline_toggles(ui.visuals_mut());
+                                ui.radio_value(&mut save.replace, false, tl!("Keep both"));
+                                ui.radio_value(&mut save.replace, true, tl!("Replace it"));
+                            });
                         }
                         if !found.left_out.is_empty() {
                             heading(ui, &p, tl!("Left out of the pack"));
@@ -1885,52 +1877,38 @@ fn show_save_dialog(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec
                     });
                 });
             });
-            d.footer(|ui| {
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let primary = if library {
-                            tl!("Save to my theme packs")
-                        } else {
-                            tl!("Download file")
-                        };
-                        let response =
-                            crate::primary_button_enabled(
-                            ui,
-                            primary,
-                            blocker.is_none(),
-                            blocker.map_or("", |reason| tl!(reason)),
-                        );
-                        if response.clicked() {
-                            target = Some(if library {
-                                PackTarget::Library {
-                                    replace: existing
-                                        .as_ref()
-                                        .filter(|_| save.replace)
-                                        .map(|e| e.key.clone()),
-                                }
-                            } else {
-                                PackTarget::File
-                            });
-                        }
-                        if library
-                            && ui
-                                .add_enabled(
-                                    blocker.is_none(),
-                                    egui::Button::new(tl!("Export file…")),
-                                )
-                                .on_disabled_hover_text(blocker.map_or("", |reason| tl!(reason)))
-                                .clicked()
-                        {
-                            target = Some(PackTarget::File);
-                        }
-                        cancel = ui.button(tl!("Cancel")).clicked();
-                        if let Some(reason) = blocker {
-                            let p = palette(ui.ctx());
-                            ui.label(RichText::new(tl!(reason)).color(p.text_secondary));
-                        }
-                    });
-                });
+            let reason = blocker.map_or("", |reason| tl!(reason));
+            let mut actions = Actions::new().cancel(tl!("Cancel"));
+            if library {
+                actions = actions.other_enabled(tl!("Export file…"), blocker.is_none(), reason);
+            }
+            let primary = if library {
+                tl!("Save to my theme packs")
+            } else {
+                tl!("Download file")
+            };
+            let actions = actions.primary_enabled(primary, blocker.is_none(), reason);
+            let ((), action) = d.actions_with(actions, |ui| {
+                if !reason.is_empty() {
+                    let p = palette(ui.ctx());
+                    ui.label(RichText::new(reason).color(p.text_secondary));
+                }
             });
+            match action {
+                Some(DialogAction::Primary) if library => {
+                    target = Some(PackTarget::Library {
+                        replace: existing
+                            .as_ref()
+                            .filter(|_| save.replace)
+                            .map(|e| e.key.clone()),
+                    });
+                }
+                Some(DialogAction::Primary | DialogAction::Other(_)) => {
+                    target = Some(PackTarget::File);
+                }
+                Some(DialogAction::Cancel) => cancel = true,
+                None => {}
+            }
         });
     if cancel || !open {
         return;
@@ -1972,17 +1950,14 @@ fn show_manager(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec<Edi
     let mut export = None;
     Dialog::new(tl!("Manage theme packs"))
         .id(Id::unique("theme_pack_manager"))
-        .width(640.0)
+        .width(crate::dialog::DIALOG_MEDIUM)
         // Escape belongs to what is on top.
         .close_on_escape(on_top && state.rename.is_none())
         .open(&mut open)
         .show_with_footer(ctx, |d| {
             d.body(|ui| {
                 let p = palette(ui.ctx());
-                for entry in builtin.iter() {
-                    manager_row(ui, state, entry, requests, &mut export, on_top);
-                    ui.separator();
-                }
+                // The author's own packs first: they are the ones to rename and delete.
                 if library.is_empty() {
                     secondary(
                         ui,
@@ -1990,21 +1965,22 @@ fn show_manager(editor: &mut Editor, ctx: &egui::Context, requests: &mut Vec<Edi
                         tl!("You have no theme packs yet. Open a pack file, or save the course's theme as a pack."),
                     );
                 }
-                for (i, entry) in library.iter().enumerate() {
+                for entry in library.iter() {
+                    manager_row(ui, state, entry, requests, &mut export, on_top);
+                    ui.separator();
+                }
+                for (i, entry) in builtin.iter().enumerate() {
                     if i > 0 {
                         ui.separator();
                     }
                     manager_row(ui, state, entry, requests, &mut export, on_top);
                 }
             });
-            d.footer(|ui| {
-                ui.horizontal(|ui| {
-                    import = ui.button(tl!("Open theme pack…")).clicked();
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        close = crate::primary_button(ui, tl!("Close")).clicked();
-                    });
-                });
+            let (picked, closed) = d.actions_with(Actions::close(), |ui| {
+                ui.button(tl!("Open theme pack…")).clicked()
             });
+            import = picked;
+            close = closed.is_some();
         });
     if import {
         requests.push(EditorRequest::PickThemePack);
@@ -2226,7 +2202,7 @@ fn show_delete_confirm(
     let mut done = None;
     Dialog::new(tl!("Delete theme pack"))
         .id(Id::unique("theme_pack_delete"))
-        .width(380.0)
+        .width(crate::dialog::DIALOG_SMALL)
         .close_on_escape(top == Some(EscapeWindow::PackDelete))
         .open(&mut open)
         .show_with_footer(ctx, |d| {
@@ -2239,18 +2215,13 @@ fn show_delete_confirm(
                     ),
                 );
             });
-            d.footer(|ui| {
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(tl!("Delete")).clicked() {
-                            done = Some(true);
-                        }
-                        if ui.button(tl!("Cancel")).clicked() {
-                            done = Some(false);
-                        }
-                    });
-                });
-            });
+            done = d
+                .actions(
+                    Actions::new()
+                        .cancel(tl!("Cancel"))
+                        .danger(tl!("Delete theme pack")),
+                )
+                .map(|action| action == DialogAction::Primary);
         });
     if done == Some(true) {
         requests.push(EditorRequest::DeleteThemePack { key });

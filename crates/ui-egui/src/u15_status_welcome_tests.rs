@@ -127,9 +127,7 @@ fn t12_1_status_bar_validation_chip_hit_target_and_long_title_truncation() {
     let _ = h.layout_report(2);
 
     // Validation pill hit target >= 24 pt and stays inside screen.
-    let chip_pos = h
-        .find_text_containing("error")
-        .expect("validation summary chip");
+    let chip_pos = h.find_text("No problems").expect("validation summary chip");
     // Measure painted pill background rect in status bar.
     let layers = capture_frame_layers(&mut h);
     let mut chip_rect = None;
@@ -523,8 +521,8 @@ fn t12_8_pptx_import_report_single_scroll_and_pinned_dismiss_footer() {
     );
 
     let dismiss_pos = h
-        .find_text("Dismiss")
-        .expect("Dismiss button must be visible without scrolling");
+        .find_text("Close")
+        .expect("Close button must be visible without scrolling");
     assert!(
         h.screen_rect.contains(dismiss_pos),
         "Dismiss button {dismiss_pos:?} must be on screen"
@@ -634,18 +632,15 @@ fn m90_t6_status_bar_shows_slide_count_size_theme_and_zoom_controls() {
         .find_text_in("CourseCraft", status_rect)
         .expect("status bar should show active theme name");
 
-    // Clicking the theme pill opens Properties › Course › Theme.
+    // Clicking the theme pill opens the Theme colours window.
     h.click_at(theme_pos);
     h.idle_frame();
     assert!(
-        h.editor.ui.properties_tab == crate::PropertiesTab::Course
-            && h.editor
-                .ui
-                .panels
-                .sections
-                .is_more_open(crate::panels::Section::CourseTheme),
-        "clicking theme pill should open Properties › Course › Theme"
+        h.editor.ui.show_theme_window,
+        "clicking the theme pill should open Theme colours"
     );
+
+    h.editor.ui.show_theme_window = false;
 
     // Non-preset theme colors fall back to "Custom".
     h.editor.session.course.theme.accent = coursecraft_course::Color("#123456".to_owned());
@@ -877,7 +872,10 @@ fn m90_t6_course_map_shows_slide_properties_in_right_panel() {
     );
 
     let slide2_pos = h
-        .find_text_in("Slide Two", h.central_panel_rect())
+        .find_text_in(
+            "Slide Two",
+            egui::Rect::from_min_max(egui::Pos2::ZERO, h.central_panel_rect().max),
+        )
         .expect("Slide Two card in Course Map");
     h.click_at(slide2_pos);
     h.idle_frame();
@@ -895,9 +893,8 @@ fn m90_t6_course_map_shows_slide_properties_in_right_panel() {
         "Slide Properties should show When revisiting"
     );
     assert!(
-        h.find_text_in("Hide slide from navigation", right)
-            .is_some(),
-        "Slide Properties should show Hide slide from navigation"
+        h.find_text_in("Hide from navigation", right).is_some(),
+        "Slide Properties should show Hide from navigation"
     );
 
     // Clearing slide selection in Course Map shows the empty-selection hint.

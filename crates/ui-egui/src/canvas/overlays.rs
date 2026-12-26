@@ -117,16 +117,38 @@ fn draw_spacing_guides(
 }
 
 pub(super) fn show_layer_bar(editor: &mut Editor, ui: &mut Ui) {
-    // A master has no layers, so there is nothing to switch between or add.
+    let has_layers = editor
+        .session
+        .course
+        .slide(&editor.selection.slide)
+        .is_some_and(|slide| !slide.layers.is_empty());
     if editor.ui.master_view {
         return;
     }
+    // Without layers there is nothing to switch between: the first one is added from the
+    // Slide Layers panel or the Insert tab. The room stays, so the slide keeps its size and
+    // place from slide to slide and when it gets its first layer. A low window has no room to
+    // spare: the slide takes it there.
+    let compact = editor.ui.dock.enabled && editor.ui.dock.compact;
+    if !has_layers {
+        if compact {
+            return;
+        }
+        let fill = coursecraft_render::palette(ui.ctx()).canvas;
+        let (rect, _) = ui.allocate_exact_size(
+            vec2(ui.available_width(), super::LAYER_BAR_MIN_H),
+            egui::Sense::hover(),
+        );
+        ui.painter().rect_filled(rect, 0.0, fill);
+        return;
+    }
     let p = coursecraft_render::palette(ui.ctx());
+    let pad_y = if compact { 1 } else { 4 };
     let frame_resp = egui::Frame::NONE
         .fill(p.canvas)
         .inner_margin(egui::Margin::symmetric(
             coursecraft_render::PANEL_MARGIN as i8,
-            4,
+            pad_y,
         ))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
@@ -555,6 +577,58 @@ pub(super) fn draw_placement_preview(
         drag.frame.width(),
         drag.frame.height(),
     );
+}
+
+/// While a tool is armed and nothing is being drawn yet, say beside the pointer what a click
+/// and a drag do, as the status bar does.
+pub(super) fn draw_placement_hint(editor: &Editor, painter: &Painter, ui: &Ui) {
+    let Some(tool) = editor.ui.placement_tool.as_ref() else {
+        return;
+    };
+    if editor.ui.placement_drag.is_some() || editor.ui.draw.is_some() {
+        return;
+    }
+    let clip = painter.clip_rect().shrink(4.0);
+    let Some(pointer) = ui
+        .input(|i| i.pointer.hover_pos())
+        .filter(|at| clip.contains(*at))
+    else {
+        return;
+    };
+    // Nothing of the canvas shows over an open menu or window.
+    if ui
+        .ctx()
+        .layer_id_at(pointer)
+        .is_some_and(|layer| layer.order > ui.layer_id().order)
+    {
+        return;
+    }
+    let p = coursecraft_render::palette(ui.ctx());
+    let galley = painter.layout(
+        crate::status::placement_hint(tool),
+        egui::FontId::proportional(coursecraft_render::SIZE_SMALL),
+        p.text,
+        260.0,
+    );
+    let size = galley.size() + vec2(12.0, 8.0);
+    // Below and right of the pointer; on the other side near the canvas edges.
+    let mut min = pointer + vec2(16.0, 18.0);
+    if min.x + size.x > clip.max.x {
+        min.x = pointer.x - 12.0 - size.x;
+    }
+    if min.y + size.y > clip.max.y {
+        min.y = pointer.y - 12.0 - size.y;
+    }
+    let bg = Rect::from_min_size(min.max(clip.min), size);
+    let radius = CornerRadius::same(coursecraft_render::RADIUS_SM as u8);
+    painter.rect(
+        bg,
+        radius,
+        p.raised,
+        Stroke::new(1.0, p.border),
+        StrokeKind::Inside,
+    );
+    painter.galley(bg.min + vec2(6.0, 4.0), galley, p.text);
 }
 
 pub(super) fn draw_draw_preview(editor: &Editor, painter: &Painter, t: &SlideTransform, ui: &Ui) {
@@ -1391,15 +1465,11 @@ pub(super) fn show_edit_state_banner(editor: &mut Editor, ui: &mut Ui) {
         .session
         .course
         .slide(&session.slide_id)
-        .and_then(|s| s.object(&session.object_id))
+        .and_then(|slide| Some((slide, slide.object(&session.object_id)?.0)))
         .map_or_else(
             || (session.object_id.clone(), false),
-            |(obj, _)| {
-                let label = if obj.name.trim().is_empty() {
-                    obj.id.clone()
-                } else {
-                    obj.name.clone()
-                };
+            |(slide, obj)| {
+                let label = crate::triggers::object_name(slide, &obj.id);
                 let has = session.is_custom()
                     && obj
                         .states
@@ -1412,14 +1482,10 @@ pub(super) fn show_edit_state_banner(editor: &mut Editor, ui: &mut Ui) {
 
     let mut do_reset = false;
     let mut do_done = false;
-    let display_state = if session.is_normal() {
-        tl!("Normal")
-    } else {
-        session.state_name.as_str()
-    };
+    let display_state = crate::states::state_label(&session.state_name);
     let banner_title = craft_i18n::fmt(
         tl!("Editing state \u{201c}{state}\u{201d} of {object}"),
-        &[("state", display_state), ("object", &object_label)],
+        &[("state", &display_state), ("object", &object_label)],
     );
     let show_title = |ui: &mut Ui| {
         ui.label(
@@ -2034,6 +2100,21 @@ pub(super) fn draw_hotspot_regions(
     }
 }
 
+/// Whether the slide has an empty place with a "Click to add…" prompt of its own.
+pub(super) fn slide_invites_content(
+    course: &coursecraft_course::Course,
+    slide: &coursecraft_course::Slide,
+) -> bool {
+    let claimed = course.question_claimed_placeholder_ids(slide);
+    course.slide_placeholders(slide).iter().any(|place| {
+        place.placeholder.is_some()
+            && !place.editor_hidden
+            && !claimed.contains(&place.id)
+            && !slide.place_is_filled(&place.id)
+    })
+}
+
+/// The card on a slide or layer with nothing on it and no places to fill.
 pub(super) fn draw_empty_slide_hint(editor: &mut Editor, ui: &mut Ui, t: &SlideTransform) {
     let p = coursecraft_render::palette(ui.ctx());
     let s_rect = t.slide_rect();
@@ -2055,9 +2136,13 @@ pub(super) fn draw_empty_slide_hint(editor: &mut Editor, ui: &mut Ui, t: &SlideT
         ui.new_child(egui::UiBuilder::new().max_rect(hint_rect.shrink2(vec2(8.0, 8.0))));
     child.vertical_centered(|ui| {
         ui.label(
-            RichText::new(tl!("Add something to this slide"))
-                .size(coursecraft_render::SIZE_BODY)
-                .color(p.text_secondary),
+            RichText::new(if editor.selection.layer.is_some() {
+                tl!("Add something to this layer")
+            } else {
+                tl!("Add something to this slide")
+            })
+            .size(coursecraft_render::SIZE_BODY)
+            .color(p.text_secondary),
         );
         ui.add_space(8.0);
         ui.horizontal(|ui| {

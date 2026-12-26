@@ -12,11 +12,11 @@ use std::hash::{Hash, Hasher};
 
 use coursecraft_course::{Hit, course_strings};
 use coursecraft_spell::{Misspelling, Speller};
-use egui::text::{CCursor, LayoutJob, TextFormat};
+use egui::text::{LayoutJob, TextFormat};
 use egui::{Color32, Galley, Painter, Pos2, Rect, RichText, Stroke, Ui, pos2};
 use serde_json::{Value as Json, json};
 
-use crate::dialog::{Dialog, Form};
+use crate::dialog::{Action, Actions, Dialog, Form, section};
 use crate::{Editor, EditorRequest};
 
 /// Theme-aware colour of the wavy line drawn under a misspelled word.
@@ -50,6 +50,8 @@ pub struct SpellCache {
     /// Suggestions per word. Working them out is the slow part of spell
     /// checking, so it happens only when a menu or the window needs them.
     suggestions: Vec<(String, Vec<String>)>,
+    /// What the course as a whole says about its language, at a course revision.
+    course_language: Option<(u64, CourseLanguage)>,
 }
 
 impl SpellCache {
@@ -91,18 +93,20 @@ impl SpellCache {
     /// Forget cached per-text misspelling lists while preserving word suggestions.
     pub fn clear_entries(&mut self) {
         self.entries.clear();
+        self.course_language = None;
     }
 
     /// Forget everything: personal dictionary edits can change both misspellings
     /// and the suggestions returned for other words.
     pub fn clear(&mut self) {
-        self.entries.clear();
+        self.clear_entries();
         self.suggestions.clear();
     }
 }
 
-fn hash_text(text: &str) -> u64 {
+fn hash_text(text: &str, judge: bool) -> u64 {
     let mut hasher = DefaultHasher::new();
+    judge.hash(&mut hasher);
     text.hash(&mut hasher);
     hasher.finish()
 }
@@ -112,8 +116,9 @@ fn hash_text(text: &str) -> u64 {
 /// Compute the underline rects for `misspellings` from a text edit's galley.
 ///
 /// Byte ranges from [`Speller::misspellings`] are converted to character
-/// indices, which is what egui's cursor API uses. For a word split by wrapping,
-/// the intersection with each row is underlined separately.
+/// indices, which is what egui's cursor API uses. `galley_pos` is the text
+/// edit's `galley_pos`: where the left edge of the text is, whatever its
+/// alignment. A word split by wrapping is underlined on each row separately.
 #[must_use]
 pub fn underline_rects(
     galley: &Galley,
@@ -141,27 +146,13 @@ pub fn underline_rects(
             continue;
         }
 
-        let mut row_start = 0usize;
-        let mut rects = Vec::new();
-        for row in &galley.rows {
-            let with_newline = row.char_count_including_newline().0;
-            let without_newline = row.char_count_excluding_newline().0.min(with_newline);
-            let segment_start = first.max(row_start);
-            let segment_end = last.min(row_start.saturating_add(without_newline));
-            if segment_start < segment_end {
-                let left = galley.pos_from_cursor(CCursor::new(segment_start)).left();
-                let right = galley.pos_from_cursor(CCursor::new(segment_end)).right();
-                if right > left {
-                    let rect =
-                        Rect::from_min_max(pos2(left, row.min_y()), pos2(right, row.max_y()))
-                            .translate(galley_pos.to_vec2());
-                    if rect.is_finite() {
-                        rects.push(rect);
-                    }
-                }
-            }
-            row_start = row_start.saturating_add(with_newline);
-        }
+        // The galley of centred, right-aligned or justified text does not start at its own
+        // x = 0; the selection's rects account for that, for wrapping and for right-to-left
+        // runs, so the underline goes where the selection would.
+        let rects: Vec<Rect> = coursecraft_render::selection_rects(galley, galley_pos, first, last)
+            .into_iter()
+            .filter(Rect::is_finite)
+            .collect();
         if !rects.is_empty() {
             out.push(WordRects {
                 start: miss.start,
@@ -335,8 +326,50 @@ impl Editor {
             .collect()
     }
 
-    /// Misspellings for `text`, or none when as-you-type checking is off or
-    /// the course language is not English.
+    /// What the course's own words, taken together, say about its language. Worked out once
+    /// per course revision from its first few hundred words.
+    fn course_language(&mut self) -> CourseLanguage {
+        let revision = self.session.revision;
+        if let Some((at, language)) = self.spell_cache.course_language
+            && at == revision
+        {
+            return language;
+        }
+        // The prompts of the layouts ("Click to add title") are the program's, not the author's.
+        let mut strings = course_strings(&self.session.course);
+        strings.retain(|item| {
+            let slide = item.location.slide.as_deref();
+            slide.is_none_or(|id| self.session.course.master(id).is_none())
+        });
+        let language = self
+            .speller()
+            .map(|speller| {
+                let (mut unknown, mut words) = (0usize, 0usize);
+                let mut english_text = false;
+                for item in &strings {
+                    let (missed, checked) = speller.check(&item.text);
+                    unknown = unknown.saturating_add(missed.len());
+                    words = words.saturating_add(checked);
+                    english_text |= shows_english(missed.len(), checked);
+                    if words >= 300 {
+                        break;
+                    }
+                }
+                // Two in five here: names such as "Slide 3" are English in any course.
+                let foreign = words >= MIN_COURSE_WORDS
+                    && unknown.saturating_mul(5) >= words.saturating_mul(2);
+                CourseLanguage {
+                    foreign,
+                    english: english_text && !foreign,
+                }
+            })
+            .unwrap_or_default();
+        self.spell_cache.course_language = Some((revision, language));
+        language
+    }
+
+    /// Misspellings for `text`, or none when as-you-type checking is off, the course language
+    /// is not English, or no language is set and the text does not look English.
     /// Ignored words are skipped for this session. `suggestions` is left
     /// empty: they are slow to work out, so ask [`Editor::spell_suggestions`]
     /// only when a menu needs them.
@@ -348,7 +381,16 @@ impl Editor {
         {
             return Vec::new();
         }
-        let hash = hash_text(text);
+        // Short texts were judged with the course as it was: judge them again after an edit.
+        if self
+            .spell_cache
+            .course_language
+            .is_some_and(|(at, _)| at != self.session.revision)
+        {
+            self.spell_cache.clear_entries();
+        }
+        let judge = !language_is_set(self.session.course.language.as_deref());
+        let hash = hash_text(text, judge);
         if let Some(words) = self.spell_cache.get(hash) {
             return words.clone();
         }
@@ -357,17 +399,25 @@ impl Editor {
         #[cfg(test)]
         crate::guard_counters::note_speller_run();
         let ignored = self.ui.spell_ignored.clone();
-        let words: Vec<SpelledWord> = match self.speller() {
-            Some(speller) => speller
-                .misspellings(text)
+        let (found, checked) = self
+            .speller()
+            .map(|speller| speller.check(text))
+            .unwrap_or_default();
+        let words = if !found.is_empty()
+            && judge
+            && (looks_foreign(found.len(), checked)
+                || short_text_is_foreign(found.len(), checked, || self.course_language()))
+        {
+            Vec::new()
+        } else {
+            found
                 .into_iter()
                 .filter(|miss| !is_ignored(&ignored, &miss.word))
                 .map(|miss| SpelledWord {
                     suggestions: Vec::new(),
                     misspelling: miss,
                 })
-                .collect(),
-            None => Vec::new(),
+                .collect()
         };
         self.spell_cache.insert(hash, words.clone());
         words
@@ -484,6 +534,8 @@ pub struct SpellingState {
     pub change_to: String,
     pub issues: Vec<SpellingIssue>,
     pub message: Option<String>,
+    /// Texts left out because no language is set and they do not look English.
+    pub skipped: usize,
     pub(crate) key: Option<(u64, u64)>,
 }
 
@@ -525,27 +577,96 @@ pub fn unsupported_course_language(language: Option<&str>) -> Option<&str> {
     }
 }
 
+/// Whether the author has told the course its language.
+fn language_is_set(language: Option<&str>) -> bool {
+    language.is_some_and(|tag| !tag.trim().is_empty())
+}
+
+/// Fewer words than this say nothing about a text's language.
+const MIN_JUDGED_WORDS: usize = 5;
+
+/// Fewer words than this in the whole course say nothing about the course's language.
+const MIN_COURSE_WORDS: usize = 20;
+
+/// Whether a text with `unknown` of its `words` missing from the English dictionary is in
+/// another language: half or more. A foreign text shares only short words with English ("in",
+/// "a", "die"), and careless English seldom has a typo in every second word.
+#[must_use]
+pub(crate) fn looks_foreign(unknown: usize, words: usize) -> bool {
+    words >= MIN_JUDGED_WORDS && unknown.saturating_mul(2) >= words
+}
+
+/// What a course without a set language shows about it.
+#[derive(Debug, Clone, Copy, Default)]
+struct CourseLanguage {
+    /// Its words, taken together, do not look English.
+    foreign: bool,
+    /// At least one of its texts reads as English.
+    english: bool,
+}
+
+/// Whether a text says that its author writes English: three words or more, two in three of
+/// them known. Names a new course starts with ("Slide 1", "Untitled course") are shorter.
+fn shows_english(unknown: usize, words: usize) -> bool {
+    words >= 3 && unknown.saturating_mul(3) <= words
+}
+
+/// Whether a text too short to judge by itself is in another language: the course is, or not
+/// one of its two or more words is English and nothing in the course is English yet.
+fn short_text_is_foreign(
+    unknown: usize,
+    words: usize,
+    course: impl FnOnce() -> CourseLanguage,
+) -> bool {
+    if words >= MIN_JUDGED_WORDS {
+        return false;
+    }
+    let course = course();
+    course.foreign || (words >= 2 && unknown == words && !course.english)
+}
+
 /// Walk every author-visible string, skipping ignored words and occurrences.
 /// The Check Spelling window uses this; it does not depend on the as-you-type
 /// preference.
 #[must_use]
 pub fn collect_issues(editor: &mut Editor) -> Vec<SpellingIssue> {
+    collect(editor).0
+}
+
+/// [`collect_issues`], and how many texts were left out for not looking English.
+fn collect(editor: &mut Editor) -> (Vec<SpellingIssue>, usize) {
     if unsupported_course_language(editor.session.course.language.as_deref()).is_some() {
-        return Vec::new();
+        return (Vec::new(), 0);
     }
+    let judge = !language_is_set(editor.session.course.language.as_deref());
+    let course_language = if judge {
+        editor.course_language()
+    } else {
+        CourseLanguage::default()
+    };
     let strings = course_strings(&editor.session.course);
     let ignored_words = editor.ui.spell_ignored.clone();
     let ignored_at = editor.ui.spell_ignored_at.clone();
     let Some(speller) = editor.speller() else {
-        return Vec::new();
+        return (Vec::new(), 0);
     };
     let mut issues = Vec::new();
+    let mut skipped = 0usize;
     for item in strings {
         // The counter is a thread-local, so it does not borrow `editor` while
         // the mutable `speller` reference is alive.
         #[cfg(test)]
         crate::guard_counters::note_speller_run();
-        for miss in speller.misspellings(&item.text) {
+        let (found, checked) = speller.check(&item.text);
+        if judge
+            && !found.is_empty()
+            && (looks_foreign(found.len(), checked)
+                || short_text_is_foreign(found.len(), checked, || course_language))
+        {
+            skipped = skipped.saturating_add(1);
+            continue;
+        }
+        for miss in found {
             if is_ignored(&ignored_words, &miss.word)
                 || ignored_at
                     .iter()
@@ -559,7 +680,7 @@ pub fn collect_issues(editor: &mut Editor) -> Vec<SpellingIssue> {
             });
         }
     }
-    issues
+    (issues, skipped)
 }
 
 fn refresh(editor: &mut Editor) {
@@ -567,9 +688,10 @@ fn refresh(editor: &mut Editor) {
     if editor.ui.spell_check.key == Some(key) {
         return;
     }
-    let issues = collect_issues(editor);
+    let (issues, skipped) = collect(editor);
     let state = &mut editor.ui.spell_check;
     state.issues = issues;
+    state.skipped = skipped;
     state.key = Some(key);
     state.index = state.index.min(state.issues.len().saturating_sub(1));
     sync_change_to(state);
@@ -720,17 +842,36 @@ pub fn show_spelling_window(editor: &mut Editor, ctx: &egui::Context) {
     let mut action = WindowAction::None;
     let mut change_to = editor.ui.spell_check.change_to.clone();
     Dialog::new("Check spelling")
-        .width(520.0)
+        .width(crate::dialog::DIALOG_MEDIUM)
         .open(&mut open)
-        .show(ctx, |ui| {
-            window_body(
-                &editor.ui.spell_check,
-                &suggestions,
-                unsupported_lang.as_deref(),
-                ui,
-                &mut change_to,
-                &mut action,
-            );
+        .show_with_footer(ctx, |dialog| {
+            let state = &editor.ui.spell_check;
+            dialog.body(|ui| {
+                window_body(
+                    state,
+                    &suggestions,
+                    unsupported_lang.as_deref(),
+                    ui,
+                    &mut change_to,
+                    &mut action,
+                );
+            });
+            if unsupported_lang.is_some() || state.issues.is_empty() {
+                if dialog.actions(Actions::close()).is_some() {
+                    action = WindowAction::Close;
+                }
+                return;
+            }
+            let actions = Actions::new()
+                .other(crate::tl!("Change all"))
+                .cancel(crate::tl!("Close"))
+                .primary(crate::tl!("Change"));
+            match dialog.actions(actions) {
+                Some(Action::Primary) => action = WindowAction::Change,
+                Some(Action::Other(_)) => action = WindowAction::ChangeAll,
+                Some(Action::Cancel) => action = WindowAction::Close,
+                None => {}
+            }
         });
     if !open {
         editor.ui.spell_check.open = false;
@@ -767,6 +908,13 @@ fn window_body(
         );
         ui.add(egui::Label::new(RichText::new(note).color(p.text_secondary)).wrap());
         return;
+    }
+    if state.skipped > 0 {
+        let note = tl!(
+            "Text that does not look English was left out: spelling is checked in English only. If it is English, set the course language in Course Info."
+        );
+        ui.add(egui::Label::new(RichText::new(note).color(p.text_secondary)).wrap());
+        ui.add_space(6.0);
     }
     if state.issues.is_empty() {
         ui.label(RichText::new("Spelling check complete.").color(p.text));
@@ -824,8 +972,7 @@ fn window_body(
         );
     });
 
-    ui.add_space(6.0);
-    ui.label(RichText::new("Suggestions").color(p.text_secondary).small());
+    section(ui, crate::tl!("Suggestions"));
     if suggestions.is_empty() {
         ui.label(RichText::new(crate::tl!("No suggestions")).color(p.text_secondary));
     } else {
@@ -839,14 +986,8 @@ fn window_body(
         }
     }
 
-    ui.separator();
+    section(ui, crate::tl!("Not a mistake?"));
     ui.horizontal_wrapped(|ui| {
-        if ui.button("Change").clicked() {
-            *action = WindowAction::Change;
-        }
-        if ui.button("Change all").clicked() {
-            *action = WindowAction::ChangeAll;
-        }
         if ui.button("Ignore").clicked() {
             *action = WindowAction::Ignore;
         }
@@ -855,9 +996,6 @@ fn window_body(
         }
         if ui.button("Add to dictionary").clicked() {
             *action = WindowAction::Add;
-        }
-        if ui.button("Close").clicked() {
-            *action = WindowAction::Close;
         }
     });
 }

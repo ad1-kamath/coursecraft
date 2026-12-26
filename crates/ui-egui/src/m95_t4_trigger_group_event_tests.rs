@@ -2,6 +2,7 @@
 
 use crate::BottomTab;
 use crate::test_harness::TestHarness;
+use crate::triggers::TriggerGrouping;
 use coursecraft_course::{Action, Course, Event as CourseEvent};
 use egui::{Event, Modifiers, PointerButton, Pos2, Vec2};
 
@@ -80,22 +81,32 @@ fn harness() -> TestHarness {
     h.editor.selection.layer = None;
     h.editor.selection.object = None;
     h.editor.ui.bottom_tab = BottomTab::Triggers;
+    // A row takes two lines or more: the list needs more than the default height.
+    h.editor.ui.timeline.panel_height = 420.0;
     h.idle_frame();
     h.idle_frame();
     h
 }
 
+/// Pick `to` in the grouping menu, which shows `from`.
+fn choose_grouping(h: &mut TestHarness, from: &str, to: &str) {
+    let menu = h.find_text(from).expect("grouping menu");
+    h.click_at(menu);
+    h.idle_frame();
+    let item = h.find_text_last(to).expect("grouping choice");
+    h.click_at(item);
+    h.idle_frame();
+    h.idle_frame();
+}
+
 #[test]
 fn m95_t4_group_by_event_puts_shared_events_under_one_header() {
     let mut h = harness();
-    let cb = h
-        .find_text("Group by event")
-        .expect("Group by event checkbox");
-    h.click_at(cb);
+    choose_grouping(&mut h, "No grouping", "By event");
     h.idle_frame();
     h.idle_frame();
 
-    assert!(h.editor.ui.triggers.group_by_event);
+    assert_eq!(h.editor.ui.triggers.grouping, TriggerGrouping::Event);
     assert_eq!(
         h.editor.ui.triggers.last_event_headers,
         vec![
@@ -111,33 +122,19 @@ fn m95_t4_group_by_event_puts_shared_events_under_one_header() {
 }
 
 #[test]
-fn m95_t4_group_by_event_is_mutually_exclusive_with_group_by_object() {
+fn m95_t4_one_menu_switches_between_the_groupings() {
     let mut h = harness();
 
-    let by_event = h
-        .find_text("Group by event")
-        .expect("Group by event checkbox");
-    h.click_at(by_event);
-    h.idle_frame();
-    assert!(h.editor.ui.triggers.group_by_event);
-    assert!(!h.editor.ui.triggers.group_by_object);
+    choose_grouping(&mut h, "No grouping", "By event");
+    assert_eq!(h.editor.ui.triggers.grouping, TriggerGrouping::Event);
 
-    let by_object = h
-        .find_text("Group by object")
-        .expect("Group by object checkbox");
-    h.click_at(by_object);
-    h.idle_frame();
-    assert!(h.editor.ui.triggers.group_by_object);
-    assert!(!h.editor.ui.triggers.group_by_event);
+    choose_grouping(&mut h, "By event", "By object");
+    assert_eq!(h.editor.ui.triggers.grouping, TriggerGrouping::Object);
     assert!(h.editor.ui.triggers.last_event_headers.is_empty());
 
-    let by_event = h
-        .find_text("Group by event")
-        .expect("Group by event checkbox");
-    h.click_at(by_event);
-    h.idle_frame();
-    assert!(h.editor.ui.triggers.group_by_event);
-    assert!(!h.editor.ui.triggers.group_by_object);
+    choose_grouping(&mut h, "By object", "No grouping");
+    assert_eq!(h.editor.ui.triggers.grouping, TriggerGrouping::None);
+    assert_eq!(h.editor.ui.triggers.last_display_order, vec![0, 1, 2, 3]);
 }
 
 #[test]
@@ -159,10 +156,7 @@ fn m95_t4_group_by_event_keeps_run_order_and_course_unchanged() {
         .to_json()
         .expect("course to_json before");
 
-    let cb = h
-        .find_text("Group by event")
-        .expect("Group by event checkbox");
-    h.click_at(cb);
+    choose_grouping(&mut h, "No grouping", "By event");
     h.idle_frame();
     h.idle_frame();
 
@@ -183,29 +177,27 @@ fn m95_t4_group_by_event_keeps_run_order_and_course_unchanged() {
 #[test]
 fn m95_t4_group_by_event_remembered_across_slide_switches() {
     let mut h = harness();
-    let cb = h
-        .find_text("Group by event")
-        .expect("Group by event checkbox");
-    h.click_at(cb);
+    choose_grouping(&mut h, "No grouping", "By event");
     h.idle_frame();
-    assert!(h.editor.ui.triggers.group_by_event);
+    assert_eq!(h.editor.ui.triggers.grouping, TriggerGrouping::Event);
 
     h.editor.selection.slide = "s2".into();
     h.idle_frame();
     h.idle_frame();
-    assert!(h.editor.ui.triggers.group_by_event);
+    assert_eq!(h.editor.ui.triggers.grouping, TriggerGrouping::Event);
     assert!(h.editor.ui.triggers.last_event_headers.is_empty());
 
     h.editor.selection.slide = "s1".into();
     h.idle_frame();
     h.idle_frame();
-    assert!(h.editor.ui.triggers.group_by_event);
+    assert_eq!(h.editor.ui.triggers.grouping, TriggerGrouping::Event);
     assert_eq!(h.editor.ui.triggers.last_event_headers.len(), 3);
 }
 
 #[test]
 fn m95_t4_drag_reorder_within_event_group_works() {
     let mut h = TestHarness::new_with_size(course_with_shared_events(), (1280.0, 1200.0));
+    h.editor.ui.timeline.panel_height = 420.0;
     h.editor.selection.slide = "s1".into();
     h.editor.selection.layer = None;
     h.editor.selection.object = None;
@@ -213,14 +205,11 @@ fn m95_t4_drag_reorder_within_event_group_works() {
     h.idle_frame();
     h.idle_frame();
 
-    let cb = h
-        .find_text("Group by event")
-        .expect("Group by event checkbox");
-    h.click_at(cb);
+    choose_grouping(&mut h, "No grouping", "By event");
     h.idle_frame();
     h.idle_frame();
 
-    assert!(h.editor.ui.triggers.group_by_event);
+    assert_eq!(h.editor.ui.triggers.grouping, TriggerGrouping::Event);
     assert_eq!(h.editor.ui.triggers.last_display_order, vec![0, 2, 1, 3]);
     assert_eq!(
         h.editor.ui.triggers.last_display_groups,

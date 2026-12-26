@@ -463,7 +463,7 @@ fn m97_t1_layer_settings_dialog_fits_laptop_viewports() {
             "Show as",
             "Dialog title",
             "Dialog description",
-            "OK",
+            "Apply",
             "Cancel",
         ] {
             let (pos, clip) = h

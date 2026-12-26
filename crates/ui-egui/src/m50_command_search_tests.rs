@@ -488,3 +488,26 @@ fn m50_s7_shortcuts_dialog_lists_command_search() {
         "Command search shortcut chip should align with the Command search row"
     );
 }
+
+#[test]
+fn search_finds_and_inserts_question_kinds() {
+    let mut h = hello_harness();
+    let before = h.editor.session.course.slides().count();
+    h.press(Key::K, Modifiers::COMMAND);
+    h.idle_frame();
+    h.type_text("multiple resp");
+    assert!(h.find_text_containing("Multiple response").is_some());
+    h.press(Key::Enter, Modifiers::NONE);
+    h.idle_frame();
+    assert!(!h.editor.ui.command_search.open);
+    let course = &h.editor.session.course;
+    assert_eq!(course.slides().count(), before + 1);
+    let kind = course
+        .slide(&h.editor.selection.slide)
+        .and_then(|slide| slide.question.as_ref())
+        .map(|question| question.kind);
+    assert_eq!(
+        kind,
+        Some(coursecraft_course::QuestionKind::MultipleResponse)
+    );
+}

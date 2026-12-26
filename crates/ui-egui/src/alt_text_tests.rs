@@ -189,6 +189,7 @@ fn the_validation_window_offers_the_button_when_alt_is_missing() {
             .any(|finding| finding.check == "alt-text"),
         "the audit has an alt-text finding"
     );
+    h.editor.ui.check_tab = crate::status::CheckTab::Accessibility;
     h.editor.ui.show_validation_window = true;
     for _ in 0..5 {
         h.idle_frame();
@@ -225,15 +226,15 @@ fn the_list_skips_decorative_filled_template_and_missing_images() {
         "{locations:?}"
     );
     assert!(
-        locations.contains(&"Slide 1 ▸ Banner Graphic"),
+        locations.contains(&"Slide 1 › Banner Graphic"),
         "{locations:?}"
     );
     assert!(
-        locations.contains(&"Slide 1 ▸ Overlay ▸ Layer Image"),
+        locations.contains(&"Slide 1 › Overlay › Layer Image"),
         "{locations:?}"
     );
     assert!(
-        locations.contains(&"Master ▸ Brand Master ▸ Master Image"),
+        locations.contains(&"Master › Brand Master › Master Image"),
         "{locations:?}"
     );
     assert!(

@@ -884,12 +884,7 @@ fn m90b_5_zoomed_placeholder_prompt_stays_clipped_to_canvas_viewport() {
     let title_min = slide_point(&h, 80.0, 60.0);
     let title_max = slide_point(&h, 1200.0, 170.0);
     let title_screen_rect = egui::Rect::from_min_max(title_min, title_max);
-    let zoom_hud = h
-        .editor
-        .ui
-        .last_zoom_hud_rect
-        .expect("canvas zoom HUD rect recorded");
-    let viewport_right = zoom_hud.max.x + 9.0;
+    let viewport_right = crate::canvas_rect(h.central_panel_rect()).max.x;
 
     assert!(
         title_screen_rect.max.x > viewport_right + 100.0,

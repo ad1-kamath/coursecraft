@@ -58,7 +58,7 @@ fn u08_enter_and_exit_edit_state_mode_with_esc_stack() {
 
     // Select "hover" card, then click "Edit state".
     let hover_pos = h
-        .find_text("hover")
+        .find_text("Hover")
         .expect("hover state card must appear in States tab");
     h.click_at(hover_pos);
     h.idle_frame();
@@ -174,7 +174,7 @@ fn u08_enter_and_exit_edit_state_mode_with_esc_stack() {
     // Re-enter via "Edit state" and exit via "Done editing".
     h.editor.selection.set_many(["btn1".to_owned()]);
     h.idle_frame();
-    let hover_pos = h.find_text("hover").expect("hover card");
+    let hover_pos = h.find_text("Hover").expect("hover card");
     h.click_at(hover_pos);
     h.idle_frame();
     let edit_btn = h
@@ -202,7 +202,7 @@ fn u08_reset_overrides_button_clears_state_overrides() {
     h.editor.ui.bottom_tab = BottomTab::States;
     h.idle_frame();
 
-    let hover_pos = h.find_text("hover").expect("hover card");
+    let hover_pos = h.find_text("Hover").expect("hover card");
     h.click_at(hover_pos);
     h.idle_frame();
     let edit_btn = h.find_text("Edit state").expect("Edit state button");
@@ -251,7 +251,7 @@ fn u11_parent_frame_and_object_controls_locked_in_edit_state_mode() {
     h.editor.ui.bottom_tab = BottomTab::States;
     h.idle_frame();
 
-    let hover_pos = h.find_text("hover").expect("hover card");
+    let hover_pos = h.find_text("Hover").expect("hover card");
     h.click_at(hover_pos);
     h.idle_frame();
     let edit_btn = h.find_text("Edit state").expect("Edit state button");
@@ -529,7 +529,10 @@ fn b05_renaming_active_state_in_states_tab_keeps_edit_state_mode() {
     h.editor.ui.bottom_tab = crate::BottomTab::States;
     h.editor.selection.set_many(["btn1".to_owned()]);
     h.editor.enter_edit_state("s1", "btn1", "active");
-    h.idle_frame();
+    // The strip scrolls the edited state's card into view.
+    for _ in 0..30 {
+        h.idle_frame();
+    }
 
     let label_pos = h.find_text("active").expect("active state card label");
     h.double_click_at(label_pos);

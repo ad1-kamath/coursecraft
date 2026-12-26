@@ -293,6 +293,7 @@ fn m100_s13b_replace_with_picture_and_insert_picture_at_click() {
         .expect("lock shp-1");
     select_one(&mut h.editor, "shp-1");
     open_canvas_menu_with_shift_f10(&mut h);
+    h.open_submenu("Shape");
     let replace_locked_pos = h
         .find_text_last("Replace with Picture…")
         .expect("Replace with Picture… must appear on locked shape");
@@ -317,35 +318,23 @@ fn m100_s13b_replace_with_picture_and_insert_picture_at_click() {
         )
         .expect("unlock shp-1");
 
-    // 0b. Multi-selection of replaceable shapes -> Replace with Picture… is shown disabled
-    // with "Select a single object".
+    // 0b. Several shapes cannot become one picture, so the entry is not offered for them.
     h.editor.selection.set_many(["grp-a", "grp-b"]);
     open_canvas_menu_with_shift_f10(&mut h);
-    let replace_multi_pos = h
-        .find_text_last("Replace with Picture…")
-        .expect("Replace with Picture… must appear disabled on multi-selection of shapes");
-    let multi_tip = h.probe_tooltip(replace_multi_pos);
-    assert!(
-        multi_tip
-            .as_deref()
-            .is_some_and(|t| t.contains("Select a single object")),
-        "multi-selection Replace with Picture… tooltip should say Select a single object, got {multi_tip:?}"
-    );
-    h.click_at(replace_multi_pos);
-    h.idle_frame();
-    assert!(
-        h.editor.pending_image_pick.is_none(),
-        "clicking disabled Replace with Picture… on multi-selection must not pick image"
-    );
+    h.open_submenu("Shapes");
+    assert!(h.find_text_last("Change Shape").is_some());
+    assert!(h.find_text_last("Replace with Picture…").is_none());
     press_key(&mut h, Key::Escape, Modifiers::NONE);
 
     // 1. Text box with text -> Replace with Picture…
     select_one(&mut h.editor, "txt-1");
-    let labels = collect_menu_labels(&h.ctx, &mut h.editor, crate::menu::show_object_row_menu);
+    open_canvas_menu_with_shift_f10(&mut h);
+    h.open_submenu("Text box");
     assert!(
-        labels.iter().any(|l| l.contains("Replace with Picture…")),
-        "missing Replace with Picture… on text box: {labels:?}"
+        h.find_text_last("Replace with Picture…").is_some(),
+        "missing Replace with Picture… on text box"
     );
+    press_key(&mut h, Key::Escape, Modifiers::NONE);
     h.editor.pending_image_pick = Some(PendingImagePick::ReplaceWithPicture("txt-1".to_owned()));
     let undo_before = h.editor.session.undo_len();
     h.editor
@@ -470,6 +459,7 @@ fn m100_s13b_edit_text_and_change_shape_from_context_menu() {
             .is_some_and(|t| t.contains("Unlock the object first")),
         "locked Edit Text tooltip must mention unlock, got {edit_tip:?}"
     );
+    h.open_submenu("Shape");
     let change_locked_pos = h
         .find_text_last("Change Shape")
         .expect("Change Shape must appear on locked shape");
@@ -497,6 +487,7 @@ fn m100_s13b_edit_text_and_change_shape_from_context_menu() {
     // 3. Change Shape ▸ via `contextual::change_shape_menu` on a single shape (one undo step).
     select_one(&mut h.editor, "shp-1");
     open_canvas_menu_with_shift_f10(&mut h);
+    h.open_submenu("Shape");
     let change_pos = h
         .find_text_last("Change Shape")
         .expect("shape menu missing Change Shape");
@@ -534,6 +525,7 @@ fn m100_s13b_edit_text_and_change_shape_from_context_menu() {
     // changes all selected shapes in one undo step.
     h.editor.selection.set_many(["grp-a", "grp-b"]);
     open_canvas_menu_with_shift_f10(&mut h);
+    h.open_submenu("Shapes");
     let change_multi_pos = h
         .find_text_last("Change Shape")
         .expect("multi-shape menu missing Change Shape");
@@ -575,12 +567,7 @@ fn m100_s13b_edit_text_and_change_shape_from_context_menu() {
 
 fn open_default_shape_submenu(h: &mut TestHarness) -> Vec<String> {
     open_canvas_menu_with_shift_f10(h);
-    let default_menu_pos = h
-        .find_text_last("Default shape")
-        .expect("Default shape submenu");
-    h.hover_at(default_menu_pos);
-    h.idle_frame();
-    h.idle_frame();
+    h.open_submenu("Shape");
     foreground_popup_rect_and_texts(h).1
 }
 
@@ -1013,21 +1000,24 @@ fn m100_s13b_keyboard_shift_f10_opens_menu_and_height_fits_720p() {
         &[
             "Cut",
             "Edit Text",
+            "Arrange",
+            "States",
+            "Timing and animation",
+            "Accessibility…",
+            "Shape",
+        ],
+    );
+    h.open_submenu("Shape");
+    assert_popup_fits_720p(
+        &mut h,
+        "worst-case shape submenu",
+        &[
             "Change Shape",
             "Replace with Picture…",
             "Save as Picture",
-            "Selection group",
-            "Select all",
+            "Set as Default Shape",
+            "Reset Default Shape",
         ],
-    );
-    let (_, shape_texts) = foreground_popup_rect_and_texts(&mut h);
-    assert!(
-        shape_texts.iter().any(|t| {
-            t.contains("Set as Default Shape")
-                || t.contains("Reset Default Shape")
-                || t.contains("Default shape")
-        }),
-        "worst-case shape menu missing default shape controls: {shape_texts:?}"
     );
     press_key(&mut h, Key::Escape, Modifiers::NONE);
     h.idle_frame();
@@ -1043,16 +1033,16 @@ fn m100_s13b_keyboard_shift_f10_opens_menu_and_height_fits_720p() {
         egui::Popup::is_any_open(&h.ctx),
         "Shift+F10 must open canvas context menu for selected picture"
     );
+    assert_popup_fits_720p(&mut h, "picture menu", &["Arrange", "States", "Picture"]);
+    h.open_submenu("Picture");
     assert_popup_fits_720p(
         &mut h,
-        "picture menu",
+        "picture submenu",
         &[
             "Replace Picture…",
             "Export Picture…",
             "Show in Media Library…",
             "Save as Picture",
-            "Selection group",
-            "Select all",
         ],
     );
     press_key(&mut h, Key::Escape, Modifiers::NONE);

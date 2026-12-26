@@ -515,7 +515,7 @@ fn paste_special_window_pastes_the_chosen_option_and_blocks_global_keys() {
     assert!(h.find_text("Paste Special").is_some());
     assert!(h.find_text("Keep Source Formatting").is_some());
     h.editor.ui.paste_special.mode = PasteMode::KeepSource;
-    let ok = h.find_text("OK").expect("OK button");
+    let ok = h.find_text_last("Paste").expect("Paste button");
     h.click_at(ok);
     h.idle_frame();
     assert!(!h.editor.ui.paste_special.open, "OK closes the window");
@@ -741,7 +741,7 @@ fn focus_order_window_draws_and_ok_needs_a_change() {
     assert!(h.find_text("Reset to default order").is_some());
     // OK is disabled until something changes: pressing it writes nothing.
     let before = h.editor.session.undo_len();
-    let ok = h.find_text("OK").expect("OK");
+    let ok = h.find_text("Apply order").expect("Apply order");
     h.click_at(ok);
     h.idle_frame();
     assert_eq!(h.editor.session.undo_len(), before);
@@ -749,7 +749,7 @@ fn focus_order_window_draws_and_ok_needs_a_change() {
     // After a change, OK writes and closes.
     h.editor.ui.focus_order.move_down(0);
     h.idle_frame();
-    let ok = h.find_text("OK").expect("OK");
+    let ok = h.find_text("Apply order").expect("Apply order");
     h.click_at(ok);
     h.idle_frame();
     assert_eq!(h.editor.session.undo_len(), before + 1);

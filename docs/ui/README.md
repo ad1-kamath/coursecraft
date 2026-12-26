@@ -7,11 +7,13 @@ CourseCraft's editor organizes authoring commands in a **tabbed ribbon** grouped
 Home, Insert, Slides, Design, Transitions, Animations, View, AI, Help, plus contextual tabs for
 the active selection) paired with a dockable panel workspace.
 
-**The rule: build every planned menu now, wire what exists, disable the rest.** A planned button
-whose feature is not built yet is still drawn, in its place, greyed out, with a tooltip that says
-why ("Not available yet: camera zoom"). It never disappears and it never fakes a result. When the
-feature lands, the button is switched on; nothing moves. Controls marked **Not planned** (`🚫`)
-are kept in the spec for possible future use and hidden from the UI.
+**The rule: draw what works, hide what doesn't exist yet.** Every control in the ribbon does
+something. A control whose feature isn't built stays in the spec (`NotYet(..)`) and in the tables
+here, and isn't drawn until the feature lands. A control that can't act on the current selection is
+drawn disabled, with a tooltip that says what is needed ("Select a shape or a text box"). A control
+never fakes a result. Controls marked **Not planned** (`🚫`) are kept in the spec for possible
+future use and hidden too. What authors use most is in view; the rest of a group is in its **More**
+menu, and Ctrl+K finds both.
 
 ## Files
 
@@ -32,8 +34,8 @@ Used in every table in this folder.
 | Mark | Meaning | Drawn as |
 |---|---|---|
 | ✅ | Built: dispatches an existing engine command or UI action | enabled (subject to the selection) |
-| 🟡 | Partly built: the button works, some options of its menu are disabled | enabled; missing menu items disabled |
-| ⛔ | Not built yet, but planned or plausible | **disabled**, tooltip `Not available yet: <feature>` |
+| 🟡 | Partly built: the button works, some options of its menu are missing | enabled; missing menu items not drawn |
+| ⛔ | Not built yet, but planned or plausible | hidden (kept in the spec, not drawn) |
 | 🚫 | Not planned (see `docs/roadmap.md` › Not planned for now) | hidden (kept in spec for possible future use, not drawn) |
 | — | Out of scope (hosted/cloud services) | not drawn |
 
@@ -52,6 +54,12 @@ Read `docs/contributing.md` › Clean-room rules first. For the editor UI it mea
   Scrolling Panel, Preserve) are used alongside CourseCraft's own labels: **Course Map**, **Custom
   Question**, **On Click**, **Feedback Layouts**, **Camera Zoom**, **Selection Group**, **Start
   Section**, **Library**, **For review**, **Trigger**, **AI**, and **CourseCraft**.
+
+## Style
+
+Every busy screen follows [The Three Rules of a Busy Screen](../../DESIGN.md#the-three-rules-of-a-busy-screen):
+the right things in view, well organised, well spaced. Go through its five checks before a UI change
+is done.
 
 ## How to add or wire a button
 

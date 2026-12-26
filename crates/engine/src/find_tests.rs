@@ -87,12 +87,12 @@ fn find_reaches_title_text_button_question_and_master() {
         .collect();
     assert_eq!(hits.len(), 7, "{labels:#?}");
     for needle in [
-        "Course ▸ Title",
+        "Course › Title",
         "Button label",
         "Question prompt",
         "Choice 1",
-        "Master \"Cat master\" ▸ Title",
-        "Master \"Cat master\" ▸ ",
+        "Master \"Cat master\" › Title",
+        "Master \"Cat master\" › ",
     ] {
         assert!(
             labels.iter().any(|label| label.contains(needle)),

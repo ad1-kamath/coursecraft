@@ -3540,13 +3540,13 @@ fn show_baseline_toggles(
     let mut action_to_run = None;
     for (label, tip, tri_val, target_base) in [
         (
-            "x\u{b2}",
+            egui::WidgetText::from("x\u{b2}"),
             tl!("Superscript"),
             tri_super,
             coursecraft_course::Baseline::Superscript,
         ),
         (
-            "x\u{2082}",
+            crate::glyphs::subscript_mark().into(),
             tl!("Subscript"),
             tri_sub,
             coursecraft_course::Baseline::Subscript,
@@ -4007,47 +4007,62 @@ pub(super) fn show_paragraph_controls(
     });
 
     if props.link_dialog_open {
+        let mut open = true;
         let mut close = false;
         let mut apply = false;
         let mut remove = false;
         crate::dialog::Dialog::new(tl!("Link"))
             .id(egui::Id::unique(("link_dialog", id_prefix, obj_id)))
-            .show(ui.ctx(), |ui| {
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut props.link_use_slide, false, tl!("URL"));
-                    ui.selectable_value(&mut props.link_use_slide, true, tl!("Slide"));
-                });
-                if props.link_use_slide {
-                    let chosen = slides
-                        .iter()
-                        .find(|(id, _)| id == &props.link_slide)
-                        .map(|(_, title)| title.clone())
-                        .unwrap_or_else(|| tl!("Choose a slide…").to_owned());
-                    crate::widgets::styled_combo(ui, ("link_slide_pick", id_prefix, obj_id), 180.0)
-                        .selected_text(chosen)
-                        .show_ui(ui, |ui| {
-                            for (id, title) in slides {
-                                ui.selectable_value(&mut props.link_slide, id.clone(), title);
-                            }
-                        });
-                } else {
-                    ui.add(
-                        TextEdit::singleline(&mut props.link_url)
-                            .hint_text("https://example.com")
-                            .desired_width(240.0),
+            .open(&mut open)
+            .width(crate::dialog::DIALOG_SMALL)
+            .show_with_footer(ui.ctx(), |dialog| {
+                dialog.body(|ui| {
+                    let form = crate::dialog::Form::new(
+                        ui,
+                        &[tl!("Link to"), tl!("Address"), tl!("Slide")],
                     );
-                }
-                ui.horizontal(|ui| {
-                    if ui.button(tl!("Apply")).clicked() {
-                        apply = true;
-                    }
-                    if ui.button(tl!("Remove link")).clicked() {
-                        remove = true;
-                    }
-                    if ui.button(tl!("Cancel")).clicked() {
-                        close = true;
+                    form.row(ui, tl!("Link to"), |ui, _| {
+                        ui.selectable_value(&mut props.link_use_slide, false, tl!("URL"));
+                        ui.selectable_value(&mut props.link_use_slide, true, tl!("Slide"));
+                    });
+                    if props.link_use_slide {
+                        let chosen = slides
+                            .iter()
+                            .find(|(id, _)| id == &props.link_slide)
+                            .map(|(_, title)| title.clone())
+                            .unwrap_or_else(|| tl!("Choose a slide…").to_owned());
+                        form.row(ui, tl!("Slide"), |ui, width| {
+                            crate::widgets::styled_combo(
+                                ui,
+                                ("link_slide_pick", id_prefix, obj_id),
+                                width,
+                            )
+                            .selected_text(chosen)
+                            .show_ui(ui, |ui| {
+                                for (id, title) in slides {
+                                    ui.selectable_value(&mut props.link_slide, id.clone(), title);
+                                }
+                            });
+                        });
+                    } else {
+                        form.row(ui, tl!("Address"), |ui, width| {
+                            ui.add(
+                                TextEdit::singleline(&mut props.link_url)
+                                    .hint_text("https://example.com")
+                                    .desired_width(width),
+                            );
+                        });
                     }
                 });
+                let actions = crate::dialog::Actions::cancel_and(tl!("Apply"));
+                let (removed, clicked) =
+                    dialog.actions_with(actions, |ui| ui.button(tl!("Remove link")).clicked());
+                remove = removed;
+                match clicked {
+                    Some(crate::dialog::Action::Primary) => apply = true,
+                    Some(_) => close = true,
+                    None => {}
+                }
             });
         if apply {
             let link = if props.link_use_slide {

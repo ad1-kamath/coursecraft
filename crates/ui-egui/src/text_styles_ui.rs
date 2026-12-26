@@ -11,9 +11,7 @@ use coursecraft_course::{
 use egui::{Context, Id, RichText, TextEdit, Ui};
 use serde_json::{Value as Json, json};
 
-use crate::properties::{
-    color_swatch_picker, inspector_row, inspector_section_header, is_committed,
-};
+use crate::properties::{color_swatch_picker, inspector_row, is_committed};
 
 /// A command id and its params, as the inspector collects them.
 pub(crate) type Action = (&'static str, Json);
@@ -207,8 +205,7 @@ pub fn show_manage_styles_window(editor: &mut crate::Editor, ctx: &Context) {
     let mut actions: Vec<Action> = Vec::new();
     Dialog::new("Text styles")
         .open(&mut open)
-        .width(360.0)
-        .default_size(egui::vec2(360.0, 360.0))
+        .width(crate::dialog::DIALOG_SMALL)
         .resizable(true)
         .show_with_footer(ctx, |dialog| {
             dialog.body(|ui| {
@@ -218,7 +215,14 @@ pub fn show_manage_styles_window(editor: &mut crate::Editor, ctx: &Context) {
                         if is_builtin_text_style(&named.id) {
                             // Built-ins keep their name and cannot be deleted;
                             // a changed one can go back to its default look.
-                            ui.add_sized([200.0, 20.0], egui::Label::new(&named.name));
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(200.0, coursecraft_render::CONTROL_COMPACT),
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    ui.set_min_width(200.0);
+                                    ui.add(egui::Label::new(&named.name).truncate());
+                                },
+                            );
                             let changed = course.text_styles.iter().any(|s| s.id == named.id);
                             if ui
                                 .add_enabled(changed, egui::Button::new("Reset"))
@@ -246,11 +250,7 @@ pub fn show_manage_styles_window(editor: &mut crate::Editor, ctx: &Context) {
                     });
                 }
             });
-            dialog.footer(|ui| {
-                if crate::primary_button(ui, "Close").clicked() {
-                    close = true;
-                }
-            });
+            close = dialog.actions(crate::dialog::Actions::close()).is_some();
         });
     for (id, params) in actions {
         editor.run(id, params);
@@ -265,7 +265,6 @@ pub fn show_manage_styles_window(editor: &mut crate::Editor, ctx: &Context) {
 /// The palette part of the Theme dialog: add, rename, recolour, delete.
 pub(crate) fn show_palette_section(ui: &mut Ui, course: &Course) -> Vec<Action> {
     let mut actions = Vec::new();
-    inspector_section_header(ui, "Palette");
     let palette = &course.theme.palette;
     if palette.is_empty() {
         ui.small(tl!("No palette colours yet"));

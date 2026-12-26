@@ -631,6 +631,7 @@ fn m96_t6_button_shown_only_for_pictures_and_emits_request() {
     h.idle_frame();
     h.idle_frame();
 
+    h.open_add_state_menu();
     let btn_rect = h
         .editor
         .ui
@@ -648,7 +649,7 @@ fn m96_t6_button_shown_only_for_pictures_and_emits_request() {
 
     h.editor.selection.set_many(["btn1".to_owned()]);
     h.idle_frame();
-    h.idle_frame();
+    h.open_add_state_menu();
     assert!(
         h.editor.ui.states.add_from_pictures_rect.is_none(),
         "Add states from pictures button must not appear on a Button"
@@ -656,7 +657,7 @@ fn m96_t6_button_shown_only_for_pictures_and_emits_request() {
 
     h.editor.selection.set_many(["shp1".to_owned()]);
     h.idle_frame();
-    h.idle_frame();
+    h.open_add_state_menu();
     assert!(
         h.editor.ui.states.add_from_pictures_rect.is_none(),
         "Add states from pictures button must not appear on a Shape"
@@ -749,8 +750,10 @@ fn m96_t6_states_header_picture_button_reachable_at_three_window_sizes() {
                 h.idle_frame();
                 h.idle_frame();
 
+                h.open_add_state_menu();
+                // The menu may open past the panel's edge, never past the window's.
                 let win = h.screen_rect;
-                let container = if docked {
+                let panel = if docked {
                     h.editor
                         .ui
                         .dock
@@ -759,6 +762,7 @@ fn m96_t6_states_header_picture_button_reachable_at_three_window_sizes() {
                 } else {
                     win
                 };
+                let container = win;
 
                 let btn_rect = h
                     .editor
@@ -802,17 +806,20 @@ fn m96_t6_states_header_picture_button_reachable_at_three_window_sizes() {
                 );
 
                 if docked {
+                    // In the tab strip, just above the panel's body.
+                    let strip =
+                        egui::Rect::from_min_max(panel.min - egui::vec2(0.0, 32.0), panel.max);
                     let collapse_rect = h
                         .last_widgets
                         .iter()
                         .find(|n| {
                             n.role == egui::accesskit::Role::Button
                                 && n.label.as_deref() == Some("Collapse bottom panel")
-                                && container.contains_rect(n.bounds)
+                                && strip.contains_rect(n.bounds)
                         })
                         .map(|n| n.bounds)
                         .unwrap_or_else(|| {
-                            panic!("{ctx_desc}: missing 'Collapse bottom panel' button inside {container:?}")
+                            panic!("{ctx_desc}: missing 'Collapse bottom panel' button inside {panel:?}")
                         });
                     assert!(
                         !btn_rect.intersects(collapse_rect),
@@ -828,8 +835,8 @@ fn m96_t6_states_header_picture_button_reachable_at_three_window_sizes() {
                     .get("normal")
                     .unwrap_or_else(|| panic!("{ctx_desc}: missing normal card rect"));
                 assert!(
-                    !btn_rect.intersects(normal_card),
-                    "{ctx_desc}: button {btn_rect:?} must not overlap normal card {normal_card:?}"
+                    panel.contains_rect(normal_card),
+                    "{ctx_desc}: the card {normal_card:?} must be whole inside {panel:?}"
                 );
             }
         }
@@ -932,7 +939,7 @@ fn trigger_inline_rename_and_enter(h: &mut TestHarness, from: &str, to: &str) {
         .get(from)
         .expect("state card rect");
     let label_pos = h
-        .find_text_in(from, card_rect)
+        .find_text_in(&crate::states::state_label(from), card_rect)
         .expect("state card label position");
     h.double_click_at(label_pos);
     h.idle_frame();
@@ -1002,7 +1009,7 @@ fn m96_t7_rename_builtin_to_custom_prompts_cancel_and_confirm() {
     trigger_inline_rename_and_enter(&mut h, "hover", "glow");
     assert!(h.editor.ui.states.pending_builtin_rename.is_some());
 
-    let rename_pos = h.find_text_last("Rename").expect("Rename button");
+    let rename_pos = h.find_text_last("Rename state").expect("Rename button");
     h.click_at(rename_pos);
     h.idle_frame();
 
@@ -1063,7 +1070,7 @@ fn m96_t7_rename_custom_to_builtin_succeeds_without_modal_and_sets_notice() {
         .map(|(m, _)| m.as_str())
         .unwrap_or("");
     assert!(
-        status.contains("visited") && status.contains("react automatically"),
+        status.contains("Visited") && status.contains("react automatically"),
         "expected automatic-reaction status notice, got {status:?}"
     );
 }
@@ -1087,7 +1094,10 @@ fn m96_t7_inline_rename_consumes_enter_without_auto_confirming_modal() {
         .get("hover")
         .expect("hover card rect");
     let menu_pos = h
-        .find_text_in("⋯", card_rect)
+        .find_text_in(
+            &coursecraft_render::Icon::DotsThree.codepoint().to_string(),
+            card_rect,
+        )
         .expect("hover card overflow button");
     h.click_at(menu_pos);
     h.idle_frame();
@@ -1212,7 +1222,7 @@ fn m96_t7_confirm_modal_after_selection_switch_preserves_other_object_preview() 
         .get("hover")
         .expect("hover card rect");
     let label_pos = h
-        .find_text_in("hover", card_rect)
+        .find_text_in("Hover", card_rect)
         .expect("hover label position");
     h.double_click_at(label_pos);
     h.idle_frame();
@@ -1239,7 +1249,7 @@ fn m96_t7_confirm_modal_after_selection_switch_preserves_other_object_preview() 
     h.editor.ui.preview_state = Some("hover".to_owned());
     assert!(h.editor.ui.states.edit_buffers.contains_key("hover"));
 
-    let rename_pos = h.find_text_last("Rename").expect("Rename button");
+    let rename_pos = h.find_text_last("Rename state").expect("Rename button");
     h.click_at(rename_pos);
     h.idle_frame();
 
@@ -1320,38 +1330,31 @@ fn m96_t8_drag_over_chip_shown_for_drop_targets_and_adds_state() {
     crate::dock::reveal(&mut h.editor, crate::dock::Panel::States);
     h.editor.ui.bottom_tab = crate::BottomTab::States;
 
-    // Graded DragDrop target: shows + Drag over, clicking adds drag_over and shows Auto badge.
+    // Graded DragDrop target: offers Drag over, clicking adds drag_over and shows Auto badge.
     h.editor.selection.set_many(["target_q".to_owned()]);
     h.idle_frame();
     h.idle_frame();
-    let chip_pos = h
-        .find_text_last("+ Drag over")
-        .expect("+ Drag over chip on graded target");
-    h.click_at(chip_pos);
-    h.idle_frame();
+    h.add_state_from_menu("Drag over");
     let slide = h.editor.session.course.slide("s1").expect("s1");
     let (target_q, _) = slide.object("target_q").expect("target_q");
     assert!(target_q.has_state("drag_over"));
     assert!(h.find_text_last("Auto").is_some());
 
-    // Freeform drag.targets target: shows + Drag over and adds drag_over.
+    // Freeform drag.targets target: offers Drag over and adds drag_over.
     h.editor.selection.set_many(["target_f".to_owned()]);
     h.idle_frame();
     h.idle_frame();
-    let chip_pos = h
-        .find_text_last("+ Drag over")
-        .expect("+ Drag over chip on freeform target");
-    h.click_at(chip_pos);
-    h.idle_frame();
+    h.add_state_from_menu("Drag over");
     let slide = h.editor.session.course.slide("s1").expect("s1");
     let (target_f, _) = slide.object("target_f").expect("target_f");
     assert!(target_f.has_state("drag_over"));
 
-    // Unrelated plain shape: does NOT show + Drag over.
+    // Unrelated plain shape: is NOT offered Drag over.
     h.editor.selection.set_many(["plain".to_owned()]);
     h.idle_frame();
     h.idle_frame();
-    assert!(h.find_text_last("+ Drag over").is_none());
+    h.open_add_state_menu();
+    assert!(h.menu_entry("Drag over").is_none());
 }
 
 #[test]
@@ -1414,28 +1417,27 @@ fn full_states_panel() -> TestHarness {
 }
 
 #[test]
-fn states_regression_add_chips_disabled_at_limit() {
+fn states_regression_add_tile_disabled_at_limit() {
     let mut h = full_states_panel();
-    for label in ["+ Hover", "+ New state"] {
-        let pos = h.find_text(label).expect("visible chip");
-        let tip = h
-            .probe_tooltip(pos)
-            .unwrap_or_else(|| panic!("disabled tooltip missing for {label} at {pos:?}"));
-        assert!(
-            tip.contains("32"),
-            "expected 32-state limit tooltip for {label}, got {tip:?}"
-        );
-        h.click_at(pos);
-        h.idle_frame();
-        assert!(h.editor.ui.last_error.is_none());
-        assert!(!h.editor.ui.states.show_new_state_input);
-        h.hover_at(Pos2::ZERO);
-        h.idle_frame();
-    }
+    let label = "+ Add state";
+    let pos = h.find_text(label).expect("visible tile");
+    let tip = h
+        .probe_tooltip(pos)
+        .unwrap_or_else(|| panic!("disabled tooltip missing for {label} at {pos:?}"));
+    assert!(
+        tip.contains("32"),
+        "expected 32-state limit tooltip for {label}, got {tip:?}"
+    );
+    h.click_at(pos);
+    h.idle_frame();
+    assert!(h.editor.ui.last_error.is_none());
+    assert!(!h.editor.ui.states.show_new_state_input);
+    h.hover_at(Pos2::ZERO);
+    h.idle_frame();
 }
 
 #[test]
-fn states_regression_picture_and_drag_over_chips_disabled_at_limit() {
+fn states_regression_add_tile_disabled_at_limit_on_a_picture_drop_target() {
     let states: Vec<serde_json::Value> = (0..coursecraft_course::MAX_STATES_PER_OBJECT)
         .map(|i| serde_json::json!({"name": format!("custom{i}")}))
         .collect();
@@ -1489,27 +1491,26 @@ fn states_regression_picture_and_drag_over_chips_disabled_at_limit() {
     h.idle_frame();
     h.idle_frame();
 
-    for label in ["+ Drag over", "Add states from pictures…"] {
-        let pos = h.find_text_last(label).expect("visible chip");
-        let tip = h
-            .probe_tooltip(pos)
-            .unwrap_or_else(|| panic!("disabled tooltip missing for {label} at {pos:?}"));
-        assert!(
-            tip.contains("32"),
-            "expected 32-state limit tooltip for {label}, got {tip:?}"
-        );
-        let requests = h.click_at_requests(pos);
-        h.idle_frame();
-        assert!(h.editor.ui.last_error.is_none());
-        assert!(
-            !requests
-                .iter()
-                .any(|r| matches!(r, crate::EditorRequest::PickStatePictures { .. })),
-            "clicking disabled {label} must not emit PickStatePictures, got {requests:?}"
-        );
-        h.hover_at(Pos2::ZERO);
-        h.idle_frame();
-    }
+    let label = "+ Add state";
+    let pos = h.find_text_last(label).expect("visible tile");
+    let tip = h
+        .probe_tooltip(pos)
+        .unwrap_or_else(|| panic!("disabled tooltip missing for {label} at {pos:?}"));
+    assert!(
+        tip.contains("32"),
+        "expected 32-state limit tooltip for {label}, got {tip:?}"
+    );
+    let requests = h.click_at_requests(pos);
+    h.idle_frame();
+    assert!(h.editor.ui.last_error.is_none());
+    assert!(
+        !requests
+            .iter()
+            .any(|r| matches!(r, crate::EditorRequest::PickStatePictures { .. })),
+        "clicking disabled {label} must not emit PickStatePictures, got {requests:?}"
+    );
+    h.hover_at(Pos2::ZERO);
+    h.idle_frame();
 }
 
 #[test]

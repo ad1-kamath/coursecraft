@@ -10,7 +10,7 @@ use std::sync::Arc;
 use coursecraft_course::{ObjectKind, Transcript};
 use egui::RichText;
 
-use crate::dialog::Dialog;
+use crate::dialog::{Action, Actions, Dialog, check_help, check_row, help, section};
 use crate::properties::inspector_row;
 use crate::{Editor, EditorRequest};
 
@@ -294,6 +294,81 @@ pub fn media_src_for_object(editor: &Editor, slide_id: &str, object_id: &str) ->
             Some(src.clone())
         }
         _ => None,
+    }
+}
+
+/// The clips of the slide or layer being edited, as `(object id, media src)`.
+fn clips_in_view(editor: &Editor) -> Vec<(String, String)> {
+    let Some(slide) = editor.session.course.slide(&editor.selection.slide) else {
+        return Vec::new();
+    };
+    let objects = match editor.selection.layer.as_deref() {
+        Some(id) => slide.layer(id).map_or(&[][..], |layer| &layer.objects),
+        None => &slide.objects,
+    };
+    objects
+        .iter()
+        .filter_map(|object| {
+            media_src_for_object(editor, &editor.selection.slide, &object.id)
+                .map(|src| (object.id.clone(), src))
+        })
+        .collect()
+}
+
+/// The selected clip, or the only one of `clips` when no clip is selected.
+fn pick_clip(
+    editor: &Editor,
+    mut clips: Vec<(String, String)>,
+) -> Result<(String, String), &'static str> {
+    if let Some(selected) = editor.selection.object.as_ref()
+        && let Some(index) = clips.iter().position(|(id, _)| id == selected)
+    {
+        return Ok(clips.swap_remove(index));
+    }
+    if clips.len() > 1 {
+        return Err("Select an audio or video clip first");
+    }
+    clips
+        .pop()
+        .ok_or("Insert an audio or video clip on this slide first")
+}
+
+fn has_transcript_file(editor: &Editor, src: &str) -> bool {
+    coursecraft_course::transcript_sidecar_src(src).is_some_and(|key| editor.media_contains(&key))
+}
+
+/// The clip AI › Transcribe acts on, or why it cannot.
+pub(crate) fn ribbon_clip(editor: &Editor) -> Result<(String, String), &'static str> {
+    if !editor.transcription_available {
+        return Err("Transcription needs the desktop app");
+    }
+    let clip = pick_clip(editor, clips_in_view(editor))?;
+    if editor.media_contains(&clip.1) {
+        Ok(clip)
+    } else {
+        Err("Media file not found in the media library")
+    }
+}
+
+/// The clip AI › Captions from Transcript acts on, or why it cannot.
+pub(crate) fn ribbon_transcribed_clip(editor: &Editor) -> Result<(String, String), &'static str> {
+    let clip = pick_clip(editor, clips_in_view(editor))?;
+    if has_transcript_file(editor, &clip.1) {
+        Ok(clip)
+    } else {
+        Err("Transcribe the clip first")
+    }
+}
+
+/// Whether a clip in view has a transcript to sync text to.
+pub(crate) fn ribbon_any_transcript(editor: &Editor) -> Result<(), &'static str> {
+    if clips_in_view(editor)
+        .iter()
+        .any(|(_, src)| has_transcript_file(editor, src))
+    {
+        Ok(())
+    } else {
+        Err("Transcribe an audio or video clip on this slide first.")
     }
 }
 
@@ -655,21 +730,18 @@ pub fn show_transcription_settings(
         requests.push(EditorRequest::TranscribeCheckModels);
     }
     let p = coursecraft_render::palette(ui.ctx());
-    ui.label(RichText::new(tl!("Offline transcription models")).strong());
-    ui.label(
-        RichText::new(tl!(
+    section(ui, tl!("Offline transcription models"));
+    help(
+        ui,
+        tl!(
             "Models download once from huggingface.co and run on this computer. No user data is sent."
-        ))
-        .small()
-        .color(p.text_secondary),
+        ),
     );
     if let Some(error) = editor.transcription.error.clone() {
         ui.colored_label(p.danger, error);
     }
-    ui.add_space(4.0);
     let mut force_cpu = editor.ui.prefs.force_cpu_speech;
-    if ui
-        .checkbox(&mut force_cpu, tl!("Use CPU for speech models"))
+    if check_row(ui, &mut force_cpu, tl!("Use CPU for speech models"))
         .on_hover_text(tl!(
             "Runs the offline speech models on the CPU instead of the graphics processor. Automatic is faster on most Macs."
         ))
@@ -678,14 +750,12 @@ pub fn show_transcription_settings(
         editor.ui.prefs.force_cpu_speech = force_cpu;
         requests.push(EditorRequest::SetForceCpuSpeech(force_cpu));
     }
-    ui.label(
-        RichText::new(tl!(
+    check_help(
+        ui,
+        tl!(
             "Applies to the transcription models below and the Kokoro voice. Takes effect the next time a model is loaded."
-        ))
-        .small()
-        .color(p.text_secondary),
+        ),
     );
-    ui.add_space(4.0);
 
     let helper_ready = aligner_ready(&editor.transcription);
     let models = editor.transcription.models.clone();
@@ -693,17 +763,18 @@ pub fn show_transcription_settings(
     for model in &models {
         if model.family_label != previous_family {
             previous_family.clone_from(&model.family_label);
-            ui.separator();
-            ui.label(
-                RichText::new(if model.is_aligner {
-                    tl!("Word-timing helper").to_owned()
+            section(
+                ui,
+                if model.is_aligner {
+                    tl!("Word-timing helper")
                 } else {
-                    model.family_label.clone()
-                })
-                .strong(),
+                    &model.family_label
+                },
             );
         }
-        ui.add_space(2.0);
+        ui.scope(|ui| {
+        // The lines about one model belong together.
+        ui.spacing_mut().item_spacing.y = coursecraft_render::SPACE_SM;
         ui.label(RichText::new(model_display_name(model)).strong());
         ui.label(
             RichText::new(format!(
@@ -803,6 +874,8 @@ pub fn show_transcription_settings(
                 }
             }
         }
+        });
+        ui.add_space(crate::dialog::ROW_GAP);
     }
 }
 
@@ -844,7 +917,7 @@ pub fn show_download_dialog(
     Dialog::new(title)
         .id(egui::Id::unique(("coursecraft_dialog", "TranscribeDownload")))
         .open(&mut open)
-        .width(480.0)
+        .width(crate::dialog::DIALOG_MEDIUM)
         .show_with_footer(ctx, |dialog| {
             dialog.body(|ui| {
                 ui.label(RichText::new(model_display_name(&model)).strong());
@@ -886,7 +959,7 @@ pub fn show_download_dialog(
                 {
                     let offered = craft_i18n::fmt(
                         tl!(
-                            "Also download word-timing helper (≈{size}) for Sync to narration with a script"
+                            "Also download word-timing helper (about {size}) for Sync to narration with a script"
                         ),
                         &[("size", &format_model_size(helper.size_bytes))],
                     )
@@ -906,16 +979,11 @@ pub fn show_download_dialog(
                     ui.hyperlink_to(tl!("Model page"), &model.model_page_url);
                 }
             });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    if ui.button(tl!("Cancel")).clicked() {
-                        cancel = true;
-                    }
-                    if crate::primary_button(ui, tl!("Download")).clicked() {
-                        confirm = true;
-                    }
-                });
-            });
+            match dialog.actions(Actions::cancel_and(tl!("Download"))) {
+                Some(Action::Primary) => confirm = true,
+                Some(_) => cancel = true,
+                None => {}
+            }
         });
     if confirm {
         let include_aligner = if model.is_aligner {
@@ -989,7 +1057,7 @@ pub fn show_transcribe_dialog(
     Dialog::new(tl!("Transcribe…"))
         .id(egui::Id::unique(("coursecraft_dialog", "TranscribeClip")))
         .open(&mut open)
-        .width(460.0)
+        .width(crate::dialog::DIALOG_MEDIUM)
         .show_with_footer(ctx, |dialog| {
             dialog.body(|ui| {
                 if let Some(error) = &editor.transcription.error {
@@ -1057,7 +1125,7 @@ pub fn show_transcribe_dialog(
                         );
                         ui.add_space(4.0);
                     }
-                    ui.label(RichText::new(tl!("Model")).strong());
+                    crate::dialog::section(ui, tl!("Model"));
                     if installed.is_empty() {
                         ui.label(tl!("The word-timing helper can align a script. Download a transcription model for audio-only transcription."));
                         if ui.button(tl!("Open Preferences › Transcription")).clicked() {
@@ -1081,8 +1149,7 @@ pub fn show_transcribe_dialog(
                             .color(p.text_secondary),
                         );
                     }
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(tl!("Script alignment")).strong());
+                    crate::dialog::section(ui, tl!("Script alignment"));
                     ui.radio_value(
                         &mut working.script_hint,
                         ScriptHintSource::None,
@@ -1106,45 +1173,39 @@ pub fn show_transcribe_dialog(
                     ));
                 }
             });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    if in_progress {
-                        if ui.button(tl!("Cancel")).clicked() {
-                            cancel_job = true;
-                        }
-                    } else if installed.is_empty() && !helper_ready {
-                        if ui.button(tl!("Cancel")).clicked() {
-                            close_requested = true;
-                        }
-                        if crate::primary_button(ui, tl!("Open Preferences › Transcription"))
-                            .clicked()
-                        {
-                            open_prefs = true;
-                        }
-                    } else {
-                        if ui.button(tl!("Cancel")).clicked() {
-                            close_requested = true;
-                        }
-                        let go = ui
-                            .add_enabled_ui(!blocked_by_busy && if working.script_hint == ScriptHintSource::None { !installed.is_empty() } else { helper_ready }, |ui| {
-                                crate::primary_button(ui, tl!("Transcribe"))
-                            })
-                            .inner;
-                        if go.clicked() {
-                            start = true;
-                        }
-                        if other_job.is_some() {
-                            go.on_disabled_hover_text(tl!(
-                                "Wait for the current transcription to finish or cancel it first"
-                            ));
-                        } else if draining {
-                            go.on_disabled_hover_text(tl!(
-                                "Wait for the cancelled transcription to stop first"
-                            ));
-                        }
-                    }
-                });
-            });
+            let actions = Actions::new().cancel(tl!("Cancel"));
+            if in_progress {
+                cancel_job = dialog.actions(actions).is_some();
+                return;
+            }
+            let nothing_installed = installed.is_empty() && !helper_ready;
+            let actions = if nothing_installed {
+                actions.primary(tl!("Open Preferences › Transcription"))
+            } else {
+                let model_ready = if working.script_hint == ScriptHintSource::None {
+                    !installed.is_empty()
+                } else {
+                    helper_ready
+                };
+                let reason = if other_job.is_some() {
+                    tl!("Wait for the current transcription to finish or cancel it first")
+                } else if draining {
+                    tl!("Wait for the cancelled transcription to stop first")
+                } else {
+                    tl!("Download a transcription model first (Preferences › Transcription)")
+                };
+                actions.primary_enabled(
+                    tl!("Transcribe"),
+                    !blocked_by_busy && model_ready,
+                    reason,
+                )
+            };
+            match dialog.actions(actions) {
+                Some(Action::Primary) if nothing_installed => open_prefs = true,
+                Some(Action::Primary) => start = true,
+                Some(_) => close_requested = true,
+                None => {}
+            }
         });
 
     if open_prefs {
