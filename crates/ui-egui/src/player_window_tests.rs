@@ -546,6 +546,32 @@ fn the_preview_follows_the_category() {
     assert!(h.find_text("Sample closed caption text").is_none());
 }
 
+/// The preview takes no input, but it shows the player as learners see it: not faded.
+#[test]
+fn the_preview_is_drawn_in_full_colour() {
+    /// The strongest alpha of the glyphs of `text`; a faded painter lowers them all.
+    fn alpha(shape: &egui::Shape, text: &str) -> Option<u8> {
+        match shape {
+            egui::Shape::Text(t) if t.galley.text() == text => t
+                .galley
+                .rows
+                .iter()
+                .flat_map(|row| row.row.visuals.mesh.vertices.iter())
+                .map(|vertex| vertex.color.a())
+                .max(),
+            egui::Shape::Vec(shapes) => shapes.iter().find_map(|s| alpha(s, text)),
+            _ => None,
+        }
+    }
+    let mut h = open(PlayerCategory::Captions);
+    let caption = h
+        .frame_shapes(Vec::new())
+        .iter()
+        .find_map(|clipped| alpha(&clipped.shape, "Sample closed caption text"))
+        .expect("the sample caption");
+    assert_eq!(caption, 255, "faded");
+}
+
 // --- Layout ------------------------------------------------------------------------
 
 #[test]

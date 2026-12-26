@@ -227,7 +227,10 @@ mod tests {
         let files: Vec<(PathBuf, String)> = paths
             .into_iter()
             .map(|path| {
-                let text = std::fs::read_to_string(&path).expect("source file");
+                // A Windows checkout ends lines with CRLF.
+                let text = std::fs::read_to_string(&path)
+                    .expect("source file")
+                    .replace("\r\n", "\n");
                 (path, text)
             })
             .collect();

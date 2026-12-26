@@ -280,8 +280,10 @@ impl PlayerPreview {
         );
         player_ui.set_clip_rect(clip.intersect(logical_rect));
         player_ui.spacing_mut().item_spacing = Vec2::ZERO;
-        // Disabled above, so Tab and screen readers skip it, but drawn in full colour.
+        // Disabled above, so Tab and screen readers skip it, but drawn in full colour: that
+        // already faded the painter, so give it the opacity of the window back.
         player_ui.visuals_mut().disabled_alpha = 1.0;
+        player_ui.set_opacity(ui.opacity());
 
         self.frame.reduced_motion = true;
         self.frame.can_speed = true;
