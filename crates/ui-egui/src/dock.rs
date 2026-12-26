@@ -1047,6 +1047,18 @@ struct Content<'a> {
     rects: Vec<(Panel, Rect)>,
 }
 
+/// The text `panel`'s tab hands to the tab strip.
+#[cfg(test)]
+pub(crate) fn tab_text(editor: &mut Editor, ui: &Ui, panel: Panel) -> egui::WidgetText {
+    let mut content = Content {
+        editor,
+        rects: Vec::new(),
+    };
+    let logical = content.logical_label(&panel);
+    let font = style(ui).font;
+    content.label(ui, &panel, &logical, &font, egui::Color32::PLACEHOLDER)
+}
+
 impl DockContent<Panel> for Content<'_> {
     fn body(&mut self, ui: &mut Ui, panel: &Panel) {
         if *panel == Panel::Canvas && self.editor.ui.dock.collapsed.bottom {
@@ -1102,20 +1114,25 @@ impl DockContent<Panel> for Content<'_> {
     /// The Triggers tab says how many triggers the slide (or layer) has.
     fn label(
         &mut self,
-        _ui: &Ui,
+        ui: &Ui,
         panel: &Panel,
         logical: &str,
-        _font: &egui::FontId,
+        font: &egui::FontId,
         _color: egui::Color32,
     ) -> egui::WidgetText {
-        match (panel, trigger_count(self.editor)) {
+        let text = match (panel, trigger_count(self.editor)) {
             (Panel::Triggers, n) if n > 0 => crate::i18n::translate_with(
                 "Triggers {n}",
                 &[("n", &crate::i18n::format_integer(n))],
-            )
-            .into(),
-            _ => logical.into(),
-        }
+            ),
+            _ => logical.to_owned(),
+        };
+        // Laid out here: craft-ui then cuts it only when it is really wider than its tab. Plain
+        // text is cut again at the exact width it was measured at, and a rounding difference at
+        // some screen scales would shorten a name that fits.
+        ui.painter()
+            .layout_no_wrap(text, font.clone(), egui::Color32::PLACEHOLDER)
+            .into()
     }
 
     fn group_header_width(&self, panels: &[Panel], _: &Panel, floating: bool, _: f32) -> f32 {

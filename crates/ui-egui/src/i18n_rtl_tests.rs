@@ -4020,3 +4020,46 @@ fn m111_f6_render_review_pictures() {
 fn m111_f7_render_review_pictures() {
     render_f6_review_pictures("f7-pictures");
 }
+
+/// The tab strip cuts plain text again at the exact width it was measured at, where a rounding
+/// difference shortens a name that fits. A name that is already laid out is kept whole.
+#[test]
+fn the_triggers_tab_hands_over_its_name_and_count_already_laid_out() {
+    for code in ["en", "ar", "kn"] {
+        let mut h = new_docked_harness((1440.0, 900.0), code);
+        let raw = h.next_raw_input(Vec::new());
+        let mut text = None;
+        h.ctx
+            .run_ui(raw, |ui| {
+                text = Some(crate::dock::tab_text(&mut h.editor, ui, Panel::Triggers));
+            })
+            .drop_without_applying_deltas();
+        let n = i18n::format_integer(crate::dock::trigger_count(&h.editor));
+        let name = i18n::translate_with("Triggers {n}", &[("n", &n)]);
+        let Some(egui::WidgetText::Galley(galley)) = text else {
+            panic!("{code}: the tab name must be laid out, got {text:?}");
+        };
+        assert_eq!(galley.text(), name, "{code}");
+        assert!(!galley.elided, "{code}");
+    }
+    i18n::set_current(i18n::Lang::EN);
+}
+
+#[test]
+fn the_tour_points_at_the_panels_from_the_canvas_side_right_to_left() {
+    for step in [1_u8, 3] {
+        let mut h = new_docked_harness((1440.0, 900.0), "ar");
+        h.editor.set_coach_marks_done(false);
+        h.editor.ui.current_coach_mark = Some(step);
+        let _ = run_sweep_frame(&mut h, "ar");
+        let counter = i18n::translate_with("{step} of 3", &[("step", &step.to_string())]);
+        let at = h.find_text(&counter).expect("tour counter");
+        let slides = h.editor.ui.dock.rect(Panel::Slides).expect("slides");
+        let inspector = h.editor.ui.dock.inspector_rect().expect("inspector");
+        assert!(
+            at.x < slides.min.x && at.x > inspector.max.x,
+            "step {step}: {at:?} covers slides {slides:?} or inspector {inspector:?}"
+        );
+    }
+    i18n::set_current(i18n::Lang::EN);
+}

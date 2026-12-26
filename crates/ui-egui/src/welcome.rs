@@ -671,7 +671,14 @@ fn start_language_button(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Ed
     let mut setting = editor.language.clone();
     let mut changed = false;
     egui::Popup::menu(&resp).show(|ui| {
-        changed = crate::preferences::language_menu_items(ui, &mut setting);
+        // The list is longer than a small window: it scrolls in the room under the button, so
+        // the last languages can be reached.
+        let room = ui.ctx().content_rect().max.y - resp.rect.max.y - 24.0;
+        egui::ScrollArea::vertical()
+            .max_height(room.max(120.0))
+            .show(ui, |ui| {
+                changed = crate::preferences::language_menu_items(ui, &mut setting);
+            });
     });
     if changed {
         editor.ui.start_notice = None;

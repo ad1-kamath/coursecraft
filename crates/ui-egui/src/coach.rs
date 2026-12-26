@@ -79,6 +79,19 @@ pub fn show_coach_marks(editor: &mut Editor, ui: &mut Ui) {
         ),
         vec2(crate::PROPERTIES_PANEL_WIDTH, 300.0),
     );
+    // Right to left, the slides are at the right edge and the inspector at the left one.
+    let rtl = crate::i18n::is_rtl();
+    let mirror = |r: Rect| {
+        Rect::from_min_max(
+            pos2(screen.min.x + screen.max.x - r.max.x, r.min.y),
+            pos2(screen.min.x + screen.max.x - r.min.x, r.max.y),
+        )
+    };
+    let (default_left, default_right) = if rtl {
+        (mirror(default_left), mirror(default_right))
+    } else {
+        (default_left, default_right)
+    };
     let (toolbar_rect, left_rect, right_rect) = ui
         .ctx()
         .data(|d| d.get_temp::<(Rect, Rect, Rect)>(chrome_rects_id()))
@@ -98,18 +111,30 @@ pub fn show_coach_marks(editor: &mut Editor, ui: &mut Ui) {
     let caret_pad = 10.0f32;
     let (target_pos, raw_pos, arrow_dir, message) = match step {
         1 => {
-            // Target: Slide navigator right edge
-            let target_x = left_rect.max.x;
+            // Target: the slide navigator's edge towards the canvas.
+            let target_x = if rtl {
+                left_rect.min.x
+            } else {
+                left_rect.max.x
+            };
             let target_y = (left_rect.min.y + 80.0).min(screen.max.y - 80.0);
             let target = pos2(target_x, target_y);
             let pos = pos2(
-                target_x + 14.0,
+                if rtl {
+                    target_x - popover_w - 14.0
+                } else {
+                    target_x + 14.0
+                },
                 (target_y - 24.0).max(toolbar_rect.max.y + 8.0),
             );
             (
                 target,
                 pos,
-                ArrowDirection::Left,
+                if rtl {
+                    ArrowDirection::Right
+                } else {
+                    ArrowDirection::Left
+                },
                 tl!("Your slides live here. Right-click a slide for more options."),
             )
         }
@@ -128,18 +153,30 @@ pub fn show_coach_marks(editor: &mut Editor, ui: &mut Ui) {
             )
         }
         3 => {
-            // Target: Inspector panel left edge
-            let inspector_x = right_rect.min.x;
+            // Target: the inspector's edge towards the canvas.
+            let inspector_x = if rtl {
+                right_rect.max.x
+            } else {
+                right_rect.min.x
+            };
             let target_y = (right_rect.min.y + 80.0).min(screen.max.y - 80.0);
             let target = pos2(inspector_x, target_y);
             let pos = pos2(
-                inspector_x - popover_w - 14.0,
+                if rtl {
+                    inspector_x + 14.0
+                } else {
+                    inspector_x - popover_w - 14.0
+                },
                 (target_y - 24.0).max(toolbar_rect.max.y + 8.0),
             );
             (
                 target,
                 pos,
-                ArrowDirection::Right,
+                if rtl {
+                    ArrowDirection::Left
+                } else {
+                    ArrowDirection::Right
+                },
                 tl!("Select anything to edit it here."),
             )
         }

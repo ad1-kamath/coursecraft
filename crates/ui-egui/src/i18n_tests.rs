@@ -2654,6 +2654,30 @@ fn m111_s4_picker_lists_all_offered_and_start_screen_button() {
 }
 
 #[test]
+fn start_screen_language_menu_scrolls_to_the_last_language_in_a_small_window() {
+    let height = 600.0;
+    let mut h = TestHarness::new_with_size(Session::blank("Course").course, (1100.0, height));
+    h.editor.set_language("en");
+    h.editor.ui.show_welcome = true;
+    h.editor.ui.has_loaded_course = false;
+    h.idle_frame();
+    let button = h.find_text_last("English").expect("language button");
+    h.click_at(button);
+    h.idle_frame();
+    h.idle_frame();
+    let over = h.find_text_last("Deutsch").expect("Deutsch in the menu");
+    let mut last = None;
+    for _ in 0..12 {
+        h.scroll_over(over, -240.0);
+        h.idle_frame();
+        last = h.find_text_last("اردو").filter(|p| p.y < height - 4.0);
+    }
+    let last = last.expect("the last language can be scrolled into the window");
+    h.click_at(last);
+    assert_eq!(h.editor.language, "ur");
+}
+
+#[test]
 #[ignore = "renders 40 review PNGs to target/m111/pics/s4/"]
 fn m111_s4_render_review_screenshots() {
     use coursecraft_course::{Action, Event, SlideTarget, Trigger, Value, VarOp};
