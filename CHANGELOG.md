@@ -4,7 +4,18 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
-A full review of the editor's interface: what authors use every day is in view, the rest is one clear step away, and every setting has one place.
+## 0.21.0
+
+CourseCraft now speaks your language, 26 besides English, and the whole editor has a calmer, redesigned interface: what authors use every day is in view, the rest is one clear step away, and every setting has one place. Thanks to Luca for the redesign.
+
+### Languages
+
+- **26 interface languages:** CourseCraft's editor now speaks German, Spanish, French, Indonesian, Italian, Dutch, Polish, Portuguese (Brazil), Turkish, Russian, Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu, Japanese, Korean, Simplified Chinese, Traditional Chinese, Arabic and Urdu besides English. Menus, dialogs, messages and whole trigger sentences are translated. Your courses, the learner's player and the command line stay as they are. The translations were made and reviewed with AI: if a word is wrong, [docs/translating.md](docs/translating.md) and the **Improve a translation** issue form show how to fix it right on GitHub.
+- **Pick your language** by its own name, or leave it on **Automatic (system)**, in Preferences › Language or with the globe button on the start screen. It changes at once, without a restart. Japanese, Chinese and Korean use the fonts of your computer and tell you if none is installed.
+- **Right-to-left layout:** in Arabic and Urdu the ribbon, panels, menus and dialogs are mirrored. The timeline, the slide and media controls stay left to right.
+- **Small windows:** dialogs stay inside the window with their buttons in reach, and ribbon tabs that do not fit move into a **More tabs** menu.
+- **Easier to see:** empty check boxes, unselected radio buttons and text fields have a clear outline in the light and dark theme, labels in the Timeline and Question panels no longer touch the edge, and dialogs have thinner scrollbars.
+- **Theme packs:** a new colour variant starts with the plain name `Variant 1` in every language.
 
 ### A calmer editor
 - **The right column** has the full height for Properties, Triggers (with their number) and Question, with Slide Layers below. Selecting an object no longer takes you out of Triggers. The timeline has the whole width and folds to one line. A saved panel layout is reset once.
@@ -28,15 +39,6 @@ A full review of the editor's interface: what authors use every day is in view, 
 - Menu arrows and the subscript button no longer show as boxes.
 - "Appear" no longer shows a duration.
 - Spelling underlines sit under the words in centred, right-aligned and justified text, and a new course in another language is no longer marked as misspelt English.
-
-### Languages
-
-- **26 interface languages:** CourseCraft's editor now speaks German, Spanish, French, Indonesian, Italian, Dutch, Polish, Portuguese (Brazil), Turkish, Russian, Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu, Japanese, Korean, Simplified Chinese, Traditional Chinese, Arabic and Urdu besides English. Menus, dialogs, messages and whole trigger sentences are translated. Your courses, the learner's player and the command line stay as they are. The translations were made and reviewed with AI: if a word is wrong, [docs/translating.md](docs/translating.md) and the **Improve a translation** issue form show how to fix it right on GitHub.
-- **Pick your language** by its own name, or leave it on **Automatic (system)**, in Preferences › Language or with the globe button on the start screen. It changes at once, without a restart. Japanese, Chinese and Korean use the fonts of your computer and tell you if none is installed.
-- **Right-to-left layout:** in Arabic and Urdu the ribbon, panels, menus and dialogs are mirrored. The timeline, the slide and media controls stay left to right.
-- **Small windows:** dialogs stay inside the window with their buttons in reach, and ribbon tabs that do not fit move into a **More tabs** menu.
-- **Easier to see:** empty check boxes, unselected radio buttons and text fields have a clear outline in the light and dark theme, labels in the Timeline and Question panels no longer touch the edge, and dialogs have thinner scrollbars.
-- **Theme packs:** a new colour variant starts with the plain name `Variant 1` in every language.
 
 ## 0.20.0
 
