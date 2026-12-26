@@ -565,14 +565,20 @@ def check_cut_clip(page):
         before = video_state(page)["time"]
         wait_plays_through(page, CUT_JOIN_1_S + 1.5, before - 0.1)
 
-    # Pause well before the second join, hold still exactly on it, then Play
-    # from before it, through it. Every move happens while paused: a slow
-    # machine can take seconds between two steps, and a playing clip would
-    # run into the pausing cue meanwhile.
+    # Pause before the second join, hold still exactly on it, then Play from
+    # before it, through it. The moves around the join happen while paused: a
+    # slow machine can take seconds between two steps, and a playing clip
+    # would run into the pausing cue meanwhile. For the same reason the clip
+    # goes back a little before Pause: the click itself may take seconds.
+    if seekable:
+        seek_video(page, CUT_JOIN_1_S - 1.0)
     click_button(page, "Pause")
     wait_until(page, lambda: (video_state(page) or {}).get("paused"), timeout=30000)
     wait_still_paused(page, seconds=1.2)
-    assert video_state(page)["time"] < CUT_JOIN_2_S, (
+    # A clip that can seek may stop after the join, as long as the cue has not
+    # taken over: the next step moves it back.
+    pause_limit = CUT_CUE_S - 0.3 if seekable else CUT_JOIN_2_S
+    assert video_state(page)["time"] < pause_limit, (
         f"paused too late to test the second join: {video_state(page)}"
     )
     if seekable:

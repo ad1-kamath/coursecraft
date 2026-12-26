@@ -284,6 +284,9 @@ fn cancel_drops_a_late_answer() {
             .any(|r| matches!(r, EditorRequest::AiChat { .. }))
     );
 
+    // The progress row changes the window's height; let it settle.
+    h.idle_frame();
+    h.idle_frame();
     let cancel = h.find_text("Cancel").expect("Cancel button");
     let requests = click_for_requests(&mut h, cancel);
     assert!(
@@ -359,7 +362,7 @@ fn a_long_document_shows_the_part_count_instead_of_cutting() {
             .is_none()
     );
     assert!(h.find_text("Will be sent in 2 parts.").is_some());
-    assert!(h.find_text_containing("70002 characters").is_some());
+    assert!(h.find_text_containing("70,002 characters").is_some());
 }
 
 #[test]

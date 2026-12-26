@@ -1521,6 +1521,50 @@ mod tests {
         }
     }
 
+    #[test]
+    fn m111_g1b_toggle_helpers_outlined_in_menus_and_contrast() {
+        for mode in [ThemeMode::Dark, ThemeMode::Light] {
+            let p = coursecraft_render::Palette::for_mode(mode);
+            let border = coursecraft_render::design::control_border(mode);
+            for (name, surface) in [("panel", p.panel), ("raised", p.raised), ("app", p.app)] {
+                let ratio = coursecraft_render::design::contrast_ratio(border, surface);
+                assert!(ratio >= 3.0, "{name}: {ratio:.2} ({mode:?})");
+            }
+
+            let ctx = Context::default();
+            ctx.set_pixels_per_point(1.0);
+            coursecraft_render::apply_style(&ctx, mode);
+            let raw = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 300.0))),
+                ..Default::default()
+            };
+            let mut rect_strokes = 0;
+            let mut circle_strokes = 0;
+            for _ in 0..3 {
+                let out = ctx.run_ui(raw.clone(), |ui| {
+                    egui::containers::menu::menu_style(ui.style_mut());
+                    let _ = checkbox(ui, &mut false, "a");
+                    let _ = radio(ui, false, "b");
+                });
+                let mut shapes = Vec::new();
+                for c in &out.shapes {
+                    collect_shapes_flat(&c.shape, &mut shapes);
+                }
+                rect_strokes = shapes
+                    .iter()
+                    .filter(|s| matches!(s, egui::Shape::Rect(r) if is_control_stroke(r.stroke, border)))
+                    .count();
+                circle_strokes = shapes
+                    .iter()
+                    .filter(|s| matches!(s, egui::Shape::Circle(c) if is_control_stroke(c.stroke, border)))
+                    .count();
+                out.drop_without_applying_deltas();
+            }
+            assert!(rect_strokes >= 1, "{mode:?}: menu checkbox missing outline");
+            assert!(circle_strokes >= 1, "{mode:?}: menu radio missing outline");
+        }
+    }
+
     /// Strip line/block comments and string literals, replacing their bytes with
     /// spaces so line numbers stay exact when scanning Rust source.
     fn strip_comments_and_strings(src: &str) -> String {

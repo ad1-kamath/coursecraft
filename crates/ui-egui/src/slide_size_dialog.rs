@@ -1,6 +1,6 @@
 //! File > Slide Size: pick a preset or custom size and how content follows.
 
-use crate::dialog::{Dialog, Form};
+use crate::dialog::{Action, Actions, Dialog, Form, section};
 use crate::widgets::styled_combo;
 use crate::{Editor, EditorRequest};
 use coursecraft_course::{Course, Object, ObjectKind, Rect};
@@ -576,10 +576,10 @@ pub fn show_slide_size_dialog(
 
     Dialog::new(crate::tl!("Slide size"), egui::Id::unique(("coursecraft_dialog", "Slide size")))
         .open(&mut open)
-        .width(500.0)
+        .width(crate::dialog::DIALOG_LARGE)
         .show_with_footer(ctx, |dialog| {
             let mut save_default = false;
-            dialog.body(|ui| {
+            dialog.body(|ui| crate::dialog::two_columns(ui, |ui, right| {
                 let state = &mut editor.ui.slide_size_dialog;
                 let form = Form::new(ui, &[crate::tl!("Preset"), crate::tl!("Dimensions"), crate::tl!("Aspect ratio")]);
 
@@ -623,8 +623,6 @@ pub fn show_slide_size_dialog(
                             }
                         });
                 });
-
-                ui.add_space(coursecraft_render::SPACE_XS);
 
                 let prev_w = state.w;
                 let prev_h = state.h;
@@ -673,8 +671,6 @@ pub fn show_slide_size_dialog(
                     );
                 }
 
-                ui.add_space(coursecraft_render::SPACE_XS);
-
                 form.row(ui, crate::tl!("Aspect ratio"), |ui, _| {
                     ui.horizontal(|ui| {
                         let lock_resp = crate::widgets::checkbox(ui,
@@ -700,8 +696,6 @@ pub fn show_slide_size_dialog(
                     });
                 });
 
-                ui.add_space(coursecraft_render::SPACE_SM);
-
                 ui.horizontal(|ui| {
                     let is_already_default = (state.w, state.h) == default_slide;
                     let can_save_default = state.valid() && !is_already_default;
@@ -726,12 +720,7 @@ pub fn show_slide_size_dialog(
                     }
                 });
 
-                ui.add_space(coursecraft_render::SPACE_SM);
-                ui.separator();
-                ui.add_space(coursecraft_render::SPACE_SM);
-
-                ui.label(egui::RichText::new(crate::tl!("Existing content")).strong());
-                ui.add_space(coursecraft_render::SPACE_XS);
+                section(ui, crate::tl!("Existing content"));
                 for (mode, label, helper) in [
                     (
                         ResizeModeChoice::Scale,
@@ -750,19 +739,11 @@ pub fn show_slide_size_dialog(
                     ),
                 ] {
                     crate::widgets::radio_value(ui, &mut state.mode, mode, crate::tl!(label));
-                    ui.indent(label, |ui| {
-                        ui.label(
-                            egui::RichText::new(crate::tl!(helper))
-                                .small()
-                                .color(p.text_secondary),
-                        );
-                    });
-                    ui.add_space(2.0);
+                    crate::dialog::check_help(ui, crate::tl!(helper));
                 }
 
-                ui.add_space(coursecraft_render::SPACE_SM);
-                ui.separator();
-                ui.add_space(coursecraft_render::SPACE_SM);
+                let ui = right;
+                section(ui, crate::tl!("Preview"));
 
                 if state.valid() {
                     let key = ImpactCacheKey {
@@ -784,7 +765,7 @@ pub fn show_slide_size_dialog(
                         }
                     }
 
-                    ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
                         draw_placement_preview(
                             ui,
                             course,
@@ -797,8 +778,6 @@ pub fn show_slide_size_dialog(
                         ui.add_space(coursecraft_render::SPACE_SM);
                         if let Some((_, impact)) = &state.impact_cache {
                             ui.vertical(|ui| {
-                                ui.label(egui::RichText::new(crate::tl!("Preview")).strong());
-                                ui.add_space(2.0);
                                 ui.label(
                                     egui::RichText::new(&impact.hint)
                                         .small()
@@ -847,7 +826,7 @@ pub fn show_slide_size_dialog(
                         }
                     });
                 }
-            });
+            }));
 
             if save_default {
                 let (w, h) = (editor.ui.slide_size_dialog.w, editor.ui.slide_size_dialog.h);
@@ -871,27 +850,14 @@ pub fn show_slide_size_dialog(
                 crate::tl!("Slide size is already at these dimensions")
             };
 
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    ui.with_layout(crate::i18n::trailing_layout(), |ui| {
-                        let apply_resp = if can_apply {
-                            crate::primary_button(ui, crate::tl!("Apply"))
-                        } else {
-                            let btn = egui::Button::new(crate::tl!("Apply"))
-                                .corner_radius(coursecraft_render::RADIUS_MD as u8)
-                                .min_size(egui::vec2(0.0, coursecraft_render::CONTROL_PRIMARY));
-                            ui.add_enabled(false, btn)
-                                .on_disabled_hover_text(disabled_reason)
-                        };
-                        if apply_resp.clicked() {
-                            apply = true;
-                        }
-                        if ui.button(crate::tl!("Cancel")).clicked() {
-                            cancel = true;
-                        }
-                    });
-                });
-            });
+            let actions = Actions::new()
+                .cancel(crate::tl!("Cancel"))
+                .primary_enabled(crate::tl!("Apply"), can_apply, disabled_reason);
+            match dialog.actions(actions) {
+                Some(Action::Primary) => apply = true,
+                Some(_) => cancel = true,
+                None => {}
+            }
 
             if can_apply
                 && !was_editing_text

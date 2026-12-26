@@ -1509,10 +1509,10 @@ pub fn show_paste_special_window(editor: &mut Editor, ctx: &egui::Context) {
         egui::Id::unique(("coursecraft_dialog", "Paste Special")),
     )
     .open(&mut open)
-    .width(340.0)
+    .width(crate::dialog::DIALOG_SMALL)
     .show_with_footer(ctx, |dialog| {
         dialog.body(|ui| {
-            ui.label(tl!("As:"));
+            crate::dialog::section(ui, tl!("Paste as"));
             let objects_label = tl!("CourseCraft objects");
             let slides_label = tl!("CourseCraft slides");
             let text_label = tl!("Clipboard text");
@@ -1535,9 +1535,7 @@ pub fn show_paste_special_window(editor: &mut Editor, ctx: &egui::Context) {
                 }
             }
             if editor.ui.paste_special.format == PasteFormat::Objects {
-                ui.add_space(6.0);
-                ui.separator();
-                ui.label(tl!("Formatting:"));
+                crate::dialog::section(ui, tl!("Formatting"));
                 let mode = &mut editor.ui.paste_special.mode;
                 // Text has no source formatting or theme to follow.
                 let styled = objects_on_clipboard;
@@ -1556,23 +1554,22 @@ pub fn show_paste_special_window(editor: &mut Editor, ctx: &egui::Context) {
                 crate::widgets::radio_value(ui, mode, PasteMode::TextOnly, tl!("Keep Text Only"));
             }
         });
-        dialog.footer(|ui| {
-            ui.horizontal(|ui| {
-                let can_paste = formats.iter().any(|(format, available)| {
-                    *format == editor.ui.paste_special.format && available.is_ok()
-                });
-                if ui
-                    .add_enabled(can_paste, egui::Button::new(tl!("OK")))
-                    .on_disabled_hover_text(tl!("The clipboard has nothing of this kind"))
-                    .clicked()
-                {
-                    ok = true;
-                }
-                if ui.button(tl!("Cancel")).clicked() {
-                    cancel = true;
-                }
-            });
+        let can_paste = formats.iter().any(|(format, available)| {
+            *format == editor.ui.paste_special.format && available.is_ok()
         });
+        match dialog.actions(
+            crate::dialog::Actions::new()
+                .cancel(tl!("Cancel"))
+                .primary_enabled(
+                    tl!("Paste"),
+                    can_paste,
+                    tl!("The clipboard has nothing of this kind"),
+                ),
+        ) {
+            Some(crate::dialog::Action::Primary) => ok = true,
+            Some(_) => cancel = true,
+            None => {}
+        }
     });
     if ok {
         paste_special_ok(editor, ctx);

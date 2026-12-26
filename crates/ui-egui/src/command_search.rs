@@ -80,6 +80,8 @@ enum EntryTarget {
         design: String,
     },
     ThemePack(crate::theme_packs::Action),
+    /// A new question of this kind.
+    Question(coursecraft_course::QuestionKind),
 }
 
 #[derive(Clone, Copy)]
@@ -224,6 +226,7 @@ fn should_skip_ribbon_action(action: Action) -> bool {
             UiAction::Arrange
             | UiAction::ApplyLayout
             | UiAction::MorePanels
+            | UiAction::Open(crate::ribbon::spec::RibbonMenu::More)
             | UiAction::Gallery(_)
             | UiAction::Context(
                 ContextOp::Frame(_)
@@ -569,6 +572,12 @@ fn collect_entries(editor: &Editor) -> Vec<SearchEntry> {
                 collect_ribbon_item(editor, item, &path_en, &path_loc, slide_open_only, &mut ctx);
             }
         }
+    }
+
+    // Preview and Publish, fixed on the tab strip.
+    for item in crate::ribbon::spec::STRIP.items {
+        let label = crate::ribbon::spec::STRIP.label;
+        collect_ribbon_item(editor, item, label, tl!(label), false, &mut ctx);
     }
 
     let CollectCtx {
@@ -923,6 +932,33 @@ fn score_entry(
     })
 }
 
+/// Each question kind by name (New Slide › Question).
+fn push_question_entries(editor: &Editor, entries: &mut Vec<SearchEntry>) {
+    let unavailable = crate::ribbon::ui_available(editor, crate::ribbon::spec::UiAction::Question)
+        .err()
+        .map(|reason| tl!(reason).to_owned());
+    for kind in crate::question::ALL_QUESTION_KINDS {
+        let name = crate::question::question_kind_name(kind);
+        let id = format!("question:{name}");
+        let recent_rank = editor.recent_commands().iter().position(|r| r == &id);
+        entries.push(SearchEntry {
+            synonyms: localized_synonyms_for("question", &id),
+            id,
+            label: tl!(name).to_owned(),
+            english_label: name.to_owned(),
+            category: format!("{} › {}", tl!("New Slide"), tl!("Question")),
+            english_category: "New Slide › Question".to_owned(),
+            help: tl!("Add a question slide.").to_owned(),
+            english_help: "Add a question slide.",
+            shortcut: None,
+            target: EntryTarget::Question(kind),
+            disabled_reason: unavailable.clone(),
+            recent_rank,
+            is_common: false,
+        });
+    }
+}
+
 /// Each slide design by name (Design › Slide designs).
 fn push_design_entries(
     editor: &Editor,
@@ -1022,6 +1058,7 @@ fn build_results(editor: &mut Editor, query: &str) -> Vec<ScoredEntry> {
     let mut entries = collect_entries(editor);
     push_design_entries(editor, designs, &mut entries);
     push_theme_pack_entries(editor, &mut entries);
+    push_question_entries(editor, &mut entries);
     let trimmed = crate::i18n::strip_rlm(query.trim());
     let ui_code = crate::i18n::I18N.code(crate::i18n::current());
     let ui_folder = craft_i18n::Folder::new(ui_code);
@@ -1130,6 +1167,7 @@ fn execute_entry(
         EntryTarget::ThemePack(action) => {
             crate::theme_packs::run_action(editor, action, requests);
         }
+        EntryTarget::Question(kind) => crate::toolbar::insert_question(editor, *kind),
         EntryTarget::Design { design } => {
             crate::slides::apply_layout(editor, design);
         }
@@ -1259,7 +1297,7 @@ pub fn show_command_search(
                     ui,
                     vec2(inner_w, 32.0),
                     TextEdit::singleline(&mut editor.ui.command_search.query)
-                        .align(egui::Align2::LEFT_CENTER)
+                        .align(crate::i18n::text_edit_align())
                         .id(Id::unique("command_search_input"))
                         .hint_text(tl!("Search commands, slides, objects…"))
                         .font(FontId::proportional(14.0)),

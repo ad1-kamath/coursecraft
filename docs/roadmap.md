@@ -1279,6 +1279,52 @@ and several kinds and quiz options have no place in the model yet.
 - Word import fidelity (rarely needed; parked by the owner).
 - Find and Replace in glossary entries.
 
+### Controls taken out of view (UI review, 2026-12-25)
+
+The review ([ui-review-2026-12-25](testing/ui-review-2026-12-25/README.md)) hides controls whose
+feature is not built instead of drawing them disabled. They stay in `ribbon/spec.rs` and come back
+into view when the feature is built.
+
+This is the full list, and a test keeps it so: a hidden control whose id is missing here fails the
+build. Remove a row when its control is built.
+
+| Control | Id | What is missing |
+|---|---|---|
+| Insert › Picture › Screenshot | `picture.screenshot` | take a picture of the screen and insert it |
+| Video Options › Play | `video_opt.play` | play one video on the slide while editing |
+| Audio Options › Play | `audio_opt.play` | play one sound while editing |
+| Insert › Audio › Options… | `audio.options` | the course audio options |
+| Help › About CourseCraft | `help.about` | an About window |
+
+Left out by the owner on 2026-12-09, no milestone:
+
+| Control | Id | What is missing |
+|---|---|---|
+| Insert › Camera Zoom | `insert.camera_zoom` | zoom into a part of the slide |
+| AI › Insert Image | `ai.insert_image` | AI pictures |
+| AI › Sound Effect | `ai.audio.effect` | AI sound effects |
+| AI › Music | `ai.audio.music` | AI music |
+| Insert › Audio › AI Audio | `audio.ai` | AI sound effects and music |
+
+Not planned for now (see below):
+
+| Control | Id | What is missing |
+|---|---|---|
+| Course Map › Record Screen | `map.record_screen` | screen recording |
+| Insert › 360° Image | `insert.image_360` | 360° images |
+| Insert › Characters | `insert.characters` | characters |
+| Insert › Photos | `insert.photos` | a stock library |
+| Insert › Illustrations | `insert.illustrations` | a stock library |
+| Insert › Videos | `insert.videos` | a stock library |
+
+Also missing, without a control of its own: news on the start page, which shows none today.
+
+Start page without a course: these entries are hidden and come back as soon as a course is open.
+Nothing has to be built for them: Back to course, Save, Save As…, Save As Project Folder…, Save
+Slide as Template, Version History…, Export, Translation, Fonts, Publish…, Course Info…, Check
+Course and Close. The Blank template tile and the second Open went for good, because New blank course and
+Open… do the same.
+
 ## Not planned for now
 
 Rarely used in practice; revisit only once the core is complete and stable.

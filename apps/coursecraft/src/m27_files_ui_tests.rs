@@ -1004,9 +1004,9 @@ fn d13_10_version_history_open_as_copy_and_delete_cache_invalidation() {
     );
     assert!(h.app.editor.ui.versions.confirm_delete.is_some());
 
-    // Confirm (the dialog is the top window, so its Delete is the last match)
+    // Confirm (the button repeats the verb of the question)
     // -> removes file AND invalidates VERSION_CACHE
-    h.click_button("Delete");
+    h.click_button("Delete version");
     assert!(h.app.editor.ui.versions.confirm_delete.is_none());
     assert!(
         !newest_path.exists(),

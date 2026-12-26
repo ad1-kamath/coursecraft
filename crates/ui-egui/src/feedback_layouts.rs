@@ -3,6 +3,7 @@
 //! layouts slide is the selected slide and the chosen layout is its selected layer, so the
 //! normal Insert and Home tools, the canvas and the Triggers panel all work on it.
 
+use crate::dialog::{Action, Actions};
 use coursecraft_course::{FEEDBACK_LAYOUTS_ID, FeedbackKind};
 use egui::{Align2, FontId, Sense, Ui};
 use serde_json::json;
@@ -249,35 +250,29 @@ pub fn show_apply_dialog(editor: &mut Editor, ctx: &egui::Context) {
         return;
     };
     let count = editor.feedback_apply_count(kind);
-    let mut close = false;
-    let mut apply = false;
-    let mut open = true;
-    crate::dialog::Dialog::new(tl!("Apply to existing questions"), egui::Id::unique(("coursecraft_dialog", "Apply to existing questions")))
-        .open(&mut open)
-        .show(ctx, |ui| {
-            let layers = crate::i18n::trn_count(
-                count,
-                "{n} existing {kind} layer",
-                "{n} existing {kind} layers",
-            );
-            let layers = craft_i18n::fmt(&layers, &[("kind", &kind_label(kind))]);
-            ui.label(crate::i18n::translate_with(
-                "Replace {layers} with this layout? Their current content is replaced. You can undo this.",
-                &[("layers", &layers)],
-            ));
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if count > 0 && crate::destructive_action_button(ui, tl!("Apply to existing questions")).clicked() {
-                    apply = true;
-                }
-                if ui.button(tl!("Cancel")).clicked() {
-                    close = true;
-                }
-            });
-        });
-    if !open {
-        close = true;
+    let layers = crate::i18n::trn_count(
+        count,
+        "{n} existing {kind} layer",
+        "{n} existing {kind} layers",
+    );
+    let layers = craft_i18n::fmt(&layers, &[("kind", &kind_label(kind))]);
+    let message = crate::i18n::translate_with(
+        "Replace {layers} with this layout? Their current content is replaced. You can undo this.",
+        &[("layers", &layers)],
+    );
+    let mut actions = Actions::new().cancel(tl!("Cancel"));
+    if count > 0 {
+        actions = actions.danger(tl!("Replace layers"));
     }
+    let answer = crate::dialog::confirm(
+        ctx,
+        egui::Id::unique(("coursecraft_dialog", "Apply to existing questions")),
+        tl!("Apply to existing questions"),
+        &message,
+        actions,
+    );
+    let apply = answer == Some(Action::Primary);
+    let close = answer.is_some();
     if apply {
         editor.run("feedback_layouts.apply", json!({ "kind": kind }));
         editor.ui.pending_apply_feedback = None;

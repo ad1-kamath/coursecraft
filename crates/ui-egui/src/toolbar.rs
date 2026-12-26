@@ -3,7 +3,7 @@
 //! Provides the 52 px toolbar panel below the menu row:
 //! - Left: Add Slide (with caret dropdown for New slide/scene/layer) and Preview;
 //! - Centre: Text, Shape (dropdown), Image, Media (dropdown), Button, Question, Trigger;
-//! - Right: Undo, Redo, thin separator, and Properties tab toggles (Object, Animations, Slide, Course).
+//! - Right: Undo, Redo, thin separator, and Properties tab toggles (Object, Animations, Slide).
 //!
 //! Shares actions with the menu bar and navigator.
 
@@ -116,6 +116,11 @@ pub fn insert_text_box(editor: &mut Editor) {
 
 /// Insert a 3x3 table centred on the slide.
 pub fn insert_table(editor: &mut Editor) {
+    insert_table_sized(editor, 3, 3);
+}
+
+/// Insert a table of `row_count` × `column_count` cells centred on the slide.
+pub fn insert_table_sized(editor: &mut Editor, row_count: usize, column_count: usize) {
     if editor.ui.master_view {
         editor.set_status(tl!("Not available in slide masters"));
         return;
@@ -129,11 +134,12 @@ pub fn insert_table(editor: &mut Editor) {
         w: width,
         h: height,
     };
-    let columns = vec![1.0 / 3.0; 3];
-    let rows = (0..3)
+    let (row_count, column_count) = (row_count.clamp(1, 20), column_count.clamp(1, 20));
+    let columns = vec![1.0 / column_count as f32; column_count];
+    let rows = (0..row_count)
         .map(|_| coursecraft_course::TableRow {
-            height: 1.0 / 3.0,
-            cells: vec![coursecraft_course::TableCell::default(); 3],
+            height: 1.0 / row_count as f32,
+            cells: vec![coursecraft_course::TableCell::default(); column_count],
         })
         .collect();
     // A new table starts styled: a solid header and banded rows in the theme accent.
@@ -338,38 +344,117 @@ pub fn insert_lottie(editor: &mut Editor, requests: &mut Vec<EditorRequest>) {
     requests.push(EditorRequest::PickLottie);
 }
 
-/// Insert a question on the current slide and open the Question panel.
+/// Whether nothing at all has been put on `slide`, so a question can use it as it is.
+#[must_use]
+pub(crate) fn slide_is_untouched(slide: &coursecraft_course::Slide) -> bool {
+    slide.objects.is_empty()
+        && slide.layers.is_empty()
+        && slide.triggers.is_empty()
+        && slide.cue_points.is_empty()
+        && slide.question.is_none()
+        && slide.draw.is_none()
+        && slide.notes.is_empty()
+}
+
+/// The kind's name, short enough for a slide's title.
+fn question_slide_title(kind: coursecraft_course::QuestionKind) -> &'static str {
+    match kind {
+        coursecraft_course::QuestionKind::Freeform => "Custom question",
+        _ => crate::question::question_kind_name(kind),
+    }
+}
+
+/// The steps that add a slide called after the question kind, with the question on it. The
+/// slide's name then follows the question's text.
+pub(crate) fn question_slide_steps(
+    slide_id: &str,
+    kind: coursecraft_course::QuestionKind,
+    after: Option<&str>,
+    scene: Option<&str>,
+) -> Vec<(String, serde_json::Value)> {
+    let title = question_slide_title(kind);
+    let mut slide = serde_json::json!({ "id": slide_id, "title": title });
+    if let Some(after) = after {
+        slide["after"] = serde_json::json!(after);
+    }
+    if let Some(scene) = scene {
+        slide["scene"] = serde_json::json!(scene);
+    }
+    vec![
+        ("slide.add".to_owned(), slide),
+        (
+            "question.insert".to_owned(),
+            serde_json::json!({ "slide": slide_id, "kind": kind }),
+        ),
+        (
+            "slide.update".to_owned(),
+            serde_json::json!({ "slide": slide_id, "title": title, "title_from_slide": true }),
+        ),
+    ]
+}
+
+/// Add a question on a new slide after the current one, as one undo step, select it and open
+/// the Question panel. A slide with nothing on it takes the question itself. In a question
+/// bank the new question joins the bank.
 pub fn insert_question(editor: &mut Editor, kind: coursecraft_course::QuestionKind) {
     if editor.ui.master_view {
         editor.set_status(tl!("Not available in slide masters"));
         return;
     }
-    let slide_id = editor.selection.slide.clone();
-    if slide_id.is_empty() {
-        return;
-    }
-    // A draw slide gets its questions from a bank, never its own.
-    if editor
-        .session
-        .course
-        .slide(&slide_id)
-        .is_some_and(|slide| slide.draw.is_some())
+    // What is being typed is a step of its own, on the slide it belongs to.
+    editor.flush_pending_edits();
+    let current = editor.selection.slide.clone();
+    let course = &editor.session.course;
+    let slide_id = if course
+        .play_slide(&current)
+        .or_else(|| course.bank_slide(&current))
+        .is_some_and(slide_is_untouched)
     {
-        editor.set_status(tl!("This slide draws questions from a bank"));
-        return;
-    }
-    if editor
-        .run(
-            "question.insert",
-            serde_json::json!({
-                "slide": slide_id,
-                "kind": kind,
-            }),
-        )
-        .is_some()
+        editor
+            .run(
+                "question.insert",
+                serde_json::json!({ "slide": current, "kind": kind }),
+            )
+            .map(|_| current)
+    } else if let Some(bank) = course
+        .banks
+        .iter()
+        .find(|bank| bank.slides.iter().any(|slide| slide.id == current))
+        .map(|bank| bank.id.clone())
     {
-        editor.ui.bottom_tab = crate::BottomTab::Question;
-    }
+        editor
+            .run(
+                "bank.add_question",
+                serde_json::json!({
+                    "bank": bank,
+                    "kind": kind,
+                    "title": question_slide_title(kind),
+                }),
+            )
+            .and_then(|added| {
+                added
+                    .get("id")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned)
+            })
+    } else {
+        let after = course.play_slide(&current).map(|slide| slide.id.clone());
+        let id = first_free_id("slide", course.taken_slide_ids());
+        let steps = question_slide_steps(&id, kind, after.as_deref(), None);
+        editor.run_batch(&steps).map(|_| id)
+    };
+    let Some(slide_id) = slide_id else {
+        return;
+    };
+    editor.ui.story_view = false;
+    editor.ui.feedback_layouts_view = false;
+    editor.ui.pending_apply_feedback = None;
+    editor.ui.editing_state = None;
+    editor.selection.slide = slide_id;
+    editor.selection.also_slides.clear();
+    editor.selection.layer = None;
+    editor.selection.clear_objects();
+    editor.ui.bottom_tab = crate::BottomTab::Question;
 }
 
 /// Insert a results slide after the selected slide and select it.
@@ -696,27 +781,13 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
     );
     format_painter_clicked(editor, &painter_resp);
 
-    // 2. Right group: Undo, Redo, separator, and Properties tab toggles (Object, Animations, Slide, Course)
+    // 2. Right group: Undo, Redo, separator, and Properties tab toggles (Object, Animations, Slide)
     let mut right_ui = ui.new_child(
         UiBuilder::new()
             .max_rect(right_rect)
             .layout(Layout::right_to_left(Align::Center)),
     );
     right_ui.spacing_mut().item_spacing.x = 6.0;
-
-    // Course tab toggle
-    let course_active = editor.ui.properties_tab == PropertiesTab::Course;
-    if widgets::toolbar_toggle(
-        &mut right_ui,
-        Icon::GraduationCap,
-        tl!("Course"),
-        course_active,
-        tl!("Course properties"),
-    )
-    .clicked()
-    {
-        crate::dock::request_properties_tab(editor, PropertiesTab::Course);
-    }
 
     // Slide tab toggle
     let slide_active = editor.ui.properties_tab == PropertiesTab::Slide;
@@ -941,20 +1012,13 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
         }
     }
 
-    // Question button. A slide with a question opens its panel; otherwise the
-    // button lists the eight kinds like the Media popup. A draw slide has
-    // no question action at all.
+    // Question button: the question kinds. A draw slide has no question action.
     let slide_is_draw = editor
         .session
         .course
         .slide(&editor.selection.slide)
         .is_some_and(|slide| slide.draw.is_some());
     if !slide_is_draw {
-        let slide_has_question = editor
-            .session
-            .course
-            .slide(&editor.selection.slide)
-            .is_some_and(|slide| slide.question.is_some());
         let question_tooltip = if state_edit_locked {
             tl!("Not available inside a state")
         } else if master_view {
@@ -971,23 +1035,9 @@ pub fn show_toolbar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<EditorR
             question_tooltip,
         );
         if non_visual_enabled {
-            if slide_has_question {
-                if question_resp.clicked() {
-                    editor.ui.bottom_tab = crate::BottomTab::Question;
-                }
-            } else {
-                egui::Popup::menu(&question_resp).show(|ui| {
-                    for kind in crate::question::ALL_QUESTION_KINDS {
-                        if ui
-                            .button(crate::tl!(crate::question::question_kind_name(kind)))
-                            .clicked()
-                        {
-                            insert_question(editor, kind);
-                            ui.close();
-                        }
-                    }
-                });
-            }
+            egui::Popup::menu(&question_resp).show(|ui| {
+                crate::new_slide_menu::question_menu(editor, ui);
+            });
         }
     }
 

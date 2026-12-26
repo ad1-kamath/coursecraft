@@ -146,7 +146,9 @@ fn m50_s5_right_click_cue_opens_menu_without_silent_delete_and_confirms_wired_de
             .iter()
             .any(|c| c.id == slide_cue_id)
     );
-    let confirm_pos = h.find_text_last("Delete").expect("Delete confirm button");
+    let confirm_pos = h
+        .find_text_last("Delete cue")
+        .expect("Delete confirm button");
     h.click_at(confirm_pos);
     assert!(h.editor.ui.timeline.pending_delete_cue.is_none());
     assert!(
@@ -301,7 +303,9 @@ fn m50_s5_right_click_cue_opens_menu_without_silent_delete_and_confirms_wired_de
         h.editor.ui.timeline.pending_delete_cue.is_some(),
         "pending_delete_cue should be Some after clicking Delete cue at {del_pos:?}"
     );
-    let confirm_pos = h.find_text_last("Delete").expect("Delete confirm button");
+    let confirm_pos = h
+        .find_text_last("Delete cue")
+        .expect("Delete confirm button");
     h.click_at(confirm_pos);
     assert!(h.editor.ui.timeline.pending_delete_cue.is_none());
 

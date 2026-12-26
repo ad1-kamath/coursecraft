@@ -914,9 +914,16 @@ fn m101_56_tab_stops_targets_inline_selection_over_stale_inspector_caret() {
         Some(crate::panels::Section::ObjectText),
     );
     h.idle_frame();
-    let body_pos = h
-        .scroll_right_panel_to("Workplace Safety Basics")
+    h.scroll_right_panel_to("Text content")
         .expect("Text content box in Properties › Object › Text");
+    // The empty Name field above shows the same words as its hint.
+    let panel = h.right_panel_rect();
+    let body_pos = h
+        .find_texts("Workplace Safety Basics")
+        .into_iter()
+        .filter(|at| panel.contains(*at))
+        .max_by(|a, b| a.y.total_cmp(&b.y))
+        .expect("the text in its box");
     h.click_at(body_pos);
     h.idle_frame();
 

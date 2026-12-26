@@ -47,8 +47,7 @@ fn a10_1_every_question_kind_renders_cleanly_in_right_panel() {
             let _ = h.editor.session.execute("question.insert", &params);
             h.editor.selection.slide = sid;
             h.editor.selection.object = None;
-            h.idle_frame();
-            h.idle_frame();
+            h.show_question_panel();
 
             let panel = h.right_panel_rect();
             let mut findings = Vec::new();
@@ -71,8 +70,7 @@ fn a10_2_editing_choices_correct_add_remove_points_from_right_panel() {
     let mut h = TestHarness::new(hello());
     h.editor.selection.slide = "s-quiz".into();
     h.editor.selection.object = None;
-    h.idle_frame();
-    h.idle_frame();
+    h.show_question_panel();
 
     let panel = h.right_panel_rect();
     let before_len = h
@@ -134,8 +132,7 @@ fn a10_3_changing_question_kind_from_right_panel() {
     let mut h = TestHarness::new(hello());
     h.editor.selection.slide = "s-quiz".into();
     h.editor.selection.object = None;
-    h.idle_frame();
-    h.idle_frame();
+    h.show_question_panel();
 
     h.pick_combo("Multiple choice", "True / false");
     assert_eq!(
@@ -396,8 +393,7 @@ fn a10_10_switching_directly_between_two_question_slides_no_bleed() {
 
     h.editor.selection.slide = "s-quiz".into();
     h.editor.selection.object = None;
-    h.idle_frame();
-    h.idle_frame();
+    h.show_question_panel();
 
     let prompt_pos = h
         .scroll_right_panel_to("You see a spill in the corridor. What do you do first?")

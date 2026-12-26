@@ -220,7 +220,7 @@ fn t9_3_media_library_empty_state_and_delete_confirmation_escape() {
         "Delete confirmation must open"
     );
     assert!(
-        h.find_text("Delete files").is_some(),
+        h.find_text("Delete file").is_some(),
         "Delete confirmation title must be sentence-case"
     );
 

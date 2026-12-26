@@ -1,6 +1,6 @@
-//! Shared LMS completion tracking controls for Course Settings, Publish, and Course Inspector.
+//! LMS completion tracking controls of the Publish window.
 
-use coursecraft_course::{Course, QuizTracking, SlidesViewedTracking};
+use coursecraft_course::{QuizTracking, SlidesViewedTracking};
 use coursecraft_render::{SIZE_SMALL, SPACE_SM, palette};
 use egui::RichText;
 
@@ -38,7 +38,6 @@ pub fn show_tracking_controls(
                 .size(SIZE_SMALL)
                 .color(p.text_secondary),
             );
-            ui.add_space(SPACE_SM);
 
             // Slides viewed
             let mut slides_enabled = next_tracking.slides_viewed.is_some();
@@ -176,13 +175,13 @@ pub fn show_tracking_controls(
 
                     if let Some(pct) = passing {
                         let msg = craft_i18n::fmt(
-                            tl!("Passing score is {percent}% in Quiz settings."),
+                            tl!("Passing score is {percent}% in Course Info, Quiz."),
                             &[("percent", &pct.to_string())],
                         );
                         ui.label(RichText::new(msg).size(SIZE_SMALL).color(p.text_secondary));
                     } else {
                         ui.label(
-                            RichText::new(tl!("No passing score is set in Quiz settings."))
+                            RichText::new(tl!("No passing score is set in Course Info, Quiz."))
                                 .size(SIZE_SMALL)
                                 .color(p.warning),
                         );
@@ -236,33 +235,5 @@ pub fn show_tracking_controls(
                 "quiz": next_tracking.quiz,
             }),
         );
-    }
-}
-
-/// Concise localized summary of the course's active LMS tracking options.
-#[must_use]
-pub fn tracking_summary(course: &Course) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    if let Some(sv) = course.tracking.slides_viewed {
-        match sv {
-            SlidesViewedTracking::All => {
-                parts.push(tl!("Slides viewed (all)").to_owned());
-            }
-            SlidesViewedTracking::AtLeast { count } => {
-                parts.push(craft_i18n::fmt(
-                    tl!("Slides viewed ({count})"),
-                    &[("count", &count.to_string())],
-                ));
-            }
-        }
-    }
-    if course.tracking.quiz.is_some() {
-        parts.push(tl!("Quiz result").to_owned());
-    }
-    if parts.is_empty() {
-        tl!("Triggers only").to_owned()
-    } else {
-        parts.push(tl!("Triggers").to_owned());
-        crate::i18n::join_list(&parts)
     }
 }

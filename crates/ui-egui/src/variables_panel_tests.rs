@@ -467,7 +467,7 @@ fn m91_t5_variables_delete_stays_visible_on_laptop_sizes() {
 fn m91_t5_full_actions_cluster_fits_right_above_threshold() {
     // Window width tuned so Panel::Variables is right above FULL_ACTIONS_MIN_AVAIL (472px),
     // where an un-tightened 94px 3-button cluster would overflow the 86px Actions cell and clip.
-    let mut h = TestHarness::new_with_size(course_with_long_name(), (1314.0, 768.0));
+    let mut h = TestHarness::new_with_size(course_with_long_name(), (1340.0, 768.0));
     h.editor.ui.dock.enabled = true;
     h.editor.ui.ribbon.visible = true;
     h.widen_right_column();
@@ -652,7 +652,7 @@ fn m91_t5_builtin_variables_table_fits_on_laptop_sizes() {
             .find_texts_clipped(&copy_cp)
             .into_iter()
             // A row scrolled half out of the shorter right-column panel is cut by its clip.
-            .filter(|(pos, clip)| panel.contains(clip.center()) && panel.contains(*pos))
+            .filter(|(pos, clip)| panel.contains(clip.center()) && clip.contains(*pos))
             .collect();
         assert!(
             !hits.is_empty(),

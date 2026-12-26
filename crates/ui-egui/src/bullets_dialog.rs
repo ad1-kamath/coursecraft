@@ -11,7 +11,7 @@ use coursecraft_render::compose::ResolvedTextRun;
 use egui::{Id, Rect, RichText, Sense, Ui, Vec2};
 use serde_json::{Value as Json, json};
 
-use crate::dialog::Dialog;
+use crate::dialog::{Dialog, Form, section};
 
 /// The ready bullet styles of the Bullets gallery. Every one is drawn by the bundled fonts or
 /// as a vector shape; a test checks it.
@@ -310,6 +310,8 @@ fn paint_sample(ui: &Ui, rect: Rect, style: &Paragraph, lines: &[&str], size: f3
         Autofit::None,
     );
     let painter = ui.painter().with_clip_rect(rect);
+    #[cfg(test)]
+    crate::scroll_audit::record_picture(ui.ctx(), ui.layer_id(), painter.clip_rect());
     for paragraph in &laid.paragraphs {
         painter.galley(paragraph.pos, paragraph.galley.clone(), color);
         if let Some(marker) = &paragraph.marker {
@@ -442,16 +444,26 @@ pub fn show(editor: &mut crate::Editor, ctx: &egui::Context) {
         Id::unique("bullets_numbering_window"),
     )
     .open(&mut open)
-    .width(460.0)
+    .width(crate::dialog::DIALOG_MEDIUM)
     .show_with_footer(ctx, |dialog| {
         let recent = editor.ui.insert_text.bullets.recent.clone();
         let draft = &mut editor.ui.insert_text.bullets.draft;
         dialog.body(|ui| {
+            let form = Form::new(
+                ui,
+                &[
+                    tl!("Start at"),
+                    tl!("Size"),
+                    tl!("Colour"),
+                    tl!("Text starts at"),
+                    tl!("Marker position"),
+                ],
+            );
             ui.horizontal(|ui| {
                 ui.selectable_value(&mut draft.tab, Tab::Bulleted, tl!("Bulleted"));
                 ui.selectable_value(&mut draft.tab, Tab::Numbered, tl!("Numbered"));
             });
-            ui.separator();
+            ui.add_space(crate::dialog::ROW_GAP);
             match draft.tab {
                 Tab::Bulleted => {
                     if let Some(c) = bullet_gallery(ui, draft.bullet.as_ref(), &ready) {
@@ -483,8 +495,7 @@ pub fn show(editor: &mut crate::Editor, ctx: &egui::Context) {
                         }
                     });
                     ui.add_space(coursecraft_render::SPACE_SM);
-                    ui.horizontal(|ui| {
-                        ui.label(tl!("Start at"));
+                    form.row(ui, tl!("Start at"), |ui, _| {
                         ui.add(
                             egui::DragValue::new(&mut draft.start_at)
                                 .range(1..=99_999)
@@ -493,13 +504,8 @@ pub fn show(editor: &mut crate::Editor, ctx: &egui::Context) {
                     });
                 }
             }
-            ui.add_space(coursecraft_render::SPACE_SM);
-            let size_lbl = tl!("Size");
-            let color_lbl = tl!("Colour");
-            let start_lbl = tl!("Text starts at");
-            let marker_lbl = tl!("Marker position");
-            let form = crate::dialog::Form::new(ui, &[size_lbl, color_lbl, start_lbl, marker_lbl]);
-            form.row(ui, size_lbl, |ui, _| {
+            section(ui, tl!("Marker and spacing"));
+            form.row(ui, tl!("Size"), |ui, _| {
                 ui.add(
                     egui::DragValue::new(&mut draft.size_pct)
                         .range(25.0..=400.0)
@@ -507,7 +513,7 @@ pub fn show(editor: &mut crate::Editor, ctx: &egui::Context) {
                         .suffix(" %"),
                 );
             });
-            form.row(ui, color_lbl, |ui, _| {
+            form.row(ui, tl!("Colour"), |ui, _| {
                 crate::widgets::text_field(
                     ui,
                     egui::TextEdit::singleline(&mut draft.color)
@@ -519,14 +525,13 @@ pub fn show(editor: &mut crate::Editor, ctx: &egui::Context) {
                     ui.label(RichText::new(tl!("Use #RRGGBB")).small().weak());
                 }
             });
-            form.row(ui, start_lbl, |ui, _| {
+            form.row(ui, tl!("Text starts at"), |ui, _| {
                 unit_field(ui, &mut draft.margin_left, unit, false);
             });
-            form.row(ui, marker_lbl, |ui, _| {
+            form.row(ui, tl!("Marker position"), |ui, _| {
                 unit_field(ui, &mut draft.indent, unit, true);
             });
-            ui.add_space(coursecraft_render::SPACE_SM);
-            ui.label(RichText::new(tl!("Preview")).small().weak());
+            section(ui, tl!("Preview"));
             let (rect, _) =
                 ui.allocate_exact_size(Vec2::new(ui.available_width(), 84.0), Sense::hover());
             ui.painter().rect_filled(
@@ -538,12 +543,11 @@ pub fn show(editor: &mut crate::Editor, ctx: &egui::Context) {
             let lines: Vec<&str> = sample.to_vec();
             paint_sample(ui, rect.shrink(6.0), &draft.paragraph(), &lines, 16.0);
         });
-        dialog.footer(|ui| {
-            ui.horizontal(|ui| {
-                apply = crate::primary_button_enabled(ui, tl!("OK"), true, "").clicked();
-                cancel = ui.button(tl!("Cancel")).clicked();
-            });
-        });
+        match dialog.actions(crate::dialog::Actions::cancel_and(tl!("Apply"))) {
+            Some(crate::dialog::Action::Primary) => apply = true,
+            Some(_) => cancel = true,
+            None => {}
+        }
     });
     editor.ui.insert_text.bullets.rect = response.map(|r| r.response.rect);
     if want_symbol {

@@ -463,11 +463,12 @@ impl EditorApp {
                 ));
             return;
         }
-        if let Some(src) = self.editor.add_media_bytes(&name, &bytes) {
-            self.editor.run(
-                "course.set_player",
-                serde_json::json!({ target.key(): src }),
-            );
+        let src = match target {
+            coursecraft_ui_egui::PlayerImage::Logo => self.editor.add_player_media(&name, &bytes),
+            coursecraft_ui_egui::PlayerImage::Cover => self.editor.add_media_bytes(&name, &bytes),
+        };
+        if let Some(src) = src {
+            self.editor.set_player_image(target, Some(&src));
         }
     }
 
@@ -492,11 +493,8 @@ impl EditorApp {
                 return;
             }
         };
-        if let Some(src) = self.editor.add_media_bytes(&name, &bytes) {
-            self.editor.run(
-                "resource.update",
-                serde_json::json!({ "id": resource, "target": { "kind": "file", "src": src } }),
-            );
+        if let Some(src) = self.editor.add_player_media(&name, &bytes) {
+            self.editor.set_resource_file(resource, &src);
         }
     }
 

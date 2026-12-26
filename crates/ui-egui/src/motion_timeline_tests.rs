@@ -73,3 +73,43 @@ fn the_timeline_view_moves_an_object_along_a_path_that_starts_on_the_timeline() 
         "at the end: {rest} → {end}"
     );
 }
+
+/// The playhead's upright lines, as (top, bottom).
+fn playhead_lines(h: &mut TestHarness) -> Vec<(f32, f32)> {
+    let accent = coursecraft_render::palette(&h.ctx).accent;
+    h.frame_shapes(vec![])
+        .iter()
+        .filter_map(|c| match &c.shape {
+            egui::Shape::LineSegment {
+                points: [a, b],
+                stroke,
+            } if (a.x - b.x).abs() < 0.01 && b.y - a.y > 8.0 && stroke.color == accent => {
+                Some((a.y, b.y))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_playhead_line_never_crosses_the_empty_timeline_hint() {
+    let crossed = |h: &mut TestHarness, y: f32| {
+        let lines = playhead_lines(h);
+        assert!(!lines.is_empty(), "the playhead is drawn");
+        lines.iter().any(|(top, bottom)| *top < y && y < *bottom)
+    };
+    let hint = "Objects you add appear here on the timeline.";
+
+    let mut c = course();
+    c.scenes[0].slides[0].objects.clear();
+    let mut h = TestHarness::new(c);
+    h.idle_frame();
+    let y = h.find_text(hint).expect("the hint").y;
+    assert!(!crossed(&mut h, y), "the line runs through the hint");
+
+    // With an object the line runs over the rows again.
+    let mut h = TestHarness::new(course());
+    h.idle_frame();
+    assert!(h.find_text(hint).is_none());
+    assert!(crossed(&mut h, y), "the line covers the rows");
+}

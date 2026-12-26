@@ -90,15 +90,18 @@ fn texts_in(h: &mut TestHarness, rect: egui::Rect) -> Vec<(String, egui::Pos2)> 
 }
 
 #[test]
-fn default_layout_has_properties_over_triggers() {
+fn default_layout_has_properties_over_layers() {
     let h = harness(true);
-    assert_eq!(group_of(&h, Panel::Properties), vec![Panel::Properties]);
-    assert_eq!(group_of(&h, Panel::Triggers), vec![Panel::Triggers]);
+    assert_eq!(
+        group_of(&h, Panel::Properties),
+        vec![Panel::Properties, Panel::Triggers]
+    );
+    assert_eq!(group_of(&h, Panel::Layers), vec![Panel::Layers]);
     let properties = properties_rect(&h);
-    let triggers = h.editor.ui.dock.rect(Panel::Triggers).expect("drawn");
-    assert!(triggers.min.y >= properties.max.y - 1.0, "Triggers below");
+    let layers = h.editor.ui.dock.rect(Panel::Layers).expect("drawn");
+    assert!(layers.min.y >= properties.max.y - 1.0, "Layers below");
     assert!(
-        (triggers.center().x - properties.center().x).abs() < 1.0,
+        (layers.center().x - properties.center().x).abs() < 1.0,
         "same column"
     );
 }
@@ -137,7 +140,7 @@ fn properties_tab_names_whole_at_min_width() {
         rect.width() <= crate::properties::PROPERTIES_PANEL_MIN_WIDTH + 1.0,
         "at the minimum width: {rect:?}"
     );
-    for name in ["Object", "Animations", "Slide", "Course"] {
+    for name in ["Object", "Animations", "Slide"] {
         assert!(h.find_text_in(name, rect).is_some(), "{name} whole");
     }
     // The tab row is the top of the panel: no cut name there.
@@ -283,7 +286,6 @@ fn old_layout_resets_once_with_toast() {
         })
         .expect("the new layout is saved at once");
     assert_eq!(saved_now.layout_generation, dock::LAYOUT_GENERATION);
-    assert_eq!(h.editor.layout_prefs().layout_generation, 2);
 
     let mut again = harness(true);
     again.editor.ui.status_message = None;
@@ -296,11 +298,11 @@ fn old_layout_resets_once_with_toast() {
 }
 
 #[test]
-fn generation_2_layout_is_kept() {
+fn layout_of_this_generation_is_kept() {
     let mut h = harness(true);
     dock::set_open(&mut h.editor, Panel::Slides, false);
     let prefs = h.editor.layout_prefs();
-    assert_eq!(prefs.layout_generation, 2);
+    assert_eq!(prefs.layout_generation, dock::LAYOUT_GENERATION);
     let mut other = harness(true);
     other.editor.ui.status_message = None;
     other.editor.set_layout_prefs(&prefs);
@@ -388,7 +390,7 @@ fn docking_off_fixed_inspector_draws_properties() {
     let mut h = harness(false);
     frames(&mut h, 2);
     let right = h.right_panel_rect();
-    for name in ["Object", "Animations", "Slide", "Course"] {
+    for name in ["Object", "Animations", "Slide"] {
         assert!(h.find_text_in(name, right).is_some(), "{name} tab drawn");
     }
 }
@@ -415,7 +417,7 @@ fn layout_naming_removed_settings_panels_loads() {
     let mut h = harness(true);
     dock::set_open(&mut h.editor, Panel::Slides, false);
     let mut saved = serde_json::to_value(&h.editor.ui.dock.workspace).expect("serializes");
-    // A generation-2 layout saved while Shape Style was docked beside Properties and
+    // A layout saved while Shape Style was docked beside Properties and
     // Media floated on its own.
     assert!(add_to_group(&mut saved, "properties", "shape_style"));
     saved["layout"]["floating"] = serde_json::json!([
@@ -423,7 +425,7 @@ fn layout_naming_removed_settings_panels_loads() {
     ]);
     let prefs = dock::LayoutPrefs {
         workspace: Some(saved),
-        layout_generation: 2,
+        layout_generation: dock::LAYOUT_GENERATION,
         ..dock::LayoutPrefs::default()
     };
     let mut other = harness(true);

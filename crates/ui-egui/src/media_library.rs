@@ -3,7 +3,7 @@
 //! The list lives outside `course.json`, so Import, Replace and Delete change
 //! only the editor's media store. They are not undoable; the window says so.
 
-use crate::dialog::Dialog;
+use crate::dialog::{Actions, Dialog};
 use coursecraft_course::{MediaReference, media_references};
 use coursecraft_render::{Icon, MediaView, RADIUS_SM, SIZE_SMALL, icon, palette};
 use egui::{
@@ -126,21 +126,15 @@ pub fn show_media_library(editor: &mut Editor, ctx: &Context) {
     )
     .open(&mut open)
     .close_on_escape(!has_confirm)
-    .default_size(vec2(720.0, 560.0))
+    // Taller than the other large windows: a list, and under it the places of the file.
+    .default_size(vec2(crate::dialog::DIALOG_LARGE, 640.0))
+    .fills()
     .resizable(true)
     .show_with_footer(ctx, |dialog| {
         dialog.body_unscrolled(|ui| {
             action = window_body(editor, ui);
         });
-        dialog.footer(|ui| {
-            ui.horizontal(|ui| {
-                ui.with_layout(crate::i18n::trailing_layout(), |ui| {
-                    if crate::primary_button(ui, crate::tl!("Close")).clicked() {
-                        close = true;
-                    }
-                });
-            });
-        });
+        close = dialog.actions(Actions::close()).is_some();
     });
     editor.ui.show_media_library = open && !close;
     if !open || close {
@@ -322,8 +316,13 @@ fn window_body(editor: &mut Editor, ui: &mut Ui) -> Option<Action> {
                 .collect()
         })
         .unwrap_or_default();
-    let places_reserve = if editor.media.is_empty() { 0.0 } else { 148.0 };
-    let footer_reserve = 58.0;
+    // The places of the selected file need room only when a file is selected.
+    let places_reserve = if editor.ui.media_library.selected.is_none() {
+        0.0
+    } else {
+        168.0
+    };
+    let footer_reserve = 88.0;
     let table_height = (ui.available_height() - places_reserve - footer_reserve).max(120.0);
 
     ui.add_space(4.0);
@@ -606,32 +605,25 @@ fn show_confirm(editor: &mut Editor, ctx: &Context) {
         return;
     }
     let count = to_delete.len();
-    let mut open = true;
-    let mut confirmed = false;
-    let mut cancel = false;
-    Dialog::new(
-        tl!("Delete files"),
+    let message = crate::i18n::I18N.trn(
+        crate::i18n::current(),
+        u64::try_from(count).unwrap_or(u64::MAX),
+        "Delete {n} file? This cannot be undone.",
+        "Delete {n} files? This cannot be undone.",
+    );
+    let (title, verb) = if count == 1 {
+        (tl!("Delete file"), tl!("Delete file"))
+    } else {
+        (tl!("Delete files"), tl!("Delete files"))
+    };
+    let choice = crate::dialog::confirm(
+        ctx,
         egui::Id::unique("media_library_delete_confirm"),
-    )
-    .open(&mut open)
-    .width(340.0)
-    .show(ctx, |ui| {
-        ui.label(crate::i18n::I18N.trn(
-            crate::i18n::current(),
-            u64::try_from(count).unwrap_or(u64::MAX),
-            "Delete {n} file? This cannot be undone.",
-            "Delete {n} files? This cannot be undone.",
-        ));
-        ui.horizontal(|ui| {
-            if crate::destructive_action_button(ui, tl!("Delete")).clicked() {
-                confirmed = true;
-            }
-            if ui.button(tl!("Cancel")).clicked() {
-                cancel = true;
-            }
-        });
-    });
-    if confirmed {
+        title,
+        &message,
+        Actions::new().cancel(tl!("Cancel")).danger(verb),
+    );
+    if choice == Some(crate::dialog::Action::Primary) {
         editor
             .media
             .retain(|(src, _)| !to_delete.iter().any(|deleted| deleted == src));
@@ -655,7 +647,7 @@ fn show_confirm(editor: &mut Editor, ctx: &Context) {
             "Deleted {n} files. File operations are not undoable.",
         ));
         editor.ui.media_library.confirm = None;
-    } else if cancel || !open {
+    } else if choice.is_some() {
         editor.ui.media_library.confirm = None;
     }
 }

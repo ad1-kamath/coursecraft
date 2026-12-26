@@ -398,13 +398,13 @@ pub mod space {
 // Corner radii tokens
 // ----------------------------------------------------------------------------
 
-/// Radius for checkboxes, small status chips, and timeline bars (4 px).
+/// Radius for dialogs, floating panels, checkboxes, and small status chips (4 px).
 pub const RADIUS_SM: f32 = 4.0;
 /// Radius for standard buttons, text inputs, and thumbnails (6 px).
 pub const RADIUS_MD: f32 = 6.0;
 /// Radius for popovers, menus, and cards (8 px).
 pub const RADIUS_LG: f32 = 8.0;
-/// Radius for dialogs and welcome cards (12 px).
+/// Radius for welcome cards and the player strip and card (12 px).
 pub const RADIUS_XL: f32 = 12.0;
 
 // ----------------------------------------------------------------------------
@@ -713,7 +713,7 @@ pub fn apply_style(ctx: &egui::Context, mode: ThemeMode) {
         code_bg_color: palette.input,
         warn_fg_color: palette.warning,
         error_fg_color: palette.danger,
-        window_corner_radius: CornerRadius::same(RADIUS_XL as u8),
+        window_corner_radius: CornerRadius::same(RADIUS_SM as u8),
         window_shadow: dialog_shadow(mode),
         window_fill: palette.raised,
         window_stroke: Stroke::new(1.0, palette.border),

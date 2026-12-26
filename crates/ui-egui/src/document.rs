@@ -8,7 +8,7 @@
 //! Only `course.import_outline` changes the course, when the author presses
 //! `Add slides` there.
 
-use crate::dialog::Dialog;
+use crate::dialog::{Action, Actions, Dialog, Form};
 use coursecraft_ai::{
     ChatReply, MAX_DOCUMENT_CHARS, MAX_DOCUMENT_PARTS, OutlineOptions, endpoint_host,
     endpoint_is_local, merge_outline_parts, outline_part_request, split_document, strip_code_fence,
@@ -224,25 +224,28 @@ fn character_count(text: &str) -> usize {
 }
 
 fn count_label(count: usize) -> String {
-    if count == 1 {
-        "1 character".to_string()
-    } else {
-        format!("{count} characters")
-    }
+    crate::i18n::trn_count(count, "{n} character", "{n} characters")
 }
 
 fn consent_line(editor: &Editor) -> String {
     if let Some(destination) = crate::ai_settings::agent_destination(editor.ui.ai.source) {
-        return format!("This sends the text above to {destination}.");
+        return crate::i18n::translate_with(
+            "This sends the text above to {destination}.",
+            &[("destination", &crate::i18n::ltr(destination))],
+        );
     }
     let host = endpoint_host(&editor.ui.ai.config);
     let local = endpoint_is_local(&editor.ui.ai.config);
     match host {
-        Some(host) if local => {
-            format!("This sends the text above to {host}, on this computer.")
-        }
-        Some(host) => format!("This sends the text above to {host}."),
-        None => "This sends the text above to the AI endpoint.".to_string(),
+        Some(host) if local => crate::i18n::translate_with(
+            "This sends the text above to {host}, on this computer.",
+            &[("host", &crate::i18n::ltr(&host))],
+        ),
+        Some(host) => crate::i18n::translate_with(
+            "This sends the text above to {host}.",
+            &[("host", &crate::i18n::ltr(&host))],
+        ),
+        None => crate::tl!("This sends the text above to the AI endpoint.").to_string(),
     }
 }
 
@@ -292,14 +295,15 @@ pub fn show_document_dialog(
     let mut choose_file = false;
     let mut open_settings = false;
 
-    Dialog::new(crate::tl!("Course from document"), Id::unique(("course_from_document_dialog", 0_u64)))
-        .width(640.0)
-        .open(&mut open)
-        .resizable(true)
-        .show_with_footer(ctx, |dialog| {
-            let p = palette(ctx);
-            dialog.body(|ui| {
-                ui.set_max_width(640.0);
+    Dialog::new(
+        crate::tl!("Course from document"),
+        Id::unique(("course_from_document_dialog", 0_u64)),
+    )
+    .width(crate::dialog::DIALOG_LARGE)
+    .open(&mut open)
+    .show_with_footer(ctx, |dialog| {
+        let p = palette(ctx);
+        dialog.body_unscrolled(|ui| {
                 if !ready {
                     if crate::ai_settings::show_ai_not_ready(
                         ui,
@@ -321,7 +325,7 @@ pub fn show_document_dialog(
                 );
                 ui.add_space(6.0);
 
-                let field_height = (max_height - 330.0).clamp(140.0, 380.0);
+                let field_height = (max_height - 400.0).clamp(120.0, 380.0);
                 let response = ScrollArea::vertical()
                     .id_salt("document_dialog_source_scroll")
                     .max_height(field_height)
@@ -384,27 +388,27 @@ pub fn show_document_dialog(
                     }
                 }
 
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    ui.label(crate::tl!("About how many slides"));
-                    crate::widgets::text_field(ui, TextEdit::singleline(&mut editor.ui.document.slides).align(egui::Align2::LEFT_CENTER)
+                let form = Form::new(ui, &[crate::tl!("About how many slides")]);
+                form.row(ui, crate::tl!("About how many slides"), |ui, _| {
+                    crate::widgets::text_field(
+                        ui,
+                        TextEdit::singleline(&mut editor.ui.document.slides)
+                            .align(egui::Align2::LEFT_CENTER)
                             .id_salt("document_dialog_slides")
                             .hint_text(crate::tl!("Any"))
-                            .desired_width(64.0));
+                            .desired_width(64.0),
+                    );
                     ui.label(
                         RichText::new(crate::tl!("optional, 1 to 100"))
                             .size(SIZE_SMALL)
                             .color(p.text_tertiary),
                     );
                 });
-                crate::widgets::checkbox(ui,
+                crate::widgets::checkbox(
+                    ui,
                     &mut editor.ui.document.questions,
                     crate::tl!("Include quiz questions"),
                 );
-
-                ui.add_space(8.0);
-                ui.separator();
-                ui.add_space(4.0);
 
                 ui.label(
                     RichText::new(consent)
@@ -441,37 +445,24 @@ pub fn show_document_dialog(
                         });
                     }
                     DocumentRequestState::Failed(message) => {
-                        ui.label(RichText::new(message).color(p.danger));
+                        ui.label(RichText::new(crate::i18n::t_msg(message)).color(p.danger));
                         ui.add_space(4.0);
                     }
                     DocumentRequestState::Idle => {}
                 }
             });
             if !ready {
-                dialog.footer(|ui| {
-                    if ui.button(crate::tl!("Cancel")).clicked() {
-                        close_clicked = true;
-                    }
-                });
+                close_clicked |= dialog.actions(Actions::close()).is_some();
             } else if !editor.ui.document.is_running() {
-                dialog.footer(|ui| {
-                    ui.horizontal(|ui| {
-                        let can_generate = !editor.ui.document.text.trim().is_empty();
-                        if crate::primary_button_enabled(
-                            ui,
-                            crate::tl!("Generate outline"),
-                            can_generate,
-                            crate::tl!("Paste a document first"),
-                        )
-                        .clicked()
-                        {
-                            generate = true;
-                        }
-                        if ui.button(crate::tl!("Cancel")).clicked() {
-                            close_clicked = true;
-                        }
-                    });
-                });
+                match dialog.actions(Actions::new().cancel(crate::tl!("Cancel")).primary_enabled(
+                    crate::tl!("Generate outline"),
+                    !editor.ui.document.text.trim().is_empty(),
+                    crate::tl!("Paste a document first"),
+                )) {
+                    Some(Action::Primary) => generate = true,
+                    Some(_) => close_clicked = true,
+                    None => {}
+                }
             }
 
             // Dialog::open handles Escape (popup-first) and sets `open = false`.

@@ -244,7 +244,7 @@ pub fn show_focus_order_window(editor: &mut Editor, ctx: &egui::Context) {
     let mut cancel = false;
     Dialog::new(tl!("Focus Order"), egui::Id::unique("focus_order_dialog"))
         .open(&mut open)
-        .width(380.0)
+        .width(crate::dialog::DIALOG_MEDIUM)
         .show_with_footer(ctx, |dialog| {
             dialog.body(|ui| {
                 ui.label(tl!(
@@ -254,9 +254,6 @@ pub fn show_focus_order_window(editor: &mut Editor, ctx: &egui::Context) {
                 if editor.ui.focus_order.items.is_empty() {
                     ui.label(tl!("Nothing on this slide can take keyboard focus."));
                 }
-                draw_rows(ui, &mut editor.ui.focus_order, &slide);
-            });
-            dialog.footer(|ui| {
                 ui.horizontal(|ui| {
                     let state = &mut editor.ui.focus_order;
                     let selected = state.selected;
@@ -284,24 +281,31 @@ pub fn show_focus_order_window(editor: &mut Editor, ctx: &egui::Context) {
                     {
                         state.move_down(i);
                     }
-                    if ui.button(tl!("Reset to default order")).clicked() {
-                        state.reset_to_default(&slide);
-                    }
                 });
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    if ui
-                        .add_enabled(editor.ui.focus_order.dirty, egui::Button::new(tl!("OK")))
-                        .on_disabled_hover_text(tl!("Change the order first"))
-                        .clicked()
-                    {
-                        ok = true;
-                    }
-                    if ui.button(tl!("Cancel")).clicked() {
-                        cancel = true;
-                    }
-                });
+                ui.add_space(crate::dialog::ROW_GAP);
+                draw_rows(ui, &mut editor.ui.focus_order, &slide);
             });
+            let can_reset = !editor.ui.focus_order.items.is_empty();
+            let actions = crate::dialog::Actions::new()
+                .cancel(tl!("Cancel"))
+                .primary_enabled(
+                    tl!("Apply order"),
+                    editor.ui.focus_order.dirty,
+                    tl!("Change the order first"),
+                );
+            let (reset, action) = dialog.actions_with(actions, |ui| {
+                ui.add_enabled(can_reset, egui::Button::new(tl!("Reset to default order")))
+                    .on_disabled_hover_text(tl!("Nothing on this slide can take keyboard focus."))
+                    .clicked()
+            });
+            if reset {
+                editor.ui.focus_order.reset_to_default(&slide);
+            }
+            match action {
+                Some(crate::dialog::Action::Primary) => ok = true,
+                Some(_) => cancel = true,
+                None => {}
+            }
         });
     if ok && editor.apply_focus_order() {
         open = false;

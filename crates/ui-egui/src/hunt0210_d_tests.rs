@@ -99,7 +99,7 @@ fn hunt0210_d_file_page_start_rtl_tiles_mirror() {
     let texts = texts_with_rects(&mut h);
     i18n::set_current(i18n::I18N.from_code("ar").unwrap());
     let new_lbl = i18n::t("New blank course").to_owned();
-    let open_lbl = i18n::t("Open…").to_owned();
+    let import_lbl = i18n::t("Import PowerPoint…").to_owned();
     i18n::set_current(i18n::Lang::EN);
     let detail = Rect::from_min_max(pos2(0.0, 0.0), pos2(1200.0, 900.0));
     let new_r = texts
@@ -113,20 +113,20 @@ fn hunt0210_d_file_page_start_rtl_tiles_mirror() {
         })
         .map(|(_, r)| *r)
         .expect("New blank course tile");
-    let open_r = texts
+    let import_r = texts
         .iter()
         .find(|(t, r)| {
             detail.contains(r.center())
                 && i18n::strip_rlm(t).split_whitespace().collect::<String>()
-                    == i18n::strip_rlm(&open_lbl)
+                    == i18n::strip_rlm(&import_lbl)
                         .split_whitespace()
                         .collect::<String>()
         })
         .map(|(_, r)| *r)
-        .expect("Open tile");
+        .expect("Import PowerPoint tile");
     assert!(
-        new_r.center().x > open_r.center().x,
-        "ar file page: first tile New blank course {new_r:?} must sit right of Open {open_r:?} in RTL"
+        new_r.center().x > import_r.center().x,
+        "ar file page: first tile New blank course {new_r:?} must sit right of Import PowerPoint {import_r:?} in RTL"
     );
 }
 
@@ -404,20 +404,20 @@ fn hunt0210_d_rtl_properties_tab_click() {
     h.idle_frame();
     let widgets = h.last_widgets.clone();
     i18n::set_current(i18n::I18N.from_code("ar").unwrap());
-    let course_lbl = i18n::t("Course").to_owned();
+    let target_lbl = i18n::t("Object").to_owned();
     i18n::set_current(i18n::Lang::EN);
     let btn = widgets
         .iter()
-        .find(|w| w.label.as_deref() == Some(course_lbl.as_str()) && w.role == egui::Role::Button)
+        .find(|w| w.label.as_deref() == Some(target_lbl.as_str()) && w.role == egui::Role::Button)
         .or_else(|| {
             widgets
                 .iter()
-                .find(|w| w.label.as_deref() == Some(course_lbl.as_str()))
+                .find(|w| w.label.as_deref() == Some(target_lbl.as_str()))
         })
         .map(|w| w.bounds)
         .unwrap_or_else(|| {
             panic!(
-                "Course properties tab not found; labels {:?}",
+                "Object properties tab not found; labels {:?}",
                 widgets
                     .iter()
                     .filter_map(|w| w.label.as_deref())
@@ -428,8 +428,8 @@ fn hunt0210_d_rtl_properties_tab_click() {
     h.idle_frame();
     assert_eq!(
         h.editor.ui.properties_tab,
-        crate::PropertiesTab::Course,
-        "clicking the Course tab in Arabic must select it"
+        crate::PropertiesTab::Object,
+        "clicking the Object tab in Arabic must select it"
     );
 }
 

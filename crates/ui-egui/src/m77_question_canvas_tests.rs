@@ -110,15 +110,11 @@ fn resizing_a_picked_row_by_its_handle_sets_a_smaller_frame() {
 }
 
 #[test]
-fn reset_layout_is_disabled_until_something_moved_and_then_clears_it() {
+fn reset_layout_is_offered_once_something_moved_and_clears_it() {
     let (mut h, sid) = harness();
-    // Nothing has been moved: a click on the button changes nothing.
-    let before = h.editor.session.undo_len();
-    if let Some(at) = h.find_text("Reset layout") {
-        h.click_at(at);
-        h.idle_frame();
-    }
-    assert_eq!(h.editor.session.undo_len(), before);
+    // Nothing has been moved: the narrow panel does not offer it.
+    h.show_question_panel();
+    assert!(h.find_text("Reset layout").is_none());
     h.editor.run(
         "question.set_choice_frame",
         json!({ "slide": sid, "choice": "a", "frame": { "x": 10, "y": 10, "w": 200, "h": 40 } }),
@@ -188,21 +184,18 @@ fn picking_a_text_box_in_the_panel_links_it_and_none_clears_it() {
     h.editor.selection.object = None;
     h.idle_frame();
     h.idle_frame();
+    h.show_question_panel();
+    let folded = h
+        .scroll_right_panel_to("Answers from text boxes")
+        .expect("the text boxes' heading");
+    h.click_at(folded);
+    h.idle_frame();
     h.scroll_right_panel_to("Use text box… None");
     let combos = h.find_texts("Use text box… None");
     assert!(!combos.is_empty(), "a picker per answer");
     h.click_at(combos[0]);
     h.idle_frame();
-    let name = slide_of(&h, &sid)
-        .object(&text)
-        .map(|(o, _)| {
-            if o.name.is_empty() {
-                o.id.clone()
-            } else {
-                o.name.clone()
-            }
-        })
-        .expect("object");
+    let name = crate::object_names::display_name(slide_of(&h, &sid), &text).expect("object");
     let item = h.find_text_last(&name).expect("the text box is listed");
     h.click_at(item);
     h.idle_frame();

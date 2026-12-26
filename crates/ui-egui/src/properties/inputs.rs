@@ -65,11 +65,7 @@ pub(super) fn show_drag_controls(
                         continue;
                     }
                     let mut is_target = props.drag.targets.iter().any(|t| t == &candidate.id);
-                    let label = if candidate.name.is_empty() {
-                        candidate.id.clone()
-                    } else {
-                        format!("{} ({})", candidate.name, candidate.id)
-                    };
+                    let label = crate::triggers::object_label(slide, &candidate.id);
                     if crate::widgets::checkbox(ui, &mut is_target, label).changed() {
                         if is_target {
                             if !props.drag.targets.iter().any(|t| t == &candidate.id) {
@@ -708,15 +704,15 @@ fn marker_label_position(
             }
         });
         let cells = [
-            Some((TopLeft, "↖", tl!("Top left"))),
-            Some((Top, "↑", tl!("Top"))),
-            Some((TopRight, "↗", tl!("Top right"))),
-            Some((Left, "←", tl!("Left"))),
+            Some((TopLeft, vec2(-1.0, -1.0), tl!("Top left"))),
+            Some((Top, vec2(0.0, -1.0), tl!("Top"))),
+            Some((TopRight, vec2(1.0, -1.0), tl!("Top right"))),
+            Some((Left, vec2(-1.0, 0.0), tl!("Left"))),
             None,
-            Some((Right, "→", tl!("Right"))),
-            Some((BottomLeft, "↙", tl!("Bottom left"))),
-            Some((Bottom, "↓", tl!("Bottom"))),
-            Some((BottomRight, "↘", tl!("Bottom right"))),
+            Some((Right, vec2(1.0, 0.0), tl!("Right"))),
+            Some((BottomLeft, vec2(-1.0, 1.0), tl!("Bottom left"))),
+            Some((Bottom, vec2(0.0, 1.0), tl!("Bottom"))),
+            Some((BottomRight, vec2(1.0, 1.0), tl!("Bottom right"))),
         ];
         let mut buttons = [None; 9];
         let mut keyboard_target = None;
@@ -725,7 +721,7 @@ fn marker_label_position(
             for (row, cells) in cells.chunks(3).enumerate() {
                 ui.horizontal(|ui| {
                     for (col, cell) in cells.iter().enumerate() {
-                        let Some((direction, glyph, label)) = *cell else {
+                        let Some((direction, towards, label)) = *cell else {
                             let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
                             ui.painter().circle_filled(
                                 rect.center(),
@@ -736,7 +732,10 @@ fn marker_label_position(
                         };
                         let selected = side == Some(Some(direction));
                         let button = ui
-                            .add_sized(size, egui::Button::selectable(selected, glyph))
+                            .add_sized(
+                                size,
+                                egui::Button::selectable(selected, crate::glyphs::arrow(towards)),
+                            )
                             .on_hover_text(label);
                         ui.ctx().accesskit_node_builder(button.id, |node| {
                             node.set_label(label);

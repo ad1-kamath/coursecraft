@@ -273,7 +273,7 @@ pub fn large_sized(
     };
     let w = (text_w + 10.0)
         .max(if lines.len() >= 2 {
-            line2_w + 22.0
+            line2_w + 28.0
         } else {
             0.0
         })
@@ -331,7 +331,7 @@ pub fn large_sized(
     painter.galley(pos2(text_center, text_y), galley, col);
     if lines.len() >= 2 {
         let dir = crate::i18n::forward();
-        let chevron_x = text_center + dir * (line2_w * 0.5 + 5.0);
+        let chevron_x = text_center + dir * (line2_w * 0.5 + 9.0);
         let chevron_y = (text_y + galley_h * 0.75).min(rect.max.y - 4.0);
         chevron(&painter, pos2(chevron_x, chevron_y), 3.0, col);
     } else {
@@ -345,6 +345,24 @@ pub fn large_sized(
     (main, Some(arrow))
 }
 
+/// A small control's icon at `center`: painted by `paint`, or the glyph.
+fn paint_look(
+    painter: &Painter,
+    center: Pos2,
+    icon: Icon,
+    paint: Option<IconPainter<'_>>,
+    color: Color32,
+) {
+    match paint {
+        Some(paint) => paint(
+            painter,
+            Rect::from_center_size(center, vec2(SMALL_ICON, SMALL_ICON)),
+            color,
+        ),
+        None => paint_icon(painter, center, icon, SMALL_ICON, color),
+    }
+}
+
 /// Paints a custom icon in its rect, in the given colour.
 pub type IconPainter<'a> = &'a dyn Fn(&Painter, Rect, Color32);
 
@@ -355,6 +373,8 @@ pub struct SmallLook<'a> {
     /// Paints the icon in its 16 px rect, in the given colour.
     pub paint: Option<IconPainter<'a>>,
     pub bar: Option<Color32>,
+    /// The ▾ works although the main part is off.
+    pub menu_on: bool,
 }
 
 /// A small button: icon and label in one row, optionally with a ▾.
@@ -420,11 +440,12 @@ pub fn small_with_height(
         } else {
             Rect::from_min_max(pos2(rect.max.x - arrow_w, rect.min.y), rect.max)
         };
-        let a = ui.interact(r, outer.id.with("arrow"), sense(enabled));
+        let on = enabled || look.menu_on;
+        let a = ui.interact(r, outer.id.with("arrow"), sense(on));
         a.widget_info(|| {
             egui::WidgetInfo::labeled(
                 egui::Role::Button,
-                enabled,
+                on,
                 craft_i18n::fmt(crate::tl!("{label} options"), &[("label", label)]),
             )
         });
@@ -500,14 +521,7 @@ pub fn small_with_height(
     } else {
         pos2(icon_x, rect.center().y)
     };
-    match look.paint {
-        Some(paint) => paint(
-            &painter,
-            Rect::from_center_size(icon_at, vec2(SMALL_ICON, SMALL_ICON)),
-            col,
-        ),
-        None => paint_icon(&painter, icon_at, icon, SMALL_ICON, col),
-    }
+    paint_look(&painter, icon_at, icon, look.paint, col);
     if let Some(color) = look.bar {
         let color = if enabled {
             color
@@ -561,7 +575,7 @@ pub fn small_with_height(
     let main = finish(ui, main, main_rect, main_radius, enabled);
     let arrow = arrow.map(|a| {
         let r = a.rect;
-        finish(ui, a, r, arrow_radius, enabled)
+        finish(ui, a, r, arrow_radius, enabled || look.menu_on)
     });
     (main, arrow)
 }
@@ -580,6 +594,31 @@ pub fn toggle_height(
     on: bool,
     small_h: f32,
 ) -> Response {
+    toggle_with_height(ui, icon, name, enabled, on, None, small_h)
+}
+
+/// A [`toggle`] whose icon can be painted in place of the glyph.
+pub fn toggle_with(
+    ui: &mut Ui,
+    icon: Icon,
+    name: &str,
+    enabled: bool,
+    on: bool,
+    paint: Option<IconPainter<'_>>,
+) -> Response {
+    toggle_with_height(ui, icon, name, enabled, on, paint, SMALL_H)
+}
+
+/// [`toggle_with`] with an explicit row height.
+pub fn toggle_with_height(
+    ui: &mut Ui,
+    icon: Icon,
+    name: &str,
+    enabled: bool,
+    on: bool,
+    paint: Option<IconPainter<'_>>,
+    small_h: f32,
+) -> Response {
     let p = palette(ui.ctx());
     let (rect, resp) = ui.allocate_exact_size(vec2(24.0, small_h), sense(enabled));
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, on, name));
@@ -589,7 +628,7 @@ pub fn toggle_height(
         painter.rect_filled(rect, radius, c);
     }
     let col = if enabled { p.text } else { p.text_disabled };
-    paint_icon(&painter, rect.center(), icon, SMALL_ICON, col);
+    paint_look(&painter, rect.center(), icon, paint, col);
     finish(ui, resp, rect, radius, enabled)
 }
 
@@ -601,7 +640,7 @@ pub fn toggle_split(
     enabled: bool,
     on: bool,
 ) -> (Response, Response) {
-    toggle_split_bar(ui, icon, name, enabled, on, None)
+    toggle_split_bar(ui, icon, name, enabled, on, SmallLook::default())
 }
 
 /// A [`toggle_split`] with a thin bar under the icon showing the colour the main part applies.
@@ -611,9 +650,9 @@ pub fn toggle_split_bar(
     name: &str,
     enabled: bool,
     on: bool,
-    bar: Option<Color32>,
+    look: SmallLook<'_>,
 ) -> (Response, Response) {
-    toggle_split_bar_height(ui, icon, name, enabled, on, bar, SMALL_H)
+    toggle_split_bar_height(ui, icon, name, enabled, on, look, SMALL_H)
 }
 
 /// [`toggle_split_bar`] with an explicit row height.
@@ -623,9 +662,10 @@ pub fn toggle_split_bar_height(
     name: &str,
     enabled: bool,
     on: bool,
-    bar: Option<Color32>,
+    look: SmallLook<'_>,
     small_h: f32,
 ) -> (Response, Response) {
+    let bar = look.bar;
     let p = palette(ui.ctx());
     let rtl = crate::i18n::is_rtl();
     let arrow_w = SMALL_SPLIT_ARROW_W;
@@ -643,11 +683,12 @@ pub fn toggle_split_bar_height(
     };
     let main = ui.interact(main_rect, outer.id.with("main"), sense(enabled));
     main.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, on, name));
-    let arrow = ui.interact(arrow_rect, outer.id.with("arrow"), sense(enabled));
+    let menu_on = enabled || look.menu_on;
+    let arrow = ui.interact(arrow_rect, outer.id.with("arrow"), sense(menu_on));
     arrow.widget_info(|| {
         egui::WidgetInfo::labeled(
             egui::Role::Button,
-            enabled,
+            menu_on,
             craft_i18n::fmt(crate::tl!("{label} options"), &[("label", name)]),
         )
     });
@@ -707,7 +748,7 @@ pub fn toggle_split_bar_height(
     } else {
         main_rect.center()
     };
-    paint_icon(&painter, icon_at, icon, SMALL_ICON, col);
+    paint_look(&painter, icon_at, icon, look.paint, col);
     if let Some(color) = bar {
         let color = if enabled {
             color
@@ -733,7 +774,7 @@ pub fn toggle_split_bar_height(
         p.text_secondary,
     );
     let main = finish(ui, main, main_rect, main_radius, enabled);
-    let arrow = finish(ui, arrow, arrow_rect, arrow_radius, enabled);
+    let arrow = finish(ui, arrow, arrow_rect, arrow_radius, menu_on);
     (main, arrow)
 }
 
@@ -822,50 +863,42 @@ pub fn combo_edit(
     let (field_rect, arrow_rect) = if rtl {
         let split = rect.min.x + 16.0;
         (
-            Rect::from_min_max(pos2(split, rect.min.y), rect.max),
+            // The text starts clear of the frame.
+            Rect::from_min_max(pos2(split, rect.min.y), pos2(rect.max.x - 6.0, rect.max.y)),
             Rect::from_min_max(rect.min, pos2(split, rect.max.y)),
         )
     } else {
         let split = rect.max.x - 16.0;
+        // The text starts clear of the frame.
         (
-            Rect::from_min_max(rect.min, pos2(split, rect.max.y)),
+            Rect::from_min_max(pos2(rect.min.x + 6.0, rect.min.y), pos2(split, rect.max.y)),
             Rect::from_min_max(pos2(split, rect.min.y), rect.max),
         )
     };
     let radius = CornerRadius::same(coursecraft_render::RADIUS_SM as u8);
     ui.painter().rect_filled(rect.shrink(1.0), radius, p.input);
     let col = if enabled { p.text } else { p.text_disabled };
-    let field = ui
-        .scope_builder(
-            egui::UiBuilder::new()
-                .id_salt(("combo-edit", name))
-                .max_rect(field_rect),
-            |ui| {
-                ui.add_enabled_ui(enabled, |ui| {
-                    crate::widgets::text_field_bare_sized(
-                        ui,
-                        field_rect.size(),
-                        egui::TextEdit::singleline(text)
-                            .id(outer.id.with("field"))
-                            .frame(egui::Frame::NONE)
-                            .font(FontId::proportional(SMALL_LABEL_SIZE))
-                            .text_color(col)
-                            .align(if rtl {
-                                egui::Align2::RIGHT_CENTER
-                            } else {
-                                egui::Align2::LEFT_CENTER
-                            })
-                            .margin(egui::Margin {
-                                left: if rtl { 0 } else { 6 },
-                                right: if rtl { 6 } else { 0 },
-                                top: 0,
-                                bottom: 0,
-                            }),
-                    )
-                })
-                .inner
-            },
-        )
+    // A child of its own: the space was allocated above, and a scope would move the cursor
+    // back to the field's right edge, under the next control.
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt(("combo-edit", name))
+            .max_rect(field_rect),
+    );
+    let field = child
+        .add_enabled_ui(enabled, |ui| {
+            crate::widgets::text_field_bare_sized(
+                ui,
+                field_rect.size(),
+                egui::TextEdit::singleline(text)
+                    .id(outer.id.with("field"))
+                    .frame(egui::Frame::NONE)
+                    .font(FontId::proportional(SMALL_LABEL_SIZE))
+                    .text_color(col)
+                    .align(crate::i18n::text_edit_align())
+                    .margin(egui::Margin::ZERO),
+            )
+        })
         .inner;
     field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, enabled, name));
     // `scope_builder` above advances the parent cursor to `field_rect`, which
@@ -904,6 +937,14 @@ pub fn combo_edit(
     (field, arrow)
 }
 
+/// Give the number fields the height of one ribbon row, so the fields and labels of a row
+/// stand on one line.
+pub fn field_spacing(ui: &mut Ui) {
+    let spacing = ui.spacing_mut();
+    spacing.interact_size.y = SMALL_H;
+    spacing.button_padding.y = 1.0;
+}
+
 /// The ↘ launcher at the right of a group caption.
 pub fn launcher(ui: &mut Ui, rect: Rect, name: &str, enabled: bool) -> Response {
     let p = palette(ui.ctx());
@@ -938,6 +979,15 @@ pub fn launcher(ui: &mut Ui, rect: Rect, name: &str, enabled: bool) -> Response 
             .line_segment([r.right_bottom(), pos2(r.max.x, r.max.y - 4.0)], stroke);
     }
     finish(ui, resp, rect, radius, enabled)
+}
+
+/// The heading of a group of entries in a menu. A menu gets headings from about eight
+/// entries on; the space above it parts the groups, without a line.
+pub(crate) fn menu_heading(ui: &mut Ui, text: &str) {
+    if ui.min_rect().height() > 1.0 {
+        ui.add_space(coursecraft_render::SPACE_SM);
+    }
+    ui.label(coursecraft_render::small(text).strong());
 }
 
 /// One popup for both halves of a split control, anchored under the whole control.

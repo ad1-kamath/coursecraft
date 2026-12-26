@@ -1,9 +1,10 @@
-//! Course settings: the "Resources & glossary" section.
+//! The Player window's Resources and Glossary lists.
 //!
 //! Rows hold local text buffers that resync from the course whenever it
 //! changes. Edits commit through the `resource.*` and `glossary.*` commands.
 
 use coursecraft_course::{Course, ResourceTarget};
+use coursecraft_render::Icon;
 use egui::{Response, TextEdit, Ui};
 use serde_json::{Value as Json, json};
 
@@ -89,39 +90,57 @@ impl ResourceBuffers {
             .collect();
     }
 
-    /// Draw the section and collect what the author asked for.
-    pub fn show(&mut self, ui: &mut Ui, open: bool) -> ResourceActions {
-        let mut actions = ResourceActions::default();
-        egui::CollapsingHeader::new(
-            egui::RichText::new(crate::tl!("Resources & glossary")).heading(),
-        )
-        .id_salt("course_settings_resources")
-        .default_open(false)
-        .open(open.then_some(true))
-        .show(ui, |ui| self.rows(ui, &mut actions));
-        actions
+    /// Texts typed but not yet committed, as commands against `course`.
+    pub(crate) fn pending(&self, course: &Course) -> Vec<(&'static str, Json)> {
+        let mut runs = Vec::new();
+        for row in &self.resources {
+            let Some(saved) = course.resources.iter().find(|r| r.id == row.id) else {
+                continue;
+            };
+            let title = row.title.trim();
+            if !title.is_empty() && title != saved.title {
+                runs.push(("resource.update", json!({ "id": row.id, "title": title })));
+            }
+            if let ResourceTarget::Url { url } = &saved.target
+                && !row.is_file
+                && row.url.trim() != url
+            {
+                runs.push((
+                    "resource.update",
+                    json!({ "id": row.id, "target": { "kind": "url", "url": row.url.trim() } }),
+                ));
+            }
+        }
+        for row in &self.glossary {
+            let Some(saved) = course.glossary.iter().find(|g| g.id == row.id) else {
+                continue;
+            };
+            let term = row.term.trim();
+            if !term.is_empty() && term != saved.term {
+                runs.push(("glossary.update", json!({ "id": row.id, "term": term })));
+            }
+            if row.definition != saved.definition {
+                runs.push((
+                    "glossary.update",
+                    json!({ "id": row.id, "definition": row.definition }),
+                ));
+            }
+        }
+        runs
     }
 
-    /// Draw only the resources editor (without a collapsing header).
+    /// Draw the resources list.
     pub(crate) fn show_resources(&mut self, ui: &mut Ui) -> ResourceActions {
         let mut actions = ResourceActions::default();
         self.resource_rows(ui, &mut actions);
         actions
     }
 
-    /// Draw only the glossary editor (without a collapsing header).
+    /// Draw the glossary list.
     pub(crate) fn show_glossary(&mut self, ui: &mut Ui) -> ResourceActions {
         let mut actions = ResourceActions::default();
         self.glossary_rows(ui, &mut actions);
         actions
-    }
-
-    fn rows(&mut self, ui: &mut Ui, actions: &mut ResourceActions) {
-        ui.label(crate::tl!("Resources"));
-        self.resource_rows(ui, actions);
-        ui.add_space(6.0);
-        ui.label(crate::tl!("Glossary"));
-        self.glossary_rows(ui, actions);
     }
 
     fn resource_rows(&mut self, ui: &mut Ui, actions: &mut ResourceActions) {
@@ -185,37 +204,54 @@ fn order_buttons(
     } else {
         ("glossary.move", "glossary.remove")
     };
-    let min_btn = egui::vec2(24.0, 24.0);
-    if ui
-        .add_enabled(index > 0, egui::Button::new("↑").min_size(min_btn))
-        .on_hover_text(crate::tl!("Move up"))
-        .on_disabled_hover_text(crate::tl!("Already at the top"))
-        .clicked()
+    if crate::widgets::icon_button_enabled_reason(
+        ui,
+        Icon::ArrowUp,
+        index > 0,
+        crate::tl!("Move up"),
+        crate::tl!("Already at the top"),
+    )
+    .clicked()
     {
         actions
             .runs
             .push((move_id, json!({ "id": id, "to": index.saturating_sub(1) })));
     }
-    if ui
-        .add_enabled(
-            index.saturating_add(1) < count,
-            egui::Button::new("↓").min_size(min_btn),
-        )
-        .on_hover_text(crate::tl!("Move down"))
-        .on_disabled_hover_text(crate::tl!("Already at the bottom"))
-        .clicked()
+    if crate::widgets::icon_button_enabled_reason(
+        ui,
+        Icon::ArrowDown,
+        index.saturating_add(1) < count,
+        crate::tl!("Move down"),
+        crate::tl!("Already at the bottom"),
+    )
+    .clicked()
     {
         actions
             .runs
             .push((move_id, json!({ "id": id, "to": index.saturating_add(1) })));
     }
-    if ui
-        .add(egui::Button::new("✕").min_size(min_btn))
-        .on_hover_text(crate::tl!("Remove"))
-        .clicked()
-    {
+    if crate::widgets::icon_button_danger(ui, Icon::Trash, true, crate::tl!("Remove")).clicked() {
         actions.runs.push((remove_id, json!({ "id": id })));
     }
+}
+
+/// Room the three order buttons take at the end of a row's first line.
+const ORDER_BUTTONS_WIDTH: f32 = 3.0 * 30.0;
+
+/// A list entry: a card with the name and the order buttons, then its content.
+fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let p = coursecraft_render::palette(ui.ctx());
+    let inner = egui::Frame::new()
+        .stroke(egui::Stroke::new(1.0, p.border))
+        .corner_radius(4.0)
+        .inner_margin(egui::Margin::same(8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui)
+        })
+        .inner;
+    ui.add_space(coursecraft_render::SPACE_SM);
+    inner
 }
 
 fn show_resource_row(
@@ -225,91 +261,83 @@ fn show_resource_row(
     count: usize,
     actions: &mut ResourceActions,
 ) {
-    let avail = ui.available_width();
-    let title_w = (avail * 0.22).clamp(80.0, 110.0);
-    // In a narrow column (Properties › Course) the link takes a line of its own, as wide
-    // as the column less the order buttons, rather than an 80 px field that cuts it off.
-    let narrow = avail < 360.0;
-    let url_w = if narrow {
-        (avail - 90.0).max(80.0)
-    } else {
-        (avail - title_w - crate::widgets::COMBO_MIN_WIDTH - 120.0).clamp(80.0, 150.0)
-    };
-    ui.horizontal_wrapped(|ui| {
-        let title = crate::widgets::text_field(
-            ui,
-            TextEdit::singleline(&mut row.title)
-                .align(egui::Align2::LEFT_CENTER)
-                .id_salt(("resource_title", index))
-                .desired_width(title_w)
-                .hint_text(crate::tl!("Title")),
-        );
-        if committed(&title, ui) && !row.title.trim().is_empty() {
-            actions.runs.push((
-                "resource.update",
-                json!({ "id": row.id, "title": row.title.trim() }),
-            ));
-        }
-        let mut is_file = row.is_file;
-        crate::widgets::styled_combo(ui, ("resource_kind", index), 60.0)
-            .selected_text(if is_file {
-                crate::tl!("File")
-            } else {
-                crate::tl!("Link")
-            })
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut is_file, false, crate::tl!("Link"));
-                ui.selectable_value(&mut is_file, true, crate::tl!("File"));
-            });
-        if is_file != row.is_file {
-            row.is_file = is_file;
-            if is_file {
-                actions.pick_file = Some(row.id.clone());
-            } else {
-                actions.runs.push((
-                    "resource.update",
-                    json!({
-                        "id": row.id,
-                        "target": { "kind": "url", "url": "https://example.com" }
-                    }),
-                ));
-            }
-        }
-        if row.is_file {
-            ui.add(
-                egui::Label::new(if row.src.is_empty() {
-                    crate::tl!("(none)")
-                } else {
-                    row.src.as_str()
-                })
-                .truncate(),
-            );
-            if ui.button(crate::tl!("Choose file…")).clicked() {
-                actions.pick_file = Some(row.id.clone());
-            }
-        } else {
-            if narrow {
-                ui.end_row();
-            }
-            let url = crate::widgets::text_field(
+    card(ui, |ui| {
+        ui.horizontal(|ui| {
+            let title_w = (ui.available_width() - ORDER_BUTTONS_WIDTH).max(80.0);
+            let title = crate::widgets::text_field(
                 ui,
-                TextEdit::singleline(&mut row.url)
-                    .align(egui::Align2::LEFT_CENTER)
-                    .id_salt(("resource_url", index))
-                    .desired_width(url_w)
-                    .hint_text("https://…"),
+                TextEdit::singleline(&mut row.title)
+                    .align(crate::i18n::text_edit_align())
+                    .id_salt(("resource_title", index))
+                    .desired_width(title_w)
+                    .hint_text(crate::tl!("Title")),
             );
-            if committed(&url, ui) {
+            if committed(&title, ui) && !row.title.trim().is_empty() {
                 actions.runs.push((
                     "resource.update",
-                    json!({
-                        "id": row.id,
-                        "target": { "kind": "url", "url": row.url.trim() }
-                    }),
+                    json!({ "id": row.id, "title": row.title.trim() }),
                 ));
             }
-        }
-        order_buttons(ui, "resource", &row.id, index, count, actions);
+            order_buttons(ui, "resource", &row.id, index, count, actions);
+        });
+        ui.horizontal(|ui| {
+            let mut is_file = row.is_file;
+            crate::widgets::styled_combo(ui, ("resource_kind", index), 60.0)
+                .selected_text(if is_file {
+                    crate::tl!("File")
+                } else {
+                    crate::tl!("Link")
+                })
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut is_file, false, crate::tl!("Link"));
+                    ui.selectable_value(&mut is_file, true, crate::tl!("File"));
+                });
+            if is_file != row.is_file {
+                if is_file {
+                    // The row turns into a file once one is chosen.
+                    actions.pick_file = Some(row.id.clone());
+                } else {
+                    row.is_file = false;
+                    actions.runs.push((
+                        "resource.update",
+                        json!({
+                            "id": row.id,
+                            "target": { "kind": "url", "url": "https://example.com" }
+                        }),
+                    ));
+                }
+            }
+            if row.is_file {
+                if ui.button(crate::tl!("Choose file…")).clicked() {
+                    actions.pick_file = Some(row.id.clone());
+                }
+                let shown = if row.src.is_empty() {
+                    crate::tl!("(none)").to_owned()
+                } else {
+                    crate::i18n::ltr(&row.src)
+                };
+                ui.add(egui::Label::new(shown).truncate());
+            } else {
+                let url_w = (ui.available_width() - 8.0).max(80.0);
+                let url = crate::widgets::text_field(
+                    ui,
+                    TextEdit::singleline(&mut row.url)
+                        .align(egui::Align2::LEFT_CENTER)
+                        .id_salt(("resource_url", index))
+                        .desired_width(url_w)
+                        .hint_text("https://…"),
+                );
+                if committed(&url, ui) {
+                    actions.runs.push((
+                        "resource.update",
+                        json!({
+                            "id": row.id,
+                            "target": { "kind": "url", "url": row.url.trim() }
+                        }),
+                    ));
+                }
+            }
+        });
     });
 }
 
@@ -320,38 +348,39 @@ fn show_glossary_row(
     count: usize,
     actions: &mut ResourceActions,
 ) {
-    let avail = ui.available_width();
-    let term_w = avail.min(110.0);
-    let def_w = (avail - 8.0).clamp(80.0, 190.0);
-    ui.horizontal_wrapped(|ui| {
-        let term = crate::widgets::text_field(
-            ui,
-            TextEdit::singleline(&mut row.term)
-                .align(egui::Align2::LEFT_CENTER)
-                .id_salt(("glossary_term", index))
-                .desired_width(term_w)
-                .hint_text(crate::tl!("Term")),
-        );
-        if committed(&term, ui) && !row.term.trim().is_empty() {
-            actions.runs.push((
-                "glossary.update",
-                json!({ "id": row.id, "term": row.term.trim() }),
-            ));
-        }
+    card(ui, |ui| {
+        ui.horizontal(|ui| {
+            let term_w = (ui.available_width() - ORDER_BUTTONS_WIDTH).max(80.0);
+            let term = crate::widgets::text_field(
+                ui,
+                TextEdit::singleline(&mut row.term)
+                    .align(crate::i18n::text_edit_align())
+                    .id_salt(("glossary_term", index))
+                    .desired_width(term_w)
+                    .hint_text(crate::tl!("Term")),
+            );
+            if committed(&term, ui) && !row.term.trim().is_empty() {
+                actions.runs.push((
+                    "glossary.update",
+                    json!({ "id": row.id, "term": row.term.trim() }),
+                ));
+            }
+            order_buttons(ui, "glossary", &row.id, index, count, actions);
+        });
         let definition = crate::widgets::text_field(
             ui,
             TextEdit::multiline(&mut row.definition)
                 .id_salt(("glossary_definition", index))
-                .desired_width(def_w)
+                .desired_width((ui.available_width() - 8.0).max(80.0))
                 .desired_rows(2)
                 .hint_text(crate::tl!("Definition")),
         );
-        if committed(&definition, ui) {
+        // Enter adds a line here, so only leaving the field commits it.
+        if definition.lost_focus() {
             actions.runs.push((
                 "glossary.update",
                 json!({ "id": row.id, "definition": row.definition }),
             ));
         }
-        order_buttons(ui, "glossary", &row.id, index, count, actions);
     });
 }

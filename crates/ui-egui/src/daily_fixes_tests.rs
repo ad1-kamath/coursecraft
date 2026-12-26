@@ -16,7 +16,7 @@ fn hello() -> Course {
 }
 
 #[test]
-fn states_panel_shortcut_buttons_add_and_hide() {
+fn states_panel_add_menu_offers_each_built_in_state_once() {
     let mut harness = TestHarness::new_with_size(hello(), (1280.0, 1400.0));
     harness.editor.selection.slide = "s-intro".into();
     harness.editor.selection.object = Some("btn-start".into());
@@ -24,12 +24,11 @@ fn states_panel_shortcut_buttons_add_and_hide() {
     harness.idle_frame();
     harness.idle_frame();
 
-    let hover_pos = harness
-        .find_text("+ Hover")
-        .expect("+ Hover button should be visible");
-    assert!(harness.find_text("+ Selected").is_some());
-    assert!(harness.find_text("+ Visited").is_some());
-    assert!(harness.find_text("+ Disabled").is_some());
+    harness.open_add_state_menu();
+    let hover_pos = harness.menu_entry("Hover").expect("Hover entry");
+    for other in ["Selected", "Visited", "Disabled"] {
+        assert!(harness.menu_entry(other).is_some(), "{other}");
+    }
 
     harness.click_at(hover_pos);
     harness.idle_frame();
@@ -44,11 +43,11 @@ fn states_panel_shortcut_buttons_add_and_hide() {
         .expect("btn-start");
     assert!(
         obj.states.iter().any(|s| s.name == "hover"),
-        "clicking + Hover should add the hover state"
+        "clicking Hover should add the hover state"
     );
     assert!(
-        harness.find_text("+ Hover").is_some(),
-        "+ Hover should stay in place (disabled) once the object has a hover state"
+        harness.find_text("Hover").is_some(),
+        "the new state's card shows its name capitalised"
     );
     harness.click_at(hover_pos);
     harness.idle_frame();
@@ -63,7 +62,7 @@ fn states_panel_shortcut_buttons_add_and_hide() {
     assert_eq!(
         obj_after.states.len(),
         1,
-        "clicking disabled + Hover again should not add another state"
+        "clicking where the closed menu was adds no other state"
     );
 }
 
@@ -74,6 +73,10 @@ fn enter_adds_variable_in_variables_tab() {
     harness.idle_frame();
     harness.idle_frame();
 
+    let add = harness.find_text("+ Add variable").expect("+ Add variable");
+    harness.click_at(add);
+    harness.idle_frame();
+    harness.idle_frame();
     let name_pos = harness
         .find_text("Name")
         .expect("new variable name hint text");

@@ -9,7 +9,7 @@
 //! A binary answer never goes through text: speech is kept as bytes until it is
 //! stored as an ordinary MP3 in the media library.
 
-use crate::dialog::Dialog;
+use crate::dialog::{Action, Actions, Dialog, Form};
 use std::collections::VecDeque;
 use std::sync::Arc;
 
@@ -438,6 +438,16 @@ fn set_speech_result(editor: &mut Editor, slide: &str, result: Result<AiReply, S
     }
 }
 
+/// What the footer of the narration dialog offers.
+enum SpeechFooter {
+    /// The voice source is not set up yet.
+    Close,
+    /// Generate: whether it can run, and why not.
+    Generate(bool, String),
+    /// The audio is ready.
+    Add,
+}
+
 /// Draw the Captions from Audio window when it is open.
 pub fn show_captions_window(
     editor: &mut Editor,
@@ -463,15 +473,16 @@ pub fn show_captions_window(
 
     let replace = editor.ui.captions.had_captions;
 
-    Dialog::new(crate::tl!("Generate captions"), Id::unique(("generate_captions_dialog", 0_u64)))
-        .width(560.0)
+    Dialog::new(
+        crate::tl!("Generate captions"),
+        Id::unique(("generate_captions_dialog", 0_u64)),
+    )
+    .width(crate::dialog::DIALOG_MEDIUM)
         .open(&mut open)
-        .resizable(true)
         .close_on_escape(!editor.ui.captions.is_running())
         .show_with_footer(ctx, |dialog| {
             let p = palette(ctx);
             dialog.body(|ui| {
-                ui.set_max_width(560.0);
                 ui.label(
                     RichText::new(crate::tl!(
                         "CourseCraft sends the file as it is and turns the answer into WebVTT captions. Nothing changes until you use them."
@@ -489,10 +500,6 @@ pub fn show_captions_window(
                     if crate::primary_button(ui, crate::tl!("Open AI settings")).clicked() {
                         open_settings = true;
                     }
-                    ui.add_space(8.0);
-                    if ui.button(crate::tl!("Close")).clicked() {
-                        close_clicked = true;
-                    }
                     return;
                 }
                 ui.label(
@@ -507,10 +514,6 @@ pub fn show_captions_window(
                     ui.add_space(8.0);
                     if crate::primary_button(ui, crate::tl!("Open AI settings")).clicked() {
                         open_settings = true;
-                    }
-                    ui.add_space(8.0);
-                    if ui.button(crate::tl!("Close")).clicked() {
-                        close_clicked = true;
                     }
                     return;
                 }
@@ -540,32 +543,10 @@ pub fn show_captions_window(
                         crate::widgets::text_field(ui, TextEdit::multiline(&mut shown)
                                 .id_salt("captions_preview")
                                 .desired_rows(4)
-                                .interactive(false));
-                        ui.add_space(6.0);
-                        ui.horizontal(|ui| {
-                            let label = if replace {
-                                crate::tl!("Replace captions")
-                            } else {
-                                crate::tl!("Use these captions")
-                            };
-                            if crate::primary_button(ui, label).clicked() {
-                                use_captions = true;
-                            }
-                            if ui.button(crate::tl!("Close")).clicked() {
-                                close_clicked = true;
-                            }
-                        });
+                                .interactive(false),
+                        );
                     }
-                    AudioPhase::Idle => {
-                        ui.horizontal(|ui| {
-                            if ui.add(Button::new(crate::tl!("Generate"))).clicked() {
-                                generate = true;
-                            }
-                            if ui.button(crate::tl!("Close")).clicked() {
-                                close_clicked = true;
-                            }
-                        });
-                    }
+                    AudioPhase::Idle => {}
                 }
 
                 if let Some(error) = &editor.ui.captions.error {
@@ -573,6 +554,30 @@ pub fn show_captions_window(
                     ui.label(RichText::new(error).color(p.danger));
                 }
             });
+
+            let phase = editor.ui.captions.phase;
+            let actions = Actions::new().cancel(crate::tl!("Close"));
+            let actions = if !ready {
+                Actions::close()
+            } else if phase == AudioPhase::Ready {
+                actions.primary(if replace {
+                    crate::tl!("Replace captions")
+                } else {
+                    crate::tl!("Use these captions")
+                })
+            } else {
+                actions.primary_enabled(
+                    crate::tl!("Generate"),
+                    phase == AudioPhase::Idle,
+                    crate::tl!("Wait for the transcription to finish"),
+                )
+            };
+            match dialog.actions(actions) {
+                Some(Action::Primary) if ready && phase == AudioPhase::Ready => use_captions = true,
+                Some(Action::Primary) if ready => generate = true,
+                Some(_) => close_clicked = true,
+                None => {}
+            }
 
             // Dialog::open handles Escape (popup-first, disabled while running) and sets `open = false`.
         });
@@ -715,17 +720,19 @@ pub fn show_speech_window(
     }
     advance_speech_preview(editor);
 
-    Dialog::new(crate::tl!("Narration from text"), Id::unique(("narration_from_text_dialog", 0_u64)))
-        .width(560.0)
-        .open(&mut open)
-        .resizable(true)
-        .close_on_escape(!editor.ui.speech.is_running())
-        .show_with_footer(ctx, |dialog| {
-            let p = palette(ctx);
-            dialog.body(|ui| {
-                ui.set_max_width(560.0);
-                ui.horizontal(|ui| {
-                    ui.label(crate::tl!("Voice source"));
+    Dialog::new(
+        crate::tl!("Narration from text"),
+        Id::unique(("narration_from_text_dialog", 0_u64)),
+    )
+    .width(crate::dialog::DIALOG_MEDIUM)
+    .open(&mut open)
+    .close_on_escape(!editor.ui.speech.is_running())
+    .show_with_footer(ctx, |dialog| {
+        let p = palette(ctx);
+        let mut footer = SpeechFooter::Close;
+        dialog.body(|ui| {
+            let form = Form::new(ui, &[crate::tl!("Voice source")]);
+            form.row(ui, crate::tl!("Voice source"), |ui, _| {
                     for option in system_voice::offered_sources(cfg!(target_arch = "wasm32")) {
                         let selected = editor.ui.speech_source == option;
                         if ui
@@ -883,6 +890,16 @@ pub fn show_speech_window(
                     crate::tl!("Shorten the text to fit the character limit")
                 };
 
+                footer = match editor.ui.speech.phase {
+                    AudioPhase::Ready => SpeechFooter::Add,
+                    AudioPhase::Idle => {
+                        SpeechFooter::Generate(can_generate, disabled_reason.to_owned())
+                    }
+                    AudioPhase::Running => SpeechFooter::Generate(
+                        false,
+                        crate::tl!("Wait for the narration to finish").to_owned(),
+                    ),
+                };
                 match editor.ui.speech.phase {
                     AudioPhase::Running => {
                         ui.horizontal(|ui| {
@@ -919,9 +936,6 @@ pub fn show_speech_window(
                             } else if ui.button(crate::tl!("Play")).clicked() {
                                 play = true;
                             }
-                            if crate::primary_button(ui, crate::tl!("Add to slide")).clicked() {
-                                add_to_slide = true;
-                            }
                             if ui
                                 .add_enabled(can_generate, Button::new(crate::tl!("Regenerate")))
                                 .on_disabled_hover_text(disabled_reason)
@@ -932,15 +946,6 @@ pub fn show_speech_window(
                         });
                     }
                     AudioPhase::Idle => {
-                        ui.horizontal(|ui| {
-                            if ui
-                                .add_enabled(can_generate, Button::new(crate::tl!("Generate")))
-                                .on_disabled_hover_text(disabled_reason)
-                                .clicked()
-                            {
-                                generate = true;
-                            }
-                        });
                         if let Some(reason) = elevenlabs_problem {
                             ui.label(
                                 RichText::new(reason)
@@ -956,13 +961,22 @@ pub fn show_speech_window(
                     ui.label(RichText::new(crate::tl!(error.as_str())).color(p.danger));
                 }
             });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    if ui.button(crate::tl!("Close")).clicked() {
-                        close_clicked = true;
-                    }
-                });
-            });
+
+            let actions = match &footer {
+                SpeechFooter::Close => Actions::close(),
+                SpeechFooter::Generate(enabled, reason) => Actions::new()
+                    .cancel(crate::tl!("Close"))
+                    .primary_enabled(crate::tl!("Generate"), *enabled, reason),
+                SpeechFooter::Add => Actions::new()
+                    .cancel(crate::tl!("Close"))
+                    .primary(crate::tl!("Add to slide")),
+            };
+            match (dialog.actions(actions), &footer) {
+                (Some(Action::Primary), SpeechFooter::Generate(..)) => generate = true,
+                (Some(Action::Primary), SpeechFooter::Add) => add_to_slide = true,
+                (Some(_), _) => close_clicked = true,
+                (None, _) => {}
+            }
 
             // Dialog::open handles Escape (popup-first, disabled while running) and sets `open = false`.
         });

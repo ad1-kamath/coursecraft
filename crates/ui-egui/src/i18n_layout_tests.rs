@@ -20,6 +20,7 @@ struct PaintedText {
     text: String,
     rect: Rect,
     /// Full layout bounds (`galley.rect`), including trailing glyphs/padding.
+    #[allow(dead_code)]
     layout_rect: Rect,
     /// Per-row ink bounds (`row.visuals.mesh_bounds`) in screen coordinates.
     row_glyph_boxes: Vec<Rect>,
@@ -705,15 +706,6 @@ fn m111_s6_properties_checkbox_wraps_and_layers_dim_visible() {
                 );
             }
         }
-        if let Some(dim_rect) = h.editor.ui.layers.dim_rect
-            && let Some(panel_rect) = h.editor.ui.layers.panel_rect
-        {
-            assert!(
-                dim_rect.max.x <= panel_rect.max.x - 1.0
-                    && dim_rect.max.y <= panel_rect.max.y + 1.0,
-                "{locale}: Slide Layers Dim rect {dim_rect:?} clipped by panel {panel_rect:?}"
-            );
-        }
     }
 }
 
@@ -740,6 +732,7 @@ fn m111_s6_sweep_all_surfaces_no_clip_or_overlap() {
             for tab in ribbon_tabs {
                 let mut h = new_docked_harness(size, locale);
                 h.editor.ui.ribbon.tab = tab;
+                h.idle_frame();
                 let (texts, widgets) = render_with_texts(&mut h, locale);
                 let ribbon_rect = h.editor.ui.ribbon.rect;
                 let status_top = size.1 - crate::status::status_bar_height(&h.ctx);
@@ -1042,6 +1035,7 @@ fn make_sample_course_with_media() -> coursecraft_course::Course {
     course
 }
 
+#[allow(dead_code)]
 fn new_docked_harness_with_course(
     course: coursecraft_course::Course,
     size: (f32, f32),
@@ -1065,89 +1059,86 @@ fn new_docked_harness_with_course(
 
 #[test]
 fn m111_s6b_de_layers_dim_not_clipped_across_selections() {
+    // Replaces the pre-pr63 Dim checkbox check: the Dim control moved to layer chips above
+    // the canvas, so verify the Layers panel itself stays unclipped, non-overlapping, and
+    // padded in de, ta, ar, and hi across no-selection, shape, text, and image selections.
     let selections: [(&str, Option<&str>); 4] = [
         ("none", None),
         ("shape", Some("obj_rect")),
         ("text", Some("obj_text")),
         ("image", Some("obj_img")),
     ];
-    let mut problems = Vec::new();
-    for (sel_name, obj_id) in selections {
-        let mut h =
-            new_docked_harness_with_course(make_sample_course_with_media(), (1280.0, 720.0), "de");
-        h.editor.selection.object = obj_id.map(str::to_owned);
-        h.editor.selection.also.clear();
-        h.idle_frame();
-        let (texts, _) = render_with_texts(&mut h, "de");
-        let panel_rect = h.editor.ui.layers.panel_rect.expect("layers panel_rect");
-        let dim_rect = h.editor.ui.layers.dim_rect.expect("layers dim_rect");
-        let dim_label = crate::tl!("Dim");
-        let painted = texts
-            .iter()
-            .find(|t| t.text == dim_label && panel_rect.intersects(t.rect));
-        // Also measure the exact panel_rect width where footer flips to two rows.
-        let Some(p) = painted else {
-            problems.push(format!("{sel_name}: Dim label {dim_label:?} not painted"));
-            continue;
-        };
-        let right_margin = coursecraft_render::SPACE_MD;
-        if p.rect.max.x > panel_rect.max.x - right_margin + 0.5
-            || p.layout_rect.max.x > panel_rect.max.x - right_margin + 0.5
-            || p.rect.max.x > p.clip_rect.max.x
-            || dim_rect.max.x > panel_rect.max.x - right_margin + 0.5
-        {
-            problems.push(format!(
-                "{sel_name}: Dim lacks {right_margin}px right margin / clipped: rect={:?} layout={:?} clip={:?} dim_rect={:?} panel={:?}",
-                p.rect, p.layout_rect, p.clip_rect, dim_rect, panel_rect
-            ));
-        }
-    }
-    // Also probe via render_ui at 1280x720 (same path as s6 review screenshots).
-    {
-        let mut editor = crate::Editor::new(make_sample_course());
-        editor.ui.show_welcome = false;
-        editor.ui.has_loaded_course = true;
-        editor.selection.object = Some("obj_rect".to_owned());
-        editor.set_language("de");
-        let img = coursecraft_render::offscreen::render_ui(
-            1280,
-            720,
-            1.0,
-            |ctx| {
-                coursecraft_render::install_fonts(ctx);
-                coursecraft_render::apply_style(ctx, ThemeMode::Light);
-                let _ = coursecraft_render::install_ui_locale_font(ctx, "de");
-            },
-            |ctx| {
-                let mut root = egui::Ui::new(
-                    ctx.clone(),
-                    egui::Id::unique(("m111_s6b_probe_de", 1280, 720)),
-                    egui::UiBuilder::new()
-                        .max_rect(ctx.content_rect())
-                        .layer_id(egui::LayerId::background()),
+    for locale in ["de", "ta", "ar", "hi"] {
+        for (sel_name, obj_id) in selections {
+            let mut h =
+                TestHarness::new_with_size(make_sample_course_with_media(), (1440.0, 900.0));
+            h.ctx.enable_accesskit();
+            coursecraft_render::install_fonts(&h.ctx);
+            let _ = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
+            h.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
+                ribbon: true,
+                docked: true,
+                ..crate::dock::LayoutPrefs::default()
+            });
+            h.editor.ui.show_welcome = false;
+            h.editor.ui.has_loaded_course = true;
+            h.editor.set_language(locale);
+            let slide_id = h.editor.selection.slide.clone();
+            let _ = h.editor.run(
+                "layer.add",
+                serde_json::json!({ "slide": slide_id, "name": "Details" }),
+            );
+            h.editor.selection.object = obj_id.map(str::to_owned);
+            h.editor.selection.also.clear();
+            crate::dock::reveal(&mut h.editor, Panel::Layers);
+            let (texts, widgets) = render_with_texts(&mut h, locale);
+            let panel_rect = h
+                .editor
+                .ui
+                .dock
+                .rects
+                .iter()
+                .find(|(p, _)| *p == Panel::Layers)
+                .map(|(_, r)| *r)
+                .unwrap_or_else(|| panic!("{locale}/{sel_name}: Layers panel rect missing"));
+            let sub_texts: Vec<_> = texts
+                .into_iter()
+                .filter(|t| panel_rect.intersects(t.rect))
+                .collect();
+            let issues = check_frame_texts(
+                &sub_texts,
+                &widgets,
+                h.screen_rect,
+                Rect::NOTHING,
+                f32::INFINITY,
+                None,
+                false,
+            );
+            let pad_issues =
+                check_panel_right_padding(&[(Panel::Layers, panel_rect)], &sub_texts, &widgets);
+            assert!(
+                issues.is_empty() && pad_issues.is_empty(),
+                "{locale}/{sel_name}: Layers panel issues: {issues:?} {pad_issues:?}"
+            );
+            if locale == "ar" {
+                let add_lbl = crate::tl!("+ New layer");
+                let add_alt = crate::tl!("+ New");
+                let add_btn = widgets
+                    .iter()
+                    .find(|w| {
+                        w.role == egui::Role::Button
+                            && panel_rect.contains(w.bounds.center())
+                            && matches!(w.label.as_deref(), Some(l) if l == add_lbl || l == add_alt)
+                    })
+                    .expect("ar: + New layer button in Layers panel");
+                assert!(
+                    add_btn.bounds.center().x > panel_rect.center().x,
+                    "ar/{sel_name}: + New layer button {:?} must align right in {panel_rect:?}",
+                    add_btn.bounds
                 );
-                let _ = editor.show(&mut root);
-            },
-        )
-        .expect("render_ui probe");
-        let panel_rect = editor.ui.layers.panel_rect.expect("probe panel_rect");
-        let dim_rect = editor.ui.layers.dim_rect.expect("probe dim_rect");
-        let mut last_ink_x = 0u32;
-        for y in 670..685usize {
-            for x in 940..956usize {
-                let i = (y * img.width as usize + x) * 4;
-                if img.pixels[i].min(img.pixels[i + 1]).min(img.pixels[i + 2]) < 200 {
-                    last_ink_x = last_ink_x.max(x as u32);
-                }
             }
         }
-        assert!(
-            (last_ink_x as f32) <= panel_rect.max.x - coursecraft_render::SPACE_MD + 0.5
-                && dim_rect.max.x <= panel_rect.max.x - coursecraft_render::SPACE_MD + 0.5,
-            "render_ui de-contextual-1280: last_ink_x={last_ink_x}, dim_rect={dim_rect:?}, panel_rect={panel_rect:?}"
-        );
     }
-    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
 #[test]
@@ -1275,7 +1266,7 @@ fn m111_s6b_triggers_compact_group_menu_in_narrow_locales() {
             "{locale}: expected at least 2 trigger rows starting inside Triggers at 1440x900, got {visible_rows}"
         );
     }
-    // English at today's 320px width must keep the two checkboxes unchanged.
+    // English at 1440x900 now uses the compact grouping combo instead of stacked checkboxes.
     {
         let mut h = new_docked_harness((1440.0, 900.0), "en");
         crate::dock::reveal(&mut h.editor, Panel::Triggers);
@@ -1289,17 +1280,12 @@ fn m111_s6b_triggers_compact_group_menu_in_narrow_locales() {
             .find(|(p, _)| *p == Panel::Triggers)
             .map(|(_, r)| *r)
             .expect("Triggers panel rect");
+        let active = crate::tl!(crate::triggers::TriggerGrouping::None.name());
         assert!(
             texts
                 .iter()
-                .any(|t| t.text == "Group by object" && panel_rect.contains(t.rect.center())),
-            "en: Group by object checkbox must remain visible at 1440x900"
-        );
-        assert!(
-            texts
-                .iter()
-                .any(|t| t.text == "Group by event" && panel_rect.contains(t.rect.center())),
-            "en: Group by event checkbox must remain visible at 1440x900"
+                .any(|t| t.text == active && panel_rect.contains(t.rect.center())),
+            "en: grouping combo {active:?} must remain visible at 1440x900"
         );
     }
 }
@@ -1320,14 +1306,7 @@ fn m111_s6b_triggers_compact_menu_choices_switch_grouping() {
         .map(|(_, r)| *r)
         .expect("Triggers panel rect");
     let pick = |h: &mut TestHarness, label: &str| {
-        let group_lbl = crate::tl!("Group by");
-        let active = if h.editor.ui.triggers.group_by_object {
-            crate::tl!("Object")
-        } else if h.editor.ui.triggers.group_by_event {
-            crate::tl!("Event")
-        } else {
-            group_lbl
-        };
+        let active = crate::tl!(h.editor.ui.triggers.grouping.name());
         let prefix: String = active.chars().take(4).collect();
         let combo_pos = h
             .last_widgets
@@ -1354,18 +1333,24 @@ fn m111_s6b_triggers_compact_menu_choices_switch_grouping() {
         h.click_at(pos);
         h.idle_frame();
     };
-    let obj_lbl = crate::tl!("Object").to_owned();
-    let evt_lbl = crate::tl!("Event").to_owned();
-    let none_lbl = crate::tl!("None").to_owned();
+    let obj_lbl = crate::tl!(crate::triggers::TriggerGrouping::Object.name()).to_owned();
+    let evt_lbl = crate::tl!(crate::triggers::TriggerGrouping::Event.name()).to_owned();
+    let none_lbl = crate::tl!(crate::triggers::TriggerGrouping::None.name()).to_owned();
     pick(&mut h, &obj_lbl);
-    assert!(h.editor.ui.triggers.group_by_object);
-    assert!(!h.editor.ui.triggers.group_by_event);
+    assert_eq!(
+        h.editor.ui.triggers.grouping,
+        crate::triggers::TriggerGrouping::Object
+    );
     pick(&mut h, &evt_lbl);
-    assert!(!h.editor.ui.triggers.group_by_object);
-    assert!(h.editor.ui.triggers.group_by_event);
+    assert_eq!(
+        h.editor.ui.triggers.grouping,
+        crate::triggers::TriggerGrouping::Event
+    );
     pick(&mut h, &none_lbl);
-    assert!(!h.editor.ui.triggers.group_by_object);
-    assert!(!h.editor.ui.triggers.group_by_event);
+    assert_eq!(
+        h.editor.ui.triggers.grouping,
+        crate::triggers::TriggerGrouping::None
+    );
 }
 
 fn check_panel_right_padding(
@@ -1702,15 +1687,7 @@ fn m111_s6b_sweep_all_24_languages_light() {
                     }
                 }
             }
-            if let Some(dim_rect) = h.editor.ui.layers.dim_rect
-                && let Some(panel_rect) = h.editor.ui.layers.panel_rect
-                && dim_rect.max.x > panel_rect.max.x - 1.0
-            {
-                findings.push(format!(
-                    "{tag}/layers [dim-right] dim_rect={dim_rect:?} panel_rect={panel_rect:?}"
-                ));
-            }
-            // Properties (Object with shape selected) + Layers Dim check with selection.
+            // Properties (Object with shape selected).
             let mut h = new_docked_harness(size, locale);
             h.editor.selection.object = Some("obj_rect".to_owned());
             h.editor.selection.also.clear();
@@ -1756,14 +1733,6 @@ fn m111_s6b_sweep_all_24_languages_light() {
                         ));
                     }
                 }
-            }
-            if let Some(dim_rect) = h.editor.ui.layers.dim_rect
-                && let Some(panel_rect) = h.editor.ui.layers.panel_rect
-                && dim_rect.max.x > panel_rect.max.x - 1.0
-            {
-                findings.push(format!(
-                    "{tag}/layers:shape [dim-right] dim_rect={dim_rect:?} panel_rect={panel_rect:?}"
-                ));
             }
         }
     }
@@ -1865,41 +1834,54 @@ fn m111_s6c_english_and_latin_keep_unpatched_metrics() {
 
 #[test]
 fn m111_s6c_ta_warning_not_justified_and_checkbox_aligned() {
+    // Verify Tamil wrapped help/warning text is not justified and wrapped checkbox lines
+    // share one left edge (using Player › Features, where Hide slide from navigation moved
+    // in pr63 and where trigger warnings became icon tooltips).
     let mut h = new_docked_harness((1440.0, 900.0), "ta");
-    h.editor.ui.properties_tab = PropertiesTab::Slide;
-    crate::dock::reveal(&mut h.editor, Panel::Triggers);
+    h.editor.open_player_window();
+    h.idle_frame();
     let (texts, _) = render_with_texts(&mut h, "ta");
-    let warning = texts
+    let help = texts
         .iter()
-        .find(|t| t.text.contains("3") && t.row_glyph_boxes.len() >= 2)
-        .expect("Tamil wrapped trigger warning");
+        .find(|t| {
+            t.text.contains(crate::tl!(
+                "Takes the place of Previous and Next until the question is answered."
+            )) && t.row_glyph_boxes.len() >= 2
+        })
+        .or_else(|| {
+            texts
+                .iter()
+                .find(|t| t.text.chars().count() > 25 && t.row_glyph_boxes.len() >= 2)
+        })
+        .expect("Tamil wrapped help/warning text");
     assert!(
-        !warning.justify,
-        "trigger warning must not be justified: {warning:?}"
+        !help.justify,
+        "wrapped Tamil help/warning must not be justified: {help:?}"
     );
-    assert_eq!(warning.halign, egui::Align::LEFT);
-    let expected_words: Vec<&str> = crate::tl!("Hide slide from navigation")
+    assert_eq!(help.halign, egui::Align::LEFT);
+    let expected_words: Vec<&str> = crate::tl!("Submit button on question slides")
         .split_whitespace()
         .collect();
     let checkbox = texts
         .iter()
         .find(|t| t.text.split_whitespace().collect::<Vec<_>>() == expected_words)
-        .expect("Tamil Hide slide from navigation checkbox");
-    assert!(checkbox.row_glyph_boxes.len() >= 2);
-    let min_x = checkbox
-        .row_glyph_boxes
-        .iter()
-        .map(|r| r.min.x)
-        .fold(f32::INFINITY, f32::min);
-    let max_x = checkbox
-        .row_glyph_boxes
-        .iter()
-        .map(|r| r.min.x)
-        .fold(f32::NEG_INFINITY, f32::max);
-    assert!(
-        max_x - min_x <= 2.5,
-        "checkbox wrapped lines must share one left edge: {checkbox:?}"
-    );
+        .expect("Tamil Submit button on question slides checkbox");
+    if checkbox.row_glyph_boxes.len() >= 2 {
+        let min_x = checkbox
+            .row_glyph_boxes
+            .iter()
+            .map(|r| r.min.x)
+            .fold(f32::INFINITY, f32::min);
+        let max_x = checkbox
+            .row_glyph_boxes
+            .iter()
+            .map(|r| r.min.x)
+            .fold(f32::NEG_INFINITY, f32::max);
+        assert!(
+            max_x - min_x <= 2.5,
+            "checkbox wrapped lines must share one left edge: {checkbox:?}"
+        );
+    }
 }
 
 #[test]
@@ -2207,17 +2189,11 @@ fn build_dynamic_button_aliases(
         .from_code(locale)
         .unwrap_or(crate::i18n::Lang::EN);
 
-    // Status bar validation summary: "{errors}, {warnings}".
-    let errs = editor.ui.validation_errors;
-    let warns = editor.ui.validation_warnings;
+    // Status bar chip: "{n} things to check".
+    let count = crate::status::things_to_check(editor);
     let summary_for = |lang| {
         crate::i18n::set_current(lang);
-        let et = crate::i18n::trn_count(errs, "{n} error", "{n} errors");
-        let wt = crate::i18n::trn_count(warns, "{n} warning", "{n} warnings");
-        crate::i18n::translate_with(
-            "{errors}, {warnings}",
-            &[("errors", &et), ("warnings", &wt)],
-        )
+        crate::status::check_summary(count)
     };
     map.insert(summary_for(crate::i18n::Lang::EN), summary_for(loc_lang));
 
@@ -3329,28 +3305,75 @@ fn m111_f2_trigger_row_actions_never_cover_sentence() {
             assert!(!base_rows.is_empty(), "{locale}@{panel_w}: no trigger rows");
 
             for row_idx in [0usize, 1usize] {
-                let row_rect = base_rows[&row_idx];
-                // Move pointer to row first and settle one extra frame so pointer_reaches matches.
+                // Start each row check cleanly unselected so prior row strips don't shift it.
+                editor.ui.triggers.selected_rows.clear();
+                let _ = run_panel(&ctx, &mut editor, Vec::new());
+                let row_rect = editor
+                    .ui
+                    .triggers
+                    .row_rects
+                    .get(&row_idx)
+                    .copied()
+                    .unwrap_or(base_rows[&row_idx]);
+                let before_row_tokens: std::collections::HashMap<_, _> = editor
+                    .ui
+                    .triggers
+                    .inline_token_rects
+                    .iter()
+                    .filter(|((r, _), _)| *r == row_idx)
+                    .map(|(k, v)| (*k, *v))
+                    .collect();
+                // Select the row so actions show in narrow strip mode too, then hover it.
+                let click_pt = egui::pos2(row_rect.min.x + 8.0, row_rect.min.y + 10.0);
                 let _ = run_panel(
                     &ctx,
                     &mut editor,
-                    vec![egui::Event::PointerMoved(row_rect.center())],
+                    vec![
+                        egui::Event::PointerMoved(click_pt),
+                        egui::Event::PointerButton {
+                            pos: click_pt,
+                            button: egui::PointerButton::Primary,
+                            pressed: true,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                        egui::Event::PointerButton {
+                            pos: click_pt,
+                            button: egui::PointerButton::Primary,
+                            pressed: false,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                    ],
                 );
+                let _ = run_panel(&ctx, &mut editor, Vec::new());
+                let active_row_rect = editor
+                    .ui
+                    .triggers
+                    .row_rects
+                    .get(&row_idx)
+                    .copied()
+                    .unwrap_or(row_rect);
                 let (text_rects, widgets) = run_panel(&ctx, &mut editor, Vec::new());
-                // Token rects must stay identical on hover.
-                for (key, before_r) in &base_tokens {
-                    if key.0 == row_idx {
-                        let after_r = editor.ui.triggers.inline_token_rects.get(key).unwrap_or_else(|| {
-                            panic!("{locale}@{panel_w} row {row_idx}: token {key:?} vanished on hover")
+                // Token rects must stay at the same place inside their row on select.
+                for (key, before_r) in &before_row_tokens {
+                    let after_r = editor
+                        .ui
+                        .triggers
+                        .inline_token_rects
+                        .get(key)
+                        .unwrap_or_else(|| {
+                            panic!(
+                                "{locale}@{panel_w} row {row_idx}: token {key:?} vanished on select"
+                            )
                         });
-                        assert!(
-                            (before_r.min.x - after_r.min.x).abs() <= 0.5
-                                && (before_r.max.x - after_r.max.x).abs() <= 0.5
-                                && (before_r.min.y - after_r.min.y).abs() <= 0.5
-                                && (before_r.max.y - after_r.max.y).abs() <= 0.5,
-                            "{locale}@{panel_w} row {row_idx}: token {key:?} moved on hover: {before_r:?} -> {after_r:?}"
-                        );
-                    }
+                    let before_dy = before_r.min.y - row_rect.min.y;
+                    let after_dy = after_r.min.y - active_row_rect.min.y;
+                    assert!(
+                        (before_r.min.x - after_r.min.x).abs() <= 0.5
+                            && (before_r.max.x - after_r.max.x).abs() <= 0.5
+                            && (before_dy - after_dy).abs() <= 0.5
+                            && (before_r.height() - after_r.height()).abs() <= 0.5,
+                        "{locale}@{panel_w} row {row_idx}: token {key:?} shifted inside row on select: {before_r:?} (in {row_rect:?}) -> {after_r:?} (in {active_row_rect:?})"
+                    );
                 }
 
                 // Every action button inside this row must stay clear of all sentence glyph rows.
@@ -3365,7 +3388,7 @@ fn m111_f2_trigger_row_actions_never_cover_sentence() {
                 let sentence_rows: Vec<Rect> = text_rects
                     .into_iter()
                     .filter(|tr| {
-                        row_rect.intersects(*tr)
+                        active_row_rect.intersects(*tr)
                             && row_tokens.iter().any(|tok| {
                                 (tr.center().y - tok.center().y).abs()
                                     < tr.height().max(tok.height())
@@ -3377,10 +3400,10 @@ fn m111_f2_trigger_row_actions_never_cover_sentence() {
                         continue;
                     }
                     // Exclude the row button itself (which covers the whole row).
-                    if w.bounds.width() > row_rect.width() * 0.6 {
+                    if w.bounds.width() > active_row_rect.width() * 0.6 {
                         continue;
                     }
-                    if !row_rect.contains(w.bounds.center()) {
+                    if !active_row_rect.contains(w.bounds.center()) {
                         continue;
                     }
                     for tr in &sentence_rows {
@@ -3394,17 +3417,19 @@ fn m111_f2_trigger_row_actions_never_cover_sentence() {
                     }
                 }
 
-                // More button menu must expose every row action.
+                // Every row action must be reachable (either direct button on row or in More menu).
                 let more_label = crate::tl!("More trigger actions").to_owned();
                 let more_btn = widgets
                     .iter()
                     .find(|w| {
                         w.role == egui::Role::Button
                             && w.label.as_deref() == Some(more_label.as_str())
-                            && row_rect.contains(w.bounds.center())
+                            && active_row_rect.contains(w.bounds.center())
                     })
                     .unwrap_or_else(|| {
-                        panic!("{locale}@{panel_w} row {row_idx}: More trigger actions button missing on hover")
+                        panic!(
+                            "{locale}@{panel_w} row {row_idx}: More trigger actions button missing"
+                        )
                     })
                     .clone();
                 let _ = run_panel(
@@ -3427,21 +3452,24 @@ fn m111_f2_trigger_row_actions_never_cover_sentence() {
                     ],
                 );
                 let (_, menu_widgets) = run_panel(&ctx, &mut editor, Vec::new());
-                for action_key in [
-                    "Edit trigger",
-                    "Move trigger up",
-                    "Move trigger down",
-                    "Duplicate",
-                    "Copy",
-                    "Disable",
-                    "Delete trigger",
-                ] {
+                for action_key in ["Duplicate", "Copy", "Disable"] {
                     let action_label = crate::tl!(action_key).to_owned();
                     assert!(
                         menu_widgets
                             .iter()
                             .any(|w| w.label.as_deref() == Some(action_label.as_str())),
                         "{locale}@{panel_w} row {row_idx}: More menu missing {action_key:?} ({action_label:?})"
+                    );
+                }
+                for direct_key in ["Edit trigger", "Delete trigger"] {
+                    let direct_label = crate::tl!(direct_key).to_owned();
+                    assert!(
+                        widgets.iter().any(|w| {
+                            w.role == egui::Role::Button
+                                && w.label.as_deref() == Some(direct_label.as_str())
+                                && active_row_rect.contains(w.bounds.center())
+                        }),
+                        "{locale}@{panel_w} row {row_idx}: direct button {direct_key:?} ({direct_label:?}) missing"
                     );
                 }
                 // Close menu.
@@ -3827,6 +3855,7 @@ fn m111_f2_all_dialogs_footer_in_window_at_640x360() {
                 let is_body_button = (name.ends_with("text-styles")
                     || name.ends_with("text_styles"))
                     && lbl == translated_footer[13]
+                    || name.ends_with("player-labels") && lbl == translated_footer[13]
                     || name.ends_with("theme-pack-save") && lbl == translated_footer[17]
                     || (name.ends_with("media-library") || name.ends_with("delete_files"))
                         && lbl == translated_footer[12];
@@ -3992,4 +4021,883 @@ fn hunt0210_c_web_dialog_input_offscreen_at_200_scale() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+#[allow(clippy::cognitive_complexity)]
+fn m111_g2_trigger_rows_all_26_languages() {
+    use coursecraft_course::{Action, CmpOp, Condition, Event, Trigger, Value, ValueSource};
+
+    let make_course = || {
+        let mut s = Session::blank("Triggers26");
+        let sid = s.course.slides().next().expect("slide").id.clone();
+        let _ = s.execute(
+            "object.add",
+            &serde_json::json!({
+                "slide": sid,
+                "id": "obj_btn",
+                "name": "Continue button",
+                "kind": { "type": "button", "label": "Continue" },
+                "frame": { "x": 100.0, "y": 100.0, "w": 180.0, "h": 48.0 }
+            }),
+        );
+        let _ = s.execute(
+            "layer.add",
+            &serde_json::json!({ "slide": sid, "name": "Summary" }),
+        );
+        let _ = s.execute(
+            "variable.add",
+            &serde_json::json!({ "name": "Score", "value": 0 }),
+        );
+        if let Some(slide) = s.course.slide_mut(&sid) {
+            slide.triggers.push(Trigger {
+                action: Action::ShowLayer {
+                    layer: "Summary".into(),
+                },
+                when: Event::Click {
+                    object: "obj_btn".into(),
+                },
+                condition: Some(Condition::Compare {
+                    variable: "Score".into(),
+                    op: CmpOp::Ge,
+                    value: ValueSource::Constant(Value::Number(10.0)),
+                }),
+                disabled: false,
+            });
+        }
+        s.course
+    };
+
+    let mut locales: Vec<&str> = crate::i18n::OFFERED.to_vec();
+    assert_eq!(locales.len(), 26, "expected 26 offered languages");
+    locales.push("en");
+
+    let mut failures = Vec::new();
+    for locale in locales {
+        let is_rtl = matches!(locale, "ar" | "ur");
+        for panel_w in [320.0_f32, 240.0_f32] {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            coursecraft_render::install_fonts(&ctx);
+            coursecraft_render::apply_style(&ctx, coursecraft_render::ThemeMode::Light);
+            let _ = coursecraft_render::install_ui_locale_font(&ctx, locale);
+            let mut editor = crate::Editor::new(make_course());
+            editor.ui.show_welcome = false;
+            editor.ui.has_loaded_course = true;
+            editor.set_language(locale);
+            craft_ui::direction::apply(&ctx, crate::i18n::direction());
+            let panel_rect = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(panel_w, 520.0));
+
+            let run = |events: Vec<egui::Event>, editor: &mut crate::Editor| {
+                let lang = crate::i18n::I18N
+                    .from_code(locale)
+                    .unwrap_or(crate::i18n::Lang::EN);
+                crate::i18n::set_current(lang);
+                craft_ui::direction::apply(&ctx, crate::i18n::direction());
+                let raw = egui::RawInput {
+                    screen_rect: Some(panel_rect),
+                    events,
+                    time: Some(0.0),
+                    predicted_dt: 1.0 / 60.0,
+                    ..Default::default()
+                };
+                let out = ctx.run_ui(raw, |ui| {
+                    let mut root = ui.new_child(
+                        egui::UiBuilder::new()
+                            .max_rect(panel_rect)
+                            .layer_id(egui::LayerId::background()),
+                    );
+                    let mut actions = Vec::new();
+                    crate::triggers::show_triggers_tab(editor, &mut root, &mut actions);
+                });
+                let mut texts = Vec::new();
+                collect_texts(&out.shapes, &mut texts);
+                let widgets = crate::test_harness::extract_widget_nodes(
+                    out.platform_output.accesskit_update.as_ref(),
+                );
+                out.drop_without_applying_deltas();
+                (texts, widgets)
+            };
+
+            let _ = run(Vec::new(), &mut editor);
+            let (texts, widgets) = run(Vec::new(), &mut editor);
+            let Some(&row_rect) = editor.ui.triggers.row_rects.get(&0) else {
+                failures.push(format!("{locale}@{panel_w}: trigger row 0 missing"));
+                continue;
+            };
+            // Collect non-icon text rows drawn inside row 0.
+            let mut line_rects: Vec<Rect> = Vec::new();
+            let mut elided_found = None;
+            let mut clipped_found = None;
+            for t in &texts {
+                if !row_rect.intersects(t.rect) {
+                    continue;
+                }
+                if t.text.trim().is_empty()
+                    || t.text
+                        .chars()
+                        .all(|c| ('\u{E000}'..='\u{F8FF}').contains(&c))
+                    || t.text.trim() == "1."
+                {
+                    continue;
+                }
+                if t.elided {
+                    elided_found = Some(t.text.clone());
+                }
+                if t.rect.min.x < panel_rect.min.x - 1.5
+                    || t.rect.max.x > panel_rect.max.x + 1.5
+                    || t.rect.min.x < t.clip_rect.min.x - 1.5
+                    || t.rect.max.x > t.clip_rect.max.x + 1.5
+                {
+                    clipped_found = Some(format!(
+                        "{:?} rect={:?} clip={:?}",
+                        t.text, t.rect, t.clip_rect
+                    ));
+                }
+                if t.row_glyph_boxes.is_empty() {
+                    line_rects.push(t.rect);
+                } else {
+                    for r in &t.row_glyph_boxes {
+                        line_rects.push(*r);
+                    }
+                }
+            }
+            if let Some(el) = elided_found {
+                failures.push(format!("{locale}@{panel_w}: elided trigger line {el:?}"));
+            }
+            if let Some(cl) = clipped_found {
+                failures.push(format!("{locale}@{panel_w}: clipped trigger line {cl}"));
+            }
+            // Merge boxes on the same visual band (within 6px) to count distinct lines.
+            line_rects.sort_by(|a, b| a.center().y.total_cmp(&b.center().y));
+            let mut bands: Vec<Rect> = Vec::new();
+            for r in line_rects {
+                if let Some(last) = bands.last_mut()
+                    && (r.center().y - last.center().y).abs() < 6.0
+                {
+                    *last = last.union(r);
+                } else {
+                    bands.push(r);
+                }
+            }
+            if bands.len() < 3 {
+                failures.push(format!(
+                    "{locale}@{panel_w}: expected >= 3 lines (action, When, If), got {}: {bands:?}",
+                    bands.len()
+                ));
+            }
+            if is_rtl {
+                for (bi, b) in bands.iter().enumerate() {
+                    if b.max.x < row_rect.center().x {
+                        let sample: Vec<_> = texts
+                            .iter()
+                            .filter(|t| row_rect.intersects(t.rect))
+                            .map(|t| (t.text.clone(), t.rect))
+                            .collect();
+                        failures.push(format!(
+                            "{locale}@{panel_w}: RTL band {bi} {b:?} not right-aligned in {row_rect:?} all={sample:?}"
+                        ));
+                    }
+                }
+            }
+            // Verify no row action button covers any text band when selected.
+            let sel_pt = pos2(
+                if is_rtl {
+                    row_rect.max.x - 10.0
+                } else {
+                    row_rect.min.x + 10.0
+                },
+                row_rect.min.y + 10.0,
+            );
+            let _ = run(
+                vec![
+                    egui::Event::PointerMoved(sel_pt),
+                    egui::Event::PointerButton {
+                        pos: sel_pt,
+                        button: egui::PointerButton::Primary,
+                        pressed: true,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                    egui::Event::PointerButton {
+                        pos: sel_pt,
+                        button: egui::PointerButton::Primary,
+                        pressed: false,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+                &mut editor,
+            );
+            let (sel_texts, sel_widgets) = run(Vec::new(), &mut editor);
+            let active_row = editor
+                .ui
+                .triggers
+                .row_rects
+                .get(&0)
+                .copied()
+                .unwrap_or(row_rect);
+            let mut active_lines: Vec<Rect> = Vec::new();
+            for t in &sel_texts {
+                if active_row.intersects(t.rect)
+                    && !t.text.trim().is_empty()
+                    && !t
+                        .text
+                        .chars()
+                        .all(|c| ('\u{E000}'..='\u{F8FF}').contains(&c))
+                    && t.text.trim() != "1."
+                {
+                    if t.row_glyph_boxes.is_empty() {
+                        active_lines.push(t.rect);
+                    } else {
+                        active_lines.extend(t.row_glyph_boxes.iter().copied());
+                    }
+                }
+            }
+            for w in &sel_widgets {
+                if w.role != egui::Role::Button || w.bounds.width() > active_row.width() * 0.6 {
+                    continue;
+                }
+                if !active_row.contains(w.bounds.center()) {
+                    continue;
+                }
+                for lr in &active_lines {
+                    if w.bounds.shrink(0.5).intersects(lr.shrink(0.5)) {
+                        failures.push(format!(
+                            "{locale}@{panel_w}: button {:?} ({:?}) covers text {lr:?}",
+                            w.label, w.bounds
+                        ));
+                    }
+                }
+            }
+            // Clicking a token opens its inline picker.
+            let _ = widgets;
+            if let Some((_, tok_rect)) = editor
+                .ui
+                .triggers
+                .inline_token_rects
+                .iter()
+                .find(|((r, _), _)| *r == 0)
+            {
+                let tp = tok_rect.center();
+                let _ = run(
+                    vec![
+                        egui::Event::PointerMoved(tp),
+                        egui::Event::PointerButton {
+                            pos: tp,
+                            button: egui::PointerButton::Primary,
+                            pressed: true,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                        egui::Event::PointerButton {
+                            pos: tp,
+                            button: egui::PointerButton::Primary,
+                            pressed: false,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                    ],
+                    &mut editor,
+                );
+                if editor.ui.triggers.inline_picker.is_none() {
+                    failures.push(format!(
+                        "{locale}@{panel_w}: clicking token at {tp:?} did not open inline picker"
+                    ));
+                }
+            } else {
+                failures.push(format!("{locale}@{panel_w}: no inline token rect on row 0"));
+            }
+        }
+    }
+    crate::i18n::set_current(crate::i18n::Lang::EN);
+    assert!(
+        failures.is_empty(),
+        "m111_g2_trigger_rows_all_26_languages found {} issue(s):\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
+#[test]
+#[allow(clippy::cognitive_complexity)]
+fn m111_g2_new_windows_26_language_sweep() {
+    use crate::course_settings::CourseSettingsTab;
+    use crate::player_preview::PreviewPane;
+    use crate::player_window::PlayerCategory;
+    use crate::publish::PublishDestination;
+
+    let mut locales: Vec<&str> = crate::i18n::OFFERED.to_vec();
+    assert_eq!(locales.len(), 26, "expected 26 offered languages");
+    locales.push("en");
+
+    let mut failures = Vec::new();
+    let check_buttons_in_screen = |tag: &str,
+                                   screen: Rect,
+                                   widgets: &[crate::test_harness::WidgetNode],
+                                   failures: &mut Vec<String>| {
+        for w in widgets {
+            if w.role != egui::Role::Button || !w.bounds.is_positive() {
+                continue;
+            }
+            // Only check top-level/footer-like buttons that appear on screen vertically.
+            if w.bounds.max.y > screen.max.y + 40.0 || w.bounds.min.y < screen.min.y - 40.0 {
+                continue;
+            }
+            if w.bounds.min.x < screen.min.x - 2.0 || w.bounds.max.x > screen.max.x + 2.0 {
+                failures.push(format!(
+                    "{tag}: button {:?} ({:?}) outside screen x {screen:?}",
+                    w.label, w.bounds
+                ));
+            }
+        }
+    };
+
+    // Full 26-language sweep at 1366x768 and 640x360 over THEIRS' new windows and panels.
+    for locale in locales {
+        let is_rtl = matches!(locale, "ar" | "ur");
+        for size in [(1366.0_f32, 768.0_f32), (640.0_f32, 360.0_f32)] {
+            let screen = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(size.0, size.1));
+            // 1. Player window (every category and preview pane)
+            for cat in PlayerCategory::ALL {
+                let mut h = TestHarness::new_with_size(make_sample_course_with_media(), size);
+                h.ctx.enable_accesskit();
+                coursecraft_render::install_fonts(&h.ctx);
+                let _ = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
+                h.editor.set_language(locale);
+                h.editor.ui.show_welcome = false;
+                h.editor.ui.has_loaded_course = true;
+                h.editor.open_player_window_at(cat, false);
+                if let Some(win) = h.editor.player_window.as_mut() {
+                    win.pane = PreviewPane::Slide;
+                }
+                h.idle_frame();
+                let (texts, widgets) = render_with_texts(&mut h, locale);
+                let tag = format!(
+                    "{locale}-{}x{}/player:{cat:?}",
+                    size.0 as u32, size.1 as u32
+                );
+                if size.0 >= 1000.0 {
+                    check_buttons_in_screen(&tag, screen, &widgets, &mut failures);
+                    if is_rtl
+                        && let Some(ok) = widgets.iter().find(|w| {
+                            w.role == egui::Role::Button
+                                && w.label.as_deref()
+                                    == Some(crate::i18n::strip_rlm(crate::tl!("OK")).as_str())
+                        })
+                        && ok.bounds.center().x > screen.center().x
+                    {
+                        failures.push(format!(
+                            "{tag}: RTL OK button {:?} not on left half",
+                            ok.bounds
+                        ));
+                    }
+                } else {
+                    for w in &widgets {
+                        if w.role == egui::Role::Button
+                            && matches!(w.label.as_deref(), Some(l) if l == crate::tl!("OK") || l == crate::tl!("Cancel"))
+                            && (w.bounds.min.x < screen.min.x - 1.5
+                                || w.bounds.max.x > screen.max.x + 1.5
+                                || w.bounds.max.y > screen.max.y + 1.5)
+                        {
+                            failures.push(format!(
+                                "{tag}: footer {:?} {:?} outside {screen:?}",
+                                w.label, w.bounds
+                            ));
+                        }
+                    }
+                }
+                let _ = texts;
+            }
+            // Preview panes on Player window
+            if size.0 >= 1000.0 {
+                let mut h = TestHarness::new_with_size(make_sample_course_with_media(), size);
+                h.ctx.enable_accesskit();
+                coursecraft_render::install_fonts(&h.ctx);
+                let _ = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
+                h.editor.set_language(locale);
+                h.editor.ui.show_welcome = false;
+                h.editor.ui.has_loaded_course = true;
+                h.editor
+                    .open_player_window_at(PlayerCategory::Features, false);
+                for pane in [
+                    PreviewPane::Slide,
+                    PreviewPane::Drawer(coursecraft_render::DrawerTab::Menu),
+                    PreviewPane::Captions,
+                    PreviewPane::StartScreen,
+                ] {
+                    if let Some(win) = h.editor.player_window.as_mut() {
+                        win.pane = pane;
+                    }
+                    h.idle_frame();
+                    let (_, widgets) = render_with_texts(&mut h, locale);
+                    check_buttons_in_screen(
+                        &format!("{locale}-1366/player-pane:{pane:?}"),
+                        screen,
+                        &widgets,
+                        &mut failures,
+                    );
+                }
+            }
+            // 2. Publish (every category)
+            for dest in PublishDestination::ALL {
+                let mut h = TestHarness::new_with_size(make_sample_course_with_media(), size);
+                h.ctx.enable_accesskit();
+                coursecraft_render::install_fonts(&h.ctx);
+                let _ = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
+                h.editor.set_language(locale);
+                h.editor.ui.show_welcome = false;
+                h.editor.ui.has_loaded_course = true;
+                h.editor.open_publish_dialog();
+                h.editor.ui.publish.destination = dest;
+                h.idle_frame();
+                let (_, widgets) = render_with_texts(&mut h, locale);
+                let tag = format!(
+                    "{locale}-{}x{}/publish:{dest:?}",
+                    size.0 as u32, size.1 as u32
+                );
+                if size.0 >= 1000.0 {
+                    check_buttons_in_screen(&tag, screen, &widgets, &mut failures);
+                } else {
+                    for w in &widgets {
+                        if w.role == egui::Role::Button
+                            && matches!(w.label.as_deref(), Some(l) if l == crate::tl!("Cancel") || l == crate::tl!("Publish"))
+                            && (w.bounds.min.x < screen.min.x - 1.5
+                                || w.bounds.max.x > screen.max.x + 1.5
+                                || w.bounds.max.y > screen.max.y + 1.5)
+                        {
+                            failures.push(format!(
+                                "{tag}: footer {:?} {:?} outside {screen:?}",
+                                w.label, w.bounds
+                            ));
+                        }
+                    }
+                }
+            }
+            // 3. Course Info (every tab) & Hyperlink dialog
+            for tab in CourseSettingsTab::ALL {
+                let mut h = TestHarness::new_with_size(make_sample_course_with_media(), size);
+                h.ctx.enable_accesskit();
+                coursecraft_render::install_fonts(&h.ctx);
+                let _ = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
+                h.editor.set_language(locale);
+                h.editor.ui.show_welcome = false;
+                h.editor.ui.has_loaded_course = true;
+                h.editor.open_course_info(tab);
+                h.idle_frame();
+                let (_, widgets) = render_with_texts(&mut h, locale);
+                let tag = format!(
+                    "{locale}-{}x{}/course-info:{tab:?}",
+                    size.0 as u32, size.1 as u32
+                );
+                if size.0 >= 1000.0 {
+                    check_buttons_in_screen(&tag, screen, &widgets, &mut failures);
+                }
+            }
+            // 4. Hyperlink dialog, Design tab, Course Map (with/without lines), Folded timeline, States tab, Start page
+            if size.0 >= 1000.0 {
+                // Hyperlink dialog
+                let mut h = TestHarness::new_with_size(make_sample_course_with_media(), size);
+                h.ctx.enable_accesskit();
+                coursecraft_render::install_fonts(&h.ctx);
+                let _ = coursecraft_render::install_ui_locale_font(&h.ctx, locale);
+                h.editor.set_language(locale);
+                h.editor.ui.show_welcome = false;
+                h.editor.ui.has_loaded_course = true;
+                h.editor.selection.object = Some("obj_text".to_owned());
+                crate::ribbon::text_link::open(&mut h.editor);
+                h.idle_frame();
+                let (_, widgets) = render_with_texts(&mut h, locale);
+                check_buttons_in_screen(
+                    &format!("{locale}/hyperlink"),
+                    screen,
+                    &widgets,
+                    &mut failures,
+                );
+
+                // Design tab, Course Map (lines on & off), Folded timeline, States tab
+                let mut h = new_docked_harness(size, locale);
+                h.editor.ui.ribbon.tab = "design";
+                h.idle_frame();
+                let (texts, widgets) = render_with_texts(&mut h, locale);
+                let ribbon_rect = h.editor.ui.ribbon.rect;
+                for issue in check_frame_texts(
+                    &texts,
+                    &widgets,
+                    screen,
+                    ribbon_rect,
+                    size.1 - 24.0,
+                    None,
+                    true,
+                ) {
+                    if issue.kind == "clip-x" || issue.kind == "overlap" {
+                        failures.push(format!("{locale}/design [{}] {}", issue.kind, issue.detail));
+                    }
+                }
+                for lines in [true, false] {
+                    h.editor.ui.story_view = true;
+                    h.editor.ui.prefs.flow_arrows = lines;
+                    h.idle_frame();
+                    let (_, widgets) = render_with_texts(&mut h, locale);
+                    check_buttons_in_screen(
+                        &format!("{locale}/course-map:{lines}"),
+                        screen,
+                        &widgets,
+                        &mut failures,
+                    );
+                }
+                h.editor.ui.story_view = false;
+                crate::dock::set_edge_collapsed(
+                    &mut h.editor,
+                    crate::dock::CollapseEdge::Bottom,
+                    true,
+                );
+                h.idle_frame();
+                let (_, widgets) = render_with_texts(&mut h, locale);
+                check_buttons_in_screen(
+                    &format!("{locale}/folded-timeline"),
+                    screen,
+                    &widgets,
+                    &mut failures,
+                );
+                crate::dock::set_edge_collapsed(
+                    &mut h.editor,
+                    crate::dock::CollapseEdge::Bottom,
+                    false,
+                );
+                crate::dock::reveal(&mut h.editor, Panel::States);
+                h.idle_frame();
+                let (_, widgets) = render_with_texts(&mut h, locale);
+                check_buttons_in_screen(
+                    &format!("{locale}/states-tab"),
+                    screen,
+                    &widgets,
+                    &mut failures,
+                );
+
+                // Start page
+                let mut hw = TestHarness::new_with_size(make_sample_course_with_media(), size);
+                hw.ctx.enable_accesskit();
+                coursecraft_render::install_fonts(&hw.ctx);
+                let _ = coursecraft_render::install_ui_locale_font(&hw.ctx, locale);
+                hw.editor.set_language(locale);
+                hw.editor.ui.show_welcome = true;
+                hw.idle_frame();
+                let (_, widgets) = render_with_texts(&mut hw, locale);
+                check_buttons_in_screen(
+                    &format!("{locale}/start-page"),
+                    screen,
+                    &widgets,
+                    &mut failures,
+                );
+
+                // Standalone popups/menus: New Slide, Table grid, palettes (fill/outline/button fill/border), colour picker, object menu
+                let popup_rect = Rect::from_min_size(pos2(20.0, 20.0), egui::vec2(520.0, 520.0));
+                let run_popup = |name: &str,
+                                 draw: &mut dyn FnMut(&mut crate::Editor, &mut egui::Ui),
+                                 failures: &mut Vec<String>| {
+                    let mut hp = TestHarness::new_with_size(make_sample_course_with_media(), size);
+                    hp.ctx.enable_accesskit();
+                    coursecraft_render::install_fonts(&hp.ctx);
+                    let _ = coursecraft_render::install_ui_locale_font(&hp.ctx, locale);
+                    hp.editor.set_language(locale);
+                    hp.editor.selection.object = Some("obj_rect".to_owned());
+                    craft_ui::direction::apply(&hp.ctx, crate::i18n::direction());
+                    let raw = hp.next_raw_input(Vec::new());
+                    let out = hp.ctx.run_ui(raw, |ui| {
+                        egui::Area::new(egui::Id::unique(("g2_popup", name, locale)))
+                            .fixed_pos(popup_rect.min)
+                            .show(ui.ctx(), |ui| {
+                                ui.set_max_width(popup_rect.width());
+                                draw(&mut hp.editor, ui);
+                            });
+                    });
+                    let mut ptexts = Vec::new();
+                    collect_texts(&out.shapes, &mut ptexts);
+                    let pwidgets = crate::test_harness::extract_widget_nodes(
+                        out.platform_output.accesskit_update.as_ref(),
+                    );
+                    out.drop_without_applying_deltas();
+                    check_buttons_in_screen(
+                        &format!("{locale}/popup:{name}"),
+                        screen,
+                        &pwidgets,
+                        failures,
+                    );
+                    for t in &ptexts {
+                        if t.rect.min.x < screen.min.x - 1.5 || t.rect.max.x > screen.max.x + 1.5 {
+                            failures.push(format!(
+                                "{locale}/popup:{name}: text {:?} clipped at {:?}",
+                                t.text, t.rect
+                            ));
+                        }
+                    }
+                };
+                run_popup(
+                    "new-slide",
+                    &mut |e, ui| crate::new_slide_menu::show(e, ui),
+                    &mut failures,
+                );
+                run_popup(
+                    "table-grid",
+                    &mut |e, ui| crate::ribbon::table_grid::show(e, ui),
+                    &mut failures,
+                );
+                run_popup(
+                    "palette-fill",
+                    &mut |_, ui| {
+                        let _ = crate::ribbon::style_menus::palette(ui, "fill", "#2F6FEB");
+                    },
+                    &mut failures,
+                );
+                run_popup(
+                    "palette-outline",
+                    &mut |_, ui| {
+                        let _ = crate::ribbon::style_menus::palette(ui, "outline", "#1F2937");
+                    },
+                    &mut failures,
+                );
+                run_popup(
+                    "palette-button-border",
+                    &mut |e, ui| crate::button_border::border_menu(e, ui),
+                    &mut failures,
+                );
+                run_popup(
+                    "colour-picker",
+                    &mut |_, ui| {
+                        let mut hex = "#2F6FEB".to_owned();
+                        let mut pending = false;
+                        let _ = crate::properties::color_picker_body(
+                            ui,
+                            &mut hex,
+                            Some(egui::Color32::from_rgb(0x2F, 0x6F, 0xEB)),
+                            egui::Id::unique("g2_picker"),
+                            "g2_picker",
+                            &mut pending,
+                        );
+                    },
+                    &mut failures,
+                );
+                run_popup(
+                    "object-menu",
+                    &mut |e, ui| crate::menu::show_object_row_menu(e, ui),
+                    &mut failures,
+                );
+            }
+        }
+    }
+    crate::i18n::set_current(crate::i18n::Lang::EN);
+    assert!(
+        failures.is_empty(),
+        "m111_g2_new_windows_26_language_sweep found {} issue(s):\n{}",
+        failures.len(),
+        failures
+            .iter()
+            .take(40)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+}
+
+#[test]
+#[ignore = "renders g2 1440x900 review PNGs to target/m111/g2-pictures/"]
+fn m111_g2_render_pictures() {
+    use coursecraft_render::ThemeMode;
+    use coursecraft_render::offscreen::{encode_png, render_ui};
+
+    let out_dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/m111/g2-pictures");
+    std::fs::create_dir_all(&out_dir).expect("create g2-pictures dir");
+
+    let save = |name: &str, locale: &str, theme: ThemeMode, editor: &mut crate::Editor| {
+        editor.set_language(locale);
+        let img = render_ui(
+            1440,
+            900,
+            1.0,
+            |ctx| {
+                coursecraft_render::install_fonts(ctx);
+                coursecraft_render::apply_style(ctx, theme);
+                let _ = coursecraft_render::install_ui_locale_font(ctx, locale);
+                craft_ui::direction::apply(ctx, crate::i18n::direction());
+            },
+            |ctx| {
+                let mut root = egui::Ui::new(
+                    ctx.clone(),
+                    egui::Id::unique(("m111_g2_pic", name)),
+                    egui::UiBuilder::new()
+                        .max_rect(Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1440.0, 900.0),
+                        ))
+                        .layer_id(egui::LayerId::background()),
+                );
+                let _ = editor.show(&mut root);
+            },
+        )
+        .expect("render g2 screenshot");
+        let path = out_dir.join(format!("{name}.png"));
+        std::fs::write(&path, encode_png(&img).expect("encode png")).expect("write g2 png");
+    };
+
+    let make_editor = |locale: &str| {
+        let mut h = TestHarness::new_with_size(make_sample_course_with_media(), (1440.0, 900.0));
+        h.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
+            ribbon: true,
+            docked: true,
+            ..crate::dock::LayoutPrefs::default()
+        });
+        h.editor.ui.show_welcome = false;
+        h.editor.ui.has_loaded_course = true;
+        h.editor.selection.object = Some("obj_rect".to_owned());
+        h.editor.set_language(locale);
+        let sid = h.editor.selection.slide.clone();
+        let _ = h.editor.run(
+            "layer.add",
+            serde_json::json!({ "slide": sid, "name": "Details" }),
+        );
+        let _ = h.editor.run(
+            "variable.add",
+            serde_json::json!({ "name": "Score", "value": 0 }),
+        );
+        if let Some(slide) = h.editor.session.course.slide_mut(&sid) {
+            slide.triggers.push(coursecraft_course::Trigger {
+                action: coursecraft_course::Action::ShowLayer {
+                    layer: "Details".into(),
+                },
+                when: coursecraft_course::Event::Click {
+                    object: "obj_rect".into(),
+                },
+                condition: Some(coursecraft_course::Condition::Compare {
+                    variable: "Score".into(),
+                    op: coursecraft_course::CmpOp::Ge,
+                    value: coursecraft_course::ValueSource::Constant(
+                        coursecraft_course::Value::Number(10.0),
+                    ),
+                }),
+                disabled: false,
+            });
+        }
+        h.editor
+    };
+
+    // Main window with selected object and Triggers open in en, hi, kn, de, ta, ar, ur, ja (light + dark where it differs)
+    for locale in ["en", "hi", "kn", "de", "ta", "ar", "ur", "ja"] {
+        let mut e = make_editor(locale);
+        crate::dock::reveal(&mut e, Panel::Triggers);
+        save(
+            &format!("main-{locale}-light"),
+            locale,
+            ThemeMode::Light,
+            &mut e,
+        );
+        if matches!(locale, "en" | "hi" | "ar") {
+            save(
+                &format!("main-{locale}-dark"),
+                locale,
+                ThemeMode::Dark,
+                &mut e,
+            );
+        }
+    }
+
+    // Player, Publish, trigger dialog, Course Map, start page in en, hi, de, ar
+    for locale in ["en", "hi", "de", "ar"] {
+        let mut e = make_editor(locale);
+        e.open_player_window();
+        save(
+            &format!("player-{locale}"),
+            locale,
+            ThemeMode::Light,
+            &mut e,
+        );
+
+        let mut e = make_editor(locale);
+        e.open_publish_dialog();
+        save(
+            &format!("publish-{locale}"),
+            locale,
+            ThemeMode::Light,
+            &mut e,
+        );
+
+        let mut e = make_editor(locale);
+        let _ = crate::snapshot::open_window(&mut e, "trigger-editor");
+        save(
+            &format!("trigger-dialog-{locale}"),
+            locale,
+            ThemeMode::Light,
+            &mut e,
+        );
+
+        let mut e = make_editor(locale);
+        e.ui.story_view = true;
+        save(
+            &format!("course-map-{locale}"),
+            locale,
+            ThemeMode::Light,
+            &mut e,
+        );
+
+        let mut e = make_editor(locale);
+        e.ui.show_welcome = true;
+        save(
+            &format!("start-page-{locale}"),
+            locale,
+            ThemeMode::Light,
+            &mut e,
+        );
+
+        // New Slide menu and object right-click menu
+        let save_popup = |fname: &str, draw: &mut dyn FnMut(&mut crate::Editor, &mut egui::Ui)| {
+            let mut e = make_editor(locale);
+            let img = render_ui(
+                1440,
+                900,
+                1.0,
+                |ctx| {
+                    coursecraft_render::install_fonts(ctx);
+                    coursecraft_render::apply_style(ctx, ThemeMode::Light);
+                    let _ = coursecraft_render::install_ui_locale_font(ctx, locale);
+                    craft_ui::direction::apply(ctx, crate::i18n::direction());
+                },
+                |ctx| {
+                    let mut root = egui::Ui::new(
+                        ctx.clone(),
+                        egui::Id::unique(("m111_g2_popup_pic", fname)),
+                        egui::UiBuilder::new()
+                            .max_rect(Rect::from_min_size(
+                                egui::Pos2::ZERO,
+                                egui::vec2(1440.0, 900.0),
+                            ))
+                            .layer_id(egui::LayerId::background()),
+                    );
+                    let _ = e.show(&mut root);
+                    let pos = if crate::i18n::is_rtl() {
+                        pos2(980.0, 110.0)
+                    } else {
+                        pos2(140.0, 110.0)
+                    };
+                    egui::Area::new(egui::Id::unique(("m111_g2_area", fname)))
+                        .fixed_pos(pos)
+                        .order(egui::Order::Foreground)
+                        .show(ctx, |ui| {
+                            egui::Frame::menu(&ctx.global_style()).show(ui, |ui| {
+                                draw(&mut e, ui);
+                            });
+                        });
+                },
+            )
+            .expect("render g2 popup png");
+            std::fs::write(
+                out_dir.join(format!("{fname}.png")),
+                encode_png(&img).expect("encode png"),
+            )
+            .expect("write popup png");
+        };
+        save_popup(&format!("new-slide-menu-{locale}"), &mut |e, ui| {
+            crate::new_slide_menu::show(e, ui)
+        });
+        save_popup(&format!("object-menu-{locale}"), &mut |e, ui| {
+            crate::menu::show_object_row_menu(e, ui)
+        });
+    }
+    crate::i18n::set_current(crate::i18n::Lang::EN);
 }

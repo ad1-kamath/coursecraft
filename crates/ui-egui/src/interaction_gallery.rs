@@ -9,8 +9,10 @@ use crate::Editor;
 use crate::dialog::Dialog;
 
 /// Width of the gallery window in points.
-pub const GALLERY_WIDTH: f32 = 760.0;
-const CARD_W: f32 = 224.0;
+pub const GALLERY_WIDTH: f32 = crate::dialog::DIALOG_WIDE;
+/// Four cards on a row of the gallery.
+const CARD_W: f32 =
+    (GALLERY_WIDTH - 2.0 * crate::dialog::DIALOG_MARGIN - 3.0 * CARD_GAP - 4.0) / 4.0;
 const CARD_H: f32 = 132.0;
 const CARD_GAP: f32 = 12.0;
 
@@ -312,13 +314,16 @@ pub fn show_interaction_gallery(
 ) -> Vec<(&'static str, Rect)> {
     let p = palette(ui.ctx());
     let mut rects = Vec::new();
-    ui.set_min_width(GALLERY_WIDTH - 24.0);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(CARD_GAP, CARD_GAP);
         for card in CARDS {
             let (rect, response) = ui.allocate_exact_size(vec2(CARD_W, CARD_H), Sense::click());
             response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::Button, true, card.name.to_owned())
+                egui::WidgetInfo::labeled(
+                    egui::Role::Button,
+                    true,
+                    crate::tl!(card.name).to_owned(),
+                )
             });
             let bg = if response.hovered() {
                 p.hover_raised
@@ -398,7 +403,6 @@ pub fn show_interaction_gallery_window(editor: &mut Editor, ctx: &egui::Context)
     )
     .open(&mut open)
     .width(GALLERY_WIDTH)
-    .default_size(vec2(GALLERY_WIDTH, 520.0))
     .resizable(true)
     .show(ctx, |ui| {
         editor.ui.interaction_gallery_rects =

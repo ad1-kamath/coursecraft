@@ -1596,7 +1596,7 @@ impl Preview {
                                                 if crate::widgets::icon_button(
                                                     ui,
                                                     coursecraft_render::Icon::X,
-                                                    tl!("Close preview"),
+                                                    crate::tl!("Close preview"),
                                                 )
                                                 .clicked()
                                                 {
@@ -1705,7 +1705,7 @@ impl Preview {
                                         ui,
                                         coursecraft_render::Icon::Notepad,
                                         *show_log,
-                                        tl!("Effect log (F2)"),
+                                        crate::tl!("Effect log (F2)"),
                                     )
                                     .clicked()
                                     {
@@ -1715,7 +1715,7 @@ impl Preview {
                                         ui,
                                         coursecraft_render::Icon::BracketsCurly,
                                         *show_variables,
-                                        tl!("Variables (F3)"),
+                                        crate::tl!("Variables (F3)"),
                                     )
                                     .clicked()
                                     {
@@ -1742,11 +1742,7 @@ impl Preview {
                                         *show_lms = !*show_lms;
                                     }
                                     if let Some(count) = partial_count {
-                                        let label = crate::i18n::trn_count(
-                                            count,
-                                            "Partial preview ({n} slide)",
-                                            "Partial preview ({n} slides)",
-                                        );
+                                        let label = partial_label(count);
                                         ui.add_space(6.0);
                                         ui.label(egui::RichText::new(label).small().color(
                                             coursecraft_render::palette(ui.ctx()).text_secondary,
@@ -1764,7 +1760,7 @@ impl Preview {
                                         do_restart = true;
                                     }
                                     let replay_menu_btn =
-                                        ui.button(format!("{} ▾", crate::tl!("Replay")));
+                                        ui.button((crate::tl!("Replay"), crate::glyphs::caret()));
                                     egui::Popup::menu(&replay_menu_btn).show(|ui| {
                                         if ui.button(crate::tl!("Replay Slide")).clicked() {
                                             replay_scope = Some(ReplayScope::Slide);
@@ -1857,7 +1853,7 @@ impl Preview {
                                         if crate::widgets::icon_button(
                                             ui,
                                             coursecraft_render::Icon::X,
-                                            tl!("Close preview"),
+                                            crate::tl!("Close preview"),
                                         )
                                         .clicked()
                                         {
@@ -1866,12 +1862,12 @@ impl Preview {
                                         let (fs_icon, fs_tip) = if *fullscreen {
                                             (
                                                 coursecraft_render::Icon::CornersIn,
-                                                "Exit full screen (F11)",
+                                                crate::tl!("Exit full screen (F11)"),
                                             )
                                         } else {
                                             (
                                                 coursecraft_render::Icon::CornersOut,
-                                                "Full screen (F11)",
+                                                crate::tl!("Full screen (F11)"),
                                             )
                                         };
                                         if crate::widgets::icon_toggle(
@@ -2375,13 +2371,9 @@ impl Preview {
                                 .as_ref()
                                 .map_or_else(|| self.course.slides().count(), Vec::len);
                             ui.label(
-                                egui::RichText::new(crate::i18n::trn_count(
-                                    preview_slides,
-                                    "Partial preview — only the selected slide is included.",
-                                    "Partial preview — only the selected slides are included.",
-                                ))
-                                .small()
-                                .color(p.text_secondary),
+                                egui::RichText::new(partial_label(preview_slides))
+                                    .small()
+                                    .color(p.text_secondary),
                             );
                             ui.add_space(12.0);
                             ui.horizontal(|ui| {
@@ -2852,6 +2844,15 @@ fn handle_resize_grips(
         }
     }
     updated
+}
+
+/// What a preview of only some slides says about itself.
+fn partial_label(slides: usize) -> String {
+    crate::i18n::trn_count(
+        slides,
+        "Previewing this slide only",
+        "Previewing {n} slides only",
+    )
 }
 
 #[cfg(test)]

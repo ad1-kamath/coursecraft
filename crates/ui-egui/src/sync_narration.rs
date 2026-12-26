@@ -99,6 +99,14 @@ fn owner_objects(editor: &Editor, slide_id: &str, layer_id: Option<&str>) -> Vec
     }
 }
 
+/// What the editor calls the object `object_id` of `slide_id`.
+fn shown_name(editor: &Editor, slide_id: &str, object_id: &str) -> String {
+    editor.session.course.slide(slide_id).map_or_else(
+        || object_id.to_owned(),
+        |slide| crate::triggers::object_name(slide, object_id),
+    )
+}
+
 /// Transcribed Audio/Video clips on the editor's current slide/layer owner,
 /// as `(object_id, display_name)`.
 pub(crate) fn transcribed_clips(
@@ -111,11 +119,7 @@ pub(crate) fn transcribed_clips(
     for obj in &objects {
         let Some(src) = clip_src(obj) else { continue };
         if editor.transcript_for(src).is_some() {
-            let name = if obj.name.trim().is_empty() {
-                src.to_owned()
-            } else {
-                obj.name.clone()
-            };
+            let name = shown_name(editor, slide_id, &obj.id);
             out.push((obj.id.clone(), name));
         }
     }
@@ -263,7 +267,7 @@ impl Editor {
                     }
                     expanded.push(Expanded {
                         object_id: obj.id.clone(),
-                        object_name: obj.name.clone(),
+                        object_name: shown_name(self, &state.slide_id, &obj.id),
                         part: Some(part),
                         text: para.clone(),
                         enable_by_paragraph: enable,
@@ -274,7 +278,7 @@ impl Editor {
             } else {
                 expanded.push(Expanded {
                     object_id: obj.id.clone(),
-                    object_name: obj.name.clone(),
+                    object_name: shown_name(self, &state.slide_id, &obj.id),
                     part: None,
                     text: text.into_owned(),
                     enable_by_paragraph: false,
@@ -528,7 +532,7 @@ pub fn show_sync_narration_window(editor: &mut Editor, ctx: &egui::Context) {
         tl!("Sync to narration"),
         egui::Id::unique("sync_to_narration_dialog"),
     )
-    .width(600.0)
+    .width(crate::dialog::DIALOG_MEDIUM)
     .open(&mut open)
     .show_with_footer(ctx, |dialog| {
         dialog.body(|ui| {
@@ -542,9 +546,10 @@ pub fn show_sync_narration_window(editor: &mut Editor, ctx: &egui::Context) {
                     .iter()
                     .find(|(id, _)| id == &current)
                     .map_or_else(|| current.clone(), |(_, name)| name.clone());
-                ui.horizontal(|ui| {
-                    ui.label(tl!("Clip"));
+                let form = crate::dialog::Form::new(ui, &[tl!("Clip")]);
+                form.row(ui, tl!("Clip"), |ui, width| {
                     egui::ComboBox::from_id_salt("sync_narration_clip_picker")
+                        .width(width)
                         .selected_text(selected_name)
                         .show_ui(ui, |ui| {
                             for (id, name) in &clips {
@@ -585,16 +590,11 @@ pub fn show_sync_narration_window(editor: &mut Editor, ctx: &egui::Context) {
             }
         });
 
-        dialog.footer(|ui| {
-            ui.horizontal(|ui| {
-                if crate::primary_button(ui, tl!("Apply")).clicked() {
-                    apply = true;
-                }
-                if ui.button(tl!("Cancel")).clicked() {
-                    cancel = true;
-                }
-            });
-        });
+        match dialog.actions(crate::dialog::Actions::cancel_and(tl!("Apply"))) {
+            Some(crate::dialog::Action::Primary) => apply = true,
+            Some(_) => cancel = true,
+            None => {}
+        }
     });
 
     if let Some(clip_id) = switch_clip {
@@ -617,11 +617,7 @@ fn row_card(
     p: &coursecraft_render::Palette,
     locked: bool,
 ) {
-    let name = if row.object_name.trim().is_empty() {
-        row.object_id.as_str()
-    } else {
-        row.object_name.as_str()
-    };
+    let name = row.object_name.as_str();
     let label = match row.part {
         Some(part) => craft_i18n::fmt(
             tl!("{name} — bullet {number}"),

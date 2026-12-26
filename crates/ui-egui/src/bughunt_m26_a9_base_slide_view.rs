@@ -51,7 +51,7 @@ fn text_color_in(shapes: &[ClippedShape], needle: &str, in_rect: egui::Rect) -> 
 // ============================================================================
 
 #[test]
-fn a9_1_base_slide_view_dim_works_even_when_dim_other_layers_off() {
+fn a9_1_base_slide_view_dim_dims_the_base() {
     let mut h = TestHarness::new(hello());
     h.editor.selection.slide = "s-intro".into();
     h.idle_frame();
@@ -65,7 +65,6 @@ fn a9_1_base_slide_view_dim_works_even_when_dim_other_layers_off() {
     h.click_at(about_pill);
     h.idle_frame();
 
-    h.editor.ui.layers.dim_other_layers = false;
     let show_btn = h.find_text_in("Show", canvas).expect("Show toggle");
     h.click_at(show_btn);
     h.idle_frame();
@@ -77,7 +76,7 @@ fn a9_1_base_slide_view_dim_works_even_when_dim_other_layers_off() {
     let dim_color = text_color_in(&dim_shapes, "Start", canvas).expect("Start dimmed");
     assert!(
         dim_color.a() < full_color.a(),
-        "explicit Dim must dim base even when dim_other_layers=false: full={}, dim={}",
+        "explicit Dim must dim base: full={}, dim={}",
         full_color.a(),
         dim_color.a()
     );

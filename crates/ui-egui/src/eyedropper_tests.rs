@@ -518,13 +518,18 @@ fn colour_picker_hsv_drag_is_one_undo_step_and_invalid_hex_gives_feedback() {
     let fill_before = btn_fill(&harness);
     let rev_before = harness.editor.session.revision;
 
-    // Open colour picker and drag inside the HSV area (below the "Theme" row).
+    // Open colour picker and drag inside the spectrum, folded under More colours.
     harness.click_at(swatch);
     harness.idle_frame();
-    let theme_pos = harness
-        .find_text("Theme")
-        .expect("Theme row in colour picker");
-    let hsv_start = egui::pos2(theme_pos.x + 60.0, theme_pos.y + 60.0);
+    let more = harness
+        .find_text_containing("More colours")
+        .expect("More colours in colour picker");
+    harness.click_at(more);
+    harness.idle_frame();
+    let more = harness
+        .find_text_containing("More colours")
+        .expect("More colours after the popup grew");
+    let hsv_start = more + egui::vec2(20.0, 40.0);
     harness.drag_by(hsv_start, egui::vec2(40.0, 20.0), 10, Modifiers::NONE);
     harness.idle_frame();
 

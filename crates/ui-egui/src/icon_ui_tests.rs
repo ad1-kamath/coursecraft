@@ -64,8 +64,9 @@ fn the_ribbon_button_opens_the_picker_and_a_pick_inserts_a_selected_icon() {
     assert!(!h.editor.ui.insert_text.icon.open, "the window closes");
     let (_, kind) = selected_icon(&h);
     assert!(matches!(kind, ObjectKind::Icon { ref name, .. } if name == "arrow_forward"));
-    // The new icon opens its contextual tab.
-    assert_eq!(h.editor.ui.ribbon.tab, "icon_format");
+    // Its contextual tab shows, and the author stays on Insert to add the next object.
+    assert!(h.find_text("Icon Tools").is_some());
+    assert_eq!(h.editor.ui.ribbon.tab, "insert");
 }
 
 #[test]

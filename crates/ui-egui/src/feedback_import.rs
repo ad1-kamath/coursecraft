@@ -9,7 +9,7 @@ use coursecraft_engine::Session;
 use coursecraft_format::review_csv::{MAX_REVIEW_CSV_BYTES, parse_review_csv};
 use serde_json::{Value as Json, json};
 
-use crate::dialog::Dialog;
+use crate::dialog::{self, Action, Actions, Dialog};
 use crate::{Editor, tl};
 
 /// Largest number of CSV files accepted in one import (the engine's cap).
@@ -343,6 +343,7 @@ fn show_other_course_warning(editor: &mut Editor, ctx: &egui::Context) {
         egui::Id::unique(("coursecraft_dialog", "Comments from another course")),
     )
     .open(&mut open)
+    .width(dialog::DIALOG_SMALL)
     .show_with_footer(ctx, |dialog| {
         dialog.body(|ui| {
             ui.label(tl!(
@@ -358,14 +359,11 @@ fn show_other_course_warning(editor: &mut Editor, ctx: &egui::Context) {
                 ui.label(craft_i18n::fmt(tl!("Course ids: {ids}"), &[("ids", &ids)]));
             }
         });
-        dialog.footer(|ui| {
-            if ui.button(tl!("Cancel")).clicked() {
-                editor.cancel_pending_feedback_import();
-            }
-            if ui.button(tl!("Import anyway")).clicked() {
-                editor.confirm_pending_feedback_import();
-            }
-        });
+        match dialog.actions(Actions::cancel_and(tl!("Import anyway"))) {
+            Some(Action::Primary) => editor.confirm_pending_feedback_import(),
+            Some(_) => editor.cancel_pending_feedback_import(),
+            None => {}
+        }
     });
     if !open {
         editor.cancel_pending_feedback_import();
@@ -382,23 +380,23 @@ fn show_summary(editor: &mut Editor, ctx: &egui::Context) {
         egui::Id::unique(("coursecraft_dialog", "Feedback imported")),
     )
     .open(&mut open)
-    .width(480.0)
-    .resizable(true)
+    .width(dialog::DIALOG_MEDIUM)
     .show_with_footer(ctx, |dialog| {
         dialog.body(|ui| {
             for line in report.text().lines() {
                 ui.label(line.to_owned());
             }
         });
-        dialog.footer(|ui| {
-            if ui.button(tl!("Copy summary")).clicked() {
-                ui.ctx().copy_text(report.text());
-                editor.set_status(tl!("Feedback summary copied"));
-            }
-            if ui.button(tl!("Close")).clicked() {
-                editor.ui.feedback_report = None;
-            }
+        let (copy, action) = dialog.actions_with(Actions::close(), |ui| {
+            ui.button(tl!("Copy summary")).clicked()
         });
+        if copy {
+            ctx.copy_text(report.text());
+            editor.set_status(tl!("Feedback summary copied"));
+        }
+        if action.is_some() {
+            editor.ui.feedback_report = None;
+        }
     });
     if !open {
         editor.ui.feedback_report = None;

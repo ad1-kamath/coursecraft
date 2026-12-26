@@ -117,8 +117,8 @@ fn u02_states_tab_empty_and_multi_select_states() {
         "multi-select should show multi-select message"
     );
     assert!(
-        h.find_text("+ Hover").is_none(),
-        "quick-add chips should not be active in multi-select"
+        h.find_text("+ Add state").is_none(),
+        "the add tile should not be active in multi-select"
     );
 }
 
@@ -129,7 +129,7 @@ fn u03_live_side_by_side_thumbnails_and_culling() {
     h.editor.ui.bottom_tab = BottomTab::States;
     h.idle_frame();
 
-    for expected in ["Normal", "hover", "selected", "visited"] {
+    for expected in ["Normal", "Hover", "Selected", "Visited"] {
         assert!(
             h.find_text(expected).is_some(),
             "expected state card '{expected}' in States tab"
@@ -187,6 +187,7 @@ fn u06_compact_format_row_and_context_menu_edit_states() {
         .expect("Primary Button row in timeline");
     h.right_click_at(row_pos);
     h.idle_frame();
+    h.open_submenu("States");
     let edit_states_pos = h
         .find_text("Edit states…")
         .expect("context menu must include 'Edit states…'");
@@ -320,47 +321,36 @@ fn sus03_canvas_preview_state_emits_extras_and_placeholders() {
 }
 
 #[test]
-fn u04_quick_add_chips_and_custom_name_validation_no_hidden_chip() {
+fn u04_add_menu_and_custom_name_validation_no_hidden_entry() {
     let mut h = TestHarness::new(course_with_states(0));
     h.editor.selection.object = Some("btn1".to_owned());
     h.editor.ui.bottom_tab = BottomTab::States;
     h.idle_frame();
 
+    h.open_add_state_menu();
     assert!(
-        h.find_text("+ Hidden").is_none(),
-        "Hidden must not appear as a quick-add chip"
+        h.menu_entry("Hidden").is_none(),
+        "Hidden is not a state to add"
     );
-
-    let hover_chip = h
-        .find_text("+ Hover")
-        .expect("+ Hover chip should be visible");
-    h.click_at(hover_chip);
+    let hover = h.menu_entry("Hover").expect("Hover entry");
+    h.click_at(hover);
     h.idle_frame();
     let slide = h.editor.session.course.slide("s1").unwrap();
     let (obj, _) = slide.object("btn1").unwrap();
-    assert!(obj.has_state("hover"), "+ Hover must add 'hover' state");
+    assert!(obj.has_state("hover"), "Hover must add the 'hover' state");
     assert_eq!(
         h.editor.ui.preview_state.as_deref(),
         Some("hover"),
         "newly added state should become preview_state"
     );
-    let hover_node = h
-        .last_widgets
-        .iter()
-        .find(|w| w.role == egui::accesskit::Role::Button && w.label.as_deref() == Some("+ Hover"))
-        .expect("+ Hover accesskit node");
+    h.open_add_state_menu();
     assert!(
-        hover_node.disabled,
-        "+ Hover chip must be disabled once added"
+        h.menu_entry("Hover").is_none(),
+        "a state the object has is not offered again"
     );
-    let hover_bounds = hover_node.bounds;
-    h.hover_at(pos2(0.0, 0.0));
-    h.idle_frame();
-    let tip = h.probe_tooltip(hover_bounds.center());
-    assert_eq!(tip.as_deref(), Some("Already added"));
 
-    // Add custom state via "+ New state" + Enter
-    let new_btn = h.find_text("+ New state").expect("+ New state button");
+    // Add a custom state via New state… + Enter
+    let new_btn = h.menu_entry("New state…").expect("New state… entry");
     h.click_at(new_btn);
     h.idle_frame();
     let input_rect = h
@@ -381,9 +371,7 @@ fn u04_quick_add_chips_and_custom_name_validation_no_hidden_chip() {
     );
 
     // Reserved names "normal" and "hidden" show inline hint and disable Add
-    let new_btn = h.find_text("+ New state").expect("+ New state button");
-    h.click_at(new_btn);
-    h.idle_frame();
+    h.add_state_from_menu("New state…");
     for reserved in ["normal", "hidden"] {
         let input_rect = h
             .editor
@@ -825,4 +813,154 @@ fn m87_states_tab_scale_row_shows_for_the_edited_state() {
         h.find_text("150").is_some(),
         "shows the state's scale in percent"
     );
+}
+
+#[test]
+fn states_show_translated_labels_and_keep_their_stored_names() {
+    assert_eq!(crate::states::state_label("drag_over"), "Drag over");
+    assert_eq!(crate::states::state_label("glow_1"), "glow_1");
+
+    let mut h = TestHarness::new(course_with_states(4));
+    h.editor.selection.object = Some("btn1".to_owned());
+    h.editor.ui.bottom_tab = BottomTab::States;
+    h.idle_frame();
+    for shown in ["Normal", "Hover", "Selected", "Visited", "state_3"] {
+        assert!(h.find_text(shown).is_some(), "{shown}");
+    }
+    assert!(h.find_text("hover").is_none(), "no raw name");
+    let slide = h.editor.session.course.slide("s1").unwrap();
+    assert!(slide.object("btn1").unwrap().0.has_state("hover"));
+}
+
+#[test]
+fn a_typed_built_in_label_adds_the_built_in_state() {
+    let mut h = TestHarness::new(course_with_states(0));
+    h.editor.selection.object = Some("btn1".to_owned());
+    h.editor.ui.bottom_tab = BottomTab::States;
+    h.idle_frame();
+    h.add_state_from_menu("New state…");
+    let field = h.editor.ui.states.new_state_name_rect.expect("name field");
+    h.click_at(field.center());
+    h.type_text("Drag Over");
+    h.press(egui::Key::Enter, egui::Modifiers::NONE);
+    h.idle_frame();
+    let slide = h.editor.session.course.slide("s1").unwrap();
+    let states = &slide.object("btn1").unwrap().0.states;
+    assert_eq!(states.len(), 1);
+    assert_eq!(states[0].name, "drag_over");
+}
+
+#[test]
+fn state_cards_fit_the_default_panel_whole() {
+    for size in [(1366.0, 768.0), (1920.0, 1080.0)] {
+        let mut h = TestHarness::new_with_size(course_with_states(2), size);
+        h.editor
+            .set_layout_prefs(&crate::dock::LayoutPrefs::default());
+        crate::dock::reveal(&mut h.editor, crate::dock::Panel::States);
+        h.editor.selection.object = Some("btn1".to_owned());
+        h.idle_frame();
+        h.idle_frame();
+        let panel = h
+            .editor
+            .ui
+            .dock
+            .rect(crate::dock::Panel::States)
+            .expect("States panel");
+        let dots = coursecraft_render::Icon::DotsThree.codepoint().to_string();
+        for (state, shown) in [("normal", "Normal"), ("hover", "Hover")] {
+            let card = h.editor.ui.states.state_row_rects[state];
+            assert!(
+                card.top() >= panel.top() && card.bottom() <= panel.bottom(),
+                "{size:?}: {state} {card:?} in {panel:?}"
+            );
+            let name = h.find_text_in(shown, card).expect("the card's name");
+            assert!(card.contains(name));
+        }
+        let hover = h.editor.ui.states.state_row_rects["hover"];
+        assert!(h.find_text_in(&dots, hover).is_some(), "{size:?}: menu");
+    }
+}
+
+#[test]
+fn the_card_strip_shows_only_whole_cards() {
+    for width in [1024.0, 1100.0, 1280.0, 1366.0] {
+        let mut h = TestHarness::new_with_size(course_with_states(10), (width, 768.0));
+        h.editor.selection.object = Some("btn1".to_owned());
+        h.editor.ui.bottom_tab = BottomTab::States;
+        h.idle_frame();
+        h.idle_frame();
+        let tile = h
+            .last_widgets
+            .iter()
+            .find(|w| w.label.as_deref() == Some("Add state"))
+            .expect("add tile")
+            .bounds;
+        for (state, card) in &h.editor.ui.states.state_row_rects {
+            assert!(
+                card.right() <= tile.left() || card.left() >= tile.left() - 1.0,
+                "{width}: {state} {card:?} is cut at the tile {tile:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_narrow_panel_keeps_the_header_controls_whole() {
+    let mut h = TestHarness::new_with_size(course_with_states(3), (1024.0, 600.0));
+    h.editor
+        .set_layout_prefs(&crate::dock::LayoutPrefs::default());
+    crate::dock::reveal(&mut h.editor, crate::dock::Panel::States);
+    h.narrow_bottom_panel(240.0);
+    h.editor.selection.object = Some("btn1".to_owned());
+    h.idle_frame();
+    h.idle_frame();
+    let panel = h
+        .editor
+        .ui
+        .dock
+        .rect(crate::dock::Panel::States)
+        .expect("States panel");
+    let controls: Vec<egui::Rect> = h
+        .last_widgets
+        .iter()
+        .filter(|w| {
+            panel.contains(w.bounds.left_center())
+                && (w.role == egui::accesskit::Role::ComboBox
+                    || w.label.as_deref() == Some("Edit state"))
+        })
+        .map(|w| w.bounds)
+        .collect();
+    assert_eq!(controls.len(), 2, "{controls:?}");
+    assert!(
+        controls.iter().all(|r| panel.contains_rect(*r)) && !controls[0].intersects(controls[1]),
+        "{controls:?} in {panel:?}"
+    );
+}
+
+#[test]
+fn a_narrow_panel_adds_states_from_the_card_menu() {
+    let mut h = TestHarness::new_with_size(course_with_states(1), (1024.0, 600.0));
+    h.editor
+        .set_layout_prefs(&crate::dock::LayoutPrefs::default());
+    crate::dock::reveal(&mut h.editor, crate::dock::Panel::States);
+    h.narrow_bottom_panel(240.0);
+    h.editor.selection.object = Some("btn1".to_owned());
+    h.editor.enter_edit_state("s1", "btn1", "hover");
+    for _ in 0..30 {
+        h.idle_frame();
+    }
+    assert!(h.find_text("+ Add state").is_none(), "no room for the tile");
+    let card = h.editor.ui.states.state_row_rects["hover"];
+    let dots = coursecraft_render::Icon::DotsThree.codepoint().to_string();
+    let menu = h.find_text_in(&dots, card).expect("card menu");
+    h.click_at(menu);
+    h.idle_frame();
+    let add = h.find_text_last("Add state").expect("Add state entry");
+    h.click_at(add);
+    h.idle_frame();
+    let down = h.find_text_last("Down").expect("Down entry");
+    h.click_at(down);
+    h.idle_frame();
+    let slide = h.editor.session.course.slide("s1").unwrap();
+    assert!(slide.object("btn1").unwrap().0.has_state("down"));
 }

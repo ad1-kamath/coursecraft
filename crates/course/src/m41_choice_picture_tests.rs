@@ -122,7 +122,7 @@ fn an_answer_picture_is_a_media_reference_that_is_kept_and_packaged() {
         .iter()
         .find(|r| r.src == "apple.png")
         .expect("answer picture is a media reference");
-    assert_eq!(found.place, "Slide 1 ▸ Answer picture");
+    assert_eq!(found.place, "Slide 1 › Answer picture");
     assert_eq!(found.slide.as_deref(), Some("slide1"));
     assert!(found.object.is_none());
     // Save prunes by this set.

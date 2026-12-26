@@ -6,7 +6,9 @@
 //! but cannot record. Everything that touches the microphone is compiled out on
 //! wasm.
 
-use crate::dialog::Dialog;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::dialog::Action;
+use crate::dialog::{Actions, Dialog};
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
 
@@ -151,20 +153,28 @@ pub fn show_record_narration_window(editor: &mut Editor, ctx: &egui::Context) {
         tl!("Record narration"),
         Id::unique(("record_narration_dialog", 0_u64)),
     )
-    .width(420.0)
+    .width(crate::dialog::DIALOG_MEDIUM)
     .open(&mut open)
-    .show(ctx, |ui| {
+    .show_with_footer(ctx, |dialog| {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            close = desktop_contents(editor, ui);
+            dialog.body(|ui| desktop_contents(editor, ui));
+            let state = &editor.ui.record_narration;
+            let has_take = state.recorder.is_none() && state.take.is_some();
+            match dialog.actions(Actions::new().cancel(tl!("Cancel")).primary_enabled(
+                tl!("Use recording"),
+                has_take,
+                tl!("Record something first"),
+            )) {
+                Some(Action::Primary) => close = use_take(editor),
+                Some(_) => close = true,
+                None => {}
+            }
         }
         #[cfg(target_arch = "wasm32")]
         {
-            ui.label(tl!("Recording works in the desktop app."));
-            ui.add_space(8.0);
-            if ui.button(tl!("Close")).clicked() {
-                close = true;
-            }
+            dialog.body(|ui| ui.label(tl!("Recording works in the desktop app.")));
+            close = dialog.actions(Actions::close()).is_some();
         }
     });
 
@@ -181,15 +191,13 @@ pub fn show_record_narration_window(editor: &mut Editor, ctx: &egui::Context) {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn desktop_contents(editor: &mut Editor, ui: &mut egui::Ui) -> bool {
+fn desktop_contents(editor: &mut Editor, ui: &mut egui::Ui) {
     let p = palette(ui.ctx());
     let mut start = false;
     let mut stop = false;
     let mut play = false;
     let mut stop_playback = false;
     let mut rerecord = false;
-    let mut use_recording = false;
-    let mut close = false;
     let mut choose_device: Option<Option<String>> = None;
 
     {
@@ -273,9 +281,6 @@ fn desktop_contents(editor: &mut Editor, ui: &mut egui::Ui) -> bool {
                 if ui.button(tl!("Re-record")).clicked() {
                     rerecord = true;
                 }
-                if crate::primary_button(ui, tl!("Use recording")).clicked() {
-                    use_recording = true;
-                }
             });
         } else {
             if state.devices.is_empty() {
@@ -340,11 +345,6 @@ fn desktop_contents(editor: &mut Editor, ui: &mut egui::Ui) -> bool {
         state.wav = None;
         state.error = None;
     }
-    if use_recording {
-        close = use_take(editor);
-    }
-
-    close
 }
 
 #[cfg(not(target_arch = "wasm32"))]

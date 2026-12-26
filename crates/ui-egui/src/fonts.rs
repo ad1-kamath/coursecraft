@@ -1,6 +1,6 @@
 //! Course font manager: list, remove and add custom font faces.
 
-use crate::dialog::Dialog;
+use crate::dialog::{Actions, Dialog};
 use coursecraft_course::FontStyle;
 use egui::{Context, RichText};
 
@@ -38,6 +38,7 @@ pub fn show_fonts_window(editor: &mut Editor, ctx: &Context) {
         return;
     }
     let mut open = true;
+    let mut close = false;
     let mut action: Option<Action> = None;
     let has_confirm = editor.ui.pending_remove_font.is_some();
     Dialog::new(
@@ -46,80 +47,84 @@ pub fn show_fonts_window(editor: &mut Editor, ctx: &Context) {
     )
     .open(&mut open)
     .close_on_escape(!has_confirm)
-    .width(420.0)
-    .resizable(true)
-    .show(ctx, |ui| {
-        ui.label(
-            RichText::new(crate::tl!(
-                "Inter is always available. Add a .ttf or .otf to use its family in the course."
-            ))
-            .size(coursecraft_render::SIZE_SMALL),
-        );
-        ui.add_space(coursecraft_render::SPACE_SM);
-        if editor.session.course.fonts.is_empty() {
+    .width(crate::dialog::DIALOG_MEDIUM)
+    .show_with_footer(ctx, |dialog| {
+        dialog.body(|ui| {
             ui.label(
-                RichText::new(crate::tl!("No custom fonts yet."))
-                    .color(coursecraft_render::palette(ctx).text_secondary),
+                RichText::new(crate::tl!(
+                    "Inter is always available. Add a .ttf or .otf to use its family in the course."
+                ))
+                .size(coursecraft_render::SIZE_SMALL),
             );
-        }
-        let faces = editor.session.course.fonts.clone();
-        let mut shown_families: Vec<String> = Vec::new();
-        for face in faces {
-            ui.horizontal(|ui| {
-                let font = coursecraft_render::slide_font_named(
-                    ctx,
-                    Some(&face.family),
-                    matches!(face.style, FontStyle::Bold | FontStyle::BoldItalic),
-                    matches!(face.style, FontStyle::Italic | FontStyle::BoldItalic),
-                    coursecraft_render::SIZE_BODY,
-                );
-                ui.label(RichText::new(&face.family).font(font));
+            ui.add_space(coursecraft_render::SPACE_SM);
+            if editor.session.course.fonts.is_empty() {
                 ui.label(
-                    RichText::new(style_label(face.style))
+                    RichText::new(crate::tl!("No custom fonts yet."))
                         .color(coursecraft_render::palette(ctx).text_secondary),
                 );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .button(crate::tl!("Remove"))
-                        .on_hover_text(crate::i18n::translate_with(
-                            "Remove {family} ({style})",
-                            &[
-                                ("family", &face.family),
-                                ("style", crate::tl!(style_label(face.style))),
-                            ],
-                        ))
-                        .clicked()
-                    {
-                        action = Some(Action::Remove(face.family.clone(), face.style));
-                    }
+            }
+            let faces = editor.session.course.fonts.clone();
+            let mut shown_families: Vec<String> = Vec::new();
+            for face in faces {
+                ui.horizontal(|ui| {
+                    let font = coursecraft_render::slide_font_named(
+                        ctx,
+                        Some(&face.family),
+                        matches!(face.style, FontStyle::Bold | FontStyle::BoldItalic),
+                        matches!(face.style, FontStyle::Italic | FontStyle::BoldItalic),
+                        coursecraft_render::SIZE_BODY,
+                    );
+                    ui.label(RichText::new(&face.family).font(font));
+                    ui.label(
+                        RichText::new(crate::tl!(style_label(face.style)))
+                            .color(coursecraft_render::palette(ctx).text_secondary),
+                    );
+                    ui.with_layout(crate::i18n::trailing_layout(), |ui| {
+                        if ui
+                            .button(crate::tl!("Remove"))
+                            .on_hover_text(crate::i18n::translate_with(
+                                "Remove {family} ({style})",
+                                &[
+                                    ("family", &face.family),
+                                    ("style", crate::tl!(style_label(face.style))),
+                                ],
+                            ))
+                            .clicked()
+                        {
+                            action = Some(Action::Remove(face.family.clone(), face.style));
+                        }
+                    });
                 });
-            });
-            if !shown_families.contains(&face.family) {
-                shown_families.push(face.family.clone());
-                if let Some((restricted, licence)) = font_facts(editor, &face.src) {
-                    if let Some(licence) = licence.filter(|text| !text.is_empty()) {
-                        ui.label(
-                            RichText::new(licence)
-                                .small()
-                                .color(coursecraft_render::palette(ctx).text_secondary),
-                        );
-                    }
-                    if restricted {
-                        ui.label(
-                            RichText::new(crate::RESTRICTED_FONT_NOTE)
-                                .small()
-                                .color(coursecraft_render::palette(ctx).text_secondary),
-                        );
+                if !shown_families.contains(&face.family) {
+                    shown_families.push(face.family.clone());
+                    if let Some((restricted, licence)) = font_facts(editor, &face.src) {
+                        if let Some(licence) = licence.filter(|text| !text.is_empty()) {
+                            ui.label(
+                                RichText::new(licence)
+                                    .small()
+                                    .color(coursecraft_render::palette(ctx).text_secondary),
+                            );
+                        }
+                        if restricted {
+                            ui.label(
+                                RichText::new(crate::RESTRICTED_FONT_NOTE)
+                                    .small()
+                                    .color(coursecraft_render::palette(ctx).text_secondary),
+                            );
+                        }
                     }
                 }
             }
-        }
-        ui.separator();
-        if ui.button(crate::tl!("Add font…")).clicked() {
+        });
+        let (add, closed) = dialog.actions_with(Actions::close(), |ui| {
+            ui.button(crate::tl!("Add font…")).clicked()
+        });
+        if add {
             editor
                 .pending_requests
                 .push(crate::EditorRequest::PickFonts);
         }
+        close = closed.is_some();
     });
 
     if let Some(Action::Remove(family, style)) = action {
@@ -137,34 +142,31 @@ pub fn show_fonts_window(editor: &mut Editor, ctx: &Context) {
     }
 
     if let Some((family, style)) = editor.ui.pending_remove_font.clone() {
-        let mut confirm_open = true;
-        Dialog::new(crate::tl!("Remove font?"), egui::Id::unique(("coursecraft_dialog", "Remove font?")))
-            .open(&mut confirm_open)
-            .show(ctx, |ui| {
-                ui.label(crate::i18n::translate_with(
-                    "\"{family}\" is used by text in this course. Removing it leaves that text in Inter. Remove it anyway?",
-                    &[("family", &family)],
-                ));
-                ui.add_space(coursecraft_render::SPACE_SM);
-                ui.horizontal(|ui| {
-                    if ui.button(crate::tl!("Remove")).clicked() {
-                        editor.ui.pending_remove_font = None;
-                        let _ = editor.run(
-                            "course.remove_font",
-                            serde_json::json!({ "family": family, "style": style }),
-                        );
-                    }
-                    if ui.button(crate::tl!("Cancel")).clicked() {
-                        editor.ui.pending_remove_font = None;
-                    }
-                });
-            });
-        if !confirm_open {
+        let message = crate::i18n::translate_with(
+            "\"{family}\" is used by text in this course. Removing it leaves that text in Inter. Remove it anyway?",
+            &[("family", &family)],
+        );
+        let choice = crate::dialog::confirm(
+            ctx,
+            egui::Id::unique("remove_font_confirm"),
+            crate::tl!("Remove font?"),
+            &message,
+            Actions::new()
+                .cancel(crate::tl!("Cancel"))
+                .danger(crate::tl!("Remove font")),
+        );
+        if choice.is_some() {
             editor.ui.pending_remove_font = None;
+        }
+        if choice == Some(crate::dialog::Action::Primary) {
+            let _ = editor.run(
+                "course.remove_font",
+                serde_json::json!({ "family": family, "style": style }),
+            );
         }
     }
 
-    if !open {
+    if !open || close {
         editor.ui.show_fonts_window = false;
     }
 }

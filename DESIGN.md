@@ -152,7 +152,19 @@ components:
     rounded: "{rounded.lg}"
   dialog:
     backgroundColor: "{colors.raised}"
-    rounded: "{rounded.xl}"
+    rounded: "{rounded.sm}"
+    padding: "20px"
+  dialog-title-bar:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.text}"
+    height: "38px"
+  dialog-category:
+    textColor: "{colors.text}"
+    height: "32px"
+    width: "188px"
+  dialog-category-selected:
+    backgroundColor: "{colors.accent-subtle}"
+    textColor: "{colors.text}"
   player-strip:
     backgroundColor: "{colors.player-strip}"
     textColor: "#FFFFFF"
@@ -223,8 +235,8 @@ One cool teal accent on layered charcoal (dark) or soft grey (light) surfaces; s
 
 ### Hierarchy
 - **Display** (semibold, 28 pt): the welcome screen wordmark.
-- **Heading** (semibold, 20 pt): dialog titles, empty-state titles, "Course complete".
-- **Title** (semibold, 15 pt): panel titles such as the inspector header (Format, Animate, Slide, Course).
+- **Heading** (semibold, 20 pt): empty-state titles, "Course complete".
+- **Title** (semibold, 15 pt): dialog titles, at the left of the title bar, and panel titles such as the inspector header (Format, Animate, Slide, Course).
 - **Body** (regular, 13 pt; medium on buttons): default UI text, buttons, fields.
 - **Body strong** (semibold, 13 pt): emphasised labels, the player strip's slide title.
 - **Caption** (semibold, 11 pt, secondary): section headers inside panels, in sentence case (never uppercase).
@@ -254,6 +266,61 @@ Spacing runs on a 4 pt base: 2, 4, 6, 8, 12, 16, 20, 24, 32, 48. Panels use a 12
 
 The learner player puts the slide letterboxed at the course aspect ratio, using the full window, on the player ground. The strip floats 12 px above the bottom, centred and fitted to its content. On a phone in portrait the slide sits in the middle with bands above and below. The strip fits from 320 pt up, dropping `n / N`, then the volume slider, the time label and Replay as width falls. Play, the slide seek bar and Next stay the longest.
 
+## The Three Rules of a Busy Screen
+
+Decided by the owner on 2026-12-25. They hold for every place with many elements: dialogs, panels,
+ribbon tabs, menus, galleries and the start page. A place with three controls needs none of this:
+do not add structure to something that is already simple.
+
+### 1. The right things in view
+
+- Show what most authors use every time. Everything else is one click away, under a name that says
+  what is there ("More colours", "Advanced"), never under a bare "More…" when a better name exists.
+- One place per setting. A second way in opens the same place; it does not draw a second copy.
+- What cannot be used now is hidden when the whole group makes no sense here, and disabled with its
+  reason when the author could make it work (select an object, save the course).
+- A feature that is not built is not drawn.
+- Folded content says when it holds something that is set: a count, or the value in short.
+- No technical words, ids or counters. "2 things to check", not "0 errors, 2 warnings".
+
+### 2. Well organised
+
+- Group by the author's task, not by how the program is built. The most used group comes first.
+- From about eight choices on, a list gets headings. From three groups of settings on, a dialog gets
+  **side categories**: names at the left, content at the right, the same window size for all.
+- A group has one heading and about seven rows at most. More than that is two groups.
+- Labels in one column, fields in the next, aligned from top to bottom of the dialog.
+- Actions stay in one place: the footer, at the right, Cancel and then the primary action last. One
+  primary button per window, with a verb ("Publish", "Delete scene").
+- The same thing has the same name, icon and position everywhere.
+
+### 3. Well spaced
+
+| Where | Space |
+|---|---|
+| Icon to its text, a checkbox to its text | 8 |
+| Label column to the fields of a dialog | 12 (with 8 the longest label reads as part of its field) |
+| Between rows of a form | 8 |
+| Field to its help text | 4 |
+| Heading to its first row | 8 |
+| Between groups | 24, without a line; a line only where space alone does not separate |
+| Panel inner margin | 12 |
+| Dialog inner margin | 20 |
+| Side categories | 180–200 wide, rows 32 high |
+
+- Wide before tall. A dialog that scrolls while half the screen is empty at its sides is wrong.
+  Widths: small 420, medium 600, large 820, wide 1160 (side categories, rows and a preview together; 1040 left the learner's player too small to judge).
+- Text is never cut without a tooltip, and never touches an edge or another control.
+- Dialogs and floating panels have 4 px corners. They are work surfaces, not cards.
+
+### Check before a screen is done
+
+1. Can a new author name the purpose of the screen in five seconds?
+2. Is the most common action visible without scrolling or opening anything?
+3. Can a setting be found by reading only the headings or the categories?
+4. Does it hold at 1366×768 and 1920×1080, dark and light, with nothing cut or overlapping?
+5. Is there anything on it that could go away without anyone missing it?
+
 ## Elevation & Depth
 
 The system is mostly flat with tonal layering: app ground, then canvas, panel, raised, from darker to lighter in dark mode. Shadows mark things that float above the work.
@@ -268,7 +335,7 @@ The system is mostly flat with tonal layering: app ground, then canvas, panel, r
 
 ## Shapes
 
-Radii form a four-step scale: 4 (checkboxes, swatches, keycap chips), 6 (buttons, inputs, thumbnails, timeline bars), 8 (popovers, menus, toolbar buttons, cards) and 12 (dialogs, the welcome card, the player strip, the player card). Pills, such as layer pills, use half their height. Selection is a 2 px accent ring drawn outside the shape. Focus is a 2 px `accent_text` ring drawn 1 px outside the control, and only for keyboard focus (a click never shows it). Every clickable control shows the hand pointer when enabled; tooltips appear after 0.35 s.
+Radii form a four-step scale: 4 (checkboxes, swatches, keycap chips, dialogs and floating panels), 6 (buttons, inputs, thumbnails, timeline bars), 8 (popovers, menus, toolbar buttons, cards) and 12 (the welcome card, the player strip, the player card). Pills, such as layer pills, use half their height. Selection is a 2 px accent ring drawn outside the shape. Focus is a 2 px `accent_text` ring drawn 1 px outside the control, and only for keyboard focus (a click never shows it). Every clickable control shows the hand pointer when enabled; tooltips appear after 0.35 s.
 
 Course shapes are one fill with no outline, drawn from their own contours. Detail is measured from the frame's smaller side, so arrowheads and corner cuts keep their proportions when a shape is stretched. The Shape gallery is 340 px wide and at most 420 px tall: a search field, then each category's small header and a wrapped grid of 32 px icon buttons. Icons are `text_secondary` at rest, use the hover fill or selection wash behind them, and show the shape's label as a tooltip. The toolbar and Inspector open the same gallery; the Insert menu opens it as a small floating window so its search field can take typing.
 

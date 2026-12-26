@@ -4,10 +4,36 @@ What changed in each release, newest first. Versions follow [semantic versioning
 
 ## Unreleased
 
+A full review of the editor's interface: what authors use every day is in view, the rest is one clear step away, and every setting has one place.
+
+### A calmer editor
+- **The right column** has the full height for Properties, Triggers (with their number) and Question, with Slide Layers below. Selecting an object no longer takes you out of Triggers. The timeline has the whole width and folds to one line. A saved panel layout is reset once.
+- **Ribbon:** tabs no longer jump while you type or insert, Preview and Publish are always at the top right, the Font and Paragraph groups are in a clear order, and Shape Fill, Shape Outline, Button Fill and Button Border open a palette. Table asks for rows and columns. Controls whose feature is not built are hidden instead of grey.
+- **Triggers** read on separate lines, never cut: the action, when it happens, and its condition. A new trigger never picks an object for you. Right-click an object to add one.
+- **AI tab:** Transcribe, Captions from Transcript, Sync to Narration and Speech Models are now here; before, they were only in the timeline's right-click menu, Properties and Preferences. AI Settings links to the speech models too.
+- **Command search** finds every kind of question, and adds it.
+- **Names:** objects are called by your name for them, else by their text, else "Button 1", not by an internal id.
+- **Course Map** uses the whole window, and shows the jumps of the slide you select or point at; Show all lines shows the rest.
+- **Start page** without a course shows only what you can do there.
+
+### Dialogs
+- Every dialog has the same frame, with squarer corners, wider forms and its buttons at the bottom right. Dialogs with many settings list their categories at the left.
+- **Player window:** all player settings beside a live preview of the real player. OK applies them in one undo step.
+- The Course tab of Properties is gone: its settings are in the Player window, Course Info, Design and Publish. `--inspector course` is gone from the command line.
+- **Publish** chooses SCORM 1.2 unless you say otherwise, and warns when nothing in the course can mark it complete.
+
+### Fixes
+- The first-run tour waits while a dialog is open, instead of covering it.
+- A question from the ribbon or New Slide gets a slide of its own instead of covering the slide you were on.
+- Menu arrows and the subscript button no longer show as boxes.
+- "Appear" no longer shows a duration.
+- Spelling underlines sit under the words in centred, right-aligned and justified text, and a new course in another language is no longer marked as misspelt English.
+
+### Languages
+
 - **26 interface languages:** CourseCraft's editor now speaks German, Spanish, French, Indonesian, Italian, Dutch, Polish, Portuguese (Brazil), Turkish, Russian, Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu, Japanese, Korean, Simplified Chinese, Traditional Chinese, Arabic and Urdu besides English. Menus, dialogs, messages and whole trigger sentences are translated. Your courses, the learner's player and the command line stay as they are. The translations were made and reviewed with AI: if a word is wrong, [docs/translating.md](docs/translating.md) and the **Improve a translation** issue form show how to fix it right on GitHub.
 - **Pick your language** by its own name, or leave it on **Automatic (system)**, in Preferences › Language or with the globe button on the start screen. It changes at once, without a restart. Japanese, Chinese and Korean use the fonts of your computer and tell you if none is installed.
 - **Right-to-left layout:** in Arabic and Urdu the ribbon, panels, menus and dialogs are mirrored. The timeline, the slide and media controls stay left to right.
-- **Trigger rows stay still:** pointing at a trigger no longer moves or covers its sentence. Every row action is in its **More trigger actions** menu, and the quick buttons show beside it where there is room. A trigger with an empty target shows **Choose…**, so you can repair it on the spot.
 - **Small windows:** dialogs stay inside the window with their buttons in reach, and ribbon tabs that do not fit move into a **More tabs** menu.
 - **Easier to see:** empty check boxes, unselected radio buttons and text fields have a clear outline in the light and dark theme, labels in the Timeline and Question panels no longer touch the edge, and dialogs have thinner scrollbars.
 - **Theme packs:** a new colour variant starts with the plain name `Variant 1` in every language.

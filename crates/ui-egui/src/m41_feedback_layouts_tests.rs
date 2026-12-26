@@ -215,7 +215,7 @@ fn apply_asks_first_with_the_count_and_changes_nothing_until_confirmed() {
     dispatch(&mut h, UiAction::ApplyFeedbackLayout);
     h.idle_frame();
     let confirm = *h
-        .find_texts("Apply to existing questions")
+        .find_texts("Replace layers")
         .last()
         .expect("confirm button");
     h.click_at(confirm);
@@ -305,7 +305,7 @@ fn the_slide_inspector_hides_slide_settings_in_feedback_layouts() {
     h.idle_frame();
     h.idle_frame();
     for hidden in [
-        "Hide slide from navigation",
+        "Hide from navigation",
         "Next unlocks",
         "Player on this slide",
         "Create a master",

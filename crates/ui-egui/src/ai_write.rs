@@ -5,7 +5,7 @@
 //! commands (`object.add`, `text.set`, or `slide.add` + `object.add` in one
 //! batch) so each apply is one undo step.
 
-use crate::dialog::Dialog;
+use crate::dialog::{Action, Actions, Dialog, section};
 use crate::{AiPurpose, Editor, EditorRequest, text_format};
 use coursecraft_ai::{
     ChatReply, EditTextMode, MAX_PROMPT_CHARS, MAX_SLIDE_CONTEXT_CHARS, MAX_SUMMARY_INPUT_CHARS,
@@ -13,7 +13,7 @@ use coursecraft_ai::{
     parse_write_reply, summary_request,
 };
 use coursecraft_course::{Course, ListKind, ObjectKind, Paragraph, Slide, TextRun};
-use coursecraft_render::{SPACE_MD, SPACE_SM, palette};
+use coursecraft_render::{SPACE_SM, palette};
 use egui::{Button, RichText, TextEdit};
 use serde_json::json;
 use std::collections::BTreeSet;
@@ -921,14 +921,12 @@ fn show_insert_text_window(
         crate::tl!("Insert Text with AI"),
         egui::Id::unique(("coursecraft_dialog", "Insert Text with AI")),
     )
-    .width(480.0)
+    .width(crate::dialog::DIALOG_MEDIUM)
     .open(&mut open)
-    .resizable(true)
     .show_with_footer(ctx, |dialog| {
         dialog.body(|ui| {
             let state = &mut editor.ui.ai_write.insert;
-            ui.label(crate::tl!("What should this text say?"));
-            ui.add_space(SPACE_SM);
+            section(ui, crate::tl!("What should this text say?"));
             let prompt_edit = TextEdit::multiline(&mut state.prompt)
                 .desired_rows(3)
                 .desired_width(f32::INFINITY)
@@ -970,8 +968,7 @@ fn show_insert_text_window(
             }
 
             if state.has_reply {
-                ui.add_space(SPACE_MD);
-                ui.label(crate::tl!("Review before inserting:"));
+                section(ui, crate::tl!("Review before inserting"));
                 if state.truncated {
                     ui.label(
                         RichText::new(crate::tl!(
@@ -991,24 +988,17 @@ fn show_insert_text_window(
             }
         });
 
-        dialog.footer(|ui| {
-            let state = &editor.ui.ai_write.insert;
-            ui.add_space(SPACE_SM);
-            ui.horizontal(|ui| {
-                let can_insert =
-                    state.has_reply && !state.running && !state.reply.trim().is_empty();
-                if ui
-                    .add_enabled(can_insert, Button::new(crate::tl!("Insert")))
-                    .on_disabled_hover_text(crate::tl!("Generate text first"))
-                    .clicked()
-                {
-                    insert = true;
-                }
-                if ui.button(crate::tl!("Cancel")).clicked() {
-                    close = true;
-                }
-            });
-        });
+        let state = &editor.ui.ai_write.insert;
+        let ready = state.has_reply && !state.running && !state.reply.trim().is_empty();
+        match dialog.actions(Actions::new().cancel(crate::tl!("Cancel")).primary_enabled(
+            crate::tl!("Insert"),
+            ready,
+            crate::tl!("Generate text first"),
+        )) {
+            Some(Action::Primary) => insert = true,
+            Some(_) => close = true,
+            None => {}
+        }
     });
 
     if !open {
@@ -1063,14 +1053,12 @@ fn show_edit_text_window(
         crate::tl!("Edit Text with AI"),
         egui::Id::unique(("coursecraft_dialog", "Edit Text with AI")),
     )
-    .width(520.0)
+    .width(crate::dialog::DIALOG_MEDIUM)
     .open(&mut open)
-    .resizable(true)
     .show_with_footer(ctx, |dialog| {
         dialog.body(|ui| {
             let state = &mut editor.ui.ai_write.edit;
-            ui.label(crate::tl!("Choose how to rewrite the selected text:"));
-            ui.add_space(SPACE_SM);
+            section(ui, crate::tl!("How to rewrite the selected text"));
             ui.horizontal_wrapped(|ui| {
                 for choice in EditModeChoice::ALL {
                     ui.add_enabled_ui(!state.running, |ui| {
@@ -1086,7 +1074,7 @@ fn show_edit_text_window(
                     ui,
                     !state.running,
                     TextEdit::singleline(&mut state.custom_instruction)
-                        .align(egui::Align2::LEFT_CENTER)
+                        .align(crate::i18n::text_edit_align())
                         .hint_text(crate::tl!("Describe how to rewrite the text…"))
                         .desired_width(f32::INFINITY)
                         .char_limit(MAX_PROMPT_CHARS),
@@ -1126,8 +1114,7 @@ fn show_edit_text_window(
             }
 
             if let Some(target) = &state.target {
-                ui.add_space(SPACE_MD);
-                ui.label(RichText::new(crate::tl!("Before")).strong());
+                section(ui, crate::tl!("Before"));
                 let mut before_preview = target.old_plain.clone();
                 crate::widgets::text_field_enabled(
                     ui,
@@ -1140,8 +1127,7 @@ fn show_edit_text_window(
             }
 
             if state.has_reply {
-                ui.add_space(SPACE_SM);
-                ui.label(RichText::new(crate::tl!("After")).strong());
+                section(ui, crate::tl!("After"));
                 if state.truncated {
                     ui.label(
                         RichText::new(crate::tl!(
@@ -1160,26 +1146,20 @@ fn show_edit_text_window(
             }
         });
 
-        dialog.footer(|ui| {
-            let state = &editor.ui.ai_write.edit;
-            ui.add_space(SPACE_SM);
-            ui.horizontal(|ui| {
-                let can_replace = state.has_reply
-                    && !state.running
-                    && !state.reply.trim().is_empty()
-                    && state.target.is_some();
-                if ui
-                    .add_enabled(can_replace, Button::new(crate::tl!("Replace")))
-                    .on_disabled_hover_text(crate::tl!("Generate rewritten text first"))
-                    .clicked()
-                {
-                    replace = true;
-                }
-                if ui.button(crate::tl!("Cancel")).clicked() {
-                    close = true;
-                }
-            });
-        });
+        let state = &editor.ui.ai_write.edit;
+        let ready = state.has_reply
+            && !state.running
+            && !state.reply.trim().is_empty()
+            && state.target.is_some();
+        match dialog.actions(Actions::new().cancel(crate::tl!("Cancel")).primary_enabled(
+            crate::tl!("Replace"),
+            ready,
+            crate::tl!("Generate rewritten text first"),
+        )) {
+            Some(Action::Primary) => replace = true,
+            Some(_) => close = true,
+            None => {}
+        }
     });
 
     if !open {
@@ -1235,14 +1215,12 @@ fn show_summary_window(
         crate::tl!("Summary Slide with AI"),
         egui::Id::unique(("coursecraft_dialog", "Summary Slide with AI")),
     )
-    .width(500.0)
+    .width(crate::dialog::DIALOG_MEDIUM)
     .open(&mut open)
-    .resizable(true)
     .show_with_footer(ctx, |dialog| {
         dialog.body(|ui| {
             let state = &mut editor.ui.ai_write.summary;
-            ui.label(crate::tl!("What should the summary cover?"));
-            ui.add_space(SPACE_SM);
+            section(ui, crate::tl!("What should the summary cover?"));
             ui.horizontal(|ui| {
                 ui.add_enabled_ui(!state.running, |ui| {
                     crate::widgets::radio_value(
@@ -1292,8 +1270,7 @@ fn show_summary_window(
             }
 
             if state.has_reply {
-                ui.add_space(SPACE_MD);
-                ui.label(crate::tl!("Review bullet points (one per line):"));
+                section(ui, crate::tl!("Review bullet points (one per line)"));
                 if state.truncated {
                     ui.label(
                         RichText::new(crate::tl!(
@@ -1313,24 +1290,17 @@ fn show_summary_window(
             }
         });
 
-        dialog.footer(|ui| {
-            let state = &editor.ui.ai_write.summary;
-            ui.add_space(SPACE_SM);
-            ui.horizontal(|ui| {
-                let can_insert =
-                    state.has_reply && !state.running && !state.reply_text.trim().is_empty();
-                if ui
-                    .add_enabled(can_insert, Button::new(crate::tl!("Insert Slide")))
-                    .on_disabled_hover_text(crate::tl!("Generate summary first"))
-                    .clicked()
-                {
-                    insert = true;
-                }
-                if ui.button(crate::tl!("Cancel")).clicked() {
-                    close = true;
-                }
-            });
-        });
+        let state = &editor.ui.ai_write.summary;
+        let ready = state.has_reply && !state.running && !state.reply_text.trim().is_empty();
+        match dialog.actions(Actions::new().cancel(crate::tl!("Cancel")).primary_enabled(
+            crate::tl!("Insert Slide"),
+            ready,
+            crate::tl!("Generate summary first"),
+        )) {
+            Some(Action::Primary) => insert = true,
+            Some(_) => close = true,
+            None => {}
+        }
     });
 
     if !open {

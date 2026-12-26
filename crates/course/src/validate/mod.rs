@@ -2079,7 +2079,7 @@ fn check_tracking(course: &Course, cx: &mut Ctx<'_>) {
         if course.quiz.is_none() {
             cx.warn_at(
                 "tracking/quiz",
-                "quiz result tracking is enabled, but no passing score is set in Quiz settings",
+                "quiz result tracking is enabled, but no passing score is set in Course Info, Quiz",
             );
         }
     }

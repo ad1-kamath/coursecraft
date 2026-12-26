@@ -222,14 +222,22 @@ fn m51_s4_publish_preflight_shows_logic_guard_warnings_and_opens_check_course() 
                 .is_some(),
         "expected warning summary in Publish pre-flight"
     );
+    let show_btn = h
+        .find_text("Show warnings")
+        .expect("expected 'Show warnings' button in Publish pre-flight");
+    // The messages are listed under the choices, so scroll down to them.
+    let over = h.find_text("LMS standard").expect("the options pane");
+    for _ in 0..12 {
+        h.scroll_over(over, -200.0);
+    }
     assert!(
         h.find_text_containing("earlier trigger on the same event leaves the slide")
             .is_some(),
         "expected Logic Guard warning message in Publish pre-flight"
     );
-    let show_btn = h
-        .find_text("Show warnings")
-        .expect("expected 'Show warnings' button in Publish pre-flight");
+    for _ in 0..12 {
+        h.scroll_over(over, 200.0);
+    }
     h.click_at(show_btn);
     h.idle_frame();
 

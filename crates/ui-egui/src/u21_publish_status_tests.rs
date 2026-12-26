@@ -30,10 +30,7 @@ fn report_status_combo_appears_only_for_scorm12_and_has_tooltip() {
         "the default automatic choice explains itself"
     );
 
-    let scorm2004_radio = harness
-        .find_text("SCORM 2004 (4th edition)")
-        .expect("SCORM 2004 radio");
-    harness.click_at(scorm2004_radio);
+    harness.pick_combo("SCORM 1.2", "SCORM 2004 (4th edition)");
     harness.idle_frame();
     assert_eq!(
         harness.editor.ui.publish.standard,
@@ -55,9 +52,7 @@ fn report_status_combo_appears_only_for_scorm12_and_has_tooltip() {
     let lms_item = harness.find_text_last("LMS").expect("LMS output item");
     harness.click_at(lms_item);
     harness.idle_frame();
-    let scorm12_radio = harness.find_text("SCORM 1.2").expect("SCORM 1.2 radio");
-    harness.click_at(scorm12_radio);
-    harness.idle_frame();
+    harness.pick_combo("SCORM 2004 (4th edition)", "SCORM 1.2");
     assert!(
         harness.find_text("Report status as").is_some(),
         "Report status as must reappear when SCORM 1.2 is reselected"

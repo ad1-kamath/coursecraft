@@ -281,12 +281,13 @@ fn m52_b03_unmodified_whitespace_notes_do_not_create_phantom_edit() {
 #[test]
 fn m52_b03_empty_course_title_does_not_abort_other_flushed_edits() {
     let mut h = TestHarness::new(two_slide_course());
-    h.editor.ui.properties_tab = PropertiesTab::Course;
+    h.editor
+        .open_course_info(crate::course_settings::CourseSettingsTab::General);
     h.frame(vec![]);
 
     // Clearing course_title to empty is invalid for course.update; it must be skipped
     // instead of failing the batch and rolling back valid slide_notes edits.
-    h.editor.ui.properties.course_title = "   ".to_owned();
+    h.editor.ui.course_settings.title = "   ".to_owned();
     h.editor.ui.properties.slide_notes = "Valid notes edit".to_owned();
     h.editor.flush_pending_edits();
 

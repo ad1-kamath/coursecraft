@@ -9,7 +9,7 @@
 //! is built in `coursecraft_ai`; the app owns the transport. A late answer is
 //! dropped when it is for another `src`, or after Cancel.
 
-use crate::dialog::Dialog;
+use crate::dialog::{Action, Actions, Dialog};
 use std::sync::Arc;
 
 use coursecraft_ai::{
@@ -38,7 +38,7 @@ pub struct AltRow {
     pub object: String,
     /// Media key of the picture.
     pub src: String,
-    /// Human-readable place, such as `Slide 3 ▸ Banner Graphic`.
+    /// Human-readable place, such as `Slide 3 › Banner Graphic`.
     pub location: String,
     /// The editable suggestion.
     pub suggestion: String,
@@ -375,15 +375,16 @@ pub fn show_alt_text_window(
     let mut apply = false;
     let mut open_settings = false;
 
-    Dialog::new(crate::tl!("Suggest alt text"), Id::unique(("suggest_alt_text_dialog", 0_u64)))
-        .width(620.0)
+    Dialog::new(
+        crate::tl!("Suggest alt text"),
+        Id::unique(("suggest_alt_text_dialog", 0_u64)),
+    )
+    .width(crate::dialog::DIALOG_LARGE)
         .open(&mut open)
-        .resizable(true)
         .close_on_escape(!editor.ui.alt.running)
         .show_with_footer(ctx, |dialog| {
             let p = palette(ctx);
             dialog.body(|ui| {
-                ui.set_max_width(620.0);
                 if !ready {
                     if crate::ai_settings::show_ai_not_ready(
                         ui,
@@ -392,10 +393,6 @@ pub fn show_alt_text_window(
                         ),
                     ) {
                         open_settings = true;
-                    }
-                    ui.add_space(8.0);
-                    if ui.button(crate::tl!("Cancel")).clicked() {
-                        close_clicked = true;
                     }
                     return;
                 }
@@ -473,21 +470,6 @@ pub fn show_alt_text_window(
                         {
                             suggest = true;
                         }
-                        let any_ticked = editor
-                            .ui
-                            .alt
-                            .rows
-                            .iter()
-                            .any(|row| row.ticked && !row.suggestion.trim().is_empty());
-                        if ui
-                            .add_enabled(any_ticked, Button::new(crate::tl!("Apply")))
-                            .on_disabled_hover_text(crate::tl!(
-                                "Tick at least one row with a suggestion"
-                            ))
-                            .clicked()
-                        {
-                            apply = true;
-                        }
                     });
                 }
 
@@ -520,12 +502,17 @@ pub fn show_alt_text_window(
                                 crate::widgets::checkbox(ui, &mut row.ticked, "");
                                 ui.label(RichText::new(&row.location).strong());
                             });
-                            crate::widgets::text_field_sized(ui, [
+                            crate::widgets::text_field_sized(
+                                ui,
+                                [
                                     ui.available_width().max(90.0),
                                     coursecraft_render::CONTROL_COMPACT,
-                                ], TextEdit::singleline(&mut row.suggestion).align(egui::Align2::LEFT_CENTER)
+                                ],
+                                TextEdit::singleline(&mut row.suggestion)
+                                    .align(crate::i18n::text_edit_align())
                                     .id_salt(("alt_suggestion", index))
-                                    .hint_text(crate::tl!("A description of the image")));
+                                    .hint_text(crate::tl!("A description of the image")),
+                            );
                             if let Some(error) = &row.error {
                                 ui.label(RichText::new(error).size(SIZE_SMALL).color(p.danger));
                             }
@@ -535,14 +522,32 @@ pub fn show_alt_text_window(
                     ui.separator();
                 }
             });
-            if ready {
-                dialog.footer(|ui| {
-                    ui.horizontal(|ui| {
-                        if ui.button(crate::tl!("Close")).clicked() {
-                            close_clicked = true;
-                        }
-                    });
-                });
+            if !ready || editor.ui.alt.rows.is_empty() {
+                close_clicked |= dialog.actions(Actions::close()).is_some();
+                return;
+            }
+            let any_ticked = editor
+                .ui
+                .alt
+                .rows
+                .iter()
+                .any(|row| row.ticked && !row.suggestion.trim().is_empty());
+            let can_apply = any_ticked && !editor.ui.alt.running;
+            let actions = Actions::new()
+                .cancel(crate::tl!("Close"))
+                .primary_enabled(
+                    crate::tl!("Apply"),
+                    can_apply,
+                    if editor.ui.alt.running {
+                        crate::tl!("Wait for the suggestions to finish")
+                    } else {
+                        crate::tl!("Tick at least one row with a suggestion")
+                    },
+                );
+            match dialog.actions(actions) {
+                Some(Action::Primary) => apply = true,
+                Some(_) => close_clicked = true,
+                None => {}
             }
 
             // Dialog::open handles Escape (popup-first, disabled while running) and sets `open = false`.
@@ -755,13 +760,13 @@ fn collect(course: &Course, media: &[(String, Arc<[u8]>)]) -> (Vec<AltRow>, Vec<
         collector.collect_slide(slide, &format!("Slide {number}"));
     }
     for master in &course.masters {
-        collector.collect_slide(master, &format!("Master ▸ {}", master.title.trim()));
+        collector.collect_slide(master, &format!("Master › {}", master.title.trim()));
     }
     for bank in &course.banks {
         for slide in &bank.slides {
             collector.collect_slide(
                 slide,
-                &format!("Bank ▸ {} ▸ {}", bank.title.trim(), slide.title.trim()),
+                &format!("Bank › {} › {}", bank.title.trim(), slide.title.trim()),
             );
         }
     }
@@ -814,8 +819,8 @@ impl Collector<'_> {
 
         let label = object_label(object);
         let location = match layer {
-            Some(layer) => format!("{place} ▸ {layer} ▸ {label}"),
-            None => format!("{place} ▸ {label}"),
+            Some(layer) => format!("{place} › {layer} › {label}"),
+            None => format!("{place} › {label}"),
         };
         let index = self.rows.len();
         self.rows.push(AltRow {

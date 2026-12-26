@@ -417,8 +417,8 @@ fn m102_s2_f2_at_minimum_zoom_and_collapsed_first_slide_unobstructed() {
     h.editor.run("edit.undo", serde_json::json!({}));
     assert_eq!(slide_title(&h, "s1"), "Slide One Body");
 
-    // 2. Collapsed first slide: F2 keeps the scene collapsed, suppresses the slide-count note
-    //    so it does not paint over the editor, and commits in one undo.
+    // 2. Collapsed first slide: F2 keeps the scene collapsed, the slide count stays in the
+    //    card's header, clear of the editor, and the rename commits in one undo.
     h.editor.ui.course_map.view.zoom = 1.0;
     h.editor
         .ui
@@ -439,16 +439,17 @@ fn m102_s2_f2_at_minimum_zoom_and_collapsed_first_slide_unobstructed() {
         h.editor.ui.course_map.view.collapsed.contains("sc1"),
         "renaming a collapsed scene's first slide keeps the scene collapsed"
     );
-    assert!(
-        h.find_text("2 slides").is_none(),
-        "slide count must be suppressed while renaming the collapsed first slide"
-    );
+    let count = h.find_text("2 slides").expect("slide count in the header");
     let collapsed_edit = h
         .editor
         .ui
         .course_map
         .slide_rename_edit_rect
         .expect("collapsed first-slide rename editor");
+    assert!(
+        !collapsed_edit.expand(4.0).contains(count),
+        "the slide count {count:?} must stay clear of the editor {collapsed_edit:?}"
+    );
     let sc1_card = h
         .editor
         .ui
@@ -470,7 +471,7 @@ fn m102_s2_f2_at_minimum_zoom_and_collapsed_first_slide_unobstructed() {
     assert_eq!(slide_title(&h, "s1"), "Collapsed First");
     assert!(
         h.find_text("2 slides").is_some(),
-        "slide count should return after rename commits"
+        "slide count stays after the rename commits"
     );
     h.editor.run("edit.undo", serde_json::json!({}));
     assert_eq!(slide_title(&h, "s1"), "Slide One Body");
@@ -558,7 +559,7 @@ fn m102_s2_preview_this_scene_menu_item_previews_only_current_scene_slides() {
     );
     let preview_rect = preview.window_rect.expect("preview window rect");
     assert!(
-        h.find_text_in("Partial preview (2 slides)", preview_rect)
+        h.find_text_in("Previewing 2 slides only", preview_rect)
             .is_some(),
         "scene 2 has exactly two slides"
     );

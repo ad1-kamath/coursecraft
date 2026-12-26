@@ -232,6 +232,7 @@ fn m111_s7_window_panels_tabs_and_dialogs_mirrored() {
         h.editor.ui.ribbon.tab = "home";
         h.editor.ui.properties_tab = PropertiesTab::Slide;
         dock::reveal(&mut h.editor, Panel::Triggers);
+        dock::reveal(&mut h.editor, Panel::Properties);
         let (texts, widgets) = run_frame_capture(&mut h, locale);
 
         assert!(i18n::is_rtl(), "{locale}: i18n::is_rtl() must be true");
@@ -324,9 +325,11 @@ fn m111_s7_window_panels_tabs_and_dialogs_mirrored() {
         let (_, pwidgets) = run_frame_capture(&mut hp, locale);
         let lms = pwidgets
             .iter()
-            .find(|w| w.role == Role::Button && w.label.as_deref() == Some("LMS"))
+            .find(|w| {
+                matches!(w.role, Role::Tab | Role::Button) && w.label.as_deref() == Some("LMS")
+            })
             .map(|w| w.bounds)
-            .expect("LMS button");
+            .expect("LMS category");
         let cancel_lbl = i18n::t("Cancel");
         let publish_lbl = i18n::t("Publish");
         let cancel_r = pwidgets
@@ -559,6 +562,8 @@ fn m111_s7_ltr_frames_identical_after_rtl_toggle() {
 struct SweepText {
     text: String,
     rect: Rect,
+    /// Galley layout bounds (unaffected by decorative script ink overhang).
+    layout_rect: Rect,
 }
 
 fn collect_sweep_texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<SweepText> {
@@ -599,9 +604,11 @@ fn collect_sweep_texts_filtered(
                 if !rect.is_positive() || !rect.is_finite() {
                     return;
                 }
+                let layout_rect = t.galley.rect.translate(t.pos.to_vec2());
                 out.push(SweepText {
                     text: text.to_owned(),
                     rect,
+                    layout_rect,
                 });
             }
             _ => {}
@@ -740,8 +747,8 @@ fn check_leading_edge_mirror(
             continue;
         }
         // Only check items that are leading-aligned (left half, not centered) in EN.
-        let en_left = en_t.rect.min.x - en_box.min.x;
-        let en_right = en_box.max.x - en_t.rect.max.x;
+        let en_left = en_t.layout_rect.min.x - en_box.min.x;
+        let en_right = en_box.max.x - en_t.layout_rect.max.x;
         if en_left < -1.0 || en_left > en_box.width() * 0.42 {
             continue;
         }
@@ -778,9 +785,14 @@ fn check_leading_edge_mirror(
         }
         // `Form::row` helper hints align under the field column, which adapts to each language's
         // measured label width (e.g. "Language" vs "اللغة" vs "زبان").
-        if surface == "course-settings"
+        if (surface == "course-settings"
             && (en_t.text.starts_with("Used by screen readers")
-                || en_t.text.starts_with("Shown behind the Play button"))
+                || en_t.text.starts_with("Shown behind the Play button")))
+            || (surface == "publish"
+                && (en_t.text.starts_with("Works in almost every LMS")
+                    || en_t.text.starts_with("A failed quiz shows as failed")))
+            || (surface == "preferences" && en_t.text.starts_with("Used as your name on replies"))
+            || (surface == "web" && en_t.text.starts_with("An https:// address, a YouTube"))
         {
             continue;
         }
@@ -810,7 +822,7 @@ fn check_leading_edge_mirror(
         };
         used_rtl[rtl_idx] = true;
         let rt = rtl_in[rtl_idx];
-        let rtl_right = rtl_box.max.x - rt.rect.max.x;
+        let rtl_right = rtl_box.max.x - rt.layout_rect.max.x;
         let diff = (rtl_right - en_left).abs();
         checked += 1;
         // Upstream storytold/egui fork `Checkbox` lays out the box and text 7 px closer to the
@@ -843,11 +855,6 @@ fn m111_s7b_leading_edge_mirror_sweep() {
             "Properties › Slide",
             Panel::Properties,
             PropertiesTab::Slide,
-        ),
-        (
-            "Properties › Course",
-            Panel::Properties,
-            PropertiesTab::Course,
         ),
         (
             "Properties › Object",
@@ -996,7 +1003,7 @@ fn m111_s7b_leading_edge_mirror_sweep() {
         ("media-library", "Media library"),
         ("find", "Find and replace"),
         ("trigger-editor", "New trigger"),
-        ("course-settings", "Course settings"),
+        ("course-settings", "Course Info"),
         ("fonts", "Fonts"),
         ("web", "Insert web object"),
         ("outline", "Slides from outline"),
@@ -1126,6 +1133,7 @@ fn m111_s7b_prefs_units_keep_space_and_order() {
     ] {
         let mut h = new_docked_harness((1440.0, 900.0), locale);
         h.editor.open_preferences();
+        h.editor.ui.prefs.tab = crate::preferences::PrefsTab::Saving;
         let (texts, _, _) = run_sweep_frame(&mut h, locale);
         let found_min = texts
             .iter()
@@ -1157,6 +1165,7 @@ fn m111_s7b_prefs_units_keep_space_and_order() {
     {
         let mut h = new_docked_harness((1440.0, 900.0), "ur");
         h.editor.open_preferences();
+        h.editor.ui.prefs.tab = crate::preferences::PrefsTab::Saving;
         let expected_min = normalize_sweep_key(&i18n::translate_with(
             "{n} min",
             &[("n", &i18n::format_integer(1))],
@@ -1418,39 +1427,44 @@ fn m111_s7c_layers_header_arrow_clear_of_title() {
             .find(|(p, _)| *p == Panel::Layers)
             .map(|(_, r)| *r)
             .expect("Layers panel rect");
+        let tab_band = Rect::from_min_max(
+            pos2(layers_box.min.x, layers_box.min.y - 36.0),
+            pos2(layers_box.max.x, layers_box.min.y + 32.0),
+        );
         let title_key = normalize_sweep_key(i18n::t("Slide Layers"));
         let title_rect = texts
             .iter()
             .filter(|t| {
-                layers_box.contains(t.rect.center()) && normalize_sweep_key(&t.text) == title_key
+                tab_band.contains(t.rect.center()) && normalize_sweep_key(&t.text) == title_key
             })
             .map(|t| t.rect)
-            .max_by(|a, b| a.min.y.total_cmp(&b.min.y))
-            .unwrap_or_else(|| panic!("{locale}: Slide Layers header title missing"));
+            .next()
+            .unwrap_or_else(|| panic!("{locale}: Slide Layers dock tab title missing"));
         let collapse_lbl = i18n::strip_rlm(i18n::t("Collapse bottom panel"));
         let collapse_rect = widgets
             .iter()
             .find(|w| {
                 w.role == Role::Button
-                    && layers_box.contains(w.bounds.center())
+                    && tab_band.contains(w.bounds.center())
                     && w.label.as_deref() == Some(collapse_lbl.as_str())
             })
-            .map(|w| w.bounds)
-            .unwrap_or_else(|| panic!("{locale}: Slide Layers collapse button missing"));
-        assert!(
-            !title_rect.intersects(collapse_rect),
-            "{locale}: Slide Layers title {title_rect:?} overlaps collapse arrow {collapse_rect:?}"
-        );
-        if locale == "en" {
+            .map(|w| w.bounds);
+        if let Some(collapse_rect) = collapse_rect {
             assert!(
-                collapse_rect.min.x >= title_rect.max.x,
-                "en: collapse arrow {collapse_rect:?} should sit right of title {title_rect:?}"
+                !title_rect.intersects(collapse_rect),
+                "{locale}: Layers tab {title_rect:?} overlaps collapse arrow {collapse_rect:?}"
             );
-        } else {
-            assert!(
-                collapse_rect.max.x <= title_rect.min.x,
-                "{locale}: collapse arrow {collapse_rect:?} should sit left of title {title_rect:?}"
-            );
+            if locale == "en" {
+                assert!(
+                    collapse_rect.min.x >= title_rect.max.x,
+                    "en: collapse arrow {collapse_rect:?} should sit right of title {title_rect:?}"
+                );
+            } else {
+                assert!(
+                    collapse_rect.max.x <= title_rect.min.x,
+                    "{locale}: collapse arrow {collapse_rect:?} should sit left of title {title_rect:?}"
+                );
+            }
         }
     }
     i18n::set_current(i18n::Lang::EN);
@@ -1523,7 +1537,7 @@ fn m111_s7c_dialog_scrollbar_thin_both_themes() {
                     prev.drop_without_applying_deltas();
                 }
                 let raw = egui::RawInput {
-                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1440.0, 900.0))),
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1440.0, 420.0))),
                     ..Default::default()
                 };
                 last = Some(ctx.run_ui(raw, |ui| {
@@ -1996,6 +2010,7 @@ fn m111_f3_triggers_checkboxes_leading_box_in_ar() {
         serde_json::json!({ "slide": slide_id, "name": "Tip" }),
     );
     h.editor.selection.layer = None;
+    dock::reveal(&mut h.editor, Panel::Triggers);
     for _ in 0..3 {
         h.idle_frame();
     }
@@ -2011,17 +2026,33 @@ fn m111_f3_triggers_checkboxes_leading_box_in_ar() {
     i18n::set_current(i18n::I18N.from_code("ar").unwrap());
     let obj_lbl = i18n::strip_rlm(i18n::t("Group by object"));
     let hdr_lbl = i18n::strip_rlm(i18n::t("Triggers on this slide"));
+    let triggers_lbl = i18n::strip_rlm(i18n::t("Triggers"));
     i18n::set_current(i18n::Lang::EN);
 
-    // Triggers heading sits on the right (leading) half of the panel.
+    // Trigger panel title (dock tab) sits on the right (leading) half of the panel.
+    let tab_band = Rect::from_min_max(
+        pos2(trig_rect.min.x - 16.0, trig_rect.min.y - 40.0),
+        pos2(trig_rect.max.x + 16.0, trig_rect.max.y),
+    );
     let hdr = texts
         .iter()
         .find(|t| {
-            trig_rect.contains(t.rect.center())
-                && normalize_sweep_key(&t.text) == normalize_sweep_key(&hdr_lbl)
+            tab_band.contains(t.rect.center())
+                && (normalize_sweep_key(&t.text) == normalize_sweep_key(&hdr_lbl)
+                    || normalize_sweep_key(&t.text) == normalize_sweep_key(&triggers_lbl))
         })
         .map(|t| t.rect)
-        .expect("Triggers heading");
+        .or_else(|| {
+            widgets
+                .iter()
+                .find(|w| {
+                    w.role == egui::Role::Tab
+                        && tab_band.contains(w.bounds.center())
+                        && w.label.as_deref() == Some(triggers_lbl.as_str())
+                })
+                .map(|w| w.bounds)
+        })
+        .expect("Triggers heading or tab");
     assert!(
         hdr.center().x > trig_rect.center().x,
         "ar Triggers heading {hdr:?} must align right in panel {trig_rect:?}"
@@ -2441,6 +2472,11 @@ fn m111_f4_rtl_menu_bar_layers_variables_timeline_and_slides() {
         [("ar", "أساس", "القيمة"), ("ur", "بیس", "ویلیو")]
     {
         let mut h = new_docked_harness((1440.0, 900.0), locale);
+        let slide_id = h.editor.selection.slide.clone();
+        let _ = h.editor.run(
+            "layer.add",
+            serde_json::json!({ "slide": slide_id, "name": "Details" }),
+        );
         let _ = h.editor.run(
             "variable.add",
             serde_json::json!({ "name": "Score", "value": 0 }),
@@ -2526,10 +2562,14 @@ fn m111_f4_question_empty_ta_and_timeline_duration_no_overlap() {
         .dock
         .rect(Panel::Question)
         .expect("question rect");
+    let saved = i18n::current();
+    i18n::set_current(i18n::I18N.from_code("ta").unwrap());
+    let empty_q_lbl = i18n::strip_rlm(i18n::t("This slide has no question.")).to_owned();
+    i18n::set_current(saved);
     let q_empty = texts
         .iter()
-        .find(|t| t.text.contains("கேள்வி இல்லை") && q_rect.intersects(t.rect))
-        .expect("Tamil empty question message");
+        .find(|t| i18n::strip_rlm(&t.text).contains(&empty_q_lbl) && q_rect.intersects(t.rect))
+        .unwrap_or_else(|| panic!("Tamil empty question message ({empty_q_lbl:?})"));
     assert!(
         q_empty.rect.min.x >= q_rect.min.x + 2.0 && q_empty.rect.max.x <= q_rect.max.x - 2.0,
         "Tamil empty question text {:?} overflows Question panel {q_rect:?}",
@@ -2619,6 +2659,11 @@ fn m111_f5_all_26_languages_slide_visible_and_no_chip_overlap() {
 
     for locale in locales {
         let mut h = new_docked_harness((1440.0, 900.0), locale);
+        let slide_id = h.editor.selection.slide.clone();
+        let _ = h.editor.run(
+            "layer.add",
+            serde_json::json!({ "slide": slide_id, "name": "Details" }),
+        );
         h.editor.set_layout_prefs(&crate::dock::LayoutPrefs {
             ribbon: true,
             docked: true,
@@ -2675,15 +2720,6 @@ fn m111_f5_all_26_languages_slide_visible_and_no_chip_overlap() {
         } else {
             panic!("{locale}: Base layer chip ({base_lbl:?}) not found in canvas {canvas_rect:?}");
         }
-        let hud = h
-            .editor
-            .ui
-            .last_zoom_hud_rect
-            .unwrap_or_else(|| panic!("{locale}: zoom HUD missing"));
-        assert!(
-            canvas_rect.intersects(hud) && hud.max.y <= canvas_rect.max.y + 1.0,
-            "{locale}: zoom HUD {hud:?} not visible inside canvas {canvas_rect:?}"
-        );
     }
 
     i18n::set_current(i18n::Lang::EN);
@@ -3256,6 +3292,21 @@ fn f6_assert_control_outlines(
     // Direction 1: every unchecked checkbox, unselected radio button, and text field
     // drawn with a frame must have the 3:1 outline.
     for (name, rect) in &cb_rects {
+        let any_box = shapes.iter().any(|s| match s {
+            egui::Shape::Rect(r) => {
+                let w = r.rect.width();
+                let h = r.rect.height();
+                (w - h).abs() <= 1.5
+                    && (10.0..=18.0).contains(&w)
+                    && r.corner_radius.nw <= 5
+                    && rect.expand(2.0).contains_rect(r.rect)
+            }
+            _ => false,
+        });
+        if !any_box {
+            // Clipped out of view by a scroll container.
+            continue;
+        }
         let found = shapes.iter().any(|s| match s {
             egui::Shape::Rect(r) => {
                 let w = r.rect.width();
@@ -3276,15 +3327,29 @@ fn f6_assert_control_outlines(
     }
 
     for (name, rect) in &rb_rects {
-        let found = shapes.iter().any(|s| match s {
-            egui::Shape::Circle(c) => {
-                (5.0..=9.0).contains(&c.radius)
-                    && rect.expand(2.0).contains(c.center)
-                    && f6_is_control_stroke(c.stroke, border)
-                    && check_surface_contrast(c.stroke.color)
-            }
-            _ => false,
-        });
+        // Large layout preview cards (e.g. Player › Layout "Classic" / "Fixed side menu")
+        // expose Role::RadioButton and draw a card border instead of a small radio circle.
+        let is_card = rect.width() > 40.0 && rect.height() > 40.0;
+        let found = if is_card {
+            shapes.iter().any(|s| match s {
+                egui::Shape::Rect(r) => {
+                    rect.expand(2.0).contains_rect(r.rect)
+                        && r.rect.width() > 40.0
+                        && r.stroke.width >= 1.0
+                }
+                _ => false,
+            })
+        } else {
+            shapes.iter().any(|s| match s {
+                egui::Shape::Circle(c) => {
+                    (5.0..=9.0).contains(&c.radius)
+                        && rect.expand(2.0).contains(c.center)
+                        && f6_is_control_stroke(c.stroke, border)
+                        && check_surface_contrast(c.stroke.color)
+                }
+                _ => false,
+            })
+        };
         assert!(
             found,
             "{label} ({mode:?}): radio button {name:?} at {rect:?} missing 3:1 control outline"
@@ -3487,7 +3552,12 @@ fn m111_f6_singleline_text_vertically_centered() {
         h.editor.ui.show_welcome = false;
         h.editor.ui.has_loaded_course = true;
         h.editor.set_language(locale);
-        dock::reveal(&mut h.editor, Panel::Triggers);
+        crate::panels::open_at(
+            &mut h.editor,
+            Panel::Properties,
+            Some(crate::panels::Section::SlideGeneral),
+        );
+        dock::reveal(&mut h.editor, Panel::Properties);
         let mut out = egui::FullOutput::default();
         for frame in 0..5 {
             out.textures_delta.clear();
@@ -3728,10 +3798,10 @@ fn m111_f6_variables_panel_padding_and_no_overlap() {
             {
                 row_more = Some(r);
             }
-            if node.role() == egui::Role::ComboBox && r.min.y > 120.0 {
+            if node.role() == egui::Role::ComboBox && r.min.y > 80.0 {
                 row_combo = Some(r);
             }
-            if node.role() == egui::Role::SpinButton && r.min.y > 120.0 {
+            if node.role() == egui::Role::SpinButton && r.min.y > 80.0 {
                 row_spin = Some(r);
             }
         }

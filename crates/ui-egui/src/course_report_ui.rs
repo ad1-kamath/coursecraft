@@ -92,54 +92,67 @@ fn report_stem(editor: &Editor) -> String {
 
 /// The "Course report" row: view choice and Copy / Save buttons.
 pub fn show_report_actions(editor: &mut Editor, ui: &mut egui::Ui) {
-    ui.horizontal_wrapped(|ui| {
-        ui.label(egui::RichText::new(tl!("Course report")).strong());
-        crate::widgets::checkbox(ui, &mut editor.ui.course_report_by_slide, tl!("By slide"))
-            .on_hover_text(tl!("Group the report by slide instead of by issue"));
-        let view = if editor.ui.course_report_by_slide {
-            ReportView::BySlide
-        } else {
-            ReportView::ByIssue
-        };
-        if ui
-            .button(tl!("Copy report"))
-            .on_hover_text(tl!("Copy the report as Markdown"))
-            .clicked()
-        {
-            let text = current_course_report(editor).to_markdown(view);
-            ui.ctx().copy_text(text);
-            editor.set_status(tl!("Course report copied"));
-        }
-        if ui.button(tl!("Save report…")).clicked() {
-            let text = current_course_report(editor).to_markdown(view);
-            editor.request(EditorRequest::SaveText {
-                text,
-                file_name: format!("{}.md", report_stem(editor)),
-            });
-        }
-        if ui.button(tl!("Save JSON…")).clicked() {
-            match serde_json::to_string_pretty(&current_course_report(editor)) {
-                Ok(text) => editor.request(EditorRequest::SaveText {
-                    text,
-                    file_name: format!("{}.json", report_stem(editor)),
-                }),
-                Err(e) => editor.set_status(crate::i18n::translate_with(
-                    "Couldn't write the report: {error}",
-                    &[("error", &e.to_string())],
-                )),
-            }
-        }
-    });
     let publish = &editor.ui.publish;
     let fresh = publish.autopilot_revision == Some(editor.session.revision)
         && publish.autopilot_standard == Some(publish.standard)
         && (publish.autopilot_report.is_some() || publish.autopilot_error.is_some());
-    let note = if fresh {
-        tl!("Includes the latest Test course run.")
+    let (note, detail) = if fresh {
+        (
+            tl!("With Test course results"),
+            tl!("Includes the latest Test course run."),
+        )
     } else {
-        tl!("Run Publish › Test course to add its results.")
+        (
+            tl!("Without Test course results"),
+            tl!("Run Publish › Test course to add its results."),
+        )
     };
-    ui.label(coursecraft_render::small(note).color(ui.visuals().weak_text_color()));
+    crate::i18n::column(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(egui::RichText::new(tl!("Course report")).strong());
+            crate::widgets::checkbox(ui, &mut editor.ui.course_report_by_slide, tl!("By slide"))
+                .on_hover_text(tl!("Group the report by slide instead of by issue"));
+            let view = if editor.ui.course_report_by_slide {
+                ReportView::BySlide
+            } else {
+                ReportView::ByIssue
+            };
+            if ui
+                .button(tl!("Copy report"))
+                .on_hover_text(tl!("Copy the report as Markdown"))
+                .clicked()
+            {
+                let text = current_course_report(editor).to_markdown(view);
+                ui.ctx().copy_text(text);
+                editor.set_status(tl!("Course report copied"));
+            }
+            if ui.button(tl!("Save report…")).clicked() {
+                let text = current_course_report(editor).to_markdown(view);
+                editor.request(EditorRequest::SaveText {
+                    text,
+                    file_name: format!("{}.md", report_stem(editor)),
+                });
+            }
+            if ui.button(tl!("Save JSON…")).clicked() {
+                match serde_json::to_string_pretty(&current_course_report(editor)) {
+                    Ok(text) => editor.request(EditorRequest::SaveText {
+                        text,
+                        file_name: format!("{}.json", report_stem(editor)),
+                    }),
+                    Err(e) => editor.set_status(crate::i18n::translate_with(
+                        "Couldn't write the report: {error}",
+                        &[("error", &e.to_string())],
+                    )),
+                }
+            }
+        });
+        // Short, so the row fits beside the Close button; the tooltip says the rest.
+        ui.add(
+            egui::Label::new(coursecraft_render::small(note).color(ui.visuals().weak_text_color()))
+                .wrap(),
+        )
+        .on_hover_text(detail);
+    });
 }
 
 #[cfg(test)]

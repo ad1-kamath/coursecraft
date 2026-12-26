@@ -5,12 +5,12 @@
 //! selected button is being edited (the States tab's Edit-State Mode), `object.patch_state` on
 //! that state, so a hover or selected look can carry its own border like its own fill.
 
-use coursecraft_course::{DashStyle, ObjectKind, Outline};
-use egui::{Ui, vec2};
+use coursecraft_course::{ObjectKind, Outline};
+use egui::Ui;
 use serde_json::{Value as Json, json};
 
 use crate::Editor;
-use crate::picture_style::{BORDER_COLORS, BORDER_WEIGHTS, color_swatch};
+use crate::ribbon::style_menus;
 
 /// What the menu acts on.
 struct Targets {
@@ -103,7 +103,7 @@ fn apply(editor: &mut Editor, t: &Targets, outline: Json) {
     }
 }
 
-/// Button Border ▾: colours, weight, dashes and No Border.
+/// Button Border ▾: No Border, the colour palette, weight, dashes and More options….
 pub(crate) fn border_menu(editor: &mut Editor, ui: &mut Ui) {
     let Some(t) = targets(editor) else {
         ui.add_enabled(false, egui::Label::new(tl!("Select a button")))
@@ -119,68 +119,37 @@ pub(crate) fn border_menu(editor: &mut Editor, ui: &mut Ui) {
         apply(editor, &t, Json::Null);
         ui.close();
     }
-    ui.separator();
-    ui.label(egui::RichText::new(tl!("Colour")).weak().small());
-    let current = t.outline.as_ref().map(|o| o.color.0.to_uppercase());
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
-        ui.set_max_width(7.0 * 24.0 + 24.0);
-        let mut colours: Vec<(String, String)> =
-            vec![(tl!("Course accent").to_owned(), accent.clone())];
-        colours.extend(
-            BORDER_COLORS
-                .iter()
-                .map(|(name, hex)| (crate::tc!("colour", *name).to_owned(), (*hex).to_owned())),
-        );
-        for (name, hex) in colours {
-            let selected = current.as_deref() == Some(hex.to_uppercase().as_str());
-            if color_swatch(ui, &hex, &name, selected).clicked() {
-                let mut outline = base(&t, &accent);
-                outline["color"] = json!(hex);
-                if outline["width"].as_f64().is_none_or(|w| w <= 0.0) {
-                    outline["width"] = json!(2.0);
-                }
-                apply(editor, &t, outline);
-                ui.close();
-            }
-        }
-    });
-    ui.menu_button(tl!("Weight"), |ui| {
-        let width = t.outline.as_ref().map(|o| o.width);
-        for weight in BORDER_WEIGHTS {
-            let on = width.is_some_and(|w| (w - weight).abs() < 0.01);
-            if crate::widgets::radio(ui, on, format!("{weight} px")).clicked() {
-                let mut outline = base(&t, &accent);
-                outline["width"] = json!(weight);
-                apply(editor, &t, outline);
-                ui.close();
-            }
-        }
-    });
-    ui.menu_button(tl!("Dashes"), |ui| {
-        let dash = t.outline.as_ref().map(|o| o.dash);
-        for (style, name, value) in [
-            (DashStyle::Solid, tl!("Solid"), "solid"),
-            (DashStyle::Dash, tl!("Dashed"), "dash"),
-            (DashStyle::Dot, tl!("Dotted"), "dot"),
-            (DashStyle::DashDot, tl!("Dash and dot"), "dash_dot"),
-        ] {
-            if crate::widgets::radio(ui, dash == Some(style), name).clicked() {
-                let mut outline = base(&t, &accent);
-                outline["dash"] = json!(value);
-                outline["dash_pattern"] = Json::Null;
-                apply(editor, &t, outline);
-                ui.close();
-            }
-        }
-    });
-    ui.separator();
-    if ui.button(tl!("Options…")).clicked() {
-        crate::panels::open_at(
-            editor,
-            crate::dock::Panel::Properties,
-            Some(crate::panels::Section::ObjectStyle),
-        );
-        ui.close();
+    let current = t
+        .outline
+        .as_ref()
+        .map(|o| o.color.0.clone())
+        .unwrap_or_default();
+    if let Some(hex) = style_menus::palette(ui, "button_border", &current) {
+        set_color(editor, &hex);
     }
+    ui.separator();
+    if let Some(pick) = style_menus::line_menus(ui, t.outline.as_ref()) {
+        let mut outline = base(&t, &accent);
+        pick.write(&mut outline);
+        apply(editor, &t, outline);
+    }
+    style_menus::more_options(editor, ui, crate::panels::Section::ObjectStyle);
+}
+
+/// Whether a button is selected.
+pub(crate) fn has_target(editor: &Editor) -> bool {
+    targets(editor).is_some()
+}
+
+/// Give the selected buttons a border of this colour, keeping its weight and dashes.
+pub(crate) fn set_color(editor: &mut Editor, hex: &str) {
+    let Some(t) = targets(editor) else {
+        return;
+    };
+    let mut outline = base(&t, hex);
+    outline["color"] = json!(hex);
+    if outline["width"].as_f64().is_none_or(|w| w <= 0.0) {
+        outline["width"] = json!(2.0);
+    }
+    apply(editor, &t, outline);
 }

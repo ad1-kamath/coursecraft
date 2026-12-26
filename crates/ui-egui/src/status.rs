@@ -1,9 +1,10 @@
 //! Status bar: course title, validation summary, and error notifications.
 
 use crate::Editor;
-use crate::dialog::Dialog;
+use crate::dialog::{Actions, Category, Dialog};
 use coursecraft_course::Course;
 use coursecraft_course::logic_guard::LogicFix;
+use coursecraft_render::Icon;
 use egui::{RichText, Ui};
 
 pub const STATUS_BAR_HEIGHT: f32 = 26.0;
@@ -160,7 +161,7 @@ pub fn navigate_to_issue_path(
     false
 }
 
-pub use coursecraft_course::issue_path::format_issue_path;
+pub use crate::issue_text::format_issue_path;
 
 fn select_slide_subpath(
     slide: &coursecraft_course::Slide,
@@ -194,9 +195,9 @@ fn select_slide_subpath(
     }
 }
 
-/// Extract the state name from a `media_references` place string (`… ▸ State "<name>"`).
+/// Extract the state name from a `media_references` place string (`… › State "<name>"`).
 pub(crate) fn state_name_from_place(place: &str) -> Option<String> {
-    let (_, rest) = place.rsplit_once("▸ State \"")?;
+    let (_, rest) = place.rsplit_once("› State \"")?;
     let name = rest.split('"').next()?;
     (!name.is_empty()).then(|| name.to_owned())
 }
@@ -264,16 +265,7 @@ fn render_object_jump_buttons(
     ui.horizontal_wrapped(|ui| {
         ui.add_space(12.0);
         for object_id in objects {
-            let label = slide
-                .object(object_id)
-                .map(|(object, _)| {
-                    if object.name.trim().is_empty() {
-                        object.id.clone()
-                    } else {
-                        object.name.clone()
-                    }
-                })
-                .unwrap_or_else(|| object_id.clone());
+            let label = crate::triggers::object_name(slide, object_id);
             if ui
                 .small_button(label)
                 .on_hover_text(tl!("Jump to this object"))
@@ -356,20 +348,105 @@ pub(crate) fn painter_hint(kind: crate::format_painter::PainterKind, sticky: boo
     }
 }
 
-pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crate::EditorRequest>) {
+/// What a click or a drag does while a placement tool is armed, in the status bar and beside
+/// the pointer on the canvas.
+pub(crate) fn placement_hint(tool: &crate::PlacementTool) -> String {
+    let hint = match tool {
+        crate::PlacementTool::Draw(crate::DrawTool::Curve | crate::DrawTool::Freeform) => {
+            tl!("Click to add points; double-click or press Enter to finish the {tool}")
+        }
+        crate::PlacementTool::Draw(_) => tl!("Drag to draw the {tool}"),
+        crate::PlacementTool::Hotspot(coursecraft_course::HotspotObjectShape::Freeform) => {
+            tl!("Click to add points; double-click or press Enter to finish the {tool}")
+        }
+        _ => tl!("Click for the default size, or drag to draw {tool}"),
+    };
+    let tool_name = tool.name();
+    craft_i18n::fmt(hint, &[("tool", crate::tl!(tool_name.as_str()))])
+}
+
+/// Advice about a course that is not finished: no Finish button yet, a scene, slide or layer
+/// with nothing on it. Check Course and Publish list it; the status bar chip does not count
+/// it, so work in progress is not marked as a problem.
+pub(crate) fn is_unfinished_advice(course: &Course, issue: &crate::ValidationIssueSummary) -> bool {
+    if issue.severity != "warning" {
+        return false;
+    }
+    let segments: Vec<&str> = issue.path.trim_start_matches('/').split('/').collect();
+    let index = |s: &str| s.parse::<usize>().ok();
+    let (slide, rest) = match segments.as_slice() {
+        // The course never reports a result.
+        ["scenes"] => return true,
+        ["scenes", si, "slides"] => {
+            return index(si)
+                .and_then(|i| course.scenes.get(i))
+                .is_some_and(|scene| scene.slides.is_empty());
+        }
+        ["scenes", si, "slides", li, rest @ ..] => (
+            index(si)
+                .and_then(|i| course.scenes.get(i))
+                .zip(index(li))
+                .and_then(|(scene, i)| scene.slides.get(i)),
+            rest,
+        ),
+        ["banks", bi, "slides", si, rest @ ..] => (
+            index(bi)
+                .and_then(|i| course.banks.get(i))
+                .zip(index(si))
+                .and_then(|(bank, i)| bank.slides.get(i)),
+            rest,
+        ),
+        _ => return false,
+    };
+    let Some(slide) = slide else {
+        return false;
+    };
+    match rest {
+        [] => crate::toolbar::slide_is_untouched(slide),
+        ["layers", ly] => index(ly)
+            .and_then(|i| slide.layers.get(i))
+            .is_some_and(|layer| layer.objects.is_empty() && layer.triggers.is_empty()),
+        _ => false,
+    }
+}
+
+/// How many things the chip says there are to check.
+pub(crate) fn things_to_check(editor: &Editor) -> usize {
+    let advice = editor
+        .ui
+        .validation_issues
+        .iter()
+        .filter(|issue| is_unfinished_advice(&editor.session.course, issue))
+        .count();
+    editor
+        .ui
+        .validation_errors
+        .saturating_add(editor.ui.validation_warnings.saturating_sub(advice))
+}
+
+/// The chip's words.
+pub(crate) fn check_summary(count: usize) -> String {
+    if count == 0 {
+        tl!("No problems").to_owned()
+    } else {
+        crate::i18n::trn_count(count, "{n} thing to check", "{n} things to check")
+    }
+}
+
+pub fn show_status_bar(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    _requests: &mut Vec<crate::EditorRequest>,
+) {
     let p = coursecraft_render::palette(ui.ctx());
     let rtl = crate::i18n::is_rtl();
     ui.with_layout(crate::i18n::row_layout(), |ui| {
         // Placement mode prompt
         if let Some(ref tool) = editor.ui.placement_tool {
-            let tool_name = tool.name();
             ui.label(
-                RichText::new(crate::i18n::translate_with(
-                    "Click for the default size, or drag to draw {tool}",
-                    &[("tool", crate::tl!(tool_name.as_str()))],
-                ))
-                .strong()
-                .color(p.accent_text),
+                RichText::new(placement_hint(tool))
+                    .strong()
+                    .color(p.accent_text),
             );
             ui.separator();
         }
@@ -393,18 +470,11 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
         ui.separator();
 
         // Validation summary chip
-        let errs = editor.ui.validation_errors;
-        let warns = editor.ui.validation_warnings;
-        let errs_text = crate::i18n::trn_count(errs, "{n} error", "{n} errors");
-        let warns_text = crate::i18n::trn_count(warns, "{n} warning", "{n} warnings");
-        let summary_text = crate::i18n::translate_with(
-            "{errors}, {warnings}",
-            &[("errors", &errs_text), ("warnings", &warns_text)],
-        );
-
-        let dot_color = if errs > 0 {
+        let to_check = things_to_check(editor);
+        let summary_text = check_summary(to_check);
+        let dot_color = if editor.ui.validation_errors > 0 {
             p.danger
-        } else if warns > 0 {
+        } else if to_check > 0 {
             p.warning
         } else {
             p.success
@@ -420,11 +490,7 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
             egui::vec2(desired_width, desired_height),
             egui::Sense::click(),
         );
-        let validation_label = if summary_text.chars().count() >= 3 {
-            summary_text.clone()
-        } else {
-            tl!("Check course").to_owned()
-        };
+        let validation_label = summary_text.clone();
         resp.widget_info(|| {
             egui::WidgetInfo::labeled(egui::Role::Button, true, validation_label.clone())
         });
@@ -477,7 +543,7 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
         ui.painter().galley(text_pos, galley, p.text);
 
         if resp
-            .on_hover_text(tl!("Click to view validation issues"))
+            .on_hover_text(tl!("Check course: what to look at before you publish"))
             .clicked()
         {
             editor.ui.show_validation_window = !editor.ui.show_validation_window;
@@ -565,25 +631,18 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
         }
         // MP4 export progress or the finished report
         crate::export_dialog::show_export_status(editor, ui);
-        // Automation chip when running
-        if let Some(port) = editor.automation_port {
-            ui.separator();
-            ui.label(coursecraft_render::small(tl!("Automation on")).color(p.success))
-                .on_hover_text(crate::i18n::translate_with(
-                    "Port {port}",
-                    &[("port", &crate::i18n::ltr(&port.to_string()))],
-                ));
-        }
-
         // Trailing status strip: zoom controls (Fit, %, slider), slide size,
         // theme name, and slide n of m, each guarded by available_width so
         // narrow windows degrade cleanly without clipping start-side items.
         ui.with_layout(crate::i18n::trailing_layout(), |ui| {
-            show_status_right_strip(editor, ui, &p, requests);
+            show_status_right_strip(editor, ui, &p);
         });
     });
 
     // Validation issues popup window
+    if !editor.ui.show_validation_window {
+        editor.ui.check_shown = false;
+    }
     if editor.ui.show_validation_window {
         if editor.ui.audit_dirty {
             editor.refresh_audit_now();
@@ -599,153 +658,234 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
             .iter()
             .any(|finding| finding.check == "alt-text");
         let mut open = editor.ui.show_validation_window;
+        let mut close = false;
+        if !editor.ui.check_shown {
+            editor.ui.check_shown = true;
+            // Open on the category that has something to say.
+            let problems = !editor.ui.validation_issues.is_empty();
+            let findings = !editor.ui.audit_findings.is_empty();
+            editor.ui.check_tab = match editor.ui.check_tab {
+                CheckTab::Problems if !problems && findings => CheckTab::Accessibility,
+                CheckTab::Accessibility if !findings && problems => CheckTab::Problems,
+                tab => tab,
+            };
+        }
         Dialog::new(
             tl!("Check course"),
             egui::Id::unique(("coursecraft_dialog", "Check course")),
         )
         .open(&mut open)
-        .default_size([500.0, 300.0])
-        .resizable(true)
-        .show(ui.ctx(), |ui| {
-            if editor.ui.validation_issues.is_empty() {
-                ui.label(tl!("No validation issues found."));
-            } else {
-                for (idx, issue) in editor.ui.validation_issues.iter().enumerate() {
-                    let color = match issue.severity.as_str() {
-                        "error" => p.danger,
-                        "warning" => p.warning,
-                        _ => p.text_secondary,
-                    };
-                    let path_label = format_issue_path(&editor.session.course, &issue.path);
-                    let label = crate::i18n::translate_with(
-                        "{path} — {message}",
-                        &[("path", &path_label), ("message", &issue.message)],
-                    );
-                    if ui
-                        .add(egui::Button::new(RichText::new(label).color(color)).wrap())
-                        .on_hover_text(tl!("Click to select referenced slide/object"))
-                        .clicked()
-                    {
-                        let single = if issue.objects.len() == 1 {
-                            issue.objects.first().cloned()
-                        } else {
-                            None
-                        };
-                        path_to_navigate = Some((issue.path.clone(), single));
-                    }
-                    if !issue.objects.is_empty() {
-                        let slide_id = slide_id_for_issue_path(&editor.session.course, &issue.path);
-                        show_object_jump_buttons(
-                            ui,
-                            &editor.session.course,
-                            ("validation", idx),
-                            slide_id.as_deref(),
-                            &issue.objects,
-                            &mut jump_to,
-                        );
-                    }
-                    if let Some(fix) = coursecraft_course::logic_guard::suggest_logic_fix(
-                        &editor.session.course,
-                        &issue.path,
-                        &issue.message,
-                    ) {
-                        let fix_label = match &fix {
-                            LogicFix::MoveTriggerBefore { .. } => tl!("Move before the jump"),
-                            LogicFix::KeepOtherLayersVisible { .. } => {
-                                tl!("Keep other layers visible")
-                            }
-                            LogicFix::AllowBaseClicks { .. } => {
-                                tl!("Allow clicks on base slide")
-                            }
-                        };
-                        ui.horizontal(|ui| {
-                            ui.add_space(12.0);
-                            ui.push_id(idx, |ui| {
-                                if ui.small_button(fix_label).clicked() {
-                                    fix_to_apply = Some(fix);
+        .width(crate::dialog::DIALOG_LARGE)
+        .height(crate::dialog::DIALOG_LARGE_HEIGHT)
+        .show_with_footer(ui.ctx(), |dialog| {
+            let problems = counted(tl!("Problems"), editor.ui.validation_issues.len());
+            let accessibility = counted(tl!("Accessibility"), editor.ui.audit_findings.len());
+            let categories = [
+                Category::new(CheckTab::Problems, Icon::WarningCircle, &problems),
+                Category::new(CheckTab::Accessibility, Icon::Eye, &accessibility),
+                Category::new(CheckTab::ByHand, Icon::ListChecks, tl!("Check by hand")),
+            ];
+            let mut tab = editor.ui.check_tab;
+            dialog.categories(&mut tab, &categories, |dialog, tab| {
+                dialog.body(|ui| {
+                    editor.ui.check_tab = tab;
+                    match tab {
+                        CheckTab::Problems => {
+                            if editor.ui.validation_issues.is_empty() {
+                                ui.label(tl!("No validation issues found."));
+                            } else {
+                                for (idx, issue) in editor.ui.validation_issues.iter().enumerate() {
+                                    let color = match issue.severity.as_str() {
+                                        "error" => p.danger,
+                                        "warning" => p.warning,
+                                        _ => p.text_secondary,
+                                    };
+                                    let path_label =
+                                        format_issue_path(&editor.session.course, &issue.path);
+                                    let slide = slide_id_for_issue_path(
+                                        &editor.session.course,
+                                        &issue.path,
+                                    );
+                                    let message = crate::issue_text::message_for_people(
+                                        slide
+                                            .as_deref()
+                                            .and_then(|id| editor.session.course.slide(id)),
+                                        &issue.message,
+                                    );
+                                    let label = crate::i18n::translate_with(
+                                        "{path} — {message}",
+                                        &[("path", &path_label), ("message", &message)],
+                                    );
+                                    if ui
+                                        .add(
+                                            egui::Button::new(RichText::new(label).color(color))
+                                                .wrap(),
+                                        )
+                                        .on_hover_text(tl!(
+                                            "Click to select referenced slide/object"
+                                        ))
+                                        .clicked()
+                                    {
+                                        let single = if issue.objects.len() == 1 {
+                                            issue.objects.first().cloned()
+                                        } else {
+                                            None
+                                        };
+                                        path_to_navigate = Some((issue.path.clone(), single));
+                                    }
+                                    if !issue.objects.is_empty() {
+                                        let slide_id = slide_id_for_issue_path(
+                                            &editor.session.course,
+                                            &issue.path,
+                                        );
+                                        show_object_jump_buttons(
+                                            ui,
+                                            &editor.session.course,
+                                            ("validation", idx),
+                                            slide_id.as_deref(),
+                                            &issue.objects,
+                                            &mut jump_to,
+                                        );
+                                    }
+                                    if let Some(fix) =
+                                        coursecraft_course::logic_guard::suggest_logic_fix(
+                                            &editor.session.course,
+                                            &issue.path,
+                                            &issue.message,
+                                        )
+                                    {
+                                        let fix_label = match &fix {
+                                            LogicFix::MoveTriggerBefore { .. } => {
+                                                tl!("Move before the jump")
+                                            }
+                                            LogicFix::KeepOtherLayersVisible { .. } => {
+                                                tl!("Keep other layers visible")
+                                            }
+                                            LogicFix::AllowBaseClicks { .. } => {
+                                                tl!("Allow clicks on base slide")
+                                            }
+                                        };
+                                        ui.horizontal(|ui| {
+                                            ui.add_space(12.0);
+                                            ui.push_id(idx, |ui| {
+                                                if ui.small_button(fix_label).clicked() {
+                                                    fix_to_apply = Some(fix);
+                                                }
+                                            });
+                                        });
+                                    }
                                 }
-                            });
-                        });
+                            }
+                        }
+                        CheckTab::Accessibility => {
+                            if has_missing_alt && ui.button(tl!("Suggest alt text…")).clicked() {
+                                suggest_alt = true;
+                            }
+                            if editor.ui.audit_findings.is_empty() {
+                                ui.label(
+                                    coursecraft_render::small(tl!(
+                                        "No automated accessibility findings."
+                                    ))
+                                    .color(p.text_secondary),
+                                );
+                            } else {
+                                for (idx, finding) in editor.ui.audit_findings.iter().enumerate() {
+                                    let color = match finding.severity.as_str() {
+                                        "error" => p.danger,
+                                        "warning" => p.warning,
+                                        _ => p.text_secondary,
+                                    };
+                                    let slide = finding
+                                        .slide
+                                        .as_deref()
+                                        .and_then(|id| editor.session.course.slide(id));
+                                    let object =
+                                        finding.object.as_deref().map_or_else(String::new, |id| {
+                                            let name = slide.map_or_else(
+                                                || id.to_owned(),
+                                                |slide| crate::triggers::object_name(slide, id),
+                                            );
+                                            format!(" {name}")
+                                        });
+                                    let message = crate::issue_text::message_for_people(
+                                        slide,
+                                        &finding.message,
+                                    );
+                                    let label = crate::i18n::translate_with(
+                                        "{severity} [{criterion}]{object} — {message}",
+                                        &[
+                                            ("severity", &finding.severity),
+                                            ("criterion", &crate::i18n::ltr(&finding.criterion)),
+                                            ("object", &object),
+                                            ("message", &message),
+                                        ],
+                                    );
+                                    if ui
+                                        .add(
+                                            egui::Button::new(RichText::new(label).color(color))
+                                                .wrap(),
+                                        )
+                                        .on_hover_text(tl!(
+                                            "Click to select the referenced slide and object"
+                                        ))
+                                        .clicked()
+                                    {
+                                        let target_object = if finding.objects.len() == 1 {
+                                            finding.objects.first().cloned()
+                                        } else if finding.objects.is_empty() {
+                                            finding.object.clone()
+                                        } else {
+                                            None
+                                        };
+                                        audit_to_navigate =
+                                            Some((finding.slide.clone(), target_object));
+                                    }
+                                    if !finding.objects.is_empty() {
+                                        show_object_jump_buttons(
+                                            ui,
+                                            &editor.session.course,
+                                            ("audit", idx),
+                                            finding.slide.as_deref(),
+                                            &finding.objects,
+                                            &mut jump_to,
+                                        );
+                                    }
+                                    ui.label(
+                                        coursecraft_render::small(crate::i18n::translate_with(
+                                            "Fix: {fix}",
+                                            &[("fix", &finding.fix)],
+                                        ))
+                                        .color(p.text_secondary),
+                                    );
+                                }
+                            }
+                        }
+                        CheckTab::ByHand => {
+                            ui.label(
+                                coursecraft_render::small(tl!(
+                                    "Automated checks only. These still need a person:"
+                                ))
+                                .color(p.text_secondary),
+                            );
+                            for check in &editor.ui.audit_manual_checks {
+                                ui.label(
+                                    coursecraft_render::small(crate::i18n::translate_with(
+                                        "• {check}",
+                                        &[("check", tl!(check.as_str()))],
+                                    ))
+                                    .color(p.text_secondary),
+                                );
+                            }
+                        }
                     }
-                }
-            }
-
-            ui.separator();
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(tl!("Accessibility")).strong());
-                if has_missing_alt && ui.button(tl!("Suggest alt text…")).clicked() {
-                    suggest_alt = true;
-                }
+                })
             });
-            if editor.ui.audit_findings.is_empty() {
-                ui.label(
-                    coursecraft_render::small(tl!("No automated accessibility findings."))
-                        .color(p.text_secondary),
-                );
-            } else {
-                for (idx, finding) in editor.ui.audit_findings.iter().enumerate() {
-                    let color = match finding.severity.as_str() {
-                        "error" => p.danger,
-                        "warning" => p.warning,
-                        _ => p.text_secondary,
-                    };
-                    let object = finding
-                        .object
-                        .as_deref()
-                        .map_or_else(String::new, |id| format!(" {id}"));
-                    let label = format!(
-                        "{} [{}]{} — {}",
-                        finding.severity, finding.criterion, object, finding.message
-                    );
-                    if ui
-                        .add(egui::Button::new(RichText::new(label).color(color)).wrap())
-                        .on_hover_text(tl!("Click to select the referenced slide and object"))
-                        .clicked()
-                    {
-                        let target_object = if finding.objects.len() == 1 {
-                            finding.objects.first().cloned()
-                        } else if finding.objects.is_empty() {
-                            finding.object.clone()
-                        } else {
-                            None
-                        };
-                        audit_to_navigate = Some((finding.slide.clone(), target_object));
-                    }
-                    if !finding.objects.is_empty() {
-                        show_object_jump_buttons(
-                            ui,
-                            &editor.session.course,
-                            ("audit", idx),
-                            finding.slide.as_deref(),
-                            &finding.objects,
-                            &mut jump_to,
-                        );
-                    }
-                    ui.label(
-                        coursecraft_render::small(format!("Fix: {}", finding.fix))
-                            .color(p.text_secondary),
-                    );
-                }
-            }
-
-            ui.separator();
-            ui.label(
-                coursecraft_render::small(tl!("Automated checks only. These still need a person:"))
-                    .color(p.text_secondary),
-            );
-            for check in &editor.ui.audit_manual_checks {
-                ui.label(
-                    coursecraft_render::small(crate::i18n::translate_with(
-                        "• {check}",
-                        &[("check", tl!(check.as_str()))],
-                    ))
-                    .color(p.text_secondary),
-                );
-            }
-            ui.separator();
-            crate::course_report_ui::show_report_actions(editor, ui);
+            let ((), closed) = dialog.actions_with(Actions::close(), |ui| {
+                crate::course_report_ui::show_report_actions(editor, ui);
+            });
+            close = closed.is_some();
         });
-        editor.ui.show_validation_window = open;
+        editor.ui.show_validation_window = open && !close;
 
         if let Some((path, single_object)) = path_to_navigate {
             let previous = editor.selection.slide.clone();
@@ -805,10 +945,7 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
                 editor.ui.feedback_layouts_view = false;
                 editor.ui.pending_apply_feedback = None;
                 editor.ui.master_view_return_slide = None;
-                crate::dock::request_properties_tab(
-                    editor,
-                    crate::properties::PropertiesTab::Course,
-                );
+                editor.open_course_info(crate::course_settings::CourseSettingsTab::General);
             } else {
                 let previous = editor.selection.slide.clone();
                 if navigate_to_audit_finding(
@@ -843,23 +980,26 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
     // Error history popup window
     if editor.ui.show_error_history_window {
         let mut open = editor.ui.show_error_history_window;
+        let mut close = false;
         Dialog::new(
             tl!("Error history"),
             egui::Id::unique(("coursecraft_dialog", "Error history")),
         )
         .open(&mut open)
-        .default_size([500.0, 300.0])
-        .resizable(true)
-        .show(ui.ctx(), |ui| {
-            if editor.ui.error_history.is_empty() {
-                ui.label(tl!("No errors recorded."));
-            } else {
-                for (idx, err) in editor.ui.error_history.iter().enumerate() {
-                    ui.label(format!("{}. {}", idx + 1, crate::i18n::t_msg(err)));
+        .width(crate::dialog::DIALOG_MEDIUM)
+        .show_with_footer(ui.ctx(), |dialog| {
+            dialog.body(|ui| {
+                if editor.ui.error_history.is_empty() {
+                    ui.label(tl!("No errors recorded."));
+                } else {
+                    for (idx, err) in editor.ui.error_history.iter().enumerate() {
+                        ui.label(format!("{}. {}", idx + 1, crate::i18n::t_msg(err)));
+                    }
                 }
-            }
+            });
+            close = dialog.actions(Actions::close()).is_some();
         });
-        editor.ui.show_error_history_window = open;
+        editor.ui.show_error_history_window = open && !close;
     }
 
     // Import report popup window (PowerPoint and Storyline imports)
@@ -871,25 +1011,43 @@ pub fn show_status_bar(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<crat
             egui::Id::unique(("coursecraft_dialog", "Import report")),
         )
         .open(&mut open)
-        .default_size([450.0, 220.0])
-        .resizable(true)
+        .width(crate::dialog::DIALOG_MEDIUM)
         .show_with_footer(ui.ctx(), |dialog| {
             dialog.body(|ui| {
                 ui.label(report);
             });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    ui.with_layout(crate::i18n::trailing_layout(), |ui| {
-                        if ui.button(tl!("Dismiss")).clicked() {
-                            dismissed = true;
-                        }
-                    });
-                });
-            });
+            dismissed = dialog.actions(Actions::close()).is_some();
         });
         if !open || dismissed {
             editor.ui.pptx_import_report = None;
         }
+    }
+}
+
+/// The categories of the Check course dialog.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CheckTab {
+    /// Things that stop the course from working or publishing.
+    #[default]
+    Problems,
+    /// What the automatic accessibility check found.
+    Accessibility,
+    /// What only a person can check.
+    ByHand,
+}
+
+/// "Problems (3)", or only the name when there is nothing.
+fn counted(name: &str, count: usize) -> String {
+    if count == 0 {
+        name.to_owned()
+    } else {
+        crate::i18n::translate_with(
+            "{name} ({count})",
+            &[
+                ("name", name),
+                ("count", &crate::i18n::format_integer(count)),
+            ],
+        )
     }
 }
 
@@ -945,53 +1103,24 @@ fn draw_status_pill(
     min_guard_w: f32,
     p: &coursecraft_render::Palette,
 ) -> bool {
-    draw_status_pill_enabled(ui, text, a11y_label, hover_text, "", true, min_guard_w, p)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_status_pill_enabled(
-    ui: &mut Ui,
-    text: &str,
-    a11y_label: &str,
-    hover_text: &str,
-    disabled_hover_text: &str,
-    enabled: bool,
-    min_guard_w: f32,
-    p: &coursecraft_render::Palette,
-) -> bool {
     let font = egui::TextStyle::Small.resolve(ui.style());
-    let text_color = if enabled {
-        p.text_secondary
-    } else {
-        p.text_disabled
-    };
     let galley = ui
         .painter()
-        .layout_no_wrap(text.to_owned(), font, text_color);
+        .layout_no_wrap(text.to_owned(), font, p.text_secondary);
     let pill_w = (10.0 + galley.size().x + 10.0).max(24.0);
     if ui.available_width() < pill_w.max(min_guard_w) + 12.0 {
         return false;
     }
-    let pill_h = 24.0;
-    let sense = if enabled {
-        egui::Sense::click()
-    } else {
-        egui::Sense::hover()
-    };
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(pill_w, pill_h), sense);
-    resp.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::Role::Button, enabled, a11y_label.to_owned())
-    });
-    let bg = if !enabled {
-        p.input
-    } else if resp.is_pointer_button_down_on() {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(pill_w, 24.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, a11y_label.to_owned()));
+    let bg = if resp.is_pointer_button_down_on() {
         p.pressed
     } else if resp.hovered() {
         p.hover
     } else {
         p.input
     };
-    let pill_border = if enabled && resp.hovered() {
+    let pill_border = if resp.hovered() {
         p.border_strong
     } else {
         p.border
@@ -1003,23 +1132,11 @@ fn draw_status_pill_enabled(
         egui::Stroke::new(1.0, pill_border),
         egui::StrokeKind::Inside,
     );
-    if enabled {
-        crate::widgets::paint_focus_ring(ui, rect, 12, &resp);
-    }
-    let resp = crate::widgets::with_pointer(resp, enabled);
+    crate::widgets::paint_focus_ring(ui, rect, 12, &resp);
+    let resp = crate::widgets::with_pointer(resp, true);
     let text_pos = egui::pos2(rect.min.x + 10.0, rect.center().y - galley.size().y / 2.0);
-    ui.painter().galley(text_pos, galley, text_color);
-    let tip = if enabled {
-        hover_text
-    } else {
-        disabled_hover_text
-    };
-    let resp = if tip.is_empty() {
-        resp
-    } else {
-        resp.on_hover_text(tip)
-    };
-    enabled && resp.clicked()
+    ui.painter().galley(text_pos, galley, p.text_secondary);
+    resp.on_hover_text(hover_text).clicked()
 }
 
 fn slide_position_label(editor: &Editor) -> Option<String> {
@@ -1098,103 +1215,62 @@ fn show_status_zoom_controls(editor: &mut Editor, ui: &mut Ui, p: &coursecraft_r
         }
     }
 
-    if ui.available_width() >= 90.0 {
-        ui.scope(|ui| {
-            ui.spacing_mut().slider_width = 76.0;
+    if ui.available_width() < 150.0 {
+        return;
+    }
+    // Drawn right to left: in, slider, out.
+    if crate::widgets::icon_button(
+        ui,
+        coursecraft_render::Icon::MagnifyingGlassPlus,
+        tl!("Zoom in"),
+    )
+    .clicked()
+    {
+        if editor.ui.story_view {
+            editor.ui.course_map.view.zoom = crate::course_map_view::zoom_by(map_zoom, 1.25);
+        } else {
+            editor.ui.zoom = editor.zoom_in_level();
+        }
+    }
+    ui.scope(|ui| {
+        ui.spacing_mut().slider_width = 100.0;
+        // The rail has to show on the bar, on both sides of the knob.
+        ui.visuals_mut().widgets.inactive.bg_fill = p.text_tertiary;
+        let (now, max) = if editor.ui.story_view {
+            (map_zoom * 100.0, 200.0)
+        } else {
+            (editor.effective_zoom_percent() as f32, 400.0)
+        };
+        let mut pct = now.round().clamp(25.0, max);
+        // Even steps by eye: half the size is as far from 100% as double.
+        let slider = egui::Slider::new(&mut pct, 25.0..=max)
+            .logarithmic(true)
+            .show_value(false);
+        if ui.add(slider).on_hover_text(tl!("Zoom")).changed() {
             if editor.ui.story_view {
-                let mut pct = (map_zoom * 100.0).round().clamp(25.0, 200.0);
-                let resp = ui
-                    .add(egui::Slider::new(&mut pct, 25.0..=200.0).show_value(false))
-                    .on_hover_text(tl!("Zoom"));
-                if resp.changed() {
-                    editor.ui.course_map.view.zoom =
-                        crate::course_map_view::clamp_zoom(pct / 100.0);
-                }
+                editor.ui.course_map.view.zoom = crate::course_map_view::clamp_zoom(pct / 100.0);
             } else {
-                let mut pct = (editor.effective_zoom_percent() as f32).clamp(25.0, 400.0);
-                let resp = ui
-                    .add(egui::Slider::new(&mut pct, 25.0..=400.0).show_value(false))
-                    .on_hover_text(tl!("Zoom"));
-                if resp.changed() {
-                    editor.ui.zoom = crate::ZoomLevel::Custom(pct / 100.0);
-                }
+                editor.ui.zoom = crate::ZoomLevel::Custom(pct / 100.0);
             }
-        });
+        }
+    });
+    if crate::widgets::icon_button(
+        ui,
+        coursecraft_render::Icon::MagnifyingGlassMinus,
+        tl!("Zoom out"),
+    )
+    .clicked()
+    {
+        if editor.ui.story_view {
+            editor.ui.course_map.view.zoom = crate::course_map_view::zoom_by(map_zoom, 0.8);
+        } else {
+            editor.ui.zoom = editor.zoom_out_level();
+        }
     }
 }
 
-fn show_status_right_strip(
-    editor: &mut Editor,
-    ui: &mut Ui,
-    p: &coursecraft_render::Palette,
-    requests: &mut Vec<crate::EditorRequest>,
-) {
+fn show_status_right_strip(editor: &mut Editor, ui: &mut Ui, p: &coursecraft_render::Palette) {
     show_status_zoom_controls(editor, ui, p);
-
-    let master_view = editor.ui.master_view;
-    let slide_empty = editor.selection.slide.is_empty();
-    let on_bank_slide = !slide_empty
-        && editor
-            .session
-            .course
-            .bank_slide(&editor.selection.slide)
-            .is_some();
-
-    let course_label = tl!("Preview course");
-    let course_sc = crate::menu::shortcut_label(
-        ui.ctx(),
-        crate::shortcuts::shortcut_for_action(crate::shortcuts::ShortcutAction::PreviewWholeCourse),
-    );
-    let course_hover = craft_i18n::fmt(
-        tl!("Preview course ({shortcut})"),
-        &[("shortcut", &course_sc)],
-    );
-    if draw_status_pill_enabled(
-        ui,
-        course_label,
-        course_label,
-        &course_hover,
-        tl!("Not available in slide masters"),
-        !master_view,
-        88.0,
-        p,
-    ) {
-        editor.flush_pending_edits();
-        editor.open_preview_at(None);
-        requests.push(crate::EditorRequest::Preview {
-            slide: String::new(),
-        });
-    }
-
-    let slide_label = tl!("Preview slide");
-    let can_preview_slide = !master_view && !on_bank_slide && !slide_empty;
-    let slide_sc = crate::menu::shortcut_label(
-        ui.ctx(),
-        crate::shortcuts::shortcut_for_action(crate::shortcuts::ShortcutAction::PreviewThisSlide),
-    );
-    let slide_hover = craft_i18n::fmt(
-        tl!("Preview slide ({shortcut})"),
-        &[("shortcut", &slide_sc)],
-    );
-    let slide_disabled = if master_view {
-        tl!("Not available in slide masters")
-    } else if on_bank_slide {
-        tl!("Question bank slides can't be previewed directly")
-    } else {
-        tl!("Select a slide first")
-    };
-    if draw_status_pill_enabled(
-        ui,
-        slide_label,
-        slide_label,
-        &slide_hover,
-        slide_disabled,
-        can_preview_slide,
-        80.0,
-        p,
-    ) {
-        crate::toolbar::preview_slide(editor, requests);
-    }
 
     let slide_size = editor.session.course.slide_size;
     let size_text = format!("{} × {} px", slide_size.w, slide_size.h);
@@ -1216,15 +1292,11 @@ fn show_status_right_strip(
         ui,
         theme_name,
         &theme_a11y,
-        tl!("Open Theme settings"),
+        tl!("Change the theme colours"),
         56.0,
         p,
     ) {
-        crate::panels::open_at(
-            editor,
-            crate::dock::Panel::Properties,
-            Some(crate::panels::Section::CourseTheme),
-        );
+        crate::theme_dialog::open_theme_colours(editor);
     }
 
     if let Some(pos_label) = slide_position_label(editor) {

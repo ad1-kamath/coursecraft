@@ -29,9 +29,7 @@ fn hunt0210_a_course_settings_dialog_forgets_place_on_language_switch() {
         .ctx
         .memory(|m| m.area_rect(en_id))
         .expect("English Course settings dialog");
-    let title = h
-        .find_text_in("Course settings", before)
-        .expect("dialog title");
+    let title = h.find_text_in("Course Info", before).expect("dialog title");
     h.drag_by(title, vec2(-140.0, -90.0), 4, Modifiers::NONE);
     h.idle_frame();
     let moved = h.ctx.memory(|m| m.area_rect(en_id)).expect("moved dialog");
@@ -153,12 +151,37 @@ fn hunt0210_a_template_picker_buttons_are_not_localized() {
             json!({ "slide": slide, "title": "Course Tpl" }),
         )
         .expect("template saved");
+    h.editor.ui.ribbon.visible = true;
     h.editor.set_language("pseudo");
     h.idle_frame();
-    let caret = h
-        .find_icon(coursecraft_render::Icon::CaretDown)
-        .expect("toolbar caret");
-    h.click_at(caret);
+    h.idle_frame();
+    // Click the New Slide split button's caret on the ribbon (its options button).
+    let ribbon = h.editor.ui.ribbon.rect;
+    let new_slide_lbl = crate::tl!("New Slide");
+    let new_slide_arrow = h
+        .last_widgets
+        .iter()
+        .find(|w| {
+            w.role == egui::Role::Button
+                && ribbon.contains(w.bounds.center())
+                && w.label
+                    .as_deref()
+                    .is_some_and(|l| l.contains("New Slide") && l.contains("options"))
+        })
+        .map(|w| w.bounds.center())
+        .or_else(|| {
+            h.find_text_in(new_slide_lbl, ribbon)
+                .map(|p| egui::pos2(p.x, p.y + 20.0))
+        })
+        .expect("New Slide options caret on ribbon");
+    h.click_at(new_slide_arrow);
+    h.idle_frame();
+    // "Save to my library" lives inside the "My templates" submenu of New Slide.
+    let my_templates = h
+        .find_text_last("⟦My templates⟧")
+        .expect("My templates submenu in New Slide menu");
+    h.hover_at(my_templates);
+    h.idle_frame();
     h.idle_frame();
     assert!(
         h.find_text("⟦Save to my library⟧").is_some(),

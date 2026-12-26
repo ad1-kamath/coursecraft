@@ -6,7 +6,7 @@
 //! the slide or layer is made longer), sent as one batch: one undo step.
 
 use crate::Editor;
-use crate::dialog::Dialog;
+use crate::dialog::{Action, Actions, DIALOG_SMALL, Dialog, Form, check_row};
 use coursecraft_course::{ClipMap, MAX_TIMELINE_DURATION_MS, ObjectKind, Timing};
 use coursecraft_playback::MediaKind;
 use serde_json::{Value as Json, json};
@@ -516,7 +516,7 @@ pub fn show_timing_dialog(editor: &mut Editor, ctx: &egui::Context) {
     let mut new_mode = mode;
     let mut start_changed = false;
     Dialog::new(tl!("Timing"), egui::Id::unique(("coursecraft_dialog", "Timing")))
-        .width(340.0)
+        .width(DIALOG_SMALL)
         .open(&mut open)
         .show_with_footer(ctx, |frame| {
             frame.body(|ui| {
@@ -528,12 +528,21 @@ pub fn show_timing_dialog(editor: &mut Editor, ctx: &egui::Context) {
                         &[("count", &dialog.objects.len().to_string())],
                     )
                 });
-                ui.add_space(6.0);
                 let always = mode == Some(EndMode::Always);
-                let start_lbl = tl!("Start (seconds)");
-                let dur_lbl = tl!("Duration (seconds)");
-                let form = crate::dialog::Form::new(ui, &[start_lbl, dur_lbl]);
-                form.row(ui, start_lbl, |ui, _| {
+                let form = Form::new(ui, &[tl!("Start"), tl!("Duration"), tl!("Show")]);
+                // The end mode comes first: it decides which of the two times can be typed.
+                form.row_top(ui, tl!("Show"), |ui, _| {
+                    for (choice, label) in [
+                        (EndMode::UntilEnd, tl!("Until end of slide")),
+                        (EndMode::Always, tl!("Always")),
+                        (EndMode::Custom, tl!("Custom")),
+                    ] {
+                        if crate::widgets::radio(ui, new_mode == Some(choice), label).clicked() {
+                            new_mode = Some(choice);
+                        }
+                    }
+                });
+                form.row(ui, tl!("Start"), |ui, _| {
                     let start = crate::widgets::text_field_enabled(
                         ui,
                         !always,
@@ -543,8 +552,9 @@ pub fn show_timing_dialog(editor: &mut Editor, ctx: &egui::Context) {
                         tl!("Always shows the object for the whole slide"),
                     );
                     start_changed |= start.changed();
+                    ui.label(tl!("seconds"));
                 });
-                form.row(ui, dur_lbl, |ui, _| {
+                form.row(ui, tl!("Duration"), |ui, _| {
                     let can_edit_length = mode != Some(EndMode::UntilEnd) && !always;
                     let length = crate::widgets::text_field_enabled(
                         ui,
@@ -560,20 +570,10 @@ pub fn show_timing_dialog(editor: &mut Editor, ctx: &egui::Context) {
                         // A typed length means the bar has its own end.
                         new_mode = Some(EndMode::Custom);
                     }
+                    ui.label(tl!("seconds"));
                 });
-                ui.add_space(6.0);
-                ui.label(tl!("Show"));
-                for (choice, label) in [
-                    (EndMode::UntilEnd, tl!("Until end of slide")),
-                    (EndMode::Always, tl!("Always")),
-                    (EndMode::Custom, tl!("Custom")),
-                ] {
-                    if crate::widgets::radio(ui, new_mode == Some(choice), label).clicked() {
-                        new_mode = Some(choice);
-                    }
-                }
-                ui.add_space(6.0);
-                crate::widgets::checkbox(ui,
+                check_row(
+                    ui,
                     &mut dialog.extend,
                     tl!("Make the slide longer if a bar passes its end"),
                 );
@@ -584,19 +584,15 @@ pub fn show_timing_dialog(editor: &mut Editor, ctx: &egui::Context) {
                     );
                 }
             });
-            frame.footer(|ui| {
-                ui.horizontal(|ui| {
-                    if ui.button(tl!("Cancel")).clicked() {
-                        cancel = true;
-                    }
-                    let ok = ui
-                        .add_enabled(valid, egui::Button::new(tl!("Apply")))
-                        .on_disabled_hover_text(tl!("Type a number of seconds in each field"));
-                    if ok.clicked() {
-                        apply = true;
-                    }
-                });
-            });
+            match frame.actions(Actions::new().cancel(tl!("Cancel")).primary_enabled(
+                tl!("Apply"),
+                valid,
+                tl!("Type a number of seconds in each field"),
+            )) {
+                Some(Action::Primary) => apply = true,
+                Some(_) => cancel = true,
+                None => {}
+            }
         });
     dialog.mode = new_mode;
     if start_changed && dialog.mode == Some(EndMode::Always) {

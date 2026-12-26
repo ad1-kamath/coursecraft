@@ -55,24 +55,33 @@ fn embedded_catalogs_have_no_malformed_rows() {
 
 #[test]
 fn preferences_window_draws_every_string_through_tl() {
+    use crate::preferences::PrefsTab;
     let mut h = harness();
     h.editor.set_language("pseudo");
     h.editor.open_preferences();
-    h.idle_frame();
-    for text in [
-        "Preferences",
-        "Autosave every",
-        "Writing",
-        "Check spelling as you type",
-        "Appearance",
-        "Language",
-        "Default slide size for new courses",
+    for (tab, texts) in [
+        (
+            PrefsTab::General,
+            &["Preferences", "New courses", "Your name", "Slide size"][..],
+        ),
+        (PrefsTab::Appearance, &["Appearance", "Theme"]),
+        (
+            PrefsTab::Editing,
+            &["Writing", "Check spelling as you type"],
+        ),
+        (PrefsTab::Saving, &["Autosave every", "Versions to keep"]),
+        (PrefsTab::Performance, &["Performance"]),
+        (PrefsTab::Language, &["Language"]),
     ] {
-        assert!(
-            h.find_text(&format!("⟦{text}⟧")).is_some(),
-            "{text:?} is not drawn through tl!"
-        );
-        assert!(h.find_text(text).is_none(), "{text:?} is drawn without tl!");
+        h.editor.ui.prefs.tab = tab;
+        h.idle_frame();
+        for text in texts {
+            assert!(
+                h.find_text(&format!("⟦{text}⟧")).is_some(),
+                "{text:?} is not drawn through tl!"
+            );
+            assert!(h.find_text(text).is_none(), "{text:?} is drawn without tl!");
+        }
     }
 }
 
@@ -80,6 +89,7 @@ fn preferences_window_draws_every_string_through_tl() {
 fn choosing_a_language_saves_it_and_applies_without_restart() {
     let mut h = harness();
     h.editor.open_preferences();
+    h.editor.ui.prefs.tab = crate::preferences::PrefsTab::Language;
     h.idle_frame();
     h.idle_frame();
     let combo = h
@@ -113,21 +123,35 @@ fn tr_16_tracking_ui_draws_every_string_through_tl() {
     );
     h.editor.set_language("pseudo");
 
-    // 1. Course Settings + Properties › Course (Quiz & tracking shows the summary)
-    h.editor.ui.properties_tab = crate::PropertiesTab::Course;
-    h.collapse_sections_except(&[crate::panels::Section::CourseQuiz]);
-    h.editor.ui.show_course_settings_window = true;
-    h.editor.ui.course_settings.tab = crate::course_settings::CourseSettingsTab::Tracking;
+    // 1. Course Info › Quiz
+    h.editor
+        .open_course_info(crate::course_settings::CourseSettingsTab::Quiz);
     for _ in 0..3 {
         h.idle_frame();
     }
-    if let Some(pos) = h.find_text_last("⟦Tracking⟧") {
-        h.scroll_over(pos, -250.0);
+    for text in [
+        "Enable quiz grading and passing percentage",
+        "Reporting to an LMS",
+        "Open Publish…",
+    ] {
+        assert!(
+            h.find_text(&format!("⟦{text}⟧")).is_some(),
+            "{text:?} is not drawn through tl! in Course Info"
+        );
+    }
+
+    // 2. Publish dialog (LMS standard)
+    h.editor.ui.show_course_settings_window = false;
+    h.editor.open_publish_dialog();
+    for _ in 0..3 {
         h.idle_frame();
     }
 
+    let heading = h.find_text("⟦Tracking and reporting⟧").expect("heading");
+    h.scroll_over(heading, -250.0);
+
     for text in [
-        "Tracking",
+        "Tracking and reporting",
         "Report completion to the LMS when any selected option is met.",
         "Slides viewed",
         "All slides (1)",
@@ -137,41 +161,8 @@ fn tr_16_tracking_ui_draws_every_string_through_tl() {
         "Quiz result",
         "Results slide",
         "Course quiz (all graded questions)",
-        "No passing score is set in Quiz settings.",
+        "No passing score is set in Course Info, Quiz.",
         "This course has no graded questions or results slide.",
-        "Completion triggers are always active",
-    ] {
-        assert!(
-            h.find_text(&format!("⟦{text}⟧")).is_some(),
-            "{text:?} is not drawn through tl! in Course Settings / Inspector"
-        );
-        assert!(
-            h.find_text(text).is_none(),
-            "{text:?} is drawn without tl! in Course Settings / Inspector"
-        );
-    }
-    assert!(
-        h.find_text("⟦Slides viewed (3)⟧⟦, ⟧⟦Quiz result⟧⟦, ⟧⟦Triggers⟧")
-            .is_some(),
-        "tracking_summary is not drawn through tl! in Course Inspector"
-    );
-    assert!(
-        h.find_text("Slides viewed (3), Quiz result, Triggers")
-            .is_none(),
-        "tracking_summary is drawn without tl! in Course Inspector"
-    );
-
-    // 2. Publish dialog (LMS standard)
-    h.editor.ui.show_course_settings_window = false;
-    h.editor.open_publish_dialog();
-    for _ in 0..3 {
-        h.idle_frame();
-    }
-
-    for text in [
-        "Tracking",
-        "Slides viewed",
-        "Quiz result",
         "Completion triggers are always active",
     ] {
         assert!(
@@ -210,17 +201,19 @@ fn tr_16_tracking_ui_draws_every_string_through_tl() {
             "quiz": { "slide": "gone" }
         }),
     );
-    h.editor.ui.show_course_settings_window = true;
+    h.editor.open_publish_dialog();
+    h.editor.ui.publish.destination = crate::publish::PublishDestination::Lms;
+    h.editor.ui.publish.standard = crate::publish::PublishStandard::Scorm12;
     for _ in 0..3 {
         h.idle_frame();
     }
-    if let Some(pos) = h.find_text_last("⟦Tracking⟧") {
+    if let Some(pos) = h.find_text_last("⟦Slides viewed⟧") {
         h.scroll_over(pos, -250.0);
         h.idle_frame();
     }
     for text in [
         "Missing slide (gone)",
-        "Passing score is 80% in Quiz settings.",
+        "Passing score is 80% in Course Info, Quiz.",
         "Selected results slide no longer exists.",
     ] {
         assert!(
@@ -229,25 +222,6 @@ fn tr_16_tracking_ui_draws_every_string_through_tl() {
         );
         assert!(h.find_text(text).is_none(), "{text:?} is drawn without tl!");
     }
-    assert!(
-        h.find_text("⟦Slides viewed (all)⟧⟦, ⟧⟦Quiz result⟧⟦, ⟧⟦Triggers⟧")
-            .is_some(),
-        "all-slides summary is not drawn through tl!"
-    );
-
-    h.editor.run(
-        "course.set_tracking",
-        serde_json::json!({ "slides_viewed": null, "quiz": null }),
-    );
-    h.idle_frame();
-    assert!(
-        h.find_text("⟦Triggers only⟧").is_some(),
-        "Triggers only summary is not drawn through tl!"
-    );
-    assert!(
-        h.find_text("Triggers only").is_none(),
-        "Triggers only summary is drawn without tl!"
-    );
 }
 
 // ---------------------------------------------------------------------------
@@ -491,6 +465,7 @@ const PLAIN_LITERAL_ALLOWLIST: &[(&str, &str)] = &[
     ("object.distribute", "code: engine command id"),
     ("object.match_size", "code: engine command id"),
     ("\\u{25be}", "symbol: dropdown caret glyph"),
+    ("#RRGGBB", "format: universal hex colour placeholder"),
 ];
 
 fn is_allowlisted_plain_literal(lit: &str) -> bool {
@@ -554,6 +529,9 @@ fn discover_untranslated_ui_helpers(
         "zoom_value_button_width",
         "feedback_field_height",
         "render_trigger_description",
+        // Non-UI egui ID salt parameters (`name` / `salt`).
+        "palette",
+        "cue_name_field",
         "render_tile",
         "preview_tile",
         "show_scene_header",
@@ -1176,15 +1154,10 @@ fn m111_f4_scanner_status_errors_and_menu_categories() {
     ] {
         let lang = i18n::I18N.from_code(code).expect("locale exists");
         i18n::set_current(lang);
-        let errs_text = i18n::trn_count(3, "{n} error", "{n} errors");
-        let warns_text = i18n::trn_count(1, "{n} warning", "{n} warnings");
-        let summary = i18n::translate_with(
-            "{errors}, {warnings}",
-            &[("errors", &errs_text), ("warnings", &warns_text)],
-        );
+        let summary = crate::status::check_summary(3);
         assert_ne!(
             i18n::strip_rlm(&summary),
-            "3 errors, 1 warning",
+            "3 things to check",
             "{code}: status bar summary stayed English"
         );
         let msg = i18n::t_msg("slide \"s-intro\" does not exist");
@@ -1366,7 +1339,7 @@ fn is_exempt_unmarked_token(tok: &str) -> bool {
     if t.chars().count() == 1 && !t.is_ascii() {
         return true;
     }
-    if matches!(t, "x²" | "x₂") {
+    if matches!(t, "x²" | "x₂" | "x2") {
         return true;
     }
     // Version tokens (`v0.20.0`).
@@ -1670,6 +1643,24 @@ fn check_pseudo_surface(surface: &str, texts: &[String], failures: &mut Vec<Stri
         {
             continue;
         }
+        // The Player window's live preview renders the learner's own chrome labels, which
+        // do not change with the editor interface language (docs/testing/m111-plan.md).
+        if surface == "window:player-menu"
+            && matches!(
+                text.as_str(),
+                "Start over" | "Menu" | "Resources" | "Glossary" | "Transcript"
+            )
+        {
+            continue;
+        }
+        if surface == "window:player-labels"
+            && (coursecraft_course::CHROME_STRINGS
+                .iter()
+                .any(|&(_, default)| default == text.as_str())
+                || matches!(text.as_str(), "Play" | "Pause"))
+        {
+            continue;
+        }
         // Internal ids and fixture values shown verbatim in inputs/state pickers.
         if matches!(text.as_str(), "normal" | "course" | "None") {
             continue;
@@ -1832,7 +1823,6 @@ fn m111_s2_pseudo_locale_covers_surfaces() {
         crate::PropertiesTab::Object,
         crate::PropertiesTab::Animations,
         crate::PropertiesTab::Slide,
-        crate::PropertiesTab::Course,
     ] {
         h.editor.ui.properties_tab = prop_tab;
         h.idle_frame();
@@ -1986,11 +1976,8 @@ fn m111_s2_pseudo_locale_covers_surfaces() {
         check_pseudo_surface(&format!("dialog:{name}"), &texts, &mut failures);
     }
 
-    // 10. Every Course Settings tab (Labels tab edits learner player strings, not editor UI).
+    // 10. Every Course Info tab (Labels moved to Player window).
     for tab in crate::course_settings::CourseSettingsTab::ALL {
-        if tab == crate::course_settings::CourseSettingsTab::Labels {
-            continue;
-        }
         let mut dh = TestHarness::new_with_size(pseudo_fixture_course(), (1440.0, 900.0));
         dh.editor.set_language("pseudo");
         dh.editor.ui.show_course_settings_window = true;
@@ -2601,6 +2588,7 @@ fn m111_s4_picker_lists_all_offered_and_start_screen_button() {
     let mut h = TestHarness::new_with_size(Session::blank("Course").course, (1280.0, 1400.0));
     h.editor.set_language("en");
     h.editor.open_preferences();
+    h.editor.ui.prefs.tab = crate::preferences::PrefsTab::Language;
     h.idle_frame();
     h.idle_frame();
     let combo = h.find_text_last("English").expect("language picker combo");
@@ -2891,6 +2879,7 @@ fn m111_s9_improve_link_hidden_for_english_and_shown_for_other_languages() {
             "{code}: catalog should translate Improve this translation"
         );
         h.editor.open_preferences();
+        h.editor.ui.prefs.tab = crate::preferences::PrefsTab::Language;
         h.idle_frame();
         h.idle_frame();
         let pos = h

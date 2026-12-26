@@ -231,7 +231,7 @@ pub fn show_replace_crop(editor: &mut Editor, ctx: &Context) {
     let mut choice = None;
     Dialog::new(tl!("Replace picture"), egui::Id::unique("replace_picture_crop"))
         .open(&mut open)
-        .width(PREVIEW.0 + 32.0)
+        .width(crate::dialog::DIALOG_MEDIUM)
         .show_with_footer(ctx, |dialog| {
             dialog.body(|ui| {
                 ui.label(tl!(
@@ -254,18 +254,12 @@ pub fn show_replace_crop(editor: &mut Editor, ctx: &Context) {
                         scaled_crop(pending.crop, pending.natural, frame_aspect, scale);
                 }
             });
-            dialog.footer(|ui| {
-                ui.horizontal(|ui| {
-                    if crate::quiet_primary_button(ui, tl!("Crop to fit")).clicked() {
-                        choice = Some(ReplaceChoice::CropToFit);
-                    }
-                    if ui.button(tl!("Keep picture's shape")).clicked() {
-                        choice = Some(ReplaceChoice::KeepPictureShape);
-                    }
-                    if ui.button(tl!("Cancel")).clicked() {
-                        choice = Some(ReplaceChoice::Cancel);
-                    }
-                });
+            let actions = crate::dialog::Actions::cancel_and(tl!("Crop to fit"))
+                .other(tl!("Keep picture's shape"));
+            choice = dialog.actions(actions).map(|action| match action {
+                crate::dialog::Action::Primary => ReplaceChoice::CropToFit,
+                crate::dialog::Action::Other(_) => ReplaceChoice::KeepPictureShape,
+                crate::dialog::Action::Cancel => ReplaceChoice::Cancel,
             });
         });
     if !open {

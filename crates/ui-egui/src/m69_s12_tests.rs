@@ -294,7 +294,7 @@ fn validation_chip_reflects_show_validation_window() {
         .find(|w| {
             w.label
                 .as_deref()
-                .is_some_and(|l| l.contains("error") && l.contains("warning"))
+                .is_some_and(|l| l == "No problems" || l.contains("to check"))
         })
         .expect("validation chip widget")
         .bounds;
@@ -551,7 +551,7 @@ fn media_delete_toast_includes_count() {
     h.idle_frame();
     h.idle_frame();
     let del_pos = h
-        .find_texts("Delete")
+        .find_texts("Delete file")
         .into_iter()
         .last()
         .expect("Delete confirm button");
@@ -571,7 +571,7 @@ fn media_delete_toast_includes_count() {
     h.idle_frame();
     h.idle_frame();
     let del_pos = h
-        .find_texts("Delete")
+        .find_texts("Delete files")
         .into_iter()
         .last()
         .expect("Delete confirm button for 2 files");

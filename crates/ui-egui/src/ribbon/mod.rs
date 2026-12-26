@@ -2,7 +2,8 @@
 //!
 //! M37 step 1 (docs/ui/implementation.md § 6): the ribbon is drawn beside the old
 //! menu bar and toolbar, behind View › Ribbon. Every control comes from the spec;
-//! one whose feature is missing is drawn disabled with its reason in the tooltip.
+//! one whose feature is missing is not drawn, one that cannot act now is drawn disabled
+//! with its reason in the tooltip.
 
 pub mod contextual;
 pub mod effect_art;
@@ -10,6 +11,11 @@ pub mod gallery;
 pub mod help;
 pub mod path_options;
 pub mod spec;
+pub mod strip;
+pub mod style_menus;
+pub mod table_grid;
+pub mod text_icons;
+pub mod text_link;
 pub mod widgets;
 
 #[cfg(test)]
@@ -26,6 +32,8 @@ mod m88_effect_3d_tests;
 mod m88_shape_effects_tests;
 #[cfg(test)]
 mod picture_style_tests;
+#[cfg(test)]
+mod polish_tests;
 #[cfg(test)]
 mod spec_tests;
 
@@ -47,7 +55,7 @@ pub const RIBBON_H: f32 = STRIP_H + CONTROLS_H + CAPTION_H + 8.0;
 /// What the ribbon shows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RibbonState {
-    /// Drawn instead of the flat toolbar (Preferences › Interface › Ribbon).
+    /// Drawn instead of the flat toolbar (Preferences › Appearance › Ribbon).
     pub visible: bool,
     /// The open tab's id.
     pub tab: &'static str,
@@ -69,9 +77,13 @@ pub struct RibbonState {
     pub in_master: bool,
     /// Feedback Layouts was open last frame (it opens on its own tab).
     pub in_feedback_layouts: bool,
-    /// The current slide's object ids last frame: a selected id missing there
-    /// was just inserted, and opens its contextual tab.
-    pub seen_objects: Option<(String, Vec<String>)>,
+    /// The last open tab that is not contextual: it comes back when the open
+    /// contextual tab goes away.
+    pub last_main_tab: &'static str,
+    /// The Hyperlink window, while it is open.
+    pub link_dialog: Option<text_link::LinkDialog>,
+    /// Text was being edited on the canvas last frame.
+    pub was_editing: bool,
     /// The tab whose single click just opened it (or expanded the ribbon), and
     /// when: the second click of that double-click must not collapse it again.
     pub tab_opened: Option<(&'static str, f64)>,
@@ -141,7 +153,9 @@ impl Default for RibbonState {
             rect: Rect::NOTHING,
             text: Err(""),
             text_all_buttons: false,
-            seen_objects: None,
+            last_main_tab: "home",
+            was_editing: false,
+            link_dialog: None,
             tab_opened: None,
             in_master: false,
             in_feedback_layouts: false,
@@ -764,6 +778,39 @@ fn feedback_layout_apply_available(editor: &Editor) -> Result<(), &'static str> 
     }
 }
 
+/// Whether the slide on the canvas can be previewed.
+fn preview_available(editor: &Editor) -> Result<(), &'static str> {
+    let slide = &editor.selection.slide;
+    if editor.ui.master_view {
+        Err(MASTER)
+    } else if slide.is_empty() {
+        Err("Select a slide first")
+    } else if editor.session.course.bank_slide(slide).is_some() {
+        Err("Question bank slides can't be previewed directly")
+    } else {
+        Ok(())
+    }
+}
+
+/// AI › Captions and Timing: transcripts, and what is made from them.
+fn speech_available(editor: &Editor, action: UiAction) -> Result<(), &'static str> {
+    if action == UiAction::SpeechModels {
+        return if editor.transcription_available {
+            Ok(())
+        } else {
+            Err("Transcription needs the desktop app")
+        };
+    }
+    ai_question_available(editor)?;
+    match action {
+        UiAction::Transcribe => crate::transcription::ribbon_clip(editor).map(|_| ()),
+        UiAction::CaptionsFromTranscript => {
+            crate::transcription::ribbon_transcribed_clip(editor).map(|_| ())
+        }
+        _ => crate::transcription::ribbon_any_transcript(editor),
+    }
+}
+
 pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'static str> {
     let master = editor.ui.master_view;
     let state = editor.is_editing_custom_state();
@@ -782,13 +829,15 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         UiAction::FormatPainter => {
             painter_available(editor, crate::format_painter::PainterKind::Format)
         }
-        UiAction::NewSlide | UiAction::NewScene | UiAction::Preview => {
+        UiAction::NewSlide | UiAction::NewScene => {
             if master {
                 Err(MASTER)
             } else {
                 Ok(())
             }
         }
+        // The slide on the canvas; the ▾ menu has the course and the scene.
+        UiAction::Preview => preview_available(editor),
         UiAction::DuplicateSlide => {
             if master {
                 Err(MASTER)
@@ -841,6 +890,10 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         UiAction::AiSummary => ai_summary_available(editor),
         UiAction::AiQuiz => Ok(()),
         UiAction::AiQuestion => ai_question_available(editor),
+        UiAction::Transcribe
+        | UiAction::CaptionsFromTranscript
+        | UiAction::SyncToNarration
+        | UiAction::SpeechModels => speech_available(editor, action),
         UiAction::RecordWebcam => record_webcam_available(editor),
         UiAction::FindReplace
         | UiAction::AltText
@@ -947,6 +1000,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         }
         UiAction::SlideSize
         | UiAction::Themes
+        | UiAction::CourseInfo
         | UiAction::ThemeFonts
         | UiAction::SlideInspector
         | UiAction::AnimateInspector
@@ -968,7 +1022,8 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         }
         // Shape Effect and Button Effects write the base object, never a state.
         UiAction::EffectOptions if state => Err(STATE),
-        UiAction::PanelAt(..) | UiAction::EffectOptions => Ok(()),
+        UiAction::PanelAt(..) => Ok(()),
+        UiAction::EffectOptions => crate::shape_effects::available(editor),
         UiAction::Context(op) => contextual::available(editor, op),
         UiAction::Gallery(g) => gallery::available(editor, g),
         UiAction::InsertMaster => Ok(()),
@@ -985,6 +1040,8 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         UiAction::ApplyLayout => apply_layout_available(editor),
         UiAction::SlideDesigns => crate::design_gallery::available(editor),
         UiAction::Effect(op) => gallery::effect_available(editor, op),
+        UiAction::Hyperlink => text_link::available(editor),
+        UiAction::Open(menu) => style_menus::available(editor, menu),
         // The Comments panel also floats when docking is off, like a Tools panel.
         UiAction::Panel(crate::dock::Panel::Comments) => Ok(()),
         UiAction::Panel(panel) if crate::panels::family(panel).floats_undocked() => Ok(()),
@@ -1142,13 +1199,30 @@ fn run_ui(
         UiAction::AiSummary => crate::ai_write::open_summary(editor),
         UiAction::AiQuiz => crate::ai_assess::open_quiz(editor),
         UiAction::AiQuestion => crate::ai_assess::open_question(editor),
+        UiAction::Transcribe => {
+            if let Ok((object, src)) = crate::transcription::ribbon_clip(editor) {
+                let slide = editor.selection.slide.clone();
+                crate::transcription::open_transcribe_dialog(editor, &slide, &object, &src);
+            }
+        }
+        UiAction::CaptionsFromTranscript => {
+            if let Ok((object, _)) = crate::transcription::ribbon_transcribed_clip(editor) {
+                let slide = editor.selection.slide.clone();
+                editor.open_captions_editor_from_transcript(&slide, &object);
+            }
+        }
+        UiAction::SyncToNarration => {
+            let clip = editor.selection.object.clone();
+            editor.open_sync_to_narration(clip.as_deref());
+        }
+        UiAction::SpeechModels => editor.open_transcription_preferences(),
         UiAction::Spelling => crate::spell_check::open(editor),
         UiAction::FormatInspector => {
             crate::dock::request_properties_tab(editor, PropertiesTab::Object)
         }
         // Its menu opens on click.
         UiAction::Arrange | UiAction::MorePanels => {}
-        UiAction::Player => editor.open_player_features(),
+        UiAction::Player => editor.open_player_window(),
         UiAction::Preview => crate::toolbar::preview_slide(editor, requests),
         UiAction::Publish => editor.open_publish_dialog(),
         UiAction::SlideLayer => crate::toolbar::add_new_layer(editor),
@@ -1186,6 +1260,8 @@ fn run_ui(
         UiAction::InsertSymbol => crate::insert_text::open_symbol_picker(editor),
         UiAction::InsertReference => crate::insert_text::open_reference_picker(editor),
         UiAction::Table => crate::toolbar::insert_table(editor),
+        UiAction::Hyperlink => text_link::open(editor),
+        UiAction::Open(menu) => style_menus::run(editor, menu),
         UiAction::Button => crate::toolbar::insert_button(editor),
         UiAction::HotspotRect => {
             editor.ui.placement_tool = Some(crate::PlacementTool::Hotspot(
@@ -1309,11 +1385,10 @@ fn run_ui(
         UiAction::ThemeDark => set_theme(editor, ThemePref::Dark, requests),
         UiAction::ThemeSystem => set_theme(editor, ThemePref::System, requests),
         UiAction::SlideSize => editor.open_slide_size_dialog(),
-        UiAction::Themes => crate::panels::open_at(
-            editor,
-            crate::dock::Panel::Properties,
-            Some(crate::panels::Section::CourseTheme),
-        ),
+        UiAction::Themes => crate::theme_dialog::open_theme_colours(editor),
+        UiAction::CourseInfo => {
+            editor.open_course_info(crate::course_settings::CourseSettingsTab::General)
+        }
         UiAction::ThemeFonts => crate::theme_dialog::open_theme_fonts_dialog(editor),
         UiAction::SlideInspector => {
             crate::dock::request_properties_tab(editor, PropertiesTab::Slide)
@@ -1389,9 +1464,7 @@ fn run_ui(
             );
         }
         UiAction::InsertPlaceholder(kind) => {
-            // No selection change: selecting the new placeholder would switch
-            // the ribbon to its contextual tab, away from the Slide Master tab
-            // the author is inserting from.
+            // No selection change: the author goes on editing the master itself.
             let id = editor.selection.slide.clone();
             editor.run(
                 "master.add_placeholder",
@@ -2166,6 +2239,7 @@ fn render_tab_context_group(
     stopped: &mut bool,
     overflow: &mut Vec<TabOverflowEntry>,
     x: &mut f32,
+    show_caption: bool,
     tab_layout: impl Fn(&Ui, &mut f32, &str) -> (Rect, f32),
 ) {
     let TabContextGroup {
@@ -2174,6 +2248,7 @@ fn render_tab_context_group(
         caption_w,
         tabs,
     } = group;
+    let caption_w = if show_caption { caption_w } else { 0.0 };
     let mut fitting_tabs: Vec<&'static spec::ContextTab> = Vec::new();
     if !*stopped {
         let mut trial = *used + 2.0 + caption_w;
@@ -2237,13 +2312,15 @@ fn render_tab_context_group(
         egui::CornerRadius::same(1),
         color,
     );
-    ui.painter().text(
-        pos2(label_x, block.center().y),
-        align,
-        caption,
-        caption_font.clone(),
-        color,
-    );
+    if show_caption {
+        ui.painter().text(
+            pos2(label_x, block.center().y),
+            align,
+            caption,
+            caption_font.clone(),
+            color,
+        );
+    }
     for (t, (r, overhang)) in fitting_tabs.iter().zip(rects) {
         strip_tab(editor, ui, r, overhang, &t.tab, Some(caption));
     }
@@ -2255,15 +2332,10 @@ fn tab_strip(editor: &mut Editor, ui: &mut Ui, strip_h: f32, requests: &mut Vec<
     let font = FontId::proportional(13.0);
     let caption_font = FontId::proportional(10.0);
     let top = ui.max_rect().min;
-    let strip_min_x = ui.max_rect().min.x + 6.0;
-    let strip_max_x = ui.max_rect().max.x - 6.0;
+    let mut strip_min_x = ui.max_rect().min.x + 6.0;
+    let raw_strip_max_x = ui.max_rect().max.x - 6.0;
     let qa_edge = quick_access(editor, ui, strip_h, requests);
     let mut x = if rtl { qa_edge - 4.0 } else { qa_edge + 4.0 };
-    let avail_total = if rtl {
-        (x - strip_min_x).max(0.0)
-    } else {
-        (strip_max_x - x).max(0.0)
-    };
 
     let tab_layout = |ui: &Ui, x: &mut f32, label: &str| {
         let galley = ui
@@ -2312,12 +2384,44 @@ fn tab_strip(editor: &mut Editor, ui: &mut Ui, strip_h: f32, requests: &mut Vec<
         .collect();
     let ctx_groups = measure_tab_strip_groups(editor, ui, &caption_font, measure_tab_w);
 
-    let mut total_w = file_w + 2.0;
-    for &w in &main_ws {
-        total_w += w + 2.0;
-    }
+    let main_total_w: f32 = file_w + 2.0 + main_ws.iter().map(|w| w + 2.0).sum::<f32>();
+    let mut captions_w = 0.0_f32;
+    let mut ctx_tabs_w = 0.0_f32;
     for group in &ctx_groups {
-        total_w += 2.0 + group.caption_w;
+        captions_w += group.caption_w;
+        ctx_tabs_w += 4.0 + group.tabs.iter().map(|(_, w)| w + 2.0).sum::<f32>();
+    }
+    let raw_avail = if rtl {
+        (x - strip_min_x).max(0.0)
+    } else {
+        (raw_strip_max_x - x).max(0.0)
+    };
+    let fit = strip::fit(
+        (raw_avail - main_total_w).max(0.0),
+        ctx_tabs_w + captions_w,
+        captions_w,
+        strip::buttons_width(ui, true),
+        strip::buttons_width(ui, false),
+    );
+    let buttons_edge = strip::show(editor, ui, fit.labels, requests);
+    if rtl {
+        strip_min_x = strip_min_x.max(buttons_edge + 6.0);
+    }
+    let strip_max_x = if rtl {
+        raw_strip_max_x
+    } else {
+        buttons_edge - 6.0
+    };
+    let avail_total = if rtl {
+        (x - strip_min_x).max(0.0)
+    } else {
+        (strip_max_x - x).max(0.0)
+    };
+
+    let mut total_w = main_total_w;
+    for group in &ctx_groups {
+        let cap_w = if fit.captions { group.caption_w } else { 0.0 };
+        total_w += 2.0 + cap_w;
         for &(_, w) in &group.tabs {
             total_w += w + 2.0;
         }
@@ -2395,6 +2499,7 @@ fn tab_strip(editor: &mut Editor, ui: &mut Ui, strip_h: f32, requests: &mut Vec<
             &mut stopped,
             &mut overflow,
             &mut x,
+            fit.captions,
             tab_layout,
         );
     }
@@ -2403,27 +2508,27 @@ fn tab_strip(editor: &mut Editor, ui: &mut Ui, strip_h: f32, requests: &mut Vec<
         render_tab_overflow_menu(editor, ui, &overflow, more_w, strip_h, &mut x);
     }
 
-    tab_strip_search_button(editor, ui, x, strip_h, !overflow.is_empty());
+    let search_end_x = if rtl { strip_min_x } else { strip_max_x };
+    tab_strip_search_button(editor, ui, x, strip_h, !overflow.is_empty(), search_end_x);
 }
 
-/// Compact Command Search button at the trailing end of the ribbon tab strip
-/// (right in LTR, left in RTL). Shrinks to icon-only or hides when narrow.
+/// Compact Command Search button on the tab strip, left of Preview and Publish
+/// (right of Preview and Publish in RTL). Shrinks to icon-only or hides when narrow.
 fn tab_strip_search_button(
     editor: &mut Editor,
     ui: &mut Ui,
     tabs_edge_x: f32,
     strip_h: f32,
     force_icon_only: bool,
+    end_x: f32,
 ) {
     let rtl = crate::i18n::is_rtl();
     let p = coursecraft_render::palette(ui.ctx());
     let top = ui.max_rect().min;
-    let min_x = ui.max_rect().min.x + 6.0;
-    let max_x = ui.max_rect().max.x - 6.0;
     let avail = if rtl {
-        ((tabs_edge_x - 8.0) - min_x).max(0.0)
+        ((tabs_edge_x - 8.0) - end_x).max(0.0)
     } else {
-        (max_x - (tabs_edge_x + 8.0)).max(0.0)
+        (end_x - (tabs_edge_x + 8.0)).max(0.0)
     };
 
     let icon_font = FontId::new(13.0, egui::FontFamily::Name("phosphor".into()));
@@ -2440,7 +2545,12 @@ fn tab_strip_search_button(
         label_font,
         egui::Color32::PLACEHOLDER,
     );
-    let hint_text = crate::menu::shortcut_label(ui.ctx(), "Ctrl+K");
+    let raw_hint = crate::menu::shortcut_label(ui.ctx(), "Ctrl+K");
+    let hint_text = if rtl {
+        crate::i18n::ltr(&raw_hint)
+    } else {
+        raw_hint
+    };
     let hint_galley = ui
         .painter()
         .layout_no_wrap(hint_text, hint_font, p.text_tertiary);
@@ -2471,9 +2581,9 @@ fn tab_strip_search_button(
     };
 
     let btn_rect = if rtl {
-        Rect::from_min_size(pos2(min_x, top.y + 3.0), vec2(btn_w, strip_h - 6.0))
+        Rect::from_min_size(pos2(end_x, top.y + 3.0), vec2(btn_w, strip_h - 6.0))
     } else {
-        Rect::from_min_size(pos2(max_x - btn_w, top.y + 3.0), vec2(btn_w, strip_h - 6.0))
+        Rect::from_min_size(pos2(end_x - btn_w, top.y + 3.0), vec2(btn_w, strip_h - 6.0))
     };
     let resp = ui.interact(
         btn_rect,
@@ -2689,10 +2799,13 @@ fn show_tab(
         groups.iter().filter(|g| g.has_visible_items()).collect();
     let shrunk = shrunk_groups_for(ui.ctx(), &editor.ui.ribbon, &visible_groups, available);
     let mut pairs: Vec<(&'static Group, bool)> = visible_groups.into_iter().zip(shrunk).collect();
-    if crate::i18n::is_rtl() {
+    let rtl = crate::i18n::is_rtl();
+    let rtl_width_id = egui::Id::unique(("ribbon_rtl_tab_w", tab.id, crate::i18n::current()));
+    let mut rtl_measured_start = None;
+    if rtl {
         pairs.reverse();
         let gap = ui.spacing().item_spacing.x;
-        let total_w: f32 = pairs
+        let est_total_w: f32 = pairs
             .iter()
             .map(|(group, shrink)| {
                 if *shrink {
@@ -2708,11 +2821,17 @@ fn show_tab(
                 }
             })
             .sum::<f32>()
-            + gap * pairs.len().saturating_sub(1) as f32;
+            + gap * pairs.len() as f32;
+        let total_w = ui
+            .ctx()
+            .data(|d| d.get_temp::<(u64, f32)>(rtl_width_id))
+            .filter(|(epoch, _)| *epoch == coursecraft_render::font_epoch(ui.ctx()))
+            .map_or(est_total_w, |(_, w)| w);
         let lead = (available - total_w).max(0.0);
         if lead > 0.0 {
             ui.add_space(lead);
         }
+        rtl_measured_start = Some(ui.cursor().min.x);
     }
     let mut grew = false;
     for (group, shrink) in pairs {
@@ -2741,6 +2860,16 @@ fn show_tab(
                 grew = true;
             }
             remember_width(&mut editor.ui.ribbon, group.id, width);
+        }
+    }
+    if let Some(start_x) = rtl_measured_start {
+        let actual_w = (ui.cursor().min.x - start_x).max(0.0);
+        let epoch = coursecraft_render::font_epoch(ui.ctx());
+        let prev = ui.ctx().data(|d| d.get_temp::<(u64, f32)>(rtl_width_id));
+        if prev.is_none_or(|(e, w)| e != epoch || (w - actual_w).abs() > 0.5) {
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(rtl_width_id, (epoch, actual_w)));
+            grew = true;
         }
     }
     if grew {
@@ -2775,13 +2904,14 @@ fn shrunk_group_width(ctx: &egui::Context, group: &'static Group) -> f32 {
         };
         (max_w + 10.0)
             .max(if lines.len() >= 2 {
-                line2_w + 22.0
+                line2_w + 28.0
             } else {
                 0.0
             })
             .max(44.0)
     });
-    (btn_w + 10.0).max(SHRUNK_W)
+    // Match `ui.vertical` + `separator` (8 px) + 2 * `item_spacing.x` (2 px each).
+    (btn_w + 12.0).max(SHRUNK_W)
 }
 
 /// Measure a conservative width estimate for an unmeasured group in the current language.
@@ -2808,7 +2938,7 @@ fn estimate_group_width(ctx: &egui::Context, group: &'static Group) -> f32 {
                 Run::Large => {
                     for item in run {
                         if let Kind::Gallery { tiles } = item.kind {
-                            total_w += (tiles as f32) * 62.0 + 24.0;
+                            total_w += (tiles as f32) * 76.0 + 24.0;
                         } else {
                             let lines = widgets::wrap_label(tl!(item.label));
                             let w = lines
@@ -2868,7 +2998,7 @@ fn estimate_group_width(ctx: &egui::Context, group: &'static Group) -> f32 {
                 }
             }
         }
-        total_w.max(cap_w) + 10.0
+        total_w.max(cap_w) + 12.0
     })
 }
 
@@ -2889,7 +3019,8 @@ fn shrunk_groups_for(
             .map_or_else(|| estimate_group_width(ctx, g), |(_, w)| *w)
     };
     let mut shrunk = vec![false; groups.len()];
-    let mut total: f32 = groups.iter().map(width).sum();
+    let gap = 2.0_f32;
+    let mut total: f32 = groups.iter().map(width).sum::<f32>() + gap * groups.len() as f32;
     for (i, group) in groups.iter().enumerate().rev() {
         if total <= available {
             break;
@@ -2954,7 +3085,7 @@ fn shrunk_group(
         .find(|i| !i.is_hidden())
         .map_or(Icon::DotsThree, |i| i.icon);
     let caption = tl!(group.label);
-    let min_w = (shrunk_group_width(ui.ctx(), group) - 10.0).max(SHRUNK_W - 8.0);
+    let min_w = (shrunk_group_width(ui.ctx(), group) - 12.0).max(SHRUNK_W - 12.0);
     let inner = ui.vertical(|ui| {
         ui.set_width(min_w);
         let (main, arrow) =
@@ -2962,7 +3093,7 @@ fn shrunk_group(
         let main = main.on_hover_text(caption);
         if let Some(arrow) = arrow {
             let arrow = arrow.on_hover_text(caption);
-            widgets::split_popup(&main, &arrow, true).show(|ui| {
+            group_popup(&main, &arrow, |ui| {
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
                     show_group(editor, ui, group, blocked, metrics, requests);
@@ -2970,7 +3101,51 @@ fn shrunk_group(
             });
         }
     });
+    // The colour comes back after the eyedropper closed the group.
+    for item in group.items {
+        if let Menu::Ui(UiMenu::Own(own)) = item.menu {
+            style_menus::take_eyedropper(editor, ui.ctx(), own);
+        }
+    }
     separator(ui, inner.response.rect);
+}
+
+/// The popup of a shrunk group. egui keeps one menu open at a time, so the group remembers its
+/// own state: a menu opened from a control inside it doesn't close the group, and a click in
+/// that menu (or Escape there) closes only the menu.
+fn group_popup(main: &Response, arrow: &Response, content: impl FnOnce(&mut Ui)) {
+    let ctx = main.ctx.clone();
+    let id = main.id.with("group-popup");
+    let was_open = ctx.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+    let menu_was_open = egui::Popup::is_any_open(&ctx);
+    let alt_down = (main.has_focus() || arrow.has_focus())
+        && ctx.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowDown));
+    let toggled = main.clicked() || arrow.clicked() || alt_down;
+    let mut open = was_open != toggled;
+    if toggled {
+        egui::Popup::close_all(&ctx);
+    }
+    let shown = egui::Popup::menu(main)
+        .id(id.with("area"))
+        .anchor(main.rect.union(arrow.rect))
+        .open_bool(&mut open)
+        .close_behavior(egui::PopupCloseBehavior::IgnoreClicks)
+        .show(content);
+    if let Some(shown) = shown
+        && !toggled
+    {
+        // Escape closes the menu inside first.
+        open |= menu_was_open;
+        let in_a_menu = ctx
+            .pointer_interact_pos()
+            .and_then(|at| ctx.layer_id_at(at))
+            .is_some_and(|layer| layer.order == egui::Order::Foreground);
+        if (shown.response.clicked_elsewhere() && !in_a_menu) || crate::eyedropper::is_active(&ctx)
+        {
+            open = false;
+        }
+    }
+    ctx.data_mut(|d| d.insert_temp(id, open));
 }
 
 fn separator(ui: &mut Ui, r: Rect) {
@@ -3095,6 +3270,33 @@ fn show_group(
                             }
                         }
                     }
+                    Run::Rows if spec::row_lengths(group.id).is_some() => {
+                        let lengths = spec::row_lengths(group.id).unwrap_or(&[]);
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing = vec2(1.0, 0.0);
+                            ui.spacing_mut().interact_size.y = metrics.small_h;
+                            let mut left = run;
+                            for len in lengths.iter().chain(std::iter::once(&usize::MAX)) {
+                                let (row, tail) = left.split_at((*len).min(left.len()));
+                                left = tail;
+                                if row.is_empty() {
+                                    continue;
+                                }
+                                ui.horizontal(|ui| {
+                                    ui.set_height(metrics.small_h);
+                                    if rtl {
+                                        for item in row.iter().rev() {
+                                            control(editor, ui, item, blocked, metrics, requests);
+                                        }
+                                    } else {
+                                        for item in row {
+                                            control(editor, ui, item, blocked, metrics, requests);
+                                        }
+                                    }
+                                });
+                            }
+                        });
+                    }
                     Run::Rows => {
                         let rows = if run.len() <= 2 {
                             1
@@ -3106,6 +3308,7 @@ fn show_group(
                         let per_row = run.len().div_ceil(rows);
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing = vec2(1.0, 0.0);
+                            // Three rows fill the control area exactly.
                             ui.spacing_mut().interact_size.y = metrics.small_h;
                             for row in run.chunks(per_row.max(1)) {
                                 ui.horizontal(|ui| {
@@ -3126,8 +3329,13 @@ fn show_group(
                 }
             }
         });
+        // Every caption sits on the same line, whatever the controls above it took.
         let width = controls.response.rect.width().max(caption_w);
-        let (rect, _) = ui.allocate_exact_size(vec2(width, metrics.caption_h), Sense::hover());
+        let rect = Rect::from_min_size(
+            controls.response.rect.min + vec2(0.0, metrics.controls_h),
+            vec2(width, metrics.caption_h),
+        );
+        ui.allocate_rect(rect, Sense::hover());
         let text_rect = if launcher.is_some() {
             if rtl {
                 Rect::from_min_max(pos2(rect.min.x + 16.0, rect.min.y), rect.max)
@@ -3168,7 +3376,8 @@ fn show_group(
     // Separator between groups.
     let r = inner.response.rect;
     separator(ui, r);
-    r.width() + 8.0 + ui.spacing().item_spacing.x
+    // `ui.vertical` + `separator`'s `add_space(8.0)` each add `item_spacing.x` (2 px).
+    r.width() + 8.0 + 2.0 * ui.spacing().item_spacing.x
 }
 
 /// The second line of a ↘ launcher's tooltip: where it opens.
@@ -3256,6 +3465,8 @@ fn is_menu_only(item: &Item) -> bool {
             UiAction::Arrange
                 | UiAction::ApplyLayout
                 | UiAction::MorePanels
+                | UiAction::Open(_)
+                | UiAction::Table
                 | UiAction::Shape
                 | UiAction::Caption
                 | UiAction::Question
@@ -3286,7 +3497,7 @@ fn is_menu_only(item: &Item) -> bool {
         )
     ) || matches!(
         item.menu,
-        Menu::Ui(UiMenu::ShapeEffects | UiMenu::ButtonBorder | UiMenu::SelectionGroup)
+        Menu::Ui(UiMenu::ShapeEffects | UiMenu::SelectionGroup)
     )
 }
 
@@ -3369,6 +3580,7 @@ fn control(
                     let look = widgets::SmallLook {
                         paint: Some(&paint),
                         bar: None,
+                        ..Default::default()
                     };
                     widgets::small_with_height(ui, icon, label, state, look, metrics.small_h)
                 }
@@ -3377,6 +3589,7 @@ fn control(
                     let look = widgets::SmallLook {
                         paint: None,
                         bar: Some(contextual::shading_bar(editor)),
+                        ..Default::default()
                     };
                     widgets::small_with_height(ui, icon, label, state, look, metrics.small_h)
                 }
@@ -3390,10 +3603,22 @@ fn control(
                 ),
             }
         }
-        Kind::Toggle => (
-            widgets::toggle_height(ui, icon, label, enabled, selected, metrics.small_h),
-            None,
-        ),
+        Kind::Toggle => {
+            let paint = text_icons::of(item.action);
+            let paint = paint.as_ref().map(|p| p as widgets::IconPainter<'_>);
+            (
+                widgets::toggle_with_height(
+                    ui,
+                    icon,
+                    label,
+                    enabled,
+                    selected,
+                    paint,
+                    metrics.small_h,
+                ),
+                None,
+            )
+        }
         Kind::ToggleSplit => {
             let bar = match item.action {
                 Action::Text(spec::TextOp::Color) => Some(font_color_bar(editor)),
@@ -3401,13 +3626,19 @@ fn control(
                 Action::Text(spec::TextOp::Fill) => Some(fill_bar(editor)),
                 _ => None,
             };
+            let paint = text_icons::of(item.action);
+            let look = widgets::SmallLook {
+                paint: paint.as_ref().map(|p| p as widgets::IconPainter<'_>),
+                bar,
+                ..Default::default()
+            };
             let (main, arrow) = widgets::toggle_split_bar_height(
                 ui,
                 icon,
                 label,
                 enabled,
                 selected,
-                bar,
+                look,
                 metrics.small_h,
             );
             (main, Some(arrow))
@@ -3475,6 +3706,17 @@ fn control(
         help::effective_help(item),
         &state,
     );
+    let tip = match (item.action, editor.automation_port) {
+        // Where agents connect, while it runs.
+        (Action::Ui(UiAction::Automation), Some(port)) => format!(
+            "{tip}\n{}",
+            crate::i18n::translate_with(
+                "Running on port {port}",
+                &[("port", &crate::i18n::ltr(&port.to_string()))],
+            )
+        ),
+        _ => tip,
+    };
     let tip = if let Some(value) = combo_elided {
         format!("{value}\n{tip}")
     } else {
@@ -3510,13 +3752,19 @@ fn control(
         crate::properties::remember_color(ui.ctx(), &hex);
         apply_text_change(editor, &crate::text_format::Change::Color(hex));
     }
+    if let Menu::Ui(UiMenu::Own(own)) = item.menu {
+        style_menus::take_eyedropper(editor, ui.ctx(), own);
+    }
     if let (Some(arrow), Action::Text(op)) = (&arrow, item.action) {
         widgets::split_popup(&main, arrow, op.main_opens() && enabled)
             .show(|ui| text_menu(editor, ui, op));
     } else if let Some(arrow) = &arrow {
-        widgets::split_popup(&main, arrow, menu_only && enabled).show(|ui| {
+        let shown = widgets::split_popup(&main, arrow, menu_only && enabled).show(|ui| {
             menu(editor, ui, item, blocked, requests);
         });
+        if shown.is_none() && item.menu_is(spec::RibbonMenu::TableGrid) {
+            table_grid::closed(ui.ctx());
+        }
     } else if let Action::Text(op) = item.action
         && op.has_menu()
     {
@@ -4152,7 +4400,14 @@ fn numbering_menu(
     st: &crate::text_format::TextState,
     picked: &mut Option<crate::text_format::Change>,
 ) {
+    use coursecraft_course::NumberScheme as N;
     for scheme in NUMBER_SCHEMES {
+        match scheme {
+            N::ArabicPeriod => widgets::menu_heading(ui, tl!("Numbers")),
+            N::AlphaLcPeriod => widgets::menu_heading(ui, tl!("Letters")),
+            N::RomanLcPeriod => widgets::menu_heading(ui, tl!("Roman numerals")),
+            _ => {}
+        }
         let on = st.number_scheme == Some(scheme);
         if ui
             .add(egui::Button::selectable(on, scheme_sample(scheme)))
@@ -4404,6 +4659,13 @@ fn menu(
             for entry in entries.iter().filter(|e| !e.is_hidden()) {
                 let state = availability(editor, entry.action, blocked);
                 let label = tl!(entry.label);
+                if entry.kind.is_split() {
+                    // An entry with a menu of its own, such as the callout shapes.
+                    ui.add_enabled_ui(state.is_ok(), |ui| {
+                        ui.menu_button(label, |ui| menu(editor, ui, entry, blocked, requests));
+                    });
+                    continue;
+                }
                 let mut button = egui::Button::new(label);
                 if is_default_entry(entry.id) {
                     // The entry the main button (and Ctrl+V) uses.
@@ -4437,39 +4699,7 @@ fn menu(
             ui,
             Some(coursecraft_course::ShapeCategory::Callouts),
         ),
-        Menu::Ui(UiMenu::Questions) => {
-            if ui.button(tl!("Browse questions…")).clicked() {
-                crate::insert_slide_dialog::open(
-                    editor,
-                    crate::insert_slide_dialog::InsertSlideFilter::Graded,
-                );
-                ui.close();
-            }
-            if ui.button(tl!("Browse survey questions…")).clicked() {
-                crate::insert_slide_dialog::open(
-                    editor,
-                    crate::insert_slide_dialog::InsertSlideFilter::Survey,
-                );
-                ui.close();
-            }
-            if ui.button(tl!("Insert slide…")).clicked() {
-                crate::insert_slide_dialog::open(
-                    editor,
-                    crate::insert_slide_dialog::InsertSlideFilter::All,
-                );
-                ui.close();
-            }
-            ui.separator();
-            for kind in crate::question::ALL_QUESTION_KINDS {
-                if ui
-                    .button(tl!(crate::question::question_kind_name(kind)))
-                    .clicked()
-                {
-                    crate::toolbar::insert_question(editor, kind);
-                    ui.close();
-                }
-            }
-        }
+        Menu::Ui(UiMenu::Questions) => crate::new_slide_menu::question_menu(editor, ui),
         Menu::Ui(UiMenu::QuestionFeedback) => contextual::question_feedback_menu(editor, ui),
         Menu::Ui(UiMenu::QuestionResults) => contextual::question_results_menu(editor, ui),
         Menu::Ui(UiMenu::QuestionScore) => contextual::question_score_menu(editor, ui),
@@ -4501,7 +4731,7 @@ fn menu(
         Menu::Ui(UiMenu::ExportCaptions) => contextual::export_captions_menu(editor, ui),
         Menu::Ui(UiMenu::PictureEffects) => crate::picture_style::effects_menu(editor, ui),
         Menu::Ui(UiMenu::ShapeEffects) => crate::shape_effects::effects_menu(editor, ui),
-        Menu::Ui(UiMenu::ButtonBorder) => crate::button_border::border_menu(editor, ui),
+        Menu::Ui(UiMenu::Own(own)) => style_menus::show(editor, ui, own),
         Menu::Ui(UiMenu::SelectionGroup) => crate::selection_group::menu(editor, ui),
         Menu::Ui(UiMenu::ThemeFonts) => crate::theme_dialog::theme_fonts_menu(editor, ui),
         Menu::Ui(UiMenu::Panels) => more_panels_menu(editor, ui),

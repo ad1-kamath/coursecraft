@@ -1,14 +1,16 @@
 //! Inline value editing in the Triggers panel list (M95 T3).
 //!
-//! Renders each trigger row's description as a single `LayoutJob` so existing
-//! `find_text` queries match verbatim, while making each value token clickable
-//! to open an anchored inline picker that dispatches `trigger.update` in one
-//! undo step.
+//! Lays out each trigger row's sentence as an action line, a "When ..." line and, with a
+//! condition, an "If ..." line, and makes each value token clickable to open an
+//! anchored inline picker that dispatches `trigger.update` in one undo step.
 
+#[cfg(test)]
+use crate::triggers::render_trigger;
 use crate::triggers::{
-    TriggersState, all_interactive_groups, all_objects, available_states_for_state_change_event,
-    available_states_for_target, is_marker_object, is_media_object, layer_name, media_object_label,
-    media_object_name, object_label, object_name, render_trigger, resolve_var_kind,
+    RenderedArg, RenderedText, TriggersState, all_interactive_groups, all_objects,
+    available_states_for_state_change_event, available_states_for_target, describe_condition,
+    fmt_rendered, is_marker_object, is_media_object, layer_name, media_object_label,
+    media_object_name, object_label, object_name, render_action, render_event, resolve_var_kind,
     scene_title_or_id, slide_label, slide_timer_remaining_vars, slide_title_or_id, trigger_params,
 };
 use coursecraft_course::{
@@ -100,6 +102,7 @@ pub(crate) fn is_valid_object_or_group(slide: &Slide, id: &str) -> bool {
 /// Spans are recorded directly from `{placeholder}` positions while formatting
 /// the localized trigger template, so translations can freely reorder words and
 /// clauses without breaking inline editing.
+#[cfg(test)]
 #[must_use]
 pub fn extract_inline_spans(
     trigger: &Trigger,
@@ -129,23 +132,6 @@ pub fn extract_inline_spans(
             })
         })
         .collect()
-}
-
-/// Measure the wrapped height of a trigger row's description at `text_max_w`.
-pub(crate) fn measure_trigger_description_height(ui: &Ui, desc: &str, text_max_w: f32) -> f32 {
-    let font_id = egui::TextStyle::Body.resolve(ui.style());
-    let line_height = coursecraft_render::ui_line_height(ui.ctx(), font_id.size);
-    let mut job = LayoutJob::single_section(
-        desc.to_owned(),
-        TextFormat {
-            font_id,
-            color: egui::Color32::PLACEHOLDER,
-            line_height,
-            ..Default::default()
-        },
-    );
-    job.wrap = TextWrapping::wrap_at_width(text_max_w.max(40.0));
-    ui.painter().layout_job(job).size().y
 }
 
 fn span_line_rects(
@@ -207,91 +193,132 @@ fn span_line_rects(
     rects
 }
 
-fn galley_row_rects(galley: &egui::Galley, origin: Pos2) -> Vec<Rect> {
-    let mut rows = Vec::new();
-    for placed in &galley.rows {
-        let mut r = placed.rect().translate(origin.to_vec2());
-        for g in &placed.row.glyphs {
-            let x0 = origin.x + placed.pos.x + g.pos.x;
-            let x1 = x0 + g.advance_width.max(0.0);
-            if x1 > x0 {
-                r.min.x = r.min.x.min(x0);
-                r.max.x = r.max.x.max(x1);
-            }
-        }
-        if r.is_positive() {
-            rows.push(r);
-        }
-    }
-    rows
+/// How far the event and condition lines stand in from the action.
+const SUB_LINE_INDENT: f32 = coursecraft_render::SPACE_LG;
+/// Room between the action, event and condition lines.
+const LINE_GAP: f32 = 1.0;
+
+/// One of a trigger's lines: its laid out text and the clickable spans in it.
+struct DescriptionLine {
+    galley: std::sync::Arc<egui::Galley>,
+    offset: egui::Vec2,
+    /// Index into [`TriggerDescription::spans`] and the characters of `galley` it covers.
+    tokens: Vec<(usize, Range<usize>)>,
 }
 
-/// Render a trigger row's description as one single `LayoutJob` (`Galley`),
-/// wrapping cleanly across lines, painting clickable value spans with
-/// `accent` / `danger` + underline, and keeping every wrapped fragment of a
-/// clickable span interactive.
+/// A trigger's sentence laid out for a row: the action on top, "When ..." below it, then
+/// "If ..." when it has a condition. Every line wraps; nothing is cut.
+pub(crate) struct TriggerDescription {
+    lines: Vec<DescriptionLine>,
+    spans: Vec<InlineSpan>,
+    height: f32,
+    width: f32,
+}
+
+impl TriggerDescription {
+    pub(crate) fn height(&self) -> f32 {
+        self.height
+    }
+
+    /// The height of the first line of text, for what stands beside it.
+    pub(crate) fn first_line_height(&self) -> f32 {
+        self.lines
+            .first()
+            .and_then(|line| line.galley.rows.first())
+            .map_or(0.0, |row| row.size.y)
+    }
+}
+
+/// Lay out `trig`'s sentence in lines at most `width` wide.
 ///
-/// Returns the visual bounding rectangles of the laid-out glyph rows in screen
-/// coordinates so trailing action buttons can avoid covering any text.
-#[allow(clippy::too_many_arguments, clippy::cognitive_complexity)]
-pub(crate) fn render_trigger_description(
-    ui: &mut Ui,
-    triggers_state: &mut TriggersState,
-    owner_key: &str,
-    revision: u64,
-    idx: usize,
+/// Uses the localized template renderers (`render_action`, `render_event`,
+/// `describe_condition`) directly so translations can reorder words freely
+/// while keeping every clickable token range exact.
+pub(crate) fn layout_trigger_description(
+    ui: &Ui,
     trig: &Trigger,
     slide: &Slide,
     course: &Course,
-    desc: &str,
-    text_max_w: f32,
-    form_open: bool,
-    drag_moved_now: bool,
+    _desc: &str,
+    width: f32,
     p: &coursecraft_render::Palette,
-    open_editor_for_row: &mut bool,
-) -> Vec<Rect> {
-    let spans = extract_inline_spans(trig, slide, course, desc);
-    let font_id = egui::TextStyle::Body.resolve(ui.style());
-    let line_height = coursecraft_render::ui_line_height(ui.ctx(), font_id.size);
-    let base_color = if trig.disabled {
+) -> TriggerDescription {
+    let strong = if trig.disabled {
         p.text_tertiary
     } else {
         ui.visuals().strong_text_color()
     };
-
-    let rtl = crate::i18n::is_rtl();
-    let mut job = LayoutJob {
-        wrap: TextWrapping::wrap_at_width(text_max_w.max(40.0)),
-        halign: if rtl {
-            egui::Align::Max
-        } else {
-            egui::Align::Min
-        },
-        ..Default::default()
+    let secondary = if trig.disabled {
+        p.text_tertiary
+    } else {
+        p.text_secondary
     };
-    let mut byte_cursor = 0usize;
-    for span in &spans {
-        if span.byte_range.start > byte_cursor
-            && let Some(plain) = desc.get(byte_cursor..span.byte_range.start)
-        {
-            job.append(
-                plain,
-                0.0,
-                TextFormat {
-                    font_id: font_id.clone(),
-                    color: base_color,
-                    line_height,
-                    ..Default::default()
-                },
-            );
-        }
-        if let Some(tok) = desc.get(span.byte_range.clone()) {
-            let color = if span.missing {
+
+    let action_rendered = render_action(&trig.action, slide, Some(course));
+    let event_inner = render_event(&trig.when, slide, Some(course));
+    let event_rendered = fmt_rendered(
+        "When {event}",
+        &[("event", RenderedArg::Nested(&event_inner))],
+    );
+    let mut sources: Vec<(RenderedText, egui::Color32, f32)> = vec![
+        (action_rendered, strong, 0.0),
+        (event_rendered, secondary, SUB_LINE_INDENT),
+    ];
+    if let Some(cond) = &trig.condition {
+        let cond_text = describe_condition(cond, slide);
+        let cond_rendered = fmt_rendered(
+            "If {condition}",
+            &[("condition", RenderedArg::Text(&cond_text))],
+        );
+        sources.push((cond_rendered, secondary, SUB_LINE_INDENT));
+    }
+
+    let font_id = egui::TextStyle::Body.resolve(ui.style());
+    let line_height = coursecraft_render::ui_line_height(ui.ctx(), font_id.size);
+    let rtl = crate::i18n::is_rtl();
+    let mut spans = Vec::new();
+    let mut lines = Vec::with_capacity(sources.len());
+    let mut y = 0.0;
+
+    for (rendered, base_color, indent) in sources {
+        let plain = TextFormat {
+            font_id: font_id.clone(),
+            color: base_color,
+            line_height,
+            ..Default::default()
+        };
+        let mut job = LayoutJob {
+            wrap: TextWrapping::wrap_at_width((width - indent).max(24.0)),
+            halign: if rtl {
+                egui::Align::Max
+            } else {
+                egui::Align::Min
+            },
+            ..Default::default()
+        };
+        let text = &rendered.text;
+        let mut tokens = Vec::new();
+        let mut byte_cursor = 0usize;
+        let mut char_cursor = 0usize;
+
+        for sp in &rendered.spans {
+            if sp.byte_range.start < byte_cursor || sp.byte_range.end > text.len() {
+                continue;
+            }
+            let (Some(between), Some(tok)) = (
+                text.get(byte_cursor..sp.byte_range.start),
+                text.get(sp.byte_range.clone()),
+            ) else {
+                continue;
+            };
+            job.append(between, 0.0, plain.clone());
+            char_cursor += between.chars().count();
+            let color = if sp.missing {
                 p.danger
             } else if trig.disabled {
                 p.text_secondary
             } else {
-                p.accent
+                p.accent_text
             };
             // Paint the underline directly from the baseline after layout so
             // extra inter-line spacing never pushes it down (epaint's built-in
@@ -306,183 +333,251 @@ pub(crate) fn render_trigger_description(
                     ..Default::default()
                 },
             );
-        }
-        byte_cursor = span.byte_range.end;
-    }
-    if byte_cursor < desc.len()
-        && let Some(tail) = desc.get(byte_cursor..)
-    {
-        job.append(
-            tail,
-            0.0,
-            TextFormat {
-                font_id: font_id.clone(),
-                color: base_color,
-                line_height,
-                ..Default::default()
-            },
-        );
-    }
-
-    let galley = ui.fonts_mut(|f| f.layout_job(job));
-    let desired_size = egui::vec2(galley.size().x.min(text_max_w), galley.size().y);
-    let (galley_rect, _) = ui.allocate_exact_size(desired_size, Sense::hover());
-    // When `halign == Align::Max`, egui lays out rows left of `origin.x`
-    // (`galley.rect.min.x < 0`, `galley.rect.max.x == 0`), so anchor at `max.x`.
-    let galley_origin = if rtl {
-        Pos2::new(galley_rect.max.x, galley_rect.min.y)
-    } else {
-        galley_rect.min
-    };
-    ui.painter()
-        .galley(galley_origin, galley.clone(), base_color);
-
-    let no_mod_keys = ui.input(|i| !i.modifiers.shift && !i.modifiers.command);
-    let clip_right = if rtl {
-        galley_rect.max.x
-    } else {
-        galley_rect.min.x + text_max_w
-    };
-    let base_row_h = ui.fonts_mut(|f| f.row_height(&font_id));
-
-    for span in &spans {
-        let color = if span.missing {
-            p.danger
-        } else if trig.disabled {
-            p.text_secondary
-        } else {
-            p.accent
-        };
-        let underline_color = if span.missing {
-            p.danger
-        } else {
-            color.gamma_multiply(0.55)
-        };
-        let rects = span_line_rects(
-            &galley,
-            galley_origin,
-            ui.clip_rect(),
-            clip_right,
-            span.char_range.start,
-            span.char_range.end,
-        );
-        // Paint each wrapped fragment's underline at Inter's baseline descent, matching English.
-        let underline_stroke = Stroke::new(1.0, underline_color);
-        let ppp = ui.ctx().pixels_per_point();
-        for rect in &rects {
-            if let Some(placed) = galley.rows.iter().find(|r| {
-                let rr = r.rect().translate(galley_origin.to_vec2());
-                rect.center().y >= rr.min.y - 0.5 && rect.center().y <= rr.max.y + 0.5
-            }) && let Some(ref_glyph) = placed.row.glyphs.first()
-            {
-                let row_y = galley_origin.y + placed.pos.y;
-                // Anchor the baseline to Inter's ascent (ignoring FallbackAlign::Center
-                // offsets on CJK fallback glyphs), then push below any rendered glyph
-                // in this fragment so underlines never cross text.
-                let baseline_y = row_y
-                    + ref_glyph.font_ascent
-                    + 0.5 * (ref_glyph.line_height - ref_glyph.font_height);
-                let mut y = baseline_y + (base_row_h - ref_glyph.font_ascent).max(2.0);
-                for g in &placed.row.glyphs {
-                    let gx0 = galley_origin.x + placed.pos.x + g.pos.x;
-                    let gx1 = gx0 + g.advance_width;
-                    if gx1 < rect.min.x - 0.5 || gx0 > rect.max.x + 0.5 {
-                        continue;
-                    }
-                    if g.font_face_align == egui::epaint::text::FallbackAlign::Center
-                        && g.uv_rect.size.y > 0.0
-                        && g.uv_rect.offset.y.is_finite()
-                        && g.uv_rect.size.y.is_finite()
-                    {
-                        let g_bottom = row_y + g.pos.y + g.uv_rect.offset.y + g.uv_rect.size.y;
-                        y = y.max(g_bottom + 0.5);
-                    }
-                }
-                // Match epaint's `Stroke::round_center_to_pixel` (half-pixel center at 1px).
-                y = ((y * ppp).floor() + 0.5) / ppp;
-                ui.painter().line_segment(
-                    [Pos2::new(rect.min.x, y), Pos2::new(rect.max.x, y)],
-                    underline_stroke,
-                );
-            }
-        }
-        let Some(&first_rect) = rects.first() else {
-            continue;
-        };
-        triggers_state
-            .inline_token_rects
-            .insert((idx, span.slot_index), first_rect);
-        triggers_state
-            .inline_token_kinds
-            .insert((idx, span.slot_index), span.kind);
-
-        if !no_mod_keys {
-            continue;
-        }
-
-        let mut hovered_any = false;
-        let mut clicked_rect = None;
-        let mut double_clicked = false;
-        for (line_i, token_rect) in rects.iter().enumerate() {
-            let token_id = ui
-                .scope_id()
-                .with(("inline_tok", idx, span.slot_index, line_i));
-            let token_resp = ui
-                .interact(*token_rect, token_id, Sense::click())
-                .on_hover_cursor(CursorIcon::PointingHand);
-            if token_resp.hovered() {
-                hovered_any = true;
-            }
-            if span.missing {
-                token_resp
-                    .clone()
-                    .on_hover_text(crate::tl!("Missing target — click to choose a valid one"));
-            }
-            if token_resp.double_clicked() {
-                double_clicked = true;
-            } else if token_resp.clicked() && !form_open && !drag_moved_now {
-                clicked_rect = Some(*token_rect);
-            }
-        }
-        if hovered_any {
-            let stroke_color = if span.missing { p.danger } else { p.accent };
-            for token_rect in &rects {
-                let line_y = token_rect.max.y - 1.0;
-                ui.painter().line_segment(
-                    [
-                        Pos2::new(token_rect.min.x, line_y),
-                        Pos2::new(token_rect.max.x, line_y),
-                    ],
-                    Stroke::new(1.5, stroke_color),
-                );
-            }
-        }
-
-        if double_clicked {
-            triggers_state.inline_picker = None;
-            *open_editor_for_row = true;
-        } else if let Some(anchor) = clicked_rect {
-            triggers_state.list_focused = true;
-            triggers_state.selected_rows.clear();
-            triggers_state.selected_rows.insert(idx);
-            triggers_state.selection_anchor = Some(idx);
-            triggers_state.selection_cursor = Some(idx);
-
-            let (text_buf, num_buf) = initial_value_buffers(trig);
-            triggers_state.inline_picker = Some(InlinePickerState {
-                owner_key: owner_key.to_owned(),
-                opened_revision: revision,
-                trigger_index: idx,
-                slot: span.kind,
-                anchor,
-                text_buf,
-                num_buf,
-                error: None,
-                just_opened: true,
+            let char_count = tok.chars().count();
+            let char_range = char_cursor..char_cursor + char_count;
+            let span_index = spans.len();
+            spans.push(InlineSpan {
+                slot_index: span_index,
+                kind: sp.kind,
+                char_range: char_range.clone(),
+                byte_range: sp.byte_range.clone(),
+                missing: sp.missing,
+                current_label: tok.to_owned(),
             });
+            tokens.push((span_index, char_range));
+            char_cursor += char_count;
+            byte_cursor = sp.byte_range.end;
+        }
+        job.append(text.get(byte_cursor..).unwrap_or_default(), 0.0, plain);
+
+        let galley = ui.fonts_mut(|f| f.layout_job(job));
+        let height = galley.size().y;
+        lines.push(DescriptionLine {
+            galley,
+            offset: egui::vec2(indent, y),
+            tokens,
+        });
+        y += height + LINE_GAP;
+    }
+
+    TriggerDescription {
+        lines,
+        spans,
+        height: (y - LINE_GAP).max(0.0),
+        width,
+    }
+}
+
+/// Compute the pixel-snapped underline Y coordinate below every glyph in `rect`,
+/// anchored to Inter's baseline descent and pushed below any CJK fallback glyphs.
+fn fragment_underline_y(
+    galley: &egui::Galley,
+    galley_origin: Pos2,
+    rect: Rect,
+    base_row_h: f32,
+    ppp: f32,
+) -> Option<f32> {
+    let placed = galley.rows.iter().find(|r| {
+        let rr = r.rect().translate(galley_origin.to_vec2());
+        rect.center().y >= rr.min.y - 0.5 && rect.center().y <= rr.max.y + 0.5
+    })?;
+    let ref_glyph = placed.row.glyphs.first()?;
+    let row_y = galley_origin.y + placed.pos.y;
+    let baseline_y =
+        row_y + ref_glyph.font_ascent + 0.5 * (ref_glyph.line_height - ref_glyph.font_height);
+    let mut y = baseline_y + (base_row_h - ref_glyph.font_ascent).max(2.0);
+    for g in &placed.row.glyphs {
+        let gx0 = galley_origin.x + placed.pos.x + g.pos.x;
+        let gx1 = gx0 + g.advance_width;
+        if gx1 < rect.min.x - 0.5 || gx0 > rect.max.x + 0.5 {
+            continue;
+        }
+        if g.font_face_align == egui::epaint::text::FallbackAlign::Center
+            && g.uv_rect.size.y > 0.0
+            && g.uv_rect.offset.y.is_finite()
+            && g.uv_rect.size.y.is_finite()
+        {
+            let g_bottom = row_y + g.pos.y + g.uv_rect.offset.y + g.uv_rect.size.y;
+            y = y.max(g_bottom + 0.5);
         }
     }
-    galley_row_rects(&galley, galley_origin)
+    // Match epaint's `Stroke::round_center_to_pixel` (half-pixel center at 1px).
+    Some(((y * ppp).floor() + 0.5) / ppp)
+}
+
+/// Paint `layout` with its top-left corner at `origin` (or right-aligned inside
+/// `origin.x..origin.x + layout.width` in RTL) and handle clicks on its values:
+/// a click opens the inline picker (Shift and Ctrl clicks go to the row, for
+/// multi-select) and a double click opens the trigger editor.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn show_trigger_description(
+    ui: &Ui,
+    layout: &TriggerDescription,
+    origin: Pos2,
+    triggers_state: &mut TriggersState,
+    owner_key: &str,
+    revision: u64,
+    idx: usize,
+    trig: &Trigger,
+    form_open: bool,
+    drag_moved_now: bool,
+    p: &coursecraft_render::Palette,
+    open_editor_for_row: &mut bool,
+) {
+    let no_mod_keys = ui.input(|i| !i.modifiers.shift && !i.modifiers.command);
+    let rtl = crate::i18n::is_rtl();
+    let font_id = egui::TextStyle::Body.resolve(ui.style());
+    let base_row_h = ui.fonts_mut(|f| f.row_height(&font_id));
+    let ppp = ui.ctx().pixels_per_point();
+
+    for line in &layout.lines {
+        let max_w = (layout.width - line.offset.x).max(24.0);
+        // When `halign == Align::Max`, egui lays out rows left of `origin.x`
+        // (`galley.rect.max.x == 0`). If a line has no strong RTL char (e.g. an ASCII
+        // fallback or variable name), align its actual row right edge to `line_right`.
+        let line_origin = if rtl {
+            let line_right = origin.x + layout.width - line.offset.x;
+            let row_max_x = line
+                .galley
+                .rows
+                .iter()
+                .map(|r| r.rect().max.x)
+                .fold(f32::NEG_INFINITY, f32::max);
+            let align_shift = if row_max_x.is_finite() {
+                -row_max_x
+            } else {
+                0.0
+            };
+            Pos2::new(line_right + align_shift, origin.y + line.offset.y)
+        } else {
+            origin + line.offset
+        };
+        let clip_right = if rtl {
+            line_origin.x
+        } else {
+            line_origin.x + max_w
+        };
+        ui.painter()
+            .galley(line_origin, line.galley.clone(), p.text_secondary);
+
+        for (index, chars) in &line.tokens {
+            let Some(span) = layout.spans.get(*index) else {
+                continue;
+            };
+            let color = if span.missing {
+                p.danger
+            } else if trig.disabled {
+                p.text_secondary
+            } else {
+                p.accent_text
+            };
+            let underline_color = if span.missing {
+                p.danger
+            } else {
+                color.gamma_multiply(0.55)
+            };
+            let rects = span_line_rects(
+                &line.galley,
+                line_origin,
+                ui.clip_rect(),
+                clip_right,
+                chars.start,
+                chars.end,
+            );
+            let underline_stroke = Stroke::new(1.0, underline_color);
+            for rect in &rects {
+                if let Some(y) =
+                    fragment_underline_y(&line.galley, line_origin, *rect, base_row_h, ppp)
+                {
+                    ui.painter().line_segment(
+                        [Pos2::new(rect.min.x, y), Pos2::new(rect.max.x, y)],
+                        underline_stroke,
+                    );
+                }
+            }
+            let Some(&first) = rects.first() else {
+                continue;
+            };
+            triggers_state
+                .inline_token_rects
+                .insert((idx, span.slot_index), first);
+            triggers_state
+                .inline_token_kinds
+                .insert((idx, span.slot_index), span.kind);
+            if !no_mod_keys {
+                continue;
+            }
+
+            let mut hovered_any = false;
+            let mut clicked_rect = None;
+            let mut double_clicked = false;
+            for (line_i, token_rect) in rects.iter().enumerate() {
+                let token_id = ui
+                    .scope_id()
+                    .with(("inline_tok", idx, span.slot_index, line_i));
+                let token_resp = ui
+                    .interact(*token_rect, token_id, Sense::click())
+                    .on_hover_cursor(CursorIcon::PointingHand);
+                if token_resp.hovered() {
+                    hovered_any = true;
+                }
+                if span.missing {
+                    token_resp
+                        .clone()
+                        .on_hover_text(crate::tl!("Missing target — click to choose a valid one"));
+                }
+                if token_resp.double_clicked() {
+                    double_clicked = true;
+                } else if token_resp.clicked() && !form_open && !drag_moved_now {
+                    clicked_rect = Some(*token_rect);
+                }
+            }
+            if hovered_any {
+                let stroke_color = if span.missing { p.danger } else { p.accent };
+                for token_rect in &rects {
+                    let y = fragment_underline_y(
+                        &line.galley,
+                        line_origin,
+                        *token_rect,
+                        base_row_h,
+                        ppp,
+                    )
+                    .unwrap_or(token_rect.max.y - 1.0);
+                    ui.painter().line_segment(
+                        [
+                            Pos2::new(token_rect.min.x, y),
+                            Pos2::new(token_rect.max.x, y),
+                        ],
+                        Stroke::new(1.5, stroke_color),
+                    );
+                }
+            }
+
+            if double_clicked {
+                triggers_state.inline_picker = None;
+                *open_editor_for_row = true;
+            } else if let Some(anchor) = clicked_rect {
+                triggers_state.list_focused = true;
+                triggers_state.selected_rows.clear();
+                triggers_state.selected_rows.insert(idx);
+                triggers_state.selection_anchor = Some(idx);
+                triggers_state.selection_cursor = Some(idx);
+
+                let (text_buf, num_buf) = initial_value_buffers(trig);
+                triggers_state.inline_picker = Some(InlinePickerState {
+                    owner_key: owner_key.to_owned(),
+                    opened_revision: revision,
+                    trigger_index: idx,
+                    slot: span.kind,
+                    anchor,
+                    text_buf,
+                    num_buf,
+                    error: None,
+                    just_opened: true,
+                });
+            }
+        }
+    }
 }
 
 fn initial_value_buffers(trig: &Trigger) -> (String, String) {
@@ -714,10 +809,13 @@ fn render_action_state_picker(
     if let Action::ChangeState { object, state } = &trig.action {
         let states = available_states_for_target(slide, object);
         if !states.iter().any(|s| s == state) {
-            missing_header(ui, state, p);
+            missing_header(ui, &crate::states::state_label(state), p);
         }
         for s in states {
-            if ui.selectable_label(*state == s, &s).clicked() {
+            if ui
+                .selectable_label(*state == s, crate::states::state_label(&s))
+                .clicked()
+            {
                 let mut next = trig.clone();
                 next.action = Action::ChangeState {
                     object: object.clone(),
@@ -741,7 +839,7 @@ fn render_event_state_picker(
         if let Some(st) = to
             && !states.iter().any(|s| s == st)
         {
-            missing_header(ui, st, p);
+            missing_header(ui, &crate::states::state_label(st), p);
         }
         if ui
             .selectable_label(to.is_none(), crate::tl!("Any state"))
@@ -756,7 +854,10 @@ fn render_event_state_picker(
         }
         for s in states {
             if ui
-                .selectable_label(to.as_deref() == Some(s.as_str()), &s)
+                .selectable_label(
+                    to.as_deref() == Some(s.as_str()),
+                    crate::states::state_label(&s),
+                )
                 .clicked()
             {
                 let mut next = trig.clone();
@@ -912,8 +1013,9 @@ fn render_event_variable_picker(
     }
 }
 
+/// Which of a slide's objects a picker offers.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum ObjectFilter {
+pub(crate) enum ObjectFilter {
     AllWithGroups,
     ObjectsOnly,
     EmphasizeTargets,
@@ -925,7 +1027,8 @@ enum ObjectFilter {
     DraggableOnly,
 }
 
-fn collect_object_choices(
+/// The objects (and groups) `filter` lets through, as `(id, label)`.
+pub(crate) fn collect_object_choices(
     slide: &Slide,
     course: &Course,
     filter: ObjectFilter,

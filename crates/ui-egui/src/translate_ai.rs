@@ -5,7 +5,7 @@
 //! that goes through `course.import_xliff`, so the checks, the report and
 //! the single undo step are the importer's.
 
-use crate::dialog::Dialog;
+use crate::dialog::{Action, Actions, Dialog, Form};
 use std::collections::BTreeMap;
 
 use coursecraft_ai::{
@@ -482,15 +482,28 @@ pub fn show_translate_window(
     let mut save = false;
     let mut open_settings = false;
 
-    Dialog::new(crate::tl!("Translate with AI"), Id::unique(("translate_with_ai_dialog", 0_u64)))
-        .default_size(vec2(760.0, 560.0))
-        .pinned_top()
-        .open(&mut open)
-        .resizable(true)
+    let frame = Dialog::new(
+        crate::tl!("Translate with AI"),
+        Id::unique(("translate_with_ai_dialog", 0_u64)),
+    )
+    .open(&mut open);
+    // Without an AI there is only a note and a button: no reason for a large window.
+    let frame = if ready {
+        frame
+            .default_size(vec2(
+                crate::dialog::DIALOG_LARGE,
+                crate::dialog::DIALOG_LARGE_HEIGHT,
+            ))
+            .pinned_top()
+            .fills()
+            .resizable(true)
+    } else {
+        frame.width(crate::dialog::DIALOG_MEDIUM)
+    };
+    frame
         .show_with_footer(ctx, |dialog| {
             let p = palette(ctx);
             dialog.body_unscrolled(|ui| {
-                ui.set_max_width(760.0);
                 if !ready {
                     if crate::ai_settings::show_ai_not_ready(
                         ui,
@@ -499,10 +512,6 @@ pub fn show_translate_window(
                         ),
                     ) {
                         open_settings = true;
-                    }
-                    ui.add_space(8.0);
-                    if ui.button(crate::tl!("Cancel")).clicked() {
-                        close_clicked = true;
                     }
                     return;
                 }
@@ -516,9 +525,12 @@ pub fn show_translate_window(
                 );
                 ui.add_space(6.0);
 
-                ui.horizontal(|ui| {
-                    ui.label(crate::tl!("Translate to"));
-                    crate::widgets::text_field(ui, TextEdit::singleline(&mut editor.ui.translate.target_language).align(egui::Align2::LEFT_CENTER)
+                let form = Form::new(ui, &[crate::tl!("Translate to")]);
+                form.row(ui, crate::tl!("Translate to"), |ui, _| {
+                    crate::widgets::text_field(
+                        ui,
+                        TextEdit::singleline(&mut editor.ui.translate.target_language)
+                            .align(egui::Align2::LEFT_CENTER)
                             .desired_width(80.0)
                             .hint_text("fr"));
                     crate::widgets::styled_combo(ui, "translate_common_language", 220.0)
@@ -723,57 +735,51 @@ pub fn show_translate_window(
                         });
                 }
             });
-            if ready {
-                dialog.footer(|ui| {
-                    ui.horizontal(|ui| {
-                        if !editor.ui.translate.rows.is_empty() {
-                            let valid_count = valid_targets(editor).len();
-                            let valid =
-                                is_language_tag_valid(editor.ui.translate.target_language.trim());
-                            let can_apply = valid
-                                && !editor.ui.translate.running
-                                && !editor.ui.translate.changed
-                                && valid_count > 0;
-                            let apply_reason = if !valid {
-                                crate::tl!(
-                                    "Enter a valid BCP-47 language tag (for example, fr or pt-BR)"
-                                )
-                            } else if editor.ui.translate.changed {
-                                crate::tl!("The course changed; translate again first")
-                            } else if editor.ui.translate.running {
-                                crate::tl!("Wait for translation to finish")
-                            } else {
-                                crate::tl!("Enter at least one translation first")
-                            };
-                            if ui
-                                .add_enabled(
-                                    can_apply,
-                                    Button::new(crate::i18n::translate_with(
-                                        "Apply {count}",
-                                        &[("count", &crate::i18n::format_integer(valid_count))],
-                                    )),
-                                )
-                                .on_disabled_hover_text(apply_reason)
-                                .clicked()
-                            {
-                                apply = true;
-                            }
-                            if editor.file_ops_available {
-                                if ui.button(crate::tl!("Save as XLIFF…")).clicked() {
-                                    save = true;
-                                }
-                            } else {
-                                ui.add_enabled(false, Button::new(crate::tl!("Save as XLIFF…")))
-                                    .on_disabled_hover_text(crate::tl!(
-                                        "Saving files is desktop-only in this version"
-                                    ));
-                            }
-                        }
-                        if ui.button(crate::tl!("Close")).clicked() {
-                            close_clicked = true;
-                        }
-                    });
-                });
+            if !ready {
+                close_clicked |= dialog.actions(Actions::close()).is_some();
+                return;
+            }
+            if editor.ui.translate.rows.is_empty() {
+                close_clicked |= dialog
+                    .actions(Actions::new().cancel(crate::tl!("Close")))
+                    .is_some();
+                return;
+            }
+            let valid_count = valid_targets(editor).len();
+            let valid = is_language_tag_valid(editor.ui.translate.target_language.trim());
+            let can_apply = valid
+                && !editor.ui.translate.running
+                && !editor.ui.translate.changed
+                && valid_count > 0;
+            let apply_reason = if !valid {
+                crate::tl!("Enter a valid BCP-47 language tag (for example, fr or pt-BR)")
+            } else if editor.ui.translate.changed {
+                crate::tl!("The course changed; translate again first")
+            } else if editor.ui.translate.running {
+                crate::tl!("Wait for translation to finish")
+            } else {
+                crate::tl!("Enter at least one translation first")
+            };
+            let apply_label = crate::i18n::translate_with(
+                "Apply {count}",
+                &[("count", &crate::i18n::format_integer(valid_count))],
+            );
+            let can_save = editor.file_ops_available;
+            let actions = Actions::new()
+                .cancel(crate::tl!("Close"))
+                .primary_enabled(&apply_label, can_apply, apply_reason);
+            let (save_clicked, action) = dialog.actions_with(actions, |ui| {
+                ui.add_enabled(can_save, Button::new(crate::tl!("Save as XLIFF…")))
+                    .on_disabled_hover_text(crate::tl!(
+                        "Saving files is desktop-only in this version"
+                    ))
+                    .clicked()
+            });
+            save = save_clicked;
+            match action {
+                Some(Action::Primary) => apply = true,
+                Some(_) => close_clicked = true,
+                None => {}
             }
         });
 
@@ -919,7 +925,7 @@ fn unit_location(course: &Course, id: &str) -> String {
         return "Course title".to_string();
     }
     if let Some(key) = id.strip_prefix("chrome/") {
-        return format!("Course text ▸ {key}");
+        return format!("Course text › {key}");
     }
     if let Some(rest) = id.strip_prefix("scene/")
         && let Some(scene_id) = rest.strip_suffix("/title")
@@ -931,9 +937,9 @@ fn unit_location(course: &Course, id: &str) -> String {
             .map(|scene| scene.title.trim().to_string())
             .unwrap_or_default();
         return if title.is_empty() {
-            "Scene ▸ Title".to_string()
+            "Scene › Title".to_string()
         } else {
-            format!("Scene ▸ {title} ▸ Title")
+            format!("Scene › {title} › Title")
         };
     }
     if let Some(rest) = id.strip_prefix("master/")
@@ -948,9 +954,9 @@ fn unit_location(course: &Course, id: &str) -> String {
         let place = if title.is_empty() {
             "Master".to_string()
         } else {
-            format!("Master ▸ {title}")
+            format!("Master › {title}")
         };
-        return format!("{place} ▸ {}", field_label(field));
+        return format!("{place} › {}", field_label(field));
     }
     if let Some(rest) = id.strip_prefix("slide/")
         && let Some((slide_id, field)) = rest.split_once('/')
@@ -970,14 +976,14 @@ fn unit_location(course: &Course, id: &str) -> String {
             .map(|bank| bank.title.trim().to_string())
             .unwrap_or_default();
         let place = match (index, title.is_empty(), bank_title.is_empty()) {
-            (Some(number), false, _) => format!("Slide {number} ▸ {title}"),
+            (Some(number), false, _) => format!("Slide {number} › {title}"),
             (Some(number), true, _) => format!("Slide {number}"),
-            (None, false, false) => format!("Bank ▸ {bank_title} ▸ {title}"),
-            (None, true, false) => format!("Bank ▸ {bank_title}"),
+            (None, false, false) => format!("Bank › {bank_title} › {title}"),
+            (None, true, false) => format!("Bank › {bank_title}"),
             (None, false, true) => title,
             (None, true, true) => "Slide".to_string(),
         };
-        return format!("{place} ▸ {}", field_label(field));
+        return format!("{place} › {}", field_label(field));
     }
     id.to_string()
 }

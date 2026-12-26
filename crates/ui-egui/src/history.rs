@@ -36,8 +36,7 @@ pub fn show_history_window(editor: &mut Editor, ctx: &Context) {
         egui::Id::unique(("coursecraft_dialog", "History")),
     )
     .open(&mut open)
-    .width(300.0)
-    .resizable(true)
+    .width(crate::dialog::DIALOG_SMALL)
     .show(ctx, |ui| {
         let p = coursecraft_render::palette(ui.ctx());
 

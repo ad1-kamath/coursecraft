@@ -1,560 +1,371 @@
-//! The live preview of the player chrome drawn at the top of Properties ›
-//! Course › Player features: the bar, the menu, resources, glossary and notes
-//! drawers, captions and the start screen, as the published player shows them.
+//! The live preview at the right of the Player window: the learner's own player
+//! ([`PlayerFrame`], the one the published course uses) with the current slide
+//! inside, drawn at the size of a real window and scaled to the space there is.
+//!
+//! It only shows: nothing in it can be clicked or focused, and no media plays.
 
-use coursecraft_course::{CaptionPosition, Course, PlayerLayout, SeekbarBehaviour};
-use coursecraft_render::ChromePalette;
-use egui::{CornerRadius, Stroke, StrokeKind};
+use coursecraft_course::{Course, NextRequirement, PlayerLayout};
+use coursecraft_logic::{Input, PlayPlan, Player, PlayerState};
+use coursecraft_playback::MediaKind;
+use coursecraft_render::{
+    CaptionFrame, DrawerTab, MediaCache, MediaSource, PlayerFrame, SlideView,
+};
+use egui::emath::TSTransform;
+use egui::{Rect, Sense, Ui, UiBuilder, Vec2, vec2};
 
-/// Which drawer tab the live preview is currently inspecting.
+/// What part of the player the preview shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum PreviewDrawerTab {
+pub enum PreviewPane {
+    /// The slide with the player bar.
     #[default]
-    Menu,
-    Resources,
-    Glossary,
-    Notes,
+    Slide,
+    /// The drawer (or the side menu) open at a tab.
+    Drawer(DrawerTab),
+    /// The slide with a sample caption over it.
+    Captions,
+    /// The Play button shown before the course starts.
+    StartScreen,
 }
 
-impl PreviewDrawerTab {
-    const ALL: [Self; 4] = [Self::Menu, Self::Resources, Self::Glossary, Self::Notes];
-
-    fn label(self, course: &Course) -> String {
-        let (key, fallback) = match self {
-            Self::Menu => ("tabMenu", crate::tl!("Menu")),
-            Self::Resources => ("tabResources", crate::tl!("Resources")),
-            Self::Glossary => ("tabGlossary", crate::tl!("Glossary")),
-            Self::Notes => ("tabTranscript", crate::tl!("Transcript")),
-        };
-        let s = course.chrome_string(key);
-        if s.trim().is_empty() {
-            fallback.to_owned()
-        } else {
-            s.to_owned()
-        }
-    }
-}
-
-/// What the live preview shows: its drawer tab and whether it shows the start screen.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct PlayerPreviewState {
-    pub preview_drawer: PreviewDrawerTab,
-    pub preview_cover: bool,
-}
-
-/// The live preview, `preview_w` wide: a title row with the Start screen switch,
-/// the drawer tabs, then the player as the learner sees it.
-pub(crate) fn show_live_preview(
-    ui: &mut egui::Ui,
-    course: &Course,
-    state: &mut PlayerPreviewState,
-    preview_w: f32,
-) {
-    let p = coursecraft_render::palette(ui.ctx());
-    ui.spacing_mut().item_spacing.y = 4.0;
-    ui.horizontal(|ui| {
-        ui.strong(crate::tl!("Live preview"));
-        ui.add_space(8.0);
-        crate::widgets::checkbox(ui, &mut state.preview_cover, crate::tl!("Start screen"));
-    });
-
-    ui.scope(|ui| {
-        ui.spacing_mut().item_spacing.x = 3.0;
-        ui.spacing_mut().button_padding = egui::vec2(4.0, 2.0);
-        ui.spacing_mut().interact_size.y = 24.0;
-        ui.horizontal_wrapped(|ui| {
-            for tab in PreviewDrawerTab::ALL {
-                ui.selectable_value(&mut state.preview_drawer, tab, tab.label(course));
-            }
-        });
-    });
-
-    let chrome = ChromePalette::for_course(course);
-    let bar_bg = coursecraft_render::parse_color(&course.theme.player.bar).unwrap_or(p.raised);
-    let bar_fg = coursecraft_render::parse_color(&course.theme.player.bar_text).unwrap_or(p.text);
-    let accent = coursecraft_render::parse_color(&course.theme.accent).unwrap_or(p.accent);
-    let slide_bg =
-        coursecraft_render::parse_color(&course.theme.background).unwrap_or(egui::Color32::WHITE);
-    let slide_fg =
-        coursecraft_render::parse_color(&course.theme.text).unwrap_or(egui::Color32::BLACK);
-
-    egui::Frame::new()
-        .fill(chrome.ground)
-        .stroke(Stroke::new(1.0, p.border))
-        .corner_radius(CornerRadius::same(6))
-        .inner_margin(egui::Margin::same(5))
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
-            let inner_w = (preview_w - 12.0).max(180.0);
-            ui.set_max_width(inner_w);
-            let show_sidebar = course.player.layout == PlayerLayout::Sidebar
-                && course.player.show_bar
-                && course.player.show_menu
-                && !state.preview_cover;
-
-            ui.horizontal_top(|ui| {
-                let sidebar_w = if show_sidebar { 104.0 } else { 0.0 };
-                let sidebar_gap = if show_sidebar { 6.0 } else { 0.0 };
-                if show_sidebar {
-                    egui::Frame::new()
-                        .fill(chrome.drawer_bg)
-                        .corner_radius(CornerRadius::same(4))
-                        .inner_margin(egui::Margin::same(4))
-                        .show(ui, |ui| {
-                            ui.vertical(|ui| {
-                                ui.set_width(sidebar_w - 8.0);
-                                ui.set_max_width(sidebar_w - 8.0);
-                                ui.set_min_height(36.0);
-                                show_preview_drawer_contents(
-                                    ui,
-                                    course,
-                                    chrome,
-                                    state.preview_drawer,
-                                );
-                            });
-                        });
-                    ui.add_space(sidebar_gap);
-                }
-
-                let stage_w = (inner_w - sidebar_w - sidebar_gap - 10.0).max(80.0);
-                egui::Frame::new()
-                    .fill(slide_bg)
-                    .corner_radius(CornerRadius::same(4))
-                    .inner_margin(egui::Margin::same(5))
-                    .show(ui, |ui| {
-                        ui.vertical(|ui| {
-                            ui.set_width(stage_w);
-                            ui.set_max_width(stage_w);
-                            ui.set_min_height(36.0);
-                            show_preview_stage(
-                                ui,
-                                course,
-                                chrome,
-                                accent,
-                                slide_fg,
-                                state,
-                                !show_sidebar,
-                            );
-                        });
-                    });
-            });
-
-            if course.player.show_bar {
-                ui.add_space(3.0);
-                show_preview_bar(ui, course, bar_bg, bar_fg, accent, inner_w);
-            }
-        });
-}
-
-fn show_preview_stage(
-    ui: &mut egui::Ui,
-    course: &Course,
-    chrome: ChromePalette,
-    accent: egui::Color32,
-    slide_fg: egui::Color32,
-    state: &PlayerPreviewState,
-    show_classic_drawer: bool,
-) {
-    if state.preview_cover {
-        let title = if course.title.trim().is_empty() {
-            crate::tl!("Untitled course")
-        } else {
-            course.title.as_str()
-        };
-        ui.vertical_centered(|ui| {
-            ui.add_space(28.0);
-            ui.label(
-                egui::RichText::new(title)
-                    .color(slide_fg)
-                    .size(coursecraft_render::SIZE_HEADING),
-            );
-            if let Some(cover) = course.player.cover.as_deref() {
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(cover)
-                            .color(slide_fg)
-                            .size(coursecraft_render::SIZE_SMALL),
-                    )
-                    .truncate(),
-                );
-            }
-            ui.add_space(10.0);
-            let play_fg = contrast_bw(accent);
-            egui::Frame::new()
-                .fill(accent)
-                .corner_radius(CornerRadius::same(4))
-                .inner_margin(egui::Margin::symmetric(14, 6))
-                .show(ui, |ui| {
-                    ui.label(
-                        egui::RichText::new(course.chrome_string("startCourse"))
-                            .color(play_fg)
-                            .strong(),
-                    );
-                });
-        });
-        return;
-    }
-
-    if course.player.show_captions && course.player.caption_style.position == CaptionPosition::Top {
-        show_preview_caption(ui, course);
-        ui.add_space(3.0);
-    }
-
-    let first_slide = course
-        .scenes
-        .first()
-        .and_then(|s| s.slides.first())
-        .map(|s| {
-            if s.title.trim().is_empty() {
-                s.id.as_str()
-            } else {
-                s.title.as_str()
-            }
-        })
-        .unwrap_or_else(|| crate::tl!("Slide 1"));
-    ui.add(
-        egui::Label::new(
-            egui::RichText::new(first_slide)
-                .color(slide_fg)
-                .strong()
-                .size(coursecraft_render::SIZE_BODY_STRONG),
-        )
-        .truncate(),
-    );
-    ui.add_space(3.0);
-
-    if show_classic_drawer {
-        egui::Frame::new()
-            .fill(chrome.drawer_bg)
-            .stroke(Stroke::new(1.0, chrome.drawer_tertiary))
-            .corner_radius(CornerRadius::same(4))
-            .inner_margin(egui::Margin::same(4))
-            .show(ui, |ui| {
-                show_preview_drawer_contents(ui, course, chrome, state.preview_drawer);
-            });
-    }
-
-    if course.player.show_captions
-        && course.player.caption_style.position == CaptionPosition::Bottom
-    {
-        ui.add_space(3.0);
-        show_preview_caption(ui, course);
-    }
-}
-
-fn show_preview_caption(ui: &mut egui::Ui, course: &Course) {
-    let style = &course.player.caption_style;
-    let base_bg =
-        coursecraft_render::parse_color(&coursecraft_course::Color(style.background_color.clone()))
-            .unwrap_or(egui::Color32::BLACK);
-    let alpha = (f32::from(style.background_opacity.min(100)) * 2.55).round() as u8;
-    let cap_bg =
-        egui::Color32::from_rgba_unmultiplied(base_bg.r(), base_bg.g(), base_bg.b(), alpha);
-    let cap_fg =
-        coursecraft_render::parse_color(&coursecraft_course::Color(style.text_color.clone()))
-            .unwrap_or(egui::Color32::WHITE);
-    egui::Frame::new()
-        .fill(cap_bg)
-        .corner_radius(CornerRadius::same(3))
-        .inner_margin(egui::Margin::symmetric(8, 3))
-        .show(ui, |ui| {
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(crate::tl!("Sample closed caption text"))
-                        .color(cap_fg)
-                        .size(coursecraft_render::SIZE_SMALL),
-                )
-                .truncate(),
-            );
-        });
-}
-
-fn show_preview_drawer_contents(
-    ui: &mut egui::Ui,
-    course: &Course,
-    chrome: ChromePalette,
-    tab: PreviewDrawerTab,
-) {
-    ui.label(
-        egui::RichText::new(tab.label(course))
-            .color(chrome.drawer_text)
-            .strong()
-            .size(coursecraft_render::SIZE_SMALL),
-    );
-    ui.add_space(3.0);
-    match tab {
-        PreviewDrawerTab::Menu => {
-            let mut shown = 0usize;
-            for scene in &course.scenes {
-                for slide in &scene.slides {
-                    if slide.hide_from_menu {
-                        continue;
-                    }
-                    let title = if slide.title.trim().is_empty() {
-                        slide.id.as_str()
-                    } else {
-                        slide.title.as_str()
-                    };
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(format!("• {title}"))
-                                .color(chrome.drawer_secondary)
-                                .size(coursecraft_render::SIZE_SMALL),
-                        )
-                        .truncate(),
-                    );
-                    shown += 1;
-                    if shown >= 3 {
-                        return;
-                    }
-                }
-            }
-            if shown == 0 {
-                ui.label(
-                    egui::RichText::new(crate::tl!("No visible slides"))
-                        .color(chrome.drawer_tertiary)
-                        .size(coursecraft_render::SIZE_SMALL),
-                );
-            }
-        }
-        PreviewDrawerTab::Resources => {
-            if course.resources.is_empty() {
-                ui.label(
-                    egui::RichText::new(crate::tl!("No resources"))
-                        .color(chrome.drawer_tertiary)
-                        .size(coursecraft_render::SIZE_SMALL),
-                );
-            } else {
-                for res in course.resources.iter().take(4) {
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(format!("• {}", res.title))
-                                .color(chrome.drawer_secondary)
-                                .size(coursecraft_render::SIZE_SMALL),
-                        )
-                        .truncate(),
-                    );
-                }
-            }
-        }
-        PreviewDrawerTab::Glossary => {
-            if course.glossary.is_empty() {
-                ui.label(
-                    egui::RichText::new(crate::tl!("No glossary terms"))
-                        .color(chrome.drawer_tertiary)
-                        .size(coursecraft_render::SIZE_SMALL),
-                );
-            } else {
-                for entry in course.glossary.iter().take(4) {
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(format!("• {}", entry.term))
-                                .color(chrome.drawer_secondary)
-                                .size(coursecraft_render::SIZE_SMALL),
-                        )
-                        .truncate(),
-                    );
-                }
-            }
-        }
-        PreviewDrawerTab::Notes => {
-            let notes = course
-                .scenes
-                .first()
-                .and_then(|s| s.slides.first())
-                .map(|s| s.notes.trim())
-                .filter(|n| !n.is_empty())
-                .unwrap_or_else(|| course.chrome_string("transcriptEmpty"));
-            let snippet = preview_notes_snippet(notes, 100);
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(snippet)
-                        .color(chrome.drawer_secondary)
-                        .size(coursecraft_render::SIZE_SMALL),
-                )
-                .truncate(),
+impl PreviewPane {
+    /// The panes `course` can show, in order. A drawer tab the player would leave out is
+    /// left out here too.
+    #[must_use]
+    pub fn available(course: &Course) -> Vec<Self> {
+        let mut panes = vec![Self::Slide];
+        if course.player.show_bar && course.player.show_menu {
+            panes.extend(
+                coursecraft_render::available_tabs(course)
+                    .into_iter()
+                    .map(Self::Drawer),
             );
         }
+        panes.push(Self::Captions);
+        panes.push(Self::StartScreen);
+        panes
+    }
+
+    /// The pane's name in the row above the preview.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Slide => crate::tl!("Slide"),
+            Self::Drawer(DrawerTab::Menu) => crate::tl!("Menu"),
+            Self::Drawer(DrawerTab::Resources) => crate::tl!("Resources"),
+            Self::Drawer(DrawerTab::Glossary) => crate::tl!("Glossary"),
+            Self::Drawer(DrawerTab::Transcript) => crate::tl!("Transcript"),
+            Self::Captions => crate::tl!("Captions"),
+            Self::StartScreen => crate::tl!("Start screen"),
+        }
     }
 }
 
-fn preview_notes_snippet(notes: &str, max_chars: usize) -> String {
-    let mut out = String::new();
-    let mut count = 0usize;
-    let mut truncated = false;
-    for word in notes.split_whitespace() {
-        if count > 0 {
-            if count >= max_chars {
-                truncated = true;
-                break;
-            }
-            out.push(' ');
-            count = count.saturating_add(1);
-        }
-        for ch in word.chars() {
-            if count >= max_chars {
-                truncated = true;
-                break;
-            }
-            out.push(ch);
-            count = count.saturating_add(1);
-        }
-        if truncated {
-            break;
-        }
-    }
-    if truncated {
-        out.push('…');
-    }
-    out
+/// What the preview was last built from; anything else rebuilds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Key {
+    version: u64,
+    slide: String,
 }
 
-fn show_preview_bar(
-    ui: &mut egui::Ui,
-    course: &Course,
-    bar_bg: egui::Color32,
-    bar_fg: egui::Color32,
-    accent: egui::Color32,
-    max_w: f32,
-) {
-    egui::Frame::new()
-        .fill(bar_bg)
-        .corner_radius(CornerRadius::same(4))
-        .inner_margin(egui::Margin::symmetric(8, 3))
-        .show(ui, |ui| {
-            ui.spacing_mut().interact_size.y = 14.0;
-            ui.spacing_mut().item_spacing.y = 1.0;
-            ui.set_width((max_w - 16.0).max(80.0));
-            ui.set_max_width((max_w - 16.0).max(80.0));
-            if course.player.logo.is_some() || course.player.show_title {
-                ui.horizontal(|ui| {
-                    if course.player.logo.is_some() {
-                        ui.label(
-                            egui::RichText::new(crate::tl!("[Logo]"))
-                                .color(bar_fg)
-                                .size(coursecraft_render::SIZE_SMALL),
-                        );
-                    }
-                    if course.player.show_title {
-                        let title = if course.title.trim().is_empty() {
-                            crate::tl!("Course")
-                        } else {
-                            course.title.as_str()
-                        };
-                        ui.add(
-                            egui::Label::new(
-                                egui::RichText::new(title)
-                                    .color(bar_fg)
-                                    .strong()
-                                    .size(coursecraft_render::SIZE_SMALL),
-                            )
-                            .truncate(),
-                        );
-                    }
-                });
-            }
-            ui.horizontal(|ui| {
-                if course.player.show_menu && course.player.layout == PlayerLayout::Classic {
-                    ui.label(
-                        egui::RichText::new(course.chrome_string("tabMenu"))
-                            .color(bar_fg)
-                            .size(coursecraft_render::SIZE_SMALL),
-                    );
-                }
-                if course.player.show_seekbar {
-                    let (bar_rect, _) =
-                        ui.allocate_exact_size(egui::vec2(38.0, 6.0), egui::Sense::hover());
-                    let painter = ui.painter();
-                    painter.rect_filled(
-                        bar_rect,
-                        CornerRadius::same(3),
-                        bar_fg.gamma_multiply(0.25),
-                    );
-                    let fill_rect = egui::Rect::from_min_size(
-                        bar_rect.min,
-                        egui::vec2(bar_rect.width() * 0.45, bar_rect.height()),
-                    );
-                    painter.rect_filled(fill_rect, CornerRadius::same(3), accent);
-                    if course.player.seekbar != SeekbarBehaviour::Free {
-                        painter.rect_stroke(
-                            bar_rect,
-                            CornerRadius::same(3),
-                            Stroke::new(1.0, bar_fg.gamma_multiply(0.6)),
-                            StrokeKind::Outside,
-                        );
-                    }
-                }
-                if course.player.show_speed {
-                    ui.label(
-                        egui::RichText::new(crate::tl!("1x"))
-                            .color(bar_fg)
-                            .size(coursecraft_render::SIZE_SMALL),
-                    );
-                }
-                if course.player.show_volume {
-                    ui.label(
-                        egui::RichText::new(crate::tl!("Vol"))
-                            .color(bar_fg)
-                            .size(coursecraft_render::SIZE_SMALL),
-                    );
-                }
-                if course.player.show_captions {
-                    ui.label(
-                        egui::RichText::new(crate::tl!("CC"))
-                            .color(bar_fg)
-                            .size(coursecraft_render::SIZE_SMALL),
-                    );
-                }
-                if course.player.show_fullscreen {
-                    ui.label(
-                        egui::RichText::new(crate::tl!("FS"))
-                            .color(bar_fg)
-                            .size(coursecraft_render::SIZE_SMALL),
-                    );
-                }
-            });
-            if course.player.show_submit {
-                ui.label(
-                    egui::RichText::new(course.chrome_string("submit"))
-                        .color(bar_fg)
-                        .strong()
-                        .size(coursecraft_render::SIZE_SMALL),
-                );
-            }
-            if course.player.show_nav {
-                ui.horizontal(|ui| {
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(course.chrome_string("previousSlide"))
-                                .color(bar_fg)
-                                .size(coursecraft_render::SIZE_SMALL),
-                        )
-                        .truncate(),
-                    );
-                    ui.label(
-                        egui::RichText::new("·")
-                            .color(bar_fg)
-                            .size(coursecraft_render::SIZE_SMALL),
-                    );
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(course.chrome_string("nextSlide"))
-                                .color(bar_fg)
-                                .size(coursecraft_render::SIZE_SMALL),
-                        )
-                        .truncate(),
-                    );
-                });
-            }
-        });
+/// A player stopped on one slide.
+struct Playing {
+    course: Course,
+    state: PlayerState,
+    plan: PlayPlan,
 }
 
-fn contrast_bw(color: egui::Color32) -> egui::Color32 {
-    if (u32::from(color.r()) * 299 + u32::from(color.g()) * 587 + u32::from(color.b()) * 114)
-        > 150_000
-    {
-        egui::Color32::BLACK
+/// The preview's player, kept between frames and rebuilt when the settings change.
+#[derive(Default)]
+pub struct PlayerPreview {
+    key: Option<Key>,
+    pane: Option<PreviewPane>,
+    playing: Option<Playing>,
+    view: SlideView,
+    frame: PlayerFrame,
+    /// Where the player was drawn last frame, in window points.
+    #[cfg(test)]
+    pub(crate) last_rect: Option<Rect>,
+}
+
+/// Width of the player's side menu.
+const SIDE_MENU_WIDTH: f32 = 320.0;
+
+/// The window the player is drawn for before scaling: wide enough for the side menu,
+/// with room for the bar under a slide of the course's own shape.
+fn logical_size(course: &Course) -> Vec2 {
+    let width = if course.player.layout == PlayerLayout::Sidebar {
+        1120.0
     } else {
-        egui::Color32::WHITE
+        860.0
+    };
+    let stage = if course.player.layout == PlayerLayout::Sidebar {
+        width - SIDE_MENU_WIDTH
+    } else {
+        width
+    };
+    let (w, h) = (course.slide_size.w as f32, course.slide_size.h as f32);
+    let ratio = if w > 0.0 && h > 0.0 && (h / w).is_finite() {
+        h / w
+    } else {
+        9.0 / 16.0
+    };
+    vec2(width, (stage * ratio + 64.0).clamp(490.0, 900.0))
+}
+
+/// `course` reduced to what the preview shows: `slide` at rest with every object in
+/// place, and only the names and notes of the others. Nothing is left that could move the
+/// player to another slide or make the course unplayable.
+fn still_course(course: &Course, slide: &str, with_objects: bool) -> Course {
+    let mut still = course.clone();
+    still.start_slide = Some(slide.to_owned());
+    still.tracking = Default::default();
+    still.background_audio = None;
+    still.player.next_requires = NextRequirement::Nothing;
+    for other in still.scenes.iter_mut().flat_map(|s| s.slides.iter_mut()) {
+        other.transition = None;
+        other.triggers.clear();
+        // The window sets the course's player: a slide's own setting would hide it.
+        other.player = None;
+        other.draw = None;
+        if other.id == slide && with_objects {
+            // A question names its feedback layers: they stay, empty and never shown.
+            for layer in &mut other.layers {
+                layer.objects.clear();
+                layer.triggers.clear();
+                layer.groups.clear();
+                layer.cue_points.clear();
+                layer.hidden_base_objects.clear();
+            }
+            continue;
+        }
+        other.layers.clear();
+        other.objects.clear();
+        other.groups.clear();
+        other.cue_points.clear();
+        other.question = None;
+        other.master = None;
+        other.cursor = None;
+    }
+    if still.masters_need_play() {
+        still = still.for_play().into_owned();
+    }
+    if let Some(slide) = still
+        .scenes
+        .iter_mut()
+        .flat_map(|s| s.slides.iter_mut())
+        .find(|s| s.id == slide)
+    {
+        slide.triggers.clear();
+        for object in &mut slide.objects {
+            object.timing = Default::default();
+            object.entrance = None;
+            object.exit = None;
+            object.emphasis.clear();
+            object.motion_paths.clear();
+        }
+    }
+    still
+}
+
+fn start(course: Course) -> Option<Playing> {
+    let (state, plan) = {
+        let mut player = Player::with_draw_seed(&course, 1).ok()?;
+        // The effects (sound, LMS calls) are dropped: the preview only shows.
+        let _ = player.handle(&Input::Start);
+        let plan = player.play_plan();
+        (player.into_state(), plan)
+    };
+    Some(Playing {
+        course,
+        state,
+        plan,
+    })
+}
+
+impl PlayerPreview {
+    /// Draw `course`'s player with `slide` in it, as large as fits in `size`. `version`
+    /// changes whenever `course` does.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn show(
+        &mut self,
+        ui: &mut Ui,
+        size: Vec2,
+        course: &Course,
+        version: u64,
+        slide: &str,
+        pane: PreviewPane,
+        media: (&mut MediaCache, &dyn MediaSource),
+    ) {
+        let (outer, _) = ui.allocate_exact_size(size, Sense::hover());
+        if !outer.is_finite() || outer.width() < 8.0 || outer.height() < 8.0 {
+            return;
+        }
+        let key = Key {
+            version,
+            slide: slide.to_owned(),
+        };
+        if self.key.as_ref() != Some(&key) {
+            self.key = Some(key);
+            self.playing = start(still_course(course, slide, true))
+                .or_else(|| start(still_course(course, slide, false)));
+            self.view = SlideView::new();
+            self.pane = None;
+        }
+        if self.pane != Some(pane) {
+            self.pane = Some(pane);
+            self.frame = PlayerFrame::new();
+            if let PreviewPane::Drawer(tab) = pane {
+                self.frame.open_drawer_at(tab);
+            }
+        }
+        let p = coursecraft_render::palette(ui.ctx());
+        let Some(playing) = &self.playing else {
+            ui.painter().text(
+                outer.center(),
+                egui::Align2::CENTER_CENTER,
+                crate::tl!("The preview shows once the course has a slide it can play."),
+                egui::FontId::proportional(coursecraft_render::SIZE_SMALL),
+                p.text_secondary,
+            );
+            return;
+        };
+        let Ok(player) =
+            Player::resume_trusted(&playing.course, playing.state.clone(), &playing.plan)
+        else {
+            return;
+        };
+
+        let logical = logical_size(course);
+        let scale = (outer.width() / logical.x)
+            .min(outer.height() / logical.y)
+            .clamp(0.05, 1.25);
+        let drawn = Rect::from_min_size(
+            egui::pos2(
+                outer.center().x - logical.x * scale * 0.5,
+                outer.top().max(outer.center().y - logical.y * scale * 0.5),
+            ),
+            logical * scale,
+        );
+        ui.painter().rect_stroke(
+            drawn,
+            0.0,
+            egui::Stroke::new(1.0, p.border),
+            egui::StrokeKind::Outside,
+        );
+        #[cfg(test)]
+        {
+            self.last_rect = Some(drawn);
+        }
+
+        // Drawn at its real size on its own layer, which egui then scales into place.
+        let layer = egui::LayerId::new(
+            ui.layer_id().order,
+            ui.scope_id().with("player_preview_layer"),
+        );
+        let to_window = TSTransform::from_translation(drawn.min.to_vec2())
+            * TSTransform::from_scaling(scale)
+            * TSTransform::from_translation(-drawn.min.to_vec2());
+        let ctx = ui.ctx().clone();
+        ctx.set_sublayer(ui.layer_id(), layer);
+        ctx.set_transform_layer(layer, to_window);
+        let logical_rect = Rect::from_min_size(drawn.min, logical);
+        let clip = to_window.inverse() * ui.clip_rect().intersect(drawn);
+        crate::content_region::mark_content_region(&ctx, layer, logical_rect);
+        let mut player_ui = ui.new_child(
+            UiBuilder::new()
+                .layer_id(layer)
+                .max_rect(logical_rect)
+                .disabled()
+                .layout(egui::Layout::top_down(egui::Align::Min)),
+        );
+        player_ui.set_clip_rect(clip.intersect(logical_rect));
+        player_ui.spacing_mut().item_spacing = Vec2::ZERO;
+        // Disabled above, so Tab and screen readers skip it, but drawn in full colour: that
+        // already faded the painter, so give it the opacity of the window back.
+        player_ui.visuals_mut().disabled_alpha = 1.0;
+        player_ui.set_opacity(ui.opacity());
+
+        self.frame.reduced_motion = true;
+        self.frame.can_speed = true;
+        self.frame.can_fullscreen = true;
+        self.frame.can_restart = true;
+        self.frame.awaiting_start = pane == PreviewPane::StartScreen;
+        self.frame.captions_on = pane == PreviewPane::Captions;
+        self.frame
+            .set_caption_frame(self.frame.captions_on.then(|| CaptionFrame {
+                object: String::new(),
+                text: crate::tl!("Sample closed caption text").to_owned(),
+                kind: MediaKind::Audio,
+                rect: None,
+                dom: false,
+            }));
+
+        // The player reads keys and the pointer straight from the input: it must not see
+        // what the author types in the window beside it.
+        let saved = ctx.input(Clone::clone);
+        ctx.input_mut(|i| {
+            i.events.clear();
+            i.keys_down.clear();
+            i.pointer = Default::default();
+            i.modifiers = Default::default();
+        });
+        let _ = self
+            .frame
+            .show(&mut player_ui, &player, &mut self.view, Some(media));
+        ctx.input_mut(|i| *i = saved);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_still_slide_has_no_triggers_and_the_others_keep_only_their_names() {
+        let mut course: Course =
+            Course::from_json(include_str!("../../../examples/showcase/course.json")).unwrap();
+        course.player.next_requires = NextRequirement::TimelineEnds;
+        for slide in course.slides().map(|s| s.id.clone()).collect::<Vec<_>>() {
+            let still = still_course(&course, &slide, true);
+            assert_eq!(still.slides().count(), course.slides().count());
+            let shown = still.slide(&slide).unwrap();
+            assert!(shown.triggers.is_empty() && shown.player.is_none());
+            for other in still.slides().filter(|s| s.id != slide) {
+                assert!(other.objects.is_empty());
+                assert_eq!(other.title, course.slide(&other.id).unwrap().title);
+            }
+            assert!(
+                start(still.clone()).is_some(),
+                "slide {slide} of a playable course must preview: {:?}",
+                Player::with_draw_seed(&still, 1).err()
+            );
+        }
+    }
+
+    #[test]
+    fn panes_follow_the_course() {
+        let mut course = coursecraft_engine::Session::new_course("t").course;
+        assert_eq!(
+            PreviewPane::available(&course),
+            [
+                PreviewPane::Slide,
+                PreviewPane::Drawer(DrawerTab::Menu),
+                PreviewPane::Captions,
+                PreviewPane::StartScreen,
+            ]
+        );
+        course.player.show_transcript = true;
+        assert!(
+            PreviewPane::available(&course).contains(&PreviewPane::Drawer(DrawerTab::Transcript))
+        );
+        course.player.show_menu = false;
+        assert_eq!(
+            PreviewPane::available(&course),
+            [
+                PreviewPane::Slide,
+                PreviewPane::Captions,
+                PreviewPane::StartScreen
+            ]
+        );
     }
 }

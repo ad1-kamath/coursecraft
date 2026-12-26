@@ -11,7 +11,7 @@ use coursecraft_render::{
 };
 use egui::{
     Align2, Color32, CornerRadius, FontId, Rect, Response, RichText, Sense, Stroke, StrokeKind,
-    TextEdit, Ui, pos2, vec2,
+    TextEdit, Ui, Vec2, pos2, vec2,
 };
 use serde_json::Value as Json;
 use std::collections::HashMap;
@@ -20,9 +20,69 @@ pub const SUGGESTED_STATE_NAMES: &[&str] = &["visited", "selected", "disabled", 
 
 const MAX_STATE_NAME_LEN: usize = 64;
 const CARD_WIDTH: f32 = 140.0;
+/// Space between two state cards.
+const CARD_GAP: f32 = 8.0;
+/// Tallest card. In a low panel the picture shrinks and the name row stays whole.
 const CARD_HEIGHT: f32 = 128.0;
+const CARD_MIN_HEIGHT: f32 = 84.0;
 const THUMB_WIDTH: f32 = 120.0;
-const THUMB_HEIGHT: f32 = 72.0;
+/// Height of a card that is not its picture: the margins and the name row.
+const CARD_CHROME: f32 = 48.0;
+/// Room under the cards for the horizontal scroll bar.
+const STRIP_BAR: f32 = 10.0;
+
+/// The name the interface shows for a state: a built-in one capitalised and translated,
+/// an author's own as typed. The stored name is unchanged.
+pub(crate) fn state_label(name: &str) -> std::borrow::Cow<'_, str> {
+    if name == "normal" {
+        return std::borrow::Cow::Borrowed(crate::tc!("object state", "Normal"));
+    }
+    builtin_state_label(name).map_or(std::borrow::Cow::Borrowed(name), |label| {
+        std::borrow::Cow::Borrowed(crate::tl!(label))
+    })
+}
+
+/// The English label of a built-in state.
+fn builtin_state_label(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "normal" => "Normal",
+        "hidden" => "Hidden",
+        "hover" => "Hover",
+        "down" => "Down",
+        "selected" => "Selected",
+        "visited" => "Visited",
+        "disabled" => "Disabled",
+        "drag_over" => "Drag over",
+        "drop_correct" => "Drop correct",
+        "drop_incorrect" => "Drop incorrect",
+        _ => return None,
+    })
+}
+
+/// The name to store for a typed one. The label of a built-in state means that state, so
+/// an object cannot get two states that read the same and behave differently.
+fn typed_state_name(typed: &str) -> String {
+    let typed = typed.trim();
+    let lower = typed.to_lowercase();
+    coursecraft_course::AUTO_BUILTIN_STATES
+        .iter()
+        .find(|name| {
+            builtin_state_label(name).is_some_and(|label| {
+                lower == label.to_lowercase() || lower == crate::tl!(label).to_lowercase()
+            })
+        })
+        .map_or_else(|| typed.to_owned(), |name| (*name).to_owned())
+}
+
+/// [`typed_state_name`] for a rename. Text left as it was shown keeps the stored name.
+fn renamed_state_name(typed: &str, old_name: &str) -> String {
+    let typed = typed.trim();
+    if typed == old_name || typed == state_label(old_name) {
+        old_name.to_owned()
+    } else {
+        typed_state_name(typed)
+    }
+}
 
 /// Edit buffers for a single custom state.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -55,6 +115,12 @@ pub struct StatesState {
 
     pub new_state_name: String,
     pub show_new_state_input: bool,
+    /// The name field opened this frame and takes the keyboard.
+    pub new_state_just_opened: bool,
+    /// The panel has no room for the add tile: the cards' menus add states.
+    pub add_in_card_menu: bool,
+    /// The object and state whose card was last scrolled into view.
+    pub shown_card: Option<(String, String)>,
     pub focus_override_bar: bool,
     pub renaming_state: Option<String>,
     pub rename_buffer: String,
@@ -261,7 +327,7 @@ fn validate_new_state_name(trimmed: &str, existing: &[StateDef]) -> Result<(), S
     if existing.iter().any(|s| s.name == trimmed) {
         return Err(craft_i18n::fmt(
             crate::tl!("State '{name}' already exists"),
-            &[("name", trimmed)],
+            &[("name", &state_label(trimmed))],
         ));
     }
     Ok(())
@@ -303,7 +369,7 @@ pub(crate) fn state_delete_blocker(
     if initial_state == state_name {
         return Some(craft_i18n::fmt(
             crate::tl!("Cannot delete '{name}': it is the object's initial state"),
-            &[("name", state_name)],
+            &[("name", &state_label(state_name))],
         ));
     }
     let used_by_trigger = slide
@@ -314,7 +380,7 @@ pub(crate) fn state_delete_blocker(
     if used_by_trigger {
         return Some(craft_i18n::fmt(
             crate::tl!("Cannot delete '{name}': referenced by a trigger"),
-            &[("name", state_name)],
+            &[("name", &state_label(state_name))],
         ));
     }
     let used_by_question = slide
@@ -325,7 +391,7 @@ pub(crate) fn state_delete_blocker(
     if used_by_question {
         return Some(craft_i18n::fmt(
             crate::tl!("Cannot delete '{name}': referenced by the slide question"),
-            &[("name", state_name)],
+            &[("name", &state_label(state_name))],
         ));
     }
     if let Some((group, _)) = slide.interactive_group_of_object(obj_id)
@@ -340,7 +406,7 @@ pub(crate) fn state_delete_blocker(
             if group.initial_state == state_name {
                 return Some(craft_i18n::fmt(
                     crate::tl!("Cannot delete '{name}': it is the button group's initial state"),
-                    &[("name", state_name)],
+                    &[("name", &state_label(state_name))],
                 ));
             }
             let used_by_group_trigger = slide
@@ -351,7 +417,7 @@ pub(crate) fn state_delete_blocker(
             if used_by_group_trigger {
                 return Some(craft_i18n::fmt(
                     crate::tl!("Cannot delete '{name}': referenced by a trigger"),
-                    &[("name", state_name)],
+                    &[("name", &state_label(state_name))],
                 ));
             }
             let used_by_group_question = slide
@@ -362,7 +428,7 @@ pub(crate) fn state_delete_blocker(
             if used_by_group_question {
                 return Some(craft_i18n::fmt(
                     crate::tl!("Cannot delete '{name}': referenced by the slide question"),
-                    &[("name", state_name)],
+                    &[("name", &state_label(state_name))],
                 ));
             }
         }
@@ -483,7 +549,7 @@ pub(crate) fn collect_pending_edits(editor: &Editor, expected_rev: u64) -> Pendi
     let mut renamed = None;
     let mut pending_builtin_rename = None;
     if let Some(old_name) = editor.ui.states.renaming_state.as_ref() {
-        let trimmed = editor.ui.states.rename_buffer.trim().to_owned();
+        let trimmed = renamed_state_name(&editor.ui.states.rename_buffer, old_name);
         if !trimmed.is_empty()
             && trimmed != *old_name
             && obj.states.iter().any(|s| s.name == *old_name)
@@ -579,7 +645,7 @@ pub(crate) fn apply_pending_edits(editor: &mut Editor, mut pending: PendingEdits
 fn set_builtin_rename_notice(editor: &mut Editor, new_name: &str) {
     editor.set_status(craft_i18n::fmt(
         crate::tl!("State \u{201c}{name}\u{201d} will now react automatically"),
-        &[("name", new_name)],
+        &[("name", &state_label(new_name))],
     ));
 }
 
@@ -647,39 +713,16 @@ pub(crate) fn show_pending_rename_modal(editor: &mut Editor, ctx: &egui::Context
         return;
     }
 
-    let mut cancel = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-    let mut confirm = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
-
-    let resp = egui::Modal::new(egui::Id::unique("confirm_builtin_state_rename"))
-        .backdrop_color(crate::modal_backdrop_color(coursecraft_render::theme_mode(
-            ctx,
-        )))
-        .show(ctx, |ui| {
-            ui.set_max_width(360.0);
-            ui.heading(crate::tl!("Rename built-in state?"));
-            ui.add_space(8.0);
-            ui.add(
-                egui::Label::new(crate::tl!(
-                    "This state will no longer change automatically."
-                ))
-                .wrap(),
-            );
-            ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                ui.with_layout(crate::i18n::trailing_layout(), |ui| {
-                    if ui.button(crate::tl!("Rename")).clicked() {
-                        confirm = true;
-                    }
-                    if ui.button(crate::tl!("Cancel")).clicked() {
-                        cancel = true;
-                    }
-                });
-            });
-        });
-
-    if resp.should_close() {
-        cancel = true;
-    }
+    let enter = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+    let choice = crate::dialog::confirm(
+        ctx,
+        egui::Id::unique("confirm_builtin_state_rename"),
+        crate::tl!("Rename built-in state?"),
+        crate::tl!("This state will no longer change automatically."),
+        crate::dialog::Actions::cancel_and(crate::tl!("Rename state")),
+    );
+    let confirm = enter || choice == Some(crate::dialog::Action::Primary);
+    let cancel = !confirm && choice.is_some();
 
     if confirm {
         let rev_before = editor.session.revision;
@@ -754,11 +797,11 @@ pub fn show_compact_states_section(
     crate::properties::inspector_row(ui, "Initial", |ui| {
         let rem_w = ui.available_width().max(30.0);
         crate::widgets::styled_combo(ui, "prop_initial_state", rem_w)
-            .selected_text(&initial_state)
+            .selected_text(state_label(&initial_state))
             .show_ui(ui, |ui| {
                 for state in &available_states {
                     if ui
-                        .selectable_value(&mut initial_state, state.clone(), state)
+                        .selectable_value(&mut initial_state, state.clone(), state_label(state))
                         .clicked()
                         && initial_state != obj.initial_state
                     {
@@ -847,7 +890,7 @@ fn show_button_set_row(
             ui.data_mut(|d| d.insert_temp(buffer_id, text.clone()));
         }
         if !names.is_empty() {
-            ui.menu_button("\u{25be}", |ui| {
+            ui.menu_button(crate::glyphs::caret(), |ui| {
                 for name in &names {
                     if ui.selectable_label(*name == current, name).clicked() {
                         commit = Some(name.clone());
@@ -1094,7 +1137,7 @@ fn paint_state_thumbnail(
 #[allow(clippy::too_many_arguments)]
 fn start_inline_rename(editor: &mut Editor, state_name: &str) {
     editor.ui.states.renaming_state = Some(state_name.to_owned());
-    editor.ui.states.rename_buffer = state_name.to_owned();
+    editor.ui.states.rename_buffer = state_label(state_name).into_owned();
     editor.ui.states.rename_just_started = true;
 }
 
@@ -1209,78 +1252,181 @@ pub(super) fn add_state_and_follow(
     true
 }
 
-fn show_state_add_chips(ui: &mut Ui, editor: &mut Editor, slide: &Slide, obj: &Object) {
+/// The tile after the state cards. Its menu holds every way to add a state: the built-in
+/// states the object does not have yet, a named one, and one per picture.
+fn show_add_state_tile(editor: &mut Editor, ui: &mut Ui, slide: &Slide, obj: &Object, size: Vec2) {
     let at_limit = obj.states.len() >= coursecraft_course::MAX_STATES_PER_OBJECT;
-    let limit_tooltip = state_limit_tooltip();
-    let prev_pad_x = ui.spacing().button_padding.x;
-    ui.spacing_mut().button_padding.x = 4.0;
-    for (state_name, button_label) in [
-        ("hover", crate::tl!("+ Hover")),
-        ("down", crate::tl!("+ Down")),
-        ("selected", crate::tl!("+ Selected")),
-        ("visited", crate::tl!("+ Visited")),
-        ("disabled", crate::tl!("+ Disabled")),
+    if at_limit {
+        editor.ui.states.show_new_state_input = false;
+    }
+    if editor.ui.states.show_new_state_input {
+        show_new_state_form(editor, ui, slide, obj, size.y);
+        return;
+    }
+    let p = coursecraft_render::palette(ui.ctx());
+    let sense = if at_limit {
+        Sense::hover()
+    } else {
+        Sense::click()
+    };
+    let (rect, resp) = ui.allocate_exact_size(size, sense);
+    resp.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Button, !at_limit, crate::tl!("Add state"))
+    });
+    let radius = CornerRadius::same(coursecraft_render::RADIUS_MD as u8);
+    let hot = !at_limit && resp.hovered();
+    if hot {
+        ui.painter()
+            .rect_filled(rect, radius, crate::widgets::hover_fill(ui, &p));
+    }
+    let edge = if hot { p.border_strong } else { p.border };
+    ui.painter()
+        .rect_stroke(rect, radius, Stroke::new(1.0, edge), StrokeKind::Inside);
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        crate::tl!("+ Add state"),
+        FontId::proportional(coursecraft_render::SIZE_BODY),
+        if at_limit {
+            p.text_disabled
+        } else if hot {
+            p.text
+        } else {
+            p.text_secondary
+        },
+    );
+    crate::widgets::paint_focus_ring(ui, rect, radius, &resp);
+    if at_limit {
+        resp.on_hover_text(state_limit_tooltip());
+        return;
+    }
+    let resp = crate::widgets::with_pointer(resp, true);
+    egui::Popup::menu(&resp).show(|ui| {
+        show_add_state_menu(editor, ui, slide, obj);
+    });
+}
+
+fn show_add_state_menu(editor: &mut Editor, ui: &mut Ui, slide: &Slide, obj: &Object) {
+    let drop_target = is_drop_target(slide, &obj.id);
+    let mut any_builtin = false;
+    for name in [
+        "hover",
+        "down",
+        "selected",
+        "visited",
+        "disabled",
+        "drag_over",
     ] {
-        let already_added = obj.states.iter().any(|s| s.name == state_name);
-        if ui
-            .add_enabled(
-                !already_added && !at_limit,
-                egui::Button::new(button_label).min_size(vec2(0.0, 24.0)),
-            )
-            .on_disabled_hover_text(if already_added {
-                crate::tl!("Already added")
-            } else {
-                limit_tooltip.as_str()
-            })
-            .clicked()
-        {
-            add_state_and_follow(editor, &slide.id, obj, state_name);
+        if obj.has_state(name) || (name == "drag_over" && !drop_target) {
+            continue;
+        }
+        any_builtin = true;
+        if ui.button(state_label(name)).clicked() {
+            add_state_and_follow(editor, &slide.id, obj, name);
+            ui.close();
         }
     }
-    if is_drop_target(slide, &obj.id) {
-        let already_added = obj.states.iter().any(|s| s.name == "drag_over");
-        if ui
-            .add_enabled(
-                !already_added && !at_limit,
-                egui::Button::new(crate::tl!("+ Drag over")).min_size(vec2(0.0, 24.0)),
-            )
-            .on_disabled_hover_text(if already_added {
-                crate::tl!("Already added")
-            } else {
-                limit_tooltip.as_str()
-            })
-            .clicked()
-        {
-            add_state_and_follow(editor, &slide.id, obj, "drag_over");
-        }
+    if any_builtin {
+        ui.separator();
     }
-    if ui
-        .add_enabled(
-            !at_limit,
-            egui::Button::new(crate::tl!("+ New state")).min_size(vec2(0.0, 24.0)),
-        )
-        .on_disabled_hover_text(limit_tooltip.as_str())
-        .clicked()
-    {
-        editor.ui.states.show_new_state_input = !editor.ui.states.show_new_state_input;
+    if ui.button(crate::tl!("New state…")).clicked() {
+        editor.ui.states.show_new_state_input = true;
+        editor.ui.states.new_state_just_opened = true;
+        ui.close();
     }
     if matches!(obj.kind, ObjectKind::Image { .. }) {
-        let resp = ui
-            .add_enabled(
-                !at_limit,
-                egui::Button::new(crate::tl!("Add states from pictures…"))
-                    .min_size(vec2(0.0, 24.0)),
-            )
-            .on_disabled_hover_text(limit_tooltip.as_str());
+        let resp = ui.button(crate::tl!("Add states from pictures…"));
         editor.ui.states.add_from_pictures_rect = Some(resp.rect);
         if resp.clicked() {
             editor.request(crate::EditorRequest::PickStatePictures {
                 slide: slide.id.clone(),
                 object: obj.id.clone(),
             });
+            ui.close();
         }
     }
-    ui.spacing_mut().button_padding.x = prev_pad_x;
+}
+
+/// The add tile while the author types the name of a new state.
+fn show_new_state_form(editor: &mut Editor, ui: &mut Ui, slide: &Slide, obj: &Object, height: f32) {
+    let p = coursecraft_render::palette(ui.ctx());
+    let (rect, _) = ui.allocate_exact_size(vec2(CARD_WIDTH, height), Sense::hover());
+    ui.painter().rect_stroke(
+        rect,
+        CornerRadius::same(coursecraft_render::RADIUS_MD as u8),
+        Stroke::new(1.0, p.accent),
+        StrokeKind::Inside,
+    );
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect.shrink(8.0))
+            .layout(crate::i18n::column_layout()),
+    );
+    let ui = &mut child;
+    ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+    let r_name = crate::widgets::text_field(
+        ui,
+        TextEdit::singleline(&mut editor.ui.states.new_state_name)
+            .id_salt("states_tab_new_name_edit")
+            .desired_width(f32::INFINITY)
+            .hint_text(crate::widgets::hint_text(ui, crate::tl!("State name")))
+            .align(crate::i18n::text_edit_align()),
+    );
+    if std::mem::take(&mut editor.ui.states.new_state_just_opened) {
+        r_name.request_focus();
+    }
+    editor.ui.states.new_state_name_rect = Some(r_name.rect);
+    let name = typed_state_name(&editor.ui.states.new_state_name);
+    let validation = validate_new_state_name(&name, &obj.states);
+    let mut cancel = ui.input(|i| i.key_pressed(egui::Key::Escape))
+        && (r_name.has_focus() || r_name.lost_focus());
+    let enter = ui.input(|i| i.key_pressed(egui::Key::Enter))
+        && (r_name.has_focus() || r_name.lost_focus());
+    let mut add = false;
+    ui.horizontal(|ui| {
+        let add_btn = ui
+            .add_enabled(
+                validation.is_ok(),
+                egui::Button::new(crate::tl!("Add")).min_size(vec2(0.0, 24.0)),
+            )
+            .on_disabled_hover_text(
+                validation
+                    .as_ref()
+                    .err()
+                    .map_or_else(|| crate::tl!("Enter a state name"), String::as_str),
+            );
+        editor.ui.states.add_button_rect = Some(add_btn.rect);
+        add = add_btn.clicked();
+        cancel |= ui
+            .add(egui::Button::new(crate::tl!("Cancel")).min_size(vec2(0.0, 24.0)))
+            .clicked();
+    });
+    if let Err(err) = &validation
+        && !name.is_empty()
+    {
+        let message = egui::Label::new(
+            RichText::new(err)
+                .size(coursecraft_render::SIZE_SMALL)
+                .color(p.text_secondary),
+        );
+        // Three lines fit the default panel; a lower one gets a single line.
+        ui.add(if ui.available_height() >= 44.0 {
+            message.wrap()
+        } else {
+            message.truncate()
+        })
+        .on_hover_text(err);
+    }
+    if cancel {
+        editor.ui.states.show_new_state_input = false;
+    } else if (add || enter) && validation.is_ok() {
+        if add_state_and_follow(editor, &slide.id, obj, &name) {
+            editor.ui.states.new_state_name.clear();
+            editor.ui.states.show_new_state_input = false;
+        }
+    } else if enter && let Err(err) = validation {
+        editor.ui.last_error = Some((err, editor.ui.current_time));
+    }
 }
 
 fn select_card_state(editor: &mut Editor, obj: &Object, state_name: &str) {
@@ -1309,6 +1455,14 @@ fn select_card_state(editor: &mut Editor, obj: &Object, state_name: &str) {
     editor.ui.preview_state = preview;
 }
 
+/// The width of the strip that shows as many whole cards as `available` holds, at least
+/// one: a card cut at the strip's edge would cut its menu button too.
+fn whole_cards_width(available: f32) -> f32 {
+    let step = CARD_WIDTH + CARD_GAP;
+    let lead = coursecraft_render::PANEL_MARGIN - CARD_GAP;
+    lead + step * ((available - lead) / step).floor().max(1.0)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn show_state_card(
     editor: &mut Editor,
@@ -1321,12 +1475,13 @@ fn show_state_card(
     is_active: bool,
     custom_index: Option<usize>,
     total_custom: usize,
+    card_height: f32,
     actions: &mut Vec<(&'static str, Json)>,
 ) -> Rect {
     let is_custom = custom_index.is_some();
     let p = coursecraft_render::palette(ui.ctx());
     let (card_rect, card_resp) =
-        ui.allocate_exact_size(vec2(CARD_WIDTH, CARD_HEIGHT), Sense::click());
+        ui.allocate_exact_size(vec2(CARD_WIDTH, card_height), Sense::click());
     card_resp.widget_info(|| {
         let label = craft_i18n::fmt(crate::tl!("{name} state"), &[("name", display_name)]);
         egui::WidgetInfo::labeled(egui::Role::Button, true, label)
@@ -1355,7 +1510,7 @@ fn show_state_card(
 
     let thumb_rect = Rect::from_min_size(
         pos2(card_rect.min.x + 10.0, card_rect.min.y + 8.0),
-        vec2(THUMB_WIDTH, THUMB_HEIGHT),
+        vec2(THUMB_WIDTH, card_height - CARD_CHROME),
     );
     if thumb_rect.intersects(ui.clip_rect()) {
         paint_state_thumbnail(editor, ui, slide, obj, state_name, thumb_rect);
@@ -1428,7 +1583,7 @@ fn show_state_card(
                 editor.ui.states.renaming_state = None;
                 editor.ui.states.rename_just_started = false;
             } else if enter || r_rename.lost_focus() {
-                let trimmed = editor.ui.states.rename_buffer.trim().to_owned();
+                let trimmed = renamed_state_name(&editor.ui.states.rename_buffer, state_name);
                 if trimmed == state_name {
                     editor.ui.states.renaming_state = None;
                 } else {
@@ -1456,12 +1611,15 @@ fn show_state_card(
             }
         } else {
             let label_resp = ui
-                .add_sized(
-                    vec2(label_w, 24.0),
-                    egui::Label::new(RichText::new(display_name).strong())
-                        .truncate()
-                        .sense(Sense::click()),
-                )
+                .allocate_ui_with_layout(vec2(label_w, 24.0), crate::i18n::row_layout(), |ui| {
+                    ui.set_min_width(label_w);
+                    ui.add(
+                        egui::Label::new(RichText::new(display_name).strong())
+                            .truncate()
+                            .sense(Sense::click()),
+                    )
+                })
+                .inner
                 .on_hover_text(display_name);
             let state_label =
                 craft_i18n::fmt(crate::tl!("State {name}"), &[("name", display_name)]);
@@ -1497,17 +1655,139 @@ fn show_state_card(
             let menu_btn = ui
                 .scope(|ui| {
                     ui.spacing_mut().interact_size = vec2(24.0, 24.0);
-                    ui.menu_button(
-                        RichText::new("⋯").size(coursecraft_render::SIZE_BODY),
-                        |ui| {
-                            menu_clicked = true;
-                            if ui.button(crate::tl!("Edit state")).clicked() {
-                                enter_card_edit_state(editor, &slide.id, &obj.id, state_name);
+                    ui.spacing_mut().button_padding.x = 4.0;
+                    ui.menu_button(icon(coursecraft_render::Icon::DotsThree, 16.0), |ui| {
+                        menu_clicked = true;
+                        if ui.button(crate::tl!("Edit state")).clicked() {
+                            enter_card_edit_state(editor, &slide.id, &obj.id, state_name);
+                            ui.close();
+                        }
+                        if editor.ui.states.add_in_card_menu {
+                            let at_limit =
+                                obj.states.len() >= coursecraft_course::MAX_STATES_PER_OBJECT;
+                            ui.add_enabled_ui(!at_limit, |ui| {
+                                ui.menu_button(crate::tl!("Add state"), |ui| {
+                                    show_add_state_menu(editor, ui, slide, obj);
+                                })
+                                .response
+                                .on_disabled_hover_text(state_limit_tooltip());
+                            });
+                        }
+                        if is_custom && ui.button(crate::tl!("Duplicate")).clicked() {
+                            actions.push((
+                                "object.duplicate_state",
+                                serde_json::json!({
+                                    "slide": slide.id,
+                                    "object": obj.id,
+                                    "name": state_name,
+                                }),
+                            ));
+                            ui.close();
+                        }
+                        if is_custom && ui.button(crate::tl!("Rename…")).clicked() {
+                            start_inline_rename(editor, state_name);
+                            ui.close();
+                        }
+                        if is_custom {
+                            let has_frame_override = obj
+                                .states
+                                .iter()
+                                .any(|s| s.name == state_name && s.frame.is_some());
+                            if ui
+                                .add_enabled(
+                                    has_frame_override,
+                                    egui::Button::new(crate::tl!("Reset size and position")),
+                                )
+                                .on_disabled_hover_text(crate::tl!(
+                                    "Size and position match Normal"
+                                ))
+                                .clicked()
+                            {
+                                actions.push((
+                                    "object.patch_state",
+                                    serde_json::json!({
+                                        "slide": slide.id,
+                                        "object": obj.id,
+                                        "name": state_name,
+                                        "patch": { "frame": null },
+                                    }),
+                                ));
                                 ui.close();
                             }
-                            if is_custom && ui.button(crate::tl!("Duplicate")).clicked() {
+                        }
+                        if ui
+                            .add_enabled(
+                                !is_initial,
+                                egui::Button::new(crate::tl!("Set as initial")),
+                            )
+                            .on_disabled_hover_text(crate::tl!("Already the initial state"))
+                            .clicked()
+                        {
+                            actions.push((
+                                "object.update",
+                                serde_json::json!({
+                                    "slide": slide.id,
+                                    "object": obj.id,
+                                    "initial_state": state_name,
+                                }),
+                            ));
+                            ui.close();
+                        }
+                        if let Some(idx) = custom_index {
+                            if ui
+                                .add_enabled(idx > 0, egui::Button::new(crate::tl!("Move left")))
+                                .on_disabled_hover_text(crate::tl!("Already first custom state"))
+                                .clicked()
+                            {
                                 actions.push((
-                                    "object.duplicate_state",
+                                    "object.reorder_state",
+                                    serde_json::json!({
+                                        "slide": slide.id,
+                                        "object": obj.id,
+                                        "name": state_name,
+                                        "index": idx - 1,
+                                    }),
+                                ));
+                                ui.close();
+                            }
+                            if ui
+                                .add_enabled(
+                                    idx + 1 < total_custom,
+                                    egui::Button::new(crate::tl!("Move right")),
+                                )
+                                .on_disabled_hover_text(crate::tl!("Already last custom state"))
+                                .clicked()
+                            {
+                                actions.push((
+                                    "object.reorder_state",
+                                    serde_json::json!({
+                                        "slide": slide.id,
+                                        "object": obj.id,
+                                        "name": state_name,
+                                        "index": idx + 1,
+                                    }),
+                                ));
+                                ui.close();
+                            }
+                            ui.separator();
+                            let blocker = state_delete_blocker(
+                                slide,
+                                &obj.id,
+                                state_name,
+                                &obj.initial_state,
+                            );
+                            let del_btn = crate::quiet_button_enabled(
+                                ui,
+                                crate::tl!("Delete"),
+                                crate::QuietTone::Danger,
+                                blocker.is_none(),
+                                blocker
+                                    .as_deref()
+                                    .unwrap_or(crate::tl!("Cannot delete state")),
+                            );
+                            if del_btn.clicked() {
+                                actions.push((
+                                    "object.delete_state",
                                     serde_json::json!({
                                         "slide": slide.id,
                                         "object": obj.id,
@@ -1516,126 +1796,8 @@ fn show_state_card(
                                 ));
                                 ui.close();
                             }
-                            if is_custom && ui.button(crate::tl!("Rename…")).clicked() {
-                                start_inline_rename(editor, state_name);
-                                ui.close();
-                            }
-                            if is_custom {
-                                let has_frame_override = obj
-                                    .states
-                                    .iter()
-                                    .any(|s| s.name == state_name && s.frame.is_some());
-                                if ui
-                                    .add_enabled(
-                                        has_frame_override,
-                                        egui::Button::new(crate::tl!("Reset size and position")),
-                                    )
-                                    .on_disabled_hover_text(crate::tl!(
-                                        "Size and position match Normal"
-                                    ))
-                                    .clicked()
-                                {
-                                    actions.push((
-                                        "object.patch_state",
-                                        serde_json::json!({
-                                            "slide": slide.id,
-                                            "object": obj.id,
-                                            "name": state_name,
-                                            "patch": { "frame": null },
-                                        }),
-                                    ));
-                                    ui.close();
-                                }
-                            }
-                            if ui
-                                .add_enabled(
-                                    !is_initial,
-                                    egui::Button::new(crate::tl!("Set as initial")),
-                                )
-                                .on_disabled_hover_text(crate::tl!("Already the initial state"))
-                                .clicked()
-                            {
-                                actions.push((
-                                    "object.update",
-                                    serde_json::json!({
-                                        "slide": slide.id,
-                                        "object": obj.id,
-                                        "initial_state": state_name,
-                                    }),
-                                ));
-                                ui.close();
-                            }
-                            if let Some(idx) = custom_index {
-                                if ui
-                                    .add_enabled(
-                                        idx > 0,
-                                        egui::Button::new(crate::tl!("Move left")),
-                                    )
-                                    .on_disabled_hover_text(crate::tl!(
-                                        "Already first custom state"
-                                    ))
-                                    .clicked()
-                                {
-                                    actions.push((
-                                        "object.reorder_state",
-                                        serde_json::json!({
-                                            "slide": slide.id,
-                                            "object": obj.id,
-                                            "name": state_name,
-                                            "index": idx - 1,
-                                        }),
-                                    ));
-                                    ui.close();
-                                }
-                                if ui
-                                    .add_enabled(
-                                        idx + 1 < total_custom,
-                                        egui::Button::new(crate::tl!("Move right")),
-                                    )
-                                    .on_disabled_hover_text(crate::tl!("Already last custom state"))
-                                    .clicked()
-                                {
-                                    actions.push((
-                                        "object.reorder_state",
-                                        serde_json::json!({
-                                            "slide": slide.id,
-                                            "object": obj.id,
-                                            "name": state_name,
-                                            "index": idx + 1,
-                                        }),
-                                    ));
-                                    ui.close();
-                                }
-                                ui.separator();
-                                let blocker = state_delete_blocker(
-                                    slide,
-                                    &obj.id,
-                                    state_name,
-                                    &obj.initial_state,
-                                );
-                                let del_btn = crate::quiet_button_enabled(
-                                    ui,
-                                    crate::tl!("Delete"),
-                                    crate::QuietTone::Danger,
-                                    blocker.is_none(),
-                                    blocker
-                                        .as_deref()
-                                        .unwrap_or(crate::tl!("Cannot delete state")),
-                                );
-                                if del_btn.clicked() {
-                                    actions.push((
-                                        "object.delete_state",
-                                        serde_json::json!({
-                                            "slide": slide.id,
-                                            "object": obj.id,
-                                            "name": state_name,
-                                        }),
-                                    ));
-                                    ui.close();
-                                }
-                            }
-                        },
-                    )
+                        }
+                    })
                 })
                 .inner;
             menu_btn.response.widget_info(|| {
@@ -1851,11 +2013,8 @@ fn show_states_tab_inner(
         editor.ui.preview_state = None;
     }
 
-    let obj_display_name = if obj.name.trim().is_empty() {
-        obj.id.as_str()
-    } else {
-        obj.name.as_str()
-    };
+    let obj_display_name =
+        crate::object_names::display_name(&slide, &obj.id).unwrap_or_else(|| obj.id.clone());
     let total_states = 1 + obj.states.len();
     let total_u64 = u64::try_from(total_states).unwrap_or(u64::MAX);
     let count_label =
@@ -1870,18 +2029,6 @@ fn show_states_tab_inner(
         .show(ui, |ui| {
             ui.set_min_height(32.0);
             let avail_w = ui.available_width();
-            let mut wide_threshold = if obj.initial_state == "hidden" {
-                1040.0
-            } else {
-                940.0
-            };
-            if matches!(obj.kind, ObjectKind::Image { .. }) {
-                wide_threshold += 200.0;
-            }
-            if is_drop_target(&slide, &obj.id) {
-                wide_threshold += 80.0;
-            }
-            let wide_header = avail_w >= wide_threshold;
             let show_edit_btn = |ui: &mut Ui, editor: &mut Editor| {
                 let in_edit_mode = editor.ui.editing_state.is_some();
                 let resp = if in_edit_mode {
@@ -1918,14 +2065,20 @@ fn show_states_tab_inner(
                                  actions: &mut Vec<(&'static str, Json)>,
                                  max_name_w: f32,
                                  include_hidden_badge: bool| {
-                ui.scope(|ui| {
-                    ui.set_max_width(max_name_w);
-                    ui.add(egui::Label::new(RichText::new(obj_display_name).strong()).truncate())
-                        .on_hover_text(obj_display_name);
-                });
-                ui.label(RichText::new(&count_label).color(p.text_secondary));
-
-                ui.separator();
+                // A very narrow panel has room for the controls alone; Properties shows the
+                // object's name.
+                if avail_w >= 440.0 {
+                    ui.scope(|ui| {
+                        ui.set_max_width(max_name_w);
+                        ui.add(
+                            egui::Label::new(RichText::new(obj_display_name.as_str()).strong())
+                                .truncate(),
+                        )
+                        .on_hover_text(obj_display_name.as_str());
+                    });
+                    ui.label(RichText::new(&count_label).color(p.text_secondary));
+                    ui.separator();
+                }
                 ui.label(crate::tl!("Initial"));
                 let mut initial = obj.initial_state.clone();
                 let mut initial_choices = vec!["normal".to_owned(), "hidden".to_owned()];
@@ -1935,11 +2088,11 @@ fn show_states_tab_inner(
                     }
                 }
                 crate::widgets::styled_combo(ui, "states_tab_initial_combo", 92.0)
-                    .selected_text(&initial)
+                    .selected_text(state_label(&initial))
                     .show_ui(ui, |ui| {
                         for choice in &initial_choices {
                             if ui
-                                .selectable_value(&mut initial, choice.clone(), choice)
+                                .selectable_value(&mut initial, choice.clone(), state_label(choice))
                                 .clicked()
                                 && initial != obj.initial_state
                             {
@@ -1958,113 +2111,43 @@ fn show_states_tab_inner(
                     show_hidden_badge(ui);
                 }
             };
-            let at_limit = obj.states.len() >= coursecraft_course::MAX_STATES_PER_OBJECT;
-            if wide_header {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    show_edit_btn(ui, editor);
-                    ui.separator();
-                    show_identity(ui, actions, 116.0, true);
-                    ui.separator();
-                    show_state_add_chips(ui, editor, &slide, &obj);
-                    if editor.ui.dock.enabled {
-                        ui.with_layout(crate::i18n::trailing_layout(), |ui| {
-                            crate::dock::show_bottom_collapse_button(editor, ui);
-                        });
-                    }
-                });
-            } else {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = if avail_w < 480.0 { 4.0 } else { 8.0 };
+                show_edit_btn(ui, editor);
+                ui.separator();
                 let max_name_w = if avail_w < 540.0 { 72.0 } else { 116.0 };
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    show_edit_btn(ui, editor);
-                    ui.separator();
-                    show_identity(ui, actions, max_name_w, false);
-                    if editor.ui.dock.enabled {
-                        ui.with_layout(crate::i18n::trailing_layout(), |ui| {
-                            crate::dock::show_bottom_collapse_button(editor, ui);
-                        });
-                    }
-                });
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    show_hidden_badge(ui);
-                    show_state_add_chips(ui, editor, &slide, &obj);
-                });
-            }
-
-            if at_limit {
-                editor.ui.states.show_new_state_input = false;
-            }
-            if editor.ui.states.show_new_state_input {
-                ui.horizontal(|ui| {
-                    let r_name = crate::widgets::text_field(
-                        ui,
-                        TextEdit::singleline(&mut editor.ui.states.new_state_name)
-                            .align(egui::Align2::LEFT_CENTER)
-                            .id_salt("states_tab_new_name_edit")
-                            .desired_width(140.0)
-                            .hint_text(crate::tl!("state name")),
-                    );
-                    editor.ui.states.new_state_name_rect = Some(r_name.rect);
-                    let trimmed = editor.ui.states.new_state_name.trim().to_owned();
-                    let is_hidden = trimmed.eq_ignore_ascii_case("hidden");
-                    let validation = if is_hidden {
-                        Err(
-                            crate::tl!("Hidden is built in — choose it in Initial or a trigger")
-                                .to_owned(),
-                        )
-                    } else {
-                        validate_new_state_name(&trimmed, &obj.states)
-                    };
-                    let is_valid = validation.is_ok();
-                    let add_btn = ui
-                        .add_enabled(
-                            is_valid,
-                            egui::Button::new(crate::tl!("Add")).min_size(vec2(0.0, 24.0)),
-                        )
-                        .on_disabled_hover_text(
-                            validation
-                                .as_ref()
-                                .err()
-                                .map_or_else(|| crate::tl!("Enter a state name"), String::as_str),
-                        );
-                    editor.ui.states.add_button_rect = Some(add_btn.rect);
-                    let enter = ui.input(|i| i.key_pressed(egui::Key::Enter))
-                        && (r_name.has_focus() || r_name.lost_focus());
-                    let esc = ui.input(|i| i.key_pressed(egui::Key::Escape)) && r_name.has_focus();
-                    if esc {
-                        editor.ui.states.show_new_state_input = false;
-                    } else if (add_btn.clicked() || enter) && is_valid {
-                        if add_state_and_follow(editor, &slide.id, &obj, &trimmed) {
-                            editor.ui.states.new_state_name.clear();
-                            editor.ui.states.show_new_state_input = false;
-                        }
-                    } else if enter && let Err(err) = validation {
-                        editor.ui.last_error = Some((err, editor.ui.current_time));
-                    } else if is_hidden {
-                        ui.label(
-                            RichText::new(crate::tl!(
-                                "Hidden is built in — choose it in Initial or a trigger"
-                            ))
-                            .color(p.text_secondary),
-                        );
-                    }
-                });
-            }
+                // A narrow panel leaves the badge out: Initial says the same.
+                show_identity(ui, actions, max_name_w, avail_w >= 600.0);
+                if editor.ui.dock.enabled {
+                    ui.with_layout(crate::i18n::trailing_layout(), |ui| {
+                        crate::dock::show_bottom_collapse_button(editor, ui);
+                    });
+                }
+            });
         });
 
     ui.separator();
 
-    let active_custom_state = editor
+    let avail_w = ui.available_width();
+    let mut active_custom_state = editor
         .ui
         .preview_state
         .as_deref()
         .and_then(|name| obj.states.iter().find(|s| s.name == name))
         .cloned();
+    // A card, the add tile and the state's fields do not fit side by side in a very narrow
+    // panel. The cards' menus then add states, and typing a name takes the fields' place.
+    let crowded = active_custom_state.is_some() && avail_w < 440.0;
+    editor.ui.states.add_in_card_menu = crowded;
+    if crowded && editor.ui.states.show_new_state_input {
+        active_custom_state = None;
+    }
+    let show_tile = !crowded || editor.ui.states.show_new_state_input;
 
-    let avail_w = ui.available_width();
-    let override_w = if active_custom_state.is_some() {
+    let override_w = if active_custom_state.is_some() && crowded {
+        // What one card and the line between leave.
+        (avail_w - whole_cards_width(0.0) - 24.0).max(140.0)
+    } else if active_custom_state.is_some() {
         (avail_w * 0.34)
             .clamp(180.0, 320.0)
             .min((avail_w - 184.0).max(140.0))
@@ -2080,17 +2163,31 @@ fn show_states_tab_inner(
         })
     .max(160.0);
 
+    let card_height = (ui.available_height() - STRIP_BAR).clamp(CARD_MIN_HEIGHT, CARD_HEIGHT);
+    let strip_h = card_height + STRIP_BAR;
     ui.horizontal_top(|ui| {
         ui.allocate_ui_with_layout(
-            vec2(strip_w, CARD_HEIGHT + 14.0),
+            vec2(strip_w, strip_h),
             egui::Layout::left_to_right(egui::Align::TOP),
             |ui| {
+                // The add tile stays in view beside the cards, however many there are, and
+                // gives them room in a narrow panel. Typing a name needs its full width.
+                let tile_w = if !show_tile {
+                    0.0
+                } else if editor.ui.states.show_new_state_input {
+                    CARD_WIDTH
+                } else {
+                    (strip_w * 0.28).clamp(88.0, CARD_WIDTH)
+                };
+                let cards_w = whole_cards_width(strip_w - tile_w - 24.0);
                 egui::ScrollArea::horizontal()
                     .id_salt("states_card_strip")
-                    .auto_shrink([false, true])
-                    .max_height(CARD_HEIGHT + 14.0)
+                    .auto_shrink([true, true])
+                    .max_width(cards_w)
+                    .max_height(strip_h)
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = CARD_GAP;
                             ui.add_space(coursecraft_render::PANEL_MARGIN);
                             let editing_name = editor
                                 .ui
@@ -2118,6 +2215,7 @@ fn show_states_tab_inner(
                                 normal_active,
                                 None,
                                 obj.states.len(),
+                                card_height,
                                 actions,
                             );
                             editor
@@ -2139,11 +2237,12 @@ fn show_states_tab_inner(
                                     &slide,
                                     &obj,
                                     &state.name,
-                                    &state.name,
+                                    &state_label(&state.name),
                                     obj.initial_state == state.name,
                                     is_active,
                                     Some(idx),
                                     total_custom,
+                                    card_height,
                                     actions,
                                 );
                                 editor
@@ -2151,57 +2250,18 @@ fn show_states_tab_inner(
                                     .states
                                     .state_row_rects
                                     .insert(state.name.clone(), rect);
-                            }
-
-                            if obj.states.is_empty() {
-                                let (add_rect, add_resp) = ui.allocate_exact_size(
-                                    vec2(CARD_WIDTH, CARD_HEIGHT),
-                                    Sense::click(),
-                                );
-                                add_resp.widget_info(|| {
-                                    egui::WidgetInfo::labeled(
-                                        egui::Role::Button,
-                                        true,
-                                        crate::tl!("Add state"),
-                                    )
-                                });
-                                let add_radius =
-                                    CornerRadius::same(coursecraft_render::RADIUS_MD as u8);
-                                let add_hot = add_resp.hovered();
-                                if add_hot {
-                                    ui.painter().rect_filled(
-                                        add_rect,
-                                        add_radius,
-                                        crate::widgets::hover_fill(ui, &p),
-                                    );
-                                }
-                                ui.painter().rect_stroke(
-                                    add_rect,
-                                    add_radius,
-                                    Stroke::new(
-                                        1.0,
-                                        if add_hot { p.border_strong } else { p.border },
-                                    ),
-                                    StrokeKind::Inside,
-                                );
-                                ui.painter().text(
-                                    add_rect.center(),
-                                    Align2::CENTER_CENTER,
-                                    crate::tl!("+ Add state"),
-                                    FontId::proportional(coursecraft_render::SIZE_BODY),
-                                    if add_hot { p.text } else { p.text_secondary },
-                                );
-                                crate::widgets::paint_focus_ring(
-                                    ui, add_rect, add_radius, &add_resp,
-                                );
-                                let add_resp = crate::widgets::with_pointer(add_resp, true);
-                                if add_resp.clicked() {
-                                    editor.ui.states.show_new_state_input = true;
+                                let key = (obj.id.clone(), state.name.clone());
+                                // A state just added or chosen elsewhere may be out of view.
+                                if is_active && editor.ui.states.shown_card.as_ref() != Some(&key) {
+                                    ui.scroll_to_rect(rect, None);
+                                    editor.ui.states.shown_card = Some(key);
                                 }
                             }
-                            ui.add_space(coursecraft_render::PANEL_MARGIN);
                         });
                     });
+                if show_tile {
+                    show_add_state_tile(editor, ui, &slide, &obj, vec2(tile_w, card_height));
+                }
             },
         );
 
@@ -2449,14 +2509,24 @@ fn show_states_tab_inner(
                     if let Some((_, cmd)) = committed {
                         actions.push(cmd);
                     }
-                    if crate::quiet_button(
-                        ui,
-                        crate::tl!("Reset"),
-                        crate::QuietTone::Secondary,
-                        state.scale.is_some(),
-                    )
-                    .clicked()
-                    {
+                    let reset = if crowded {
+                        state.scale.is_some()
+                            && crate::widgets::icon_button(
+                                ui,
+                                coursecraft_render::Icon::ArrowCounterClockwise,
+                                crate::tl!("Reset"),
+                            )
+                            .clicked()
+                    } else {
+                        crate::quiet_button(
+                            ui,
+                            crate::tl!("Reset"),
+                            crate::QuietTone::Secondary,
+                            state.scale.is_some(),
+                        )
+                        .clicked()
+                    };
+                    if reset {
                         actions.push((
                             "object.patch_state",
                             serde_json::json!({
@@ -2469,6 +2539,9 @@ fn show_states_tab_inner(
                     }
                 });
                 ui.horizontal(|ui| {
+                    if crowded {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                    }
                     // How long the object eases between looks when its state, hover or press
                     // changes (M87 S3).
                     ui.label(crate::tl!("Transition"));
@@ -2482,7 +2555,12 @@ fn show_states_tab_inner(
                         }
                     };
                     let current_ms = obj.state_transition_ms;
-                    crate::widgets::styled_combo(ui, "states_tab_transition_combo", 84.0)
+                    let mut combo =
+                        crate::widgets::styled_combo(ui, "states_tab_transition_combo", 84.0);
+                    if crowded {
+                        combo = combo.width(ui.available_width() - 8.0);
+                    }
+                    combo
                         .selected_text(transition_label(current_ms))
                         .show_ui(ui, |ui| {
                             for ms in [0u32, 100, 200, 300, 500] {

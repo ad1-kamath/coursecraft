@@ -40,6 +40,7 @@ pub mod connect_agent;
 mod content_region;
 pub mod convert_question;
 pub mod course_map;
+pub mod course_map_lines;
 pub mod course_map_view;
 pub mod course_report_ui;
 pub mod course_settings;
@@ -47,6 +48,7 @@ pub mod crop;
 pub mod cursor_dialog;
 mod design_gallery;
 pub mod dialog;
+pub mod dialog_form;
 pub mod document;
 pub mod elevenlabs;
 pub mod export_dialog;
@@ -69,11 +71,13 @@ pub mod doc_tabs;
 pub mod dock;
 pub(crate) mod effect_3d_ui;
 pub mod file_page;
+mod glyphs;
 pub mod grid_panel;
 pub mod panels;
 pub mod picture_gallery;
 pub mod picture_style;
 pub mod player_preview;
+pub mod player_window;
 pub mod ribbon;
 #[cfg(test)]
 mod scroll_audit;
@@ -133,7 +137,11 @@ pub use theme_packs::{
 pub mod audio_editor;
 pub mod captions_editor;
 pub mod focus_order;
+pub mod issue_text;
+mod layout_schematic;
 pub mod menu;
+mod new_slide_menu;
+pub mod object_names;
 pub mod outline;
 pub mod preferences;
 pub mod preview;
@@ -150,6 +158,8 @@ pub mod record_webcam;
 pub mod replace_crop;
 pub mod report;
 mod requests;
+#[cfg(test)]
+mod start_and_slides_tests;
 pub mod video_editor;
 pub use requests::{AiPurpose, EditorRequest, PendingImagePick, PlayerImage};
 pub mod resources_ui;
@@ -187,6 +197,7 @@ pub mod tracking_ui;
 pub mod transcription;
 pub mod translate_ai;
 pub mod translation;
+mod trigger_pickers;
 pub mod triggers;
 pub(crate) mod triggers_inline;
 pub mod variables;
@@ -194,6 +205,7 @@ pub mod version_history;
 pub mod web_insert;
 pub mod welcome;
 pub mod widgets;
+mod workspaces;
 
 #[cfg(test)]
 mod alt_text_tests;
@@ -260,6 +272,8 @@ mod canvas_speed_tests;
 mod course_settings_tabs_tests;
 #[cfg(test)]
 mod daily_fixes_tests;
+#[cfg(test)]
+mod dialog_layout_tests;
 #[cfg(test)]
 mod dialog_reopen_tests;
 #[cfg(test)]
@@ -450,8 +464,6 @@ mod m101_a11y_tests;
 #[cfg(test)]
 mod m101_anim_slide_tests;
 #[cfg(test)]
-mod m101_course_tests;
-#[cfg(test)]
 mod m101_layout_scoped_tests;
 #[cfg(test)]
 mod m101_media_tests;
@@ -604,6 +616,8 @@ mod panels_tests;
 #[cfg(test)]
 mod perf_tests;
 #[cfg(test)]
+mod player_window_tests;
+#[cfg(test)]
 mod preview_close_tests;
 #[cfg(test)]
 mod preview_drawer_tests;
@@ -707,6 +721,8 @@ mod variables_panel_tests;
 mod video_selection_tests;
 #[cfg(test)]
 mod walkthrough_tests;
+#[cfg(test)]
+mod workspace_tests;
 
 pub use ai_assess::{AiAssessState, show_ai_assess_windows};
 pub use ai_panel::AiPanelState;
@@ -755,7 +771,8 @@ pub use menu::{
     parse_shortcut, reorder_params, shortcut_label, show_menu_bar,
 };
 pub use outline::show_outline_dialog;
-pub use player_preview::{PlayerPreviewState, PreviewDrawerTab};
+pub use player_preview::PreviewPane;
+pub use player_window::{PlayerCategory, PlayerWindow, show_player_window};
 pub use preview::{Preview, PreviewDevice, ReplayScope, fit_device_frame, replay_start_slide};
 pub use properties::{
     PROPERTIES_PANEL_WIDTH, PropertiesState, PropertiesTab, show_properties_panel,
@@ -844,6 +861,8 @@ pub struct Editor {
     pub selection: Selection,
     pub ui: UiState,
     pub preview: Option<Preview>,
+    /// Home › Player, while it is open.
+    pub player_window: Option<Box<PlayerWindow>>,
     pub recent_files: Vec<String>,
     /// The first slide of each recent course, drawn as its thumbnail on the
     /// start page (the desktop app reads them in the background).
@@ -1053,6 +1072,7 @@ impl Editor {
             selection,
             ui,
             preview: None,
+            player_window: None,
             recent_files: Vec::new(),
             recent_previews: Vec::new(),
             library_templates: Vec::new(),
@@ -1281,6 +1301,8 @@ impl Editor {
         self.ui.dock.enabled = prefs.docked;
         let (workspace, reset) =
             dock::load_saved_workspace(prefs.workspace.as_ref(), prefs.layout_generation);
+        self.ui.dock.aside = None;
+        self.ui.dock.question = workspaces::QuestionTab::default();
         self.ui.dock.workspace = workspace;
         self.ui.dock.collapsed = if reset {
             dock::CollapsedEdges::default()
@@ -1310,8 +1332,8 @@ impl Editor {
         dock::LayoutPrefs {
             ribbon: self.ui.ribbon.visible,
             docked: self.ui.dock.enabled,
-            workspace: serde_json::to_value(&self.ui.dock.workspace).ok(),
-            collapsed: self.ui.dock.collapsed.clone(),
+            workspace: serde_json::to_value(self.ui.dock.own_workspace()).ok(),
+            collapsed: self.ui.dock.own_collapsed().clone(),
             quick_access: self.ui.ribbon.quick_access.clone(),
             layout_generation: dock::LAYOUT_GENERATION,
             sections: self.ui.panels.sections.clone(),
@@ -1323,8 +1345,8 @@ impl Editor {
         let now = (
             self.ui.ribbon.visible,
             self.ui.dock.enabled,
-            &self.ui.dock.collapsed,
-            &self.ui.dock.workspace,
+            self.ui.dock.own_collapsed(),
+            self.ui.dock.own_workspace(),
             &self.ui.ribbon.quick_access,
             &self.ui.panels.sections,
         );
@@ -4468,10 +4490,14 @@ impl Editor {
         let states = states::collect_pending_edits(self, expected_rev);
         let course_settings = course_settings::collect_pending_edits(self, expected_rev);
         let theme = theme_dialog::collect_pending_edits(self, expected_rev);
+        let layer = properties::layer::pending(self);
         properties::apply_pending_edits(self, props);
         question::apply_pending_edits(self, question);
         question_form::apply_pending_edits(self, form);
         states::apply_pending_edits(self, states);
+        if let Some(params) = layer {
+            self.run("layer.update", params);
+        }
         for actions in [course_settings, theme] {
             if actions.len() > 1 {
                 let steps: Vec<(String, Json)> = actions
@@ -5346,13 +5372,26 @@ impl Editor {
     /// On `Err` it stores the error message in `ui.last_error` and returns `None`.
     /// On success, selects the last created item if any.
     pub fn run_batch(&mut self, steps: &[(String, Json)]) -> Option<Vec<Json>> {
+        self.run_batch_named(None, steps)
+    }
+
+    /// [`Editor::run_batch`] whose undo step is called `name` in the history.
+    pub(crate) fn run_batch_named(
+        &mut self,
+        name: Option<&str>,
+        steps: &[(String, Json)],
+    ) -> Option<Vec<Json>> {
         if self.ui.fresh_placeholder.is_some() {
             canvas::discard_blank_fresh_before_commands(self, steps);
         }
         self.ui.drag_preview.clear();
         let rev_before = self.session.revision;
         let slide_before = self.selection.slide.clone();
-        match self.session.execute_batch(steps) {
+        let result = match name {
+            Some(name) => self.session.execute_batch_named(name, steps),
+            None => self.session.execute_batch(steps),
+        };
+        match result {
             Ok(results) => {
                 self.ui.pending_undo_redo = false;
                 for (step, res) in steps.iter().zip(&results) {
@@ -5931,7 +5970,7 @@ impl Editor {
             self.ui.states.clear_hovered_state_preview();
             let before = self.ui.properties_tab;
             match (&self.selection.object, &self.ui.properties_tab) {
-                (Some(_), PropertiesTab::Slide | PropertiesTab::Course) => {
+                (Some(_), PropertiesTab::Slide) => {
                     self.ui.properties_tab = PropertiesTab::Object;
                 }
                 (None, PropertiesTab::Object | PropertiesTab::Animations) => {
@@ -6203,10 +6242,11 @@ impl Editor {
             panels::show_floating(self, ui.ctx());
         }
         if self.ui.dock.enabled {
-            // 3–6 docked: collapsed edge bars/rails sit outside the CentralPanel so
-            // DockArea never enforces minimum sizes on them.
+            // 3–6 docked: collapsed side rails sit outside the CentralPanel so
+            // DockArea never enforces minimum sizes on them; the folded bottom panel is a
+            // line under the canvas, drawn by the canvas panel.
+            workspaces::follow_course_map(self);
             if self.ui.dock.collapsed.bottom {
-                dock::show_collapsed_bottom_bar(self, ui);
                 self.ui.timeline.panel_rect = None;
                 self.ui.timeline.focused = false;
             }
@@ -6237,7 +6277,12 @@ impl Editor {
             );
         } else {
             // 3. Bottom timeline panel (or one-line collapsed bar). Keep at least 200 px of canvas above it.
-            if self.ui.dock.collapsed.bottom {
+            // The Course Map takes this room and the slide list's.
+            workspaces::follow_course_map(self);
+            if self.ui.story_view {
+                self.ui.timeline.panel_rect = None;
+                self.ui.timeline.focused = false;
+            } else if self.ui.dock.collapsed.bottom {
                 dock::show_collapsed_bottom_bar(self, ui);
                 self.ui.timeline.panel_rect = None;
                 self.ui.timeline.focused = false;
@@ -6283,7 +6328,9 @@ impl Editor {
             }
 
             // 4. Left slides panel (or slim rail); mirrors to the right in RTL.
-            let slides_rect = if self.ui.dock.collapsed.left {
+            let slides_rect = if self.ui.story_view {
+                egui::Rect::NOTHING
+            } else if self.ui.dock.collapsed.left {
                 dock::show_collapsed_left_rail(self, ui)
             } else {
                 craft_ui::direction::start_panel(ui, "editor_slides_panel")
@@ -6370,14 +6417,18 @@ impl Editor {
 
         // Trigger Editor dialog window
         triggers::show_trigger_editor_window(self, ui.ctx());
+        variables::show_variables_window(self, ui.ctx());
 
         // Layer Settings dialog window
         layers::show_layer_settings_window(self, ui.ctx());
 
-        // Course Settings dialog window
+        // Course Info window
         course_settings::show_course_settings_window(self, ui.ctx());
 
-        // Theme dialog window
+        // Player window
+        player_window::show_player_window(self, ui.ctx());
+
+        // Theme colours window
         theme_dialog::show_theme_dialog_window(self, ui.ctx());
         clipboard::show_paste_special_window(self, ui.ctx());
         focus_order::show_focus_order_window(self, ui.ctx());
@@ -6462,6 +6513,9 @@ impl Editor {
 
         // Custom font manager
         fonts::show_fonts_window(self, ui.ctx());
+
+        // Hyperlink window (Insert › Text › Special Text)
+        ribbon::text_link::show(self, ui.ctx());
 
         // History window
         history::show_history_window(self, ui.ctx());
@@ -7201,3 +7255,8 @@ fn log_failed_for_test(id: &str, params: &Json, msg: &str) {
         }
     }
 }
+
+#[cfg(test)]
+mod ui_polish_map_tests;
+#[cfg(test)]
+mod ui_polish_triggers_tests;

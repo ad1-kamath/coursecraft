@@ -382,10 +382,7 @@ pub(crate) fn apply_web_catalog_message(
             if !catalog_tsv_is_valid(&pending.code, &tsv) {
                 let keep = lang_state.current_setting().to_owned();
                 editor.set_language(&keep);
-                editor.set_status(format!(
-                    "Could not load the \"{}\" language file. Staying in the previous language.",
-                    pending.code
-                ));
+                report_catalog_problem(editor, &pending.code);
                 return;
             }
             let target_setting = if setting.is_empty() {
@@ -394,6 +391,7 @@ pub(crate) fn apply_web_catalog_message(
                 setting
             };
             install(&pending.code, &tsv);
+            editor.ui.start_notice = None;
             lang_state.mark_loaded(&pending.code);
             lang_state.current_setting = coursecraft_ui_egui::i18n::normalize(&target_setting);
             editor.set_language(&lang_state.current_setting);
@@ -405,12 +403,19 @@ pub(crate) fn apply_web_catalog_message(
             };
             let keep = lang_state.current_setting().to_owned();
             editor.set_language(&keep);
-            editor.set_status(format!(
-                "Could not load the \"{}\" language file. Staying in the previous language.",
-                pending.code
-            ));
+            report_catalog_problem(editor, &pending.code);
         }
     }
+}
+
+/// Say that a language file could not be loaded, in the status bar and on the start
+/// page, which has no status bar.
+#[cfg(any(target_arch = "wasm32", test))]
+fn report_catalog_problem(editor: &mut coursecraft_ui_egui::Editor, code: &str) {
+    let message =
+        format!("Could not load the \"{code}\" language file. Staying in the previous language.");
+    editor.ui.start_notice = Some(message.clone());
+    editor.set_status(message);
 }
 
 /// Apply the result of a web locale catalog fetch without a request-id state machine.
@@ -1255,6 +1260,37 @@ mod m111_s6_tests {
         assert!(state.is_loaded("kn"));
         assert_eq!(installed, vec!["kn"]);
         assert_eq!(saved, vec!["kn"]);
+    }
+
+    #[test]
+    fn a_failed_language_download_is_said_on_the_start_page_until_one_loads() {
+        let mut editor =
+            coursecraft_ui_egui::Editor::new(coursecraft_engine::Session::blank("C").course);
+        let mut state = WebLanguageState::new("en");
+        let ask = |state: &mut WebLanguageState| match state.request("kn", "kn", false) {
+            WebLanguageAction::Fetch(req) => req.id,
+            WebLanguageAction::ApplyNow { .. } => 0,
+        };
+        let answer = |tsv: &str| WebCatalogOutcome::Loaded {
+            setting: "kn".to_owned(),
+            code: "kn".to_owned(),
+            tsv: tsv.to_owned(),
+        };
+        for (tsv, noticed) in [
+            ("<html>404</html>", true),
+            (
+                "# Kannada (kn) interface catalog for CourseCraft.\n\tFile\tಫೈಲ್\n# end-of-catalog 1\n",
+                false,
+            ),
+        ] {
+            let request_id = ask(&mut state);
+            let msg = WebCatalogMessage {
+                request_id,
+                outcome: answer(tsv),
+            };
+            apply_web_catalog_message(&mut editor, &mut state, msg, |_, _| {}, |_| {});
+            assert_eq!(editor.ui.start_notice.is_some(), noticed);
+        }
     }
 
     #[test]

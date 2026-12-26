@@ -73,6 +73,13 @@ fn targets(editor: &Editor) -> Option<Targets> {
     (!out.all.is_empty()).then_some(out)
 }
 
+/// Whether the selection has a shape or a button the menu can change.
+pub(crate) fn available(editor: &Editor) -> Result<(), &'static str> {
+    targets(editor)
+        .map(|_| ())
+        .ok_or("Select a shape or a button")
+}
+
 /// Shape Effects ▾: shadow, glow, reflection and soft edge presets.
 pub(crate) fn effects_menu(editor: &mut Editor, ui: &mut Ui) {
     let Some(t) = targets(editor) else {

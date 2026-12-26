@@ -103,7 +103,15 @@ pub fn show_card(
             if !spotlight {
                 changed |= option_rows(ui, exit, state.fx);
             }
-            changed |= duration_row(ui, state.duration_ms);
+            let sequence = state
+                .sequence
+                .as_ref()
+                .map_or_else(Default::default, |s| **s);
+            if crate::ribbon::gallery::plays_at_once(state.effect, sequence) {
+                no_duration_row(ui);
+            } else {
+                changed |= duration_row(ui, state.duration_ms);
+            }
             changed |= easing_row(ui, state.easing);
             if let Some(sequence) = state.sequence {
                 changed |= sequence_row(ui, which, sequence);
@@ -389,7 +397,7 @@ fn tile(
 fn spotlight_gallery(ui: &mut Ui, exit: bool, current: &str) -> Option<String> {
     let p = coursecraft_render::palette(ui.ctx());
     let mut picked = None;
-    ui.set_width(6.0 * 60.0 + 12.0);
+    ui.set_width(crate::ribbon::gallery::tiles_width(6));
     egui::ScrollArea::vertical()
         .max_height(440.0)
         .auto_shrink([false, true])
@@ -458,11 +466,11 @@ fn effect_gallery(
     let p = coursecraft_render::palette(ui.ctx());
     let mut picked = None;
     let mut hovered: Option<&'static str> = None;
-    ui.set_width(6.0 * 60.0 + 12.0);
+    ui.set_width(crate::ribbon::gallery::tiles_width(6));
     crate::widgets::text_field(
         ui,
         egui::TextEdit::singleline(&mut pv.search)
-            .align(egui::Align2::LEFT_CENTER)
+            .align(crate::i18n::text_edit_align())
             .hint_text(tl!("Search effects"))
             .desired_width(f32::INFINITY),
     );
@@ -599,6 +607,14 @@ pub(crate) fn option_rows(ui: &mut Ui, exit: bool, fx: &mut AnimEffect) -> bool 
         }
         None => false,
     }
+}
+
+/// The Duration row of an effect that happens at once: disabled, without a number.
+fn no_duration_row(ui: &mut Ui) {
+    crate::properties::inspector_row(ui, "Duration", |ui| {
+        ui.add_enabled(false, egui::Button::new("—").min_size(vec2(44.0, 0.0)))
+            .on_disabled_hover_text(tl!(crate::ribbon::gallery::AT_ONCE));
+    });
 }
 
 /// Duration, in seconds. Returns whether an edit was committed.
@@ -746,7 +762,7 @@ pub fn show_emphasis_card(
                     RichText::new(format!("+ {}", tl!("Add emphasis"))).color(p.accent_text),
                 ));
                 egui::Popup::menu(&add).show(|ui| {
-                    ui.set_width(4.0 * 60.0 + 8.0);
+                    ui.set_width(crate::ribbon::gallery::tiles_width(4));
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
                         for d in coursecraft_course::EMPHASIS {

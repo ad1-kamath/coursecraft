@@ -114,7 +114,10 @@ fn apply(course: &Path, pack: &str, out: Option<PathBuf>) -> ApplyPack {
 
 fn report(args: &ApplyPack) -> Value {
     let mut out = Vec::new();
-    run_apply_pack(args, &mut out).expect("apply-pack");
+    assert_eq!(
+        run_apply_pack(args, &mut out).expect("apply-pack"),
+        std::process::ExitCode::SUCCESS
+    );
     serde_json::from_slice(&out).expect("json")
 }
 
@@ -123,7 +126,10 @@ fn m110_s10_designs_lists_what_fits_and_why_not() {
     let dir = scratch("designs");
     let path = course(&dir, "c.ccraft");
     let mut out = Vec::new();
-    run_designs(&path, &["pics".to_owned()], true, &mut out).expect("designs");
+    assert_eq!(
+        run_designs(&path, &["pics".to_owned()], true, &mut out).expect("designs"),
+        std::process::ExitCode::SUCCESS
+    );
     let found: Value = serde_json::from_slice(&out).expect("json");
     assert_eq!(found["slides"].as_array().map(Vec::len), Some(1), "{found}");
     let slide = &found["slides"][0];
@@ -138,7 +144,10 @@ fn m110_s10_designs_lists_what_fits_and_why_not() {
     assert!(!refused["reason"].as_str().expect("reason").is_empty());
 
     let mut out = Vec::new();
-    run_designs(&path, &[], false, &mut out).expect("designs");
+    assert_eq!(
+        run_designs(&path, &[], false, &mut out).expect("designs"),
+        std::process::ExitCode::SUCCESS
+    );
     let out = String::from_utf8(out).expect("utf8");
     assert!(out.contains("does not fit ("), "{out}");
     assert!(
@@ -255,7 +264,10 @@ fn m110_s10_set_design_refuses_and_writes_nothing() {
 #[test]
 fn m110_s10_packs_lists_the_built_in_packs_and_their_variants() {
     let mut out = Vec::new();
-    run_packs(true, &mut out).expect("packs");
+    assert_eq!(
+        run_packs(true, &mut out).expect("packs"),
+        std::process::ExitCode::SUCCESS
+    );
     let found: Value = serde_json::from_slice(&out).expect("json");
     let packs = found["packs"].as_array().expect("packs");
     assert_eq!(packs.len(), 6);

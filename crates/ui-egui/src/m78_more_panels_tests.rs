@@ -22,8 +22,8 @@ fn view_tab() -> TestHarness {
 #[test]
 fn m78_more_panels_reopens_a_closed_panel() {
     let mut h = view_tab();
-    // Triggers sits below Properties in the right column, shown at start.
-    assert!(crate::panels::is_shown(&h.editor, Panel::Triggers));
+    // Triggers is a tab beside Properties, open at start.
+    assert!(crate::dock::is_open(&h.editor, Panel::Triggers));
     crate::panels::close(&mut h.editor, Panel::Triggers);
     h.idle_frame();
     assert!(!crate::panels::is_shown(&h.editor, Panel::Triggers));

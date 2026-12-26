@@ -545,7 +545,7 @@ enum Cmd {
         /// Selected object ID.
         #[arg(long)]
         object: Option<String>,
-        /// Inspector tab: format, animate, slide, or course.
+        /// Inspector tab: format, animate, or slide.
         #[arg(long)]
         inspector: Option<String>,
         /// Bottom panel tab: timeline, states, triggers, variables, or question.
@@ -1628,10 +1628,9 @@ fn run_snapshot_editor(
         Some("object" | "format") => Some(coursecraft_ui_egui::PropertiesTab::Object),
         Some("animations" | "animate") => Some(coursecraft_ui_egui::PropertiesTab::Animations),
         Some("slide") => Some(coursecraft_ui_egui::PropertiesTab::Slide),
-        Some("course") => Some(coursecraft_ui_egui::PropertiesTab::Course),
         Some(other) => {
             return Err(format!(
-                "unknown inspector tab '{other}'; expected object, animations, slide, or course"
+                "unknown inspector tab '{other}'; expected object, animations, or slide"
             ));
         }
         None => None,

@@ -11,7 +11,7 @@ use coursecraft_render::{
     Icon, RADIUS_LG, RADIUS_XL, SIZE_BODY, SIZE_BODY_STRONG, SIZE_DISPLAY, SIZE_SMALL, SIZE_TITLE,
     dialog_shadow, palette, theme_mode,
 };
-use egui::{Align2, CornerRadius, CursorIcon, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
+use egui::{CornerRadius, CursorIcon, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 
 use crate::{Editor, EditorRequest};
 
@@ -673,6 +673,9 @@ fn start_language_button(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Ed
     egui::Popup::menu(&resp).show(|ui| {
         changed = crate::preferences::language_menu_items(ui, &mut setting);
     });
+    if changed {
+        editor.ui.start_notice = None;
+    }
     if changed && setting != editor.language {
         let next = crate::i18n::normalize(&setting);
         let next_code = crate::i18n::I18N.code(crate::i18n::resolve(&next));
@@ -683,14 +686,15 @@ fn start_language_button(editor: &mut Editor, ui: &mut Ui, requests: &mut Vec<Ed
     }
 }
 
-/// The start page: what to make or open, templates, examples and recent
-/// courses. Drawn in the welcome card and on the File page's Start section;
-/// `back` draws "Back to course" in the title row when a course is open.
+/// The start page: recent courses, what to make, templates and examples.
+/// Drawn on the File page's Start section, whose left column has Open and Back, and in
+/// the welcome card, which has neither: `card` draws "Back to course" in the title row
+/// when a course is open, and an Open tile.
 pub fn start_content(
     editor: &mut Editor,
     ui: &mut Ui,
     requests: &mut Vec<EditorRequest>,
-    back: bool,
+    card: bool,
 ) {
     let p = palette(ui.ctx());
     // Title row: "CourseCraft" on the left; language button (globe + own name)
@@ -707,7 +711,7 @@ pub fn start_content(
                     .color(p.text),
             );
             ui.with_layout(crate::i18n::trailing_layout(), |ui| {
-                if back
+                if card
                     && editor.ui.has_loaded_course
                     && crate::quiet_button(
                         ui,
@@ -731,283 +735,60 @@ pub fn start_content(
         .size(SIZE_BODY)
         .color(p.text_secondary),
     );
+    if let Some(notice) = editor.ui.start_notice.clone() {
+        ui.add_space(8.0);
+        ui.label(RichText::new(notice).size(SIZE_BODY).color(p.danger));
+    }
 
     ui.add_space(16.0);
 
-    // 2x2 grid of action tiles
-    let tile_gap = 8.0;
-    let tile_w = ((ui.available_width() - tile_gap) * 0.5).max(140.0);
-    let tile_h = 60.0;
-    let tile_size = vec2(tile_w, tile_h);
-
-    let mut clicked_example = None;
-
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = tile_gap;
-
-        // Tile 1: New blank course
-        if render_tile(
-            ui,
-            tile_size,
-            Icon::FilePlus,
-            tl!("New blank course"),
-            tl!("Start from a clean slate"),
-            true,
-            tl!("Create a new blank course"),
-        )
-        .clicked()
-        {
-            requests.push(EditorRequest::New);
-        }
-
-        // Tile 2: Open…
-        let open_tooltip = if editor.file_ops_available {
-            tl!("Open an existing course file")
-        } else {
-            tl!("File open is unavailable in this host")
-        };
-        if render_tile(
-            ui,
-            tile_size,
-            Icon::FolderOpen,
-            crate::tc!("verb", "Open…"),
-            tl!("Open an existing course file"),
-            editor.file_ops_available,
-            open_tooltip,
-        )
-        .clicked()
-        {
-            requests.push(EditorRequest::Open);
-        }
-    });
-
-    ui.add_space(tile_gap);
-
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = tile_gap;
-
-        // Tile 3: Import PowerPoint…
-        if render_tile(
-            ui,
-            tile_size,
-            Icon::MicrosoftPowerpointLogo,
-            tl!("Import PowerPoint…"),
-            tl!("Convert slides to course pages"),
-            true,
-            tl!("Import PowerPoint (.pptx) file"),
-        )
-        .clicked()
-        {
-            requests.push(EditorRequest::PickPptx);
-        }
-
-        // Tile 4: Explore an example
-        let resp = render_tile(
-            ui,
-            tile_size,
-            Icon::BookOpen,
-            tl!("Explore an example"),
-            tl!("Three sample courses to explore"),
-            true,
-            tl!("Explore built-in sample courses"),
-        );
-
-        egui::Popup::menu(&resp).show(|ui| {
-            if ui.button(tl!(ExampleId::HealthyHabits.name())).clicked() {
-                clicked_example = Some(ExampleId::HealthyHabits);
-                ui.close();
-            }
-            if ui.button(tl!(ExampleId::HelloCourse.name())).clicked() {
-                clicked_example = Some(ExampleId::HelloCourse);
-                ui.close();
-            }
-            if ui.button(tl!(ExampleId::FeatureShowcase.name())).clicked() {
-                clicked_example = Some(ExampleId::FeatureShowcase);
-                ui.close();
-            }
-        });
-    });
-
-    if let Some(id) = clicked_example {
-        editor.open_example(id);
-        requests.push(EditorRequest::OpenExample(id));
+    // What the author was working on comes first, when there is any.
+    let has_recent = !editor.recent_files.is_empty();
+    if has_recent {
+        section_heading(ui, tl!("Recent courses"));
+        recent_cards(editor, ui, requests);
+        ui.add_space(14.0);
+        section_heading(ui, tl!("Create a course"));
     }
+
+    let mut tiles = vec![StartTile::New];
+    if card {
+        tiles.push(StartTile::Open);
+    }
+    tiles.push(StartTile::PowerPoint);
+    tiles.push(StartTile::Example);
+    tile_grid(ui, &tiles, 60.0, |ui, size, tile| {
+        start_tile(editor, ui, size, tile, requests);
+    });
 
     ui.add_space(14.0);
-
-    // Start from a template section
-    ui.label(
-        RichText::new(tl!("Start from a template"))
-            .size(SIZE_TITLE)
-            .strong()
-            .color(p.text),
-    );
-    ui.add_space(6.0);
-
-    let tpl_gap = 8.0;
-    let tpl_w = ((ui.available_width() - tpl_gap) * 0.5).max(140.0);
-    let tpl_size = vec2(tpl_w, 54.0);
+    section_heading(ui, tl!("Start from a template"));
+    // A blank course is the first tile above.
+    let templates: Vec<TemplateId> = TemplateId::ALL
+        .iter()
+        .copied()
+        .filter(|id| *id != TemplateId::Blank)
+        .collect();
     let mut clicked_template = None;
-
-    for pair in TemplateId::ALL.chunks(2) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = tpl_gap;
-            for &tpl in pair {
-                if render_tile(
-                    ui,
-                    tpl_size,
-                    tpl.icon(),
-                    tl!(tpl.name()),
-                    tl!(tpl.description()),
-                    true,
-                    tl!(tpl.description()),
-                )
-                .clicked()
-                {
-                    clicked_template = Some(tpl);
-                }
-            }
-        });
-        ui.add_space(tpl_gap);
-    }
-
+    tile_grid(ui, &templates, 54.0, |ui, size, tpl| {
+        let hint = tl!(tpl.description());
+        if render_tile(ui, size, tpl.icon(), tl!(tpl.name()), hint, true, hint).clicked() {
+            clicked_template = Some(tpl);
+        }
+    });
     if let Some(id) = clicked_template {
         editor.open_template(id);
         requests.push(EditorRequest::OpenTemplate(id));
     }
 
-    ui.add_space(10.0);
-
-    // Recent courses section
-    ui.label(
-        RichText::new(tl!("Recent courses"))
-            .size(SIZE_TITLE)
-            .strong()
-            .color(p.text),
-    );
-    ui.add_space(8.0);
-
-    let filtered_recent: Vec<(usize, String)> = editor
-        .recent_files
-        .iter()
-        .enumerate()
-        .map(|(i, s)| (i, s.clone()))
-        .collect();
-
-    if filtered_recent.is_empty() {
-        ui.add_space(6.0);
+    if !has_recent {
+        ui.add_space(14.0);
+        section_heading(ui, tl!("Recent courses"));
         ui.label(
             RichText::new(tl!("No recent courses yet"))
                 .size(SIZE_BODY)
                 .color(p.text_tertiary),
         );
-        ui.add_space(14.0);
-    } else {
-        for (idx, path_str) in filtered_recent.into_iter().take(5) {
-            let file_path = std::path::Path::new(&path_str);
-            let name = file_path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or(&path_str);
-            let dir_display = file_path.parent().and_then(|p| p.to_str()).unwrap_or("");
-
-            let (row_rect, resp) =
-                ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::click());
-            resp.widget_info(|| {
-                egui::WidgetInfo::labeled(
-                    egui::Role::Button,
-                    true,
-                    craft_i18n::fmt(crate::tl!("Open recent course {name}"), &[("name", name)]),
-                )
-            });
-            if ui.is_rect_visible(row_rect) {
-                if resp.hovered() {
-                    ui.painter().rect_filled(
-                        row_rect,
-                        CornerRadius::same(RADIUS_LG as u8),
-                        p.hover,
-                    );
-                }
-                let rtl = crate::i18n::is_rtl();
-                let text_y = row_rect.center().y;
-                let thumb = if rtl {
-                    Rect::from_min_size(
-                        pos2(row_rect.max.x - 6.0 - 64.0, row_rect.center().y - 18.0),
-                        vec2(64.0, 36.0),
-                    )
-                } else {
-                    Rect::from_min_size(
-                        pos2(row_rect.min.x + 6.0, row_rect.center().y - 18.0),
-                        vec2(64.0, 36.0),
-                    )
-                };
-                let preview = editor
-                    .recent_previews
-                    .iter()
-                    .find(|(path, _)| *path == path_str)
-                    .map(|(_, preview)| preview);
-                paint_recent_thumbnail(ui, preview, thumb);
-                let (text_x, text_align) = if rtl {
-                    (thumb.min.x - 10.0, Align2::RIGHT_CENTER)
-                } else {
-                    (thumb.max.x + 10.0, Align2::LEFT_CENTER)
-                };
-                let max_name_w = (row_rect.width() * 0.45 - 80.0).max(80.0);
-                let name_galley = ui.painter().layout(
-                    name.to_owned(),
-                    egui::FontId::proportional(SIZE_BODY),
-                    p.text,
-                    max_name_w,
-                );
-                let name_w = name_galley.size().x.min(max_name_w);
-                ui.painter().text(
-                    pos2(text_x, text_y),
-                    text_align,
-                    if name_galley.rows.len() > 1 {
-                        format!("{}…", name.chars().take(24).collect::<String>())
-                    } else {
-                        name.to_owned()
-                    },
-                    egui::FontId::proportional(SIZE_BODY),
-                    p.text,
-                );
-                if !dir_display.is_empty() {
-                    let avail_dir = (row_rect.width() - name_w - 28.0 - 80.0).max(40.0);
-                    let max_chars = ((avail_dir / 6.5) as usize).clamp(12, 50);
-                    let truncated = if dir_display.chars().count() > max_chars {
-                        let keep = max_chars.saturating_sub(1);
-                        let tail: String = dir_display
-                            .chars()
-                            .rev()
-                            .take(keep)
-                            .collect::<String>()
-                            .chars()
-                            .rev()
-                            .collect();
-                        format!("…{tail}")
-                    } else {
-                        dir_display.to_owned()
-                    };
-                    let (dir_x, dir_align) = if rtl {
-                        (row_rect.min.x + 8.0, Align2::LEFT_CENTER)
-                    } else {
-                        (row_rect.max.x - 8.0, Align2::RIGHT_CENTER)
-                    };
-                    ui.painter().text(
-                        pos2(dir_x, text_y),
-                        dir_align,
-                        truncated,
-                        egui::FontId::proportional(SIZE_SMALL),
-                        p.text_tertiary,
-                    );
-                }
-            }
-
-            if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                requests.push(EditorRequest::OpenRecent(idx));
-            }
-        }
-        ui.add_space(8.0);
     }
 
     ui.add_space(16.0);
@@ -1022,6 +803,242 @@ pub fn start_content(
                 .color(p.text_tertiary),
         );
     });
+}
+
+fn section_heading(ui: &mut Ui, text: &str) {
+    let color = palette(ui.ctx()).text;
+    ui.label(RichText::new(text).size(SIZE_TITLE).strong().color(color));
+    ui.add_space(6.0);
+}
+
+/// What the tiles at the top of the start page do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StartTile {
+    New,
+    Open,
+    PowerPoint,
+    Example,
+}
+
+const TILE_GAP: f32 = 8.0;
+
+/// Lay `tiles` out in one to three equal columns, as many as their text has room for.
+fn tile_grid<T: Copy>(
+    ui: &mut Ui,
+    tiles: &[T],
+    height: f32,
+    mut draw: impl FnMut(&mut Ui, egui::Vec2, T),
+) {
+    let width = ui.available_width();
+    let columns = if width >= 880.0 {
+        3
+    } else if width >= 440.0 {
+        2
+    } else {
+        1
+    };
+    let gaps = TILE_GAP * (columns as f32 - 1.0);
+    let size = vec2(((width - gaps) / columns as f32).floor().max(140.0), height);
+    for row in tiles.chunks(columns) {
+        ui.allocate_ui_with_layout(vec2(width, height), crate::i18n::row_layout(), |ui| {
+            ui.spacing_mut().item_spacing.x = TILE_GAP;
+            for tile in row {
+                draw(ui, size, *tile);
+            }
+        });
+        ui.add_space(TILE_GAP);
+    }
+}
+
+fn start_tile(
+    editor: &mut Editor,
+    ui: &mut Ui,
+    size: egui::Vec2,
+    tile: StartTile,
+    requests: &mut Vec<EditorRequest>,
+) {
+    match tile {
+        StartTile::New => {
+            if render_tile(
+                ui,
+                size,
+                Icon::FilePlus,
+                tl!("New blank course"),
+                tl!("Start from a clean slate"),
+                true,
+                tl!("Create a new blank course"),
+            )
+            .clicked()
+            {
+                requests.push(EditorRequest::New);
+            }
+        }
+        StartTile::Open => {
+            let tooltip = if editor.file_ops_available {
+                tl!("Open an existing course file")
+            } else {
+                tl!("File open is unavailable in this host")
+            };
+            if render_tile(
+                ui,
+                size,
+                Icon::FolderOpen,
+                crate::tc!("verb", "Open…"),
+                tl!("Open an existing course file"),
+                editor.file_ops_available,
+                tooltip,
+            )
+            .clicked()
+            {
+                requests.push(EditorRequest::Open);
+            }
+        }
+        StartTile::PowerPoint => {
+            if render_tile(
+                ui,
+                size,
+                Icon::MicrosoftPowerpointLogo,
+                tl!("Import PowerPoint…"),
+                tl!("Convert slides to course pages"),
+                true,
+                tl!("Import PowerPoint (.pptx) file"),
+            )
+            .clicked()
+            {
+                requests.push(EditorRequest::PickPptx);
+            }
+        }
+        StartTile::Example => {
+            let resp = render_tile(
+                ui,
+                size,
+                Icon::BookOpen,
+                tl!("Explore an example"),
+                tl!("Three sample courses to explore"),
+                true,
+                tl!("Explore built-in sample courses"),
+            );
+            let mut clicked = None;
+            egui::Popup::menu(&resp).show(|ui| {
+                for id in [
+                    ExampleId::HealthyHabits,
+                    ExampleId::HelloCourse,
+                    ExampleId::FeatureShowcase,
+                ] {
+                    if ui.button(tl!(id.name())).clicked() {
+                        clicked = Some(id);
+                        ui.close();
+                    }
+                }
+            });
+            if let Some(id) = clicked {
+                editor.open_example(id);
+                requests.push(EditorRequest::OpenExample(id));
+            }
+        }
+    }
+}
+
+/// Recent courses as cards with their first slide, as many as fit in two rows.
+fn recent_cards(editor: &Editor, ui: &mut Ui, requests: &mut Vec<EditorRequest>) {
+    const GAP: f32 = 12.0;
+    const TEXT_H: f32 = 44.0;
+    let p = palette(ui.ctx());
+    let width = ui.available_width();
+    let columns = (((width + GAP) / (190.0 + GAP)).floor() as usize).clamp(1, 6);
+    // One course alone does not fill the page.
+    let card_w = ((width - GAP * (columns as f32 - 1.0)) / columns as f32)
+        .floor()
+        .min(240.0);
+    let thumb_h = (card_w * 9.0 / 16.0).round();
+    let courses: Vec<(usize, &String)> = editor.recent_files.iter().enumerate().collect();
+    for row in courses.chunks(columns).take(2) {
+        ui.allocate_ui_with_layout(
+            vec2(width, thumb_h + TEXT_H),
+            crate::i18n::row_layout(),
+            |ui| {
+                ui.spacing_mut().item_spacing.x = GAP;
+                for &(idx, path) in row {
+                    let file = std::path::Path::new(path);
+                    let name = file.file_name().and_then(|n| n.to_str()).unwrap_or(path);
+                    let folder = file.parent().and_then(|p| p.to_str()).unwrap_or("");
+                    let (rect, resp) =
+                        ui.allocate_exact_size(vec2(card_w, thumb_h + TEXT_H), Sense::click());
+                    resp.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::Role::Button,
+                            true,
+                            craft_i18n::fmt(tl!("Open recent course {name}"), &[("name", name)]),
+                        )
+                    });
+                    if ui.is_rect_visible(rect) {
+                        if resp.hovered() {
+                            ui.painter().rect_filled(
+                                rect.expand(4.0),
+                                CornerRadius::same(RADIUS_LG as u8),
+                                p.hover,
+                            );
+                        }
+                        let preview = editor
+                            .recent_previews
+                            .iter()
+                            .find(|(known, _)| known == path)
+                            .map(|(_, preview)| preview);
+                        let thumb = Rect::from_min_size(rect.min, vec2(card_w, thumb_h));
+                        paint_recent_thumbnail(ui, preview, thumb);
+                        let rtl = crate::i18n::is_rtl();
+                        let line = |text: &str, size: f32, color, y: f32| {
+                            let galley = one_line(ui, text, size, color, card_w - 4.0);
+                            let x = if rtl {
+                                rect.max.x - 2.0 - galley.size().x
+                            } else {
+                                rect.min.x + 2.0
+                            };
+                            ui.painter().galley(pos2(x, y), galley, color);
+                        };
+                        line(name, SIZE_BODY, p.text, thumb.max.y + 5.0);
+                        line(
+                            &craft_i18n::ltr(&short_folder(folder, (card_w / 7.0) as usize)),
+                            SIZE_SMALL,
+                            p.text_tertiary,
+                            thumb.max.y + 24.0,
+                        );
+                        crate::widgets::paint_focus_ring(ui, rect.expand(2.0), 6, &resp);
+                    }
+                    if resp
+                        .on_hover_text(craft_i18n::ltr(path))
+                        .on_hover_cursor(CursorIcon::PointingHand)
+                        .clicked()
+                    {
+                        requests.push(EditorRequest::OpenRecent(idx));
+                    }
+                }
+            },
+        );
+        ui.add_space(GAP);
+    }
+}
+
+/// `text` on one line, cut with an ellipsis at `width`.
+fn one_line(ui: &Ui, text: &str, size: f32, color: egui::Color32, width: f32) -> Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        text.to_owned(),
+        egui::FontId::proportional(size),
+        color,
+    );
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(1.0));
+    ui.painter().layout_job(job)
+}
+
+/// The end of a folder path, which tells courses apart better than its start.
+fn short_folder(folder: &str, max_chars: usize) -> String {
+    let count = folder.chars().count();
+    if count <= max_chars {
+        return folder.to_owned();
+    }
+    let keep = max_chars.saturating_sub(1);
+    let tail: String = folder.chars().skip(count.saturating_sub(keep)).collect();
+    format!("…{tail}")
 }
 
 /// A recent course's first slide, ready to paint (no media: pictures show as
@@ -1161,16 +1178,9 @@ fn render_tile(
         ui.painter().galley(icon_pos, icon_galley, icon_color);
 
         // Title and hint text beside the icon, aligned to the reading start.
-        let title_galley = ui.painter().layout_no_wrap(
-            title.to_owned(),
-            egui::FontId::proportional(SIZE_BODY_STRONG),
-            title_color,
-        );
-        let hint_galley = ui.painter().layout_no_wrap(
-            hint.to_owned(),
-            egui::FontId::proportional(SIZE_SMALL),
-            hint_color,
-        );
+        let room = (rect.width() - 52.0 - 8.0).max(1.0);
+        let title_galley = one_line(ui, title, SIZE_BODY_STRONG, title_color, room);
+        let hint_galley = one_line(ui, hint, SIZE_SMALL, hint_color, room);
 
         let (title_x, hint_x) = if rtl {
             (

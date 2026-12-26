@@ -1,7 +1,7 @@
 //! Slides left panel: scenes, slides list, thumbnails, and reordering.
 
 use crate::Editor;
-use crate::dialog::Dialog;
+use crate::dialog::{Action, Actions};
 use coursecraft_course::{Course, Slide};
 use coursecraft_render::{DrawItem, Highlight, SlideTransform, compose_authoring, paint};
 use egui::{
@@ -2199,6 +2199,27 @@ pub(crate) fn request_master_delete(editor: &mut Editor, master_id: &str) {
     }
 }
 
+/// Ask before something is deleted. `title` is the English source text and also names the
+/// button; without anything to delete there is only Cancel.
+fn delete_question(
+    ctx: &egui::Context,
+    title: &'static str,
+    message: &str,
+    can_delete: bool,
+) -> Option<Action> {
+    let mut actions = Actions::new().cancel(crate::tl!("Cancel"));
+    if can_delete {
+        actions = actions.danger(crate::tl!(title));
+    }
+    crate::dialog::confirm(
+        ctx,
+        egui::Id::unique(("coursecraft_dialog", title)),
+        crate::tl!(title),
+        message,
+        actions,
+    )
+}
+
 /// Confirmation dialog before deleting a master that slides still use.
 pub fn show_master_delete_dialog(editor: &mut Editor, ctx: &egui::Context) {
     let Some(master_id) = editor.ui.pending_delete_master.clone() else {
@@ -2210,33 +2231,14 @@ pub fn show_master_delete_dialog(editor: &mut Editor, ctx: &egui::Context) {
     };
     let title = master.title.clone();
     let count = slides_using_master(&editor.session.course, &master_id);
-    let mut close = false;
-    let mut delete = false;
-    let mut open = true;
-    Dialog::new(
-        crate::tl!("Delete master"),
-        egui::Id::unique(("coursecraft_dialog", "Delete master")),
-    )
-    .open(&mut open)
-    .show(ctx, |ui| {
-        let slides = crate::i18n::trn_count(count, "{n} slide", "{n} slides");
-        ui.label(crate::i18n::translate_with(
-            "Delete the master \"{title}\"? {slides} use it and will draw with no master.",
-            &[("title", &title), ("slides", &slides)],
-        ));
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            if crate::destructive_action_button(ui, crate::tl!("Delete master")).clicked() {
-                delete = true;
-            }
-            if ui.button(crate::tl!("Cancel")).clicked() {
-                close = true;
-            }
-        });
-    });
-    if !open {
-        close = true;
-    }
+    let slides = crate::i18n::trn_count(count, "{n} slide", "{n} slides");
+    let message = crate::i18n::translate_with(
+        "Delete the master \"{title}\"? {slides} use it and will draw with no master.",
+        &[("title", &title), ("slides", &slides)],
+    );
+    let answer = delete_question(ctx, "Delete master", &message, true);
+    let delete = answer == Some(Action::Primary);
+    let close = answer.is_some();
     if delete {
         editor.run("master.delete", serde_json::json!({ "master": master_id }));
         editor.ui.pending_delete_master = None;
@@ -2252,36 +2254,14 @@ pub fn show_delete_unused_masters_dialog(editor: &mut Editor, ctx: &egui::Contex
         return;
     }
     let count = unused_master_count(&editor.session.course);
-    let mut close = false;
-    let mut delete = false;
-    let mut open = true;
-    Dialog::new(
-        crate::tl!("Delete unused masters"),
-        egui::Id::unique(("coursecraft_dialog", "Delete unused masters")),
-    )
-    .open(&mut open)
-    .show(ctx, |ui| {
-        ui.label(crate::i18n::trn_count(
-            count,
-            "Delete {n} unused master? Masters in use and preserved masters stay.",
-            "Delete {n} unused masters? Masters in use and preserved masters stay.",
-        ));
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            if count > 0
-                && crate::destructive_action_button(ui, crate::tl!("Delete unused masters"))
-                    .clicked()
-            {
-                delete = true;
-            }
-            if ui.button(crate::tl!("Cancel")).clicked() {
-                close = true;
-            }
-        });
-    });
-    if !open {
-        close = true;
-    }
+    let message = crate::i18n::trn_count(
+        count,
+        "Delete {n} unused master? Masters in use and preserved masters stay.",
+        "Delete {n} unused masters? Masters in use and preserved masters stay.",
+    );
+    let answer = delete_question(ctx, "Delete unused masters", &message, count > 0);
+    let delete = answer == Some(Action::Primary);
+    let close = answer.is_some();
     if delete {
         editor.run("master.delete_unused", serde_json::json!({}));
         editor.ui.pending_delete_unused_masters = false;
@@ -2290,245 +2270,10 @@ pub fn show_delete_unused_masters_dialog(editor: &mut Editor, ctx: &egui::Contex
     }
 }
 
-/// The one layout popup shared by the toolbar caret and the navigator's
-/// `+ New slide` caret: six layouts plus saved templates.
+/// The New Slide menu shared by the ribbon, the toolbar caret and the navigator's
+/// `+ New slide` caret.
 pub fn show_new_slide_popup(ui: &mut Ui, editor: &mut Editor) {
-    let after = if editor
-        .session
-        .course
-        .slides()
-        .any(|s| s.id == editor.selection.slide)
-    {
-        Some(editor.selection.slide.clone())
-    } else {
-        None
-    };
-    let scene = editor
-        .session
-        .course
-        .scenes
-        .iter()
-        .find(|scene| scene.slides.iter().any(|s| s.id == editor.selection.slide))
-        .map(|scene| scene.id.clone())
-        .or_else(|| editor.session.course.scenes.first().map(|s| s.id.clone()));
-
-    let mut add: Option<(&'static str, Json)> = None;
-    if ui
-        .button(crate::tl!("Browse all slides & questions…"))
-        .clicked()
-    {
-        crate::insert_slide_dialog::open(
-            editor,
-            crate::insert_slide_dialog::InsertSlideFilter::All,
-        );
-        ui.close();
-    }
-    ui.separator();
-    ui.label(coursecraft_render::small(crate::tl!("Layouts")).strong());
-    for (label, layout) in [
-        ("Blank", "blank"),
-        ("Title", "title"),
-        ("Title and content", "title_content"),
-        ("Two columns", "two_columns"),
-        ("Picture and text", "picture_text"),
-        ("Question", "question"),
-    ] {
-        if ui.button(crate::tl!(label)).clicked() {
-            let mut params = serde_json::json!({ "layout": layout });
-            if let Some(ref after) = after {
-                params["after"] = serde_json::json!(after);
-            }
-            if let Some(ref scene) = scene {
-                params["scene"] = serde_json::json!(scene);
-            }
-            add = Some(("slide.add_from_layout", params));
-            ui.close();
-        }
-    }
-
-    ui.separator();
-    // A submenu, so the pictures do not push the rest of the menu off a small window.
-    let mut picked_design = None;
-    ui.menu_button(crate::tl!("Slide designs"), |ui| {
-        let content = ui.ctx().content_rect();
-        let height = (content.height() - 160.0).clamp(160.0, 460.0);
-        let columns = if content.width() >= 1050.0 {
-            3
-        } else if content.width() >= 700.0 {
-            2
-        } else {
-            1
-        };
-        picked_design = egui::ScrollArea::vertical()
-            .id_salt("layout_popup_designs")
-            .max_height(height)
-            .show(ui, |ui| {
-                crate::design_gallery::new_slide_grid(editor, ui, columns)
-            })
-            .inner;
-    });
-    if let Some(design) = picked_design {
-        let mut params = serde_json::json!({ "layout": design });
-        if let Some(ref after) = after {
-            params["after"] = serde_json::json!(after);
-        }
-        if let Some(ref scene) = scene {
-            params["scene"] = serde_json::json!(scene);
-        }
-        add = Some(("slide.add_with_layout", params));
-        ui.close();
-    }
-
-    let groups = layout_groups(&editor.session.course);
-    if !groups.is_empty() {
-        ui.separator();
-        ui.label(coursecraft_render::small(crate::tl!("Master layouts")).strong());
-        if let Some(layout) = show_layout_choices(ui, &groups, None) {
-            let mut params = serde_json::json!({ "layout": layout });
-            if let Some(ref after) = after {
-                params["after"] = serde_json::json!(after);
-            }
-            if let Some(ref scene) = scene {
-                params["scene"] = serde_json::json!(scene);
-            }
-            add = Some(("slide.add_with_layout", params));
-        }
-    }
-
-    let library_available = !cfg!(target_arch = "wasm32")
-        && editor.file_ops_available
-        && editor.library_templates_available;
-
-    if !editor.session.course.templates.is_empty() {
-        ui.separator();
-        ui.label(coursecraft_render::small(crate::tl!("Your templates")).strong());
-        let templates = editor.session.course.templates.clone();
-        egui::ScrollArea::vertical()
-            .max_height(160.0)
-            .id_salt("layout_popup_templates")
-            .show(ui, |ui| {
-                for template in &templates {
-                    ui.horizontal(|ui| {
-                        if ui.button(&template.title).clicked() {
-                            let mut params = serde_json::json!({ "template": template.id });
-                            if let Some(ref after) = after {
-                                params["after"] = serde_json::json!(after);
-                            }
-                            if let Some(ref scene) = scene {
-                                params["scene"] = serde_json::json!(scene);
-                            }
-                            add = Some(("template.add_slide", params));
-                            ui.close();
-                        }
-                        if library_available
-                            && crate::quiet_button(
-                                ui,
-                                crate::tl!("Save to my library"),
-                                crate::QuietTone::Accent,
-                                true,
-                            )
-                            .clicked()
-                        {
-                            editor.pending_requests.push(
-                                crate::EditorRequest::SaveTemplateToLibrary {
-                                    template_id: template.id.clone(),
-                                },
-                            );
-                            ui.close();
-                        }
-                        if crate::quiet_button(
-                            ui,
-                            crate::tl!("Delete"),
-                            crate::QuietTone::Danger,
-                            true,
-                        )
-                        .clicked()
-                        {
-                            add = Some((
-                                "template.delete",
-                                serde_json::json!({ "template": template.id }),
-                            ));
-                            ui.close();
-                        }
-                    });
-                }
-            });
-    }
-
-    if library_available {
-        ui.separator();
-        ui.label(coursecraft_render::small(crate::tl!("My library")).strong());
-        if editor.library_templates.is_empty() {
-            ui.label(coursecraft_render::design::caption(crate::tl!(
-                "No saved templates yet."
-            )));
-        } else {
-            let library = editor.library_templates.clone();
-            egui::ScrollArea::vertical()
-                .max_height(160.0)
-                .id_salt("layout_popup_library_templates")
-                .show(ui, |ui| {
-                    for tpl in &library {
-                        ui.horizontal(|ui| {
-                            if ui.button(&tpl.title).clicked() {
-                                editor.pending_requests.push(
-                                    crate::EditorRequest::InsertLibraryTemplate {
-                                        id: tpl.id.clone(),
-                                        scene: scene.clone(),
-                                        after: after.clone(),
-                                    },
-                                );
-                                editor.ui.confirm_delete_library_template = None;
-                                ui.close();
-                            }
-                            if editor.ui.confirm_delete_library_template.as_deref()
-                                == Some(tpl.id.as_str())
-                            {
-                                if crate::quiet_button(
-                                    ui,
-                                    crate::tl!("Confirm"),
-                                    crate::QuietTone::Danger,
-                                    true,
-                                )
-                                .clicked()
-                                {
-                                    editor.pending_requests.push(
-                                        crate::EditorRequest::DeleteLibraryTemplate {
-                                            id: tpl.id.clone(),
-                                        },
-                                    );
-                                    editor.ui.confirm_delete_library_template = None;
-                                    ui.close();
-                                }
-                                if crate::quiet_button(
-                                    ui,
-                                    crate::tl!("Cancel"),
-                                    crate::QuietTone::Secondary,
-                                    true,
-                                )
-                                .clicked()
-                                {
-                                    editor.ui.confirm_delete_library_template = None;
-                                }
-                            } else if crate::quiet_button(
-                                ui,
-                                crate::tl!("Delete"),
-                                crate::QuietTone::Danger,
-                                true,
-                            )
-                            .clicked()
-                            {
-                                editor.ui.confirm_delete_library_template = Some(tpl.id.clone());
-                            }
-                        });
-                    }
-                });
-        }
-    }
-
-    if let Some((cmd, params)) = add {
-        editor.run(cmd, params);
-    }
+    crate::new_slide_menu::show(editor, ui);
 }
 
 pub(crate) struct SlideMenuInput<'a> {
@@ -2819,7 +2564,7 @@ fn show_slide_menu_items(
     );
     // Only a question slide can move into a bank.
     if has_question && !banks.is_empty() {
-        ui.menu_button(crate::tl!("Move to bank ▸"), |ui| {
+        ui.menu_button(crate::tl!("Move to bank"), |ui| {
             for (bank_id, title) in banks {
                 if ui.button(title).clicked() {
                     *action_to_run = Some((
@@ -3840,6 +3585,15 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                 } else {
                     p.text_secondary
                 };
+                // The link icon stands at the end of this row: the title stops before it.
+                let linked = flow_on
+                    && !editor
+                        .ui
+                        .navigator_index
+                        .flow(revision, &editor.session.course)
+                        .links_of(&slide.id)
+                        .is_empty();
+                let title_width = title_rect.width() - if linked { 18.0 } else { 0.0 };
                 let painter = ui.painter_at(title_rect);
                 let mut job = egui::text::LayoutJob::simple_singleline(
                     slide.title.clone(),
@@ -3849,8 +3603,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
                     ),
                     title_color,
                 );
-                job.wrap =
-                    egui::text::TextWrapping::truncate_at_width(title_rect.width().max(16.0));
+                job.wrap = egui::text::TextWrapping::truncate_at_width(title_width.max(16.0));
                 let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
                 let elided = galley.elided;
                 let slide_title_x = if rtl {
@@ -4309,7 +4062,7 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
 }
 
 /// `draw.insert` parameters for a draw of one question after the selected slide.
-fn draw_insert_params(editor: &Editor, bank_id: &str) -> Json {
+pub(crate) fn draw_insert_params(editor: &Editor, bank_id: &str) -> Json {
     let mut params = serde_json::json!({ "bank": bank_id, "count": 1 });
     for scene in &editor.session.course.scenes {
         if let Some(index) = scene
@@ -4533,40 +4286,18 @@ pub fn show_scene_delete_dialog(editor: &mut Editor, ctx: &egui::Context) {
     };
     let slide_count = scene.slides.len();
     let title = scene.title.clone();
-    let mut close = false;
-    let mut delete = false;
-    let mut open = true;
-    Dialog::new(
-        crate::tl!("Delete scene"),
-        egui::Id::unique(("coursecraft_dialog", "Delete scene")),
-    )
-    .open(&mut open)
-    .show(ctx, |ui| {
-        if slide_count == 0 {
-            ui.label(crate::i18n::translate_with(
-                "Delete the scene \"{title}\"?",
-                &[("title", &title)],
-            ));
-        } else {
-            let slides = crate::i18n::trn_count(slide_count, "{n} slide", "{n} slides");
-            ui.label(crate::i18n::translate_with(
-                "Delete the scene \"{title}\"? {slides} will be deleted.",
-                &[("title", &title), ("slides", &slides)],
-            ));
-        }
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            if crate::destructive_action_button(ui, crate::tl!("Delete scene")).clicked() {
-                delete = true;
-            }
-            if ui.button(crate::tl!("Cancel")).clicked() {
-                close = true;
-            }
-        });
-    });
-    if !open {
-        close = true;
-    }
+    let message = if slide_count == 0 {
+        crate::i18n::translate_with("Delete the scene \"{title}\"?", &[("title", &title)])
+    } else {
+        let slides = crate::i18n::trn_count(slide_count, "{n} slide", "{n} slides");
+        crate::i18n::translate_with(
+            "Delete the scene \"{title}\"? {slides} will be deleted.",
+            &[("title", &title), ("slides", &slides)],
+        )
+    };
+    let answer = delete_question(ctx, "Delete scene", &message, true);
+    let delete = answer == Some(Action::Primary);
+    let close = answer.is_some();
     if delete {
         editor.run("scene.delete", serde_json::json!({ "scene": scene_id }));
         editor.ui.pending_delete_scene = None;
