@@ -362,7 +362,11 @@ fn a_long_document_shows_the_part_count_instead_of_cutting() {
             .is_none()
     );
     assert!(h.find_text("Will be sent in 2 parts.").is_some());
-    assert!(h.find_text_containing("70,002 characters").is_some());
+    // The thousands mark follows the computer's region (`70,002`, `70.002`, `70002`).
+    let count = crate::i18n::trn_count(70_002, "{n} character", "{n} characters");
+    let digits: String = count.chars().filter(char::is_ascii_digit).collect();
+    assert_eq!(digits, "70002");
+    assert!(h.find_text_containing(&count).is_some());
 }
 
 #[test]
