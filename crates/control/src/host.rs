@@ -715,7 +715,9 @@ impl ControlHost for HeadlessHost {
             opened.project.course
         } else {
             let text = std::fs::read_to_string(path).map_err(|e| HostError::Io(e.to_string()))?;
-            let course = Course::from_json(&text).map_err(|e| HostError::Engine(e.to_string()))?;
+            let mut course =
+                Course::from_json(&text).map_err(|e| HostError::Engine(e.to_string()))?;
+            course.accepted_checks = coursecraft_format::read_sibling_checks(path);
             new_media = coursecraft_format::read_sibling_media(path, &course)
                 .map_err(|e| HostError::Io(e.to_string()))?;
             course

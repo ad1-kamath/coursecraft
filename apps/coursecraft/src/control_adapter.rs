@@ -230,6 +230,8 @@ impl<'a> coursecraft_control::ControlHost for EditorHostAdapter<'a> {
                         .map_err(|e| coursecraft_control::HostError::Io(e.to_string()))?;
                 }
             }
+            coursecraft_format::write_sibling_checks(&target, &self.editor.session.course)
+                .map_err(|e| coursecraft_control::HostError::Io(e.to_string()))?;
             files::write_atomic(&target, format!("{json}\n").as_bytes())
                 .map_err(|e| coursecraft_control::HostError::Io(e.to_string()))?;
         }

@@ -418,3 +418,63 @@ fn this_is_fine_moves_finding_to_accepted_and_undo_restores_it() {
     assert_eq!(h.editor.ui.audit_findings.len(), 1);
     assert!(h.editor.ui.audit_accepted.is_empty());
 }
+
+#[test]
+fn this_is_fine_works_on_masters_and_banks_and_undoes_via_edit_undo() {
+    let course = Course::from_json(
+        &json!({
+            "schema_version": 1, "id": "c", "title": "Course",
+            "scenes": [{ "id": "sc", "title": "S", "slides": [{
+                "id": "s1", "title": "One",
+                "objects": []
+            }] }],
+            "masters": [{
+                "id": "m1", "title": "Master",
+                "objects": [
+                    { "id": "mimg", "kind": { "type": "image", "src": "m.png", "alt": "" }, "frame": { "x": 10, "y": 10, "w": 100, "h": 100 } }
+                ]
+            }],
+            "banks": [{
+                "id": "b1", "title": "Bank",
+                "slides": [{
+                    "id": "bs1", "title": "Bank Slide",
+                    "objects": [
+                        { "id": "bimg", "kind": { "type": "image", "src": "b.png", "alt": "" }, "frame": { "x": 10, "y": 10, "w": 100, "h": 100 } }
+                    ]
+                }]
+            }]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let mut h = open_accessibility(course);
+    assert_eq!(h.editor.ui.audit_findings.len(), 2);
+
+    // Accept the first finding (master or bank) via "This is fine".
+    let fine_pos = h
+        .find_text("This is fine")
+        .expect("This is fine button should appear");
+    h.click_at(fine_pos);
+    h.idle_frame();
+    h.idle_frame();
+    assert_eq!(h.editor.ui.audit_findings.len(), 1);
+    assert_eq!(h.editor.ui.audit_accepted.len(), 1);
+
+    // Accept the second finding too.
+    let fine_pos = h
+        .find_text("This is fine")
+        .expect("second This is fine button");
+    h.click_at(fine_pos);
+    h.idle_frame();
+    h.idle_frame();
+    assert!(h.editor.ui.audit_findings.is_empty());
+    assert_eq!(h.editor.ui.audit_accepted.len(), 2);
+    assert!(h.find_text("Accepted (2)").is_some());
+
+    // Single edit.undo restores the last accepted finding.
+    h.editor.run("edit.undo", json!({}));
+    h.idle_frame();
+    h.idle_frame();
+    assert_eq!(h.editor.ui.audit_findings.len(), 1);
+    assert_eq!(h.editor.ui.audit_accepted.len(), 1);
+}

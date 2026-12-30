@@ -247,7 +247,13 @@ fn is_course_json_name(path: &Path) -> bool {
         .is_some_and(|n| n == std::ffi::OsStr::new(crate::COURSE_FILE))
 }
 
-fn write_sibling_checks(target: &Path, course: &Course) -> Result<(), FormatError> {
+/// Write or remove `checks.json` beside `target` when `target` is named
+/// `course.json`. No file is written when there are no live accepted checks
+/// (and any stale regular `checks.json` is removed).
+///
+/// # Errors
+/// Returns [`FormatError`] if `checks.json` is a symlink or writing fails.
+pub fn write_sibling_checks(target: &Path, course: &Course) -> Result<(), FormatError> {
     if !is_course_json_name(target) {
         return Ok(());
     }
@@ -276,7 +282,11 @@ fn write_sibling_checks(target: &Path, course: &Course) -> Result<(), FormatErro
     Ok(())
 }
 
-fn read_sibling_checks(course_path: &Path) -> Vec<AcceptedCheck> {
+/// Read `checks.json` beside `course_path` when `course_path` is named
+/// `course.json`. Returns an empty list on missing, broken, oversized, or
+/// escaping-symlink files so a course is never stopped from opening.
+#[must_use]
+pub fn read_sibling_checks(course_path: &Path) -> Vec<AcceptedCheck> {
     if !is_course_json_name(course_path) {
         return Vec::new();
     }

@@ -54,8 +54,9 @@ mod io;
 pub use io::{
     OpenCcraftError, OpenedProject, ProjectSource, SaveCcraftError, contained_media_path,
     is_ccraft_path, media_dir_of, media_file_url, open_any_project, open_ccraft_file,
-    open_ccraft_file_io, read_contained_media, read_sibling_media, save_ccraft_atomic,
-    write_course_json_atomic, write_file_atomic, write_sibling_media,
+    open_ccraft_file_io, read_contained_media, read_sibling_checks, read_sibling_media,
+    save_ccraft_atomic, write_course_json_atomic, write_file_atomic, write_sibling_checks,
+    write_sibling_media,
 };
 
 #[cfg(test)]
@@ -368,7 +369,12 @@ pub fn verify_project_report_with_limits<R: std::io::Read + std::io::Seek>(
     let mut course: Option<Course> = None;
     let mut sizes = EntrySizes::default();
     for i in 0..archive.len() {
-        let file = archive.by_index(i)?;
+        let is_checks = matches!(archive.name_for_index(i), Some(Ok(ref n)) if n == CHECKS_FILE);
+        let file = match archive.by_index(i) {
+            Ok(f) => f,
+            Err(_) if is_checks => continue,
+            Err(e) => return Err(e.into()),
+        };
         let name = file.name()?.to_string();
         if !seen_entries.insert(name.clone()) {
             if name == CHECKS_FILE {
@@ -390,17 +396,7 @@ pub fn verify_project_report_with_limits<R: std::io::Read + std::io::Seek>(
         let entry_limit = entry_limit(stored, limits);
         if name == CHECKS_FILE {
             // Hostile or oversized checks.json is ignored on open, so it never
-            // fails verification either.
-            let checks_cap = entry_limit.min(MAX_CHECKS_BYTES as u64);
-            if file.size() > checks_cap {
-                continue;
-            }
-            let mut bounded = file.take(checks_cap.saturating_add(1));
-            if let Ok(size) = std::io::copy(&mut bounded, &mut std::io::sink())
-                && size <= checks_cap
-            {
-                let _ = sizes.add(size, stored, limits);
-            }
+            // fails verification or consumes the course's size budget.
             continue;
         }
         if file.size() > entry_limit {
@@ -598,7 +594,16 @@ fn read_entries<R: std::io::Read + std::io::Seek>(
     let mut sizes = EntrySizes::default();
 
     for i in 0..archive.len() {
-        let file = archive.by_index(i)?;
+        let is_checks = matches!(archive.name_for_index(i), Some(Ok(ref n)) if n == CHECKS_FILE);
+        let file = match archive.by_index(i) {
+            Ok(f) => f,
+            Err(_) if is_checks => {
+                checks_json_bytes = None;
+                checks_poisoned = true;
+                continue;
+            }
+            Err(e) => return Err(e.into()),
+        };
         let name = file.name()?.to_string();
 
         if !seen_entries.insert(name.clone()) {
@@ -632,7 +637,7 @@ fn read_entries<R: std::io::Read + std::io::Seek>(
 
         if name == CHECKS_FILE {
             // A broken, huge, duplicate or hostile checks.json never stops a
-            // course from opening: ignore it cleanly.
+            // course from opening or consumes the course's size budget.
             if checks_poisoned {
                 continue;
             }
@@ -647,7 +652,6 @@ fn read_entries<R: std::io::Read + std::io::Seek>(
             let read_limit = checks_cap.saturating_add(1);
             if file.take(read_limit).read_to_end(&mut entry_bytes).is_ok()
                 && entry_bytes.len() as u64 <= checks_cap
-                && sizes.add(entry_bytes.len() as u64, stored, limits).is_ok()
             {
                 checks_json_bytes = Some(entry_bytes);
             }

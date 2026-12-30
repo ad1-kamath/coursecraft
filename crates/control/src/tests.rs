@@ -1270,3 +1270,39 @@ fn m90_t3_headless_save_reuses_arc_media_without_copy() {
 
     let _ = std::fs::remove_dir_all(&scratch);
 }
+
+#[test]
+fn headless_host_bare_course_json_round_trips_checks_json() {
+    use coursecraft_course::CHECKS_FILE;
+
+    let scratch = scratch_dir("bare-course-json-checks");
+    let json_path = scratch.join("course.json");
+    let course = coursecraft_course::Course::from_json(
+        r#"{"schema_version":1,"id":"c","title":"Course","scenes":[{"id":"sc","title":"S","slides":[{"id":"s1","title":"One","objects":[{"id":"img1","kind":{"type":"image","src":"a.png","alt":""},"frame":{"x":10,"y":10,"w":100,"h":100}}]}]}]}"#,
+    )
+    .expect("course");
+    std::fs::write(&json_path, format!("{}\n", course.to_json().expect("json")))
+        .expect("write course.json");
+
+    let mut host = HeadlessHost::open_path(&json_path).expect("open bare course.json");
+    host.session
+        .execute(
+            "course.accept_finding",
+            &serde_json::json!({ "check": "alt-text", "slide": "s1", "object": "img1", "accept": true }),
+        )
+        .expect("accept finding");
+    host.save(None).expect("save bare course.json");
+    assert!(
+        scratch.join(CHECKS_FILE).is_file(),
+        "checks.json must be written"
+    );
+
+    let reopened = HeadlessHost::open_path(&json_path).expect("reopen bare course.json");
+    assert_eq!(
+        reopened.course().accepted_checks.len(),
+        1,
+        "reopening bare course.json must load sibling checks.json"
+    );
+
+    let _ = std::fs::remove_dir_all(&scratch);
+}

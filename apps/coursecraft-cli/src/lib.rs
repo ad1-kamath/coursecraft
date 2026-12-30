@@ -910,7 +910,9 @@ fn load_course_any(p: &Path) -> Res<Course> {
     };
     let text =
         std::fs::read_to_string(&target).map_err(|e| format!("{}: {e}", target.display()))?;
-    Course::from_json(&text).map_err(|e| format!("{}: {e}", target.display()))
+    let mut course = Course::from_json(&text).map_err(|e| format!("{}: {e}", target.display()))?;
+    course.accepted_checks = coursecraft_format::read_sibling_checks(&target);
+    Ok(course)
 }
 
 const MAX_MEDIA_FILES: usize = 100_000;
@@ -1687,7 +1689,9 @@ fn run_snapshot_editor(
             };
             let text = std::fs::read_to_string(&target)
                 .map_err(|e| format!("{}: {e}", target.display()))?;
-            let c = Course::from_json(&text).map_err(|e| format!("{}: {e}", target.display()))?;
+            let mut c =
+                Course::from_json(&text).map_err(|e| format!("{}: {e}", target.display()))?;
+            c.accepted_checks = coursecraft_format::read_sibling_checks(&target);
             let parent = target.parent().unwrap_or_else(|| Path::new("."));
             let media_vec = load_media_from_dir(&parent.join("media"));
             (c, media_vec)
@@ -2352,7 +2356,8 @@ fn load_project_any(p: &Path) -> Res<LoadedProject> {
     let target = p.to_path_buf();
     let text =
         std::fs::read_to_string(&target).map_err(|e| format!("{}: {e}", target.display()))?;
-    let course = Course::from_json(&text).map_err(|e| format!("{}: {e}", target.display()))?;
+    let mut course = Course::from_json(&text).map_err(|e| format!("{}: {e}", target.display()))?;
+    course.accepted_checks = coursecraft_format::read_sibling_checks(&target);
     let parent = target.parent().unwrap_or_else(|| Path::new("."));
     let media = load_media_from_dir(&parent.join("media"))
         .into_iter()

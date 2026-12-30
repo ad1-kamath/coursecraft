@@ -1543,3 +1543,36 @@ fn checks_json_round_trips_keeps_course_json_identical_and_ignores_hostile() {
     let proj = open_project(&dup).expect("open ignores dup checks.json");
     assert!(proj.course.accepted_checks.is_empty());
 }
+
+#[test]
+fn bloated_checks_json_never_consumes_course_budget_or_blocks_open() {
+    use coursecraft_course::CHECKS_FILE;
+
+    let plain = Course::from_json(HELLO_COURSE_JSON).expect("hello");
+    let plain_json = plain.to_json().expect("json");
+    let course_len = plain_json.len() as u64;
+
+    // Put a 2 KiB checks.json BEFORE course.json and set max_total_bytes so
+    // course.json alone fits cleanly, but course.json + checks.json does not.
+    let mut buf = std::io::Cursor::new(Vec::new());
+    {
+        let mut w = zip::ZipWriter::new(&mut buf);
+        let opts = zip_options_for("course.json");
+        w.start_file(CHECKS_FILE, opts).expect("checks");
+        w.write_all(&vec![b' '; 2048]).expect("write checks");
+        w.start_file("course.json", opts).expect("course");
+        w.write_all(plain_json.as_bytes()).expect("write course");
+        w.finish().expect("finish");
+    }
+    let bytes = buf.into_inner();
+    let limits = Limits {
+        max_total_bytes: course_len + 512,
+        max_entry_bytes: course_len + 512,
+        ..Limits::default()
+    };
+    verify_project_report_with_limits(std::io::Cursor::new(&bytes), limits)
+        .expect("bloated checks.json must not fail verify");
+    let opened = open_project_with_limits(&bytes, limits)
+        .expect("bloated checks.json must not block opening a valid course");
+    assert!(opened.course.accepted_checks.is_empty());
+}

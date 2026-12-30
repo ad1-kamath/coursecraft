@@ -317,19 +317,29 @@ fn hash_content_check(
             hash_theme_colors(h, &course.theme);
             if let Some(sl) = slide {
                 h.str(course.slide_background(sl).0.as_str());
+                hash_fill_style(h, course.slide_background_fill(sl));
             }
             if let Some(obj) = single_obj {
+                h.f32(obj.opacity);
                 hash_text_and_colors(h, obj, &course.theme);
                 hash_object_fill_and_outline(h, obj);
             } else if let Some(sl) = slide
                 && let Some(q) = &sl.question
             {
                 h.str(&q.prompt);
+                hash_opt_style_summary(h, q.prompt_style.as_ref());
+                hash_opt_style_summary(h, q.answer_style.as_ref());
                 h.u32(q.choices.len() as u32);
                 for choice in &q.choices {
                     h.str(&choice.id);
                     h.str(&choice.text);
                 }
+                h.u32(q.pairs.len() as u32);
+                for pair in &q.pairs {
+                    h.str(&pair.left);
+                    h.str(&pair.right);
+                }
+                h.str(&q.word_bank_text);
             }
         }
     }
@@ -410,6 +420,10 @@ fn hash_structure_check(
                     && let Some((img_obj, _)) = sl.object(img_id)
                 {
                     hash_object_alt_source(h, img_obj);
+                    h.f32(img_obj.frame.x);
+                    h.f32(img_obj.frame.y);
+                    h.f32(img_obj.frame.w);
+                    h.f32(img_obj.frame.h);
                 }
                 h.u32(q.regions.len() as u32);
                 for r in &q.regions {
@@ -616,8 +630,25 @@ fn hash_control_name(h: &mut StableHasher, obj: &Object, theme: &Theme) {
     h.opt_str(obj.description.as_deref());
     h.str(&obj.name);
     hash_text_and_colors(h, obj, theme);
-    if let ObjectKind::Video { src, .. } | ObjectKind::Audio { src, .. } = &obj.kind {
-        h.str(src);
+    match &obj.kind {
+        ObjectKind::Image { src, alt, .. } => {
+            h.str(src);
+            h.str(alt);
+        }
+        ObjectKind::Checkbox { label, .. } | ObjectKind::Hotspot { label, .. } => {
+            h.str(label);
+        }
+        ObjectKind::TextEntry { placeholder, .. } => {
+            h.str(placeholder);
+        }
+        ObjectKind::Marker { title, body, .. } => {
+            h.str(title);
+            h.str(body);
+        }
+        ObjectKind::Video { src, .. } | ObjectKind::Audio { src, .. } => {
+            h.str(src);
+        }
+        _ => {}
     }
 }
 
@@ -650,7 +681,70 @@ fn hash_style_summary(h: &mut StableHasher, style: &TextStyle) {
     h.f32(style.size);
     h.str(&style.color.0);
     h.bool(style.bold);
+    match style.weight {
+        Some(w) => {
+            h.byte(1);
+            h.u32(u32::from(w));
+        }
+        None => h.byte(0),
+    }
     h.bool(style.italic);
+}
+
+fn hash_opt_style_summary(h: &mut StableHasher, style: Option<&TextStyle>) {
+    match style {
+        Some(s) => {
+            h.byte(1);
+            hash_style_summary(h, s);
+        }
+        None => h.byte(0),
+    }
+}
+
+fn hash_fill_style(h: &mut StableHasher, fill: Option<&crate::FillStyle>) {
+    let Some(fill) = fill else {
+        h.byte(0);
+        return;
+    };
+    h.byte(1);
+    match fill {
+        crate::FillStyle::Linear { angle, stops } => {
+            h.tag("linear");
+            h.f32(*angle);
+            h.u32(stops.len() as u32);
+            for s in stops {
+                h.f32(s.position);
+                h.str(&s.color.0);
+            }
+        }
+        crate::FillStyle::Radial { center, stops } => {
+            h.tag("radial");
+            h.f32(center[0]);
+            h.f32(center[1]);
+            h.u32(stops.len() as u32);
+            for s in stops {
+                h.f32(s.position);
+                h.str(&s.color.0);
+            }
+        }
+        crate::FillStyle::Picture {
+            src,
+            mode,
+            tile_scale,
+        } => {
+            h.tag("picture");
+            h.str(src);
+            h.str(&format!("{mode:?}"));
+            h.f32(tile_scale[0]);
+            h.f32(tile_scale[1]);
+        }
+        crate::FillStyle::Pattern { preset, fg, bg } => {
+            h.tag("pattern");
+            h.str(preset);
+            h.str(&fg.0);
+            h.str(&bg.0);
+        }
+    }
 }
 
 fn hash_text_and_colors(h: &mut StableHasher, obj: &Object, theme: &Theme) {
@@ -705,8 +799,18 @@ fn hash_text_and_colors(h: &mut StableHasher, obj: &Object, theme: &Theme) {
 fn hash_object_fill_and_outline(h: &mut StableHasher, obj: &Object) {
     match &obj.kind {
         ObjectKind::Text { fill, .. } => h.opt_str(fill.as_ref().map(|c| c.0.as_str())),
-        ObjectKind::Shape { fill, .. } => h.str(&fill.0),
-        ObjectKind::Button { fill, .. } => h.str(&fill.0),
+        ObjectKind::Shape {
+            fill, fill_style, ..
+        } => {
+            h.str(&fill.0);
+            hash_fill_style(h, fill_style.as_ref());
+        }
+        ObjectKind::Button {
+            fill, fill_style, ..
+        } => {
+            h.str(&fill.0);
+            hash_fill_style(h, fill_style.as_ref());
+        }
         ObjectKind::Chart { background, .. } => {
             h.opt_str(background.as_ref().map(|c| c.0.as_str()));
         }
@@ -1060,5 +1164,231 @@ mod tests {
         let parsed = parse_accepted_checks(&bytes);
         assert_eq!(parsed.len(), 1);
         assert_eq!(parsed[0].check, "slide-title");
+    }
+
+    #[test]
+    fn contrast_unknown_comes_back_on_bg_fill_opacity_and_question_style_changes() {
+        // 1. Slide background_fill change brings back contrast-unknown on text.
+        let mut course: Course = serde_json::from_str(
+            r##"{
+                "schema_version": 2, "id": "c", "title": "Course",
+                "scenes": [{ "id": "sc", "title": "S", "slides": [{
+                    "id": "s1", "title": "One",
+                    "background_fill": {
+                        "type": "linear", "angle": 90.0,
+                        "stops": [
+                            {"position": 0.0, "color": "#111111"},
+                            {"position": 1.0, "color": "#eeeeee"}
+                        ]
+                    },
+                    "objects": [
+                        {
+                            "id": "t1",
+                            "kind": { "type": "text", "text": "Hello", "style": { "font": "Inter", "size": 20, "color": "#333333" } },
+                            "frame": { "x": 10, "y": 10, "w": 200, "h": 50 }
+                        },
+                        {
+                            "id": "b1",
+                            "opacity": 0.5,
+                            "kind": { "type": "button", "label": "Go", "fill": "#2F6FEB" },
+                            "frame": { "x": 10, "y": 80, "w": 120, "h": 40 }
+                        }
+                    ],
+                    "question": {
+                        "kind": "multiple_choice",
+                        "prompt": "Pick one",
+                        "prompt_style": { "font": "Inter", "size": 24, "color": "#333333" },
+                        "choices": [{ "id": "a", "text": "Alpha", "correct": true }]
+                    }
+                }] }]
+            }"##,
+        )
+        .expect("course");
+
+        let findings = course.audit().findings;
+        let text_f = findings
+            .iter()
+            .find(|f| f.check == "contrast-unknown" && f.object.as_deref() == Some("t1"))
+            .expect("t1 contrast-unknown")
+            .clone();
+        let btn_f = findings
+            .iter()
+            .find(|f| f.check == "contrast-unknown" && f.object.as_deref() == Some("b1"))
+            .expect("b1 contrast-unknown")
+            .clone();
+        let prompt_f = findings
+            .iter()
+            .find(|f| {
+                f.check == "contrast-unknown"
+                    && f.object.is_none()
+                    && f.message.contains("Pick one")
+            })
+            .expect("prompt contrast-unknown")
+            .clone();
+
+        course
+            .accepted_checks
+            .push(accepted_check_for(&course, &text_f));
+        course
+            .accepted_checks
+            .push(accepted_check_for(&course, &btn_f));
+        course
+            .accepted_checks
+            .push(accepted_check_for(&course, &prompt_f));
+        assert_eq!(course.audit().accepted.len(), 3);
+
+        // Changing button opacity brings back button contrast-unknown, not text or prompt.
+        course.scenes[0].slides[0].objects[1].opacity = 0.6;
+        let after_opacity = course.audit();
+        assert!(
+            after_opacity
+                .findings
+                .iter()
+                .any(|f| f.check == "contrast-unknown" && f.object.as_deref() == Some("b1")),
+            "changing button opacity must bring contrast-unknown back"
+        );
+        assert_eq!(after_opacity.accepted.len(), 2);
+
+        // Changing question prompt_style color brings back prompt contrast-unknown.
+        course.scenes[0].slides[0]
+            .question
+            .as_mut()
+            .expect("q")
+            .prompt_style
+            .as_mut()
+            .expect("ps")
+            .color = crate::Color("#555555".to_owned());
+        let after_prompt_style = course.audit();
+        assert!(
+            after_prompt_style
+                .findings
+                .iter()
+                .any(|f| f.check == "contrast-unknown"
+                    && f.object.is_none()
+                    && f.message.contains("Pick one")),
+            "changing question prompt_style color must bring contrast-unknown back"
+        );
+        assert_eq!(after_prompt_style.accepted.len(), 1);
+
+        // Changing slide background_fill gradient brings back text contrast-unknown.
+        course.scenes[0].slides[0].background_fill = Some(crate::FillStyle::Linear {
+            angle: 180.0,
+            stops: vec![
+                crate::GradientStop {
+                    position: 0.0,
+                    color: crate::Color("#222222".to_owned()),
+                },
+                crate::GradientStop {
+                    position: 1.0,
+                    color: crate::Color("#dddddd".to_owned()),
+                },
+            ],
+        });
+        let after_bg_fill = course.audit();
+        assert!(
+            after_bg_fill
+                .findings
+                .iter()
+                .any(|f| f.check == "contrast-unknown" && f.object.as_deref() == Some("t1")),
+            "changing slide background_fill must bring contrast-unknown back"
+        );
+        assert!(after_bg_fill.accepted.is_empty());
+    }
+
+    #[test]
+    fn control_name_and_hotspot_alternative_come_back_when_target_changes() {
+        // Interactive image with empty alt gets both alt-text and control-name.
+        let mut course: Course = serde_json::from_str(
+            r##"{
+                "schema_version": 1, "id": "c", "title": "Course",
+                "scenes": [{ "id": "sc", "title": "S", "slides": [{
+                    "id": "s1", "title": "One",
+                    "objects": [
+                        { "id": "img1", "kind": { "type": "image", "src": "a.png", "alt": "" }, "frame": { "x": 10, "y": 10, "w": 100, "h": 100 } }
+                    ],
+                    "triggers": [
+                        { "when": { "event": "click", "object": "img1" }, "action": { "action": "jump_to_slide", "target": "next" } }
+                    ]
+                }] }]
+            }"##,
+        )
+        .expect("course");
+        let ctrl_f = course
+            .audit()
+            .findings
+            .into_iter()
+            .find(|f| f.check == "control-name" && f.object.as_deref() == Some("img1"))
+            .expect("control-name");
+        course
+            .accepted_checks
+            .push(accepted_check_for(&course, &ctrl_f));
+        assert!(
+            course
+                .audit()
+                .accepted
+                .iter()
+                .any(|f| f.check == "control-name" && f.object.as_deref() == Some("img1"))
+        );
+
+        // Replacing interactive image file must bring control-name back.
+        if let ObjectKind::Image { src, .. } = &mut course.scenes[0].slides[0].objects[0].kind {
+            *src = "b.png".to_owned();
+        }
+        assert!(
+            course
+                .audit()
+                .findings
+                .iter()
+                .any(|f| f.check == "control-name" && f.object.as_deref() == Some("img1")),
+            "replacing an interactive image's file must bring control-name back"
+        );
+
+        // Hotspot region outside hotspot image: moving the hotspot image brings it back,
+        // while moving an unrelated object does not.
+        let mut hs: Course = serde_json::from_str(
+            r##"{
+                "schema_version": 1, "id": "c", "title": "Course",
+                "scenes": [{ "id": "sc", "title": "S", "slides": [{
+                    "id": "s1", "title": "One",
+                    "objects": [
+                        { "id": "map", "kind": { "type": "image", "src": "map.png", "alt": "Map" }, "frame": { "x": 10, "y": 10, "w": 200, "h": 200 } },
+                        { "id": "other", "kind": { "type": "shape", "shape": "rectangle", "fill": "#cccccc" }, "frame": { "x": 400, "y": 10, "w": 50, "h": 50 } }
+                    ],
+                    "question": {
+                        "kind": "hotspot",
+                        "prompt": "Find the exit",
+                        "choices": [],
+                        "hotspot_image": "map",
+                        "regions": [
+                            { "id": "r1", "shape": "rect", "label": "Exit", "correct": true, "x": 500, "y": 500, "w": 40, "h": 40 },
+                            { "id": "r2", "shape": "rect", "label": "Wall", "correct": false, "x": 20, "y": 20, "w": 40, "h": 40 }
+                        ]
+                    }
+                }] }]
+            }"##,
+        )
+        .expect("hs");
+        let hs_f = hs
+            .audit()
+            .findings
+            .into_iter()
+            .find(|f| f.check == "hotspot-alternative" && f.message.contains("outside"))
+            .expect("hotspot outside finding");
+        hs.accepted_checks.push(accepted_check_for(&hs, &hs_f));
+        assert_eq!(hs.audit().accepted.len(), 1);
+
+        // Moving unrelated object does NOT bring it back.
+        hs.scenes[0].slides[0].objects[1].frame.x = 450.0;
+        assert_eq!(hs.audit().accepted.len(), 1);
+
+        // Moving the hotspot image DOES bring it back.
+        hs.scenes[0].slides[0].objects[0].frame.x = 50.0;
+        assert!(
+            hs.audit()
+                .findings
+                .iter()
+                .any(|f| f.check == "hotspot-alternative" && f.message.contains("outside")),
+            "moving the hotspot image must bring hotspot-alternative back"
+        );
     }
 }

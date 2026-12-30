@@ -1598,6 +1598,64 @@ fn cli_a11y_check_accepts_a_ccraft_archive() {
 }
 
 #[test]
+fn cli_a11y_check_respects_checks_json_in_folder_and_bare_course_json() {
+    let dir = scratch_dir("test-cli-a11y-checks-json");
+    let folder = dir.join("proj.ccraft-folder");
+    let mut course = Course::from_json(
+        r#"{"schema_version":1,"id":"c","title":"Course","scenes":[{"id":"sc","title":"S","slides":[{"id":"s1","title":"One","objects":[{"id":"img1","kind":{"type":"image","src":"a.png","alt":""},"frame":{"x":10,"y":10,"w":100,"h":100}}]}]}]}"#,
+    )
+    .expect("course");
+    let finding = course
+        .audit()
+        .findings
+        .into_iter()
+        .find(|f| f.check == "alt-text")
+        .expect("alt-text finding");
+    course
+        .accepted_checks
+        .push(coursecraft_course::accepted_check_for(&course, &finding));
+
+    let mut record = coursecraft_format::FolderRecord::new();
+    coursecraft_format::save_project_folder::<&[u8]>(&folder, &course, &[], &mut record)
+        .expect("save folder");
+    assert!(folder.join(coursecraft_course::CHECKS_FILE).is_file());
+
+    let folder_code = run(Cli {
+        cmd: Cmd::A11yCheck {
+            course: folder.clone(),
+            json: true,
+        },
+    })
+    .expect("folder audit runs");
+    assert_eq!(
+        folder_code,
+        ExitCode::SUCCESS,
+        "accepted error in folder checks.json must not fail a11y-check"
+    );
+
+    let json_path = folder.join("course.json");
+    let json_code = run(Cli {
+        cmd: Cmd::A11yCheck {
+            course: json_path.clone(),
+            json: true,
+        },
+    })
+    .expect("bare course.json audit runs");
+    assert_eq!(
+        json_code,
+        ExitCode::SUCCESS,
+        "accepted error in sibling checks.json must not fail a11y-check"
+    );
+
+    let loaded = crate::load_project_any(&json_path).expect("load_project_any bare course.json");
+    assert_eq!(
+        loaded.course.accepted_checks.len(),
+        1,
+        "load_project_any must read sibling checks.json for bare course.json"
+    );
+}
+
+#[test]
 fn cli_a11y_json_and_text_are_honest() {
     let course = Course::from_json(A11Y_BAD).unwrap();
     let report = course.audit();

@@ -574,7 +574,8 @@ pub fn open_from(path: &Path) -> Result<LoadedCourse, String> {
                 format!("Failed to read file: {e}")
             }
         })?;
-        let course = Course::from_json(&json_str).map_err(|e| damaged(e.to_string()))?;
+        let mut course = Course::from_json(&json_str).map_err(|e| damaged(e.to_string()))?;
+        course.accepted_checks = coursecraft_format::read_sibling_checks(path);
         let media = read_sibling_media(path, &course)?;
         Ok((course, media))
     } else {

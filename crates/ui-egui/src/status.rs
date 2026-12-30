@@ -967,7 +967,7 @@ fn accessibility_tab(
                 .color(p.text_secondary),
             );
             let fix = editor.ui.audit_fixes.get(idx).and_then(Option::as_ref);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.add_space(12.0);
                 if let Some(fix) = fix {
                     let button_label = audit_fix_button_label(fix);
@@ -1051,10 +1051,11 @@ fn accessibility_tab(
                         ],
                     );
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(
-                            coursecraft_render::small(format!("{place}: {label}"))
-                                .color(p.text_secondary),
+                        let line = crate::i18n::translate_with(
+                            "{place}: {label}",
+                            &[("place", &place), ("label", &label)],
                         );
+                        ui.label(coursecraft_render::small(line).color(p.text_secondary));
                         ui.push_id(("audit_undo_accept", idx), |ui| {
                             if ui.small_button(tl!("Undo")).clicked() {
                                 picked.accept_toggle = Some((finding.clone(), false));
