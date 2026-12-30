@@ -145,6 +145,31 @@ fn elevenlabs_prefs_round_trip_and_old_files_load_without_it() {
 }
 
 #[test]
+fn tutorials_done_round_trips_and_old_prefs_load_without_it() {
+    let dir = scratch_dir("test-tutorials-done-prefs");
+    let old = dir.join("prefs.json");
+    std::fs::write(
+        &old,
+        br#"{"recent":[],"automation_enabled":true,"theme":"dark","coach_marks_done":false}"#,
+    )
+    .expect("write old prefs");
+    let loaded = load_prefs(&dir);
+    assert!(loaded.tutorials_done.is_empty());
+
+    let mut prefs = loaded;
+    prefs.tutorials_done = vec!["first-slide".to_owned()];
+    save_prefs(&dir, &prefs).expect("save prefs");
+    let reloaded = load_prefs(&dir);
+    assert_eq!(reloaded.tutorials_done, vec!["first-slide".to_owned()]);
+
+    // Empty list is omitted from JSON so older versions stay unaffected.
+    prefs.tutorials_done.clear();
+    save_prefs(&dir, &prefs).expect("save without tutorials_done");
+    let text = std::fs::read_to_string(dir.join("prefs.json")).expect("read prefs");
+    assert!(!text.contains("\"tutorials_done\""), "{text}");
+}
+
+#[test]
 fn saving_one_provider_never_removes_the_other() {
     let dir = scratch_dir("test-prefs-provider-independence");
     let ctx = egui::Context::default();

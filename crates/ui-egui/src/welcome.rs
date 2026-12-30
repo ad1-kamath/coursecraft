@@ -803,6 +803,10 @@ pub fn start_content(
         );
     }
 
+    ui.add_space(14.0);
+    section_heading(ui, tl!("Tutorials"));
+    crate::tutorials::show_lesson_list(editor, ui, requests);
+
     ui.add_space(16.0);
     ui.separator();
     ui.add_space(8.0);

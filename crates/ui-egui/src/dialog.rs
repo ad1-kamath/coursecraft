@@ -100,6 +100,14 @@ pub fn any_open(ctx: &Context) -> bool {
         .is_some_and(|frame| frame + 1 >= ctx.cumulative_frame_nr())
 }
 
+/// Whether a [`Dialog`] was drawn during the current frame (used by overlays drawn after
+/// all dialogs, so they reappear immediately on the frame a dialog closes).
+#[must_use]
+pub(crate) fn any_open_this_frame(ctx: &Context) -> bool {
+    ctx.data(|d| d.get_temp::<u64>(shown_id()))
+        .is_some_and(|frame| frame == ctx.cumulative_frame_nr())
+}
+
 /// Record the y below the menu bar and toolbar. Dialogs open below it.
 pub(crate) fn set_top_inset(ctx: &Context, y: f32) {
     ctx.data_mut(|d| d.insert_temp(top_inset_id(), y));
@@ -439,17 +447,23 @@ impl<'a> Dialog<'a> {
             })
         };
 
-        let mark_shown = |shown: bool| {
+        let mark_shown = |shown: bool, rect: Option<Rect>| {
             if shown {
                 let frame = ctx.cumulative_frame_nr();
                 ctx.data_mut(|d| d.insert_temp(shown_id(), frame));
+                if let Some(r) = rect {
+                    crate::tutorials::record_dialog(ctx, window_id, r);
+                }
             }
         };
         if let Some(open) = self.open {
             let mut still_open = *open;
             let response = show_window(window.open(&mut still_open));
             still_open &= !close_clicked;
-            mark_shown(response.is_some());
+            mark_shown(
+                response.is_some(),
+                response.as_ref().map(|r| r.response.rect),
+            );
             if response.is_some()
                 && still_open
                 && close_on_escape
@@ -463,7 +477,10 @@ impl<'a> Dialog<'a> {
             response
         } else {
             let response = show_window(window);
-            mark_shown(response.is_some());
+            mark_shown(
+                response.is_some(),
+                response.as_ref().map(|r| r.response.rect),
+            );
             response
         }
     }

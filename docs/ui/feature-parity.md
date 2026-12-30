@@ -22,10 +22,10 @@
 | Animation, transitions, timeline | 36 | 0 | 1 | 0 |
 | Questions and quizzes | 17 | 0 | 0 | 0 |
 | Player, preview, publish | 43 | 0 | 0 | 1 |
-| Editor shell and panels | 35 | 1 | 0 | 0 |
+| Editor shell and panels | 36 | 1 | 0 | 0 |
 | AI | 11 | 0 | 1 | 0 |
 | Assets and services | 1 | 0 | 0 | 7 |
-| **Total** | **301** | **4** | **3** | **11** |
+| **Total** | **302** | **4** | **3** | **11** |
 
 Counted from the tables below; recount when a row changes.
 
@@ -348,6 +348,7 @@ All question types with answer rows have built-in, theme-derived states for hove
 | Command search (`Ctrl+K`) | `command_search.rs`, ribbon strip Search button | ✅ | — |
 | Live hover previews on the slide | `hover_preview.rs` (Themes, Theme fonts, Text styles, Slide layouts, Transitions; toggled in Preferences) | ✅ | — |
 | Keyboard shortcuts sheet | `shortcuts.rs`: every shortcut by group, in two columns on a window at least 960 points wide | ✅ | — |
+| Guided tutorials inside the editor | `tutorials/`: Help › Tutorials and the Start page list lessons with their length and a check mark when finished; each runs in a new practice course (asking about unsaved changes first), points at the real control with a floating card that never covers its target or open dialogs, skips steps already done, and advances automatically from course/selection/window state. First lesson: **Your first slide** (3 min) | ✅ | — |
 | Light / dark editor | View › Theme | ✅ | — |
 | Scenes panel with scene combo | `slides.rs`: a combo at the top of the panel (with two or more scenes) lists the scenes; choosing one selects its first slide and scrolls the list to its header | ✅ | M88 |
 | All triggers of the course in one list | `all_triggers.rs`, `trigger.edit_many`: search, filter by kind and by problem, open at the trigger, turn on, turn off or delete many as one undo step | ✅ | |

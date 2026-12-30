@@ -46,8 +46,13 @@ fn valid_panel_rect(rect: Rect, fallback: Rect) -> Rect {
 
 /// Render the active coach mark popover, if any.
 pub fn show_coach_marks(editor: &mut Editor, ui: &mut Ui) {
-    // A dialog comes first: the tour waits under it, and Escape belongs to the dialog.
-    if editor.ui.coach_marks_done || editor.ui.show_welcome || crate::dialog::any_open(ui.ctx()) {
+    // A dialog or active tutorial comes first: the tour waits under it, and Escape belongs to the dialog.
+    if editor.ui.coach_marks_done
+        || editor.ui.show_welcome
+        || editor.ui.tutorials.active.is_some()
+        || editor.ui.tutorials.show_picker
+        || crate::dialog::any_open(ui.ctx())
+    {
         return;
     }
 

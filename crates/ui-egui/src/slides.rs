@@ -3329,6 +3329,9 @@ fn show_slides_content(editor: &mut Editor, ui: &mut Ui, panel_rect: Rect) {
             }
 
             let visible = row_rect.expand(4.0).intersects(clip_rect);
+            if visible && crate::tutorials::is_recording(ui.ctx()) {
+                crate::tutorials::record_slide(ui.ctx(), &slide.id, row_rect);
+            }
             let renaming = editor
                 .ui
                 .slide_rename

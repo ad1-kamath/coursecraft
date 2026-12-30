@@ -284,6 +284,9 @@ pub struct Prefs {
     pub theme: ThemePref,
     #[serde(default)]
     pub coach_marks_done: bool,
+    /// Ids of guided tutorials the user has finished.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tutorials_done: Vec<String>,
     /// Optional AI endpoint, omitted entirely when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ai: Option<AiPrefs>,
@@ -555,6 +558,7 @@ impl Default for Prefs {
             automation_enabled: true,
             theme: ThemePref::default(),
             coach_marks_done: false,
+            tutorials_done: Vec::new(),
             ai: None,
             elevenlabs: None,
             speech_source: SpeechSourcePref::default(),

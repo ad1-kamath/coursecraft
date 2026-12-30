@@ -1022,6 +1022,7 @@ pub(crate) fn ui_available(editor: &Editor, action: UiAction) -> Result<(), &'st
         | UiAction::AnimateInspector
         | UiAction::Guide
         | UiAction::Shortcuts
+        | UiAction::Tutorials
         | UiAction::Welcome
         | UiAction::GitHub
         | UiAction::ReportProblem
@@ -1426,6 +1427,7 @@ fn run_ui(
         UiAction::AddMotionPath => motion_presets::add(editor, json!({})),
         UiAction::Guide => crate::report::open_link(ctx, GUIDE_URL),
         UiAction::Shortcuts => editor.ui.show_shortcuts_dialog = true,
+        UiAction::Tutorials => editor.open_tutorials_picker(),
         UiAction::Welcome => {
             editor.ui.file_page.section = crate::file_page::FileSection::Start;
             editor.ui.show_welcome = true;
@@ -1995,14 +1997,16 @@ fn quick_access(
     } else {
         tl!(crate::menu::FILE_OPS_DISABLED_MSG).to_owned()
     };
-    if crate::widgets::icon_button_enabled(
+    let save_resp = crate::widgets::icon_button_enabled(
         &mut bar,
         Icon::FloppyDisk,
         editor.file_ops_available,
         &save_tip,
-    )
-    .clicked()
-    {
+    );
+    if crate::tutorials::is_recording(ui.ctx()) {
+        crate::tutorials::record_top_bar(ui.ctx(), "quick_access.save", save_resp.rect);
+    }
+    if save_resp.clicked() {
         editor.flush_pending_edits();
         requests.push(EditorRequest::Save);
     }
@@ -2035,14 +2039,22 @@ fn quick_access(
             "{action_label} ({})",
             crate::menu::shortcut_label(ui.ctx(), shortcut)
         );
-        if crate::widgets::icon_button_enabled_reason(
+        let btn_resp = crate::widgets::icon_button_enabled_reason(
             &mut bar,
             crate::i18n::mirror_icon(icon),
             params.is_some(),
             &tip,
             disabled_reason,
-        )
-        .clicked()
+        );
+        if crate::tutorials::is_recording(ui.ctx()) {
+            let key = if id == "edit.undo" {
+                "quick_access.undo"
+            } else {
+                "quick_access.redo"
+            };
+            crate::tutorials::record_top_bar(ui.ctx(), key, btn_resp.rect);
+        }
+        if btn_resp.clicked()
             && let Some(params) = params
         {
             editor.run(id, params);
@@ -2172,6 +2184,9 @@ fn render_tab_overflow_menu(
         ui.scope_id().with("ribbon_tab_more"),
         Sense::click(),
     );
+    if crate::tutorials::is_recording(ui.ctx()) {
+        crate::tutorials::record_top_bar(ui.ctx(), "ribbon.more_tabs", resp.rect);
+    }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, more_label));
     let radius = egui::CornerRadius::same(coursecraft_render::RADIUS_SM as u8);
     if resp.hovered() || active_in_overflow {
@@ -2731,6 +2746,9 @@ fn strip_tab(
         ui.scope_id().with(("ribbon_tab", tab.id)),
         Sense::click(),
     );
+    if crate::tutorials::is_recording(ui.ctx()) {
+        crate::tutorials::record_tab(ui.ctx(), tab.id, r);
+    }
     let active = editor.ui.ribbon.tab == tab.id;
     let name = caption.map_or_else(|| label.to_owned(), |c| format!("{c}: {label}"));
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, active, &name));
@@ -3712,6 +3730,9 @@ fn control(
                 return;
             };
             let resp = gallery::show(editor, ui, item, g, tiles, &state);
+            if crate::tutorials::is_recording(ui.ctx()) {
+                crate::tutorials::record_item(ui.ctx(), item.id, resp.rect);
+            }
             let tip = tooltip(
                 ui.ctx(),
                 item_label(item),
@@ -3748,6 +3769,12 @@ fn control(
     };
     let main = main.on_hover_text(&tip);
     let arrow = arrow.map(|a| a.on_hover_text(&tip));
+    if crate::tutorials::is_recording(ui.ctx()) {
+        let rect = arrow
+            .as_ref()
+            .map_or(main.rect, |a| main.rect.union(a.rect));
+        crate::tutorials::record_item(ui.ctx(), item.id, rect);
+    }
     if item.can_pin_to_quick_access() {
         attach_quick_access_context_menu(editor, ui, &main, item, enabled);
         if let Some(arrow) = &arrow {

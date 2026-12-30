@@ -546,6 +546,10 @@ const HELP_ENTRIES: &[(&str, &str)] = &[
     // Help tab
     ("help.guide", "Open the CourseCraft user guide."),
     ("help.shortcuts", "View the list of keyboard shortcuts."),
+    (
+        "help.tutorials",
+        "Walk through guided lessons in a practice course.",
+    ),
     ("help.welcome", "Open the start screen and recent projects."),
     ("help.github", "Open the CourseCraft repository on GitHub."),
     ("help.report", "Report a bug or problem with CourseCraft."),

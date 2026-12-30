@@ -291,6 +291,7 @@ mod trigger_actions;
 mod trigger_pickers;
 pub mod triggers;
 pub(crate) mod triggers_inline;
+pub mod tutorials;
 pub mod variables;
 pub mod version_history;
 pub mod web_insert;
@@ -1862,6 +1863,27 @@ impl Editor {
     #[must_use]
     pub fn coach_marks_done(&self) -> bool {
         self.ui.coach_marks_done
+    }
+
+    /// Ids of guided tutorials the user has finished.
+    #[must_use]
+    pub fn tutorials_done(&self) -> &[String] {
+        &self.ui.tutorials.completed
+    }
+
+    /// Replace the list of finished guided tutorial ids (from preferences).
+    pub fn set_tutorials_done(&mut self, done: Vec<String>) {
+        self.ui.tutorials.set_completed(done);
+    }
+
+    /// Start a guided tutorial in a new practice course. Returns `false` if unknown.
+    pub fn start_tutorial(&mut self, lesson_id: &str) -> bool {
+        tutorials::start_lesson(self, lesson_id)
+    }
+
+    /// Open the Tutorials picker dialog.
+    pub fn open_tutorials_picker(&mut self) {
+        self.ui.tutorials.show_picker = true;
     }
 
     /// Update the in-memory media list (e.g. after opening a project file).
@@ -6466,6 +6488,9 @@ impl Editor {
             self.ui.file_page.open = false;
         }
 
+        // Record tutorial target rects only while a lesson runs.
+        tutorials::begin_frame(ui.ctx(), self.ui.tutorials.active.is_some());
+
         // Skip drawing the editor body while Preview is open (T3.1).
         if self.preview.is_some() {
             egui::CentralPanel::default()
@@ -6496,6 +6521,7 @@ impl Editor {
                 requests.append(&mut preview.requests);
                 trigger_link = preview.pending_trigger_link.take();
             }
+            tutorials::update_and_show(self, ui.ctx(), &mut requests);
             if let Some(link) = trigger_link {
                 self.open_trigger_link(&link);
                 // The preview covers the editor: close it, so the trigger is seen.
@@ -6731,6 +6757,17 @@ impl Editor {
                 slides_rect,
                 properties_rect,
             );
+            if tutorials::is_recording(ui.ctx()) {
+                if let Some(r) = self.ui.timeline.panel_rect {
+                    tutorials::record_panel(ui.ctx(), dock::Panel::Timeline, r);
+                }
+                if !self.ui.story_view && !self.ui.dock.collapsed.left {
+                    tutorials::record_panel(ui.ctx(), dock::Panel::Slides, slides_rect);
+                }
+                if !self.ui.dock.collapsed.right {
+                    tutorials::record_panel(ui.ctx(), dock::Panel::Properties, properties_rect);
+                }
+            }
 
             // 6. Central canvas and layers strip, or the course map.
             egui::CentralPanel::default()
@@ -6904,6 +6941,11 @@ impl Editor {
 
         // Replace Picture with a picture of another shape
         replace_crop::show_replace_crop(self, ui.ctx());
+
+        // Guided tutorials picker dialog and active lesson card (drawn after all dialogs so
+        // open dialog rects are known and the card can wait or stay clear of them).
+        tutorials::show_picker_dialog(self, ui.ctx(), &mut requests);
+        tutorials::update_and_show(self, ui.ctx(), &mut requests);
 
         if self.ui.copied_triggers != self.ui.copied_triggers_synced {
             self.ui.copied_triggers_synced = self.ui.copied_triggers.clone();
