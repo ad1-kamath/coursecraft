@@ -1446,6 +1446,6 @@ Design: `docs/superpowers/specs/2026-12-27-translations-captions-player-design.m
 
 Idea, not approved: a layout of its own (positions, sizes, masters) for a language.
 
-## M116 Fewer clicks, and the player in more languages
+## M116 Fewer clicks, and the player in more languages ✅
 
 Plan: `docs/testing/m116-plan.md`. The learner's player speaks the 14 languages it lacked; accessibility findings get Fix, Fix all and This is fine; settings of many questions at once; objects one after another; a phone view beside the slide; guided tutorials in the editor.
