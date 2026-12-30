@@ -5,11 +5,11 @@
 //! `.ccraft-folder`, and bare `.json` courses.
 
 use std::collections::BTreeSet;
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use coursecraft_course::Course;
+use coursecraft_course::{AcceptedCheck, CHECKS_FILE, Course, MAX_CHECKS_BYTES};
 
 use crate::{
     FolderRecord, FormatError, Limits, Project, is_safe_relative_path, open_project_folder,
@@ -237,8 +237,91 @@ pub fn write_course_json_atomic<B: AsRef<[u8]>>(
     let mut json = course.to_json()?;
     json.push('\n');
     write_sibling_media(target, media)?;
+    write_sibling_checks(target, course)?;
     write_file_atomic(target, json.as_bytes())?;
     Ok(())
+}
+
+fn is_course_json_name(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|n| n == std::ffi::OsStr::new(crate::COURSE_FILE))
+}
+
+fn write_sibling_checks(target: &Path, course: &Course) -> Result<(), FormatError> {
+    if !is_course_json_name(target) {
+        return Ok(());
+    }
+    let checks_path = target.with_file_name(CHECKS_FILE);
+    match coursecraft_course::serialize_accepted_checks(course) {
+        Some(bytes) => {
+            if std::fs::symlink_metadata(&checks_path).is_ok_and(|m| m.file_type().is_symlink()) {
+                return Err(FormatError::UnsafePath(format!(
+                    "{}: refusing to write through a link",
+                    checks_path.display()
+                )));
+            }
+            if std::fs::read(&checks_path).is_ok_and(|old| old == bytes) {
+                return Ok(());
+            }
+            write_file_atomic(&checks_path, &bytes)?;
+        }
+        None => {
+            if let Ok(meta) = std::fs::symlink_metadata(&checks_path)
+                && meta.file_type().is_file()
+            {
+                let _ = std::fs::remove_file(&checks_path);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn read_sibling_checks(course_path: &Path) -> Vec<AcceptedCheck> {
+    if !is_course_json_name(course_path) {
+        return Vec::new();
+    }
+    let checks_path = course_path.with_file_name(CHECKS_FILE);
+    let Ok(meta) = std::fs::symlink_metadata(&checks_path) else {
+        return Vec::new();
+    };
+    if meta.file_type().is_symlink() {
+        let Some(parent) = course_path.parent() else {
+            return Vec::new();
+        };
+        let root_dir = if parent.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            parent
+        };
+        let (Ok(root), Ok(target)) = (
+            std::fs::canonicalize(root_dir),
+            std::fs::canonicalize(&checks_path),
+        ) else {
+            return Vec::new();
+        };
+        if !target.starts_with(&root) || !target.is_file() {
+            return Vec::new();
+        }
+    }
+    let Ok(file_meta) = std::fs::metadata(&checks_path) else {
+        return Vec::new();
+    };
+    if !file_meta.is_file() || file_meta.len() > MAX_CHECKS_BYTES as u64 {
+        return Vec::new();
+    }
+    let Ok(file) = std::fs::File::open(&checks_path) else {
+        return Vec::new();
+    };
+    let mut bytes = Vec::with_capacity(usize::try_from(file_meta.len()).unwrap_or(0));
+    if file
+        .take((MAX_CHECKS_BYTES as u64).saturating_add(1))
+        .read_to_end(&mut bytes)
+        .is_err()
+        || bytes.len() > MAX_CHECKS_BYTES
+    {
+        return Vec::new();
+    }
+    coursecraft_course::parse_accepted_checks(&bytes)
 }
 
 /// Where `media_dir/src` really is, when `src` is a safe relative path and resolves to a
@@ -459,7 +542,8 @@ pub fn open_any_project(path: &Path) -> Result<OpenedProject, FormatError> {
         });
     }
     let text = std::fs::read_to_string(path)?;
-    let course = Course::from_json(&text)?;
+    let mut course = Course::from_json(&text)?;
+    course.accepted_checks = read_sibling_checks(path);
     let media = read_sibling_media(path, &course)?;
     Ok(OpenedProject {
         source: ProjectSource::JsonFile,
@@ -472,7 +556,6 @@ pub fn open_any_project(path: &Path) -> Result<OpenedProject, FormatError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use coursecraft_course::Course;
 
     fn temp_dir(label: &str) -> PathBuf {
         let counter = IO_TMP_COUNTER.fetch_add(1, Ordering::Relaxed);

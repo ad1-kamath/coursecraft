@@ -1116,6 +1116,7 @@ pub fn build_theme_pack<'a>(
         quizzes: Vec::new(),
         question_defaults: coursecraft_course::QuestionDefaults::default(),
         editor: Default::default(),
+        accepted_checks: Vec::new(),
     };
     filter_styles_and_fonts(&mut out, &pool, &mut left_out);
     let safe_names: Vec<&str> = pool.safe.keys().copied().collect();

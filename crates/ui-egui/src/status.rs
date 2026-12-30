@@ -1,7 +1,7 @@
 //! Status bar: course title, validation summary, and error notifications.
 
-use crate::Editor;
 use crate::dialog::{Actions, Category, Dialog};
+use crate::{AuditFindingSummary, Editor};
 use coursecraft_course::logic_guard::LogicFix;
 use coursecraft_course::{AuditFix, AuditFixRequest, AuditRepair, AuditTarget, Course};
 use coursecraft_render::Icon;
@@ -772,6 +772,7 @@ struct AccessibilityPicks {
     fix_all: bool,
     fix_one: Option<AuditFixRequest>,
     go_to: Option<AuditTarget>,
+    accept_toggle: Option<(AuditFindingSummary, bool)>,
 }
 
 /// The findings slide by slide, the slides with errors first, and in each the errors
@@ -965,10 +966,11 @@ fn accessibility_tab(
                 ))
                 .color(p.text_secondary),
             );
-            if let Some(fix) = editor.ui.audit_fixes.get(idx).and_then(Option::as_ref) {
-                let button_label = audit_fix_button_label(fix);
-                ui.horizontal(|ui| {
-                    ui.add_space(12.0);
+            let fix = editor.ui.audit_fixes.get(idx).and_then(Option::as_ref);
+            ui.horizontal(|ui| {
+                ui.add_space(12.0);
+                if let Some(fix) = fix {
+                    let button_label = audit_fix_button_label(fix);
                     ui.push_id(("audit_fix", idx), |ui| {
                         if ui.small_button(button_label).clicked() {
                             match fix {
@@ -985,9 +987,82 @@ fn accessibility_tab(
                             }
                         }
                     });
+                }
+                ui.push_id(("audit_accept", idx), |ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                coursecraft_render::small(tl!("This is fine"))
+                                    .color(p.text_secondary),
+                            )
+                            .frame(false),
+                        )
+                        .on_hover_text(tl!(
+                            "Takes this off the list. It comes back if you change what it is about."
+                        ))
+                        .clicked()
+                    {
+                        picked.accept_toggle = Some((finding.clone(), true));
+                    }
                 });
-            }
+            });
         }
+    }
+    if !editor.ui.audit_accepted.is_empty() {
+        ui.add_space(coursecraft_render::SPACE_MD);
+        let header = crate::i18n::translate_with(
+            "Accepted ({n})",
+            &[(
+                "n",
+                &crate::i18n::format_integer(editor.ui.audit_accepted.len()),
+            )],
+        );
+        egui::CollapsingHeader::new(RichText::new(header).color(p.text_secondary))
+            .id_salt("audit_accepted")
+            .default_open(false)
+            .show(ui, |ui| {
+                for (idx, finding) in editor.ui.audit_accepted.iter().enumerate() {
+                    let slide = finding
+                        .slide
+                        .as_deref()
+                        .and_then(|id| editor.session.course.slide(id));
+                    let place = finding_place(editor, finding.slide.as_deref());
+                    let object = finding.object.as_deref().map_or_else(String::new, |id| {
+                        let name = slide.map_or_else(
+                            || id.to_owned(),
+                            |slide| crate::triggers::object_name(slide, id),
+                        );
+                        format!(" {name}")
+                    });
+                    let message = crate::i18n::t_msg(&crate::issue_text::message_for_people(
+                        slide,
+                        &finding.message,
+                    ));
+                    let label = crate::i18n::translate_with(
+                        "{severity} [{criterion}]{object} — {message}",
+                        &[
+                            ("severity", &crate::i18n::t_msg(&finding.severity)),
+                            (
+                                "criterion",
+                                &crate::i18n::ltr(&crate::i18n::t_msg(&finding.criterion)),
+                            ),
+                            ("object", &object),
+                            ("message", &message),
+                        ],
+                    );
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            coursecraft_render::small(format!("{place}: {label}"))
+                                .color(p.text_secondary),
+                        );
+                        ui.push_id(("audit_undo_accept", idx), |ui| {
+                            if ui.small_button(tl!("Undo")).clicked() {
+                                picked.accept_toggle = Some((finding.clone(), false));
+                            }
+                        });
+                    });
+                }
+            });
     }
     picked
 }
@@ -1011,6 +1086,7 @@ fn check_window(editor: &mut Editor, ui: &mut Ui) {
         let mut fix_all = false;
         let mut fix_one: Option<AuditFixRequest> = None;
         let mut audit_go_to: Option<AuditTarget> = None;
+        let mut accept_toggle: Option<(AuditFindingSummary, bool)> = None;
         let mut open = editor.ui.show_validation_window;
         let mut close = false;
         if !editor.ui.check_shown {
@@ -1143,6 +1219,7 @@ fn check_window(editor: &mut Editor, ui: &mut Ui) {
                             fix_all = picked.fix_all;
                             fix_one = picked.fix_one;
                             audit_go_to = picked.go_to;
+                            accept_toggle = picked.accept_toggle;
                         }
                         CheckTab::ByHand => {
                             ui.label(
@@ -1208,6 +1285,9 @@ fn check_window(editor: &mut Editor, ui: &mut Ui) {
         }
         if let Some(req) = fix_one {
             apply_audit_fix_one(editor, req);
+        }
+        if let Some((finding, accept)) = accept_toggle {
+            toggle_accept_finding(editor, &finding, accept);
         }
         if let Some(target) = audit_go_to {
             go_to_audit_target(editor, target);
@@ -1315,6 +1395,24 @@ fn apply_audit_fix_one(editor: &mut Editor, req: AuditFixRequest) {
         .run(
             "course.fix_accessibility",
             serde_json::json!({ "fixes": [req] }),
+        )
+        .is_some()
+    {
+        editor.refresh_audit_now();
+    }
+}
+
+fn toggle_accept_finding(editor: &mut Editor, finding: &AuditFindingSummary, accept: bool) {
+    if editor
+        .run(
+            "course.accept_finding",
+            serde_json::json!({
+                "check": finding.check,
+                "slide": finding.slide,
+                "object": finding.object,
+                "message": finding.message,
+                "accept": accept,
+            }),
         )
         .is_some()
     {

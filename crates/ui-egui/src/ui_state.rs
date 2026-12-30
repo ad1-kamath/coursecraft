@@ -515,6 +515,7 @@ pub struct CourseUiState {
     /// (e.g. `"/scenes/0/slides/2/triggers/1"` or `"/scenes/0/slides/2/layers/0/triggers/3"`).
     pub trigger_issues_by_path: std::collections::HashMap<String, Vec<ValidationIssueSummary>>,
     pub audit_findings: Vec<AuditFindingSummary>,
+    pub audit_accepted: Vec<AuditFindingSummary>,
     pub audit_manual_checks: Vec<String>,
     /// Cached per-finding fix suggestions, parallel to `audit_findings`.
     pub(crate) audit_fixes: Vec<Option<coursecraft_course::AuditFix>>,
@@ -837,6 +838,7 @@ impl Default for CourseUiState {
             validation_issues: Vec::new(),
             trigger_issues_by_path: std::collections::HashMap::new(),
             audit_findings: Vec::new(),
+            audit_accepted: Vec::new(),
             audit_manual_checks: Vec::new(),
             audit_fixes: Vec::new(),
             audit_safe_fix_count: 0,

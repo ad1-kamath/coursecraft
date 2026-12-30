@@ -131,6 +131,17 @@ static REGISTRY: &[Command] = &[
         run: course::course_audit,
     },
     Command {
+        id: "course.accept_finding",
+        label: "Accept accessibility finding",
+        menu: "",
+        shortcut: None,
+        params: r#"{"check": string, "slide"?: id|null, "object"?: id|null, "message"?: string|null, "accept": bool}"#,
+        mutates: true,
+        scope: UndoScope::CourseHeader,
+        slide_validation: false,
+        run: course::course_accept_finding,
+    },
+    Command {
         id: "course.update",
         label: "Course settings",
         menu: "Project/Course settings…",

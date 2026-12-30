@@ -805,3 +805,72 @@ fn case_only_media_rename_leaves_one_file() {
     let mut record = reopened.record.clone();
     save(&dir, &hello(), &reopened.project.media, &mut record);
 }
+
+#[test]
+fn folder_checks_json_round_trips_removes_when_empty_and_ignores_hostile() {
+    use coursecraft_course::{AcceptedCheck, CHECKS_FILE, MAX_CHECKS_BYTES};
+
+    let dir = scratch("checks_json");
+    let mut course = hello();
+    let slide_id = course.scenes[0].slides[0].id.clone();
+    let mut record = FolderRecord::new();
+
+    save(&dir, &course, &[], &mut record);
+    assert!(!dir.join(CHECKS_FILE).exists());
+    let base_course_json = std::fs::read(dir.join(COURSE_FILE)).expect("course.json");
+
+    course.accepted_checks.push(AcceptedCheck {
+        check: "slide-title".to_owned(),
+        slide: Some(slide_id),
+        object: None,
+        objects: Vec::new(),
+        fingerprint: "0123456789abcdef0123456789abcdef".to_owned(),
+    });
+    save(&dir, &course, &[], &mut record);
+    assert!(dir.join(CHECKS_FILE).is_file());
+    assert_eq!(
+        std::fs::read(dir.join(COURSE_FILE)).expect("course.json after"),
+        base_course_json
+    );
+
+    let opened = open_project_folder(&dir).expect("reopen");
+    assert_eq!(opened.project.course.accepted_checks.len(), 1);
+    assert_eq!(
+        opened.project.course.accepted_checks[0].check,
+        "slide-title"
+    );
+
+    // Clearing accepted checks removes checks.json from the folder on save.
+    let mut empty = opened.project.course;
+    empty.accepted_checks.clear();
+    let mut record = opened.record;
+    save(&dir, &empty, &[], &mut record);
+    assert!(!dir.join(CHECKS_FILE).exists());
+
+    // Broken or oversized checks.json never stops opening the folder.
+    std::fs::write(dir.join(CHECKS_FILE), b"{broken").expect("write broken");
+    let opened = open_project_folder(&dir).expect("opens with broken checks.json");
+    assert!(opened.project.course.accepted_checks.is_empty());
+
+    std::fs::write(dir.join(CHECKS_FILE), vec![b' '; MAX_CHECKS_BYTES + 1]).expect("write huge");
+    let opened = open_project_folder(&dir).expect("opens with huge checks.json");
+    assert!(opened.project.course.accepted_checks.is_empty());
+
+    #[cfg(unix)]
+    {
+        let outside = dir.with_file_name("outside_checks.json");
+        std::fs::write(
+            &outside,
+            br#"{"schema_version":1,"accepted":[{"check":"slide-title","fingerprint":"abcd"}]}"#,
+        )
+        .expect("write outside");
+        let _ = std::fs::remove_file(dir.join(CHECKS_FILE));
+        if std::os::unix::fs::symlink(&outside, dir.join(CHECKS_FILE)).is_ok() {
+            let opened = open_project_folder(&dir).expect("opens with escaping symlink");
+            assert!(opened.project.course.accepted_checks.is_empty());
+        }
+        let _ = std::fs::remove_file(&outside);
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

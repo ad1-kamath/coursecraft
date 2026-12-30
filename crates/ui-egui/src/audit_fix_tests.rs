@@ -363,3 +363,58 @@ fn control_name_clears_hover_edit_state_and_secondary_language_clears_focus_flag
         "focus_slide_title must not stay stuck when viewing a secondary language"
     );
 }
+
+#[test]
+fn this_is_fine_moves_finding_to_accepted_and_undo_restores_it() {
+    let course = Course::from_json(
+        &json!({
+            "schema_version": 1, "id": "c", "title": "Course",
+            "scenes": [{ "id": "sc", "title": "S", "slides": [{
+                "id": "s1", "title": "One",
+                "objects": [
+                    { "id": "img1", "kind": { "type": "image", "src": "a.png", "alt": "" }, "frame": { "x": 10, "y": 10, "w": 100, "h": 100 } }
+                ]
+            }] }]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let mut h = open_accessibility(course);
+    let rev_before = h.editor.session.revision;
+    let things_before = crate::status::things_to_check(&h.editor);
+    assert_eq!(h.editor.ui.audit_findings.len(), 1);
+    assert!(h.editor.ui.audit_accepted.is_empty());
+    assert!(h.find_text("Accessibility (1)").is_some());
+
+    let fine_pos = h
+        .find_text("This is fine")
+        .expect("This is fine button should appear");
+    h.click_at(fine_pos);
+    h.idle_frame();
+    h.idle_frame();
+
+    assert!(
+        h.editor.session.revision > rev_before,
+        "project must be marked changed"
+    );
+    assert!(h.editor.ui.audit_findings.is_empty());
+    assert_eq!(h.editor.ui.audit_accepted.len(), 1);
+    assert_eq!(crate::status::things_to_check(&h.editor), things_before - 1);
+    assert!(h.find_text("Accessibility (1)").is_none());
+
+    // Expand folded Accepted (1) section and click Undo.
+    let accepted_hdr = h
+        .find_text("Accepted (1)")
+        .expect("Accepted (1) folded header should appear");
+    h.click_at(accepted_hdr);
+    h.idle_frame();
+    h.idle_frame();
+
+    let undo_pos = h.find_text("Undo").expect("Undo button inside Accepted");
+    h.click_at(undo_pos);
+    h.idle_frame();
+    h.idle_frame();
+
+    assert_eq!(h.editor.ui.audit_findings.len(), 1);
+    assert!(h.editor.ui.audit_accepted.is_empty());
+}

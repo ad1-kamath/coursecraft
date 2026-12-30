@@ -593,3 +593,131 @@ fn slide_title_prefers_visible_non_decorative_text_over_hidden_or_decorative() {
     run(&mut s, "course.fix_accessibility", json!({}));
     assert_eq!(s.course.slide("s1").expect("s1").title, "Safety rules");
 }
+
+#[test]
+fn accept_finding_command_undo_fix_all_report_and_duplicate() {
+    let mut s = session_from(json!({
+        "schema_version": 1, "id": "c", "title": "Course",
+        "scenes": [{ "id": "sc", "title": "S", "slides": [{
+            "id": "s1", "title": "",
+            "objects": [
+                { "id": "img1", "kind": { "type": "image", "src": "a.png", "alt": "" }, "frame": { "x": 10, "y": 10, "w": 100, "h": 100 } },
+                { "id": "b1", "decorative": true, "kind": { "type": "button", "label": "Next" }, "frame": { "x": 10, "y": 130, "w": 120, "h": 40 } }
+            ]
+        }] }]
+    }));
+
+    // Wrong / extreme params rejected cleanly.
+    assert!(
+        s.execute(
+            "course.accept_finding",
+            &json!({ "check": "", "accept": true })
+        )
+        .is_err()
+    );
+    assert!(
+        s.execute(
+            "course.accept_finding",
+            &json!({ "check": "bad\ncheck", "accept": true })
+        )
+        .is_err()
+    );
+    assert!(
+        s.execute(
+            "course.accept_finding",
+            &json!({ "check": "alt-text", "slide": "s1", "object": "missing", "accept": true })
+        )
+        .is_err()
+    );
+
+    // Accepting an error-severity finding works (alt-text on img1) in one undo step.
+    let undo_before = s.undo_len();
+    let res = run(
+        &mut s,
+        "course.accept_finding",
+        json!({ "check": "alt-text", "slide": "s1", "object": "img1", "accept": true }),
+    );
+    assert_eq!(res["changed"], 1);
+    assert_eq!(s.undo_len(), undo_before + 1);
+
+    // Idempotent second accept creates no extra undo step.
+    let again = run(
+        &mut s,
+        "course.accept_finding",
+        json!({ "check": "alt-text", "slide": "s1", "object": "img1", "accept": true }),
+    );
+    assert_eq!(again["changed"], 0);
+    assert_eq!(s.undo_len(), undo_before + 1);
+
+    // course.audit moves it into `accepted`, never silently dropped.
+    let audit = run(&mut s, "course.audit", json!({}));
+    assert!(
+        !audit["findings"]
+            .as_array()
+            .expect("findings")
+            .iter()
+            .any(|f| f["check"] == "alt-text")
+    );
+    assert_eq!(audit["accepted"].as_array().expect("accepted").len(), 1);
+
+    // Undo and redo restore accepted_checks in one step.
+    s.undo().expect("undo");
+    assert!(s.course.accepted_checks.is_empty());
+    s.redo().expect("redo");
+    assert_eq!(s.course.accepted_checks.len(), 1);
+
+    // Accepting slide-title keeps Fix all from changing slide title.
+    run(
+        &mut s,
+        "course.accept_finding",
+        json!({ "check": "slide-title", "slide": "s1", "accept": true }),
+    );
+    let report = crate::course_report::course_report(
+        &s.course,
+        crate::pretend_lms::LmsTestStandard::Scorm12,
+        None,
+    );
+    assert_eq!(report.accepted.len(), 2);
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|f| f.check == "alt-text" || f.check == "slide-title")
+    );
+    let md = report.to_markdown(crate::course_report::ReportView::ByIssue);
+    assert!(
+        md.contains("Accepted: 2 findings left out of the counts above"),
+        "{md}"
+    );
+    assert!(md.contains("## Accepted (2)"), "{md}");
+
+    let fix_res = run(&mut s, "course.fix_accessibility", json!({}));
+    assert_eq!(fix_res["fixed"], 1);
+    assert_eq!(s.course.slide("s1").expect("s1").title, "");
+    assert!(
+        !s.course
+            .slide("s1")
+            .expect("s1")
+            .object("b1")
+            .expect("b1")
+            .0
+            .decorative
+    );
+
+    // Duplicating a slide does NOT carry acceptances over.
+    let dup = run(&mut s, "slide.duplicate", json!({ "slide": "s1" }));
+    let new_id = dup["id"].as_str().expect("new slide id").to_owned();
+    assert!(
+        !s.course
+            .accepted_checks
+            .iter()
+            .any(|a| a.slide.as_deref() == Some(new_id.as_str()))
+    );
+    let after_dup = s.course.audit();
+    assert!(
+        after_dup
+            .findings
+            .iter()
+            .any(|f| f.check == "alt-text" && f.slide.as_deref() == Some(new_id.as_str()))
+    );
+}

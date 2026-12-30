@@ -347,6 +347,7 @@ course.info          -                        -          {}
 course.map           -                        -          {}
 course.validate      File/Check course        -          {}
 course.audit         -                        -          {}
+course.accept_finding -                       -          {"check": string, "slide"?: id|null, "object"?: id|null, "message"?: string|null, "accept": bool}  (marks matching accessibility finding(s) as accepted or puts them back in one undo step; accepted findings live in `checks.json` beside `course.json`, never in `course.json`, and come back when what they speak of changes; `course.audit` returns them under `accepted`; returns {changed, findings, accepted})
 course.update        Project/Course settings… -          {"title"?: string, "id"?: string, "start_slide"?: id|null, "language"?: string|null}
 course.set_default_shape -                    -          {"slide"?: id, "object"?: id, "style"?: DefaultShapeStyle|null}
 course.set_title     -                        -          {"title": string}

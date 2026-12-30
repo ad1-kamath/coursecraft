@@ -401,6 +401,7 @@ impl Session {
             menu: None,
             languages: Vec::new(),
             shown: None,
+            accepted_checks: Vec::new(),
         })
     }
 

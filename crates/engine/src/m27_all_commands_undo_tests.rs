@@ -275,7 +275,7 @@ fn make_table_obj(id: &str) -> Object {
 /// layouts to exist.
 fn fixture_for(id: &str) -> Session {
     let mut s = fixture_session();
-    if id == "course.fix_accessibility" {
+    if id == "course.fix_accessibility" || id == "course.accept_finding" {
         s.course.scenes[0].slides[0].title = String::new();
         s = Session::new(s.course.clone());
     }
@@ -1558,6 +1558,10 @@ fn command_cases() -> Vec<(&'static str, Json)> {
         ),
         ("course.fix_contrast", json!({})),
         ("course.fix_accessibility", json!({})),
+        (
+            "course.accept_finding",
+            json!({ "check": "slide-title", "slide": "slide1", "accept": true }),
+        ),
         (
             "text_style.create",
             json!({ "name": "Body Style", "style": { "size": 16.0 } }),
@@ -3032,8 +3036,13 @@ fn df_01_all_mutating_commands_byte_identical_delta_oracle() {
         }
         let after = s.course.clone();
         let after_json = after.to_json().expect("after json");
-        if after == before || after_json == before_json {
+        let sidecar_only = id == "course.accept_finding";
+        if after == before || (!sidecar_only && after_json == before_json) {
             failures.push(format!("{id}: command did not change course JSON"));
+            continue;
+        }
+        if sidecar_only && after_json != before_json {
+            failures.push(format!("{id}: sidecar-only command changed course JSON"));
             continue;
         }
         if s.undo_names() != vec![label] || !s.redo_names().is_empty() || s.revision != base_rev + 1
@@ -3210,8 +3219,15 @@ fn sc_01_all_annotated_commands_isolated_and_zero_full_clones() {
 
         let after = s.course.clone();
         let after_json = after.to_json().expect("after json");
-        if after == before || after_json == before_json {
+        let sidecar_only = id == "course.accept_finding";
+        if after == before || (!sidecar_only && after_json == before_json) {
             failures.push(format!("{id} ({scope:?}): command did not mutate course"));
+            continue;
+        }
+        if sidecar_only && after_json != before_json {
+            failures.push(format!(
+                "{id} ({scope:?}): sidecar-only command changed course JSON"
+            ));
             continue;
         }
 

@@ -17,7 +17,7 @@
 use std::collections::HashSet;
 use std::io::{Read as _, Write as _};
 
-use coursecraft_course::Course;
+use coursecraft_course::{CHECKS_FILE, Course, MAX_CHECKS_BYTES};
 
 mod pack;
 mod pack_svg;
@@ -265,6 +265,11 @@ pub fn save_project_to<W: std::io::Write + std::io::Seek, B: AsRef<[u8]>>(
     writer.start_file("course.json", zip_options_for("course.json"))?;
     writer.write_all(course_json.as_bytes())?;
 
+    if let Some(checks_bytes) = coursecraft_course::serialize_accepted_checks(course) {
+        writer.start_file(CHECKS_FILE, zip_options_for(CHECKS_FILE))?;
+        writer.write_all(&checks_bytes)?;
+    }
+
     for (path, bytes) in media {
         let zip_path = format!("media/{path}");
         writer.start_file(&zip_path, zip_options_for(path))?;
@@ -354,9 +359,10 @@ pub fn verify_project_report_with_limits<R: std::io::Read + std::io::Seek>(
         return Err(FormatError::TooManyEntries);
     }
     if archive.has_duplicate_names() {
-        return Err(FormatError::DuplicateEntry(
-            "duplicate central directory entry".to_string(),
-        ));
+        let mut reader = archive.into_inner();
+        let _ = check_zip_duplicates(&mut reader, limits.max_entries)?;
+        reader.seek(std::io::SeekFrom::Start(0))?;
+        archive = zip::ZipArchive::new(reader)?;
     }
     let mut seen_entries = HashSet::new();
     let mut course: Option<Course> = None;
@@ -365,6 +371,9 @@ pub fn verify_project_report_with_limits<R: std::io::Read + std::io::Seek>(
         let file = archive.by_index(i)?;
         let name = file.name()?.to_string();
         if !seen_entries.insert(name.clone()) {
+            if name == CHECKS_FILE {
+                continue;
+            }
             return Err(FormatError::DuplicateEntry(name));
         }
         // Same path rules as `open_project`, so a file that verifies also opens.
@@ -379,6 +388,21 @@ pub fn verify_project_report_with_limits<R: std::io::Read + std::io::Seek>(
         }
         let stored = file.compression() == zip::CompressionMethod::Stored;
         let entry_limit = entry_limit(stored, limits);
+        if name == CHECKS_FILE {
+            // Hostile or oversized checks.json is ignored on open, so it never
+            // fails verification either.
+            let checks_cap = entry_limit.min(MAX_CHECKS_BYTES as u64);
+            if file.size() > checks_cap {
+                continue;
+            }
+            let mut bounded = file.take(checks_cap.saturating_add(1));
+            if let Ok(size) = std::io::copy(&mut bounded, &mut std::io::sink())
+                && size <= checks_cap
+            {
+                let _ = sizes.add(size, stored, limits);
+            }
+            continue;
+        }
         if file.size() > entry_limit {
             return Err(FormatError::EntryTooLarge(name));
         }
@@ -519,7 +543,10 @@ pub fn open_project_from_with_limits<R: std::io::Read + std::io::Seek>(
     if entries.theme_json.is_some() {
         return Err(FormatError::ThemePack);
     }
-    let course = parse_course(entries.course_json.as_deref())?;
+    let mut course = parse_course(entries.course_json.as_deref())?;
+    if let Some(checks_bytes) = entries.checks_json.as_deref() {
+        course.accepted_checks = coursecraft_course::parse_accepted_checks(checks_bytes);
+    }
     Ok(Project {
         course,
         media: entries.media,
@@ -535,6 +562,7 @@ fn parse_course(bytes: Option<&[u8]>) -> Result<Course, FormatError> {
 /// What an archive holds, read under `limits` with every path checked.
 struct Entries {
     course_json: Option<Vec<u8>>,
+    checks_json: Option<Vec<u8>>,
     theme_json: Option<Vec<u8>>,
     media: Vec<(String, Vec<u8>)>,
     /// Every entry name, and the first that is a symbolic link: only a theme pack
@@ -553,14 +581,17 @@ fn read_entries<R: std::io::Read + std::io::Seek>(
         return Err(FormatError::TooManyEntries);
     }
 
+    let mut checks_poisoned = false;
     if archive.has_duplicate_names() {
-        return Err(FormatError::DuplicateEntry(
-            "duplicate central directory entry".to_string(),
-        ));
+        let mut reader = archive.into_inner();
+        checks_poisoned = check_zip_duplicates(&mut reader, limits.max_entries)?;
+        reader.seek(std::io::SeekFrom::Start(0))?;
+        archive = zip::ZipArchive::new(reader)?;
     }
 
     let mut seen_entries = HashSet::new();
     let mut course_json_bytes = None;
+    let mut checks_json_bytes = None;
     let mut theme_json_bytes = None;
     let mut media = Vec::new();
     let mut link = None;
@@ -571,6 +602,11 @@ fn read_entries<R: std::io::Read + std::io::Seek>(
         let name = file.name()?.to_string();
 
         if !seen_entries.insert(name.clone()) {
+            if name == CHECKS_FILE {
+                checks_json_bytes = None;
+                checks_poisoned = true;
+                continue;
+            }
             return Err(FormatError::DuplicateEntry(name));
         }
         if file
@@ -593,6 +629,30 @@ fn read_entries<R: std::io::Read + std::io::Seek>(
 
         let stored = file.compression() == zip::CompressionMethod::Stored;
         let entry_limit = entry_limit(stored, limits);
+
+        if name == CHECKS_FILE {
+            // A broken, huge, duplicate or hostile checks.json never stops a
+            // course from opening: ignore it cleanly.
+            if checks_poisoned {
+                continue;
+            }
+            let checks_cap = entry_limit.min(MAX_CHECKS_BYTES as u64);
+            let declared_size = file.size();
+            if declared_size > checks_cap {
+                continue;
+            }
+            const MAX_CHECKS_PREALLOC: u64 = 1024 * 1024;
+            let reserve = usize::try_from(declared_size.min(MAX_CHECKS_PREALLOC)).unwrap_or(0);
+            let mut entry_bytes = Vec::with_capacity(reserve);
+            let read_limit = checks_cap.saturating_add(1);
+            if file.take(read_limit).read_to_end(&mut entry_bytes).is_ok()
+                && entry_bytes.len() as u64 <= checks_cap
+                && sizes.add(entry_bytes.len() as u64, stored, limits).is_ok()
+            {
+                checks_json_bytes = Some(entry_bytes);
+            }
+            continue;
+        }
 
         let declared_size = file.size();
         if declared_size > entry_limit {
@@ -631,9 +691,82 @@ fn read_entries<R: std::io::Read + std::io::Seek>(
 
     Ok(Entries {
         course_json: course_json_bytes,
+        checks_json: checks_json_bytes,
         theme_json: theme_json_bytes,
         media,
         names: seen_entries,
         link,
     })
+}
+
+/// Inspect a zip's central directory after `ZipArchive::has_duplicate_names`
+/// returned true. Returns `Ok(true)` if the only duplicated name is
+/// [`CHECKS_FILE`] (so the caller can ignore `checks.json` and still open the
+/// course), or `Err(FormatError::DuplicateEntry)` for any other duplicate or
+/// unreadable directory.
+fn check_zip_duplicates<R: std::io::Read + std::io::Seek>(
+    reader: &mut R,
+    max_entries: usize,
+) -> Result<bool, FormatError> {
+    use std::io::SeekFrom;
+    let fallback = || FormatError::DuplicateEntry("duplicate central directory entry".to_string());
+    let end = reader.seek(SeekFrom::End(0)).map_err(|_| fallback())?;
+    let tail_len = end.min(65_535 + 22);
+    let tail_start = end.saturating_sub(tail_len);
+    let mut tail = vec![0u8; usize::try_from(tail_len).map_err(|_| fallback())?];
+    reader
+        .seek(SeekFrom::Start(tail_start))
+        .map_err(|_| fallback())?;
+    reader.read_exact(&mut tail).map_err(|_| fallback())?;
+    // Find EOCD signature (0x06054b50) from the end.
+    let eocd_pos = tail
+        .windows(4)
+        .rposition(|w| w == [0x50, 0x4b, 0x05, 0x06])
+        .ok_or_else(fallback)?;
+    let eocd = tail.get(eocd_pos..eocd_pos + 22).ok_or_else(fallback)?;
+    let cd_size = u64::from(u32::from_le_bytes([eocd[12], eocd[13], eocd[14], eocd[15]]));
+    let cd_offset = u64::from(u32::from_le_bytes([eocd[16], eocd[17], eocd[18], eocd[19]]));
+    const MAX_CD_BYTES: u64 = 16 * 1024 * 1024;
+    if cd_size > MAX_CD_BYTES || cd_offset.saturating_add(cd_size) > end {
+        return Err(fallback());
+    }
+    let mut cd = vec![0u8; usize::try_from(cd_size).map_err(|_| fallback())?];
+    reader
+        .seek(SeekFrom::Start(cd_offset))
+        .map_err(|_| fallback())?;
+    reader.read_exact(&mut cd).map_err(|_| fallback())?;
+    let mut pos = 0usize;
+    let mut count = 0usize;
+    let mut seen = HashSet::new();
+    let mut checks_dup = false;
+    while pos < cd.len() {
+        if count > max_entries.saturating_add(16) {
+            return Err(FormatError::TooManyEntries);
+        }
+        let header = cd.get(pos..pos + 46).ok_or_else(fallback)?;
+        if header.get(..4) != Some(&[0x50, 0x4b, 0x01, 0x02]) {
+            return Err(fallback());
+        }
+        let name_len = usize::from(u16::from_le_bytes([header[28], header[29]]));
+        let extra_len = usize::from(u16::from_le_bytes([header[30], header[31]]));
+        let comment_len = usize::from(u16::from_le_bytes([header[32], header[33]]));
+        let name_start = pos.checked_add(46).ok_or_else(fallback)?;
+        let name_end = name_start.checked_add(name_len).ok_or_else(fallback)?;
+        let next = name_end
+            .checked_add(extra_len)
+            .and_then(|n| n.checked_add(comment_len))
+            .ok_or_else(fallback)?;
+        let name_bytes = cd.get(name_start..name_end).ok_or_else(fallback)?;
+        let name = std::str::from_utf8(name_bytes).map_err(|_| fallback())?;
+        if !seen.insert(name.to_owned()) {
+            if name == CHECKS_FILE {
+                checks_dup = true;
+            } else {
+                return Err(FormatError::DuplicateEntry(name.to_owned()));
+            }
+        }
+        pos = next;
+        count = count.saturating_add(1);
+    }
+    Ok(checks_dup)
 }

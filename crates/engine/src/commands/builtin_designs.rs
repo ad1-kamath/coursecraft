@@ -334,6 +334,7 @@ pub(super) fn preview_for_fit(
         menu: None,
         languages: Vec::new(),
         shown: None,
+        accepted_checks: Vec::new(),
     };
     (shell, id, copied_masters)
 }
@@ -826,6 +827,7 @@ pub fn builtin_design_probe(
         menu: None,
         languages: Vec::new(),
         shown: None,
+        accepted_checks: Vec::new(),
     };
     let ids = DESIGNS
         .iter()

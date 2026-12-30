@@ -1073,6 +1073,7 @@ pub fn import_pptx_with_limits(
         menu: None,
         languages: Vec::new(),
         shown: None,
+        accepted_checks: Vec::new(),
     };
 
     // Ensure resulting course is valid

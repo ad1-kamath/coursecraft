@@ -6035,6 +6035,7 @@ impl Editor {
         if let Some(res) = self.run("course.audit", serde_json::json!({})) {
             let (findings, manual_checks) = parse_audit_result(&res);
             self.ui.audit_findings = findings;
+            self.ui.audit_accepted = parse_audit_findings(&res, "accepted");
             self.ui.audit_manual_checks = manual_checks;
         }
         self.ui.audit_fixes.clear();
@@ -7575,9 +7576,8 @@ fn index_trigger_issues(
     map
 }
 
-fn parse_audit_result(val: &Json) -> (Vec<AuditFindingSummary>, Vec<String>) {
-    let findings = val
-        .get("findings")
+fn parse_audit_findings(val: &Json, key: &str) -> Vec<AuditFindingSummary> {
+    val.get(key)
         .and_then(Json::as_array)
         .map(|items| {
             items
@@ -7623,7 +7623,11 @@ fn parse_audit_result(val: &Json) -> (Vec<AuditFindingSummary>, Vec<String>) {
                 })
                 .collect()
         })
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+fn parse_audit_result(val: &Json) -> (Vec<AuditFindingSummary>, Vec<String>) {
+    let findings = parse_audit_findings(val, "findings");
     let manual_checks = val
         .get("manual_checks")
         .and_then(Json::as_array)

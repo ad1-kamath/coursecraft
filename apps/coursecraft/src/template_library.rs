@@ -146,6 +146,7 @@ pub fn save_template_with_layouts(
         quizzes: Vec::new(),
         question_defaults: coursecraft_course::QuestionDefaults::default(),
         editor: EditorSettings::default(),
+        accepted_checks: Vec::new(),
     };
 
     let bytes = coursecraft_format::save_project(&course, media)

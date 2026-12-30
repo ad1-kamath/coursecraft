@@ -47,6 +47,7 @@ pub struct AuditFinding {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AuditReport {
     pub findings: Vec<AuditFinding>,
+    pub accepted: Vec<AuditFinding>,
     pub manual_checks: &'static [&'static str],
 }
 
@@ -126,8 +127,26 @@ impl Course {
         let course = at_start(self);
         let mut audit = Audit::new(&course);
         audit.run();
+        if self.accepted_checks.is_empty() {
+            return AuditReport {
+                findings: audit.findings,
+                accepted: Vec::new(),
+                manual_checks: MANUAL_CHECKS,
+            };
+        }
+        let lookup = crate::accepted_checks::accepted_lookup(&self.accepted_checks);
+        let mut findings = Vec::new();
+        let mut accepted = Vec::new();
+        for finding in audit.findings {
+            if crate::accepted_checks::is_finding_in_accepted(self, &finding, &lookup) {
+                accepted.push(finding);
+            } else {
+                findings.push(finding);
+            }
+        }
         AuditReport {
-            findings: audit.findings,
+            findings,
+            accepted,
             manual_checks: MANUAL_CHECKS,
         }
     }
@@ -1916,11 +1935,11 @@ pub fn button_default_style(fill: &Color, slide_bg: Option<Rgba>) -> TextStyle {
 
 // ------------------------------------------------------------------ helpers
 
-struct ResolvedRun<'a> {
-    text: &'a str,
-    size: f32,
-    color: Rgba,
-    bold: bool,
+pub(crate) struct ResolvedRun<'a> {
+    pub(crate) text: &'a str,
+    pub(crate) size: f32,
+    pub(crate) color: Rgba,
+    pub(crate) bold: bool,
 }
 
 struct ContrastSpec<'a> {
@@ -1949,7 +1968,7 @@ pub(crate) fn resolved_text_colors(style: &TextStyle, theme: &Theme) -> (Rgba, R
     (style_color, link_color)
 }
 
-fn resolved_runs<'a>(object: &'a Object, theme: &Theme) -> Vec<ResolvedRun<'a>> {
+pub(crate) fn resolved_runs<'a>(object: &'a Object, theme: &Theme) -> Vec<ResolvedRun<'a>> {
     let (text, style, runs) = match &object.kind {
         ObjectKind::Text {
             text, style, runs, ..

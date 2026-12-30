@@ -15,6 +15,7 @@
     clippy::unreachable
 )]
 
+mod accepted_checks;
 mod audit;
 mod audit_fix;
 mod builtins;
@@ -185,6 +186,12 @@ pub use trigger_words::{
     condition_sentence, custom_button_sentences, navigation_sentences, trigger_sentence,
 };
 
+pub use accepted_checks::{
+    AcceptedCheck, CHECKS_FILE, CHECKS_SCHEMA_VERSION, MAX_ACCEPTED_CHECKS, MAX_CHECK_ID_BYTES,
+    MAX_CHECK_OBJECTS, MAX_CHECK_REF_BYTES, MAX_CHECKS_BYTES, MAX_FINGERPRINT_BYTES,
+    accepted_check_for, canonical_check_objects, finding_fingerprint, parse_accepted_checks,
+    prune_accepted_checks, serialize_accepted_checks,
+};
 pub use audit::{
     AuditFinding, AuditReport, AuditSeverity, BUTTON_DARK_INK, ContrastCheck, ContrastStatus,
     LARGE_BOLD_PX, LARGE_CONTRAST, LARGE_TEXT_PX, MANUAL_CHECKS, MIN_TARGET_PX, MIN_TEXT_PX,
